@@ -1,6 +1,6 @@
 // Konzilo's own nodes and marks in the field (ADR 0030): a block kept as source, an image with
-// its texts, a quote's citation, a heading's anchor, `<sup>` and `<sub>`, a non-breaking space
-// and footnotes.
+// its texts, a table's caption, a quote's citation, a heading's anchor, `<sup>` and `<sub>`, a
+// non-breaking space and footnotes.
 
 import { commandsCtx } from '@milkdown/kit/core';
 import { blockquoteSchema, emphasisSchema, headingSchema, linkSchema, strongSchema } from '@milkdown/kit/preset/commonmark';
@@ -57,8 +57,8 @@ export const keptBlock = $nodeSchema('konzilo_kept', () => ({
   },
 }));
 
-// An image or an embed stands at the top of a body, never in a quote or a list, so that is all the
-// schema lets it do, by a group of its own beside the blocks.
+// An image, an embed or a table's caption stands at the top of a body, never in a quote or a list,
+// so that is all the schema lets it do, by a group of its own beside the blocks.
 export const TOP_ONLY = 'konzilo_top';
 
 export const bodyDocument = (withTopOnly) => $node('doc', () => ({
@@ -503,6 +503,140 @@ export const galleryCaptionView = $view(galleryCaption.node, () => (initial) => 
   };
 });
 
+const TABLE_CAPTION = 'table_caption';
+
+// A table's caption: a block of its own directly above its table, since a table's children are
+// rows to the table editor, and so at the top of a body, as a table is. It takes the inline formats
+// a heading takes but a formula, which the structured form has no place for. The writer's root
+// handler writes it with its table, the one place that sees both (format.js).
+export const tableCaption = $nodeSchema(TABLE_CAPTION, () => ({
+  group: TOP_ONLY,
+  content: 'text*',
+  marks: 'link strong emphasis strike_through inlineCode konzilo_superscript konzilo_subscript',
+  defining: true,
+  parseDOM: [{ tag: 'p[data-konzilo-table-caption]' }],
+  toDOM: () => ['p', { 'data-konzilo-table-caption': '' }, 0],
+  parseMarkdown: {
+    match: ({ type }) => type === 'tableCaption',
+    runner: (state, node, type) => {
+      state.openNode(type);
+      state.next(node.children);
+      state.closeNode();
+    },
+  },
+  toMarkdown: {
+    match: (node) => node.type.name === TABLE_CAPTION,
+    runner: (state, node) => {
+      state.openNode('tableCaption');
+      state.next(node.content);
+      state.closeNode();
+    },
+  },
+}));
+
+// How a caption shows in the field: in place above its table, with a hint while it is empty, which
+// is all it says of itself, since a hint of Crepe's own may stand on it too.
+export const tableCaptionView = $view(tableCaption.node, () => (initial) => {
+  let node = initial;
+  const dom = made('p', 'konzilo-table-caption');
+  dom.dataset.konziloTableCaption = '';
+  dom.dataset.hint = say('body.tableCaptionHint');
+  const showEmpty = () => dom.classList.toggle('is-empty', node.content.size === 0);
+  showEmpty();
+  return {
+    dom,
+    contentDOM: dom,
+    update(next) {
+      if (next.type !== node.type) return false;
+      node = next;
+      showEmpty();
+      return true;
+    },
+    ignoreMutation: ({ type }) => type === 'attributes',
+  };
+});
+
+// Whether the selection is in a table's caption.
+export const inTableCaption = ({ selection: { $from } }) => $from.parent.type.name === TABLE_CAPTION;
+
+// Whether a table holds only text, which the structured form can write in full.
+const holdsOnlyText = (table) => {
+  let only = true;
+  table.descendants((node) => {
+    only &&= !node.isInline || node.isText;
+    return only;
+  });
+  return only;
+};
+
+// A caption above the table the cursor is in, with the cursor in it, or the cursor in the one it
+// has. A table that holds a formula takes none, since the structured form could not write it.
+export const addTableCaption = $command('KonziloAddTableCaption', (ctx) => () => (state, dispatch) => {
+  const { $from } = state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    if ($from.node(depth).type.name !== 'table') continue;
+    if (depth !== 1) return false;
+    const pos = $from.before(depth);
+    if (state.doc.resolve(pos).nodeBefore?.type.name === TABLE_CAPTION) {
+      dispatch?.(state.tr.setSelection(TextSelection.create(state.doc, pos - 1)).scrollIntoView());
+      return true;
+    }
+    if (!holdsOnlyText($from.node(depth))) return false;
+    if (dispatch) {
+      const tr = state.tr.insert(pos, tableCaption.type(ctx).create());
+      dispatch(tr.setSelection(TextSelection.create(tr.doc, pos + 1)).scrollIntoView());
+    }
+    return true;
+  }
+  return false;
+});
+
+// The table at the top of the body that the selection is in, with no caption above it, or null.
+function uncaptionedTableAt({ doc, selection: { $from } }) {
+  if ($from.depth < 1 || $from.node(1).type.name !== 'table') return null;
+  const pos = $from.before(1);
+  if (doc.resolve(pos).nodeBefore?.type.name === TABLE_CAPTION || !holdsOnlyText($from.node(1))) return null;
+  return pos;
+}
+
+// A caption keeps to its place. The table's own control, a button above the table the cursor is
+// in, adds one. Nothing turns a caption into another kind of block, as the keys and the rules typed
+// at a block's start would; and one with no table under it becomes the paragraph it reads as.
+export const tableCaptions = $prose((ctx) => new Plugin({
+  key: new PluginKey('KONZILO_TABLE_CAPTIONS'),
+  props: {
+    decorations(state) {
+      const pos = uncaptionedTableAt(state);
+      if (pos === null) return null;
+      return DecorationSet.create(state.doc, [Decoration.widget(pos, (view) => {
+        const holder = made('div', 'konzilo-table-caption-add');
+        holder.contentEditable = 'false';
+        const button = made('button', '', holder);
+        button.type = 'button';
+        button.textContent = say('body.tableCaptionAdd');
+        button.addEventListener('mousedown', (event) => event.preventDefault());
+        button.addEventListener('click', () => {
+          view.focus();
+          ctx.get(commandsCtx).call(addTableCaption.key);
+        });
+        return holder;
+      }, { side: -1, key: 'table-caption-add', ignoreSelection: true, stopEvent: () => true })]);
+    },
+  },
+  filterTransaction: (tr) => !tr.steps.some((step, index) => step.gapFrom !== undefined && tr.docs[index].nodeAt(step.from)?.type.name === TABLE_CAPTION && step.slice.content.firstChild?.type.name !== TABLE_CAPTION),
+  appendTransaction(transactions, _, state) {
+    if (!transactions.some(({ docChanged }) => docChanged)) return null;
+    const stray = [];
+    state.doc.forEach((node, pos) => {
+      if (node.type.name === TABLE_CAPTION && state.doc.nodeAt(pos + node.nodeSize)?.type.name !== 'table') stray.push(pos);
+    });
+    if (stray.length === 0) return null;
+    const tr = state.tr;
+    for (const pos of stray) tr.setNodeMarkup(pos, state.schema.nodes.paragraph);
+    return tr;
+  },
+}));
+
 // A quote's attribution: its last block, in raw `<cite>`, without a line break. Its attribute
 // has no default, or Enter in a quote would take a citation for the next block.
 const CITED = { cited: true };
@@ -575,7 +709,7 @@ export const headingWithAnchor = headingSchema.extendSchema((prev) => (ctx) => {
 export const headingInputRule = $inputRule((ctx) => new InputRule(/^(#{2,6})\s$/, (state, match, start, end) => {
   const $start = state.doc.resolve(start);
   const type = headingSchema.type(ctx);
-  if (CAPTIONS.has($start.parent.type.name) || !$start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), type)) return null;
+  if (CAPTIONS.has($start.parent.type.name) || $start.parent.type.name === TABLE_CAPTION || !$start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), type)) return null;
   return state.tr.delete(start, end).setBlockType(start, start, type, { level: match[1].length });
 }));
 
@@ -629,7 +763,7 @@ export const toggleCitation = $command('KonziloToggleCitation', (ctx) => () => (
 
 // A pos's ancestors hold none of these where a mark may stand: never in a heading, a
 // link's text, a table, a citation or another footnote's text.
-const NO_MARK_IN = new Set(['heading', 'table', 'konzilo_citation', 'footnote_definition', 'code_block', ...CAPTIONS]);
+const NO_MARK_IN = new Set(['heading', 'table', TABLE_CAPTION, 'konzilo_citation', 'footnote_definition', 'code_block', ...CAPTIONS]);
 
 export function canMarkFootnote({ selection: { $from } }) {
   for (let depth = $from.depth; depth > 0; depth -= 1) if (NO_MARK_IN.has($from.node(depth).type.name)) return false;
@@ -711,10 +845,17 @@ export const fieldKeys = $prose((ctx) => keymap({
   // citation does too, or the browser would merge it upward and leave its italics as a mark.
   Backspace: (state, dispatch, view) => (atStartOf(state, 'heading') || atStartOf(state, 'konzilo_citation') ? setBlockType(state.schema.nodes.paragraph)(state, dispatch, view) : false),
   // A citation is its quote's last block, and a caption is one line, so Enter leaves them: for the
-  // next caption in a gallery, and otherwise for a new block after what holds them.
+  // next caption in a gallery, for a table's first cell, and otherwise for a new block after what
+  // holds them.
   Enter: (state, dispatch) => {
     const { $from } = state.selection;
     const { name } = $from.parent.type;
+    // A table's caption goes on to its table's first cell.
+    if (name === TABLE_CAPTION) {
+      const after = $from.after();
+      if (dispatch && state.doc.nodeAt(after)?.type.name === 'table') dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(after + 1))).scrollIntoView());
+      return true;
+    }
     if (name !== 'konzilo_citation' && !CAPTIONS.has(name)) return false;
     if (name === IMAGE && $from.node(-1).type.name === GALLERY) {
       dispatch?.(state.tr.setSelection(TextSelection.create(state.doc, $from.after() + 1)).scrollIntoView());
@@ -728,7 +869,7 @@ export const fieldKeys = $prose((ctx) => keymap({
     return true;
   },
   // A caption is one line, and a line break would carry what follows out of a gallery.
-  'Shift-Enter': inImageCaption,
+  'Shift-Enter': (state) => inImageCaption(state) || inTableCaption(state),
   'Mod-Alt-f': () => ctx.get(commandsCtx).call(insertFootnote.key),
 }));
 

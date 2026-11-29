@@ -7,6 +7,7 @@ import { formulaText, imageTitleIn, isImageTitle, linkAddress, splitAutolinks, w
 import { embedOf } from '../../format/embeds.js';
 import rules from '../../format/rules.json' with { type: 'json' };
 import { siteComponents } from './components.js';
+import { captionedTable, hasCaption, structuredTable } from './table-caption.js';
 import { formOf, isObjection } from './forms.js';
 
 const NAME_START = /^:{2,3}[\p{L}\p{N}]/u;
@@ -174,6 +175,12 @@ function keepLaterElements(children, source, policy) {
     const held = image ?? (kind === 'embed' && policy.takes('embed') ? asEmbed(node, source) : null) ?? (kind === 'directive' ? asDirective(node, source, policy) : null);
     if (held !== null) {
       out.push(held);
+      continue;
+    }
+    // A structured table with a caption, as the caption and the table the field holds.
+    const captioned = kind === 'html' && policy.takes('table') ? captionedTable(sliceOf(node, source) ?? '') : null;
+    if (captioned !== null) {
+      out.push(...captioned);
       continue;
     }
     const [start] = offsets(node);
@@ -390,7 +397,29 @@ function trimSpaces(block) {
 export const CAPTION_NODE = CAPTION;
 export const LINE_NODE = LINE;
 
-const HOLD_TEXT = new Set(['paragraph', 'heading', 'tableCell']);
+const HOLD_TEXT = new Set(['paragraph', 'heading', 'tableCell', 'tableCaption']);
+
+// A table's caption and its table, as the format has them: the structured form while the caption
+// holds more than spaces, and a pipe table when it does not. A caption with no table under it, or
+// above a table that holds what the structured form cannot, is the paragraph it reads as, so that
+// none of its text is lost.
+function withCaptions(children) {
+  const out = [];
+  for (let index = 0; index < children.length; index += 1) {
+    const node = children[index];
+    if (node.type !== 'tableCaption') {
+      out.push(node);
+      continue;
+    }
+    const table = children[index + 1]?.type === 'table' ? children[index + 1] : null;
+    const written = table && hasCaption(node) ? structuredTable(node, table) : null;
+    if (written !== null) {
+      out.push({ type: 'html', value: written });
+      index += 1;
+    } else if (hasCaption(node)) out.push({ type: 'paragraph', children: node.children });
+  }
+  return out;
+}
 
 // The tree before it is written: an empty paragraph goes, a list is always tight.
 function tidy(node) {
@@ -425,8 +454,11 @@ export const writerOptions = (options) => ({
     [FORMULA]: formula,
     root(node, _, state, info) {
       tidy(node);
+      node.children = withCaptions(node.children);
       return state.containerFlow(node, info);
     },
+    // A caption anywhere but above its table, which the field turns into a paragraph.
+    tableCaption: (node, _, state, info) => state.containerPhrasing(node, info),
     strong: run('strong', 'strong', () => '**'),
     emphasis: run('em', 'emphasis', (before, after) => (ALNUM.test(before ?? '') || ALNUM.test(after ?? '') ? '*' : '_')),
     delete: run('del', 'delete', () => '~~'),

@@ -12,7 +12,7 @@ import { displayWidthBox } from '../../../src/cms/image/display-width.js';
 import { mountImageField } from '../../../src/cms/image/field.js';
 import { focalPointPicker } from '../../../src/cms/image/focal-point.js';
 import { handsFor, loadFormulas, loadReader } from '../../../src/cms/body/check.js';
-import { blockAt } from '../../../src/cms/body/place.js';
+import { blockAt, bodyBlocks } from '../../../src/cms/body/place.js';
 import { mountBodyField } from '../../../src/cms/body/field.js';
 import { useInterfaceLanguage } from '../../../src/cms/interface-language.js';
 import { PLACE_EVENT } from '../../../src/cms/preview/paths.js';
@@ -180,9 +180,9 @@ globalThis.fieldPage = {
     });
     if (!done) throw new Error(`no text ${text}`);
   },
-  runMark(name) {
+  runMark(name, attrs) {
     const view = viewOf();
-    toggleMark(view.state.schema.marks[name])(view.state, view.dispatch);
+    toggleMark(view.state.schema.marks[name], attrs)(view.state, view.dispatch);
   },
   runCommand: (name) => current().field.command(name),
   // What an editor's first moves do, none of which is an edit.
@@ -251,10 +251,14 @@ globalThis.fieldPage = {
     });
     return found;
   },
-  // The block a place from the preview leads to, or null.
+  // The block a place from the preview leads to, by its place among the body's blocks as the page
+  // has them, a table's caption being its table's, or null.
   placeIndex(place) {
-    const found = blockAt(viewOf().state.doc, place);
-    return found ? viewOf().state.doc.resolve(found.pos).index(0) : null;
+    const { doc } = viewOf().state;
+    const found = blockAt(doc, place);
+    if (!found) return null;
+    const top = doc.resolve(found.pos).index(0);
+    return bodyBlocks(doc).findIndex(({ pos }) => pos === doc.resolve(found.pos).posAtIndex(top, 0));
   },
   // A click on the preview's page, as the pane tells it, and what the field then frames: the text
   // of the block within the frame, and whether the frame is in sight, or null where it frames none.
@@ -345,6 +349,27 @@ globalThis.fieldPage = {
     const { view } = current().field;
     if (mark) globalThis.markedView = view;
     return globalThis.markedView === view;
+  },
+  // Each table's caption, by its text.
+  tableCaptions() {
+    const found = [];
+    viewOf().state.doc.forEach((node) => {
+      if (node.type.name === 'table_caption') found.push(node.textContent);
+    });
+    return found;
+  },
+  focusTableCaption(index = 0) {
+    const view = viewOf();
+    const { node, pos } = textblocks(view).filter((one) => one.node.type.name === 'table_caption')[index];
+    selectAt(view, TextSelection.create(view.state.doc, pos + 1 + node.content.size));
+  },
+  // The top-level block at `index` taken out, as a selection of it and Backspace would.
+  removeBlock(index) {
+    const view = viewOf();
+    let pos = 0;
+    for (let at = 0; at < index; at += 1) pos += view.state.doc.child(at).nodeSize;
+    view.dispatch(view.state.tr.delete(pos, pos + view.state.doc.child(index).nodeSize));
+    current().field.flush();
   },
   tablesAndCells() {
     const count = { table: 0, table_header: 0, table_cell: 0 };

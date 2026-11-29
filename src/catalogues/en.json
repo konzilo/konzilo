@@ -227,6 +227,8 @@
   "body.orderedList": "Numbered list",
   "body.code": "Code",
   "body.table": "Table",
+  "body.tableCaptionAdd": "Add a caption",
+  "body.tableCaptionHint": "A caption, such as the source of its figures",
   "body.bold": "Bold",
   "body.italic": "Italic",
   "body.strikethrough": "Strikethrough",
