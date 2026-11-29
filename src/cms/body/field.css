@@ -911,6 +911,7 @@ input.konzilo-display-width-pixels:disabled {
   font-size: 13px;
   color: var(--crepe-color-on-surface-variant);
   overflow-wrap: anywhere;
+}
 
 /* A component of the site's own in the field (component-node.js): a frame that names it, with its
    attributes' form at its head, and what it holds below, in place. A container's frame is this one. */
