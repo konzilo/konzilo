@@ -64,7 +64,7 @@ Nothing here takes away a use of the name that the law allows without its owner'
 
 ## Asking, and reporting misuse
 
-To ask for permission, or to report a use that goes against this policy, open an issue in Konzilo's repository, `Kntnt/konzilo` on GitHub. Only an answer in writing from Kntnt is a permission.
+To ask for permission, or to report a use that goes against this policy, open an issue in Konzilo's repository, `konzilo/konzilo` on GitHub. Only an answer in writing from Kntnt is a permission.
 
 ## Changes
 

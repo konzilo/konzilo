@@ -15,7 +15,7 @@ The terms say exactly where the line runs. The cases after them show it, and whe
 
 ### 1. Words
 
-**The Core** is Konzilo: every file of its repository, `Kntnt/konzilo`, and of what is released from it, the package `@kntnt/konzilo` and its images, in any form, whole or in part, changed or not.
+**The Core** is Konzilo: every file of its repository, `konzilo/konzilo`, and of what is released from it, the package `@kntnt/konzilo` and its images, in any form, whole or in part, changed or not.
 
 **The Underlying Software** is the software the Core is built on or runs beside, which `ACKNOWLEDGEMENTS.md` names: Astro, Vite, Sätteri, Sveltia CMS, Milkdown, Node.js, Forgejo, Caddy, Typesense and the rest.
 

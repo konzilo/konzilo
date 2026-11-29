@@ -12,7 +12,7 @@ You keep the copyright in what you contribute. You give Kntnt the rights it need
 
 **You** are the person who agrees to this. Where someone else holds rights in what you contribute, section 4 says what you assure about them.
 
-**Konzilo** is the software and the documents that Kntnt develops under that name, in the repository `Kntnt/konzilo` and in any other repository that points to this agreement.
+**Konzilo** is the software and the documents that Kntnt develops under that name, in the repository `konzilo/konzilo` and in any other repository that points to this agreement.
 
 **A Contribution** is any work of authorship that you send to Kntnt to be made part of Konzilo: code, text, images, data or anything else, new or a change to what is there, in a pull request, a patch, an issue or any other way. What you mark in writing as *not a contribution* when you send it is none.
 
