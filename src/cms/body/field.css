@@ -1163,6 +1163,19 @@ input.konzilo-display-width-pixels:disabled {
   min-height: 1.5em;
 }
 
+/* A container's blocks, edited in place, with room on their left for a block's handle. */
+.milkdown .ProseMirror .konzilo-component.is-container > .konzilo-component-content {
+  padding-left: 24px;
+}
+
+.milkdown .ProseMirror .konzilo-component.is-container > .konzilo-component-content > :first-child {
+  margin-top: 0;
+}
+
+.milkdown .ProseMirror .konzilo-component.is-container > .konzilo-component-content > :last-child {
+  margin-bottom: 0;
+}
+
 .milkdown .ProseMirror .konzilo-component-content.is-empty::before {
   content: attr(data-placeholder);
   float: left;

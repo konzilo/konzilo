@@ -107,6 +107,17 @@ export function leafIn(source, component) {
   return { attributes, label };
 }
 
+// The opening fence of a container of `component` as the field holds it, from the whole source of
+// its paragraph: { attributes, fence }, `fence` the number of its colons, or null where the source
+// is no such opening the field can hold, which stays a kept block for the check to speak of: a
+// label, an attribute it does not declare, or anything after it on its line.
+export function containerIn(source, component) {
+  const fence = /^:{3,}/.exec(source)?.[0].length;
+  if (fence === undefined) return null;
+  const opening = leafIn(`::${source.slice(fence)}`, { ...component, body: 'none' });
+  return opening === null ? null : { attributes: opening.attributes, fence };
+}
+
 const written = (value) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('}', '&#125;').replaceAll('\n', '&#10;').replaceAll('\r', '&#13;');
 
 // Whether a value, as text, is its attribute's default, which a file leaves out.
@@ -139,4 +150,13 @@ export function refusalOf(setting, value, name = '') {
   if (takes(setting, value)) return null;
   if (setting.refusal) return setting.refusal.replaceAll('{value}', value);
   return say('refusal.directive-value', { attribute: setting.label ?? name, value });
+}
+
+// A container as a file writes it, from what stands after its fence, its name and its attributes,
+// and the blocks it holds as written: its fence one colon longer than the longest inside it, and
+// a blank line after its opening fence and before its closing one, as the intake writes it.
+export function containerText(head, inner) {
+  const longest = Math.max(2, ...[...inner.matchAll(/^ *(:{3,})/gm)].map(([, fence]) => fence.length));
+  const fence = ':'.repeat(longest + 1);
+  return inner === '' ? `${fence}${head}\n${fence}` : `${fence}${head}\n\n${inner}\n\n${fence}`;
 }
