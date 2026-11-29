@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A post list is placed from the body field's block menu, *Post list*, where the type takes one, and set up in a dialog: the type and the presentation; the terms it includes and leaves out, of each of the type's taxonomies, chosen by typing their names; conditions on the type's fields; the order and its direction; how many posts and how many to skip; whether it leaves out this post and the posts shown above; whether it has pages of its own, or shows on the first page alone; the presentation's options; and the text it shows when no post matches. Each setting shows its default and is written only where it differs, and the dialog refuses at Done what the intake would refuse, in the editor's language. In the body a list reads as a sentence, such as *10 articles in News and not in Sport, by title, from the 2nd, as Cards (Columns: 3).*, in British English or Swedish, and a click on it, or Enter, opens the dialog again. A term the list names that is no longer there is left out with a warning, and a group left without terms with it. Opening a post with lists changes nothing of it.
+
 ## [0.11.1] – 2026-11-28
 
 ### Fixed

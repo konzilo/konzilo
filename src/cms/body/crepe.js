@@ -120,6 +120,7 @@ import {
 } from './nodes.js';
 import { captionLine, inCell, oneLine, reducedText, reducePasted } from './paste.js';
 import { blockAt } from './place.js';
+import { addPostList, insertPostList, postListKeys, postListNode, postListView, termsReader } from './post-list-node.js';
 import { say } from '../interface-language.js';
 
 const ICON = (body) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">${body}</svg>`;
@@ -132,6 +133,7 @@ const ICONS = {
   gallery: ICON('<path d="M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2m-11-4 2.03 2.71L16 11l4 5H8zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6z"/>'),
   image: ICON('<path d="M5 21q-.825 0-1.412-.587T3 19V5q0-.825.588-1.412T5 3h14q.825 0 1.413.588T21 5v14q0 .825-.587 1.413T19 21zm0-2h14V5H5zm1-2h12l-3.75-5-3 4L9 13zM5 19V5z"/>'),
   formula: ICON('<path d="M18 4H6v2.2l6.2 5.8L6 17.8V20h12v-3h-2v1H9.4l5.6-6-5.6-6H16v1h2z"/>'),
+  postList: ICON('<path d="M3 5h4v4H3zm6 1h12v2H9zM3 10h4v4H3zm6 1h12v2H9zm-6 4h4v4H3zm6 1h12v2H9z"/>'),
 };
 
 // What an element brings, which goes when a type does not take it.
@@ -148,7 +150,9 @@ const PARTS = {
 // empty line, an id on a heading, and a `# ` that makes a level 1 heading.
 const NEVER = [docSchema, hrAttr, hrSchema, insertHrCommand, insertHrInputRule, imageAttr, imageSchema, insertImageCommand, updateImageCommand, wrapInTaskListInputRule, uploadPlugin, remarkPreserveEmptyLinePlugin, syncHeadingIdPlugin, wrapInHeadingInputRule];
 
-const menu = (takes, images, formulas) => {
+const menu = (takes, images, formulas, lists) => {
+  // A list needs a type to list and a presentation to show it by, which the site declares.
+  const offersLists = lists !== null && Object.keys(lists.model.types ?? {}).length > 0 && Object.keys(lists.model.presentations ?? {}).length > 0;
   const headings = takes('heading') ? {} : null;
   const withImages = takes('image') && images !== null;
   const withGalleries = withImages && takes('gallery');
@@ -169,7 +173,7 @@ const menu = (takes, images, formulas) => {
       divider: null,
     },
     listGroup: takes('list') ? { label: say('body.listGroup'), bulletList: item('body.bulletList'), orderedList: item('body.orderedList'), taskList: null } : null,
-    advancedGroup: takes('code') || takes('table') || withImages || takes('embed') || takes('block-math')
+    advancedGroup: takes('code') || takes('table') || withImages || takes('embed') || takes('block-math') || offersLists
       ? { label: say('body.moreGroup'), image: null, math: null, codeBlock: takes('code') ? item('body.code') : null, table: takes('table') ? item('body.table') : null }
       : null,
     buildMenu(builder) {
@@ -209,6 +213,20 @@ const menu = (takes, images, formulas) => {
               if (answer?.latex) commands.call(formulas.insertBlockFormula.key, answer.latex);
               ctx.get(editorViewCtx).focus();
             }).catch((error) => console.warn(`The formula was not put in: ${error.message}`));
+          },
+        });
+      }
+      if (offersLists) {
+        builder.getGroup('advanced').addItem('postList', {
+          label: say('body.postList'),
+          icon: ICONS.postList,
+          onRun: (ctx) => {
+            const commands = ctx.get(commandsCtx);
+            commands.call(clearTextInCurrentBlockCommand.key);
+            void addPostList(lists.model, lists.reader).then((line) => {
+              if (line) commands.call(insertPostList.key, line);
+              ctx.get(editorViewCtx).focus();
+            }).catch((error) => console.warn(`The post list was not put in: ${error.message}`));
           },
         });
       }
@@ -292,11 +310,16 @@ const toolbarOptions = (takes, formulas) => ({
 // An editor on `root` holding `value`: { write(), view, destroy() }. `changed` is told of each
 // change to the document, which may be no real edit: a trailing paragraph is one too. `images`:
 // { choose(), chooseSeveral(), picture(address) } as the field gives them, or null where there
-// is no library. `frames`: those an image's focal point is moved by in its dialog.
-export async function makeEditor({ root, value, elements, changed, images = null, frames = [] }) {
+// is no library. `frames`: those an image's focal point is moved by in its dialog. `lists`: what a
+// post list may name, as the generated configuration gives it (post-list.js), and `terms(folder)`
+// the terms of a taxonomy's folder, each { id, name }, or null where the source cannot be read.
+export async function makeEditor({ root, value, elements, changed, images = null, frames = [], lists = null, terms = null }) {
   const taken = new Set(elements);
   const takes = (element) => taken.has(element);
-  const policy = { takes, pasting: false };
+  // A post list where the type takes one and the field knows what a list may name, with its
+  // dialog's model and the terms it names; elsewhere a list stays a kept block.
+  const postLists = takes('post-list') && lists ? { model: lists, reader: termsReader(terms) } : null;
+  const policy = { takes, holdsLists: postLists !== null, pasting: false };
   let ownPaste = false;
   // Formulas, and Temml with them, load only for a type that takes them.
   const formulas = takes('inline-math') || takes('block-math') ? await import('./formulas.js') : null;
@@ -361,10 +384,11 @@ export async function makeEditor({ root, value, elements, changed, images = null
     }));
   });
 
-  editor.use(bodyDocument(takes('image') || takes('embed') || takes('block-math'))).use(markOrder.flat()).use(keptBlock).use(superscript).use(subscript).use(toggleSuperscript).use(toggleSubscript);
+  editor.use(bodyDocument(takes('image') || takes('embed') || takes('block-math') || takes('post-list'))).use(markOrder.flat()).use(keptBlock).use(superscript).use(subscript).use(toggleSuperscript).use(toggleSubscript);
   if (takes('embed')) editor.use(embedNode).use(insertEmbed).use(embedView);
   if (takes('image')) editor.use(imageNode).use(insertImage).use(imageStaysAnImage).use(imageView(images?.picture ?? null, frames));
   if (takes('image') && takes('gallery')) editor.use(galleryCaption).use(galleryNode).use(insertGallery).use(galleriesHoldTwo).use(galleryView(images, frames)).use(galleryCaptionView);
+  if (postLists) editor.use(postListNode).use(insertPostList).use(postListKeys).use(postListView(postLists.model, postLists.reader));
   if (takes('heading')) editor.use(headingWithAnchor).use(headingInputRule);
   if (takes('quote')) editor.use(citation).use(quoteWithCitation).use(toggleCitation);
   if (takes('footnotes')) editor.use(insertFootnote).use(footnotesInStep);
@@ -381,7 +405,7 @@ export async function makeEditor({ root, value, elements, changed, images = null
     .addFeature(linkTooltip, { inputPlaceholder: say('body.linkPlaceholder') })
     .addFeature(placeholder, { text: say('body.placeholder'), mode: 'block' })
     .addFeature(toolbar, toolbarOptions(takes, formulas))
-    .addFeature(blockEdit, menu(takes, images, formulas));
+    .addFeature(blockEdit, menu(takes, images, formulas, postLists));
   if (takes('list')) crepe.addFeature(listItem, {});
   if (takes('table')) crepe.addFeature(tableFeature, {});
   // After the block feature, which sets its own: a gallery has one handle, and each image in it

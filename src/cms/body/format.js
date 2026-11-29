@@ -7,6 +7,7 @@ import { formulaText, imageTitleIn, isImageTitle, linkAddress, splitAutolinks, w
 import { embedOf } from '../../format/embeds.js';
 import rules from '../../format/rules.json' with { type: 'json' };
 import { siteComponents } from './components.js';
+import { listSettings } from './post-list.js';
 
 const NAME_START = /^:{2,3}[\p{L}\p{N}]/u;
 const CLOSING = /^ {0,3}:::[ \t]*$/m;
@@ -127,6 +128,13 @@ function asEmbed(node, source) {
   return embedOf(address, rules).reason ? null : { type: 'konziloEmbed', address, value: sliceOf(node, source) };
 }
 
+// A post list alone on its line as the list the editor holds, as it was written, or null for one
+// its dialog could not hold, which stays as it stands and has the check's word at Save.
+function asPostList(node, source) {
+  const value = sliceOf(node, source);
+  return value !== null && listSettings(value) !== null ? { type: 'konziloPostList', value } : null;
+}
+
 const holdsImage = (node) => node.type === 'image' || (node.children ?? []).some(holdsImage);
 
 // Why a top-level node is kept as source, or null: it is a later element, or one its type
@@ -159,7 +167,7 @@ function keepLaterElements(children, source, policy) {
       continue;
     }
     const image = kind === 'image' && policy.takes('image') ? asImage(node) ?? (policy.takes('gallery') ? asGallery(node) : null) : null;
-    const held = image ?? (kind === 'embed' && policy.takes('embed') ? asEmbed(node, source) : null);
+    const held = image ?? (kind === 'embed' && policy.takes('embed') ? asEmbed(node, source) : null) ?? (kind === 'directive' && policy.holdsLists ? asPostList(node, source) : null);
     if (held !== null) {
       out.push(held);
       continue;

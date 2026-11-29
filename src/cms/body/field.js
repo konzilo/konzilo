@@ -67,8 +67,9 @@ const sameBytes = (one, other) => one.replace(/\r\n?/g, '\n').trimEnd() === othe
 // `withPreview: false` for a field within another, the structure field's, which answers the
 // preview's clicks and tells it of its own.
 // `frames`: those an image's focal point is moved by in its dialog, the site's aspect ratios
-// (image/frames.js).
-export function mountBodyField(host, { value: given, changed, elements, forms, editable, adminHost, library = null, smallestWidth = null, frames = [], withPreview = true }) {
+// (image/frames.js). `lists`: what a post list may name, as the generated configuration gives it,
+// and `terms(folder)` the terms of a taxonomy's folder, each { id, name } (crepe.js).
+export function mountBodyField(host, { value: given, changed, elements, forms, editable, adminHost, library = null, smallestWidth = null, frames = [], lists = null, terms = null, withPreview = true }) {
   const images = library && { choose: () => chooseImage({ library, smallestWidth }), chooseSeveral: () => chooseImage({ library, smallestWidth, several: true }), picture: library.picture };
   const frame = element('div', 'konzilo-body', host);
   const bar = element('div', 'konzilo-body-bar', frame);
@@ -191,7 +192,7 @@ export function mountBodyField(host, { value: given, changed, elements, forms, e
       const formula = takesFormulas(elements) ? await loadFormulas() : null;
       hands = reader ? handsFor(reader, { elements, forms, editable, adminHost, formula }) : null;
       showNote(offNote, reader ? null : say('body.checkOff'));
-      made = await makeEditor({ root: visual, value: opening, elements, changed: () => schedule(), images, frames });
+      made = await makeEditor({ root: visual, value: opening, elements, changed: () => schedule(), images, frames, lists, terms });
     } catch (error) {
       console.warn(`The body field could not read a value: ${error.message}`);
       if (mine === generation && !gone) {

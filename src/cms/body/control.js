@@ -17,7 +17,8 @@ const loadField = () => import('./field.js');
 // value can only be told apart by their undo, which a person would not miss across a remount.
 const keyOf = (field, entry, value) => [entry?.get?.('collection'), entry?.get?.('slug'), field.get('name'), value ?? ''].join('|');
 
-export function bodyControl({ adminHost, library = null, load = loadField }) {
+// `terms(folder)`: the terms of a taxonomy's folder, which a post list names (register.js).
+export function bodyControl({ adminHost, library = null, terms = null, load = loadField }) {
   return function KonziloBody(props) {
     const React = window.__SVELTIA_CMS_REACT__;
     const { value, onChange, field, entry, forID } = props;
@@ -51,6 +52,8 @@ export function bodyControl({ adminHost, library = null, load = loadField }) {
             library,
             smallestWidth: plain(field.get('smallestWidth')) ?? null,
             frames: plain(field.get('frames')) ?? [],
+            lists: plain(field.get('lists')) ?? null,
+            terms,
           });
           made.setChanged = (to) => {
             changedTo = to;
