@@ -11,6 +11,7 @@ import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { cmsConfig } from '../src/cms/config.js';
+import { siteAstroConfig } from '../src/astro/site-config.js';
 import { designRatios } from '../src/design-ratios.js';
 import { demoSource } from '../src/demo-source.js';
 import { SCHEMA_TYPES, SEO_KEYS, siteDescription } from '../src/site-description.js';
@@ -1199,7 +1200,7 @@ describe('the aspect ratios of a site\'s design, as the editor\'s configuration 
   test('are each context\'s that names one, from the site\'s konzilo({ images })', async () => {
     const folder = siteWith(`import konzilo from ${JSON.stringify(integration)};\nexport default { integrations: [[konzilo({ images: { card: { ratio: ' 1:1 ' }, hero: { widths: [800] }, gallery: { ratio: '4:3' } } })]] };\n`);
     try {
-      assert.deepEqual(await designRatios(folder), { gallery: '4:3', card: '1:1' });
+      assert.deepEqual(designRatios(await siteAstroConfig(folder)), { gallery: '4:3', card: '1:1' });
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
@@ -1211,11 +1212,9 @@ describe('the aspect ratios of a site\'s design, as the editor\'s configuration 
     const plain = siteWith(`import konzilo from ${JSON.stringify(integration)};\nexport default { integrations: [konzilo()] };\n`);
     const broken = siteWith('throw new Error(\'no design\');\n');
     try {
-      assert.deepEqual(await designRatios(none, (message) => warned.push(message)), {});
-      assert.deepEqual(await designRatios(plain, (message) => warned.push(message)), {});
-      assert.deepEqual(await designRatios(broken, (message) => warned.push(message)), {});
+      for (const folder of [none, plain, broken]) assert.deepEqual(designRatios(await siteAstroConfig(folder, (message) => warned.push(message))), {});
       assert.equal(warned.length, 1);
-      assert.match(warned[0], /could not read the aspect ratios of the site's design from astro\.config\.mjs: no design/);
+      assert.match(warned[0], /could not read the site's Astro configuration from astro\.config\.mjs: no design/);
     } finally {
       for (const folder of [none, plain, broken]) rmSync(folder, { recursive: true, force: true });
     }

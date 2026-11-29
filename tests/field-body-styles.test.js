@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 import postcss from 'postcss';
 
 import konzilo from '../src/astro/index.js';
-import { fieldBodyStyles, fieldStyles } from '../src/field-body-styles.js';
+import { siteAstroConfig } from '../src/astro/site-config.js';
+import { fieldBodyStyles as builtIn, fieldStyles } from '../src/field-body-styles.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const integration = join(core, 'src/astro/index.js');
@@ -39,10 +40,13 @@ describe('the integration\'s option bodyClass', () => {
 const flat = (text) => text.replace(/\s+/g, ' ').trim();
 const confined = (css, options = {}) => flat(fieldStyles(css, { postcss, ...options }).split('\n').slice(1).join('\n'));
 const same = (seen, wanted) => assert.equal(seen, flat(wanted));
-// The field's text, where a selector's first compound matches, and what of it is no control,
-// which the element it styles is.
+// The field's text, where a selector's first compound matches, and what of it is no control and
+// no table's caption, which the element it styles is; a table's caption, which the site's rules
+// for a caption style alone.
 const WITHIN = ':is(.konzilo-site-body, .konzilo-site-body *)';
-const NO_CONTROL = ':not([contenteditable=false], [contenteditable=false] *)';
+const NO_CONTROL = ':not([contenteditable=false], [contenteditable=false] *, [data-konzilo-table-caption])';
+const CAPTION = '[data-konzilo-table-caption]';
+const CAPTION_NO_CONTROL = ':not([contenteditable=false], [contenteditable=false] *)';
 // A selector's lift above the editor's own styles, by IDs no element has.
 const lift = (ids) => `:not(${'#konzilo-lift'.repeat(ids)})`;
 // A selector of one compound, as the field takes it, lifted by `ids`.
@@ -51,11 +55,24 @@ const alone = (compound, ids, after = '') => `${compound}${WITHIN}${lift(ids)}${
 describe('the site\'s body styles as the field takes them', () => {
   test('first take the editor\'s own text styles off the field\'s text, but for its controls', () => {
     const [first] = fieldStyles('p { color: red; }', { postcss }).split('\n');
-    assert.equal(first, '.konzilo-site-body :is(p, h1, h2, h3, h4, h5, h6, blockquote, pre, code, a, hr, strong, em, del, s, sub, sup, cite):not([contenteditable=false], [contenteditable=false] *):not([data-type], .ProseMirror-selectednode):not(#konzilo-lift) { all: revert; }');
+    assert.equal(first, '.konzilo-site-body :is(p, h1, h2, h3, h4, h5, h6, blockquote, pre, code, a, hr, strong, em, del, s, sub, sup, cite):not([contenteditable=false], [contenteditable=false] *, [data-konzilo-table-caption]):not([data-type], .ProseMirror-selectednode):not(#konzilo-lift) { all: revert; }');
+  });
+
+  test('style a table\'s caption by the site\'s rules for a caption, and by no other, and leave the field\'s own caption style where the site has none', () => {
+    same(confined('.body-text caption, .body-text table > caption a { color: grey; }'), `.body-text${WITHIN}${lift(2)} ${CAPTION}${CAPTION_NO_CONTROL}, .body-text${WITHIN}${lift(2)} ${CAPTION} a${NO_CONTROL} { color: grey; }`);
+    same(confined('.body-text .konzilo-table > table > caption { color: grey; }'), `.body-text${WITHIN}${lift(2)} ${CAPTION}${CAPTION_NO_CONTROL} { color: grey; }`);
+    same(confined('caption::before, table.wide caption { content: "x"; }'), `${CAPTION}${WITHIN}${lift(2)}${CAPTION_NO_CONTROL}::before { content: "x"; }`);
+    same(confined('.body-text p { margin: 0; }'), `.body-text${WITHIN}${lift(2)} p${NO_CONTROL} { margin: 0; }`);
+    // A caption the site styles starts from the browser's look for one, as any text element the
+    // field reverts does; one the site leaves alone keeps the field's own caption style.
+    const [styled] = fieldStyles('.body-text caption { color: grey; }', { postcss }).split('\n');
+    assert.match(styled, / \.konzilo-site-body \[data-konzilo-table-caption\]:not\(#konzilo-lift\) \{ all: revert; margin: 0; \}$/);
+    const [unstyled] = fieldStyles('.body-text p { color: grey; } .body-text figcaption { color: grey; }', { postcss }).split('\n');
+    assert.doesNotMatch(unstyled, /all: revert; margin: 0/);
   });
 
   test('reach the field\'s text alone, never one of its controls, above the editor\'s own styles', () => {
-    same(confined('h2 { font-size: 2rem; }'), 'h2:is(.konzilo-site-body, .konzilo-site-body *):not(#konzilo-lift#konzilo-lift):not([contenteditable=false], [contenteditable=false] *) { font-size: 2rem; }');
+    same(confined('h2 { font-size: 2rem; }'), 'h2:is(.konzilo-site-body, .konzilo-site-body *):not(#konzilo-lift#konzilo-lift):not([contenteditable=false], [contenteditable=false] *, [data-konzilo-table-caption]) { font-size: 2rem; }');
     same(confined('.body-text > * + *, a:hover { margin: 0; }'), `.body-text${WITHIN}${lift(2)} > * + *${NO_CONTROL}, ${alone('a:hover', 2)} { margin: 0; }`);
     same(confined('.body-text pre { font-family: monospace; }'), `.body-text${WITHIN}${lift(2)} pre${NO_CONTROL} { font-family: monospace; }`);
   });
@@ -134,6 +151,10 @@ function siteWith(config, files = STYLES) {
   return folder;
 }
 
+// The body styles of the site in `folder`, as konzilo-cms builds them, from its Astro configuration
+// loaded once; what cannot be loaded or built is told to `warn(message)`.
+const fieldBodyStyles = async (folder, warn) => builtIn(folder, await siteAstroConfig(folder, warn), warn);
+
 describe('the build of a site\'s body styles for the field', () => {
   let folder;
   let built;
@@ -172,7 +193,7 @@ describe('the build of a site\'s body styles for the field', () => {
       assert.equal(await fieldBodyStyles(broken, (message) => said.push(message)), null);
       assert.equal(await fieldBodyStyles(missing, (message) => said.push(message)), null);
       assert.equal(said.length, 2);
-      assert.match(said[0], /could not build the site's body styles for the editor from astro\.config\.mjs: no design/);
+      assert.match(said[0], /could not read the site's Astro configuration from astro\.config\.mjs: no design/);
       assert.match(said[1], /could not build the site's body styles for the editor from astro\.config\.mjs: [\s\S]*nowhere\.css/);
     } finally {
       for (const one of [none, broken, missing]) rmSync(one, { recursive: true, force: true });

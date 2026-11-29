@@ -73,28 +73,24 @@ const PICTURE_HOLDS = 3600;
 // the *Feeds* page chooses a feed's type and language from. `feeds`: the feed reader, as feeds.js
 // gives it, or null. `purge`: how an Admin's purge waits, as purge.js has it.
 export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {} }) {
-  const answers = new Map();
-  const mayWriteLately = async (credential) => {
-    const held = answers.get(credential);
-    const moment = now().getTime();
-    if (held && moment - held.at < ANSWER_HOLDS) return held.may;
-    const may = await mayWrite({ forgejo, repository, credential, get });
-    if (answers.size >= ANSWERS_AT_MOST) answers.clear();
-    answers.set(credential, { may, at: moment });
-    return may;
+  // What Forgejo answers `ask(credential)` for the one holding a credential, which an answer holds
+  // a moment, by its credential.
+  const heldLately = (ask) => {
+    const answers = new Map();
+    return async (credential) => {
+      const held = answers.get(credential);
+      const moment = now().getTime();
+      if (held && moment - held.at < ANSWER_HOLDS) return held.may;
+      const may = await ask(credential);
+      if (answers.size >= ANSWERS_AT_MOST) answers.clear();
+      answers.set(credential, { may, at: moment });
+      return may;
+    };
   };
-  // Whether Forgejo says that the one holding this credential may read the source, a Reviewer too
-  // (ADR 0008), which an answer holds a moment, as whether they may write.
-  const readers = new Map();
-  const mayReadLately = async (credential) => {
-    const held = readers.get(credential);
-    const moment = now().getTime();
-    if (held && moment - held.at < ANSWER_HOLDS) return held.may;
-    const may = (await accessTo({ forgejo, repository, credential, get })).reads;
-    if (readers.size >= ANSWERS_AT_MOST) readers.clear();
-    readers.set(credential, { may, at: moment });
-    return may;
-  };
+  // Whether Forgejo says that the one holding this credential may write to the source, and may
+  // read it, a Reviewer too (ADR 0008).
+  const mayWriteLately = heldLately((credential) => mayWrite({ forgejo, repository, credential, get }));
+  const mayReadLately = heldLately(async (credential) => (await accessTo({ forgejo, repository, credential, get })).reads);
 
   // Who is asking, as Forgejo says: `admin`, one in the organisation's team of Admins;
   // `instanceAdministrator`, Kntnt's account on the instance, which is no Admin and may use the

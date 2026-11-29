@@ -21,6 +21,7 @@ import { editEmbed } from './embed-edit.js';
 import { CAPTION_NODE, LINE_NODE, RAW_LINK_NODE } from './format.js';
 import { editGallery } from './gallery-edit.js';
 import { editImage } from './image-edit.js';
+import { TABLE_CAPTION_ATTRIBUTE } from './text-root.js';
 import { say } from '../interface-language.js';
 
 const LABEL_OF = { image: 'body.keptImage', list: 'body.keptList', embed: 'body.keptEmbed', directive: 'body.keptDirective', html: 'body.keptHtml', other: 'body.keptOther' };
@@ -514,8 +515,8 @@ export const tableCaption = $nodeSchema(TABLE_CAPTION, () => ({
   content: 'text*',
   marks: 'link strong emphasis strike_through inlineCode konzilo_superscript konzilo_subscript',
   defining: true,
-  parseDOM: [{ tag: 'p[data-konzilo-table-caption]' }],
-  toDOM: () => ['p', { 'data-konzilo-table-caption': '' }, 0],
+  parseDOM: [{ tag: `p[${TABLE_CAPTION_ATTRIBUTE}]` }],
+  toDOM: () => ['p', { [TABLE_CAPTION_ATTRIBUTE]: '' }, 0],
   parseMarkdown: {
     match: ({ type }) => type === 'tableCaption',
     runner: (state, node, type) => {
@@ -539,7 +540,7 @@ export const tableCaption = $nodeSchema(TABLE_CAPTION, () => ({
 export const tableCaptionView = $view(tableCaption.node, () => (initial) => {
   let node = initial;
   const dom = made('p', 'konzilo-table-caption');
-  dom.dataset.konziloTableCaption = '';
+  dom.setAttribute(TABLE_CAPTION_ATTRIBUTE, '');
   dom.dataset.hint = say('body.tableCaptionHint');
   const showEmpty = () => dom.classList.toggle('is-empty', node.content.size === 0);
   showEmpty();

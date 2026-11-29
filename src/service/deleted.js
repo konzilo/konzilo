@@ -9,7 +9,7 @@
 // last one learned are asked for; a branch whose history was written anew, as by a purge, is
 // learned again from its start.
 
-import { commitsFrom } from '../forgejo.js';
+import { branchHead, commitsFrom, filesAt } from '../forgejo.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from '../format/masters.js';
 
 // The branch the editor saves to.
@@ -68,8 +68,8 @@ export function deletions({ ask, textAt, saved }) {
   let learning = Promise.resolve();
   const learn = () => {
     learning = learning.catch(() => {}).then(async () => {
-      const head = (await (await ask(`/branches/${BRANCH}`)).json())?.commit?.id;
-      if (typeof head !== 'string' || head === learned.head) return;
+      const head = await branchHead(ask, BRANCH);
+      if (head === null || head === learned.head) return;
       let newer = null;
       if (learned.head !== null) {
         try {
@@ -90,16 +90,10 @@ export function deletions({ ask, textAt, saved }) {
     return learning;
   };
 
-  const filesAt = async (head) => {
-    if (standing.head === head) return standing.files;
-    const files = new Set();
-    for (let page = 1; ; page += 1) {
-      const { tree, truncated } = await (await ask(`/git/trees/${encodeURIComponent(head)}?recursive=true&per_page=1000&page=${page}`)).json();
-      for (const { path, type } of tree ?? []) if (type === 'blob') files.add(path);
-      if (!truncated) break;
-    }
-    standing = { head, files };
-    return files;
+  // The paths of the files on the branch at `head`.
+  const pathsAt = async (head) => {
+    if (standing.head !== head) standing = { head, files: new Set((await filesAt(ask, head)).map(({ path }) => path)) };
+    return standing.files;
   };
 
   return {
@@ -109,7 +103,7 @@ export function deletions({ ask, textAt, saved }) {
       const { head, changed } = learned;
       const change = changed.get(path);
       const kind = deletable(path);
-      if (head === null || !change || change.parent === null || kind === null || (await filesAt(head)).has(path)) return null;
+      if (head === null || !change || change.parent === null || kind === null || (await pathsAt(head)).has(path)) return null;
       return { path, ...kind };
     },
 
@@ -121,7 +115,7 @@ export function deletions({ ask, textAt, saved }) {
     async list({ page = 1, perPage, collection = null, deletable }) {
       await learn();
       const { head, changed } = learned;
-      const files = head === null ? new Set() : await filesAt(head);
+      const files = head === null ? new Set() : await pathsAt(head);
       const found = [];
       for (const [path, change] of changed) {
         if (files.has(path) || change.parent === null) continue;

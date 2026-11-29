@@ -12,6 +12,8 @@
 // its record (build/record.js), so that a listed address is the one the build resolved
 // (intake/resolve.js), never one worked out beside it.
 
+import { branchHead, filesAt } from '../forgejo.js';
+import { headingAnchorOf } from '../format/body.js';
 import { POST_STATUSES, DRAFT } from '../format/post-status.js';
 import { postParts } from '../intake/source.js';
 import { reader as siteReader } from '../intake/reader.js';
@@ -35,11 +37,8 @@ export function headingAnchors(body, reader = siteReader) {
   const found = [];
   const walk = (node) => {
     if (node.type === 'heading') {
-      const [open, close] = node.children ?? [];
-      const id = open?.type === 'html' ? /^<a\s+id\s*=\s*(?:"([^"]*)"|'([^']*)')\s*>$/.exec(open.value.trim()) : null;
-      if (id && close?.type === 'html' && close.value.trim().toLowerCase() === '</a>' && (id[1] ?? id[2]) !== '') {
-        found.push({ anchor: id[1] ?? id[2], text: plain(node.children.slice(2)).replace(/\s+/g, ' ').trim() });
-      }
+      const anchor = headingAnchorOf(node.children ?? []);
+      if (anchor) found.push({ anchor, text: plain(node.children.slice(2)).replace(/\s+/g, ' ').trim() });
       return;
     }
     for (const child of node.children ?? []) walk(child);
@@ -102,22 +101,13 @@ export function titleList({ ask, site, record }) {
   // The files of the branch at the head last read, each { path, version }.
   let standing = { head: null, files: [] };
 
-  const filesAt = async (head) => {
-    const files = [];
-    for (let page = 1; ; page += 1) {
-      const { tree, truncated } = await (await ask(`/git/trees/${encodeURIComponent(head)}?recursive=true&per_page=1000&page=${page}`)).json();
-      for (const { path, type, sha } of tree ?? []) if (type === 'blob') files.push({ path, version: sha });
-      if (!truncated) return files;
-    }
-  };
-
   // One look at the branch at a time, each reading only what is new.
   let reading = Promise.resolve();
   const read = (placed) => {
     reading = reading.catch(() => {}).then(async () => {
-      const head = (await (await ask(`/branches/${BRANCH}`)).json())?.commit?.id;
-      if (typeof head !== 'string') throw new Error('Forgejo named no latest commit of the source');
-      const files = head === standing.head ? standing.files : await filesAt(head);
+      const head = await branchHead(ask, BRANCH);
+      if (head === null) throw new Error('Forgejo named no latest commit of the source');
+      const files = head === standing.head ? standing.files : await filesAt(ask, head);
       const wanted = files.map((file) => ({ ...file, place: placed(file.path) })).filter(({ place }) => place !== null);
       const next = new Map(wanted.filter(({ version }) => known.has(version)).map(({ version }) => [version, known.get(version)]));
       const unknown = [...new Map(wanted.filter(({ version }) => !next.has(version)).map((file) => [file.version, file])).values()];
