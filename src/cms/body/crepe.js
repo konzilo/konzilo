@@ -80,6 +80,8 @@ import { findParent } from '@milkdown/kit/prose';
 import { $remark } from '@milkdown/kit/utils';
 
 import { editEmbed } from './embed-edit.js';
+import { editForm } from './form-edit.js';
+import { formNode, formView, insertForm, insertObjection, objectionNode, objectionView } from './form-nodes.js';
 import { readFormat, writerOptions } from './format.js';
 import { linkOptions } from './link-options.js';
 import {
@@ -133,6 +135,8 @@ const ICONS = {
   gallery: ICON('<path d="M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2m-11-4 2.03 2.71L16 11l4 5H8zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6z"/>'),
   image: ICON('<path d="M5 21q-.825 0-1.412-.587T3 19V5q0-.825.588-1.412T5 3h14q.825 0 1.413.588T21 5v14q0 .825-.587 1.413T19 21zm0-2h14V5H5zm1-2h12l-3.75-5-3 4L9 13zM5 19V5z"/>'),
   formula: ICON('<path d="M18 4H6v2.2l6.2 5.8L6 17.8V20h12v-3h-2v1H9.4l5.6-6-5.6-6H16v1h2z"/>'),
+  form: ICON('<path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v12h14V6zm2 2h10v2H7zm0 4h10v2H7zm6 3h4v2h-4z"/>'),
+  objection: ICON('<path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 0 0-6.3 12.9L16.9 5.7A8 8 0 0 0 12 4zm6.3 3.1L7.1 18.3A8 8 0 0 0 18.3 7.1z"/>'),
 };
 
 // What an element brings, which goes when a type does not take it.
@@ -149,10 +153,15 @@ const PARTS = {
 // empty line, an id on a heading, and a `# ` that makes a level 1 heading.
 const NEVER = [docSchema, hrAttr, hrSchema, insertHrCommand, insertHrInputRule, imageAttr, imageSchema, insertImageCommand, updateImageCommand, wrapInTaskListInputRule, uploadPlugin, remarkPreserveEmptyLinePlugin, syncHeadingIdPlugin, wrapInHeadingInputRule];
 
-const menu = (takes, images, formulas) => {
+// `site`: the site's forms, { forms, labels, editable }, and whether it counts visits without
+// storage before consent, `countsWithoutStorage`, which decide whether a form and the right to
+// object are on offer.
+const menu = (takes, images, formulas, site) => {
   const headings = takes('heading') ? {} : null;
   const withImages = takes('image') && images !== null;
   const withGalleries = withImages && takes('gallery');
+  const withForms = takes('form') && site.forms.length > 0;
+  const withObjection = takes('consent-objection') && site.countsWithoutStorage;
   const item = (name) => ({ label: say(name) });
   return {
     // Close to its block, so that the field's left margin need not be wider than it is.
@@ -170,7 +179,7 @@ const menu = (takes, images, formulas) => {
       divider: null,
     },
     listGroup: takes('list') ? { label: say('body.listGroup'), bulletList: item('body.bulletList'), orderedList: item('body.orderedList'), taskList: null } : null,
-    advancedGroup: takes('code') || takes('table') || withImages || takes('embed') || takes('block-math')
+    advancedGroup: takes('code') || takes('table') || withImages || takes('embed') || takes('block-math') || withForms || withObjection
       ? { label: say('body.moreGroup'), image: null, math: null, codeBlock: takes('code') ? item('body.code') : null, table: takes('table') ? item('body.table') : null }
       : null,
     buildMenu(builder) {
@@ -196,6 +205,32 @@ const menu = (takes, images, formulas) => {
               if (answer) commands.call(insertEmbed.key, answer.address);
               ctx.get(editorViewCtx).focus();
             }).catch((error) => console.warn(`The embed was not put in: ${error.message}`));
+          },
+        });
+      }
+      // Before the block formula, so that `/form` comes to the form first.
+      if (withForms) {
+        builder.getGroup('advanced').addItem('form', {
+          label: say('body.form'),
+          icon: ICONS.form,
+          onRun: (ctx) => {
+            const commands = ctx.get(commandsCtx);
+            commands.call(clearTextInCurrentBlockCommand.key);
+            void editForm(site).then((answer) => {
+              if (answer) commands.call(insertForm.key, answer);
+              ctx.get(editorViewCtx).focus();
+            }).catch((error) => console.warn(`The form was not put in: ${error.message}`));
+          },
+        });
+      }
+      if (withObjection) {
+        builder.getGroup('advanced').addItem('objection', {
+          label: say('body.objection'),
+          icon: ICONS.objection,
+          onRun: (ctx) => {
+            const commands = ctx.get(commandsCtx);
+            commands.call(clearTextInCurrentBlockCommand.key);
+            commands.call(insertObjection.key);
           },
         });
       }
@@ -293,11 +328,15 @@ const toolbarOptions = (takes, formulas) => ({
 // An editor on `root` holding `value`: { write(), view, destroy() }. `changed` is told of each
 // change to the document, which may be no real edit: a trailing paragraph is one too. `images`:
 // { choose(), chooseSeveral(), picture(address) } as the field gives them, or null where there
-// is no library. `frames`: those an image's focal point is moved by in its dialog.
-export async function makeEditor({ root, value, elements, changed, images = null, frames = [] }) {
+// is no library. `frames`: those an image's focal point is moved by in its dialog. `forms`: the
+// names of the site's forms, `formLabels` their labels in the interface language, and `editable`
+// what an editor may change of each, as the generated configuration gives them;
+// `countsWithoutStorage`, whether the site counts visits without storage before consent.
+export async function makeEditor({ root, value, elements, changed, images = null, frames = [], forms = [], formLabels = {}, editable = {}, countsWithoutStorage = false }) {
   const taken = new Set(elements);
   const takes = (element) => taken.has(element);
-  const policy = { takes, pasting: false };
+  const policy = { takes, pasting: false, forms, editable };
+  const site = { forms, labels: formLabels, editable, countsWithoutStorage };
   let ownPaste = false;
   // Formulas, and Temml with them, load only for a type that takes them.
   const formulas = takes('inline-math') || takes('block-math') ? await import('./formulas.js') : null;
@@ -362,10 +401,12 @@ export async function makeEditor({ root, value, elements, changed, images = null
     }));
   });
 
-  editor.use(bodyDocument(takes('image') || takes('embed') || takes('block-math'))).use(markOrder.flat()).use(keptBlock).use(superscript).use(subscript).use(toggleSuperscript).use(toggleSubscript);
+  editor.use(bodyDocument(takes('image') || takes('embed') || takes('block-math') || takes('form') || takes('consent-objection'))).use(markOrder.flat()).use(keptBlock).use(superscript).use(subscript).use(toggleSuperscript).use(toggleSubscript);
   if (takes('embed')) editor.use(embedNode).use(insertEmbed).use(embedView);
   if (takes('image')) editor.use(imageNode).use(insertImage).use(imageStaysAnImage).use(imageView(images?.picture ?? null, frames));
   if (takes('image') && takes('gallery')) editor.use(galleryCaption).use(galleryNode).use(insertGallery).use(galleriesHoldTwo).use(galleryView(images, frames)).use(galleryCaptionView);
+  if (takes('form')) editor.use(formNode).use(insertForm).use(formView(site));
+  if (takes('consent-objection')) editor.use(objectionNode).use(insertObjection).use(objectionView);
   if (takes('heading')) editor.use(headingWithAnchor).use(headingInputRule);
   if (takes('quote')) editor.use(citation).use(quoteWithCitation).use(toggleCitation);
   if (takes('footnotes')) editor.use(insertFootnote).use(footnotesInStep);
@@ -382,7 +423,7 @@ export async function makeEditor({ root, value, elements, changed, images = null
     .addFeature(linkTooltip, { inputPlaceholder: say('body.linkPlaceholder') })
     .addFeature(placeholder, { text: say('body.placeholder'), mode: 'block' })
     .addFeature(toolbar, toolbarOptions(takes, formulas))
-    .addFeature(blockEdit, menu(takes, images, formulas));
+    .addFeature(blockEdit, menu(takes, images, formulas, site));
   // After the tooltip, whose own configuration it extends.
   linkOptions(editor);
   if (takes('list')) crepe.addFeature(listItem, {});
