@@ -66,7 +66,11 @@ describe('the site\'s body styles in the body field', () => {
 
         await signIn(session, site);
         await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        await page.goto(`${site.origin.admin}/#/collections/articles`);
+        // As a link within the editor leads there, without loading the page again, which in WebKit
+        // would leave a read the editor has under way refused, and the editor saying so.
+        await page.evaluate(() => {
+          window.location.hash = '#/collections/articles';
+        });
         await page.getByText(ARTICLE_TITLE).first().click();
         const text = page.locator('.konzilo-body-visual .ProseMirror.konzilo-site-body.body-text');
         await text.waitFor({ timeout: 60_000 });
@@ -80,6 +84,9 @@ describe('the site\'s body styles in the body field', () => {
         await page.getByRole('button', { name: 'Add a caption' }).click();
         await page.keyboard.type('What we packed', { delay: 30 });
         assert.deepEqual(await lookOf(text.locator('.konzilo-table-caption')), onTheSite.caption, 'a table\'s caption');
+        // Undone, so that the form is left as it opened, with nothing to ask about.
+        for (let presses = 0; presses < 40 && await text.locator('.konzilo-table-caption').count() > 0; presses += 1) await page.keyboard.press('ControlOrMeta+z');
+        assert.equal(await text.locator('.konzilo-table-caption').count(), 0, 'the caption undone');
 
         // The frame keeps the room for the block handle, and a kept block its own look.
         assert.equal(await text.evaluate((element) => getComputedStyle(element).paddingLeft), '80px');
