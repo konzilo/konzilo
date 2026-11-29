@@ -247,18 +247,33 @@ const samePoint = (one, other) => (one ?? null) === (other ?? null) || (one?.x =
 
 const imageOf = ({ schema }, chosen) => schema.nodes[IMAGE].create({ src: chosen.src, alt: chosen.alt, width: chosen.displayWidth ?? null, focalPoint: chosen.focalPoint ?? null }, chosen.caption ? schema.text(chosen.caption) : null);
 
-// A block in place of an empty block, or after the block at the cursor, with the cursor after it,
-// so that writing can go on.
-export function putAtCursor(state, dispatch, node) {
+// A site's own container (component-node.js), which holds blocks as the body does.
+export const CONTAINER = 'konzilo_container';
+
+// The depth of the block the cursor is in, or around it, that stands at the top of the body or
+// right inside a container, or 0 where the cursor stands between such blocks.
+export function blockDepth($pos) {
+  for (let depth = $pos.depth; depth > 0; depth -= 1) {
+    if (depth === 1 || $pos.node(depth - 1).type.name === CONTAINER) return depth;
+  }
+  return 0;
+}
+
+// A block in place of an empty block, or after the block at the cursor, at the top of the body or
+// in the container the cursor is in, with the cursor after it, so that writing can go on, or
+// `inside` it, that far from its start.
+export function putAtCursor(state, dispatch, node, inside = null) {
   const { $from } = state.selection;
-  const at = $from.depth === 0 ? $from.pos : $from.before(1);
+  const depth = blockDepth($from);
+  const at = depth === 0 ? $from.pos : $from.before(depth);
   const block = state.doc.nodeAt(at);
   const empty = block?.type === state.schema.nodes.paragraph && block.content.size === 0;
   const place = empty ? at : at + (block?.nodeSize ?? 0);
   const tr = empty ? state.tr.replaceWith(at, at + block.nodeSize, node) : state.tr.insert(place, node);
   const after = place + node.nodeSize;
   if (after >= tr.doc.content.size) tr.insert(after, state.schema.nodes.paragraph.create());
-  dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(after + 1))).scrollIntoView());
+  const cursor = inside === null ? after + 1 : place + inside;
+  dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(cursor))).scrollIntoView());
 }
 
 // An image in the body, from what the chooser gave.
@@ -304,8 +319,9 @@ export const galleriesHoldTwo = $prose(() => new Plugin({
   appendTransaction: (transactions, _, { doc, tr }) => {
     if (!transactions.some(({ docChanged }) => docChanged)) return null;
     const alone = [];
-    doc.forEach((node, offset) => {
+    doc.descendants((node, offset) => {
       if (node.type.name === GALLERY && node.childCount <= 2) alone.push({ node, offset });
+      return node.type.name === CONTAINER;
     });
     for (const { node, offset } of alone.reverse()) {
       const { firstChild: image, lastChild: caption } = node;
@@ -576,7 +592,7 @@ export const addTableCaption = $command('KonziloAddTableCaption', (ctx) => () =>
   const { $from } = state.selection;
   for (let depth = $from.depth; depth > 0; depth -= 1) {
     if ($from.node(depth).type.name !== 'table') continue;
-    if (depth !== 1) return false;
+    if (depth !== 1 && $from.node(depth - 1).type.name !== CONTAINER) return false;
     const pos = $from.before(depth);
     if (state.doc.resolve(pos).nodeBefore?.type.name === TABLE_CAPTION) {
       dispatch?.(state.tr.setSelection(TextSelection.create(state.doc, pos - 1)).scrollIntoView());
@@ -592,11 +608,13 @@ export const addTableCaption = $command('KonziloAddTableCaption', (ctx) => () =>
   return false;
 });
 
-// The table at the top of the body that the selection is in, with no caption above it, or null.
+// The table at the top of the body, or right inside a container, that the selection is in, with no
+// caption above it, or null.
 function uncaptionedTableAt({ doc, selection: { $from } }) {
-  if ($from.depth < 1 || $from.node(1).type.name !== 'table') return null;
-  const pos = $from.before(1);
-  if (doc.resolve(pos).nodeBefore?.type.name === TABLE_CAPTION || !holdsOnlyText($from.node(1))) return null;
+  const depth = blockDepth($from);
+  if (depth === 0 || $from.node(depth).type.name !== 'table') return null;
+  const pos = $from.before(depth);
+  if (doc.resolve(pos).nodeBefore?.type.name === TABLE_CAPTION || !holdsOnlyText($from.node(depth))) return null;
   return pos;
 }
 
@@ -628,8 +646,9 @@ export const tableCaptions = $prose((ctx) => new Plugin({
   appendTransaction(transactions, _, state) {
     if (!transactions.some(({ docChanged }) => docChanged)) return null;
     const stray = [];
-    state.doc.forEach((node, pos) => {
+    state.doc.descendants((node, pos) => {
       if (node.type.name === TABLE_CAPTION && state.doc.nodeAt(pos + node.nodeSize)?.type.name !== 'table') stray.push(pos);
+      return node.type.name === CONTAINER;
     });
     if (stray.length === 0) return null;
     const tr = state.tr;

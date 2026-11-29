@@ -79,7 +79,7 @@ import {
 import { findParent } from '@milkdown/kit/prose';
 import { $remark } from '@milkdown/kit/utils';
 
-import { componentKeys, inLabel, insertComponent, labelledLeafNode, labelledLeafView, LABELLED_LEAF, leafNode, leafView } from './component-node.js';
+import { componentKeys, containerKeys, containerNode, containerView, inLabel, insertComponent, labelledLeafNode, labelledLeafView, LABELLED_LEAF, leafNode, leafView } from './component-node.js';
 import { siteComponents } from './components.js';
 import { editEmbed } from './embed-edit.js';
 import { editForm } from './form-edit.js';
@@ -164,8 +164,8 @@ const PARTS = {
 // empty line, an id on a heading, and a `# ` that makes a level 1 heading.
 const NEVER = [docSchema, hrAttr, hrSchema, insertHrCommand, insertHrInputRule, imageAttr, imageSchema, insertImageCommand, updateImageCommand, wrapInTaskListInputRule, uploadPlugin, remarkPreserveEmptyLinePlugin, syncHeadingIdPlugin, wrapInHeadingInputRule];
 
-// The site's own leaves a type takes, in the order the site declares them.
-const leavesTaken = (takes) => Object.values(siteComponents()).filter((component) => component.form === 'leaf' && takes(component.element));
+// The site's own components a type takes, leaves and containers, in the order the site declares them.
+const componentsTaken = (takes) => Object.values(siteComponents()).filter((component) => takes(component.element));
 
 // `site`: the site's forms, { forms, labels, editable }, and whether it counts visits without
 // storage before consent, `countsWithoutStorage`, which decide whether a form and the right to
@@ -199,10 +199,10 @@ const menu = (takes, images, formulas, site, lists) => {
       ? { label: say('body.moreGroup'), image: null, math: null, codeBlock: takes('code') ? item('body.code') : null, table: takes('table') ? item('body.table') : null }
       : null,
     buildMenu(builder) {
-      const leaves = leavesTaken(takes);
-      if (leaves.length > 0) {
+      const components = componentsTaken(takes);
+      if (components.length > 0) {
         const group = builder.addGroup('components', say('body.componentGroup'));
-        for (const component of leaves) {
+        for (const component of components) {
           group.addItem(`component-${component.name}`, {
             label: component.label,
             icon: ICONS.component,
@@ -456,7 +456,9 @@ export async function makeEditor({ root, value, elements, changed, images = null
     }));
   });
 
-  editor.use(bodyDocument(takes('image') || takes('embed') || takes('block-math') || takes('table') || takes('form') || takes('consent-objection') || takes('post-list'))).use(markOrder.flat()).use(keptBlock).use(superscript).use(subscript).use(toggleSuperscript).use(toggleSubscript);
+  const components = componentsTaken(takes);
+  const containers = components.some((component) => component.form === 'container');
+  editor.use(bodyDocument(takes('image') || takes('embed') || takes('block-math') || takes('table') || takes('form') || takes('consent-objection') || takes('post-list') || containers)).use(markOrder.flat()).use(keptBlock).use(superscript).use(subscript).use(toggleSuperscript).use(toggleSubscript);
   if (takes('embed')) editor.use(embedNode).use(insertEmbed).use(embedView);
   if (takes('image')) editor.use(imageNode).use(insertImage).use(imageStaysAnImage).use(imageView(images?.picture ?? null, frames));
   if (takes('image') && takes('gallery')) editor.use(galleryCaption).use(galleryNode).use(insertGallery).use(galleriesHoldTwo).use(galleryView(images, frames)).use(galleryCaptionView);
@@ -467,7 +469,8 @@ export async function makeEditor({ root, value, elements, changed, images = null
   if (takes('heading')) editor.use(headingWithAnchor).use(headingInputRule);
   if (takes('quote')) editor.use(citation).use(quoteWithCitation).use(toggleCitation);
   if (takes('footnotes')) editor.use(insertFootnote).use(footnotesInStep);
-  if (leavesTaken(takes).length > 0) editor.use(leafNode).use(labelledLeafNode).use(leafView).use(labelledLeafView).use(insertComponent).use(componentKeys);
+  if (components.length > 0) editor.use(leafNode).use(labelledLeafNode).use(leafView).use(labelledLeafView).use(insertComponent).use(componentKeys);
+  if (containers) editor.use(containerNode).use(containerView).use(containerKeys);
   // Formulas, read by the rule: `$…$` too where the type takes inline formulas.
   if (formulas) editor.use(formulas.remarkFormulas(takes('inline-math'))).use(formulas.formulaReading);
   if (takes('inline-math')) editor.use(formulas.inlineFormula).use(formulas.inlineFormulaView).use(formulas.insertFormula).use(formulas.formulaInputRule);

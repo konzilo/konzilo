@@ -6,7 +6,7 @@
 import { formulaText, imageTitleIn, isImageTitle, linkAddress, splitAutolinks, writtenAsBlock } from '../../format/body.js';
 import { embedOf } from '../../format/embeds.js';
 import rules from '../../format/rules.json' with { type: 'json' };
-import { leafIn } from './component-attributes.js';
+import { containerIn, containerText, leafIn } from './component-attributes.js';
 import { siteComponents } from './components.js';
 import { captionedTable, hasCaption, structuredTable } from './table-caption.js';
 import { formOf, isObjection } from './forms.js';
@@ -189,6 +189,40 @@ function asDirective(node, source, policy) {
   return policy.takes('consent-objection') && isObjection(text) ? { type: 'konziloObjection' } : null;
 }
 
+// A paragraph that is no more than a fence of colons, as the number of them, or null.
+const fenceOf = (node, source) => (node.type === 'paragraph' ? /^(:{3,})[ \t]*$/.exec(sliceOf(node, source) ?? '')?.[1].length ?? null : null);
+
+// The index of the sibling that closes the container whose opening fence is at `index`, or -1: the
+// first fence alone as long as its opening one or longer, past those of the containers inside it.
+function closingOf(children, index, source) {
+  const open = [/^:+/.exec(sliceOf(children[index], source))[0].length];
+  for (let at = index + 1; at < children.length; at += 1) {
+    const fence = fenceOf(children[at], source);
+    if (fence !== null && fence >= open.at(-1)) {
+      open.pop();
+      if (open.length === 0) return at;
+    } else if (fence === null && directiveStart(children[at], source) === 'container') open.push(/^:+/.exec(sliceOf(children[at], source))[0].length);
+  }
+  return -1;
+}
+
+// A container of the site's own the editor holds, from its opening fence at `index` to its
+// closing one, which the reader has as paragraphs around the blocks between them: { node, close },
+// `close` the index of its closing fence, or null where it is none the type takes or the field
+// can hold, which stays a kept block whole and has the check's word at Save. Its blocks are read
+// as the body's are, so that one the field cannot hold stays a kept block of its own inside it.
+function asContainer(children, index, source, policy) {
+  const text = sliceOf(children[index], source) ?? '';
+  const name = /^:{3,}([\p{L}\p{N}][\p{L}\p{N}_-]*)/u.exec(text)?.[1];
+  const component = name && Object.hasOwn(siteComponents(), name) ? siteComponents()[name] : null;
+  if (!component || component.form !== 'container' || !policy.takes(component.element)) return null;
+  const opening = containerIn(text, component);
+  const close = opening === null ? -1 : closingOf(children, index, source);
+  if (close === -1) return null;
+  const blocks = keepLaterElements(children.slice(index + 1, close), source, policy);
+  return { node: { type: 'konziloContainer', name, attributes: opening.attributes, children: blocks }, close };
+}
+
 const holdsImage = (node) => node.type === 'image' || (node.children ?? []).some(holdsImage);
 
 // Why a top-level node is kept as source, or null: it is a later element, or one its type
@@ -209,8 +243,8 @@ function keptAs(node, source, policy) {
   return null;
 }
 
-// A top-level list with each later element swapped for a block holding its own bytes. A
-// container directive takes everything to its closing fence.
+// A top-level list, or a container's, with each later element swapped for a block holding its own
+// bytes. A container directive the field cannot hold takes everything to its closing fence.
 function keepLaterElements(children, source, policy) {
   const out = [];
   for (let index = 0; index < children.length; index += 1) {
@@ -218,6 +252,12 @@ function keepLaterElements(children, source, policy) {
     const kind = keptAs(node, source, policy);
     if (kind === null) {
       out.push(node);
+      continue;
+    }
+    const container = kind === 'directive' && directiveStart(node, source) === 'container' ? asContainer(children, index, source, policy) : null;
+    if (container !== null) {
+      out.push(container.node);
+      index = container.close;
       continue;
     }
     const image = kind === 'image' && policy.takes('image') ? asImage(node) ?? (policy.takes('gallery') ? asGallery(node) : null) : null;
@@ -437,6 +477,7 @@ const LABEL = 'konziloLabel';
 const LINE = 'konziloLine';
 const FORMULA = 'konziloFormula';
 const RAW_LINK = 'konziloRawLink';
+const CONTAINER = 'konziloContainer';
 
 // A link with `target` or `rel`, as the raw `<a>` the format gives around Markdown text: `href`,
 // then `target`, then `rel`, each only when the link has it, `&` and `"` as references, and in a
@@ -541,6 +582,8 @@ export const LINE_NODE = LINE;
 export const RAW_LINK_NODE = RAW_LINK;
 // The mdast type a leaf's label is written under, inside the brackets its node writes.
 export const LABEL_NODE = LABEL;
+// The mdast type a container is written under, its `head` what stands after its fence.
+export const CONTAINER_NODE = CONTAINER;
 
 const HOLD_TEXT = new Set(['paragraph', 'heading', 'tableCell', 'tableCaption']);
 
@@ -599,6 +642,11 @@ export const writerOptions = (options) => ({
     [LINE]: () => '\n',
     [FORMULA]: formula,
     [RAW_LINK]: rawLink,
+    // A container's blocks, a table's caption with its table as at the top, inside its fences.
+    [CONTAINER](node, _, state, info) {
+      node.children = withCaptions(node.children);
+      return containerText(node.head, state.containerFlow(node, info));
+    },
     root(node, _, state, info) {
       tidy(node);
       node.children = withCaptions(node.children);

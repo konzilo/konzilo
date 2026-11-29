@@ -1,7 +1,8 @@
 // What the body field asks of the service for the list of titles internal links are chosen from
 // (ADR 0035), against a stand-in for its fetch: with what Sveltia signed in with, once while an
-// answer is on its way, again once the last answer is a while old, and the last list kept where a
-// later answer fails.
+// answer is on its way, again once the last answer is a while old, the last list kept where a
+// later answer fails, dropped where it fails for want of a credential, and never served to another
+// who signs in.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -45,17 +46,63 @@ test('reads it again once the last answer is a while old, so that a save is in i
   assert.equal(asked.length, 2);
 });
 
-test('throws where nobody is signed in, the service refuses or cannot be reached, and keeps the last list', async () => {
+test('throws where nobody is signed in, the service fails or cannot be reached, and keeps the last list where it fails', async () => {
   let at = 0;
-  const { ask } = service([{ status: 200, body: { titles: [GUIDE] } }, { status: 401, body: {} }, new Error('offline'), { status: 200, body: {} }]);
+  const { ask } = service([{ status: 200, body: { titles: [GUIDE] } }, { status: 502, body: {} }, new Error('offline'), { status: 200, body: {} }]);
   const titles = titlesFrom({ credential: () => 'token mine', ask, now: () => at, freshFor: 1 });
   await titles.read();
   at = 1;
-  await assert.rejects(titles.read(), /401/);
+  await assert.rejects(titles.read(), /502/);
   at = 2;
   await assert.rejects(titles.read(), /offline/);
   at = 3;
   await assert.rejects(titles.read(), /no list/);
   assert.deepEqual(titles.held(), [GUIDE]);
   await assert.rejects(titlesFrom({ credential: () => null, ask: async () => assert.fail('asked') }).read(), /signed in/);
+});
+
+test('drops the list where a read fails for want of a credential: nobody signed in, or one the service does not take', async () => {
+  for (const [signedIn, answer] of [[null, null], ['token mine', { status: 401, body: {} }], ['token mine', { status: 403, body: {} }]]) {
+    let at = 0;
+    let credential = 'token mine';
+    const { ask } = service([{ status: 200, body: { titles: [GUIDE] } }, ...(answer ? [answer] : [])]);
+    const titles = titlesFrom({ credential: () => credential, ask, now: () => at, freshFor: 1 });
+    await titles.read();
+    at = 1;
+    credential = signedIn;
+    await assert.rejects(titles.read());
+    credential = 'token mine';
+    assert.equal(titles.held(), null, `${signedIn} ${answer?.status}`);
+  }
+});
+
+test('never serves the list read for one who signed in to another, held or on its way', async () => {
+  let credential = 'token anna';
+  const ANNAS = { ...GUIDE, title: 'Anna\'s draft' };
+  const { asked, ask } = service([{ status: 200, body: { titles: [ANNAS] } }, { status: 200, body: { titles: [GUIDE] } }]);
+  const titles = titlesFrom({ credential: () => credential, ask, now: () => 0 });
+  await titles.read();
+  credential = 'token ebba';
+  assert.equal(titles.held(), null, 'not held for another');
+  assert.deepEqual(await titles.read(), [GUIDE], 'and read again for her, although the last answer is fresh');
+  assert.deepEqual(asked.map(({ authorization }) => authorization), ['token anna', 'token ebba']);
+
+  // An answer on its way for one who has signed out and another in is not the other's.
+  credential = 'token anna';
+  let release;
+  const slow = { asked: [], ask: async (address, init) => {
+    const first = slow.asked.push(init.headers.authorization) === 1;
+    if (first) await new Promise((resolve) => { release = resolve; });
+    return { ok: true, status: 200, json: async () => ({ titles: first ? [ANNAS] : [GUIDE] }) };
+  } };
+  const later = titlesFrom({ credential: () => credential, ask: slow.ask, now: () => 0 });
+  const annas = later.read();
+  await new Promise(setImmediate);
+  credential = 'token ebba';
+  const ebbas = later.read();
+  release();
+  assert.deepEqual(await annas, [ANNAS]);
+  assert.deepEqual(await ebbas, [GUIDE]);
+  assert.deepEqual(later.held(), [GUIDE]);
+  assert.deepEqual(slow.asked, ['token anna', 'token ebba']);
 });

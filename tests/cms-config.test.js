@@ -131,12 +131,12 @@ test('tells a body\'s field each form\'s label, and whether the site counts visi
   assert.deepEqual(bodyOf(declared).formLabels, {});
 });
 
-test('tells a body\'s field the site\'s public host, and what each type and taxonomy a link may lead to is called, for internal links', () => {
+test('tells a body\'s field every public host the site answers on, and what each type and taxonomy a link may lead to is called, for internal links', () => {
   const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
   declared.taxonomies.topics.address = '/topics/{slug}/';
   const body = field(cmsConfig(siteDescription(declared), place).collections.find((one) => one.name === 'articles').fields, 'body');
   assert.deepEqual(body.links, {
-    hosts: ['localhost:4401'],
+    hosts: ['localhost:4401', '127.0.0.1:4401', '[::1]:4401'],
     types: { article: 'Article', page: 'Page', canvas: 'Canvas' },
     taxonomies: { topics: 'Topic' },
   });

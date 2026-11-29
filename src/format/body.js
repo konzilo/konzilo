@@ -1,8 +1,8 @@
 // The body check: a post's body as its source file holds it, read through the
 // site's reader, against the rule data, and written in the exact form of the
 // content format, block by block, until the reader reads the written body as it
-// read the source. It imports nothing but focal-point.js, which imports nothing
-// either, and is handed its reader and the rule data, so that the field can run this
+// read the source. It imports nothing but focal-point.js and internal-link.js, which
+// import nothing either, and is handed its reader and the rule data, so that the field can run this
 // same implementation in the browser and give one verdict in one wording. Exact bytes are its job, not the editor's: table padding,
 // bullet characters or a bare address in angle brackets make no difference.
 //
@@ -39,6 +39,7 @@
 // problem in a body is named, in the order of its blocks.
 
 import { focalPointIn, focalPointText } from './focal-point.js';
+import { internalAddress, isInternal } from './internal-link.js';
 
 const ALNUM = /[\p{L}\p{N}]/u;
 const NAME_START = /^[\p{L}\p{N}][\p{L}\p{N}_-]*/u;
@@ -415,7 +416,7 @@ function readsAsReference(reference, scope) {
 // host. A fragment alone would land on the site's root in a feed or an alternate.
 function linkProblem(href, scope) {
   if (scope.written) return null;
-  if (href.startsWith('konzilo:')) return null;
+  if (isInternal(href)) return null;
   if (href.startsWith('#')) return { key: 'link-fragment', values: { address: href } };
   const { schemes, paths } = scope.rules.links;
   if (paths && href.startsWith('/') && !href.startsWith('//')) return null;
@@ -1249,13 +1250,13 @@ function resolved(nodes, scope) {
   for (const node of nodes) {
     if (node.children) node.children = resolved(node.children, scope);
     if (node.type === 'image') resolveImage(node, scope);
-    if (node.type !== 'link' || !node.href.startsWith('konzilo:')) {
+    const internal = node.type === 'link' ? internalAddress(node.href) : null;
+    if (internal === null) {
       out.push(node);
       continue;
     }
-    const [id, ...fragment] = node.href.slice('konzilo:'.length).split('#');
     const where = node.at ?? {};
-    const target = scope.link(id, fragment.join('#') || null);
+    const target = scope.link(internal.reference, internal.fragment);
     const entry = { path: where.path, name: where.element, line: where.line };
     if (target.reason) scope.problems.push({ ...entry, reason: target.reason });
     if (target.warning) scope.warnings.push({ ...entry, reason: { ...target.warning, values: { ...target.warning.values, text: plainText(node.children) } } });
