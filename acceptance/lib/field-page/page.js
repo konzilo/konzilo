@@ -12,7 +12,7 @@ import { displayWidthBox } from '../../../src/cms/image/display-width.js';
 import { mountImageField } from '../../../src/cms/image/field.js';
 import { focalPointPicker } from '../../../src/cms/image/focal-point.js';
 import { handsFor, loadFormulas, loadReader } from '../../../src/cms/body/check.js';
-import { blockAt } from '../../../src/cms/body/place.js';
+import { blockAt, bodyBlocks } from '../../../src/cms/body/place.js';
 import { mountBodyField } from '../../../src/cms/body/field.js';
 import { useInterfaceLanguage } from '../../../src/cms/interface-language.js';
 import { PLACE_EVENT } from '../../../src/cms/preview/paths.js';
@@ -244,10 +244,14 @@ globalThis.fieldPage = {
     });
     return found;
   },
-  // The block a place from the preview leads to, or null.
+  // The block a place from the preview leads to, by its place among the body's blocks as the page
+  // has them, a table's caption being its table's, or null.
   placeIndex(place) {
-    const found = blockAt(viewOf().state.doc, place);
-    return found ? viewOf().state.doc.resolve(found.pos).index(0) : null;
+    const { doc } = viewOf().state;
+    const found = blockAt(doc, place);
+    if (!found) return null;
+    const top = doc.resolve(found.pos).index(0);
+    return bodyBlocks(doc).findIndex(({ pos }) => pos === doc.resolve(found.pos).posAtIndex(top, 0));
   },
   // A click on the preview's page, as the pane tells it, and what the field then frames: the text
   // of the block within the frame, and whether the frame is in sight, or null where it frames none.
