@@ -2838,6 +2838,250 @@ describe('the body field, alone', () => {
     });
   });
 
+  describe('a component of the site\'s own', () => {
+    // The site of content-format.md's components, with a leaf of each kind beside them, and its
+    // components as the editor's configuration gives them.
+    const declared = {
+      ...everyElement,
+      components: {
+        banner: {
+          label: 'Banner',
+          form: 'leaf',
+          body: 'none',
+          attributes: {
+            tone: { type: 'string', label: 'Tone', values: ['calm', 'loud'], default: 'calm' },
+            anchor: { type: 'string', label: 'Anchor', pattern: '^[a-z-]*$', default: '', refusal: '"{value}" is no anchor; write lowercase letters and hyphens' },
+            width: { type: 'integer', label: 'Width', default: 1 },
+            wide: { type: 'boolean', label: 'Wide', default: false },
+          },
+        },
+        eyebrow: { label: 'Eyebrow', form: 'leaf', body: 'text' },
+        list: { label: 'Series', form: 'container', body: 'blocks' },
+      },
+      types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'banner', 'eyebrow', 'list-directive'] } },
+    };
+    const { components } = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
+    const elements = declared.types.page.elements;
+    const opened = (body, options = {}) => call('open', body, { components, elements, ...options });
+    const intakeOf = (body) => {
+      const result = run({ [pagePath]: pageSource(body) }, declared);
+      return { refusals: result.refusals.map((one) => one.message), body: bodyOf(written(result)['pages/hello-world.md'] ?? '') };
+    };
+    const frame = (name) => page.locator(`.konzilo-component[data-component="${name}"]`);
+    const control = (name, label) => frame(name).getByLabel(label, { exact: true });
+    const place = async (label) => {
+      await call('focusEnd');
+      if (!(await call('atEmptyBlock'))) await page.keyboard.press('Enter');
+      await page.keyboard.type(`/${label}`, { delay: KEY_DELAY });
+      await page.locator('.milkdown-slash-menu li.hover', { hasText: label }).waitFor();
+      await page.keyboard.press('Enter');
+    };
+
+    test('opens in a frame that names it, with its form and its label in place, and changes nothing', async () => {
+      const body = 'One\n\n::banner{tone="loud" anchor="the-start" width="3" wide="true"}\n\n::eyebrow[Opening _hours_ with **all** `of` [it](/a-guide/)]\n\nTwo';
+      assert.equal(intakeOf(body).body, body, 'the exact form');
+      assert.equal(await opened(body), 'editor');
+      assert.deepEqual(await call('components'), [
+        { name: 'banner', attributes: { tone: 'loud', anchor: 'the-start', width: '3', wide: 'true' }, text: '' },
+        { name: 'eyebrow', attributes: {}, text: 'Opening hours with all of it' },
+      ]);
+      assert.equal(await frame('banner').locator('.konzilo-component-label').textContent(), 'Banner');
+      assert.equal(await frame('eyebrow').locator('.konzilo-component-label').textContent(), 'Eyebrow');
+      assert.equal(await control('banner', 'Tone').inputValue(), 'loud');
+      assert.equal(await control('banner', 'Anchor').inputValue(), 'the-start');
+      assert.equal(await control('banner', 'Width').inputValue(), '3');
+      assert.equal(await control('banner', 'Wide').isChecked(), true);
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('written'), body);
+    });
+
+    test('opens a leaf whose attributes are written otherwise with its meaning, and writes nothing', async () => {
+      const body = "::banner{wide=true tone='loud' width=\"1\"}\n\n::eyebrow\n\n::eyebrow[]";
+      assert.equal(await opened(body), 'editor');
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('written'), intakeOf(body).body);
+    });
+
+    test('from the block menu, a leaf with no body and one with a label, written in the exact form', async () => {
+      await opened('One');
+      await place('Banner');
+      await call('flush');
+      assert.equal(await call('value'), 'One\n\n::banner');
+      await place('Eyebrow');
+      await page.keyboard.type('Every day', { delay: KEY_DELAY });
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('After', { delay: KEY_DELAY });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, 'One\n\n::banner\n\n::eyebrow[Every day]\n\nAfter');
+      assert.deepEqual(intakeOf(value), { refusals: [], body: value });
+      assert.deepEqual((await call('check', value, FORMS, {}, elements)).reasons, []);
+    });
+
+    test('offers only the components the type takes, by their labels', async () => {
+      await opened('One', { elements: [...everyElement.types.page.elements, 'eyebrow'] });
+      await call('focusEnd');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('/', { delay: KEY_DELAY });
+      await page.locator('.milkdown-slash-menu[data-show="true"]').waitFor();
+      const offered = await page.locator('.milkdown-slash-menu li').allTextContents();
+      assert.ok(offered.some((label) => /Eyebrow/.test(label)), offered.join());
+      assert.ok(!offered.some((label) => /Banner|Series/.test(label)), offered.join());
+      await page.keyboard.press('Escape');
+    });
+
+    test('sets each attribute through its control, leaves one at its default out, and writes the declared order', async () => {
+      await opened('::banner');
+      await control('banner', 'Wide').check();
+      await control('banner', 'Width').fill('3');
+      await control('banner', 'Tone').selectOption('loud');
+      await control('banner', 'Anchor').fill('the-start');
+      await call('flush');
+      assert.equal(await call('value'), '::banner{tone="loud" anchor="the-start" width="3" wide="true"}');
+      await control('banner', 'Tone').selectOption('calm');
+      await control('banner', 'Width').fill('1');
+      await control('banner', 'Wide').uncheck();
+      await call('flush');
+      assert.equal(await call('value'), '::banner{anchor="the-start"}');
+      await control('banner', 'Anchor').fill('');
+      await call('flush');
+      assert.equal(await call('value'), '::banner');
+      assert.match(await frame('banner').textContent(), /calm \(default\)/);
+      assert.equal(await control('banner', 'Width').getAttribute('placeholder'), '1');
+      assert.match(await frame('banner').textContent(), /Default: off/);
+    });
+
+    test('takes a change of an attribute as one undo', async () => {
+      await opened('::banner\n\nOne');
+      await control('banner', 'Tone').selectOption('loud');
+      await call('flush');
+      assert.equal(await call('value'), '::banner{tone="loud"}\n\nOne');
+      await call('undoAll');
+      assert.equal(await call('value'), '::banner\n\nOne');
+      assert.equal(await control('banner', 'Tone').inputValue(), 'calm');
+    });
+
+    test('refuses a value it does not take in the site\'s own words, on its frame and at Save', async () => {
+      await opened('::banner');
+      await control('banner', 'Anchor').fill('Not One');
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, '::banner{anchor="Not One"}');
+      const words = '"Not One" is no anchor; write lowercase letters and hyphens';
+      assert.equal(await frame('banner').locator('.konzilo-component-refusal:visible').textContent(), words);
+      assert.ok((await call('check', value, FORMS, {}, elements)).reasons.some((reason) => reason.includes(words)));
+      assert.ok(intakeOf(value).refusals.some((reason) => reason.includes(words)));
+      await control('banner', 'Anchor').fill('the-end');
+      assert.equal(await frame('banner').locator('.konzilo-component-refusal:visible').count(), 0);
+    });
+
+    test('shows a value from the source that it does not take, and refuses it', async () => {
+      assert.equal(await opened('::banner{tone="shrill"}'), 'editor');
+      assert.equal(await control('banner', 'Tone').inputValue(), 'shrill');
+      assert.match(await frame('banner').locator('.konzilo-component-refusal:visible').textContent(), /shrill/);
+    });
+
+    test('writes a label\'s inline formats as the format gives them', async () => {
+      await opened('::eyebrow[Opening]');
+      await call('focusLabel');
+      await page.keyboard.type(' hours now [1] x^2 a:b', { delay: KEY_DELAY });
+      await call('selectText', 'hours');
+      await call('runMark', 'emphasis');
+      await call('selectText', 'now');
+      await call('runMark', 'strong');
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, '::eyebrow[Opening _hours_ **now** \\[1\\] x^2 a\\:b]');
+      assert.deepEqual(intakeOf(value).refusals, []);
+      assert.equal(await opened(value), 'editor');
+      assert.deepEqual((await call('components'))[0].text, 'Opening hours now [1] x^2 a:b');
+    });
+
+    test('has one line of label: a line break is none of its, and Enter leaves it', async () => {
+      await opened('::eyebrow[Opening]');
+      await call('focusLabel');
+      await page.keyboard.press('Shift+Enter');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('Next', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(await call('value'), '::eyebrow[Opening]\n\nNext');
+    });
+
+    test('is removed as a whole: chosen by its handle, or emptied of its label', async () => {
+      await opened('One\n\n::banner{tone="loud"}\n\nTwo');
+      await frame('banner').locator('.konzilo-component-label').hover();
+      const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
+      await handle.nth(1).waitFor();
+      await page.waitForTimeout(300);
+      const { x, y, width, height } = await handle.nth(1).boundingBox();
+      await page.mouse.move(x + width / 2, y + height / 2);
+      await page.mouse.down();
+      await page.mouse.up();
+      // The handle gives the focus back to the text a frame later.
+      await page.waitForFunction(() => document.activeElement?.classList.contains('ProseMirror'));
+      assert.equal(await call('selectionIsNode'), 'konzilo_leaf');
+      await page.keyboard.press('Backspace');
+      await call('flush');
+      assert.equal(await call('value'), 'One\n\nTwo');
+      await opened('One\n\n::eyebrow[Hi]');
+      await call('focusLabel');
+      for (let left = 3; left > 0; left -= 1) await page.keyboard.press('Backspace');
+      await page.keyboard.type('Plain', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(await call('value'), 'One\n\nPlain');
+    });
+
+    test('moves by its handle, whole', async () => {
+      await opened('::eyebrow[Opening _hours_]\n\nOne\n\nTwo');
+      await frame('eyebrow').locator('.konzilo-component-label').hover();
+      const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
+      await handle.nth(1).waitFor();
+      await page.waitForTimeout(300);
+      const from = await handle.nth(1).boundingBox();
+      const to = await page.locator('.milkdown .ProseMirror > p').last().boundingBox();
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(to.x + 20, to.y + to.height - 2, { steps: 12 });
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+      await call('flush');
+      assert.equal(await call('value'), 'One\n\nTwo\n\n::eyebrow[Opening _hours_]');
+    });
+
+    test('one the type does not take, or the site no longer declares, stays a kept block and is refused at Save', async () => {
+      const body = '::banner{tone="loud"}\n\n::eyebrow[Hello]';
+      const without = everyElement.types.page.elements;
+      assert.equal(await opened(body, { elements: without }), 'editor');
+      assert.deepEqual(await call('topBlocks'), ['konzilo_kept', 'konzilo_kept']);
+      assert.equal((await call('check', body, FORMS, {}, without)).reasons.length, 2);
+      assert.equal(await opened(body, { components: {} }), 'editor');
+      assert.deepEqual(await call('topBlocks'), ['konzilo_kept', 'konzilo_kept']);
+      assert.equal((await call('check', body, FORMS, {}, elements)).reasons.length, 2);
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+    });
+
+    test('one the field cannot hold stays a kept block, for the check to speak of', async () => {
+      for (const body of ['::banner{colour="red"}', '::banner[A label]', '::eyebrow[Hi]{#an-id}', '::banner{tone="loud"} after']) {
+        assert.equal(await opened(body), 'editor', body);
+        assert.deepEqual(await call('topBlocks'), ['konzilo_kept'], body);
+      }
+    });
+
+    test('opens the examples of content-format.md\'s site with components, and changes nothing', async () => {
+      const site = markedExamples(contentFormat()).checked.filter((example) => example.attributes.site === 'components');
+      assert.ok(site.length > 0);
+      for (const example of site) {
+        const body = bodyOf(exampleFile(example).contents);
+        assert.equal(await opened(body), 'editor', body);
+        await call('poke');
+        assert.deepEqual(await call('changes'), [], body);
+      }
+    });
+  });
+
   describe('a kept block', () => {
     // The contrast of an element's text against what stands behind it, up to the page.
     const contrastOf = (selector) => page.locator(selector).first().evaluate((element) => {

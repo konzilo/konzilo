@@ -12,6 +12,7 @@ import { displayWidthBox } from '../../../src/cms/image/display-width.js';
 import { mountImageField } from '../../../src/cms/image/field.js';
 import { focalPointPicker } from '../../../src/cms/image/focal-point.js';
 import { handsFor, loadFormulas, loadReader } from '../../../src/cms/body/check.js';
+import { useComponents } from '../../../src/cms/body/components.js';
 import { blockAt, bodyBlocks } from '../../../src/cms/body/place.js';
 import { mountBodyField } from '../../../src/cms/body/field.js';
 import { useInterfaceLanguage } from '../../../src/cms/interface-language.js';
@@ -74,12 +75,13 @@ const EDITABLE = { forms: { contact: ['button'], newsletter: [] } };
 
 // `answering` keeps what the field writes, as an owner would hold it on its way back, until
 // the test lets the answers come. `language` is the interface language, which the editor
-// names from its configuration.
+// names from its configuration, and `components` the site's own, as the configuration gives them.
 // `lists` is what a post list may name, as the configuration gives it, and `terms` the terms of
 // each taxonomy's folder, each { id, name }, which `termsHeld` may change while the field is open.
 let termsHeld = {};
-const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FORM_LABELS, editable = EDITABLE, countsWithoutStorage = true, answering = false, library = null, smallestWidth = null, language = 'en', frames = [], lists = null, terms = null } = {}) => {
+const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FORM_LABELS, editable = EDITABLE, countsWithoutStorage = true, answering = false, library = null, smallestWidth = null, language = 'en', frames = [], lists = null, terms = null, components = {} } = {}) => {
   useInterfaceLanguage(language);
+  useComponents(components);
   const changes = [];
   const answers = [];
   const host = document.createElement('div');
@@ -238,9 +240,10 @@ globalThis.fieldPage = {
     if (html && !text) data.setData('text/plain', html.replace(/<[^>]*>/g, ''));
     view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   },
-  // The early check's verdict, as the browser gives it, each reason in the interface language.
-  async check(body, forms, editable = {}) {
-    const { body: written, problems } = checkBody(body, handsFor(await loadReader(), { elements: EVERY_ELEMENT, forms, editable, formula: await loadFormulas() }));
+  // The early check's verdict, as the browser gives it, each reason in the interface language,
+  // on the components the field was last opened with.
+  async check(body, forms, editable = {}, elements = EVERY_ELEMENT) {
+    const { body: written, problems } = checkBody(body, handsFor(await loadReader(), { elements, forms, editable, formula: await loadFormulas() }));
     return { written, reasons: problems.map(({ reason }) => wordsShown(reason)) };
   },
   added: () => current().library.added,
@@ -341,6 +344,20 @@ globalThis.fieldPage = {
     });
     return found;
   },
+  // Each component of the site's own the document holds: its name, its attributes and its text.
+  components() {
+    const found = [];
+    viewOf().state.doc.descendants((node) => {
+      if (node.type.name === 'konzilo_leaf' || node.type.name === 'konzilo_labelled_leaf') found.push({ name: node.attrs.name, attributes: node.attrs.attributes, text: node.textContent });
+    });
+    return found;
+  },
+  focusLabel(index = 0) {
+    const view = viewOf();
+    const { node, pos } = textblocks(view).filter((one) => one.node.type.name === 'konzilo_labelled_leaf')[index];
+    selectAt(view, TextSelection.create(view.state.doc, pos + 1 + node.content.size));
+  },
+  selectionIsNode: () => viewOf().state.selection.node?.type.name ?? null,
   focusGalleryCaption(index = 0) {
     const view = viewOf();
     const captions = textblocks(view).filter(({ node }) => node.type.name === 'konzilo_gallery_caption');

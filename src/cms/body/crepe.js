@@ -79,6 +79,8 @@ import {
 import { findParent } from '@milkdown/kit/prose';
 import { $remark } from '@milkdown/kit/utils';
 
+import { componentKeys, inLabel, insertComponent, labelledLeafNode, labelledLeafView, LABELLED_LEAF, leafNode, leafView } from './component-node.js';
+import { siteComponents } from './components.js';
 import { editEmbed } from './embed-edit.js';
 import { editForm } from './form-edit.js';
 import { formNode, formView, insertForm, insertObjection, objectionNode, objectionView } from './form-nodes.js';
@@ -141,6 +143,7 @@ const ICONS = {
   gallery: ICON('<path d="M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2m-11-4 2.03 2.71L16 11l4 5H8zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6z"/>'),
   image: ICON('<path d="M5 21q-.825 0-1.412-.587T3 19V5q0-.825.588-1.412T5 3h14q.825 0 1.413.588T21 5v14q0 .825-.587 1.413T19 21zm0-2h14V5H5zm1-2h12l-3.75-5-3 4L9 13zM5 19V5z"/>'),
   formula: ICON('<path d="M18 4H6v2.2l6.2 5.8L6 17.8V20h12v-3h-2v1H9.4l5.6-6-5.6-6H16v1h2z"/>'),
+  component: ICON('<path d="M4 4h7v7H4zm2 2v3h3V6zm7-2h7v7h-7zm2 2v3h3V6zM4 13h7v7H4zm2 2v3h3v-3zm7-2h7v7h-7zm2 2v3h3v-3z"/>'),
   form: ICON('<path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v12h14V6zm2 2h10v2H7zm0 4h10v2H7zm6 3h4v2h-4z"/>'),
   objection: ICON('<path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 0 0-6.3 12.9L16.9 5.7A8 8 0 0 0 12 4zm6.3 3.1L7.1 18.3A8 8 0 0 0 18.3 7.1z"/>'),
   postList: ICON('<path d="M3 5h4v4H3zm6 1h12v2H9zM3 10h4v4H3zm6 1h12v2H9zm-6 4h4v4H3zm6 1h12v2H9z"/>'),
@@ -159,6 +162,9 @@ const PARTS = {
 // What no type has: a separator, an image of Milkdown's, a task list, an upload, a preserved
 // empty line, an id on a heading, and a `# ` that makes a level 1 heading.
 const NEVER = [docSchema, hrAttr, hrSchema, insertHrCommand, insertHrInputRule, imageAttr, imageSchema, insertImageCommand, updateImageCommand, wrapInTaskListInputRule, uploadPlugin, remarkPreserveEmptyLinePlugin, syncHeadingIdPlugin, wrapInHeadingInputRule];
+
+// The site's own leaves a type takes, in the order the site declares them.
+const leavesTaken = (takes) => Object.values(siteComponents()).filter((component) => component.form === 'leaf' && takes(component.element));
 
 // `site`: the site's forms, { forms, labels, editable }, and whether it counts visits without
 // storage before consent, `countsWithoutStorage`, which decide whether a form and the right to
@@ -192,6 +198,21 @@ const menu = (takes, images, formulas, site, lists) => {
       ? { label: say('body.moreGroup'), image: null, math: null, codeBlock: takes('code') ? item('body.code') : null, table: takes('table') ? item('body.table') : null }
       : null,
     buildMenu(builder) {
+      const leaves = leavesTaken(takes);
+      if (leaves.length > 0) {
+        const group = builder.addGroup('components', say('body.componentGroup'));
+        for (const component of leaves) {
+          group.addItem(`component-${component.name}`, {
+            label: component.label,
+            icon: ICONS.component,
+            onRun: (ctx) => {
+              const commands = ctx.get(commandsCtx);
+              commands.call(clearTextInCurrentBlockCommand.key);
+              commands.call(insertComponent.key, component.name);
+            },
+          });
+        }
+      }
       if (takes('quote')) {
         builder.getGroup('text').addItem('citation', {
           label: say('body.citation'),
@@ -378,7 +399,7 @@ export async function makeEditor({ root, value, elements, changed, images = null
   editor.config((ctx) => {
     ctx.update(remarkStringifyOptionsCtx, writerOptions);
     ctx.set(remarkGFMPlugin.options.key, { tablePipeAlign: false });
-    ctx.set(hardbreakFilterNodes.key, ['table', 'table_caption', 'code_block', 'heading', 'konzilo_citation', 'konzilo_image', 'konzilo_gallery_caption']);
+    ctx.set(hardbreakFilterNodes.key, ['table', 'table_caption', 'code_block', 'heading', 'konzilo_citation', 'konzilo_image', 'konzilo_gallery_caption', LABELLED_LEAF]);
     if (takes('heading')) {
       ctx.update(headingKeymap.key, (keys) => ({
         ...keys,
@@ -405,7 +426,7 @@ export async function makeEditor({ root, value, elements, changed, images = null
           ctx.get(commandsCtx).call(insertEmbed.key, alone);
           return true;
         }
-        const cell = inCell(view.state);
+        const cell = inCell(view.state) || inLabel(view.state);
         const caption = inImageCaption(view.state) || inTableCaption(view.state);
         const put = (slice) => view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView());
         const line = (slice) => (caption ? captionLine(slice, view.state) : oneLine(slice, view.state.schema));
@@ -441,6 +462,7 @@ export async function makeEditor({ root, value, elements, changed, images = null
   if (takes('heading')) editor.use(headingWithAnchor).use(headingInputRule);
   if (takes('quote')) editor.use(citation).use(quoteWithCitation).use(toggleCitation);
   if (takes('footnotes')) editor.use(insertFootnote).use(footnotesInStep);
+  if (leavesTaken(takes).length > 0) editor.use(leafNode).use(labelledLeafNode).use(leafView).use(labelledLeafView).use(insertComponent).use(componentKeys);
   // Formulas, read by the rule: `$…$` too where the type takes inline formulas.
   if (formulas) editor.use(formulas.remarkFormulas(takes('inline-math'))).use(formulas.formulaReading);
   if (takes('inline-math')) editor.use(formulas.inlineFormula).use(formulas.inlineFormulaView).use(formulas.insertFormula).use(formulas.formulaInputRule);
