@@ -5,9 +5,10 @@
 // when it has moved. A block with no text of its own, an embed or a kept block, goes by its place
 // alone. Gives the block's node and where it starts, or null where the block is not to be found.
 
+import { CONTAINER } from './nodes.js';
+
 const solid = (words) => words.replace(/\s+/g, '');
 const ENOUGH = 40;
-const CONTAINER = 'konzilo_container';
 
 // The blocks `parent` holds, its content starting at `start`, as the page has them: a table's
 // caption is the table's, as it is on the page, so a caption and its table are one block, which
@@ -29,8 +30,8 @@ function blocksIn(parent, start) {
 // The body's blocks as the page has them.
 export const bodyBlocks = (doc) => blocksIn(doc, 0);
 
-// The blocks a block holds as the page marks them within it, by its path: a container's blocks,
-// as the body's are, or the children of any other, a list's items say.
+// The blocks a container holds, as the page marks them within it, as the body's are, or null for
+// any other block, whose children, a list's items say, are its blocks as they stand.
 export const blocksWithin = (node, pos) => (node.type.name === CONTAINER ? blocksIn(node, pos + 1) : null);
 
 // The block at the steps below a top-level block, as far as the field holds them, and where it

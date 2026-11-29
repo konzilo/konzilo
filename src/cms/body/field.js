@@ -69,8 +69,8 @@ const sameBytes = (one, other) => one.replace(/\r\n?/g, '\n').trimEnd() === othe
 // preview's clicks and tells it of its own.
 // `frames`: those an image's focal point is moved by in its dialog, the site's aspect ratios
 // (image/frames.js). `site`: what the field knows of the site, its forms, its post lists and its
-// internal links, as makeEditor() takes it (crepe.js).
-export function mountBodyField(host, { value: given, changed, elements, site = {}, adminHost, library = null, smallestWidth = null, frames = [], withPreview = true }) {
+// internal links, as makeEditor() takes it (crepe.js), and `directives` as it takes it.
+export function mountBodyField(host, { value: given, changed, elements, directives = true, site = {}, adminHost, library = null, smallestWidth = null, frames = [], withPreview = true }) {
   const images = library && { choose: () => chooseImage({ library, smallestWidth }), chooseSeveral: () => chooseImage({ library, smallestWidth, several: true }), picture: library.picture };
   const frame = element('div', 'konzilo-body', host);
   const bar = element('div', 'konzilo-body-bar', frame);
@@ -196,7 +196,7 @@ export function mountBodyField(host, { value: given, changed, elements, site = {
       // The site's body styles, where it names them, before the text is shown in them.
       const bodyStyles = siteBodyStyles();
       await bodyStyles?.ready;
-      made = await makeEditor({ root: visual, value: opening, elements, changed: () => schedule(), images, frames, site, classes: bodyStyles?.classes ?? [] });
+      made = await makeEditor({ root: visual, value: opening, elements, directives, changed: () => schedule(), images, frames, site, classes: bodyStyles?.classes ?? [] });
     } catch (error) {
       console.warn(`The body field could not read a value: ${error.message}`);
       if (mine === generation && !gone) {

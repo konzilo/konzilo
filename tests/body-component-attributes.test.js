@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { attributesText, containerIn, containerText, leafIn, refusalOf } from '../src/cms/body/component-attributes.js';
+import { attributesText, componentIn, refusalOf } from '../src/cms/body/component-attributes.js';
+import { containerText } from '../src/format/body.js';
 
 const banner = {
   name: 'banner',
@@ -38,20 +39,37 @@ describe('the attributes as a file writes them', () => {
 });
 
 describe('a leaf read from its source', () => {
-  test('with no body, and with attributes in any of the forms a directive takes', () => {
-    assert.deepEqual(leafIn('::banner', banner), { attributes: {}, label: null });
-    assert.deepEqual(leafIn('::banner{tone="loud" width=3 note=\'it\'s\'}', banner), null, 'a quote closes a value');
-    assert.deepEqual(leafIn('::banner{tone="loud" width=3 note=\'say "hi"\'}', banner), { attributes: { tone: 'loud', width: '3', note: 'say "hi"' }, label: null });
+  const plain = { ...banner, body: 'none' };
+
+  test('with no body, and with its attributes in the exact form', () => {
+    assert.deepEqual(componentIn('::banner', plain), { attributes: {}, label: null });
+    assert.deepEqual(componentIn('::banner{tone="loud" width="3" note="it\'s"}', plain), { attributes: { tone: 'loud', width: '3', note: "it's" }, label: null });
   });
 
   test('with its label, where it stands in the source', () => {
-    assert.deepEqual(leafIn('::banner[Opening _hours_]{wide="true"}', banner), { attributes: { wide: 'true' }, label: { start: 9, end: 24 } });
-    assert.deepEqual(leafIn('::banner[A [nested](/x) link]', banner), { attributes: {}, label: { start: 9, end: 28 } });
-    assert.deepEqual(leafIn('::banner[]', banner), { attributes: {}, label: { start: 9, end: 9 } });
+    assert.deepEqual(componentIn('::banner[Opening _hours_]{wide="true"}', banner), { attributes: { wide: 'true' }, label: { start: 9, end: 24 } });
+    assert.deepEqual(componentIn('::banner[A [nested](/x) link]', banner), { attributes: {}, label: { start: 9, end: 28 } });
+    assert.deepEqual(componentIn('::banner[]', banner), { attributes: {}, label: { start: 9, end: 9 } });
   });
 
-  test('with a value\'s character references read', () => {
-    assert.deepEqual(leafIn('::banner{note="a &quot;b&quot; &amp; {c&#125;&#10;&#x41;&nbsp;"}', banner).attributes, { note: 'a "b" & {c}\nA\u00a0' });
+  test('with a value\'s escapes read', () => {
+    assert.deepEqual(componentIn('::banner{note="a &quot;b&quot; &amp; {c&#125;&#10;d"}', plain).attributes, { note: 'a "b" & {c}\nd' });
+  });
+
+  test('as nothing the field can hold where it is written otherwise than the exact form, which a form is not held in either', () => {
+    for (const source of [
+      '::banner{width="3" tone="loud"}',
+      "::banner{tone='loud'}",
+      '::banner{tone=loud}',
+      '::banner{tone="calm"}',
+      '::banner{wide="false" tone="loud"}',
+      '::banner{tone="loud"  width="3"}',
+      '::banner{ tone="loud"}',
+      '::banner{}',
+      '::banner{note="&#65;"}',
+      '::banner{note="&nbsp;"}',
+    ]) assert.equal(componentIn(source, plain), null, source);
+    assert.equal(componentIn('::banner', banner), null, 'a label left out where it takes one');
   });
 
   test('as nothing the field can hold, where the intake would refuse it or read it otherwise', () => {
@@ -67,23 +85,23 @@ describe('a leaf read from its source', () => {
       '::banner{tone="loud"',
       '::banner[a\\]',
       '::other',
-    ]) assert.equal(leafIn(source, banner), null, source);
-    assert.equal(leafIn('::banner[A label]', { ...banner, body: 'none' }), null, 'a label where it takes none');
+      ':::banner[A label]',
+    ]) assert.equal(componentIn(source, banner), null, source);
+    assert.equal(componentIn('::banner[A label]', plain), null, 'a label where it takes none');
   });
 });
 
 describe('a container read from its opening fence', () => {
   const section = { name: 'section', label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', values: ['page', 'raised'], default: 'page' } } };
 
-  test('with its fence\'s colons and its attributes', () => {
-    assert.deepEqual(containerIn(':::section', section), { attributes: {}, fence: 3 });
-    assert.deepEqual(containerIn('::::section{surface="raised"}', section), { attributes: { surface: 'raised' }, fence: 4 });
-    assert.deepEqual(containerIn(":::::section{surface='page'}", section), { attributes: { surface: 'page' }, fence: 5 });
+  test('with its attributes, behind a fence of any length', () => {
+    assert.deepEqual(componentIn(':::section', section), { attributes: {}, label: null });
+    assert.deepEqual(componentIn('::::section{surface="raised"}', section), { attributes: { surface: 'raised' }, label: null });
   });
 
-  test('as nothing the field can hold, where the intake would refuse it or read it otherwise', () => {
-    for (const source of ['::section', ':::section[A label]', ':::section{colour="red"}', ':::section{#an-id}', ':::section after', ':::other', ':::section{surface="raised"} after']) {
-      assert.equal(containerIn(source, section), null, source);
+  test('as nothing the field can hold, where the intake would refuse it, read it otherwise, or write it otherwise', () => {
+    for (const source of ['::section', ':::section[A label]', ':::section{colour="red"}', ':::section{#an-id}', ':::section after', ':::other', ':::section{surface="raised"} after', ":::::section{surface='raised'}", ':::section{surface="page"}']) {
+      assert.equal(componentIn(source, section), null, source);
     }
   });
 });

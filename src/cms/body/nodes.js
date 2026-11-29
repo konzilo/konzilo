@@ -236,9 +236,6 @@ export const embedNode = $nodeSchema(EMBED, () => ({
 // Whether text alone is an address the site embeds.
 export const isEmbeddable = (text) => /^https:\/\/\S+$/.test(text) && !embedOf(text, rules).reason;
 
-// Whether the selection is in an empty block at the top of a body, where an embed can take its place.
-export const atEmptyTopBlock = ({ selection: { empty, $from }, schema }) => empty && $from.depth === 1 && $from.parent.type === schema.nodes.paragraph && $from.parent.content.size === 0;
-
 // Whether the selection is in the caption of an image or a gallery.
 export const inImageCaption = ({ selection: { $from } }) => CAPTIONS.has($from.parent.type.name);
 
@@ -247,7 +244,10 @@ const samePoint = (one, other) => (one ?? null) === (other ?? null) || (one?.x =
 
 const imageOf = ({ schema }, chosen) => schema.nodes[IMAGE].create({ src: chosen.src, alt: chosen.alt, width: chosen.displayWidth ?? null, focalPoint: chosen.focalPoint ?? null }, chosen.caption ? schema.text(chosen.caption) : null);
 
-// A site's own container (component-node.js), which holds blocks as the body does.
+// The nodes of a site's own components (component-node.js): a leaf with no body, a leaf with a
+// label, and a container, which holds blocks as the body does.
+export const LEAF = 'konzilo_leaf';
+export const LABELLED_LEAF = 'konzilo_labelled_leaf';
 export const CONTAINER = 'konzilo_container';
 
 // The depth of the block the cursor is in, or around it, that stands at the top of the body or
@@ -258,6 +258,10 @@ export function blockDepth($pos) {
   }
   return 0;
 }
+
+// Whether the selection is in an empty paragraph at the top of a body or right inside a container,
+// where an embed can take its place.
+export const atEmptyBlock = ({ selection: { empty, $from }, schema }) => empty && $from.depth > 0 && blockDepth($from) === $from.depth && $from.parent.type === schema.nodes.paragraph && $from.parent.content.size === 0;
 
 // A block of the field's own that holds a directive as its source wrote it, at the top of a body,
 // as a directive stands: an atom, `name`, read from the reader's node of `type` with `attrs`, each
@@ -610,15 +614,35 @@ export const tableCaptionView = $view(tableCaption.node, () => (initial) => {
 // Whether the selection is in a table's caption.
 export const inTableCaption = ({ selection: { $from } }) => $from.parent.type.name === TABLE_CAPTION;
 
-// Whether a table holds only text, which the structured form can write in full.
+// Whether a table holds only text, with marks but a link's title, which the structured form can
+// write in full: not a formula, a footnote's mark or raw HTML.
 const holdsOnlyText = (table) => {
   let only = true;
   table.descendants((node) => {
-    only &&= !node.isInline || node.isText;
+    only &&= !node.isInline || (node.isText && !node.marks.some((mark) => mark.attrs.title));
     return only;
   });
   return only;
 };
+
+const captioned = (doc, pos) => doc.resolve(pos).nodeBefore?.type.name === TABLE_CAPTION;
+
+// Whether the selection is in a table with a caption above it, whose cells take only text, since
+// the structured form it is written in has no place for anything else.
+export function inCaptionedTable({ doc, selection: { $from } }) {
+  for (let depth = $from.depth; depth > 0; depth -= 1) if ($from.node(depth).type.name === 'table') return captioned(doc, $from.before(depth));
+  return false;
+}
+
+// The tables with a caption above them that hold more than text.
+function captionedHoldingMore(doc) {
+  let count = 0;
+  doc.descendants((node, pos) => {
+    if (node.type.name === 'table' && captioned(doc, pos) && !holdsOnlyText(node)) count += 1;
+    return node.type.name === CONTAINER;
+  });
+  return count;
+}
 
 // A caption above the table the cursor is in, with the cursor in it, or the cursor in the one it
 // has. A table that holds a formula takes none, since the structured form could not write it.
@@ -628,7 +652,7 @@ export const addTableCaption = $command('KonziloAddTableCaption', (ctx) => () =>
     if ($from.node(depth).type.name !== 'table') continue;
     if (depth !== 1 && $from.node(depth - 1).type.name !== CONTAINER) return false;
     const pos = $from.before(depth);
-    if (state.doc.resolve(pos).nodeBefore?.type.name === TABLE_CAPTION) {
+    if (captioned(state.doc, pos)) {
       dispatch?.(state.tr.setSelection(TextSelection.create(state.doc, pos - 1)).scrollIntoView());
       return true;
     }
@@ -648,13 +672,15 @@ function uncaptionedTableAt({ doc, selection: { $from } }) {
   const depth = blockDepth($from);
   if (depth === 0 || $from.node(depth).type.name !== 'table') return null;
   const pos = $from.before(depth);
-  if (doc.resolve(pos).nodeBefore?.type.name === TABLE_CAPTION || !holdsOnlyText($from.node(depth))) return null;
+  if (captioned(doc, pos) || !holdsOnlyText($from.node(depth))) return null;
   return pos;
 }
 
 // A caption keeps to its place. The table's own control, a button above the table the cursor is
 // in, adds one. Nothing turns a caption into another kind of block, as the keys and the rules typed
 // at a block's start would; and one with no table under it becomes the paragraph it reads as.
+// Nothing puts in a table with a caption what its structured form cannot write, a pasted formula
+// say, which would leave the caption to be written as a paragraph above a simple table.
 export const tableCaptions = $prose((ctx) => new Plugin({
   key: new PluginKey('KONZILO_TABLE_CAPTIONS'),
   props: {
@@ -676,7 +702,8 @@ export const tableCaptions = $prose((ctx) => new Plugin({
       }, { side: -1, key: 'table-caption-add', ignoreSelection: true, stopEvent: () => true })]);
     },
   },
-  filterTransaction: (tr) => !tr.steps.some((step, index) => step.gapFrom !== undefined && tr.docs[index].nodeAt(step.from)?.type.name === TABLE_CAPTION && step.slice.content.firstChild?.type.name !== TABLE_CAPTION),
+  filterTransaction: (tr, state) => !tr.steps.some((step, index) => step.gapFrom !== undefined && tr.docs[index].nodeAt(step.from)?.type.name === TABLE_CAPTION && step.slice.content.firstChild?.type.name !== TABLE_CAPTION)
+    && (!tr.docChanged || captionedHoldingMore(tr.doc) <= captionedHoldingMore(state.doc)),
   appendTransaction(transactions, _, state) {
     if (!transactions.some(({ docChanged }) => docChanged)) return null;
     const stray = [];
@@ -856,7 +883,7 @@ export const toggleCitation = $command('KonziloToggleCitation', (ctx) => () => (
 
 // A pos's ancestors hold none of these where a mark may stand: never in a heading, a
 // link's text, a table, a citation or another footnote's text.
-const NO_MARK_IN = new Set(['heading', 'table', TABLE_CAPTION, 'konzilo_citation', 'footnote_definition', 'code_block', 'konzilo_labelled_leaf', ...CAPTIONS]);
+const NO_MARK_IN = new Set(['heading', 'table', TABLE_CAPTION, 'konzilo_citation', 'footnote_definition', 'code_block', LABELLED_LEAF, ...CAPTIONS]);
 
 export function canMarkFootnote({ selection: { $from } }) {
   for (let depth = $from.depth; depth > 0; depth -= 1) if (NO_MARK_IN.has($from.node(depth).type.name)) return false;

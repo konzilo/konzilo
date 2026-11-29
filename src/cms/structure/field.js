@@ -225,7 +225,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   };
 
   // A paragraph is written in the body field itself, alone, which answers no click in the
-  // preview of its own: the tree does.
+  // preview of its own: the tree does, and places no directive of its own: the tree does that too.
   const bodyField = (node) => {
     const holder = el('div', { class: 'konzilo-tree-body' });
     void import('../body/field.js').then(({ mountBodyField }) => {
@@ -238,6 +238,8 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
           edited();
         },
         elements,
+        // The tree holds the directives, forms and components among them, and the paragraph none.
+        directives: false,
         site: { forms, editable },
         adminHost,
         library,

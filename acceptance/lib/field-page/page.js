@@ -17,6 +17,7 @@ import { blockAt, bodyBlocks } from '../../../src/cms/body/place.js';
 import { mountBodyField } from '../../../src/cms/body/field.js';
 import { tellPreview } from '../../../src/cms/body/tell.js';
 import { useInterfaceLanguage } from '../../../src/cms/interface-language.js';
+import { mountStructureField } from '../../../src/cms/structure/field.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../../../src/cms/preview/paths.js';
 import { wordsShown } from '../../../src/cms/refusals.js';
 import { checkBody } from '../../../src/format/body.js';
@@ -495,6 +496,26 @@ globalThis.fieldPage = {
     return [count.table, count.table_header + count.table_cell];
   },
   notes: () => [...current().field.frame.querySelectorAll('.konzilo-body-note')].filter((note) => !note.hidden).map((note) => note.textContent),
+};
+
+// The structure field alone (ADR 0065), with the site's forms and its own components, as the
+// configuration gives them, and the body field it writes a paragraph in.
+let structureField = null;
+globalThis.structurePage = {
+  open(value, { elements = EVERY_ELEMENT, components = {} } = {}) {
+    globalThis.structurePage.close();
+    clear();
+    useInterfaceLanguage('en');
+    useComponents(components);
+    const host = document.createElement('div');
+    document.body.append(host);
+    structureField = { host, field: mountStructureField(host, { value, changed: () => {}, key: `structure-${Date.now()}`, forms: FORMS, editable: EDITABLE, elements }) };
+  },
+  close() {
+    structureField?.field.destroy();
+    structureField?.host.remove();
+    structureField = null;
+  },
 };
 
 // The authors field alone, on authors with nothing behind them: `authors`, each { id, name }, and

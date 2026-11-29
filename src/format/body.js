@@ -42,7 +42,9 @@ import { focalPointIn, focalPointText } from './focal-point.js';
 import { internalAddress, isInternal } from './internal-link.js';
 
 const ALNUM = /[\p{L}\p{N}]/u;
-const NAME_START = /^[\p{L}\p{N}][\p{L}\p{N}_-]*/u;
+// A directive's name: a letter or a digit, then letters, digits, `_` and `-`.
+export const DIRECTIVE_NAME = /[\p{L}\p{N}][\p{L}\p{N}_-]*/u;
+const NAME_START = new RegExp(`^${DIRECTIVE_NAME.source}`, 'u');
 const MARKS = ['strong', 'em', 's', 'sup', 'sub'];
 
 // A reason by its name in the core's catalogues, and the values that fill it. Whoever
@@ -375,34 +377,56 @@ function rawLink(attributes, node, scope, element) {
   return at({ type: 'link', href: attributes.href, target, rel, children: [] }, { path: scope.path, line: lineOf(node), element });
 }
 
-// A raw tag's attributes by name, decoded, or null for what is no such list.
-function attributesOf(text, scope) {
-  const found = {};
+// The attributes of a raw tag, or of a directive between its braces, in the order written: each
+// { name, value, quote }, `value` as written, null where it has none, and `quote` the mark around
+// it, `"` or `'`, or '' where it has none; or null for what is no such list.
+export function attributeList(text) {
+  const found = [];
   const pattern = /\s+([a-zA-Z_:][-\w:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/y;
   let end = 0;
   for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
-    const value = match[2] ?? match[3] ?? match[4] ?? '';
-    // In a pipe table's cell the reader keeps the backslash of `\|` inside raw HTML.
-    found[match[1].toLowerCase()] = decode(scope.cell ? value.replaceAll('\\|', '|') : value, scope);
+    const quote = match[2] !== undefined ? '"' : match[3] !== undefined ? "'" : match[4] !== undefined ? '' : null;
+    found.push({ name: match[1], value: match[2] ?? match[3] ?? match[4] ?? null, quote });
     end = pattern.lastIndex;
   }
   return text.slice(end).trim() === '' ? found : null;
 }
 
-export const BASIC_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+// A raw tag's attributes by name, decoded, or null for what is no such list.
+function attributesOf(text, scope) {
+  const list = attributeList(text);
+  if (list === null) return null;
+  const found = {};
+  // In a pipe table's cell the reader keeps the backslash of `\|` inside raw HTML.
+  for (const { name, value } of list) found[name.toLowerCase()] = decode(scope.cell ? (value ?? '').replaceAll('\\|', '|') : value ?? '', scope);
+  return found;
+}
+
+export const BASIC_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+const REFERENCE = /&(#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/g;
+
+// HTML's character references in a raw value, read: a number and a name BASIC_ENTITIES holds as
+// their characters, and any other reference as `other(reference)` gives it, or the whole value
+// null where that gives null, as by default.
+export function decodedReferences(text, other = () => null) {
+  let failed = false;
+  const value = text.replace(REFERENCE, (whole, name) => {
+    if (name.startsWith('#')) {
+      const code = /^#[xX]/.test(name) ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
+      if (code > 0 && code <= 0x10ffff) return String.fromCodePoint(code);
+    } else if (Object.hasOwn(BASIC_ENTITIES, name)) return BASIC_ENTITIES[name];
+    const read = other(whole);
+    if (read === null) failed = true;
+    return read ?? whole;
+  });
+  return failed ? null : value;
+}
 
 // HTML's character references in a raw value, by the reader's own table for a name
 // the check does not know.
 function decode(text, scope) {
   if (!text.includes('&')) return text;
-  return text.replace(/&(#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/g, (whole, name) => {
-    if (name.startsWith('#')) {
-      const code = /^#[xX]/.test(name) ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    }
-    if (Object.hasOwn(BASIC_ENTITIES, name)) return BASIC_ENTITIES[name];
-    return readsAsReference(whole, scope) ?? whole;
-  });
+  return decodedReferences(text, (whole) => (whole.startsWith('&#') ? whole : readsAsReference(whole, scope) ?? whole));
 }
 
 // What the reader reads a character reference as, or null when it reads it as text.
@@ -1500,18 +1524,20 @@ const wrapped = (children, context, [open, close], before, after) => `${open}${i
 
 function linkText(node, context) {
   if (node.target !== null || node.rel !== null) {
-    const attributes = [`href="${attributeValue(node.href, context)}"`];
-    if (node.target !== null) attributes.push(`target="${attributeValue(node.target, context)}"`);
-    if (node.rel !== null) attributes.push(`rel="${attributeValue(node.rel, context)}"`);
+    const attributes = [`href="${htmlAttributeValue(node.href, context)}"`];
+    if (node.target !== null) attributes.push(`target="${htmlAttributeValue(node.target, context)}"`);
+    if (node.rel !== null) attributes.push(`rel="${htmlAttributeValue(node.rel, context)}"`);
     return `<a ${attributes.join(' ')}>${inlineText(node.children, { ...context, inLink: false, before: '>', after: '<' })}</a>`;
   }
   const inner = inlineText(node.children, { ...context, inLink: true, before: '[', after: ']' });
   return `[${inner}](${linkAddress(node.href, context)})`;
 }
 
-const attributeValue = (value, context) => {
+// A raw tag's attribute value, between double quotes: `&` and `"` as references, and in a pipe
+// table's cell `|` too.
+export const htmlAttributeValue = (value, { cell = false } = {}) => {
   const text = value.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
-  return context.cell ? text.replaceAll('|', '&#124;') : text;
+  return cell ? text.replaceAll('|', '&#124;') : text;
 };
 
 export function linkAddress(url, context = {}) {
@@ -1594,7 +1620,8 @@ function pipeText(node, level, scope) {
   return lines.join('\n');
 }
 
-const htmlEscaped = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+// Text in HTML: `&` and `<` as references.
+export const htmlEscaped = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 
 function htmlInline(nodes) {
   return nodes.map((node) => {
@@ -1607,9 +1634,9 @@ function htmlInline(nodes) {
       case 'sup': return `<sup>${htmlInline(node.children)}</sup>`;
       case 'sub': return `<sub>${htmlInline(node.children)}</sub>`;
       case 'link': {
-        const attributes = [`href="${attributeValue(node.href, {})}"`];
-        if (node.target !== null) attributes.push(`target="${attributeValue(node.target, {})}"`);
-        if (node.rel !== null) attributes.push(`rel="${attributeValue(node.rel, {})}"`);
+        const attributes = [`href="${htmlAttributeValue(node.href)}"`];
+        if (node.target !== null) attributes.push(`target="${htmlAttributeValue(node.target)}"`);
+        if (node.rel !== null) attributes.push(`rel="${htmlAttributeValue(node.rel)}"`);
         return `<a ${attributes.join(' ')}>${htmlInline(node.children)}</a>`;
       }
       default: throw new Error(`the body check cannot write an inline ${node.type} in a table`);
@@ -1680,18 +1707,39 @@ function imageText(node, level, scope) {
   return node.caption ? `${image}\\\n${inlineText(node.caption, inlineContext(level, scope))}` : image;
 }
 
+// A directive attribute's value as a file writes it, between double quotes: `&`, `"`, `}` and
+// the line breaks as references.
+export const directiveValue = (value) => String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('}', '&#125;').replaceAll('\n', '&#10;').replaceAll('\r', '&#13;');
+const DIRECTIVE_ESCAPES = { '&amp;': '&', '&quot;': '"', '&#125;': '}', '&#10;': '\n', '&#13;': '\r' };
+
+// A directive attribute's value as directiveValue() writes it, read back, or null where it holds
+// a character reference of another kind, which an editor leaves to the reader.
+export function directiveValueIn(written) {
+  let other = false;
+  const value = written.replace(REFERENCE, (whole) => {
+    if (Object.hasOwn(DIRECTIVE_ESCAPES, whole)) return DIRECTIVE_ESCAPES[whole];
+    other = true;
+    return whole;
+  });
+  return other ? null : value;
+}
+
+// A container as a file writes it, from what stands after its fence, its name and its attributes,
+// and the blocks it holds as written: its fence a colon longer than the longest inside it, a blank
+// line after its opening fence and before its closing one, and around nothing, its closing fence
+// on the next line.
+export function containerText(head, inner) {
+  const longest = Math.max(2, ...[...inner.matchAll(/^ *(:{3,})/gm)].map(([, fence]) => fence.length));
+  const fence = ':'.repeat(longest + 1);
+  return inner === '' ? `${fence}${head}\n${fence}` : `${fence}${head}\n\n${inner}\n\n${fence}`;
+}
+
 // A directive: a leaf on its line, with its label, if any, or a container around its
-// blocks, its fence a colon longer than the longest inside it.
+// blocks.
 function directiveText(node, level, scope) {
-  const written = (value) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('}', '&#125;').replaceAll('\n', '&#10;').replaceAll('\r', '&#13;');
-  const attributes = Object.entries(node.attributes).map(([name, value]) => `${name}="${written(value)}"`);
+  const attributes = Object.entries(node.attributes).map(([name, value]) => `${name}="${directiveValue(value)}"`);
   const after = attributes.length > 0 ? `{${attributes.join(' ')}}` : '';
-  if (node.children) {
-    const inner = siblingsText(node.children, level, scope).join('\n\n');
-    const longest = Math.max(2, ...[...inner.matchAll(/^ *(:{3,})/gm)].map(([, fence]) => fence.length));
-    const fence = ':'.repeat(longest + 1);
-    return inner === '' ? `${fence}${node.name}${after}\n${fence}` : `${fence}${node.name}${after}\n\n${inner}\n\n${fence}`;
-  }
+  if (node.children) return containerText(`${node.name}${after}`, siblingsText(node.children, level, scope).join('\n\n'));
   if (node.label) return `::${node.name}[${inlineText(node.label, inlineContext(level, scope, { lineStart: false }))}]${after}`;
   return `::${node.name}${after}`;
 }
