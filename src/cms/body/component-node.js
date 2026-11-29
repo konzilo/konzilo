@@ -9,9 +9,9 @@ import { keymap } from '@milkdown/kit/prose/keymap';
 import { TextSelection } from '@milkdown/kit/prose/state';
 import { $command, $nodeSchema, $prose, $view } from '@milkdown/kit/utils';
 
-import { atDefault, attributesText, refusalOf } from './component-attributes.js';
+import { attributesText } from './component-attributes.js';
 import { siteComponents } from './components.js';
-import { made } from './dialog.js';
+import { controlFor, made } from './dialog.js';
 import { CONTAINER_NODE, LABEL_NODE } from './format.js';
 import { CONTAINER, putAtCursor, TOP_ONLY } from './nodes.js';
 import { say } from '../interface-language.js';
@@ -197,93 +197,6 @@ export const componentKeys = $prose(() => keymap({
   },
   'Shift-Enter': inLabel,
 }));
-
-// The default a control shows, or null where the attribute has none worth saying.
-function defaultWords(setting) {
-  if (!Object.hasOwn(setting, 'default') || setting.default === '') return null;
-  if (setting.type === 'boolean') return say(setting.default ? 'body.componentDefaultOn' : 'body.componentDefaultOff');
-  return say('body.componentDefault', { value: String(setting.default) });
-}
-
-// One attribute's control, by its declared type: a menu of its values, a box, a number, or text.
-// `value` is the text of its value, or undefined where it is not given.
-function controlFor(parent, name, setting, change) {
-  const row = made('label', 'konzilo-component-attribute', parent);
-  row.dataset.attribute = name;
-  made('span', 'konzilo-component-attribute-name', row).textContent = setting.label ?? name;
-  const hasDefault = Object.hasOwn(setting, 'default');
-  let input;
-  if (setting.values) {
-    input = made('select', '', row);
-    if (!hasDefault) {
-      const none = made('option', '', input);
-      none.value = '';
-      none.textContent = say(setting.required ? 'body.componentChoose' : 'body.componentNone');
-      none.disabled = Boolean(setting.required);
-    }
-    for (const one of setting.values) {
-      const option = made('option', '', input);
-      option.value = String(one);
-      option.textContent = hasDefault && setting.default === one ? say('body.componentDefaultValue', { value: String(one) }) : String(one);
-    }
-  } else if (setting.type === 'boolean') {
-    input = made('input', '', row);
-    input.type = 'checkbox';
-    row.classList.add('is-box');
-  } else {
-    input = made('input', '', row);
-    input.type = setting.type === 'integer' ? 'number' : 'text';
-    if (setting.type === 'integer') input.step = '1';
-    if (hasDefault) input.placeholder = String(setting.default);
-  }
-  input.required = Boolean(setting.required);
-  // Named by its label alone, which its default and its refusal beside it would otherwise join.
-  input.setAttribute('aria-label', setting.label ?? name);
-  const hint = defaultWords(setting);
-  if (hint) made('small', 'konzilo-component-default', row).textContent = hint;
-  const refusal = made('small', 'konzilo-component-refusal', row);
-  refusal.hidden = true;
-  refusal.setAttribute('role', 'alert');
-
-  // The text of the value the control shows, or undefined where it stands for no value given.
-  const read = () => {
-    if (setting.type === 'boolean') {
-      const next = String(input.checked);
-      return atDefault(setting, next) || (!hasDefault && next === 'false') ? undefined : next;
-    }
-    const next = input.value;
-    return next === '' || atDefault(setting, next) ? undefined : next;
-  };
-  const refuse = (value) => {
-    const words = value === undefined ? null : refusalOf(setting, value, name);
-    refusal.textContent = words ?? '';
-    refusal.hidden = words === null;
-    input.setCustomValidity(words ?? '');
-    input.toggleAttribute('aria-invalid', words !== null);
-  };
-  const show = (value) => {
-    if (setting.values) {
-      const shown = value ?? (hasDefault ? String(setting.default) : '');
-      // A value from the source that is none of its values, shown as it stands until changed.
-      input.querySelector('option[data-stray]')?.remove();
-      if (shown !== '' && !setting.values.some((one) => String(one) === shown)) {
-        const stray = made('option', '', input);
-        stray.value = shown;
-        stray.textContent = shown;
-        stray.dataset.stray = '';
-      }
-      input.value = shown;
-    } else if (setting.type === 'boolean') input.checked = (value ?? String(setting.default ?? false)) === 'true';
-    else if (input.ownerDocument.activeElement !== input) input.value = value ?? '';
-    refuse(value);
-  };
-  input.addEventListener(setting.values || setting.type === 'boolean' ? 'change' : 'input', () => {
-    const value = read();
-    refuse(value);
-    change(name, value);
-  });
-  return { show };
-}
 
 // A component's attributes as a small form, made from its declaration, in `parent`: each by the
 // site's label, with its default shown, and a value it does not take refused in the site's own

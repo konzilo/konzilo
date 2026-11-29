@@ -178,15 +178,42 @@ function asLeaf(node, source, policy) {
   return children === null ? null : { type: 'konziloLabelledLeaf', name, attributes: leaf.attributes, children };
 }
 
-// A directive's paragraph as the form or the right to object the editor holds, or null where it
-// is neither in the exact form, or one the type or the site does not take, which stays as it
-// stands and has the check's word at Save.
-function asDirective(node, source, policy) {
+// A directive's paragraph as the form the editor holds, or null where it is none in the exact form,
+// or one the site does not declare, which stays as it stands and has the check's word at Save.
+function asForm(node, source, policy) {
   const text = sliceOf(node, source);
-  if (text === null) return null;
-  const form = policy.takes('form') ? formOf(text, policy) : null;
-  if (form !== null) return { type: 'konziloForm', ...form, value: text };
-  return policy.takes('consent-objection') && isObjection(text) ? { type: 'konziloObjection' } : null;
+  const form = text === null ? null : formOf(text, policy);
+  return form === null ? null : { type: 'konziloForm', ...form, value: text };
+}
+
+// A directive's paragraph as the right to object the editor holds, or null where it is none in the
+// exact form.
+const asObjection = (node, source) => (isObjection(sliceOf(node, source)) ? { type: 'konziloObjection' } : null);
+
+// A paragraph as a leaf of the site's own, where it opens one.
+const asLeafOpened = (node, source, policy) => (directiveStart(node, source) === 'leaf' ? asLeaf(node, source, policy) : null);
+
+// A structured table with a caption, as the caption and the table the field holds, or null.
+const asCaptionedTable = (node, source) => captionedTable(sliceOf(node, source) ?? '');
+
+// The readers of what keptAs() keeps as source, by why it keeps it, which the field may hold as
+// its own instead: each by the element it reads, tried in turn where the field holds that element,
+// the first to read a node holding it. A leaf of the site's own goes by its component's element.
+const READERS = {
+  image: [['image', asImage], ['gallery', asGallery]],
+  embed: [['embed', asEmbed]],
+  directive: [['form', asForm], ['consent-objection', asObjection], ['post-list', asPostList], [null, asLeafOpened]],
+  html: [['table', asCaptionedTable]],
+};
+
+// What the field holds of a node kept as `kind`: a node of its own, or several, or null.
+function heldAs(kind, node, source, policy) {
+  for (const [element, read] of READERS[kind] ?? []) {
+    if (element !== null && !policy.holds(element)) continue;
+    const held = read(node, source, policy);
+    if (held !== null) return held;
+  }
+  return null;
 }
 
 // A paragraph that is no more than a fence of colons, as the number of them, or null.
@@ -260,16 +287,9 @@ function keepLaterElements(children, source, policy) {
       index = container.close;
       continue;
     }
-    const image = kind === 'image' && policy.takes('image') ? asImage(node) ?? (policy.takes('gallery') ? asGallery(node) : null) : null;
-    const held = image ?? (kind === 'embed' && policy.takes('embed') ? asEmbed(node, source) : null) ?? (kind === 'directive' ? asDirective(node, source, policy) ?? (policy.holdsLists ? asPostList(node, source) : null) ?? (directiveStart(node, source) === 'leaf' ? asLeaf(node, source, policy) : null) : null);
+    const held = heldAs(kind, node, source, policy);
     if (held !== null) {
-      out.push(held);
-      continue;
-    }
-    // A structured table with a caption, as the caption and the table the field holds.
-    const captioned = kind === 'html' && policy.takes('table') ? captionedTable(sliceOf(node, source) ?? '') : null;
-    if (captioned !== null) {
-      out.push(...captioned);
+      out.push(...[held].flat());
       continue;
     }
     const [start] = offsets(node);
@@ -429,7 +449,10 @@ const plainBlocks = (node) => {
   return (node.children ?? []).flatMap(plainBlocks);
 };
 
-// The transform of a value, or of a paste, after Milkdown's own plugins.
+// The transform of a value, or of a paste, after Milkdown's own plugins. `policy`: whether the type
+// takes an element, `takes(element)`, and whether the field holds it as a block of its own,
+// `holds(element)`; whether a paste is being read, `pasting`; and the site's forms, `forms` and
+// `editable`, as formOf() takes them.
 export const readFormat = (policy) => () => (tree, file) => {
   const source = String(file);
   tree.children = policy.pasting ? reducePasted(tree.children, policy) : keepLaterElements(tree.children, source, policy);

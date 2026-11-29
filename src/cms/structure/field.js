@@ -238,8 +238,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
           edited();
         },
         elements,
-        forms,
-        editable,
+        site: { forms, editable },
         adminHost,
         library,
         frames,

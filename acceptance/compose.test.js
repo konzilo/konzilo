@@ -684,7 +684,7 @@ describe('a site in Compose', () => {
         const title = `A title saved in ${engine}`;
         const video = 'https://www.youtube.com/watch?v=Kz3pQ8vXw1A';
         await openArticle(page, title);
-        const adding = await openChooser(page, 'embed', 'Embed content', 'Embed');
+        const adding = await openChooser(page, 'embed', 'Add an embed', 'Embed');
         await adding.getByRole('textbox', { name: 'The address' }).fill(video);
         await adding.getByRole('button', { name: 'Done' }).click();
         await adding.waitFor({ state: 'detached' });

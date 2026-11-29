@@ -2127,7 +2127,7 @@ describe('the body field, alone', () => {
     const VIDEO = 'https://www.youtube.com/watch?v=Kz3pQ8vXw1A';
     const OTHER = 'https://vimeo.com/76979871';
     const editing = () => page.getByRole('dialog', { name: 'Edit the embed' });
-    const adding = () => page.getByRole('dialog', { name: 'Embed content' });
+    const adding = () => page.getByRole('dialog', { name: 'Add an embed' });
     const address = (dialog) => dialog.getByRole('textbox', { name: 'The address' });
     const startEditing = async () => {
       await page.getByRole('button', { name: 'Edit the embed' }).click();
@@ -2383,7 +2383,7 @@ describe('the body field, alone', () => {
   describe('a form', () => {
     const EDITABLE = { forms: { contact: ['button'], newsletter: [] } };
     const editing = () => page.getByRole('dialog', { name: 'Edit the form' });
-    const adding = () => page.getByRole('dialog', { name: 'Place a form' });
+    const adding = () => page.getByRole('dialog', { name: 'Add a form' });
     const which = (dialog) => dialog.getByRole('combobox', { name: 'The form' });
     const buttonText = (dialog) => dialog.getByRole('textbox', { name: 'The button\'s text' });
     const startEditing = async (index = 0) => {
@@ -2768,7 +2768,7 @@ describe('the body field, alone', () => {
       await call('open', 'A x^2 b');
       await call('selectText', 'x^2');
       await page.locator('.milkdown-toolbar [aria-label="Formula"]').click();
-      const adding = dialogNamed('Write a formula');
+      const adding = dialogNamed('Add a formula');
       await adding.waitFor();
       assert.equal(await latex(adding).inputValue(), 'x^2');
       await done(adding);
@@ -2801,7 +2801,7 @@ describe('the body field, alone', () => {
       await page.keyboard.type('/formula', { delay: KEY_DELAY });
       await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Block formula' }).waitFor();
       await page.keyboard.press('Enter');
-      const adding = dialogNamed('Write a block formula');
+      const adding = dialogNamed('Add a block formula');
       await adding.waitFor();
       await latex(adding).fill('a^2 + b^2\n= c^2');
       await done(adding);
@@ -3877,7 +3877,7 @@ describe('a form from the block menu', () => {
         await page.keyboard.type('/form', { delay: 20 });
         await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Form' }).waitFor();
         await page.keyboard.press('Enter');
-        const adding = page.getByRole('dialog', { name: 'Place a form' });
+        const adding = page.getByRole('dialog', { name: 'Add a form' });
         await adding.waitFor();
         await adding.getByRole('combobox', { name: 'The form' }).selectOption({ label: 'Contact us' });
         await adding.getByRole('textbox', { name: 'The button\'s text' }).fill('Book the call');

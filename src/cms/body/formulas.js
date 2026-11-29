@@ -18,7 +18,7 @@ import { formulaText } from '../../format/formula-reading.js';
 import { mathML } from '../../format/mathml.js';
 import { made } from './dialog.js';
 import { editFormula } from './formula-edit.js';
-import { penOn, putAtCursor, TOP_ONLY } from './nodes.js';
+import { answered, penOn, putAtCursor, TOP_ONLY } from './nodes.js';
 import { say } from '../interface-language.js';
 
 export { editFormula };
@@ -91,12 +91,7 @@ export const blockFormula = $nodeSchema(BLOCK, () => ({
 }));
 
 // A formula's LaTeX as the dialog gives it back, or its removal, at the place it stood.
-function answered(view, getPos, node, answer) {
-  const pos = getPos();
-  if (answer === null || pos === undefined || view.isDestroyed) return;
-  if (answer.remove) view.dispatch(view.state.tr.delete(pos, pos + node.nodeSize));
-  else if (answer.latex !== node.attrs.latex) view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { latex: answer.latex }));
-}
+const answeredFormula = (view, getPos, node, answer) => answered(view, getPos, node, answer, ({ latex }) => (latex === node.attrs.latex ? null : { latex }));
 
 // How an inline formula shows in the field: as the site shows it, opened in the dialog by a click.
 export const inlineFormulaView = $view(inlineFormula.node, () => (initial, view, getPos) => {
@@ -110,7 +105,7 @@ export const inlineFormulaView = $view(inlineFormula.node, () => (initial, view,
   show();
   dom.addEventListener('click', async () => {
     if (!view.editable) return;
-    answered(view, getPos, node, await editFormula({ latex: node.attrs.latex }));
+    answeredFormula(view, getPos, node, await editFormula({ latex: node.attrs.latex }));
     view.focus();
   });
   return {
@@ -138,7 +133,7 @@ export const blockFormulaView = $view(blockFormula.node, () => (initial, view, g
     shown.innerHTML = mathML(node.attrs.latex, true);
   };
   const pen = penOn(dom, say('body.blockFormulaEdit'), async () => {
-    answered(view, getPos, node, await editFormula({ latex: node.attrs.latex, display: true }));
+    answeredFormula(view, getPos, node, await editFormula({ latex: node.attrs.latex, display: true }));
     view.focus();
   });
   show();

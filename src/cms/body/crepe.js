@@ -167,17 +167,33 @@ const NEVER = [docSchema, hrAttr, hrSchema, insertHrCommand, insertHrInputRule, 
 // The site's own components a type takes, leaves and containers, in the order the site declares them.
 const componentsTaken = (takes) => Object.values(siteComponents()).filter((component) => takes(component.element));
 
-// `site`: the site's forms, { forms, labels, editable }, and whether it counts visits without
-// storage before consent, `countsWithoutStorage`, which decide whether a form and the right to
-// object are on offer. `lists`: a post list's model and the reader of its terms, or null.
-const menu = (takes, images, formulas, site, lists) => {
-  // A list needs a type to list and a presentation to show it by, which the site declares.
-  const offersLists = lists !== null && Object.keys(lists.model.types ?? {}).length > 0 && Object.keys(lists.model.presentations ?? {}).length > 0;
+// An item of the block menu, in `group`, which takes the text out of the block it is run from and
+// does `put(commands, answer)`: at once where it asks nothing, or once `ask()`, a dialog or a
+// chooser, has answered, and then with the focus back in the text, and a word in the console,
+// about the `what` that was not put in, where it fails.
+const addItem = (group, key, { label, icon, ask = null, put, what }) => group.addItem(key, {
+  label,
+  icon,
+  onRun: (ctx) => {
+    const commands = ctx.get(commandsCtx);
+    commands.call(clearTextInCurrentBlockCommand.key);
+    if (ask === null) {
+      put(commands);
+      return;
+    }
+    void ask().then((answer) => {
+      if (answer) put(commands, answer);
+      ctx.get(editorViewCtx).focus();
+    }).catch((error) => console.warn(`The ${what} was not put in: ${error.message}`));
+  },
+});
+
+// The block menu: Crepe's own groups, each item where the type takes it, and in the advanced group,
+// after Crepe's code and table, the item of each of `blocks` the field holds and offers, in their
+// order. The site's components, `components`, have a group of their own.
+const menu = (takes, blocks, components) => {
+  const offered = blocks.filter((block) => block.holds && block.item);
   const headings = takes('heading') ? {} : null;
-  const withImages = takes('image') && images !== null;
-  const withGalleries = withImages && takes('gallery');
-  const withForms = takes('form') && site.forms.length > 0;
-  const withObjection = takes('consent-objection') && site.countsWithoutStorage;
   const item = (name) => ({ label: say(name) });
   return {
     // Close to its block, so that the field's left margin need not be wider than it is.
@@ -195,132 +211,18 @@ const menu = (takes, images, formulas, site, lists) => {
       divider: null,
     },
     listGroup: takes('list') ? { label: say('body.listGroup'), bulletList: item('body.bulletList'), orderedList: item('body.orderedList'), taskList: null } : null,
-    advancedGroup: takes('code') || takes('table') || withImages || takes('embed') || takes('block-math') || withForms || withObjection || offersLists
+    advancedGroup: takes('code') || takes('table') || offered.length > 0
       ? { label: say('body.moreGroup'), image: null, math: null, codeBlock: takes('code') ? item('body.code') : null, table: takes('table') ? item('body.table') : null }
       : null,
     buildMenu(builder) {
-      const components = componentsTaken(takes);
       if (components.length > 0) {
         const group = builder.addGroup('components', say('body.componentGroup'));
         for (const component of components) {
-          group.addItem(`component-${component.name}`, {
-            label: component.label,
-            icon: ICONS.component,
-            onRun: (ctx) => {
-              const commands = ctx.get(commandsCtx);
-              commands.call(clearTextInCurrentBlockCommand.key);
-              commands.call(insertComponent.key, component.name);
-            },
-          });
+          addItem(group, `component-${component.name}`, { label: component.label, icon: ICONS.component, put: (commands) => commands.call(insertComponent.key, component.name) });
         }
       }
-      if (takes('quote')) {
-        builder.getGroup('text').addItem('citation', {
-          label: say('body.citation'),
-          icon: ICONS.citation,
-          onRun: (ctx) => {
-            const commands = ctx.get(commandsCtx);
-            commands.call(clearTextInCurrentBlockCommand.key);
-            commands.call(toggleCitation.key);
-          },
-        });
-      }
-      if (takes('embed')) {
-        builder.getGroup('advanced').addItem('embed', {
-          label: say('body.embed'),
-          icon: ICONS.embed,
-          onRun: (ctx) => {
-            const commands = ctx.get(commandsCtx);
-            commands.call(clearTextInCurrentBlockCommand.key);
-            void editEmbed().then((answer) => {
-              if (answer) commands.call(insertEmbed.key, answer.address);
-              ctx.get(editorViewCtx).focus();
-            }).catch((error) => console.warn(`The embed was not put in: ${error.message}`));
-          },
-        });
-      }
-      // Before the block formula, so that `/form` comes to the form first.
-      if (withForms) {
-        builder.getGroup('advanced').addItem('form', {
-          label: say('body.form'),
-          icon: ICONS.form,
-          onRun: (ctx) => {
-            const commands = ctx.get(commandsCtx);
-            commands.call(clearTextInCurrentBlockCommand.key);
-            void editForm(site).then((answer) => {
-              if (answer) commands.call(insertForm.key, answer);
-              ctx.get(editorViewCtx).focus();
-            }).catch((error) => console.warn(`The form was not put in: ${error.message}`));
-          },
-        });
-      }
-      if (withObjection) {
-        builder.getGroup('advanced').addItem('objection', {
-          label: say('body.objection'),
-          icon: ICONS.objection,
-          onRun: (ctx) => {
-            const commands = ctx.get(commandsCtx);
-            commands.call(clearTextInCurrentBlockCommand.key);
-            commands.call(insertObjection.key);
-          },
-        });
-      }
-      if (takes('block-math')) {
-        builder.getGroup('advanced').addItem('formula', {
-          label: say('body.blockFormula'),
-          icon: ICONS.formula,
-          onRun: (ctx) => {
-            const commands = ctx.get(commandsCtx);
-            commands.call(clearTextInCurrentBlockCommand.key);
-            void formulas.editFormula({ display: true }).then((answer) => {
-              if (answer?.latex) commands.call(formulas.insertBlockFormula.key, answer.latex);
-              ctx.get(editorViewCtx).focus();
-            }).catch((error) => console.warn(`The formula was not put in: ${error.message}`));
-          },
-        });
-      }
-      if (offersLists) {
-        builder.getGroup('advanced').addItem('postList', {
-          label: say('body.postList'),
-          icon: ICONS.postList,
-          onRun: (ctx) => {
-            const commands = ctx.get(commandsCtx);
-            commands.call(clearTextInCurrentBlockCommand.key);
-            void addPostList(lists.model, lists.reader).then((line) => {
-              if (line) commands.call(insertPostList.key, line);
-              ctx.get(editorViewCtx).focus();
-            }).catch((error) => console.warn(`The post list was not put in: ${error.message}`));
-          },
-        });
-      }
-      if (withImages) {
-        builder.getGroup('advanced').addItem('image', {
-          label: say('body.image'),
-          icon: ICONS.image,
-          onRun: (ctx) => {
-            const commands = ctx.get(commandsCtx);
-            commands.call(clearTextInCurrentBlockCommand.key);
-            void images.choose().then((chosen) => {
-              if (chosen) commands.call(insertImage.key, chosen);
-              ctx.get(editorViewCtx).focus();
-            }).catch((error) => console.warn(`The image was not put in: ${error.message}`));
-          },
-        });
-      }
-      if (withGalleries) {
-        builder.getGroup('advanced').addItem('gallery', {
-          label: say('body.gallery'),
-          icon: ICONS.gallery,
-          onRun: (ctx) => {
-            const commands = ctx.get(commandsCtx);
-            commands.call(clearTextInCurrentBlockCommand.key);
-            void images.chooseSeveral().then((chosen) => {
-              if (chosen) commands.call(insertGallery.key, chosen);
-              ctx.get(editorViewCtx).focus();
-            }).catch((error) => console.warn(`The gallery was not put in: ${error.message}`));
-          },
-        });
-      }
+      if (takes('quote')) addItem(builder.getGroup('text'), 'citation', { label: say('body.citation'), icon: ICONS.citation, put: (commands) => commands.call(toggleCitation.key) });
+      for (const { item: { key, ...shown } } of offered) addItem(builder.getGroup('advanced'), key, shown);
     },
   };
 };
@@ -373,28 +275,95 @@ const toolbarOptions = (takes, formulas) => ({
 // An editor on `root` holding `value`: { write(), view, destroy() }. `changed` is told of each
 // change to the document, which may be no real edit: a trailing paragraph is one too. `images`:
 // { choose(), chooseSeveral(), picture(address) } as the field gives them, or null where there
-// is no library. `frames`: those an image's focal point is moved by in its dialog. `forms`: the
-// names of the site's forms, `formLabels` their labels in the interface language, and `editable`
-// what an editor may change of each, as the generated configuration gives them;
-// `countsWithoutStorage`, whether the site counts visits without storage before consent.
-// `lists`: what a post list may name, as the generated configuration gives it (post-list.js),
-// and `terms(folder)` the terms of a taxonomy's folder, each { id, name }, or null where the
-// source cannot be read. `classes`: those of the editor's text besides its own, for the site's
-// body styles (body-styles.js).
-// `titles`: the list of titles internal links are chosen from (titles.js), or null; `links`, the
-// site's public hosts and what a link's targets are called, as the generated configuration gives
-// them; and `language`, the tag of the language being edited on a site in several, else null.
-export async function makeEditor({ root, value, elements, changed, images = null, frames = [], forms = [], formLabels = {}, editable = {}, countsWithoutStorage = false, lists = null, terms = null, classes = [], titles = null, links = {}, language = null }) {
+// is no library. `frames`: those an image's focal point is moved by in its dialog. `classes`:
+// those of the editor's text besides its own, for the site's body styles (body-styles.js).
+// `site`: what the field knows of the site, as the generated configuration gives it:
+// - `forms`, the names of its forms, `formLabels` their labels in the interface language, and
+//   `editable` what an editor may change of each;
+// - `countsWithoutStorage`, whether it counts visits without storage before consent;
+// - `lists`, what a post list may name (post-list.js), and `terms(folder)` the terms of a
+//   taxonomy's folder, each { id, name }, or null where the source cannot be read;
+// - `titles`, the list of titles internal links are chosen from (titles.js), or null; `links`, its
+//   public hosts and what a link's targets are called; and `language`, the tag of the language
+//   being edited on a site in several, else null.
+export async function makeEditor({ root, value, elements, changed, images = null, frames = [], classes = [], site: given = {} }) {
+  const site = { forms: [], formLabels: {}, editable: {}, countsWithoutStorage: false, lists: null, terms: null, titles: null, links: {}, language: null, ...given };
   const taken = new Set(elements);
   const takes = (element) => taken.has(element);
+  // The site's forms as a form's dialog and node take them.
+  const siteForms = { forms: site.forms, labels: site.formLabels, editable: site.editable };
   // A post list where the type takes one and the field knows what a list may name, with its
   // dialog's model and the terms it names; elsewhere a list stays a kept block.
-  const postLists = takes('post-list') && lists ? { model: lists, reader: termsReader(terms) } : null;
-  const policy = { takes, holdsLists: postLists !== null, pasting: false, forms, editable };
-  const site = { forms, labels: formLabels, editable, countsWithoutStorage };
-  let ownPaste = false;
+  const postLists = takes('post-list') && site.lists ? { model: site.lists, reader: termsReader(site.terms) } : null;
   // Formulas, and Temml with them, load only for a type that takes them.
   const formulas = takes('inline-math') || takes('block-math') ? await import('./formulas.js') : null;
+  const components = componentsTaken(takes);
+  const containers = components.some((component) => component.form === 'container');
+
+  // The blocks of the field's own, in the order of the block menu: whether the field holds each,
+  // which the reader goes by too, whether it stands only at the top of a body, the nodes it brings,
+  // and its item in the menu, where the menu offers it.
+  const blocks = [
+    {
+      element: 'embed',
+      holds: takes('embed'),
+      topOnly: true,
+      nodes: () => [embedNode, insertEmbed, embedView],
+      item: { key: 'embed', label: say('body.embed'), icon: ICONS.embed, ask: () => editEmbed(), put: (commands, answer) => commands.call(insertEmbed.key, answer.address), what: 'embed' },
+    },
+    // Before the block formula, so that `/form` comes to the form first.
+    {
+      element: 'form',
+      holds: takes('form'),
+      topOnly: true,
+      nodes: () => [formNode, insertForm, formView(siteForms)],
+      item: site.forms.length > 0 && { key: 'form', label: say('body.form'), icon: ICONS.form, ask: () => editForm(siteForms), put: (commands, answer) => commands.call(insertForm.key, answer), what: 'form' },
+    },
+    {
+      element: 'consent-objection',
+      holds: takes('consent-objection'),
+      topOnly: true,
+      nodes: () => [objectionNode, insertObjection, objectionView],
+      item: site.countsWithoutStorage && { key: 'objection', label: say('body.objection'), icon: ICONS.objection, put: (commands) => commands.call(insertObjection.key) },
+    },
+    {
+      element: 'block-math',
+      holds: takes('block-math'),
+      topOnly: true,
+      nodes: () => [formulas.blockFormula, formulas.blockFormulaView, formulas.insertBlockFormula],
+      item: { key: 'formula', label: say('body.blockFormula'), icon: ICONS.formula, ask: () => formulas.editFormula({ display: true }), put: (commands, answer) => commands.call(formulas.insertBlockFormula.key, answer.latex), what: 'formula' },
+    },
+    {
+      element: 'post-list',
+      holds: postLists !== null,
+      topOnly: true,
+      nodes: () => [postListNode, insertPostList, postListKeys, postListView(postLists.model, postLists.reader)],
+      // A list needs a type to list and a presentation to show it by, which the site declares.
+      item: Object.keys(site.lists?.types ?? {}).length > 0 && Object.keys(site.lists?.presentations ?? {}).length > 0 && { key: 'postList', label: say('body.postList'), icon: ICONS.postList, ask: () => addPostList(postLists.model, postLists.reader), put: (commands, line) => commands.call(insertPostList.key, line), what: 'post list' },
+    },
+    {
+      element: 'image',
+      holds: takes('image'),
+      topOnly: true,
+      nodes: () => [imageNode, insertImage, imageStaysAnImage, imageView(images?.picture ?? null, frames)],
+      item: images !== null && { key: 'image', label: say('body.image'), icon: ICONS.image, ask: () => images.choose(), put: (commands, chosen) => commands.call(insertImage.key, chosen), what: 'image' },
+    },
+    {
+      element: 'gallery',
+      holds: takes('image') && takes('gallery'),
+      topOnly: true,
+      nodes: () => [galleryCaption, galleryNode, insertGallery, galleriesHoldTwo, galleryView(images, frames), galleryCaptionView],
+      item: images !== null && { key: 'gallery', label: say('body.gallery'), icon: ICONS.gallery, ask: () => images.chooseSeveral(), put: (commands, chosen) => commands.call(insertGallery.key, chosen), what: 'gallery' },
+    },
+    // Its caption; the table itself is Crepe's, as is its item in the menu.
+    { element: 'table', holds: takes('table'), topOnly: true, nodes: () => [tableCaption, addTableCaption, tableCaptions, tableCaptionView], item: null },
+    // The site's own components, whose items are in a group of their own.
+    { element: null, holds: components.length > 0, topOnly: false, nodes: () => [leafNode, labelledLeafNode, leafView, labelledLeafView, insertComponent, componentKeys], item: null },
+    { element: null, holds: containers, topOnly: true, nodes: () => [containerNode, containerView, containerKeys], item: null },
+  ];
+  const held = blocks.filter((block) => block.holds);
+  const policy = { takes, holds: (element) => held.some((block) => block.element === element), pasting: false, forms: site.forms, editable: site.editable };
+  let ownPaste = false;
   const crepe = new CrepeBuilder({ root, defaultValue: value });
   const { editor } = crepe;
 
@@ -456,25 +425,14 @@ export async function makeEditor({ root, value, elements, changed, images = null
     }));
   });
 
-  const components = componentsTaken(takes);
-  const containers = components.some((component) => component.form === 'container');
-  editor.use(bodyDocument(takes('image') || takes('embed') || takes('block-math') || takes('table') || takes('form') || takes('consent-objection') || takes('post-list') || containers)).use(markOrder.flat()).use(keptBlock).use(superscript).use(subscript).use(toggleSuperscript).use(toggleSubscript);
-  if (takes('embed')) editor.use(embedNode).use(insertEmbed).use(embedView);
-  if (takes('image')) editor.use(imageNode).use(insertImage).use(imageStaysAnImage).use(imageView(images?.picture ?? null, frames));
-  if (takes('image') && takes('gallery')) editor.use(galleryCaption).use(galleryNode).use(insertGallery).use(galleriesHoldTwo).use(galleryView(images, frames)).use(galleryCaptionView);
-  if (takes('form')) editor.use(formNode).use(insertForm).use(formView(site));
-  if (takes('consent-objection')) editor.use(objectionNode).use(insertObjection).use(objectionView);
-  if (takes('table')) editor.use(tableCaption).use(addTableCaption).use(tableCaptions).use(tableCaptionView);
-  if (postLists) editor.use(postListNode).use(insertPostList).use(postListKeys).use(postListView(postLists.model, postLists.reader));
+  editor.use(bodyDocument(held.some((block) => block.topOnly))).use(markOrder.flat()).use(keptBlock).use(superscript).use(subscript).use(toggleSuperscript).use(toggleSubscript);
+  for (const block of held) editor.use(block.nodes());
   if (takes('heading')) editor.use(headingWithAnchor).use(headingInputRule);
   if (takes('quote')) editor.use(citation).use(quoteWithCitation).use(toggleCitation);
   if (takes('footnotes')) editor.use(insertFootnote).use(footnotesInStep);
-  if (components.length > 0) editor.use(leafNode).use(labelledLeafNode).use(leafView).use(labelledLeafView).use(insertComponent).use(componentKeys);
-  if (containers) editor.use(containerNode).use(containerView).use(containerKeys);
   // Formulas, read by the rule: `$…$` too where the type takes inline formulas.
   if (formulas) editor.use(formulas.remarkFormulas(takes('inline-math'))).use(formulas.formulaReading);
   if (takes('inline-math')) editor.use(formulas.inlineFormula).use(formulas.inlineFormulaView).use(formulas.insertFormula).use(formulas.formulaInputRule);
-  if (takes('block-math')) editor.use(formulas.blockFormula).use(formulas.blockFormulaView).use(formulas.insertBlockFormula);
   editor.use(noLevelOne).use(fieldKeys).use(fieldMarks(takes('heading'))).use(onDocumentChange(changed));
   // Last among the transforms, so that it reads what Milkdown's own have made of the tree.
   editor.use($remark('konziloFormat', () => readFormat(policy)));
@@ -484,10 +442,10 @@ export async function makeEditor({ root, value, elements, changed, images = null
     .addFeature(linkTooltip, { inputPlaceholder: say('body.linkPlaceholder') })
     .addFeature(placeholder, { text: say('body.placeholder'), mode: 'block' })
     .addFeature(toolbar, toolbarOptions(takes, formulas))
-    .addFeature(blockEdit, menu(takes, images, formulas, site, postLists));
+    .addFeature(blockEdit, menu(takes, blocks, components));
   // After the tooltip, whose own configuration they extend.
   linkOptions(editor);
-  internalLinks(editor, { titles, links, language });
+  internalLinks(editor, { titles: site.titles, links: site.links, language: site.language });
   if (takes('list')) crepe.addFeature(listItem, {});
   if (takes('table')) crepe.addFeature(tableFeature, {});
   // After the block feature, which sets its own: a gallery has one handle, and each image in it

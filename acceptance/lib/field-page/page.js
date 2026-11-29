@@ -111,7 +111,8 @@ const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FO
   const held = library && libraryWith(library);
   termsHeld = terms ?? {};
   const termsOf = terms ? async (folder) => termsHeld[folder] ?? [] : null;
-  const field = mountBodyField(host, { value, changed, elements, forms, formLabels, editable, countsWithoutStorage, adminHost: null, library: held, smallestWidth, frames, lists, terms: termsOf, titles: titlesOf(titles), links: LINKS, language: editing });
+  const site = { forms, formLabels, editable, countsWithoutStorage, lists, terms: termsOf, titles: titlesOf(titles), links: LINKS, language: editing };
+  const field = mountBodyField(host, { value, changed, elements, site, adminHost: null, library: held, smallestWidth, frames });
   return { field, changes, host, answers, library: held };
 };
 

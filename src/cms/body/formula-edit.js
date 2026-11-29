@@ -5,11 +5,9 @@
 // or { remove: true } when an answer is reached, and null when it was left, with nothing changed.
 
 import { formulaReason, mathML } from '../../format/mathml.js';
-import { asking, button, dialogOf, made } from './dialog.js';
+import { answeringDialog, capitalised, dialogAnswers, dialogForm, made } from './dialog.js';
 import { wordsShown } from '../refusals.js';
 import { say } from '../interface-language.js';
-
-const capitalised = (words) => words.charAt(0).toUpperCase() + words.slice(1);
 
 // Why a formula cannot be taken as it is written, or null.
 function refusalOf(latex, display) {
@@ -24,21 +22,9 @@ function refusalOf(latex, display) {
 export function editFormula({ latex = null, display = false, adding = latex === null, root = document.body } = {}) {
   return new Promise((resolve) => {
     const title = adding ? (display ? 'body.blockFormulaAdd' : 'body.formulaAdd') : (display ? 'body.blockFormulaEdit' : 'body.formulaEdit');
-    const { dialog, body } = dialogOf(say(title));
-    dialog.classList.add('konzilo-dialog-narrow');
+    const dialog = answeringDialog(say(title), resolve);
 
-    let done = false;
-    const finish = (answer) => {
-      if (done) return;
-      done = true;
-      if (dialog.open) dialog.close();
-      dialog.remove();
-      resolve(answer);
-    };
-    dialog.addEventListener('close', () => finish(null));
-
-    const form = made('form', 'konzilo-dialog-form', body);
-    form.noValidate = true;
+    const form = dialogForm(dialog.body);
     const row = made('label', 'konzilo-dialog-row', form);
     made('span', '', row).textContent = say('body.formulaLatex');
     const field = made(display ? 'textarea' : 'input', 'konzilo-formula-latex', row);
@@ -51,12 +37,7 @@ export function editFormula({ latex = null, display = false, adding = latex === 
     shown.setAttribute('aria-live', 'polite');
     const note = made('p', 'konzilo-dialog-note', form);
     note.setAttribute('role', 'alert');
-    const actions = made('div', 'konzilo-dialog-actions', form);
-    const remove = adding ? null : button('konzilo-dialog-remove', say('body.formulaRemove'), actions);
-    button('', say('body.cancel'), actions).addEventListener('click', () => finish(null));
-    const accept = made('button', 'konzilo-dialog-accept', actions);
-    accept.type = 'submit';
-    accept.textContent = say('body.done');
+    dialogAnswers(form, dialog, adding ? null : { button: say('body.formulaRemove'), words: say('body.formulaRemoveAsk'), keepWords: say('body.formulaKeep') });
 
     // The formula as the site shows it, as it is written.
     const show = () => {
@@ -74,7 +55,7 @@ export function editFormula({ latex = null, display = false, adding = latex === 
       const written = field.value.trim();
       const refused = refusalOf(written, display);
       if (!refused) {
-        finish({ latex: written });
+        dialog.finish({ latex: written });
         return;
       }
       note.textContent = refused;
@@ -91,27 +72,7 @@ export function editFormula({ latex = null, display = false, adding = latex === 
       });
     }
 
-    if (remove) {
-      const backToForm = () => {
-        question.replaceWith(form);
-        remove.focus();
-      };
-      const { part: question, keep } = asking({ words: say('body.formulaRemoveAsk'), keepWords: say('body.formulaKeep'), kept: backToForm, removed: () => finish({ remove: true }) });
-      remove.addEventListener('click', () => {
-        form.replaceWith(question);
-        keep.focus();
-      });
-      // Escape takes one step back, so what was typed before asking is not lost with the dialog.
-      dialog.addEventListener('cancel', (event) => {
-        if (!question.isConnected) return;
-        event.preventDefault();
-        backToForm();
-      });
-    }
-
-    root.append(dialog);
-    dialog.showModal();
-    field.focus();
+    dialog.open(root, field);
     field.setSelectionRange(field.value.length, field.value.length);
   });
 }

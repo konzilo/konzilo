@@ -5,35 +5,18 @@
 
 import { keymap } from '@milkdown/kit/prose/keymap';
 import { NodeSelection } from '@milkdown/kit/prose/state';
-import { $command, $nodeSchema, $prose, $view } from '@milkdown/kit/utils';
+import { $command, $prose, $view } from '@milkdown/kit/utils';
 
 import { say } from '../interface-language.js';
 import { made } from './dialog.js';
-import { TOP_ONLY, putAtCursor } from './nodes.js';
+import { answered, directiveNode, putAtCursor } from './nodes.js';
 import { editPostList } from './post-list-edit.js';
 import { listLine, listSentence, listSettings, withoutGone } from './post-list.js';
 
 export const POST_LIST = 'konzilo_post_list';
 const EDIT_EVENT = 'konzilo-post-list-edit';
 
-export const postListNode = $nodeSchema(POST_LIST, () => ({
-  group: TOP_ONLY,
-  atom: true,
-  isolating: true,
-  selectable: true,
-  draggable: true,
-  attrs: { value: { validate: 'string' } },
-  parseDOM: [{ tag: 'div[data-konzilo-post-list]', getAttrs: (dom) => ({ value: dom.dataset.value ?? '' }) }],
-  toDOM: ({ attrs: { value } }) => ['div', { 'data-konzilo-post-list': '', 'data-value': value }],
-  parseMarkdown: {
-    match: ({ type }) => type === 'konziloPostList',
-    runner: (state, node, type) => state.addNode(type, { value: node.value }),
-  },
-  toMarkdown: {
-    match: (node) => node.type.name === POST_LIST,
-    runner: (state, node) => state.addNode('html', undefined, node.attrs.value),
-  },
-}));
+export const postListNode = directiveNode(POST_LIST, 'konziloPostList', { attrs: { value: { validate: 'string' } } });
 
 // A list from its dialog in place of an empty block, or after the block at the cursor.
 export const insertPostList = $command('KonziloInsertPostList', () => (line) => (state, dispatch) => {
@@ -109,14 +92,10 @@ function postListControls(initial, view, getPos, lists, reader) {
     if (!view.editable) return;
     const answer = await editPostList({ settings: settingsOf(), lists, terms: (taxonomy) => reader.fresh(taxonomy) });
     if (view.isDestroyed) return;
-    const pos = getPos();
-    if (answer !== null && pos !== undefined) {
-      if (answer.remove) view.dispatch(view.state.tr.delete(pos, pos + node.nodeSize));
-      else {
-        const line = listLine(answer.settings, lists);
-        if (line !== listLine(settingsOf(), lists)) view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { value: line }));
-      }
-    }
+    answered(view, getPos, node, answer, ({ settings }) => {
+      const line = listLine(settings, lists);
+      return line === listLine(settingsOf(), lists) ? null : { value: line };
+    });
     asked = null;
     readNames();
     view.focus();
