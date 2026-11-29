@@ -25,7 +25,7 @@
 - **A site template copied per customer.** Each copy drifts, and a fix has to be carried into every copy by hand.
 - **The release's address in `package.json`.** Every install and every image build reaches GitHub, and a site cannot be built while GitHub does not answer.
 - **The tag's archive from GitHub.** npm installs a tarball as it is, whatever its `files` says, so the whole repository lands in a site's `node_modules`; and GitHub may change how it compresses archives, with six months' notice, which changes the bytes though the files do not and stops an install on the lock's integrity.
-- **A Git dependency, `github:Kntnt/konzilo#vX.Y.Z`.** Every build image needs `git`, the lock holds a commit and no integrity, and npm clones and packs the repository to install it.
+- **A Git dependency, `github:Konzilo/konzilo#vX.Y.Z`.** Every build image needs `git`, the lock holds a commit and no integrity, and npm clones and packs the repository to install it.
 - **GitHub Packages.** Its npm registry wants a classic personal access token to install a package, a public one too, and on GitHub Free private packages share 500 MB of storage and 1 GB of transfer a month.
 - **The public npm registry.** A private scope is a paid plan, and a public one puts the name on a public registry, which `TRADEMARKS.md` governs; that is not settled as a technical choice.
 - **A commit in place of a tag.** The address would not show the version.

@@ -7,7 +7,7 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Kntnt/konzilo.git"
+    "url": "git+https://github.com/Konzilo/konzilo.git"
   },
   "exports": {
     "./astro": "./src/astro/index.js",

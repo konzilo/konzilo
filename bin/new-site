@@ -72,7 +72,7 @@ if [ -n "$release" ]; then
 	# The release's package, as `npm pack` names it, kept in the site and pinned there, so
 	# that a build needs nothing from where releases are, and the lock's integrity holds it.
 	package="kntnt-konzilo-${release#v}.tgz"
-	source="${KONZILO_RELEASES:-https://github.com/Kntnt/konzilo/releases/download}/$release/$package"
+	source="${KONZILO_RELEASES:-https://github.com/Konzilo/konzilo/releases/download}/$release/$package"
 	mkdir "$target/vendor"
 	curl --fail --silent --show-error --location --output "$target/vendor/$package" "$source" ||
 		fail "cannot fetch $source"

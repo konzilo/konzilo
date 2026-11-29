@@ -46,12 +46,12 @@ A site may take its look from a design package, which holds a design's component
 
 ## A site that pins a release
 
-`new-site --release vX.Y.Z` fetches the release's package, `kntnt-konzilo-X.Y.Z.tgz`, the file attached to the core's GitHub release, into the site's `vendor/`, and pins it there: `"@kntnt/konzilo": "file:vendor/kntnt-konzilo-X.Y.Z.tgz"`. Git tracks the file, so the site installs on any machine, a build needs nothing from GitHub, and the lock's `integrity` holds its bytes ([ADR 0011](../docs/adr/0011-pin-a-versioned-core-in-each-site-repository.md)). Run it from a checkout of the core at the same tag, since the site's files come from the checkout's template. `KONZILO_RELEASES` names another place to fetch them from: an address under which a release's file is at `<tag>/<file>`, as under GitHub's `https://github.com/Kntnt/konzilo/releases/download`.
+`new-site --release vX.Y.Z` fetches the release's package, `kntnt-konzilo-X.Y.Z.tgz`, the file attached to the core's GitHub release, into the site's `vendor/`, and pins it there: `"@kntnt/konzilo": "file:vendor/kntnt-konzilo-X.Y.Z.tgz"`. Git tracks the file, so the site installs on any machine, a build needs nothing from GitHub, and the lock's `integrity` holds its bytes ([ADR 0011](../docs/adr/0011-pin-a-versioned-core-in-each-site-repository.md)). Run it from a checkout of the core at the same tag, since the site's files come from the checkout's template. `KONZILO_RELEASES` names another place to fetch them from: an address under which a release's file is at `<tag>/<file>`, as under GitHub's `https://github.com/Konzilo/konzilo/releases/download`.
 
 To raise the pin to the release vX.Y.Z, in the site repository:
 
 ```bash
-curl -fsSL -o vendor/kntnt-konzilo-X.Y.Z.tgz https://github.com/Kntnt/konzilo/releases/download/vX.Y.Z/kntnt-konzilo-X.Y.Z.tgz
+curl -fsSL -o vendor/kntnt-konzilo-X.Y.Z.tgz https://github.com/Konzilo/konzilo/releases/download/vX.Y.Z/kntnt-konzilo-X.Y.Z.tgz
 npm install @kntnt/konzilo@file:vendor/kntnt-konzilo-X.Y.Z.tgz   # writes the pin and the lock
 git rm vendor/kntnt-konzilo-<the old version>.tgz
 git add vendor package.json package-lock.json
@@ -61,7 +61,7 @@ The core names the one Astro it runs with, so where the release raises Astro, as
 
 What the site template gained between the two releases, the changelog says; a raised pin does not bring it.
 
-**In Compose,** such a site runs from a checkout of the core at the same tag, since Compose builds its images from the core's source and the package holds no `compose/`. `new-site` names the checkout it ran from, in `.env`'s `KONZILO_CORE` and the two paths in `compose.yaml`. On another machine, or after raising the pin, clone the core at the pinned tag, `git clone --branch vX.Y.Z https://github.com/Kntnt/konzilo.git`, and name that folder in those three places.
+**In Compose,** such a site runs from a checkout of the core at the same tag, since Compose builds its images from the core's source and the package holds no `compose/`. `new-site` names the checkout it ran from, in `.env`'s `KONZILO_CORE` and the two paths in `compose.yaml`. On another machine, or after raising the pin, clone the core at the pinned tag, `git clone --branch vX.Y.Z https://github.com/Konzilo/konzilo.git`, and name that folder in those three places.
 
 ## A site's own demo content
 
