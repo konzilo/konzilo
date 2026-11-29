@@ -1,14 +1,14 @@
 read when Thomas asks to triage or build "the next package", a package by its number, or when asked what the packages hold
 
-Every open issue of `Kntnt/konzilo`, `Kntnt/konzilo-design` and `Kntnt/konzilo-demo` belongs to one **package**, except spec #1, which holds the order of work and stays open for its steps 10 to 13. A package holds the issues that concern the same function or experience, or that hang together by their blockers. Thomas works through the packages over days, first triaging one and then building it.
+Every open issue of `Kntnt/konzilo`, `Kntnt/konzilo-design`, `Kntnt/konzilo-demo` and the hosting layer's private repository belongs to one **package**. A package holds the issues that concern the same function or experience, or that hang together by their blockers. Thomas works through the packages over days, first triaging one and then building it.
 
 ## How a package is kept
 
 - **One issue per package, in `Kntnt/konzilo`, labelled `package`.**
   - Its title is `Package NN: <name>`.
-  - Its number NN is its place in the order: 01 is the highest priority.
+  - Its number NN is its place in the order among the open packages: 01 comes first. When Thomas changes the order, the open packages are renumbered so that NN stays the order. A closed package keeps the title it closed with.
   - Its body says why the issues belong together, their order and what the package waits on.
-- **Its issues are its sub-issues**, in any of the three repositories. An issue belongs to one package at most, since GitHub gives it one parent.
+- **Its issues are its sub-issues**, in any of these repositories. An issue belongs to one package at most, since GitHub gives it one parent.
 - **Its state is its label:**
   - `needs-triage` until every sub-issue is settled;
   - `ready-for-agent` once every sub-issue is `ready-for-agent`, `ready-for-human` or closed;
@@ -38,11 +38,11 @@ Use the `mattpocock-skills:implement-spec` skill on the package issue. It is bui
 
 - **A spec in the package** is built as *One spec* says.
 - **The plain tickets of the core** in the package are built together on one integration branch, `package-<number>`, as *One spec* builds its tickets.
-- **An issue in `Kntnt/konzilo-design` or `Kntnt/konzilo-demo`** is built in that repository, under its own `AGENTS.md`, after the core issue it is blocked by is released. Build it against the core's release, not its branch.
+- **An issue in another repository** is built in that repository, under its own `AGENTS.md` or `README.md`, after the core issue it is blocked by is released. Build it against the core's release, not its branch.
 - **Each repository makes its own release** once its part is merged and its gate passes, as its own guide says. For the core that is `release.md`.
 - **A sub-issue still `needs-info` or `ready-for-human`** is left open with a comment, and the rest is built. The package stays open until it is done.
 - **When everything is closed,** close the package issue with a comment naming the releases. Then bring `docs/agents/status.md` up to what is so.
 
 ## Adding to the packages
 
-A new issue that belongs to an open package becomes its sub-issue, and the package goes back to `needs-triage` if it had left it. An issue that belongs to none gets a package of its own, numbered by Thomas's priority. Numbers are not reused.
+A new issue that belongs to an open package becomes its sub-issue, and the package goes back to `needs-triage` if it had left it. An issue that belongs to none gets a package of its own, placed in the order by Thomas's priority, and the open packages after it are renumbered.
