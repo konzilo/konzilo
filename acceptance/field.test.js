@@ -936,6 +936,57 @@ describe('the body field, alone', () => {
       assert.equal(await call('value'), '[guide](konzilo:aaaaaaaaaaaa)');
     });
 
+    test('opens in a new tab when its box is ticked, as any link does', async () => {
+      await call('open', 'Read the guide first.', { titles: TITLES });
+      await newLink('the guide');
+      await address().pressSequentially('harbour guide', { delay: KEY_DELAY });
+      await editing().getByRole('option', { name: /The harbour guide/ }).click();
+      await editing().getByRole('checkbox', { name: 'Open in new tab', exact: true }).check();
+      await done();
+      assert.equal(await call('value'), 'Read <a href="konzilo:aaaaaaaaaaaa" target="_blank">the guide</a> first.');
+
+      await editLink('the guide');
+      assert.match(await about().textContent(), /The harbour guide/);
+      await editing().getByRole('checkbox', { name: 'Nofollow', exact: true }).check();
+      await editing().getByRole('checkbox', { name: 'Open in new tab', exact: true }).uncheck();
+      await call('flush');
+      assert.equal(await call('value'), 'Read <a href="konzilo:aaaaaaaaaaaa" rel="nofollow">the guide</a> first.');
+    });
+
+    test('searches with words that hold a colon or a dot, and takes one confirmed with no title chosen as an address', async () => {
+      const titles = [...TITLES, { ...GUIDE, id: 'cccccccccccc', title: 'Sveltia: a guide to Node.js', address: '/sveltia/', anchors: [] }];
+      await call('open', 'Read the guide first.', { titles });
+      await newLink('the guide');
+      for (const words of ['Sveltia: a', 'Node.js']) {
+        await address().fill(words);
+        await editing().getByRole('option', { name: /Sveltia: a guide to Node\.js/ }).waitFor();
+      }
+      await address().fill('example.com');
+      await editing().getByText('No post or term page is called that.').waitFor();
+      await done();
+      assert.equal(await call('value'), 'Read [the guide](example.com) first.');
+    });
+
+    test('takes Escape a step at a time: the titles found, then the tooltip, and from a box back to the address', async () => {
+      await call('open', 'Read the guide first.', { titles: TITLES });
+      await newLink('the guide');
+      await address().pressSequentially('harbour', { delay: KEY_DELAY });
+      const matches = editing().getByRole('listbox');
+      await matches.waitFor();
+      await address().press('Escape');
+      await matches.waitFor({ state: 'hidden' });
+      assert.equal(await editing().isVisible(), true, 'the tooltip stays');
+      const box = editing().getByRole('checkbox', { name: 'Nofollow', exact: true });
+      await box.focus();
+      await page.keyboard.press('Escape');
+      assert.equal(await address().evaluate((input) => input === document.activeElement), true, 'back to the address');
+      assert.equal(await editing().isVisible(), true);
+      await page.keyboard.press('Escape');
+      await editing().waitFor({ state: 'hidden' });
+      await call('flush');
+      assert.equal(await call('value'), 'Read the guide first.');
+    });
+
     test('says so where the list of titles cannot be fetched, and an address can still be typed', async () => {
       await call('open', 'Read the guide first.', { titles: false });
       await newLink('the guide');

@@ -5,16 +5,34 @@
 // or term page's current address becomes one. `language` is the tag of the language being edited
 // on a site in several, else null.
 
-const INTERNAL = 'konzilo:';
+import { internalAddress, internalHref, isInternal } from '../../format/internal-link.js';
+import rules from '../../format/rules.json' with { type: 'json' };
+
+// How an address with a scheme the format takes for a link begins: `http://` and `https://` with
+// the host's slashes, `mailto:` and `tel:` without.
+const WITH_HOST = ['http', 'https'];
+const SCHEMES = rules.links.schemes.map((scheme) => (WITH_HOST.includes(scheme) ? `${scheme}://` : `${scheme}:`));
 
 // Whether what is typed in the address field is an address, rather than words to search with: a
-// path, a fragment, anything with a scheme, or a host's name with what follows it.
+// path, a fragment, an internal link's address, or one that begins with a scheme the format takes.
+// Anything else searches, "Sveltia: a guide", "Node.js" and "example.com" among it; the last is an
+// address still where it is confirmed with no title chosen, as any words are.
 export function isAddress(text) {
   const typed = text.trim();
-  if (typed === '') return false;
-  if (/^[/#.?]/.test(typed) || /^[a-z][a-z0-9+.-]*:/i.test(typed)) return true;
-  return /^[^\s/]+\.[a-z]{2,}(?:[/:?#]|$)/i.test(typed) && !/\s/.test(typed);
+  if (typed.startsWith('/') || typed.startsWith('#') || isInternal(typed)) return true;
+  const lower = typed.toLowerCase();
+  return SCHEMES.some((scheme) => lower.startsWith(scheme));
 }
+
+// A fragment as a heading gives its anchor: its letters as they are, not percent-encoded.
+const anchorOf = (fragment) => {
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    // A fragment that is no valid encoding is the anchor as it is.
+    return fragment;
+  }
+};
 
 // A text as words are matched against it: in lowercase, with its marks left out, so that "are"
 // finds "Åre".
@@ -38,23 +56,22 @@ export function matchingTitles(titles, query, { language = null, most = 8 } = {}
 
 // The address that leads to `entry`, and to its heading `anchor` where one is given: by its ID, and
 // with its language where it is another than the one being edited, or that one is not known.
-export function internalHref(entry, language, anchor = null) {
+export function hrefTo(entry, language, anchor = null) {
   const named = entry.language !== undefined && entry.language !== null && entry.language !== language;
-  return `${INTERNAL}${named ? `${entry.language}/` : ''}${entry.id}${anchor ? `#${anchor}` : ''}`;
+  return internalHref({ id: entry.id, tag: named ? entry.language : null, fragment: anchor });
 }
 
 // What an internal link's address leads to: { id, entry, anchor }, `entry` the listed post or term,
-// or null where none is listed by that ID; or null for any other address.
+// or null where none is listed by that ID, and `anchor` as the heading gives it; or null for any
+// other address.
 export function targetOf(href, titles, language) {
-  if (typeof href !== 'string' || !href.startsWith(INTERNAL)) return null;
-  const [reference, ...fragment] = href.slice(INTERNAL.length).split('#');
-  const parts = reference.split('/');
-  const id = parts.at(-1);
-  const named = parts.length > 1 ? parts[0] : null;
-  const wanted = named ?? language;
+  const address = internalAddress(href);
+  if (address === null) return null;
+  const { id, tag, fragment } = address;
+  const wanted = tag ?? language;
   const same = (titles ?? []).filter((entry) => entry.id === id);
   const entry = same.find((one) => one.language === undefined || wanted === null || one.language === wanted) ?? null;
-  return { id, entry, anchor: fragment.length > 0 ? fragment.join('#') : null };
+  return { id, entry, anchor: fragment === null ? null : anchorOf(fragment) };
 }
 
 // A path as addresses are compared: its letters as they are, not percent-encoded, and without its
@@ -94,5 +111,5 @@ export function ownAddressHref(href, titles, { hosts = [], language = null } = {
   if (path === null) return null;
   const wanted = pathOf(path);
   const entry = titles.find((one) => typeof one.address === 'string' && pathOf(one.address) === wanted);
-  return entry ? internalHref(entry, language, fragment === '' ? null : fragment) : null;
+  return entry ? hrefTo(entry, language, fragment === '' ? null : anchorOf(fragment)) : null;
 }
