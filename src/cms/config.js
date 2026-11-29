@@ -12,7 +12,7 @@ import { addressTemplate, addressTermFields, CANONICAL_PATTERN } from '../format
 import { IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { MENU_DESCRIPTION_LENGTH } from '../format/menus.js';
 import { DRAFT, POST_STATUSES } from '../format/post-status.js';
-import { declaredNames } from '../site-description.js';
+import { declaredNames, postListModel } from '../site-description.js';
 import { SHARING_SAFE, SHARING_SIZE } from '../format/article-parts.js';
 import { WITHOUT_STORAGE } from '../format/tag-manager.js';
 import { DISPLAY_WIDTH_WIDGET, FOCAL_POINT_WIDGET, IMAGE_WIDGET, LOSSLESS_WIDGET } from './image/widget.js';
@@ -71,6 +71,39 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // to is called, which a title found by search is shown with.
   const labelsOf = (declared) => Object.fromEntries(Object.entries(declared ?? {}).filter(([, one]) => one.address != null).map(([name, one]) => [name, own(one.label)]));
   const links = { hosts: [new URL(site).host], types: labelsOf(description.types), taxonomies: labelsOf(description.taxonomies) };
+
+  // What a post list in a body may name (ADR 0039): postListModel() of the site, which the intake
+  // checks a list against, so that the list's dialog offers exactly that, with the labels the
+  // dialog and the list's sentence show in the interface language, and the folder each
+  // taxonomy's terms are read from by name, the main language's on a site in several.
+  const lists = (() => {
+    const model = postListModel(description);
+    const mainTag = several ? description.languages.find((language) => language.main).tag : null;
+    const fieldLabel = (type, name) => {
+      const declared = type.fields.find((one) => one.name === name);
+      if (declared.kind === 'date') return say('date');
+      if (declared.kind === 'modified') return say('modified');
+      return own(declared.label);
+    };
+    return {
+      types: Object.fromEntries(Object.entries(model.types).map(([name, { taxonomies, fields }]) => {
+        const type = description.types[name];
+        return [name, {
+          label: own(type.label),
+          plural: own(type.plural),
+          taxonomies: taxonomies.map((one) => {
+            const taxonomy = description.taxonomies[one.name];
+            return { name: one.name, label: own(taxonomy.label), plural: own(taxonomy.plural), folder: mainTag ? `${taxonomy.collection}/${mainTag}` : taxonomy.collection };
+          }),
+          fields: Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, { ...value, label: fieldLabel(type, field) }])),
+        }];
+      })),
+      presentations: Object.fromEntries(Object.entries(model.presentations).map(([name, { options }]) => {
+        const presentation = description.presentations[name];
+        return [name, { label: own(presentation.label), options: options.map((option) => ({ ...option, label: own(presentation.options.find((one) => one.name === option.name).label) })) }];
+      })),
+    };
+  })();
 
   const required = (field) => ({ required: field === true });
 
@@ -526,7 +559,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // type of the site's own has it.
       publishing: () => ({ name: 'publishing', label: say('publishing'), widget: PUBLISHING_WIDGET, required: false, ...within(SAME_IN_EACH) }),
       parent: () => (type.hierarchical ? { name: 'parent', label: say('parent'), ...relation(type.collection, POST_TITLE), required: false, ...within(SAME_IN_EACH) } : null),
-      body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, links, ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
+      body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, links, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
       headline: () => (headline.length === 0 ? null : coreGroup('headline', say('groupHeadline'), headline)),
       terms: () => (terms.length === 0 ? null : termsGroup(terms)),
       own: () => (mine.length === 0 ? null : coreGroup('own', say('groupOwn'), mine)),

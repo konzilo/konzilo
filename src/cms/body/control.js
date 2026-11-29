@@ -30,9 +30,10 @@ export function entryLanguage(entry, languages) {
   return left.length === 1 ? left[0] : null;
 }
 
+// `terms(folder)`: the terms of a taxonomy's folder, which a post list names (register.js).
 // `titles`: the list of titles internal links are chosen from (titles.js), or null. `languages`:
 // the tags of the site's languages.
-export function bodyControl({ adminHost, library = null, titles = null, languages = [], load = loadField }) {
+export function bodyControl({ adminHost, library = null, terms = null, titles = null, languages = [], load = loadField }) {
   return function KonziloBody(props) {
     const React = window.__SVELTIA_CMS_REACT__;
     const { value, onChange, field, entry, forID } = props;
@@ -71,6 +72,8 @@ export function bodyControl({ adminHost, library = null, titles = null, language
             library,
             smallestWidth: plain(field.get('smallestWidth')) ?? null,
             frames: plain(field.get('frames')) ?? [],
+            lists: plain(field.get('lists')) ?? null,
+            terms,
           });
           made.setChanged = (to) => {
             changedTo = to;

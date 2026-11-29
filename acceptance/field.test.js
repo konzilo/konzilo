@@ -34,6 +34,32 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 const KEY_DELAY = 20;
 const FORMS = ['contact', 'newsletter'];
 
+// What a post list may name, as the configuration gives the field (cms/config.js), in British
+// English and in Swedish, and the terms of each taxonomy's folder.
+const LISTS = {
+  types: {
+    article: {
+      label: 'Article',
+      plural: 'Articles',
+      taxonomies: [{ name: 'category', label: 'Category', plural: 'Categories', folder: 'categories' }, { name: 'topics', label: 'Topic', plural: 'Topics', folder: 'topics' }],
+      fields: { date: { type: 'date', label: 'Date' }, modified: { type: 'date', label: 'Last modified' }, price: { type: 'number', label: 'Price' } },
+    },
+    page: { label: 'Page', plural: 'Pages', taxonomies: [], fields: { date: { type: 'date', label: 'Date' } } },
+  },
+  presentations: {
+    list: { label: 'List', options: [{ name: 'date', type: 'boolean', required: false, label: 'Date' }, { name: 'excerpt', type: 'boolean', required: false, label: 'Excerpt' }] },
+    cards: { label: 'Cards', options: [{ name: 'columns', type: 'string', options: ['2', '3', '4'], required: false, label: 'Columns' }] },
+  },
+};
+const SWEDISH_LISTS = {
+  types: { ...LISTS.types, article: { ...LISTS.types.article, label: 'Artikel', plural: 'Artiklar' } },
+  presentations: { ...LISTS.presentations, cards: { label: 'Kort', options: [{ ...LISTS.presentations.cards.options[0], label: 'Kolumner' }] } },
+};
+const TERMS = {
+  categories: [{ id: 'n1ews', name: 'News' }, { id: 'sp0rt', name: 'Sport' }, { id: 'cu1t', name: 'Culture' }],
+  topics: [{ id: 't0pic', name: 'Harbours' }],
+};
+
 const fixtures = readdirSync(fixturesRoot, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .flatMap(({ name: element }) => readdirSync(join(fixturesRoot, element))
@@ -506,6 +532,113 @@ describe('the body field, alone', () => {
       await page.keyboard.press('Backspace');
       await call('flush');
       assert.equal(await call('value'), 'One');
+    });
+  });
+
+  describe('a link', () => {
+    const editor = () => page.locator('.ProseMirror');
+    const editing = () => page.locator('.milkdown-link-edit[data-show="true"]');
+    const box = (name) => editing().getByRole('checkbox', { name, exact: true });
+
+    // The tooltip of the link the text `text` is in, through its preview, as an editor opens it:
+    // the preview shows while the editor has the focus.
+    const editLink = async (text) => {
+      await call('selectText', text);
+      await editor().locator('a', { hasText: text }).first().hover();
+      const preview = page.locator('.milkdown-link-preview[data-show="true"]');
+      await preview.waitFor();
+      await preview.locator('.link-edit-button').click();
+      await editing().waitFor();
+    };
+
+    test('with a target or rel, reads as a link to edit as any other, and changes nothing', async () => {
+      const body = 'Read <a href="https://example.com/guide" target="_blank" rel="noopener">the **guide**</a> first.';
+      assert.equal(await call('open', body), 'editor');
+      assert.equal(await editor().locator('[data-type="html"]').count(), 0, 'no tag shown as source');
+      assert.equal(await editor().locator('a[href="https://example.com/guide"]').first().textContent(), 'the ');
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      await call('selectText', 'guide');
+      await page.keyboard.type('book', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(await call('value'), 'Read <a href="https://example.com/guide" target="_blank" rel="noopener">the **book**</a> first.');
+      await call('undoAll');
+      assert.equal(await call('value'), body, 'an undo gives the bytes back');
+    });
+
+    test('opens in a new tab when its box is ticked, and is a Markdown link again when it is not', async () => {
+      await call('open', 'Read the guide first.');
+      await call('selectText', 'the guide');
+      await page.locator('.milkdown-toolbar [aria-label="Link"]').click();
+      await editing().locator('input.input-area').fill('https://example.com/guide');
+      await box('Open in new tab').check();
+      await editing().locator('.confirm').click();
+      await editing().waitFor({ state: 'hidden' });
+      await call('flush');
+      assert.equal(await call('value'), 'Read <a href="https://example.com/guide" target="_blank">the guide</a> first.');
+
+      await editLink('the guide');
+      assert.equal(await box('Open in new tab').isChecked(), true);
+      await box('Open in new tab').uncheck();
+      await call('flush');
+      assert.equal(await call('value'), 'Read [the guide](https://example.com/guide) first.');
+    });
+
+    test('carries nofollow, sponsored and user-generated, each once, in the format\'s order', async () => {
+      await call('open', 'An [advertiser](https://example.com/).');
+      await editLink('advertiser');
+      await box('User-generated').check();
+      await call('flush');
+      assert.equal(await call('value'), 'An <a href="https://example.com/" rel="ugc">advertiser</a>.');
+      await box('Sponsored').check();
+      await box('Nofollow').check();
+      await call('flush');
+      assert.equal(await call('value'), 'An <a href="https://example.com/" rel="nofollow sponsored ugc">advertiser</a>.');
+      await box('User-generated').uncheck();
+      await box('Sponsored').uncheck();
+      await box('Nofollow').uncheck();
+      await call('flush');
+      assert.equal(await call('value'), 'An [advertiser](https://example.com/).');
+      assert.equal(await editing().getByRole('checkbox', { name: /noopener|noreferrer/i }).count(), 0, 'and offers neither noopener nor noreferrer');
+    });
+
+    test('keeps noopener and noreferrer when its address or its other boxes change', async () => {
+      await call('open', 'A <a href="https://example.com/" target="_blank" rel="noopener noreferrer">shop</a>.');
+      await editLink('shop');
+      await box('Nofollow').check();
+      await call('flush');
+      assert.equal(await call('value'), 'A <a href="https://example.com/" target="_blank" rel="noreferrer noopener nofollow">shop</a>.');
+      await editing().locator('input.input-area').fill('https://example.org/');
+      await editing().locator('input.input-area').press('Enter');
+      await editing().waitFor({ state: 'hidden' });
+      await call('flush');
+      assert.equal(await call('value'), 'A <a href="https://example.org/" target="_blank" rel="noreferrer noopener nofollow">shop</a>.');
+      await editLink('shop');
+      await box('Open in new tab').uncheck();
+      await box('Nofollow').uncheck();
+      await call('flush');
+      assert.equal(await call('value'), 'A <a href="https://example.org/" rel="noreferrer noopener">shop</a>.');
+    });
+
+    test('is refused by the early check as the intake refuses it', async () => {
+      for (const body of ['A <a href="https://example.com/" target="_self">shop</a>.', 'A <a href="https://example.com/" rel="external nofollow">shop</a>.', 'A <a href="https://example.com/" rel="ugc ugc">shop</a>.']) {
+        const onServer = checkBody(body, handsFor(reader, { elements: everyElement.types.page.elements, forms: FORMS, formula: formulaReason }));
+        assert.ok(onServer.problems.length > 0, body);
+        assert.deepEqual(await call('check', body, FORMS), { written: onServer.body, reasons: onServer.problems.map(({ reason }) => british(reason)) }, body);
+      }
+    });
+
+    test('from outside comes in a paste as a plain link, and copied within the field whole', async () => {
+      await call('open', '');
+      await call('focusEnd');
+      await call('paste', { html: '<p>A <a href="https://example.com/" target="_blank" rel="noopener sponsored">shop</a>.</p>' });
+      await call('flush');
+      assert.equal(await call('value'), 'A [shop](https://example.com/).');
+      await call('open', '');
+      await call('focusEnd');
+      await call('paste', { html: '<p data-pm-slice="1 1 []">A <a href="https://example.com/" target="_blank" rel="noopener sponsored">shop</a>.</p>' });
+      await call('flush');
+      assert.equal(await call('value'), 'A <a href="https://example.com/" target="_blank" rel="noopener sponsored">shop</a>.');
     });
   });
 
@@ -2402,6 +2535,146 @@ describe('the body field, alone', () => {
     });
   });
 
+  describe('a table\'s caption', () => {
+    const SIMPLE = '| Item | Price |\n| --- | ---: |\n| Tent | 120 |';
+    const structured = (caption, cell = 'Tent') => `<table>\n<caption>${caption}</caption>\n<thead>\n<tr><th>Item</th><th style="text-align: right">Price</th></tr>\n</thead>\n<tbody>\n<tr><td>${cell}</td><td style="text-align: right">120</td></tr>\n</tbody>\n</table>`;
+    const CAPTIONED = structured('What we packed');
+    // What the field wrote reads through the browser's check and the intake alike, as it stands.
+    const takenAsWritten = async (value) => {
+      assert.deepEqual((await call('check', value, FORMS)).reasons, [], value);
+      assert.equal(intake(value), pageFile(value), value);
+    };
+
+    test('opens as a caption above an editable table, and changes nothing', async () => {
+      assert.equal(await call('open', CAPTIONED), 'editor', (await call('notes')).join(' '));
+      assert.deepEqual(await call('topBlocks'), ['table_caption', 'table']);
+      assert.deepEqual(await call('tableCaptions'), ['What we packed']);
+      assert.equal(await page.locator('.konzilo-kept').count(), 0);
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('value'), CAPTIONED);
+    });
+
+    test('takes text in the caption and in a cell, in the structured form, escaped as the format says', async () => {
+      await call('open', CAPTIONED);
+      await call('focusTableCaption');
+      await page.keyboard.type(' & <more>', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(await call('value'), structured('What we packed &amp; &lt;more>'));
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      await page.keyboard.press('End');
+      await page.keyboard.type(' & <pegs>', { delay: KEY_DELAY });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, structured('What we packed &amp; &lt;more>', 'Tent &amp; &lt;pegs>'));
+      await takenAsWritten(value);
+      await call('undoAll');
+      assert.equal(await call('value'), CAPTIONED, 'an undo gives the bytes back');
+    });
+
+    test('writes marks and links in the caption and in a cell as the format\'s HTML', async () => {
+      await call('open', structured('What we packed', 'A tent'));
+      await call('selectText', 'packed');
+      await call('runMark', 'strong');
+      await call('selectText', 'What');
+      await call('runMark', 'link', { href: 'https://example.com/?a=1&b=2' });
+      await call('selectText', 'tent');
+      await call('runMark', 'emphasis');
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, structured('<a href="https://example.com/?a=1&amp;b=2">What</a> we <strong>packed</strong>', 'A <em>tent</em>'));
+      await takenAsWritten(value);
+    });
+
+    test('is added to a simple table by the table\'s own control, which makes it structured', async () => {
+      await call('open', `Before\n\n${SIMPLE}`);
+      await call('focusParagraphEnd', 0);
+      assert.equal(await page.getByRole('button', { name: 'Add a caption' }).count(), 0, 'no control until the cursor is in a table');
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      await page.getByRole('button', { name: 'Add a caption' }).click();
+      assert.equal(await call('blockName'), 'table_caption');
+      assert.equal(await page.getByRole('button', { name: 'Add a caption' }).count(), 0, 'none for a table with a caption');
+      await page.keyboard.type('Source: us', { delay: KEY_DELAY });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, `Before\n\n${structured('Source: us')}`);
+      await takenAsWritten(value);
+      // Enter goes on to the table's first cell.
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('An ', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(await call('value'), `Before\n\n${structured('Source: us').replace('<th>Item', '<th>An Item')}`);
+      assert.deepEqual(await call('tableCaptions'), ['Source: us']);
+      await call('undoAll');
+      assert.equal(await call('value'), `Before\n\n${SIMPLE}`);
+    });
+
+    test('cleared, gives a pipe table back, and has a hint while it is empty', async () => {
+      await call('open', CAPTIONED);
+      await call('focusTableCaption');
+      for (let left = 'What we packed'.length; left > 0; left -= 1) await page.keyboard.press('Backspace');
+      await call('flush');
+      assert.equal(intake(await call('value')), pageFile(SIMPLE));
+      assert.match(await call('value'), /^\| Item \| Price \|\n/);
+      assert.equal(await page.locator('.konzilo-table-caption.is-empty').getAttribute('data-hint'), 'A caption, such as the source of its figures');
+      await page.keyboard.type('  ', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(intake(await call('value')), pageFile(SIMPLE), 'a caption of spaces is none');
+      await call('undoAll');
+      assert.equal(await call('value'), CAPTIONED);
+    });
+
+    test('is one line, and stays a caption whatever is typed in it', async () => {
+      for (const typed of ['# not a heading', '## not a heading', '- not an item', '1. not a list', '> not a quote', '::x', ':::note', '<b>x</b>', '[a](b)', '10:30', '2 * 3 _ 4 ` 5', 'www.example.com', '| a |']) {
+        await call('open', structured('x'));
+        await call('focusTableCaption');
+        await page.keyboard.press('Backspace');
+        await page.keyboard.type(typed, { delay: 5 });
+        await page.keyboard.press('Shift+Enter');
+        await call('flush');
+        const value = await call('value');
+        assert.deepEqual(await call('tableCaptions'), [typed], value);
+        assert.deepEqual((await call('check', value, FORMS)).reasons, [], `${typed}: ${value}`);
+        assert.equal(await call('open', value), 'editor', `${typed}: ${value}`);
+        assert.deepEqual(await call('tableCaptions'), [typed], value);
+      }
+    });
+
+    test('left without a table under it, is a paragraph', async () => {
+      await call('open', `${CAPTIONED}\n\nAfter`);
+      await call('removeBlock', 1);
+      assert.deepEqual(await call('topBlocks'), ['paragraph', 'paragraph']);
+      assert.equal(await call('value'), 'What we packed\n\nAfter');
+    });
+
+    test('takes the click of a cell in the preview to its table, and its own click to the table\'s block', async () => {
+      await call('open', `One\n\n${CAPTIONED}\n\nTwo`);
+      assert.match((await call('place', { block: 1, path: '1', text: 'WhatwepackedItemPriceTent120' }))?.text ?? '', /Item.*Price.*Tent/);
+      assert.equal((await call('place', { block: 2, path: '2', text: 'Two' }))?.text, 'Two');
+    });
+
+    test('is not offered for a table with a footer section or merged cells, which stay source to the byte', async () => {
+      for (const name of ['structured-table/footer-section', 'structured-table/merged-rows', 'structured-table/header-row-and-caption', 'structured-table/caption-link-in-a-new-tab']) {
+        const { body } = fixtures.find((one) => one.name === name);
+        assert.equal(await call('open', `${body}\n\nAfter`), 'editor', name);
+        assert.equal(await page.locator('.konzilo-kept').count(), 1, name);
+        assert.deepEqual(await call('tableCaptions'), [], name);
+        await typeAtTheEnd(' zq');
+        assert.equal(await call('value'), `${body}\n\nAfter zq`, name);
+      }
+    });
+
+    test('is not offered where a table holds a formula, which the structured form cannot write', async () => {
+      await call('open', '| A |\n| --- |\n| $x$ |');
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      assert.equal(await page.getByRole('button', { name: 'Add a caption' }).count(), 0);
+      assert.equal(await call('runCommand', 'KonziloAddTableCaption'), false);
+    });
+  });
+
   test('has asked nothing outside, and broken no policy', () => {
     assert.deepEqual(seen.outside, []);
     assert.deepEqual(seen.refused, []);
@@ -2505,6 +2778,217 @@ describe('the body field, alone', () => {
       const body = 'A $\\foo$ b';
       assert.equal(await call('open', body), 'editor');
       assert.match((await call('check', body, FORMS)).reasons.join(), /cannot read "\\foo" in it; correct its LaTeX \(Temml says: Unsupported function name: \\foo\)/);
+    });
+  });
+
+  describe('a post list', () => {
+    const adding = () => page.getByRole('dialog', { name: 'Add a post list' });
+    const editing = () => page.getByRole('dialog', { name: 'Edit the post list' });
+    const sentence = () => page.locator('.konzilo-post-list-sentence');
+    const LIST = '::post-list{type="article" include="category:n1ews" exclude="category:sp0rt" order="title" offset="1" presentation="cards" columns="3"}';
+    const opened = (body, options = {}) => call('open', body, { lists: LISTS, terms: TERMS, ...options });
+    const done = async (dialog) => {
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      await dialog.waitFor({ state: 'detached' });
+      await call('flush');
+    };
+    const openMenu = async () => {
+      await call('focusEnd');
+      if (!(await call('atEmptyBlock'))) await page.keyboard.press('Enter');
+      await page.keyboard.type('/post', { delay: KEY_DELAY });
+      await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Post list' }).waitFor();
+      await page.keyboard.press('Enter');
+      await adding().waitFor();
+    };
+
+    test('opens as a sentence of what it shows, and changes nothing', async () => {
+      const body = `One\n\n${LIST}\n\n::post-list{presentation="list" type="page"}\n\nTwo`;
+      assert.equal(await opened(body), 'editor', (await call('notes')).join(' '));
+      assert.equal(await page.locator('.konzilo-kept').count(), 0);
+      assert.deepEqual(await call('postLists'), [LIST, '::post-list{presentation="list" type="page"}']);
+      await page.locator('.konzilo-post-list-sentence', { hasText: 'News' }).waitFor();
+      assert.deepEqual(await sentence().allTextContents(), ['10 articles in News and not in Sport, by title, from the 2nd, as Cards (Columns: 3).', '10 pages, as List.']);
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('value'), body);
+    });
+
+    test('reads in the interface language', async () => {
+      await opened(LIST, { language: 'sv', lists: SWEDISH_LISTS, terms: { categories: [{ id: 'n1ews', name: 'Nyheter' }, { id: 'sp0rt', name: 'Sport' }] } });
+      await page.locator('.konzilo-post-list-sentence', { hasText: 'Nyheter' }).waitFor();
+      assert.equal(await sentence().textContent(), '10 artiklar i Nyheter och inte i Sport, efter titel, från den 2:a, som Kort (Kolumner: 3).');
+    });
+
+    test('from `/post-list`, writes each setting of its dialog in its exact form, and undo takes it out', async () => {
+      await opened('One');
+      await openMenu();
+      const dialog = adding();
+      assert.equal(await dialog.getByRole('spinbutton', { name: 'Number of posts' }).inputValue(), '10', 'each with its default');
+      assert.equal(await dialog.getByRole('spinbutton', { name: 'Posts to skip first' }).inputValue(), '0');
+      assert.equal(await dialog.getByRole('checkbox', { name: 'Leave out this post' }).isChecked(), true);
+      assert.equal(await dialog.getByRole('checkbox', { name: 'Leave out posts shown above' }).isChecked(), true);
+      assert.equal(await dialog.getByRole('button', { name: 'Remove the post list' }).count(), 0);
+      await dialog.getByRole('combobox', { name: 'Posts of the type' }).selectOption('article');
+      await dialog.getByRole('combobox', { name: 'Shown as' }).selectOption('cards');
+      const include = dialog.getByLabel('Include posts in a term of Categories');
+      await include.waitFor();
+      await page.waitForFunction(() => !document.querySelector('.konzilo-post-list-term').disabled);
+      await include.fill('news');
+      await include.press('Enter');
+      await include.fill('Cult');
+      await include.press('Enter');
+      const exclude = dialog.getByLabel('Leave out posts in a term of Categories');
+      await exclude.fill('Sport');
+      await exclude.press('Enter');
+      assert.deepEqual(await dialog.locator('.konzilo-post-list-chip > span').allTextContents(), ['News', 'Culture', 'Sport']);
+      await dialog.getByRole('button', { name: 'Add a condition' }).click();
+      await dialog.getByRole('combobox', { name: 'Field' }).selectOption('price');
+      await dialog.getByRole('combobox', { name: 'Comparison' }).selectOption('<');
+      await dialog.getByRole('spinbutton', { name: 'Value' }).fill('10');
+      await dialog.getByRole('combobox', { name: 'Order' }).selectOption('price');
+      await dialog.getByRole('combobox', { name: 'Direction' }).selectOption('descending');
+      await dialog.getByRole('spinbutton', { name: 'Number of posts' }).fill('3');
+      await dialog.getByRole('spinbutton', { name: 'Posts to skip first' }).fill('2');
+      await dialog.getByRole('checkbox', { name: 'Leave out this post' }).uncheck();
+      await dialog.getByRole('checkbox', { name: 'Pages of its own' }).check();
+      assert.equal(await dialog.getByRole('checkbox', { name: 'On the first page alone' }).isDisabled(), true, 'which the list with pages does not take');
+      await dialog.getByRole('combobox', { name: 'Columns' }).selectOption('3');
+      await dialog.getByRole('textbox', { name: 'Text when no post matches' }).fill('Nothing "yet"');
+      assert.equal(await call('value'), 'One', 'nothing changes before it is done');
+      await done(dialog);
+      const line = '::post-list{type="article" include="category:n1ews,cu1t" exclude="category:sp0rt" where="price<10" order="price" direction="descending" offset="2" number="3" leaveOutThis="false" pages="true" presentation="cards" empty="Nothing &quot;yet&quot;" columns="3"}';
+      assert.equal(await call('value'), `One\n\n${line}`);
+      assert.equal(await sentence().textContent(), '3 articles in News or Culture and not in Sport where price < 10, by price, descending, from the 3rd, this post among them, with pages of its own, as Cards (Columns: 3).');
+      assert.deepEqual((await call('check', await call('value'), FORMS)).reasons, []);
+      await call('undoAll');
+      assert.equal(await call('value'), 'One');
+    });
+
+    test('leaves out every setting at its default', async () => {
+      await opened('');
+      await openMenu();
+      await adding().getByRole('combobox', { name: 'Posts of the type' }).selectOption('article');
+      await adding().getByRole('combobox', { name: 'Shown as' }).selectOption('list');
+      await done(adding());
+      assert.equal(await call('value'), '::post-list{type="article" presentation="list"}');
+    });
+
+    test('needs a type and a presentation, and takes no list the site would refuse', async () => {
+      await opened('');
+      await openMenu();
+      const dialog = adding();
+      const alert = dialog.getByRole('alert');
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      assert.match(await alert.textContent(), /Choose the type/);
+      await dialog.getByRole('combobox', { name: 'Posts of the type' }).selectOption('article');
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      assert.match(await alert.textContent(), /Choose how the list is shown/);
+      await dialog.getByRole('combobox', { name: 'Shown as' }).selectOption('list');
+      await dialog.getByRole('spinbutton', { name: 'Number of posts' }).fill('101');
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      assert.match(await alert.textContent(), /from 1 to 100/);
+      await dialog.getByRole('spinbutton', { name: 'Number of posts' }).fill('5');
+      await dialog.getByRole('button', { name: 'Add a condition' }).click();
+      await dialog.getByRole('combobox', { name: 'Field' }).selectOption('price');
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      assert.match(await alert.textContent(), /price/, 'a condition without its value, in the words of the list\'s own check');
+      await dialog.getByRole('button', { name: 'Remove the condition' }).click();
+      const include = dialog.getByLabel('Include posts in a term of Categories');
+      await page.waitForFunction(() => !document.querySelector('.konzilo-post-list-term').disabled);
+      await include.fill('Nowhere');
+      await include.press('Enter');
+      assert.match(await alert.textContent(), /No term of Categories is called Nowhere/);
+      await done(dialog);
+      assert.equal(await call('value'), '::post-list{type="article" number="5" presentation="list"}');
+    });
+
+    test('opens its dialog again by a click and by Enter, and changes nothing when left or done unchanged', async () => {
+      const body = `One\n\n${LIST}`;
+      await opened(body);
+      await page.locator('.konzilo-post-list-sentence', { hasText: 'News' }).waitFor();
+      await sentence().click();
+      await editing().waitFor();
+      assert.equal(await editing().getByRole('combobox', { name: 'Posts of the type' }).inputValue(), 'article');
+      assert.equal(await editing().getByRole('combobox', { name: 'Order' }).inputValue(), 'title');
+      assert.equal(await editing().getByRole('spinbutton', { name: 'Posts to skip first' }).inputValue(), '1');
+      assert.equal(await editing().getByRole('combobox', { name: 'Columns' }).inputValue(), '3');
+      assert.deepEqual(await editing().locator('.konzilo-post-list-chip > span').allTextContents(), ['News', 'Sport']);
+      await editing().getByRole('spinbutton', { name: 'Number of posts' }).fill('4');
+      await page.keyboard.press('Escape');
+      await editing().waitFor({ state: 'detached' });
+      await sentence().click();
+      await editing().getByRole('button', { name: 'Cancel' }).click();
+      await editing().waitFor({ state: 'detached' });
+      await call('chooseBlock', 1);
+      await page.keyboard.press('Enter');
+      await editing().waitFor();
+      await done(editing());
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('value'), body);
+      await sentence().click();
+      await editing().getByRole('spinbutton', { name: 'Number of posts' }).fill('4');
+      await editing().getByRole('spinbutton', { name: 'Number of posts' }).press('Enter');
+      await editing().waitFor({ state: 'detached' });
+      await call('flush');
+      assert.equal(await call('value'), 'One\n\n::post-list{type="article" include="category:n1ews" exclude="category:sp0rt" order="title" offset="1" number="4" presentation="cards" columns="3"}');
+      await call('undoAll');
+      assert.equal(await call('value'), body);
+    });
+
+    test('leaves out a term no longer there with a warning, and a group left without terms with it', async () => {
+      const body = '::post-list{type="article" include="category:n1ews,g0ne topics:a1so" presentation="list"}';
+      await opened(body);
+      await page.locator('.konzilo-post-list-warnings li').first().waitFor();
+      assert.deepEqual(await page.locator('.konzilo-post-list-warnings li').allTextContents(), [
+        'A term of Categories is no longer there (g0ne), so it is left out of the list.',
+        'A term of Topics is no longer there (a1so), so it is left out of the list.',
+      ]);
+      assert.equal(await sentence().textContent(), '10 articles in News, as List.');
+      await call('poke');
+      assert.equal(await call('value'), body, 'and opening it changes nothing');
+      await sentence().click();
+      assert.match(await editing().locator('.konzilo-post-list-gone').textContent(), /no longer there \(g0ne\).*no longer there \(a1so\)/s);
+      await done(editing());
+      assert.equal(await call('value'), '::post-list{type="article" include="category:n1ews" presentation="list"}');
+    });
+
+    test('comes out only when asked twice, and back with undo', async () => {
+      const body = `One\n\n${LIST}\n\nTwo`;
+      await opened(body);
+      await sentence().click();
+      await editing().getByRole('button', { name: 'Remove the post list' }).click();
+      assert.match(await editing().textContent(), /Remove this post list from the text\?/);
+      await editing().getByRole('button', { name: 'Keep the post list' }).click();
+      await editing().getByRole('button', { name: 'Remove the post list' }).click();
+      await editing().getByRole('button', { name: 'Remove', exact: true }).click();
+      await editing().waitFor({ state: 'detached' });
+      await call('flush');
+      assert.equal(await call('value'), 'One\n\nTwo');
+      await call('undoAll');
+      assert.equal(await call('value'), body);
+    });
+
+    test('stays source where its dialog could not hold it, or the type takes none, and is not on offer there', async () => {
+      for (const kept of ['::post-list{type="article" include="category"}', '::post-list{#top type="article"}']) {
+        assert.equal(await opened(kept), 'editor', kept);
+        assert.equal(await page.locator('.konzilo-kept').count(), 1, kept);
+        assert.deepEqual(await call('postLists'), [], kept);
+      }
+      assert.equal(await opened(`One\n\n${LIST}`, { elements: ['paragraph', 'heading'] }), 'editor');
+      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      await call('focusEnd');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('/', { delay: KEY_DELAY });
+      await page.locator('.milkdown-slash-menu li').first().waitFor();
+      assert.ok(!(await page.locator('.milkdown-slash-menu li').allTextContents()).some((label) => label.includes('Post list')));
+    });
+
+    test('stands as one block, dragged whole', async () => {
+      await opened(`One\n\n${LIST}\n\nTwo`);
+      await call('chooseBlock', 1);
+      assert.deepEqual(await call('topBlocks'), ['paragraph', 'konzilo_post_list', 'paragraph']);
+      assert.equal(await page.locator('.konzilo-post-list-field').getAttribute('draggable'), 'true', 'as a whole');
     });
   });
 
@@ -2907,6 +3391,106 @@ describe('a form from the block menu', () => {
         await call('flush');
         assert.equal(await call('value'), 'One\n\n::form{name="contact" button="Book the call"}\n\nAfter');
         assert.match(await page.locator('.konzilo-form-field').textContent(), /Contact us.*Book the call/s);
+        assert.deepEqual(seen.errors, []);
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
+// A caption is added and written by each engine's own keys and clicks.
+describe('a table\'s caption, in every engine', () => {
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`is added by the table's control, written in place, and left by Enter for the first cell, in ${name}`, async () => {
+      const site = await openFieldPage({ engine });
+      try {
+        const { page, seen } = await site.newPage();
+        const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
+        await call('open', '| Item |\n| --- |\n| Tent |');
+        await page.locator('.ProseMirror td').first().click();
+        await page.waitForTimeout(100);
+        await page.getByRole('button', { name: 'Add a caption' }).click();
+        await page.keyboard.type('Ours & <yours>', { delay: KEY_DELAY });
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('An ', { delay: KEY_DELAY });
+        await call('flush');
+        const value = '<table>\n<caption>Ours &amp; &lt;yours></caption>\n<thead>\n<tr><th>An Item</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td></tr>\n</tbody>\n</table>';
+        assert.equal(await call('value'), value);
+        assert.equal(intake(value), pageFile(value));
+        await call('undoAll');
+        assert.equal(await call('value'), '| Item |\n| --- |\n| Tent |');
+        assert.deepEqual(seen.errors, []);
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
+// A box in the link's tooltip stands outside the editor, where each engine has its own idea of
+// focus and of a click.
+describe('a link\'s tooltip', () => {
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`sets a link to open in a new tab, in ${name}`, async () => {
+      const site = await openFieldPage({ engine });
+      try {
+        const { page, seen } = await site.newPage();
+        const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
+        await call('open', 'Read the guide first.');
+        await call('selectText', 'the guide');
+        await page.locator('.milkdown-toolbar [aria-label="Link"]').click();
+        const editing = page.locator('.milkdown-link-edit[data-show="true"]');
+        await editing.locator('input.input-area').fill('https://example.com/guide');
+        await editing.getByRole('checkbox', { name: 'Open in new tab', exact: true }).click();
+        await editing.locator('input.input-area').press('Enter');
+        await editing.waitFor({ state: 'hidden' });
+        await call('flush');
+        assert.equal(await call('value'), 'Read <a href="https://example.com/guide" target="_blank">the guide</a> first.');
+        await call('undoAll');
+        assert.equal(await call('value'), 'Read the guide first.');
+        assert.deepEqual(seen.errors, []);
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
+// A post list's dialog is a form of the browser's own controls, which each engine draws and
+// drives in its own way.
+describe('a post list from its dialog', () => {
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`is set up and read back as a sentence, in ${name}`, async () => {
+      const site = await openFieldPage({ engine });
+      try {
+        const { page, seen } = await site.newPage();
+        const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
+        await call('open', 'One', { lists: LISTS, terms: TERMS });
+        await call('focusEnd');
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('/post', { delay: KEY_DELAY });
+        await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Post list' }).waitFor();
+        await page.keyboard.press('Enter');
+        const dialog = page.getByRole('dialog', { name: 'Add a post list' });
+        await dialog.getByRole('combobox', { name: 'Posts of the type' }).selectOption('article');
+        await dialog.getByRole('combobox', { name: 'Shown as' }).selectOption('cards');
+        await page.waitForFunction(() => !document.querySelector('.konzilo-post-list-term').disabled);
+        const include = dialog.getByLabel('Include posts in a term of Categories');
+        await include.fill('News');
+        await include.press('Enter');
+        await dialog.getByRole('spinbutton', { name: 'Number of posts' }).fill('3');
+        await dialog.getByRole('combobox', { name: 'Columns' }).selectOption('2');
+        await dialog.getByRole('button', { name: 'Done' }).click();
+        await dialog.waitFor({ state: 'detached' });
+        await call('flush');
+        assert.equal(await call('value'), 'One\n\n::post-list{type="article" include="category:n1ews" number="3" presentation="cards" columns="2"}');
+        assert.equal(await page.locator('.konzilo-post-list-sentence').textContent(), '3 articles in News, as Cards (Columns: 2).');
+        await page.locator('.konzilo-post-list-sentence').click();
+        const editing = page.getByRole('dialog', { name: 'Edit the post list' });
+        assert.equal(await editing.getByRole('spinbutton', { name: 'Number of posts' }).inputValue(), '3');
+        await page.keyboard.press('Escape');
+        await editing.waitFor({ state: 'detached' });
         assert.deepEqual(seen.errors, []);
       } finally {
         await site.close();

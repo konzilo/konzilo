@@ -21,21 +21,33 @@ function below(node, pos, steps) {
   return at;
 }
 
+// The body's blocks as the page has them: a table's caption is the table's, as it is on the page,
+// so a caption and its table are one block, which goes by the table and holds the caption's text.
+export function bodyBlocks(doc) {
+  const blocks = [];
+  let caption = null;
+  doc.forEach((node, pos) => {
+    if (node.type.name === 'table_caption' && doc.nodeAt(pos + node.nodeSize)?.type.name === 'table') {
+      caption = node;
+      return;
+    }
+    blocks.push({ node, pos, text: `${caption?.textContent ?? ''}${node.textContent}` });
+    caption = null;
+  });
+  return blocks;
+}
+
 export function blockAt(doc, { block, path, text }) {
   const steps = String(path ?? block).split('.').slice(1).map(Number);
   const start = solid(text).slice(0, ENOUGH);
-  const fits = (top) => {
-    const { node } = below(top, 0, steps);
-    return node.isAtom || solid(node.textContent).startsWith(start);
-  };
-  let index = block < doc.childCount && fits(doc.child(block)) ? block : -1;
+  const blocks = bodyBlocks(doc);
+  const fits = (top) => top.node.isAtom || solid(steps.length === 0 ? top.text : below(top.node, 0, steps).node.textContent).startsWith(start);
+  let index = block < blocks.length && fits(blocks[block]) ? block : -1;
   if (index === -1) {
-    doc.forEach((node, _, at) => {
-      if (!node.isAtom && fits(node) && (index === -1 || Math.abs(at - block) < Math.abs(index - block))) index = at;
+    blocks.forEach((top, at) => {
+      if (!top.node.isAtom && fits(top) && (index === -1 || Math.abs(at - block) < Math.abs(index - block))) index = at;
     });
   }
   if (index === -1) return null;
-  let top = 0;
-  for (let at = 0; at < index; at += 1) top += doc.child(at).nodeSize;
-  return below(doc.child(index), top, steps);
+  return below(blocks[index].node, blocks[index].pos, steps);
 }

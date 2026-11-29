@@ -1,8 +1,9 @@
 // A pasted element the schema does not admit is reduced or dropped (ADR 0030). The schema
 // itself turns away what it has no node for, a script or a pasted `<img>` among them. What is
 // left here is what the schema holds for a value's sake and must not take from outside: raw
-// HTML, a kept block, a task item, a link to an address the site cannot publish. A block
-// moved within the field, or copied from it, is its own and comes through whole.
+// HTML, a kept block, a task item, a link to an address the site cannot publish, a link's
+// `target` and `rel`. A block moved within the field, or copied from it, is its own and comes
+// through whole.
 
 import { Fragment, Slice } from '@milkdown/kit/prose/model';
 
@@ -20,10 +21,14 @@ const linkIsAllowed = (href) => {
 const CELLS = new Set(['table_cell', 'table_header']);
 const NOT_FROM_OUTSIDE = new Set(['konzilo_kept', 'konzilo_embed', 'konzilo_image', 'konzilo_gallery', 'konzilo_gallery_caption']);
 
+// A link from outside comes as its address alone: whether it opens in a new tab, and what it
+// carries in `rel`, is the editor's to say in the tooltip.
+const plainLink = (mark) => (mark.type.name === 'link' && (mark.attrs.target !== null || mark.attrs.rel !== null) ? mark.type.create({ ...mark.attrs, target: null, rel: null }) : mark);
+
 const reduceNode = (node) => {
   if (node.isText) {
-    const marks = node.marks.filter((mark) => mark.type.name !== 'link' || linkIsAllowed(mark.attrs.href));
-    return marks.length === node.marks.length ? node : node.mark(marks);
+    const marks = node.marks.filter((mark) => mark.type.name !== 'link' || linkIsAllowed(mark.attrs.href)).map(plainLink);
+    return marks.length === node.marks.length && marks.every((mark, index) => mark === node.marks[index]) ? node : node.mark(marks);
   }
   if (node.type.name === 'html') return String(node.attrs.value).startsWith('<!--') ? node : null;
   if (NOT_FROM_OUTSIDE.has(node.type.name)) return null;

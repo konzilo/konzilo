@@ -84,6 +84,7 @@ import { editForm } from './form-edit.js';
 import { formNode, formView, insertForm, insertObjection, objectionNode, objectionView } from './form-nodes.js';
 import { internalLinks } from './internal-links.js';
 import { readFormat, writerOptions } from './format.js';
+import { linkOptions } from './link-options.js';
 import {
   atEmptyTopBlock,
   bodyDocument,
@@ -117,12 +118,18 @@ import {
   quoteWithCitation,
   subscript,
   superscript,
+  addTableCaption,
+  inTableCaption,
+  tableCaption,
+  tableCaptions,
+  tableCaptionView,
   toggleCitation,
   toggleSubscript,
   toggleSuperscript,
 } from './nodes.js';
 import { captionLine, inCell, oneLine, reducedText, reducePasted } from './paste.js';
 import { blockAt } from './place.js';
+import { addPostList, insertPostList, postListKeys, postListNode, postListView, termsReader } from './post-list-node.js';
 import { say } from '../interface-language.js';
 
 const ICON = (body) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">${body}</svg>`;
@@ -137,6 +144,7 @@ const ICONS = {
   formula: ICON('<path d="M18 4H6v2.2l6.2 5.8L6 17.8V20h12v-3h-2v1H9.4l5.6-6-5.6-6H16v1h2z"/>'),
   form: ICON('<path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v12h14V6zm2 2h10v2H7zm0 4h10v2H7zm6 3h4v2h-4z"/>'),
   objection: ICON('<path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 0 0-6.3 12.9L16.9 5.7A8 8 0 0 0 12 4zm6.3 3.1L7.1 18.3A8 8 0 0 0 18.3 7.1z"/>'),
+  postList: ICON('<path d="M3 5h4v4H3zm6 1h12v2H9zM3 10h4v4H3zm6 1h12v2H9zm-6 4h4v4H3zm6 1h12v2H9z"/>'),
 };
 
 // What an element brings, which goes when a type does not take it.
@@ -155,8 +163,10 @@ const NEVER = [docSchema, hrAttr, hrSchema, insertHrCommand, insertHrInputRule, 
 
 // `site`: the site's forms, { forms, labels, editable }, and whether it counts visits without
 // storage before consent, `countsWithoutStorage`, which decide whether a form and the right to
-// object are on offer.
-const menu = (takes, images, formulas, site) => {
+// object are on offer. `lists`: a post list's model and the reader of its terms, or null.
+const menu = (takes, images, formulas, site, lists) => {
+  // A list needs a type to list and a presentation to show it by, which the site declares.
+  const offersLists = lists !== null && Object.keys(lists.model.types ?? {}).length > 0 && Object.keys(lists.model.presentations ?? {}).length > 0;
   const headings = takes('heading') ? {} : null;
   const withImages = takes('image') && images !== null;
   const withGalleries = withImages && takes('gallery');
@@ -179,7 +189,7 @@ const menu = (takes, images, formulas, site) => {
       divider: null,
     },
     listGroup: takes('list') ? { label: say('body.listGroup'), bulletList: item('body.bulletList'), orderedList: item('body.orderedList'), taskList: null } : null,
-    advancedGroup: takes('code') || takes('table') || withImages || takes('embed') || takes('block-math') || withForms || withObjection
+    advancedGroup: takes('code') || takes('table') || withImages || takes('embed') || takes('block-math') || withForms || withObjection || offersLists
       ? { label: say('body.moreGroup'), image: null, math: null, codeBlock: takes('code') ? item('body.code') : null, table: takes('table') ? item('body.table') : null }
       : null,
     buildMenu(builder) {
@@ -245,6 +255,20 @@ const menu = (takes, images, formulas, site) => {
               if (answer?.latex) commands.call(formulas.insertBlockFormula.key, answer.latex);
               ctx.get(editorViewCtx).focus();
             }).catch((error) => console.warn(`The formula was not put in: ${error.message}`));
+          },
+        });
+      }
+      if (offersLists) {
+        builder.getGroup('advanced').addItem('postList', {
+          label: say('body.postList'),
+          icon: ICONS.postList,
+          onRun: (ctx) => {
+            const commands = ctx.get(commandsCtx);
+            commands.call(clearTextInCurrentBlockCommand.key);
+            void addPostList(lists.model, lists.reader).then((line) => {
+              if (line) commands.call(insertPostList.key, line);
+              ctx.get(editorViewCtx).focus();
+            }).catch((error) => console.warn(`The post list was not put in: ${error.message}`));
           },
         });
       }
@@ -332,13 +356,19 @@ const toolbarOptions = (takes, formulas) => ({
 // names of the site's forms, `formLabels` their labels in the interface language, and `editable`
 // what an editor may change of each, as the generated configuration gives them;
 // `countsWithoutStorage`, whether the site counts visits without storage before consent.
+// `lists`: what a post list may name, as the generated configuration gives it (post-list.js),
+// and `terms(folder)` the terms of a taxonomy's folder, each { id, name }, or null where the
+// source cannot be read.
 // `titles`: the list of titles internal links are chosen from (titles.js), or null; `links`, the
 // site's public hosts and what a link's targets are called, as the generated configuration gives
 // them; and `language`, the tag of the language being edited on a site in several, else null.
-export async function makeEditor({ root, value, elements, changed, images = null, frames = [], forms = [], formLabels = {}, editable = {}, countsWithoutStorage = false, titles = null, links = {}, language = null }) {
+export async function makeEditor({ root, value, elements, changed, images = null, frames = [], forms = [], formLabels = {}, editable = {}, countsWithoutStorage = false, lists = null, terms = null, titles = null, links = {}, language = null }) {
   const taken = new Set(elements);
   const takes = (element) => taken.has(element);
-  const policy = { takes, pasting: false, forms, editable };
+  // A post list where the type takes one and the field knows what a list may name, with its
+  // dialog's model and the terms it names; elsewhere a list stays a kept block.
+  const postLists = takes('post-list') && lists ? { model: lists, reader: termsReader(terms) } : null;
+  const policy = { takes, holdsLists: postLists !== null, pasting: false, forms, editable };
   const site = { forms, labels: formLabels, editable, countsWithoutStorage };
   let ownPaste = false;
   // Formulas, and Temml with them, load only for a type that takes them.
@@ -352,7 +382,7 @@ export async function makeEditor({ root, value, elements, changed, images = null
   editor.config((ctx) => {
     ctx.update(remarkStringifyOptionsCtx, writerOptions);
     ctx.set(remarkGFMPlugin.options.key, { tablePipeAlign: false });
-    ctx.set(hardbreakFilterNodes.key, ['table', 'code_block', 'heading', 'konzilo_citation', 'konzilo_image', 'konzilo_gallery_caption']);
+    ctx.set(hardbreakFilterNodes.key, ['table', 'table_caption', 'code_block', 'heading', 'konzilo_citation', 'konzilo_image', 'konzilo_gallery_caption']);
     if (takes('heading')) {
       ctx.update(headingKeymap.key, (keys) => ({
         ...keys,
@@ -380,7 +410,7 @@ export async function makeEditor({ root, value, elements, changed, images = null
           return true;
         }
         const cell = inCell(view.state);
-        const caption = inImageCaption(view.state);
+        const caption = inImageCaption(view.state) || inTableCaption(view.state);
         const put = (slice) => view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView());
         const line = (slice) => (caption ? captionLine(slice, view.state) : oneLine(slice, view.state.schema));
         if (clipboardData.getData('text/html').length > 0 || clipboardData.getData('vscode-editor-data')) {
@@ -404,12 +434,14 @@ export async function makeEditor({ root, value, elements, changed, images = null
     }));
   });
 
-  editor.use(bodyDocument(takes('image') || takes('embed') || takes('block-math') || takes('form') || takes('consent-objection'))).use(markOrder.flat()).use(keptBlock).use(superscript).use(subscript).use(toggleSuperscript).use(toggleSubscript);
+  editor.use(bodyDocument(takes('image') || takes('embed') || takes('block-math') || takes('table') || takes('form') || takes('consent-objection') || takes('post-list'))).use(markOrder.flat()).use(keptBlock).use(superscript).use(subscript).use(toggleSuperscript).use(toggleSubscript);
   if (takes('embed')) editor.use(embedNode).use(insertEmbed).use(embedView);
   if (takes('image')) editor.use(imageNode).use(insertImage).use(imageStaysAnImage).use(imageView(images?.picture ?? null, frames));
   if (takes('image') && takes('gallery')) editor.use(galleryCaption).use(galleryNode).use(insertGallery).use(galleriesHoldTwo).use(galleryView(images, frames)).use(galleryCaptionView);
   if (takes('form')) editor.use(formNode).use(insertForm).use(formView(site));
   if (takes('consent-objection')) editor.use(objectionNode).use(insertObjection).use(objectionView);
+  if (takes('table')) editor.use(tableCaption).use(addTableCaption).use(tableCaptions).use(tableCaptionView);
+  if (postLists) editor.use(postListNode).use(insertPostList).use(postListKeys).use(postListView(postLists.model, postLists.reader));
   if (takes('heading')) editor.use(headingWithAnchor).use(headingInputRule);
   if (takes('quote')) editor.use(citation).use(quoteWithCitation).use(toggleCitation);
   if (takes('footnotes')) editor.use(insertFootnote).use(footnotesInStep);
@@ -426,8 +458,9 @@ export async function makeEditor({ root, value, elements, changed, images = null
     .addFeature(linkTooltip, { inputPlaceholder: say('body.linkPlaceholder') })
     .addFeature(placeholder, { text: say('body.placeholder'), mode: 'block' })
     .addFeature(toolbar, toolbarOptions(takes, formulas))
-    .addFeature(blockEdit, menu(takes, images, formulas, site));
-  // After the tooltip, whose own configuration it extends.
+    .addFeature(blockEdit, menu(takes, images, formulas, site, postLists));
+  // After the tooltip, whose own configuration they extend.
+  linkOptions(editor);
   internalLinks(editor, { titles, links, language });
   if (takes('list')) crepe.addFeature(listItem, {});
   if (takes('table')) crepe.addFeature(tableFeature, {});
