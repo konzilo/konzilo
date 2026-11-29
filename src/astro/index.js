@@ -434,7 +434,7 @@ function checkPresentations(described, components) {
 // (`{ body: { widths: [480, 960], sizes: '(min-width: 40rem) 40rem, 100vw' } }`);
 // a context or a part of one left out has the core's (image-versions.js).
 export default function konzilo({ directives = {}, presentations = {}, emptyList, formTexts = {}, texts = {}, searchPage, termPage, bodyStyles, bodyClass, tokens, images } = {}) {
-  const look = bodyStylesOf({ bodyStyles, bodyClass });
+  const siteBodyStyles = bodyStylesOf({ bodyStyles, bodyClass });
   const contexts = imageContexts(images);
   const ownFormTexts = siteFormTexts(formTexts);
   const ownTexts = givenTexts(texts);
@@ -450,7 +450,7 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
   let pages = new Set();
   let resolved = false;
   let middleware;
-  let body = null;
+  let bodyStylesheets = null;
   let language = null;
   let languages = [];
   // The shared domain the consent choice is kept on, on this build, or null.
@@ -470,10 +470,10 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
     imageContexts: contexts,
     // The site's body styles and the class its templates wrap a body in, which the editor's
     // configuration builds for the field (src/field-body-styles.js).
-    bodyStyles: look,
+    bodyStyles: siteBodyStyles,
     hooks: {
       'astro:config:setup': ({ config, command, injectRoute, injectScript, updateConfig, logger }) => {
-        body = look && stylesheetsAt(look, config.root);
+        bodyStylesheets = siteBodyStyles && stylesheetsAt(siteBodyStyles, config.root);
         const { processor } = config.markdown;
         if (processor.name !== 'satteri') {
           throw new Error(`Konzilo reads Markdown with Sätteri, but the site sets markdown.processor to ${processor.name}`);
@@ -570,7 +570,7 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         if (isLivePreview()) injectScript('head-inline', `(${previewGuard})(${JSON.stringify(STOPPED_MESSAGE)});\n(${previewLink})(${JSON.stringify(PLACE_MESSAGE)}, ${JSON.stringify(SHOW_MESSAGE)}, ${JSON.stringify(READY_MESSAGE)});`);
 
         // Every page loads the body styles.
-        if (body !== null) injectScript('page-ssr', pageImports(body));
+        if (bodyStylesheets !== null) injectScript('page-ssr', pageImports(bodyStylesheets));
 
         root = fileURLToPath(config.root);
         // A build below a base of its own, as the preview is, answers each

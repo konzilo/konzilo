@@ -12,29 +12,36 @@
 // their order, each above the one before by more IDs than any selector of the site's holds. A
 // first rule takes the editor's own styles off the elements of a body's text, but for what the
 // field draws on them, so that what the site leaves to the browser is the browser's here too.
+// A table's caption, which the field holds as a paragraph above its table, takes the site's rules
+// for a caption and no other; where the site has none, it keeps the field's own caption style.
 // Anything on another host is left out, since the admin host loads nothing from one, and a file
 // of the site's public folder is held as a data address.
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { stylesheetsAt } from './astro/body-styles.js';
-import { INTEGRATION_NAME } from './astro/integration-name.js';
-import { TEXT_ROOT } from './cms/body/text-root.js';
-import { CONFIG_FILES } from './design-ratios.js';
+import { fileFinder, pageImports, stylesheetsAt } from './astro/body-styles.js';
+import { TABLE_CAPTION_ATTRIBUTE, TEXT_ROOT } from './cms/body/text-root.js';
 
-// The class on the field's text, where the site's selectors match.
+// The class on the field's text, where the site's selectors match, and a table's caption in it.
 const ROOT = `.${TEXT_ROOT}`;
+const CAPTION = `[${TABLE_CAPTION_ATTRIBUTE}]`;
 const WITHIN = `:is(${ROOT}, ${ROOT} *)`;
 const NO_CONTROL = ':not([contenteditable=false], [contenteditable=false] *)';
+// What no rule but one for a caption styles: a control, and a table's caption, which on a page is
+// no paragraph or block of the body's own.
+const NO_CONTROL_NOR_CAPTION = `:not([contenteditable=false], [contenteditable=false] *, ${CAPTION})`;
 const lift = (ids) => `:not(${'#konzilo-lift'.repeat(ids)})`;
 
 // The elements of a body's text that Sveltia and Crepe style themselves, a list's and a table's
 // aside, which Crepe draws with controls of its own.
 const TEXT_ELEMENTS = 'p, h1, h2, h3, h4, h5, h6, blockquote, pre, code, a, hr, strong, em, del, s, sub, sup, cite';
-const UNSTYLED = `${ROOT} :is(${TEXT_ELEMENTS})${NO_CONTROL}:not([data-type], .ProseMirror-selectednode)${lift(1)} { all: revert; }`;
+const UNSTYLED = `${ROOT} :is(${TEXT_ELEMENTS})${NO_CONTROL_NOR_CAPTION}:not([data-type], .ProseMirror-selectednode)${lift(1)} { all: revert; }`;
+// A caption the site styles starts from the browser's look for one, which has no paragraph's
+// margins.
+const CAPTION_UNSTYLED = `${ROOT} ${CAPTION}${lift(1)} { all: revert; margin: 0; }`;
 
 // The at-rules whose style rules are a stylesheet's own; the rest, a font's, a keyframe's, hold
 // none or none to confine.
@@ -103,6 +110,39 @@ function simplesOf(compound) {
 }
 
 const isRootSimple = (simple) => ROOT_TYPES.has(simple.toLowerCase()) || simple.toLowerCase() === ':root';
+const isType = (name) => (simple) => simple.toLowerCase() === name;
+const TABLE_BOX = '.konzilo-table';
+
+// Whether a selector styles a table's caption itself.
+function stylesCaption(selector) {
+  const simples = simplesOf(partsOf(selector).at(-1)?.compound ?? '');
+  return simples.some(isType('caption')) && !simples.some((simple) => PSEUDO_ELEMENT.test(simple));
+}
+
+// A selector's parts with each caption as the field holds one, a paragraph before its table
+// rather than in it: the table it stands in left out, where it is a table alone, and the box the
+// core writes round the table (astro/tables.js), which the field has none of; null where it names
+// the table by more, which the field cannot tell.
+function captionsPlaced(parts) {
+  const placed = [];
+  // The compound the part to place next stands in, or right in, or null.
+  const holder = () => (placed.length >= 2 && [' ', '>'].includes(placed.at(-1).combinator) ? placed.at(-2).compound : null);
+  for (const part of parts) {
+    const simples = part.compound === undefined ? [] : simplesOf(part.compound);
+    if (!simples.some(isType('caption'))) {
+      placed.push(part);
+      continue;
+    }
+    const table = holder();
+    if (table !== null && simplesOf(table).some(isType('table'))) {
+      if (table.toLowerCase() !== 'table') return null;
+      placed.splice(-2);
+      if (holder()?.toLowerCase() === TABLE_BOX) placed.splice(-2);
+    }
+    placed.push({ compound: simples.map((simple) => (isType('caption')(simple) ? CAPTION : simple)).join('') });
+  }
+  return placed;
+}
 
 // A compound with `inserted` added before its pseudo-element, if it has one.
 function withBefore(compound, inserted) {
@@ -120,10 +160,14 @@ function confine(selector, ids) {
   const rooted = compounds.filter(([{ compound }]) => simplesOf(compound).some(isRootSimple));
   const write = (list) => list.map((part) => (part.compound ?? (part.combinator === ' ' ? ' ' : ` ${part.combinator} `))).join('');
   if (rooted.length === 0) {
-    // Its first compound within the text, and the element it styles no control.
-    const confined = parts.map((part, index) => (index === 0 ? { compound: withBefore(part.compound, `${WITHIN}${lift(ids)}`) } : part));
+    // Its first compound within the text, and the element it styles no control, and a table's
+    // caption only where it names one.
+    const placed = captionsPlaced(parts);
+    if (placed === null) return null;
+    const confined = placed.map((part, index) => (index === 0 ? { compound: withBefore(part.compound, `${WITHIN}${lift(ids)}`) } : part));
     const last = confined.length - 1;
-    confined[last] = { compound: withBefore(confined[last].compound, NO_CONTROL) };
+    const caption = simplesOf(placed[last].compound).includes(CAPTION);
+    confined[last] = { compound: withBefore(confined[last].compound, caption ? NO_CONTROL : NO_CONTROL_NOR_CAPTION) };
     return write(confined);
   }
   const [last, lastAt] = rooted.at(-1);
@@ -235,18 +279,20 @@ export function fieldStyles(css, { postcss, publicFile = () => null }) {
   });
   const step = mostIds(root) + 1;
   const { rules, layers } = layered(root);
+  let captionStyled = false;
   for (const [rule, layer] of rules) {
     const ids = 1 + step * (layer.rank + 1);
-    const selectors = splitList(rule.selector).map((one) => confine(one, ids)).filter((one) => one !== null);
-    if (selectors.length === 0) rule.remove();
-    else rule.selector = selectors.join(', ');
+    const kept = splitList(rule.selector).map((one) => [one, confine(one, ids)]).filter(([, confined]) => confined !== null);
+    if (kept.some(([one]) => stylesCaption(one))) captionStyled = true;
+    if (kept.length === 0) rule.remove();
+    else rule.selector = kept.map(([, confined]) => confined).join(', ');
   }
   // The innermost first, so that each layer's rules reach the one around it.
   for (const layer of layers.reverse()) {
     if (layer.nodes === undefined) layer.remove();
     else layer.replaceWith(layer.nodes.slice());
   }
-  return `${UNSTYLED}\n${root.toString()}`;
+  return `${UNSTYLED}${captionStyled ? ` ${CAPTION_UNSTYLED}` : ''}\n${root.toString()}`;
 }
 
 // The module Vite's build is given, which imports each stylesheet.
@@ -254,25 +300,22 @@ const ENTRY = 'konzilo-body-styles';
 const LOADED = `\0${ENTRY}`;
 
 // The body styles of the site in `site`, its folder, as the field takes them, `{ css, bodyClass }`,
-// built through the Vite its Astro is installed with, with what its Astro configuration gives
-// Vite; null for a site that names none, or whose styles cannot be built, which `warn(message)` is
-// told, since the site's build would say more.
-export async function fieldBodyStyles(site, warn = (message) => console.warn(message)) {
-  const name = CONFIG_FILES.find((one) => existsSync(join(site, one)));
-  if (name === undefined) return null;
+// built through the Vite its Astro is installed with, with what its Astro configuration, as
+// siteAstroConfig() gives it, gives Vite; null for a site that names none, or whose styles cannot
+// be built, which `warn(message)` is told, since the site's build would say more.
+export async function fieldBodyStyles(site, astro, warn = (message) => console.warn(message)) {
+  const bodyStyles = astro?.konzilo?.bodyStyles ?? null;
+  if (bodyStyles === null) return null;
+  const { config } = astro;
   try {
-    const { default: config } = await import(pathToFileURL(join(site, name)).href);
-    const integrations = [config?.integrations ?? []].flat(Number.POSITIVE_INFINITY);
-    const look = integrations.find((one) => one?.name === INTEGRATION_NAME)?.bodyStyles ?? null;
-    if (look === null) return null;
     const vitePath = createRequire(join(site, 'package.json')).resolve('vite');
     const vite = await import(pathToFileURL(vitePath).href);
     const postcss = createRequire(vitePath)('postcss');
-    const stylesheets = stylesheetsAt(look, pathToFileURL(`${resolve(site)}/`));
+    const stylesheets = stylesheetsAt(bodyStyles, pathToFileURL(`${resolve(site)}/`));
     const own = {
       name: 'konzilo-body-styles',
       resolveId: (id) => (id === ENTRY ? LOADED : null),
-      load: (id) => (id === LOADED ? stylesheets.map((sheet) => `import ${JSON.stringify(sheet)};`).join('\n') : null),
+      load: (id) => (id === LOADED ? pageImports(stylesheets) : null),
     };
     const output = await vite.build(vite.mergeConfig(config.vite ?? {}, {
       root: resolve(site),
@@ -290,26 +333,18 @@ export async function fieldBodyStyles(site, warn = (message) => console.warn(mes
       },
     }));
     const css = [output].flat().flatMap((one) => one.output).filter((file) => file.type === 'asset' && file.fileName.endsWith('.css')).map((file) => String(file.source)).join('\n');
-    return { css: fieldStyles(css, { postcss, publicFile: publicFiles(site, config.publicDir) }), bodyClass: look.bodyClass };
+    return { css: fieldStyles(css, { postcss, publicFile: publicFiles(site, config) }), bodyClass: bodyStyles.bodyClass };
   } catch (error) {
-    warn(`Konzilo could not build the site's body styles for the editor from ${name}: ${error.message}`);
+    warn(`Konzilo could not build the site's body styles for the editor from ${astro.name}: ${error.message}`);
     return null;
   }
 }
 
 // The bytes of a file in the site's public folder by its address on the site, or null.
-function publicFiles(site, given = './public') {
-  const folder = given instanceof URL ? fileURLToPath(given) : resolve(site, String(given));
+function publicFiles(site, { publicDir = './public', base = '/' }) {
+  const find = fileFinder(base, [['/', publicDir instanceof URL ? fileURLToPath(publicDir) : resolve(site, String(publicDir))]]);
   return (address) => {
-    let path;
-    try {
-      path = decodeURIComponent(address.replace(/[?#].*$/s, ''));
-    } catch {
-      return null;
-    }
-    const file = join(folder, path);
-    const inside = relative(folder, file);
-    if (inside.startsWith('..') || isAbsolute(inside) || !existsSync(file) || !statSync(file).isFile()) return null;
-    return readFileSync(file);
+    const file = find(address);
+    return file === null ? null : readFileSync(file);
   };
 }

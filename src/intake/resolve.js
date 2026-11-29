@@ -2,6 +2,7 @@
 // post, and where. Links, menus and settings all resolve through it, so that none can
 // lead elsewhere than the others.
 
+import { referenceParts } from '../format/internal-link.js';
 import { say } from './words.js';
 
 // The page a post has now: where it is live this build, or, for a refused post that
@@ -21,9 +22,7 @@ export function pageOf(post, run) {
 // language of what refers; a reference may name another, `<tag>/<id>`. A post is looked
 // for in that language, then in each of the site's.
 export function leadsTo(run, reference, language) {
-  const parts = reference.split('/');
-  const id = parts.at(-1);
-  const tag = parts.length > 1 ? parts[0] : null;
+  const { tag, id } = referenceParts(reference);
   const posts = run.postsById.get(id);
   if (posts) {
     const [any] = posts;
@@ -52,7 +51,7 @@ export function linkTarget(run, post, reference, fragment) {
   if (target.none !== undefined) {
     return { text: true, warning: target.none === null ? say('warning.link-gone') : say('warning.link-no-page', { title: target.none }) };
   }
-  const explicit = reference.includes('/');
-  const translated = explicit && target.otherLanguage && run.postsById.get(reference.split('/').at(-1)).some((one) => one.tag === post.tag && pageOf(one, run));
+  const { tag, id } = referenceParts(reference);
+  const translated = tag !== null && target.otherLanguage && run.postsById.get(id).some((one) => one.tag === post.tag && pageOf(one, run));
   return { href: `${target.address}${fragment ? `#${fragment}` : ''}`, warning: translated ? say('warning.link-language') : undefined };
 }

@@ -107,6 +107,24 @@ export async function commitsFrom(ask, head, before = null, { files = false } = 
   }
 }
 
+// The latest commit of a repository's branch `branch`, its ID, or null where Forgejo names none.
+// `ask(path)` as commitsFrom() has it.
+export async function branchHead(ask, branch) {
+  const head = (await (await ask(`/branches/${branch}`)).json())?.commit?.id;
+  return typeof head === 'string' ? head : null;
+}
+
+// The files of a repository as the commit `head` left them, each { path, version }, `version` the
+// ID of its contents, read page after page. `ask(path)` as commitsFrom() has it.
+export async function filesAt(ask, head) {
+  const files = [];
+  for (let page = 1; ; page += 1) {
+    const { tree, truncated } = await (await ask(`/git/trees/${encodeURIComponent(head)}?recursive=true&per_page=1000&page=${page}`)).json();
+    for (const { path, type, sha } of tree ?? []) if (type === 'blob') files.push({ path, version: sha });
+    if (!truncated) return files;
+  }
+}
+
 // The teams of `organisation`, as Forgejo shows them to `token`, a credential that may read them
 // (ADR 0008): members(name), the logins of the members of the team `name`, none where it has no
 // such team. Who is in a team Forgejo tells only those in it and the instance administrator, so

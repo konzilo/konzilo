@@ -12,13 +12,14 @@
 // KONZILO_OAUTH_CLIENT say where, and KONZILO_PREVIEW_ORIGIN where its live preview
 // is, if it has one. Refuses a description the checker refuses. The aspect ratios
 // of the site's design, for the frames an editor places an image's focal point by,
-// come from its Astro configuration, which its installed code loads, and so do its body styles,
+// come from its Astro configuration, which its installed code loads once, and so do its body styles,
 // which it builds through the site's own Vite into `body.css` beside the file, for the Crepe field
 // (src/field-body-styles.js), and takes away from there for a site that names none.
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
+import { siteAstroConfig } from '../src/astro/site-config.js';
 import { INTERFACE_LANGUAGES } from '../src/catalogues.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { designRatios } from '../src/design-ratios.js';
@@ -41,7 +42,8 @@ const needed = (name) => {
 };
 
 const description = readSiteDescription(join(resolve(site), SITE_DESCRIPTION_FILE));
-const look = await fieldBodyStyles(resolve(site));
+const astro = await siteAstroConfig(resolve(site));
+const bodyStyles = await fieldBodyStyles(resolve(site), astro);
 const BODY_STYLES = 'body.css';
 const place = {
   forgejo: needed('KONZILO_FORGEJO_ORIGIN'),
@@ -49,14 +51,14 @@ const place = {
   repository: needed('KONZILO_REPOSITORY'),
   clientId: needed('KONZILO_OAUTH_CLIENT'),
   preview: process.env.KONZILO_PREVIEW_ORIGIN || null,
-  ratios: await designRatios(resolve(site)),
-  bodyStyles: look && { stylesheet: BODY_STYLES, bodyClass: look.bodyClass },
+  ratios: designRatios(astro),
+  bodyStyles: bodyStyles && { stylesheet: BODY_STYLES, bodyClass: bodyStyles.bodyClass },
 };
 const write = (file, config) => writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
 
 mkdirSync(dirname(resolve(out)), { recursive: true });
 const stylesheet = join(dirname(resolve(out)), BODY_STYLES);
-if (look) writeFileSync(stylesheet, look.css);
+if (bodyStyles) writeFileSync(stylesheet, bodyStyles.css);
 else rmSync(stylesheet, { force: true });
 write(out, cmsConfig(description, place));
 for (const language of INTERFACE_LANGUAGES) write(out.replace(/(\.json)?$/, `.${language}.json`), cmsConfig(description, { ...place, language }));

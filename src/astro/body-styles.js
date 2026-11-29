@@ -42,7 +42,7 @@ export function pageImports(stylesheets) {
 // The file a stylesheet's address names, below the site's base, by the
 // folders `folders` (each `[prefix, folder]`, the first match taken); null
 // for an address on another host or of no file there.
-function fileFinder(base, folders) {
+export function fileFinder(base, folders) {
   const prefix = base.endsWith('/') ? base : `${base}/`;
   return (address) => {
     if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(address) || !address.startsWith('/')) return null;

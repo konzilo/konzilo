@@ -199,9 +199,9 @@ export function mountBodyField(host, { value: given, changed, elements, directiv
       hands = reader ? handsFor(reader, { elements, forms, editable, adminHost, formula }) : null;
       showNote(offNote, reader ? null : say('body.checkOff'));
       // The site's body styles, where it names them, before the text is shown in them.
-      const look = siteBodyStyles();
-      await look?.ready;
-      made = await makeEditor({ root: visual, value: opening, elements, directives, changed: () => schedule(), images, frames, forms, formLabels, editable, countsWithoutStorage, lists, terms, titles, links, language, classes: look?.classes ?? [] });
+      const bodyStyles = siteBodyStyles();
+      await bodyStyles?.ready;
+      made = await makeEditor({ root: visual, value: opening, elements, directives, changed: () => schedule(), images, frames, forms, formLabels, editable, countsWithoutStorage, lists, terms, titles, links, language, classes: bodyStyles?.classes ?? [] });
     } catch (error) {
       console.warn(`The body field could not read a value: ${error.message}`);
       if (mine === generation && !gone) {
