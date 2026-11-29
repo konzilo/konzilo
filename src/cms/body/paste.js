@@ -8,6 +8,7 @@
 import { Fragment, Slice } from '@milkdown/kit/prose/model';
 
 import rules from '../../format/rules.json' with { type: 'json' };
+import { LABELLED_LEAF, LEAF } from './nodes.js';
 
 const SCHEMES = new Set(rules.links.schemes);
 
@@ -19,7 +20,7 @@ const linkIsAllowed = (href) => {
 };
 
 const CELLS = new Set(['table_cell', 'table_header']);
-const NOT_FROM_OUTSIDE = new Set(['konzilo_kept', 'konzilo_embed', 'konzilo_image', 'konzilo_gallery', 'konzilo_gallery_caption', 'konzilo_leaf', 'konzilo_labelled_leaf']);
+const NOT_FROM_OUTSIDE = new Set(['konzilo_kept', 'konzilo_embed', 'konzilo_image', 'konzilo_gallery', 'konzilo_gallery_caption', LEAF, LABELLED_LEAF]);
 
 // A link from outside comes as its address alone: whether it opens in a new tab, and what it
 // carries in `rel`, is the editor's to say in the tooltip.

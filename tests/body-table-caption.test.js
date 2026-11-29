@@ -41,7 +41,7 @@ describe('a structured table the field holds', () => {
       text(' for '),
       { type: 'emphasis', children: [text('two')] },
       text(': '),
-      { type: 'link', url: 'https://example.com/list?a=1&b=2', title: null, children: [text('the list')] },
+      { type: 'link', url: 'https://example.com/list?a=1&b=2', title: null, target: null, rel: null, children: [text('the list')] },
       text(', 4\u00a0m'),
       { type: 'superscript', children: [text('2')] },
       text(' and H'),
@@ -64,6 +64,16 @@ describe('a structured table the field holds', () => {
     assert.equal(structuredTable(...captionedTable(colons)), colons);
   });
 
+  test('reads a link with `target` and `rel` in the order the format gives them, and writes it back to the byte', () => {
+    const html = fixture('caption-link-in-a-new-tab');
+    const read = captionedTable(html);
+    assert.deepEqual(read[0].children, [{ type: 'link', url: 'https://example.com/list', title: null, target: '_blank', rel: 'noreferrer noopener', children: [text('The list')] }]);
+    assert.equal(structuredTable(...read), html);
+    const inCell = PLAIN.replace('<td>Tent</td>', '<td><a href="/tents/?a=1&amp;b=2" rel="sponsored">Tent</a></td>');
+    assert.deepEqual(captionedTable(inCell)[1].children[1].children[0].children[0], { type: 'link', url: '/tents/?a=1&b=2', title: null, target: null, rel: 'sponsored', children: [text('Tent')] });
+    assert.equal(structuredTable(...captionedTable(inCell)), inCell);
+  });
+
   test('is none with a footer section, a merged cell, no caption or no row below its header', () => {
     for (const name of ['footer-section', 'merged-rows', 'merged-columns', 'merged-both-ways', 'aligned-and-merged', 'header-and-footer-only', 'header-row-and-caption', 'cell-whitespace', 'cell-escapes']) {
       assert.equal(captionedTable(fixture(name)), null, name);
@@ -78,9 +88,10 @@ describe('a structured table the field holds', () => {
       PLAIN.replace('\n<tbody>', '\n\n<tbody>'),
       PLAIN.replace('<td>Tent</td>', '<td style="text-align: right">Tent</td>'),
       PLAIN.replace('<td>Tent</td>', '<td>Tent</td><td>Two</td>'),
-      PLAIN.replace('What to bring', '<a href="https://example.com/" target="_blank">What to bring</a>'),
+      PLAIN.replace('What to bring', '<a target="_blank" href="https://example.com/">What to bring</a>'),
+      PLAIN.replace('What to bring', '<a href="https://example.com/" rel="nofollow" target="_blank">What to bring</a>'),
       PLAIN.replace('What to bring', '<a href="https://example.com/" title="x">What to bring</a>'),
-      fixture('caption-link-in-a-new-tab'),
+      PLAIN.replace('What to bring', '<a href="https://example.com/&#x41;">What to bring</a>'),
       PLAIN.replace('<table>', '<table class="x">'),
       `${PLAIN}\n`,
     ]) assert.equal(captionedTable(html), null, html);
@@ -109,6 +120,16 @@ describe('a caption and its table, written', () => {
       { type: 'inlineCode', value: 'e < f' },
     ))] };
     assert.equal(structuredTable(caption, marked), '<table>\n<caption><a href="konzilo:abc123">See</a></caption>\n<thead>\n<tr><th>X</th></tr>\n</thead>\n<tbody>\n<tr><td><em>a</em><del>b</del><sup>c</sup><sub>d</sub><code>e &lt; f</code></td></tr>\n</tbody>\n</table>');
+  });
+
+  test('write a link with `target` or `rel` as its raw tag, as the field writes such a link anywhere', () => {
+    const caption = { type: 'tableCaption', children: [{ type: 'konziloRawLink', url: 'https://example.com/?a="1"&b=2', target: '_blank', rel: 'nofollow ugc', children: [text('Prices')] }] };
+    const one = { type: 'table', align: [null], children: [row(cell(text('X'))), row(cell({ type: 'konziloRawLink', url: '/x/', target: null, rel: 'sponsored', children: [text('Y')] }))] };
+    const written = structuredTable(caption, one);
+    assert.equal(written, '<table>\n<caption><a href="https://example.com/?a=&quot;1&quot;&amp;b=2" target="_blank" rel="nofollow ugc">Prices</a></caption>\n<thead>\n<tr><th>X</th></tr>\n</thead>\n<tbody>\n<tr><td><a href="/x/" rel="sponsored">Y</a></td></tr>\n</tbody>\n</table>');
+    const { body, problems } = checkBody(written, hands);
+    assert.deepEqual(problems, []);
+    assert.equal(body, written, 'the intake writes it as it stands');
   });
 
   test('are none where the table holds what the structured form cannot', () => {

@@ -8,14 +8,34 @@
 // section and no merged cell, and whose form is the one the field writes: a table it would write
 // otherwise, by a byte, stays source, so that opening one never changes it.
 
+import { attributeList, decodedReferences, htmlAttributeValue, htmlEscaped } from '../../format/body.js';
+// Only read when a table is written, after either module has loaded.
+import { RAW_LINK_NODE } from './format.js';
+
 const ALIGNED = /^ style="text-align: (left|center|right)"$/;
 const MARKS = { strong: 'strong', em: 'emphasis', del: 'delete', sup: 'superscript', sub: 'subscript' };
 const TAGS = Object.fromEntries(Object.entries(MARKS).map(([tag, type]) => [type, tag]));
 const TAG = /<(\/?)([a-z]+)((?: [a-z]+="[^"]*")*)>/y;
 
-const textOf = (value) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-const addressOf = (value) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
-const decoded = (value) => value.replace(/&(amp|lt|quot);/g, (_, name) => ({ amp: '&', lt: '<', quot: '"' })[name]);
+const LINK_ATTRIBUTES = ['href', 'target', 'rel'];
+
+// A link's opening tag as the format writes it: `href`, then `target` and `rel` where the link has
+// them.
+const linkTag = ({ url, target = null, rel = null }) => `<a href="${htmlAttributeValue(url)}"${target === null ? '' : ` target="${htmlAttributeValue(target)}"`}${rel === null ? '' : ` rel="${htmlAttributeValue(rel)}"`}>`;
+
+// A link's attributes as { url, target, rel }, or null where it has one of another name or one
+// twice. Whether they stand as the format writes them is the whole table's round trip.
+function linkOf(attributes) {
+  const list = attributeList(attributes);
+  if (list === null) return null;
+  const read = {};
+  for (const { name, value } of list) {
+    if (!LINK_ATTRIBUTES.includes(name) || Object.hasOwn(read, name)) return null;
+    read[name] = decodedReferences(value ?? '');
+    if (read[name] === null) return null;
+  }
+  return read.href === undefined ? null : { url: read.href, target: read.target ?? null, rel: read.rel ?? null };
+}
 
 // The inline HTML of a caption or a cell as remark's inline nodes, or null where it holds what
 // the field has no mark for.
@@ -24,8 +44,11 @@ function inlineOf(html) {
   const stack = [{ tag: null, node: root }];
   let text = '';
   const flush = () => {
-    if (text !== '') stack.at(-1).node.children.push({ type: 'text', value: decoded(text) });
+    if (text === '') return true;
+    const value = decodedReferences(text);
+    stack.at(-1).node.children.push({ type: 'text', value });
     text = '';
+    return value !== null;
   };
   for (let at = 0; at < html.length;) {
     if (html[at] !== '<') {
@@ -38,7 +61,7 @@ function inlineOf(html) {
     if (tag === null) return null;
     const [whole, closing, name, attributes] = tag;
     at += whole.length;
-    flush();
+    if (!flush()) return null;
     if (closing) {
       if (stack.length === 1 || stack.at(-1).tag !== name || attributes !== '') return null;
       stack.pop();
@@ -47,18 +70,19 @@ function inlineOf(html) {
     if (name === 'code') {
       const end = html.indexOf('</code>', at);
       if (attributes !== '' || end === -1 || html.slice(at, end).includes('<')) return null;
-      stack.at(-1).node.children.push({ type: 'inlineCode', value: decoded(html.slice(at, end)) });
+      const value = decodedReferences(html.slice(at, end));
+      if (value === null) return null;
+      stack.at(-1).node.children.push({ type: 'inlineCode', value });
       at = end + '</code>'.length;
       continue;
     }
-    const href = name === 'a' ? /^ href="([^"]*)"$/.exec(attributes) : null;
-    if (name === 'a' ? href === null : !MARKS[name] || attributes !== '') return null;
-    const node = href ? { type: 'link', url: decoded(href[1]), title: null, children: [] } : { type: MARKS[name], children: [] };
+    const link = name === 'a' ? linkOf(attributes) : null;
+    if (name === 'a' ? link === null : !MARKS[name] || attributes !== '') return null;
+    const node = link ? { type: 'link', ...link, title: null, children: [] } : { type: MARKS[name], children: [] };
     stack.at(-1).node.children.push(node);
     stack.push({ tag: name, node });
   }
-  flush();
-  return stack.length === 1 ? root.children : null;
+  return flush() && stack.length === 1 ? root.children : null;
 }
 
 // Inline nodes as the format's HTML, or null where one has no form there: a formula, say.
@@ -66,11 +90,11 @@ function htmlOf(nodes) {
   let out = '';
   for (const node of nodes ?? []) {
     let written;
-    if (node.type === 'text') written = textOf(node.value);
-    else if (node.type === 'inlineCode') written = `<code>${textOf(node.value)}</code>`;
-    else if (node.type === 'link') {
+    if (node.type === 'text') written = htmlEscaped(node.value);
+    else if (node.type === 'inlineCode') written = `<code>${htmlEscaped(node.value)}</code>`;
+    else if (node.type === 'link' || node.type === RAW_LINK_NODE) {
       const inner = node.title ? null : htmlOf(node.children);
-      written = inner === null ? null : `<a href="${addressOf(node.url)}">${inner}</a>`;
+      written = inner === null ? null : `${linkTag(node)}${inner}</a>`;
     } else if (TAGS[node.type]) {
       const inner = htmlOf(node.children);
       written = inner === null ? null : `<${TAGS[node.type]}>${inner}</${TAGS[node.type]}>`;

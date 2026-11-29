@@ -79,7 +79,8 @@ import {
 import { findParent } from '@milkdown/kit/prose';
 import { $remark } from '@milkdown/kit/utils';
 
-import { componentKeys, containerKeys, containerNode, containerView, inLabel, insertComponent, labelledLeafNode, labelledLeafView, LABELLED_LEAF, leafNode, leafView } from './component-node.js';
+import { componentKeys, containerKeys, containerNode, containerView, inLabel, insertComponent, labelledLeafNode, labelledLeafView, leafNode, leafView } from './component-node.js';
+import rules from '../../format/rules.json' with { type: 'json' };
 import { siteComponents } from './components.js';
 import { editEmbed } from './embed-edit.js';
 import { editForm } from './form-edit.js';
@@ -88,7 +89,7 @@ import { internalLinks } from './internal-links.js';
 import { readFormat, writerOptions } from './format.js';
 import { linkOptions } from './link-options.js';
 import {
-  atEmptyTopBlock,
+  atEmptyBlock,
   bodyDocument,
   canMarkFootnote,
   citation,
@@ -114,6 +115,7 @@ import {
   insertImage,
   isEmbeddable,
   keptBlock,
+  LABELLED_LEAF,
   markOrder,
   noLevelOne,
   onDocumentChange,
@@ -163,6 +165,10 @@ const PARTS = {
 // What no type has: a separator, an image of Milkdown's, a task list, an upload, a preserved
 // empty line, an id on a heading, and a `# ` that makes a level 1 heading.
 const NEVER = [docSchema, hrAttr, hrSchema, insertHrCommand, insertHrInputRule, imageAttr, imageSchema, insertImageCommand, updateImageCommand, wrapInTaskListInputRule, uploadPlugin, remarkPreserveEmptyLinePlugin, syncHeadingIdPlugin, wrapInHeadingInputRule];
+
+// Whether an element is a directive: one of the core's, a post list, a form or the right to object,
+// or a component of the site's own.
+const isDirective = (element) => Boolean(rules.elements[element]?.directive) || Object.values(siteComponents()).some((component) => component.element === element);
 
 // The site's own components a type takes, leaves and containers, in the order the site declares them.
 const componentsTaken = (takes) => Object.values(siteComponents()).filter((component) => takes(component.element));
@@ -384,8 +390,10 @@ const toolbarOptions = (takes, formulas) => ({
 // `titles`: the list of titles internal links are chosen from (titles.js), or null; `links`, the
 // site's public hosts and what a link's targets are called, as the generated configuration gives
 // them; and `language`, the tag of the language being edited on a site in several, else null.
-export async function makeEditor({ root, value, elements, changed, images = null, frames = [], forms = [], formLabels = {}, editable = {}, countsWithoutStorage = false, lists = null, terms = null, classes = [], titles = null, links = {}, language = null }) {
-  const taken = new Set(elements);
+// `directives: false` for a field whose owner holds the directives itself, the structure field's
+// paragraph (ADR 0065): it offers none and keeps any as source, while the check still takes them.
+export async function makeEditor({ root, value, elements, directives = true, changed, images = null, frames = [], forms = [], formLabels = {}, editable = {}, countsWithoutStorage = false, lists = null, terms = null, classes = [], titles = null, links = {}, language = null }) {
+  const taken = new Set(directives ? elements : elements.filter((element) => !isDirective(element)));
   const takes = (element) => taken.has(element);
   // A post list where the type takes one and the field knows what a list may name, with its
   // dialog's model and the terms it names; elsewhere a list stays a kept block.
@@ -427,7 +435,7 @@ export async function makeEditor({ root, value, elements, changed, images = null
         if (!clipboardData || view.state.selection.$from.parent.type.spec.code) return false;
         // An address the site embeds, alone on an empty line, is what an editor pastes for one.
         const alone = clipboardData.getData('text/plain').trim();
-        if (takes('embed') && atEmptyTopBlock(view.state) && isEmbeddable(alone)) {
+        if (takes('embed') && atEmptyBlock(view.state) && isEmbeddable(alone)) {
           ctx.get(commandsCtx).call(insertEmbed.key, alone);
           return true;
         }

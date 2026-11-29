@@ -12,12 +12,9 @@ import { $command, $nodeSchema, $prose, $view } from '@milkdown/kit/utils';
 import { atDefault, attributesText, refusalOf } from './component-attributes.js';
 import { siteComponents } from './components.js';
 import { made } from './dialog.js';
-import { CONTAINER_NODE, LABEL_NODE } from './format.js';
-import { CONTAINER, putAtCursor, TOP_ONLY } from './nodes.js';
+import { CONTAINER_TYPE, LABEL_NODE } from './format.js';
+import { CONTAINER, LABELLED_LEAF, LEAF, putAtCursor, TOP_ONLY } from './nodes.js';
 import { say } from '../interface-language.js';
-
-export const LEAF = 'konzilo_leaf';
-export const LABELLED_LEAF = 'konzilo_labelled_leaf';
 
 // A component's form of node: a container, or a leaf with a label or without.
 export const nodeFor = (component) => (component.form === 'container' ? CONTAINER : component.body === 'text' ? LABELLED_LEAF : LEAF);
@@ -105,7 +102,7 @@ export const containerNode = $nodeSchema(CONTAINER, () => ({
   parseDOM: [{ tag: 'div[data-konzilo-container]', getAttrs: (dom) => ({ name: dom.dataset.name ?? '', attributes: attributesIn(dom) }) }],
   toDOM: ({ attrs }) => ['div', { 'data-konzilo-container': '', ...domAttrs(attrs) }, 0],
   parseMarkdown: {
-    match: ({ type }) => type === 'konziloContainer',
+    match: ({ type }) => type === CONTAINER_TYPE,
     runner: (state, node, type) => {
       state.openNode(type, { name: node.name, attributes: node.attributes });
       state.next(node.children);
@@ -115,7 +112,7 @@ export const containerNode = $nodeSchema(CONTAINER, () => ({
   toMarkdown: {
     match: (node) => node.type.name === CONTAINER,
     runner: (state, node) => {
-      state.openNode(CONTAINER_NODE, undefined, { head: `${node.attrs.name}${attributesText(componentOf(node.attrs.name, node.attrs.attributes), node.attrs.attributes)}` });
+      state.openNode(CONTAINER_TYPE, undefined, { head: `${node.attrs.name}${attributesText(componentOf(node.attrs.name, node.attrs.attributes), node.attrs.attributes)}` });
       state.next(node.content);
       state.closeNode();
     },

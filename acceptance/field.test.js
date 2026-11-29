@@ -2658,7 +2658,7 @@ describe('the body field, alone', () => {
     });
 
     test('is not offered for a table with a footer section or merged cells, which stay source to the byte', async () => {
-      for (const name of ['structured-table/footer-section', 'structured-table/merged-rows', 'structured-table/header-row-and-caption', 'structured-table/caption-link-in-a-new-tab']) {
+      for (const name of ['structured-table/footer-section', 'structured-table/merged-rows', 'structured-table/header-row-and-caption']) {
         const { body } = fixtures.find((one) => one.name === name);
         assert.equal(await call('open', `${body}\n\nAfter`), 'editor', name);
         assert.equal(await page.locator('.konzilo-kept').count(), 1, name);
@@ -2666,6 +2666,67 @@ describe('the body field, alone', () => {
         await typeAtTheEnd(' zq');
         assert.equal(await call('value'), `${body}\n\nAfter zq`, name);
       }
+    });
+
+    test('opens with a link that opens in a new tab and carries `rel`, which a cell keeps through an edit', async () => {
+      const { body } = fixtures.find((one) => one.name === 'structured-table/caption-link-in-a-new-tab');
+      assert.equal(await call('open', body), 'editor');
+      assert.deepEqual(await call('topBlocks'), ['table_caption', 'table']);
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      await page.keyboard.press('End');
+      await page.keyboard.type('s', { delay: KEY_DELAY });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, body.replace('<td>Tent</td>', '<td>Tents</td>'));
+      await takenAsWritten(value);
+      await call('undoAll');
+      assert.equal(await call('value'), body);
+    });
+
+    test('writes a link given *Open in new tab* and a mark, in the caption and in a cell, as its raw tag', async () => {
+      await call('open', CAPTIONED);
+      await call('selectText', 'packed');
+      await call('runMark', 'link', { href: '/kit/', target: '_blank', rel: 'nofollow' });
+      await call('selectText', 'Tent');
+      await call('runMark', 'link', { href: '/tents/', target: null, rel: 'sponsored' });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, structured('What we <a href="/kit/" target="_blank" rel="nofollow">packed</a>', '<a href="/tents/" rel="sponsored">Tent</a>'));
+      await takenAsWritten(value);
+      assert.equal(await call('open', value), 'editor');
+      assert.deepEqual(await call('topBlocks'), ['table_caption', 'table']);
+    });
+
+    test('is offered for a table whose link opens in a new tab', async () => {
+      await call('open', '| Item |\n| --- |\n| <a href="/tents/" target="_blank">Tent</a> |');
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      await page.getByRole('button', { name: 'Add a caption' }).click();
+      await page.keyboard.type('Kit', { delay: KEY_DELAY });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, '<table>\n<caption>Kit</caption>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n<tbody>\n<tr><td><a href="/tents/" target="_blank">Tent</a></td></tr>\n</tbody>\n</table>');
+      await takenAsWritten(value);
+    });
+
+    test('takes no formula in its table, typed, from the toolbar or pasted, and stays structured', async () => {
+      await call('open', CAPTIONED);
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      await page.keyboard.press('End');
+      await page.keyboard.type(' $x$', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(await call('value'), structured('What we packed', 'Tent $x$'), 'typed, it stays text');
+      await call('selectText', 'Tent');
+      assert.equal(await call('runCommand', 'KonziloInsertFormula'), false, 'the toolbar\'s formula is not on offer');
+      assert.equal(await page.locator('dialog.konzilo-dialog[open]').count(), 0);
+      await call('paste', { text: '$y$' });
+      await call('flush');
+      assert.equal(await call('value'), structured('What we packed', 'Tent $x$'), 'pasted, it is not taken');
+      await takenAsWritten(await call('value'));
     });
 
     test('is not offered where a table holds a formula, which the structured form cannot write', async () => {
@@ -3052,12 +3113,18 @@ describe('the body field, alone', () => {
       assert.equal(await call('written'), body);
     });
 
-    test('opens a leaf whose attributes are written otherwise with its meaning, and writes nothing', async () => {
-      const body = "::banner{wide=true tone='loud' width=\"1\"}\n\n::eyebrow\n\n::eyebrow[]";
+    test('keeps a leaf written otherwise than the exact form as a kept block, as a form is kept, and writes nothing', async () => {
+      const otherwise = ["::banner{wide=true tone='loud'}", '::banner{width="3" tone="loud"}', '::banner{tone="calm"}', '::eyebrow'];
+      const body = [...otherwise, '::eyebrow[]'].join('\n\n');
       assert.equal(await opened(body), 'editor');
+      assert.deepEqual(await call('topBlocks'), ['konzilo_kept', 'konzilo_kept', 'konzilo_kept', 'konzilo_kept', 'konzilo_labelled_leaf']);
+      assert.deepEqual((await call('check', body, FORMS, {}, elements)).reasons, [], 'which the intake takes, and evens out');
       await call('poke');
       assert.deepEqual(await call('changes'), []);
-      assert.equal(await call('written'), intakeOf(body).body);
+      await call('focusLabel');
+      await page.keyboard.type('Hi', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(await call('value'), `${otherwise.join('\n\n')}\n\n::eyebrow[Hi]`);
     });
 
     test('from the block menu, a leaf with no body and one with a label, written in the exact form', async () => {
@@ -3226,6 +3293,26 @@ describe('the body field, alone', () => {
       }
     });
 
+    test('is not on offer, nor a form or the right to object, in the body field of the structure field\'s paragraph', async () => {
+      await page.evaluate(([value, options]) => globalThis.structurePage.open(value, options), ['A paragraph', { components, elements }]);
+      try {
+        await page.locator('.konzilo-tree-name', { hasText: 'A paragraph' }).click();
+        const text = page.locator('.konzilo-tree-body .ProseMirror');
+        await text.waitFor();
+        await text.click();
+        await page.keyboard.press('End');
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('/', { delay: KEY_DELAY });
+        await page.locator('.milkdown-slash-menu[data-show="true"]').waitFor();
+        const offered = await page.locator('.milkdown-slash-menu[data-show="true"] li').allTextContents();
+        assert.ok(offered.some((label) => label.includes('Heading 2')), offered.join());
+        for (const label of ['Banner', 'Eyebrow', 'Series', 'Form', 'Right to object']) assert.ok(!offered.some((one) => one.includes(label)), `${label} in ${offered.join()}`);
+        await page.keyboard.press('Escape');
+      } finally {
+        await page.evaluate(() => globalThis.structurePage.close());
+      }
+    });
+
     test('opens the examples of content-format.md\'s site with components, and changes nothing', async () => {
       const site = markedExamples(contentFormat()).checked.filter((example) => example.attributes.site === 'components');
       assert.ok(site.length > 0);
@@ -3365,6 +3452,47 @@ describe('the body field, alone', () => {
       await page.keyboard.press('Escape');
     });
 
+    test('placed or left empty, is written as its two fences, and opens again as a frame', async () => {
+      await opened('One');
+      await call('focusEnd');
+      await page.keyboard.press('Enter');
+      await fromMenu('Section');
+      await call('flush');
+      const placed = await call('value');
+      assert.equal(placed, 'One\n\n:::section\n:::');
+      assert.deepEqual(intakeOf(placed), { refusals: [], body: placed });
+      for (const [body, containers] of [
+        [placed, [{ name: 'section', attributes: {}, blocks: ['paragraph'] }]],
+        [':::section{surface="raised"}\n:::\n\nTwo', [{ name: 'section', attributes: { surface: 'raised' }, blocks: ['paragraph'] }]],
+        ['::::section\n\n:::list\n:::\n\n::::', [{ name: 'section', attributes: {}, blocks: ['konzilo_container'] }, { name: 'list', attributes: {}, blocks: ['paragraph'] }]],
+      ]) {
+        assert.deepEqual(intakeOf(body), { refusals: [], body }, body);
+        assert.equal(await opened(body), 'editor', body);
+        assert.deepEqual(await call('containers'), containers, body);
+        await call('poke');
+        assert.deepEqual(await call('changes'), [], body);
+        assert.equal(await call('written'), body, body);
+      }
+      await opened(':::section\n\nInside\n\n:::');
+      await call('caretAt', 'Inside', { end: true });
+      for (let left = 'Inside'.length; left > 0; left -= 1) await page.keyboard.press('Backspace');
+      await call('flush');
+      const emptied = await call('value');
+      assert.equal(emptied, ':::section\n:::');
+      assert.equal(await opened(emptied), 'editor');
+      assert.deepEqual(await call('containers'), [{ name: 'section', attributes: {}, blocks: ['paragraph'] }]);
+    });
+
+    test('makes an embed of an address the site embeds, pasted alone on an empty line inside it', async () => {
+      await opened(':::section\n\nInside\n\n:::');
+      await call('caretAt', 'Inside', { end: true });
+      await page.keyboard.press('Enter');
+      await call('paste', { text: 'https://vimeo.com/76979871' });
+      await call('flush');
+      assert.deepEqual(await call('containers'), [{ name: 'section', attributes: {}, blocks: ['paragraph', 'konzilo_embed'] }]);
+      assert.equal(await call('value'), ':::section\n\nInside\n\nhttps://vimeo.com/76979871\n\n:::');
+    });
+
     test('sets its attributes in the form on its frame, as one undo each', async () => {
       await opened(':::section\n\nInside\n\n:::');
       await frame('section').getByLabel('Surface', { exact: true }).selectOption('raised');
@@ -3416,7 +3544,7 @@ describe('the body field, alone', () => {
       assert.equal((await call('check', body, FORMS, {}, elements)).reasons.length, 2, 'neither of which the site declares');
       await call('poke');
       assert.deepEqual(await call('changes'), []);
-      for (const one of [':::section{colour="red"}\n\nHi\n\n:::', ':::section[A label]\n\nHi\n\n:::', ':::section{surface="raised"} after\n\nHi\n\n:::']) {
+      for (const one of [':::section{colour="red"}\n\nHi\n\n:::', ':::section[A label]\n\nHi\n\n:::', ':::section{surface="raised"} after\n\nHi\n\n:::', ':::section{surface="page"}\n\nHi\n\n:::', ":::section{surface='raised'}\n\nHi\n\n:::", ':::section\nmore of its line\n\nHi\n\n:::']) {
         assert.equal(await opened(one), 'editor', one);
         assert.deepEqual(await call('topBlocks'), ['konzilo_kept'], one);
       }

@@ -9,6 +9,7 @@
 // by ID, as a source file holds them.
 
 import { labelInPhrase } from '../../catalogues.js';
+import { attributeList, directiveValue, directiveValueIn } from '../../format/body.js';
 import { interfaceLanguage, languageTag, say } from '../interface-language.js';
 import { wordsShown } from '../refusals.js';
 
@@ -17,17 +18,9 @@ const LIST_ATTRIBUTES = ['type', 'include', 'exclude', 'where', 'order', 'direct
 const BOOLEANS = { leaveOutThis: true, leaveOutShown: true, pages: false, firstPage: false };
 const INTEGERS = { offset: 0, number: 10 };
 const LINE = /^::post-list(?:\{([^}\n]*)\})?$/u;
-const ATTRIBUTE = /^\s*([A-Za-z][A-Za-z0-9_-]*)="([^"]*)"/u;
-const ESCAPES = { '&amp;': '&', '&quot;': '"', '&#125;': '}', '&#10;': '\n', '&#13;': '\r' };
 const CONDITION = /^([a-zA-Z][a-zA-Z0-9_]*)(!=|<=|>=|=|<|>)(.*)$/su;
 const GROUP = /^([a-z][a-z0-9_]*):([^,]+(?:,[^,]+)*)$/u;
 const TERM = /^[A-Za-z0-9_-]+$/u;
-
-// An attribute's value out of the escapes the format writes, or null where it holds another
-// character reference, which the reader would read as its character.
-const KNOWN = /&(?:amp|quot|#125|#10|#13);/gu;
-const unescaped = (written) => (/&(?:#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]*);/iu.test(written.replace(KNOWN, '')) ? null : written.replace(KNOWN, (escape) => ESCAPES[escape]));
-const escaped = (value) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('}', '&#125;').replaceAll('\n', '&#10;').replaceAll('\r', '&#13;');
 
 // A list's terms, `<taxonomy>:<ID>,<ID>`, taxonomies apart by a space, by taxonomy, or null.
 function termsIn(value) {
@@ -69,15 +62,15 @@ const conditionsText = (conditions) => conditions.map(({ field, op, value }) => 
 export function listSettings(line) {
   const parts = LINE.exec(line);
   if (!parts) return null;
+  const list = attributeList(` ${parts[1] ?? ''}`);
+  if (list === null) return null;
   const given = new Map();
-  let rest = parts[1] ?? '';
-  while (rest.trim() !== '') {
-    const attribute = ATTRIBUTE.exec(rest);
-    if (!attribute || given.has(attribute[1])) return null;
-    const value = unescaped(attribute[2]);
+  // Each attribute between double quotes, as the format writes it.
+  for (const { name, value: written, quote } of list) {
+    if (quote !== '"' || given.has(name)) return null;
+    const value = directiveValueIn(written);
     if (value === null) return null;
-    given.set(attribute[1], value);
-    rest = rest.slice(attribute[0].length);
+    given.set(name, value);
   }
   const settings = { type: undefined, include: {}, exclude: {}, where: [], order: undefined, direction: undefined, ...INTEGERS, ...BOOLEANS, presentation: undefined, empty: undefined, options: {} };
   for (const [name, value] of given) {
@@ -136,7 +129,7 @@ export function listAttributes(settings, lists) {
 // A list's directive, its attributes as listAttributes() gives them.
 export function listLine(settings, lists) {
   const written = listAttributes(settings, lists);
-  return `::${NAME}${written.length === 0 ? '' : `{${written.map(([name, value]) => `${name}="${escaped(value)}"`).join(' ')}}`}`;
+  return `::${NAME}${written.length === 0 ? '' : `{${written.map(([name, value]) => `${name}="${directiveValue(value)}"`).join(' ')}}`}`;
 }
 
 // A list's attributes as the directive's reader types them, for the list's own check

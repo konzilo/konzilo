@@ -3,16 +3,21 @@
 // are the intake's (ADR 0027), so the writer's duty is the meaning, as Sätteri reads it,
 // and the field opens as Markdown where it cannot keep that (see `open` in field.js).
 
-import { formulaText, imageTitleIn, isImageTitle, linkAddress, splitAutolinks, writtenAsBlock } from '../../format/body.js';
+import { attributeList, containerText, decodedReferences, DIRECTIVE_NAME, formulaText, htmlAttributeValue, imageTitleIn, isImageTitle, linkAddress, splitAutolinks, writtenAsBlock } from '../../format/body.js';
 import { embedOf } from '../../format/embeds.js';
 import rules from '../../format/rules.json' with { type: 'json' };
-import { containerIn, containerText, leafIn } from './component-attributes.js';
+import { colonsAt, componentIn } from './component-attributes.js';
 import { siteComponents } from './components.js';
 import { captionedTable, hasCaption, structuredTable } from './table-caption.js';
 import { formOf, isObjection } from './forms.js';
 import { listSettings } from './post-list.js';
 
-const NAME_START = /^:{2,}[\p{L}\p{N}]/u;
+// The mdast type a container of the site's own is read as and written under, its `head` what
+// stands after its fence.
+export const CONTAINER_TYPE = 'konziloContainer';
+
+// A directive's opening: its fence, then its name.
+const DIRECTIVE_HEAD = new RegExp(`^(:{2,})(${DIRECTIVE_NAME.source})`, 'u');
 const ANCHOR_OPEN = /^<a id="([^"]*)">$/;
 const INLINE_PAIRS = {
   '<sup>': ['</sup>', 'superscript'],
@@ -55,11 +60,11 @@ function isLoneAddress(node, source) {
 // begins it. A bare leaf the rule data does not register reads as the text it was written as.
 function directiveStart(node, source) {
   if (node.type !== 'paragraph') return null;
-  const text = sliceOf(node, source);
-  if (text === null || !NAME_START.test(text)) return null;
-  if (text.startsWith(':::')) return 'container';
-  const [name] = /^::[\p{L}\p{N}][\p{L}\p{N}_-]*/u.exec(text);
-  return isDirective(name.slice(2)) || text.slice(name.length).startsWith('{') || text.slice(name.length).startsWith('[') ? 'leaf' : null;
+  const head = DIRECTIVE_HEAD.exec(sliceOf(node, source) ?? '');
+  if (head === null) return null;
+  if (head[1].length > 2) return 'container';
+  const after = head.input[head[0].length];
+  return isDirective(head[2]) || after === '{' || after === '[' ? 'leaf' : null;
 }
 
 // What a caption may hold, as a reader's tree has it: raw pairs of what it takes are folded
@@ -163,19 +168,27 @@ function labelChildren(children, source, start, end) {
   return out;
 }
 
-// A paragraph as a leaf of the site's own the editor holds, or null where it is none the type
-// takes or the field can hold, which stays a kept block and has the check's word at Save.
-function asLeaf(node, source, policy) {
-  const text = sliceOf(node, source);
-  const name = /^::([\p{L}\p{N}][\p{L}\p{N}_-]*)/u.exec(text ?? '')?.[1];
+// The component of the site's own of `form` whose directive a line opens, a leaf's or a container's
+// opening fence, where the type takes it, with what the line holds as componentIn() reads it, or
+// null where it is none the type takes or the field can hold, which stays a kept block and has the
+// check's word at Save.
+function componentAt(line, form, policy) {
+  const name = DIRECTIVE_HEAD.exec(line)?.[2];
   const component = name && Object.hasOwn(siteComponents(), name) ? siteComponents()[name] : null;
-  if (!component || component.form !== 'leaf' || !policy.takes(component.element)) return null;
-  const leaf = leafIn(text, component);
+  if (line.includes('\n') || !component || component.form !== form || !policy.takes(component.element)) return null;
+  const read = componentIn(line, component);
+  return read === null ? null : { name, ...read };
+}
+
+// A paragraph as a leaf of the site's own the editor holds, or null.
+function asLeaf(node, source, policy) {
+  const leaf = componentAt(sliceOf(node, source) ?? '', 'leaf', policy);
   if (leaf === null) return null;
-  if (component.body !== 'text') return { type: 'konziloLeaf', name, attributes: leaf.attributes };
+  const { name, attributes, label } = leaf;
+  if (siteComponents()[name].body !== 'text') return { type: 'konziloLeaf', name, attributes };
   const [start] = offsets(node);
-  const children = leaf.label === null ? [] : labelChildren(node.children ?? [], source, start + leaf.label.start, start + leaf.label.end);
-  return children === null ? null : { type: 'konziloLabelledLeaf', name, attributes: leaf.attributes, children };
+  const children = labelChildren(node.children ?? [], source, start + label.start, start + label.end);
+  return children === null ? null : { type: 'konziloLabelledLeaf', name, attributes, children };
 }
 
 // A directive's paragraph as the form or the right to object the editor holds, or null where it
@@ -192,35 +205,41 @@ function asDirective(node, source, policy) {
 // A paragraph that is no more than a fence of colons, as the number of them, or null.
 const fenceOf = (node, source) => (node.type === 'paragraph' ? /^(:{3,})[ \t]*$/.exec(sliceOf(node, source) ?? '')?.[1].length ?? null : null);
 
+// Whether a paragraph is a whole container with nothing in it: its opening fence, and on the next
+// line its closing one, as the format writes an empty container.
+function isEmptyContainer(node, source) {
+  const [opening, closing, ...rest] = (sliceOf(node, source) ?? '').split('\n');
+  return rest.length === 0 && closing !== undefined && /^:{3,}[ \t]*$/.test(closing) && colonsAt(closing) >= colonsAt(opening);
+}
+
 // The index of the sibling that closes the container whose opening fence is at `index`, or -1: the
 // first fence alone as long as its opening one or longer, past those of the containers inside it.
 function closingOf(children, index, source) {
-  const open = [/^:+/.exec(sliceOf(children[index], source))[0].length];
+  const open = [colonsAt(sliceOf(children[index], source))];
   for (let at = index + 1; at < children.length; at += 1) {
     const fence = fenceOf(children[at], source);
     if (fence !== null && fence >= open.at(-1)) {
       open.pop();
       if (open.length === 0) return at;
-    } else if (fence === null && directiveStart(children[at], source) === 'container') open.push(/^:+/.exec(sliceOf(children[at], source))[0].length);
+    } else if (fence === null && directiveStart(children[at], source) === 'container' && !isEmptyContainer(children[at], source)) open.push(colonsAt(sliceOf(children[at], source)));
   }
   return -1;
 }
 
 // A container of the site's own the editor holds, from its opening fence at `index` to its
-// closing one, which the reader has as paragraphs around the blocks between them: { node, close },
-// `close` the index of its closing fence, or null where it is none the type takes or the field
-// can hold, which stays a kept block whole and has the check's word at Save. Its blocks are read
-// as the body's are, so that one the field cannot hold stays a kept block of its own inside it.
+// closing one, which the reader has as paragraphs around the blocks between them, or as one
+// paragraph of the two fences where it holds nothing: { node, close }, `close` the index of its
+// closing fence, or null where it is none the type takes or the field can hold, which stays a kept
+// block whole and has the check's word at Save. Its blocks are read as the body's are, so that one
+// the field cannot hold stays a kept block of its own inside it.
 function asContainer(children, index, source, policy) {
   const text = sliceOf(children[index], source) ?? '';
-  const name = /^:{3,}([\p{L}\p{N}][\p{L}\p{N}_-]*)/u.exec(text)?.[1];
-  const component = name && Object.hasOwn(siteComponents(), name) ? siteComponents()[name] : null;
-  if (!component || component.form !== 'container' || !policy.takes(component.element)) return null;
-  const opening = containerIn(text, component);
-  const close = opening === null ? -1 : closingOf(children, index, source);
+  const empty = isEmptyContainer(children[index], source);
+  const opening = componentAt(empty ? text.split('\n')[0] : text, 'container', policy);
+  const close = opening === null ? -1 : empty ? index : closingOf(children, index, source);
   if (close === -1) return null;
-  const blocks = keepLaterElements(children.slice(index + 1, close), source, policy);
-  return { node: { type: 'konziloContainer', name, attributes: opening.attributes, children: blocks }, close };
+  const blocks = empty ? [] : keepLaterElements(children.slice(index + 1, close), source, policy);
+  return { node: { type: CONTAINER_TYPE, name: opening.name, attributes: opening.attributes, children: blocks }, close };
 }
 
 const holdsImage = (node) => node.type === 'image' || (node.children ?? []).some(holdsImage);
@@ -277,7 +296,7 @@ function keepLaterElements(children, source, policy) {
     if (directiveStart(node, source) === 'container') {
       const rest = source.slice(start);
       // Its closing fence is as long as its opening one: a shorter one closes a container inside.
-      const fence = /^:+/.exec(rest)[0].length;
+      const fence = colonsAt(rest);
       const closing = new RegExp(`^ {0,3}:{${fence},}[ \\t]*$`, 'm').exec(rest);
       end = closing === null ? source.length : start + closing.index + closing[0].length;
       while (index + 1 < children.length && offsets(children[index + 1])[0] < end) index += 1;
@@ -288,46 +307,24 @@ function keepLaterElements(children, source, policy) {
 }
 
 const RAW_LINK_OPEN = /^<a(\s[^>]*)>$/i;
-const RAW_LINK_ATTRIBUTE = /\s+([a-zA-Z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/y;
 const RAW_LINK_KNOWN = new Set(rules.inline.a.attributes);
-const REFERENCES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
-
-// A raw value's character references, or null where it holds one by a name the field does not
-// know, so that its link stays as its tags.
-function decoded(value) {
-  let known = true;
-  const text = value.replace(/&(#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/g, (whole, name) => {
-    if (name.startsWith('#')) {
-      const code = /^#[xX]/.test(name) ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    }
-    if (Object.hasOwn(REFERENCES, name)) return REFERENCES[name];
-    known = false;
-    return whole;
-  });
-  return known ? text : null;
-}
 
 // A raw link's opening tag as the link it is, `{ url, target, rel }`, or null where it is none the
-// field can hold: an attribute the format does not give a link, or one given twice. In a pipe
-// table's cell the reader keeps the backslash of `\|` inside raw HTML.
+// field can hold: an attribute the format does not give a link, one given twice or with no value,
+// or a character reference by a name the field does not know, so that its link stays as its tags.
+// In a pipe table's cell the reader keeps the backslash of `\|` inside raw HTML.
 function rawLinkOf(value, cell) {
-  const match = RAW_LINK_OPEN.exec(value);
-  if (!match) return null;
+  const tag = RAW_LINK_OPEN.exec(value);
+  const list = tag && attributeList(tag[1]);
+  if (!list) return null;
   const found = {};
-  const text = match[1];
-  RAW_LINK_ATTRIBUTE.lastIndex = 0;
-  let end = 0;
-  for (let one = RAW_LINK_ATTRIBUTE.exec(text); one; one = RAW_LINK_ATTRIBUTE.exec(text)) {
-    const name = one[1].toLowerCase();
-    if (!RAW_LINK_KNOWN.has(name) || Object.hasOwn(found, name)) return null;
-    const raw = one[2] ?? one[3] ?? one[4];
-    found[name] = decoded(cell ? raw.replaceAll('\\|', '|') : raw);
+  for (const { name: written, value: raw } of list) {
+    const name = written.toLowerCase();
+    if (raw === null || !RAW_LINK_KNOWN.has(name) || Object.hasOwn(found, name)) return null;
+    found[name] = decodedReferences(cell ? raw.replaceAll('\\|', '|') : raw);
     if (found[name] === null) return null;
-    end = RAW_LINK_ATTRIBUTE.lastIndex;
   }
-  if (text.slice(end).trim() !== '' || found.href === undefined) return null;
-  return { url: found.href, target: found.target ?? null, rel: found.rel ?? null };
+  return found.href === undefined ? null : { url: found.href, target: found.target ?? null, rel: found.rel ?? null };
 }
 
 const holdsLink = (nodes) => nodes.some((node) => node.type === 'link' || (node.type === 'html' && /^<a[\s>]/i.test(node.value)) || holdsLink(node.children ?? []));
@@ -477,17 +474,13 @@ const LABEL = 'konziloLabel';
 const LINE = 'konziloLine';
 const FORMULA = 'konziloFormula';
 const RAW_LINK = 'konziloRawLink';
-const CONTAINER = 'konziloContainer';
 
 // A link with `target` or `rel`, as the raw `<a>` the format gives around Markdown text: `href`,
 // then `target`, then `rel`, each only when the link has it, `&` and `"` as references, and in a
 // pipe table's cell `|` too.
 function rawLink(node, _, state) {
   const cell = state.stack.includes('tableCell');
-  const value = (text) => {
-    const escaped = text.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
-    return cell ? escaped.replaceAll('|', '&#124;') : escaped;
-  };
+  const value = (text) => htmlAttributeValue(text, { cell });
   const attributes = [`href="${value(node.url)}"`];
   if (node.target !== null) attributes.push(`target="${value(node.target)}"`);
   if (node.rel !== null) attributes.push(`rel="${value(node.rel)}"`);
@@ -582,8 +575,6 @@ export const LINE_NODE = LINE;
 export const RAW_LINK_NODE = RAW_LINK;
 // The mdast type a leaf's label is written under, inside the brackets its node writes.
 export const LABEL_NODE = LABEL;
-// The mdast type a container is written under, its `head` what stands after its fence.
-export const CONTAINER_NODE = CONTAINER;
 
 const HOLD_TEXT = new Set(['paragraph', 'heading', 'tableCell', 'tableCaption']);
 
@@ -643,7 +634,7 @@ export const writerOptions = (options) => ({
     [FORMULA]: formula,
     [RAW_LINK]: rawLink,
     // A container's blocks, a table's caption with its table as at the top, inside its fences.
-    [CONTAINER](node, _, state, info) {
+    [CONTAINER_TYPE](node, _, state, info) {
       node.children = withCaptions(node.children);
       return containerText(node.head, state.containerFlow(node, info));
     },

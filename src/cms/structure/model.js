@@ -4,14 +4,14 @@
 // line on that exact form, which keeps the field small and synchronous; the field says so where a
 // value is written otherwise, and the intake remains the check that counts.
 
-import { imageTitle, imageTitleIn, isImageTitle } from '../../format/body.js';
+import { decodedReferences, directiveValue, imageTitle, imageTitleIn, isImageTitle } from '../../format/body.js';
 
 const OPEN = /^(:{3,})([a-z][a-z0-9-]*)(\{.*\})?\s*$/;
 const LEAF = /^::([a-z][a-z0-9-]*)(?:\[(.*)\])?(\{.*\})?\s*$/;
 const ATTRIBUTE = /([a-zA-Z][a-zA-Z0-9]*)="([^"]*)"/g;
 
-const decode = (text) => text.replaceAll('&#10;', '\n').replaceAll('&#13;', '\r').replaceAll('&#125;', '}').replaceAll('&quot;', '"').replaceAll('&amp;', '&');
-const encode = (text) => String(text).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('}', '&#125;').replaceAll('\n', '&#10;').replaceAll('\r', '&#13;');
+// A value's character references read, one by a name the field does not know left as it stands.
+const decode = (text) => decodedReferences(text, (reference) => reference);
 
 function attributesOf(text) {
   const attrs = {};
@@ -21,7 +21,7 @@ function attributesOf(text) {
 
 const attributesText = (attrs) => {
   const parts = Object.entries(attrs ?? {}).filter(([, value]) => value !== '' && value !== undefined && value !== null);
-  return parts.length === 0 ? '' : `{${parts.map(([name, value]) => `${name}="${encode(value)}"`).join(' ')}}`;
+  return parts.length === 0 ? '' : `{${parts.map(([name, value]) => `${name}="${directiveValue(value)}"`).join(' ')}}`;
 };
 
 let counter = 0;
