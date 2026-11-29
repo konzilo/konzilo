@@ -9,6 +9,7 @@ import './set-preferences.js';
 import './start-language.js';
 import CMS from '@sveltia/cms';
 
+import { useBodyStyles } from './body/body-styles.js';
 import { useComponents } from './body/components.js';
 import { registerBodyField } from './body/register.js';
 import { registerPreview } from './preview/template.js';
@@ -60,6 +61,7 @@ function start() {
   // Reviewer's, which it signs out: what the account is for, and where (patches.json, ADR 0008).
   globalThis.__KONZILO_READS_ONLY__ = konzilo.preview ? say('preview.readsOnlyAt', { address: konzilo.preview.origin }) : say('preview.readsOnly');
   useComponents(konzilo.components);
+  useBodyStyles(konzilo.bodyStyles);
   // First, so that its check of the lock comes before every other check at Save (ADR 0073).
   const lock = registerLock(CMS);
   const history = registerHistory(CMS, config);

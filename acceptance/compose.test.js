@@ -505,6 +505,47 @@ describe('a site in Compose', () => {
         assert.ok(taken.files.some(({ path, contents }) => path.endsWith('.md') && String(contents).includes(`**${word}**`)), 'and publishes the text');
       });
 
+      test('links to another post chosen by searching for its title, saves the link by the post\'s ID, and a visitor follows it to the post\'s address', async () => {
+        const { page } = session;
+        const title = `A title saved in ${engine}`;
+        const word = `linked${engine}`;
+        const target = await fileNamed('articles', 'Quiet harbours and the lantern');
+        const id = target.path.split('/').at(-1).replace(/\.md$/, '');
+        await openArticle(page, title);
+        const editor = page.locator('.konzilo-body-visual .ProseMirror');
+        await editor.waitFor({ timeout: 30_000 });
+        await editor.locator('p').first().click();
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
+        await page.keyboard.type(`${word} `, { delay: 30 });
+        await page.waitForTimeout(100);
+        await editor.locator('p').first().evaluate((paragraph, text) => {
+          const node = paragraph.firstChild;
+          const range = document.createRange();
+          range.setStart(node, 0);
+          range.setEnd(node, text.length);
+          const selection = document.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }, word);
+        await page.locator('.milkdown-toolbar [aria-label="Link"]').click();
+        const editing = page.locator('.milkdown-link-edit[data-show="true"]');
+        const address = editing.locator('input.input-area');
+        await address.pressSequentially('lantern', { delay: 30 });
+        await editing.getByRole('option', { name: /Quiet harbours and the lantern/ }).click({ timeout: 30_000 });
+        assert.equal(await address.inputValue(), `konzilo:${id}`);
+        assert.match(await editing.locator('.konzilo-link-about').textContent(), /Quiet harbours and the lantern/);
+        await address.press('Enter');
+        await editing.waitFor({ state: 'hidden' });
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+        const saved = await fileNamed('articles', title);
+        const written = `[${word}](konzilo:${id})`;
+        const text = await waitForFile(page, saved.path, (held) => held.includes(written));
+        assert.ok(text.includes(written), `${written}\nis not in\n${text}`);
+        const shown = await onTheSite(addressOf(saved.text), `>${word}</a>`);
+        assert.match(shown, new RegExp(`<a href="${addressOf(target.text)}">${word}</a>`));
+      });
+
       test('chooses an image from the library with its texts, changes them in the post alone, and a visitor sees it', async () => {
         const { page } = session;
         const title = `A title saved in ${engine}`;

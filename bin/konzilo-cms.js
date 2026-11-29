@@ -12,14 +12,17 @@
 // KONZILO_OAUTH_CLIENT say where, and KONZILO_PREVIEW_ORIGIN where its live preview
 // is, if it has one. Refuses a description the checker refuses. The aspect ratios
 // of the site's design, for the frames an editor places an image's focal point by,
-// come from its Astro configuration, which its installed code loads.
+// come from its Astro configuration, which its installed code loads, and so do its body styles,
+// which it builds through the site's own Vite into `body.css` beside the file, for the Crepe field
+// (src/field-body-styles.js), and takes away from there for a site that names none.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import { INTERFACE_LANGUAGES } from '../src/catalogues.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { designRatios } from '../src/design-ratios.js';
+import { fieldBodyStyles } from '../src/field-body-styles.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
 const [site, out] = process.argv.slice(2);
@@ -38,6 +41,8 @@ const needed = (name) => {
 };
 
 const description = readSiteDescription(join(resolve(site), SITE_DESCRIPTION_FILE));
+const look = await fieldBodyStyles(resolve(site));
+const BODY_STYLES = 'body.css';
 const place = {
   forgejo: needed('KONZILO_FORGEJO_ORIGIN'),
   site: needed('KONZILO_SITE_ORIGIN'),
@@ -45,9 +50,13 @@ const place = {
   clientId: needed('KONZILO_OAUTH_CLIENT'),
   preview: process.env.KONZILO_PREVIEW_ORIGIN || null,
   ratios: await designRatios(resolve(site)),
+  bodyStyles: look && { stylesheet: BODY_STYLES, bodyClass: look.bodyClass },
 };
 const write = (file, config) => writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
 
 mkdirSync(dirname(resolve(out)), { recursive: true });
+const stylesheet = join(dirname(resolve(out)), BODY_STYLES);
+if (look) writeFileSync(stylesheet, look.css);
+else rmSync(stylesheet, { force: true });
 write(out, cmsConfig(description, place));
 for (const language of INTERFACE_LANGUAGES) write(out.replace(/(\.json)?$/, `.${language}.json`), cmsConfig(description, { ...place, language }));

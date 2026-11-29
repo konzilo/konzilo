@@ -95,7 +95,7 @@ import { CONSENT_STORAGE } from '../format/consent.js';
 import { keyOf } from '../format/redirects.js';
 import rules from '../format/rules.json' with { type: 'json' };
 import { declaredNames, languageTag, postListModel, readSiteDescription, SITE_DESCRIPTION_FILE } from '../site-description.js';
-import { bodyStylesOf, pageImports } from './body-styles.js';
+import { bodyStylesOf, pageImports, stylesheetsAt } from './body-styles.js';
 import { contentFolder } from './collections.js';
 import { consentClient, cookieDeclaration, datawrapperHeights, embedPanels, matomoTracker } from '../consent/client.js';
 import { CONSENT_RECORDS, CONSENT_SCRIPT_HEADERS, consentDomain, devConsentScripts, writeConsentRevision, writeConsentScripts } from './consent.js';
@@ -421,6 +421,9 @@ function checkPresentations(described, components) {
 // `bodyStyles`: the site's body styles, a list of stylesheets, each a path
 // from the root of the site repository (`./src/styles/body.css`) or a
 // package's stylesheet by its name; none by default.
+// `bodyClass`: the class the site's templates wrap a body in, which the body
+// styles' selectors are written for, and which the Crepe field puts on its
+// text, so that they match there too (ADR 0030); it takes `bodyStyles`.
 // `tokens`: the custom properties that hold the site's colours, by the role each
 // takes, `primary` and `base`, which every build resolves as the site's theme
 // colours (theme-colors.js); none by default.
@@ -430,7 +433,8 @@ function checkPresentations(described, components) {
 // version the core makes, and its sizes the text of a sizes attribute
 // (`{ body: { widths: [480, 960], sizes: '(min-width: 40rem) 40rem, 100vw' } }`);
 // a context or a part of one left out has the core's (image-versions.js).
-export default function konzilo({ directives = {}, presentations = {}, emptyList, formTexts = {}, texts = {}, searchPage, termPage, bodyStyles, tokens, images } = {}) {
+export default function konzilo({ directives = {}, presentations = {}, emptyList, formTexts = {}, texts = {}, searchPage, termPage, bodyStyles, bodyClass, tokens, images } = {}) {
+  const look = bodyStylesOf({ bodyStyles, bodyClass });
   const contexts = imageContexts(images);
   const ownFormTexts = siteFormTexts(formTexts);
   const ownTexts = givenTexts(texts);
@@ -464,9 +468,12 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
     // The contexts the site draws images in, with the widths, sizes and aspect ratios its design
     // gives, which the editor's configuration reads for its frames (src/design-ratios.js).
     imageContexts: contexts,
+    // The site's body styles and the class its templates wrap a body in, which the editor's
+    // configuration builds for the field (src/field-body-styles.js).
+    bodyStyles: look,
     hooks: {
       'astro:config:setup': ({ config, command, injectRoute, injectScript, updateConfig, logger }) => {
-        body = bodyStylesOf({ bodyStyles }, config.root);
+        body = look && stylesheetsAt(look, config.root);
         const { processor } = config.markdown;
         if (processor.name !== 'satteri') {
           throw new Error(`Konzilo reads Markdown with Sätteri, but the site sets markdown.processor to ${processor.name}`);

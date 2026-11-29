@@ -91,6 +91,16 @@
   white-space: pre-wrap;
 }
 
+/* The site's body styles reach the text and not its frame: the room for the block handle, and what
+   the editor needs of its text, stay the field's own, whatever the site gives the class its templates
+   wrap a body in. */
+.konzilo-body-visual .milkdown .ProseMirror.konzilo-site-body {
+  margin: 0 !important;
+  padding: 16px 20px 16px 80px !important;
+  min-height: 200px !important;
+  white-space: pre-wrap !important;
+}
+
 /* Its colours are the theme's, since the field stays light whatever the machine is set to. */
 .konzilo-kept {
   margin: 12px 0;
@@ -357,6 +367,76 @@ textarea.konzilo-formula-latex {
   min-height: 2em;
   margin: 8px 0;
   overflow-x: auto;
+}
+
+/* What an internal link leads to, and the titles words find, under the address field of Crepe's
+   link tooltip and in the preview of a link (internal-links.js). */
+.milkdown .milkdown-link-edit > .konzilo-link-target,
+.milkdown .milkdown-link-edit > .konzilo-link-target > .konzilo-link-about,
+.milkdown .milkdown-link-preview > .konzilo-link-about {
+  max-width: 320px;
+  color: var(--crepe-color-on-surface);
+  font-size: calc(var(--crepe-base-font-size, 16px) * 0.875);
+}
+
+.milkdown .milkdown-link-edit > .konzilo-link-target:has(> :not([hidden])),
+.milkdown .milkdown-link-preview > .konzilo-link-about:not([hidden]) {
+  margin-top: 4px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--crepe-color-surface);
+  box-shadow: var(--crepe-shadow-1);
+}
+
+.konzilo-link-target [hidden],
+.konzilo-link-about[hidden] {
+  display: none;
+}
+
+.konzilo-link-about p,
+.konzilo-link-target > .konzilo-link-note {
+  margin: 0;
+}
+
+.konzilo-link-about .konzilo-link-note {
+  margin-top: 2px;
+  color: var(--crepe-color-outline);
+}
+
+.konzilo-link-kind {
+  display: block;
+  color: var(--crepe-color-outline);
+}
+
+.konzilo-link-matches {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.konzilo-link-match {
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.konzilo-link-match[aria-selected='true'],
+.konzilo-link-match:hover {
+  background: var(--crepe-color-hover);
+}
+
+.konzilo-link-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.konzilo-link-heading select {
+  flex: 1;
+  min-width: 0;
 }
 
 /* A gallery in the field, its images side by side. */

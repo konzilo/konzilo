@@ -51,8 +51,11 @@ const SAME_IN_EACH = { i18n: 'duplicate' };
  * @param {object} [place.ratios] the aspect ratio of each context the site's design draws images
  *   in, as its konzilo({ images }) names them, { card: '1:1' } (src/design-ratios.js), for the frames
  *   an editor places an image's focal point by
+ * @param {object} [place.bodyStyles] the site's body styles as the Crepe field loads them,
+ *   { stylesheet, bodyClass }, the stylesheet's address beside this configuration and the class
+ *   the site's templates wrap a body in, or null (src/field-body-styles.js)
  */
-export function cmsConfig(description, { forgejo, repository, clientId, site, preview = null, language: interfaceLanguage = description.interfaceLanguage, ratios = {} }) {
+export function cmsConfig(description, { forgejo, repository, clientId, site, preview = null, language: interfaceLanguage = description.interfaceLanguage, ratios = {}, bodyStyles = null }) {
   const say = (key, values) => text(interfaceLanguage, `form.${key}`, values);
   // A label of the site's own, as its site description gives it, in the interface language.
   const own = (label) => labelIn(label, interfaceLanguage);
@@ -66,6 +69,11 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // object where the site counts visits without storage before consent.
   const formLabels = Object.fromEntries(Object.values(description.forms ?? {}).filter(Boolean).map((form) => [form.name, own(form.label)]));
   const countsWithoutStorage = (description.consent?.departures ?? []).some(({ departure }) => departure === WITHOUT_STORAGE) ? { countsWithoutStorage: true } : {};
+  // What the body field's internal links need (ADR 0035): the site's public host, whose addresses
+  // of posts and term pages become internal links, and what each type and taxonomy a link may lead
+  // to is called, which a title found by search is shown with.
+  const labelsOf = (declared) => Object.fromEntries(Object.entries(declared ?? {}).filter(([, one]) => one.address != null).map(([name, one]) => [name, own(one.label)]));
+  const links = { hosts: [new URL(site).host], types: labelsOf(description.types), taxonomies: labelsOf(description.taxonomies) };
 
   // What a post list in a body may name (ADR 0039): postListModel() of the site, which the intake
   // checks a list against, so that the list's dialog offers exactly that, with the labels the
@@ -554,7 +562,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // type of the site's own has it.
       publishing: () => ({ name: 'publishing', label: say('publishing'), widget: PUBLISHING_WIDGET, required: false, ...within(SAME_IN_EACH) }),
       parent: () => (type.hierarchical ? { name: 'parent', label: say('parent'), ...relation(type.collection, POST_TITLE), required: false, ...within(SAME_IN_EACH) } : null),
-      body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
+      body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, links, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
       headline: () => (headline.length === 0 ? null : coreGroup('headline', say('groupHeadline'), headline)),
       terms: () => (terms.length === 0 ? null : termsGroup(terms)),
       own: () => (mine.length === 0 ? null : coreGroup('own', say('groupOwn'), mine)),
@@ -678,14 +686,16 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     // language this configuration is in, where this copy of the site has its live preview,
     // and which collections have pages to show there, the site's own components, which
     // its bodies may hold beside the core's elements, the fields of each field group, by the
-    // format a post's files are read in, and whether the site declares a form, whose submissions
-    // the Submissions page shows (ADR 0045).
+    // format a post's files are read in, whether the site declares a form, whose submissions
+    // the Submissions page shows (ADR 0045), and the site's body styles, which the body field
+    // loads (ADR 0030).
     konzilo: {
       language: interfaceLanguage,
       ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).filter((type) => type.address).map((type) => type.collection) } }),
       ...(Object.keys(components).length === 0 ? {} : { components }),
       ...(Object.keys(description.forms ?? {}).length === 0 ? {} : { forms: true }),
       groups: groupsOf(postCollections),
+      ...(bodyStyles === null ? {} : { bodyStyles }),
     },
     app_title: 'Konzilo',
     site_url: site,

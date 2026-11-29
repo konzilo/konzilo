@@ -84,6 +84,7 @@ import { siteComponents } from './components.js';
 import { editEmbed } from './embed-edit.js';
 import { editForm } from './form-edit.js';
 import { formNode, formView, insertForm, insertObjection, objectionNode, objectionView } from './form-nodes.js';
+import { internalLinks } from './internal-links.js';
 import { readFormat, writerOptions } from './format.js';
 import { linkOptions } from './link-options.js';
 import {
@@ -378,8 +379,12 @@ const toolbarOptions = (takes, formulas) => ({
 // `countsWithoutStorage`, whether the site counts visits without storage before consent.
 // `lists`: what a post list may name, as the generated configuration gives it (post-list.js),
 // and `terms(folder)` the terms of a taxonomy's folder, each { id, name }, or null where the
-// source cannot be read.
-export async function makeEditor({ root, value, elements, changed, images = null, frames = [], forms = [], formLabels = {}, editable = {}, countsWithoutStorage = false, lists = null, terms = null }) {
+// source cannot be read. `classes`: those of the editor's text besides its own, for the site's
+// body styles (body-styles.js).
+// `titles`: the list of titles internal links are chosen from (titles.js), or null; `links`, the
+// site's public hosts and what a link's targets are called, as the generated configuration gives
+// them; and `language`, the tag of the language being edited on a site in several, else null.
+export async function makeEditor({ root, value, elements, changed, images = null, frames = [], forms = [], formLabels = {}, editable = {}, countsWithoutStorage = false, lists = null, terms = null, classes = [], titles = null, links = {}, language = null }) {
   const taken = new Set(elements);
   const takes = (element) => taken.has(element);
   // A post list where the type takes one and the field knows what a list may name, with its
@@ -409,7 +414,7 @@ export async function makeEditor({ root, value, elements, changed, images = null
     }
     ctx.update(editorViewOptionsCtx, (options) => ({
       ...options,
-      attributes: { ...options.attributes, spellcheck: 'true' },
+      attributes: { ...options.attributes, spellcheck: 'true', ...(classes.length === 0 ? {} : { class: [options.attributes?.class, ...classes].filter(Boolean).join(' ') }) },
       transformPastedHTML: (html) => {
         ownPaste = html.includes('data-pm-slice');
         return html;
@@ -480,8 +485,9 @@ export async function makeEditor({ root, value, elements, changed, images = null
     .addFeature(placeholder, { text: say('body.placeholder'), mode: 'block' })
     .addFeature(toolbar, toolbarOptions(takes, formulas))
     .addFeature(blockEdit, menu(takes, images, formulas, site, postLists));
-  // After the tooltip, whose own configuration it extends.
+  // After the tooltip, whose own configuration they extend.
   linkOptions(editor);
+  internalLinks(editor, { titles, links, language });
   if (takes('list')) crepe.addFeature(listItem, {});
   if (takes('table')) crepe.addFeature(tableFeature, {});
   // After the block feature, which sets its own: a gallery has one handle, and each image in it

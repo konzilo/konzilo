@@ -9,13 +9,14 @@ A site's design comes from its own stylesheets and components, which the templat
 | Option | What it takes |
 |---|---|
 | `bodyStyles` | Stylesheets, each a path from the site's root (`./…`), or a package's by its name |
+| `bodyClass` | The one class the site's templates wrap a body in, which its body styles are written for, and which the editor's body field puts on its text, so that they match there too; it takes `bodyStyles` |
 | `tokens` | `{ colors: { primary, base } }`, the custom property that holds each theme colour, declared on `:root` or `html` outside any conditional rule, with a colour a build can read: `light-dark()` is not one |
 | `presentations` | A component for each presentation the description declares, each a path from the site's root, or a package's by its name |
 | `directives` | A component for a directive, in the same way |
 | `searchPage`, `termPage` | A page of the design, in the same way |
 | `images` | The widths, sizes and aspect ratio in which the design draws an image, by context, `body`, `gallery`, `lightbox`, `hero` and `card`, each `{ widths, sizes, ratio }`: its widths whole numbers of pixels up to 2520, its sizes the text of a `sizes` attribute, and its ratio a width and a height with a colon between, `'16:9'`, which the lightbox takes none of; a context, or a part of one, left out keeps the core's, whose ratio is none, each image's own |
 
-A site's own templates write the wrapper around a body, with whatever class its styles are scoped to, and render the body through `Body.astro`. A layout places `ConsentBanner.astro`, or an embed shows only as its address, which the build warns of.
+A site's own templates write the wrapper around a body, with whatever class its styles are scoped to, and render the body through `Body.astro`. Where that class is `bodyClass`, the editor's body field shows a body's text in the body styles too, under that class (ADR 0030). The field takes them built as the site's build takes them and confined to its text: the page's root and body there are the text's own element, so custom properties on `:root` reach it; a rule that holds only on another page, below `html.dark` say, does not apply; the site's cascade layers keep their order; and an address on another host is left out, since the editor loads nothing from one. What the site leaves to the browser is the browser's there too, but for a list's markers and a table's frame, which the field draws with controls of its own. A layout places `ConsentBanner.astro`, or an embed shows only as its address, which the build warns of.
 
 A site's start route, `src/pages/[...start].astro`, takes its pages from `startPages()`. Where an Admin has chosen a page as the start page, each is given its `entry`, a post of its type, and its `page`, from 1, which the route draws as its type's route draws a post, through `Body.astro`, at `/` and its list's later pages at `/page/<n>/`; where none is chosen, `entry` is null, and the route draws a start page of its own design. The chosen page has no page anywhere else, so a start route that never draws `entry` shows it nowhere.
 

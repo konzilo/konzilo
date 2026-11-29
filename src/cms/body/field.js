@@ -22,6 +22,7 @@ function ring(frame, block) {
   frame.append(shown);
   setTimeout(() => shown.remove(), RING_FOR);
 }
+import { siteBodyStyles } from './body-styles.js';
 import { changeBetween, handsFor, loadFormulas, loadReader, takesFormulas } from './check.js';
 import { chooseImage } from './chooser.js';
 import { makeEditor } from './crepe.js';
@@ -72,7 +73,8 @@ const sameBytes = (one, other) => one.replace(/\r\n?/g, '\n').trimEnd() === othe
 // `forms`, `editable`, `formLabels` and `countsWithoutStorage` as the generated configuration
 // gives them (config.js): the site's forms by name, what an editor may change of each, their
 // labels, and whether the site counts visits without storage before consent.
-export function mountBodyField(host, { value: given, changed, elements, forms = [], editable = {}, formLabels = {}, countsWithoutStorage = false, adminHost, library = null, smallestWidth = null, frames = [], lists = null, terms = null, withPreview = true }) {
+// `titles`, `links` and `language` as makeEditor() takes them (crepe.js), for internal links.
+export function mountBodyField(host, { value: given, changed, elements, forms = [], editable = {}, formLabels = {}, countsWithoutStorage = false, adminHost, library = null, smallestWidth = null, frames = [], lists = null, terms = null, titles = null, links = {}, language = null, withPreview = true }) {
   const images = library && { choose: () => chooseImage({ library, smallestWidth }), chooseSeveral: () => chooseImage({ library, smallestWidth, several: true }), picture: library.picture };
   const frame = element('div', 'konzilo-body', host);
   const bar = element('div', 'konzilo-body-bar', frame);
@@ -195,7 +197,10 @@ export function mountBodyField(host, { value: given, changed, elements, forms = 
       const formula = takesFormulas(elements) ? await loadFormulas() : null;
       hands = reader ? handsFor(reader, { elements, forms, editable, adminHost, formula }) : null;
       showNote(offNote, reader ? null : say('body.checkOff'));
-      made = await makeEditor({ root: visual, value: opening, elements, changed: () => schedule(), images, frames, forms, formLabels, editable, countsWithoutStorage, lists, terms });
+      // The site's body styles, where it names them, before the text is shown in them.
+      const look = siteBodyStyles();
+      await look?.ready;
+      made = await makeEditor({ root: visual, value: opening, elements, changed: () => schedule(), images, frames, forms, formLabels, editable, countsWithoutStorage, lists, terms, titles, links, language, classes: look?.classes ?? [] });
     } catch (error) {
       console.warn(`The body field could not read a value: ${error.message}`);
       if (mine === generation && !gone) {

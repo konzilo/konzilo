@@ -9,6 +9,7 @@ import { bodyControl } from './control.js';
 import { imageLibrary } from './library.js';
 import './open-fields.js';
 import { STRUCTURE_WIDGET } from '../structure/widget.js';
+import { titlesFrom } from './titles.js';
 import { BODY_WIDGET } from './widget.js';
 
 export function registerBodyField(CMS, config) {
@@ -31,7 +32,9 @@ export function registerBodyField(CMS, config) {
     if (!readers.has(folder)) readers.set(folder, authorsIn({ api, repository, branch, folder, credential: signedInCredential }));
     return readers.get(folder).list();
   } : null;
-  CMS.registerFieldType(BODY_WIDGET, bodyControl({ adminHost, library, terms }));
+  // One list of titles for every body field on the page, which each internal link is chosen from.
+  const titles = titlesFrom({ credential: signedInCredential });
+  CMS.registerFieldType(BODY_WIDGET, bodyControl({ adminHost, library, terms, titles, languages: config.i18n?.locales ?? [] }));
   CMS.registerEventListener({
     name: 'preSave',
     handler: async ({ entry }) => {
