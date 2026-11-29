@@ -707,7 +707,7 @@ describe('the body field, alone', () => {
     test('later elements stay as they are, as kept blocks, around an edit', async () => {
       const body = 'First\n\n![One](/media/a.webp)\n![Two](/media/b.webp)\n\nhttps://vimeo.com/76979871\n\n::form{name="contact"}\n\n::consent-objection\n\n<table>\n<caption>A caption</caption>\n<thead>\n<tr><th>A</th></tr>\n</thead>\n</table>\n\n:::unknown\nInside\n\nmore\n:::\n\nLast';
       assert.equal(await call('open', body), 'editor');
-      assert.equal(await page.locator('.konzilo-kept').count(), 4);
+      assert.equal(await page.locator('.konzilo-kept').count(), 2, 'the structured table and the unknown container');
       await typeAtTheEnd(' zq');
       assert.equal(await call('value'), `${body} zq`);
     });
@@ -2040,6 +2040,214 @@ describe('the body field, alone', () => {
     });
   });
 
+  describe('a form', () => {
+    const EDITABLE = { forms: { contact: ['button'], newsletter: [] } };
+    const editing = () => page.getByRole('dialog', { name: 'Edit the form' });
+    const adding = () => page.getByRole('dialog', { name: 'Place a form' });
+    const which = (dialog) => dialog.getByRole('combobox', { name: 'The form' });
+    const buttonText = (dialog) => dialog.getByRole('textbox', { name: 'The button\'s text' });
+    const startEditing = async (index = 0) => {
+      await page.getByRole('button', { name: 'Edit the form' }).nth(index).click();
+      await editing().waitFor();
+    };
+    const done = async (dialog) => {
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      await dialog.waitFor({ state: 'detached' });
+    };
+    const openMenu = async () => {
+      await call('focusEnd');
+      if (!(await call('atEmptyBlock'))) await page.keyboard.press('Enter');
+      await page.keyboard.type('/form', { delay: KEY_DELAY });
+      await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Form' }).waitFor();
+      await page.keyboard.press('Enter');
+      await adding().waitFor();
+    };
+    const offered = async () => {
+      await call('focusEnd');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('/', { delay: KEY_DELAY });
+      await page.locator('.milkdown-slash-menu li').first().waitFor();
+      const labels = await page.locator('.milkdown-slash-menu li').allTextContents();
+      await page.keyboard.press('Backspace');
+      return labels;
+    };
+
+    test('opens as a panel with the form\'s label and its button\'s text, and changes nothing', async () => {
+      const body = 'One\n\n::form{name="contact" button="Fish &amp; chips, &quot;now&quot;"}\n\n::form{name="newsletter"}\n\nTwo';
+      assert.equal(await call('open', body), 'editor', (await call('notes')).join(' '));
+      assert.deepEqual(await call('forms'), [{ name: 'contact', button: 'Fish & chips, "now"' }, { name: 'newsletter', button: null }]);
+      assert.equal(await page.locator('.konzilo-kept').count(), 0);
+      const panels = page.locator('.konzilo-form-field');
+      assert.match(await panels.nth(0).textContent(), /Contact us.*Fish & chips, "now"/s);
+      assert.match(await panels.nth(1).textContent(), /The newsletter/);
+      assert.doesNotMatch(await panels.nth(1).textContent(), /“/, 'and no text of its own for a button that has none');
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('value'), body);
+      await typeAfter('Three');
+      assert.equal(await call('value'), `${body}\n\nThree`);
+    });
+
+    const typeAfter = async (text) => {
+      await call('focusEnd');
+      if (!(await call('atEmptyBlock'))) await page.keyboard.press('Enter');
+      await page.keyboard.type(text, { delay: KEY_DELAY });
+      await call('flush');
+    };
+
+    test('that the site no longer declares, or with a text its form does not allow, stays source and is refused at Save', async () => {
+      for (const [body, why] of [['::form{name="booking"}', /booking/], ['::form{name="newsletter" button="Join"}', /newsletter/]]) {
+        assert.equal(await call('open', `One\n\n${body}`), 'editor', body);
+        assert.deepEqual(await call('forms'), [], body);
+        assert.equal(await page.locator('.konzilo-kept').count(), 1, body);
+        await call('poke');
+        assert.deepEqual(await call('changes'), [], body);
+        assert.match((await call('check', body, FORMS, EDITABLE)).reasons.join(), why, body);
+      }
+    });
+
+    test('from `/form`, is chosen by its label, with its button\'s text where the form allows one', async () => {
+      await call('open', 'One');
+      await openMenu();
+      assert.deepEqual(await which(adding()).locator('option').allTextContents(), ['Contact us', 'The newsletter']);
+      await which(adding()).selectOption({ label: 'The newsletter' });
+      assert.equal(await buttonText(adding()).isVisible(), false, 'the newsletter takes no text of its own');
+      await which(adding()).selectOption({ label: 'Contact us' });
+      assert.equal(await buttonText(adding()).inputValue(), '', 'empty for the form\'s own');
+      await buttonText(adding()).fill('  Book the call ');
+      assert.equal(await adding().getByRole('button', { name: 'Remove the form' }).count(), 0);
+      await done(adding());
+      await page.keyboard.type('After', { delay: KEY_DELAY });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, 'One\n\n::form{name="contact" button="Book the call"}\n\nAfter');
+      assert.deepEqual((await call('check', value, FORMS, EDITABLE)).reasons, []);
+    });
+
+    test('from `/form`, without a text for the button, has the form\'s own', async () => {
+      await call('open', '');
+      await openMenu();
+      await which(adding()).selectOption({ label: 'Contact us' });
+      await buttonText(adding()).fill('   ');
+      await done(adding());
+      await call('flush');
+      assert.equal(await call('value'), '::form{name="contact"}');
+    });
+
+    test('in its dialog, drops the button\'s text when a form that allows none is chosen, as one undo', async () => {
+      const body = 'One\n\n::form{name="contact" button="Book"}\n\nTwo';
+      await call('open', body);
+      await startEditing();
+      assert.equal(await which(editing()).inputValue(), 'contact');
+      assert.equal(await buttonText(editing()).inputValue(), 'Book');
+      await which(editing()).selectOption({ label: 'The newsletter' });
+      assert.equal(await buttonText(editing()).isVisible(), false);
+      await which(editing()).selectOption({ label: 'Contact us' });
+      assert.equal(await buttonText(editing()).inputValue(), '', 'the text it had is gone with the choice');
+      await which(editing()).selectOption({ label: 'The newsletter' });
+      await done(editing());
+      await call('flush');
+      assert.equal(await call('value'), 'One\n\n::form{name="newsletter"}\n\nTwo');
+      assert.match(await page.locator('.konzilo-form-field').textContent(), /The newsletter/);
+      await call('undoAll');
+      assert.equal(await call('value'), body);
+    });
+
+    test('changes nothing when its dialog is left, whichever way, or done unchanged', async () => {
+      const body = '::form{name="contact" button="Book"}';
+      await call('open', body);
+      for (const leave of [() => page.keyboard.press('Escape'), () => editing().getByRole('button', { name: 'Cancel' }).click()]) {
+        await startEditing();
+        await buttonText(editing()).fill('Other');
+        await leave();
+        await editing().waitFor({ state: 'detached' });
+        await call('flush');
+        assert.equal(await call('value'), body);
+      }
+      await startEditing();
+      await done(editing());
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+    });
+
+    test('comes out only when asked twice, and back with undo', async () => {
+      const body = 'One\n\n::form{name="newsletter"}\n\nTwo';
+      await call('open', body);
+      await startEditing();
+      await editing().getByRole('button', { name: 'Remove the form' }).click();
+      assert.match(await editing().textContent(), /Remove this form from the text\?/);
+      await editing().getByRole('button', { name: 'Keep the form' }).click();
+      await editing().getByRole('button', { name: 'Remove the form' }).click();
+      await editing().getByRole('button', { name: 'Remove', exact: true }).click();
+      await editing().waitFor({ state: 'detached' });
+      await call('flush');
+      assert.equal(await call('value'), 'One\n\nTwo');
+      await call('undoAll');
+      assert.equal(await call('value'), body);
+    });
+
+    test('is not on offer where the site declares no form or the type takes none, and stays source where the type takes none', async () => {
+      assert.equal(await call('open', 'One', { forms: [], formLabels: {}, editable: {} }), 'editor');
+      assert.ok(!(await offered()).some((label) => label.includes('Form')));
+      const body = 'One\n\n::form{name="contact"}';
+      assert.equal(await call('open', body, { elements: ['paragraph'] }), 'editor');
+      assert.deepEqual(await call('forms'), []);
+      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      assert.ok(!(await offered()).some((label) => label.includes('Form')));
+    });
+  });
+
+  describe('the right to object', () => {
+    const OBJECTION = '::consent-objection';
+    const offered = async () => {
+      await call('focusEnd');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('/', { delay: KEY_DELAY });
+      await page.locator('.milkdown-slash-menu li').first().waitFor();
+      const labels = await page.locator('.milkdown-slash-menu li').allTextContents();
+      await page.keyboard.press('Backspace');
+      return labels;
+    };
+
+    test('opens as a panel saying what visitors see there, and changes nothing', async () => {
+      const body = `We count the visits.\n\n${OBJECTION}\n\nTwo`;
+      assert.equal(await call('open', body), 'editor');
+      assert.equal(await call('objections'), 1);
+      assert.equal(await page.locator('.konzilo-kept').count(), 0);
+      assert.match(await page.locator('.konzilo-objection-field').textContent(), /Right to object.*object to the counting/s);
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('value'), body);
+    });
+
+    test('from `/`, is placed where the site counts visits without storage', async () => {
+      await call('open', 'One');
+      await call('focusEnd');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('/right', { delay: KEY_DELAY });
+      await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Right to object' }).waitFor();
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('After', { delay: KEY_DELAY });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, `One\n\n${OBJECTION}\n\nAfter`);
+      assert.deepEqual((await call('check', value, FORMS)).reasons, []);
+    });
+
+    test('is not on offer where the site counts no visits so, yet opens as itself there', async () => {
+      assert.equal(await call('open', `One\n\n${OBJECTION}`, { countsWithoutStorage: false }), 'editor');
+      assert.equal(await call('objections'), 1);
+      assert.ok(!(await offered()).some((label) => label.includes('Right to object')));
+    });
+
+    test('where the type does not take it, stays source and is not on offer', async () => {
+      assert.equal(await call('open', `One\n\n${OBJECTION}`, { elements: ['paragraph'] }), 'editor');
+      assert.equal(await call('objections'), 0);
+      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      assert.ok(!(await offered()).some((label) => label.includes('Right to object')));
+    });
+  });
+
   test('has asked nothing outside, and broken no policy', () => {
     assert.deepEqual(seen.outside, []);
     assert.deepEqual(seen.refused, []);
@@ -2194,10 +2402,23 @@ describe('the body field, alone', () => {
         }
       });
 
+      test(`as a form's and the right to object's panels, reads clearly on a machine set to ${colorScheme}`, async () => {
+        await page.emulateMedia({ colorScheme });
+        try {
+          assert.equal(await call('open', 'One\n\n::form{name="contact" button="Book"}\n\n::consent-objection'), 'editor');
+          for (const part of ['.konzilo-form-kind', '.konzilo-form-label', '.konzilo-form-button', '.konzilo-objection-label', '.konzilo-objection-line']) {
+            const contrast = await contrastOf(part);
+            assert.ok(contrast >= 4.5, `${part}: contrast ${contrast.toFixed(2)}`);
+          }
+        } finally {
+          await page.emulateMedia({ colorScheme: 'light' });
+        }
+      });
+
       test(`reads clearly, chosen or not, on a machine set to ${colorScheme}`, async () => {
         await page.emulateMedia({ colorScheme });
         try {
-          assert.equal(await call('open', 'One\n\n::form{name="contact"}'), 'editor');
+          assert.equal(await call('open', 'One\n\n:::unknown\nInside\n:::'), 'editor');
           const kept = page.locator('.konzilo-kept');
           assert.equal(await kept.count(), 1);
           for (const state of ['not chosen', 'chosen']) {
@@ -2499,6 +2720,39 @@ describe('an image in a gallery', () => {
         assert.equal(await field.inputValue(), 'B!');
         await editing.getByRole('button', { name: 'Cancel' }).click();
         await page.waitForTimeout(100);
+        assert.deepEqual(seen.errors, []);
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
+// A form is placed through a dialog of the field's own, and each engine has its own idea of a
+// `<select>` and of the focus a dialog gives back.
+describe('a form from the block menu', () => {
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`is chosen by its label and given its button's text, in ${name}`, async () => {
+      const site = await openFieldPage({ engine });
+      try {
+        const { page, seen } = await site.newPage();
+        const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
+        await call('open', 'One');
+        await call('focusEnd');
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('/form', { delay: 20 });
+        await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Form' }).waitFor();
+        await page.keyboard.press('Enter');
+        const adding = page.getByRole('dialog', { name: 'Place a form' });
+        await adding.waitFor();
+        await adding.getByRole('combobox', { name: 'The form' }).selectOption({ label: 'Contact us' });
+        await adding.getByRole('textbox', { name: 'The button\'s text' }).fill('Book the call');
+        await page.keyboard.press('Enter');
+        await adding.waitFor({ state: 'detached' });
+        await page.keyboard.type('After', { delay: 20 });
+        await call('flush');
+        assert.equal(await call('value'), 'One\n\n::form{name="contact" button="Book the call"}\n\nAfter');
+        assert.match(await page.locator('.konzilo-form-field').textContent(), /Contact us.*Book the call/s);
         assert.deepEqual(seen.errors, []);
       } finally {
         await site.close();
