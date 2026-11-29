@@ -15,8 +15,9 @@ import { handsFor, loadFormulas, loadReader } from '../../../src/cms/body/check.
 import { useComponents } from '../../../src/cms/body/components.js';
 import { blockAt, bodyBlocks } from '../../../src/cms/body/place.js';
 import { mountBodyField } from '../../../src/cms/body/field.js';
+import { tellPreview } from '../../../src/cms/body/tell.js';
 import { useInterfaceLanguage } from '../../../src/cms/interface-language.js';
-import { PLACE_EVENT } from '../../../src/cms/preview/paths.js';
+import { PLACE_EVENT, SHOW_EVENT } from '../../../src/cms/preview/paths.js';
 import { wordsShown } from '../../../src/cms/refusals.js';
 import { checkBody } from '../../../src/format/body.js';
 
@@ -376,6 +377,51 @@ globalThis.fieldPage = {
       if (node.type.name === 'konzilo_leaf' || node.type.name === 'konzilo_labelled_leaf') found.push({ name: node.attrs.name, attributes: node.attrs.attributes, text: node.textContent });
     });
     return found;
+  },
+  // Each container of the site's own the document holds, outermost first: its name, its
+  // attributes and the kinds of the blocks it holds.
+  containers() {
+    const found = [];
+    viewOf().state.doc.descendants((node) => {
+      if (node.type.name !== 'konzilo_container') return;
+      const blocks = [];
+      node.forEach((child) => blocks.push(child.type.name));
+      found.push({ name: node.attrs.name, attributes: node.attrs.attributes, blocks });
+    });
+    return found;
+  },
+  // The cursor at the start of the first text that reads `text`, or at its end.
+  caretAt(text, { end = false } = {}) {
+    const view = viewOf();
+    let at = null;
+    view.state.doc.descendants((node, pos) => {
+      if (at !== null || !node.isText) return;
+      const index = node.text.indexOf(text);
+      if (index !== -1) at = pos + index + (end ? text.length : 0);
+    });
+    if (at === null) throw new Error(`no text ${text}`);
+    selectAt(view, TextSelection.create(view.state.doc, at));
+  },
+  // The block a place from the preview leads to, as its kind and its text, or null.
+  placeFound(place) {
+    const found = blockAt(viewOf().state.doc, place);
+    return found && { kind: found.node.type.name, text: found.node.textContent };
+  },
+  // What the field tells the preview of the block the cursor is in, the cursor at `text`, as an
+  // arrow key moving it there would.
+  told(text) {
+    this.caretAt(text);
+    let detail = null;
+    const heard = (event) => {
+      ({ detail } = event);
+    };
+    globalThis.addEventListener(SHOW_EVENT, heard);
+    try {
+      tellPreview(viewOf(), { type: 'keyup', key: 'ArrowDown' });
+    } finally {
+      globalThis.removeEventListener(SHOW_EVENT, heard);
+    }
+    return detail && detail.path;
   },
   focusLabel(index = 0) {
     const view = viewOf();

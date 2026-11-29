@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { attributesText, leafIn, refusalOf } from '../src/cms/body/component-attributes.js';
+import { attributesText, containerIn, containerText, leafIn, refusalOf } from '../src/cms/body/component-attributes.js';
 
 const banner = {
   name: 'banner',
@@ -69,6 +69,34 @@ describe('a leaf read from its source', () => {
       '::other',
     ]) assert.equal(leafIn(source, banner), null, source);
     assert.equal(leafIn('::banner[A label]', { ...banner, body: 'none' }), null, 'a label where it takes none');
+  });
+});
+
+describe('a container read from its opening fence', () => {
+  const section = { name: 'section', label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', values: ['page', 'raised'], default: 'page' } } };
+
+  test('with its fence\'s colons and its attributes', () => {
+    assert.deepEqual(containerIn(':::section', section), { attributes: {}, fence: 3 });
+    assert.deepEqual(containerIn('::::section{surface="raised"}', section), { attributes: { surface: 'raised' }, fence: 4 });
+    assert.deepEqual(containerIn(":::::section{surface='page'}", section), { attributes: { surface: 'page' }, fence: 5 });
+  });
+
+  test('as nothing the field can hold, where the intake would refuse it or read it otherwise', () => {
+    for (const source of ['::section', ':::section[A label]', ':::section{colour="red"}', ':::section{#an-id}', ':::section after', ':::other', ':::section{surface="raised"} after']) {
+      assert.equal(containerIn(source, section), null, source);
+    }
+  });
+});
+
+describe('a container as a file writes it', () => {
+  test('with a blank line inside each fence, a colon longer than the longest inside it', () => {
+    assert.equal(containerText('section', 'One'), ':::section\n\nOne\n\n:::');
+    assert.equal(containerText('section{surface="raised"}', ':::list\n\n- One\n\n:::'), '::::section{surface="raised"}\n\n:::list\n\n- One\n\n:::\n\n::::');
+    assert.equal(containerText('section', '::eyebrow[Hi]\n\n::::aside\n\n:::list\n\nTwo\n\n:::\n\n::::'), ':::::section\n\n::eyebrow[Hi]\n\n::::aside\n\n:::list\n\nTwo\n\n:::\n\n::::\n\n:::::');
+  });
+
+  test('around nothing, as one fence on the next line', () => {
+    assert.equal(containerText('section', ''), ':::section\n:::');
   });
 });
 

@@ -26,7 +26,7 @@ import { sharp } from '../tests/lib/images.js';
 import { JSDOM } from 'jsdom';
 import { markdownToHtml } from 'satteri';
 import { blockMarks } from '../src/astro/block-marks.js';
-import { directiveReader } from '../src/astro/directives.js';
+import { directiveReader, registryOf } from '../src/astro/directives.js';
 import { formulaPlugins, markdownFeatures, markdownHastPlugins } from '../src/astro/reader.js';
 
 const fixturesRoot = fileURLToPath(new URL('../tests/fixtures/', import.meta.url));
@@ -125,17 +125,19 @@ function intake(body) {
 }
 
 // Each block of a body as the live preview marks it, with the start of its text as the page's
-// script takes it (src/astro/preview-link.js).
+// script takes it (src/astro/preview-link.js): those at the top of the body, or, `within`, each
+// block within another too, by its path, `2.1`, on the site `site` describes.
 const NOT_WRITTEN = '[data-footnote-ref], [data-footnote-backref], .sr-only, .konzilo-embed, dialog, math';
-function previewMarks(body) {
-  const { html } = markdownToHtml(body, { features: markdownFeatures, mdastPlugins: [...formulaPlugins, directiveReader(() => {})], hastPlugins: [...markdownHastPlugins, blockMarks] });
+function previewMarks(body, { within = false, site = null } = {}) {
+  const { html } = markdownToHtml(body, { features: markdownFeatures, mdastPlugins: [...formulaPlugins, directiveReader(() => {}, site ? { known: registryOf(site) } : {})], hastPlugins: [...markdownHastPlugins, blockMarks] });
   const { document, NodeFilter } = new JSDOM(`<body>${html}</body>`).window;
-  // A body's top-level blocks: a block within one, a list's item say, is found by its path.
-  return [...document.querySelectorAll('[data-konzilo-block]')].filter((element) => !element.dataset.konziloBlock.includes('.')).map((element) => {
+  // A block within another, a list's item or a container's block, is found by its path.
+  return [...document.querySelectorAll('[data-konzilo-block]')].filter((element) => within || !element.dataset.konziloBlock.includes('.')).map((element) => {
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
     let text = '';
     for (let node = walker.nextNode(); node; node = walker.nextNode()) if (!node.parentElement.closest(NOT_WRITTEN)) text += node.data;
-    return { block: Number(element.dataset.konziloBlock), count: 0, text: text.replace(/\s+/g, '').slice(0, 200) };
+    const path = element.dataset.konziloBlock;
+    return { block: Number(path.split('.')[0]), path, count: 0, text: text.replace(/\s+/g, '').slice(0, 200) };
   });
 }
 
@@ -3236,6 +3238,205 @@ describe('the body field, alone', () => {
     });
   });
 
+  describe('a container of the site\'s own', () => {
+    // The site of content-format.md's components, with a container its page does not take beside
+    // them, and its components as the editor's configuration gives them.
+    const declared = {
+      ...everyElement,
+      components: {
+        section: { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } },
+        eyebrow: { label: 'Eyebrow', form: 'leaf', body: 'text' },
+        list: { label: 'Series', form: 'container', body: 'blocks' },
+        aside: { label: 'Aside', form: 'container', body: 'blocks' },
+      },
+      types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'section', 'eyebrow', 'list-directive'] } },
+    };
+    const described = siteDescription(declared);
+    const { components } = cmsConfig(described, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
+    const elements = declared.types.page.elements;
+    const opened = (body, options = {}) => call('open', body, { components, elements, ...options });
+    const intakeOf = (body) => {
+      const result = run({ [pagePath]: pageSource(body) }, declared);
+      return { refusals: result.refusals.map((one) => one.message), body: bodyOf(written(result)['pages/hello-world.md'] ?? '') };
+    };
+    const frame = (name) => page.locator(`.konzilo-component[data-component="${name}"]`);
+    const typed = (text) => page.keyboard.type(text, { delay: KEY_DELAY });
+    const fromMenu = async (label) => {
+      await typed(`/${label}`);
+      await page.locator('.milkdown-slash-menu li.hover', { hasText: label }).waitFor();
+      await page.keyboard.press('Enter');
+    };
+    const NESTED = 'One\n\n::::section{surface="raised"}\n\n::eyebrow[Opening _hours_]\n\n## Every day\n\n:::list\n\n- From 10 to 18\n- Closed on midsummer\'s eve\n\n:::\n\n::::\n\nTwo';
+
+    test('opens in a frame with its blocks in place, nested ones too, and changes nothing; an edit inside undoes to the bytes', async () => {
+      assert.deepEqual(intakeOf(NESTED), { refusals: [], body: NESTED }, 'the exact form');
+      assert.equal(await opened(NESTED), 'editor');
+      assert.deepEqual(await call('containers'), [
+        { name: 'section', attributes: { surface: 'raised' }, blocks: ['konzilo_labelled_leaf', 'heading', 'konzilo_container'] },
+        { name: 'list', attributes: {}, blocks: ['bullet_list'] },
+      ]);
+      assert.deepEqual(await call('topBlocks'), ['paragraph', 'konzilo_container', 'paragraph']);
+      assert.equal(await frame('section').locator('.konzilo-component-label').first().textContent(), 'Section');
+      assert.equal(await frame('section').getByLabel('Surface', { exact: true }).inputValue(), 'raised');
+      assert.equal(await frame('list').locator('.konzilo-component-label').textContent(), 'Series');
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('written'), NESTED);
+      await call('caretAt', 'Every day', { end: true });
+      await typed(' and night');
+      await call('caretAt', 'midsummer\'s eve', { end: true });
+      await page.keyboard.press('Enter');
+      await typed('Open late');
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, NESTED.replace('## Every day', '## Every day and night').replace('eve\n', 'eve\n- Open late\n'));
+      assert.deepEqual(intakeOf(value), { refusals: [], body: value });
+      await call('undoAll');
+      assert.equal(await call('value'), NESTED);
+    });
+
+    test('keeps a block inside it that the field cannot hold as a kept block of its own, byte for byte', async () => {
+      const footer = '<table>\n<thead>\n<tr><th>Item</th><th>Price</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td><td>120</td></tr>\n</tbody>\n<tfoot>\n<tr><td>Total</td><td>120</td></tr>\n</tfoot>\n</table>';
+      const body = `:::::section\n\nBefore\n\n${footer}\n\n::::aside\n\n:::list\n\nDeep\n\n:::\n\n::::\n\nAfter\n\n:::::`;
+      assert.equal(await opened(body), 'editor');
+      assert.deepEqual(await call('containers'), [{ name: 'section', attributes: {}, blocks: ['paragraph', 'konzilo_kept', 'konzilo_kept', 'paragraph'] }]);
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      await call('caretAt', 'After', { end: true });
+      await typed(' all');
+      await call('flush');
+      assert.equal(await call('value'), body.replace('After', 'After all'));
+      await call('undoAll');
+      assert.equal(await call('value'), body);
+    });
+
+    test('holds a table with its caption inside it, written and found from the preview as at the top', async () => {
+      const table = '<table>\n<caption>What to bring</caption>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td></tr>\n</tbody>\n</table>';
+      const body = `:::section\n\nBefore\n\n${table}\n\nAfter\n\n:::`;
+      assert.equal(await opened(body), 'editor');
+      assert.deepEqual(await call('containers'), [{ name: 'section', attributes: {}, blocks: ['paragraph', 'table_caption', 'table', 'paragraph'] }]);
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.deepEqual(await call('placeFound', { block: 0, path: '0.2', text: 'After' }), { kind: 'paragraph', text: 'After' });
+      assert.equal((await call('placeFound', { block: 0, path: '0.1', text: 'WhattobringItemTent' }))?.kind, 'table');
+      assert.equal(await call('told', 'What to bring'), '0.1');
+      await call('caretAt', 'What to bring', { end: true });
+      await typed(' along');
+      await call('flush');
+      assert.equal(await call('value'), body.replace('What to bring', 'What to bring along'));
+      await call('caretAt', 'What to bring along', { end: true });
+      for (let left = 'What to bring along'.length; left > 0; left -= 1) await page.keyboard.press('Backspace');
+      await call('flush');
+      assert.deepEqual(intakeOf(await call('value')), { refusals: [], body: ':::section\n\nBefore\n\n| Item |\n| --- |\n| Tent |\n\nAfter\n\n:::' }, 'a simple table again');
+    });
+
+    test('from the block menu, with blocks written inside, a container inside it among them, and left by Enter, in the exact form', async () => {
+      await opened('One');
+      await call('focusEnd');
+      await page.keyboard.press('Enter');
+      await fromMenu('Section');
+      await typed('Inside');
+      await page.keyboard.press('Enter');
+      await fromMenu('Series');
+      await typed('Deep');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await fromMenu('Eyebrow');
+      await typed('Kicker');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await typed('After');
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, 'One\n\n::::section\n\nInside\n\n:::list\n\nDeep\n\n:::\n\n::eyebrow[Kicker]\n\n::::\n\nAfter');
+      assert.deepEqual(intakeOf(value), { refusals: [], body: value });
+      assert.deepEqual((await call('check', value, FORMS, {}, elements)).reasons, []);
+    });
+
+    test('offers inside it only the elements the type takes', async () => {
+      await opened(':::section\n\nInside\n\n:::', { elements: ['paragraph', 'heading', 'section', 'eyebrow'] });
+      await call('caretAt', 'Inside', { end: true });
+      await page.keyboard.press('Enter');
+      await typed('/');
+      await page.locator('.milkdown-slash-menu[data-show="true"]').waitFor();
+      const offered = await page.locator('.milkdown-slash-menu li').allTextContents();
+      for (const label of ['Heading 2', 'Section', 'Eyebrow']) assert.ok(offered.some((one) => one.includes(label)), `${label} in ${offered.join()}`);
+      for (const label of ['Series', 'Quote', 'Bullet list', 'Table', 'Image']) assert.ok(!offered.some((one) => one.includes(label)), `${label} in ${offered.join()}`);
+      await page.keyboard.press('Escape');
+    });
+
+    test('sets its attributes in the form on its frame, as one undo each', async () => {
+      await opened(':::section\n\nInside\n\n:::');
+      await frame('section').getByLabel('Surface', { exact: true }).selectOption('raised');
+      await call('flush');
+      assert.equal(await call('value'), ':::section{surface="raised"}\n\nInside\n\n:::');
+      await call('undoAll');
+      assert.equal(await call('value'), ':::section\n\nInside\n\n:::');
+    });
+
+    test('is not merged upward by Backspace at the start of its first block, and goes as a whole when empty', async () => {
+      const body = 'One\n\n:::section\n\nInside\n\n:::';
+      await opened(body);
+      await call('caretAt', 'Inside');
+      await page.keyboard.press('Backspace');
+      await call('flush');
+      assert.equal(await call('value'), body);
+      await call('caretAt', 'Inside', { end: true });
+      for (let left = 'Inside'.length; left > 0; left -= 1) await page.keyboard.press('Backspace');
+      await page.keyboard.press('Backspace');
+      await typed('Two');
+      await call('flush');
+      assert.equal(await call('value'), 'One\n\nTwo');
+    });
+
+    test('moves by its handle with all it holds', async () => {
+      await opened(':::section\n\nInside\n\n## A heading\n\n:::\n\nOne\n\nTwo');
+      await frame('section').locator('.konzilo-component-label').hover();
+      const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
+      await handle.nth(1).waitFor();
+      await page.waitForTimeout(300);
+      const from = await handle.nth(1).boundingBox();
+      const to = await page.locator('.milkdown .ProseMirror > p').last().boundingBox();
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(to.x + 20, to.y + to.height - 2, { steps: 12 });
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+      await call('flush');
+      assert.equal(await call('value'), 'One\n\nTwo\n\n:::section\n\nInside\n\n## A heading\n\n:::');
+    });
+
+    test('one the type does not take, the site no longer declares, or the field cannot hold, stays a kept block whole', async () => {
+      const body = ':::section\n\nInside\n\n:::\n\n::::aside\n\n:::list\n\nDeep\n\n:::\n\n::::';
+      assert.equal(await opened(body, { elements: everyElement.types.page.elements }), 'editor');
+      assert.deepEqual(await call('topBlocks'), ['konzilo_kept', 'konzilo_kept']);
+      assert.equal((await call('check', body, FORMS, {}, elements)).reasons.length, 1, 'the aside, which the type does not take');
+      assert.equal(await opened(body, { components: {} }), 'editor');
+      assert.deepEqual(await call('topBlocks'), ['konzilo_kept', 'konzilo_kept']);
+      assert.equal((await call('check', body, FORMS, {}, elements)).reasons.length, 2, 'neither of which the site declares');
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      for (const one of [':::section{colour="red"}\n\nHi\n\n:::', ':::section[A label]\n\nHi\n\n:::', ':::section{surface="raised"} after\n\nHi\n\n:::']) {
+        assert.equal(await opened(one), 'editor', one);
+        assert.deepEqual(await call('topBlocks'), ['konzilo_kept'], one);
+      }
+    });
+
+    test('leads each block the preview marks within it to that block, and tells the preview the path of a block within it', async () => {
+      assert.equal(await opened(NESTED), 'editor');
+      const missed = [];
+      for (const mark of previewMarks(NESTED, { within: true, site: described })) {
+        const found = await call('placeFound', mark);
+        if (!found || !found.text.replace(/\s+/g, '').startsWith(mark.text.slice(0, 40))) missed.push(`${mark.path} ${mark.text.slice(0, 30)}: ${JSON.stringify(found)}`);
+      }
+      assert.deepEqual(missed, []);
+      assert.equal(await call('told', 'Opening'), '1.0');
+      assert.equal(await call('told', 'Every day'), '1.1');
+      assert.equal(await call('told', 'Closed'), '1.2.0.1');
+      assert.equal(await call('told', 'Two'), '2');
+    });
+  });
+
   describe('a kept block', () => {
     // The contrast of an element's text against what stands behind it, up to the page.
     const contrastOf = (selector) => page.locator(selector).first().evaluate((element) => {
@@ -3735,6 +3936,86 @@ describe('a post list from its dialog', () => {
         assert.equal(await editing.getByRole('spinbutton', { name: 'Number of posts' }).inputValue(), '3');
         await page.keyboard.press('Escape');
         await editing.waitFor({ state: 'detached' });
+        assert.deepEqual(seen.errors, []);
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
+// A container is written, moved by its handle and saved in Sveltia, where each engine has its own
+// idea of a drag and of the focus, and the block a click inside it is on is what the field tells
+// the live preview to show.
+describe('a container of the site\'s own in Sveltia', () => {
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`is written, moved with what it holds and saved, and tells the preview its blocks, in ${name}`, async () => {
+      const declared = JSON.parse(readFileSync(join(core, 'site-template/files/site-description.json'), 'utf8'));
+      declared.components = { section: { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } } };
+      declared.types.page.elements = [...declared.types.page.elements, 'section'];
+      const config = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
+      const site = await openFieldPage({ engine, config: { ...config, backend: { name: 'test-repo' } } });
+      try {
+        const { page, seen } = await site.newPage({ viewport: { width: 1600, height: 900 } });
+        const typed = (text) => page.keyboard.type(text, { delay: KEY_DELAY });
+        await page.getByRole('button', { name: 'Work with Test Repository' }).click();
+        await page.getByText('Pages', { exact: true }).first().click();
+        await page.getByRole('button', { name: 'Create New Entry' }).first().click();
+        const editor = page.locator('.konzilo-body-visual .ProseMirror');
+        await editor.waitFor();
+        await page.getByRole('textbox', { name: 'Title', exact: true }).fill('With a section');
+        await editor.click();
+        await typed('One');
+        await page.keyboard.press('Enter');
+        await typed('/Section');
+        await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Section' }).waitFor();
+        await page.keyboard.press('Enter');
+        await typed('Inside');
+        await page.keyboard.press('Enter');
+        await typed('## A heading');
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Enter');
+        await typed('After');
+        const frame = page.locator('.konzilo-component[data-component="section"]');
+        await frame.getByLabel('Surface', { exact: true }).selectOption('raised');
+
+        // Its handle, by its label, and down below the last block, both in sight, as Firefox
+        // drops nothing out of it.
+        const last = editor.locator('> p', { hasText: 'After' });
+        await page.evaluate(() => document.querySelector('.konzilo-component[data-component="section"]').scrollIntoView({ block: 'center' }));
+        await frame.locator('.konzilo-component-label').hover();
+        const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
+        await handle.nth(1).waitFor();
+        await page.waitForTimeout(300);
+        const from = await handle.nth(1).boundingBox();
+        const to = await last.boundingBox();
+        // A drag starts once the mouse has moved a little, and each engine takes its own time over
+        // where it would drop.
+        await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(from.x + from.width / 2 + 4, from.y + from.height / 2 + 8, { steps: 3 });
+        await page.mouse.move(to.x + 20, to.y + to.height - 2, { steps: 12 });
+        await page.waitForTimeout(100);
+        await page.mouse.up();
+        await page.waitForFunction(() => /After.*A heading/s.test(document.querySelector('.konzilo-body-visual .ProseMirror')?.textContent ?? ''));
+
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.waitForFunction(() => /\/entries\//.test(window.location.hash));
+        await page.getByRole('button', { name: 'Show Markdown' }).click();
+        assert.equal(await page.locator('.konzilo-body-source').inputValue(), 'One\n\nAfter\n\n:::section{surface="raised"}\n\nInside\n\n## A heading\n\n:::');
+        await page.getByRole('button', { name: 'Show the editor' }).click();
+
+        // The page finds a block by its text where a block the field holds and the page does not,
+        // an empty paragraph, stands before it.
+        await page.evaluate(() => {
+          globalThis.shown = [];
+          globalThis.addEventListener('konzilo-preview-show', ({ detail }) => globalThis.shown.push(detail));
+        });
+        await editor.locator('h2', { hasText: 'A heading' }).click();
+        const shown = await page.evaluate(() => globalThis.shown);
+        assert.equal(shown.length, 1);
+        assert.match(shown[0].path, /^[23]\.1$/);
+        assert.equal(shown[0].text, 'A heading');
         assert.deepEqual(seen.errors, []);
       } finally {
         await site.close();
