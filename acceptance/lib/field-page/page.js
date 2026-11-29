@@ -173,9 +173,9 @@ globalThis.fieldPage = {
     });
     if (!done) throw new Error(`no text ${text}`);
   },
-  runMark(name) {
+  runMark(name, attrs) {
     const view = viewOf();
-    toggleMark(view.state.schema.marks[name])(view.state, view.dispatch);
+    toggleMark(view.state.schema.marks[name], attrs)(view.state, view.dispatch);
   },
   runCommand: (name) => current().field.command(name),
   // What an editor's first moves do, none of which is an edit.
@@ -323,6 +323,27 @@ globalThis.fieldPage = {
     const { view } = current().field;
     if (mark) globalThis.markedView = view;
     return globalThis.markedView === view;
+  },
+  // Each table's caption, by its text.
+  tableCaptions() {
+    const found = [];
+    viewOf().state.doc.forEach((node) => {
+      if (node.type.name === 'table_caption') found.push(node.textContent);
+    });
+    return found;
+  },
+  focusTableCaption(index = 0) {
+    const view = viewOf();
+    const { node, pos } = textblocks(view).filter((one) => one.node.type.name === 'table_caption')[index];
+    selectAt(view, TextSelection.create(view.state.doc, pos + 1 + node.content.size));
+  },
+  // The top-level block at `index` taken out, as a selection of it and Backspace would.
+  removeBlock(index) {
+    const view = viewOf();
+    let pos = 0;
+    for (let at = 0; at < index; at += 1) pos += view.state.doc.child(at).nodeSize;
+    view.dispatch(view.state.tr.delete(pos, pos + view.state.doc.child(index).nodeSize));
+    current().field.flush();
   },
   tablesAndCells() {
     const count = { table: 0, table_header: 0, table_cell: 0 };

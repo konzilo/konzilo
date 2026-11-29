@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A table in the body field takes a caption, written in place above it with the inline formats a heading takes, such as a line saying where its figures come from. *Add a caption*, in Swedish *Lägg till en tabelltext*, above the table the cursor is in adds one, and Enter in it goes on to the table's first cell. A table with a caption is saved as a structured table, and one whose caption is cleared as a simple table again; a design that wants the caption under its table places it with `caption-side: bottom`. A structured table with a caption opens as one, and a table with a footer section or merged cells stays as its source, as before. A table that holds a formula takes no caption, since a structured table cannot hold one.
+
 ## [0.11.1] – 2026-11-28
 
 ### Fixed

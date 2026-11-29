@@ -2040,6 +2040,146 @@ describe('the body field, alone', () => {
     });
   });
 
+  describe('a table\'s caption', () => {
+    const SIMPLE = '| Item | Price |\n| --- | ---: |\n| Tent | 120 |';
+    const structured = (caption, cell = 'Tent') => `<table>\n<caption>${caption}</caption>\n<thead>\n<tr><th>Item</th><th style="text-align: right">Price</th></tr>\n</thead>\n<tbody>\n<tr><td>${cell}</td><td style="text-align: right">120</td></tr>\n</tbody>\n</table>`;
+    const CAPTIONED = structured('What we packed');
+    // What the field wrote reads through the browser's check and the intake alike, as it stands.
+    const takenAsWritten = async (value) => {
+      assert.deepEqual((await call('check', value, FORMS)).reasons, [], value);
+      assert.equal(intake(value), pageFile(value), value);
+    };
+
+    test('opens as a caption above an editable table, and changes nothing', async () => {
+      assert.equal(await call('open', CAPTIONED), 'editor', (await call('notes')).join(' '));
+      assert.deepEqual(await call('topBlocks'), ['table_caption', 'table']);
+      assert.deepEqual(await call('tableCaptions'), ['What we packed']);
+      assert.equal(await page.locator('.konzilo-kept').count(), 0);
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('value'), CAPTIONED);
+    });
+
+    test('takes text in the caption and in a cell, in the structured form, escaped as the format says', async () => {
+      await call('open', CAPTIONED);
+      await call('focusTableCaption');
+      await page.keyboard.type(' & <more>', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(await call('value'), structured('What we packed &amp; &lt;more>'));
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      await page.keyboard.press('End');
+      await page.keyboard.type(' & <pegs>', { delay: KEY_DELAY });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, structured('What we packed &amp; &lt;more>', 'Tent &amp; &lt;pegs>'));
+      await takenAsWritten(value);
+      await call('undoAll');
+      assert.equal(await call('value'), CAPTIONED, 'an undo gives the bytes back');
+    });
+
+    test('writes marks and links in the caption and in a cell as the format\'s HTML', async () => {
+      await call('open', structured('What we packed', 'A tent'));
+      await call('selectText', 'packed');
+      await call('runMark', 'strong');
+      await call('selectText', 'What');
+      await call('runMark', 'link', { href: 'https://example.com/?a=1&b=2' });
+      await call('selectText', 'tent');
+      await call('runMark', 'emphasis');
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, structured('<a href="https://example.com/?a=1&amp;b=2">What</a> we <strong>packed</strong>', 'A <em>tent</em>'));
+      await takenAsWritten(value);
+    });
+
+    test('is added to a simple table by the table\'s own control, which makes it structured', async () => {
+      await call('open', `Before\n\n${SIMPLE}`);
+      await call('focusParagraphEnd', 0);
+      assert.equal(await page.getByRole('button', { name: 'Add a caption' }).count(), 0, 'no control until the cursor is in a table');
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      await page.getByRole('button', { name: 'Add a caption' }).click();
+      assert.equal(await call('blockName'), 'table_caption');
+      assert.equal(await page.getByRole('button', { name: 'Add a caption' }).count(), 0, 'none for a table with a caption');
+      await page.keyboard.type('Source: us', { delay: KEY_DELAY });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, `Before\n\n${structured('Source: us')}`);
+      await takenAsWritten(value);
+      // Enter goes on to the table's first cell.
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('An ', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(await call('value'), `Before\n\n${structured('Source: us').replace('<th>Item', '<th>An Item')}`);
+      assert.deepEqual(await call('tableCaptions'), ['Source: us']);
+      await call('undoAll');
+      assert.equal(await call('value'), `Before\n\n${SIMPLE}`);
+    });
+
+    test('cleared, gives a pipe table back, and has a hint while it is empty', async () => {
+      await call('open', CAPTIONED);
+      await call('focusTableCaption');
+      for (let left = 'What we packed'.length; left > 0; left -= 1) await page.keyboard.press('Backspace');
+      await call('flush');
+      assert.equal(intake(await call('value')), pageFile(SIMPLE));
+      assert.match(await call('value'), /^\| Item \| Price \|\n/);
+      assert.equal(await page.locator('.konzilo-table-caption.is-empty').getAttribute('data-hint'), 'A caption, such as the source of its figures');
+      await page.keyboard.type('  ', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(intake(await call('value')), pageFile(SIMPLE), 'a caption of spaces is none');
+      await call('undoAll');
+      assert.equal(await call('value'), CAPTIONED);
+    });
+
+    test('is one line, and stays a caption whatever is typed in it', async () => {
+      for (const typed of ['# not a heading', '## not a heading', '- not an item', '1. not a list', '> not a quote', '::x', ':::note', '<b>x</b>', '[a](b)', '10:30', '2 * 3 _ 4 ` 5', 'www.example.com', '| a |']) {
+        await call('open', structured('x'));
+        await call('focusTableCaption');
+        await page.keyboard.press('Backspace');
+        await page.keyboard.type(typed, { delay: 5 });
+        await page.keyboard.press('Shift+Enter');
+        await call('flush');
+        const value = await call('value');
+        assert.deepEqual(await call('tableCaptions'), [typed], value);
+        assert.deepEqual((await call('check', value, FORMS)).reasons, [], `${typed}: ${value}`);
+        assert.equal(await call('open', value), 'editor', `${typed}: ${value}`);
+        assert.deepEqual(await call('tableCaptions'), [typed], value);
+      }
+    });
+
+    test('left without a table under it, is a paragraph', async () => {
+      await call('open', `${CAPTIONED}\n\nAfter`);
+      await call('removeBlock', 1);
+      assert.deepEqual(await call('topBlocks'), ['paragraph', 'paragraph']);
+      assert.equal(await call('value'), 'What we packed\n\nAfter');
+    });
+
+    test('takes the click of a cell in the preview to its table, and its own click to the table\'s block', async () => {
+      await call('open', `One\n\n${CAPTIONED}\n\nTwo`);
+      assert.match((await call('place', { block: 1, path: '1', text: 'WhatwepackedItemPriceTent120' }))?.text ?? '', /Item.*Price.*Tent/);
+      assert.equal((await call('place', { block: 2, path: '2', text: 'Two' }))?.text, 'Two');
+    });
+
+    test('is not offered for a table with a footer section or merged cells, which stay source to the byte', async () => {
+      for (const name of ['structured-table/footer-section', 'structured-table/merged-rows', 'structured-table/header-row-and-caption', 'structured-table/caption-link-in-a-new-tab']) {
+        const { body } = fixtures.find((one) => one.name === name);
+        assert.equal(await call('open', `${body}\n\nAfter`), 'editor', name);
+        assert.equal(await page.locator('.konzilo-kept').count(), 1, name);
+        assert.deepEqual(await call('tableCaptions'), [], name);
+        await typeAtTheEnd(' zq');
+        assert.equal(await call('value'), `${body}\n\nAfter zq`, name);
+      }
+    });
+
+    test('is not offered where a table holds a formula, which the structured form cannot write', async () => {
+      await call('open', '| A |\n| --- |\n| $x$ |');
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      assert.equal(await page.getByRole('button', { name: 'Add a caption' }).count(), 0);
+      assert.equal(await call('runCommand', 'KonziloAddTableCaption'), false);
+    });
+  });
+
   test('has asked nothing outside, and broken no policy', () => {
     assert.deepEqual(seen.outside, []);
     assert.deepEqual(seen.refused, []);
@@ -2499,6 +2639,35 @@ describe('an image in a gallery', () => {
         assert.equal(await field.inputValue(), 'B!');
         await editing.getByRole('button', { name: 'Cancel' }).click();
         await page.waitForTimeout(100);
+        assert.deepEqual(seen.errors, []);
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
+// A caption is added and written by each engine's own keys and clicks.
+describe('a table\'s caption, in every engine', () => {
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`is added by the table's control, written in place, and left by Enter for the first cell, in ${name}`, async () => {
+      const site = await openFieldPage({ engine });
+      try {
+        const { page, seen } = await site.newPage();
+        const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
+        await call('open', '| Item |\n| --- |\n| Tent |');
+        await page.locator('.ProseMirror td').first().click();
+        await page.waitForTimeout(100);
+        await page.getByRole('button', { name: 'Add a caption' }).click();
+        await page.keyboard.type('Ours & <yours>', { delay: KEY_DELAY });
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('An ', { delay: KEY_DELAY });
+        await call('flush');
+        const value = '<table>\n<caption>Ours &amp; &lt;yours></caption>\n<thead>\n<tr><th>An Item</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td></tr>\n</tbody>\n</table>';
+        assert.equal(await call('value'), value);
+        assert.equal(intake(value), pageFile(value));
+        await call('undoAll');
+        assert.equal(await call('value'), '| Item |\n| --- |\n| Tent |');
         assert.deepEqual(seen.errors, []);
       } finally {
         await site.close();

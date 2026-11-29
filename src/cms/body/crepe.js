@@ -114,6 +114,11 @@ import {
   quoteWithCitation,
   subscript,
   superscript,
+  addTableCaption,
+  inTableCaption,
+  tableCaption,
+  tableCaptions,
+  tableCaptionView,
   toggleCitation,
   toggleSubscript,
   toggleSuperscript,
@@ -309,7 +314,7 @@ export async function makeEditor({ root, value, elements, changed, images = null
   editor.config((ctx) => {
     ctx.update(remarkStringifyOptionsCtx, writerOptions);
     ctx.set(remarkGFMPlugin.options.key, { tablePipeAlign: false });
-    ctx.set(hardbreakFilterNodes.key, ['table', 'code_block', 'heading', 'konzilo_citation', 'konzilo_image', 'konzilo_gallery_caption']);
+    ctx.set(hardbreakFilterNodes.key, ['table', 'table_caption', 'code_block', 'heading', 'konzilo_citation', 'konzilo_image', 'konzilo_gallery_caption']);
     if (takes('heading')) {
       ctx.update(headingKeymap.key, (keys) => ({
         ...keys,
@@ -337,7 +342,7 @@ export async function makeEditor({ root, value, elements, changed, images = null
           return true;
         }
         const cell = inCell(view.state);
-        const caption = inImageCaption(view.state);
+        const caption = inImageCaption(view.state) || inTableCaption(view.state);
         const put = (slice) => view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView());
         const line = (slice) => (caption ? captionLine(slice, view.state) : oneLine(slice, view.state.schema));
         if (clipboardData.getData('text/html').length > 0 || clipboardData.getData('vscode-editor-data')) {
@@ -361,10 +366,11 @@ export async function makeEditor({ root, value, elements, changed, images = null
     }));
   });
 
-  editor.use(bodyDocument(takes('image') || takes('embed') || takes('block-math'))).use(markOrder.flat()).use(keptBlock).use(superscript).use(subscript).use(toggleSuperscript).use(toggleSubscript);
+  editor.use(bodyDocument(takes('image') || takes('embed') || takes('block-math') || takes('table'))).use(markOrder.flat()).use(keptBlock).use(superscript).use(subscript).use(toggleSuperscript).use(toggleSubscript);
   if (takes('embed')) editor.use(embedNode).use(insertEmbed).use(embedView);
   if (takes('image')) editor.use(imageNode).use(insertImage).use(imageStaysAnImage).use(imageView(images?.picture ?? null, frames));
   if (takes('image') && takes('gallery')) editor.use(galleryCaption).use(galleryNode).use(insertGallery).use(galleriesHoldTwo).use(galleryView(images, frames)).use(galleryCaptionView);
+  if (takes('table')) editor.use(tableCaption).use(addTableCaption).use(tableCaptions).use(tableCaptionView);
   if (takes('heading')) editor.use(headingWithAnchor).use(headingInputRule);
   if (takes('quote')) editor.use(citation).use(quoteWithCitation).use(toggleCitation);
   if (takes('footnotes')) editor.use(insertFootnote).use(footnotesInStep);

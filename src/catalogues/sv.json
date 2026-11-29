@@ -227,6 +227,8 @@
   "body.orderedList": "Numrerad lista",
   "body.code": "Kod",
   "body.table": "Tabell",
+  "body.tableCaptionAdd": "Lägg till en tabelltext",
+  "body.tableCaptionHint": "En tabelltext, till exempel källan till siffrorna",
   "body.bold": "Fet",
   "body.italic": "Kursiv",
   "body.strikethrough": "Genomstruken",
