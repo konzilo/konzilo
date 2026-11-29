@@ -66,6 +66,11 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // object where the site counts visits without storage before consent.
   const formLabels = Object.fromEntries(Object.values(description.forms ?? {}).filter(Boolean).map((form) => [form.name, own(form.label)]));
   const countsWithoutStorage = (description.consent?.departures ?? []).some(({ departure }) => departure === WITHOUT_STORAGE) ? { countsWithoutStorage: true } : {};
+  // What the body field's internal links need (ADR 0035): the site's public host, whose addresses
+  // of posts and term pages become internal links, and what each type and taxonomy a link may lead
+  // to is called, which a title found by search is shown with.
+  const labelsOf = (declared) => Object.fromEntries(Object.entries(declared ?? {}).filter(([, one]) => one.address != null).map(([name, one]) => [name, own(one.label)]));
+  const links = { hosts: [new URL(site).host], types: labelsOf(description.types), taxonomies: labelsOf(description.taxonomies) };
 
   const required = (field) => ({ required: field === true });
 
@@ -521,7 +526,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // type of the site's own has it.
       publishing: () => ({ name: 'publishing', label: say('publishing'), widget: PUBLISHING_WIDGET, required: false, ...within(SAME_IN_EACH) }),
       parent: () => (type.hierarchical ? { name: 'parent', label: say('parent'), ...relation(type.collection, POST_TITLE), required: false, ...within(SAME_IN_EACH) } : null),
-      body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
+      body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, links, ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
       headline: () => (headline.length === 0 ? null : coreGroup('headline', say('groupHeadline'), headline)),
       terms: () => (terms.length === 0 ? null : termsGroup(terms)),
       own: () => (mine.length === 0 ? null : coreGroup('own', say('groupOwn'), mine)),

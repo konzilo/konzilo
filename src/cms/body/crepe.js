@@ -82,6 +82,7 @@ import { $remark } from '@milkdown/kit/utils';
 import { editEmbed } from './embed-edit.js';
 import { editForm } from './form-edit.js';
 import { formNode, formView, insertForm, insertObjection, objectionNode, objectionView } from './form-nodes.js';
+import { internalLinks } from './internal-links.js';
 import { readFormat, writerOptions } from './format.js';
 import {
   atEmptyTopBlock,
@@ -331,7 +332,10 @@ const toolbarOptions = (takes, formulas) => ({
 // names of the site's forms, `formLabels` their labels in the interface language, and `editable`
 // what an editor may change of each, as the generated configuration gives them;
 // `countsWithoutStorage`, whether the site counts visits without storage before consent.
-export async function makeEditor({ root, value, elements, changed, images = null, frames = [], forms = [], formLabels = {}, editable = {}, countsWithoutStorage = false }) {
+// `titles`: the list of titles internal links are chosen from (titles.js), or null; `links`, the
+// site's public hosts and what a link's targets are called, as the generated configuration gives
+// them; and `language`, the tag of the language being edited on a site in several, else null.
+export async function makeEditor({ root, value, elements, changed, images = null, frames = [], forms = [], formLabels = {}, editable = {}, countsWithoutStorage = false, titles = null, links = {}, language = null }) {
   const taken = new Set(elements);
   const takes = (element) => taken.has(element);
   const policy = { takes, pasting: false, forms, editable };
@@ -423,6 +427,8 @@ export async function makeEditor({ root, value, elements, changed, images = null
     .addFeature(placeholder, { text: say('body.placeholder'), mode: 'block' })
     .addFeature(toolbar, toolbarOptions(takes, formulas))
     .addFeature(blockEdit, menu(takes, images, formulas, site));
+  // After the tooltip, whose own configuration it extends.
+  internalLinks(editor, { titles, links, language });
   if (takes('list')) crepe.addFeature(listItem, {});
   if (takes('table')) crepe.addFeature(tableFeature, {});
   // After the block feature, which sets its own: a gallery has one handle, and each image in it
