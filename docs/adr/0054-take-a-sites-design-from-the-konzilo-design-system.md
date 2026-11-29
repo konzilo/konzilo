@@ -4,7 +4,7 @@
 
 ## Decision
 
-A site's design comes from the Konzilo Design System, a stand-alone repository (`Kntnt/konzilo-design`) with its own tool, apart from this core. A site repository holds its design file, the one JSON file the design tool writes, and pins the design system's package, which holds the CSS and the Astro components and turns the design file into the site's values when the site is built. The site keeps only the components that only it needs, built on the same roles.
+A site's design comes from the Konzilo Design System, a stand-alone repository (`konzilo/konzilo-design`) with its own tool, apart from this core. A site repository holds its design file, the one JSON file the design tool writes, and pins the design system's package, which holds the CSS and the Astro components and turns the design file into the site's values when the site is built. The site keeps only the components that only it needs, built on the same roles.
 
 - **The site depends on the package, and the core on neither.** A site's configuration says `konzilo({ ...await fromDesign('./design/site.design.json') })`. The package reads the file, refuses in plain words at the build what it cannot read, and hands over what the core already takes: `bodyStyles` and `tokens`, `images`, the widths and sizes in which the design draws an image in each context (ADR 0022), and `bodyClass` when the field's body styles are built. The core never parses the file. A site registers its presentations itself, by the package's name, since only it knows what its description declares.
 - **The file carries its format,** a required top-level integer, `"format": 1`, raised only when the shape breaks, and fixed at the design system's first release.

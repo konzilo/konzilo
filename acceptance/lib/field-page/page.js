@@ -13,7 +13,7 @@ import { mountImageField } from '../../../src/cms/image/field.js';
 import { focalPointPicker } from '../../../src/cms/image/focal-point.js';
 import { handsFor, loadFormulas, loadReader } from '../../../src/cms/body/check.js';
 import { useComponents } from '../../../src/cms/body/components.js';
-import { blockAt } from '../../../src/cms/body/place.js';
+import { blockAt, bodyBlocks } from '../../../src/cms/body/place.js';
 import { mountBodyField } from '../../../src/cms/body/field.js';
 import { useInterfaceLanguage } from '../../../src/cms/interface-language.js';
 import { PLACE_EVENT } from '../../../src/cms/preview/paths.js';
@@ -66,10 +66,17 @@ const settled = () => new Promise((resolve) => {
   else setTimeout(resolve, 0);
 });
 
+// The site's forms as the generated configuration gives them: `contact` lets an editor give its
+// button a text where it is placed, and `newsletter` does not. The site counts visits without
+// storage before consent, so the right to object is on offer.
+const FORMS = ['contact', 'newsletter'];
+const FORM_LABELS = { contact: 'Contact us', newsletter: 'The newsletter' };
+const EDITABLE = { forms: { contact: ['button'], newsletter: [] } };
+
 // `answering` keeps what the field writes, as an owner would hold it on its way back, until
 // the test lets the answers come. `language` is the interface language, which the editor
 // names from its configuration, and `components` the site's own, as the configuration gives them.
-const mount = (value, { elements = EVERY_ELEMENT, forms = ['contact', 'newsletter'], answering = false, library = null, smallestWidth = null, language = 'en', frames = [], components = {} } = {}) => {
+const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FORM_LABELS, editable = EDITABLE, countsWithoutStorage = true, answering = false, library = null, smallestWidth = null, language = 'en', frames = [], components = {} } = {}) => {
   useInterfaceLanguage(language);
   useComponents(components);
   const changes = [];
@@ -81,7 +88,7 @@ const mount = (value, { elements = EVERY_ELEMENT, forms = ['contact', 'newslette
     if (answering) answers.push(next);
   };
   const held = library && libraryWith(library);
-  const field = mountBodyField(host, { value, changed, elements, forms, adminHost: null, library: held, smallestWidth, frames });
+  const field = mountBodyField(host, { value, changed, elements, forms, formLabels, editable, countsWithoutStorage, adminHost: null, library: held, smallestWidth, frames });
   return { field, changes, host, answers, library: held };
 };
 
@@ -175,9 +182,9 @@ globalThis.fieldPage = {
     });
     if (!done) throw new Error(`no text ${text}`);
   },
-  runMark(name) {
+  runMark(name, attrs) {
     const view = viewOf();
-    toggleMark(view.state.schema.marks[name])(view.state, view.dispatch);
+    toggleMark(view.state.schema.marks[name], attrs)(view.state, view.dispatch);
   },
   runCommand: (name) => current().field.command(name),
   // What an editor's first moves do, none of which is an edit.
@@ -228,8 +235,8 @@ globalThis.fieldPage = {
   },
   // The early check's verdict, as the browser gives it, each reason in the interface language,
   // on the components the field was last opened with.
-  async check(body, forms, elements = EVERY_ELEMENT) {
-    const { body: written, problems } = checkBody(body, handsFor(await loadReader(), { elements, forms, formula: await loadFormulas() }));
+  async check(body, forms, editable = {}, elements = EVERY_ELEMENT) {
+    const { body: written, problems } = checkBody(body, handsFor(await loadReader(), { elements, forms, editable, formula: await loadFormulas() }));
     return { written, reasons: problems.map(({ reason }) => wordsShown(reason)) };
   },
   added: () => current().library.added,
@@ -247,10 +254,14 @@ globalThis.fieldPage = {
     });
     return found;
   },
-  // The block a place from the preview leads to, or null.
+  // The block a place from the preview leads to, by its place among the body's blocks as the page
+  // has them, a table's caption being its table's, or null.
   placeIndex(place) {
-    const found = blockAt(viewOf().state.doc, place);
-    return found ? viewOf().state.doc.resolve(found.pos).index(0) : null;
+    const { doc } = viewOf().state;
+    const found = blockAt(doc, place);
+    if (!found) return null;
+    const top = doc.resolve(found.pos).index(0);
+    return bodyBlocks(doc).findIndex(({ pos }) => pos === doc.resolve(found.pos).posAtIndex(top, 0));
   },
   // A click on the preview's page, as the pane tells it, and what the field then frames: the text
   // of the block within the frame, and whether the frame is in sight, or null where it frames none.
@@ -276,6 +287,21 @@ globalThis.fieldPage = {
     const found = [];
     viewOf().state.doc.forEach((node) => {
       if (node.type.name === 'konzilo_embed') found.push(node.attrs.address);
+    });
+    return found;
+  },
+  // Each form as the document holds it, and how many rights to object it holds.
+  forms() {
+    const found = [];
+    viewOf().state.doc.forEach((node) => {
+      if (node.type.name === 'konzilo_form') found.push({ name: node.attrs.name, button: node.attrs.button });
+    });
+    return found;
+  },
+  objections() {
+    let found = 0;
+    viewOf().state.doc.forEach((node) => {
+      if (node.type.name === 'konzilo_objection') found += 1;
     });
     return found;
   },
@@ -340,6 +366,27 @@ globalThis.fieldPage = {
     const { view } = current().field;
     if (mark) globalThis.markedView = view;
     return globalThis.markedView === view;
+  },
+  // Each table's caption, by its text.
+  tableCaptions() {
+    const found = [];
+    viewOf().state.doc.forEach((node) => {
+      if (node.type.name === 'table_caption') found.push(node.textContent);
+    });
+    return found;
+  },
+  focusTableCaption(index = 0) {
+    const view = viewOf();
+    const { node, pos } = textblocks(view).filter((one) => one.node.type.name === 'table_caption')[index];
+    selectAt(view, TextSelection.create(view.state.doc, pos + 1 + node.content.size));
+  },
+  // The top-level block at `index` taken out, as a selection of it and Backspace would.
+  removeBlock(index) {
+    const view = viewOf();
+    let pos = 0;
+    for (let at = 0; at < index; at += 1) pos += view.state.doc.child(at).nodeSize;
+    view.dispatch(view.state.tr.delete(pos, pos + view.state.doc.child(index).nodeSize));
+    current().field.flush();
   },
   tablesAndCells() {
     const count = { table: 0, table_header: 0, table_cell: 0 };

@@ -207,6 +207,38 @@
   pointer-events: none;
 }
 
+/* A table's caption, in place above its table, and the table's control that adds one. */
+.milkdown .ProseMirror .konzilo-table-caption {
+  margin: 12px 0 -4px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--crepe-color-on-surface-variant);
+}
+
+.milkdown .ProseMirror .konzilo-table-caption.is-empty::before,
+.milkdown .ProseMirror .konzilo-table-caption.is-empty.crepe-placeholder::before {
+  position: static;
+  content: attr(data-hint);
+  float: left;
+  height: 0;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.milkdown .ProseMirror .konzilo-table-caption-add {
+  margin: 8px 0 -8px;
+}
+
+.milkdown .ProseMirror .konzilo-table-caption-add button {
+  padding: 2px 8px;
+  border: 1px solid var(--crepe-color-outline);
+  border-radius: 4px;
+  background: var(--crepe-color-surface);
+  color: var(--crepe-color-on-surface-variant);
+  font-size: 13px;
+  cursor: pointer;
+}
+
 /* An embed in the field: what it is and where from, and nothing from the service itself. */
 .milkdown .ProseMirror .konzilo-embed-field {
   position: relative;
@@ -832,6 +864,53 @@ input.konzilo-display-width-pixels {
 input.konzilo-display-width-pixels:disabled {
   opacity: 0.6;
 }
+
+.konzilo-dialog-row[hidden] {
+  display: none;
+}
+
+.konzilo-dialog select {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid #a8a8a8;
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+/* A form and the right to object in the field: what the site shows there, named, and nothing of
+   the form itself, which the site's design draws. */
+.milkdown .ProseMirror .konzilo-form-field,
+.milkdown .ProseMirror .konzilo-objection-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 16px 0;
+  padding: 12px 48px 12px 14px;
+  border-radius: 4px;
+  background: var(--crepe-color-surface-low);
+  color: var(--crepe-color-on-surface);
+  cursor: default;
+}
+
+.milkdown .ProseMirror .konzilo-form-field.ProseMirror-selectednode,
+.milkdown .ProseMirror .konzilo-objection-field.ProseMirror-selectednode {
+  outline: 2px solid var(--crepe-color-primary);
+}
+
+.konzilo-form-kind {
+  font-size: 13px;
+  color: var(--crepe-color-on-surface-variant);
+}
+
+.konzilo-form-button,
+.konzilo-objection-line {
+  font-size: 13px;
+  color: var(--crepe-color-on-surface-variant);
+  overflow-wrap: anywhere;
 
 /* A component of the site's own in the field (component-node.js): a frame that names it, with its
    attributes' form at its head, and what it holds below, in place. A container's frame is this one. */

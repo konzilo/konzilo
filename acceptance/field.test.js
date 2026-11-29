@@ -707,7 +707,7 @@ describe('the body field, alone', () => {
     test('later elements stay as they are, as kept blocks, around an edit', async () => {
       const body = 'First\n\n![One](/media/a.webp)\n![Two](/media/b.webp)\n\nhttps://vimeo.com/76979871\n\n::form{name="contact"}\n\n::consent-objection\n\n<table>\n<caption>A caption</caption>\n<thead>\n<tr><th>A</th></tr>\n</thead>\n</table>\n\n:::unknown\nInside\n\nmore\n:::\n\nLast';
       assert.equal(await call('open', body), 'editor');
-      assert.equal(await page.locator('.konzilo-kept').count(), 4);
+      assert.equal(await page.locator('.konzilo-kept').count(), 2, 'the structured table and the unknown container');
       await typeAtTheEnd(' zq');
       assert.equal(await call('value'), `${body} zq`);
     });
@@ -2040,6 +2040,354 @@ describe('the body field, alone', () => {
     });
   });
 
+  describe('a form', () => {
+    const EDITABLE = { forms: { contact: ['button'], newsletter: [] } };
+    const editing = () => page.getByRole('dialog', { name: 'Edit the form' });
+    const adding = () => page.getByRole('dialog', { name: 'Place a form' });
+    const which = (dialog) => dialog.getByRole('combobox', { name: 'The form' });
+    const buttonText = (dialog) => dialog.getByRole('textbox', { name: 'The button\'s text' });
+    const startEditing = async (index = 0) => {
+      await page.getByRole('button', { name: 'Edit the form' }).nth(index).click();
+      await editing().waitFor();
+    };
+    const done = async (dialog) => {
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      await dialog.waitFor({ state: 'detached' });
+    };
+    const openMenu = async () => {
+      await call('focusEnd');
+      if (!(await call('atEmptyBlock'))) await page.keyboard.press('Enter');
+      await page.keyboard.type('/form', { delay: KEY_DELAY });
+      await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Form' }).waitFor();
+      await page.keyboard.press('Enter');
+      await adding().waitFor();
+    };
+    const offered = async () => {
+      await call('focusEnd');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('/', { delay: KEY_DELAY });
+      await page.locator('.milkdown-slash-menu li').first().waitFor();
+      const labels = await page.locator('.milkdown-slash-menu li').allTextContents();
+      await page.keyboard.press('Backspace');
+      return labels;
+    };
+
+    test('opens as a panel with the form\'s label and its button\'s text, and changes nothing', async () => {
+      const body = 'One\n\n::form{name="contact" button="Fish &amp; chips, &quot;now&quot;"}\n\n::form{name="newsletter"}\n\nTwo';
+      assert.equal(await call('open', body), 'editor', (await call('notes')).join(' '));
+      assert.deepEqual(await call('forms'), [{ name: 'contact', button: 'Fish & chips, "now"' }, { name: 'newsletter', button: null }]);
+      assert.equal(await page.locator('.konzilo-kept').count(), 0);
+      const panels = page.locator('.konzilo-form-field');
+      assert.match(await panels.nth(0).textContent(), /Contact us.*Fish & chips, "now"/s);
+      assert.match(await panels.nth(1).textContent(), /The newsletter/);
+      assert.doesNotMatch(await panels.nth(1).textContent(), /“/, 'and no text of its own for a button that has none');
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('value'), body);
+      await typeAfter('Three');
+      assert.equal(await call('value'), `${body}\n\nThree`);
+    });
+
+    const typeAfter = async (text) => {
+      await call('focusEnd');
+      if (!(await call('atEmptyBlock'))) await page.keyboard.press('Enter');
+      await page.keyboard.type(text, { delay: KEY_DELAY });
+      await call('flush');
+    };
+
+    test('that the site no longer declares, or with a text its form does not allow, stays source and is refused at Save', async () => {
+      for (const [body, why] of [['::form{name="booking"}', /booking/], ['::form{name="newsletter" button="Join"}', /newsletter/]]) {
+        assert.equal(await call('open', `One\n\n${body}`), 'editor', body);
+        assert.deepEqual(await call('forms'), [], body);
+        assert.equal(await page.locator('.konzilo-kept').count(), 1, body);
+        await call('poke');
+        assert.deepEqual(await call('changes'), [], body);
+        assert.match((await call('check', body, FORMS, EDITABLE)).reasons.join(), why, body);
+      }
+    });
+
+    test('from `/form`, is chosen by its label, with its button\'s text where the form allows one', async () => {
+      await call('open', 'One');
+      await openMenu();
+      assert.deepEqual(await which(adding()).locator('option').allTextContents(), ['Contact us', 'The newsletter']);
+      await which(adding()).selectOption({ label: 'The newsletter' });
+      assert.equal(await buttonText(adding()).isVisible(), false, 'the newsletter takes no text of its own');
+      await which(adding()).selectOption({ label: 'Contact us' });
+      assert.equal(await buttonText(adding()).inputValue(), '', 'empty for the form\'s own');
+      await buttonText(adding()).fill('  Book the call ');
+      assert.equal(await adding().getByRole('button', { name: 'Remove the form' }).count(), 0);
+      await done(adding());
+      await page.keyboard.type('After', { delay: KEY_DELAY });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, 'One\n\n::form{name="contact" button="Book the call"}\n\nAfter');
+      assert.deepEqual((await call('check', value, FORMS, EDITABLE)).reasons, []);
+    });
+
+    test('from `/form`, without a text for the button, has the form\'s own', async () => {
+      await call('open', '');
+      await openMenu();
+      await which(adding()).selectOption({ label: 'Contact us' });
+      await buttonText(adding()).fill('   ');
+      await done(adding());
+      await call('flush');
+      assert.equal(await call('value'), '::form{name="contact"}');
+    });
+
+    test('in its dialog, drops the button\'s text when a form that allows none is chosen, as one undo', async () => {
+      const body = 'One\n\n::form{name="contact" button="Book"}\n\nTwo';
+      await call('open', body);
+      await startEditing();
+      assert.equal(await which(editing()).inputValue(), 'contact');
+      assert.equal(await buttonText(editing()).inputValue(), 'Book');
+      await which(editing()).selectOption({ label: 'The newsletter' });
+      assert.equal(await buttonText(editing()).isVisible(), false);
+      await which(editing()).selectOption({ label: 'Contact us' });
+      assert.equal(await buttonText(editing()).inputValue(), '', 'the text it had is gone with the choice');
+      await which(editing()).selectOption({ label: 'The newsletter' });
+      await done(editing());
+      await call('flush');
+      assert.equal(await call('value'), 'One\n\n::form{name="newsletter"}\n\nTwo');
+      assert.match(await page.locator('.konzilo-form-field').textContent(), /The newsletter/);
+      await call('undoAll');
+      assert.equal(await call('value'), body);
+    });
+
+    test('changes nothing when its dialog is left, whichever way, or done unchanged', async () => {
+      const body = '::form{name="contact" button="Book"}';
+      await call('open', body);
+      for (const leave of [() => page.keyboard.press('Escape'), () => editing().getByRole('button', { name: 'Cancel' }).click()]) {
+        await startEditing();
+        await buttonText(editing()).fill('Other');
+        await leave();
+        await editing().waitFor({ state: 'detached' });
+        await call('flush');
+        assert.equal(await call('value'), body);
+      }
+      await startEditing();
+      await done(editing());
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+    });
+
+    test('comes out only when asked twice, and back with undo', async () => {
+      const body = 'One\n\n::form{name="newsletter"}\n\nTwo';
+      await call('open', body);
+      await startEditing();
+      await editing().getByRole('button', { name: 'Remove the form' }).click();
+      assert.match(await editing().textContent(), /Remove this form from the text\?/);
+      await editing().getByRole('button', { name: 'Keep the form' }).click();
+      await editing().getByRole('button', { name: 'Remove the form' }).click();
+      await editing().getByRole('button', { name: 'Remove', exact: true }).click();
+      await editing().waitFor({ state: 'detached' });
+      await call('flush');
+      assert.equal(await call('value'), 'One\n\nTwo');
+      await call('undoAll');
+      assert.equal(await call('value'), body);
+    });
+
+    test('is not on offer where the site declares no form or the type takes none, and stays source where the type takes none', async () => {
+      assert.equal(await call('open', 'One', { forms: [], formLabels: {}, editable: {} }), 'editor');
+      assert.ok(!(await offered()).some((label) => label.includes('Form')));
+      const body = 'One\n\n::form{name="contact"}';
+      assert.equal(await call('open', body, { elements: ['paragraph'] }), 'editor');
+      assert.deepEqual(await call('forms'), []);
+      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      assert.ok(!(await offered()).some((label) => label.includes('Form')));
+    });
+  });
+
+  describe('the right to object', () => {
+    const OBJECTION = '::consent-objection';
+    const offered = async () => {
+      await call('focusEnd');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('/', { delay: KEY_DELAY });
+      await page.locator('.milkdown-slash-menu li').first().waitFor();
+      const labels = await page.locator('.milkdown-slash-menu li').allTextContents();
+      await page.keyboard.press('Backspace');
+      return labels;
+    };
+
+    test('opens as a panel saying what visitors see there, and changes nothing', async () => {
+      const body = `We count the visits.\n\n${OBJECTION}\n\nTwo`;
+      assert.equal(await call('open', body), 'editor');
+      assert.equal(await call('objections'), 1);
+      assert.equal(await page.locator('.konzilo-kept').count(), 0);
+      assert.match(await page.locator('.konzilo-objection-field').textContent(), /Right to object.*object to the counting/s);
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('value'), body);
+    });
+
+    test('from `/`, is placed where the site counts visits without storage', async () => {
+      await call('open', 'One');
+      await call('focusEnd');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('/right', { delay: KEY_DELAY });
+      await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Right to object' }).waitFor();
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('After', { delay: KEY_DELAY });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, `One\n\n${OBJECTION}\n\nAfter`);
+      assert.deepEqual((await call('check', value, FORMS)).reasons, []);
+    });
+
+    test('is not on offer where the site counts no visits so, yet opens as itself there', async () => {
+      assert.equal(await call('open', `One\n\n${OBJECTION}`, { countsWithoutStorage: false }), 'editor');
+      assert.equal(await call('objections'), 1);
+      assert.ok(!(await offered()).some((label) => label.includes('Right to object')));
+    });
+
+    test('where the type does not take it, stays source and is not on offer', async () => {
+      assert.equal(await call('open', `One\n\n${OBJECTION}`, { elements: ['paragraph'] }), 'editor');
+      assert.equal(await call('objections'), 0);
+      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      assert.ok(!(await offered()).some((label) => label.includes('Right to object')));
+    });
+  });
+
+  describe('a table\'s caption', () => {
+    const SIMPLE = '| Item | Price |\n| --- | ---: |\n| Tent | 120 |';
+    const structured = (caption, cell = 'Tent') => `<table>\n<caption>${caption}</caption>\n<thead>\n<tr><th>Item</th><th style="text-align: right">Price</th></tr>\n</thead>\n<tbody>\n<tr><td>${cell}</td><td style="text-align: right">120</td></tr>\n</tbody>\n</table>`;
+    const CAPTIONED = structured('What we packed');
+    // What the field wrote reads through the browser's check and the intake alike, as it stands.
+    const takenAsWritten = async (value) => {
+      assert.deepEqual((await call('check', value, FORMS)).reasons, [], value);
+      assert.equal(intake(value), pageFile(value), value);
+    };
+
+    test('opens as a caption above an editable table, and changes nothing', async () => {
+      assert.equal(await call('open', CAPTIONED), 'editor', (await call('notes')).join(' '));
+      assert.deepEqual(await call('topBlocks'), ['table_caption', 'table']);
+      assert.deepEqual(await call('tableCaptions'), ['What we packed']);
+      assert.equal(await page.locator('.konzilo-kept').count(), 0);
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('value'), CAPTIONED);
+    });
+
+    test('takes text in the caption and in a cell, in the structured form, escaped as the format says', async () => {
+      await call('open', CAPTIONED);
+      await call('focusTableCaption');
+      await page.keyboard.type(' & <more>', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(await call('value'), structured('What we packed &amp; &lt;more>'));
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      await page.keyboard.press('End');
+      await page.keyboard.type(' & <pegs>', { delay: KEY_DELAY });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, structured('What we packed &amp; &lt;more>', 'Tent &amp; &lt;pegs>'));
+      await takenAsWritten(value);
+      await call('undoAll');
+      assert.equal(await call('value'), CAPTIONED, 'an undo gives the bytes back');
+    });
+
+    test('writes marks and links in the caption and in a cell as the format\'s HTML', async () => {
+      await call('open', structured('What we packed', 'A tent'));
+      await call('selectText', 'packed');
+      await call('runMark', 'strong');
+      await call('selectText', 'What');
+      await call('runMark', 'link', { href: 'https://example.com/?a=1&b=2' });
+      await call('selectText', 'tent');
+      await call('runMark', 'emphasis');
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, structured('<a href="https://example.com/?a=1&amp;b=2">What</a> we <strong>packed</strong>', 'A <em>tent</em>'));
+      await takenAsWritten(value);
+    });
+
+    test('is added to a simple table by the table\'s own control, which makes it structured', async () => {
+      await call('open', `Before\n\n${SIMPLE}`);
+      await call('focusParagraphEnd', 0);
+      assert.equal(await page.getByRole('button', { name: 'Add a caption' }).count(), 0, 'no control until the cursor is in a table');
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      await page.getByRole('button', { name: 'Add a caption' }).click();
+      assert.equal(await call('blockName'), 'table_caption');
+      assert.equal(await page.getByRole('button', { name: 'Add a caption' }).count(), 0, 'none for a table with a caption');
+      await page.keyboard.type('Source: us', { delay: KEY_DELAY });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, `Before\n\n${structured('Source: us')}`);
+      await takenAsWritten(value);
+      // Enter goes on to the table's first cell.
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('An ', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(await call('value'), `Before\n\n${structured('Source: us').replace('<th>Item', '<th>An Item')}`);
+      assert.deepEqual(await call('tableCaptions'), ['Source: us']);
+      await call('undoAll');
+      assert.equal(await call('value'), `Before\n\n${SIMPLE}`);
+    });
+
+    test('cleared, gives a pipe table back, and has a hint while it is empty', async () => {
+      await call('open', CAPTIONED);
+      await call('focusTableCaption');
+      for (let left = 'What we packed'.length; left > 0; left -= 1) await page.keyboard.press('Backspace');
+      await call('flush');
+      assert.equal(intake(await call('value')), pageFile(SIMPLE));
+      assert.match(await call('value'), /^\| Item \| Price \|\n/);
+      assert.equal(await page.locator('.konzilo-table-caption.is-empty').getAttribute('data-hint'), 'A caption, such as the source of its figures');
+      await page.keyboard.type('  ', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(intake(await call('value')), pageFile(SIMPLE), 'a caption of spaces is none');
+      await call('undoAll');
+      assert.equal(await call('value'), CAPTIONED);
+    });
+
+    test('is one line, and stays a caption whatever is typed in it', async () => {
+      for (const typed of ['# not a heading', '## not a heading', '- not an item', '1. not a list', '> not a quote', '::x', ':::note', '<b>x</b>', '[a](b)', '10:30', '2 * 3 _ 4 ` 5', 'www.example.com', '| a |']) {
+        await call('open', structured('x'));
+        await call('focusTableCaption');
+        await page.keyboard.press('Backspace');
+        await page.keyboard.type(typed, { delay: 5 });
+        await page.keyboard.press('Shift+Enter');
+        await call('flush');
+        const value = await call('value');
+        assert.deepEqual(await call('tableCaptions'), [typed], value);
+        assert.deepEqual((await call('check', value, FORMS)).reasons, [], `${typed}: ${value}`);
+        assert.equal(await call('open', value), 'editor', `${typed}: ${value}`);
+        assert.deepEqual(await call('tableCaptions'), [typed], value);
+      }
+    });
+
+    test('left without a table under it, is a paragraph', async () => {
+      await call('open', `${CAPTIONED}\n\nAfter`);
+      await call('removeBlock', 1);
+      assert.deepEqual(await call('topBlocks'), ['paragraph', 'paragraph']);
+      assert.equal(await call('value'), 'What we packed\n\nAfter');
+    });
+
+    test('takes the click of a cell in the preview to its table, and its own click to the table\'s block', async () => {
+      await call('open', `One\n\n${CAPTIONED}\n\nTwo`);
+      assert.match((await call('place', { block: 1, path: '1', text: 'WhatwepackedItemPriceTent120' }))?.text ?? '', /Item.*Price.*Tent/);
+      assert.equal((await call('place', { block: 2, path: '2', text: 'Two' }))?.text, 'Two');
+    });
+
+    test('is not offered for a table with a footer section or merged cells, which stay source to the byte', async () => {
+      for (const name of ['structured-table/footer-section', 'structured-table/merged-rows', 'structured-table/header-row-and-caption', 'structured-table/caption-link-in-a-new-tab']) {
+        const { body } = fixtures.find((one) => one.name === name);
+        assert.equal(await call('open', `${body}\n\nAfter`), 'editor', name);
+        assert.equal(await page.locator('.konzilo-kept').count(), 1, name);
+        assert.deepEqual(await call('tableCaptions'), [], name);
+        await typeAtTheEnd(' zq');
+        assert.equal(await call('value'), `${body}\n\nAfter zq`, name);
+      }
+    });
+
+    test('is not offered where a table holds a formula, which the structured form cannot write', async () => {
+      await call('open', '| A |\n| --- |\n| $x$ |');
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      assert.equal(await page.getByRole('button', { name: 'Add a caption' }).count(), 0);
+      assert.equal(await call('runCommand', 'KonziloAddTableCaption'), false);
+    });
+  });
+
   test('has asked nothing outside, and broken no policy', () => {
     assert.deepEqual(seen.outside, []);
     assert.deepEqual(seen.refused, []);
@@ -2225,7 +2573,7 @@ describe('the body field, alone', () => {
       const value = await call('value');
       assert.equal(value, 'One\n\n::banner\n\n::eyebrow[Every day]\n\nAfter');
       assert.deepEqual(intakeOf(value), { refusals: [], body: value });
-      assert.deepEqual((await call('check', value, FORMS, elements)).reasons, []);
+      assert.deepEqual((await call('check', value, FORMS, {}, elements)).reasons, []);
     });
 
     test('offers only the components the type takes, by their labels', async () => {
@@ -2279,7 +2627,7 @@ describe('the body field, alone', () => {
       assert.equal(value, '::banner{anchor="Not One"}');
       const words = '"Not One" is no anchor; write lowercase letters and hyphens';
       assert.equal(await frame('banner').locator('.konzilo-component-refusal:visible').textContent(), words);
-      assert.ok((await call('check', value, FORMS, elements)).reasons.some((reason) => reason.includes(words)));
+      assert.ok((await call('check', value, FORMS, {}, elements)).reasons.some((reason) => reason.includes(words)));
       assert.ok(intakeOf(value).refusals.some((reason) => reason.includes(words)));
       await control('banner', 'Anchor').fill('the-end');
       assert.equal(await frame('banner').locator('.konzilo-component-refusal:visible').count(), 0);
@@ -2363,10 +2711,10 @@ describe('the body field, alone', () => {
       const without = everyElement.types.page.elements;
       assert.equal(await opened(body, { elements: without }), 'editor');
       assert.deepEqual(await call('topBlocks'), ['konzilo_kept', 'konzilo_kept']);
-      assert.equal((await call('check', body, FORMS, without)).reasons.length, 2);
+      assert.equal((await call('check', body, FORMS, {}, without)).reasons.length, 2);
       assert.equal(await opened(body, { components: {} }), 'editor');
       assert.deepEqual(await call('topBlocks'), ['konzilo_kept', 'konzilo_kept']);
-      assert.equal((await call('check', body, FORMS, elements)).reasons.length, 2);
+      assert.equal((await call('check', body, FORMS, {}, elements)).reasons.length, 2);
       await call('poke');
       assert.deepEqual(await call('changes'), []);
     });
@@ -2438,10 +2786,23 @@ describe('the body field, alone', () => {
         }
       });
 
+      test(`as a form's and the right to object's panels, reads clearly on a machine set to ${colorScheme}`, async () => {
+        await page.emulateMedia({ colorScheme });
+        try {
+          assert.equal(await call('open', 'One\n\n::form{name="contact" button="Book"}\n\n::consent-objection'), 'editor');
+          for (const part of ['.konzilo-form-kind', '.konzilo-form-label', '.konzilo-form-button', '.konzilo-objection-label', '.konzilo-objection-line']) {
+            const contrast = await contrastOf(part);
+            assert.ok(contrast >= 4.5, `${part}: contrast ${contrast.toFixed(2)}`);
+          }
+        } finally {
+          await page.emulateMedia({ colorScheme: 'light' });
+        }
+      });
+
       test(`reads clearly, chosen or not, on a machine set to ${colorScheme}`, async () => {
         await page.emulateMedia({ colorScheme });
         try {
-          assert.equal(await call('open', 'One\n\n::form{name="contact"}'), 'editor');
+          assert.equal(await call('open', 'One\n\n:::unknown\nInside\n:::'), 'editor');
           const kept = page.locator('.konzilo-kept');
           assert.equal(await kept.count(), 1);
           for (const state of ['not chosen', 'chosen']) {
@@ -2743,6 +3104,68 @@ describe('an image in a gallery', () => {
         assert.equal(await field.inputValue(), 'B!');
         await editing.getByRole('button', { name: 'Cancel' }).click();
         await page.waitForTimeout(100);
+        assert.deepEqual(seen.errors, []);
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
+// A form is placed through a dialog of the field's own, and each engine has its own idea of a
+// `<select>` and of the focus a dialog gives back.
+describe('a form from the block menu', () => {
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`is chosen by its label and given its button's text, in ${name}`, async () => {
+      const site = await openFieldPage({ engine });
+      try {
+        const { page, seen } = await site.newPage();
+        const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
+        await call('open', 'One');
+        await call('focusEnd');
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('/form', { delay: 20 });
+        await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Form' }).waitFor();
+        await page.keyboard.press('Enter');
+        const adding = page.getByRole('dialog', { name: 'Place a form' });
+        await adding.waitFor();
+        await adding.getByRole('combobox', { name: 'The form' }).selectOption({ label: 'Contact us' });
+        await adding.getByRole('textbox', { name: 'The button\'s text' }).fill('Book the call');
+        await page.keyboard.press('Enter');
+        await adding.waitFor({ state: 'detached' });
+        await page.keyboard.type('After', { delay: 20 });
+        await call('flush');
+        assert.equal(await call('value'), 'One\n\n::form{name="contact" button="Book the call"}\n\nAfter');
+        assert.match(await page.locator('.konzilo-form-field').textContent(), /Contact us.*Book the call/s);
+        assert.deepEqual(seen.errors, []);
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
+// A caption is added and written by each engine's own keys and clicks.
+describe('a table\'s caption, in every engine', () => {
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`is added by the table's control, written in place, and left by Enter for the first cell, in ${name}`, async () => {
+      const site = await openFieldPage({ engine });
+      try {
+        const { page, seen } = await site.newPage();
+        const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
+        await call('open', '| Item |\n| --- |\n| Tent |');
+        await page.locator('.ProseMirror td').first().click();
+        await page.waitForTimeout(100);
+        await page.getByRole('button', { name: 'Add a caption' }).click();
+        await page.keyboard.type('Ours & <yours>', { delay: KEY_DELAY });
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('An ', { delay: KEY_DELAY });
+        await call('flush');
+        const value = '<table>\n<caption>Ours &amp; &lt;yours></caption>\n<thead>\n<tr><th>An Item</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td></tr>\n</tbody>\n</table>';
+        assert.equal(await call('value'), value);
+        assert.equal(intake(value), pageFile(value));
+        await call('undoAll');
+        assert.equal(await call('value'), '| Item |\n| --- |\n| Tent |');
         assert.deepEqual(seen.errors, []);
       } finally {
         await site.close();

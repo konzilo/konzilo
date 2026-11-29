@@ -4,6 +4,7 @@
 // though the path has moved a moment ahead of it (block-marks.js).
 
 import { SHOW_EVENT } from '../preview/paths.js';
+import { bodyBlocks } from './place.js';
 
 const KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']);
 const TEXT = 300;
@@ -11,17 +12,22 @@ const told = new WeakMap();
 
 const isList = (node) => node.firstChild?.type.name === 'list_item';
 
-// The block's path and text at a position in the document.
+// The block's path and text at a position in the document, a table's caption being its table's.
 function blockAt(doc, at) {
   if (doc.childCount === 0) return null;
   const $at = doc.resolve(Math.min(Math.max(at, 0), doc.content.size));
-  const index = Math.min($at.index(0), doc.childCount - 1);
-  const block = doc.child(index);
+  const child = Math.min($at.index(0), doc.childCount - 1);
+  const start = $at.posAtIndex(child, 0);
+  const blocks = bodyBlocks(doc);
+  let index = blocks.findIndex(({ pos }) => pos === start);
+  if (index === -1) index = blocks.findIndex(({ pos }) => pos > start);
+  if (index === -1) return null;
+  const { node: block, text } = blocks[index];
   if ($at.depth >= 1 && isList(block)) {
     const item = Math.min($at.index(1), block.childCount - 1);
     return { path: `${index}.${item}`, text: block.child(item).textContent };
   }
-  return { path: String(index), text: block.textContent };
+  return { path: String(index), text };
 }
 
 // `view`: the field's ProseMirror view. `event`: a click or a key in the field. A key tells only

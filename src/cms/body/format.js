@@ -8,6 +8,8 @@ import { embedOf } from '../../format/embeds.js';
 import rules from '../../format/rules.json' with { type: 'json' };
 import { leafIn } from './component-attributes.js';
 import { siteComponents } from './components.js';
+import { captionedTable, hasCaption, structuredTable } from './table-caption.js';
+import { formOf, isObjection } from './forms.js';
 
 const NAME_START = /^:{2,}[\p{L}\p{N}]/u;
 const ANCHOR_OPEN = /^<a id="([^"]*)">$/;
@@ -168,6 +170,17 @@ function asLeaf(node, source, policy) {
   return children === null ? null : { type: 'konziloLabelledLeaf', name, attributes: leaf.attributes, children };
 }
 
+// A directive's paragraph as the form or the right to object the editor holds, or null where it
+// is neither in the exact form, or one the type or the site does not take, which stays as it
+// stands and has the check's word at Save.
+function asDirective(node, source, policy) {
+  const text = sliceOf(node, source);
+  if (text === null) return null;
+  const form = policy.takes('form') ? formOf(text, policy) : null;
+  if (form !== null) return { type: 'konziloForm', ...form, value: text };
+  return policy.takes('consent-objection') && isObjection(text) ? { type: 'konziloObjection' } : null;
+}
+
 const holdsImage = (node) => node.type === 'image' || (node.children ?? []).some(holdsImage);
 
 // Why a top-level node is kept as source, or null: it is a later element, or one its type
@@ -200,9 +213,15 @@ function keepLaterElements(children, source, policy) {
       continue;
     }
     const image = kind === 'image' && policy.takes('image') ? asImage(node) ?? (policy.takes('gallery') ? asGallery(node) : null) : null;
-    const held = image ?? (kind === 'embed' && policy.takes('embed') ? asEmbed(node, source) : null) ?? (kind === 'directive' && directiveStart(node, source) === 'leaf' ? asLeaf(node, source, policy) : null);
+    const held = image ?? (kind === 'embed' && policy.takes('embed') ? asEmbed(node, source) : null) ?? (kind === 'directive' ? asDirective(node, source, policy) ?? (directiveStart(node, source) === 'leaf' ? asLeaf(node, source, policy) : null) : null);
     if (held !== null) {
       out.push(held);
+      continue;
+    }
+    // A structured table with a caption, as the caption and the table the field holds.
+    const captioned = kind === 'html' && policy.takes('table') ? captionedTable(sliceOf(node, source) ?? '') : null;
+    if (captioned !== null) {
+      out.push(...captioned);
       continue;
     }
     const [start] = offsets(node);
@@ -432,7 +451,29 @@ export const LINE_NODE = LINE;
 // The mdast type a leaf's label is written under, inside the brackets its node writes.
 export const LABEL_NODE = LABEL;
 
-const HOLD_TEXT = new Set(['paragraph', 'heading', 'tableCell']);
+const HOLD_TEXT = new Set(['paragraph', 'heading', 'tableCell', 'tableCaption']);
+
+// A table's caption and its table, as the format has them: the structured form while the caption
+// holds more than spaces, and a pipe table when it does not. A caption with no table under it, or
+// above a table that holds what the structured form cannot, is the paragraph it reads as, so that
+// none of its text is lost.
+function withCaptions(children) {
+  const out = [];
+  for (let index = 0; index < children.length; index += 1) {
+    const node = children[index];
+    if (node.type !== 'tableCaption') {
+      out.push(node);
+      continue;
+    }
+    const table = children[index + 1]?.type === 'table' ? children[index + 1] : null;
+    const written = table && hasCaption(node) ? structuredTable(node, table) : null;
+    if (written !== null) {
+      out.push({ type: 'html', value: written });
+      index += 1;
+    } else if (hasCaption(node)) out.push({ type: 'paragraph', children: node.children });
+  }
+  return out;
+}
 
 // The tree before it is written: an empty paragraph goes, a list is always tight.
 function tidy(node) {
@@ -468,8 +509,11 @@ export const writerOptions = (options) => ({
     [FORMULA]: formula,
     root(node, _, state, info) {
       tidy(node);
+      node.children = withCaptions(node.children);
       return state.containerFlow(node, info);
     },
+    // A caption anywhere but above its table, which the field turns into a paragraph.
+    tableCaption: (node, _, state, info) => state.containerPhrasing(node, info),
     strong: run('strong', 'strong', () => '**'),
     emphasis: run('em', 'emphasis', (before, after) => (ALNUM.test(before ?? '') || ALNUM.test(after ?? '') ? '*' : '_')),
     delete: run('del', 'delete', () => '~~'),
