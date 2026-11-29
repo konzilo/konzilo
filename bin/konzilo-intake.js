@@ -19,7 +19,8 @@
 //             moment, which posts are published and the service registry's `revised`
 //             among it, so that given one moment it writes the same bytes on any day
 //
-// It prints what the build reports, as JSON: { refusals, warnings, posts, written, removed, next }.
+// It prints what the build reports, as JSON: { refusals, warnings, posts, termPages, written,
+// removed, next }.
 // A refusal is data, and exits 0, with other posts published. It exits 3 when the guard
 // stops it, having written and removed nothing; 1 when the check itself breaks, with
 // nothing written; 2 for a wrong call.
@@ -140,7 +141,7 @@ try {
   }
 
   const { written, removed } = writeContent(content, site, result);
-  console.log(JSON.stringify({ refusals: result.refusals, warnings: result.warnings, posts: result.posts, written, removed, next: result.next }, null, 2));
+  console.log(JSON.stringify({ refusals: result.refusals, warnings: result.warnings, posts: result.posts, termPages: result.termPages, written, removed, next: result.next }, null, 2));
 } catch (error) {
   console.error(`konzilo-intake: the check broke, and nothing was written: ${error.stack ?? error.message}`);
   await exitOnceWritten(1);

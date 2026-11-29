@@ -48,6 +48,8 @@ export function bodyControl({ adminHost, library = null, terms = null, load = lo
             elements: plain(field.get('elements')) ?? [],
             forms: plain(field.get('forms')) ?? [],
             editable: plain(field.get('editable')) ?? {},
+            formLabels: plain(field.get('formLabels')) ?? {},
+            countsWithoutStorage: plain(field.get('countsWithoutStorage')) === true,
             adminHost,
             library,
             smallestWidth: plain(field.get('smallestWidth')) ?? null,

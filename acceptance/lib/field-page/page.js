@@ -65,13 +65,20 @@ const settled = () => new Promise((resolve) => {
   else setTimeout(resolve, 0);
 });
 
+// The site's forms as the generated configuration gives them: `contact` lets an editor give its
+// button a text where it is placed, and `newsletter` does not. The site counts visits without
+// storage before consent, so the right to object is on offer.
+const FORMS = ['contact', 'newsletter'];
+const FORM_LABELS = { contact: 'Contact us', newsletter: 'The newsletter' };
+const EDITABLE = { forms: { contact: ['button'], newsletter: [] } };
+
 // `answering` keeps what the field writes, as an owner would hold it on its way back, until
 // the test lets the answers come. `language` is the interface language, which the editor
 // names from its configuration.
 // `lists` is what a post list may name, as the configuration gives it, and `terms` the terms of
 // each taxonomy's folder, each { id, name }, which `termsHeld` may change while the field is open.
 let termsHeld = {};
-const mount = (value, { elements = EVERY_ELEMENT, forms = ['contact', 'newsletter'], answering = false, library = null, smallestWidth = null, language = 'en', frames = [], lists = null, terms = null } = {}) => {
+const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FORM_LABELS, editable = EDITABLE, countsWithoutStorage = true, answering = false, library = null, smallestWidth = null, language = 'en', frames = [], lists = null, terms = null } = {}) => {
   useInterfaceLanguage(language);
   const changes = [];
   const answers = [];
@@ -84,7 +91,7 @@ const mount = (value, { elements = EVERY_ELEMENT, forms = ['contact', 'newslette
   const held = library && libraryWith(library);
   termsHeld = terms ?? {};
   const termsOf = terms ? async (folder) => termsHeld[folder] ?? [] : null;
-  const field = mountBodyField(host, { value, changed, elements, forms, adminHost: null, library: held, smallestWidth, frames, lists, terms: termsOf });
+  const field = mountBodyField(host, { value, changed, elements, forms, formLabels, editable, countsWithoutStorage, adminHost: null, library: held, smallestWidth, frames, lists, terms: termsOf });
   return { field, changes, host, answers, library: held };
 };
 
@@ -232,8 +239,8 @@ globalThis.fieldPage = {
     view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   },
   // The early check's verdict, as the browser gives it, each reason in the interface language.
-  async check(body, forms) {
-    const { body: written, problems } = checkBody(body, handsFor(await loadReader(), { elements: EVERY_ELEMENT, forms, formula: await loadFormulas() }));
+  async check(body, forms, editable = {}) {
+    const { body: written, problems } = checkBody(body, handsFor(await loadReader(), { elements: EVERY_ELEMENT, forms, editable, formula: await loadFormulas() }));
     return { written, reasons: problems.map(({ reason }) => wordsShown(reason)) };
   },
   added: () => current().library.added,
@@ -300,6 +307,21 @@ globalThis.fieldPage = {
     const found = [];
     viewOf().state.doc.forEach((node) => {
       if (node.type.name === 'konzilo_embed') found.push(node.attrs.address);
+    });
+    return found;
+  },
+  // Each form as the document holds it, and how many rights to object it holds.
+  forms() {
+    const found = [];
+    viewOf().state.doc.forEach((node) => {
+      if (node.type.name === 'konzilo_form') found.push({ name: node.attrs.name, button: node.attrs.button });
+    });
+    return found;
+  },
+  objections() {
+    let found = 0;
+    viewOf().state.doc.forEach((node) => {
+      if (node.type.name === 'konzilo_objection') found += 1;
     });
     return found;
   },

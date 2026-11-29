@@ -6,7 +6,8 @@
 // addresses visitors asked for in vain, which an Admin reads and hides on the *Addresses not
 // found* page (ADR 0040), the counts of what the site's policy blocked, which an Admin reads on
 // *Policy violations* (ADR 0051), and the incoming feeds an Admin adds, changes and removes on the
-// *Feeds* page (ADR 0079), whose posts no form saves. Forgejo's webhook only says that something
+// *Feeds* page (ADR 0079), whose posts no form saves, and the list of titles an internal link is
+// chosen from (ADR 0035), which a Reviewer reads too. Forgejo's webhook only says that something
 // may have happened: the build looks for itself, so a request here decides nothing, and needs no
 // secret. Everything an editor asks goes by what Forgejo says of the one asking, each time. Each
 // of the Admin's pages but *Personal data* is a module of its own, which owns its paths and answers
@@ -14,7 +15,7 @@
 
 import { ADMINS_TEAM } from '../build/roles.js';
 import { publishStatus } from '../build/status.js';
-import { accountName, CREDENTIAL, mayWrite, organisationTeams } from '../forgejo.js';
+import { accessTo, accountName, CREDENTIAL, mayWrite, organisationTeams } from '../forgejo.js';
 import { FORM_NAME } from '../site-description.js';
 import { answerCsv, answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { consentRecordsPage } from './consent-records-admin.js';
@@ -29,6 +30,7 @@ import { purgeControl } from '../purge/control.js';
 import { purgeKeeper } from './purge.js';
 import { isSourcePath, sourceHistory } from './revisions.js';
 import { SEPARATORS, submissionsCsv, timeZoneOf } from './submissions-csv.js';
+import { titleList } from './titles.js';
 import { violationsPage } from './violations-admin.js';
 
 const SUBMISSIONS = '/_konzilo/submissions';
@@ -36,6 +38,7 @@ const PERSONAL_DATA = '/_konzilo/personal-data';
 const LOCKS = '/_konzilo/locks';
 const REVISIONS = '/_konzilo/revisions';
 const DELETED = '/_konzilo/deleted';
+const TITLES = '/_konzilo/titles';
 const PURGE = '/_konzilo/purge';
 const PURGE_SEARCH = '/_konzilo/purge/search';
 // The most an Admin's purge takes, as JSON.
@@ -78,6 +81,18 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     const may = await mayWrite({ forgejo, repository, credential, get });
     if (answers.size >= ANSWERS_AT_MOST) answers.clear();
     answers.set(credential, { may, at: moment });
+    return may;
+  };
+  // Whether Forgejo says that the one holding this credential may read the source, a Reviewer too
+  // (ADR 0008), which an answer holds a moment, as whether they may write.
+  const readers = new Map();
+  const mayReadLately = async (credential) => {
+    const held = readers.get(credential);
+    const moment = now().getTime();
+    if (held && moment - held.at < ANSWER_HOLDS) return held.may;
+    const may = (await accessTo({ forgejo, repository, credential, get })).reads;
+    if (readers.size >= ANSWERS_AT_MOST) readers.clear();
+    readers.set(credential, { may, at: moment });
     return may;
   };
 
@@ -257,6 +272,31 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       return answerJson(outgoing, 200, await history.deleted({ page, collection, deletable: deletable() }));
     } catch (error) {
       warn(`The deleted entries could not be read: ${error.message}`);
+      return answerJson(outgoing, 502, {});
+    }
+  };
+
+  // The list of titles an internal link is chosen from (ADR 0035), to whoever may read the source,
+  // a Reviewer too, who writes nothing anyway (ADR 0008): each post and term a link may lead to,
+  // drafts among them, as titles.js lists them. Whoever may not read is told nothing.
+  const titles = titleList({
+    ask: async (path) => {
+      const answer = await get(`${forgejo}/api/v1/repos/${repository}${path}`, { headers: { authorization: `token ${token}` } });
+      if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} to ${path.split('?')[0]}`);
+      return answer;
+    },
+    site,
+    record: () => control.record(),
+  });
+  const answerTitles = async (incoming, outgoing) => {
+    incoming.resume();
+    if (incoming.method !== 'GET') return answerMethods(incoming, outgoing, ['GET']);
+    if (!await mayReadLately(incoming.headers.authorization)) return answerJson(outgoing, 401, {});
+    if (site() === null) return answerJson(outgoing, 404, {});
+    try {
+      return answerJson(outgoing, 200, { titles: await titles.list() });
+    } catch (error) {
+      warn(`The list of titles could not be read: ${error.message}`);
       return answerJson(outgoing, 502, {});
     }
   };
@@ -467,6 +507,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       if (pathname === LOCKS || pathname.startsWith(`${LOCKS}/`)) return answerLocks(incoming, outgoing, pathname.slice(LOCKS.length), searchParams);
       if (pathname === REVISIONS) return answerRevisions(incoming, outgoing, searchParams);
       if (pathname === DELETED) return answerDeleted(incoming, outgoing, searchParams);
+      if (pathname === TITLES) return answerTitles(incoming, outgoing);
       if (pathname === PURGE) return answerPurge(incoming, outgoing);
       if (pathname === PURGE_SEARCH) return answerSearch(incoming, outgoing);
       const page = adminPages.find((one) => one.owns(pathname));

@@ -14,6 +14,7 @@ import { MENU_DESCRIPTION_LENGTH } from '../format/menus.js';
 import { DRAFT, POST_STATUSES } from '../format/post-status.js';
 import { declaredNames, postListModel } from '../site-description.js';
 import { SHARING_SAFE, SHARING_SIZE } from '../format/article-parts.js';
+import { WITHOUT_STORAGE } from '../format/tag-manager.js';
 import { DISPLAY_WIDTH_WIDGET, FOCAL_POINT_WIDGET, IMAGE_WIDGET, LOSSLESS_WIDGET } from './image/widget.js';
 import { framesOf } from './image/frames.js';
 import { STRUCTURE_WIDGET } from './structure/widget.js';
@@ -61,6 +62,10 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   const several = description.languages.length > 1;
   const within = (extra) => (several ? extra : {});
   const { forms, editable } = declaredNames(description);
+  // What the body field's block menu offers of them: each form by its label, and the right to
+  // object where the site counts visits without storage before consent.
+  const formLabels = Object.fromEntries(Object.values(description.forms ?? {}).filter(Boolean).map((form) => [form.name, own(form.label)]));
+  const countsWithoutStorage = (description.consent?.departures ?? []).some(({ departure }) => departure === WITHOUT_STORAGE) ? { countsWithoutStorage: true } : {};
 
   // What a post list in a body may name (ADR 0039): postListModel() of the site, which the intake
   // checks a list against, so that the list's dialog offers exactly that, with the labels the
@@ -549,7 +554,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // type of the site's own has it.
       publishing: () => ({ name: 'publishing', label: say('publishing'), widget: PUBLISHING_WIDGET, required: false, ...within(SAME_IN_EACH) }),
       parent: () => (type.hierarchical ? { name: 'parent', label: say('parent'), ...relation(type.collection, POST_TITLE), required: false, ...within(SAME_IN_EACH) } : null),
-      body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
+      body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
       headline: () => (headline.length === 0 ? null : coreGroup('headline', say('groupHeadline'), headline)),
       terms: () => (terms.length === 0 ? null : termsGroup(terms)),
       own: () => (mine.length === 0 ? null : coreGroup('own', say('groupOwn'), mine)),
