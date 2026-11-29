@@ -8,34 +8,47 @@ const TITLES = '/_konzilo/titles';
 // An answer this old is asked for again, so that a post saved meanwhile is in the list.
 const FRESH_FOR = 15_000;
 
-// The list as the field reads it: `held()`, the last list read, or null before one is; and
-// `read()`, the list, asked for once while an answer is on its way and again once the last is
-// `freshFor` old, which throws where nobody is signed in or the service answers otherwise, and
-// leaves the last list held.
+// What the service answers that says the credential does not do: none, or one it does not take.
+const WANTS_CREDENTIAL = [401, 403];
+
+// The list as the field reads it: `held()`, the last list read for the one signed in now, or null
+// before one is; and `read()`, the list, asked for once while an answer is on its way and again
+// once the last is `freshFor` old or was read for another, which throws where nobody is signed in
+// or the service answers otherwise. A failure for want of a credential drops the list held, and
+// any other leaves it.
 export function titlesFrom({ credential, ask = fetching(), now = Date.now, freshFor = FRESH_FOR }) {
-  let held = null;
-  let readAt = null;
+  // The last list read, the credential it was read with, and when.
+  let last = null;
+  // The answer on its way, and the credential it was asked with.
   let asking = null;
 
-  const fetchList = async () => {
-    const answer = await askSignedIn(TITLES, {}, { credential, ask });
-    if (answer === null) throw new Error('nobody is signed in');
+  const fetchList = async (signedIn) => {
+    const answer = await askSignedIn(TITLES, {}, { credential: () => signedIn, ask });
+    if (answer === null || WANTS_CREDENTIAL.includes(answer.status)) {
+      if (last?.signedIn === signedIn || signedIn === null) last = null;
+      throw new Error(answer === null ? 'nobody is signed in' : `the service answered ${answer.status}`);
+    }
     if (!answer.ok) throw new Error(`the service answered ${answer.status}`);
     const { titles } = await answer.json();
     if (!Array.isArray(titles)) throw new Error('the service gave no list');
-    held = titles;
-    readAt = now();
+    if (signedIn === credential()) last = { titles, signedIn, readAt: now() };
     return titles;
   };
 
+  const held = () => (last !== null && last.signedIn === credential() ? last.titles : null);
+
   return {
-    held: () => held,
+    held,
     read() {
-      if (held !== null && readAt !== null && now() - readAt < freshFor) return Promise.resolve(held);
-      asking ??= fetchList().finally(() => {
-        asking = null;
-      });
-      return asking;
+      const signedIn = credential();
+      if (held() !== null && now() - last.readAt < freshFor) return Promise.resolve(last.titles);
+      if (asking?.signedIn !== signedIn) {
+        const promise = fetchList(signedIn).finally(() => {
+          if (asking?.promise === promise) asking = null;
+        });
+        asking = { promise, signedIn };
+      }
+      return asking.promise;
     },
   };
 }
