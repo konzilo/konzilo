@@ -12,7 +12,7 @@ import { INTEGRATION_NAME } from './astro/integration-name.js';
 
 // The names Astro looks for its configuration under, in its order, but for TypeScript's, which
 // Node reads too.
-const CONFIG_FILES = ['astro.config.mjs', 'astro.config.js', 'astro.config.ts', 'astro.config.mts'];
+export const CONFIG_FILES = ['astro.config.mjs', 'astro.config.js', 'astro.config.ts', 'astro.config.mts'];
 
 // Each context's ratio that the site's design in `site`, its folder, names, { card: '1:1' }; none
 // for a site without one, or whose configuration cannot be read, which `warn(message)` is told,

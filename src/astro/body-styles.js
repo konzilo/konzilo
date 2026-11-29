@@ -5,23 +5,37 @@ import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// The integration's option `bodyStyles`, checked: null for a site that names
-// no body styles, else `{ stylesheets }`, each stylesheet as Vite imports it,
-// a file of the site's (`./` from the root of the site repository) as its
-// path, a package's stylesheet by its name. Throws, naming the option, on
-// anything else.
-export function bodyStylesOf({ bodyStyles } = {}, root) {
-  if (bodyStyles === undefined || (Array.isArray(bodyStyles) && bodyStyles.length === 0)) return null;
+// The integration's options `bodyStyles` and `bodyClass`, checked: null for a
+// site that names no body styles, else `{ stylesheets, bodyClass }`, the
+// stylesheets as the site names them and the class its templates wrap a body
+// in, or null. Throws, naming the option, on anything else, and on a class
+// with no body styles to go with it.
+export function bodyStylesOf({ bodyStyles, bodyClass } = {}) {
+  if (bodyClass !== undefined && (typeof bodyClass !== 'string' || !CLASS_NAME.test(bodyClass))) {
+    throw new Error(`Konzilo's option bodyClass must be the one class a site's templates wrap a body in, such as 'body-text', not ${JSON.stringify(bodyClass)}`);
+  }
+  if (bodyStyles === undefined || (Array.isArray(bodyStyles) && bodyStyles.length === 0)) {
+    if (bodyClass !== undefined) throw new Error(`Konzilo's option bodyClass names the class the body styles are written for, so it takes bodyStyles too`);
+    return null;
+  }
   if (!Array.isArray(bodyStyles) || bodyStyles.some((sheet) => typeof sheet !== 'string' || sheet.trim() === '')) {
     throw new Error(`Konzilo's option bodyStyles must be a list of stylesheets, each a path from the site's root such as './src/styles/body.css' or a package's stylesheet by its name, not ${JSON.stringify(bodyStyles)}`);
   }
-  const stylesheets = bodyStyles.map((sheet) => (sheet.startsWith('./') || sheet.startsWith('../') ? fileURLToPath(new URL(sheet, root)) : sheet));
-  return { stylesheets };
+  return { stylesheets: [...bodyStyles], bodyClass: bodyClass ?? null };
+}
+
+// A class name as a selector names it, without escapes.
+const CLASS_NAME = /^-?[_a-zA-Z][_a-zA-Z0-9-]*$/;
+
+// Each stylesheet as Vite imports it: a file of the site's (`./` from the root
+// of the site repository, a file URL) as its path, a package's by its name.
+export function stylesheetsAt({ stylesheets }, root) {
+  return stylesheets.map((sheet) => (sheet.startsWith('./') || sheet.startsWith('../') ? fileURLToPath(new URL(sheet, root)) : sheet));
 }
 
 // The script every page runs in its server part, which makes each page load
 // the body styles, as Astro bundles the CSS a page imports.
-export function pageImports({ stylesheets }) {
+export function pageImports(stylesheets) {
   return stylesheets.map((sheet) => `import ${JSON.stringify(sheet)};`).join('\n');
 }
 

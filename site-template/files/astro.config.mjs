@@ -8,7 +8,8 @@ process.env.KONZILO_ORIGIN ??= 'http://localhost:4321';
 export default defineConfig({
   // Konzilo's integration sets the Markdown reader and loads the site's body
   // styles on every page; the templates wrap a post's body in the class
-  // `body-text`. It renders each post list with the component of the
+  // `body-text`, which `bodyClass` names, so that the editor's body field shows
+  // its text in the same styles. It renders each post list with the component of the
   // presentation it names, one for each that site-description.json declares,
   // and a list that matches nothing and has no text of its own with Konzilo's
   // text in the page's language, which `emptyList`, or `texts` per language,
@@ -22,6 +23,7 @@ export default defineConfig({
   // these styles, unless `images` gives the site's own.
   integrations: [konzilo({
     bodyStyles: ['./src/styles/body.css'],
+    bodyClass: 'body-text',
     presentations: { list: './src/components/List.astro', cards: './src/components/Cards.astro' },
     directives: { form: './src/components/Form.astro' },
     searchPage: './src/components/SearchPage.astro',

@@ -177,8 +177,8 @@
 			X-Content-Type-Options "nosniff"
 		}
 		# The generated configuration, in the site's interface language and in each other
-		# (ADR 0066).
-		@config path /config.json /config.*.json
+		# (ADR 0066), and the site's body styles beside it, as the body field loads them (ADR 0030).
+		@config path /config.json /config.*.json /body.css
 		handle @config {
 			root * /srv/admin-config
 			header Cache-Control "no-store"

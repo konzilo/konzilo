@@ -378,8 +378,9 @@ const toolbarOptions = (takes, formulas) => ({
 // `countsWithoutStorage`, whether the site counts visits without storage before consent.
 // `lists`: what a post list may name, as the generated configuration gives it (post-list.js),
 // and `terms(folder)` the terms of a taxonomy's folder, each { id, name }, or null where the
-// source cannot be read.
-export async function makeEditor({ root, value, elements, changed, images = null, frames = [], forms = [], formLabels = {}, editable = {}, countsWithoutStorage = false, lists = null, terms = null }) {
+// source cannot be read. `classes`: those of the editor's text besides its own, for the site's
+// body styles (body-styles.js).
+export async function makeEditor({ root, value, elements, changed, images = null, frames = [], forms = [], formLabels = {}, editable = {}, countsWithoutStorage = false, lists = null, terms = null, classes = [] }) {
   const taken = new Set(elements);
   const takes = (element) => taken.has(element);
   // A post list where the type takes one and the field knows what a list may name, with its
@@ -409,7 +410,7 @@ export async function makeEditor({ root, value, elements, changed, images = null
     }
     ctx.update(editorViewOptionsCtx, (options) => ({
       ...options,
-      attributes: { ...options.attributes, spellcheck: 'true' },
+      attributes: { ...options.attributes, spellcheck: 'true', ...(classes.length === 0 ? {} : { class: [options.attributes?.class, ...classes].filter(Boolean).join(' ') }) },
       transformPastedHTML: (html) => {
         ownPaste = html.includes('data-pm-slice');
         return html;
