@@ -18,7 +18,7 @@ import { imageTitle, isDisplayWidth } from '../../format/body.js';
 import { focalPointIn, focalPointText } from '../../format/focal-point.js';
 import { embedOf } from '../../format/embeds.js';
 import { editEmbed } from './embed-edit.js';
-import { CAPTION_NODE, LINE_NODE } from './format.js';
+import { CAPTION_NODE, LINE_NODE, RAW_LINK_NODE } from './format.js';
 import { editGallery } from './gallery-edit.js';
 import { editImage } from './image-edit.js';
 import { say } from '../interface-language.js';
@@ -718,8 +718,47 @@ export const headingInputRule = $inputRule((ctx) => new InputRule(/^(#{2,6})\s$/
 // at Milkdown's own 100, is innermost.
 const withPriority = (schema, priority) => schema.extendSchema((prev) => (ctx) => ({ ...prev(ctx), priority }));
 
+// A link holds `target` and `rel` as well as its address, so that one with either is written as
+// the raw `<a>` the format gives (format.js) and edited as any link (link-options.js). A link
+// copied within the field keeps them; one from outside loses them (paste.js).
+const LINK_VALUES = rules.inline.a.values;
+const linkWithAttributes = linkSchema.extendSchema((prev) => (ctx) => {
+  const base = prev(ctx);
+  return {
+    ...base,
+    priority: 10,
+    attrs: { ...base.attrs, target: { default: null }, rel: { default: null } },
+    parseDOM: base.parseDOM.map((rule) => ({
+      ...rule,
+      getAttrs: (dom) => {
+        const attrs = rule.getAttrs(dom);
+        if (!attrs) return attrs;
+        const target = dom.getAttribute('target');
+        const words = (dom.getAttribute('rel') ?? '').split(/\s+/).filter((word) => LINK_VALUES.rel.words.includes(word));
+        return { ...attrs, target: LINK_VALUES.target.values.includes(target) ? target : null, rel: words.length > 0 ? [...new Set(words)].join(' ') : null };
+      },
+    })),
+    parseMarkdown: {
+      match: (node) => node.type === 'link',
+      runner: (state, node, markType) => {
+        state.openMark(markType, { href: node.url, title: node.title ?? null, target: node.target ?? null, rel: node.rel ?? null });
+        state.next(node.children);
+        state.closeMark(markType);
+      },
+    },
+    toMarkdown: {
+      match: (mark) => mark.type.name === 'link',
+      runner: (state, mark) => {
+        const { href, title, target, rel } = mark.attrs;
+        if (target === null && rel === null) state.withMark(mark, 'link', undefined, { title, url: href });
+        else state.withMark(mark, RAW_LINK_NODE, undefined, { url: href, target, rel });
+      },
+    },
+  };
+});
+
 export const markOrder = [
-  withPriority(linkSchema, 10),
+  linkWithAttributes,
   withPriority(strongSchema, 40),
   withPriority(emphasisSchema, 50),
   withPriority(strikethroughSchema, 60),
