@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- *Form* in the body field's block menu, where the site declares a form and the type takes one, places a form: a dialog chooses it by its label and, where the form lets an editor change its button's text, takes that text, empty for the form's own, which choosing a form that allows none drops. The form shows in the text as a panel with its label and its button's text, and its pen opens the dialog again, to choose another or take it out. *Right to object*, where the site counts visits without storage before consent and the type takes it, places `::consent-objection`, shown as a panel saying what visitors see there. A body that holds either opens with them so, unchanged, while a form the site no longer declares stays as Markdown and is refused at Save, as before.
+
 ## [0.11.1] – 2026-11-28
 
 ### Fixed
