@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The body field places a site's own leaf components, those declared under `components` or taken by `componentsFrom`, from its block menu, under *Components*, by their labels in the interface language, for a type that names them among its elements. Each stands in a frame that names it, with its attributes in a small form on the frame: a menu for one with `values`, its default marked, a box for a `boolean`, a number for an `integer` and text otherwise, each by the site's label. An attribute at its default is left out and the others are written in the declared order, as the intake writes them. A value the component does not take is refused on the frame at once, in the site's own words where it gives a `refusal`, and at Save. A leaf with a label has its text written in place, with the inline formats a heading takes. A component moves by its handle and is removed as a whole. A component the type does not take, or one the site no longer declares, stays as Markdown, as before, and is refused at Save.
+
+### Fixed
+
+- A component around another, its fence of four colons or more, opens in the body field as one kept block to its own closing fence. The field took it as text, or ended it at the fence of the one inside, and opened the body as Markdown.
+
 ## [0.11.1] – 2026-11-28
 
 ### Fixed

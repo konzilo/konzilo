@@ -6,10 +6,10 @@
 import { formulaText, imageTitleIn, isImageTitle, linkAddress, splitAutolinks, writtenAsBlock } from '../../format/body.js';
 import { embedOf } from '../../format/embeds.js';
 import rules from '../../format/rules.json' with { type: 'json' };
+import { leafIn } from './component-attributes.js';
 import { siteComponents } from './components.js';
 
-const NAME_START = /^:{2,3}[\p{L}\p{N}]/u;
-const CLOSING = /^ {0,3}:::[ \t]*$/m;
+const NAME_START = /^:{2,}[\p{L}\p{N}]/u;
 const ANCHOR_OPEN = /^<a id="([^"]*)">$/;
 const INLINE_PAIRS = {
   '<sup>': ['</sup>', 'superscript'],
@@ -127,6 +127,47 @@ function asEmbed(node, source) {
   return embedOf(address, rules).reason ? null : { type: 'konziloEmbed', address, value: sliceOf(node, source) };
 }
 
+// The inline nodes a leaf's label holds, from its paragraph's, the label standing from `start` to
+// `end` in the source, or null where a node crosses its edge other than as text whose own
+// characters, outside the label, are the source's.
+function labelChildren(children, source, start, end) {
+  const out = [];
+  for (const child of children) {
+    const [from, to] = offsets(child);
+    if (from === undefined || to === undefined) return null;
+    if (to <= start || from >= end) {
+      if (child.type !== 'text') return null;
+      continue;
+    }
+    if (from >= start && to <= end) {
+      out.push(child);
+      continue;
+    }
+    if (child.type !== 'text') return null;
+    const before = from < start ? source.slice(from, start) : '';
+    const after = to > end ? source.slice(end, to) : '';
+    if (!child.value.startsWith(before) || !child.value.endsWith(after) || before.length + after.length > child.value.length) return null;
+    const value = child.value.slice(before.length, child.value.length - after.length);
+    if (value !== '') out.push({ ...child, value, position: undefined });
+  }
+  return out;
+}
+
+// A paragraph as a leaf of the site's own the editor holds, or null where it is none the type
+// takes or the field can hold, which stays a kept block and has the check's word at Save.
+function asLeaf(node, source, policy) {
+  const text = sliceOf(node, source);
+  const name = /^::([\p{L}\p{N}][\p{L}\p{N}_-]*)/u.exec(text ?? '')?.[1];
+  const component = name && Object.hasOwn(siteComponents(), name) ? siteComponents()[name] : null;
+  if (!component || component.form !== 'leaf' || !policy.takes(component.element)) return null;
+  const leaf = leafIn(text, component);
+  if (leaf === null) return null;
+  if (component.body !== 'text') return { type: 'konziloLeaf', name, attributes: leaf.attributes };
+  const [start] = offsets(node);
+  const children = leaf.label === null ? [] : labelChildren(node.children ?? [], source, start + leaf.label.start, start + leaf.label.end);
+  return children === null ? null : { type: 'konziloLabelledLeaf', name, attributes: leaf.attributes, children };
+}
+
 const holdsImage = (node) => node.type === 'image' || (node.children ?? []).some(holdsImage);
 
 // Why a top-level node is kept as source, or null: it is a later element, or one its type
@@ -159,7 +200,7 @@ function keepLaterElements(children, source, policy) {
       continue;
     }
     const image = kind === 'image' && policy.takes('image') ? asImage(node) ?? (policy.takes('gallery') ? asGallery(node) : null) : null;
-    const held = image ?? (kind === 'embed' && policy.takes('embed') ? asEmbed(node, source) : null);
+    const held = image ?? (kind === 'embed' && policy.takes('embed') ? asEmbed(node, source) : null) ?? (kind === 'directive' && directiveStart(node, source) === 'leaf' ? asLeaf(node, source, policy) : null);
     if (held !== null) {
       out.push(held);
       continue;
@@ -168,7 +209,9 @@ function keepLaterElements(children, source, policy) {
     let end = offsets(node)[1];
     if (directiveStart(node, source) === 'container') {
       const rest = source.slice(start);
-      const closing = CLOSING.exec(rest);
+      // Its closing fence is as long as its opening one: a shorter one closes a container inside.
+      const fence = /^:+/.exec(rest)[0].length;
+      const closing = new RegExp(`^ {0,3}:{${fence},}[ \\t]*$`, 'm').exec(rest);
       end = closing === null ? source.length : start + closing.index + closing[0].length;
       while (index + 1 < children.length && offsets(children[index + 1])[0] < end) index += 1;
     }
@@ -302,6 +345,7 @@ const rawRun = (tag, type) => (node, _, state) => {
 };
 
 const CAPTION = 'konziloCaption';
+const LABEL = 'konziloLabel';
 const LINE = 'konziloLine';
 const FORMULA = 'konziloFormula';
 
@@ -337,6 +381,14 @@ function caption(node, _, state, info) {
   return written;
 }
 
+// A leaf's label, inside its brackets, where a bracket of its text is escaped.
+function label(node, _, state) {
+  const exit = state.enter('label');
+  const written = state.containerPhrasing(node, { before: '[', after: ']' });
+  exit();
+  return written;
+}
+
 const isEmpty = (node) => node.type === 'paragraph' && (node.children ?? []).length === 0;
 
 const textAtEdge = (node, last) => {
@@ -365,7 +417,7 @@ function trimSpaces(block) {
   trimEnd(children.at(-1));
   children.forEach((child, index) => {
     if (child.type === 'break' && index + 1 < children.length) trimStart(children[index + 1]);
-    if (child.type === CAPTION) {
+    if (child.type === CAPTION || child.type === LABEL) {
       trimStart(child);
       trimEnd(child);
     }
@@ -377,6 +429,8 @@ function trimSpaces(block) {
 // of a gallery ends with, a plain newline in its paragraph.
 export const CAPTION_NODE = CAPTION;
 export const LINE_NODE = LINE;
+// The mdast type a leaf's label is written under, inside the brackets its node writes.
+export const LABEL_NODE = LABEL;
 
 const HOLD_TEXT = new Set(['paragraph', 'heading', 'tableCell']);
 
@@ -409,6 +463,7 @@ export const writerOptions = (options) => ({
     text,
     image,
     [CAPTION]: caption,
+    [LABEL]: label,
     [LINE]: () => '\n',
     [FORMULA]: formula,
     root(node, _, state, info) {

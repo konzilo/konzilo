@@ -388,7 +388,7 @@ function attributesOf(text, scope) {
   return text.slice(end).trim() === '' ? found : null;
 }
 
-const BASIC_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+export const BASIC_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
 // HTML's character references in a raw value, by the reader's own table for a name
 // the check does not know.

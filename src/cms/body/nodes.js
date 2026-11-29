@@ -629,7 +629,7 @@ export const toggleCitation = $command('KonziloToggleCitation', (ctx) => () => (
 
 // A pos's ancestors hold none of these where a mark may stand: never in a heading, a
 // link's text, a table, a citation or another footnote's text.
-const NO_MARK_IN = new Set(['heading', 'table', 'konzilo_citation', 'footnote_definition', 'code_block', ...CAPTIONS]);
+const NO_MARK_IN = new Set(['heading', 'table', 'konzilo_citation', 'footnote_definition', 'code_block', 'konzilo_labelled_leaf', ...CAPTIONS]);
 
 export function canMarkFootnote({ selection: { $from } }) {
   for (let depth = $from.depth; depth > 0; depth -= 1) if (NO_MARK_IN.has($from.node(depth).type.name)) return false;

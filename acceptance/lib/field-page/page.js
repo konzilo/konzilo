@@ -12,6 +12,7 @@ import { displayWidthBox } from '../../../src/cms/image/display-width.js';
 import { mountImageField } from '../../../src/cms/image/field.js';
 import { focalPointPicker } from '../../../src/cms/image/focal-point.js';
 import { handsFor, loadFormulas, loadReader } from '../../../src/cms/body/check.js';
+import { useComponents } from '../../../src/cms/body/components.js';
 import { blockAt } from '../../../src/cms/body/place.js';
 import { mountBodyField } from '../../../src/cms/body/field.js';
 import { useInterfaceLanguage } from '../../../src/cms/interface-language.js';
@@ -67,9 +68,10 @@ const settled = () => new Promise((resolve) => {
 
 // `answering` keeps what the field writes, as an owner would hold it on its way back, until
 // the test lets the answers come. `language` is the interface language, which the editor
-// names from its configuration.
-const mount = (value, { elements = EVERY_ELEMENT, forms = ['contact', 'newsletter'], answering = false, library = null, smallestWidth = null, language = 'en', frames = [] } = {}) => {
+// names from its configuration, and `components` the site's own, as the configuration gives them.
+const mount = (value, { elements = EVERY_ELEMENT, forms = ['contact', 'newsletter'], answering = false, library = null, smallestWidth = null, language = 'en', frames = [], components = {} } = {}) => {
   useInterfaceLanguage(language);
+  useComponents(components);
   const changes = [];
   const answers = [];
   const host = document.createElement('div');
@@ -224,9 +226,10 @@ globalThis.fieldPage = {
     if (html && !text) data.setData('text/plain', html.replace(/<[^>]*>/g, ''));
     view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   },
-  // The early check's verdict, as the browser gives it, each reason in the interface language.
-  async check(body, forms) {
-    const { body: written, problems } = checkBody(body, handsFor(await loadReader(), { elements: EVERY_ELEMENT, forms, formula: await loadFormulas() }));
+  // The early check's verdict, as the browser gives it, each reason in the interface language,
+  // on the components the field was last opened with.
+  async check(body, forms, elements = EVERY_ELEMENT) {
+    const { body: written, problems } = checkBody(body, handsFor(await loadReader(), { elements, forms, formula: await loadFormulas() }));
     return { written, reasons: problems.map(({ reason }) => wordsShown(reason)) };
   },
   added: () => current().library.added,
@@ -288,6 +291,20 @@ globalThis.fieldPage = {
     });
     return found;
   },
+  // Each component of the site's own the document holds: its name, its attributes and its text.
+  components() {
+    const found = [];
+    viewOf().state.doc.descendants((node) => {
+      if (node.type.name === 'konzilo_leaf' || node.type.name === 'konzilo_labelled_leaf') found.push({ name: node.attrs.name, attributes: node.attrs.attributes, text: node.textContent });
+    });
+    return found;
+  },
+  focusLabel(index = 0) {
+    const view = viewOf();
+    const { node, pos } = textblocks(view).filter((one) => one.node.type.name === 'konzilo_labelled_leaf')[index];
+    selectAt(view, TextSelection.create(view.state.doc, pos + 1 + node.content.size));
+  },
+  selectionIsNode: () => viewOf().state.selection.node?.type.name ?? null,
   focusGalleryCaption(index = 0) {
     const view = viewOf();
     const captions = textblocks(view).filter(({ node }) => node.type.name === 'konzilo_gallery_caption');
