@@ -177,34 +177,95 @@ function keepLaterElements(children, source, policy) {
   return out;
 }
 
-// Raw pairs of the format's own inline elements as the marks they are.
-function foldInline(node) {
+const RAW_LINK_OPEN = /^<a(\s[^>]*)>$/i;
+const RAW_LINK_ATTRIBUTE = /\s+([a-zA-Z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/y;
+const RAW_LINK_KNOWN = new Set(rules.inline.a.attributes);
+const REFERENCES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+
+// A raw value's character references, or null where it holds one by a name the field does not
+// know, so that its link stays as its tags.
+function decoded(value) {
+  let known = true;
+  const text = value.replace(/&(#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/g, (whole, name) => {
+    if (name.startsWith('#')) {
+      const code = /^#[xX]/.test(name) ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    }
+    if (Object.hasOwn(REFERENCES, name)) return REFERENCES[name];
+    known = false;
+    return whole;
+  });
+  return known ? text : null;
+}
+
+// A raw link's opening tag as the link it is, `{ url, target, rel }`, or null where it is none the
+// field can hold: an attribute the format does not give a link, or one given twice. In a pipe
+// table's cell the reader keeps the backslash of `\|` inside raw HTML.
+function rawLinkOf(value, cell) {
+  const match = RAW_LINK_OPEN.exec(value);
+  if (!match) return null;
+  const found = {};
+  const text = match[1];
+  RAW_LINK_ATTRIBUTE.lastIndex = 0;
+  let end = 0;
+  for (let one = RAW_LINK_ATTRIBUTE.exec(text); one; one = RAW_LINK_ATTRIBUTE.exec(text)) {
+    const name = one[1].toLowerCase();
+    if (!RAW_LINK_KNOWN.has(name) || Object.hasOwn(found, name)) return null;
+    const raw = one[2] ?? one[3] ?? one[4];
+    found[name] = decoded(cell ? raw.replaceAll('\\|', '|') : raw);
+    if (found[name] === null) return null;
+    end = RAW_LINK_ATTRIBUTE.lastIndex;
+  }
+  if (text.slice(end).trim() !== '' || found.href === undefined) return null;
+  return { url: found.href, target: found.target ?? null, rel: found.rel ?? null };
+}
+
+const holdsLink = (nodes) => nodes.some((node) => node.type === 'link' || (node.type === 'html' && /^<a[\s>]/i.test(node.value)) || holdsLink(node.children ?? []));
+
+// Raw pairs of the format's own inline elements as the marks they are, and a raw link with text
+// as the link it is, with its `target` and `rel`.
+function foldInline(node, cell = false) {
   if (!node.children) return;
-  for (const child of node.children) foldInline(child);
+  const inCell = cell || node.type === 'tableCell';
+  for (const child of node.children) foldInline(child, inCell);
   const out = [];
   const { children } = node;
   for (let index = 0; index < children.length; index += 1) {
     const child = children[index];
-    const pair = child.type === 'html' ? INLINE_PAIRS[child.value] : undefined;
-    const close = pair ? closingIndex(children, index, child.value, pair[0]) : -1;
-    if (close === -1) {
+    const folded = child.type === 'html' ? foldedAt(children, index, inCell) : null;
+    if (folded === null) {
       out.push(child);
       continue;
     }
-    const inner = { type: pair[1], children: children.slice(index + 1, close) };
-    foldInline(inner);
-    if (inner.children.length > 0) out.push(inner);
-    index = close;
+    foldInline(folded.node, inCell);
+    if (folded.node.children.length > 0) out.push(folded.node);
+    index = folded.close;
   }
   node.children = out;
 }
 
-function closingIndex(children, from, open, close) {
+// The mark a raw opening tag at `index` begins, up to its closing tag, or null.
+function foldedAt(children, index, cell) {
+  const { value } = children[index];
+  const pair = INLINE_PAIRS[value];
+  if (pair) {
+    const close = closingIndex(children, index, (one) => one === value, pair[0]);
+    return close === -1 ? null : { close, node: { type: pair[1], children: children.slice(index + 1, close) } };
+  }
+  const link = rawLinkOf(value, cell);
+  if (link === null) return null;
+  const close = closingIndex(children, index, (one) => RAW_LINK_OPEN.test(one), '</a>');
+  const inner = close === -1 ? [] : children.slice(index + 1, close);
+  if (inner.length === 0 || holdsLink(inner)) return null;
+  return { close, node: { type: 'link', url: link.url, title: null, target: link.target, rel: link.rel, children: inner } };
+}
+
+function closingIndex(children, from, opens, close) {
   let depth = 0;
   for (let index = from; index < children.length; index += 1) {
     const { type, value } = children[index];
     if (type !== 'html') continue;
-    if (value === open) depth += 1;
+    if (opens(value)) depth += 1;
     if (value === close && (depth -= 1) === 0) return index;
   }
   return -1;
@@ -304,6 +365,26 @@ const rawRun = (tag, type) => (node, _, state) => {
 const CAPTION = 'konziloCaption';
 const LINE = 'konziloLine';
 const FORMULA = 'konziloFormula';
+const RAW_LINK = 'konziloRawLink';
+
+// A link with `target` or `rel`, as the raw `<a>` the format gives around Markdown text: `href`,
+// then `target`, then `rel`, each only when the link has it, `&` and `"` as references, and in a
+// pipe table's cell `|` too.
+function rawLink(node, _, state) {
+  const cell = state.stack.includes('tableCell');
+  const value = (text) => {
+    const escaped = text.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+    return cell ? escaped.replaceAll('|', '&#124;') : escaped;
+  };
+  const attributes = [`href="${value(node.url)}"`];
+  if (node.target !== null) attributes.push(`target="${value(node.target)}"`);
+  if (node.rel !== null) attributes.push(`rel="${value(node.rel)}"`);
+  const exit = state.enter(RAW_LINK);
+  const written = state.containerPhrasing(node, { before: '>', after: '<' });
+  exit();
+  return `<a ${attributes.join(' ')}>${written}</a>`;
+}
+rawLink.peek = () => '<';
 
 // An inline formula, as the body check writes one (formulaText()).
 function formula(node, _, state, info) {
@@ -311,15 +392,15 @@ function formula(node, _, state, info) {
 }
 formula.peek = () => '$';
 
-// A caption takes no link, and Sätteri makes one of an address however it is escaped, so what
-// remark escapes there is split, as the intake splits it.
+// A caption takes no link, and in a raw link's text GFM makes another of an address, and Sätteri
+// makes one however it is escaped, so what remark escapes there is split, as the intake splits it.
 const noAddressIn = (written) => splitAutolinks(written.replace(/\bwww\\\./giu, 'www.').replace(/\b(https?|ftp)\\:/giu, '$1:').replaceAll('\\@', '@'));
 
 // Text as Markdown, with what remark does not know of Sätteri's: a colon that would begin a
 // directive, and one right after a footnote's mark, which would read as its text.
 function text(node, _, state, info) {
   const safe = state.safe(node.value, { ...info, encode: [] });
-  const written = (state.stack.includes(CAPTION) ? noAddressIn(safe) : safe).replace(/:(?=[\p{L}\p{N}])/gu, '\\:');
+  const written = (state.stack.includes(CAPTION) || state.stack.includes(RAW_LINK) ? noAddressIn(safe) : safe).replace(/:(?=[\p{L}\p{N}])/gu, '\\:');
   return info.before === ']' && written.startsWith(':') ? `\\${written}` : written;
 }
 
@@ -377,6 +458,8 @@ function trimSpaces(block) {
 // of a gallery ends with, a plain newline in its paragraph.
 export const CAPTION_NODE = CAPTION;
 export const LINE_NODE = LINE;
+// The mdast type a link with `target` or `rel` is written under.
+export const RAW_LINK_NODE = RAW_LINK;
 
 const HOLD_TEXT = new Set(['paragraph', 'heading', 'tableCell']);
 
@@ -411,6 +494,7 @@ export const writerOptions = (options) => ({
     [CAPTION]: caption,
     [LINE]: () => '\n',
     [FORMULA]: formula,
+    [RAW_LINK]: rawLink,
     root(node, _, state, info) {
       tidy(node);
       return state.containerFlow(node, info);

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A link in the body field can open in a new tab and carry *nofollow*, *sponsored* or *user-generated*, each a box under the address in the link's tooltip, in Swedish *Öppna i ny flik*, *Nofollow*, *Sponsrad* and *Användargenererad*. A box changes the link at once, and one being made when it is done. A link with any is written as the raw `<a href="…" target="_blank" rel="…">` the format gives, its `rel` words once each in the format's order, and one with none as a Markdown link again. `noopener` and `noreferrer` are not offered, since a browser treats a new tab as `noopener`, and a link that holds either keeps it through any change. A raw `<a>` in a body opens as a link to edit as any other, where it showed as its tags before, and opening it still changes no byte. A link pasted from another page comes as its address alone.
+
 ## [0.11.1] – 2026-11-28
 
 ### Fixed

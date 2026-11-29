@@ -832,3 +832,25 @@ input.konzilo-display-width-pixels {
 input.konzilo-display-width-pixels:disabled {
   opacity: 0.6;
 }
+
+/* The boxes Konzilo adds under the address field of Crepe's link tooltip (link-options.js). */
+.milkdown .milkdown-link-edit > .konzilo-link-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  max-width: 280px;
+  margin-top: 4px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--crepe-color-surface);
+  box-shadow: var(--crepe-shadow-1);
+  color: var(--crepe-color-on-surface);
+  font-size: calc(var(--crepe-base-font-size, 16px) * 0.875);
+}
+
+.milkdown .milkdown-link-edit > .konzilo-link-options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}

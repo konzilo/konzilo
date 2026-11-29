@@ -509,6 +509,113 @@ describe('the body field, alone', () => {
     });
   });
 
+  describe('a link', () => {
+    const editor = () => page.locator('.ProseMirror');
+    const editing = () => page.locator('.milkdown-link-edit[data-show="true"]');
+    const box = (name) => editing().getByRole('checkbox', { name, exact: true });
+
+    // The tooltip of the link the text `text` is in, through its preview, as an editor opens it:
+    // the preview shows while the editor has the focus.
+    const editLink = async (text) => {
+      await call('selectText', text);
+      await editor().locator('a', { hasText: text }).first().hover();
+      const preview = page.locator('.milkdown-link-preview[data-show="true"]');
+      await preview.waitFor();
+      await preview.locator('.link-edit-button').click();
+      await editing().waitFor();
+    };
+
+    test('with a target or rel, reads as a link to edit as any other, and changes nothing', async () => {
+      const body = 'Read <a href="https://example.com/guide" target="_blank" rel="noopener">the **guide**</a> first.';
+      assert.equal(await call('open', body), 'editor');
+      assert.equal(await editor().locator('[data-type="html"]').count(), 0, 'no tag shown as source');
+      assert.equal(await editor().locator('a[href="https://example.com/guide"]').first().textContent(), 'the ');
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      await call('selectText', 'guide');
+      await page.keyboard.type('book', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(await call('value'), 'Read <a href="https://example.com/guide" target="_blank" rel="noopener">the **book**</a> first.');
+      await call('undoAll');
+      assert.equal(await call('value'), body, 'an undo gives the bytes back');
+    });
+
+    test('opens in a new tab when its box is ticked, and is a Markdown link again when it is not', async () => {
+      await call('open', 'Read the guide first.');
+      await call('selectText', 'the guide');
+      await page.locator('.milkdown-toolbar [aria-label="Link"]').click();
+      await editing().locator('input.input-area').fill('https://example.com/guide');
+      await box('Open in new tab').check();
+      await editing().locator('.confirm').click();
+      await editing().waitFor({ state: 'hidden' });
+      await call('flush');
+      assert.equal(await call('value'), 'Read <a href="https://example.com/guide" target="_blank">the guide</a> first.');
+
+      await editLink('the guide');
+      assert.equal(await box('Open in new tab').isChecked(), true);
+      await box('Open in new tab').uncheck();
+      await call('flush');
+      assert.equal(await call('value'), 'Read [the guide](https://example.com/guide) first.');
+    });
+
+    test('carries nofollow, sponsored and user-generated, each once, in the format\'s order', async () => {
+      await call('open', 'An [advertiser](https://example.com/).');
+      await editLink('advertiser');
+      await box('User-generated').check();
+      await call('flush');
+      assert.equal(await call('value'), 'An <a href="https://example.com/" rel="ugc">advertiser</a>.');
+      await box('Sponsored').check();
+      await box('Nofollow').check();
+      await call('flush');
+      assert.equal(await call('value'), 'An <a href="https://example.com/" rel="nofollow sponsored ugc">advertiser</a>.');
+      await box('User-generated').uncheck();
+      await box('Sponsored').uncheck();
+      await box('Nofollow').uncheck();
+      await call('flush');
+      assert.equal(await call('value'), 'An [advertiser](https://example.com/).');
+      assert.equal(await editing().getByRole('checkbox', { name: /noopener|noreferrer/i }).count(), 0, 'and offers neither noopener nor noreferrer');
+    });
+
+    test('keeps noopener and noreferrer when its address or its other boxes change', async () => {
+      await call('open', 'A <a href="https://example.com/" target="_blank" rel="noopener noreferrer">shop</a>.');
+      await editLink('shop');
+      await box('Nofollow').check();
+      await call('flush');
+      assert.equal(await call('value'), 'A <a href="https://example.com/" target="_blank" rel="noreferrer noopener nofollow">shop</a>.');
+      await editing().locator('input.input-area').fill('https://example.org/');
+      await editing().locator('input.input-area').press('Enter');
+      await editing().waitFor({ state: 'hidden' });
+      await call('flush');
+      assert.equal(await call('value'), 'A <a href="https://example.org/" target="_blank" rel="noreferrer noopener nofollow">shop</a>.');
+      await editLink('shop');
+      await box('Open in new tab').uncheck();
+      await box('Nofollow').uncheck();
+      await call('flush');
+      assert.equal(await call('value'), 'A <a href="https://example.org/" rel="noreferrer noopener">shop</a>.');
+    });
+
+    test('is refused by the early check as the intake refuses it', async () => {
+      for (const body of ['A <a href="https://example.com/" target="_self">shop</a>.', 'A <a href="https://example.com/" rel="external nofollow">shop</a>.', 'A <a href="https://example.com/" rel="ugc ugc">shop</a>.']) {
+        const onServer = checkBody(body, handsFor(reader, { elements: everyElement.types.page.elements, forms: FORMS, formula: formulaReason }));
+        assert.ok(onServer.problems.length > 0, body);
+        assert.deepEqual(await call('check', body, FORMS), { written: onServer.body, reasons: onServer.problems.map(({ reason }) => british(reason)) }, body);
+      }
+    });
+
+    test('from outside comes in a paste as a plain link, and copied within the field whole', async () => {
+      await call('open', '');
+      await call('focusEnd');
+      await call('paste', { html: '<p>A <a href="https://example.com/" target="_blank" rel="noopener sponsored">shop</a>.</p>' });
+      await call('flush');
+      assert.equal(await call('value'), 'A [shop](https://example.com/).');
+      await call('open', '');
+      await call('focusEnd');
+      await call('paste', { html: '<p data-pm-slice="1 1 []">A <a href="https://example.com/" target="_blank" rel="noopener sponsored">shop</a>.</p>' });
+      await call('flush');
+      assert.equal(await call('value'), 'A <a href="https://example.com/" target="_blank" rel="noopener sponsored">shop</a>.');
+    });
+  });
+
   describe('pasting', () => {
     test('HTML with a script, an image and an h1 is reduced', async () => {
       await call('open', '');
@@ -2499,6 +2606,35 @@ describe('an image in a gallery', () => {
         assert.equal(await field.inputValue(), 'B!');
         await editing.getByRole('button', { name: 'Cancel' }).click();
         await page.waitForTimeout(100);
+        assert.deepEqual(seen.errors, []);
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
+// A box in the link's tooltip stands outside the editor, where each engine has its own idea of
+// focus and of a click.
+describe('a link\'s tooltip', () => {
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`sets a link to open in a new tab, in ${name}`, async () => {
+      const site = await openFieldPage({ engine });
+      try {
+        const { page, seen } = await site.newPage();
+        const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
+        await call('open', 'Read the guide first.');
+        await call('selectText', 'the guide');
+        await page.locator('.milkdown-toolbar [aria-label="Link"]').click();
+        const editing = page.locator('.milkdown-link-edit[data-show="true"]');
+        await editing.locator('input.input-area').fill('https://example.com/guide');
+        await editing.getByRole('checkbox', { name: 'Open in new tab', exact: true }).click();
+        await editing.locator('input.input-area').press('Enter');
+        await editing.waitFor({ state: 'hidden' });
+        await call('flush');
+        assert.equal(await call('value'), 'Read <a href="https://example.com/guide" target="_blank">the guide</a> first.');
+        await call('undoAll');
+        assert.equal(await call('value'), 'Read the guide first.');
         assert.deepEqual(seen.errors, []);
       } finally {
         await site.close();

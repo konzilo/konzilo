@@ -81,6 +81,7 @@ import { $remark } from '@milkdown/kit/utils';
 
 import { editEmbed } from './embed-edit.js';
 import { readFormat, writerOptions } from './format.js';
+import { linkOptions } from './link-options.js';
 import {
   atEmptyTopBlock,
   bodyDocument,
@@ -382,6 +383,8 @@ export async function makeEditor({ root, value, elements, changed, images = null
     .addFeature(placeholder, { text: say('body.placeholder'), mode: 'block' })
     .addFeature(toolbar, toolbarOptions(takes, formulas))
     .addFeature(blockEdit, menu(takes, images, formulas));
+  // After the tooltip, whose own configuration it extends.
+  linkOptions(editor);
   if (takes('list')) crepe.addFeature(listItem, {});
   if (takes('table')) crepe.addFeature(tableFeature, {});
   // After the block feature, which sets its own: a gallery has one handle, and each image in it
