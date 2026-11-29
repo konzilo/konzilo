@@ -79,6 +79,19 @@ test('tells a body\'s field which texts an editor may change of each form where 
   assert.deepEqual(body.editable, { forms: { contact: [], booking: ['button'] } });
 });
 
+test('tells a body\'s field each form\'s label, and whether the site counts visits without storage, for its block menu', () => {
+  const fields = [{ name: 'email', label: 'Email', kind: 'email', required: true }];
+  const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
+  declared.forms = { contact: { label: 'Contact us', fields }, booking: { label: 'Book a call', fields } };
+  const bodyOf = (given) => field(cmsConfig(siteDescription(structuredClone(given)), place).collections.find((one) => one.name === 'pages').fields, 'body');
+  assert.deepEqual(bodyOf(declared).formLabels, { contact: 'Contact us', booking: 'Book a call' });
+  assert.equal(Object.hasOwn(bodyOf(declared), 'countsWithoutStorage'), false, 'a site that counts no visits so says nothing of it');
+  declared.consent = { departures: [{ departure: 'statisticsWithoutStorageBeforeConsent', privacySignals: 'stop', reason: 'We count every visit, and store nothing before consent.' }] };
+  assert.equal(bodyOf(declared).countsWithoutStorage, true);
+  delete declared.forms;
+  assert.deepEqual(bodyOf(declared).formLabels, {});
+});
+
 test('refers to a term and a parent by ID', () => {
   const category = field(collection('articles').fields, 'category');
   assert.equal(category.widget, 'relation');

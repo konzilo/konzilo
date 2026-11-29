@@ -425,6 +425,15 @@ test('passes the deleted entries to the service for editors, on the admin host',
   assert.ok(matcher.includes('/_konzilo/deleted'));
 });
 
+// The list of titles internal links are chosen from (ADR 0035) is the service for editors', which
+// the field asks on the admin host.
+test('passes the list of titles to the service for editors, on the admin host', () => {
+  const caddyfile = read('compose/web/Caddyfile');
+  const admin = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_ADMIN}'), caddyfile.indexOf(':{$KONZILO_PORT_PREVIEW}'));
+  const matcher = /@service path (.*)$/m.exec(admin)?.[1].split(' ') ?? [];
+  assert.ok(matcher.includes('/_konzilo/titles'));
+});
+
 // The policy's violations (ADR 0051): browsers report them on the public host, where the web
 // server passes them to the service for visitors with every other reserved path, and an Admin reads
 // their counts on the admin host, from the service for editors.
