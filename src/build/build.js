@@ -42,6 +42,10 @@ function postsFrom(report, versions) {
   }]));
 }
 
+// Each term's page in the release, by the term's source file, from what a run of the intake
+// reported: the address a link to the term leads to, which the list of titles shows (ADR 0035).
+const termPagesFrom = (report) => Object.fromEntries((report.termPages ?? []).map(({ file, address }) => [file, address]));
+
 const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { state }]) => state === 'live').map(([file, { version }]) => [file, version]));
 
 // `site`: the site's name. `origin`: its public host's. `code`: what names its code as it stands.
@@ -125,6 +129,8 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
         release,
         ...(report === null && Object.keys(versions).length > 0 ? { read: versions } : {}),
         posts,
+        // The term pages of the release in use: a build that made none keeps those before it.
+        terms: reason === null && report ? termPagesFrom(report) : previous?.terms ?? {},
         refusals: refusals.filter(({ post }) => !post),
         warnings: (report?.warnings ?? previous?.warnings ?? []).filter(({ post }) => !post),
       };
