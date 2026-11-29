@@ -40,6 +40,18 @@ const POST_TITLE = `${GROUP_PREFIX}name.title`;
 const TRANSLATED = { i18n: true };
 const SAME_IN_EACH = { i18n: 'duplicate' };
 
+// The loopback's names, each of which a local copy answers on as on any other (ADR 0002).
+const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
+
+// Every public host the site at the origin `site` answers on, each with its port where it has one:
+// its own, and on the loopback each of the loopback's names at its port, as a local copy answers
+// on them all; a server's site answers on its one host.
+function publicHosts(site) {
+  const { host, hostname, port } = new URL(site);
+  if (!LOOPBACK.includes(hostname)) return [host];
+  return [host, ...LOOPBACK.filter((name) => name !== hostname).map((name) => (port ? `${name}:${port}` : name))];
+}
+
 /**
  * @param {object} description the form siteDescription() returns
  * @param {object} place where this copy of the site is
@@ -69,11 +81,11 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // object where the site counts visits without storage before consent.
   const formLabels = Object.fromEntries(Object.values(description.forms ?? {}).filter(Boolean).map((form) => [form.name, own(form.label)]));
   const countsWithoutStorage = (description.consent?.departures ?? []).some(({ departure }) => departure === WITHOUT_STORAGE) ? { countsWithoutStorage: true } : {};
-  // What the body field's internal links need (ADR 0035): the site's public host, whose addresses
-  // of posts and term pages become internal links, and what each type and taxonomy a link may lead
-  // to is called, which a title found by search is shown with.
+  // What the body field's internal links need (ADR 0035): every public host the site answers on,
+  // whose addresses of posts and term pages become internal links, and what each type and taxonomy
+  // a link may lead to is called, which a title found by search is shown with.
   const labelsOf = (declared) => Object.fromEntries(Object.entries(declared ?? {}).filter(([, one]) => one.address != null).map(([name, one]) => [name, own(one.label)]));
-  const links = { hosts: [new URL(site).host], types: labelsOf(description.types), taxonomies: labelsOf(description.taxonomies) };
+  const links = { hosts: publicHosts(site), types: labelsOf(description.types), taxonomies: labelsOf(description.taxonomies) };
 
   // What a post list in a body may name (ADR 0039): postListModel() of the site, which the intake
   // checks a list against, so that the list's dialog offers exactly that, with the labels the

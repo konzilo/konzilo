@@ -505,7 +505,7 @@ describe('a site in Compose', () => {
         assert.ok(taken.files.some(({ path, contents }) => path.endsWith('.md') && String(contents).includes(`**${word}**`)), 'and publishes the text');
       });
 
-      test('links to another post chosen by searching for its title, saves the link by the post\'s ID, and a visitor follows it to the post\'s address', async () => {
+      test('links to another post chosen by searching for its title, with Escape in the tooltip leaving the form open, saves the link by the post\'s ID, and a visitor follows it to the post\'s address', async () => {
         const { page } = session;
         const title = `A title saved in ${engine}`;
         const word = `linked${engine}`;
@@ -518,20 +518,38 @@ describe('a site in Compose', () => {
         await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
         await page.keyboard.type(`${word} `, { delay: 30 });
         await page.waitForTimeout(100);
-        await editor.locator('p').first().evaluate((paragraph, text) => {
-          const node = paragraph.firstChild;
-          const range = document.createRange();
-          range.setStart(node, 0);
-          range.setEnd(node, text.length);
-          const selection = document.getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-        }, word);
-        await page.locator('.milkdown-toolbar [aria-label="Link"]').click();
+        const newLink = async () => {
+          await editor.locator('p').first().evaluate((paragraph, text) => {
+            const node = paragraph.firstChild;
+            const range = document.createRange();
+            range.setStart(node, 0);
+            range.setEnd(node, text.length);
+            const selection = document.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+          }, word);
+          await page.locator('.milkdown-toolbar [aria-label="Link"]').click();
+        };
+        await newLink();
         const editing = page.locator('.milkdown-link-edit[data-show="true"]');
         const address = editing.locator('input.input-area');
         await address.pressSequentially('lantern', { delay: 30 });
-        await editing.getByRole('option', { name: /Quiet harbours and the lantern/ }).click({ timeout: 30_000 });
+        const found = editing.getByRole('option', { name: /Quiet harbours and the lantern/ });
+        await found.waitFor({ timeout: 30_000 });
+        // Escape is the tooltip's alone, as it is a dialog's: it closes the titles found, then the
+        // tooltip, and Sveltia's form stays open.
+        const entryAt = await page.evaluate(() => window.location.hash);
+        await address.press('Escape');
+        await found.waitFor({ state: 'hidden' });
+        assert.equal(await editing.isVisible(), true, 'the tooltip stays');
+        await address.press('Escape');
+        await editing.waitFor({ state: 'hidden' });
+        await page.waitForTimeout(300);
+        assert.equal(await page.evaluate(() => window.location.hash), entryAt, 'still in the entry');
+        assert.equal(await editor.isVisible(), true);
+        await newLink();
+        await address.pressSequentially('lantern', { delay: 30 });
+        await found.click({ timeout: 30_000 });
         assert.equal(await address.inputValue(), `konzilo:${id}`);
         assert.match(await editing.locator('.konzilo-link-about').textContent(), /Quiet harbours and the lantern/);
         await address.press('Enter');

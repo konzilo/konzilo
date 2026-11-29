@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { internalHref, isAddress, matchingTitles, ownAddressHref, targetOf } from '../src/cms/body/link-targets.js';
+import { hrefTo, isAddress, matchingTitles, ownAddressHref, targetOf } from '../src/cms/body/link-targets.js';
 
 // The list as the service gives it on a site in one language.
 const GUIDE = { id: 'aaaaaaaaaaaa', type: 'article', title: 'The harbour guide', status: 'published', published: true, address: '/the-harbour-guide/', anchors: [{ anchor: 'the-quay', text: 'The quay' }] };
@@ -21,12 +21,12 @@ const EN = { ...GUIDE, language: 'en', address: '/en/the-harbour-guide/' };
 const TWO = [EN, SV];
 
 describe('what is typed in the address field', () => {
-  test('is an address where it is a path, a fragment, has a scheme or names a host', () => {
-    for (const text of ['/a-guide/', '#the-quay', 'https://example.com', 'mailto:info@example.com', 'tel:+4612345', 'konzilo:aaaaaaaaaaaa', 'example.com', 'www.example.com/a-page']) assert.equal(isAddress(text), true, text);
+  test('is an address where it is a path, a fragment, or begins with a scheme the format takes or an internal link\'s', () => {
+    for (const text of ['/a-guide/', '#the-quay', 'https://example.com', 'HTTP://example.com/a', 'mailto:info@example.com', 'tel:+4612345', 'konzilo:aaaaaaaaaaaa', ' /a-guide/ ']) assert.equal(isAddress(text), true, text);
   });
 
-  test('is words otherwise, to search the titles with', () => {
-    for (const text of ['harbour', 'the harbour guide', 'Åre', 'version 2.0 notes', 'a.b']) assert.equal(isAddress(text), false, text);
+  test('is words otherwise, to search the titles with, a word with a colon or a dot among them', () => {
+    for (const text of ['harbour', 'the harbour guide', 'Åre', 'version 2.0 notes', 'a.b', 'Sveltia: a guide', 'Note:', 'Node.js', 'example.com', 'www.example.com/a-page', 'ftp://example.com', 'http:example.com', './a-guide/', '?page=2', '']) assert.equal(isAddress(text), false, text);
   });
 });
 
@@ -51,19 +51,19 @@ describe('the titles words find', () => {
 
 describe('the address a choice writes', () => {
   test('is the target by its ID', () => {
-    assert.equal(internalHref(GUIDE, null), 'konzilo:aaaaaaaaaaaa');
-    assert.equal(internalHref(TOPIC, null), 'konzilo:dddddddddddd');
+    assert.equal(hrefTo(GUIDE, null), 'konzilo:aaaaaaaaaaaa');
+    assert.equal(hrefTo(TOPIC, null), 'konzilo:dddddddddddd');
   });
 
   test('names the target\'s language where it is another than the one being edited, or that one is not known', () => {
-    assert.equal(internalHref(EN, 'en'), 'konzilo:aaaaaaaaaaaa');
-    assert.equal(internalHref(SV, 'en'), 'konzilo:sv/aaaaaaaaaaaa');
-    assert.equal(internalHref(SV, null), 'konzilo:sv/aaaaaaaaaaaa');
+    assert.equal(hrefTo(EN, 'en'), 'konzilo:aaaaaaaaaaaa');
+    assert.equal(hrefTo(SV, 'en'), 'konzilo:sv/aaaaaaaaaaaa');
+    assert.equal(hrefTo(SV, null), 'konzilo:sv/aaaaaaaaaaaa');
   });
 
   test('leads to a heading where one is chosen', () => {
-    assert.equal(internalHref(GUIDE, null, 'the-quay'), 'konzilo:aaaaaaaaaaaa#the-quay');
-    assert.equal(internalHref(SV, 'en', 'the-quay'), 'konzilo:sv/aaaaaaaaaaaa#the-quay');
+    assert.equal(hrefTo(GUIDE, null, 'the-quay'), 'konzilo:aaaaaaaaaaaa#the-quay');
+    assert.equal(hrefTo(SV, 'en', 'the-quay'), 'konzilo:sv/aaaaaaaaaaaa#the-quay');
   });
 });
 
@@ -78,6 +78,13 @@ describe('what an address leads to', () => {
     assert.equal(targetOf('konzilo:aaaaaaaaaaaa', TWO, 'sv').entry, SV);
     assert.equal(targetOf('konzilo:aaaaaaaaaaaa', TWO, 'en').entry, EN);
     assert.equal(targetOf('konzilo:sv/aaaaaaaaaaaa', TWO, 'en').entry, SV);
+  });
+
+  test('names its anchor as the heading gives it, whether the address encodes its letters or not', () => {
+    const titles = [{ ...GUIDE, anchors: [{ anchor: 'kajen-i-åre', text: 'Kajen i Åre' }] }];
+    assert.equal(targetOf('konzilo:aaaaaaaaaaaa#kajen-i-%C3%A5re', titles, null).anchor, 'kajen-i-åre');
+    assert.equal(targetOf('konzilo:aaaaaaaaaaaa#kajen-i-åre', titles, null).anchor, 'kajen-i-åre');
+    assert.equal(targetOf('konzilo:aaaaaaaaaaaa#100%', titles, null).anchor, '100%', 'and one that is no valid encoding as it is');
   });
 
   test('is none listed where the target is gone, with its ID', () => {
@@ -104,6 +111,17 @@ describe('an address of the site\'s own', () => {
   test('is read as the browser writes it, its letters percent-encoded', () => {
     const titles = [{ ...GUIDE, address: '/hamnen-i-åre/' }];
     assert.equal(ownAddressHref('https://www.example.com/hamnen-i-%C3%A5re/', titles, site), 'konzilo:aaaaaaaaaaaa');
+  });
+
+  test('keeps its anchor as the heading gives it, its letters not percent-encoded', () => {
+    assert.equal(ownAddressHref('https://www.example.com/the-harbour-guide/#kajen-i-%C3%A5re', TITLES, site), 'konzilo:aaaaaaaaaaaa#kajen-i-åre');
+    assert.equal(ownAddressHref('/the-harbour-guide/#kajen-i-%C3%A5re', TITLES, site), 'konzilo:aaaaaaaaaaaa#kajen-i-åre');
+  });
+
+  test('is one on any of the site\'s public hosts', () => {
+    const local = { hosts: ['localhost:4321', '127.0.0.1:4321', '[::1]:4321'] };
+    for (const href of ['http://localhost:4321/the-harbour-guide/', 'http://127.0.0.1:4321/the-harbour-guide/', 'http://[::1]:4321/the-harbour-guide/']) assert.equal(ownAddressHref(href, TITLES, local), 'konzilo:aaaaaaaaaaaa', href);
+    assert.equal(ownAddressHref('http://localhost:4322/the-harbour-guide/', TITLES, local), null, 'and not on another port');
   });
 
   test('names the target\'s language where it is another than the one being edited', () => {

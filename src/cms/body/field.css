@@ -117,6 +117,14 @@
   outline: 2px solid var(--crepe-color-primary);
 }
 
+/* Sveltia closes its form at an Escape by clicking the button its key is on, `aria-keyshortcuts`,
+   unless something covers the button, as a dialog of the field's does. While the link tooltip
+   shows, it covers the button the same way, so that Escape is the tooltip's alone: it closes the
+   titles found, and then the tooltip (ADR 0030, *In Sveltia*). */
+body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
+  pointer-events: none;
+}
+
 /* Sveltia lifts whatever has focus above what stands beside it. A block's handle stands beside the
    text, over its margin, so the text would take every click meant for the handle. */
 .milkdown .ProseMirror:focus,
