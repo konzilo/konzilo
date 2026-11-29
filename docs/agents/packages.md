@@ -1,10 +1,10 @@
 read when Thomas asks to triage or build "the next package" ("nästa paket"), a package by its number, or when asked what the packages hold
 
-Every open issue of `Konzilo/konzilo`, `Konzilo/konzilo-design`, `Konzilo/konzilo-demo` and the hosting layer's private repository belongs to one **package**. A package holds the issues that concern the same function or experience, or that hang together by their blockers. Thomas works through the packages over days, first triaging one and then building it. This file takes precedence over the global triage labels and over the skills where they differ.
+Every open issue of `konzilo/konzilo`, `konzilo/konzilo-design`, `konzilo/konzilo-demo` and the hosting layer's private repository belongs to one **package**. A package holds the issues that concern the same function or experience, or that hang together by their blockers. Thomas works through the packages over days, first triaging one and then building it. This file takes precedence over the global triage labels and over the skills where they differ.
 
 ## How a package is kept
 
-- **One issue per package, in `Konzilo/konzilo`, labelled `package`.**
+- **One issue per package, in `konzilo/konzilo`, labelled `package`.**
   - An open package's title is `Package NN: <name>`. NN is its place in the order: the lowest comes first.
   - A package that closes keeps its place in no order. Its title loses the number, `Package: <name>`, and the numbers of the others stay as they are.
   - When Thomas changes the order, the open packages are renumbered from 01.
@@ -17,7 +17,7 @@ Every open issue of `Konzilo/konzilo`, `Konzilo/konzilo-design`, `Konzilo/konzil
 
   A package and a spec carry a state label here, although the global triage labels give a parent none.
 - **The order between packages** is GitHub's own blockers on the package issues, where one must be built before another.
-- **List the packages** with `gh issue list --repo Konzilo/konzilo --label package --state all`. A package's issues are listed with `gh api repos/Konzilo/konzilo/issues/<number>/sub_issues`.
+- **List the packages** with `gh issue list --repo konzilo/konzilo --label package --state all`. A package's issues are listed with `gh api repos/konzilo/konzilo/issues/<number>/sub_issues`.
 
 ## The next package
 
