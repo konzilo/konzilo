@@ -679,6 +679,13 @@ function figureOf(node, visible, scope) {
   return [element === 'image' ? images[0] : { type: 'gallery', images, caption: captionOf(captionNodes) }];
 }
 
+// The anchor a heading gives itself, by its children in Markdown's tree, as the format writes it:
+// the id of an empty raw <a> before its text, which may be empty; null where it has none.
+export function headingAnchorOf([open, close] = []) {
+  const opened = open?.type === 'html' ? /^<a\s+id\s*=\s*(?:"([^"]*)"|'([^']*)')\s*>$/.exec(open.value.trim()) : null;
+  return opened && close?.type === 'html' && close.value.trim().toLowerCase() === '</a>' ? opened[1] ?? opened[2] : null;
+}
+
 // A heading at levels 2 to 6, with its anchor, an empty raw <a> before its text.
 function headingOf(node, scope) {
   const element = 'heading';
@@ -689,11 +696,8 @@ function headingOf(node, scope) {
     return [];
   }
   let { children } = node;
-  let anchor = null;
-  const [open, close] = children;
-  const opened = open?.type === 'html' ? /^<a\s+id\s*=\s*(?:"([^"]*)"|'([^']*)')\s*>$/.exec(open.value.trim()) : null;
-  if (opened && close?.type === 'html' && close.value.trim().toLowerCase() === '</a>') {
-    anchor = opened[1] ?? opened[2];
+  let anchor = headingAnchorOf(children);
+  if (anchor !== null) {
     children = children.slice(2);
     if (!scope.written) anchor = anchorOf(anchor, node, scope, rule);
     if (anchor === '') anchor = null;

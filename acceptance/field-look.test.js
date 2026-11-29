@@ -1,9 +1,9 @@
 // The site's body styles in the body field (ADR 0030, The look), in a site made from the site
 // template in Compose, in each browser engine: the field loads the body.css konzilo-cms built
-// beside the editor's configuration, and a heading and a paragraph of the demo content's article
-// have the font, size, weight and colour in the field that they have on the public page, while
-// the field's frame, its menus and a kept block keep their own look, and the editor loads nothing
-// it should not.
+// beside the editor's configuration, and the headings, a paragraph and a table's caption of the
+// demo content's article have the font, size, weight and colour in the field that they have on the
+// public page, each heading the size the template gives its level, while the field's frame, its
+// menus and a kept block keep their own look, and the editor loads nothing it should not.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -14,6 +14,9 @@ import { makeSite } from './lib/site.js';
 const ARTICLE = '/every-element/';
 const ARTICLE_TITLE = 'Every element of body text';
 const LOOK = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'color'];
+const HEADINGS = ['h2', 'h3', 'h4', 'h5', 'h6'];
+// The size the site template's body styles give a heading of each level, of the body's.
+const HEADING_SIZES = { h2: 1.75, h3: 1.4, h4: 1.2, h5: 1.05, h6: 0.95 };
 
 // What an element computes of each property in LOOK.
 const lookOf = (locator) => locator.evaluate((element, names) => {
@@ -51,21 +54,39 @@ describe('the site\'s body styles in the body field', () => {
         const visitor = await session.context.newPage();
         await visitor.goto(`${site.origin.site}${ARTICLE}`);
         const onTheSite = {
-          heading: await lookOf(visitor.locator('.body-text h2').first()),
           paragraph: await lookOf(visitor.locator('.body-text > p').first()),
+          caption: await lookOf(visitor.locator('.body-text caption').first()),
         };
+        for (const heading of HEADINGS) onTheSite[heading] = await lookOf(visitor.locator(`.body-text ${heading}`).first());
         await visitor.close();
+        for (const heading of HEADINGS) {
+          const size = Number.parseFloat(onTheSite[heading].fontSize) / Number.parseFloat(onTheSite.paragraph.fontSize);
+          assert.ok(Math.abs(size - HEADING_SIZES[heading]) < 0.01, `a heading ${heading} at the template's size, not ${size}`);
+        }
 
         await signIn(session, site);
         await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        await page.goto(`${site.origin.admin}/#/collections/articles`);
+        // As a link within the editor leads there, without loading the page again, which in WebKit
+        // would leave a read the editor has under way refused, and the editor saying so.
+        await page.evaluate(() => {
+          window.location.hash = '#/collections/articles';
+        });
         await page.getByText(ARTICLE_TITLE).first().click();
         const text = page.locator('.konzilo-body-visual .ProseMirror.konzilo-site-body.body-text');
         await text.waitFor({ timeout: 60_000 });
         assert.equal(await page.locator('link[data-konzilo-body-styles]').count(), 1, 'the stylesheet, once');
 
-        assert.deepEqual(await lookOf(text.locator('h2').first()), onTheSite.heading, 'a heading');
+        for (const heading of HEADINGS) assert.deepEqual(await lookOf(text.locator(heading).first()), onTheSite[heading], `a heading ${heading}`);
         assert.deepEqual(await lookOf(text.locator('> p').first()), onTheSite.paragraph, 'a paragraph');
+
+        // A caption added to the article's table, which the site's rules for a caption style.
+        await text.locator('td').first().click();
+        await page.getByRole('button', { name: 'Add a caption' }).click();
+        await page.keyboard.type('What we packed', { delay: 30 });
+        assert.deepEqual(await lookOf(text.locator('.konzilo-table-caption')), onTheSite.caption, 'a table\'s caption');
+        // Undone, so that the form is left as it opened, with nothing to ask about.
+        for (let presses = 0; presses < 40 && await text.locator('.konzilo-table-caption').count() > 0; presses += 1) await page.keyboard.press('ControlOrMeta+z');
+        assert.equal(await text.locator('.konzilo-table-caption').count(), 0, 'the caption undone');
 
         // The frame keeps the room for the block handle, and a kept block its own look.
         assert.equal(await text.evaluate((element) => getComputedStyle(element).paddingLeft), '80px');
