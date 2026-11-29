@@ -793,6 +793,160 @@ describe('the body field, alone', () => {
     });
   });
 
+  describe('an internal link', () => {
+    // The list of titles as the service gives it (ADR 0035), on a site whose public host is
+    // www.example.com (field-page/page.js).
+    const GUIDE = { id: 'aaaaaaaaaaaa', type: 'article', title: 'The harbour guide', status: 'published', published: true, address: '/the-harbour-guide/', anchors: [{ anchor: 'the-quay', text: 'The quay' }, { anchor: 'the-lock', text: 'The lock' }] };
+    const DRAFT = { id: 'bbbbbbbbbbbb', type: 'article', title: 'The lighthouse', status: 'draft', published: false, address: null, anchors: [] };
+    const TOPIC = { id: 'dddddddddddd', taxonomy: 'topics', title: 'Harbours', published: true, address: '/topics/harbours/' };
+    const TITLES = [GUIDE, DRAFT, TOPIC];
+
+    const editor = () => page.locator('.ProseMirror');
+    const editing = () => page.locator('.milkdown-link-edit[data-show="true"]');
+    const address = () => editing().locator('input.input-area');
+    const about = () => editing().locator('.konzilo-link-about');
+
+    // The tooltip for a new link on the text `text`, from the toolbar.
+    const newLink = async (text) => {
+      await call('selectText', text);
+      await page.locator('.milkdown-toolbar [aria-label="Link"]').click();
+      await editing().waitFor();
+    };
+    // The tooltip of the link the text `text` is in, through its preview, as an editor opens it.
+    const preview = async (text) => {
+      await call('selectText', text);
+      await editor().locator('a', { hasText: text }).first().hover();
+      const shown = page.locator('.milkdown-link-preview[data-show="true"]');
+      await shown.waitFor();
+      return shown;
+    };
+    const editLink = async (text) => {
+      await (await preview(text)).locator('.link-edit-button').click();
+      await editing().waitFor();
+    };
+    const done = async () => {
+      await address().press('Enter');
+      await editing().waitFor({ state: 'hidden' });
+      await call('flush');
+    };
+
+    test('is chosen by typing part of a title, a draft among them, and written by its ID', async () => {
+      const body = 'Read the guide first.';
+      await call('open', body, { titles: TITLES });
+      await newLink('the guide');
+      await address().pressSequentially('light', { delay: KEY_DELAY });
+      const option = editing().getByRole('option', { name: /The lighthouse/ });
+      await option.waitFor();
+      assert.equal(await option.locator('.konzilo-link-kind').textContent(), 'Article · draft');
+      await address().fill('harbour');
+      assert.deepEqual(await editing().getByRole('option').locator('.konzilo-link-match-title').allTextContents(), ['Harbours', 'The harbour guide'], 'a term\'s page too, one whose title starts so first');
+      await address().press('ArrowDown');
+      await address().press('Enter');
+      assert.equal(await address().inputValue(), 'konzilo:aaaaaaaaaaaa');
+      assert.match(await about().textContent(), /The harbour guide.*Article · published/);
+      await done();
+      assert.equal(await call('value'), 'Read [the guide](konzilo:aaaaaaaaaaaa) first.');
+
+      await editLink('the guide');
+      await address().fill('lighthouse');
+      await editing().getByRole('option', { name: /The lighthouse/ }).click();
+      assert.match(await about().textContent(), /The lighthouse.*Until it is published, the site shows the link's text without the link\./);
+      await editing().locator('.confirm').click();
+      await editing().waitFor({ state: 'hidden' });
+      await call('flush');
+      assert.equal(await call('value'), 'Read [the guide](konzilo:bbbbbbbbbbbb) first.');
+      await call('undoAll');
+      assert.equal(await call('value'), body, 'an undo gives the bytes back');
+    });
+
+    test('leads to one of the target\'s headings where one is chosen, none by default', async () => {
+      await call('open', 'Read the guide first.', { titles: TITLES });
+      await newLink('the guide');
+      await address().fill('guide');
+      await address().press('Enter');
+      const heading = editing().getByRole('combobox', { name: 'Heading' });
+      assert.equal(await heading.inputValue(), '', 'none by default');
+      assert.deepEqual(await heading.locator('option').allTextContents(), ['None', 'The quay', 'The lock']);
+      await heading.selectOption({ label: 'The lock' });
+      assert.equal(await address().inputValue(), 'konzilo:aaaaaaaaaaaa#the-lock');
+      await done();
+      assert.equal(await call('value'), 'Read [the guide](konzilo:aaaaaaaaaaaa#the-lock) first.');
+
+      await editLink('the guide');
+      assert.equal(await heading.inputValue(), 'the-lock');
+      await heading.selectOption({ label: 'None' });
+      await done();
+      assert.equal(await call('value'), 'Read [the guide](konzilo:aaaaaaaaaaaa) first.');
+    });
+
+    test('is what an address of the site\'s own becomes, typed, with its target\'s title shown; another site\'s stays as typed', async () => {
+      await call('open', 'Read the guide first, and the other.', { titles: TITLES });
+      await newLink('the guide');
+      await address().fill('https://www.example.com/the-harbour-guide/#the-quay');
+      assert.match(await about().textContent(), /The harbour guide/);
+      await done();
+      assert.equal(await call('value'), 'Read [the guide](konzilo:aaaaaaaaaaaa#the-quay) first, and the other.');
+      await newLink('the other');
+      await address().fill('https://example.org/the-harbour-guide/');
+      assert.equal(await about().isVisible(), false);
+      await done();
+      assert.equal(await call('value'), 'Read [the guide](konzilo:aaaaaaaaaaaa#the-quay) first, and [the other](https://example.org/the-harbour-guide/).');
+    });
+
+    test('is what each address of the site\'s own in a pasted passage becomes, and another site\'s stays', async () => {
+      await call('open', '', { titles: TITLES });
+      await call('focusEnd');
+      await call('paste', { text: 'See [one](/the-harbour-guide/), [two](https://www.example.com/topics/harbours/) and [three](https://example.org/the-harbour-guide/).' });
+      await call('flush');
+      assert.equal(await call('value'), 'See [one](konzilo:aaaaaaaaaaaa), [two](konzilo:dddddddddddd) and [three](https://example.org/the-harbour-guide/).');
+      await call('open', '', { titles: TITLES });
+      await call('focusEnd');
+      await call('paste', { html: '<p>See <a href="https://www.example.com/the-harbour-guide/#the-lock">one</a> and <a href="/somewhere/">two</a>.</p>' });
+      await call('flush');
+      assert.equal(await call('value'), 'See [one](konzilo:aaaaaaaaaaaa#the-lock) and [two](/somewhere/).');
+    });
+
+    test('opens unchanged, and its preview says what it leads to, whether that is published, and when it is gone', async () => {
+      const body = 'A [guide](konzilo:aaaaaaaaaaaa#the-quay), a [draft](konzilo:bbbbbbbbbbbb) and a [ghost](konzilo:999999999999).';
+      assert.equal(await call('open', body, { titles: TITLES }), 'editor');
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      // Once the preview shows the link's own address.
+      const told = async (text, href) => {
+        const shown = await preview(text);
+        await shown.locator('.link-display', { hasText: href }).waitFor();
+        return shown.locator('.konzilo-link-about').textContent();
+      };
+      assert.match(await told('guide', 'konzilo:aaaaaaaaaaaa#the-quay'), /^The harbour guideArticle · published$/);
+      assert.match(await told('draft', 'konzilo:bbbbbbbbbbbb'), /^The lighthouseArticle · draftUntil it is published, the site shows the link's text without the link\.$/);
+      assert.match(await told('ghost', 'konzilo:999999999999'), /999999999999, which is no longer there/);
+      await editLink('ghost');
+      assert.match(await about().textContent(), /999999999999, which is no longer there/);
+    });
+
+    test('copied within the field keeps its internal address', async () => {
+      await call('open', 'A [guide](konzilo:aaaaaaaaaaaa).', { titles: TITLES });
+      await call('selectText', 'guide');
+      const { html } = await call('copy');
+      assert.match(html, /href="konzilo:aaaaaaaaaaaa"/);
+      await call('open', '', { titles: TITLES });
+      await call('focusEnd');
+      await call('paste', { html });
+      await call('flush');
+      assert.equal(await call('value'), '[guide](konzilo:aaaaaaaaaaaa)');
+    });
+
+    test('says so where the list of titles cannot be fetched, and an address can still be typed', async () => {
+      await call('open', 'Read the guide first.', { titles: false });
+      await newLink('the guide');
+      await address().fill('harbour');
+      await editing().getByText('The list of titles could not be fetched, so a link can only be typed as an address.').waitFor();
+      await address().fill('https://example.com/guide');
+      await done();
+      assert.equal(await call('value'), 'Read [the guide](https://example.com/guide) first.');
+    });
+  });
+
   describe('the way out', () => {
     test('a toggle shows the Markdown, which an edit there changes, and goes back', async () => {
       await call('open', 'One **two**');

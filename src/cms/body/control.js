@@ -17,8 +17,23 @@ const loadField = () => import('./field.js');
 // value can only be told apart by their undo, which a person would not miss across a remount.
 const keyOf = (field, entry, value) => [entry?.get?.('collection'), entry?.get?.('slug'), field.get('name'), value ?? ''].join('|');
 
+// The language an entry is edited in, on a site in `languages`, more than one: the one its path
+// names, `articles/sv/…`, or, for a new entry with no path yet, the one of them it does not hold
+// beside this one, which Sveltia gives as `i18n`; else null.
+export function entryLanguage(entry, languages) {
+  if (languages.length < 2) return null;
+  const folders = String(entry?.get?.('path') ?? '').split('/').slice(0, -1);
+  const named = languages.find((tag) => folders.includes(tag));
+  if (named) return named;
+  const beside = Object.keys(plain(entry?.get?.('i18n')) ?? {});
+  const left = languages.filter((tag) => !beside.includes(tag));
+  return left.length === 1 ? left[0] : null;
+}
+
 // `terms(folder)`: the terms of a taxonomy's folder, which a post list names (register.js).
-export function bodyControl({ adminHost, library = null, terms = null, load = loadField }) {
+// `titles`: the list of titles internal links are chosen from (titles.js), or null. `languages`:
+// the tags of the site's languages.
+export function bodyControl({ adminHost, library = null, terms = null, titles = null, languages = [], load = loadField }) {
   return function KonziloBody(props) {
     const React = window.__SVELTIA_CMS_REACT__;
     const { value, onChange, field, entry, forID } = props;
@@ -50,6 +65,9 @@ export function bodyControl({ adminHost, library = null, terms = null, load = lo
             editable: plain(field.get('editable')) ?? {},
             formLabels: plain(field.get('formLabels')) ?? {},
             countsWithoutStorage: plain(field.get('countsWithoutStorage')) === true,
+            titles,
+            links: plain(field.get('links')) ?? {},
+            language: entryLanguage(entry, languages),
             adminHost,
             library,
             smallestWidth: plain(field.get('smallestWidth')) ?? null,

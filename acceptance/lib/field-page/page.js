@@ -73,13 +73,30 @@ const FORMS = ['contact', 'newsletter'];
 const FORM_LABELS = { contact: 'Contact us', newsletter: 'The newsletter' };
 const EDITABLE = { forms: { contact: ['button'], newsletter: [] } };
 
+// The list of titles internal links are chosen from, on a list with nothing behind it: `titles`,
+// as the service gives it, or `false` for one that cannot be fetched. The site's public host is
+// www.example.com.
+const LINKS = { hosts: ['www.example.com'], types: { article: 'Article', page: 'Page' }, taxonomies: { topics: 'Topic' } };
+const titlesOf = (titles) => {
+  if (titles === null) return null;
+  let held = null;
+  return {
+    held: () => held,
+    async read() {
+      if (titles === false) throw new Error('the list could not be fetched');
+      held = titles;
+      return held;
+    },
+  };
+};
+
 // `answering` keeps what the field writes, as an owner would hold it on its way back, until
 // the test lets the answers come. `language` is the interface language, which the editor
 // names from its configuration, and `components` the site's own, as the configuration gives them.
 // `lists` is what a post list may name, as the configuration gives it, and `terms` the terms of
 // each taxonomy's folder, each { id, name }, which `termsHeld` may change while the field is open.
 let termsHeld = {};
-const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FORM_LABELS, editable = EDITABLE, countsWithoutStorage = true, answering = false, library = null, smallestWidth = null, language = 'en', frames = [], lists = null, terms = null, components = {} } = {}) => {
+const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FORM_LABELS, editable = EDITABLE, countsWithoutStorage = true, answering = false, library = null, smallestWidth = null, language = 'en', frames = [], lists = null, terms = null, components = {}, titles = null, editing = null } = {}) => {
   useInterfaceLanguage(language);
   useComponents(components);
   const changes = [];
@@ -93,7 +110,7 @@ const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FO
   const held = library && libraryWith(library);
   termsHeld = terms ?? {};
   const termsOf = terms ? async (folder) => termsHeld[folder] ?? [] : null;
-  const field = mountBodyField(host, { value, changed, elements, forms, formLabels, editable, countsWithoutStorage, adminHost: null, library: held, smallestWidth, frames, lists, terms: termsOf });
+  const field = mountBodyField(host, { value, changed, elements, forms, formLabels, editable, countsWithoutStorage, adminHost: null, library: held, smallestWidth, frames, lists, terms: termsOf, titles: titlesOf(titles), links: LINKS, language: editing });
   return { field, changes, host, answers, library: held };
 };
 
@@ -239,6 +256,14 @@ globalThis.fieldPage = {
     if (text) data.setData('text/plain', text);
     if (html && !text) data.setData('text/plain', html.replace(/<[^>]*>/g, ''));
     view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  },
+  // What a copy of the selection puts on the clipboard.
+  copy() {
+    const view = viewOf();
+    view.focus();
+    const data = new DataTransfer();
+    view.dom.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
+    return { html: data.getData('text/html'), text: data.getData('text/plain') };
   },
   // The early check's verdict, as the browser gives it, each reason in the interface language,
   // on the components the field was last opened with.

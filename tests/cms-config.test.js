@@ -130,6 +130,19 @@ test('tells a body\'s field each form\'s label, and whether the site counts visi
   assert.deepEqual(bodyOf(declared).formLabels, {});
 });
 
+test('tells a body\'s field the site\'s public host, and what each type and taxonomy a link may lead to is called, for internal links', () => {
+  const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
+  declared.taxonomies.topics.address = '/topics/{slug}/';
+  const body = field(cmsConfig(siteDescription(declared), place).collections.find((one) => one.name === 'articles').fields, 'body');
+  assert.deepEqual(body.links, {
+    hosts: ['localhost:4401'],
+    types: { article: 'Article', page: 'Page', canvas: 'Canvas' },
+    taxonomies: { topics: 'Topic' },
+  });
+  const swedish = field(cmsConfig(siteDescription(declared), { ...place, site: 'https://www.example.com', language: 'sv' }).collections.find((one) => one.name === 'articles').fields, 'body');
+  assert.deepEqual(swedish.links, { hosts: ['www.example.com'], types: { article: 'Artikel', page: 'Sida', canvas: 'Arbetsyta' }, taxonomies: { topics: 'Ämne' } });
+});
+
 test('refers to a term and a parent by ID', () => {
   const category = field(collection('articles').fields, 'category');
   assert.equal(category.widget, 'relation');

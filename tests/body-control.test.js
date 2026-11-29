@@ -85,3 +85,36 @@ test('says so when the field does not load', async () => {
   await new Promise(setImmediate);
   assert.match(host.textContent, /could not load/);
 });
+
+// What the field is given for internal links: the list of titles, the site's public hosts and what
+// a link's targets are called, and the language the entry is edited in on a site in several,
+// which Sveltia's entry says by its path, or by the languages it holds beside this one.
+test('gives the field the list of titles, what links need of the site, and the language being edited', async () => {
+  const titles = { held: () => null, read: async () => [] };
+  const links = { hosts: ['www.example.com'], types: { article: 'Article' }, taxonomies: {} };
+  const opened = [];
+  const open = async (entry, languages) => {
+    const { react, render } = aReact();
+    globalThis.window = { __SVELTIA_CMS_REACT__: react };
+    const Control = bodyControl({
+      adminHost: null,
+      titles,
+      languages,
+      load: async () => ({
+        mountBodyField: (_, given) => {
+          opened.push({ titles: given.titles, links: given.links, language: given.language });
+          return { setValue() {}, flush() {}, frame: { remove() {} }, value: '' };
+        },
+      }),
+    });
+    const field = { get: (key) => ({ name: 'body', elements: ['paragraph'], forms: [], links })[key] };
+    render(Control, { value: '', onChange() {}, forID: 'x', entry, field }, {});
+    await new Promise(setImmediate);
+    return opened.at(-1);
+  };
+  const entry = (values) => ({ get: (key) => values[key] });
+  assert.deepEqual(await open(entry({ collection: 'articles', path: 'articles/a.md' }), ['en']), { titles, links, language: null });
+  assert.equal((await open(entry({ collection: 'articles', path: 'articles/sv/a.md', i18n: { en: {} } }), ['en', 'sv'])).language, 'sv');
+  assert.equal((await open(entry({ collection: 'articles', path: '', i18n: { sv: {}, de: {} } }), ['en', 'sv', 'de'])).language, 'en', 'a new entry, by the languages beside it');
+  assert.equal((await open(entry({ collection: 'articles', path: '' }), ['en', 'sv'])).language, null, 'and none where it cannot be told');
+});
