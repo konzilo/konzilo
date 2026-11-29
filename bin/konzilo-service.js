@@ -13,7 +13,8 @@
 //   server's log of addresses not found into the counts it keeps every five minutes, and shows
 //   Admins the addresses visitors asked for in vain (ADR 0040). It shows an Admin the counts of
 //   what the site's policy blocked, and forgets each 30 days after it was last seen (ADR 0051).
-//   It reads the incoming feeds an Admin adds, making a post of each new item (ADR 0079). It has
+//   It reads the incoming feeds an Admin adds, making a post of each new item (ADR 0079). It
+//   lists the titles of the posts and terms an internal link may lead to (ADR 0035). It has
 //   a credential that can only read the source repository, one that can only read who is an
 //   Admin, a read-only token of the instance's account, by which it reads who pushed what, and
 //   the feed reader's, which writes the posts made from a feed.

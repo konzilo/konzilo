@@ -864,3 +864,51 @@ input.konzilo-display-width-pixels {
 input.konzilo-display-width-pixels:disabled {
   opacity: 0.6;
 }
+
+.konzilo-dialog-row[hidden] {
+  display: none;
+}
+
+.konzilo-dialog select {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid #a8a8a8;
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+/* A form and the right to object in the field: what the site shows there, named, and nothing of
+   the form itself, which the site's design draws. */
+.milkdown .ProseMirror .konzilo-form-field,
+.milkdown .ProseMirror .konzilo-objection-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 16px 0;
+  padding: 12px 48px 12px 14px;
+  border-radius: 4px;
+  background: var(--crepe-color-surface-low);
+  color: var(--crepe-color-on-surface);
+  cursor: default;
+}
+
+.milkdown .ProseMirror .konzilo-form-field.ProseMirror-selectednode,
+.milkdown .ProseMirror .konzilo-objection-field.ProseMirror-selectednode {
+  outline: 2px solid var(--crepe-color-primary);
+}
+
+.konzilo-form-kind {
+  font-size: 13px;
+  color: var(--crepe-color-on-surface-variant);
+}
+
+.konzilo-form-button,
+.konzilo-objection-line {
+  font-size: 13px;
+  color: var(--crepe-color-on-surface-variant);
+  overflow-wrap: anywhere;
+}

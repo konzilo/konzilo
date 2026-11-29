@@ -8,6 +8,7 @@ import { embedOf } from '../../format/embeds.js';
 import rules from '../../format/rules.json' with { type: 'json' };
 import { siteComponents } from './components.js';
 import { captionedTable, hasCaption, structuredTable } from './table-caption.js';
+import { formOf, isObjection } from './forms.js';
 
 const NAME_START = /^:{2,3}[\p{L}\p{N}]/u;
 const CLOSING = /^ {0,3}:::[ \t]*$/m;
@@ -128,6 +129,17 @@ function asEmbed(node, source) {
   return embedOf(address, rules).reason ? null : { type: 'konziloEmbed', address, value: sliceOf(node, source) };
 }
 
+// A directive's paragraph as the form or the right to object the editor holds, or null where it
+// is neither in the exact form, or one the type or the site does not take, which stays as it
+// stands and has the check's word at Save.
+function asDirective(node, source, policy) {
+  const text = sliceOf(node, source);
+  if (text === null) return null;
+  const form = policy.takes('form') ? formOf(text, policy) : null;
+  if (form !== null) return { type: 'konziloForm', ...form, value: text };
+  return policy.takes('consent-objection') && isObjection(text) ? { type: 'konziloObjection' } : null;
+}
+
 const holdsImage = (node) => node.type === 'image' || (node.children ?? []).some(holdsImage);
 
 // Why a top-level node is kept as source, or null: it is a later element, or one its type
@@ -160,7 +172,7 @@ function keepLaterElements(children, source, policy) {
       continue;
     }
     const image = kind === 'image' && policy.takes('image') ? asImage(node) ?? (policy.takes('gallery') ? asGallery(node) : null) : null;
-    const held = image ?? (kind === 'embed' && policy.takes('embed') ? asEmbed(node, source) : null);
+    const held = image ?? (kind === 'embed' && policy.takes('embed') ? asEmbed(node, source) : null) ?? (kind === 'directive' ? asDirective(node, source, policy) : null);
     if (held !== null) {
       out.push(held);
       continue;

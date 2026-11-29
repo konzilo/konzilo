@@ -42,7 +42,7 @@ describe('a build', () => {
   after(() => rmSync(folder, { recursive: true, force: true }));
 
   // A site: a source repository with these files, an empty content repository, and a build.
-  const newSite = (files, { astro: givenAstro, roles: givenRoles } = {}) => {
+  const newSite = (files, { astro: givenAstro, roles: givenRoles, described = description } = {}) => {
     const root = join(folder, `site-${(count += 1)}`);
     mkdirSync(root);
     const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: ENV });
@@ -76,7 +76,7 @@ describe('a build', () => {
 
     const siteFolder = join(root, 'site');
     mkdirSync(siteFolder);
-    writeFileSync(join(siteFolder, 'site-description.json'), JSON.stringify(description));
+    writeFileSync(join(siteFolder, 'site-description.json'), JSON.stringify(described));
     const access = { user: 'builder', token: 'a-token', home: root };
     const source = sourceRepository({ remote: `file://${remote.source}`, folder: join(root, 'source'), access, command: noLfs });
     const content = contentRepository({ remote: `file://${remote.content}`, folder: join(siteFolder, 'content'), access });
@@ -158,6 +158,22 @@ describe('a build', () => {
     assert.equal(line.site, 'a-site');
     assert.equal(line.outcome, 'live');
     assert.deepEqual(line.failures, []);
+  });
+
+  test('records each term\'s page, by the term\'s source file, which the list of titles shows (ADR 0035)', async () => {
+    const described = {
+      ...description,
+      types: { story: { ...description.types.story, fields: { topics: { taxonomy: 'topics' } } } },
+      taxonomies: { topics: { label: 'Topic', plural: 'Topics', collection: 'topics', address: '/topics/{slug}/' }, tags: { label: 'Tag', plural: 'Tags', collection: 'tags' } },
+    };
+    const site = newSite({
+      'articles/aaaaaaaaaaaa.md': post('first', { topics: ['tttttttttttt'] }),
+      'topics/tttttttttttt.json': '{ "name": "Harbours", "slug": "harbours" }',
+      'topics/uuuuuuuuuuuu.json': '{ "name": "Unused", "slug": "unused" }',
+      'tags/vvvvvvvvvvvv.json': '{ "name": "A tag" }',
+    }, { described });
+    const record = await site.build()();
+    assert.deepEqual(record.terms, { 'topics/tttttttttttt.json': '/topics/harbours/' });
   });
 
   test('after a purge, drops its checkouts, takes both repositories as they now are, and makes a release of its own, alone (ADR 0078)', async () => {
