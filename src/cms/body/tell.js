@@ -1,10 +1,10 @@
 // The other way from place.js: a click in the body field, or the arrows moving the cursor to
 // another block, shows that block in the preview, by its path as the page marks it, its place
-// among the body's blocks and, in a list, its item, with its text, so that the page finds it
-// though the path has moved a moment ahead of it (block-marks.js).
+// among the body's blocks, within a container its place there, and in a list its item, with its
+// text, so that the page finds it though the path has moved a moment ahead of it (block-marks.js).
 
 import { SHOW_EVENT } from '../preview/paths.js';
-import { bodyBlocks } from './place.js';
+import { blocksWithin, bodyBlocks } from './place.js';
 
 const KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']);
 const TEXT = 300;
@@ -12,22 +12,34 @@ const told = new WeakMap();
 
 const isList = (node) => node.firstChild?.type.name === 'list_item';
 
-// The block's path and text at a position in the document, a table's caption being its table's.
+// The block's path and text at a position in the document, a table's caption being its table's:
+// its place among the body's blocks, and within a container its place among the container's, as
+// far down as the position goes, and in a list its item.
 function blockAt(doc, at) {
   if (doc.childCount === 0) return null;
   const $at = doc.resolve(Math.min(Math.max(at, 0), doc.content.size));
-  const child = Math.min($at.index(0), doc.childCount - 1);
-  const start = $at.posAtIndex(child, 0);
-  const blocks = bodyBlocks(doc);
-  let index = blocks.findIndex(({ pos }) => pos === start);
-  if (index === -1) index = blocks.findIndex(({ pos }) => pos > start);
-  if (index === -1) return null;
-  const { node: block, text } = blocks[index];
-  if ($at.depth >= 1 && isList(block)) {
-    const item = Math.min($at.index(1), block.childCount - 1);
-    return { path: `${index}.${item}`, text: block.child(item).textContent };
+  let blocks = bodyBlocks(doc);
+  let parent = doc;
+  let path = null;
+  for (let depth = 0; ; depth += 1) {
+    const child = Math.min($at.index(depth), parent.childCount - 1);
+    const start = $at.posAtIndex(child, depth);
+    let index = blocks.findIndex(({ pos }) => pos === start);
+    if (index === -1) index = blocks.findIndex(({ pos }) => pos > start);
+    if (index === -1) return null;
+    const { node: block, pos, text } = blocks[index];
+    path = path === null ? String(index) : `${path}.${index}`;
+    // Whether the position is inside the block, rather than at its edge or in the caption above it.
+    const inside = $at.depth > depth && $at.node(depth + 1) === block;
+    if (inside && isList(block)) {
+      const item = Math.min($at.index(depth + 1), block.childCount - 1);
+      return { path: `${path}.${item}`, text: block.child(item).textContent };
+    }
+    const within = inside ? blocksWithin(block, pos) : null;
+    if (!within || within.length === 0) return { path, text };
+    blocks = within;
+    parent = block;
   }
-  return { path: String(index), text };
 }
 
 // `view`: the field's ProseMirror view. `event`: a click or a key in the field. A key tells only

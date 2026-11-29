@@ -1,8 +1,8 @@
 // A site's own component in the field (ADR 0060): a node of each form, made for each component
 // the type takes from its declaration as the configuration gives it (components.js). A leaf with
-// no body is an atom, and one with a label holds the label's text in place, with the inline
-// elements a heading takes. Each stands in a frame that names the component, with its
-// attributes' form on it, which is what a container's node is made of too.
+// no body is an atom, one with a label holds the label's text in place, with the inline elements
+// a heading takes, and a container holds the blocks the type takes, edited in place as the rest of
+// the body is. Each stands in a frame that names the component, with its attributes' form on it.
 
 import { setBlockType } from '@milkdown/kit/prose/commands';
 import { keymap } from '@milkdown/kit/prose/keymap';
@@ -12,14 +12,15 @@ import { $command, $nodeSchema, $prose, $view } from '@milkdown/kit/utils';
 import { atDefault, attributesText, refusalOf } from './component-attributes.js';
 import { siteComponents } from './components.js';
 import { made } from './dialog.js';
-import { LABEL_NODE } from './format.js';
+import { CONTAINER_NODE, LABEL_NODE } from './format.js';
+import { CONTAINER, putAtCursor, TOP_ONLY } from './nodes.js';
 import { say } from '../interface-language.js';
 
 export const LEAF = 'konzilo_leaf';
 export const LABELLED_LEAF = 'konzilo_labelled_leaf';
 
-// A component's form of node: a leaf's with a label or without.
-export const nodeFor = (component) => (component.body === 'text' ? LABELLED_LEAF : LEAF);
+// A component's form of node: a container, or a leaf with a label or without.
+export const nodeFor = (component) => (component.form === 'container' ? CONTAINER : component.body === 'text' ? LABELLED_LEAF : LEAF);
 
 // A component by its name, as declared; one no longer declared, which a value read anew keeps as
 // source, is still written with what it holds, every attribute as it stands.
@@ -89,30 +90,92 @@ export const labelledLeafNode = $nodeSchema(LABELLED_LEAF, () => ({
   },
 }));
 
+// A container: the blocks it holds, which are what the type takes anywhere in the body, other
+// containers among them, written inside its fences (format.js). It stands where a block of the
+// body stands, at its top or in a container, and its blocks keep to it: Backspace at the start of
+// its first one takes nothing out of it, nor joins it to the block above.
+export const containerNode = $nodeSchema(CONTAINER, () => ({
+  group: TOP_ONLY,
+  content: `(block | ${TOP_ONLY})+`,
+  isolating: true,
+  defining: true,
+  selectable: true,
+  draggable: true,
+  attrs: ATTRS,
+  parseDOM: [{ tag: 'div[data-konzilo-container]', getAttrs: (dom) => ({ name: dom.dataset.name ?? '', attributes: attributesIn(dom) }) }],
+  toDOM: ({ attrs }) => ['div', { 'data-konzilo-container': '', ...domAttrs(attrs) }, 0],
+  parseMarkdown: {
+    match: ({ type }) => type === 'konziloContainer',
+    runner: (state, node, type) => {
+      state.openNode(type, { name: node.name, attributes: node.attributes });
+      state.next(node.children);
+      state.closeNode();
+    },
+  },
+  toMarkdown: {
+    match: (node) => node.type.name === CONTAINER,
+    runner: (state, node) => {
+      state.openNode(CONTAINER_NODE, undefined, { head: `${node.attrs.name}${attributesText(componentOf(node.attrs.name, node.attrs.attributes), node.attrs.attributes)}` });
+      state.next(node.content);
+      state.closeNode();
+    },
+  },
+}));
+
 // Whether the selection is in a leaf's label.
 export const inLabel = ({ selection: { $from } }) => $from.parent.type.name === LABELLED_LEAF;
 
-// A component in place of an empty block, or after the block at the cursor: a label to write in,
-// with the cursor in it, or a leaf with no body, with the cursor after it.
+// A component in place of an empty block, or after the block at the cursor, at the top of the body
+// or in the container the cursor is in: a label to write in, with the cursor in it, a container
+// with an empty paragraph in it, with the cursor there, or a leaf with no body, with the cursor
+// after it.
 export const insertComponent = $command('KonziloInsertComponent', () => (name) => (state, dispatch) => {
   if (!Object.hasOwn(siteComponents(), name)) return false;
   const component = siteComponents()[name];
   const type = state.schema.nodes[nodeFor(component)];
-  if (!type || component.form !== 'leaf') return false;
+  if (!type) return false;
   if (!dispatch) return true;
-  const node = type.create({ name, attributes: {} });
-  const { $from } = state.selection;
-  const at = $from.depth === 0 ? $from.pos : $from.before(1);
-  const block = state.doc.nodeAt(at);
-  const empty = block?.type === state.schema.nodes.paragraph && block.content.size === 0;
-  const place = empty ? at : at + (block?.nodeSize ?? 0);
-  const tr = empty ? state.tr.replaceWith(at, at + block.nodeSize, node) : state.tr.insert(place, node);
-  const after = place + node.nodeSize;
-  if (after >= tr.doc.content.size) tr.insert(after, state.schema.nodes.paragraph.create());
-  const cursor = type.name === LABELLED_LEAF ? place + 1 : after + 1;
-  dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(cursor))).scrollIntoView());
+  if (type.name === CONTAINER) putAtCursor(state, dispatch, type.create({ name, attributes: {} }, state.schema.nodes.paragraph.create()), 2);
+  else putAtCursor(state, dispatch, type.create({ name, attributes: {} }), type.name === LABELLED_LEAF ? 1 : null);
   return true;
 });
+
+// The container the cursor's block stands right inside, as { node, depth }, or null.
+function containerAround({ selection: { $from } }) {
+  const depth = $from.depth - 1;
+  return depth > 0 && $from.node(depth).type.name === CONTAINER ? { node: $from.node(depth), depth } : null;
+}
+
+const inEmptyParagraph = ({ selection: { empty, $from }, schema }) => empty && $from.parent.type === schema.nodes.paragraph && $from.parent.content.size === 0;
+
+// Backspace in a container's one block, an empty paragraph, takes the container away as a whole,
+// leaving that paragraph in its place. Enter in an empty paragraph that is the last of several in
+// a container leaves the container, for a new block after it, as Enter in a list's last item does.
+export const containerKeys = $prose(() => keymap({
+  Backspace: (state, dispatch) => {
+    const around = containerAround(state);
+    if (!around || !inEmptyParagraph(state) || around.node.childCount !== 1) return false;
+    if (dispatch) {
+      const { $from } = state.selection;
+      const pos = $from.before(around.depth);
+      const tr = state.tr.replaceWith(pos, pos + around.node.nodeSize, state.schema.nodes.paragraph.create());
+      dispatch(tr.setSelection(TextSelection.create(tr.doc, pos + 1)).scrollIntoView());
+    }
+    return true;
+  },
+  Enter: (state, dispatch) => {
+    const around = containerAround(state);
+    const { $from } = state.selection;
+    if (!around || !inEmptyParagraph(state) || around.node.childCount < 2 || $from.index(around.depth) !== around.node.childCount - 1) return false;
+    if (dispatch) {
+      // Where the container ends once the empty paragraph has left it.
+      const end = $from.after(around.depth) - $from.parent.nodeSize;
+      const tr = state.tr.delete($from.before(), $from.after()).insert(end, state.schema.nodes.paragraph.create());
+      dispatch(tr.setSelection(TextSelection.create(tr.doc, end + 1)).scrollIntoView());
+    }
+    return true;
+  },
+}));
 
 // A label is one line: Enter leaves it for a new block after it, and a line break is none of its.
 // Backspace in an empty label takes the leaf away, leaving the block it stood in, as a heading goes
@@ -299,4 +362,9 @@ export const labelledLeafView = $view(labelledLeafNode.node, () => (node, view, 
     content.dataset.placeholder = say('body.componentLabelHint');
     content.classList.toggle('is-empty', held.content.size === 0);
   },
+}));
+
+export const containerView = $view(containerNode.node, () => (node, view, getPos) => componentView(node, view, getPos, {
+  content: 'div',
+  decorate: ({ dom }) => dom.classList.add('is-container'),
 }));
