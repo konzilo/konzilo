@@ -34,6 +34,32 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 const KEY_DELAY = 20;
 const FORMS = ['contact', 'newsletter'];
 
+// What a post list may name, as the configuration gives the field (cms/config.js), in British
+// English and in Swedish, and the terms of each taxonomy's folder.
+const LISTS = {
+  types: {
+    article: {
+      label: 'Article',
+      plural: 'Articles',
+      taxonomies: [{ name: 'category', label: 'Category', plural: 'Categories', folder: 'categories' }, { name: 'topics', label: 'Topic', plural: 'Topics', folder: 'topics' }],
+      fields: { date: { type: 'date', label: 'Date' }, modified: { type: 'date', label: 'Last modified' }, price: { type: 'number', label: 'Price' } },
+    },
+    page: { label: 'Page', plural: 'Pages', taxonomies: [], fields: { date: { type: 'date', label: 'Date' } } },
+  },
+  presentations: {
+    list: { label: 'List', options: [{ name: 'date', type: 'boolean', required: false, label: 'Date' }, { name: 'excerpt', type: 'boolean', required: false, label: 'Excerpt' }] },
+    cards: { label: 'Cards', options: [{ name: 'columns', type: 'string', options: ['2', '3', '4'], required: false, label: 'Columns' }] },
+  },
+};
+const SWEDISH_LISTS = {
+  types: { ...LISTS.types, article: { ...LISTS.types.article, label: 'Artikel', plural: 'Artiklar' } },
+  presentations: { ...LISTS.presentations, cards: { label: 'Kort', options: [{ ...LISTS.presentations.cards.options[0], label: 'Kolumner' }] } },
+};
+const TERMS = {
+  categories: [{ id: 'n1ews', name: 'News' }, { id: 'sp0rt', name: 'Sport' }, { id: 'cu1t', name: 'Culture' }],
+  topics: [{ id: 't0pic', name: 'Harbours' }],
+};
+
 const fixtures = readdirSync(fixturesRoot, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .flatMap(({ name: element }) => readdirSync(join(fixturesRoot, element))
@@ -2601,6 +2627,217 @@ describe('the body field, alone', () => {
     });
   });
 
+  describe('a post list', () => {
+    const adding = () => page.getByRole('dialog', { name: 'Add a post list' });
+    const editing = () => page.getByRole('dialog', { name: 'Edit the post list' });
+    const sentence = () => page.locator('.konzilo-post-list-sentence');
+    const LIST = '::post-list{type="article" include="category:n1ews" exclude="category:sp0rt" order="title" offset="1" presentation="cards" columns="3"}';
+    const opened = (body, options = {}) => call('open', body, { lists: LISTS, terms: TERMS, ...options });
+    const done = async (dialog) => {
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      await dialog.waitFor({ state: 'detached' });
+      await call('flush');
+    };
+    const openMenu = async () => {
+      await call('focusEnd');
+      if (!(await call('atEmptyBlock'))) await page.keyboard.press('Enter');
+      await page.keyboard.type('/post', { delay: KEY_DELAY });
+      await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Post list' }).waitFor();
+      await page.keyboard.press('Enter');
+      await adding().waitFor();
+    };
+
+    test('opens as a sentence of what it shows, and changes nothing', async () => {
+      const body = `One\n\n${LIST}\n\n::post-list{presentation="list" type="page"}\n\nTwo`;
+      assert.equal(await opened(body), 'editor', (await call('notes')).join(' '));
+      assert.equal(await page.locator('.konzilo-kept').count(), 0);
+      assert.deepEqual(await call('postLists'), [LIST, '::post-list{presentation="list" type="page"}']);
+      await page.locator('.konzilo-post-list-sentence', { hasText: 'News' }).waitFor();
+      assert.deepEqual(await sentence().allTextContents(), ['10 articles in News and not in Sport, by title, from the 2nd, as Cards (Columns: 3).', '10 pages, as List.']);
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('value'), body);
+    });
+
+    test('reads in the interface language', async () => {
+      await opened(LIST, { language: 'sv', lists: SWEDISH_LISTS, terms: { categories: [{ id: 'n1ews', name: 'Nyheter' }, { id: 'sp0rt', name: 'Sport' }] } });
+      await page.locator('.konzilo-post-list-sentence', { hasText: 'Nyheter' }).waitFor();
+      assert.equal(await sentence().textContent(), '10 artiklar i Nyheter och inte i Sport, efter titel, från den 2:a, som Kort (Kolumner: 3).');
+    });
+
+    test('from `/post-list`, writes each setting of its dialog in its exact form, and undo takes it out', async () => {
+      await opened('One');
+      await openMenu();
+      const dialog = adding();
+      assert.equal(await dialog.getByRole('spinbutton', { name: 'Number of posts' }).inputValue(), '10', 'each with its default');
+      assert.equal(await dialog.getByRole('spinbutton', { name: 'Posts to skip first' }).inputValue(), '0');
+      assert.equal(await dialog.getByRole('checkbox', { name: 'Leave out this post' }).isChecked(), true);
+      assert.equal(await dialog.getByRole('checkbox', { name: 'Leave out posts shown above' }).isChecked(), true);
+      assert.equal(await dialog.getByRole('button', { name: 'Remove the post list' }).count(), 0);
+      await dialog.getByRole('combobox', { name: 'Posts of the type' }).selectOption('article');
+      await dialog.getByRole('combobox', { name: 'Shown as' }).selectOption('cards');
+      const include = dialog.getByLabel('Include posts in a term of Categories');
+      await include.waitFor();
+      await page.waitForFunction(() => !document.querySelector('.konzilo-post-list-term').disabled);
+      await include.fill('news');
+      await include.press('Enter');
+      await include.fill('Cult');
+      await include.press('Enter');
+      const exclude = dialog.getByLabel('Leave out posts in a term of Categories');
+      await exclude.fill('Sport');
+      await exclude.press('Enter');
+      assert.deepEqual(await dialog.locator('.konzilo-post-list-chip > span').allTextContents(), ['News', 'Culture', 'Sport']);
+      await dialog.getByRole('button', { name: 'Add a condition' }).click();
+      await dialog.getByRole('combobox', { name: 'Field' }).selectOption('price');
+      await dialog.getByRole('combobox', { name: 'Comparison' }).selectOption('<');
+      await dialog.getByRole('spinbutton', { name: 'Value' }).fill('10');
+      await dialog.getByRole('combobox', { name: 'Order' }).selectOption('price');
+      await dialog.getByRole('combobox', { name: 'Direction' }).selectOption('descending');
+      await dialog.getByRole('spinbutton', { name: 'Number of posts' }).fill('3');
+      await dialog.getByRole('spinbutton', { name: 'Posts to skip first' }).fill('2');
+      await dialog.getByRole('checkbox', { name: 'Leave out this post' }).uncheck();
+      await dialog.getByRole('checkbox', { name: 'Pages of its own' }).check();
+      assert.equal(await dialog.getByRole('checkbox', { name: 'On the first page alone' }).isDisabled(), true, 'which the list with pages does not take');
+      await dialog.getByRole('combobox', { name: 'Columns' }).selectOption('3');
+      await dialog.getByRole('textbox', { name: 'Text when no post matches' }).fill('Nothing "yet"');
+      assert.equal(await call('value'), 'One', 'nothing changes before it is done');
+      await done(dialog);
+      const line = '::post-list{type="article" include="category:n1ews,cu1t" exclude="category:sp0rt" where="price<10" order="price" direction="descending" offset="2" number="3" leaveOutThis="false" pages="true" presentation="cards" empty="Nothing &quot;yet&quot;" columns="3"}';
+      assert.equal(await call('value'), `One\n\n${line}`);
+      assert.equal(await sentence().textContent(), '3 articles in News or Culture and not in Sport where price < 10, by price, descending, from the 3rd, this post among them, with pages of its own, as Cards (Columns: 3).');
+      assert.deepEqual((await call('check', await call('value'), FORMS)).reasons, []);
+      await call('undoAll');
+      assert.equal(await call('value'), 'One');
+    });
+
+    test('leaves out every setting at its default', async () => {
+      await opened('');
+      await openMenu();
+      await adding().getByRole('combobox', { name: 'Posts of the type' }).selectOption('article');
+      await adding().getByRole('combobox', { name: 'Shown as' }).selectOption('list');
+      await done(adding());
+      assert.equal(await call('value'), '::post-list{type="article" presentation="list"}');
+    });
+
+    test('needs a type and a presentation, and takes no list the site would refuse', async () => {
+      await opened('');
+      await openMenu();
+      const dialog = adding();
+      const alert = dialog.getByRole('alert');
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      assert.match(await alert.textContent(), /Choose the type/);
+      await dialog.getByRole('combobox', { name: 'Posts of the type' }).selectOption('article');
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      assert.match(await alert.textContent(), /Choose how the list is shown/);
+      await dialog.getByRole('combobox', { name: 'Shown as' }).selectOption('list');
+      await dialog.getByRole('spinbutton', { name: 'Number of posts' }).fill('101');
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      assert.match(await alert.textContent(), /from 1 to 100/);
+      await dialog.getByRole('spinbutton', { name: 'Number of posts' }).fill('5');
+      await dialog.getByRole('button', { name: 'Add a condition' }).click();
+      await dialog.getByRole('combobox', { name: 'Field' }).selectOption('price');
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      assert.match(await alert.textContent(), /price/, 'a condition without its value, in the words of the list\'s own check');
+      await dialog.getByRole('button', { name: 'Remove the condition' }).click();
+      const include = dialog.getByLabel('Include posts in a term of Categories');
+      await page.waitForFunction(() => !document.querySelector('.konzilo-post-list-term').disabled);
+      await include.fill('Nowhere');
+      await include.press('Enter');
+      assert.match(await alert.textContent(), /No term of Categories is called Nowhere/);
+      await done(dialog);
+      assert.equal(await call('value'), '::post-list{type="article" number="5" presentation="list"}');
+    });
+
+    test('opens its dialog again by a click and by Enter, and changes nothing when left or done unchanged', async () => {
+      const body = `One\n\n${LIST}`;
+      await opened(body);
+      await page.locator('.konzilo-post-list-sentence', { hasText: 'News' }).waitFor();
+      await sentence().click();
+      await editing().waitFor();
+      assert.equal(await editing().getByRole('combobox', { name: 'Posts of the type' }).inputValue(), 'article');
+      assert.equal(await editing().getByRole('combobox', { name: 'Order' }).inputValue(), 'title');
+      assert.equal(await editing().getByRole('spinbutton', { name: 'Posts to skip first' }).inputValue(), '1');
+      assert.equal(await editing().getByRole('combobox', { name: 'Columns' }).inputValue(), '3');
+      assert.deepEqual(await editing().locator('.konzilo-post-list-chip > span').allTextContents(), ['News', 'Sport']);
+      await editing().getByRole('spinbutton', { name: 'Number of posts' }).fill('4');
+      await page.keyboard.press('Escape');
+      await editing().waitFor({ state: 'detached' });
+      await sentence().click();
+      await editing().getByRole('button', { name: 'Cancel' }).click();
+      await editing().waitFor({ state: 'detached' });
+      await call('chooseBlock', 1);
+      await page.keyboard.press('Enter');
+      await editing().waitFor();
+      await done(editing());
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('value'), body);
+      await sentence().click();
+      await editing().getByRole('spinbutton', { name: 'Number of posts' }).fill('4');
+      await editing().getByRole('spinbutton', { name: 'Number of posts' }).press('Enter');
+      await editing().waitFor({ state: 'detached' });
+      await call('flush');
+      assert.equal(await call('value'), 'One\n\n::post-list{type="article" include="category:n1ews" exclude="category:sp0rt" order="title" offset="1" number="4" presentation="cards" columns="3"}');
+      await call('undoAll');
+      assert.equal(await call('value'), body);
+    });
+
+    test('leaves out a term no longer there with a warning, and a group left without terms with it', async () => {
+      const body = '::post-list{type="article" include="category:n1ews,g0ne topics:a1so" presentation="list"}';
+      await opened(body);
+      await page.locator('.konzilo-post-list-warnings li').first().waitFor();
+      assert.deepEqual(await page.locator('.konzilo-post-list-warnings li').allTextContents(), [
+        'A term of Categories is no longer there (g0ne), so it is left out of the list.',
+        'A term of Topics is no longer there (a1so), so it is left out of the list.',
+      ]);
+      assert.equal(await sentence().textContent(), '10 articles in News, as List.');
+      await call('poke');
+      assert.equal(await call('value'), body, 'and opening it changes nothing');
+      await sentence().click();
+      assert.match(await editing().locator('.konzilo-post-list-gone').textContent(), /no longer there \(g0ne\).*no longer there \(a1so\)/s);
+      await done(editing());
+      assert.equal(await call('value'), '::post-list{type="article" include="category:n1ews" presentation="list"}');
+    });
+
+    test('comes out only when asked twice, and back with undo', async () => {
+      const body = `One\n\n${LIST}\n\nTwo`;
+      await opened(body);
+      await sentence().click();
+      await editing().getByRole('button', { name: 'Remove the post list' }).click();
+      assert.match(await editing().textContent(), /Remove this post list from the text\?/);
+      await editing().getByRole('button', { name: 'Keep the post list' }).click();
+      await editing().getByRole('button', { name: 'Remove the post list' }).click();
+      await editing().getByRole('button', { name: 'Remove', exact: true }).click();
+      await editing().waitFor({ state: 'detached' });
+      await call('flush');
+      assert.equal(await call('value'), 'One\n\nTwo');
+      await call('undoAll');
+      assert.equal(await call('value'), body);
+    });
+
+    test('stays source where its dialog could not hold it, or the type takes none, and is not on offer there', async () => {
+      for (const kept of ['::post-list{type="article" include="category"}', '::post-list{#top type="article"}']) {
+        assert.equal(await opened(kept), 'editor', kept);
+        assert.equal(await page.locator('.konzilo-kept').count(), 1, kept);
+        assert.deepEqual(await call('postLists'), [], kept);
+      }
+      assert.equal(await opened(`One\n\n${LIST}`, { elements: ['paragraph', 'heading'] }), 'editor');
+      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      await call('focusEnd');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('/', { delay: KEY_DELAY });
+      await page.locator('.milkdown-slash-menu li').first().waitFor();
+      assert.ok(!(await page.locator('.milkdown-slash-menu li').allTextContents()).some((label) => label.includes('Post list')));
+    });
+
+    test('stands as one block, dragged whole', async () => {
+      await opened(`One\n\n${LIST}\n\nTwo`);
+      await call('chooseBlock', 1);
+      assert.deepEqual(await call('topBlocks'), ['paragraph', 'konzilo_post_list', 'paragraph']);
+      assert.equal(await page.locator('.konzilo-post-list-field').getAttribute('draggable'), 'true', 'as a whole');
+    });
+  });
+
   describe('a kept block', () => {
     // The contrast of an element's text against what stands behind it, up to the page.
     const contrastOf = (selector) => page.locator(selector).first().evaluate((element) => {
@@ -3058,6 +3295,48 @@ describe('a link\'s tooltip', () => {
         assert.equal(await call('value'), 'Read <a href="https://example.com/guide" target="_blank">the guide</a> first.');
         await call('undoAll');
         assert.equal(await call('value'), 'Read the guide first.');
+        assert.deepEqual(seen.errors, []);
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
+// A post list's dialog is a form of the browser's own controls, which each engine draws and
+// drives in its own way.
+describe('a post list from its dialog', () => {
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`is set up and read back as a sentence, in ${name}`, async () => {
+      const site = await openFieldPage({ engine });
+      try {
+        const { page, seen } = await site.newPage();
+        const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
+        await call('open', 'One', { lists: LISTS, terms: TERMS });
+        await call('focusEnd');
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('/post', { delay: KEY_DELAY });
+        await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Post list' }).waitFor();
+        await page.keyboard.press('Enter');
+        const dialog = page.getByRole('dialog', { name: 'Add a post list' });
+        await dialog.getByRole('combobox', { name: 'Posts of the type' }).selectOption('article');
+        await dialog.getByRole('combobox', { name: 'Shown as' }).selectOption('cards');
+        await page.waitForFunction(() => !document.querySelector('.konzilo-post-list-term').disabled);
+        const include = dialog.getByLabel('Include posts in a term of Categories');
+        await include.fill('News');
+        await include.press('Enter');
+        await dialog.getByRole('spinbutton', { name: 'Number of posts' }).fill('3');
+        await dialog.getByRole('combobox', { name: 'Columns' }).selectOption('2');
+        await dialog.getByRole('button', { name: 'Done' }).click();
+        await dialog.waitFor({ state: 'detached' });
+        await call('flush');
+        assert.equal(await call('value'), 'One\n\n::post-list{type="article" include="category:n1ews" number="3" presentation="cards" columns="2"}');
+        assert.equal(await page.locator('.konzilo-post-list-sentence').textContent(), '3 articles in News, as Cards (Columns: 2).');
+        await page.locator('.konzilo-post-list-sentence').click();
+        const editing = page.getByRole('dialog', { name: 'Edit the post list' });
+        assert.equal(await editing.getByRole('spinbutton', { name: 'Number of posts' }).inputValue(), '3');
+        await page.keyboard.press('Escape');
+        await editing.waitFor({ state: 'detached' });
         assert.deepEqual(seen.errors, []);
       } finally {
         await site.close();

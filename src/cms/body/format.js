@@ -9,6 +9,7 @@ import rules from '../../format/rules.json' with { type: 'json' };
 import { siteComponents } from './components.js';
 import { captionedTable, hasCaption, structuredTable } from './table-caption.js';
 import { formOf, isObjection } from './forms.js';
+import { listSettings } from './post-list.js';
 
 const NAME_START = /^:{2,3}[\p{L}\p{N}]/u;
 const CLOSING = /^ {0,3}:::[ \t]*$/m;
@@ -129,6 +130,13 @@ function asEmbed(node, source) {
   return embedOf(address, rules).reason ? null : { type: 'konziloEmbed', address, value: sliceOf(node, source) };
 }
 
+// A post list alone on its line as the list the editor holds, as it was written, or null for one
+// its dialog could not hold, which stays as it stands and has the check's word at Save.
+function asPostList(node, source) {
+  const value = sliceOf(node, source);
+  return value !== null && listSettings(value) !== null ? { type: 'konziloPostList', value } : null;
+}
+
 // A directive's paragraph as the form or the right to object the editor holds, or null where it
 // is neither in the exact form, or one the type or the site does not take, which stays as it
 // stands and has the check's word at Save.
@@ -172,7 +180,7 @@ function keepLaterElements(children, source, policy) {
       continue;
     }
     const image = kind === 'image' && policy.takes('image') ? asImage(node) ?? (policy.takes('gallery') ? asGallery(node) : null) : null;
-    const held = image ?? (kind === 'embed' && policy.takes('embed') ? asEmbed(node, source) : null) ?? (kind === 'directive' ? asDirective(node, source, policy) : null);
+    const held = image ?? (kind === 'embed' && policy.takes('embed') ? asEmbed(node, source) : null) ?? (kind === 'directive' ? asDirective(node, source, policy) : null) ?? (kind === 'directive' && policy.holdsLists ? asPostList(node, source) : null);
     if (held !== null) {
       out.push(held);
       continue;

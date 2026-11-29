@@ -1,6 +1,7 @@
 // The body field in Sveltia: its field type and its check before a save. This module loads
 // with the editor's first paint, so it holds neither Crepe, nor Sätteri, nor the rule data.
 
+import { authorsIn } from '../authors/terms.js';
 import { signedInCredential } from '../credential.js';
 import { refuseAtSave } from '../refusals.js';
 import { sourceOf } from '../source.js';
@@ -23,7 +24,14 @@ export function registerBodyField(CMS, config) {
 
   const { api, repository, branch } = sourceOf(config);
   const library = api ? imageLibrary({ api, repository, branch, credential: signedInCredential }) : null;
-  CMS.registerFieldType(BODY_WIDGET, bodyControl({ adminHost, library }));
+  // A taxonomy's terms, which a post list names, read from the source as an article's authors are,
+  // with the signed-in credential, one reader for each folder while the page is open.
+  const readers = new Map();
+  const terms = api ? (folder) => {
+    if (!readers.has(folder)) readers.set(folder, authorsIn({ api, repository, branch, folder, credential: signedInCredential }));
+    return readers.get(folder).list();
+  } : null;
+  CMS.registerFieldType(BODY_WIDGET, bodyControl({ adminHost, library, terms }));
   CMS.registerEventListener({
     name: 'preSave',
     handler: async ({ entry }) => {

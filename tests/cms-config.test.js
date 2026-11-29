@@ -79,6 +79,44 @@ test('tells a body\'s field which texts an editor may change of each form where 
   assert.deepEqual(body.editable, { forms: { contact: [], booking: ['button'] } });
 });
 
+test('gives a body that takes post lists what a list may name, as the intake checks it, with the labels its dialog shows', () => {
+  const page = field(collection('pages').fields, 'body');
+  const dated = { date: { type: 'date', label: 'Date' }, modified: { type: 'date', label: 'Last modified' } };
+  assert.deepEqual(page.lists, {
+    types: {
+      article: {
+        label: 'Article',
+        plural: 'Articles',
+        taxonomies: [
+          { name: 'authors', label: 'Author', plural: 'Authors', folder: 'authors' },
+          { name: 'category', label: 'Category', plural: 'Categories', folder: 'categories' },
+          { name: 'topics', label: 'Topic', plural: 'Topics', folder: 'topics' },
+        ],
+        fields: dated,
+      },
+      page: { label: 'Page', plural: 'Pages', taxonomies: [], fields: dated },
+      canvas: { label: 'Canvas', plural: 'Canvases', taxonomies: [], fields: dated },
+    },
+    presentations: {
+      list: { label: 'List', options: [{ name: 'date', type: 'boolean', required: false, label: 'Date' }, { name: 'excerpt', type: 'boolean', required: false, label: 'Excerpt' }] },
+      cards: { label: 'Cards', options: [{ name: 'columns', type: 'string', options: ['2', '3', '4'], required: false, label: 'Columns' }] },
+    },
+  });
+  assert.equal(field(collection('articles').fields, 'body').lists, undefined, 'and one that takes none, nothing');
+
+  const swedish = field(cmsConfig(description, { ...place, language: 'sv' }).collections.find((one) => one.name === 'pages').fields, 'body').lists;
+  assert.equal(swedish.types.article.plural, 'Artiklar');
+  assert.equal(swedish.types.article.taxonomies[1].plural, 'Kategorier');
+  assert.equal(swedish.types.article.fields.modified.label, 'Senast ändrad');
+});
+
+test('reads a post list\'s terms from the main language\'s folder on a site in several languages', () => {
+  const { language: _one, ...declared } = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
+  declared.languages = ['sv_SE', 'en_GB'];
+  const lists = field(cmsConfig(siteDescription(declared), place).collections.find((one) => one.name === 'pages').fields, 'body').lists;
+  assert.equal(lists.types.article.taxonomies[1].folder, 'categories/sv-SE');
+});
+
 test('tells a body\'s field each form\'s label, and whether the site counts visits without storage, for its block menu', () => {
   const fields = [{ name: 'email', label: 'Email', kind: 'email', required: true }];
   const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));

@@ -263,6 +263,60 @@
   overflow-wrap: anywhere;
 }
 
+/* A post list in the field: what it is, the sentence of what it shows, which opens its dialog,
+   and a warning for each term it names that is no longer there. */
+.milkdown .ProseMirror .konzilo-post-list-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 16px 0;
+  padding: 12px 14px;
+  border-radius: 4px;
+  background: var(--crepe-color-surface-low);
+  color: var(--crepe-color-on-surface);
+  cursor: default;
+}
+
+.milkdown .ProseMirror .konzilo-post-list-field.ProseMirror-selectednode {
+  outline: 2px solid var(--crepe-color-primary);
+}
+
+.konzilo-post-list-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--crepe-color-on-surface-variant);
+}
+
+.milkdown .ProseMirror .konzilo-post-list-sentence {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.milkdown .ProseMirror .konzilo-post-list-sentence:hover,
+.milkdown .ProseMirror .konzilo-post-list-sentence:focus-visible {
+  text-decoration: underline;
+}
+
+.konzilo-post-list-warnings,
+.konzilo-post-list-gone {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: #8c1d18;
+}
+
+.konzilo-post-list-warnings:empty,
+.konzilo-post-list-gone:empty {
+  display: none;
+}
+
 /* A formula in the field, drawn as the site draws it, which a click or its pen opens. */
 .milkdown .ProseMirror .konzilo-formula {
   padding: 0 2px;
@@ -902,6 +956,22 @@ input.konzilo-display-width-pixels:disabled {
   font: inherit;
 }
 
+/* A post list's dialog, its query builder. */
+.konzilo-dialog[open].konzilo-post-list-editing {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.konzilo-dialog input[type='number'],
+.konzilo-dialog input[type='date'] {
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid #a8a8a8;
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
 /* A form and the right to object in the field: what the site shows there, named, and nothing of
    the form itself, which the site's design draws. */
 .milkdown .ProseMirror .konzilo-form-field,
@@ -933,4 +1003,78 @@ input.konzilo-display-width-pixels:disabled {
   font-size: 13px;
   color: var(--crepe-color-on-surface-variant);
   overflow-wrap: anywhere;
+}
+
+.konzilo-post-list-form fieldset {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+}
+
+.konzilo-post-list-form fieldset[hidden] {
+  display: none;
+}
+
+.konzilo-post-list-form legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.konzilo-post-list-terms,
+.konzilo-post-list-order,
+.konzilo-post-list-counts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.konzilo-post-list-term-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.konzilo-post-list-term-words {
+  flex: none;
+  width: 140px;
+}
+
+.konzilo-post-list-chips {
+  display: contents;
+}
+
+.konzilo-post-list-condition-rows {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.konzilo-post-list-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 2px 1px 8px;
+  border-radius: 12px;
+  background: #ececec;
+}
+
+.konzilo-dialog .konzilo-post-list-chip-remove {
+  padding: 0 6px;
+  border: 0;
+  background: none;
+}
+
+.konzilo-post-list-term {
+  flex: 1;
+  min-width: 160px;
+}
+
+.konzilo-post-list-condition {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
 }
