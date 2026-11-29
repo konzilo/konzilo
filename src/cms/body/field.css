@@ -91,6 +91,16 @@
   white-space: pre-wrap;
 }
 
+/* The site's body styles reach the text and not its frame: the room for the block handle, and what
+   the editor needs of its text, stay the field's own, whatever the site gives the class its templates
+   wrap a body in. */
+.konzilo-body-visual .milkdown .ProseMirror.konzilo-site-body {
+  margin: 0 !important;
+  padding: 16px 20px 16px 80px !important;
+  min-height: 200px !important;
+  white-space: pre-wrap !important;
+}
+
 /* Its colours are the theme's, since the field stays light whatever the machine is set to. */
 .konzilo-kept {
   margin: 12px 0;

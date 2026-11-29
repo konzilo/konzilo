@@ -50,8 +50,11 @@ const SAME_IN_EACH = { i18n: 'duplicate' };
  * @param {object} [place.ratios] the aspect ratio of each context the site's design draws images
  *   in, as its konzilo({ images }) names them, { card: '1:1' } (src/design-ratios.js), for the frames
  *   an editor places an image's focal point by
+ * @param {object} [place.bodyStyles] the site's body styles as the Crepe field loads them,
+ *   { stylesheet, bodyClass }, the stylesheet's address beside this configuration and the class
+ *   the site's templates wrap a body in, or null (src/field-body-styles.js)
  */
-export function cmsConfig(description, { forgejo, repository, clientId, site, preview = null, language: interfaceLanguage = description.interfaceLanguage, ratios = {} }) {
+export function cmsConfig(description, { forgejo, repository, clientId, site, preview = null, language: interfaceLanguage = description.interfaceLanguage, ratios = {}, bodyStyles = null }) {
   const say = (key, values) => text(interfaceLanguage, `form.${key}`, values);
   // A label of the site's own, as its site description gives it, in the interface language.
   const own = (label) => labelIn(label, interfaceLanguage);
@@ -640,14 +643,16 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     // language this configuration is in, where this copy of the site has its live preview,
     // and which collections have pages to show there, the site's own components, which
     // its bodies may hold beside the core's elements, the fields of each field group, by the
-    // format a post's files are read in, and whether the site declares a form, whose submissions
-    // the Submissions page shows (ADR 0045).
+    // format a post's files are read in, whether the site declares a form, whose submissions
+    // the Submissions page shows (ADR 0045), and the site's body styles, which the body field
+    // loads (ADR 0030).
     konzilo: {
       language: interfaceLanguage,
       ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).filter((type) => type.address).map((type) => type.collection) } }),
       ...(Object.keys(components).length === 0 ? {} : { components }),
       ...(Object.keys(description.forms ?? {}).length === 0 ? {} : { forms: true }),
       groups: groupsOf(postCollections),
+      ...(bodyStyles === null ? {} : { bodyStyles }),
     },
     app_title: 'Konzilo',
     site_url: site,

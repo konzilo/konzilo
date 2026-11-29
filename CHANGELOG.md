@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The body field shows a post's body in the site's own body styles, as the public page does: its fonts, sizes, colours and spacing, a framework's and a package's included. A site names the class its templates wrap a body in as `bodyClass`, beside `bodyStyles`, in `konzilo({ … })`, as the site template now does; a site that names no body styles keeps the field's own look. The field's handle, menus, dialogs and kept blocks keep their own look. The styles are built for the editor at each start, beside its configuration, and hold every font and image they name; what they would load from another host, the editor leaves out. `bodyClass` without `bodyStyles`, or one that is no class name, fails the site's start, naming it.
+
 ## [0.11.1] – 2026-11-28
 
 ### Fixed

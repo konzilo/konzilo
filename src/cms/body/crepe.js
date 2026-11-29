@@ -292,8 +292,9 @@ const toolbarOptions = (takes, formulas) => ({
 // An editor on `root` holding `value`: { write(), view, destroy() }. `changed` is told of each
 // change to the document, which may be no real edit: a trailing paragraph is one too. `images`:
 // { choose(), chooseSeveral(), picture(address) } as the field gives them, or null where there
-// is no library. `frames`: those an image's focal point is moved by in its dialog.
-export async function makeEditor({ root, value, elements, changed, images = null, frames = [] }) {
+// is no library. `frames`: those an image's focal point is moved by in its dialog. `classes`: those
+// of the editor's text besides its own, for the site's body styles (body-styles.js).
+export async function makeEditor({ root, value, elements, changed, images = null, frames = [], classes = [] }) {
   const taken = new Set(elements);
   const takes = (element) => taken.has(element);
   const policy = { takes, pasting: false };
@@ -319,7 +320,7 @@ export async function makeEditor({ root, value, elements, changed, images = null
     }
     ctx.update(editorViewOptionsCtx, (options) => ({
       ...options,
-      attributes: { ...options.attributes, spellcheck: 'true' },
+      attributes: { ...options.attributes, spellcheck: 'true', ...(classes.length === 0 ? {} : { class: [options.attributes?.class, ...classes].filter(Boolean).join(' ') }) },
       transformPastedHTML: (html) => {
         ownPaste = html.includes('data-pm-slice');
         return html;

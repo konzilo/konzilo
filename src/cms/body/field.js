@@ -22,6 +22,7 @@ function ring(frame, block) {
   frame.append(shown);
   setTimeout(() => shown.remove(), RING_FOR);
 }
+import { siteBodyStyles } from './body-styles.js';
 import { changeBetween, handsFor, loadFormulas, loadReader, takesFormulas } from './check.js';
 import { chooseImage } from './chooser.js';
 import { makeEditor } from './crepe.js';
@@ -191,7 +192,10 @@ export function mountBodyField(host, { value: given, changed, elements, forms, e
       const formula = takesFormulas(elements) ? await loadFormulas() : null;
       hands = reader ? handsFor(reader, { elements, forms, editable, adminHost, formula }) : null;
       showNote(offNote, reader ? null : say('body.checkOff'));
-      made = await makeEditor({ root: visual, value: opening, elements, changed: () => schedule(), images, frames });
+      // The site's body styles, where it names them, before the text is shown in them.
+      const look = siteBodyStyles();
+      await look?.ready;
+      made = await makeEditor({ root: visual, value: opening, elements, changed: () => schedule(), images, frames, classes: look?.classes ?? [] });
     } catch (error) {
       console.warn(`The body field could not read a value: ${error.message}`);
       if (mine === generation && !gone) {
