@@ -258,6 +258,50 @@ export function blockDepth($pos) {
   return 0;
 }
 
+// A block of the field's own that holds a directive as its source wrote it, at the top of a body,
+// as a directive stands: an atom, `name`, read from the reader's node of `type` with `attrs`, each
+// also kept on its element as a data attribute, and written back as the HTML `write(attrs)` gives,
+// by default its `value` as it stands, so that opening a value changes no byte.
+export const directiveNode = (name, type, { attrs = {}, write = ({ value }) => value } = {}) => {
+  const marker = `data-${name.replaceAll('_', '-')}`;
+  const keys = Object.keys(attrs);
+  const given = (spec) => (Object.hasOwn(spec, 'default') ? spec.default : '');
+  return $nodeSchema(name, () => ({
+    group: TOP_ONLY,
+    atom: true,
+    isolating: true,
+    selectable: true,
+    draggable: true,
+    attrs,
+    parseDOM: [{ tag: `div[${marker}]`, getAttrs: (dom) => Object.fromEntries(keys.map((key) => [key, dom.dataset[key] ?? given(attrs[key])])) }],
+    toDOM: (node) => ['div', { [marker]: '', ...Object.fromEntries(keys.filter((key) => node.attrs[key] !== null).map((key) => [`data-${key}`, node.attrs[key]])) }],
+    parseMarkdown: {
+      match: (node) => node.type === type,
+      runner: (state, node, nodeType) => state.addNode(nodeType, Object.fromEntries(keys.map((key) => [key, node[key]]))),
+    },
+    toMarkdown: {
+      match: (node) => node.type.name === name,
+      runner: (state, node) => state.addNode('html', undefined, write(node.attrs)),
+    },
+  }));
+};
+
+// What a block's dialog answered, done to the block where it stands: taken out at
+// { remove: true }, or given the attributes `attrsOf(answer)` gives, where it gives any, null
+// where the answer changes nothing; nothing at all for no answer, or where the block or the
+// editor is gone.
+export function answered(view, getPos, node, answer, attrsOf) {
+  if (answer === null || view.isDestroyed) return;
+  const pos = getPos();
+  if (pos === undefined) return;
+  if (answer.remove) {
+    view.dispatch(view.state.tr.delete(pos, pos + node.nodeSize));
+    return;
+  }
+  const attrs = attrsOf(answer);
+  if (attrs !== null) view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, attrs));
+}
+
 // A block in place of an empty block, or after the block at the cursor, at the top of the body or
 // in the container the cursor is in, with the cursor after it, so that writing can go on, or
 // `inside` it, that far from its start.
@@ -390,13 +434,8 @@ function imageControls(initial, view, getPos, picture, frames) {
   if (view.state.doc.resolve(getPos()).parent.type.name !== GALLERY) {
     penOn(shown, say('body.imageEdit'), async () => {
       const answer = await editImage({ alt: node.attrs.alt, address: shown.dataset.state === 'shown' ? img.src : null, focalPoint: node.attrs.focalPoint, frames });
-      if (view.isDestroyed) return;
-      const pos = getPos();
-      if (answer !== null && pos !== undefined) {
-        if (answer.remove) view.dispatch(view.state.tr.delete(pos, pos + node.nodeSize));
-        else if (answer.alt !== node.attrs.alt || !samePoint(answer.focalPoint, node.attrs.focalPoint)) view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, alt: answer.alt, focalPoint: answer.focalPoint }));
-      }
-      view.focus();
+      answered(view, getPos, node, answer, ({ alt, focalPoint }) => (alt === node.attrs.alt && samePoint(focalPoint, node.attrs.focalPoint) ? null : { ...node.attrs, alt, focalPoint }));
+      if (!view.isDestroyed) view.focus();
     });
   }
 
@@ -474,13 +513,8 @@ function embedControls(initial, view, getPos) {
   };
   const pen = penOn(dom, say('body.embedEdit'), async () => {
     const answer = await editEmbed({ address: node.attrs.address });
-    if (view.isDestroyed) return;
-    const pos = getPos();
-    if (answer !== null && pos !== undefined) {
-      if (answer.remove) view.dispatch(view.state.tr.delete(pos, pos + node.nodeSize));
-      else if (answer.address !== node.attrs.address) view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { address: answer.address, value: writtenAddress(answer.address) }));
-    }
-    view.focus();
+    answered(view, getPos, node, answer, ({ address }) => (address === node.attrs.address ? null : { address, value: writtenAddress(address) }));
+    if (!view.isDestroyed) view.focus();
   });
   show();
   return {

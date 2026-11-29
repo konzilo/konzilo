@@ -8,7 +8,7 @@
 // (terms.js), or is null where there is no repository to ask, and then the field shows the IDs.
 
 import '../body/field.css';
-import { button, dialogOf, made, textRow } from '../body/dialog.js';
+import { answeringDialog, button, made, textRow } from '../body/dialog.js';
 import { languageTag, say } from '../interface-language.js';
 import { plain } from '../plain.js';
 import { ESCAPE_EVENT } from './widget.js';
@@ -336,17 +336,7 @@ export function mountAuthorsField(host, { value, changed, authors, label, forID 
 // the authors' own add() made it, or null when it was left.
 function addAuthor({ authors, name, root = document.body }) {
   return new Promise((resolve) => {
-    const { dialog, body } = dialogOf(say('authors.newTitle'));
-    dialog.classList.add('konzilo-dialog-narrow');
-    let done = false;
-    const finish = (answer) => {
-      if (done) return;
-      done = true;
-      if (dialog.open) dialog.close();
-      dialog.remove();
-      resolve(answer);
-    };
-    dialog.addEventListener('close', () => finish(null));
+    const { element: dialog, body, finish } = answeringDialog(say('authors.newTitle'), resolve);
     // An author being added is chosen once the commit is made, so the dialog waits for it.
     dialog.addEventListener('cancel', (event) => {
       if (accept.disabled) event.preventDefault();

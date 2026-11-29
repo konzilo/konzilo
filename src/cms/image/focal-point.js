@@ -12,7 +12,7 @@
 // The frames are drawn by the image's own proportions, as the build crops its master.
 
 import { cropOf, heldFocalPoint, MIDDLE, toThousandth } from '../../format/focal-point.js';
-import { button, dialogOf, made } from '../body/dialog.js';
+import { answeringDialog, button, made } from '../body/dialog.js';
 import { say } from '../interface-language.js';
 import '../body/field.css';
 import './field.css';
@@ -179,17 +179,7 @@ export function focalPointPicker(parent, { address = null, focalPoint = null, fr
 // null where it was left, with nothing changed.
 export function moveFocalPoint({ address, focalPoint = null, frames = [], root = document.body }) {
   return new Promise((resolve) => {
-    const { dialog, body } = dialogOf(say('image.focalPointEdit'));
-    dialog.classList.add('konzilo-dialog-narrow');
-    let done = false;
-    const finish = (answer) => {
-      if (done) return;
-      done = true;
-      if (dialog.open) dialog.close();
-      dialog.remove();
-      resolve(answer);
-    };
-    dialog.addEventListener('close', () => finish(null));
+    const { element: dialog, body, finish } = answeringDialog(say('image.focalPointEdit'), resolve);
     const picker = focalPointPicker(body, { address, focalPoint, frames });
     const actions = made('div', 'konzilo-dialog-actions', body);
     button('', say('body.cancel'), actions).addEventListener('click', () => finish(null));

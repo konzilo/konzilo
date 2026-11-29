@@ -102,7 +102,7 @@ test('gives the field the list of titles, what links need of the site, and the l
       languages,
       load: async () => ({
         mountBodyField: (_, given) => {
-          opened.push({ titles: given.titles, links: given.links, language: given.language });
+          opened.push({ titles: given.site.titles, links: given.site.links, language: given.site.language });
           return { setValue() {}, flush() {}, frame: { remove() {} }, value: '' };
         },
       }),

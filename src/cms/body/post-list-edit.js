@@ -11,26 +11,12 @@ import { readPostList } from '../../format/post-list.js';
 import rules from '../../format/rules.json' with { type: 'json' };
 import { wordsShown } from '../refusals.js';
 import { say } from '../interface-language.js';
-import { asking, button, dialogOf, made, textRow } from './dialog.js';
+import { answeringDialog, button, capitalised, checkRow, choices, dialogAnswers, dialogForm, made, selectRow, textRow } from './dialog.js';
 import { listGiven, newList, withoutGone } from './post-list.js';
 
 const ORDERED = new Set(['number', 'integer', 'date']);
 const OPERATORS = [['=', 'body.listOpIs'], ['!=', 'body.listOpIsNot'], ['<', 'body.listOpBelow'], ['<=', 'body.listOpAtMost'], ['>', 'body.listOpAbove'], ['>=', 'body.listOpAtLeast']];
 const ATTRIBUTES = rules.elements['post-list'].directive.attributes;
-
-const capitalised = (words) => words.charAt(0).toUpperCase() + words.slice(1);
-
-const selectRow = (parent, words, choices) => {
-  const row = made('label', 'konzilo-dialog-row', parent);
-  made('span', '', row).textContent = words;
-  const select = made('select', '', row);
-  for (const [value, shown] of choices) {
-    const option = made('option', '', select);
-    option.value = value;
-    option.textContent = shown;
-  }
-  return select;
-};
 
 const numberRow = (parent, words, { min, max } = {}) => {
   const input = textRow(parent, words);
@@ -41,38 +27,10 @@ const numberRow = (parent, words, { min, max } = {}) => {
   return input;
 };
 
-const checkRow = (parent, words) => {
-  const row = made('div', 'konzilo-dialog-check', parent);
-  const label = made('label', '', row);
-  const box = made('input', '', label);
-  box.type = 'checkbox';
-  made('span', '', label).textContent = words;
-  return box;
-};
-
-const choices = (select, list) => {
-  select.replaceChildren();
-  for (const [value, shown] of list) {
-    const option = made('option', '', select);
-    option.value = value;
-    option.textContent = shown;
-  }
-};
-
 export function editPostList({ settings: given = null, lists, terms = () => Promise.resolve(null), root = document.body }) {
   return new Promise((resolve) => {
     const adding = given === null;
-    const { dialog, body } = dialogOf(say(adding ? 'body.listAdd' : 'body.listEdit'));
-    dialog.classList.add('konzilo-post-list-editing');
-    let done = false;
-    const finish = (answer) => {
-      if (done) return;
-      done = true;
-      if (dialog.open) dialog.close();
-      dialog.remove();
-      resolve(answer);
-    };
-    dialog.addEventListener('close', () => finish(null));
+    const dialog = answeringDialog(say(adding ? 'body.listAdd' : 'body.listEdit'), resolve, 'konzilo-post-list-editing');
 
     // What the dialog holds, changed in place as the editor sets it.
     const held = structuredClone(given ?? newList());
@@ -81,8 +39,7 @@ export function editPostList({ settings: given = null, lists, terms = () => Prom
     const typeOf = () => lists.types?.[held.type] ?? null;
     const presentationOf = () => lists.presentations?.[held.presentation] ?? null;
 
-    const form = made('form', 'konzilo-dialog-form konzilo-post-list-form', body);
-    form.noValidate = true;
+    const form = dialogForm(dialog.body, 'konzilo-dialog-form konzilo-post-list-form');
 
     const typeNames = Object.entries(lists.types ?? {}).map(([name, type]) => [name, type.plural]);
     const type = selectRow(form, say('body.listType'), [['', say('body.listChooseType')], ...typeNames]);
@@ -139,12 +96,7 @@ export function editPostList({ settings: given = null, lists, terms = () => Prom
       note.textContent = words ? capitalised(words) : '';
     };
 
-    const actions = made('div', 'konzilo-dialog-actions', form);
-    const remove = adding ? null : button('konzilo-dialog-remove', say('body.listRemove'), actions);
-    button('', say('body.cancel'), actions).addEventListener('click', () => finish(null));
-    const accept = made('button', 'konzilo-dialog-accept', actions);
-    accept.type = 'submit';
-    accept.textContent = say('body.done');
+    dialogAnswers(form, dialog, adding ? null : { button: say('body.listRemove'), words: say('body.listRemoveAsk'), keepWords: say('body.listKeep') });
 
     // The order a list of the type takes: its default first, then title, its fields, and the
     // posts related to this one where the type has taxonomies.
@@ -257,7 +209,7 @@ export function editPostList({ settings: given = null, lists, terms = () => Prom
           return null;
         });
       }));
-      if (done) return;
+      if (dialog.closed()) return;
       const read = Object.fromEntries(Object.entries(known).filter(([, list]) => list !== null));
       const { settings: kept, gone } = withoutGone(held, lists, read);
       held.include = kept.include;
@@ -411,25 +363,8 @@ export function editPostList({ settings: given = null, lists, terms = () => Prom
         tell(refused);
         return;
       }
-      finish({ settings });
+      dialog.finish({ settings });
     });
-
-    if (remove) {
-      const backToForm = () => {
-        question.replaceWith(form);
-        remove.focus();
-      };
-      const { part: question, keep } = asking({ words: say('body.listRemoveAsk'), keepWords: say('body.listKeep'), kept: backToForm, removed: () => finish({ remove: true }) });
-      remove.addEventListener('click', () => {
-        form.replaceWith(question);
-        keep.focus();
-      });
-      dialog.addEventListener('cancel', (event) => {
-        if (!question.isConnected) return;
-        event.preventDefault();
-        backToForm();
-      });
-    }
 
     showTerms();
     showConditions();
@@ -437,8 +372,6 @@ export function editPostList({ settings: given = null, lists, terms = () => Prom
     showOptions();
     void readTerms();
 
-    root.append(dialog);
-    dialog.showModal();
-    type.focus();
+    dialog.open(root, type);
   });
 }

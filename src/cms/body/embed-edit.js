@@ -5,29 +5,15 @@
 
 import { embedOf } from '../../format/embeds.js';
 import rules from '../../format/rules.json' with { type: 'json' };
-import { asking, button, dialogOf, made, textRow } from './dialog.js';
+import { answeringDialog, capitalised, dialogAnswers, dialogForm, made, textRow } from './dialog.js';
 import { wordsShown } from '../refusals.js';
 import { say } from '../interface-language.js';
 
-const capitalised = (words) => words.charAt(0).toUpperCase() + words.slice(1);
-
 export function editEmbed({ address = null, root = document.body } = {}) {
   return new Promise((resolve) => {
-    const { dialog, body } = dialogOf(say(address === null ? 'body.embedAdd' : 'body.embedEdit'));
-    dialog.classList.add('konzilo-dialog-narrow');
+    const dialog = answeringDialog(say(address === null ? 'body.embedAdd' : 'body.embedEdit'), resolve);
 
-    let done = false;
-    const finish = (answer) => {
-      if (done) return;
-      done = true;
-      if (dialog.open) dialog.close();
-      dialog.remove();
-      resolve(answer);
-    };
-    dialog.addEventListener('close', () => finish(null));
-
-    const form = made('form', 'konzilo-dialog-form', body);
-    form.noValidate = true;
+    const form = dialogForm(dialog.body);
     const field = textRow(form, say('body.embedAddress'), { required: true });
     field.value = address ?? '';
     field.spellcheck = false;
@@ -35,12 +21,7 @@ export function editEmbed({ address = null, root = document.body } = {}) {
     made('p', 'konzilo-dialog-aside', form).textContent = say('body.embedServices', { names });
     const note = made('p', 'konzilo-dialog-note', form);
     note.setAttribute('role', 'alert');
-    const actions = made('div', 'konzilo-dialog-actions', form);
-    const remove = address === null ? null : button('konzilo-dialog-remove', say('body.embedRemove'), actions);
-    button('', say('body.cancel'), actions).addEventListener('click', () => finish(null));
-    const accept = made('button', 'konzilo-dialog-accept', actions);
-    accept.type = 'submit';
-    accept.textContent = say('body.done');
+    dialogAnswers(form, dialog, address === null ? null : { button: say('body.embedRemove'), words: say('body.embedRemoveAsk'), keepWords: say('body.embedKeep') });
 
     field.addEventListener('input', () => {
       note.textContent = '';
@@ -51,7 +32,7 @@ export function editEmbed({ address = null, root = document.body } = {}) {
       const written = field.value.trim();
       const refused = written === '' ? say('body.embedNoAddress') : wordsShown(embedOf(written, rules).reason);
       if (!refused) {
-        finish({ address: written });
+        dialog.finish({ address: written });
         return;
       }
       note.textContent = capitalised(refused);
@@ -59,27 +40,7 @@ export function editEmbed({ address = null, root = document.body } = {}) {
       field.focus();
     });
 
-    if (remove) {
-      const backToForm = () => {
-        question.replaceWith(form);
-        remove.focus();
-      };
-      const { part: question, keep } = asking({ words: say('body.embedRemoveAsk'), keepWords: say('body.embedKeep'), kept: backToForm, removed: () => finish({ remove: true }) });
-      remove.addEventListener('click', () => {
-        form.replaceWith(question);
-        keep.focus();
-      });
-      // Escape takes one step back, so what was typed before asking is not lost with the dialog.
-      dialog.addEventListener('cancel', (event) => {
-        if (!question.isConnected) return;
-        event.preventDefault();
-        backToForm();
-      });
-    }
-
-    root.append(dialog);
-    dialog.showModal();
-    field.focus();
+    dialog.open(root, field);
     field.setSelectionRange(field.value.length, field.value.length);
   });
 }

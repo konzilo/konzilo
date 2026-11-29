@@ -6,26 +6,15 @@
 // alt text as written and the focal point, `focalPoint`, as moved, { remove: true }, or null when
 // it was left. `choose` gives more images, or null where there is no library.
 
-import { asking, button, dialogOf, made } from './dialog.js';
+import { answeringDialog, button, dialogAnswers, dialogForm, made } from './dialog.js';
 import { moveFocalPoint } from '../image/focal-point.js';
 import { say } from '../interface-language.js';
 
 export function editGallery({ images, choose = null, picture = null, frames = [], root = document.body }) {
   return new Promise((resolve) => {
-    const { dialog, body } = dialogOf(say('body.galleryEdit'));
-    dialog.classList.add('konzilo-gallery-editing');
-    let done = false;
-    const finish = (answer) => {
-      if (done) return;
-      done = true;
-      if (dialog.open) dialog.close();
-      dialog.remove();
-      resolve(answer);
-    };
-    dialog.addEventListener('close', () => finish(null));
+    const dialog = answeringDialog(say('body.galleryEdit'), resolve, 'konzilo-gallery-editing');
 
-    const form = made('form', 'konzilo-gallery-form', body);
-    form.noValidate = true;
+    const form = dialogForm(dialog.body, 'konzilo-gallery-form');
     const list = made('ul', 'konzilo-gallery-rows', form);
     const rows = new Map();
 
@@ -146,12 +135,7 @@ export function editGallery({ images, choose = null, picture = null, frames = []
     }
     const note = made('p', 'konzilo-dialog-note', form);
     note.setAttribute('role', 'alert');
-    const actions = made('div', 'konzilo-dialog-actions', form);
-    const removeAll = button('konzilo-dialog-remove', say('body.galleryRemove'), actions);
-    button('', say('body.cancel'), actions).addEventListener('click', () => finish(null));
-    const accept = made('button', 'konzilo-dialog-accept', actions);
-    accept.type = 'submit';
-    accept.textContent = say('body.done');
+    dialogAnswers(form, dialog, { button: say('body.galleryRemove'), words: say('body.galleryRemoveAsk'), aside: say('body.imageRemoveAside'), keepWords: say('body.galleryKeep') });
 
     form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -163,26 +147,9 @@ export function editGallery({ images, choose = null, picture = null, frames = []
         blank[0].input.focus();
         return;
       }
-      finish({ images: ordered.map(({ entry, input, held }) => ({ ...entry, alt: input.value.trim(), focalPoint: held.focalPoint })) });
+      dialog.finish({ images: ordered.map(({ entry, input, held }) => ({ ...entry, alt: input.value.trim(), focalPoint: held.focalPoint })) });
     });
 
-    const backToForm = () => {
-      question.replaceWith(form);
-      removeAll.focus();
-    };
-    const { part: question, keep } = asking({ words: say('body.galleryRemoveAsk'), aside: say('body.imageRemoveAside'), keepWords: say('body.galleryKeep'), kept: backToForm, removed: () => finish({ remove: true }) });
-    removeAll.addEventListener('click', () => {
-      form.replaceWith(question);
-      keep.focus();
-    });
-    // Escape takes one step back, so what was changed before asking is not lost with the dialog.
-    dialog.addEventListener('cancel', (event) => {
-      if (!question.isConnected) return;
-      event.preventDefault();
-      backToForm();
-    });
-
-    root.append(dialog);
-    dialog.showModal();
+    dialog.open(root);
   });
 }

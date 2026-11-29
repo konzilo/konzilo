@@ -68,13 +68,9 @@ const sameBytes = (one, other) => one.replace(/\r\n?/g, '\n').trimEnd() === othe
 // `withPreview: false` for a field within another, the structure field's, which answers the
 // preview's clicks and tells it of its own.
 // `frames`: those an image's focal point is moved by in its dialog, the site's aspect ratios
-// (image/frames.js). `lists`: what a post list may name, as the generated configuration gives it,
-// and `terms(folder)` the terms of a taxonomy's folder, each { id, name } (crepe.js).
-// `forms`, `editable`, `formLabels` and `countsWithoutStorage` as the generated configuration
-// gives them (config.js): the site's forms by name, what an editor may change of each, their
-// labels, and whether the site counts visits without storage before consent.
-// `titles`, `links` and `language` as makeEditor() takes them (crepe.js), for internal links.
-export function mountBodyField(host, { value: given, changed, elements, forms = [], editable = {}, formLabels = {}, countsWithoutStorage = false, adminHost, library = null, smallestWidth = null, frames = [], lists = null, terms = null, titles = null, links = {}, language = null, withPreview = true }) {
+// (image/frames.js). `site`: what the field knows of the site, its forms, its post lists and its
+// internal links, as makeEditor() takes it (crepe.js).
+export function mountBodyField(host, { value: given, changed, elements, site = {}, adminHost, library = null, smallestWidth = null, frames = [], withPreview = true }) {
   const images = library && { choose: () => chooseImage({ library, smallestWidth }), chooseSeveral: () => chooseImage({ library, smallestWidth, several: true }), picture: library.picture };
   const frame = element('div', 'konzilo-body', host);
   const bar = element('div', 'konzilo-body-bar', frame);
@@ -195,12 +191,12 @@ export function mountBodyField(host, { value: given, changed, elements, forms = 
     try {
       const reader = await loadReader();
       const formula = takesFormulas(elements) ? await loadFormulas() : null;
-      hands = reader ? handsFor(reader, { elements, forms, editable, adminHost, formula }) : null;
+      hands = reader ? handsFor(reader, { elements, forms: site.forms ?? [], editable: site.editable ?? {}, adminHost, formula }) : null;
       showNote(offNote, reader ? null : say('body.checkOff'));
       // The site's body styles, where it names them, before the text is shown in them.
       const look = siteBodyStyles();
       await look?.ready;
-      made = await makeEditor({ root: visual, value: opening, elements, changed: () => schedule(), images, frames, forms, formLabels, editable, countsWithoutStorage, lists, terms, titles, links, language, classes: look?.classes ?? [] });
+      made = await makeEditor({ root: visual, value: opening, elements, changed: () => schedule(), images, frames, site, classes: look?.classes ?? [] });
     } catch (error) {
       console.warn(`The body field could not read a value: ${error.message}`);
       if (mine === generation && !gone) {

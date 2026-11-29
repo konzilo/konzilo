@@ -249,8 +249,10 @@
   cursor: pointer;
 }
 
-/* An embed in the field: what it is and where from, and nothing from the service itself. */
-.milkdown .ProseMirror .konzilo-embed-field {
+/* An embed, a post list, a form and the right to object in the field, each on a panel of its own:
+   what it is and what it holds, named, and nothing of what the site draws in its place, neither
+   the service's content, the posts nor the form. Each but the post list has a pen at its side. */
+.milkdown .ProseMirror :is(.konzilo-embed-field, .konzilo-post-list-field, .konzilo-form-field, .konzilo-objection-field) {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -263,33 +265,29 @@
   cursor: default;
 }
 
-.milkdown .ProseMirror .konzilo-embed-field.ProseMirror-selectednode {
+.milkdown .ProseMirror :is(.konzilo-embed-field, .konzilo-post-list-field, .konzilo-form-field, .konzilo-objection-field).ProseMirror-selectednode {
   outline: 2px solid var(--crepe-color-primary);
 }
 
-.konzilo-embed-address {
+.konzilo-embed-address,
+.konzilo-form-button,
+.konzilo-objection-line {
   font-size: 13px;
   color: var(--crepe-color-on-surface-variant);
   overflow-wrap: anywhere;
 }
 
-/* A post list in the field: what it is, the sentence of what it shows, which opens its dialog,
-   and a warning for each term it names that is no longer there. */
-.milkdown .ProseMirror .konzilo-post-list-field {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  margin: 16px 0;
-  padding: 12px 14px;
-  border-radius: 4px;
-  background: var(--crepe-color-surface-low);
-  color: var(--crepe-color-on-surface);
-  cursor: default;
+.konzilo-form-kind {
+  font-size: 13px;
+  color: var(--crepe-color-on-surface-variant);
 }
 
-.milkdown .ProseMirror .konzilo-post-list-field.ProseMirror-selectednode {
-  outline: 2px solid var(--crepe-color-primary);
+/* A post list: the sentence of what it shows, which opens its dialog, and a warning for each term
+   it names that is no longer there. */
+.milkdown .ProseMirror .konzilo-post-list-field {
+  align-items: flex-start;
+  gap: 4px;
+  padding-right: 14px;
 }
 
 .konzilo-post-list-label {
@@ -1050,39 +1048,6 @@ input.konzilo-display-width-pixels:disabled {
   background: #fff;
   color: inherit;
   font: inherit;
-}
-
-/* A form and the right to object in the field: what the site shows there, named, and nothing of
-   the form itself, which the site's design draws. */
-.milkdown .ProseMirror .konzilo-form-field,
-.milkdown .ProseMirror .konzilo-objection-field {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 16px 0;
-  padding: 12px 48px 12px 14px;
-  border-radius: 4px;
-  background: var(--crepe-color-surface-low);
-  color: var(--crepe-color-on-surface);
-  cursor: default;
-}
-
-.milkdown .ProseMirror .konzilo-form-field.ProseMirror-selectednode,
-.milkdown .ProseMirror .konzilo-objection-field.ProseMirror-selectednode {
-  outline: 2px solid var(--crepe-color-primary);
-}
-
-.konzilo-form-kind {
-  font-size: 13px;
-  color: var(--crepe-color-on-surface-variant);
-}
-
-.konzilo-form-button,
-.konzilo-objection-line {
-  font-size: 13px;
-  color: var(--crepe-color-on-surface-variant);
-  overflow-wrap: anywhere;
 }
 
 .konzilo-post-list-form fieldset {
