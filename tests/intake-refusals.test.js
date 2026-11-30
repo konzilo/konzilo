@@ -119,7 +119,7 @@ const cases = {
   'document-files': [() => run({ 'document-library/d0c000000001.json': documentEntry({ file: { en_GB: '/documents/annual-report.pdf', sv_SE: '/documents/arsredovisning.pdf' } }), 'reports/en-GB/aaaaaaaaaaaa.md': sourcePost({ title: 'A report', slug: 'a-report', status: 'published', file: 'd0c000000001' }) }, { ...reports, language: undefined, languages: ['en_GB', 'sv_SE'] }, { documents: originalOf() }), { field: 'file' }],
   'document-slug': [() => withDocument({ more: { 'document-library/d0c000000002.json': documentEntry({ title: 'Another' }) } }), { field: 'file' }],
   'document-original': [() => withDocument({ documents: () => null }), { field: 'file' }],
-  'document-large': [() => withDocument({ documents: originalOf(PDF_BYTES, 100 * 1024 * 1024 + 1) }), { field: 'file' }],
+  'document-large': [() => withDocument({ documents: originalOf(PDF_BYTES, 100_000_001) }), { field: 'file' }],
   'document-kind': [() => withDocument({ documents: originalOf(Buffer.from('PK\x03\x04')) }), { field: 'file' }],
   'document-pointer': [() => withDocument({ documents: (path) => ({ ...originalOf()(path), head: () => null }) }), { field: 'file' }],
   'documents-most': [() => withDocument({ file: ['d0c000000001', 'd0c000000002'] }), { field: 'file' }],

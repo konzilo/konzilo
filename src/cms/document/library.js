@@ -3,10 +3,9 @@
 // reads them from the source (src/service/documents.js); and what the editor makes of that: what the
 // list says of an entry beside its title, and the refusal of a deletion while a post names one.
 
-import { DOCUMENT_LIBRARY_FOLDER } from '../../format/documents.js';
+import { DOCUMENT_LIBRARY_FOLDER, documentSizeText } from '../../format/documents.js';
 import { languageTag, say } from '../interface-language.js';
 import { askSignedIn, fetching } from '../service.js';
-import { sizeWords } from './upload.js';
 
 export const DOCUMENTS = '/_konzilo/documents';
 
@@ -35,7 +34,7 @@ const postWords = ({ title, status }) => say(status === 'scheduled' ? 'document.
 // published and scheduled posts that name it, or that none does.
 export function aboutWords({ size, names }) {
   const named = names.length === 0 ? say('document.namedByNone') : say('document.namedBy', { posts: listed(names.map(postWords)) });
-  return size === null ? named : `${sizeWords(size, languageTag())} · ${named}`;
+  return size === null ? named : `${documentSizeText(size, languageTag())} · ${named}`;
 }
 
 // The marks of the list, by form, `document-library/<ID>`, as the patched list reads them.

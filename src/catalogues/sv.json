@@ -480,7 +480,7 @@
   "document.pickCorrected": "Välj en rättad fil…",
   "document.page": "1 sida",
   "document.pages": "{count} sidor",
-  "document.tooLarge": "Filen är större än de {most} MB som webbplatsen tar emot.",
+  "document.tooLarge": "Filen är större än de {most} som webbplatsen tar emot.",
   "document.notPdf": "Filen är ingen pdf, den enda sortens dokument som webbplatsen tar emot.",
   "document.notRead": "Pdf:en gick inte att läsa i den här webbläsaren. Inget har lagts till.",
   "document.reading": "Läser pdf:en…",

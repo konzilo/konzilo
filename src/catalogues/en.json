@@ -480,7 +480,7 @@
   "document.pickCorrected": "Choose a corrected file…",
   "document.page": "1 page",
   "document.pages": "{count} pages",
-  "document.tooLarge": "The file is larger than the {most} MB the site takes.",
+  "document.tooLarge": "The file is larger than the {most} the site takes.",
   "document.notPdf": "The file is no PDF, the one kind of document the site takes.",
   "document.notRead": "The PDF could not be read in this browser. Nothing has been added.",
   "document.reading": "Reading the PDF…",

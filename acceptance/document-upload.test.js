@@ -70,8 +70,8 @@ for (const [name, engine] of Object.entries(ENGINES)) {
       await call('open');
       await call('choose', { head: '<!doctype html>', name: 'report.pdf' });
       await fileField().getByRole('alert').filter({ hasText: 'The file is no PDF, the one kind of document the site takes.' }).waitFor();
-      await call('choose', { size: 100 * 1024 * 1024 + 1 });
-      await fileField().getByRole('alert').filter({ hasText: 'The file is larger than the 100 MB the site takes.' }).waitFor();
+      await call('choose', { size: 100_000_001 });
+      await fileField().getByRole('alert').filter({ hasText: /^The file is larger than the 100\sMB the site takes\.$/ }).waitFor();
       const { added, files, pages } = await record();
       assert.deepEqual([added, files, pages], [[], [], []]);
     });

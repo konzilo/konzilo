@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { describe, test } from 'node:test';
 
 import { aboutMarks, aboutWords, deletionRefusal, documentsFrom } from '../src/cms/document/library.js';
-import { coverScale, documentProblem, MOST_COVER_PIXELS, sizeWords } from '../src/cms/document/upload.js';
+import { coverScale, documentProblem, MOST_COVER_PIXELS } from '../src/cms/document/upload.js';
 import { uploadedName } from '../src/format/masters.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 
@@ -24,15 +24,15 @@ describe('a file chosen as a document', () => {
     assert.equal(await documentProblem(new File([], 'empty.pdf')), 'The file is no PDF, the one kind of document the site takes.');
   });
 
-  test('is refused over 100 MB, before its bytes are read', async () => {
+  test('is refused over 100 MB, 100,000,000 bytes, as every size the site writes is counted, before its bytes are read', async () => {
     useInterfaceLanguage('en');
-    const large = { size: 100 * 1024 * 1024 + 1, slice: () => assert.fail('nothing is read') };
-    assert.equal(await documentProblem(large), 'The file is larger than the 100 MB the site takes.');
+    const large = { size: 100_000_001, slice: () => assert.fail('nothing is read') };
+    assert.equal(await documentProblem(large), 'The file is larger than the 100\u00a0MB the site takes.');
     const most = new File([Buffer.from('%PDF-1.7')], 'most.pdf');
-    Object.defineProperty(most, 'size', { value: 100 * 1024 * 1024 });
+    Object.defineProperty(most, 'size', { value: 100_000_000 });
     assert.equal(await documentProblem(most), null);
     useInterfaceLanguage('sv');
-    assert.equal(await documentProblem(large), 'Filen är större än de 100 MB som webbplatsen tar emot.');
+    assert.equal(await documentProblem(large), 'Filen är större än de 100\u00a0MB som webbplatsen tar emot.');
   });
 
   test('gets its original\'s name as an uploaded image\'s, so that the same file twice is one original', async () => {
@@ -51,27 +51,19 @@ describe('a file chosen as a document', () => {
     assert.ok(842 * scale < 16383);
     assert.equal(Math.round(595 * coverScale({ width: 842, height: 595 }, 1000)), Math.round(595 * 1000 / 842), 'by its longest side, landscape too');
   });
-
-  test('has its size said in the interface language\'s decimal mark', () => {
-    assert.equal(sizeWords(2_516_582, 'en-GB'), '2.4 MB');
-    assert.equal(sizeWords(2_516_582, 'sv-SE'), '2,4 MB');
-    assert.equal(sizeWords(31_000, 'en-GB'), '30 kB');
-    assert.equal(sizeWords(52_428_800, 'en-GB'), '50 MB');
-    assert.equal(sizeWords(900, 'en-GB'), '900 B');
-  });
 });
 
 const ANNUAL = { id: 'd0c000000001', title: 'Annual report', size: 2_516_582, names: [{ id: 'aaaaaaaaaaaa', type: 'report', title: 'The annual report', status: 'published' }, { id: 'bbbbbbbbbbbb', type: 'report', title: 'Next year', status: 'scheduled' }] };
 const ANNEX = { id: 'd0c000000002', title: 'Annex', size: null, names: [] };
 
 describe('the document library\'s list', () => {
-  test('says beside each entry its file\'s size and the published and scheduled posts that name it', () => {
+  test('says beside each entry its file\'s size, in thousands as the site says it, and the published and scheduled posts that name it', () => {
     useInterfaceLanguage('en');
-    assert.equal(aboutWords(ANNUAL), '2.4 MB · Named by “The annual report” and “Next year” (scheduled)');
+    assert.equal(aboutWords(ANNUAL), '2.5\u00a0MB · Named by “The annual report” and “Next year” (scheduled)');
     assert.equal(aboutWords(ANNEX), 'Named by no published or scheduled post');
     assert.deepEqual(aboutMarks([ANNUAL, ANNEX]), { 'document-library/d0c000000001': aboutWords(ANNUAL), 'document-library/d0c000000002': aboutWords(ANNEX) });
     useInterfaceLanguage('sv');
-    assert.equal(aboutWords(ANNUAL), '2,4 MB · Nämns av ”The annual report” och ”Next year” (schemalagt)');
+    assert.equal(aboutWords(ANNUAL), '2,5\u00a0MB · Nämns av ”The annual report” och ”Next year” (schemalagt)');
   });
 
   test('asks the service with what the editor signed in with, never kept by the browser', async () => {
