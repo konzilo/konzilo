@@ -41,7 +41,7 @@ const text = (value) => (value === undefined || value === null ? '' : typeof val
 // { reason }, each with any `warnings`, { part, reason }. `images(address, field)` gives a
 // master's address, or { reason }. A field is named in a reason by its label, `named(name)`,
 // as the form shows it. `type` is the post's.
-function fieldValue(field, value, { images, terms }, named, type) {
+function fieldValue(field, value, { images, terms, documents }, named, type) {
   if (TEXT_FIELDS.includes(field.kind)) {
     const written = text(value)?.trim();
     if (written === undefined || written === null) return { reason: say('refusal.field-text', { field: named(field.name) }) };
@@ -60,6 +60,8 @@ function fieldValue(field, value, { images, terms }, named, type) {
       return terms(field, value);
     case 'meta':
       return ownField(field, value, named);
+    case 'document':
+      return documents(field, value);
     default:
       return {};
   }

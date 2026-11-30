@@ -12,6 +12,7 @@ import { catalogueFor, INTERFACE_LANGUAGES, labelIn, SOURCE_LANGUAGE } from './c
 import { freeze, interfaceLanguagesNamed, isLinkAddress, isObject, label, onlyKeys as checkedKeys, SERVICE_ID, text } from './checks.js';
 import { addressSteps, DATE_TOKENS, stepsGive, takesSteps } from './format/addresses.js';
 import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STRUCTURED_DATA_TYPE, fieldsWith } from './format/built-in-types.js';
+import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER } from './format/documents.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
 import { suffixTakenIn } from './format/public-suffixes.js';
 import { readComponents, withComponents } from './format/components.js';
@@ -89,8 +90,12 @@ export const POST = 'post';
 export const IMAGE = 'image';
 
 // The value types of a post's fields of the site's own, which never choose a
-// post or an image.
-export const FIELD_TYPES = Object.freeze(Object.fromEntries(Object.entries(SETTING_TYPES).filter(([type]) => type !== POST && type !== IMAGE)));
+// post or an image, and may name documents of the document library, which no
+// setting does.
+export const FIELD_TYPES = Object.freeze({
+  ...Object.fromEntries(Object.entries(SETTING_TYPES).filter(([type]) => type !== POST && type !== IMAGE)),
+  [DOCUMENT]: Object.freeze([DOCUMENT]),
+});
 
 // The frontmatter key that holds a post's old addresses, the addresses it had
 // before its slug changed, in every type with an address. Every
@@ -980,6 +985,7 @@ const siteCollections = {
   settings: 'the site settings',
   consent: 'the service registry',
   [IMAGE_LIBRARY_FOLDER]: 'the image library',
+  [DOCUMENT_LIBRARY_FOLDER]: 'the document library',
 };
 
 // A menu: its name is the file of its entries and its entry in the
@@ -1142,6 +1148,12 @@ function typeOf(name, type, path, site, problems) {
   for (const [field, declared] of builtIn ? fieldsWith(name, own) : own) {
     const read = fieldOf(field, declared, `${path}.fields.${field}`, site.taxonomies, problems);
     if (!read) continue;
+    // A built-in type's own fields are kept in a group the editor reads by a field's name alone
+    // (ownFieldsOf()), which a choice of documents, a relation as a term is, cannot be.
+    if (builtIn && read.kind === DOCUMENT) {
+      problems.push(`${path}.fields.${field}: a field of kind document is a type of the site's own's; give the documents a type of their own, whose posts name them`);
+      continue;
+    }
     if (read.kind === 'terms' && read.taxonomy) {
       if (taken.has(read.taxonomy.name)) problems.push(`${path}.fields.${field}: a second field for the taxonomy ${read.taxonomy.name}`);
       taken.add(read.taxonomy.name);
@@ -1424,7 +1436,17 @@ function metaField(name, field, path, problems) {
     problems.push(`${path}.type: only a site setting can be an image; a post's field cannot`);
     return null;
   }
+  if (field.type === DOCUMENT) return documentField(name, field, path, problems);
   return { kind: 'meta', ...ownField(name, field, path, problems, undefined, FIELD_TYPES) };
+}
+
+// A field that names documents of the document library, by their entries' IDs in source and their
+// addresses in a content file: a list of them, or as many as its `most`, one where it is 1.
+function documentField(name, field, path, problems) {
+  const { most: given, ...rest } = field;
+  const most = given === undefined ? null : Number.isSafeInteger(given) && given > 0 ? given : undefined;
+  if (most === undefined) problems.push(`${path}.most: must be a whole number from 1, the most documents a post takes`);
+  return { kind: DOCUMENT, ...ownField(name, rest, path, problems, undefined, FIELD_TYPES), most: most ?? null };
 }
 
 // A value of the site's own: its label, its type, the control that shows it,

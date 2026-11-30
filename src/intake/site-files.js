@@ -34,6 +34,7 @@ export function notFoundFiles(run, files) {
     const path = post.tag === main || !post.tag ? 'not-found.md' : `not-found/${post.tag}.md`;
     const from = climb(path);
     post.masters = new Map();
+    post.documents = new Map();
     const hands = handsFor(post, run, from);
     const { body, problems, warnings, embeds } = writtenBody(post, hands);
     if (problems.length > 0) {
@@ -51,6 +52,7 @@ export function notFoundFiles(run, files) {
       warnings: warnings.map((warning) => inBody(warning, post)),
       terms: [],
       masters: post.masters,
+      documents: post.documents,
       notFound: true,
     };
   }

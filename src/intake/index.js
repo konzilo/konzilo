@@ -14,6 +14,7 @@ import { DRAFT, POST_STATUSES, PUBLISHED, SCHEDULED } from '../format/post-statu
 import { REDIRECTS_FILE } from '../format/redirects.js';
 import { START_PAGE, startFile } from '../format/start-page.js';
 import { TRIGGERS, triggersGiven } from '../format/triggers.js';
+import { documentFile, factsFile } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { siteDescription } from '../site-description.js';
 import { addressWanted, allOthers, earlier, holdAddresses, oldAddressesOf } from './addresses.js';
@@ -39,7 +40,10 @@ const STATUSES = new Set(POST_STATUSES);
 // source file's path, { by, admin, reviewer, feedReader, released }, `released` where the feed
 // reader released a post made from a feed by a change since, which the last change came after; a
 // path it does not name is not held to a role.
-// `images(path)`: what an original below `media/` is, as images.js gives it. `adminHost`: the host
+// `images(path)`: what an original below `media/` is, as images.js gives it. `documents(path)`: what
+// an original below `documents/` is, as its LFS pointer says, { hash, size, head(), contents() },
+// `head()` reading its first bytes and `contents()` the whole, or null where there is none
+// (document-originals.js). `adminHost`: the host
 // no link may lead to, or null. `publicHosts`: the hosts visitors reach the site on, which no
 // service an Admin declares may name (declared-services.js). `reader`: the Markdown reader, the
 // site's own but in a test of what happens when it breaks. `preview`: the paths of the source files
@@ -82,7 +86,7 @@ export function intake(options) {
   }
 }
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, components = null, assume = null }, excluded) {
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, components = null, assume = null }, excluded) {
   const run = {
     site,
     now: clock,
@@ -91,6 +95,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     ledger: ledger === null ? emptyLedger() : normalLedger(ledger),
     changes,
     images: heldFromReviewers(images, changes),
+    documents: heldFromReviewers(documents, changes),
     adminHost,
     publicHosts,
     reader,
@@ -105,6 +110,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     source: readSource(files, site),
   };
   run.refusals.push(...run.source.refusals);
+  readDocumentLibrary(run);
   readTerms(run);
   readAdminFiles(run);
   holdPostsTaken(run);
@@ -119,6 +125,20 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
   // The posts whose publishing released another, which must be published themselves.
   run.counted = new Set(run.source.posts.filter((post) => post.triggers && post.on && !post.out).flatMap((post) => post.happened.flat().filter(({ by, at }) => by && at <= post.dated).map(({ by }) => by.key)));
   return run;
+}
+
+// The document library's entries: one a Reviewer changed is none the site takes, and the posts that
+// name it are refused, naming it; and the entries by the slug each gives, of which two with one are
+// refused (documents.js).
+function readDocumentLibrary(run) {
+  run.documentSlugs = new Map();
+  for (const entry of run.source.documents.values()) {
+    const change = reviewersChange(run, entry.path);
+    if (change) entry.held = reviewerReason(change, entry.path);
+    const slug = entry.value?.slug;
+    if (typeof slug !== 'string') continue;
+    run.documentSlugs.set(slug, [...(run.documentSlugs.get(slug) ?? []), entry.id]);
+  }
 }
 
 const PROTECTED = (path) => path === 'settings.json' || path === 'redirects.json' || path === 'services.json' || (path.startsWith('menus/') && path.endsWith('.json'));
@@ -477,6 +497,7 @@ function writePost(post, run) {
     ],
     terms: [...post.termIds],
     masters: post.masters,
+    documents: post.documents,
     fromFeed: isFeedPost(post.fields),
   };
 }
@@ -531,6 +552,7 @@ function assemble(run) {
   const files = new Map();
   const keep = new Set();
   const masters = new Map();
+  const documents = new Map();
   const embeds = new Set();
   notFoundFiles(run, files);
   for (const post of source.posts) {
@@ -540,12 +562,14 @@ function assemble(run) {
       keep.add(previous.path);
       for (const path of previous.names?.terms ?? []) keep.add(path);
       for (const name of previous.names?.media ?? []) keep.add(`media/${name}`);
+      for (const slug of previous.names?.documents ?? []) for (const path of [documentFile(slug), factsFile(slug)]) keep.add(path);
       for (const service of previous.names?.embeds ?? []) embeds.add(service);
       continue;
     }
     if (!post.written) continue;
     if (!post.written.notFound) files.set(post.written.path, post.written.contents);
     for (const [path, contents] of post.written.masters) masters.set(path, contents);
+    for (const document of post.written.documents.values()) for (const file of document.files) documents.set(file.path, file);
     for (const service of post.written.embeds ?? []) embeds.add(service);
   }
   termFiles(run, files);
@@ -564,10 +588,13 @@ function assemble(run) {
   const next = source.posts.map((post) => post.waiting).filter(Boolean).sort()[0] ?? null;
   const updated = nextLedger(run, settings);
   for (const [path, contents] of masters) if (contents !== undefined) files.set(path, contents);
+  for (const [path, file] of documents) files.set(path, file);
   files.set(POST_IDS_FILE, ledgerFile(updated));
   const refusals = [...run.refusals, ...source.posts.flatMap((post) => run.refused.get(post.key) ?? [])];
   return {
-    files: [...files].map(([path, contents]) => ({ path, contents })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+    // A document's file comes as the seam gives it, its contents a function that reads them, with
+    // its hash, by which the content folder's writer leaves the same bytes alone.
+    files: [...files].map(([path, contents]) => (documents.get(path) === contents ? contents : { path, contents })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
     refusals,
     warnings: run.warnings,
     keep: [...keep].sort(),

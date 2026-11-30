@@ -404,3 +404,33 @@ describe('a form field\'s label', () => {
     }
   });
 });
+
+describe('a field of kind document', () => {
+  const types = (fields, more = {}) => ({ report: { label: 'Report', plural: 'Reports', collection: 'reports', address: '/reports/{slug}/', elements: ['paragraph'], fields }, ...more });
+  const read = (fields, more) => siteDescription({ language: 'en_GB', types: types(fields, more) });
+
+  test('is a type\'s own field, holding a list of documents, or as many as its most', () => {
+    const fields = read({ file: { label: 'File', type: 'document', control: 'document', most: 1, required: true }, annexes: { label: 'Annexes', type: 'document', control: 'document' } }).types.report.fields;
+    assert.deepEqual(fields.find((field) => field.name === 'file'), { name: 'file', kind: 'document', label: 'File', type: 'document', control: 'document', required: true, most: 1 });
+    assert.deepEqual(fields.find((field) => field.name === 'annexes'), { name: 'annexes', kind: 'document', label: 'Annexes', type: 'document', control: 'document', required: false, most: null });
+  });
+
+  test('is refused another control, a most that is no whole number from 1, options, and a built-in type', () => {
+    for (const [field, problem] of [
+      [{ label: 'File', type: 'document', control: 'text' }, /types\.report\.fields\.file\.control: "text" cannot show a field of the type document, which takes document/],
+      [{ label: 'File', type: 'document', control: 'document', most: 0 }, /types\.report\.fields\.file\.most: must be a whole number from 1, the most documents a post takes/],
+      [{ label: 'File', type: 'document', control: 'document', options: ['a'] }, /types\.report\.fields\.file\.options: only a field shown as a select has options/],
+    ]) {
+      assert.throws(() => read({ file: field }), (error) => problem.test(error.message), JSON.stringify(field));
+    }
+    assert.throws(() => siteDescription({ language: 'en_GB', types: { article: { collection: 'articles', address: '/{slug}/', elements: ['paragraph'], fields: { file: { label: 'File', type: 'document', control: 'document' } } } } }), /types\.article\.fields\.file: a field of kind document is a type of the site's own's; give the documents a type of their own, whose posts name them/);
+  });
+
+  test('is no setting\'s type', () => {
+    assert.throws(() => siteDescription({ language: 'en_GB', types: types({}), settings: { report: { label: 'Report', type: 'document', control: 'document' } } }), /settings\.report\.type: "document" is not one of/);
+  });
+
+  test('keeps the document library\'s folder from every type and taxonomy', () => {
+    assert.throws(() => siteDescription({ language: 'en_GB', types: { report: { label: 'Report', plural: 'Reports', collection: 'document-library', address: '/reports/{slug}/', elements: ['paragraph'] } } }), /document-library is the collection of the document library/);
+  });
+});
