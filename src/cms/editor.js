@@ -32,6 +32,7 @@ import { registerHistory } from './history/register.js';
 import { registerDeleted } from './deleted/register.js';
 import { registerPassage } from './passage/register.js';
 import { registerNotFound } from './not-found/register.js';
+import { registerRedirects } from './redirects/register.js';
 import { registerFeeds } from './feeds/register.js';
 import { chosenLanguage, followSite, languageChanged, loadedWith, say, useInterfaceLanguage } from './interface-language.js';
 import './form.css';
@@ -70,6 +71,7 @@ function start() {
   registerDeleted(CMS, config, { history, lock });
   registerPassage(CMS, config);
   registerNotFound(CMS, config, { lock });
+  registerRedirects(CMS, config, { lock });
   registerFeeds(CMS);
   if (konzilo.forms) {
     registerSubmissions(CMS);

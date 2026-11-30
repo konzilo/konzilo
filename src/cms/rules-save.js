@@ -1,5 +1,5 @@
 // The editor's one save of the site's redirect rules (ADR 0036), which the *Redirects* page and
-// *Addresses not found* both make: a change to the rules of the source's `redirects.json`, made to
+// *Addresses not found* both make: a change to the rules of the source's redirects.json, made to
 // the file as it stands, and saved by one commit through Forgejo's API with what Sveltia signed in
 // with, so that Forgejo records the Admin's push, which the build goes by (ADR 0008). The rules are
 // checked first as the intake checks them, since a file it refuses holds up every rule in it: a

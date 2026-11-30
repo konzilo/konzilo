@@ -6,7 +6,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
+import { readSiteRules, saveChange } from '../src/cms/redirects/client.js';
 import { AT_ONCE, pageOf, ruleOf, rowsFound, rowsOf, withoutRule, withPatternOrder, withRule } from '../src/cms/redirects/rules.js';
+import { pause, rulesForgejo, SIGNED_IN, SOURCE } from './lib/rules-forgejo.js';
 
 const HARBOUR = { id: 'aaaaaaaaaaaa', type: 'article', collection: 'articles', title: 'The harbour', status: 'published', published: true, address: '/the-harbour/', others: [{ address: '/campaign/', answer: 302 }, { address: '/harbour-sale/', answer: 'show' }], old: ['/harbour/', '/gone-elsewhere/'] };
 const LIGHTHOUSE = { id: 'bbbbbbbbbbbb', type: 'article', collection: 'articles', title: 'The lighthouse', status: 'draft', published: false, address: null, others: [{ address: '/beacon/', answer: 301 }], old: [] };
@@ -143,5 +145,43 @@ describe('a change to the site\'s rules', () => {
     assert.deepEqual(withPatternOrder(mixed, ['^/r/$', '^/p/$', '^/q/$']).rules.map((rule) => rule.from ?? rule.pattern), ['^/r/$', '/b/', '^/p/$', '^/q/$']);
     assert.deepEqual(withPatternOrder(mixed, ['^/q/$', '^/p/$']).rules.map((rule) => rule.from ?? rule.pattern), ['^/q/$', '/b/', '^/p/$', '^/r/$']);
     assert.deepEqual(withPatternOrder(mixed, ['^/p/$', '^/q/$', '^/r/$']), { unchanged: true });
+  });
+});
+
+describe('what the page reads and saves', () => {
+  test('reads the site\'s rules from the source as the Admin, and tells a file the site cannot read', async () => {
+    const source = rulesForgejo({ text: '{ "rules": [{ "from": "/gone/", "status": 410 }] }' });
+    assert.deepEqual(await readSiteRules({ ...SOURCE, get: source.ask }), { rules: [{ from: '/gone/', status: 410 }] });
+    assert.ok(source.asked.every(({ authorization }) => authorization === SIGNED_IN));
+    assert.deepEqual(await readSiteRules({ ...SOURCE, get: rulesForgejo().ask }), { rules: [] });
+    assert.deepEqual(await readSiteRules({ ...SOURCE, get: rulesForgejo({ text: '[{ "from": "/gone/", "status": 410 }]' }).ask }), { rules: [{ from: '/gone/', status: 410 }] });
+    assert.deepEqual(await readSiteRules({ ...SOURCE, get: rulesForgejo({ text: 'not json' }).ask }), { unreadable: true });
+  });
+
+  test('saves each change as one commit, made again from the file as it then is, and refuses one whose rule another took away meanwhile', async () => {
+    const theirs = { from: '/theirs/', status: 410 };
+    const raced = rulesForgejo({ text: '{ "rules": [{ "from": "/b/", "status": 410 }] }', answers: [409], between: (file) => ({ text: file.text.replace('"rules": [', `"rules": [${JSON.stringify(theirs)}, `) }) });
+    assert.deepEqual(await saveChange({ ...SOURCE, ask: raced.ask, pause, held: HELD, change: { was: '/b/', rule: { from: '/c/', status: 410 } } }), { saved: true });
+    assert.deepEqual(JSON.parse(raced.file().text).rules, [theirs, { from: '/c/', status: 410 }]);
+    assert.match(raced.commits[0].message, /\/b\//);
+
+    const removed = rulesForgejo({ text: '{ "rules": [{ "from": "/b/", "status": 410 }] }', answers: [409], between: () => ({ text: '{ "rules": [] }' }) });
+    assert.deepEqual(await saveChange({ ...SOURCE, ask: removed.ask, pause, held: HELD, change: { was: '/b/', rule: { from: '/c/', status: 410 } } }), { refusal: { name: 'redirects.gone', values: { source: '/b/' } } });
+    assert.equal(removed.commits.length, 0);
+
+    const source = rulesForgejo({ text: '{ "rules": [{ "from": "/b/", "status": 410 }, { "pattern": "^/p/$", "status": 410 }, { "pattern": "^/q/$", "status": 410 }] }' });
+    assert.deepEqual(await saveChange({ ...SOURCE, ask: source.ask, pause, held: HELD, change: { order: ['^/q/$', '^/p/$'] } }), { saved: true });
+    assert.deepEqual(await saveChange({ ...SOURCE, ask: source.ask, pause, held: HELD, change: { remove: '/b/' } }), { saved: true });
+    assert.deepEqual(JSON.parse(source.file().text).rules.map((rule) => rule.from ?? rule.pattern), ['^/q/$', '^/p/$']);
+    assert.equal(source.commits.length, 2);
+  });
+
+  test('refuses before saving a rule the intake refuses, with the intake\'s reason', async () => {
+    const source = rulesForgejo({ text: '{ "rules": [{ "from": "/new/", "to": "/old/", "status": 301 }] }' });
+    for (const [rule, name] of [[{ from: '/old/', to: '/new/', status: 301 }, 'refusal.rule-loop'], [{ from: 'old', status: 410 }, 'refusal.rule-source'], [{ from: '/_astro/x.js', status: 410 }, 'refusal.rule-reserved'], [{ pattern: '^/a/(.*)$', to: '/a/$1', status: 301 }, 'refusal.rule-target'], [{ from: '/new', status: 410 }, 'refusal.rule-twice']]) {
+      const { refusal } = await saveChange({ ...SOURCE, ask: source.ask, pause, held: HELD, change: { rule } });
+      assert.equal(refusal?.name, name, JSON.stringify(rule));
+    }
+    assert.equal(source.commits.length, 0);
   });
 });

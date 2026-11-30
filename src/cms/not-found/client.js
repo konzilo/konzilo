@@ -1,6 +1,6 @@
 // What the *Addresses not found* page asks of the service and of Forgejo (ADR 0040): the addresses
 // visitors asked for in vain, as the service counts them, one hidden, and a rule made for one.
-// *Redirect…* and *Answer 410* add the rule to the source's `redirects.json` by the editor's one
+// *Redirect…* and *Answer 410* add the rule to the source's redirects.json by the editor's one
 // save of the redirect rules, which the *Redirects* page makes too (rules-save.js, ADR 0036): one
 // commit made through Forgejo's API with what Sveltia signed in with, checked first as the intake
 // checks it, and made again from the file as it then is where another commit came first. It holds

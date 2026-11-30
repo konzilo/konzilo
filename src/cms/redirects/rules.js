@@ -3,7 +3,7 @@
 // addresses, the site's exact rules, the automatic old addresses, then the patterns in their
 // order, each with where it comes from, what it answers and where it leads, a post or a term by
 // its title, and one that something higher in the order holds first marked as shadowed, as the
-// build warns of it. The site's rules are the source's `redirects.json`, the posts' other
+// build warns of it. The site's rules are the source's redirects.json, the posts' other
 // addresses their source files, and the old addresses what the last build wrote, as the service
 // gives them (src/service/redirects-admin.js).
 //
@@ -39,7 +39,7 @@ const siteKey = (address) => {
 };
 
 /**
- * The rows of the page. `rules`: the source's rules, as its `redirects.json` holds them. `posts`,
+ * The rows of the page. `rules`: the source's rules, as its redirects.json holds them. `posts`,
  * `terms`: as the service gives them. Each row is { kind, source, answer, target, shadowedBy,
  * waiting, problem, rule }: `kind` 'other', 'site', 'old' or 'pattern'; `answer` a status or
  * 'show'; `target` { post }, { term }, { to } or null; `shadowedBy` null, or what holds the
