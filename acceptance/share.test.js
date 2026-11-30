@@ -88,7 +88,8 @@ describe('share links', () => {
       assert.match(at.pathname, new RegExp(`^/share/[A-Za-z0-9_-]{22}/${SLUG}/$`));
       assert.equal(at.hash, '', 'the secret is out of the address bar');
       const [id] = at.pathname.split('/').slice(2, 3);
-      const cookies = await context.cookies(site.origin.preview);
+      // The cookies the page's own address is sent, which a cookie for another path is not.
+      const cookies = await context.cookies(page.url());
       assert.deepEqual(cookies.map(({ name, path, httpOnly, sameSite, secure }) => ({ name, path, httpOnly, sameSite, secure })), [{ name: 'konzilo-share', path: `/share/${id}/`, httpOnly: true, sameSite: 'Lax', secure: false }]);
       // Nothing of it at the share's address without the cookie.
       assert.equal((await fetch(`${site.origin.preview}/share/${id}/${SLUG}/`)).status, 403);
