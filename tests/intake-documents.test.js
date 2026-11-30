@@ -213,6 +213,56 @@ describe('the ledger\'s documents', () => {
   });
 });
 
+// ADR 0036: a document's old addresses come from the ledger's record of where it was live, into the
+// content folder's redirects.json with the site's rules: a 301 from where it was to where it is, and
+// a 410 at each address where it was while it is live nowhere, unless a rule of the site's answers
+// there. An address never live has no rule, and answers 404.
+describe('a document\'s old addresses', () => {
+  const history = (...steps) => {
+    let ledger = null;
+    return steps.map((files, index) => {
+      const result = build(files, { ledger, now: new Date(NOW.valueOf() + index * 86400000) });
+      ledger = JSON.parse(written(result)['.post-ids.json']);
+      return JSON.parse(written(result)['redirects.json']).rules;
+    });
+  };
+  const renamed = library({ [ANNUAL]: entry({ slug: 'annual-report' }) });
+
+  test('lead from each address it was live at to its new one', () => {
+    const [first, second] = history({ [THE_POST]: report({ file: ANNUAL }) }, { [THE_POST]: report({ file: ANNUAL }), ...renamed });
+    assert.deepEqual(first, []);
+    assert.deepEqual(second, [{ from: '/documents/annual-report-2026.pdf', to: '/documents/annual-report.pdf', status: 301 }]);
+  });
+
+  test('answer 410 for good once nothing published names it, and nothing where it is live again', () => {
+    const [, , gone, later, back] = history(
+      { [THE_POST]: report({ file: ANNUAL }) },
+      { [THE_POST]: report({ file: ANNUAL }), ...renamed },
+      { [THE_POST]: report({}), ...renamed },
+      { [THE_POST]: report({}), ...renamed },
+      { [THE_POST]: report({ file: ANNUAL }) },
+    );
+    const goneRules = [{ from: '/documents/annual-report-2026.pdf', status: 410 }, { from: '/documents/annual-report.pdf', status: 410 }];
+    assert.deepEqual(gone, goneRules);
+    assert.deepEqual(later, goneRules);
+    assert.deepEqual(back, [{ from: '/documents/annual-report.pdf', to: '/documents/annual-report-2026.pdf', status: 301 }]);
+  });
+
+  test('give way to a rule of the site\'s at the address', () => {
+    const rules = { 'redirects.json': { rules: [{ from: '/documents/annual-report-2026.pdf', to: 'https://archive.example.com/annual-report-2026.pdf', status: 301 }] } };
+    const [, gone] = history({ [THE_POST]: report({ file: ANNUAL }) }, { [THE_POST]: report({}), ...rules });
+    assert.deepEqual(gone, [{ from: '/documents/annual-report-2026.pdf', to: 'https://archive.example.com/annual-report-2026.pdf', status: 301 }]);
+    const pattern = { pattern: '^/documents/(.+)$', to: 'https://archive.example.com/$1', status: 301 };
+    const [, led] = history({ [THE_POST]: report({ file: ANNUAL }) }, { [THE_POST]: report({}), 'redirects.json': { rules: [pattern] } });
+    assert.deepEqual(led, [pattern]);
+  });
+
+  test('are none for a document a draft alone has named', () => {
+    const [, after] = history({ [THE_POST]: report({ file: ANNUAL, status: 'draft' }) }, { [THE_POST]: report({ status: 'draft' }) });
+    assert.deepEqual(after, []);
+  });
+});
+
 describe('a refused document', () => {
   // By the words' key, what makes it: each names the post and the field.
   const cases = {
@@ -258,5 +308,63 @@ describe('a refused document', () => {
     const result = run({ ...library(), [THE_POST]: report({}) }, required, { documents: seam().documents });
     const found = result.refusals.find((one) => one.name === 'refusal.field-required');
     assert.equal(found?.field.name, 'file');
+  });
+});
+
+describe('a body link to a document', () => {
+  const linking = (body, fields = {}) => sourcePost({ title: 'The annual report', slug: 'annual', status: 'published', date: '2026-10-01T08:00:00Z', ...fields }, body);
+
+  test('leads to its address in the content file, and publishes it with the post', () => {
+    const result = build({ [THE_POST]: linking(`Read [the report](konzilo:${ANNUAL}).`) });
+    assert.deepEqual(result.refusals, []);
+    assert.match(written(result)['reports/annual.md'], /Read \[the report\]\(\/documents\/annual-report-2026\.pdf\)\./);
+    assert.ok(contentsOf(result, 'documents/annual-report-2026.pdf').equals(pdf('the annual report')));
+    assert.ok(written(result)['documents/annual-report-2026.json']);
+    assert.ok(written(result)['media/annual-report-2026-cover-a1b2c3d4e5.webp'], 'its cover\'s master');
+    const ledger = JSON.parse(written(result)['.post-ids.json']);
+    assert.deepEqual(ledger.posts.aaaaaaaaaaaa.names.documents, ['annual-report-2026']);
+    assert.equal(ledger.documents[ANNUAL].address, '/documents/annual-report-2026.pdf');
+  });
+
+  test('from a draft publishes nothing of it', () => {
+    const { documents, asked } = seam();
+    const result = build({ [THE_POST]: linking(`Read [the report](konzilo:${ANNUAL}).`, { status: 'draft' }) }, { documents });
+    assert.equal(result.files.some((file) => file.path.startsWith('documents/')), false);
+    assert.deepEqual(asked, { head: [], contents: [] });
+  });
+
+  // Each refused by its reason, naming the block, and nothing of the document published.
+  const refusedBy = (result, key) => {
+    const found = result.refusals.find((one) => one.name === `refusal.${key}`);
+    assert.ok(found, JSON.stringify(result.refusals.map((one) => [one.name, one.reason])));
+    assert.equal(found.post.id, 'aaaaaaaaaaaa');
+    assert.match(found.reason, words(key));
+    assert.ok(reasonIn('sv', found));
+    assert.equal(result.files.some((file) => file.path.startsWith('documents/')), false);
+    return found;
+  };
+
+  test('with a fragment is refused, naming the block', () => {
+    const found = refusedBy(build({ [THE_POST]: linking(`Text.\n\nRead [page 2](konzilo:${ANNUAL}#page=2).`) }), 'link-document-fragment');
+    assert.match(found.message, /block 2 \(paragraph\)/);
+  });
+
+  test('to an entry deleted since a post published it is refused, naming the block', () => {
+    const first = build({ [THE_POST]: linking(`Read [the report](konzilo:${ANNUAL}).`) });
+    const ledger = JSON.parse(written(first)['.post-ids.json']);
+    const gone = run({ ...library({ [ANNEX]: annex() }), [THE_POST]: linking(`Read [the report](konzilo:${ANNUAL}).`) }, site, { documents: seam().documents, ledger });
+    const found = refusedBy(gone, 'document-gone');
+    assert.match(found.message, /block 1 \(paragraph\)/);
+  });
+
+  test('of a document the library refuses is refused by its reason', () => {
+    refusedBy(build({ [THE_POST]: linking(`Read [the report](konzilo:${ANNUAL}).`) }, { documents: seam({}).documents }), 'document-original');
+  });
+
+  test('in a menu is refused, as a menu entry names no document', () => {
+    const menuSite = { ...site, menus: { main: { label: 'Main menu' } } };
+    const result = run({ ...library(), 'menus/main.json': { items: [{ post: ANNUAL }] } }, menuSite, { documents: seam().documents });
+    const found = result.refusals.find((one) => one.name === 'refusal.reference-document');
+    assert.ok(found, JSON.stringify(result.refusals.map((one) => [one.name, one.reason])));
   });
 });

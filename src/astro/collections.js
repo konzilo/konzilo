@@ -17,7 +17,10 @@
 // 404 page an Admin chose, its title and body, from content/not-found.md,
 // and which is empty where none serves; on a site in several
 // languages, its translation in each other language is an entry by the
-// language's tag, from content/not-found/<tag>.md.
+// language's tag, from content/not-found/<tag>.md. A site whose types name
+// documents has `documents`, an entry per published document by its slug,
+// its facts from content/documents/<slug>.json, which documentOf() reads
+// (documents.js).
 // Each schema is strict and types every value as its field or setting
 // declares, so a template never meets content it does not expect.
 //
@@ -36,7 +39,7 @@ import { createReference } from 'astro/content/runtime';
 import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { canonicalAddress } from '../format/addresses.js';
-import { slugOfAddress } from '../format/documents.js';
+import { DOCUMENTS_COLLECTION, DOCUMENTS_FOLDER, namesDocuments, PDF, slugOfAddress } from '../format/documents.js';
 import { ORIGINAL_ADDRESS } from '../format/feed-post.js';
 import { CATEGORIES, CONSENT_FILE, CONSENT_GROUP, HOST_KINDS, LIFETIME, SAFEGUARDS, STORAGE_KINDS } from '../format/consent.js';
 import { NOT_FOUND, NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
@@ -104,6 +107,15 @@ export function collections(site, { groups } = {}) {
         : { pattern: [NOT_FOUND_FILE, `${NOT_FOUND_FOLDER}/${alternatives(tags)}.md`], base: contentFolder(), generateId: ({ entry }) => (entry === NOT_FOUND_FILE ? 'page' : entry.slice(NOT_FOUND_FOLDER.length + 1, -'.md'.length)) }, { notFound: NOT_FOUND_FILE, tags, forms }),
       schema: z.strictObject({ title: z.string() }),
     })],
+    // A site whose types name documents has their facts, one entry per document by its slug, from
+    // content/documents/<slug>.json, which documentOf() reads (documents.js).
+    ...(!namesDocuments(types) ? [] : [[
+      DOCUMENTS_COLLECTION,
+      defineCollection({
+        loader: loader({ pattern: `${DOCUMENTS_FOLDER}/*.json`, base: contentFolder(), generateId: ({ entry }) => entry.slice(DOCUMENTS_FOLDER.length + 1, -'.json'.length) }, { documents: DOCUMENTS_FOLDER }),
+        schema: ({ image }) => documentFacts(image),
+      }),
+    ]]),
     ...(!applied.some((group) => group.name === CONSENT_GROUP) ? [] : [[
       'consent',
       defineCollection({
@@ -113,6 +125,18 @@ export function collections(site, { groups } = {}) {
     ]]),
   ]);
 }
+
+// A document's facts (format/documents.js): its title, a text, or by locale on a site in several
+// languages, its type, its size in bytes, its pages, its hash, and its cover, a master with its alt
+// text, which Astro's <Image> takes, or null.
+const documentFacts = (image) => z.strictObject({
+  title: z.union([z.string().min(1), z.record(z.string(), z.string().min(1))]),
+  type: z.literal(PDF),
+  size: z.number().int().nonnegative(),
+  pages: z.number().int().positive().nullable(),
+  hash: z.string().regex(/^[0-9a-f]{64}$/),
+  cover: z.strictObject({ src: image(), alt: z.string() }).nullable(),
+});
 
 // The service registry (format/consent.js): the revision and the day it
 // last changed, the categories with their services, each service's facts in

@@ -46,6 +46,13 @@
         "description": "{{ post.auto_description }}",
         "socialDescription": "{{ post.auto_description }}",
         "schema": "WebPage"
+      },
+      "report": {
+        "title": "{{ post.title }} {{ sep }} {{ site.title }}",
+        "description": "{{ post.auto_description }}",
+        "socialTitle": "{{ post.title }}",
+        "socialDescription": "{{ post.auto_description }}",
+        "schema": "WebPage"
       }
     }
   },
@@ -54,7 +61,8 @@
       "article": {
         "format": "Published on {date} in {category} by {authors}"
       },
-      "page": {}
+      "page": {},
+      "report": {}
     }
   },
   "breadcrumbs": {
@@ -66,6 +74,9 @@
         "current": true
       },
       "canvas": {
+        "current": false
+      },
+      "report": {
         "current": false
       }
     }
@@ -93,6 +104,11 @@
         "llmsFull": true
       },
       "canvas": {
+        "markdown": true,
+        "llms": true,
+        "llmsFull": false
+      },
+      "report": {
         "markdown": true,
         "llms": true,
         "llmsFull": false

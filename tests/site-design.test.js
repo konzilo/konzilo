@@ -22,7 +22,7 @@ const classesIn = (source) => {
   ];
   for (const [, list] of lists) {
     for (const name of list.replace(/\$\{[^}]*\}/g, '<>').split(/\s+/)) {
-      if (name.startsWith('konzilo-')) found.add(name);
+      if (name.startsWith('konzilo-') || name.startsWith('kn-')) found.add(name);
     }
   }
   return found;
@@ -31,7 +31,7 @@ const classesIn = (source) => {
 test('every class the core\'s markup writes is in the document, and nothing else is', () => {
   const inMarkup = new Set(sources.flatMap((source) => [...classesIn(source)]));
   const document = readFileSync(join(core, 'docs/site-design.md'), 'utf8');
-  const written = new Set([...document.matchAll(/`\.(konzilo-[a-z0-9-]*(?:<[a-z]+>)?)`/g)].map(([, name]) => name.replace(/<[a-z]+>/, '<>')));
+  const written = new Set([...document.matchAll(/`\.((?:konzilo|kn)-[a-z0-9-]*(?:<[a-z]+>)?)`/g)].map(([, name]) => name.replace(/<[a-z]+>/, '<>')));
   assert.deepEqual([...inMarkup].filter((name) => !written.has(name)).sort(), [], 'in the markup and not in the document');
   assert.deepEqual([...written].filter((name) => !inMarkup.has(name)).sort(), [], 'in the document and not in the markup');
 });

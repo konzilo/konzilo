@@ -14,6 +14,13 @@ export const DOCUMENTS_FOLDER = 'documents';
 // The type of a field of the site's own that names documents.
 export const DOCUMENT = 'document';
 
+// The collection of a site's content collections that holds the documents' facts, which a site
+// has when a type of it names documents.
+export const DOCUMENTS_COLLECTION = DOCUMENTS_FOLDER;
+
+// Whether a field of any of `types`, a checked site description's, names documents.
+export const namesDocuments = (types) => Object.values(types).some((type) => type.fields.some((field) => field.kind === DOCUMENT));
+
 // The largest document the site takes.
 export const MOST_DOCUMENT_BYTES = 100 * 1024 * 1024;
 
@@ -22,6 +29,29 @@ export const PDF = 'pdf';
 
 // The address a document is published at, which stays when its file is corrected.
 export const documentAddress = (slug) => `/${DOCUMENTS_FOLDER}/${slug}.pdf`;
+
+// The headers a document is served with, its file named `name`, wherever it is served: a PDF by
+// that type alone, never sniffed as another; under a policy of its own, a bare sandbox, so that
+// script in it never runs in the site's origin; shown in the browser's tab, saved by its own name;
+// and asked again of the server each time a cache would show it, so that a correction is never
+// missed (ADR 0051). With them goes its ETag, documentTag().
+export const documentHeaders = (name) => [
+  ['Content-Type', 'application/pdf'],
+  ['X-Content-Type-Options', 'nosniff'],
+  ['Content-Security-Policy', 'sandbox'],
+  ['Content-Disposition', `inline; filename="${name}"`],
+  ['Cache-Control', 'public, no-cache'],
+];
+
+// A document's ETag, strong, from its original's SHA-256, so that a correction changes it.
+export const documentTag = (hash) => `"${hash}"`;
+
+// Where `_headers` names the file below the section's path, as static hosts read it.
+export const SPLAT = ':splat';
+
+// The documents' section of a release's `_headers` (security-headers.js), each document's file
+// named as its address names it.
+export const DOCUMENT_HEADERS = Object.freeze({ path: `/${DOCUMENTS_FOLDER}/*`, headers: documentHeaders(SPLAT) });
 
 // The content folder's files of a document: its published file and its facts.
 export const documentFile = (slug) => `${DOCUMENTS_FOLDER}/${slug}.pdf`;
@@ -105,3 +135,29 @@ export function readDocumentEntry(value, locales) {
 // A document's facts file, `documents/<slug>.json`: its title, its type, its size in bytes, its
 // pages, its original's SHA-256, and its cover, a master and its alt text, or null.
 export const factsText = ({ title, size, pages, hash, cover }) => `${JSON.stringify({ title, type: PDF, size, pages, hash, cover }, null, 2)}\n`;
+
+// The units a document's size is said in, each a thousand of the one before, as a download's size
+// is given.
+const SIZE_UNITS = ['B', 'kB', 'MB', 'GB'];
+
+// A document's size in bytes as a visitor reads it in `locale`, the site's language's locale or a
+// language tag (`sv_SE`, `sv-SE`): in the largest unit it makes one of, with one decimal below ten
+// of them and none from there, in the language's decimal mark, and a no-break space before the
+// unit, `2.4 MB`, `2,4 MB`. Templates and the body's links to documents both say it so.
+export function documentSizeText(bytes, locale) {
+  const tag = typeof locale === 'string' ? locale.replace(/_/g, '-') : undefined;
+  let unit = 0;
+  let value = bytes;
+  while (value >= 1000 && unit < SIZE_UNITS.length - 1) {
+    value /= 1000;
+    unit += 1;
+  }
+  const digits = unit === 0 || value >= 10 ? 0 : 1;
+  // What rounds up to a thousand of one unit is one of the next.
+  if (Number(value.toFixed(digits)) >= 1000 && unit < SIZE_UNITS.length - 1) {
+    value /= 1000;
+    unit += 1;
+  }
+  const number = new Intl.NumberFormat(tag, { maximumFractionDigits: unit === 0 || value >= 10 ? 0 : 1, useGrouping: false }).format(value);
+  return `${number} ${SIZE_UNITS[unit]}`;
+}

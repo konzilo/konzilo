@@ -18,6 +18,18 @@
       "collection": "canvases",
       "address": "/landing/{slug}/",
       "elements": ["paragraph", "heading", "list", "embed", "image", "gallery", "post-list", "form"]
+    },
+    "report": {
+      "label": { "en": "Report", "sv": "Rapport" },
+      "plural": { "en": "Reports", "sv": "Rapporter" },
+      "collection": "reports",
+      "address": "/reports/{slug}/",
+      "elements": ["paragraph", "heading", "list", "table", "image"],
+      "fields": {
+        "date": {},
+        "excerpt": {},
+        "documents": { "label": { "en": "Documents", "sv": "Dokument" }, "type": "document", "control": "document" }
+      }
     }
   },
   "taxonomies": {

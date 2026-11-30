@@ -11,7 +11,7 @@ import { failure } from '../intake/words.js';
 import { commandWithin, TookTooLong } from './command.js';
 import { SHARE_PATH } from '../share-builds.js';
 import { FOR_THE_WEB_SERVER } from './release.js';
-import { markdownMarks, releaseHeaders, webRules } from './web-server.js';
+import { markdownMarks, releaseDocuments, releaseHeaders, webRules } from './web-server.js';
 
 const STOPPED_BY_GUARD = 3;
 
@@ -233,7 +233,8 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
       const given = (file) => (existsSync(join(built, file)) ? readFileSync(join(built, file), 'utf8') : '');
       const holds = (path) => statSync(join(built, path), { throwIfNoEntry: false })?.isFile() === true;
       const marks = markdownMarks(given('_markdown'), holds);
-      live.publish(built, name, webRules({ headers: given('_headers'), redirects: given('_redirects'), origin }), marks, { alone: purged });
+      const documents = releaseDocuments(given('_documents'), holds);
+      live.publish(built, name, webRules({ headers: given('_headers'), redirects: given('_redirects'), origin, documents }), marks, { alone: purged, documents });
     } catch (error) {
       warn(`The release could not be put in place: ${error.message}`);
       return finish({ source: head, reason: NOT_RELEASED, report, versions });

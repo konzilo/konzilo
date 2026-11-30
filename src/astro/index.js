@@ -112,6 +112,8 @@ import { pageTagManager, pageTracker, tagManagerClient } from './tag-manager.js'
 import { registryOf } from './directives.js';
 import { FORM_NOT_SENT, formClient, siteFormNotSentPage, siteFormTexts } from './forms.js';
 import { devDiscovery, devMarkdown, MARKDOWN_LIST, markdownList, writeMarkdownAlternates } from './markdown-alternates.js';
+import { devDocuments, DOCUMENT_LIST, documentList, writeDocuments } from './document-files.js';
+import { DOCUMENT_HEADERS } from '../format/documents.js';
 import { markdownFeatures, markdownHastPluginsIn, markdownMdastPlugins } from './reader.js';
 import { belowBase as rulesBelowBase, buildRedirects, devRedirects } from './redirects.js';
 import { devNotFoundLog } from './not-found-log.js';
@@ -386,8 +388,9 @@ function checkPresentations(described, components) {
 // description declares, by the presentation's name, as a path
 // from the site's root (`{ cards: './src/components/Cards.astro' }`). Body
 // renders each post list with its presentation's component, given `posts`,
-// the posts the list shows, each { entry, url }, the post's entry and its
-// address below the site's base, or null for a type without one; `options`,
+// the posts the list shows, each { entry, url, documents }, the post's entry,
+// its address below the site's base, or null for a type without one, and its
+// documents (documentsOf() of documents.js); `options`,
 // the presentation's options as the list sets them; and `empty`, the text
 // for a list that matches nothing. A declared presentation without a
 // component fails Astro's start and every build, naming it.
@@ -632,6 +635,9 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         // lists the pages that have one; a preview has neither.
         if (isPublicBuild(base)) server.middlewares.use(devLlmsFull({ server, logger }));
         if (isPublicBuild(base)) server.middlewares.use(devLlms({ server, logger }));
+        // Each document the content folder holds, at its address, which comes before every rule,
+        // with its headers and its ETag, as the public host serves it.
+        server.middlewares.use(devDocuments(() => resolve(root, contentFolder()), base));
         middleware = devRedirects(root, { watcher: server.watcher, logger, pages: () => pages, base });
         server.middlewares.use(middleware);
       },
@@ -656,6 +662,10 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         // Each feed into its address's folder, where the web server answers
         // it with and without the last slash.
         if (feeds.length > 0) moveFeedFiles(fileURLToPath(dir), described);
+        // Each document the content folder holds, at its address, and the list of them with their
+        // hashes for the web server, which gives each its ETag.
+        const documents = writeDocuments(fileURLToPath(dir), resolve(root, contentFolder()));
+        if (documents.length > 0) writeFileSync(new URL(DOCUMENT_LIST, dir), documentList(documents));
         const { list, warnings } = buildRedirects(root, { dir, pages: built, based: rulesBelowBase(base) });
         for (const warning of warnings) logger.warn(warning);
         writeFileSync(new URL('_redirects', dir), list);
@@ -699,7 +709,7 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
           if (value.length <= HEADER_LIMIT) continue;
           throw new Error(`Konzilo: the release's ${name} is ${value.length} characters, more than the ${HEADER_LIMIT} characters the server takes: its pages hold ${code.scripts.length} distinct inline scripts, ${code.styles.length} distinct inline styles and ${code.attributes.length} distinct style attribute values, each a hash in the Content Security Policy; the site's design must hold fewer, such as by classes in its stylesheets`);
         }
-        writeFileSync(new URL(HEADERS_FILE, dir), headersFile(headers, consentScripts.length > 0 ? [CONSENT_SCRIPT_HEADERS] : []));
+        writeFileSync(new URL(HEADERS_FILE, dir), headersFile(headers, [...(consentScripts.length > 0 ? [CONSENT_SCRIPT_HEADERS] : []), ...(documents.length > 0 ? [DOCUMENT_HEADERS] : [])]));
       },
     },
   };
