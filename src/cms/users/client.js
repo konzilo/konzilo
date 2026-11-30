@@ -69,11 +69,14 @@ const PROBLEMS = {
   notAllowed: 'users.problemNotAllowed',
 };
 
+// An address's own words for a problem, where it has them.
+const EMAIL_PROBLEMS = { taken: 'users.problemEmailTaken', refused: 'users.problemEmailRefused' };
+
 // The service's problems, by the field's name, each as the page shows it beside its field: a taken
-// address in words of its own.
+// address, and one Forgejo refuses, in words of their own.
 export const colleagueProblemsShown = (problems) => Object.fromEntries(Object.entries(problems).map(([field, problem]) => [
   field,
-  say(field === 'email' && problem === 'taken' ? 'users.problemEmailTaken' : PROBLEMS[problem] ?? 'users.problemMalformed'),
+  say((field === 'email' && EMAIL_PROBLEMS[problem]) || PROBLEMS[problem] || 'users.problemMalformed'),
 ]));
 
 const REFUSALS = {

@@ -840,6 +840,7 @@
   "users.problemUnknown": "The site has no such role.",
   "users.problemTaken": "Someone has this username already.",
   "users.problemEmailTaken": "Another account has this e-mail address already.",
+  "users.problemEmailRefused": "Forgejo does not take this e-mail address; write another.",
   "users.problemNotAllowed": "Forgejo keeps this username for itself; choose another.",
   "users.problemMalformed": "This cannot be read.",
   "users.refusedNoMail": "No colleague can be added until the site's Forgejo can send mail, since the link to choose a password comes by mail.",

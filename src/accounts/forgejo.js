@@ -108,6 +108,22 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
     for (const { id } of all) if (await inTeam(id, user.login)) return false;
     return true;
   };
+  // Whether `user` is what an earlier add of the same colleague left, which adding them again as
+  // `role` with `email` completes: a person's account, its sign-in open, never signed in, with that
+  // address, and in none of `all`, the site's teams, but that role's, where an add the service
+  // stopped waiting for went on to the end.
+  const isUnfinished = async (user, all, { email, role }) => {
+    if (!isPerson(user) || user.prohibit_login === true || hasSignedIn(user)) return false;
+    if (typeof user.email !== 'string' || user.email.toLowerCase() !== email.toLowerCase()) return false;
+    for (const { id, name } of all) if (name !== ROLES[role] && await inTeam(id, user.login)) return false;
+    return true;
+  };
+  // `login` put in the team of `role`, and the mail of account recovery sent to `email`: { added,
+  // sent }.
+  const complete = async (login, role, email) => {
+    await putInRoleTeam(call, await teams(), { name: login, team: ROLES[role] });
+    return { added: true, sent: await recoveryMail(email) };
+  };
   // Opens or shuts `login`'s sign-in.
   const shut = async (login, prohibited) => {
     const edited = await call('PATCH', `/admin/users/${encodeURIComponent(login)}`, { prohibit_login: prohibited });
@@ -120,12 +136,22 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
     // cannot send mail, so that nobody would know the first password; `removed`, with the account's
     // `login`, a removed account's name, which is given a role again in place of a new account;
     // `taken`, a name any other account has, the instance administrator's and the machine accounts'
-    // among them; `emailTaken`, an
-    // address another account has; `notAllowed`, a name Forgejo keeps for itself.
+    // among them; `emailTaken`, an address another account has; `emailRefused`, an address Forgejo
+    // will not take for another reason, such as one it holds invalid; `notAllowed`, a name Forgejo
+    // keeps for itself. Where anything after the account is made fails, the account is removed again
+    // and the failure thrown, so that no account is left in no team; and adding the same colleague
+    // again completes what an earlier add left, an account never signed in, with the same address,
+    // in no team, as where the program stopped halfway, or in the same role's, as where the service
+    // stopped waiting for it, with a new mail.
     async add({ login, name, email, role }) {
       if (!await forgejoSendsMail({ forgejo, get })) return { refused: 'noMail' };
       const found = await accountOf(login);
-      if (found !== null) return await isRemoved(found, await teams()) ? { refused: 'removed', login: found.login } : { refused: 'taken' };
+      if (found !== null) {
+        const all = await teams();
+        if (await isRemoved(found, all)) return { refused: 'removed', login: found.login };
+        if (await isUnfinished(found, all, { email, role })) return complete(found.login, role, found.email);
+        return { refused: 'taken' };
+      }
       const made = await call('POST', '/admin/users', {
         username: login,
         full_name: name,
@@ -138,12 +164,20 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
       if (made.status === 422) {
         const message = String(made.body?.message ?? '');
         if (/already exists/i.test(message)) return { refused: 'taken' };
-        if (/e-?mail/i.test(message)) return { refused: 'emailTaken' };
+        if (/e-?mail.*\b(?:already|in use)\b/i.test(message)) return { refused: 'emailTaken' };
+        if (/e-?mail/i.test(message)) return { refused: 'emailRefused' };
         return { refused: 'notAllowed' };
       }
       if (made.status !== 201) throw new Error(`making the account ${login}: ${made.status} ${JSON.stringify(made.body)}`);
-      await putInRoleTeam(call, await teams(), { name: login, team: ROLES[role] });
-      return { added: true, sent: await recoveryMail(email) };
+      try {
+        return await complete(login, role, email);
+      } catch (error) {
+        // The account, which nobody has signed in to, goes again, so that no account is left in no
+        // team and adding again works; where it cannot, adding again completes it.
+        const unmade = await call('DELETE', `/admin/users/${encodeURIComponent(login)}?purge=true`).catch((failed) => ({ status: failed.message }));
+        if (unmade.status !== 204) error.message += `; and the account ${login} made for it could not be removed: ${unmade.status}`;
+        throw error;
+      }
     },
 
     // `login`, who has a role, given `role` in its place: put in that role's team and taken out of

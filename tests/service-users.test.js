@@ -236,7 +236,8 @@ describe('the Users page', () => {
       assert.deepEqual(asked, []);
     }));
 
-    test('says what the program refused, a taken name or address beside its field', withService({ accounts: { add: ({ login }) => ({ refused: { anna: 'taken', kntnt: 'taken', eve: 'emailTaken', admin: 'notAllowed' }[login] }) } }, async ({ add }) => {
+    test('says what the program refused, a taken name or address beside its field', withService({ accounts: { add: ({ login }) => ({ refused: { anna: 'taken', kntnt: 'taken', eve: 'emailTaken', ewa: 'emailRefused', admin: 'notAllowed' }[login] }) } }, async ({ add }) => {
+      assert.deepEqual((await add({ ...EBBE, login: 'ewa' })).body, { problems: { email: 'refused' } });
       assert.deepEqual((await add({ ...EBBE, login: 'anna' })).body, { problems: { login: 'taken' } });
       assert.deepEqual((await add({ ...EBBE, login: 'kntnt' })).body, { problems: { login: 'taken' } });
       assert.deepEqual((await add({ ...EBBE, login: 'eve' })).body, { problems: { email: 'taken' } });

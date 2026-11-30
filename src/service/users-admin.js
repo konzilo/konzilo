@@ -137,7 +137,7 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
     return answerJson(outgoing, status, { ...listing, ...more });
   };
 
-  const PROBLEMS = { taken: { login: 'taken' }, emailTaken: { email: 'taken' }, notAllowed: { login: 'notAllowed' } };
+  const PROBLEMS = { taken: { login: 'taken' }, emailTaken: { email: 'taken' }, emailRefused: { email: 'refused' }, notAllowed: { login: 'notAllowed' } };
 
   const add = async (incoming, outgoing, withRemoved) => {
     const given = await jsonOf(incoming, outgoing, COLLEAGUE_LIMIT);

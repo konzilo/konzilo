@@ -97,11 +97,14 @@ describe('the words', () => {
       email: 'Write a whole e-mail address, such as anna@example.com.',
       role: 'This cannot be read.',
     });
+    assert.equal(colleagueProblemsShown({ email: 'taken' }).email, 'Another account has this e-mail address already.');
+    assert.equal(colleagueProblemsShown({ email: 'refused' }).email, 'Forgejo does not take this e-mail address; write another.');
     assert.equal(refusalShown('noMail'), 'No colleague can be added until the site\'s Forgejo can send mail, since the link to choose a password comes by mail.');
     assert.equal(refusalShown('something new'), 'Could not do that just now.');
     assert.equal(refusalShown('lastAdmin'), 'The site must keep at least one Admin, so this Admin keeps their role until someone else is an Admin.');
     useInterfaceLanguage('sv');
     assert.equal(roleShown('reviewer'), 'Granskare');
     assert.equal(colleagueProblemsShown({ email: 'taken' }).email, 'Ett annat konto har redan den här e-postadressen.');
+    assert.equal(colleagueProblemsShown({ email: 'refused' }).email, 'Forgejo tar inte emot den här e-postadressen; skriv en annan.');
   });
 });
