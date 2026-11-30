@@ -734,7 +734,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       { name: 'file', label: say('documentFile'), widget: DOCUMENT_FILE_WIDGET, required: true, hint: say('documentFileHint'), media_folder: `/${DOCUMENTS_FOLDER}`, public_folder: `/${DOCUMENTS_FOLDER}` },
       // Written by the file's field, as the PDF it read says. It draws nothing (form.css).
       { name: 'pages', label: say('documentPages'), widget: DOCUMENT_PAGES_WIDGET, required: false },
-      { name: 'cover', label: say('cover'), widget: DOCUMENT_COVER_WIDGET, required: false, ...smallest },
+      // Its `src`, as Sveltia shows the entry's picture in the list by; the core's field writes it all.
+      { name: 'cover', label: say('cover'), widget: DOCUMENT_COVER_WIDGET, required: false, ...smallest, fields: [{ name: 'src', label: say('cover'), widget: 'image', required: false }] },
       several
         ? { name: 'title', label: say('title'), widget: 'object', required: true, fields: description.languages.map((language) => ({ name: language.locale, label: language.tag, widget: 'string', required: language.main === true })) }
         : { name: 'title', label: say('title'), widget: 'string', required: true },

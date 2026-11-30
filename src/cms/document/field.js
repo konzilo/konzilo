@@ -197,7 +197,9 @@ export function mountDocumentCover(host, { value, changed, addFile, exists, libr
   altRow.prepend(Object.assign(document.createElement('span'), { textContent: say('image.alt') }));
   const altInput = made('input', '', altRow);
   altInput.type = 'text';
-  const altHint = made('p', 'konzilo-dialog-hint konzilo-document-hint', altRow);
+  // What the alt text is for, under it and not in its label, so that a screen reader names the box by
+  // its label alone and reads this after.
+  const altHint = made('p', 'konzilo-dialog-hint konzilo-document-hint', root);
   altHint.id = `konzilo-cover-alt-${(hints += 1)}`;
   altHint.textContent = say('document.coverAltHint');
   altInput.setAttribute('aria-describedby', altHint.id);
@@ -213,6 +215,7 @@ export function mountDocumentCover(host, { value, changed, addFile, exists, libr
     whose.textContent = shown ? say(own ? 'document.coverOwn' : 'document.coverFirstPage') : '';
     whose.hidden = !shown;
     altRow.hidden = !shown;
+    altHint.hidden = !shown;
     if (altInput.value !== alt) altInput.value = alt;
     const now = ++shownFor;
     picture.hidden = true;

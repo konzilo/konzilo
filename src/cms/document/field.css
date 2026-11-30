@@ -4,4 +4,4 @@
 .konzilo-document-kind { height: 120px; }
 .konzilo-document-type { font-size: 20px; font-weight: 700; letter-spacing: 0.05em; color: var(--sui-secondary-foreground-color); }
 .konzilo-document-about { margin: 0; color: var(--sui-secondary-foreground-color); }
-.konzilo-document-hint { margin: 0; font-size: 13px; color: var(--sui-tertiary-foreground-color, var(--sui-secondary-foreground-color)); }
+.konzilo-document-hint { grid-column: 1 / -1; margin: -8px 0 0; font-size: 13px; color: var(--sui-tertiary-foreground-color, var(--sui-secondary-foreground-color)); }
