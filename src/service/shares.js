@@ -472,6 +472,7 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
         await mailTo(address, shareMail(SHARE_MAILS.link, pageLanguage(), { name: person.name ?? person.login, link, ends }));
       } catch (error) {
         links.remove(id);
+        writeOpenLinks();
         warn(`A personal share link could not be mailed, and was not made: ${error.message}`);
         return answerJson(outgoing, 502, { mailFailed: true });
       }

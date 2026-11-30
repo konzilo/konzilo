@@ -54,9 +54,14 @@ describe('share links', () => {
   // The mails the service hands over, and whether the mail server takes them.
   let mails;
   let mailBreaks;
+  // What a mail waits for before the mail server takes it, and what happens while it is sent.
+  let mailHeld;
+  let duringMail;
   // Whether Forgejo fails to give a file of the source.
   let broken = false;
   const deliver = async (settings, mail) => {
+    if (mailHeld) await mailHeld;
+    if (duringMail) await duringMail();
     if (mailBreaks) throw Object.assign(new Error('the mail server did not answer'), { kind: 'unreachable' });
     assert.equal(settings.adapter, 'smtp');
     mails.push(mail);
@@ -164,6 +169,8 @@ describe('share links', () => {
     logged = [];
     mails = [];
     mailBreaks = false;
+    mailHeld = null;
+    duringMail = null;
     titlesBreak = false;
     store.setSetting(MAIL_SETTING, MAIL_ON);
     files = {
@@ -439,6 +446,18 @@ describe('share links', () => {
     assert.deepEqual(mails, []);
     assert.ok(!existsSync(requests) || listed().length === 0, 'and the builder builds nothing');
   });
+  test('a personal link whose mail fails leaves the builder\'s list at once, though the timed duty named it while the mail was sent', async () => {
+    let named = null;
+    duringMail = async () => {
+      await service.shareDuty();
+      named = listed().map(({ path }) => path);
+    };
+    mailBreaks = true;
+    assert.equal((await makePersonal(DRAFT)).status, 502);
+    assert.deepEqual(named, [DRAFT], 'the duty named the link while its mail was sent');
+    assert.deepEqual(listed(), [], 'and the builder is told at once that it is gone');
+  });
+
   // A browser that follows a personal link, as a browser does: the secret posted, then the page
   // that asks for a code, with the cookie that holds it while it asks; gives what it holds.
   const followPersonal = async (link) => {
