@@ -15,6 +15,7 @@
 import { branchHead, filesAt } from '../forgejo.js';
 import { headingAnchorOf } from '../format/body.js';
 import { POST_STATUSES, DRAFT } from '../format/post-status.js';
+import { otherAddressesIn } from '../intake/post-file.js';
 import { postParts } from '../intake/source.js';
 import { reader as siteReader } from '../intake/reader.js';
 
@@ -51,13 +52,16 @@ export function headingAnchors(body, reader = siteReader) {
   return found;
 }
 
-// What a post's source file says of it: { title, status, anchors }.
+// What a post's source file says of it: { title, status, anchors, others }, `others` its other
+// addresses as its source gives them, each { address, answer }, none where it gives them in a form
+// the intake refuses.
 function postIn(text) {
   const { fields = {}, body = '' } = postParts(text);
   return {
     title: textOf(fields.title),
     status: POST_STATUSES.includes(fields.status) ? fields.status : DRAFT,
     anchors: headingAnchors(body),
+    others: otherAddressesIn({ fields }).list ?? [],
   };
 }
 
@@ -127,28 +131,47 @@ export function titleList({ ask, site, record }) {
     return reading;
   };
 
+  // Each post and term a link may lead to, by `shown(path, place, said, language, built)`, in the
+  // order of their files.
+  const entries = async (shown) => {
+    const described = site();
+    const several = described.languages.length > 1;
+    const wanted = await read(placesIn(described));
+    const built = record();
+    return wanted.sort((a, b) => (a.path < b.path ? -1 : 1)).map(({ path, version, place }) => shown(path, place, known.get(version), several ? { language: place.language } : {}, built, described));
+  };
+
   return {
     // The list: each post { id, language?, type, title, status, published, address, anchors } and
     // each term { id, language?, taxonomy, title, published, address }, in the order of their
     // files. `language` is there on a site in several languages alone; `title` is a post's
     // working name and a term's name, else its ID; `status` the post's own; `published` whether
     // the site shows it now, and `address` its public address while it does, else null.
-    async list() {
-      const described = site();
-      const several = described.languages.length > 1;
-      const wanted = await read(placesIn(described));
-      const built = record();
-      return wanted.sort((a, b) => (a.path < b.path ? -1 : 1)).map(({ path, version, place }) => {
-        const said = known.get(version);
-        const language = several ? { language: place.language } : {};
+    list: () => entries((path, place, said, language, built) => {
+      if (place.type) {
+        const about = built?.posts?.[path];
+        const published = about?.shown === true;
+        return { id: place.id, ...language, type: place.type, title: said.title ?? place.id, status: said.status, published, address: published ? about.address ?? null : null, anchors: said.anchors };
+      }
+      const address = built?.terms?.[path] ?? null;
+      return { id: place.id, ...language, taxonomy: place.taxonomy, title: said.title ?? place.id, published: address !== null, address };
+    }),
+
+    // What the Redirects page lists of them (ADR 0036): { posts, terms }, each as list() gives it
+    // but a post's headings, with `collection`, the folder of its form, and `old`, the automatic
+    // old addresses the last build wrote for it, and a post's `others`, its other addresses as its
+    // source holds them now, each { address, answer }.
+    async addresses() {
+      const all = await entries((path, place, said, language, built, described) => {
         if (place.type) {
           const about = built?.posts?.[path];
           const published = about?.shown === true;
-          return { id: place.id, ...language, type: place.type, title: said.title ?? place.id, status: said.status, published, address: published ? about.address ?? null : null, anchors: said.anchors };
+          return { id: place.id, ...language, type: place.type, collection: described.types[place.type].collection, title: said.title ?? place.id, status: said.status, published, address: published ? about.address ?? null : null, others: said.others, old: published ? about.oldAddresses ?? [] : [] };
         }
         const address = built?.terms?.[path] ?? null;
-        return { id: place.id, ...language, taxonomy: place.taxonomy, title: said.title ?? place.id, published: address !== null, address };
+        return { id: place.id, ...language, taxonomy: place.taxonomy, collection: described.taxonomies[place.taxonomy].collection, title: said.title ?? place.id, published: address !== null, address, old: address === null ? [] : built?.termOldAddresses?.[path] ?? [] };
       });
+      return { posts: all.filter((one) => one.type), terms: all.filter((one) => one.taxonomy) };
     },
   };
 }
