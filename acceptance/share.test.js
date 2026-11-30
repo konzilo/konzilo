@@ -1,15 +1,16 @@
 // Share links in a site in Compose (ADR 0032): an editor makes an open share link to a draft in the
 // post's form; a browser with no session follows it and reads the draft as saved, from the share's
-// own build on the preview's host, holding the share's cookie for the share's own address alone,
-// in Chromium, Firefox and WebKit, whose handling of a cookie's name and path on http://localhost is
+// own build on the preview's host, holding the share's cookie for the share's own address alone, in
+// Chromium, Firefox and WebKit, whose handling of a cookie's name and path on http://localhost is
 // what differs (ADR 0002); the editor revokes it, and the next request gets 403. An editor then
 // makes a personal link for one address, once an Admin has turned mail on, and this local copy
 // writes its mail to the service's log; a browser with no session follows it, asks for a code,
 // which reaches the log too, types it in and reads the draft, and the post's form names the
 // opening. An Editor makes a link of her own and is told that the *Share links* page is an Admin's,
 // and the Admin finds every link there, the personal one with its recipient and opening, and
-// revokes the Editor's, which then answers 403. Neither the web server's log nor the service's holds an open link's secret, a cookie or
-// the post, and the web server's holds neither a personal link's secret nor its code.
+// revokes the Editor's, which then answers 403. Neither the web server's log nor the service's
+// holds an open link's secret, a cookie or the post, and the web server's holds neither a personal
+// link's secret nor its code.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';

@@ -8,13 +8,13 @@
 //
 //   konzilo-cms <the site's folder> <the file to write>
 //
-// KONZILO_FORGEJO_ORIGIN, KONZILO_SITE_ORIGIN, KONZILO_REPOSITORY and
-// KONZILO_OAUTH_CLIENT say where, and KONZILO_PREVIEW_ORIGIN where its live preview
-// is, if it has one. KONZILO_SHARE_LINKS and the share links' ceilings say which share links the
-// server allows and how long, as share-settings.js reads them (ADR 0032). Refuses a description the checker refuses. The aspect ratios
-// of the site's design, for the frames an editor places an image's focal point by,
-// come from its Astro configuration, which its installed code loads once, and so do its body styles,
-// which it builds through the site's own Vite into `body.css` beside the file, for the Crepe field
+// KONZILO_FORGEJO_ORIGIN, KONZILO_SITE_ORIGIN, KONZILO_REPOSITORY and KONZILO_OAUTH_CLIENT say
+// where, and KONZILO_PREVIEW_ORIGIN where its live preview is, if it has one. KONZILO_SHARE_LINKS
+// and the share links' ceilings say which share links the server allows and how long, as
+// share-settings.js reads them (ADR 0032). Refuses a description the checker refuses. The aspect
+// ratios of the site's design, for the frames an editor places an image's focal point by, come from
+// its Astro configuration, which its installed code loads once, and so do its body styles, which it
+// builds through the site's own Vite into `body.css` beside the file, for the Crepe field
 // (src/field-body-styles.js), and takes away from there for a site that names none.
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';

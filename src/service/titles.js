@@ -157,6 +157,10 @@ export function titleList({ ask, site, record }) {
       return { id: place.id, ...language, taxonomy: place.taxonomy, title: said.title ?? place.id, published: address !== null, address };
     }),
 
+    // Each post's title, its working name, else its ID, by its source file, a Map, which the *Share
+    // links* page names a link's post by (ADR 0032).
+    postTitles: async () => new Map((await entries((path, place, said) => (place.type ? [path, said.title ?? place.id] : null))).filter(Boolean)),
+
     // What the Redirects page lists of them (ADR 0036): { posts, terms }, each as list() gives it
     // but a post's headings, with `collection`, the folder of its form, and `old`, the automatic
     // old addresses the last build wrote for it, and a post's `others`, its other addresses as its

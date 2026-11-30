@@ -80,8 +80,8 @@ const plain = (paragraph) => paragraph.map((part) => (typeof part === 'string' ?
 // share links can be made, the server allowing them and the site sending mail, or a record of one
 // is still kept, each of which keeps its recipient's address and when they opened it (ADR 0032),
 // the most days a link lasts and the days that record is kept after it ends, { days, recordDays },
-// as shares.js's privacyFigures() gives them; else null. `notFound`: whether the site counts the addresses not found. `language`:
-// the suggestions', and `interfaceLanguage` the explanations'.
+// as shares.js's privacyFigures() gives them; else null. `notFound`: whether the site counts the
+// addresses not found. `language`: the suggestions', and `interfaceLanguage` the explanations'.
 export function privacySections({ revision, site, forms, retention, mailed, personalShares = null, notFound, language, interfaceLanguage }) {
   const say = (name, values) => joined(textParts(language, name, values));
   const explain = (name, values) => text(interfaceLanguage, name, values);

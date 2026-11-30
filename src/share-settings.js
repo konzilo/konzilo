@@ -24,8 +24,8 @@ export const DAYS_CEILING = 30;
 // An Admin's settings group, and its defaults, as the core declares them.
 export const SHARE_GROUP = 'shareLinks';
 const { days: DAYS, recordDays: RECORD_DAYS } = declaration[SHARE_GROUP].settings;
-export const SHARE_DAYS = DAYS.default;
-export const RECORD_KEPT_DAYS = RECORD_DAYS.default;
+const SHARE_DAYS = DAYS.default;
+const RECORD_KEPT_DAYS = RECORD_DAYS.default;
 
 // A whole number from `least`, as given or written in figures, or null.
 const wholeOf = (value, least) => {

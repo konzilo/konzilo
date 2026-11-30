@@ -2,17 +2,17 @@
 // post is a draft or scheduled, it lists the post's links, each marked where its build failed, a
 // personal link with its recipient and when each browser opened it, makes one of a kind the server
 // allows, an open link shown this once with a button that copies it, or a personal link for one
-// e-mail address, which the service mails there, where the site sends mail, and revokes one; a legal page's links are an
-// Admin's alone, and an Editor is told so in place of them. It is React, since that is what
-// Sveltia takes, with its styles on its elements, and it writes nothing: it never calls its owner's
-// `onChange`, so it leaves nothing in a post's file.
+// e-mail address, which the service mails there, where the site sends mail, and revokes one; a
+// legal page's links are an Admin's alone, and an Editor is told so in place of them. It is React,
+// since that is what Sveltia takes, with its styles on its elements, and it writes nothing: it
+// never calls its owner's `onChange`, so it leaves nothing in a post's file.
 
 import { signedInCredential } from '../credential.js';
 import { postValues } from '../groups/values.js';
 import { say } from '../interface-language.js';
 import { plain } from '../plain.js';
 import { momentShown } from '../submissions/client.js';
-import { kindsOffered, makeShare, openingsShown, readShares, revokeShare, sharesHint, shareShown, sharedPaths, sharingOffered } from './client.js';
+import { kindsOffered, makeShare, openingsShown, readShares, revokeShare, sharesHint, shareShown, sharedPaths, sharingOffered, SHARE_KINDS } from './client.js';
 
 const TEXT = { margin: '4px 0', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
 const QUIET = { ...TEXT, color: '#6e7781' };
@@ -38,7 +38,7 @@ export function sharesField({ credential = signedInCredential } = {}) {
     const [shares, setShares] = useState(undefined);
     const [days, setDays] = useState(null);
     const [personal, setPersonal] = useState(false);
-    const [kinds, setKinds] = useState(['open', 'personal']);
+    const [kinds, setKinds] = useState(SHARE_KINDS);
     const [kind, setKind] = useState('open');
     const [address, setAddress] = useState('');
     const [adminOnly, setAdminOnly] = useState(false);

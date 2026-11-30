@@ -157,12 +157,13 @@ const stateOf = (row, at) => {
 };
 
 // The links in `store`, as store.js opens it: { make(link), remove(id), ofPost(post), every(),
-// keepsPersonal(), whether a personal link's record is kept, byId(id), byHash(hash), revoke(id, at), published(id, at), open(at), forgetEnded(openBefore,
-// personalBefore), forgetPost(post), endAt(id, at) }, the last moving a link's end earlier; and a
-// personal link's codes, wrong tries and openings: { codeAsked(link, hash, at), which gives the
-// code's row, codeRemoved(row), codesSince(link, at), the codes asked for after `at`, the earliest
-// first, codeUsed(code), triedWrong(link, at), triesSince(link, at), the moments of the wrong tries
-// after `at`, the earliest first, forgetCodes(before, at), opened(link, hash, at), openedBy(hash),
+// keepsPersonal(), whether a personal link's record is kept, byId(id), byHash(hash), revoke(id,
+// at), published(id, at), open(at), forgetEnded(openBefore, personalBefore), forgetPost(post),
+// endAt(id, at) }, the last moving a link's end earlier; and a personal link's codes, wrong tries
+// and openings: { codeAsked(link, hash, at), which gives the code's row, codeRemoved(row),
+// codesSince(link, at), the codes asked for after `at`, the earliest first, codeUsed(code),
+// triedWrong(link, at), triesSince(link, at), the moments of the wrong tries after `at`, the
+// earliest first, forgetCodes(before, at), opened(link, hash, at), openedBy(hash),
 // openingsOf(link), everyOpening() }, the last the moments of every link's openings, by its ID.
 export function shareStore(store) {
   const insert = store.prepare(`INSERT INTO share_link (id, kind, post, language, path, secret_hash, made_by, made_at, ends_at, address)
@@ -242,14 +243,15 @@ export function shareStore(store) {
 // editors.js has it, { login, admin() }, or null for whoever may not write. `isPost(path)`: whether
 // a source file is a post. `readSource(path, { signal })`: a file of the source as it stands, its
 // text, or null where there is none, given up as `signal` aborts. `settingsWait`: how long the site
-// settings are waited for, in milliseconds. `deliver(settings, mail)`: hands a mail to the adapter an Admin chose, as
-// mail-delivery.js gives it, or null where the service sends none. `postTitles()`: each post's
-// title, by its source file, a Map, which the *Share links* page names a post by; it throws where
-// the source cannot be read. `kinds`: the kinds the server allows, OPEN and PERSONAL, and
-// `ceilings`: its { days, recordDays }, the latter null where it sets none, as share-settings.js
-// reads them; with no kind, nothing here answers but `404`, but the *Share links* page's list of
-// the records still kept, and the timed duty ends every open link. `now()`: the moment. `newSecret()`, `newId()`: 32 and 16 random bytes. `newCode()`: a
-// one-time code's number, below a million.
+// settings are waited for, in milliseconds. `deliver(settings, mail)`: hands a mail to the adapter
+// an Admin chose, as mail-delivery.js gives it, or null where the service sends none.
+// `postTitles()`: each post's title, by its source file, a Map, which the *Share links* page names
+// a post by; it throws where the source cannot be read. `kinds`: the kinds the server allows, OPEN
+// and PERSONAL, and `ceilings`: its { days, recordDays }, the latter null where it sets none, as
+// share-settings.js reads them; with no kind, nothing here answers but `404`, but the *Share links*
+// page's list of the records still kept, and the timed duty ends every open link. `now()`: the
+// moment. `newSecret()`, `newId()`: 32 and 16 random bytes. `newCode()`: a one-time code's number,
+// below a million.
 export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, personOf, isPost = () => true, readSource, deliver = null, postTitles = async () => new Map(), kinds = SERVER_DEFAULTS.kinds, ceilings = SERVER_DEFAULTS.ceilings, settingsWait = SETTINGS_WAIT, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16), newCode = () => randomInt(0, 1_000_000) }) {
   const links = shareStore(store);
   // Whether the server allows a kind of link; a link of a kind it does not is no link at all.
