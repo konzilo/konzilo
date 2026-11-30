@@ -118,16 +118,21 @@ function NewColleague({ removed, ask, onShown, onTold }) {
   const empty = { login: '', name: '', email: '', role: '' };
   const [draft, setDraft] = useState(empty);
   const [problems, setProblems] = useState({});
+  // What the page last said of an add that was not made, shown as an alert.
   const [said, setSaid] = useState(null);
+  // Whether an add is being asked of the service.
+  const [working, setWorking] = useState(false);
   // A removed account the username names, { login, role }, offered its role again.
   const [offer, setOffer] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (name) => (event) => setDraft({ ...draft, [name]: event.target.value });
   const add = async (event) => {
     event.preventDefault();
-    setSaid(say('users.working'));
+    setWorking(true);
+    setSaid(null);
     setOffer(null);
     const result = await addColleague({ credential: signedInCredential, given: draft, removed });
+    setWorking(false);
     if (result?.users) {
       const { added, ...shown } = result.users;
       setDraft(empty);
@@ -157,8 +162,9 @@ function NewColleague({ removed, ask, onShown, onTold }) {
       h(Field, { id: id('role'), label: say('users.role'), problem: problems.role, control: 'select', value: draft.role, onChange: set('role') },
         h('option', { value: '' }, say('users.chooseRole')),
         ROLES.map((role) => h('option', { key: role, value: role }, roleShown(role)))),
-      h('div', null, h('button', { type: 'submit', disabled: said === say('users.working') }, say('users.add'))),
-      said ? h('p', { role: said === say('users.working') ? 'status' : 'alert', style: { ...TEXT, margin: 0 } }, said) : null,
+      h('div', null, h('button', { type: 'submit', disabled: working }, say('users.add'))),
+      working ? h('p', { role: 'status', style: { ...TEXT, margin: 0 } }, say('users.working')) : null,
+      !working && said ? h('p', { role: 'alert', style: { ...TEXT, margin: 0 } }, said) : null,
       offer ? h('div', { role: 'alert', style: { ...CONTROLS, ...TEXT } },
         h('p', { style: { margin: 0, flexBasis: '100%' } }, say('users.refusedRemoved', { login: offer.login, role: roleShown(offer.role) })),
         h('button', { type: 'button', disabled: busy, onClick: async () => {
