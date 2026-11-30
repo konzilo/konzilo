@@ -48,10 +48,12 @@ describe('konzilo-intake', () => {
     return site;
   };
 
-  const intake = ({ root, checkout }, ...args) => {
+  const intake = ({ root, checkout, env: given = {} }, ...args) => {
     const env = { ...process.env };
     delete env.KONZILO_CONTENT;
     delete env.KONZILO_ADMIN_ORIGIN;
+    delete env.KONZILO_ORIGIN;
+    Object.assign(env, given);
     const roles = args.includes('--admins') ? ['--pushers', join(root, 'pushers.json'), '--reviewers', join(root, 'reviewers.json')] : args.includes('--bare') ? [] : ['--no-roles'];
     const result = spawnSync(process.execPath, [command, checkout, ...roles, ...args.filter((arg) => arg !== '--bare')], { cwd: root, env, encoding: 'utf8' });
     return { ...result, report: result.status === 0 || result.status === 3 ? JSON.parse(result.stdout) : null };
@@ -77,6 +79,29 @@ describe('konzilo-intake', () => {
     assert.match(master, /^media\/first-[0-9a-f]{10}\.webp$/);
     assert.equal((await sharp(readFileSync(join(site.content, master))).metadata()).format, 'webp');
     assert.deepEqual(report.written.sort(), files);
+  });
+
+  // The host the site is built for serves its own pages, which no service an Admin declares may
+  // name, as the Services form refuses it at Save.
+  test('refuses a service that names the host the site is built for, as KONZILO_ORIGIN names it', () => {
+    const service = { id: 'pixel', name: 'Pixel', category: 'marketing', provider: { name: 'P Inc', country: 'IE', privacyPolicy: 'https://p.example.com/privacy' }, purpose: 'Counts visits.', hosts: { images: ['https://www.example.com'] } };
+    const files = { 'articles/aaaaaaaaaaaa.md': post('first'), 'services.json': JSON.stringify({ services: [service] }) };
+    const refused = intake({ ...newSite(files), env: { KONZILO_ORIGIN: 'https://www.example.com' } }).report.refusals;
+    assert.deepEqual(refused.map(({ file, setting, name }) => ({ file, setting, name })), [{ file: 'services.json', setting: 'pixel.hosts.images.1', name: 'refusal.service-host-site' }]);
+    assert.deepEqual(intake({ ...newSite(files), env: { KONZILO_ORIGIN: 'https://news.example.org' } }).report.refusals, []);
+  });
+
+  // A share link's build (ADR 0032): the one post it shares, as saved, whatever its moment.
+  test('--share writes the post it names now, beside what is published, and no other draft', () => {
+    const site = newSite({
+      'articles/aaaaaaaaaaaa.md': post('first'),
+      'articles/bbbbbbbbbbbb.md': post('shared', { status: 'scheduled', date: '2099-01-01T08:00:00Z' }),
+      'articles/cccccccccccc.md': post('other', { status: 'draft' }),
+    });
+    const { status, stderr, report } = intake(site, '--share', 'articles/bbbbbbbbbbbb.md');
+    assert.equal(status, 0, stderr);
+    assert.deepEqual(listing(join(site.content, 'articles')), ['first.md', 'shared.md']);
+    assert.equal(report.posts.find(({ file }) => file === 'articles/bbbbbbbbbbbb.md').address, '/shared/');
   });
 
   test('a second run changes nothing, and leaves alone what is not its own', () => {

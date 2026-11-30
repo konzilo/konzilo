@@ -1,0 +1,268 @@
+// The *Users* page in the service's role for editors (ADR 0008), against a stand-in for Forgejo and
+// for the accounts' program: who is listed, each in the role the build counts, and who is left out,
+// the instance administrator and the machine accounts among them; a colleague added through the
+// accounts' program, alone of what the service holds, and what it refuses with its reason by name;
+// a new link for whoever has not signed in yet; what is said where Forgejo cannot send mail; and
+// the page for an Admin alone. The page's own asking is proved in users-client.test.js, the
+// program's Forgejo in accounts-forgejo.test.js, and the whole in the acceptance suite's
+// users.test.js.
+
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+
+import { accountsControl } from '../src/accounts/control.js';
+import { accountsOnRequest } from '../src/accounts/program.js';
+import { buildControl } from '../src/build/record.js';
+import { editorsService } from '../src/service/editors.js';
+
+const NEVER = '1970-01-01T00:00:00Z';
+const LATELY = '2026-11-30T08:00:00Z';
+const PERMISSIONS = { anna: { push: true }, ebba: { push: true }, rut: { push: false, pull: true }, ivar: { push: true } };
+// Each account as Forgejo's API gives it to the instance's account, and the teams it is in.
+const ACCOUNTS = [
+  { login: 'anna', full_name: 'Anna Admin', email: 'anna@example.org', is_admin: false, last_login: LATELY, teams: ['admins'] },
+  { login: 'olle', full_name: '', email: 'olle@example.org', is_admin: false, last_login: NEVER, teams: ['admins'] },
+  { login: 'ebba', full_name: 'Ebba Editor', email: 'ebba@example.org', is_admin: false, last_login: LATELY, teams: ['editors'] },
+  { login: 'rut', full_name: 'Rut Reviewer', email: 'rut@example.org', is_admin: false, last_login: LATELY, teams: ['reviewers'] },
+  { login: 'ivar', full_name: 'Ivar Both', email: 'ivar@example.org', is_admin: false, last_login: LATELY, teams: ['editors', 'reviewers'] },
+  { login: 'konzilo', full_name: '', email: 'konzilo@localhost.invalid', is_admin: true, last_login: LATELY, teams: ['Owners', 'admins'] },
+  { login: 'kntnt', full_name: 'Kntnt', email: 'ops@example.org', is_admin: true, last_login: LATELY, teams: ['editors'] },
+  { login: 'builder', full_name: '', email: 'builder@localhost.invalid', is_admin: false, last_login: LATELY, teams: ['editors'] },
+  { login: 'nils', full_name: 'Nils Nobody', email: 'nils@example.org', is_admin: false, last_login: LATELY, teams: [] },
+];
+const TEAMS = ['Owners', 'admins', 'editors', 'reviewers'].map((name, at) => ({ id: at + 1, name }));
+
+const answerOf = (body, status = 200, type = 'application/json') => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': type } });
+
+describe('the Users page', () => {
+  let folder;
+  let count = 0;
+  before(() => {
+    folder = mkdtempSync(join(tmpdir(), 'konzilo-service-users-'));
+  });
+  after(() => rmSync(folder, { recursive: true, force: true }));
+
+  // The service with a stand-in for Forgejo, which sends mail where `mail` says so, and for the
+  // accounts' program, which answers as `accounts` does, or not at all where it is null; with the
+  // names the seed puts back at every start, `people`.
+  const running = async ({ mail = true, accounts = {}, people = ['anna', 'Ebba'], rolesToken = 'roles-token' } = {}) => {
+    const asked = [];
+    const get = async (url, init = {}) => {
+      const { pathname, searchParams } = new URL(url);
+      const credential = init.headers?.authorization;
+      const login = /^token (\w+)$/.exec(credential ?? '')?.[1];
+      if (pathname === '/user/forgot_password') return answerOf(mail ? '<input id="email" name="email" type="email">' : '<p>disabled</p>', 200, 'text/html');
+      if (pathname === '/api/v1/user') return PERMISSIONS[login] ? answerOf({ login, is_admin: false }) : answerOf({}, 401);
+      if (pathname === '/api/v1/repos/org/source') return PERMISSIONS[login] ? answerOf({ permissions: { pull: true, ...PERMISSIONS[login] } }) : answerOf({}, 404);
+      assert.equal(credential, 'token roles-token', `the roles' token reads ${pathname}`);
+      if (Number(searchParams.get('page') ?? 1) > 1) return answerOf([]);
+      if (pathname === '/api/v1/orgs/org/teams') return answerOf(TEAMS);
+      const team = /^\/api\/v1\/teams\/(\d+)\/members$/.exec(pathname);
+      if (team) {
+        const { name } = TEAMS.find(({ id }) => id === Number(team[1]));
+        return answerOf(ACCOUNTS.filter(({ teams }) => teams.includes(name)).map(({ teams, ...user }) => user));
+      }
+      throw new Error(`nothing to say of ${pathname}`);
+    };
+    const control = accountsControl(null);
+    let going = true;
+    const program = accounts === null ? Promise.resolve() : accountsOnRequest({
+      control,
+      accounts: {
+        add: async (colleague) => (asked.push(['add', colleague]), accounts.add?.(colleague) ?? { added: true, sent: true }),
+        sendLink: async (login) => (asked.push(['link', login]), accounts.sendLink?.(login) ?? { sent: true }),
+      },
+      every: 2,
+      going: () => going,
+      warn: () => {},
+    });
+    count += 1;
+    const service = editorsService({
+      forgejo: 'http://forgejo',
+      repository: 'org/source',
+      token: 'read-token',
+      rolesToken,
+      control: buildControl(join(folder, `control-${count}`)),
+      accounts: { control, people: () => people, answeredWithin: 300, lookEvery: 2 },
+      get,
+      warn: () => {},
+    });
+    const server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
+    await new Promise((go) => server.listen(0, '127.0.0.1', go));
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const call = async (method, path, who, body) => {
+      const answer = await fetch(`${origin}${path}`, { method, headers: { ...(who ? { authorization: `token ${who}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+      const text = await answer.text();
+      return { status: answer.status, body: text ? JSON.parse(text) : null };
+    };
+    return {
+      asked,
+      control,
+      shown: (who = 'anna') => call('GET', '/_konzilo/users', who),
+      add: (body, who = 'anna') => call('POST', '/_konzilo/users', who, body),
+      link: (login, who = 'anna') => call('POST', `/_konzilo/users/${encodeURIComponent(login)}/link`, who),
+      call,
+      close: async () => {
+        going = false;
+        await program;
+        server.closeAllConnections();
+        await new Promise((go) => server.close(go));
+      },
+    };
+  };
+  const withService = (options, work) => async () => {
+    const one = await running(options);
+    try {
+      await work(one);
+    } finally {
+      await one.close();
+    }
+  };
+  const EBBE = { login: 'ebbe', name: 'Ebbe Editor', email: 'ebbe@example.org', role: 'editor' };
+
+  describe('who is listed', () => {
+    test('the members of the three teams, each with their role, and nobody else: not the instance administrators, a machine account, or someone in no team', withService({}, async ({ shown }) => {
+      const answer = await shown();
+      assert.equal(answer.status, 200);
+      assert.deepEqual(answer.body.people.map(({ login, role }) => [login, role]), [
+        ['anna', 'admin'],
+        ['ebba', 'editor'],
+        ['ivar', 'reviewer'],
+        ['olle', 'admin'],
+        ['rut', 'reviewer'],
+      ]);
+    }));
+
+    test('each with their full name, else their login, their address, whether they have signed in, and whether the seed puts them back at every start', withService({}, async ({ shown }) => {
+      const { people } = (await shown()).body;
+      assert.deepEqual(people.find(({ login }) => login === 'anna'), { login: 'anna', name: 'Anna Admin', email: 'anna@example.org', role: 'admin', signedIn: true, seeded: true });
+      assert.deepEqual(people.find(({ login }) => login === 'olle'), { login: 'olle', name: 'olle', email: 'olle@example.org', role: 'admin', signedIn: false, seeded: false });
+      assert.equal(people.find(({ login }) => login === 'ebba').seeded, true, 'by the name in any case');
+    }));
+
+    test('says whether Forgejo can send mail, without which no colleague can be added', async () => {
+      for (const mail of [true, false]) {
+        const one = await running({ mail });
+        try {
+          assert.equal((await one.shown()).body.mail, mail);
+        } finally {
+          await one.close();
+        }
+      }
+    });
+
+    test('tells nothing where the service cannot read the teams', withService({ rolesToken: null }, async ({ shown }) => {
+      assert.equal((await shown()).status, 404);
+    }));
+  });
+
+  describe('for an Admin alone', () => {
+    test('an Editor is told only that the page is an Admin\'s, and a Reviewer and anyone signed out nothing', withService({}, async ({ shown, add, link, asked }) => {
+      for (const ask of [shown, (who) => add(EBBE, who), (who) => link('olle', who)]) {
+        const asEditor = await ask('ebba');
+        assert.equal(asEditor.status, 403);
+        assert.deepEqual(asEditor.body, {});
+        assert.equal((await ask('rut')).status, 401);
+        assert.equal((await ask(null)).status, 401);
+      }
+      assert.deepEqual(asked, []);
+    }));
+
+    test('answers no other method', withService({}, async ({ call }) => {
+      assert.equal((await call('DELETE', '/_konzilo/users', 'anna')).status, 405);
+      assert.equal((await call('GET', '/_konzilo/users/olle/link', 'anna')).status, 405);
+    }));
+  });
+
+  describe('adding a colleague', () => {
+    test('asks the accounts\' program, and shows them listed afterwards, with whether their mail went', withService({}, async ({ add, asked }) => {
+      const answer = await add({ ...EBBE, name: '  Ebbe Editor ' });
+      assert.equal(answer.status, 201);
+      assert.deepEqual(answer.body.added, { login: 'ebbe', sent: true });
+      assert.ok(Array.isArray(answer.body.people));
+      assert.deepEqual(asked, [['add', EBBE]]);
+    }));
+
+    test('refuses each field the program would not take, by its reason, and asks nothing', withService({}, async ({ add, asked }) => {
+      const answer = await add({ login: 'not a name', name: '', email: 'nowhere', role: 'owner' });
+      assert.equal(answer.status, 400);
+      assert.deepEqual(answer.body.problems, { login: 'notName', name: 'missing', email: 'notAddress', role: 'unknown' });
+      assert.equal((await add({ ...EBBE, name: 'x'.repeat(101) })).body.problems.name, 'tooLong');
+      assert.deepEqual(asked, []);
+    }));
+
+    test('refuses the instance administrator\'s name, a machine account\'s and the site\'s as taken, without asking', withService({}, async ({ add, asked }) => {
+      for (const login of ['konzilo', 'Builder', 'feed-reader', 'org']) {
+        const answer = await add({ ...EBBE, login });
+        assert.equal(answer.status, 400, login);
+        assert.deepEqual(answer.body.problems, { login: 'taken' }, login);
+      }
+      assert.deepEqual(asked, []);
+    }));
+
+    test('says what the program refused, a taken name or address beside its field', withService({ accounts: { add: ({ login }) => ({ refused: { anna: 'taken', kntnt: 'taken', eve: 'emailTaken', admin: 'notAllowed' }[login] }) } }, async ({ add }) => {
+      assert.deepEqual((await add({ ...EBBE, login: 'anna' })).body, { problems: { login: 'taken' } });
+      assert.deepEqual((await add({ ...EBBE, login: 'kntnt' })).body, { problems: { login: 'taken' } });
+      assert.deepEqual((await add({ ...EBBE, login: 'eve' })).body, { problems: { email: 'taken' } });
+      assert.deepEqual((await add({ ...EBBE, login: 'admin' })).body, { problems: { login: 'notAllowed' } });
+    }));
+
+    test('adds no one where Forgejo cannot send mail, and says so', withService({ mail: false }, async ({ add, asked }) => {
+      const answer = await add(EBBE);
+      assert.equal(answer.status, 409);
+      assert.deepEqual(answer.body, { refused: 'noMail' });
+      assert.deepEqual(asked, []);
+    }));
+
+    test('says so where the program could not, or did not answer', async () => {
+      const broke = await running({ accounts: { add: () => { throw new Error('Forgejo answered 500'); } } });
+      try {
+        assert.equal((await broke.add(EBBE)).status, 502);
+      } finally {
+        await broke.close();
+      }
+      const asleep = await running({ accounts: null });
+      try {
+        const answer = await asleep.add(EBBE);
+        assert.equal(answer.status, 503);
+        assert.deepEqual(answer.body, { refused: 'unanswered' });
+        assert.equal(asleep.control.request(), null, 'its request taken back');
+      } finally {
+        await asleep.close();
+      }
+    });
+
+    test('takes a body of JSON alone', withService({}, async ({ call }) => {
+      const answer = await call('POST', '/_konzilo/users', 'anna');
+      assert.equal(answer.status, 415);
+    }));
+  });
+
+  describe('a new link', () => {
+    test('is asked of the program for someone listed who has not signed in', withService({}, async ({ link, asked }) => {
+      const answer = await link('olle');
+      assert.equal(answer.status, 202);
+      assert.deepEqual(answer.body, { sent: true });
+      assert.deepEqual(asked, [['link', 'olle']]);
+    }));
+
+    test('is refused for someone who has signed in, and for anyone not listed, the instance administrator as an account that does not exist', withService({}, async ({ link, asked }) => {
+      assert.deepEqual(await link('anna'), { status: 409, body: { refused: 'signedIn' } });
+      for (const login of ['konzilo', 'builder', 'nils', 'nobody', '..']) assert.equal((await link(login)).status, 404, login);
+      assert.deepEqual(asked, []);
+    }));
+
+    test('says what the program refused', withService({ accounts: { sendLink: () => ({ refused: 'tooSoon' }) } }, async ({ link }) => {
+      assert.deepEqual(await link('olle'), { status: 409, body: { refused: 'tooSoon' } });
+    }));
+
+    test('is sent nowhere while Forgejo cannot send mail', withService({ mail: false }, async ({ link, asked }) => {
+      assert.deepEqual(await link('olle'), { status: 409, body: { refused: 'noMail' } });
+      assert.deepEqual(asked, []);
+    }));
+  });
+});

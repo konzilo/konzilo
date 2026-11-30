@@ -1,0 +1,128 @@
+// A share link's build in the builder (ADR 0032): each open link the service names is built at its
+// post's latest saved version, as the last public build read it, again when the post is saved, and
+// removed once the link has ended; a start with new code removes every share's build; one that
+// fails is tried again at the post's next save, and stops nothing else.
+
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, beforeEach, describe, test } from 'node:test';
+
+import { shareBuilds } from '../src/build/shares.js';
+
+const ONE = 'AAAAAAAAAAAAAAAAAAAAAA';
+const TWO = 'BBBBBBBBBBBBBBBBBBBBBB';
+const DRAFT = 'articles/a1b2c3d4e5f6.md';
+const OTHER = 'articles/b1b2c3d4e5f6.md';
+
+describe('share links\' builds', () => {
+  let root;
+  let folder;
+  let requests;
+  let record;
+  let made;
+  let failing;
+  let clock;
+  let warned;
+
+  before(() => {
+    root = mkdtempSync(join(tmpdir(), 'konzilo-share-builds-'));
+  });
+  after(() => rmSync(root, { recursive: true, force: true }));
+  beforeEach(() => {
+    const own = mkdtempSync(join(root, 'run-'));
+    folder = join(own, 'share-releases');
+    requests = join(own, 'control', 'shares.json');
+    mkdirSync(join(own, 'control'));
+    record = { posts: { [DRAFT]: { version: 'v1' }, [OTHER]: { version: 'w1' } } };
+    made = [];
+    failing = false;
+    clock = 0;
+    warned = [];
+  });
+
+  const ask = (...shares) => writeFileSync(requests, JSON.stringify(shares));
+  const builds = ({ code = 'code-1' } = {}) => shareBuilds({
+    requests,
+    folder,
+    code,
+    record: () => record,
+    make: async ({ id, path }) => {
+      made.push([id, path]);
+      if (failing) throw new Error(`Astro could not build ${path}, as ${path.split('/')[1].replace('.md', '')} broke`);
+      const pages = join(root, `dist-${made.length}`);
+      mkdirSync(join(pages, 'a-draft'), { recursive: true });
+      writeFileSync(join(pages, 'a-draft', 'index.html'), `<h1>${record.posts[path].version}</h1>`);
+      return { pages, headers: [['Content-Security-Policy', "default-src 'self'"]], address: '/a-draft/' };
+    },
+    now: () => new Date(Date.UTC(2026, 10, 30, 10, 0, (clock += 1))),
+    warn: (line) => warned.push(line),
+  });
+  const builtOf = (id) => JSON.parse(readFileSync(join(folder, id, 'built.json'), 'utf8'));
+  const page = (id) => readFileSync(join(folder, id, 'pages', 'a-draft', 'index.html'), 'utf8');
+  const runAll = async (shares) => {
+    for (let share = shares.due(); share !== null; share = shares.due()) await shares.build(share);
+  };
+
+  test('builds each open link at its post\'s version, with what the service serves it by', async () => {
+    const shares = builds();
+    assert.equal(shares.due(), null, 'nothing asked, nothing due');
+    ask({ id: ONE, path: DRAFT }, { id: TWO, path: OTHER });
+    assert.deepEqual(shares.due(), { id: ONE, path: DRAFT, version: 'v1' });
+    await runAll(shares);
+    assert.deepEqual(made, [[ONE, DRAFT], [TWO, OTHER]]);
+    assert.deepEqual(builtOf(ONE), { path: DRAFT, version: 'v1', code: 'code-1', address: '/a-draft/', headers: [['Content-Security-Policy', "default-src 'self'"]] });
+    assert.equal(page(ONE), '<h1>v1</h1>');
+    assert.equal(shares.due(), null);
+  });
+
+  test('builds a link again once its post is saved, in place of the build before', async () => {
+    const shares = builds();
+    ask({ id: ONE, path: DRAFT });
+    await runAll(shares);
+    record = { posts: { [DRAFT]: { version: 'v2' } } };
+    assert.deepEqual(shares.due(), { id: ONE, path: DRAFT, version: 'v2' });
+    await runAll(shares);
+    assert.equal(page(ONE), '<h1>v2</h1>');
+    assert.equal(readdirSync(join(folder, 'builds')).length, 1, 'the build before is gone');
+  });
+
+  test('removes the build of a link that has ended', async () => {
+    const shares = builds();
+    ask({ id: ONE, path: DRAFT }, { id: TWO, path: OTHER });
+    await runAll(shares);
+    ask({ id: TWO, path: OTHER });
+    assert.equal(shares.due(), null);
+    assert.equal(existsSync(join(folder, ONE)), false);
+    assert.equal(readdirSync(join(folder, 'builds')).length, 1);
+  });
+
+  test('a start with new code removes every share\'s build, which is then made again', async () => {
+    ask({ id: ONE, path: DRAFT });
+    await runAll(builds());
+    const again = builds({ code: 'code-2' });
+    again.start();
+    assert.equal(existsSync(join(folder, ONE)), false);
+    assert.deepEqual(again.due(), { id: ONE, path: DRAFT, version: 'v1' });
+  });
+
+  test('waits for a post the last public build has not read', () => {
+    ask({ id: ONE, path: 'articles/f0f0f0f0f0f0.md' });
+    assert.equal(builds().due(), null);
+  });
+
+  test('a build that fails stops nothing, and is tried again at its post\'s next save', async () => {
+    const shares = builds();
+    ask({ id: ONE, path: DRAFT });
+    failing = true;
+    await shares.build(shares.due());
+    assert.equal(existsSync(join(folder, ONE)), false);
+    assert.equal(shares.due(), null);
+    assert.deepEqual(warned, ['A share link\'s build failed, and is tried again at its post\'s next save: Astro could not build the post, as the post broke'], 'the log says why, naming no post');
+    record = { posts: { [DRAFT]: { version: 'v2' } } };
+    failing = false;
+    await runAll(shares);
+    assert.equal(page(ONE), '<h1>v2</h1>');
+  });
+});

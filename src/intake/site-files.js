@@ -156,7 +156,7 @@ export function consentFile(run, files, settings, embeds) {
   if (settings.refused || run.gated.has('services.json') || run.source.services?.refused) return;
   const given = run.source.services?.value;
   const list = isObject(given) ? given.services ?? [] : Array.isArray(given) ? given : [];
-  const { services, problems } = declaredServices(list, { adminHost: run.adminHost });
+  const { services, problems } = declaredServices(list, { adminHost: run.adminHost, publicHosts: run.publicHosts });
   if (problems.length > 0) {
     for (const { service, field, reason } of problems) run.refusals.push(named({ file: 'services.json', ...servicePlace(service, field), reason }));
     return;
