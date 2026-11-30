@@ -1,7 +1,7 @@
-// What the *Users* page asks of the service (ADR 0008), and what it makes of the answers: the people
-// with a role, and the removed accounts where the page shows them, a colleague added, a new link
-// sent, a role changed, a colleague removed, a removed account given a role, each problem beside
-// its field, and each refusal by its reason. It holds no React.
+// What the *Users* page asks of the service (ADR 0008), and what it makes of the answers: the
+// people with a role, and the removed accounts where the page shows them, a colleague added, a new
+// link sent, a role changed, a colleague removed, a removed account given a role, each problem
+// beside its field, and each refusal by its reason. It holds no React.
 
 import { say } from '../interface-language.js';
 import { askAsAdmin, fetching } from '../service.js';
@@ -48,7 +48,8 @@ export const changeRole = ({ credential, login, role, removed = false, ask = fet
 // `login` removed, their account shut and kept: the people as readUsers() gives them.
 export const removeColleague = ({ credential, login, removed = false, ask = fetching() }) => answered(addressOf(ofPerson(login, 'remove'), removed), { method: 'POST' }, { credential, ask, ok: asUsers });
 
-// The removed account `login` given `role`, its sign-in opened: the people as readUsers() gives them.
+// The removed account `login` given `role`, its sign-in opened: the people as readUsers() gives
+// them.
 export const restoreAccount = ({ credential, login, role, removed = false, ask = fetching() }) => answered(addressOf(ofPerson(login, 'restore'), removed), asJson({ role }), { credential, ask, ok: asUsers });
 
 // A new link to choose a password, mailed to `login`, who has not signed in yet: { sent }.

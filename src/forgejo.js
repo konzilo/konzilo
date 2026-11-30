@@ -128,9 +128,10 @@ export async function filesAt(ask, head) {
 // The teams of `organisation`, as Forgejo shows them to `token`, a credential that may read them
 // (ADR 0008): members(name), the logins of the members of the team `name`, none where it has no
 // such team, and accounts(name), the members as Forgejo's API gives a user to the instance's
-// account, with their address and when they last signed in. Who is in a team Forgejo tells only those in it and the instance administrator, so
-// the token is one of the instance's account that can read the teams and nothing else. The teams,
-// and a team's members, are read page after page, so that none past the first is missed.
+// account, with their address and when they last signed in. Who is in a team Forgejo tells only
+// those in it and the instance administrator, so the token is one of the instance's account that
+// can read the teams and nothing else. The teams, and a team's members, are read page after page,
+// so that none past the first is missed.
 export function organisationTeams({ forgejo, organisation, token, get = fetch }) {
   const every = async (path) => {
     const found = [];

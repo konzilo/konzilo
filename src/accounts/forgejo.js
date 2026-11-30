@@ -138,11 +138,11 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
     // `taken`, a name any other account has, the instance administrator's and the machine accounts'
     // among them; `emailTaken`, an address another account has; `emailRefused`, an address Forgejo
     // will not take for another reason, such as one it holds invalid; `notAllowed`, a name Forgejo
-    // keeps for itself. Where anything after the account is made fails, the account is removed again
-    // and the failure thrown, so that no account is left in no team; and adding the same colleague
-    // again completes what an earlier add left, an account never signed in, with the same address,
-    // in no team, as where the program stopped halfway, or in the same role's, as where the service
-    // stopped waiting for it, with a new mail.
+    // keeps for itself. Where anything after the account is made fails, the account is removed
+    // again and the failure thrown, so that no account is left in no team; and adding the same
+    // colleague again completes what an earlier add left, an account never signed in, with the same
+    // address, in no team, as where the program stopped halfway, or in the same role's, as where
+    // the service stopped waiting for it, with a new mail.
     async add({ login, name, email, role }) {
       if (!await forgejoSendsMail({ forgejo, get })) return { refused: 'noMail' };
       const found = await accountOf(login);
@@ -181,9 +181,9 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
     },
 
     // `login`, who has a role, given `role` in its place: put in that role's team and taken out of
-    // the other two. Gives { changed: true }, or { refused }: `unknown` for an account with no role,
-    // the instance administrator's and those of the machine accounts among them; `lastAdmin` where
-    // it would leave the site with no Admin.
+    // the other two. Gives { changed: true }, or { refused }: `unknown` for an account with no
+    // role, the instance administrator's and those of the machine accounts among them; `lastAdmin`
+    // where it would leave the site with no Admin.
     async setRole(login, role) {
       const all = await teams();
       const people = await withRoles(all);

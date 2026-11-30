@@ -40,9 +40,10 @@ const COUNTED = ['reviewer', 'admin', 'editor'];
 // The page's answers. `forgejo`: where to ask. `organisation`: the site's. `rolesToken`: the
 // credential that reads the teams, or null, without which the page tells nothing. `control`: what
 // the service shares with the accounts' program, as accounts/control.js gives it. `people()`: the
-// names of the people the seed puts back in their role's team at every start, which `KONZILO_PEOPLE`
-// lists. `adminOf(credential)`: as answers.js's asAdmin() takes it. `mailProtocol`: Forgejo's
-// mailer's protocol, and `local`, whether this is a local copy, as forgejoSendsMail() takes them.
+// names of the people the seed puts back in their role's team at every start, which
+// `KONZILO_PEOPLE` lists. `adminOf(credential)`: as answers.js's asAdmin() takes it.
+// `mailProtocol`: Forgejo's mailer's protocol, and `local`, whether this is a local copy, as
+// forgejoSendsMail() takes them.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname) }.
 export function usersPage({ forgejo, organisation, rolesToken, control, people = () => [], adminOf, mailProtocol = '', local = false, get = fetch, warn = console.error, answeredWithin = ANSWERED_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {

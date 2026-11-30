@@ -11,8 +11,8 @@ import { FEED_READER } from '../src/format/feed-post.js';
 import { CORE_ACCOUNTS, keyFileOf, MACHINE_ACCOUNTS, passwordFilesOf, peopleOf, putInRoleTeam, seedPeople } from '../src/people.js';
 import { totp } from '../src/totp.js';
 
-// The accounts the seed makes for its programs, which no person may take, and which the *Users* page
-// lists nowhere, are the machine accounts the core names, with the instance's beside them.
+// The accounts the seed makes for its programs, which no person may take, and which the *Users*
+// page lists nowhere, are the machine accounts the core names, with the instance's beside them.
 test('names every machine account the seed makes, and the instance\'s, as the core\'s own', () => {
   const seed = readFileSync(new URL('../compose/seed/seed.js', import.meta.url), 'utf8');
   const made = [...seed.matchAll(/^const (?:BUILDER|READER|SERVICE_READER) = '([^']+)';$/gm)].map(([, name]) => name);
@@ -79,8 +79,9 @@ describe('the people a local copy holds', () => {
 });
 
 // Each person's key, in `state`: the account's of KONZILO_ACCOUNT in `account-totp`, the file a
-// copy seeded with one account keeps its key in, and every other person's in a folder of their own, apart
-// from the keys of the accounts Konzilo makes. Forgejo takes a name in either case as one account.
+// copy seeded with one account keeps its key in, and every other person's in a folder of their own,
+// apart from the keys of the accounts Konzilo makes. Forgejo takes a name in either case as one
+// account.
 describe('a person\'s key file', () => {
   test('is account-totp for the account of KONZILO_ACCOUNT, in whatever case it is named', () => {
     assert.equal(keyFileOf('anna', 'anna'), 'account-totp');
@@ -147,7 +148,8 @@ describe('putting a person in the team of their role', () => {
   });
 });
 
-// Each person's password, from a secret of their own where one is given, else the one every person shares.
+// Each person's password, from a secret of their own where one is given, else the one every person
+// shares.
 test('reads a person\'s password from a file of their own first, then from the one they share', () => {
   assert.deepEqual(passwordFilesOf('ebba'), ['account-password-ebba', 'account-password']);
   assert.deepEqual(passwordFilesOf('Ebba.Holm'), ['account-password-ebba.holm', 'account-password']);

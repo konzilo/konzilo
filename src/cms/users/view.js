@@ -187,7 +187,8 @@ export function usersPage({ credential = signedInCredential } = {}) {
     const { people, mail, removed = [] } = answer.users;
     const onTold = (words, role) => setTold({ words, role });
     const onShown = (shown) => setAnswer({ users: shown });
-    // A change to `login`, by what is done, asked with the removed accounts where the page shows them.
+    // A change to `login`, by what is done, asked with the removed accounts where the page shows
+    // them.
     const ask = (done, login, role) => {
       const given = { credential, login, role, removed: showRemoved };
       if (done === 'role') return changeRole(given);

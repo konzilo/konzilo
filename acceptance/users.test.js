@@ -1,7 +1,7 @@
 // The *Users* page (ADR 0008), in a site in Compose, in Chromium (ADR 0014): an Admin sees the
 // people with a role, a person the local copy puts back at every start marked, and adds a colleague
-// as an Editor; Forgejo writes the one mail it sends them to its log, as a local copy does; its link
-// leads to choosing a password, the proxy leads on from Forgejo's closed root to the account's
+// as an Editor; Forgejo writes the one mail it sends them to its log, as a local copy does; its
+// link leads to choosing a password, the proxy leads on from Forgejo's closed root to the account's
 // security settings, a second factor is set up there, and the new Editor signs in to the editor and
 // saves, which the source holds and the page then shows as signed in. The Admin then removes the
 // Editor, who is listed again only among the removed accounts; the Editor's next save is refused,
@@ -150,7 +150,8 @@ describe('the Users page', () => {
       const { people } = await listed.json();
       assert.deepEqual(people.find(({ login }) => login === ERIK.login), { ...ERIK, role: 'editor', signedIn: true, seeded: false });
 
-      // The Admin removes the Editor, confirming it, and finds them only among the removed accounts.
+      // The Admin removes the Editor, confirming it, and finds them only among the removed
+      // accounts.
       await erikRow.waitFor({ timeout: 30_000 });
       await erikRow.getByRole('button', { name: 'Remove', exact: true }).click();
       await erikRow.getByRole('button', { name: `Remove ${ERIK.login}` }).click();
