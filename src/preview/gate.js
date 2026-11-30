@@ -21,6 +21,7 @@ import { request } from 'node:http';
 import { connect } from 'node:net';
 
 import { DRAFT_PATH, HEALTH_PATH, MOMENT_PARAMETER, momentKey, NOW, SESSION_PATH, SIGN_IN_PATH, WHERE_PATH } from '../cms/preview/paths.js';
+import { cookieIn } from '../cookies.js';
 import { accessTo, CREDENTIAL } from '../forgejo.js';
 import { forgejoSignIn, SIGN_IN_LASTS, STATE } from './sign-in.js';
 import { previewStage } from './stage.js';
@@ -80,8 +81,6 @@ const momentIn = (url) => {
   url.searchParams.delete(MOMENT_PARAMETER);
   return { path: `${url.pathname}${url.search}`, asked };
 };
-
-const cookieIn = (incoming, name) => (incoming.headers.cookie ?? '').split(';').map((pair) => pair.trim()).find((pair) => pair.startsWith(`${name}=`))?.slice(name.length + 1) ?? null;
 
 async function bodyOf(incoming) {
   const parts = [];

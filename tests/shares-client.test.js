@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { makeShare, readShares, revokeShare, shareShown, sharedPaths, sharingOffered } from '../src/cms/shares/client.js';
+import { makeShare, readShares, revokeShare, sharesHint, shareShown, sharedPaths, sharingOffered } from '../src/cms/shares/client.js';
 
 const zone = process.env.TZ;
 process.env.TZ = 'Europe/Stockholm';
@@ -31,8 +31,8 @@ function service(status, body) {
 describe('asking the service', () => {
   test('reads a post\'s links, makes one and revokes one, with the editor\'s credential', async () => {
     const credential = () => 'token mine';
-    const listed = service(200, { shares: [SHARE] });
-    assert.deepEqual(await readShares({ credential, post: 'a1b2c3d4e5f6', ask: listed.ask }), { shares: [SHARE] });
+    const listed = service(200, { shares: [SHARE], days: 3 });
+    assert.deepEqual(await readShares({ credential, post: 'a1b2c3d4e5f6', ask: listed.ask }), { shares: [SHARE], days: 3 });
     const made = service(201, { link: 'http://localhost:4004/share/#secret', share: SHARE });
     assert.deepEqual(await makeShare({ credential, path: SHARE.path, ask: made.ask }), { link: 'http://localhost:4004/share/#secret', share: SHARE });
     const revoked = service(200, { share: { ...SHARE, state: 'revoked' } });
@@ -49,6 +49,8 @@ describe('asking the service', () => {
     assert.deepEqual(await makeShare({ credential, path: SHARE.path, ask: service(403, { adminOnly: true }).ask }), { adminOnly: true });
     assert.deepEqual(await makeShare({ credential, path: SHARE.path, ask: service(409, { published: true }).ask }), { published: true });
     assert.deepEqual(await makeShare({ credential, path: SHARE.path, ask: service(502, {}).ask }), { failed: true });
+    assert.deepEqual(await readShares({ credential, post: 'x', ask: service(403, { adminOnly: true }).ask }), { adminOnly: true }, 'a legal page\'s links are an Admin\'s to list');
+    assert.deepEqual(await revokeShare({ credential, id: SHARE.id, ask: service(403, { adminOnly: true }).ask }), { adminOnly: true }, 'and to revoke');
     assert.deepEqual(await readShares({ credential, post: 'x', ask: async () => { throw new TypeError('fetch failed'); } }), { failed: true });
     assert.equal(await readShares({ credential: () => null, post: 'x', ask: () => assert.fail('asks nothing') }), null);
   });
@@ -73,7 +75,18 @@ describe('the field', () => {
     assert.equal(shareShown({ ...SHARE, state: 'revoked', revokedAt: '2026-12-01T09:30:00.000Z' }), 'Revoked 1 December 2026 at 10:30');
     assert.equal(shareShown({ ...SHARE, state: 'expired' }), 'Ended 3 December 2026 at 11:00');
     assert.equal(shareShown({ ...SHARE, state: 'published', publishedAt: '2026-12-01T09:30:00.000Z' }), 'Ended when the post was published');
+    assert.equal(shareShown({ ...SHARE, language: 'sv' }), 'sv: Open until 3 December 2026 at 11:00, made by ebba', 'a link in one of the site\'s languages');
     useInterfaceLanguage('sv');
     assert.equal(shareShown(SHARE), 'Öppen till 3 december 2026 kl. 11:00, skapad av ebba');
+  });
+
+  test('says how many days a link lasts, as the service gives it', () => {
+    useInterfaceLanguage('en');
+    assert.match(sharesHint(3), /for 3 days,/);
+    assert.match(sharesHint(1), /for one day,/);
+    assert.match(sharesHint(7), /for 7 days,/);
+    useInterfaceLanguage('sv');
+    assert.match(sharesHint(3), /i 3 dagar,/);
+    assert.match(sharesHint(1), /i en dag,/);
   });
 });

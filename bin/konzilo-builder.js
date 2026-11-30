@@ -15,7 +15,7 @@ import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 
 import { arrangement, commandTimeLimit } from '../src/arrangement.js';
-import { astroBuild, intakeCommand, settleAstroCache, shareBuild, siteBuild } from '../src/build/build.js';
+import { astroBuild, intakeCommand, settleAstroCache, shareBuild, shareWorkFolders, siteBuild } from '../src/build/build.js';
 import { nodeOptions } from '../src/build/command.js';
 import { buildControl } from '../src/build/record.js';
 import { releases } from '../src/build/release.js';
@@ -100,6 +100,21 @@ const intake = intakeCommand({
 });
 const astro = astroBuild({ folder: SITE_FOLDER, environment, limit });
 
+// Share links' builds (ADR 0032), of each link the service names as open in the folder they share,
+// into a volume of their own that the service serves from; those of other code removed at the
+// start, and the public build's cache of Astro's back in place, should a share's build have been
+// stopped while it held it; and every share's build removed by a build that takes a purge in.
+settleAstroCache(SITE_FOLDER);
+const shares = shareBuilds({
+  requests: join('/control', SHARE_REQUESTS),
+  folder: '/share-releases',
+  code,
+  record: () => control.record(),
+  make: shareBuild({ source, content, siteFolder: SITE_FOLDER, roles, intake, astro }),
+  work: shareWorkFolders(SITE_FOLDER),
+});
+shares.start();
+
 const build = siteBuild({
   site,
   origin,
@@ -112,6 +127,7 @@ const build = siteBuild({
   live,
   intake,
   astro,
+  forgetShares: () => shares.forget(),
   // Of the site's code as it stands, which is the same for this builder's life; its documents by
   // the core the site has installed, which has the site's Astro to read its content files with.
   index: siteSearch({
@@ -130,20 +146,6 @@ const build = siteBuild({
     route: SEARCH_ROUTE_FILE,
   }),
 });
-
-// Share links' builds (ADR 0032), of each link the service names as open in the folder they share,
-// into a volume of their own that the service serves from; those of other code removed at the
-// start, and the public build's cache of Astro's back in place, should a share's build have been
-// stopped while it held it.
-settleAstroCache(SITE_FOLDER);
-const shares = shareBuilds({
-  requests: join('/control', SHARE_REQUESTS),
-  folder: '/share-releases',
-  code,
-  record: () => control.record(),
-  make: shareBuild({ source, content, siteFolder: SITE_FOLDER, roles, intake, astro }),
-});
-shares.start();
 
 let stopping = false;
 process.on('SIGTERM', () => {

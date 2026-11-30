@@ -156,12 +156,13 @@ describe('share links', () => {
     const made = await make(DRAFT);
     assert.equal(made.status, 201);
     assert.match(made.body.link, /^http:\/\/localhost:4004\/share\/#[A-Za-z0-9_-]{43}$/);
-    assert.deepEqual({ ...made.body.share, id: 'id' }, { id: 'id', kind: 'open', language: null, path: DRAFT, madeBy: 'ebba', madeAt: '2026-11-30T10:00:00.000Z', endsAt: '2026-12-03T10:00:00.000Z', revokedAt: null, publishedAt: null, state: 'open' });
+    assert.deepEqual({ ...made.body.share, id: 'id' }, { id: 'id', kind: 'open', language: null, path: DRAFT, madeBy: 'ebba', madeAt: '2026-11-30T10:00:00.000Z', endsAt: '2026-12-03T10:00:00.000Z', revokedAt: null, publishedAt: null, state: 'open', buildFailed: false });
     assert.equal((await make(SCHEDULED, ADMIN)).status, 201);
     const list = await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6');
     assert.equal(list.status, 200);
     assert.deepEqual(list.body.shares.map(({ path, state }) => [path, state]), [[DRAFT, 'open']]);
     assert.ok(!list.text.includes(secretOf(made.body.link)));
+    assert.equal(list.body.days, 3, 'with how many days a link lasts, which the field says');
     assert.deepEqual(listed().map(({ path }) => path).sort(), [DRAFT, SCHEDULED]);
   });
 
@@ -186,6 +187,21 @@ describe('share links', () => {
     assert.deepEqual((await make(DRAFT)).body, { published: true });
     assert.equal((await make('articles/f0f0f0f0f0f0.md')).status, 404);
     assert.equal((await make('settings.json')).status, 400);
+  });
+
+  test('a legal page\'s links are an Admin\'s alone to list and revoke too, while any writer lists and revokes another post\'s', async () => {
+    const legal = (await make(LEGAL, ADMIN)).body.share;
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=d1b2c3d4e5f6')).body, { adminOnly: true });
+    assert.equal((await ask('GET', '/_konzilo/shares?post=d1b2c3d4e5f6')).status, 403);
+    const refused = await ask('DELETE', `/_konzilo/shares/${legal.id}`);
+    assert.equal(refused.status, 403);
+    assert.deepEqual(refused.body, { adminOnly: true });
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=d1b2c3d4e5f6', { headers: ADMIN })).body.shares.map(({ state }) => state), ['open'], 'still open');
+    assert.equal((await ask('DELETE', `/_konzilo/shares/${legal.id}`, { headers: ADMIN })).body.share.state, 'revoked');
+
+    const other = (await make(SCHEDULED, ADMIN)).body.share;
+    assert.equal((await ask('GET', '/_konzilo/shares?post=b1b2c3d4e5f6')).body.shares.length, 1);
+    assert.equal((await ask('DELETE', `/_konzilo/shares/${other.id}`)).body.share.state, 'revoked');
   });
 
   test('following a link: a page that loads nothing, then the share\'s cookie for its own address alone, and its build', async () => {
@@ -280,11 +296,28 @@ describe('share links', () => {
     assert.equal(refused.status, 403);
     assert.ok(refused.text.includes(`href="${SITE}/a-draft/"`));
     assert.ok(!refused.text.includes('The draft'));
+    assert.equal(listed().length, 1, 'a request reads it, and writes nothing');
+    assert.equal((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares[0].state, 'published');
+    assert.equal(listed().length, 1);
+    // The timed duty records it, and it stays ended, should the post be taken off again.
+    service.shareDuty();
     assert.deepEqual(listed(), []);
-    // It stays ended, should the post be taken off again.
     control.writeRecord({ posts: { [DRAFT]: { state: 'off', address: null } } });
     assert.equal((await ask('GET', `/share/${share.id}/a-draft/`, { headers: {}, cookie })).status, 403);
     assert.equal((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares[0].state, 'published');
+  });
+
+  test('a link whose build failed is marked so in its post\'s form, while its page says it is being prepared', async () => {
+    const { link, share } = (await make(DRAFT)).body;
+    const other = (await make(DRAFT)).body.share;
+    mkdirSync(releases, { recursive: true });
+    writeFileSync(join(releases, 'failed.json'), JSON.stringify({ [share.id]: 'v1' }));
+    const list = await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6');
+    assert.deepEqual(Object.fromEntries(list.body.shares.map(({ id, buildFailed }) => [id, buildFailed])), { [share.id]: true, [other.id]: false });
+    const { cookie } = await follow(link);
+    assert.equal((await ask('GET', `/share/${share.id}/?post`, { headers: {}, cookie })).status, 503);
+    await ask('DELETE', `/_konzilo/shares/${share.id}`);
+    assert.equal((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares.find(({ id }) => id === share.id).buildFailed, false, 'an ended link is no longer marked');
   });
 
   test('the timed duty ends a link whose post was published, and forgets one ended 30 days ago', async () => {
