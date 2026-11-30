@@ -193,10 +193,11 @@
 		# at /_konzilo/purge/search (ADR 0078), the consent records, an Admin's, at
 		# /_konzilo/consent-records (ADR 0049), the addresses visitors asked for in vain, at
 		# /_konzilo/not-found (ADR 0040), the counts of what the site's policy blocked, at
-		# /_konzilo/violations (ADR 0051), the incoming feeds, at /_konzilo/feeds (ADR 0079), and
-		# the list of titles internal links are chosen from, at /_konzilo/titles (ADR 0035), from
-		# the service, which asks Forgejo who is asking.
-		@service path /_konzilo/status /_konzilo/thumbnail /_konzilo/submissions /_konzilo/submissions/* /_konzilo/mail /_konzilo/personal-data /_konzilo/personal-data.csv /_konzilo/locks /_konzilo/locks/* /_konzilo/revisions /_konzilo/deleted /_konzilo/purge /_konzilo/purge/search /_konzilo/consent-records /_konzilo/consent-records.csv /_konzilo/not-found /_konzilo/not-found/* /_konzilo/violations /_konzilo/feeds /_konzilo/feeds/* /_konzilo/titles
+		# /_konzilo/violations (ADR 0051), the incoming feeds, at /_konzilo/feeds (ADR 0079), the
+		# people with a role, an Admin's, at /_konzilo/users (ADR 0008), and the list of titles
+		# internal links are chosen from, at /_konzilo/titles (ADR 0035), from the service, which
+		# asks Forgejo who is asking.
+		@service path /_konzilo/status /_konzilo/thumbnail /_konzilo/submissions /_konzilo/submissions/* /_konzilo/mail /_konzilo/personal-data /_konzilo/personal-data.csv /_konzilo/locks /_konzilo/locks/* /_konzilo/revisions /_konzilo/deleted /_konzilo/purge /_konzilo/purge/search /_konzilo/consent-records /_konzilo/consent-records.csv /_konzilo/not-found /_konzilo/not-found/* /_konzilo/violations /_konzilo/feeds /_konzilo/feeds/* /_konzilo/users /_konzilo/users/* /_konzilo/titles
 		handle @service {
 			reverse_proxy {$KONZILO_PEER_EDITORS:http://editors:4100} {
 				header_up -X-Real-IP

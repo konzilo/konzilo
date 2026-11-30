@@ -3,7 +3,16 @@
 // in as. `KONZILO_PEOPLE` lists them, and where it lists no one there is the one Admin that
 // `KONZILO_ACCOUNT` names.
 
-import { must } from './forgejo.js';
+import { FEED_READER } from './format/feed-post.js';
+import { INSTANCE_ACCOUNT, must } from './forgejo.js';
+
+// The machine accounts the seed makes (ADR 0007): the builder's, the live preview's, the service's,
+// which read the source, and the feed reader's, which writes the posts made from a feed.
+export const MACHINE_ACCOUNTS = Object.freeze(['builder', 'preview-reader', 'service-reader', FEED_READER]);
+
+// The accounts Konzilo makes itself, the instance's and the machine accounts, which are no person's
+// to take, and which no list of the site's people shows.
+export const CORE_ACCOUNTS = Object.freeze([INSTANCE_ACCOUNT, ...MACHINE_ACCOUNTS]);
 
 // Each role a person may have, with the team of the site's organisation that gives it.
 export const ROLES = Object.freeze({ admin: 'admins', editor: 'editors', reviewer: 'reviewers' });

@@ -3,11 +3,24 @@
 // their key kept, and how the seed puts each in the team of their role.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 
 import { enrolSecondFactor } from '../src/forgejo.js';
-import { keyFileOf, passwordFilesOf, peopleOf, putInRoleTeam, seedPeople } from '../src/people.js';
+import { FEED_READER } from '../src/format/feed-post.js';
+import { CORE_ACCOUNTS, keyFileOf, MACHINE_ACCOUNTS, passwordFilesOf, peopleOf, putInRoleTeam, seedPeople } from '../src/people.js';
 import { totp } from '../src/totp.js';
+
+// The accounts the seed makes for its programs, which no person may take, and which the *Users* page
+// lists nowhere, are the machine accounts the core names, with the instance's beside them.
+test('names every machine account the seed makes, and the instance\'s, as the core\'s own', () => {
+  const seed = readFileSync(new URL('../compose/seed/seed.js', import.meta.url), 'utf8');
+  const made = [...seed.matchAll(/^const (?:BUILDER|READER|SERVICE_READER) = '([^']+)';$/gm)].map(([, name]) => name);
+  assert.equal(made.length, 3);
+  assert.deepEqual([...made, FEED_READER].sort(), [...MACHINE_ACCOUNTS].sort());
+  assert.deepEqual(CORE_ACCOUNTS, ['konzilo', ...MACHINE_ACCOUNTS]);
+  assert.match(seed, /peopleOf\(process\.env, \{ taken: \[\.\.\.CORE_ACCOUNTS, site\] \}\)/);
+});
 
 describe('the people a local copy holds', () => {
   test('are the one Admin KONZILO_ACCOUNT names, where KONZILO_PEOPLE lists no one', () => {

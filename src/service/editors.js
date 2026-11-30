@@ -15,6 +15,7 @@
 
 import { ADMINS_TEAM } from '../build/roles.js';
 import { publishStatus } from '../build/status.js';
+import { accountsControl } from '../accounts/control.js';
 import { accessTo, accountName, CREDENTIAL, mayWrite, organisationTeams } from '../forgejo.js';
 import { FORM_NAME } from '../site-description.js';
 import { answerCsv, answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
@@ -31,6 +32,7 @@ import { purgeKeeper } from './purge.js';
 import { isSourcePath, sourceHistory } from './revisions.js';
 import { SEPARATORS, submissionsCsv, timeZoneOf } from './submissions-csv.js';
 import { titleList } from './titles.js';
+import { usersPage } from './users-admin.js';
 import { violationsPage } from './violations-admin.js';
 
 const SUBMISSIONS = '/_konzilo/submissions';
@@ -71,8 +73,12 @@ const PICTURE_HOLDS = 3600;
 // deleted.js's deletableIn() tells it. `notFound`: the log of addresses not found, as not-found.js
 // gives it, or null where there is none. `site()`: the site description in use, as checked, which
 // the *Feeds* page chooses a feed's type and language from. `feeds`: the feed reader, as feeds.js
-// gives it, or null. `purge`: how an Admin's purge waits, as purge.js has it.
-export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {} }) {
+// gives it, or null. `purge`: how an Admin's purge waits, as purge.js has it. `accounts`: what the
+// *Users* page asks of the accounts' program, { control }, as accounts/control.js gives it, else
+// nothing, { people() }, the names of the people the seed puts back in their role's team at every
+// start, and how long and how often it is waited for, { answeredWithin, lookEvery }, as
+// users-admin.js has them.
+export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // What Forgejo answers `ask(credential)` for the one holding a credential, which an answer holds
   // a moment, by its credential.
   const heldLately = (ask) => {
@@ -120,8 +126,9 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   };
   // The Admin's pages that are modules of their own, each owning its paths: *Mail* (ADR 0003),
   // *Consent records* (ADR 0049), *Addresses not found* (ADR 0040), *Policy violations*
-  // (ADR 0051) and *Feeds* (ADR 0079).
+  // (ADR 0051), *Feeds* (ADR 0079) and *Users* (ADR 0008).
   const adminPages = [
+    usersPage({ forgejo, organisation, rolesToken, control: accounts, adminOf, get, warn, ...accountsOptions }),
     mailPage({ store, forms, local, adminOf, now }),
     consentRecordsPage({ store, adminOf, warn }),
     notFoundPage({ notFound, adminOf, forgejo, repository, token, get, warn }),
