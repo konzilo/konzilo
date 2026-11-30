@@ -43,3 +43,9 @@ section.field:is([data-field-type='list'], [data-field-type='object']) > header 
 section.field[data-field-type='konzilo-lossless'] {
   display: none;
 }
+
+/* The field that keeps a declared service's id, which the Services form's check at Save makes from
+   its name (services/register.js), draws nothing, and has no place in the form. */
+section.field[data-field-type='konzilo-service-id'] {
+  display: none;
+}

@@ -86,7 +86,7 @@ const source = gitSource({
 // The site description as the gate reads it at once, from the site's folder, and the runs of the
 // intake, once the site's code is prepared, with the components it takes.
 const described = readSiteDescriptionWithoutTakenComponents(`/site/${SITE_DESCRIPTION_FILE}`);
-const runner = runnerOncePrepared({ described, prepared, folder: SITE_FOLDER, source, content: `${SITE_FOLDER}/content`, adminHost });
+const runner = runnerOncePrepared({ described, prepared, folder: SITE_FOLDER, source, content: `${SITE_FOLDER}/content`, adminHost, publicHosts: [new URL(siteOrigin).host] });
 runner.ready.catch((error) => console.error(`The preview could not read the site: ${error.message}`));
 
 const dev = devServer({

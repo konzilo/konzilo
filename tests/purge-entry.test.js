@@ -57,6 +57,7 @@ describe('a purge of a deleted post', () => {
 
   test('takes it from every revision of both repositories, with its rules, and carries over who pushed each save', async () => {
     const { source, content, pushers, commits } = sites();
+    const noted = [];
     const result = await purgeEntry({
       source: cloneOf(source.bare),
       content: cloneOf(content.bare),
@@ -64,6 +65,7 @@ describe('a purge of a deleted post', () => {
       by: ADMIN,
       at: '2026-11-26T10:00:00Z',
       pushedBy: async (shas) => Object.fromEntries(shas.map((sha) => [sha, pushers[sha] ?? null])),
+      noted: async (step, more) => noted.push([step, more]),
     });
 
     assert.deepEqual([...result.addresses].sort(), ['/campaign', '/the-secret', '/the-secret-moved'], 'the addresses it had, which the counts of addresses not found forget');
@@ -106,6 +108,11 @@ describe('a purge of a deleted post', () => {
     assert.deepEqual(record.pushes[now[2]], pushers[commits.changed]);
     assert.equal(Object.hasOwn(record.pushes, now[0]), false, 'a save that kept its identity keeps it in the feed');
     assert.doesNotMatch(fileAt(fresh, PURGES_BRANCH, PURGES_FILE), new RegExp(ID));
+
+    // What it plans names each save whose identity changed by its new one, and each that went, so
+    // that the service carries over what it kept of each (ADR 0074).
+    const [, planned] = noted.find(([step]) => step === 'planned');
+    assert.deepEqual(planned.renamed, { [commits.made]: null, [commits.ruled]: now[1], [commits.moved]: null, [commits.changed]: now[2], [commits.deleted]: null });
   });
 
   test('refuses an entry that is not deleted, and one the history no longer holds', async () => {

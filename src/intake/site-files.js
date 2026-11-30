@@ -129,12 +129,15 @@ export function redirectsFile(run, files) {
       run.warnings.push(named({ file: REDIRECTS_FILE, reason: say('warning.rule-shadowed', { source: rule.from }) }));
     } else exact.push(ruleForFile(rule));
   }
-  // A term's page answers its old addresses, the site's rules, with its current address.
+  // A term's page answers its old addresses, the site's rules, with its current address. The
+  // report names them beside the page, by `run.termOld`.
+  run.termOld = new Map();
   for (const [key, page] of run.termPages) {
     const term = run.terms.get(key);
     for (const from of run.ledger.terms[term.id]?.addresses ?? []) {
       if (keyOf(from) === keyOf(page) || run.held.byAddress.has(keyOf(from)) || run.held.exact.has(keyOf(from)) || run.held.others.has(keyOf(from))) continue;
       exact.push({ from, to: page, status: 301 });
+      run.termOld.set(key, [...(run.termOld.get(key) ?? []), from]);
     }
   }
   exact.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
@@ -153,7 +156,7 @@ export function consentFile(run, files, settings, embeds) {
   if (settings.refused || run.gated.has('services.json') || run.source.services?.refused) return;
   const given = run.source.services?.value;
   const list = isObject(given) ? given.services ?? [] : Array.isArray(given) ? given : [];
-  const { services, problems } = declaredServices(list, { adminHost: run.adminHost });
+  const { services, problems } = declaredServices(list, { adminHost: run.adminHost, publicHosts: run.publicHosts });
   if (problems.length > 0) {
     for (const { service, field, reason } of problems) run.refusals.push(named({ file: 'services.json', ...servicePlace(service, field), reason }));
     return;

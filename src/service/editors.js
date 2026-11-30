@@ -4,11 +4,12 @@
 // a person's submissions, which an Admin finds, downloads and erases on the *Personal data*
 // page, the consent records (ADR 0049), which an Admin reads on the *Consent records* page, the
 // addresses visitors asked for in vain, which an Admin reads and hides on the *Addresses not
-// found* page (ADR 0040), the counts of what the site's policy blocked, which an Admin reads on
-// *Policy violations* (ADR 0051), and the incoming feeds an Admin adds, changes and removes on the
-// *Feeds* page (ADR 0079), whose posts no form saves, the people with a role, whom an Admin adds on
-// the *Users* page through the accounts' own program (ADR 0008), and the list of titles an internal
-// link is chosen from (ADR 0035), which a Reviewer reads too. Forgejo's webhook only says that something
+// found* page (ADR 0040), what the *Redirects* page lists beside the site's rules (ADR 0036), the
+// counts of what the site's policy blocked, which an Admin reads on *Policy violations*
+// (ADR 0051), the incoming feeds an Admin adds, changes and removes on the *Feeds* page
+// (ADR 0079), whose posts no form saves, the people with a role, whom an Admin adds on the *Users*
+// page through the accounts' own program (ADR 0008), and the list of titles an internal link is
+// chosen from (ADR 0035), which a Reviewer reads too. Forgejo's webhook only says that something
 // may have happened: the build looks for itself, so a request here decides nothing, and needs no
 // secret. Everything an editor asks goes by what Forgejo says of the one asking, each time. Each
 // of the Admin's pages but *Personal data* is a module of its own, which owns its paths and answers
@@ -30,6 +31,7 @@ import { findSubmissions, idsOf, soughtOf } from './personal-data.js';
 import { passageOf } from '../purge/passage.js';
 import { purgeControl } from '../purge/control.js';
 import { purgeKeeper } from './purge.js';
+import { redirectsPage } from './redirects-admin.js';
 import { isSourcePath, sourceHistory } from './revisions.js';
 import { SEPARATORS, submissionsCsv, timeZoneOf } from './submissions-csv.js';
 import { titleList } from './titles.js';
@@ -117,7 +119,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     return await mayWrite({ forgejo, repository, credential, get }) ? 'writer' : null;
   };
   // Whether a role may use the Admin's pages, *Mail*, *Personal data*, *Consent records*,
-  // *Addresses not found*, *Policy violations*, *Feeds* and *Purge a passage*, and an Admin's purge
+  // *Addresses not found*, *Redirects*, *Policy violations*, *Feeds* and *Purge a passage*, and an Admin's purge
   // from the *Deleted* page: an Admin's, and the instance administrator's; and whether the one
   // asking may, by their credential, or null for whoever may not write.
   const usesAdminPages = (role) => role === 'admin' || role === 'instanceAdministrator';
@@ -125,14 +127,27 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     const role = await roleOf(credential);
     return role === null ? null : usesAdminPages(role);
   };
+  // The list of titles an internal link is chosen from (ADR 0035), to whoever may read the source,
+  // a Reviewer too, who writes nothing anyway (ADR 0008): each post and term a link may lead to,
+  // drafts among them, as titles.js lists them. Whoever may not read is told nothing.
+  const titles = titleList({
+    ask: async (path) => {
+      const answer = await get(`${forgejo}/api/v1/repos/${repository}${path}`, { headers: { authorization: `token ${token}` } });
+      if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} to ${path.split('?')[0]}`);
+      return answer;
+    },
+    site,
+    record: () => control.record(),
+  });
   // The Admin's pages that are modules of their own, each owning its paths: *Mail* (ADR 0003),
-  // *Consent records* (ADR 0049), *Addresses not found* (ADR 0040), *Policy violations*
-  // (ADR 0051), *Feeds* (ADR 0079) and *Users* (ADR 0008).
+  // *Consent records* (ADR 0049), *Addresses not found* (ADR 0040), *Redirects* (ADR 0036),
+  // *Policy violations* (ADR 0051), *Feeds* (ADR 0079) and *Users* (ADR 0008).
   const adminPages = [
     usersPage({ forgejo, organisation, rolesToken, control: accounts, adminOf, get, warn, ...accountsOptions }),
     mailPage({ store, forms, local, adminOf, now }),
     consentRecordsPage({ store, adminOf, warn }),
     notFoundPage({ notFound, adminOf, forgejo, repository, token, get, warn }),
+    redirectsPage({ titles, site, adminOf, warn }),
     violationsPage({ store, adminOf }),
     feedsPage({ store, feeds, site, record: () => control.record(), adminOf, now, warn }),
   ];
@@ -180,9 +195,10 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   const table = lockTable({ now, ...(alive ? { alive } : {}) });
   // An Admin's purge (ADR 0078), which shuts the forms while it waits and runs, and is told to
   // every tab with the locks. Once it is done, the entry's addresses go from the counts of
-  // addresses not found, and answer as any unknown address does (ADR 0040).
-  const purge = purgeKeeper({ table, control: shared, now, warn, ...purgeOptions, onDone: (addresses) => {
-    history.purgesChanged();
+  // addresses not found, and answer as any unknown address does (ADR 0040), and each save it gave a
+  // new identity keeps who pushed it (ADR 0074).
+  const purge = purgeKeeper({ table, control: shared, now, warn, ...purgeOptions, onDone: (addresses, renamed) => {
+    history.purgesChanged(renamed);
     pictures?.forget?.();
     if (addresses.length > 0) notFound?.forget(addresses);
   } });
@@ -247,7 +263,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
 
   // A form's revisions (ADR 0074), to whoever may write, who may open the form: each commit that
   // changed its file, a page at a time, newest first, with the file as the commit left it.
-  const history = sourceHistory({ forgejo, repository, token, pushesToken: pushesToken ?? token, get, ...revisions });
+  const history = sourceHistory({ forgejo, repository, token, pushesToken: pushesToken ?? token, store, get, ...revisions });
   const answerRevisions = async (incoming, outgoing, searchParams) => {
     incoming.resume();
     if (incoming.method !== 'GET') return answerMethods(incoming, outgoing, ['GET']);
@@ -280,18 +296,6 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     }
   };
 
-  // The list of titles an internal link is chosen from (ADR 0035), to whoever may read the source,
-  // a Reviewer too, who writes nothing anyway (ADR 0008): each post and term a link may lead to,
-  // drafts among them, as titles.js lists them. Whoever may not read is told nothing.
-  const titles = titleList({
-    ask: async (path) => {
-      const answer = await get(`${forgejo}/api/v1/repos/${repository}${path}`, { headers: { authorization: `token ${token}` } });
-      if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} to ${path.split('?')[0]}`);
-      return answer;
-    },
-    site,
-    record: () => control.record(),
-  });
   const answerTitles = async (incoming, outgoing) => {
     incoming.resume();
     if (incoming.method !== 'GET') return answerMethods(incoming, outgoing, ['GET']);

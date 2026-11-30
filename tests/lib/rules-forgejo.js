@@ -1,0 +1,48 @@
+// A stand-in for Forgejo's API holding the source's `redirects.json` as `text`, or none, for the
+// editor's saves of the site's redirect rules (ADR 0036). Each commit is answered in turn as
+// `answers` says: 201 saves it, `in` saves it and answers 502 all the same, and any other status
+// saves nothing. `between(file)` runs before each read after the first, and may give the file
+// another's commit made meanwhile, as { text }.
+
+import assert from 'node:assert/strict';
+
+export const API = 'http://git/api/v1';
+export const SIGNED_IN = 'token anna';
+export const SOURCE = { api: API, repository: 'org/source', branch: 'main', credential: () => SIGNED_IN };
+
+const fromBase64 = (content) => Buffer.from(content, 'base64').toString();
+const toBase64 = (text) => Buffer.from(text).toString('base64');
+
+export const pause = async () => {};
+
+export function rulesForgejo({ text = null, answers = [], between = () => null } = {}) {
+  const asked = [];
+  const commits = [];
+  let file = text === null ? null : { text, sha: 'sha-1' };
+  let reads = 0;
+  const ask = async (address, init = {}) => {
+    const url = new URL(address);
+    asked.push({ method: init.method ?? 'GET', path: `${url.pathname}${url.search}`, authorization: init.headers?.authorization });
+    const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+    if (url.pathname === '/api/v1/repos/org/source/contents/redirects.json' && (init.method ?? 'GET') === 'GET') {
+      assert.equal(url.searchParams.get('ref'), 'main');
+      if (reads++ > 0) {
+        const meanwhile = between(file);
+        if (meanwhile) file = { text: meanwhile.text, sha: `sha-other-${reads}` };
+      }
+      return file === null ? json({}, 404) : json({ content: toBase64(file.text), sha: file.sha, encoding: 'base64' });
+    }
+    if (url.pathname === '/api/v1/repos/org/source/contents' && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      const status = answers.shift() ?? 201;
+      if (status === 201 || status === 'in') {
+        commits.push(body);
+        const [one] = body.files;
+        file = { text: fromBase64(one.content), sha: `sha-${commits.length + 1}` };
+      }
+      return json({}, status === 'in' ? 502 : status);
+    }
+    throw new Error(`nothing to say of ${url.pathname}`);
+  };
+  return { ask, asked, commits, file: () => file };
+}

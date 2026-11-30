@@ -1,0 +1,131 @@
+/* The *Redirects* page (ADR 0036): every rule the site answers with, in the order it answers, each
+   with where it comes from, and a row's form for the site's own. */
+
+.konzilo-redirects {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  padding: 16px;
+  font: 14px/1.4 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.konzilo-redirects p {
+  margin: 4px 0;
+  max-width: 60em;
+}
+
+.konzilo-redirects-note {
+  color: var(--sui-secondary-foreground-color, #555);
+}
+
+.konzilo-redirects-warning {
+  color: #8a4b00;
+}
+
+.konzilo-redirects-told:empty {
+  display: none;
+}
+
+.konzilo-redirects-told {
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--sui-info-background-color, #e8f0fe);
+  color: #222;
+}
+
+.konzilo-redirects-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+}
+
+.konzilo-redirects-table caption {
+  margin-bottom: 8px;
+  font-weight: 600;
+  text-align: start;
+}
+
+.konzilo-redirects-table th,
+.konzilo-redirects-table td {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+  text-align: start;
+  vertical-align: top;
+}
+
+.konzilo-redirects-table tbody th {
+  font-weight: normal;
+}
+
+.konzilo-redirects-shadowed code {
+  text-decoration: line-through;
+}
+
+.konzilo-redirects-dragged {
+  opacity: 0.5;
+}
+
+.konzilo-redirects-table tr[draggable="true"] {
+  cursor: grab;
+}
+
+.konzilo-redirects-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+
+.konzilo-redirects-button {
+  padding: 4px 12px;
+  border: 1px solid #a8a8a8;
+  border-radius: 4px;
+  background: #f5f5f5;
+  color: #222;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.konzilo-redirects-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.konzilo-redirects-form {
+  display: grid;
+  gap: 4px;
+  max-width: 32em;
+  margin: 8px 0;
+}
+
+.konzilo-redirects-form fieldset {
+  border: 0;
+  margin: 4px 0;
+  padding: 0;
+}
+
+.konzilo-redirects-form legend {
+  padding: 0;
+}
+
+.konzilo-redirects-choice {
+  display: inline-block;
+  margin-inline-end: 12px;
+}
+
+.konzilo-redirects-form input[type="text"],
+.konzilo-redirects-form select,
+.konzilo-redirects input[type="search"] {
+  font: inherit;
+  padding: 4px 6px;
+}
+
+.konzilo-redirects-button:focus-visible,
+.konzilo-redirects input:focus-visible,
+.konzilo-redirects select:focus-visible {
+  outline: 2px solid #1a73e8;
+  outline-offset: 2px;
+}

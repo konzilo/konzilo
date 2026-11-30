@@ -40,7 +40,8 @@ const STATUSES = new Set(POST_STATUSES);
 // reader released a post made from a feed by a change since, which the last change came after; a
 // path it does not name is not held to a role.
 // `images(path)`: what an original below `media/` is, as images.js gives it. `adminHost`:
-// the host no link may lead to, or null. `reader`: the Markdown reader, the site's own
+// the host no link may lead to, or null. `publicHosts`: the hosts visitors reach the site on,
+// which no service an Admin declares may name (declared-services.js). `reader`: the Markdown reader, the site's own
 // but in a test of what happens when it breaks. `preview`: the paths of the source files
 // a live preview shows: a draft among them is checked and written from its own moment on, or
 // from now where it has none, while it waits for it as a scheduled post does, and every other
@@ -78,7 +79,7 @@ export function intake(options) {
   }
 }
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, adminHost = null, reader = siteReader, preview = [], components = null, assume = null }, excluded) {
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], components = null, assume = null }, excluded) {
   const run = {
     site,
     now: clock,
@@ -88,6 +89,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     changes,
     images: heldFromReviewers(images, changes),
     adminHost,
+    publicHosts,
     reader,
     components,
     preview: new Set(preview),
@@ -441,6 +443,7 @@ function writePost(post, run) {
   if (post.place.address !== null) {
     const old = oldAddressesOf(post, run);
     if (old.length > 0) lines.push(['oldAddresses', JSON.stringify(old)]);
+    post.oldAddresses = old;
     const others = allOthers(post).sort((a, b) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0));
     if (others.length > 0) lines.push(['otherAddresses', JSON.stringify(others)]);
   }
@@ -574,11 +577,13 @@ function assemble(run) {
       ...(post.triggers ? { triggers: shownTriggers(post, run), terms: termIdsOf(post, run), ...(post.assumed ? { assumed: true } : {}), ...(post.awaits && post.holdsAt === null ? { untimed: true } : {}) } : {}),
       address: updated.posts[post.key]?.address ?? null,
       shown: Boolean(updated.posts[post.key]?.path),
+      // The automatic old addresses its content file holds, which the Redirects page lists.
+      ...(post.written && post.oldAddresses?.length > 0 ? { oldAddresses: post.oldAddresses } : {}),
       ...(run.refused.has(post.key) ? { wanted: addressWanted(post, run) } : {}),
       // The post the 404 page is written from, by its content file, in its language.
       ...(post.written?.notFound ? { notFound: post.written.path } : {}),
     })),
-    termPages: [...(run.termPages ?? [])].map(([key, address]) => ({ file: run.terms.get(key).file, title: run.terms.get(key).label, address })),
+    termPages: [...(run.termPages ?? [])].map(([key, address]) => ({ file: run.terms.get(key).file, title: run.terms.get(key).label, address, ...(run.termOld?.get(key) ? { oldAddresses: [...run.termOld.get(key)].sort() } : {}) })),
     next,
   };
 }
