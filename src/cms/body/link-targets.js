@@ -1,10 +1,12 @@
 // What an internal link in the body field leads to, from the service's list of titles (ADR 0035):
-// each post `{ id, language?, type, title, status, published, address, anchors }` and each term
-// `{ id, language?, taxonomy, title, published, address }`. Words typed in the link's tooltip find
+// each post `{ id, language?, type, title, status, published, address, anchors }`, each term
+// `{ id, language?, taxonomy, title, published, address }` and each document of the document
+// library `{ id, kind: 'document', title, address }`. Words typed in the link's tooltip find
 // titles, a choice writes `konzilo:<ID>`, and an address of the site's own that is a listed post's
 // or term page's current address becomes one. `language` is the tag of the language being edited
 // on a site in several, else null.
 
+import { DOCUMENT } from '../../format/documents.js';
 import { internalAddress, internalHref, isInternal } from '../../format/internal-link.js';
 import rules from '../../format/rules.json' with { type: 'json' };
 
@@ -23,6 +25,10 @@ export function isAddress(text) {
   const lower = typed.toLowerCase();
   return SCHEMES.some((scheme) => lower.startsWith(scheme));
 }
+
+// Whether a listed entry is a document of the document library, which a link leads to with no
+// heading and which is published by the post that links to it.
+export const isDocument = (entry) => entry?.kind === DOCUMENT;
 
 // A fragment as a heading gives its anchor: its letters as they are, not percent-encoded.
 const anchorOf = (fragment) => {
@@ -88,7 +94,8 @@ const pathOf = (path) => {
 
 // The internal link an address of the site's own becomes, `konzilo:<ID>` with its fragment, where
 // it is a path, or an address on one of the site's public `hosts`, that is a listed post's or term
-// page's current address; else null, and the address stays as typed.
+// page's current address, or a listed document's with no fragment; else null, and the address
+// stays as typed.
 export function ownAddressHref(href, titles, { hosts = [], language = null } = {}) {
   if (typeof href !== 'string' || !titles) return null;
   let path = null;
@@ -111,5 +118,6 @@ export function ownAddressHref(href, titles, { hosts = [], language = null } = {
   if (path === null) return null;
   const wanted = pathOf(path);
   const entry = titles.find((one) => typeof one.address === 'string' && pathOf(one.address) === wanted);
+  if (entry && isDocument(entry) && fragment !== '') return null;
   return entry ? hrefTo(entry, language, fragment === '' ? null : anchorOf(fragment)) : null;
 }

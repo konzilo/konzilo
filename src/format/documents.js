@@ -113,16 +113,28 @@ export function readDocumentEntry(value, locales) {
 // pages, its original's SHA-256, and its cover, a master and its alt text, or null.
 export const factsText = ({ title, size, pages, hash, cover }) => `${JSON.stringify({ title, type: PDF, size, pages, hash, cover }, null, 2)}\n`;
 
-// The units a document's size is written in, decimal, as Intl names them.
-const SIZE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'];
+// The units a document's size is said in, each a thousand of the one before, as a download's size
+// is given.
+const SIZE_UNITS = ['B', 'kB', 'MB', 'GB'];
 
-// A document's size, `bytes`, as a visitor reads it beside its type, in the language of `locale`,
-// `sv_SE` or `sv-SE`, with its decimal mark: `2.4 MB` in British English and `2,4 MB` in Swedish,
-// in the unit that keeps the number below a thousand once it is rounded to one decimal, and the
-// unit's short name as the language writes it, so that no catalogue holds a word of it.
+// A document's size in bytes as a visitor reads it in `locale`, the site's language's locale or a
+// language tag (`sv_SE`, `sv-SE`): in the largest unit it makes one of, with one decimal below ten
+// of them and none from there, in the language's decimal mark, and a no-break space before the
+// unit, `2.4 MB`, `2,4 MB`. Templates and the body's links to documents both say it so.
 export function documentSizeText(bytes, locale) {
-  const tag = String(locale).replace('_', '-');
-  let step = 0;
-  while (step < SIZE_UNITS.length - 1 && Math.round(bytes / 1000 ** step * 10) / 10 >= 1000) step += 1;
-  return new Intl.NumberFormat(tag, { style: 'unit', unit: SIZE_UNITS[step], unitDisplay: 'short', maximumFractionDigits: 1 }).format(bytes / 1000 ** step);
+  const tag = typeof locale === 'string' ? locale.replace(/_/g, '-') : undefined;
+  let unit = 0;
+  let value = bytes;
+  while (value >= 1000 && unit < SIZE_UNITS.length - 1) {
+    value /= 1000;
+    unit += 1;
+  }
+  const digits = unit === 0 || value >= 10 ? 0 : 1;
+  // What rounds up to a thousand of one unit is one of the next.
+  if (Number(value.toFixed(digits)) >= 1000 && unit < SIZE_UNITS.length - 1) {
+    value /= 1000;
+    unit += 1;
+  }
+  const number = new Intl.NumberFormat(tag, { maximumFractionDigits: unit === 0 || value >= 10 ? 0 : 1, useGrouping: false }).format(value);
+  return `${number} ${SIZE_UNITS[unit]}`;
 }

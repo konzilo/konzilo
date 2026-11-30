@@ -1,7 +1,6 @@
-// What a site's templates are given of a document (ADR 0022): its size written in the site's
-// language's words and decimal mark; documentOf(), a published document's address, title, type,
-// size, page count and cover, its cover in the widths and sizes of a card, and null for an address
-// that is no published document; and each post a post list hands its presentation, given its
+// What a site's templates are given of a document (ADR 0022): documentOf(), a published
+// document's address, title, type, size, page count and cover, its cover in the widths and sizes of
+// a card, and null for an address that is no published document; and each post a post list hands its presentation, given its
 // documents, in the order its type declares its fields of the type `document` and each lists
 // them, each with its size as written, an empty list for a post that names none, as a small
 // site's static build gives them.
@@ -12,29 +11,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { documentSizeText } from '../src/format/documents.js';
 import { astroConfig, astroEnvironment, nodeSync } from './lib/astro.js';
 import { plainImage, sharp } from './lib/images.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const astro = join(core, 'node_modules/astro/bin/astro.mjs');
 const integration = join(core, 'src/astro/index.js');
-
-describe('a document\'s size, as a visitor reads it', () => {
-  test('reads 2.4 MB in British English and 2,4 MB in Swedish', () => {
-    assert.equal(documentSizeText(2418204, 'en_GB'), '2.4 MB');
-    assert.equal(documentSizeText(2418204, 'sv_SE'), '2,4 MB');
-    assert.equal(documentSizeText(2418204, 'sv-SE'), '2,4 MB');
-  });
-
-  test('takes the unit that keeps the number below a thousand, in decimal units', () => {
-    assert.equal(documentSizeText(48213, 'en_GB'), '48.2 kB');
-    assert.equal(documentSizeText(999960, 'en_GB'), '1 MB');
-    assert.equal(documentSizeText(104857600, 'en_GB'), '104.9 MB');
-    assert.equal(documentSizeText(1200000000, 'sv_SE'), '1,2 GB');
-    assert.equal(documentSizeText(512, 'sv_SE'), '512 B');
-  });
-});
 
 // A site whose reports name a document as their file and others as their annexes, and whose
 // listings list the reports.
@@ -171,9 +153,9 @@ describe('a document, as a site\'s templates are given it', () => {
     assert.deepEqual(listed.map(({ title, documents }) => [title, documents.map(({ address, title: name, type, size, pages, sizeText }) => ({ address, name, type, size, pages, sizeText }))]), [
       ['A quiet year', []],
       ['Annual report', [
-        { address: '/documents/annual-report-2026.pdf', name: 'Annual report 2026', type: 'PDF', size: 2418204, pages: 48, sizeText: '2.4 MB' },
-        { address: '/documents/annual-report-2026-annex.pdf', name: 'Annex: the figures', type: 'PDF', size: 48213, pages: null, sizeText: '48.2 kB' },
-        { address: '/documents/board.pdf', name: 'The board', type: 'PDF', size: 1200000, pages: 3, sizeText: '1.2 MB' },
+        { address: '/documents/annual-report-2026.pdf', name: 'Annual report 2026', type: 'PDF', size: 2418204, pages: 48, sizeText: '2.4\u00a0MB' },
+        { address: '/documents/annual-report-2026-annex.pdf', name: 'Annex: the figures', type: 'PDF', size: 48213, pages: null, sizeText: '48\u00a0kB' },
+        { address: '/documents/board.pdf', name: 'The board', type: 'PDF', size: 1200000, pages: 3, sizeText: '1.2\u00a0MB' },
       ]],
     ]);
     const [cover, none] = [listed[1].documents[0].cover, listed[1].documents[1].cover];

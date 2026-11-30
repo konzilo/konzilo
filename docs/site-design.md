@@ -111,7 +111,7 @@ Each post a presentation is given holds its documents too, as `documents`: for e
 }
 ```
 
-A template asks for one document by its address, as a field of the type `document` holds it, with `documentOf(address, Astro.url)` from `@kntnt/konzilo/astro/documents`, which gives the same but `sizeText`, or null for an address that is no published document; for a post's, as a presentation is given them, with `documentsOf(entry)`; and for a size as a visitor reads it with `documentSizeText(size, Astro.url)`. A cover is a master with its alt text, empty by default, since the document's title stands beside it, in the widths and sizes of a card, as a teaser's picture is drawn, so `<Image {...document.cover} />` draws it. The type and size stand after a link to a document as `PDF, 2.4 MB`, in `<span class="kn-content-file">`, the class the design's document row takes, as the site template writes them after each of a report's documents.
+A template asks for one document by its address, as a field of the type `document` holds it, with `documentOf(address, Astro.url)` from `@kntnt/konzilo/astro/documents`, which gives the same but `sizeText`, or null for an address that is no published document; for a post's, as a presentation is given them, with `documentsOf(entry)`; and for a size as a visitor reads it with `documentSizeText(size, Astro.url)`. A cover is a master with its alt text, empty by default, since the document's title stands beside it, in the widths and sizes of a card, as a teaser's picture is drawn, so `<Image {...document.cover} />` draws it. The site template writes a report's documents as links, each followed by its type and size in `<span class="kn-content-file">`, as the core follows a link to a document in a body (*A link to a document*, below). The type and the size are the same words there: the type the catalogues' word, `PDF`, and the size by the same formatter, a no-break space before the unit.
 
 A list with `firstPage` is drawn on the first page of its post's list with pages alone: on a later page its presentation is not rendered, and in the live preview it has no block's mark there. A component whose body holds such a list is drawn on every page all the same, without it.
 
@@ -199,6 +199,16 @@ The rest of a body is plain elements with no class of Konzilo's, as `content-for
 | The footnotes | `section[data-footnotes]`, its heading for screen readers `.sr-only` |
 | A task list | `ul.contains-task-list > li.task-list-item > input[type=checkbox][disabled]` |
 | A code block in a language | `pre > code.language-<language>` |
+
+### A link to a document
+
+A link in a body to a document of the document library leads to its address, `/documents/<slug>.pdf`, as a plain `a`, and is followed by a space and the document's type and size, which a visitor reads before opening it. The class is the one the Konzilo Design System's document row uses, so the design draws them alike.
+
+| Class | On | State |
+|---|---|---|
+| `.kn-content-file` | The `span` right after a link to a document, holding its type and size, `PDF, 2.4 MB`: the type the core's word, the size in decimal units in the page's language's decimal mark, a no-break space before the unit | |
+
+The words come from the document's facts file, `documents/<slug>.json` (`content-format.md`, *Documents*), as the page is rendered, so a corrected file's new size is drawn with no post rewritten, and no content file holds them. A link to a document whose facts file is not there has none. The Markdown alternate and a feed's item keep the plain link.
 
 ### The lightbox
 

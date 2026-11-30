@@ -2,7 +2,9 @@
 // `@kntnt/konzilo/astro/documents`: a published document's facts by its address, a post's
 // documents, and a document's size as a visitor reads it, so that a design's document row and card
 // are fed without code of the site's own. A document's facts are the content folder's
-// `documents/<slug>.json`, the collection `documents` (collections.js).
+// `documents/<slug>.json`, read here through the collection `documents` (collections.js), whose
+// content layer makes a cover an image Astro's <Image> takes; a body's link to a document, which
+// needs only the type and size, reads the file itself (documentFacts() of document-links.js).
 //
 //   import { documentOf, documentsOf, documentSizeText } from '@kntnt/konzilo/astro/documents';
 //   const file = await documentOf(entry.data.file, Astro.url);
@@ -11,13 +13,17 @@
 //   const documents = await documentsOf(entry);
 //   {documents.map(({ address, title, type, sizeText }) => <li><a href={address}>{title}</a> {type}, {sizeText}</li>)}
 
+import { textsOf } from '../catalogues.js';
 import { DOCUMENT, documentAddress, DOCUMENTS_COLLECTION, documentSizeText as sizeText, namesDocuments, PDF, slugOfAddress } from '../format/documents.js';
 import { imageVersions } from './images.js';
 import { describedSite, entryLanguage } from './languages.js';
 import { publicSite } from './public-site.js';
 
-// A document's type as a visitor reads it, by its word in the facts file: the core's word.
-const TYPES = Object.freeze({ [PDF]: 'PDF' });
+// What a visitor reads of a document, in the catalogues (ADR 0066) under `site.document.`, as
+// beside a link to it in a body (document-links.js): its type, the core's word, by its word in
+// the facts file.
+const TEXTS = 'site.document.';
+const typeIn = (type, locale) => (type === PDF ? textsOf(locale, TEXTS)['type.pdf'] : String(type).toUpperCase());
 
 // The context a document's cover is drawn in, as a teaser's picture is (image-versions.js).
 const COVER_CONTEXT = 'card';
@@ -38,11 +44,12 @@ export async function documentOf(address, language, { site = describedSite(), ge
   const entry = await read(DOCUMENTS_COLLECTION, slug);
   if (!entry) return null;
   const { title, type, size, pages, cover } = entry.data;
+  const locale = localeOf(language, site);
   const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '');
   return {
     address: `${base}${documentAddress(slug)}`,
-    title: typeof title === 'string' ? title : titleIn(title, localeOf(language, site)),
-    type: TYPES[type],
+    title: typeof title === 'string' ? title : titleIn(title, locale),
+    type: typeIn(type, locale),
     size,
     pages,
     cover: cover === null ? null : { src: cover.src, alt: cover.alt, ...imageVersions(COVER_CONTEXT) },
@@ -68,8 +75,9 @@ export async function documentsOf(entry, { site = describedSite(), getEntry } = 
 }
 
 // A document's size, `bytes`, as a visitor reads it in `language`, the page's address, Astro.url,
-// or a locale or language tag such as `sv-SE`, with its decimal mark: `2.4 MB` in British English
-// and `2,4 MB` in Swedish (format/documents.js).
+// or a locale or language tag such as `sv-SE`, with its decimal mark, as a body's link to it says
+// it: `2.4 MB` in British English and `2,4 MB` in Swedish, a no-break space before the unit
+// (format/documents.js).
 export function documentSizeText(bytes, language) {
   return sizeText(bytes, language instanceof URL ? publicSite(language).locale : language);
 }

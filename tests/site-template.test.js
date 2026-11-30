@@ -622,8 +622,8 @@ describe('the site template, built by Astro', () => {
     });
     const list = /<ul class="documents"[^>]*>(.*?)<\/ul>/s.exec(main(page('reports/annual/index.html')))?.[1].replace(/ data-astro-[^=]+="[^"]*"/g, '');
     assert.deepEqual(list?.match(/<li>.*?<\/li>/gs), [
-      '<li><a href="/documents/annual-report-2026.pdf">Annual report 2026</a> <span class="kn-content-file">PDF, 2.4 MB</span></li>',
-      '<li><a href="/documents/annex.pdf">Annex</a> <span class="kn-content-file">PDF, 48.2 kB</span></li>',
+      '<li><a href="/documents/annual-report-2026.pdf">Annual report 2026</a> <span class="kn-content-file">PDF, 2.4\u00a0MB</span></li>',
+      '<li><a href="/documents/annex.pdf">Annex</a> <span class="kn-content-file">PDF, 48\u00a0kB</span></li>',
     ]);
     assert.match(main(page('reports/quiet/index.html')), /<h1>A quiet year<\/h1>/);
     assert.doesNotMatch(main(page('reports/quiet/index.html')), /class="documents"/);
