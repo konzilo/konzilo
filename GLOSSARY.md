@@ -280,7 +280,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Live address**: The public address at which the current release shows a post, which the ledger records. It becomes an old address when the post goes live at another. _Avoid_: last URL.
 
-**Old address**: An address a post had while it was live, which leads on to its current address with a permanent redirect. _Avoid_: alias, old slug.
+**Old address**: An address a post had while it was live, which leads on to its current address with a permanent redirect. An Admin may remove one on the Redirects page, and it comes back only if the post is live there again and leaves. _Avoid_: alias, old slug.
 
 **Other address**: An address an editor gives a post beside its own, where the site leads on to the post or shows it. _Avoid_: alias, vanity URL.
 

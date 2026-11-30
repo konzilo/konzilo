@@ -100,6 +100,105 @@ describe('an old address', () => {
   });
 });
 
+describe('an old address an Admin removed', () => {
+  const removing = (released) => ({ 'redirects.json': { rules: [], released } });
+  const firstRemoved = removing([{ post: 'aaaaaaaaaaaa', address: '/first/' }]);
+
+  test('is left out while redirects.json lists it as released', () => {
+    const [, second, third] = history(
+      { [THE_POST]: post() },
+      { [THE_POST]: post({ slug: 'second' }) },
+      { [THE_POST]: post({ slug: 'second' }), ...firstRemoved },
+    );
+    assert.equal(frontmatter(written(second)['articles/second.md']).oldAddresses, '["/first/"]');
+    assert.equal(frontmatter(written(third)['articles/second.md']).oldAddresses, undefined);
+    assert.equal(third.posts[0].oldAddresses, undefined, 'the Redirects page lists it no more');
+    assert.deepEqual(third.refusals, []);
+  });
+
+  test('comes back once the post is live there again and leaves, though the entry is still listed', () => {
+    const [, , third, fourth, fifth] = history(
+      { [THE_POST]: post() },
+      { [THE_POST]: post({ slug: 'second' }) },
+      { [THE_POST]: post({ slug: 'second' }), ...firstRemoved },
+      { [THE_POST]: post(), ...firstRemoved },
+      { [THE_POST]: post({ slug: 'third' }), ...firstRemoved },
+    );
+    assert.equal(frontmatter(written(third)['articles/second.md']).oldAddresses, undefined);
+    assert.equal(frontmatter(written(fourth)['articles/first.md']).oldAddresses, '["/second/"]');
+    assert.equal(frontmatter(written(fifth)['articles/third.md']).oldAddresses, '["/first/","/second/"]');
+    assert.equal(third.posts[0].lapsed, undefined, 'an entry that counts has not lapsed');
+    assert.deepEqual(fourth.posts[0].lapsed, ['/first/'], 'the report names the entry that counts no more');
+    assert.deepEqual(fifth.posts[0].lapsed, ['/first/']);
+  });
+
+  test('is remembered by the ledger while the file lists it, and forgotten once it does not', () => {
+    const [, , third, fourth] = history(
+      { [THE_POST]: post() },
+      { [THE_POST]: post({ slug: 'second' }) },
+      { [THE_POST]: post({ slug: 'second' }), ...firstRemoved },
+      { [THE_POST]: post({ slug: 'second' }) },
+    );
+    assert.deepEqual(entry(third).released, ['/first/']);
+    assert.deepEqual(entry(third).addresses, ['/second/'], 'the address leaves those it was live at');
+    assert.equal(entry(fourth).released, undefined);
+    assert.equal(frontmatter(written(fourth)['articles/second.md']).oldAddresses, undefined, 'a removed address stays removed when its entry goes');
+  });
+
+  test('an entry for the address the post is live at counts no more from the first', () => {
+    const [, second, third] = history(
+      { [THE_POST]: post() },
+      { [THE_POST]: post(), ...firstRemoved },
+      { [THE_POST]: post({ slug: 'second' }), ...firstRemoved },
+    );
+    assert.deepEqual(second.posts[0].lapsed, ['/first/']);
+    assert.equal(frontmatter(written(third)['articles/second.md']).oldAddresses, '["/first/"]');
+  });
+
+  test('names a post by its ID, which on a site in several languages is each translation\'s', () => {
+    const { language: _, ...inOne } = site;
+    const several = { ...inOne, languages: ['en_GB', 'sv_SE'] };
+    const english = 'articles/en-GB/aaaaaaaaaaaa.md';
+    const swedish = 'articles/sv-SE/aaaaaaaaaaaa.md';
+    const steps = [
+      { [english]: post(), [swedish]: post({ slug: 'forsta' }) },
+      { [english]: post({ slug: 'second' }), [swedish]: post({ slug: 'andra' }) },
+      { [english]: post({ slug: 'second' }), [swedish]: post({ slug: 'andra' }), ...removing([{ post: 'aaaaaaaaaaaa', address: '/sv/forsta/' }]) },
+    ];
+    let ledger = null;
+    const results = steps.map((files, index) => {
+      const result = run(files, several, { ledger, now: at(String(index + 1).padStart(2, '0')) });
+      ledger = JSON.parse(written(result)['.post-ids.json']);
+      return result;
+    });
+    assert.equal(frontmatter(written(results[1])['articles/sv-SE/andra.md']).oldAddresses, '["/sv/forsta/"]');
+    const third = written(results[2]);
+    assert.equal(frontmatter(third['articles/sv-SE/andra.md']).oldAddresses, undefined);
+    assert.match(frontmatter(third['articles/en-GB/second.md']).oldAddresses, /"\/en\/first\/"/);
+  });
+
+  test('a rule of the site\'s at it answers before the automatic one, which is then not made', () => {
+    const [, , third] = history(
+      { [THE_POST]: post() },
+      { [THE_POST]: post({ slug: 'second' }) },
+      { [THE_POST]: post({ slug: 'second' }), 'redirects.json': { rules: [{ from: '/first/', to: 'https://example.com/', status: 302 }] } },
+    );
+    assert.equal(frontmatter(written(third)['articles/second.md']).oldAddresses, undefined);
+    assert.deepEqual(JSON.parse(written(third)['redirects.json']).rules, [{ from: '/first/', to: 'https://example.com/', status: 302 }]);
+  });
+
+  test('a rule of the site\'s at it that leads to the post makes it the post\'s other address', () => {
+    const [, , third] = history(
+      { [THE_POST]: post() },
+      { [THE_POST]: post({ slug: 'second' }) },
+      { [THE_POST]: post({ slug: 'second' }), 'redirects.json': { rules: [{ from: '/first/', post: 'aaaaaaaaaaaa', status: 302 }] } },
+    );
+    const fields = frontmatter(written(third)['articles/second.md']);
+    assert.equal(fields.oldAddresses, undefined);
+    assert.equal(fields.otherAddresses, '[{"address":"/first/","answer":302}]');
+  });
+});
+
 describe('a refused post', () => {
   const refused = (fields) => post({ title: '<b>Refused</b>', ...fields });
 

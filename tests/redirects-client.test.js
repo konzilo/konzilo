@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { readSiteRules, saveChange } from '../src/cms/redirects/client.js';
-import { AT_ONCE, pageOf, ruleOf, rowsFound, rowsOf, withoutRule, withPatternOrder, withRule } from '../src/cms/redirects/rules.js';
+import { AT_ONCE, changedOld, pageOf, ruleOf, rowsFound, rowsOf, withoutRule, withPatternOrder, withRelease, withRule } from '../src/cms/redirects/rules.js';
 import { pause, rulesForgejo, SIGNED_IN, SOURCE } from './lib/rules-forgejo.js';
 
 const HARBOUR = { id: 'aaaaaaaaaaaa', type: 'article', collection: 'articles', title: 'The harbour', status: 'published', published: true, address: '/the-harbour/', others: [{ address: '/campaign/', answer: 302 }, { address: '/harbour-sale/', answer: 'show' }], old: ['/harbour/', '/gone-elsewhere/'] };
@@ -148,13 +148,50 @@ describe('a change to the site\'s rules', () => {
   });
 });
 
+describe('an automatic old address', () => {
+  // The harbour's removal of /harbour/ counts; its removal of /harbour-once/ lapsed, since it was live
+  // there again.
+  const harbour = { ...HARBOUR, lapsed: ['/harbour-once/'] };
+  const held = { posts: [harbour, LIGHTHOUSE, FERRY], terms: TERMS };
+
+  test('is left out of the list while the file lists it as released, and listed again once that entry lapsed', () => {
+    const old = (released, posts = held.posts) => rowsOf({ rules: [], released, posts, terms: TERMS }).filter((row) => row.kind === 'old').map((row) => row.source);
+    assert.deepEqual(old([]), ['/boat/', '/gone-elsewhere/', '/harbour/', '/topics/harbours/']);
+    assert.deepEqual(old([{ post: 'aaaaaaaaaaaa', address: '/harbour/' }]), ['/boat/', '/gone-elsewhere/', '/topics/harbours/']);
+    assert.deepEqual(old([{ post: 'cccccccccccc', address: '/harbour/' }]), ['/boat/', '/gone-elsewhere/', '/harbour/', '/topics/harbours/'], 'another post\'s entry');
+    const again = [{ ...harbour, old: [...harbour.old, '/harbour-once/'] }, FERRY];
+    assert.deepEqual(old([{ post: 'aaaaaaaaaaaa', address: '/harbour-once/' }], again), ['/boat/', '/gone-elsewhere/', '/harbour-once/', '/harbour/', '/topics/harbours/']);
+  });
+
+  test('is changed into a rule of the site\'s at its address, which leads to the post until the Admin says otherwise', () => {
+    const row = rowsOf({ rules: [], ...held }).find((one) => one.source === '/harbour/');
+    assert.deepEqual(changedOld(row), { from: '/harbour/', post: 'aaaaaaaaaaaa', status: 301 });
+    const term = rowsOf({ rules: [], ...held }).find((one) => one.source === '/topics/harbours/');
+    assert.deepEqual(changedOld(term), { from: '/topics/harbours/', term: 'tttttttttttt', status: 301 });
+    assert.ok(withRule([], { rule: changedOld(row) }, held).rules, 'its address is held by nothing above the site\'s rules');
+  });
+
+  test('is removed by an entry in released, which takes out each entry that lapsed', () => {
+    const lapsed = { post: 'aaaaaaaaaaaa', address: '/harbour-once/' };
+    const other = { post: 'cccccccccccc', address: '/old-ferry/' };
+    assert.deepEqual(withRelease([lapsed, other], { post: 'aaaaaaaaaaaa', address: '/harbour/' }, held), { released: [other, { post: 'aaaaaaaaaaaa', address: '/harbour/' }] });
+    assert.deepEqual(withRelease([other, { post: 'aaaaaaaaaaaa', address: '/harbour/' }], { post: 'aaaaaaaaaaaa', address: '/harbour/' }, held), { unchanged: true }, 'one removed already');
+  });
+
+  test('whose earlier removal lapsed is not removed by the same entry again, which would read as the lapsed one, but the lapsed entry is taken out, saying so', () => {
+    const lapsed = { post: 'aaaaaaaaaaaa', address: '/harbour-once/' };
+    assert.deepEqual(withRelease([lapsed], lapsed, held), { released: [], again: true });
+  });
+});
+
 describe('what the page reads and saves', () => {
   test('reads the site\'s rules from the source as the Admin, and tells a file the site cannot read', async () => {
     const source = rulesForgejo({ text: '{ "rules": [{ "from": "/gone/", "status": 410 }] }' });
-    assert.deepEqual(await readSiteRules({ ...SOURCE, get: source.ask }), { rules: [{ from: '/gone/', status: 410 }] });
+    assert.deepEqual(await readSiteRules({ ...SOURCE, get: source.ask }), { rules: [{ from: '/gone/', status: 410 }], released: [] });
     assert.ok(source.asked.every(({ authorization }) => authorization === SIGNED_IN));
-    assert.deepEqual(await readSiteRules({ ...SOURCE, get: rulesForgejo().ask }), { rules: [] });
-    assert.deepEqual(await readSiteRules({ ...SOURCE, get: rulesForgejo({ text: '[{ "from": "/gone/", "status": 410 }]' }).ask }), { rules: [{ from: '/gone/', status: 410 }] });
+    assert.deepEqual(await readSiteRules({ ...SOURCE, get: rulesForgejo().ask }), { rules: [], released: [] });
+    assert.deepEqual(await readSiteRules({ ...SOURCE, get: rulesForgejo({ text: '[{ "from": "/gone/", "status": 410 }]' }).ask }), { rules: [{ from: '/gone/', status: 410 }], released: [] });
+    assert.deepEqual(await readSiteRules({ ...SOURCE, get: rulesForgejo({ text: '{ "rules": [], "released": [{ "post": "aaaaaaaaaaaa", "address": "/harbour/" }] }' }).ask }), { rules: [], released: [{ post: 'aaaaaaaaaaaa', address: '/harbour/' }] });
     assert.deepEqual(await readSiteRules({ ...SOURCE, get: rulesForgejo({ text: 'not json' }).ask }), { unreadable: true });
   });
 
@@ -174,6 +211,22 @@ describe('what the page reads and saves', () => {
     assert.deepEqual(await saveChange({ ...SOURCE, ask: source.ask, pause, held: HELD, change: { remove: '/b/' } }), { saved: true });
     assert.deepEqual(JSON.parse(source.file().text).rules.map((rule) => rule.from ?? rule.pattern), ['^/q/$', '^/p/$']);
     assert.equal(source.commits.length, 2);
+  });
+
+  test('removes an automatic old address by one commit, and every save takes out the entries that lapsed, keeping the rules as they are', async () => {
+    const lapsed = { post: 'aaaaaaaaaaaa', address: '/harbour-once/' };
+    const held = { posts: [{ ...HARBOUR, lapsed: ['/harbour-once/'] }, FERRY], terms: TERMS };
+    const source = rulesForgejo({ text: `${JSON.stringify({ rules: [{ from: '/gone/', status: 410 }], released: [lapsed] })}\n` });
+    assert.deepEqual(await saveChange({ ...SOURCE, ask: source.ask, pause, held, change: { release: { post: 'aaaaaaaaaaaa', address: '/harbour/' } } }), { saved: true });
+    assert.deepEqual(JSON.parse(source.file().text), { rules: [{ from: '/gone/', status: 410 }], released: [{ post: 'aaaaaaaaaaaa', address: '/harbour/' }] });
+    assert.match(source.commits[0].message, /\/harbour\//);
+
+    const again = rulesForgejo({ text: `${JSON.stringify({ rules: [], released: [lapsed] })}\n` });
+    assert.deepEqual(await saveChange({ ...SOURCE, ask: again.ask, pause, held, change: { rule: { from: '/new/', status: 410 } } }), { saved: true });
+    assert.deepEqual(JSON.parse(again.file().text), { rules: [{ from: '/new/', status: 410 }] }, 'an empty list is left out');
+    const once = rulesForgejo({ text: `${JSON.stringify({ rules: [], released: [lapsed] })}\n` });
+    assert.deepEqual(await saveChange({ ...SOURCE, ask: once.ask, pause, held, change: { release: lapsed } }), { saved: true, again: true });
+    assert.deepEqual(JSON.parse(once.file().text), { rules: [] });
   });
 
   test('refuses before saving a rule the intake refuses, with the intake\'s reason', async () => {
