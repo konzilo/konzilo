@@ -251,6 +251,8 @@ services:
       - site-public:/public
       - admin-config:/admin-config
       - search-route:/search-route
+      # Each open share link's build, which the role for editors serves (ADR 0032).
+      - share-releases:/share-releases
       - ${KONZILO_SITE_DIR:-.}:/site:ro
       - ${KONZILO_CORE}:${KONZILO_CORE}:ro
 
@@ -265,9 +267,11 @@ services:
   # server's log of addresses not found into its counts every five minutes, in a volume of their
   # own that no archive holds, and lets go an address the release now answers, which it reads
   # (ADR 0040). It reads the incoming feeds an Admin adds on the Feeds page, and none while there
-  # are none (ADR 0079). It has a credential that can only read the source repository, one that
-  # can only read who is an Admin, and the feed reader's, which writes the posts made from a feed
-  # and nothing else may change.
+  # are none (ADR 0079). It keeps the share links an editor makes in a post's form, and answers a
+  # share link's address on the preview's host, which the web server passes on, from the share's
+  # build, which the builder writes, read-only (ADR 0032). It has a credential that can only read
+  # the source repository, one that can only read who is an Admin, and the feed reader's, which
+  # writes the posts made from a feed and nothing else may change.
   editors:
     <<: *hardened
     build: *builder
@@ -288,6 +292,9 @@ services:
       KONZILO_REPOSITORY: ${KONZILO_SITE}/source
       KONZILO_MAIL_TO_LOG: ${KONZILO_MAIL_TO_LOG:-true}
       KONZILO_FEED_PRIVATE_HOSTS: ${KONZILO_FEED_PRIVATE_HOSTS:-}
+      # Where a share link opens, and where one ended by publishing leads (ADR 0032).
+      KONZILO_PREVIEW_ORIGIN: http://localhost:${KONZILO_PORT_PREVIEW}
+      KONZILO_SITE_ORIGIN: http://localhost:${KONZILO_PORT_SITE}
     volumes:
       - editors-secret:/secret:ro
       - build-control:/control
@@ -297,6 +304,7 @@ services:
       - not-found-log:/not-found-log:ro
       - not-found:/not-found
       - site-public:/public:ro
+      - share-releases:/share-releases:ro
       # The site's folder, for its site description: a mount of the file alone would hold on to the
       # file it was made with, and never show one replaced, as Git and an editor write one.
       - ${KONZILO_SITE_DIR:-.}:/site:ro
@@ -447,3 +455,4 @@ volumes:
   purge-secret:
   purge-work:
   purge-control:
+  share-releases:
