@@ -1,10 +1,11 @@
-// What the *Share links* field in a post's form asks of the service (ADR 0032), and what it makes
-// of the answers: a post's links, a link made, open or personal, and one revoked; where the field is
-// offered; the source files a post's links are made for; and each link in words, a personal link's
-// recipient and openings among them. It holds no React.
+// What the *Share links* field in a post's form and the *Share links* page ask of the service
+// (ADR 0032), and what they make of the answers: a post's links, every link of the site, a link
+// made, open or personal, and one revoked; where the field is offered; the source files a post's
+// links are made for; the page's filters and the form each link leads to; and each link in words,
+// a personal link's recipient and openings among them. It holds no React.
 
 import { say } from '../interface-language.js';
-import { askSignedIn, fetching } from '../service.js';
+import { askAsAdmin, askSignedIn, fetching } from '../service.js';
 import { momentShown } from '../submissions/client.js';
 
 const SHARES_PATH = '/_konzilo/shares';
@@ -103,6 +104,35 @@ export function openingsShown(share) {
   if (share.openings.length === 0) return [say('shares.notOpened')];
   return share.openings.map((at) => say('shares.opened', { at: momentShown(at) }));
 }
+
+// Every link of the site, for the *Share links* page, an Admin's alone: { shares }, each as a
+// post's form lists it, with its post's ID, `post`, and its title, or null where the service could
+// not read it; or { adminOnly } for one who may write and is no Admin, or null where it cannot be
+// told.
+export const readSiteShares = ({ credential, ask = fetching() }) => askAsAdmin(SHARES_PATH, { method: 'GET' }, {
+  credential,
+  ask,
+  read: async (answer) => (answer.ok ? { shares: (await answer.json()).shares } : null),
+});
+
+// The links the page shows, by `kind`, 'open' or 'personal', by who made them, `maker`, and by
+// `state`, 'open' or 'ended', each left out, or empty, for any.
+export const sharesFiltered = (shares, { kind = '', maker = '', state = '' } = {}) => shares.filter((share) => (kind === '' || share.kind === kind)
+  && (maker === '' || share.madeBy === maker)
+  && (state === '' || (state === 'open') === (share.state === 'open')));
+
+// Who made the links, each once, in order, whom the page filters by.
+export const makersOf = (shares) => [...new Set(shares.map(({ madeBy }) => madeBy))].sort();
+
+// The form of a link's post, by its source file's folder and the post's ID.
+export const shareFormOf = (share) => `#/collections/${encodeURIComponent(share.path.split('/')[0])}/entries/${encodeURIComponent(share.post)}`;
+
+// A link's kind, who made it and when, its recipient, a personal link's address, and when it ends
+// or how it ended, each in words.
+export const kindShown = (share) => (share.kind === 'personal' ? say('shares.kindPersonalShort') : say('shares.kindOpenShort'));
+export const madeShown = (share) => say('shares.madeByAt', { by: share.madeBy, at: momentShown(share.madeAt) });
+export const recipientShown = (share) => (share.kind === 'personal' ? share.address : say('shares.anyHolder'));
+export const shareEndShown = (share) => (share.state === 'open' ? say('shares.openUntil', { ends: momentShown(share.endsAt) }) : stateShown(share));
 
 // What a share link does, and for how many days, `days`, as the service says.
 export const sharesHint = (days) => (days === 1 ? say('shares.hintOneDay') : say('shares.hint', { days }));
