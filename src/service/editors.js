@@ -21,6 +21,7 @@ import { FORM_NAME } from '../site-description.js';
 import { answerCsv, answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { consentRecordsPage } from './consent-records-admin.js';
 import { refusedPosts } from './feed-settings.js';
+import { shareLinks } from './shares.js';
 import { feedsPage } from './feeds-admin.js';
 import { isAdminsForm, isForm, isTab, lockTable } from './locks.js';
 import { mailPage } from './mail-admin.js';
@@ -73,8 +74,10 @@ const PICTURE_HOLDS = 3600;
 // deleted.js's deletableIn() tells it. `notFound`: the log of addresses not found, as not-found.js
 // gives it, or null where there is none. `site()`: the site description in use, as checked, which
 // the *Feeds* page chooses a feed's type and language from. `feeds`: the feed reader, as feeds.js
-// gives it, or null. `purge`: how an Admin's purge waits, as purge.js has it.
-export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {} }) {
+// gives it, or null. `purge`: how an Admin's purge waits, as purge.js has it. `shares`: where share
+// links open and are built (ADR 0032), { previewOrigin, siteOrigin, releases, requests }, as
+// shares.js takes them, or null for none.
+export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, shares: sharing = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {} }) {
   // What Forgejo answers `ask(credential)` for the one holding a credential, which an answer holds
   // a moment, by its credential.
   const heldLately = (ask) => {
@@ -173,6 +176,19 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     return person;
   };
 
+  // A file of the source as it stands, its text, or null where there is none.
+  const readSource = async (path) => {
+    const answer = await get(`${forgejo}/api/v1/repos/${repository}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=main`, { headers: { authorization: `token ${token}` } });
+    if (answer.status === 404) return null;
+    if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} about the source`);
+    const { content, type } = await answer.json();
+    return type === 'file' || typeof content === 'string' ? Buffer.from(content ?? '', 'base64').toString('utf8') : null;
+  };
+
+  // Share links (ADR 0032): made, listed and revoked by whoever may edit the post, and opened on
+  // the preview's host by whoever holds one.
+  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, personOf, isPost, readSource, now, warn }) : null;
+
   // The forms of the posts made from a feed's item, which only the feed reader changes (ADR 0079):
   // `<collection>/<ID>`, as the lock names a form, a translation's its entry's.
   const feedForms = () => new Set((store?.feedPosts() ?? []).map(({ path }) => {
@@ -187,10 +203,12 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   const table = lockTable({ now, ...(alive ? { alive } : {}) });
   // An Admin's purge (ADR 0078), which shuts the forms while it waits and runs, and is told to
   // every tab with the locks. Once it is done, the entry's addresses go from the counts of
-  // addresses not found, and answer as any unknown address does (ADR 0040), and each save it gave a
-  // new identity keeps who pushed it (ADR 0074).
-  const purge = purgeKeeper({ table, control: shared, now, warn, ...purgeOptions, onDone: (addresses, renamed) => {
+  // addresses not found, and answer as any unknown address does (ADR 0040), each save it gave a new
+  // identity keeps who pushed it (ADR 0074), and a purged post's share links go, and their builds
+  // with them (ADR 0032).
+  const purge = purgeKeeper({ table, control: shared, now, warn, ...purgeOptions, onDone: (addresses, renamed, entry) => {
     history.purgesChanged(renamed);
+    if (entry?.path && isPost(entry.path)) shareLinksOf?.forgetPost(entry.path.split('/').at(-1).replace(/\.md$/, ''));
     pictures?.forget?.();
     if (addresses.length > 0) notFound?.forget(addresses);
   } });
@@ -510,6 +528,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       if (pathname === TITLES) return answerTitles(incoming, outgoing);
       if (pathname === PURGE) return answerPurge(incoming, outgoing);
       if (pathname === PURGE_SEARCH) return answerSearch(incoming, outgoing);
+      if (shareLinksOf?.owns(pathname)) return shareLinksOf.answer(incoming, outgoing, pathname, searchParams);
       const page = adminPages.find((one) => one.owns(pathname));
       if (page) return page.answer(incoming, outgoing, pathname, searchParams);
       return answerJson(outgoing, 404, {});
@@ -517,6 +536,9 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
 
     // Lets go every lock whose tab has stopped answering, which the program asks for often.
     sweepLocks: () => table.sweep(),
+
+    // The share links' timed duty (ADR 0032), which the program runs at its start and each minute.
+    shareDuty: () => shareLinksOf?.run(),
 
     // Takes an Admin's purge on where it can go, which the program asks for each second.
     purgeStep: () => purge.step(),

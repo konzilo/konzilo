@@ -34,7 +34,12 @@ export function forgejoRoles({ forgejo, repository, token, instance, folder, sle
     held.last = Math.max(held.last, ...events.map(({ id }) => id));
   };
 
+  const files = { admins: join(folder, 'admins.json'), reviewers: join(folder, 'reviewers.json'), pushers: join(folder, 'pushers.json') };
   return {
+    // The files the last read wrote, which a share link's build goes by as the public build before
+    // it did (ADR 0032), or null where there are none.
+    held: () => (Object.values(files).every((file) => existsSync(file)) ? files : null),
+
     // Writes the lists of Admins and Reviewers and who pushed what where the intake reads them,
     // and gives those files. `awaited`: the commits that are new, for which it waits a moment. A
     // commit that never shows stays unknown, and so is no Admin's, and no Reviewer's either.
@@ -47,7 +52,6 @@ export function forgejoRoles({ forgejo, repository, token, instance, folder, sle
         await learn(held, source.commitsOf);
       }
       writeFileSync(known, JSON.stringify(held));
-      const files = { admins: join(folder, 'admins.json'), reviewers: join(folder, 'reviewers.json'), pushers: join(folder, 'pushers.json') };
       mkdirSync(dirname(files.admins), { recursive: true });
       const teams = organisationTeams({ forgejo, organisation, token, get });
       writeFileSync(files.admins, JSON.stringify([instance, ...await teams.members(ADMINS_TEAM)]));

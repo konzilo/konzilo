@@ -53,7 +53,7 @@ const EU_AND_EEA = new Set([
 ]);
 
 // The ids of the tag managers' services, which no service an Admin declares
-// may take (coreServiceIds() in consent.js; PHP's Services::core_ids() reads
+// may take (coreServiceIds() in core-services.js; PHP's Services::core_ids() reads
 // the same file).
 export function tagManagerIds() {
   return Object.keys(tagManagers);

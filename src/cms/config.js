@@ -23,9 +23,12 @@ import { SCHEMA_WIDGET, SLUG_WIDGET, TEXT_WIDGET } from './parts/widgets.js';
 import { inCatalogue, labelIn, labelInPhrase, text } from '../catalogues.js';
 import { BODY_WIDGET } from './body/widget.js';
 import { PUBLISHING_WIDGET } from './publishing/widget.js';
+import { SHARES_FIELD, SHARES_WIDGET } from './shares/widget.js';
 import { TRIGGERS_WIDGET } from './schedule/widget.js';
 import { BUILT_IN_FORMAT, GROUP_PREFIX, GROUP_WIDGET, OWN_FORMAT } from './groups/widget.js';
 import { SETTING_WIDGET } from './settings/widget.js';
+import { SERVICE_ID_WIDGET, SERVICES_FILE } from './services/widget.js';
+import { HOST_KINDS, SAFEGUARDS, STORAGE_KINDS } from '../consent/lists.js';
 
 // How deep a menu's entries go in the form. Sveltia has no recursive field.
 const MENU_DEPTH = 3;
@@ -491,9 +494,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // built-in type its own after the body and before the closed bars. A page and a canvas take
   // the article's parts they have, in its order, beside their parent and body; their status says
   // whether they are published, as an article's does, so neither has a publishing row.
-  const ARTICLE_FORM = ['name', 'status', 'image', 'terms', 'headline', 'standfirst', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
-  const PAGE_FORM = ['name', 'status', 'parent', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
-  const OWN_FORM = ['name', 'status', 'publishing', 'parent', 'body', 'declared', 'otherAddresses'];
+  const ARTICLE_FORM = ['name', 'status', 'shares', 'image', 'terms', 'headline', 'standfirst', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
+  const PAGE_FORM = ['name', 'status', 'shares', 'parent', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
+  const OWN_FORM = ['name', 'status', 'shares', 'publishing', 'parent', 'body', 'declared', 'otherAddresses'];
 
   const typeFields = (type) => {
     const built = type.builtIn;
@@ -572,6 +575,10 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // How it stands on the site, which is nothing the file holds (ADR 0031). A built-in type's
       // status says whether it is published, and its page opens from beside the slug, so only a
       // type of the site's own has it.
+      // The post's share links, beside its status, which are nothing the file holds either
+      // (ADR 0032): where this copy of the site has the live preview's host, where they open, and
+      // made in each language of a site in several.
+      shares: () => (preview === null ? null : { name: SHARES_FIELD, label: say('shares'), widget: SHARES_WIDGET, required: false, languages: several ? description.languages.map(({ tag }) => tag) : [], ...within(SAME_IN_EACH) }),
       publishing: () => ({ name: 'publishing', label: say('publishing'), widget: PUBLISHING_WIDGET, required: false, ...within(SAME_IN_EACH) }),
       parent: () => (type.hierarchical ? { name: 'parent', label: say('parent'), ...relation(type.collection, POST_TITLE), required: false, ...within(SAME_IN_EACH) } : null),
       body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, links, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
@@ -685,6 +692,91 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     fields: entryFields(depth),
   });
 
+  // The services an Admin declares (ADR 0049), a plain form (ADR 0029) of the fields
+  // declaredServices() checks, each labelled and explained in the interface language. A service's
+  // id is the core's own field, which shows nothing: the check at Save makes it from the name once
+  // and it is kept from then on, so that a departure can name it (services/register.js). Sveltia
+  // counts a list and adds to it in phrases of its own, so a list's labels are as they stand there.
+  const choices = (values, key) => values.map((value) => ({ value, label: say(`${key}.${value}`) }));
+  const servicesFile = () => ({
+    name: 'services',
+    label: say('services'),
+    file: SERVICES_FILE,
+    format: 'json',
+    fields: [{
+      name: 'services',
+      label: say('services'),
+      label_singular: say('inPhrase.service'),
+      widget: 'list',
+      required: false,
+      collapsed: true,
+      summary: '{{fields.name}}',
+      fields: [
+        { name: 'id', label: say('serviceId'), widget: SERVICE_ID_WIDGET, required: false },
+        { name: 'name', label: say('serviceName'), widget: 'string', required: true, hint: say('serviceNameHint') },
+        { name: 'category', label: say('serviceCategory'), widget: 'select', required: true, options: choices(['functional', 'statistics', 'marketing'], 'serviceCategories'), hint: say('serviceCategoryHint') },
+        {
+          name: 'provider',
+          label: say('serviceProvider'),
+          widget: 'object',
+          required: true,
+          fields: [
+            { name: 'name', label: say('serviceProviderName'), widget: 'string', required: true },
+            { name: 'country', label: say('serviceCountry'), widget: 'string', required: true, hint: say('serviceCountryHint', { example: 'IE' }), pattern: ['^[A-Z]{2}$', say('serviceCountryPattern', { example: 'IE' })] },
+            { name: 'privacyPolicy', label: say('servicePrivacyPolicy'), widget: 'string', required: true, hint: say('servicePrivacyPolicyHint'), pattern: ['^https://\\S+$', say('servicePrivacyPolicyPattern')] },
+          ],
+        },
+        { name: 'purpose', label: say('servicePurpose'), widget: 'text', required: true, hint: say('servicePurposeHint') },
+        {
+          name: 'storage',
+          label: say('inPhrase.serviceStorage'),
+          label_singular: say('inPhrase.serviceStored'),
+          widget: 'list',
+          required: false,
+          collapsed: true,
+          summary: '{{fields.name}}',
+          hint: say('serviceStorageHint'),
+          fields: [
+            { name: 'name', label: say('serviceStoredName'), widget: 'string', required: true },
+            { name: 'kind', label: say('serviceStoredKind'), widget: 'select', required: true, options: choices(STORAGE_KINDS, 'serviceStoredKinds') },
+            { name: 'lifetime', label: say('serviceLifetime'), widget: 'string', required: true, hint: say('serviceLifetimeHint') },
+            { name: 'party', label: say('serviceParty'), widget: 'select', required: true, options: choices(['first', 'third'], 'serviceParties') },
+          ],
+        },
+        {
+          name: 'hosts',
+          label: say('serviceHosts'),
+          widget: 'object',
+          required: false,
+          accordion: true,
+          collapsed: true,
+          hint: say('serviceHostsHint'),
+          fields: HOST_KINDS.map((kind) => ({
+            name: kind,
+            label: say(`serviceHostKinds.${kind}`),
+            widget: 'list',
+            required: false,
+            field: { name: 'host', label: say('serviceHost'), widget: 'string' },
+          })),
+        },
+        {
+          name: 'transfers',
+          label: say('inPhrase.serviceTransfers'),
+          label_singular: say('inPhrase.serviceTransfer'),
+          widget: 'list',
+          required: false,
+          collapsed: true,
+          summary: '{{fields.country}}',
+          hint: say('serviceTransfersHint'),
+          fields: [
+            { name: 'country', label: say('serviceCountry'), widget: 'string', required: true, hint: say('serviceCountryHint', { example: 'US' }), pattern: ['^[A-Z]{2}$', say('serviceCountryPattern', { example: 'US' })] },
+            { name: 'safeguards', label: say('serviceSafeguards'), widget: 'select', multiple: true, required: false, options: choices(SAFEGUARDS, 'serviceSafeguardKinds'), hint: say('serviceSafeguardsHint') },
+          ],
+        },
+      ],
+    }],
+  });
+
   // The site's components, their labels and their attributes' in the interface language.
   const components = Object.fromEntries(Object.entries(description.components).map(([name, component]) => [name, {
     ...component,
@@ -699,14 +791,16 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     // and which collections have pages to show there, the site's own components, which
     // its bodies may hold beside the core's elements, the fields of each field group, by the
     // format a post's files are read in, whether the site declares a form, whose submissions
-    // the Submissions page shows (ADR 0045), and the site's body styles, which the body field
-    // loads (ADR 0030).
+    // the Submissions page shows (ADR 0045), the site's body styles, which the body field
+    // loads (ADR 0030), and the Services form's file, with every public host the site answers on,
+    // which its check at Save refuses a service (ADR 0049).
     konzilo: {
       language: interfaceLanguage,
       ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).filter((type) => type.address).map((type) => type.collection) } }),
       ...(Object.keys(components).length === 0 ? {} : { components }),
       ...(Object.keys(description.forms ?? {}).length === 0 ? {} : { forms: true }),
       groups: groupsOf(postCollections),
+      services: { file: SERVICES_FILE, publicHosts: publicHosts(site) },
       ...(bodyStyles === null ? {} : { bodyStyles }),
     },
     app_title: 'Konzilo',
@@ -758,6 +852,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
               ...description.groups.map(groupField),
             ],
           },
+          servicesFile(),
         ],
       },
       ...(menus.length === 0
