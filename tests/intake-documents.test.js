@@ -213,6 +213,56 @@ describe('the ledger\'s documents', () => {
   });
 });
 
+// ADR 0036: a document's old addresses come from the ledger's record of where it was live, into the
+// content folder's redirects.json with the site's rules: a 301 from where it was to where it is, and
+// a 410 at each address where it was while it is live nowhere, unless a rule of the site's answers
+// there. An address never live has no rule, and answers 404.
+describe('a document\'s old addresses', () => {
+  const history = (...steps) => {
+    let ledger = null;
+    return steps.map((files, index) => {
+      const result = build(files, { ledger, now: new Date(NOW.valueOf() + index * 86400000) });
+      ledger = JSON.parse(written(result)['.post-ids.json']);
+      return JSON.parse(written(result)['redirects.json']).rules;
+    });
+  };
+  const renamed = library({ [ANNUAL]: entry({ slug: 'annual-report' }) });
+
+  test('lead from each address it was live at to its new one', () => {
+    const [first, second] = history({ [THE_POST]: report({ file: ANNUAL }) }, { [THE_POST]: report({ file: ANNUAL }), ...renamed });
+    assert.deepEqual(first, []);
+    assert.deepEqual(second, [{ from: '/documents/annual-report-2026.pdf', to: '/documents/annual-report.pdf', status: 301 }]);
+  });
+
+  test('answer 410 for good once nothing published names it, and nothing where it is live again', () => {
+    const [, , gone, later, back] = history(
+      { [THE_POST]: report({ file: ANNUAL }) },
+      { [THE_POST]: report({ file: ANNUAL }), ...renamed },
+      { [THE_POST]: report({}), ...renamed },
+      { [THE_POST]: report({}), ...renamed },
+      { [THE_POST]: report({ file: ANNUAL }) },
+    );
+    const goneRules = [{ from: '/documents/annual-report-2026.pdf', status: 410 }, { from: '/documents/annual-report.pdf', status: 410 }];
+    assert.deepEqual(gone, goneRules);
+    assert.deepEqual(later, goneRules);
+    assert.deepEqual(back, [{ from: '/documents/annual-report.pdf', to: '/documents/annual-report-2026.pdf', status: 301 }]);
+  });
+
+  test('give way to a rule of the site\'s at the address', () => {
+    const rules = { 'redirects.json': { rules: [{ from: '/documents/annual-report-2026.pdf', to: 'https://archive.example.com/annual-report-2026.pdf', status: 301 }] } };
+    const [, gone] = history({ [THE_POST]: report({ file: ANNUAL }) }, { [THE_POST]: report({}), ...rules });
+    assert.deepEqual(gone, [{ from: '/documents/annual-report-2026.pdf', to: 'https://archive.example.com/annual-report-2026.pdf', status: 301 }]);
+    const pattern = { pattern: '^/documents/(.+)$', to: 'https://archive.example.com/$1', status: 301 };
+    const [, led] = history({ [THE_POST]: report({ file: ANNUAL }) }, { [THE_POST]: report({}), 'redirects.json': { rules: [pattern] } });
+    assert.deepEqual(led, [pattern]);
+  });
+
+  test('are none for a document a draft alone has named', () => {
+    const [, after] = history({ [THE_POST]: report({ file: ANNUAL, status: 'draft' }) }, { [THE_POST]: report({ status: 'draft' }) });
+    assert.deepEqual(after, []);
+  });
+});
+
 describe('a refused document', () => {
   // By the words' key, what makes it: each names the post and the field.
   const cases = {
