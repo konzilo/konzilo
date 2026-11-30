@@ -72,11 +72,16 @@ function siteRepository() {
 // Export the posts with the site settings, as a build does, then build: the
 // built page at a path, null for a file the build did not write, and
 // `warnings`, none.
-function build(repository, identity, { given = posts, settings: own = {}, menu = [] } = {}) {
+function build(repository, identity, { given = posts, settings: own = {}, menu = [], files = {} } = {}) {
   const file = join(repository, 'site-settings.json');
   writeFileSync(file, JSON.stringify({ menus: { main: menu }, settings: { footerText: 'Open every day.', ...own }, redirects: [], identity }));
   const exported = writeContent(repository, given);
   assert.equal(exported.status, 0, exported.stderr);
+  // Content files of the test's own, as the intake writes them, over those.
+  for (const [path, contents] of Object.entries(files)) {
+    mkdirSync(join(repository, 'content', path, '..'), { recursive: true });
+    writeFileSync(join(repository, 'content', path), contents);
+  }
   const built = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
   assert.equal(built.status, 0, built.stderr + built.stdout);
   const page = (path) => (existsSync(join(repository, 'dist', path)) ? readFileSync(join(repository, 'dist', path), 'utf8') : null);
@@ -601,6 +606,27 @@ describe('the site template, built by Astro', () => {
     assert.deepEqual(widths(card), [480, 800, 1000]);
     assert.equal(card.sizes, '(min-width: 40rem) 23rem, 100vw');
     assert.equal(card.alt, 'The pier');
+  });
+
+  // The sample type of the site's own, a report, whose field `documents` names documents.
+  test('shows a report\'s documents as a list of links, each with its type and size, in the order its field lists them, and no list for a report that names none', async () => {
+    const facts = (title, size) => `${JSON.stringify({ title, type: 'pdf', size, pages: 4, hash: 'b'.repeat(64), cover: null }, null, 2)}\n`;
+    const report = (title, documents) => ['---', `title: ${JSON.stringify(title)}`, 'date: 2026-03-01T08:00:00Z', ...(documents ? [`documents: ${JSON.stringify(documents)}`] : []), '---', '', 'The year in figures.', ''].join('\n');
+    const page = build(repository, { title: 'Lantern', logo: null, icon: null }, {
+      files: {
+        'documents/annual-report-2026.json': facts('Annual report 2026', 2418204),
+        'documents/annex.json': facts('Annex', 48213),
+        'reports/annual.md': report('Annual report', ['/documents/annual-report-2026.pdf', '/documents/annex.pdf']),
+        'reports/quiet.md': report('A quiet year'),
+      },
+    });
+    const list = /<ul class="documents"[^>]*>(.*?)<\/ul>/s.exec(main(page('reports/annual/index.html')))?.[1].replace(/ data-astro-[^=]+="[^"]*"/g, '');
+    assert.deepEqual(list?.match(/<li>.*?<\/li>/gs), [
+      '<li><a href="/documents/annual-report-2026.pdf">Annual report 2026</a> <span class="kn-content-file">PDF, 2.4\u00a0MB</span></li>',
+      '<li><a href="/documents/annex.pdf">Annex</a> <span class="kn-content-file">PDF, 48\u00a0kB</span></li>',
+    ]);
+    assert.match(main(page('reports/quiet/index.html')), /<h1>A quiet year<\/h1>/);
+    assert.doesNotMatch(main(page('reports/quiet/index.html')), /class="documents"/);
   });
 
   // Term pages: with the categories at /category/{slug}/, News

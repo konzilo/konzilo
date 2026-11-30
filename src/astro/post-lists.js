@@ -40,6 +40,7 @@ import { relatedPoints } from '../format/built-in-types.js';
 import rules from '../format/rules.json' with { type: 'json' };
 import { evaluate, pageCount, wholeList } from '../post-lists.js';
 import { coreSettingsGroups } from '../settings-groups.js';
+import { documentsOf } from './documents.js';
 import { describedSite, entryAddress, entryLanguage, entryName, isStartEntry, siteLanguages } from './languages.js';
 import { postListsIn } from './reader.js';
 import { siteSettings } from './site-settings.js';
@@ -112,9 +113,10 @@ export async function bodyPostLists(parts, { post, shown = shownOnPage(), page =
 // The posts a list with these settings shows, as a template may ask for
 // them: the settings are a post list's attributes, typed (`{ type:
 // 'article', include: 'category:news', number: 3 }`),
-// with no presentation needed. Each is { entry, url }, the post's entry of
-// its collection and its address on the site, below the site's base, or
-// null for a type without one. Throws, naming why, for settings the site
+// with no presentation needed. Each is { entry, url, documents }, the post's
+// entry of its collection, its address on the site, below the site's base, or
+// null for a type without one, and its documents (documentsOf() of
+// documents.js). Throws, naming why, for settings the site
 // cannot list by. Such a list shows its first slice. What the whole list
 // holds, which a presentation is given as `list`, is the property `list`
 // of the posts given (wholeListOf()):
@@ -320,7 +322,7 @@ export async function termPages(routePattern, { number = TERM_PAGE_POSTS } = {})
     const list = await wholeListOf(query, wholeList(query, listable, { locale: site.locale }), language, taxonomy.types);
     const told = { taxonomy: { name, label }, settled: { taxonomy: name, term: entry.id }, list };
     for (let page = 1; page <= count; page += 1) {
-      const posts = evaluate(query, listable, { locale: site.locale, page }).map(({ id }) => listedEntry(byId.get(id)));
+      const posts = await Promise.all(evaluate(query, listable, { locale: site.locale, page }).map(({ id }) => listedEntry(byId.get(id))));
       paths.push({
         params: { term: page === 1 ? param : `${param}/page/${page}` },
         props: { term: entry, page, posts, pager: count > 1 ? pagerOf(address, page, count) : null, empty, ...told },
@@ -330,12 +332,13 @@ export async function termPages(routePattern, { number = TERM_PAGE_POSTS } = {})
   return paths;
 }
 
-// A listed post, { entry, typeName }, as a list gives it: { entry, url },
-// its address below the site's base, or null for a type without one.
-function listedEntry({ entry, typeName }) {
+// A listed post, { entry, typeName }, as a list gives it: { entry, url,
+// documents }, its address below the site's base, or null for a type without
+// one, and its documents (documentsOf()).
+async function listedEntry({ entry, typeName }) {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   const address = entryAddress(describedSite().types[typeName], entry, siteLanguages());
-  return { entry, url: address === null ? null : `${base}${address}` };
+  return { entry, url: address === null ? null : `${base}${address}`, documents: await documentsOf(entry) };
 }
 
 // A list's settings, read and checked as the build checks a content file's.
@@ -379,10 +382,10 @@ async function listed(query, { post, shown, page = 1, counting = false, whole = 
   // address takes as `{path}`, in its language's folder on a site
   // in several languages, whose prefix its address takes.
   return {
-    posts: posts.map(({ id }) => {
+    posts: await Promise.all(posts.map(async ({ id }) => {
       const address = entryAddress(declared, byId.get(id), languages);
-      return { entry: byId.get(id), url: address === null ? null : `${base}${address}` };
-    }),
+      return { entry: byId.get(id), url: address === null ? null : `${base}${address}`, documents: await documentsOf(byId.get(id)) };
+    })),
     pages,
     list,
   };

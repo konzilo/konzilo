@@ -123,6 +123,8 @@ const cases = {
   'document-kind': [() => withDocument({ documents: originalOf(Buffer.from('PK\x03\x04')) }), { field: 'file' }],
   'document-pointer': [() => withDocument({ documents: (path) => ({ ...originalOf()(path), head: () => null }) }), { field: 'file' }],
   'documents-most': [() => withDocument({ file: ['d0c000000001', 'd0c000000002'] }), { field: 'file' }],
+  'link-document-fragment': [() => withDocument({ file: null, more: { 'reports/aaaaaaaaaaaa.md': sourcePost({ title: 'A report', slug: 'a-report', status: 'published' }, 'See [page 2](konzilo:d0c000000001#page=2).') } }), inBlock('paragraph')],
+  'reference-document': [() => run({ 'document-library/d0c000000001.json': documentEntry(), 'menus/main.json': { items: [{ post: 'd0c000000001' }] } }, { ...reports, menus: { main: { label: 'Main menu' } } }, { documents: originalOf() }), { entry: '1' }],
   'element-not-taken': [() => withFiles({ 'guides/aaaaaaaaaaaa.md': sourcePost({ title: 'G', slug: 'g', status: 'published' }, '## A heading') }), inBlock('heading')],
   'inline-element': [() => inArticle('## A heading[^1]\n\n[^1]: Its note.'), inBlock('heading')],
   'soft-break': [() => inArticle('One line\nand the next'), inBlock('paragraph')],

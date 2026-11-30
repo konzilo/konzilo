@@ -12,7 +12,7 @@ import { catalogueFor, INTERFACE_LANGUAGES, labelIn, SOURCE_LANGUAGE } from './c
 import { freeze, interfaceLanguagesNamed, isLinkAddress, isObject, label, onlyKeys as checkedKeys, SERVICE_ID, text } from './checks.js';
 import { addressSteps, DATE_TOKENS, stepsGive, takesSteps } from './format/addresses.js';
 import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STRUCTURED_DATA_TYPE, fieldsWith } from './format/built-in-types.js';
-import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER } from './format/documents.js';
+import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from './format/documents.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
 import { suffixTakenIn } from './format/public-suffixes.js';
 import { readComponents, withComponents } from './format/components.js';
@@ -986,6 +986,7 @@ const siteCollections = {
   consent: 'the service registry',
   [IMAGE_LIBRARY_FOLDER]: 'the image library',
   [DOCUMENT_LIBRARY_FOLDER]: 'the document library',
+  [DOCUMENTS_FOLDER]: 'the documents\' facts',
 };
 
 // A menu: its name is the file of its entries and its entry in the

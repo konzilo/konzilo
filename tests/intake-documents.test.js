@@ -310,3 +310,61 @@ describe('a refused document', () => {
     assert.equal(found?.field.name, 'file');
   });
 });
+
+describe('a body link to a document', () => {
+  const linking = (body, fields = {}) => sourcePost({ title: 'The annual report', slug: 'annual', status: 'published', date: '2026-10-01T08:00:00Z', ...fields }, body);
+
+  test('leads to its address in the content file, and publishes it with the post', () => {
+    const result = build({ [THE_POST]: linking(`Read [the report](konzilo:${ANNUAL}).`) });
+    assert.deepEqual(result.refusals, []);
+    assert.match(written(result)['reports/annual.md'], /Read \[the report\]\(\/documents\/annual-report-2026\.pdf\)\./);
+    assert.ok(contentsOf(result, 'documents/annual-report-2026.pdf').equals(pdf('the annual report')));
+    assert.ok(written(result)['documents/annual-report-2026.json']);
+    assert.ok(written(result)['media/annual-report-2026-cover-a1b2c3d4e5.webp'], 'its cover\'s master');
+    const ledger = JSON.parse(written(result)['.post-ids.json']);
+    assert.deepEqual(ledger.posts.aaaaaaaaaaaa.names.documents, ['annual-report-2026']);
+    assert.equal(ledger.documents[ANNUAL].address, '/documents/annual-report-2026.pdf');
+  });
+
+  test('from a draft publishes nothing of it', () => {
+    const { documents, asked } = seam();
+    const result = build({ [THE_POST]: linking(`Read [the report](konzilo:${ANNUAL}).`, { status: 'draft' }) }, { documents });
+    assert.equal(result.files.some((file) => file.path.startsWith('documents/')), false);
+    assert.deepEqual(asked, { head: [], contents: [] });
+  });
+
+  // Each refused by its reason, naming the block, and nothing of the document published.
+  const refusedBy = (result, key) => {
+    const found = result.refusals.find((one) => one.name === `refusal.${key}`);
+    assert.ok(found, JSON.stringify(result.refusals.map((one) => [one.name, one.reason])));
+    assert.equal(found.post.id, 'aaaaaaaaaaaa');
+    assert.match(found.reason, words(key));
+    assert.ok(reasonIn('sv', found));
+    assert.equal(result.files.some((file) => file.path.startsWith('documents/')), false);
+    return found;
+  };
+
+  test('with a fragment is refused, naming the block', () => {
+    const found = refusedBy(build({ [THE_POST]: linking(`Text.\n\nRead [page 2](konzilo:${ANNUAL}#page=2).`) }), 'link-document-fragment');
+    assert.match(found.message, /block 2 \(paragraph\)/);
+  });
+
+  test('to an entry deleted since a post published it is refused, naming the block', () => {
+    const first = build({ [THE_POST]: linking(`Read [the report](konzilo:${ANNUAL}).`) });
+    const ledger = JSON.parse(written(first)['.post-ids.json']);
+    const gone = run({ ...library({ [ANNEX]: annex() }), [THE_POST]: linking(`Read [the report](konzilo:${ANNUAL}).`) }, site, { documents: seam().documents, ledger });
+    const found = refusedBy(gone, 'document-gone');
+    assert.match(found.message, /block 1 \(paragraph\)/);
+  });
+
+  test('of a document the library refuses is refused by its reason', () => {
+    refusedBy(build({ [THE_POST]: linking(`Read [the report](konzilo:${ANNUAL}).`) }, { documents: seam({}).documents }), 'document-original');
+  });
+
+  test('in a menu is refused, as a menu entry names no document', () => {
+    const menuSite = { ...site, menus: { main: { label: 'Main menu' } } };
+    const result = run({ ...library(), 'menus/main.json': { items: [{ post: ANNUAL }] } }, menuSite, { documents: seam().documents });
+    const found = result.refusals.find((one) => one.name === 'refusal.reference-document');
+    assert.ok(found, JSON.stringify(result.refusals.map((one) => [one.name, one.reason])));
+  });
+});

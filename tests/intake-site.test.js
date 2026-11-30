@@ -1131,7 +1131,7 @@ describe('source files as the editing tool writes them', () => {
     const settings = config.collections.find((one) => one.name === 'settings').files[0];
     const search = settings.fields.find((one) => one.name === 'search');
     const types = search.fields.find((one) => one.name === 'types');
-    assert.deepEqual(types.fields.map((one) => one.name), ['article', 'page', 'canvas']);
+    assert.deepEqual(types.fields.map((one) => one.name), ['article', 'page', 'canvas', 'report']);
     const articles = config.collections.find((one) => one.name === 'articles');
     const other = articles.fields.find((one) => one.name === 'otherAddresses');
     assert.deepEqual(other.fields.map((one) => one.name), ['address', 'answer']);

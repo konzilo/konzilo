@@ -97,6 +97,22 @@ A post list is drawn by the component the site gives for its presentation throug
 
 `number` is how many posts one page of the list shows, as its `number` attribute says, or the default, 10, where it leaves it out: the number asked for, not the number found, so that a list with `number="9"` that matches two posts has `number` 9 and `total` 2, and a presentation can tell a list that asked for one post from one that asked for more and found one. `terms` holds every taxonomy the type takes, by its name, and in each the terms those posts hold: a term's ID, its slug; its name; how many of the posts hold it, filed under the term itself, so that a post filed under a term below it counts for that term alone; and its page's address below the site's base, or null for a term without a page, as every term of a taxonomy without an address is. `search` is the search page's address below the site's base, or null on a site without search and for a type whose posts are not in it. So a presentation that filters draws a row of each taxonomy's terms and says *Showing 9 of 17 articles*, the same on every page of its list. Which rows it draws is the site's to say, as an option it declares for the presentation. A taxonomy's key in a query, in a filter's row and on the search page, is its name, `category`, `topics` or `authors`. A template's own list, from `listedPosts()` of `@kntnt/konzilo/astro/post-lists`, has the same as the property `list` of the posts it gives.
 
+Each post a presentation is given holds its documents too, as `documents`: for each field of its type of the type `document`, in the order the type declares them, each document the field names, in the order it lists them, once, an empty list for a post that names none. So does each post a term page, `listedPosts()` and `relatedPosts()` give. Each document is what `documentOf()` gives, with its size as a visitor reads it in the post's language:
+
+```js
+{
+  address,                     // /documents/<slug>.pdf, below the site's base
+  title,                       // in the post's language
+  type,                        // the core's word, 'PDF'
+  size,                        // in bytes
+  sizeText,                    // the size in the language's words and decimal mark: '2.4 MB', in Swedish '2,4 MB'
+  pages,                       // its page count, or null
+  cover: { src, alt, widths, sizes } | null,
+}
+```
+
+A template asks for one document by its address, as a field of the type `document` holds it, with `documentOf(address, Astro.url)` from `@kntnt/konzilo/astro/documents`, which gives the same but `sizeText`, or null for an address that is no published document; for a post's, as a presentation is given them, with `documentsOf(entry)`; and for a size as a visitor reads it with `documentSizeText(size, Astro.url)`. A cover is a master with its alt text, empty by default, since the document's title stands beside it, in the widths and sizes of a card, as a teaser's picture is drawn, so `<Image {...document.cover} />` draws it. The site template writes a report's documents as links, each followed by its type and size in `<span class="kn-content-file">`, as the core follows a link to a document in a body (*A link to a document*, below). The type and the size are the same words there: the type the catalogues' word, `PDF`, and the size by the same formatter, a no-break space before the unit.
+
 A list with `firstPage` is drawn on the first page of its post's list with pages alone: on a later page its presentation is not rendered, and in the live preview it has no block's mark there. A component whose body holds such a list is drawn on every page all the same, without it.
 
 The term page, which `termPages()` of `@kntnt/konzilo/astro/post-lists` gives its paths and props, is given `term`, the term's entry; `page`, from 1; `posts`, `pager` and `empty`, as a presentation's; `taxonomy`, `{ name, label }`, the taxonomy's name, its key in a query, and its label in the site's language; `settled`, `{ taxonomy, term }`, the taxonomy's name and the term's slug, which the page's list settles; and `list`, what the term's whole list holds, the same on each of its pages, as a presentation's `list` but for `type`, which is null where several types take the taxonomy, and its `number` the number of posts each of the term's pages lists, 10. Its `terms` hold each taxonomy any of those types takes, the settled one among them as any other, so a presentation that filters leaves out the row whose name is `settled.taxonomy`, sends `settled.taxonomy` with `settled.term` along with a search from the page, and says how many posts the term holds by `list.total`, which counts those filed under the terms below it too, as the page lists them and a search within the term finds them, while each of `list.terms`' counts is of the posts filed under that term itself. Its `search` is the search page's address where any of those types' posts are in the search.
@@ -183,6 +199,16 @@ The rest of a body is plain elements with no class of Konzilo's, as `content-for
 | The footnotes | `section[data-footnotes]`, its heading for screen readers `.sr-only` |
 | A task list | `ul.contains-task-list > li.task-list-item > input[type=checkbox][disabled]` |
 | A code block in a language | `pre > code.language-<language>` |
+
+### A link to a document
+
+A link in a body to a document of the document library leads to its address, `/documents/<slug>.pdf`, as a plain `a`, and is followed by a space and the document's type and size, which a visitor reads before opening it. The class is the one the Konzilo Design System's document row uses, so the design draws them alike.
+
+| Class | On | State |
+|---|---|---|
+| `.kn-content-file` | The `span` right after a link to a document, holding its type and size, `PDF, 2.4 MB`: the type the core's word, the size in decimal units in the page's language's decimal mark, a no-break space before the unit | |
+
+The words come from the document's facts file, `documents/<slug>.json` (`content-format.md`, *Documents*), as the page is rendered, so a corrected file's new size is drawn with no post rewritten, and no content file holds them. A link to a document whose facts file is not there has none. The Markdown alternate and a feed's item keep the plain link.
 
 ### The lightbox
 

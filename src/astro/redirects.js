@@ -45,7 +45,7 @@ import { startPageFiles } from '../format/start-page.js';
 import { textsOf } from '../catalogues.js';
 import { languageTag, OLD_ADDRESSES, OTHER_ADDRESSES, readSiteDescription, SITE_DESCRIPTION_FILE } from '../site-description.js';
 import { contentFolder } from './collections.js';
-import { contentDocuments } from './documents.js';
+import { contentDocuments } from './document-files.js';
 import { pageLanguage, startAddress, termFilesIn } from './languages.js';
 import { postListsIn } from './reader.js';
 import { termsWithPages } from './term-pages.js';

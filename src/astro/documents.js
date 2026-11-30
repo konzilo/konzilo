@@ -1,90 +1,95 @@
-// The site's documents on the public site (ADR 0022, ADR 0051): each the content folder holds, its
-// published file `documents/<slug>.pdf` beside its facts `documents/<slug>.json`, at its address,
-// `/documents/<slug>.pdf`, which comes before every rule. A build copies each into the release and
-// lists it with its hash in `_documents`, for the web server, which gives it its headers and its
-// ETag; Astro's dev server serves each from the content folder as it is now, with the same.
+// What a site's templates are given of a document (ADR 0022), reached as
+// `@kntnt/konzilo/astro/documents`: a published document's facts by its address, a post's
+// documents, and a document's size as a visitor reads it, so that a design's document row and card
+// are fed without code of the site's own. A document's facts are the content folder's
+// `documents/<slug>.json`, read here through the collection `documents` (collections.js), whose
+// content layer makes a cover an image Astro's <Image> takes; a body's link to a document, which
+// needs only the type and size, reads the file itself (documentFacts() of document-links.js).
+//
+//   import { documentOf, documentsOf, documentSizeText } from '@kntnt/konzilo/astro/documents';
+//   const file = await documentOf(entry.data.file, Astro.url);
+//   {file && <a href={file.address}>{file.title}</a> <span>{file.type}, {documentSizeText(file.size, Astro.url)}</span>}
+//   {file?.cover && <Image {...file.cover} />}
+//   const documents = await documentsOf(entry);
+//   {documents.map(({ address, title, type, sizeText }) => <li><a href={address}>{title}</a> {type}, {sizeText}</li>)}
 
-import { constants, copyFileSync, createReadStream, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { DOCUMENTS_FOLDER, documentAddress, documentFile, documentHeaders, documentTag, factsFile, slugOfAddress } from '../format/documents.js';
+import { textsOf } from '../catalogues.js';
+import { DOCUMENT, documentAddress, DOCUMENTS_COLLECTION, documentSizeText as sizeText, namesDocuments, PDF, slugOfAddress } from '../format/documents.js';
+import { imageVersions } from './images.js';
+import { describedSite, entryLanguage } from './languages.js';
+import { publicSite } from './public-site.js';
 
-// The list of a release's documents in the build's output, never served.
-export const DOCUMENT_LIST = '_documents';
+// What a visitor reads of a document, in the catalogues (ADR 0066) under `site.document.`, as
+// beside a link to it in a body (document-links.js): its type, the core's word, by its word in
+// the facts file.
+const TEXTS = 'site.document.';
+const typeIn = (type, locale) => (type === PDF ? textsOf(locale, TEXTS)['type.pdf'] : String(type).toUpperCase());
 
-const HASH = /^[0-9a-f]{64}$/;
+// The context a document's cover is drawn in, as a teaser's picture is (image-versions.js).
+const COVER_CONTEXT = 'card';
 
-// The document of `slug` the content folder `folder` holds, { slug, address, file, hash, size },
-// `file` its published file, or null where its file or a hash in its facts is missing.
-function documentIn(folder, slug) {
-  const file = join(folder, documentFile(slug));
-  const found = statSync(file, { throwIfNoEntry: false });
-  if (!found?.isFile()) return null;
-  let hash;
-  try {
-    ({ hash } = JSON.parse(readFileSync(join(folder, factsFile(slug)), 'utf8')));
-  } catch {
-    return null;
-  }
-  return typeof hash === 'string' && HASH.test(hash) ? { slug, address: documentAddress(slug), file, hash, size: found.size } : null;
+// A published document's facts, by its address, `/documents/<slug>.pdf`, as a field of the type
+// `document` holds it: { address, title, type, size, pages, cover }, its address below the site's
+// base; its title in `language`'s, the page's address, Astro.url, or a locale or language tag such
+// as `sv-SE`, by default the site's main language, on a site in several languages where its entry
+// gives one per language; its type, the core's word, `PDF`; its size in bytes; its page count, or
+// null; and its cover, { src, alt, widths, sizes }, a master and its alt text, empty by default,
+// with the widths and sizes of a card (imageVersions()), which Astro's <Image> takes as they are,
+// or null. Null for an address that is no published document. `getEntry`: Astro's own from
+// astro:content, by default.
+export async function documentOf(address, language, { site = describedSite(), getEntry } = {}) {
+  const slug = typeof address === 'string' && address.startsWith('/') ? slugOfAddress(address) : null;
+  if (slug === null || !namesDocuments(site.types)) return null;
+  const read = getEntry ?? (await import('astro:content')).getEntry;
+  const entry = await read(DOCUMENTS_COLLECTION, slug);
+  if (!entry) return null;
+  const { title, type, size, pages, cover } = entry.data;
+  const locale = localeOf(language, site);
+  const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '');
+  return {
+    address: `${base}${documentAddress(slug)}`,
+    title: typeof title === 'string' ? title : titleIn(title, locale),
+    type: typeIn(type, locale),
+    size,
+    pages,
+    cover: cover === null ? null : { src: cover.src, alt: cover.alt, ...imageVersions(COVER_CONTEXT) },
+  };
 }
 
-// The documents the content folder `folder` holds, by their slugs, sorted.
-export function contentDocuments(folder) {
-  let names;
-  try {
-    names = readdirSync(join(folder, DOCUMENTS_FOLDER));
-  } catch {
-    return [];
-  }
-  return names.map((name) => /^([a-z0-9_-]+)\.json$/.exec(name)?.[1]).filter(Boolean).sort().map((slug) => documentIn(folder, slug)).filter(Boolean);
-}
-
-// Copies each document of the content folder `folder` into the build's output `dir`, at the path
-// of its address, and gives them as contentDocuments() does.
-export function writeDocuments(dir, folder) {
-  const documents = contentDocuments(folder);
-  for (const { slug, file } of documents) {
-    mkdirSync(join(dir, DOCUMENTS_FOLDER), { recursive: true });
-    copyFileSync(file, join(dir, documentFile(slug)), constants.COPYFILE_FICLONE);
+// A post's documents, as a post list hands a presentation them: for each field of its type of the
+// type `document`, in the order the type declares them, each document it names, in the order it
+// lists them, once, as documentOf() gives it, in the post's language, with `sizeText`, its size as
+// a visitor reads it in that language (documentSizeText()). None for a post that names none.
+// `entry`: an entry of a type's collection, as Astro hands a template one.
+export async function documentsOf(entry, { site = describedSite(), getEntry } = {}) {
+  const type = Object.values(site.types).find((declared) => declared?.collection === entry?.collection);
+  if (!type) return [];
+  const locale = entryLanguage(entry.id, site.languages)?.locale ?? site.language;
+  const addresses = type.fields.filter((field) => field.kind === DOCUMENT).flatMap((field) => [entry.data[field.name] ?? []].flat());
+  const documents = [];
+  for (const address of new Set(addresses)) {
+    const document = await documentOf(address, locale, { site, getEntry });
+    if (document) documents.push({ ...document, sizeText: sizeText(document.size, locale) });
   }
   return documents;
 }
 
-// DOCUMENT_LIST's text: `<address> <SHA-256>` for each document, which the web server reads
-// (releaseDocuments() in web-server.js).
-export const documentList = (documents) => documents.map(({ address, hash }) => `${address} ${hash}\n`).join('');
-
-// Whether a request's If-None-Match, `given`, holds the ETag `tag`, compared weakly, as a GET or a
-// HEAD is.
-function holdsTag(given, tag) {
-  if (typeof given !== 'string') return false;
-  return given.split(',').map((one) => one.trim()).some((one) => one === '*' || one.replace(/^W\//, '') === tag);
+// A document's size, `bytes`, as a visitor reads it in `language`, the page's address, Astro.url,
+// or a locale or language tag such as `sv-SE`, with its decimal mark, as a body's link to it says
+// it: `2.4 MB` in British English and `2,4 MB` in Swedish, a no-break space before the unit
+// (format/documents.js).
+export function documentSizeText(bytes, language) {
+  return sizeText(bytes, language instanceof URL ? publicSite(language).locale : language);
 }
 
-// Astro's dev server: a GET or a HEAD of a document's address below `base` gets the document of
-// the content folder `folder()` gives, as it is now, with its headers, which replace any set before,
-// and its ETag, or a 304 where the request has that; any other request goes on.
-export function devDocuments(folder, base = '/') {
-  const prefix = base.replace(/\/$/, '');
-  return (request, response, next) => {
-    if (request.method !== 'GET' && request.method !== 'HEAD') return next();
-    const path = new URL(request.url, 'http://dev').pathname;
-    if (!path.startsWith(`${prefix}/`)) return next();
-    const slug = slugOfAddress(path.slice(prefix.length));
-    const document = slug === null ? null : documentIn(folder(), slug);
-    if (document === null) return next();
-    const tag = documentTag(document.hash);
-    for (const [name, value] of documentHeaders(`${slug}.pdf`)) response.setHeader(name, value);
-    response.setHeader('ETag', tag);
-    if (holdsTag(request.headers['if-none-match'], tag)) {
-      response.removeHeader('Content-Type');
-      response.statusCode = 304;
-      return response.end();
-    }
-    response.statusCode = 200;
-    response.setHeader('Content-Length', String(document.size));
-    if (request.method === 'HEAD') return response.end();
-    createReadStream(document.file).on('error', (error) => response.destroy(error)).pipe(response);
-    return undefined;
-  };
+// The locale of `language`, as documentOf() takes it, or the site's main language's.
+function localeOf(language, site) {
+  if (language instanceof URL) return publicSite(language).locale;
+  if (typeof language === 'string' && language !== '') return language.replace('-', '_');
+  return site.languages[0]?.locale ?? site.language;
+}
+
+// A title given by locale, in `locale`, else in the first language that has one.
+function titleIn(title, locale) {
+  return title[locale] ?? Object.values(title)[0];
 }

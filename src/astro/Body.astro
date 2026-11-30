@@ -43,7 +43,10 @@
 // as it is rendered, so a block rendered twice has two. A body without such a
 // directive comes out as Content renders it, but for each image's lightbox
 // (lightbox.js), which is the page's and no part of the body's own HTML, and
-// which draws an image at the lightbox's sizes (image-versions.js).
+// which draws an image at the lightbox's sizes (image-versions.js), and but for
+// each link to a document, which is followed by the document's type and size
+// from its facts file (document-links.js), drawn as the page is, so that a
+// corrected file's size is drawn with no post rewritten.
 //
 // The right to object to counting without storage, `::consent-objection`, the
 // core draws itself, as ConsentControls.astro draws it with `objection` alone:
@@ -64,6 +67,7 @@ import ConsentControls from './ConsentControls.astro';
 import { BLOCK_ATTRIBUTE } from './block-marks.js';
 import { bareSlots } from './bare-slots.js';
 import { bodyParts } from './directives.js';
+import { withDocumentFiles } from './document-links.js';
 import { withLightboxes } from './lightbox.js';
 import { bodyPostLists } from './post-lists.js';
 import { publicSite } from './public-site.js';
@@ -88,9 +92,11 @@ const lightboxes = {
     return Astro.locals.konziloDialogs;
   },
 };
+// Each link to a document is followed by its type and size, in the page's language.
+const documentLinks = { locale: lightboxes.locale, base: import.meta.env.BASE_URL };
 ---
 {parts.map((part) => {
-  if (typeof part === 'string') return <Fragment set:html={withLightboxes(part, lightboxes)} />;
+  if (typeof part === 'string') return <Fragment set:html={withLightboxes(withDocumentFiles(part, documentLinks), lightboxes)} />;
   // A component and a presentation are given the place the component around them said, if any.
   // In the live preview a component is given the mark of its block to place on its root, and
   // keeps it there whether it does or not (BlockMark.astro, block-marks.js).

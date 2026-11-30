@@ -2,8 +2,10 @@
 // replaced (ADR 0030). Words typed in its address field search the service's list of titles, and
 // a title chosen there writes `konzilo:<ID>`, with one of a post's headings' anchors where one is
 // chosen; an address of the site's own, typed or pasted, that is a listed post's or term page's
-// current address becomes one silently. The tooltip, and the preview of a link the pointer is
-// over, say what an internal link leads to, and when its target is not published or is gone.
+// current address becomes one silently. A document of the document library is listed beside them,
+// marked as a document, and has no heading. The tooltip, and the preview of a link the pointer is
+// over, say what an internal link leads to, and when its target is not published or is gone; a
+// document is published with the post that links to it, so it has no state of its own.
 
 import { linkPreviewTooltip } from '@milkdown/kit/component/link-tooltip';
 import { schemaCtx } from '@milkdown/kit/core';
@@ -15,7 +17,7 @@ import { isInternal } from '../../format/internal-link.js';
 import { made } from '../elements.js';
 import { say } from '../interface-language.js';
 import { extendLinkTooltip, mappedAfter } from './link-tooltip.js';
-import { hrefTo, isAddress, matchingTitles, ownAddressHref, targetOf } from './link-targets.js';
+import { hrefTo, isAddress, isDocument, matchingTitles, ownAddressHref, targetOf } from './link-targets.js';
 
 // Whether a listed post or term is published, else what it is: a draft, scheduled, or neither.
 const stateOf = (entry) => {
@@ -31,9 +33,10 @@ const stateOf = (entry) => {
 // of the language being edited on a site in several, else null.
 export function internalLinks(editor, { titles = null, links = {}, language = null } = {}) {
   const hosts = links.hosts ?? [];
-  const kindOf = (entry) => (entry.type !== undefined ? links.types?.[entry.type] ?? entry.type : links.taxonomies?.[entry.taxonomy] ?? entry.taxonomy);
-  // What a listed post or term is, its language on a site in several, and whether it is published.
-  const aboutLine = (entry) => [kindOf(entry), entry.language, stateOf(entry)].filter(Boolean).join(' · ');
+  const kindOf = (entry) => (isDocument(entry) ? say('body.linkDocument') : entry.type !== undefined ? links.types?.[entry.type] ?? entry.type : links.taxonomies?.[entry.taxonomy] ?? entry.taxonomy);
+  // What a listed post or term is, its language on a site in several, and whether it is published;
+  // a document, that it is one.
+  const aboutLine = (entry) => (isDocument(entry) ? kindOf(entry) : [kindOf(entry), entry.language, stateOf(entry)].filter(Boolean).join(' · '));
   // The list of titles held, the last read, or null before one is.
   const held = () => titles?.held() ?? null;
   // Asks for the list, anew where the last answer is old, and `then` once it has come.
@@ -71,7 +74,7 @@ export function internalLinks(editor, { titles = null, links = {}, language = nu
     const line = made('p', 'konzilo-link-title', about);
     made('strong', '', line, target.entry.title);
     made('span', 'konzilo-link-kind', line, aboutLine(target.entry));
-    if (!target.entry.published) made('p', 'konzilo-link-note', about, say('body.linkUnpublished'));
+    if (!target.entry.published && !isDocument(target.entry)) made('p', 'konzilo-link-note', about, say('body.linkUnpublished'));
     return target;
   };
 

@@ -112,7 +112,7 @@ import { pageTagManager, pageTracker, tagManagerClient } from './tag-manager.js'
 import { registryOf } from './directives.js';
 import { FORM_NOT_SENT, formClient, siteFormNotSentPage, siteFormTexts } from './forms.js';
 import { devDiscovery, devMarkdown, MARKDOWN_LIST, markdownList, writeMarkdownAlternates } from './markdown-alternates.js';
-import { devDocuments, DOCUMENT_LIST, documentList, writeDocuments } from './documents.js';
+import { devDocuments, DOCUMENT_LIST, documentList, writeDocuments } from './document-files.js';
 import { DOCUMENT_HEADERS } from '../format/documents.js';
 import { markdownFeatures, markdownHastPluginsIn, markdownMdastPlugins } from './reader.js';
 import { belowBase as rulesBelowBase, buildRedirects, devRedirects } from './redirects.js';
@@ -388,8 +388,9 @@ function checkPresentations(described, components) {
 // description declares, by the presentation's name, as a path
 // from the site's root (`{ cards: './src/components/Cards.astro' }`). Body
 // renders each post list with its presentation's component, given `posts`,
-// the posts the list shows, each { entry, url }, the post's entry and its
-// address below the site's base, or null for a type without one; `options`,
+// the posts the list shows, each { entry, url, documents }, the post's entry,
+// its address below the site's base, or null for a type without one, and its
+// documents (documentsOf() of documents.js); `options`,
 // the presentation's options as the list sets them; and `empty`, the text
 // for a list that matches nothing. A declared presentation without a
 // component fails Astro's start and every build, naming it.

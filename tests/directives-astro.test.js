@@ -128,6 +128,17 @@ describe('Astro', () => {
     assert.match(built.article('hello-world'), /<mark class="package-badge">New<\/mark>/);
   });
 
+  // A link to a document is followed by its type and size, from its facts file (document-links.js).
+  test('follows a link to a document with its type and size, in the site\'s language\'s decimal mark', () => {
+    const facts = { title: 'Årsredovisning', type: 'pdf', size: 2_400_000, pages: 48, hash: 'a'.repeat(64), cover: null };
+    const built = build({
+      'content/articles/hello-world.md': post('Läs [årsredovisningen](/documents/arsredovisning.pdf) och [en sida](/om-oss/).'),
+      'content/documents/arsredovisning.json': `${JSON.stringify(facts)}\n`,
+    }, {}, { ...site, language: 'sv_SE' });
+    assert.equal(built.status, 0, built.output);
+    assert.equal(built.article('hello-world').trim(), '<p>Läs <a href="/documents/arsredovisning.pdf">årsredovisningen</a> <span class="kn-content-file">PDF, 2,4\u00a0MB</span> och <a href="/om-oss/">en sida</a>.</p>');
+  });
+
   // A template may place Body with no slot, or with a post whose body is empty.
   test('renders an empty body where Body\'s slot renders nothing, or where it has none', () => {
     const built = build({

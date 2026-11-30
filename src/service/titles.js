@@ -1,8 +1,9 @@
 // The list of titles an editor chooses an internal link from (ADR 0035): each post of a type
-// with an address and each term of a taxonomy with one, drafts and scheduled posts among them,
-// since a link may lead to a post before it is published. A post of a type without an address, a
-// term of a taxonomy without one and an image library entry are left out, since a link to them is
-// refused.
+// with an address, each term of a taxonomy with one, and each document of the document library,
+// drafts and scheduled posts among them, since a link may lead to a post before it is published,
+// and a document is published by the post that links to it. A post of a type without an address,
+// a term of a taxonomy without one and an image library entry are left out, since a link to them
+// is refused.
 //
 // What each one is called, and a post's status and headings, are read from the source repository
 // as its branch stands, so that a save is in the list at the next request: the branch's latest
@@ -14,6 +15,7 @@
 
 import { branchHead, filesAt } from '../forgejo.js';
 import { headingAnchorOf } from '../format/body.js';
+import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, documentAddress } from '../format/documents.js';
 import { POST_STATUSES, DRAFT } from '../format/post-status.js';
 import { otherAddressesIn } from '../intake/post-file.js';
 import { postParts } from '../intake/source.js';
@@ -75,9 +77,27 @@ function termIn(text) {
   }
 }
 
-// Where a source file stands among the posts and terms of `site` (as checked) that a link may
-// lead to: { id, language, type } or { id, language, taxonomy }, `language` its tag on a site in
-// several, else null; or null for any other file.
+// What an entry of the document library says of its document: { title, address }, its title in
+// `locales`' first that has one, the site's main language first, else its ID, and the address it
+// is published at, or null where its slug is none. An entry the library would refuse is listed
+// still, and a link to it refused when its post is published.
+function documentIn(text, locales) {
+  let entry;
+  try {
+    entry = JSON.parse(text);
+  } catch {
+    return { title: null, address: null };
+  }
+  const given = entry?.title;
+  const byLocale = given !== null && typeof given === 'object' ? [...locales, ...Object.keys(given)].map((locale) => textOf(given[locale])).find(Boolean) : null;
+  const slug = typeof entry?.slug === 'string' && /^[a-z0-9_-]+$/.test(entry.slug) ? entry.slug : null;
+  return { title: textOf(given) ?? byLocale ?? null, address: slug === null ? null : documentAddress(slug) };
+}
+
+// Where a source file stands among the posts, terms and documents of `site` (as checked) that a
+// link may lead to: { id, language, type }, { id, language, taxonomy } or { id, document: true },
+// `language` its tag on a site in several, else null; or null for any other file. The document
+// library has no folder per language.
 function placesIn(site) {
   const several = site.languages.length > 1;
   const tags = site.languages.map(({ tag }) => tag);
@@ -87,6 +107,10 @@ function placesIn(site) {
   ]);
   return (path) => {
     const parts = path.split('/');
+    if (parts[0] === DOCUMENT_LIBRARY_FOLDER) {
+      const name = parts[1] ?? '';
+      return parts.length === 2 && !name.startsWith('.') && name.endsWith('.json') && name.length > '.json'.length ? { id: name.slice(0, -'.json'.length), document: true } : null;
+    }
     const folder = folders.get(parts[0]);
     if (!folder || parts.length !== (several ? 3 : 2) || (several && !tags.includes(parts[1]))) return null;
     const name = parts.at(-1);
@@ -107,7 +131,7 @@ export function titleList({ ask, site, record }) {
 
   // One look at the branch at a time, each reading only what is new.
   let reading = Promise.resolve();
-  const read = (placed) => {
+  const read = (placed, locales) => {
     reading = reading.catch(() => {}).then(async () => {
       const head = await branchHead(ask, BRANCH);
       if (head === null) throw new Error('Forgejo named no latest commit of the source');
@@ -121,7 +145,7 @@ export function titleList({ ask, site, record }) {
         const texts = new Map((blobs ?? []).filter(Boolean).map(({ sha, content }) => [sha, Buffer.from(content ?? '', 'base64').toString('utf8')]));
         for (const { version, place } of some) {
           const text = texts.get(version) ?? '';
-          next.set(version, place.type ? postIn(text) : termIn(text));
+          next.set(version, place.type ? postIn(text) : place.document ? documentIn(text, locales) : termIn(text));
         }
       }
       known = next;
@@ -136,18 +160,22 @@ export function titleList({ ask, site, record }) {
   const entries = async (shown) => {
     const described = site();
     const several = described.languages.length > 1;
-    const wanted = await read(placesIn(described));
+    const main = described.languages.find((language) => language.main) ?? described.languages[0];
+    const wanted = await read(placesIn(described), [main, ...described.languages].filter(Boolean).map(({ locale }) => locale));
     const built = record();
     return wanted.sort((a, b) => (a.path < b.path ? -1 : 1)).map(({ path, version, place }) => shown(path, place, known.get(version), several ? { language: place.language } : {}, built, described));
   };
 
   return {
-    // The list: each post { id, language?, type, title, status, published, address, anchors } and
-    // each term { id, language?, taxonomy, title, published, address }, in the order of their
-    // files. `language` is there on a site in several languages alone; `title` is a post's
-    // working name and a term's name, else its ID; `status` the post's own; `published` whether
-    // the site shows it now, and `address` its public address while it does, else null.
+    // The list: each post { id, language?, type, title, status, published, address, anchors },
+    // each term { id, language?, taxonomy, title, published, address } and each document { id,
+    // kind: 'document', title, address }, in the order of their files. `language` is there on a
+    // site in several languages alone; `title` is a post's working name, a term's name and a
+    // document's title, else its ID; `status` the post's own; `published` whether the site shows
+    // it now, and `address` its public address while it does, else null. A document's `address` is
+    // the one it is published at once a published post names it, which its slug gives.
     list: () => entries((path, place, said, language, built) => {
+      if (place.document) return { id: place.id, kind: DOCUMENT, title: said.title ?? place.id, address: said.address };
       if (place.type) {
         const about = built?.posts?.[path];
         const published = about?.shown === true;
@@ -167,6 +195,7 @@ export function titleList({ ask, site, record }) {
     // source holds them now, each { address, answer }.
     async addresses() {
       const all = await entries((path, place, said, language, built, described) => {
+        if (place.document) return {};
         if (place.type) {
           const about = built?.posts?.[path];
           const published = about?.shown === true;
