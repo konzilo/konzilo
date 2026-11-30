@@ -43,7 +43,7 @@ describe('a purge of a deleted post', () => {
     published(first, { '.post-ids.json': ledger({ kept: entryOf('articles/kept.md', '/kept/', ['/kept/']) }), 'articles/kept.md': 'Kept.\n', 'redirects.json': rules([{ from: '/elsewhere/', to: '/kept/', status: 301 }]) });
     const made = saved(ebba, { [PATH]: post('The secret', ['/campaign/']) });
     published(made, { '.post-ids.json': ledger({ kept: entryOf('articles/kept.md', '/kept/', ['/kept/']), [ID]: entryOf('articles/the-secret.md', '/the-secret/', ['/the-secret/']) }), 'articles/the-secret.md': 'The secret.\n' });
-    const ruled = saved(anna, { 'redirects.json': rules([{ from: '/another/', to: '/kept/', status: 301 }, { from: '/elsewhere/', to: '/kept/', status: 301 }, { from: '/old-secret/', post: ID, status: 301 }, { from: '/the-secret/', status: 410 }, { from: '/to-secret/', to: '/campaign/', status: 302 }]) });
+    const ruled = saved(anna, { 'redirects.json': json({ rules: [{ from: '/another/', to: '/kept/', status: 301 }, { from: '/elsewhere/', to: '/kept/', status: 301 }, { from: '/old-secret/', post: ID, status: 301 }, { from: '/the-secret/', status: 410 }, { from: '/to-secret/', to: '/campaign/', status: 302 }], released: [{ post: ID, address: '/older/' }, { post: 'kept', address: '/older-kept/' }] }) });
     published(ruled, { 'redirects.json': rules([{ from: '/another/', to: '/kept/', status: 301 }, { from: '/elsewhere/', to: '/kept/', status: 301 }, { from: '/the-secret/', status: 410 }]) });
     const moved = saved(ebba, { [PATH]: post('The secret moved') });
     const entry = { ...entryOf('articles/the-secret-moved.md', '/the-secret-moved/', ['/the-secret/', '/the-secret-moved/']), paths: ['articles/the-secret.md', 'articles/the-secret-moved.md'] };
@@ -78,6 +78,7 @@ describe('a purge of a deleted post', () => {
       assert.doesNotMatch(redirects ?? '', /secret|campaign/, 'no rule from or to its addresses, nor to it');
     }
     assert.deepEqual(JSON.parse(fileAt(fresh, 'main', 'redirects.json')).rules.map(({ from }) => from), ['/another/', '/elsewhere/'], 'the other rules stay');
+    assert.deepEqual(JSON.parse(fileAt(fresh, 'main', 'redirects.json')).released, [{ post: 'kept', address: '/older-kept/' }], 'its removed old addresses go, and the others stay');
     assert.equal(fileAt(fresh, 'main', 'articles/kept.md'), post('Kept, changed').trim());
 
     const freshContent = cloned(content.bare);

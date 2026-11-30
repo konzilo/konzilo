@@ -10,17 +10,20 @@ import { say } from './words.js';
 
 const MOST_PARAMETERS = 10;
 
-// The rules of a source file: { exact, patterns, problems, warnings }, each exact rule
-// { from, to, post, term, status }, each pattern { pattern, to, status }.
+// The rules of a source file: { exact, patterns, released, problems, warnings }, each exact rule
+// { from, to, post, term, status }, each pattern { pattern, to, status }, and each entry of
+// `released` { post, address }, an automatic old address an Admin removed (ADR 0036). A problem of
+// a rule names it as its `entry`, and one of `released` names that list as its `setting` too.
 export function readRules(given) {
   const problems = [];
   const warnings = [];
   const exact = [];
   const patterns = [];
+  const released = readReleased(isObject(given) ? given.released : undefined, problems);
   const list = isObject(given) ? given.rules : given;
   if (list !== undefined && list !== null && !Array.isArray(list)) {
     problems.push({ reason: say('refusal.rule-shape') });
-    return { exact, patterns, problems, warnings };
+    return { exact, patterns, released, problems, warnings };
   }
   const seen = new Set();
   (list ?? []).forEach((rule, index) => {
@@ -28,7 +31,38 @@ export function readRules(given) {
     if (reason) problems.push({ entry: String(index + 1), reason });
   });
   if (problems.length === 0) loopsAndChains(exact, problems, warnings);
-  return { exact, patterns, problems, warnings };
+  return { exact, patterns, released, problems, warnings };
+}
+
+// The list of the automatic old addresses an Admin removed, each { post, address }: the post's ID,
+// or its key on a site in several languages, and an address on the site as a browser sends it,
+// each once. What is not so is a problem, as a rule's is.
+const RELEASED = 'released';
+
+function readReleased(list, problems) {
+  if (list === undefined) return [];
+  if (!Array.isArray(list)) {
+    problems.push({ setting: RELEASED, reason: say('refusal.released-shape') });
+    return [];
+  }
+  const released = [];
+  const seen = new Set();
+  list.forEach((one, index) => {
+    const entry = String(index + 1);
+    const post = isObject(one) && (typeof one.post === 'string' || Number.isInteger(one.post)) ? String(one.post) : '';
+    if (!isObject(one) || !/^[^\s/]+(?:\/[^\s/]+)?$/.test(post) || !isSource(one.address) || Object.keys(one).some((key) => key !== 'post' && key !== 'address')) {
+      problems.push({ setting: RELEASED, entry, reason: say('refusal.released-entry') });
+      return;
+    }
+    const key = `${post} ${keyOf(one.address)}`;
+    if (seen.has(key)) {
+      problems.push({ setting: RELEASED, entry, reason: say('refusal.released-twice', { address: one.address }) });
+      return;
+    }
+    seen.add(key);
+    released.push({ post, address: one.address });
+  });
+  return released;
 }
 
 // One rule into `exact` or `patterns`, or why the site cannot publish it.
