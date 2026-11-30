@@ -1,7 +1,9 @@
 // The *Share links* field in a post's form (ADR 0032): beside the post's status, offered while the
-// post is a draft or scheduled, it lists the post's links, each marked where its build failed,
-// makes one, shown this once with a button that copies it, and revokes one; a legal page's links
-// are an Admin's alone, and an Editor is told so in place of them. It is React, since that is what
+// post is a draft or scheduled, it lists the post's links, each marked where its build failed, a
+// personal link with its recipient and when each browser opened it, makes one, an open link shown
+// this once with a button that copies it, or a personal link for one e-mail address, which the
+// service mails there, where the site sends mail, and revokes one; a legal page's links are an
+// Admin's alone, and an Editor is told so in place of them. It is React, since that is what
 // Sveltia takes, with its styles on its elements, and it writes nothing: it never calls its owner's
 // `onChange`, so it leaves nothing in a post's file.
 
@@ -10,7 +12,7 @@ import { postValues } from '../groups/values.js';
 import { say } from '../interface-language.js';
 import { plain } from '../plain.js';
 import { momentShown } from '../submissions/client.js';
-import { makeShare, readShares, revokeShare, sharesHint, shareShown, sharedPaths, sharingOffered } from './client.js';
+import { makeShare, openingsShown, readShares, revokeShare, sharesHint, shareShown, sharedPaths, sharingOffered } from './client.js';
 
 const TEXT = { margin: '4px 0', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
 const QUIET = { ...TEXT, color: '#6e7781' };
@@ -21,7 +23,10 @@ const MADE = { margin: '8px 0', padding: 8, border: '1px solid rgba(128, 128, 12
 
 const react = () => globalThis.__SVELTIA_CMS_REACT__;
 
-const PROBLEMS = { adminOnly: 'shares.adminOnly', published: 'shares.publishedPost', failed: 'shares.failed' };
+const OPENINGS = { margin: '0 0 0 1em', padding: 0, listStyle: 'none', flexBasis: '100%', color: '#6e7781' };
+const KINDS = { border: 0, margin: '4px 0', padding: 0, display: 'flex', gap: 12, flexWrap: 'wrap', font: '14px/1.4 system-ui, sans-serif' };
+
+const PROBLEMS = { adminOnly: 'shares.adminOnly', published: 'shares.publishedPost', notEmail: 'shares.notEmail', mailOff: 'shares.noMail', mailFailed: 'shares.mailFailed', failed: 'shares.failed' };
 
 export function sharesField({ credential = signedInCredential } = {}) {
   return function KonziloShares({ entry, field, forID }) {
@@ -32,6 +37,9 @@ export function sharesField({ credential = signedInCredential } = {}) {
     const { status = '' } = postValues(entry?.get('data'));
     const [shares, setShares] = useState(undefined);
     const [days, setDays] = useState(null);
+    const [personal, setPersonal] = useState(false);
+    const [kind, setKind] = useState('open');
+    const [address, setAddress] = useState('');
     const [adminOnly, setAdminOnly] = useState(false);
     const [made, setMade] = useState(null);
     const [problem, setProblem] = useState(null);
@@ -52,6 +60,8 @@ export function sharesField({ credential = signedInCredential } = {}) {
       if (!answered(answer)) return;
       setShares(answer.shares);
       setDays(answer.days);
+      setPersonal(answer.personal);
+      if (!answer.personal) setKind('open');
     };
     useEffect(() => {
       if (id) void load();
@@ -70,9 +80,10 @@ export function sharesField({ credential = signedInCredential } = {}) {
     };
     const make = (path) => act(async () => {
       setCopied(false);
-      const answer = await makeShare({ credential, path });
+      const answer = await makeShare({ credential, path, kind, address });
       if (!answered(answer)) return;
-      setMade({ link: answer.link, endsAt: answer.share.endsAt });
+      setMade({ link: answer.link ?? null, address: answer.share.address ?? null, endsAt: answer.share.endsAt });
+      if (kind === 'personal') setAddress('');
       await load();
     });
     const revoke = (share) => act(async () => {
@@ -92,7 +103,9 @@ export function sharesField({ credential = signedInCredential } = {}) {
     return h('div', { className: 'konzilo-shares', id: forID },
       typeof days === 'number' ? h('p', { style: QUIET }, sharesHint(days)) : null,
       problem ? h('p', { role: 'alert', style: { ...TEXT, color: '#cf222e' } }, say(problem)) : null,
-      made ? h('div', { style: MADE, 'data-share-made': '' },
+      made?.address ? h('div', { style: MADE, 'data-share-made': '', role: 'status' },
+        h('p', { style: TEXT }, say('shares.mailed', { address: made.address, ends: momentShown(made.endsAt) }))) : null,
+      made?.link ? h('div', { style: MADE, 'data-share-made': '' },
         h('p', { style: TEXT }, say('shares.made', { ends: momentShown(made.endsAt) })),
         h('div', { style: ROW },
           h('input', { type: 'text', readOnly: true, value: made.link, 'aria-label': say('shares.linkLabel'), style: { flex: '1 1 20em', font: '13px/1.4 ui-monospace, monospace' }, onFocus: (event) => event.target.select() }),
@@ -101,7 +114,18 @@ export function sharesField({ credential = signedInCredential } = {}) {
         shares.map((share) => h('li', { key: share.id, style: ROW, 'data-share': share.state },
           h('span', null, shareShown(share)),
           share.buildFailed ? h('span', { style: { color: '#cf222e' }, 'data-share-unbuilt': '' }, say('shares.notBuilt')) : null,
-          share.state === 'open' ? h('button', { type: 'button', style: BUTTON, disabled: busy, onClick: () => revoke(share) }, say('shares.revoke')) : null))),
-      h('div', { style: ROW }, paths.map(({ path, language }) => h('button', { key: path, type: 'button', style: BUTTON, disabled: busy, onClick: () => make(path) }, language ? say('shares.makeIn', { language }) : say('shares.make')))));
+          share.state === 'open' ? h('button', { type: 'button', style: BUTTON, disabled: busy, onClick: () => revoke(share) }, say('shares.revoke')) : null,
+          share.kind === 'personal' ? h('ul', { style: OPENINGS }, openingsShown(share).map((words, at) => h('li', { key: at, 'data-share-opening': '' }, words))) : null))),
+      h('fieldset', { style: KINDS },
+        h('legend', { style: { padding: 0, marginBottom: 4 } }, say('shares.kind')),
+        ...[['open', 'shares.kindOpen'], ['personal', 'shares.kindPersonal']].map(([value, words]) => h('label', { key: value, style: { display: 'flex', gap: 4, alignItems: 'baseline' } },
+          h('input', { type: 'radio', name: `${forID ?? 'konzilo-shares'}-kind`, value, checked: kind === value, disabled: busy || (value === 'personal' && !personal), onChange: () => setKind(value) }),
+          say(words)))),
+      shares !== undefined && !personal ? h('p', { style: QUIET }, say('shares.noMail')) : null,
+      kind === 'personal' ? h('div', { style: ROW },
+        h('input', { type: 'email', value: address, 'aria-label': say('shares.address'), placeholder: say('shares.address'), autoComplete: 'off', style: { flex: '1 1 20em', font: '14px/1.4 system-ui, sans-serif' }, onChange: (event) => setAddress(event.target.value) })) : null,
+      h('div', { style: ROW }, paths.map(({ path, language }) => h('button', { key: path, type: 'button', style: BUTTON, disabled: busy, onClick: () => make(path) }, kind === 'personal'
+        ? (language ? say('shares.makePersonalIn', { language }) : say('shares.makePersonal'))
+        : (language ? say('shares.makeIn', { language }) : say('shares.make'))))));
   };
 }
