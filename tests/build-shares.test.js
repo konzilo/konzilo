@@ -67,6 +67,7 @@ describe('share links\' builds', () => {
     now: () => new Date(Date.UTC(2026, 10, 30, 10, 0, (clock += 1))),
     warn: (line) => warned.push(line),
   });
+  const failedOf = () => (existsSync(join(folder, 'failed.json')) ? JSON.parse(readFileSync(join(folder, 'failed.json'), 'utf8')) : {});
   const builtOf = (id) => JSON.parse(readFileSync(join(folder, id, 'built.json'), 'utf8'));
   const page = (id) => readFileSync(join(folder, id, 'pages', 'a-draft', 'index.html'), 'utf8');
   const runAll = async (shares) => {
@@ -131,10 +132,26 @@ describe('share links\' builds', () => {
     assert.equal(existsSync(join(folder, ONE)), false);
     assert.equal(shares.due(), null);
     assert.deepEqual(warned, ['A share link\'s build failed, and is tried again at its post\'s next save: Astro could not build the post, as the post broke'], 'the log says why, naming no post');
+    assert.deepEqual(failedOf(), { [ONE]: 'v1' }, 'and says which, for the post\'s form');
     record = { posts: { [DRAFT]: { version: 'v2' } } };
     failing = false;
     await runAll(shares);
     assert.equal(page(ONE), '<h1>v2</h1>');
+    assert.deepEqual(failedOf(), {});
+  });
+
+  test('a link whose build failed is no longer said to have failed once it has ended, or after a purge', async () => {
+    const shares = builds();
+    ask({ id: ONE, path: DRAFT }, { id: TWO, path: OTHER });
+    failing = true;
+    await shares.build(shares.due());
+    await shares.build(shares.due());
+    assert.deepEqual(failedOf(), { [ONE]: 'v1', [TWO]: 'w1' });
+    ask({ id: TWO, path: OTHER });
+    shares.due();
+    assert.deepEqual(failedOf(), { [TWO]: 'w1' });
+    shares.forget();
+    assert.deepEqual(failedOf(), {});
   });
 
   test('what a share\'s build was made in goes once it is done, once it failed, and once a link ends', async () => {

@@ -4,7 +4,8 @@
 // serves from, read-only. A save of the post builds its link again; a link that has ended has its
 // build removed; and a start with new code removes every share's build, so that the next is made
 // from the new code. A build that fails stops nothing else, and is tried again at the post's next
-// save. Nothing here writes the post to the log. What a share's build is made in, which holds the
+// save, or at the builder's next start; the builder says which failed beside the builds, which the
+// post's form marks. Nothing here writes the post to the log. What a share's build is made in, which holds the
 // post's text, goes once the build is done or has failed, and once a link ends; and after a purge
 // every share's build goes with it, so that none holds what the purge took (ADR 0078).
 //
@@ -17,12 +18,11 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-import { SHARE_BUILT, SHARE_PAGES_FOLDER } from '../service/shares.js';
+import { postOf, SHARE_BUILT, SHARE_FAILED, SHARE_ID as ID, SHARE_PAGES_FOLDER, shareBuiltIn } from '../service/shares.js';
 
 // The file in the folder the builder and the service share, which the service writes.
 export const SHARE_REQUESTS = 'shares.json';
 const BUILDS = 'builds';
-const ID = /^[A-Za-z0-9_-]{22}$/;
 
 // `requests`: the file the service names the open links in, each { id, path }. `folder`: the
 // share-releases volume. `code`: what names the site's code as it stands. `record()`: the last
@@ -32,8 +32,14 @@ const ID = /^[A-Za-z0-9_-]{22}$/;
 // the folders a share's build is made in (shareWorkFolders()).
 export function shareBuilds({ requests, folder, code, record, make, work = [], now = () => new Date(), warn = console.error }) {
   const below = join(folder, BUILDS);
-  // Each link whose build failed, by its ID, with the version it failed at.
+  // Each link whose build failed, by its ID, with the version it failed at, which the service
+  // reads in SHARE_FAILED.
   const failed = new Map();
+  const writeFailed = () => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `.${SHARE_FAILED}`), `${JSON.stringify(Object.fromEntries(failed))}\n`);
+    renameSync(join(folder, `.${SHARE_FAILED}`), join(folder, SHARE_FAILED));
+  };
 
   const asked = () => {
     try {
@@ -43,13 +49,7 @@ export function shareBuilds({ requests, folder, code, record, make, work = [], n
       return [];
     }
   };
-  const builtOf = (id) => {
-    try {
-      return JSON.parse(readFileSync(join(folder, id, SHARE_BUILT), 'utf8'));
-    } catch {
-      return null;
-    }
-  };
+  const builtOf = (id) => shareBuiltIn(folder, id);
   // The build a link leads to, by its folder's name, or null.
   const linked = (id) => {
     try {
@@ -78,6 +78,7 @@ export function shareBuilds({ requests, folder, code, record, make, work = [], n
     start() {
       clearWork();
       if (!existsSync(folder)) return;
+      writeFailed();
       for (const name of readdirSync(folder)) {
         if (ID.test(name) && builtOf(name)?.code !== code) remove(name);
       }
@@ -96,6 +97,9 @@ export function shareBuilds({ requests, folder, code, record, make, work = [], n
           tidy();
           clearWork();
         }
+        const gone = [...failed.keys()].filter((id) => !ids.has(id));
+        for (const id of gone) failed.delete(id);
+        if (gone.length > 0) writeFailed();
       }
       const posts = record()?.posts ?? {};
       for (const { id, path } of open) {
@@ -124,12 +128,13 @@ export function shareBuilds({ requests, folder, code, record, make, work = [], n
         rmSync(link, { force: true });
         symlinkSync(join(BUILDS, name), link);
         renameSync(link, join(folder, id));
-        failed.delete(id);
+        if (failed.delete(id)) writeFailed();
         tidy();
       } catch (error) {
         failed.set(id, version);
+        writeFailed();
         // Why, with neither the post's source file nor its ID, so that the log names no post.
-        const post = path.split('/').at(-1).replace(/\.md$/, '');
+        const { post } = postOf(path);
         const why = String(error.message ?? error).split(path).join('the post').split(post).join('the post').split('\n')[0].slice(0, 300);
         warn(`A share link's build failed, and is tried again at its post's next save: ${why}`);
       } finally {
@@ -145,6 +150,7 @@ export function shareBuilds({ requests, folder, code, record, make, work = [], n
         tidy();
       }
       failed.clear();
+      if (existsSync(folder)) writeFailed();
       clearWork();
     },
   };
