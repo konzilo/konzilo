@@ -167,6 +167,18 @@ describe('an export', () => {
   test('writes a cell that would start a formula after an apostrophe, which no rule the site can answer with begins with', () => {
     assert.match(csvOf([{ from: '=HYPERLINK("x")', status: 410 }], HELD, 'comma'), /\r\n"'=HYPERLINK\(""x""\)",,410\r\n$/);
   });
+
+  test('imports a cell written after an apostrophe back as it was, so that a draft whose ID begins with a hyphen keeps its rule', () => {
+    const draft = { ...LIGHTHOUSE, id: '-dddddddddd' };
+    const held = { posts: [...HELD.posts, draft], terms: HELD.terms };
+    const file = [{ from: '/to-draft/', post: '-dddddddddd', status: 302 }];
+    const written = csvOf(file, held, 'comma');
+    assert.match(written, /\r\n\/to-draft\/,'-dddddddddd,302\r\n$/);
+    const { rows } = readCsv(bytes(written));
+    assert.deepEqual(rows, [row(2, '/to-draft/', '-dddddddddd', '302')]);
+    assert.deepEqual(importOf(rows, { rules: [], ...held }, { replace: false }).rules, file);
+    assert.equal(readCsv(bytes('from,to,status\r\n/a/,\'/b/,301\r\n')).rows[0].to, '\'/b/');
+  });
 });
 
 describe('an import saved', () => {

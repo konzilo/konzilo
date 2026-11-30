@@ -22,7 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Forgejo's address with no path, which showed nothing, leads to the account's security settings, where a colleague who has just chosen a password sets up a second factor.
 - A public release holds, beside its consent revision, the registry's services and departures and the publisher, which the service reads for the *Privacy texts* page.
-- The build refuses a declared service that names the host the site is built for, or takes it in with `*.`, as it refuses the admin host. A transfer of a declared service whose `safeguards` are left out has none, as an empty list does.
+- The build refuses a declared service that names the host the site is built for, or takes it in with `*.`, as it refuses the admin host. A site whose `services.json` declares such a service has that file refused from this version, at its first build after the upgrade, naming the service and the host, until the host is taken out of that service on the *Services* form or in the file. A transfer of a declared service whose `safeguards` are left out has none, as an empty list does.
 - The service keeps who pushed each save of the source repository in its data, learnt from Forgejo's feed as before, so that a form's *History*, the latest save a refusal names and the *Deleted* page name a save's account after Forgejo no longer has it, as after the account is deleted, and across a restart, after which only what is new is read from the feed. A save a purge rewrote keeps the account the record of purges carried over, and, where the record names none, the one the service kept of it before the purge.
 
 ## [0.13.0] – 2026-11-30
