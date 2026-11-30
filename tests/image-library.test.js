@@ -6,7 +6,8 @@ import { describe, test } from 'node:test';
 
 import { uploadProblem } from '../src/cms/body/chooser-check.js';
 import { wordsIn } from '../src/refusals.js';
-import { imageLibrary, mediaNameOf, stemOf } from '../src/cms/body/library.js';
+import { imageLibrary, mediaNameOf } from '../src/cms/body/library.js';
+import { stemOf } from '../src/format/masters.js';
 import { displayWidthByName, scaleInName } from '../src/cms/image/display-width.js';
 
 const encoded = (text) => Buffer.from(text).toString('base64');
