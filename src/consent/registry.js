@@ -6,33 +6,15 @@
 // (src/format/consent.js).
 //
 // It runs where a site is built, in Node, for the revision's hash. The
-// markup functions (markup.js) and the client (client.js) do not import it.
+// markup functions (markup.js) and the client (client.js) do not import it,
+// and its fixed lists are in lists.js, which runs anywhere.
 //
 // This folder imports nothing outside itself.
 
 import { createHash } from 'node:crypto';
 
-// The consent categories, in the order a visitor meets them. Necessary is
-// always on.
-export const CATEGORIES = Object.freeze(['necessary', 'functional', 'statistics', 'marketing']);
-
-// What a service stores in the visitor's browser is one of these kinds.
-export const STORAGE_KINDS = Object.freeze(['cookie', 'localStorage', 'sessionStorage', 'other']);
-
-// The kinds of request a service's hosts are reached by, each the source
-// list of a directive of the security policy: script-src, frame-src,
-// connect-src, img-src, style-src and font-src.
-export const HOST_KINDS = Object.freeze(['scripts', 'frames', 'connections', 'images', 'styles', 'fonts']);
-
-// What a transfer of personal data outside the EU and EEA rests on: an
-// adequacy decision of the Commission (for the US, the provider's
-// certification under the EU–US Data Privacy Framework), standard
-// contractual clauses, or binding corporate rules.
-export const SAFEGUARDS = Object.freeze(['adequacy', 'scc', 'bcr']);
-
-// A lifetime: until the browser session ends, without an end, or an ISO
-// 8601 duration of one unit, such as P12M or PT30M.
-export const LIFETIME = /^(session|persistent|P[1-9][0-9]*[YMWD]|PT[1-9][0-9]*[HMS])$/;
+// The registry's fixed lists (lists.js), which a check that runs in a browser takes alone.
+export { CATEGORIES, HOST_KINDS, LIFETIME, SAFEGUARDS, STORAGE_KINDS } from './lists.js';
 
 // The consent's own storage item: the name the client keeps the visitor's
 // choice under, in local storage, or in a cookie of that name on a shared

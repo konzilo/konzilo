@@ -19,6 +19,10 @@
 //             moment, which posts are published and the service registry's `revised`
 //             among it, so that given one moment it writes the same bytes on any day
 //
+// KONZILO_ADMIN_ORIGIN, where set, names the admin host, to which no link may lead and which no
+// service an Admin declares may name; KONZILO_ORIGIN, where set, the site's own origin, whose
+// host no such service may name either.
+//
 // It prints what the build reports, as JSON: { refusals, warnings, posts, termPages, written,
 // removed, next }.
 // A refusal is data, and exits 0, with other posts published. It exits 3 when the guard
@@ -130,9 +134,11 @@ try {
   const ledger = existsSync(ledgerFile) ? JSON.parse(readFileSync(ledgerFile, 'utf8')) : null;
   const changes = parsed.values.admins ? lastChanges(readJson(parsed.values.admins), readJson(parsed.values.reviewers), readJson(parsed.values.pushers)) : {};
   const adminHost = process.env.KONZILO_ADMIN_ORIGIN ? new URL(process.env.KONZILO_ADMIN_ORIGIN).hostname : null;
+  // The host the site is built for, which serves its own pages and so no service's.
+  const publicHosts = process.env.KONZILO_ORIGIN ? [new URL(process.env.KONZILO_ORIGIN).host] : [];
 
   const components = await componentChecksOf(site, siteFolder);
-  const result = intake({ files, site, now, ledger, changes, images, adminHost, components });
+  const result = intake({ files, site, now, ledger, changes, images, adminHost, publicHosts, components });
 
   const guard = deletion(postFiles(content, site), result, { confirmed: parsed.values.confirm ?? null });
   if (guard.stop) {

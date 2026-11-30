@@ -5,6 +5,10 @@
 
 import { INTERFACE_LANGUAGES, interfaceLanguageTag, SOURCE_LANGUAGE } from './catalogues.js';
 
+// A service's id in the service registry, as the rule data names an embed's
+// service, a departure names a service and an Admin's declared service holds it.
+export const SERVICE_ID = /^[a-z][a-z0-9-]*$/;
+
 // Whether a value is a plain object: not null, not an array.
 export function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);

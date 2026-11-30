@@ -99,8 +99,9 @@ const build = siteBuild({
     program: '/konzilo/bin/konzilo-intake.js',
     siteFolder: SITE_FOLDER,
     contentFolder: content.folder,
-    // A link to the admin host is refused, unless the site has the same name, as on a local copy.
-    environment: { PATH: process.env.PATH, HOME, ...(new URL(adminOrigin).hostname === new URL(origin).hostname ? {} : { KONZILO_ADMIN_ORIGIN: adminOrigin }) },
+    // A link to the admin host is refused, unless the site has the same name, as on a local copy;
+    // and a service an Admin declares is refused the site's own host.
+    environment: { PATH: process.env.PATH, HOME, KONZILO_ORIGIN: origin, ...(new URL(adminOrigin).hostname === new URL(origin).hostname ? {} : { KONZILO_ADMIN_ORIGIN: adminOrigin }) },
     limit,
   }),
   astro: astroBuild({ folder: SITE_FOLDER, environment, limit }),
