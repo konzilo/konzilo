@@ -15,9 +15,42 @@ export const SHARE_PAGES = Object.freeze({
   ended: { title: 'share.endedTitle', says: 'share.ended' },
   published: { title: 'share.endedTitle', says: 'share.published' },
   preparing: { title: 'share.preparingTitle', says: 'share.preparing' },
+  // A personal link's, each with the forms it shows, posted to the share's own address.
+  personal: { title: 'share.personalTitle', says: 'share.personal', forms: ['send'] },
+  codeSent: { title: 'share.personalTitle', says: 'share.codeSent', forms: ['code', 'sendAgain'] },
+  wrongCode: { title: 'share.personalTitle', says: 'share.wrongCode', forms: ['code', 'sendAgain'] },
+  codeSpent: { title: 'share.personalTitle', says: 'share.codeSpent', forms: ['send'] },
+  codeNotSent: { title: 'share.personalTitle', says: 'share.codeNotSent', forms: ['send'] },
+  tooManyCodes: { title: 'share.personalTitle', says: 'share.tooManyCodes', forms: [] },
 });
 
-const STYLE = ':root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; } body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1rem; box-sizing: border-box; } main { max-width: 32rem; } h1 { font-size: 1.375rem; margin: 0 0 0.5rem; }';
+// A personal link's forms, by their names in SHARE_PAGES, in `language`, posted to `action`: one
+// that asks for a code, first or anew, and one that takes it.
+const FORMS = {
+  send: (language) => `<button name="send" value="1">${escaped(text(language, 'share.sendCode'))}</button>`,
+  sendAgain: (language) => `<button name="send" value="1">${escaped(text(language, 'share.sendNewCode'))}</button>`,
+  code: (language) => `<label for="code">${escaped(text(language, 'share.code'))}</label>
+<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus>
+<button>${escaped(text(language, 'share.openWithCode'))}</button>`,
+};
+
+// The mails a personal link sends its recipient, in the site's language: the link, and a one-time
+// code. Neither names the post or holds anything of the draft.
+export const SHARE_MAILS = Object.freeze({
+  link: { subject: 'share.mail.linkSubject', says: 'share.mail.link' },
+  code: { subject: 'share.mail.codeSubject', says: 'share.mail.code' },
+});
+
+// The mail `mail` (one of SHARE_MAILS) in `language`, { subject, text }, its placeholders filled
+// from `values`, a moment, `ends`, written in UTC, which a site names no time zone of its own for.
+export function shareMail(mail, language, values = {}) {
+  const tag = interfaceLanguageTag(language);
+  const filled = { ...values };
+  if (values.ends instanceof Date) filled.ends = `${new Intl.DateTimeFormat(tag, { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }).format(values.ends)} UTC`;
+  return { subject: text(language, mail.subject, filled), text: text(language, mail.says, filled) };
+}
+
+const STYLE = ':root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; } body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1rem; box-sizing: border-box; } main { max-width: 32rem; } h1 { font-size: 1.375rem; margin: 0 0 0.5rem; } form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 1rem 0 0; } label { flex-basis: 100%; } input, button { font: inherit; padding: 0.375rem 0.75rem; } input { width: 8ch; letter-spacing: 0.2em; }';
 
 // The script of the page that opens a link: the secret, which a browser never sends, taken out of
 // the address bar at once, so that it stays in no history, and posted to the same address, whose
@@ -32,9 +65,10 @@ export const SHARE_PAGE_POLICY = `default-src 'none'; style-src ${hashOf(STYLE)}
 
 const escaped = (value) => String(value).replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
 
-// The page `page` (one of SHARE_PAGES) in `language`, with a link to `to` where it is given, which
-// loads itself again every `refresh` seconds where that is given.
-export function sharePage(page, language, { to = null, refresh = null } = {}) {
+// The page `page` (one of SHARE_PAGES) in `language`, its text's placeholders filled from
+// `values`, with a link to `to` where it is given, which loads itself again every `refresh` seconds
+// where that is given, and whose forms post to `action`.
+export function sharePage(page, language, { to = null, refresh = null, action = null, values = {} } = {}) {
   const title = text(language, page.title);
   return `<!doctype html>
 <html lang="${escaped(interfaceLanguageTag(language))}">
@@ -49,8 +83,8 @@ ${refresh === null ? '' : `<meta http-equiv="refresh" content="${Number(refresh)
 <body>
 <main>
 <h1>${escaped(title)}</h1>
-<p>${escaped(text(language, page.says))}</p>
-${to === null ? '' : `<p><a href="${escaped(to)}">${escaped(text(language, 'share.publishedLink'))}</a></p>\n`}</main>
+<p>${escaped(text(language, page.says, values))}</p>
+${to === null ? '' : `<p><a href="${escaped(to)}">${escaped(text(language, 'share.publishedLink'))}</a></p>\n`}${(page.forms ?? []).map((form) => `<form method="post" action="${escaped(action)}">\n${FORMS[form](language)}\n</form>\n`).join('')}</main>
 ${page === SHARE_PAGES.opening ? `<script>${OPENING}</script>\n` : ''}</body>
 </html>
 `;

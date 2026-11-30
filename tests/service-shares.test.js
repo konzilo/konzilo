@@ -15,6 +15,7 @@ import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
 
 import { buildControl } from '../src/build/record.js';
 import { editorsService } from '../src/service/editors.js';
+import { MAIL_SETTING } from '../src/service/mail.js';
 import { shareLinks } from '../src/service/shares.js';
 import { openStore } from '../src/service/store.js';
 import { sourcePost } from './lib/intake.js';
@@ -47,6 +48,16 @@ describe('share links', () => {
   let requests;
   let service;
   let logged;
+  // The mails the service hands over, and whether the mail server takes them.
+  let mails;
+  let mailBreaks;
+  const deliver = async (settings, mail) => {
+    if (mailBreaks) throw Object.assign(new Error('the mail server did not answer'), { kind: 'unreachable' });
+    assert.equal(settings.adapter, 'smtp');
+    mails.push(mail);
+    return { refused: [] };
+  };
+  const MAIL_ON = { adapter: 'smtp', smtp: { host: 'smtp.example.com', port: 587, security: 'starttls', username: '', password: '', sender: 'site@example.com' } };
 
   const answerOf = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   const get = async (url, init = {}) => {
@@ -76,6 +87,7 @@ describe('share links', () => {
       isPost: (path) => /^(articles|pages)\/.+\.md$/.test(path),
       shares: { previewOrigin: preview, siteOrigin: SITE, releases, requests },
       site: () => ({ language: 'en_GB' }),
+      deliver,
       get,
       now: () => clock,
       warn: (line) => logged.push(line),
@@ -133,6 +145,9 @@ describe('share links', () => {
     store = openStore(join(own, 'service.sqlite'));
     clock = new Date('2026-11-30T10:00:00Z');
     logged = [];
+    mails = [];
+    mailBreaks = false;
+    store.setSetting(MAIL_SETTING, MAIL_ON);
     files = {
       [DRAFT]: sourcePost({ title: 'A draft', status: 'draft' }, 'The draft\'s words.'),
       [SCHEDULED]: sourcePost({ title: 'Ahead', status: 'scheduled', date: '2026-12-24T08:00:00Z' }, 'Words.'),
@@ -255,6 +270,9 @@ describe('share links', () => {
     assert.match(link, /^https:\/\/preview\.example\.com\/share\/#/);
     const { set } = await follow(link);
     assert.equal(set, `__Secure-konzilo-share=${secretOf(link)}; Path=/share/${share.id}/; Expires=Thu, 03 Dec 2026 10:00:00 GMT; HttpOnly; SameSite=Lax; Secure`);
+    const personal = (await makePersonal(DRAFT)).body.share;
+    const mailed = mails.at(-1).text.match(/https:\/\/preview\.example\.com\/share\/#[A-Za-z0-9_-]{43}/)[0];
+    assert.equal((await follow(mailed)).set, `__Secure-konzilo-share-code=${secretOf(mailed)}; Path=/share/${personal.id}/; Expires=Thu, 03 Dec 2026 10:00:00 GMT; HttpOnly; SameSite=Lax; Secure`, 'and so has a personal link\'s while it asks for a code');
   });
 
   test('a link revoked gets 403 at the next request, and is listed as revoked', async () => {
@@ -350,5 +368,228 @@ describe('share links', () => {
     await ask('GET', `/share/${share.id}/a-draft/`, { headers: {}, cookie });
     const all = logged.join('\n');
     for (const held of [secretOf(link), cookie, DRAFT, 'a1b2c3d4e5f6']) assert.ok(!all.includes(held), held);
+  });
+  // A personal link (ADR 0032), made for one e-mail address and mailed there.
+  const makePersonal = (path, address = 'adviser@example.org', headers = EDITOR) => ask('POST', '/_konzilo/shares', { headers, body: { path, kind: 'personal', address } });
+  const linkIn = (mail) => mail.text.match(/http:\/\/localhost:4004\/share\/#[A-Za-z0-9_-]{43}/)?.[0];
+
+  test('an editor makes a personal link for one address, which the service mails there in the site\'s language and shows no one else', async () => {
+    const made = await makePersonal(DRAFT, ' adviser@example.org ');
+    assert.equal(made.status, 201);
+    assert.equal(made.body.link, undefined, 'the link goes to its recipient alone');
+    assert.deepEqual({ ...made.body.share, id: 'id' }, { id: 'id', kind: 'personal', language: null, path: DRAFT, madeBy: 'ebba', madeAt: '2026-11-30T10:00:00.000Z', endsAt: '2026-12-03T10:00:00.000Z', revokedAt: null, publishedAt: null, state: 'open', buildFailed: false, address: 'adviser@example.org', openings: [] });
+    assert.equal(mails.length, 1);
+    const [mail] = mails;
+    assert.equal(mail.from, 'site@example.com');
+    assert.deepEqual(mail.to, ['adviser@example.org']);
+    assert.equal(mail.language, 'en-GB');
+    assert.ok(linkIn(mail), 'the mail holds the link');
+    assert.match(mail.subject, /shared a draft with you/);
+    assert.ok(!mail.text.includes('A draft'), 'and nothing of the draft');
+    const list = await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6');
+    assert.deepEqual(list.body.shares.map(({ kind, address }) => [kind, address]), [['personal', 'adviser@example.org']]);
+    assert.equal(list.body.personal, true, 'personal links can be made');
+    assert.ok(!list.text.includes(secretOf(linkIn(mail))));
+    assert.deepEqual(listed().map(({ path }) => path), [DRAFT], 'and the builder builds it');
+  });
+
+  test('no personal link is made for an address that is none, nor where the service cannot send mail, nor where its mail fails', async () => {
+    assert.deepEqual((await makePersonal(DRAFT, 'not an address')).body, { address: 'not-email' });
+    assert.equal((await makePersonal(DRAFT, 'not an address')).status, 400);
+    assert.equal((await ask('POST', '/_konzilo/shares', { body: { path: DRAFT, kind: 'secret' } })).status, 400);
+    mailBreaks = true;
+    const failed = await makePersonal(DRAFT);
+    assert.equal(failed.status, 502);
+    assert.deepEqual(failed.body, { mailFailed: true });
+    store.setSetting(MAIL_SETTING, { ...MAIL_ON, adapter: 'none' });
+    mailBreaks = false;
+    const off = await makePersonal(DRAFT);
+    assert.equal(off.status, 409);
+    assert.deepEqual(off.body, { mailOff: true });
+    const list = await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6');
+    assert.deepEqual(list.body.shares, [], 'nothing was made');
+    assert.equal(list.body.personal, false, 'and the form says so');
+    assert.deepEqual(mails, []);
+    assert.ok(!existsSync(requests) || listed().length === 0, 'and the builder builds nothing');
+  });
+  // A browser that follows a personal link, as a browser does: the secret posted, then the page
+  // that asks for a code, with the cookie that holds it while it asks; gives what it holds.
+  const followPersonal = async (link) => {
+    const { posted, cookie } = await follow(link);
+    return { posted, asking: cookie };
+  };
+  const codeIn = (mail) => mail.text.match(/\b[0-9]{6}\b/)?.[0];
+  const sendCode = (id, asking) => ask('POST', `/share/${id}/`, { headers: {}, cookie: asking, form: 'send=1' });
+  const typeCode = (id, asking, code) => ask('POST', `/share/${id}/`, { headers: {}, cookie: asking, form: `code=${code}` });
+  // A personal link made, mailed and built, its link as mailed.
+  const personalMade = async () => {
+    const { share } = (await makePersonal(DRAFT)).body;
+    built(share.id);
+    return { share, link: linkIn(mails.at(-1)) };
+  };
+
+  test('a personal link opens only after the right code, mailed to its address, and its form lists the opening', async () => {
+    const { share, link } = await personalMade();
+    const { posted, asking } = await followPersonal(link);
+    assert.equal(posted.status, 303);
+    assert.equal(posted.headers.get('location'), `/share/${share.id}/?post`);
+    assert.equal(posted.headers.get('set-cookie'), `konzilo-share-code=${secretOf(link)}; Path=/share/${share.id}/; Expires=Thu, 03 Dec 2026 10:00:00 GMT; HttpOnly; SameSite=Lax`);
+    assert.match(asking, /^konzilo-share-code=/, 'a cookie that opens nothing, while the browser asks for a code');
+
+    // The page asks to send a code, and shows neither the address nor anything of the draft.
+    const asked = await ask('GET', `/share/${share.id}/?post`, { headers: {}, cookie: asking });
+    assert.equal(asked.status, 200);
+    assert.match(asked.text, /<form method="post" action="\/share\/[A-Za-z0-9_-]{22}\/">/);
+    assert.match(asked.text, /<button name="send" value="1"/);
+    for (const hidden of ['adviser', 'example.org', 'A draft']) assert.ok(!asked.text.includes(hidden), hidden);
+    assert.equal((await ask('GET', `/share/${share.id}/a-draft/`, { headers: {}, cookie: asking })).status, 200, 'any page of the share asks for the code');
+    assert.ok(!(await ask('GET', `/share/${share.id}/a-draft/`, { headers: {}, cookie: asking })).text.includes('A draft'));
+    assert.equal(mails.length, 1, 'no code until one is asked for');
+
+    const sent = await sendCode(share.id, asking);
+    assert.equal(sent.status, 200);
+    assert.match(sent.text, /name="code"/);
+    assert.match(sent.text, /autocomplete="one-time-code"/);
+    assert.ok(!sent.text.includes('example.org'));
+    assert.equal(mails.length, 2);
+    const mail = mails.at(-1);
+    assert.deepEqual(mail.to, ['adviser@example.org']);
+    assert.match(mail.subject, /code/);
+    assert.match(mail.text, /10 minutes/);
+    const code = codeIn(mail);
+    assert.ok(code, 'the mail holds a code of six digits');
+
+    clock = new Date('2026-11-30T10:05:00Z');
+    const typed = await typeCode(share.id, asking, code);
+    assert.equal(typed.status, 303);
+    assert.equal(typed.headers.get('location'), `/share/${share.id}/?post`);
+    const cookies = typed.headers.getSetCookie();
+    const opening = cookies.find((one) => one.startsWith('konzilo-share='));
+    assert.match(opening, new RegExp(`^konzilo-share=[A-Za-z0-9_-]{43}; Path=/share/${share.id}/; Expires=Thu, 03 Dec 2026 10:00:00 GMT; HttpOnly; SameSite=Lax$`));
+    assert.ok(!opening.includes(secretOf(link)), 'the browser\'s own cookie, not the link\'s secret');
+    assert.ok(cookies.some((one) => one.startsWith(`konzilo-share-code=; Path=/share/${share.id}/; Max-Age=0`)), 'and the code\'s cookie gone');
+    const cookie = opening.split(';')[0];
+    assert.equal((await ask('GET', `/share/${share.id}/?post`, { headers: {}, cookie })).headers.get('location'), `/share/${share.id}/a-draft/`);
+    assert.match((await ask('GET', `/share/${share.id}/a-draft/`, { headers: {}, cookie })).text, /<h1>A draft<\/h1>/);
+
+    // The code is spent, and the form lists the opening.
+    assert.equal((await typeCode(share.id, asking, code)).status, 200);
+    const listedShare = (await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares[0];
+    assert.deepEqual(listedShare.openings, ['2026-11-30T10:05:00.000Z']);
+
+    // Following the link again in the same browser opens it with no code.
+    const again = await follow(link);
+    assert.equal((await ask('GET', `/share/${share.id}/?post`, { headers: {}, cookie: `${cookie}; ${again.cookie}` })).status, 303);
+    assert.equal(mails.length, 2);
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares[0].openings, ['2026-11-30T10:05:00.000Z'], 'a browser is recorded once');
+
+    // Revoked, it opens nothing, and asks for no code.
+    await ask('DELETE', `/_konzilo/shares/${share.id}`);
+    assert.equal((await ask('GET', `/share/${share.id}/a-draft/`, { headers: {}, cookie })).status, 403);
+    assert.equal((await sendCode(share.id, asking)).status, 403);
+    assert.equal(mails.length, 2);
+  });
+
+  test('a second browser needs a code of its own, and each opening is recorded', async () => {
+    const { share, link } = await personalMade();
+    const first = await followPersonal(link);
+    await sendCode(share.id, first.asking);
+    const cookieOf = (answer) => answer.headers.getSetCookie().find((one) => one.startsWith('konzilo-share='))?.split(';')[0];
+    const firstCookie = cookieOf(await typeCode(share.id, first.asking, codeIn(mails.at(-1))));
+    clock = new Date('2026-11-30T12:00:00Z');
+    const second = await followPersonal(link);
+    assert.equal((await ask('GET', `/share/${share.id}/a-draft/`, { headers: {}, cookie: second.asking })).text.includes('A draft'), false);
+    assert.equal((await ask('GET', `/share/${share.id}/a-draft/`, { headers: {}, cookie: 'konzilo-share=' + secretOf(link) })).status, 403, 'the link\'s secret opens nothing as a cookie');
+    await sendCode(share.id, second.asking);
+    const secondCookie = cookieOf(await typeCode(share.id, second.asking, codeIn(mails.at(-1))));
+    assert.notEqual(firstCookie, secondCookie);
+    for (const cookie of [firstCookie, secondCookie]) assert.equal((await ask('GET', `/share/${share.id}/a-draft/`, { headers: {}, cookie })).status, 200);
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares[0].openings, ['2026-11-30T10:00:00.000Z', '2026-11-30T12:00:00.000Z']);
+    // A browser's cookie opens its own link alone.
+    const other = await personalMade();
+    assert.equal((await ask('GET', `/share/${other.share.id}/a-draft/`, { headers: {}, cookie: firstCookie })).status, 403);
+  });
+
+  test('a wrong code five times, or a code after 10 minutes, opens nothing, and a new code must be asked for', async () => {
+    const { share, link } = await personalMade();
+    const { asking } = await followPersonal(link);
+    await sendCode(share.id, asking);
+    const code = codeIn(mails.at(-1));
+    const wrong = code === '000000' ? '111111' : '000000';
+    for (let tried = 1; tried <= 4; tried += 1) {
+      const typed = await typeCode(share.id, asking, wrong);
+      assert.equal(typed.status, 200);
+      assert.match(typed.text, /name="code"/, 'it may be typed again');
+    }
+    const fifth = await typeCode(share.id, asking, wrong);
+    assert.doesNotMatch(fifth.text, /name="code"/, 'after the fifth wrong try, only a new code');
+    const late = await typeCode(share.id, asking, code);
+    assert.equal(late.status, 200);
+    assert.equal(late.headers.get('set-cookie'), null, 'the right code opens nothing after five wrong tries');
+
+    await sendCode(share.id, asking);
+    const next = codeIn(mails.at(-1));
+    clock = new Date('2026-11-30T10:10:00Z');
+    const expired = await typeCode(share.id, asking, next);
+    assert.equal(expired.headers.get('set-cookie'), null, 'nor a code after 10 minutes');
+    assert.doesNotMatch(expired.text, /name="code"/);
+
+    await sendCode(share.id, asking);
+    const third = codeIn(mails.at(-1));
+    const older = await sendCode(share.id, asking);
+    assert.equal(older.status, 200);
+    const fourth = codeIn(mails.at(-1));
+    if (third !== fourth) assert.equal((await typeCode(share.id, asking, third)).headers.get('set-cookie'), null, 'a code asked for anew replaces the one before');
+    assert.equal((await typeCode(share.id, asking, fourth)).status, 303);
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares[0].openings, ['2026-11-30T10:10:00.000Z']);
+  });
+
+  test('no more than ten codes a day are mailed for a link, and a code that cannot be mailed says so', async () => {
+    const { share, link } = await personalMade();
+    const { asking } = await followPersonal(link);
+    for (let asked = 0; asked < 10; asked += 1) assert.equal((await sendCode(share.id, asking)).status, 200);
+    const refused = await sendCode(share.id, asking);
+    assert.equal(refused.status, 429);
+    assert.doesNotMatch(refused.text, /<form/);
+    assert.equal(mails.length, 11);
+    clock = new Date('2026-12-01T10:00:01Z');
+    mailBreaks = true;
+    const broken = await sendCode(share.id, asking);
+    assert.equal(broken.status, 503);
+    assert.match(broken.text, /name="send"/, 'and may be asked for again');
+    mailBreaks = false;
+    assert.equal((await sendCode(share.id, asking)).status, 200, 'a day later, codes may be asked for again');
+  });
+
+  test('a personal link\'s record is removed by the timed duty 30 days after the link ends', async () => {
+    const { share, link } = await personalMade();
+    const { asking } = await followPersonal(link);
+    await sendCode(share.id, asking);
+    await typeCode(share.id, asking, codeIn(mails.at(-1)));
+    clock = new Date('2027-01-02T09:59:00Z');
+    service.shareDuty();
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares.map(({ state, openings }) => [state, openings.length]), [['expired', 1]]);
+    clock = new Date('2027-01-02T10:00:01Z');
+    service.shareDuty();
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares, []);
+    const kept = (name) => (existsSync(join(releases, '..', name)) ? readFileSync(join(releases, '..', name)) : Buffer.alloc(0));
+    assert.equal(store.prepare('SELECT COUNT(*) AS count FROM share_opening').get().count, 0);
+    assert.equal(store.prepare('SELECT COUNT(*) AS count FROM share_code').get().count, 0);
+    assert.equal(Buffer.concat([kept('service.sqlite'), kept('service.sqlite-wal')]).includes('adviser@example.org'), false, 'the address is overwritten where it stood');
+  });
+
+  test('the log holds neither a personal link\'s secret, a code nor a cookie, whatever the mail does', async () => {
+    const { share, link } = await personalMade();
+    const { asking } = await followPersonal(link);
+    await sendCode(share.id, asking);
+    const code = codeIn(mails.at(-1));
+    const typed = await typeCode(share.id, asking, code);
+    const cookie = typed.headers.getSetCookie().find((one) => one.startsWith('konzilo-share='));
+    mailBreaks = true;
+    await sendCode(share.id, asking);
+    await makePersonal(DRAFT, 'another@example.org');
+    const all = logged.join('\n');
+    assert.match(all, /could not be mailed/);
+    for (const held of [secretOf(link), code, asking, cookie.split(';')[0].split('=')[1], DRAFT, 'a1b2c3d4e5f6', 'adviser@example.org', 'another@example.org']) assert.ok(!all.includes(held), held);
   });
 });
