@@ -1,18 +1,23 @@
 // A form's revisions (ADR 0074): each commit that changed its file, read from the source
 // repository's history, newest first, with the file as that commit left it, and with the moment and
 // the account of the push that brought it as Forgejo's feed recorded them. What a commit says of
-// its author anyone who writes can make up, so it names no one (ADR 0008). Nothing is stored beside
-// the history: what has been purged from it is in no revision. What the service learns of who
-// pushed what it keeps in memory alone, since a commit's pusher never changes, and a restart learns
-// it again from the feed. The same history, and the same pushes, give the deleted posts, terms and
+// its author anyone who writes can make up, so it names no one (ADR 0008). Nothing of a file is
+// stored beside the history: what has been purged from it is in no revision. What the service
+// learns of who pushed what it keeps in its data (pushes.js), since a commit's pusher never
+// changes, so that a save keeps its account when Forgejo forgets it, as after the account is
+// deleted, and a restart asks the feed only for what is new. The same history, and the same pushes, give the deleted posts, terms and
 // image library entries (deleted.js, ADR 0077). A save a purge rewrote was pushed anew by the
 // instance's account, so the feed names the purge's push; the record of purges, which only that
-// account writes, names the push that brought it as it was, and is read first (ADR 0078).
+// account writes, names the push that brought it as it was, and is kept over the feed's word; and
+// once a purge is done, each save whose identity it changed keeps what was kept of it before
+// (ADR 0078).
 
 import { addPushers, eventsAfter } from '../build/pushers.js';
 import { accountName, commitsFrom } from '../forgejo.js';
 import { PURGES_BRANCH, PURGES_FILE, purgeRecord } from '../purge/record.js';
 import { deletions } from './deleted.js';
+import { pushRecord } from './pushes.js';
+import { openStore } from './store.js';
 
 // The feed is asked for this many events at a time.
 const PAGE = 50;
@@ -38,8 +43,9 @@ const encodedPath = (path) => path.split('/').map(encodeURIComponent).join('/');
 
 // `token`: a credential that can read the source. `pushesToken`: one that can read who pushed each
 // commit, the feed and a push's commits, which shows a private account's pushes only to the
-// instance's account. `perPage`: how many revisions an answer holds.
-export function sourceHistory({ forgejo, repository, token, pushesToken = token, get = fetch, perPage = REVISIONS_AT_ONCE, now = () => new Date(), sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
+// instance's account. `store`: the service's data, as store.js opens it, which keeps who pushed
+// each commit, else a store in memory alone. `perPage`: how many revisions an answer holds.
+export function sourceHistory({ forgejo, repository, token, pushesToken = token, store = null, get = fetch, perPage = REVISIONS_AT_ONCE, now = () => new Date(), sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
   const repo = `${forgejo}/api/v1/repos/${repository}`;
   const ask = async (path, credential = token) => {
     const answer = await get(`${repo}${path}`, { headers: { authorization: `token ${credential}` } });
@@ -48,8 +54,8 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
   };
   const LIST = 'stat=false&verification=false&files=false';
 
-  // Each commit's push: { login, name, at }.
-  const known = { last: 0, commits: {} };
+  // Each commit's push: { login, name, at }, or null where Forgejo had no record of its account.
+  const known = pushRecord(store ?? openStore(':memory:'));
   // Whether Forgejo holds a commit.
   const holds = async (commit) => {
     try {
@@ -77,9 +83,10 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
   let learning = Promise.resolve();
   const learn = () => {
     learning = learning.catch(() => {}).then(async () => {
-      const events = await eventsAfter(known.last, async (page) => (await ask(`/activities/feeds?limit=${PAGE}&page=${page}`, pushesToken)).json());
-      await addPushers(known.commits, events, commitsOf, whom);
-      known.last = Math.max(known.last, ...events.map(({ id }) => id));
+      const last = known.last();
+      const events = await eventsAfter(last, async (page) => (await ask(`/activities/feeds?limit=${PAGE}&page=${page}`, pushesToken)).json());
+      if (events.length === 0) return;
+      known.learnt(await addPushers({}, events, commitsOf, whom), Math.max(last, ...events.map(({ id }) => id)));
     });
     return learning;
   };
@@ -96,6 +103,7 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
     }
     if (head !== record.head) {
       record.held = head === null ? purgeRecord(null) : purgeRecord(await textAt(PURGES_FILE, head));
+      known.fromPurges(record.held.pushes);
       record.head = head;
     }
     record.at = now().getTime();
@@ -113,19 +121,22 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
   };
 
   // The moment and the account of each commit's push, { [sha]: { moment, account } }, `account`
-  // { login, name } or null where the feed has no push of it, and `moment` the push's, else the
-  // commit's own `date`: the feed learned first, unless `learnt` says it is, and a commit made
-  // lately waited for a moment.
+  // { login, name } or null where none is kept of it, and `moment` the push's, else the commit's
+  // own `date`: the feed learned first, unless `learnt` says it is, and a commit made lately
+  // waited for a moment.
   const saved = async (commits, { learnt = false } = {}) => {
     if (!learnt) await learn();
-    const { pushes: carried } = await purges();
-    const awaited = () => commits.some(({ sha, date }) => !Object.hasOwn(known.commits, sha) && !Object.hasOwn(carried, sha) && now().getTime() - Date.parse(date ?? '') < LATELY);
+    await purges();
+    const shas = commits.map(({ sha }) => sha);
+    let pushes = known.of(shas);
+    const awaited = () => commits.some(({ sha, date }) => !Object.hasOwn(pushes, sha) && now().getTime() - Date.parse(date ?? '') < LATELY);
     for (let waited = 0; waited < SETTLED && awaited(); waited += STEP) {
       await sleep(STEP);
       await learn();
+      pushes = known.of(shas);
     }
     return Object.fromEntries(commits.map(({ sha, date }) => {
-      const push = Object.hasOwn(carried, sha) ? carried[sha] : known.commits[sha];
+      const push = pushes[sha] ?? null;
       return [sha, { moment: push?.at ?? date ?? null, account: push ? { login: push.login, name: push.name } : null }];
     }));
   };

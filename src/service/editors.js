@@ -239,7 +239,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
 
   // A form's revisions (ADR 0074), to whoever may write, who may open the form: each commit that
   // changed its file, a page at a time, newest first, with the file as the commit left it.
-  const history = sourceHistory({ forgejo, repository, token, pushesToken: pushesToken ?? token, get, ...revisions });
+  const history = sourceHistory({ forgejo, repository, token, pushesToken: pushesToken ?? token, store, get, ...revisions });
   const answerRevisions = async (incoming, outgoing, searchParams) => {
     incoming.resume();
     if (incoming.method !== 'GET') return answerMethods(incoming, outgoing, ['GET']);
