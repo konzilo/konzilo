@@ -62,7 +62,7 @@ for (const name of files.filter((one) => one !== `${SOURCE_LANGUAGE}.json`)) {
 // names each text whole, as `say('body.loading')`, so that a name it asks for and the source can
 // be held side by side: a name the source lacks would throw in the editor, and a text no code
 // names is dead.
-const EDITOR_AREAS = ['body', 'image', 'structure', 'preview', 'publishing', 'submissions', 'mail', 'personalData', 'violations', 'parts', 'authors', 'groups', 'lock', 'history', 'deleted', 'passage', 'schedule', 'notFound', 'redirects', 'feeds', 'serviceCheck', 'shares'];
+const EDITOR_AREAS = ['body', 'image', 'structure', 'preview', 'publishing', 'submissions', 'mail', 'personalData', 'violations', 'parts', 'authors', 'groups', 'lock', 'history', 'deleted', 'passage', 'schedule', 'notFound', 'redirects', 'feeds', 'serviceCheck', 'shares', 'users'];
 const editorCode = fileURLToPath(new URL('../src/cms/', import.meta.url));
 const namedInCode = () => {
   const name = new RegExp(String.raw`(['"\`])((?:${EDITOR_AREAS.join('|')})\.[a-zA-Z0-9.-]+)\1`, 'g');

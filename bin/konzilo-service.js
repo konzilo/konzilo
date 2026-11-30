@@ -17,7 +17,8 @@
 //   lists the titles of the posts and terms an internal link may lead to (ADR 0035). It keeps the
 //   share links, made, listed and revoked in a post's form, and answers a share link's own address
 //   on the preview's host from the share's build, which the builder writes, read-only, and it alone
-//   sets a cookie, the share's (ADR 0032). It has
+//   sets a cookie, the share's (ADR 0032). It shows an Admin who has a role on the site, and asks
+//   the accounts' own program to add a colleague or send them a new link (ADR 0008). It has
 //   a credential that can only read the source repository, one that can only read who is an
 //   Admin, a read-only token of the instance's account, by which it reads who pushed what, and
 //   the feed reader's, which writes the posts made from a feed.
@@ -35,6 +36,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 
 import { arrangement } from '../src/arrangement.js';
+import { accountsControl } from '../src/accounts/control.js';
 import { buildControl } from '../src/build/record.js';
 import { SHARE_REQUESTS } from '../src/build/shares.js';
 import { purgeControl } from '../src/purge/control.js';
@@ -131,6 +133,18 @@ function editors(store) {
   const privateHosts = (process.env.KONZILO_FEED_PRIVATE_HOSTS ?? '').split(/[\s,]+/).filter(Boolean).map((host) => host.toLowerCase());
   const feeds = feedReader({ store, site: described, forgejo: FORGEJO, repository, token: feedToken, privateHosts, paused: () => service.purging() });
 
+  // The names of the people the seed puts back in their role's team at every start, which it
+  // writes at each start, and nothing else of the setting that lists them (ADR 0008).
+  const PEOPLE = join(secrets, 'people.json');
+  const people = () => {
+    try {
+      const names = JSON.parse(readFileSync(PEOPLE, 'utf8'));
+      return Array.isArray(names) ? names.filter((name) => typeof name === 'string') : [];
+    } catch {
+      return [];
+    }
+  };
+
   const notFound = notFoundLog({ log: NOT_FOUND_LOG, counts: NOT_FOUND_COUNTS, release: RELEASE });
   const fold = () => {
     try {
@@ -150,6 +164,7 @@ function editors(store) {
     pushesToken,
     control: buildControl('/control'),
     purgeControl: purgeControl('/purge-control'),
+    accounts: { control: accountsControl('/accounts-control'), people },
     pictures: thumbnails({ forgejo: FORGEJO, repository, token, folder: '/thumbnails' }),
     store,
     forms: () => described().forms,

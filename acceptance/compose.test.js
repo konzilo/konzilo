@@ -275,8 +275,12 @@ describe('a site in Compose', () => {
 
   test('keeps Forgejo closed at the proxy, but for what signing in and saving need', async () => {
     const status = async (path) => (await fetch(`${site.origin.git}${path}`, { redirect: 'manual' })).status;
+    // The root, where a colleague's account recovery ends, leads on to their security settings,
+    // which send whoever is signed out to sign in (ADR 0007, ADR 0008).
+    const root = await fetch(`${site.origin.git}/`, { redirect: 'manual' });
+    assert.equal(root.status, 303);
+    assert.equal(root.headers.get('location'), '/user/settings/security');
     for (const path of [
-      '/',
       '/explore/repos',
       '/explore/users',
       '/user/sign_up',

@@ -5,9 +5,10 @@
 // page, the consent records (ADR 0049), which an Admin reads on the *Consent records* page, the
 // addresses visitors asked for in vain, which an Admin reads and hides on the *Addresses not
 // found* page (ADR 0040), what the *Redirects* page lists beside the site's rules (ADR 0036), the
-// counts of what the site's policy blocked, which an Admin reads on
-// *Policy violations* (ADR 0051), and the incoming feeds an Admin adds, changes and removes on the
-// *Feeds* page (ADR 0079), whose posts no form saves, and the list of titles an internal link is
+// counts of what the site's policy blocked, which an Admin reads on *Policy violations*
+// (ADR 0051), the incoming feeds an Admin adds, changes and removes on the *Feeds* page
+// (ADR 0079), whose posts no form saves, the people with a role, whom an Admin adds on the *Users*
+// page through the accounts' own program (ADR 0008), and the list of titles an internal link is
 // chosen from (ADR 0035), which a Reviewer reads too. Forgejo's webhook only says that something
 // may have happened: the build looks for itself, so a request here decides nothing, and needs no
 // secret. Everything an editor asks goes by what Forgejo says of the one asking, each time. Each
@@ -16,6 +17,7 @@
 
 import { ADMINS_TEAM } from '../build/roles.js';
 import { publishStatus } from '../build/status.js';
+import { accountsControl } from '../accounts/control.js';
 import { accessTo, accountName, CREDENTIAL, mayWrite, organisationTeams } from '../forgejo.js';
 import { FORM_NAME } from '../site-description.js';
 import { answerCsv, answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
@@ -34,6 +36,7 @@ import { redirectsPage } from './redirects-admin.js';
 import { isSourcePath, sourceHistory } from './revisions.js';
 import { SEPARATORS, submissionsCsv, timeZoneOf } from './submissions-csv.js';
 import { titleList } from './titles.js';
+import { usersPage } from './users-admin.js';
 import { violationsPage } from './violations-admin.js';
 
 const SUBMISSIONS = '/_konzilo/submissions';
@@ -76,8 +79,11 @@ const PICTURE_HOLDS = 3600;
 // the *Feeds* page chooses a feed's type and language from. `feeds`: the feed reader, as feeds.js
 // gives it, or null. `purge`: how an Admin's purge waits, as purge.js has it. `shares`: where share
 // links open and are built (ADR 0032), { previewOrigin, siteOrigin, releases, requests }, as
-// shares.js takes them, or null for none.
-export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, shares: sharing = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {} }) {
+// shares.js takes them, or null for none. `accounts`: what the *Users* page asks of the accounts'
+// program, { control }, as accounts/control.js gives it, else nothing, { people() }, the names of
+// the people the seed puts back in their role's team at every start, and how long and how often it
+// is waited for, { answeredWithin, lookEvery }, as users-admin.js has them.
+export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, shares: sharing = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // What Forgejo answers `ask(credential)` for the one holding a credential, which an answer holds
   // a moment, by its credential.
   const heldLately = (ask) => {
@@ -137,8 +143,9 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   });
   // The Admin's pages that are modules of their own, each owning its paths: *Mail* (ADR 0003),
   // *Consent records* (ADR 0049), *Addresses not found* (ADR 0040), *Redirects* (ADR 0036),
-  // *Policy violations* (ADR 0051) and *Feeds* (ADR 0079).
+  // *Policy violations* (ADR 0051), *Feeds* (ADR 0079) and *Users* (ADR 0008).
   const adminPages = [
+    usersPage({ forgejo, organisation, rolesToken, control: accounts, adminOf, get, warn, ...accountsOptions }),
     mailPage({ store, forms, local, adminOf, now }),
     consentRecordsPage({ store, adminOf, warn }),
     notFoundPage({ notFound, adminOf, forgejo, repository, token, get, warn }),

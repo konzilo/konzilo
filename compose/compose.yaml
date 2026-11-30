@@ -49,6 +49,21 @@ x-forgejo: &forgejo
     FORGEJO__cors__METHODS: GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS
     FORGEJO__cors__HEADERS: Content-Type,User-Agent,Authorization,Accept
     FORGEJO__log__LEVEL: Warn
+    # Forgejo's own mail (ADR 0003), which sends a colleague an Admin adds on the Users page the
+    # link to choose a password (ADR 0008): a local copy has Forgejo write each mail to its log, by
+    # a writer of its own that takes nothing but the mail, and send none; a server names an SMTP
+    # server, its password in a file (README.md, What a server sets).
+    FORGEJO__mailer__ENABLED: ${KONZILO_FORGEJO_MAIL:-true}
+    FORGEJO__mailer__PROTOCOL: ${KONZILO_FORGEJO_MAIL_PROTOCOL:-dummy}
+    FORGEJO__mailer__FROM: ${KONZILO_FORGEJO_MAIL_FROM:-konzilo@localhost.invalid}
+    FORGEJO__mailer__SMTP_ADDR: ${KONZILO_FORGEJO_SMTP_ADDR:-}
+    FORGEJO__mailer__SMTP_PORT: ${KONZILO_FORGEJO_SMTP_PORT:-}
+    FORGEJO__mailer__USER: ${KONZILO_FORGEJO_SMTP_USER:-}
+    FORGEJO__mailer__PASSWD__FILE: /run/secrets/forgejo-smtp-password
+    FORGEJO__log__MODE: console,mail
+    FORGEJO__log_0X2E_mail__MODE: console
+    FORGEJO__log_0X2E_mail__LEVEL: Info
+    FORGEJO__log_0X2E_mail__EXPRESSION: "^Mail From: "
     FORGEJO__metrics__ENABLED: "false"
     FORGEJO__packages__ENABLED: "false"
     FORGEJO__actions__ENABLED: "false"
@@ -71,13 +86,14 @@ services:
     <<: *forgejo
     command: ["sh", "/konzilo/init.sh"]
     restart: "no"
-    secrets: [instance-password]
+    secrets: [instance-password, forgejo-smtp-password]
 
   forgejo:
     <<: *forgejo
     depends_on:
       forgejo-init: { condition: service_completed_successfully }
     restart: unless-stopped
+    secrets: [forgejo-smtp-password]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/healthz"]
       interval: 2s
@@ -147,7 +163,8 @@ services:
   # else the core's, and the editor's OAuth client; and at every start makes sure of the
   # machine accounts, the content repository, the webhook, the live preview's OAuth client
   # and the people KONZILO_PEOPLE lists, else the one Admin KONZILO_ACCOUNT names, each in
-  # the team of their role with a second factor whose key it keeps in `state`.
+  # the team of their role with a second factor whose key it keeps in `state`, and whose names
+  # alone it gives `editors` for the Users page.
   seed:
     <<: *hardened
     build: &builder
@@ -178,6 +195,7 @@ services:
       - editors-secret:/editors-secret
       - typesense-secret:/typesense-secret
       - purge-secret:/purge-secret
+      - accounts-secret:/accounts-secret
       - ${KONZILO_SITE_DIR:-.}:/site:ro
 
   # Search (ADR 0053): Typesense, the vendor's, in a network of its own that only the web server
@@ -269,9 +287,11 @@ services:
   # (ADR 0040). It reads the incoming feeds an Admin adds on the Feeds page, and none while there
   # are none (ADR 0079). It keeps the share links an editor makes in a post's form, and answers a
   # share link's address on the preview's host, which the web server passes on, from the share's
-  # build, which the builder writes, read-only (ADR 0032). It has a credential that can only read
-  # the source repository, one that can only read who is an Admin, and the feed reader's, which
-  # writes the posts made from a feed and nothing else may change.
+  # build, which the builder writes, read-only (ADR 0032). It lists the people with a role on the
+  # Users page, and asks `accounts`, in a folder only the two of them share, to add a colleague
+  # (ADR 0008). It has a credential that can only read the source repository, one that can only
+  # read who is an Admin, and the feed reader's, which writes the posts made from a feed and
+  # nothing else may change.
   editors:
     <<: *hardened
     build: *builder
@@ -299,6 +319,7 @@ services:
       - editors-secret:/secret:ro
       - build-control:/control
       - purge-control:/purge-control
+      - accounts-control:/accounts-control
       - thumbnails:/thumbnails
       - service-data:/service-data
       - not-found-log:/not-found-log:ro
@@ -399,6 +420,28 @@ services:
       - build-control:/control
       - purge-control:/purge-control
 
+  # The accounts (ADR 0008): it sleeps until the service asks for a colleague an Admin adds on the
+  # Users page, or a new link for one, in a folder only the two of them share, makes the account,
+  # puts it in its role's team, and has Forgejo mail the person the link to choose a password. It
+  # holds the one credential that may make an account and change a team, and runs nothing of the
+  # site's code.
+  accounts:
+    <<: *hardened
+    build: *builder
+    image: konzilo-builder:${KONZILO_SITE}
+    init: true
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+    stop_grace_period: 1s
+    mem_limit: 128m
+    command: ["node", "/konzilo/bin/konzilo-accounts.js"]
+    environment:
+      KONZILO_REPOSITORY: ${KONZILO_SITE}/source
+    volumes:
+      - accounts-secret:/secret:ro
+      - accounts-control:/accounts-control
+
   # `docker compose run --rm code` prints the current code of the account KONZILO_ACCOUNT
   # names, and `docker compose run --rm code <name>` that of the person named. The program is
   # its entrypoint, so that a name given to `run` is its argument.
@@ -423,6 +466,10 @@ secrets:
     file: ${KONZILO_SECRETS:-./local-secrets}/instance-password
   account-password:
     file: ${KONZILO_SECRETS:-./local-secrets}/account-password
+  # The password of the SMTP server Forgejo sends its mail through, which a local copy, writing
+  # each mail to Forgejo's log, has empty.
+  forgejo-smtp-password:
+    file: ${KONZILO_FORGEJO_SMTP_PASSWORD_FILE:-${KONZILO_CORE}/compose/forgejo/no-password}
 
 networks:
   default:
@@ -456,3 +503,5 @@ volumes:
   purge-work:
   purge-control:
   share-releases:
+  accounts-secret:
+  accounts-control:

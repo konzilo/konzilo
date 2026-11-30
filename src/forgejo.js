@@ -127,7 +127,8 @@ export async function filesAt(ask, head) {
 
 // The teams of `organisation`, as Forgejo shows them to `token`, a credential that may read them
 // (ADR 0008): members(name), the logins of the members of the team `name`, none where it has no
-// such team. Who is in a team Forgejo tells only those in it and the instance administrator, so
+// such team, and accounts(name), the members as Forgejo's API gives a user to the instance's
+// account, with their address and when they last signed in. Who is in a team Forgejo tells only those in it and the instance administrator, so
 // the token is one of the instance's account that can read the teams and nothing else. The teams,
 // and a team's members, are read page after page, so that none past the first is missed.
 export function organisationTeams({ forgejo, organisation, token, get = fetch }) {
@@ -142,11 +143,30 @@ export function organisationTeams({ forgejo, organisation, token, get = fetch })
     }
   };
   let teams = null;
-  return {
-    async members(name) {
-      teams ??= every(`/orgs/${encodeURIComponent(organisation)}/teams`);
-      const team = (await teams).find((one) => one.name === name);
-      return team ? (await every(`/teams/${team.id}/members`)).map(({ login }) => login) : [];
-    },
+  const accounts = async (name) => {
+    teams ??= every(`/orgs/${encodeURIComponent(organisation)}/teams`);
+    const team = (await teams).find((one) => one.name === name);
+    return team ? every(`/teams/${team.id}/members`) : [];
   };
+  return {
+    accounts,
+    members: async (name) => (await accounts(name)).map(({ login }) => login),
+  };
+}
+
+// Forgejo's page of a forgotten password, where a person asks for the mail of its account
+// recovery, which has its form only where Forgejo can send mail (ADR 0007).
+export const FORGOT_PASSWORD = '/user/forgot_password';
+// The form's field of the address the mail goes to, as Forgejo 17.0.2 writes it.
+const MAIL_FIELD = /<input\b[^>]*\bname="email"/;
+
+// Whether a page of Forgejo's holds the form of a forgotten password.
+export const holdsMailForm = (page) => MAIL_FIELD.test(page);
+
+// Whether Forgejo at `forgejo` can send mail, as its page of a forgotten password says: with no
+// mailer set, it shows a notice in place of the form. Forgejo's API says nothing of its mailer.
+export async function forgejoSendsMail({ forgejo, get = fetch }) {
+  const answer = await get(`${forgejo}${FORGOT_PASSWORD}`, { redirect: 'manual' });
+  if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} to ${FORGOT_PASSWORD}`);
+  return holdsMailForm(await answer.text());
 }

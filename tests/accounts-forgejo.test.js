@@ -1,0 +1,202 @@
+// What the accounts' program asks of Forgejo (ADR 0008), against a stand-in that answers as
+// Forgejo 17.0.2 does: a colleague added with a password nobody keeps, put in their role's team and
+// no other, and sent the one mail of Forgejo's account recovery, whose link leads straight to
+// choosing a password; a name or an address that is taken refused, the instance administrator's
+// among them; a new link sent to whoever has not signed in yet; and nothing done where Forgejo
+// cannot send mail. The whole is proved against a real Forgejo in the acceptance suite's
+// users.test.js.
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { forgejoAccounts } from '../src/accounts/forgejo.js';
+import { forgejoSendsMail } from '../src/forgejo.js';
+
+const TOKEN = 'accounts-token';
+const NEVER = '1970-01-01T00:00:00Z';
+
+// The page of a forgotten password as Forgejo 17.0.2 writes it: with its form where it can send
+// mail, without where it cannot, and, after a mail is sent, with what it said instead of the form.
+const FORM = '<form method="post"><input id="email" name="email" type="email"  value="" autofocus required></form>';
+const DISABLED = '<p class="center">Account recovery is disabled because no email is set up.</p>';
+const SENT = '<p>A confirmation email has been sent to <b>ebba@example.org</b>.</p>';
+
+const answerOf = (body, status = 200, type = 'application/json') => new Response(status === 204 ? null : typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': type } });
+
+// A stand-in for Forgejo: its accounts, the site's teams, whether it sends mail, and the mails it
+// sent, each by its address, as `sent` lists them.
+function standIn({ mail = true, heldBack = [] } = {}) {
+  const users = new Map([
+    ['konzilo', { login: 'konzilo', email: 'konzilo@localhost.invalid', is_admin: true, last_login: '2026-11-30T08:00:00Z' }],
+    ['anna', { login: 'anna', email: 'anna@example.org', is_admin: false, last_login: '2026-11-30T08:00:00Z' }],
+    ['builder', { login: 'builder', email: 'builder@localhost.invalid', is_admin: false, last_login: '2026-11-30T08:00:00Z' }],
+  ]);
+  const teams = [{ id: 1, name: 'Owners' }, { id: 2, name: 'admins' }, { id: 3, name: 'editors' }, { id: 4, name: 'reviewers' }];
+  const members = new Map([[1, new Set(['konzilo'])], [2, new Set(['anna'])], [3, new Set()], [4, new Set()]]);
+  const sent = [];
+  const limited = new Set(heldBack);
+  const made = [];
+  const get = async (url, init = {}) => {
+    const { pathname } = new URL(url);
+    const method = init.method ?? 'GET';
+    if (pathname === '/user/forgot_password') {
+      if (method === 'GET') return answerOf(`<html>${mail ? FORM : DISABLED}</html>`, 200, 'text/html');
+      if (!mail) return answerOf('<html>Not found</html>', 404, 'text/html');
+      const email = new URLSearchParams(init.body.toString()).get('email');
+      const user = [...users.values()].find((one) => one.email === email);
+      if (user && limited.has(user.login)) return answerOf(`<html>${FORM}</html>`, 200, 'text/html');
+      if (user) {
+        limited.add(user.login);
+        sent.push({ to: email, link: `/user/recover_account?code=${user.login}-code` });
+      }
+      return answerOf(`<html>${SENT}</html>`, 200, 'text/html');
+    }
+    assert.equal(init.headers?.authorization, `token ${TOKEN}`, `the accounts' token for ${method} ${pathname}`);
+    const user = /^\/api\/v1\/users\/([^/]+)$/.exec(pathname);
+    if (user && method === 'GET') {
+      const found = users.get(decodeURIComponent(user[1]).toLowerCase());
+      return found ? answerOf(found) : answerOf({ message: 'user does not exist' }, 404);
+    }
+    if (pathname === '/api/v1/admin/users' && method === 'POST') {
+      const given = JSON.parse(init.body);
+      made.push(given);
+      if (users.has(given.username.toLowerCase())) return answerOf({ message: 'user already exists [name: x]' }, 422);
+      if ([...users.values()].some((one) => one.email === given.email)) return answerOf({ message: 'e-mail already in use [email: x]' }, 422);
+      if (given.username === 'admin') return answerOf({ message: 'name is reserved [name: admin]' }, 422);
+      const account = { login: given.username, full_name: given.full_name, email: given.email, is_admin: false, last_login: NEVER };
+      users.set(given.username.toLowerCase(), account);
+      return answerOf(account, 201);
+    }
+    if (pathname === '/api/v1/orgs/site/teams' && method === 'GET') return answerOf(teams);
+    const member = /^\/api\/v1\/teams\/(\d+)\/members\/([^/]+)$/.exec(pathname);
+    if (member) {
+      const team = members.get(Number(member[1]));
+      const login = decodeURIComponent(member[2]);
+      if (method === 'GET') return team.has(login) ? answerOf(users.get(login)) : answerOf({ message: 'not found' }, 404);
+      if (method === 'PUT') {
+        team.add(login);
+        return answerOf(null, 204);
+      }
+      if (method === 'DELETE') {
+        team.delete(login);
+        return answerOf(null, 204);
+      }
+    }
+    throw new Error(`the stand-in has no ${method} ${pathname}`);
+  };
+  const teamsOf = (login) => teams.filter(({ id }) => members.get(id).has(login)).map(({ name }) => name);
+  return {
+    get,
+    users,
+    sent,
+    made,
+    teamsOf,
+    join: (login, team) => members.get(teams.find(({ name }) => name === team).id).add(login),
+    signIn: (login) => {
+      users.get(login).last_login = '2026-11-30T09:00:00Z';
+    },
+    wait: () => limited.clear(),
+  };
+}
+
+const accountsOf = (forgejo) => forgejoAccounts({ forgejo: 'http://forgejo:3000', organisation: 'site', token: TOKEN, get: forgejo.get });
+const EBBA = { login: 'ebba', name: 'Ebba Editor', email: 'ebba@example.org', role: 'editor' };
+
+describe('whether Forgejo sends mail', () => {
+  test('is read from its page of a forgotten password, which has its form only where it can', async () => {
+    assert.equal(await forgejoSendsMail({ forgejo: 'http://forgejo:3000', get: standIn().get }), true);
+    assert.equal(await forgejoSendsMail({ forgejo: 'http://forgejo:3000', get: standIn({ mail: false }).get }), false);
+  });
+});
+
+describe('adding a colleague', () => {
+  test('makes the account with a password nobody is given, puts it in its role\'s team alone, and sends one mail with the link to choose a password', async () => {
+    const forgejo = standIn();
+    assert.deepEqual(await accountsOf(forgejo).add(EBBA), { added: true, sent: true });
+    const [made] = forgejo.made;
+    assert.equal(made.username, 'ebba');
+    assert.equal(made.full_name, 'Ebba Editor');
+    assert.equal(made.email, 'ebba@example.org');
+    assert.equal(made.send_notify, false, 'Forgejo\'s own notice links only to the page of a forgotten password');
+    assert.equal(made.must_change_password, false);
+    assert.match(made.password, /^.{24,}$/);
+    assert.deepEqual(forgejo.teamsOf('ebba'), ['editors']);
+    assert.deepEqual(forgejo.sent, [{ to: 'ebba@example.org', link: '/user/recover_account?code=ebba-code' }]);
+  });
+
+  test('puts an Admin in admins and a Reviewer in reviewers, each alone', async () => {
+    const forgejo = standIn();
+    await accountsOf(forgejo).add({ ...EBBA, login: 'adam', email: 'adam@example.org', role: 'admin' });
+    await accountsOf(forgejo).add({ ...EBBA, login: 'rut', email: 'rut@example.org', role: 'reviewer' });
+    assert.deepEqual(forgejo.teamsOf('adam'), ['admins']);
+    assert.deepEqual(forgejo.teamsOf('rut'), ['reviewers']);
+  });
+
+  test('refuses a name that is taken, the instance administrator\'s and a machine account\'s among them, in any case, and makes nothing', async () => {
+    const forgejo = standIn();
+    for (const login of ['anna', 'konzilo', 'Konzilo', 'builder']) {
+      assert.deepEqual(await accountsOf(forgejo).add({ ...EBBA, login }), { refused: 'taken' }, login);
+    }
+    assert.deepEqual(forgejo.made, []);
+    assert.deepEqual(forgejo.sent, []);
+  });
+
+  test('refuses an address another account has, and a name Forgejo keeps for itself', async () => {
+    const forgejo = standIn();
+    assert.deepEqual(await accountsOf(forgejo).add({ ...EBBA, email: 'anna@example.org' }), { refused: 'emailTaken' });
+    assert.deepEqual(await accountsOf(forgejo).add({ ...EBBA, login: 'admin' }), { refused: 'notAllowed' });
+    assert.deepEqual(forgejo.sent, []);
+  });
+
+  test('makes no account where Forgejo cannot send mail, since nobody may know a first password', async () => {
+    const forgejo = standIn({ mail: false });
+    assert.deepEqual(await accountsOf(forgejo).add(EBBA), { refused: 'noMail' });
+    assert.deepEqual(forgejo.made, []);
+  });
+
+  test('says an account made whose mail Forgejo held back, so that a new link can be sent', async () => {
+    const forgejo = standIn({ heldBack: ['ebba'] });
+    assert.deepEqual(await accountsOf(forgejo).add(EBBA), { added: true, sent: false });
+    assert.deepEqual(forgejo.teamsOf('ebba'), ['editors']);
+    assert.deepEqual(forgejo.sent, []);
+  });
+});
+
+describe('a new link', () => {
+  test('is sent to a colleague who has not signed in yet, by the mail of Forgejo\'s account recovery', async () => {
+    const forgejo = standIn();
+    const accounts = accountsOf(forgejo);
+    await accounts.add(EBBA);
+    forgejo.wait();
+    assert.deepEqual(await accounts.sendLink('ebba'), { sent: true });
+    assert.equal(forgejo.sent.length, 2);
+  });
+
+  test('is held back within the minutes Forgejo sends no second mail in, and says so', async () => {
+    const forgejo = standIn();
+    const accounts = accountsOf(forgejo);
+    await accounts.add(EBBA);
+    assert.deepEqual(await accounts.sendLink('ebba'), { refused: 'tooSoon' });
+    assert.equal(forgejo.sent.length, 1);
+  });
+
+  test('is sent to no one who has signed in, no one without a role, and not the instance administrator, who is as no account', async () => {
+    const forgejo = standIn();
+    const accounts = accountsOf(forgejo);
+    await accounts.add(EBBA);
+    forgejo.wait();
+    forgejo.signIn('ebba');
+    assert.deepEqual(await accounts.sendLink('ebba'), { refused: 'signedIn' });
+    assert.deepEqual(await accounts.sendLink('builder'), { refused: 'unknown' });
+    assert.deepEqual(await accounts.sendLink('konzilo'), { refused: 'unknown' });
+    assert.deepEqual(await accounts.sendLink('nobody'), { refused: 'unknown' });
+    assert.equal(forgejo.sent.length, 1);
+  });
+
+  test('is sent nowhere while Forgejo cannot send mail', async () => {
+    const without = standIn({ mail: false });
+    without.users.set('ebba', { login: 'ebba', email: 'ebba@example.org', is_admin: false, last_login: NEVER });
+    without.join('ebba', 'editors');
+    assert.deepEqual(await accountsOf(without).sendLink('ebba'), { refused: 'noMail' });
+  });
+});
