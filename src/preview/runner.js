@@ -107,12 +107,13 @@ export function draftProblem(site, { path, fields, images: given = [] } = {}) {
 }
 
 // `site`: the site description. `source`: where the source files come from, as source.js
-// gives it. `content`: the preview's content folder. `adminHost`: as the intake takes it.
+// gives it. `content`: the preview's content folder. `adminHost` and `publicHosts`: as the intake
+// takes them.
 // `components`: the site's check of what its components hold, as intake/component-checks.js
 // gives it, or null. `warn`: where a run that broke is told of.
 //
 // A moment is null for now, or a later moment on the timeline, as the intake writes one.
-export function previewRunner({ site: described, source, content, adminHost = null, now = () => new Date(), images: imagesOf = imagesFrom, components = null, warn = console.error }) {
+export function previewRunner({ site: described, source, content, adminHost = null, publicHosts = [], now = () => new Date(), images: imagesOf = imagesFrom, components = null, warn = console.error }) {
   const site = siteDescription(described);
   const drafts = new Map();
   // How many times the drafts have changed, and what was last read, so that a run with nothing
@@ -186,7 +187,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     const last = runs.get(key);
     const clock = moment === null ? now() : new Date(moment);
     if (last?.from === input.from && !(moment === null && last.result.next && new Date(last.result.next) <= clock)) return last;
-    const given = { files: input.files, site, now: clock, ledger: ledgerFor(key), images: input.images, adminHost, components, assume: now() };
+    const given = { files: input.files, site, now: clock, ledger: ledgerFor(key), images: input.images, adminHost, publicHosts, components, assume: now() };
     // Every saved post, as it stands at this moment. Should its check break on one, the preview
     // goes on as it was before it showed them, with the drafts someone looks at alone.
     let result;

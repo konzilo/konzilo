@@ -1373,6 +1373,8 @@
   "refusal.service-host-shared-each": "takes in every host under the subdomains of {suffix}, each a shared domain, under which anyone may have a host; name the provider's own hosts, such as https://*.example.com",
   "refusal.service-host-admin": "is the site's admin host, which visitors never reach",
   "refusal.service-host-admin-under": "takes in the site's admin host, {admin}, which visitors never reach",
+  "refusal.service-host-site": "is a host visitors reach the site on, whose own pages need no service",
+  "refusal.service-host-site-under": "takes in {site}, a host visitors reach the site on, whose own pages need no service",
   "refusal.list-direction": "the site cannot publish a list in the direction \"{value}\": a list is ascending or descending",
   "refusal.list-offset": "the site cannot publish a list that skips {value} posts: a list skips none, or a whole number of them",
   "refusal.list-number": "the site cannot publish a list of {value} posts: a list shows 1 to 100 posts",

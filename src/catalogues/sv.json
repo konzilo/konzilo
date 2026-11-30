@@ -1373,6 +1373,8 @@
   "refusal.service-host-shared-each": "omfattar varje värd under underdomänerna till {suffix}, var och en en delad domän, under vilken vem som helst kan ha en värd; ange leverantörens egna värdar, till exempel https://*.example.com",
   "refusal.service-host-admin": "är värden där redaktörer loggar in, som besökare aldrig når",
   "refusal.service-host-admin-under": "omfattar värden där redaktörer loggar in, {admin}, som besökare aldrig når",
+  "refusal.service-host-site": "är en värd där besökare når webbplatsen, vars egna sidor inte behöver någon tjänst",
+  "refusal.service-host-site-under": "omfattar {site}, en värd där besökare når webbplatsen, vars egna sidor inte behöver någon tjänst",
   "refusal.list-direction": "webbplatsen kan inte publicera en lista i riktningen \"{value}\": en lista är stigande eller fallande",
   "refusal.list-offset": "webbplatsen kan inte publicera en lista som hoppar över {value} inlägg: en lista hoppar inte över något, eller över ett helt antal",
   "refusal.list-number": "webbplatsen kan inte publicera en lista med {value} inlägg: en lista visar 1 till 100 inlägg",
