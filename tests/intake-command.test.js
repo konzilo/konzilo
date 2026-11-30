@@ -79,6 +79,19 @@ describe('konzilo-intake', () => {
     assert.deepEqual(report.written.sort(), files);
   });
 
+  // A share link's build (ADR 0032): the one post it shares, as saved, whatever its moment.
+  test('--share writes the post it names now, beside what is published, and no other draft', () => {
+    const site = newSite({
+      'articles/aaaaaaaaaaaa.md': post('first'),
+      'articles/bbbbbbbbbbbb.md': post('shared', { status: 'scheduled', date: '2099-01-01T08:00:00Z' }),
+      'articles/cccccccccccc.md': post('other', { status: 'draft' }),
+    });
+    const { status, stderr, report } = intake(site, '--share', 'articles/bbbbbbbbbbbb.md');
+    assert.equal(status, 0, stderr);
+    assert.deepEqual(listing(join(site.content, 'articles')), ['first.md', 'shared.md']);
+    assert.equal(report.posts.find(({ file }) => file === 'articles/bbbbbbbbbbbb.md').address, '/shared/');
+  });
+
   test('a second run changes nothing, and leaves alone what is not its own', () => {
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
     intake(site);
