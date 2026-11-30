@@ -15,6 +15,7 @@ import { registerBodyField } from './body/register.js';
 import { registerPreview } from './preview/template.js';
 import { registerOpenInTab } from './preview/open-in-tab.js';
 import { registerImageField } from './image/register.js';
+import { registerDocumentLibrary } from './document/register.js';
 import { registerGroups } from './groups/register.js';
 import { registerAuthorsField } from './authors/register.js';
 import { registerParts } from './parts/register.js';
@@ -96,6 +97,7 @@ function start() {
   registerParts(CMS, config);
   registerSchedule(CMS, config);
   registerImageField(CMS, config);
+  registerDocumentLibrary(CMS, config, { lock });
   registerAuthorsField(CMS, config);
   registerStructureField(CMS, config);
   registerSettings(CMS);

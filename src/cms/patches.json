@@ -127,9 +127,9 @@
   },
   {
     "module": "@sveltia/cms/npm/index.js",
-    "why": "An image deleted from the library takes its file with it in the same commit, as an entry's associated file, unless another entry names the file (ADR 0063). Te holds every entry, So every file.",
+    "why": "An image deleted from the library takes its file with it in the same commit, as an entry's associated file, unless another entry names the file (ADR 0063); a document deleted from the document library takes its PDF and its cover with it the same way. Te holds every entry, So every file.",
     "find": "aq=({entries:e,collectionName:t,fileName:n})=>{let r=Jr(",
-    "replace": "aq=({entries:e,collectionName:t,fileName:n})=>{if(t===`image-library`){let i=new Set(e.map(e=>e.id)),d=new Set;return e.map(e=>{let s=Object.values(e.locales??{}).map(e=>e?.content?.src).find(e=>typeof e==`string`&&e!==``),p=s?.replace(/^\\/+/,``),a=p?So.current.find(e=>e.path===p):void 0;if(!a||d.has(p))return[];let u=Te.current.some(e=>!i.has(e.id)&&Object.values(e.locales??{}).some(e=>{let t=JSON.stringify(e?.content??{});for(let n=t.indexOf(p);n!==-1;n=t.indexOf(p,n+1))if(!/[\\w.-]/.test(t[n+p.length]??``))return!0;return!1}));return u?[]:(d.add(p),[a])})}let r=Jr("
+    "replace": "aq=({entries:e,collectionName:t,fileName:n})=>{if(t===`image-library`||t===`document-library`){let i=new Set(e.map(e=>e.id)),d=new Set;return e.map(e=>Object.values(e.locales??{}).flatMap(e=>{let c=e?.content??{};return(t===`image-library`?[c.src]:[c.file,c.cover?.src,c[`cover.src`]]).flatMap(e=>e&&typeof e==`object`?Object.values(e):[e])}).filter(e=>typeof e==`string`&&e!==``).flatMap(s=>{let p=s.replace(/^\\/+/,``),a=So.current.find(e=>e.path===p);if(!a||d.has(p))return[];let u=Te.current.some(e=>!i.has(e.id)&&Object.values(e.locales??{}).some(e=>{let t=JSON.stringify(e?.content??{});for(let n=t.indexOf(p);n!==-1;n=t.indexOf(p,n+1))if(!/[\\w.-]/.test(t[n+p.length]??``))return!0;return!1}));return u?[]:(d.add(p),[a])}))}let r=Jr("
   },
   {
     "module": "@sveltia/cms/locales/sv.json",
@@ -181,9 +181,9 @@
   },
   {
     "module": "@sveltia/cms/npm/chunks/init-BNH7Gwj6.js",
-    "why": "A form another tab holds, one taken over, an Admin's form an Editor opens, and a draft backup that can no longer be saved are read-only (ADR 0073), as a form of a read-only collection is in Sveltia, which then draws its own fields read-only, offers no Save and no Delete, and saves no backup. The core says which, in a state of Sveltia's own kind, so that Sveltia follows it at once; and the forms other tabs hold, which the list marks.",
+    "why": "A form another tab holds, one taken over, an Admin's form an Editor opens, and a draft backup that can no longer be saved are read-only (ADR 0073), as a form of a read-only collection is in Sveltia, which then draws its own fields read-only, offers no Save and no Delete, and saves no backup. The core says which, in a state of Sveltia's own kind, so that Sveltia follows it at once; the forms other tabs hold, which the list marks; and what the document library's list says of each entry beside its title (ADR 0063).",
     "find": "ZO=e=>!!e&&YO({collection:e.collection,collectionFile:e.collectionFile})",
-    "replace": "konziloStores=(globalThis.konziloReadOnly=X(null),globalThis.konziloHeld=X({})),ZO=e=>!!e&&(YO({collection:e.collection,collectionFile:e.collectionFile})||!!globalThis.konziloReadOnly.current)"
+    "replace": "konziloStores=(globalThis.konziloReadOnly=X(null),globalThis.konziloHeld=X({}),globalThis.konziloAbout=X({})),ZO=e=>!!e&&(YO({collection:e.collection,collectionFile:e.collectionFile})||!!globalThis.konziloReadOnly.current)"
   },
   {
     "module": "@sveltia/cms/npm/index.js",
@@ -259,9 +259,9 @@
   },
   {
     "module": "@sveltia/cms/npm/index.js",
-    "why": "The list marks each entry another tab holds with the name of its holder (ADR 0073), which the core gives as the forms' marks.",
+    "why": "The list marks each entry another tab holds with the name of its holder (ADR 0073), which the core gives as the forms' marks, and says of each document library entry its file's size and the published and scheduled posts that name it (ADR 0063), which the core gives too.",
     "find": "fh(e,{get\"aria-rowindex\"(){return B(r)},get\"aria-label\"(){return B(i)},onChange:e=>{a(e.detail.selected)},",
-    "replace": "fh(e,{get\"aria-rowindex\"(){return B(r)},get\"aria-label\"(){let n=globalThis.konziloHeld.current[`${t.collection.name}/${t.entry.subPath}`]?.text;return n?`${B(i)} (${n})`:B(i)},get\"data-konzilo-held\"(){return globalThis.konziloHeld.current[`${t.collection.name}/${t.entry.subPath}`]?.text},onChange:e=>{a(e.detail.selected)},"
+    "replace": "fh(e,{get\"aria-rowindex\"(){return B(r)},get\"aria-label\"(){let k=`${t.collection.name}/${t.entry.subPath}`,n=globalThis.konziloHeld.current[k]?.text,o=globalThis.konziloAbout.current[k];return`${B(i)}${o?`, ${o}`:``}${n?` (${n})`:``}`},get\"data-konzilo-held\"(){return globalThis.konziloHeld.current[`${t.collection.name}/${t.entry.subPath}`]?.text},get\"data-konzilo-about\"(){return globalThis.konziloAbout.current[`${t.collection.name}/${t.entry.subPath}`]},onChange:e=>{a(e.detail.selected)},"
   },
   {
     "module": "@sveltia/cms/npm/index.js",

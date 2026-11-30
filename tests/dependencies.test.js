@@ -20,9 +20,9 @@ const shipped = execFileSync('git', ['ls-files', 'src', 'bin'], { cwd: core, enc
   .filter((path) => /\.(js|mjs|astro)$/.test(path));
 
 // A site has Astro by its own pin, and only the web server's image holds the editor,
-// built from this repository's own dependencies, remark-math for the body field and the WebP
-// encoder its uploads are converted with among them.
-const EDITOR = ['@sveltia/cms', '@milkdown/crepe', '@milkdown/kit', 'remark-math', '@jsquash/webp'];
+// built from this repository's own dependencies, remark-math for the body field, the WebP encoder
+// its uploads are converted with and PDF.js, which reads a document at upload, among them.
+const EDITOR = ['@sveltia/cms', '@milkdown/crepe', '@milkdown/kit', 'remark-math', '@jsquash/webp', 'pdfjs-dist'];
 const provided = new Set(['astro', ...EDITOR, ...builtinModules, ...builtinModules.map((name) => `node:${name}`)]);
 
 const packageOf = (specifier) => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');

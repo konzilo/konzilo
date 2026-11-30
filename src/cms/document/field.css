@@ -1,0 +1,7 @@
+/* The document library entry's file: the kind of document where an image field shows its picture,
+   its name and page count beside it; and its cover, as an image field is drawn, with what the alt
+   text is for under it. */
+.konzilo-document-kind { height: 120px; }
+.konzilo-document-type { font-size: 20px; font-weight: 700; letter-spacing: 0.05em; color: var(--sui-secondary-foreground-color); }
+.konzilo-document-about { margin: 0; color: var(--sui-secondary-foreground-color); }
+.konzilo-document-hint { margin: 0; font-size: 13px; color: var(--sui-tertiary-foreground-color, var(--sui-secondary-foreground-color)); }

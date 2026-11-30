@@ -9,6 +9,7 @@
 
 import { ARTICLE, AUTHORS, BUILT_IN_TYPES, CATEGORY, descriptionLabel, followsParts, keepsOrder, pageTypeOf, TOPICS } from '../format/built-in-types.js';
 import { addressTemplate, addressTermFields, CANONICAL_PATTERN } from '../format/addresses.js';
+import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from '../format/documents.js';
 import { IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { MENU_DESCRIPTION_LENGTH } from '../format/menus.js';
 import { DRAFT, POST_STATUSES } from '../format/post-status.js';
@@ -16,6 +17,7 @@ import { declaredNames, postListModel } from '../site-description.js';
 import { SHARING_SAFE, SHARING_SIZE } from '../format/article-parts.js';
 import { WITHOUT_STORAGE } from '../format/tag-manager.js';
 import { DISPLAY_WIDTH_WIDGET, FOCAL_POINT_WIDGET, IMAGE_WIDGET, LOSSLESS_WIDGET } from './image/widget.js';
+import { DOCUMENT_COVER_WIDGET, DOCUMENT_FILE_WIDGET, DOCUMENT_PAGES_WIDGET } from './document/widget.js';
 import { framesOf } from './image/frames.js';
 import { STRUCTURE_WIDGET } from './structure/widget.js';
 import { AUTHORS_WIDGET } from './authors/widget.js';
@@ -149,6 +151,12 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     ...extra,
     ...(withAlt ? within(TRANSLATED) : {}),
   });
+
+  // A document library entry's title, as Sveltia names an entry by it and shows it in a choice of
+  // documents: its own on a site in one language, and the main language's on a site in several,
+  // where the entry holds one by locale.
+  const mainLocale = description.languages.find((language) => language.main)?.locale ?? description.languages[0].locale;
+  const DOCUMENT_TITLE = several ? `title.${mainLocale}` : 'title';
 
   // The post a choice of one leads to. A relation names one collection, so a choice
   // of a post is among the built-in pages where the site has them, and otherwise among
@@ -430,6 +438,18 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
           ...required(field.required),
           ...within(SAME_IN_EACH),
         };
+      case DOCUMENT:
+        // Documents of the document library, chosen by search as terms are, as many as `most`
+        // allows; a field of one document at most is one choice or none, and its source holds an ID.
+        return {
+          name: field.name,
+          label: own(field.label),
+          ...relation(DOCUMENT_LIBRARY_FOLDER, DOCUMENT_TITLE),
+          multiple: field.most !== 1,
+          ...(field.most > 1 ? { max: field.most } : {}),
+          ...required(field.required),
+          ...within(SAME_IN_EACH),
+        };
       default:
         return valueField({ ...field, type: field.type, control: field.control });
     }
@@ -694,6 +714,34 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     ],
   });
 
+  // What a post names a document by (ADR 0063): no type, no page, and in one folder, its title by
+  // locale on a site in several. Its file is a PDF in `documents/`, saved with the entry in one
+  // commit, its page count and its cover as the file's field reads and draws them, the cover an
+  // image original in `media/` as any image's.
+  const documentLibraryCollection = () => ({
+    name: DOCUMENT_LIBRARY_FOLDER,
+    label: say('documentLibrary'),
+    label_singular: say('inPhrase.libraryDocument'),
+    folder: DOCUMENT_LIBRARY_FOLDER,
+    format: 'json',
+    extension: 'json',
+    create: true,
+    identifier_field: DOCUMENT_TITLE,
+    summary: `{{${DOCUMENT_TITLE}}}`,
+    thumbnail: 'cover.src',
+    slug: SLUG,
+    fields: [
+      { name: 'file', label: say('documentFile'), widget: DOCUMENT_FILE_WIDGET, required: true, hint: say('documentFileHint'), media_folder: `/${DOCUMENTS_FOLDER}`, public_folder: `/${DOCUMENTS_FOLDER}` },
+      // Written by the file's field, as the PDF it read says. It draws nothing (form.css).
+      { name: 'pages', label: say('documentPages'), widget: DOCUMENT_PAGES_WIDGET, required: false },
+      { name: 'cover', label: say('cover'), widget: DOCUMENT_COVER_WIDGET, required: false, ...smallest },
+      several
+        ? { name: 'title', label: say('title'), widget: 'object', required: true, fields: description.languages.map((language) => ({ name: language.locale, label: language.tag, widget: 'string', required: language.main === true })) }
+        : { name: 'title', label: say('title'), widget: 'string', required: true },
+      { name: 'slug', label: say('slug'), widget: 'string', required: true, hint: say('documentSlugHint'), pattern: ['^[a-z0-9_-]+$', say('documentSlugPattern')] },
+    ],
+  });
+
   const among = chooseAmong();
   const entryFields = (depth) => [
     { name: 'title', label: say('label'), widget: 'string', required: false, hint: say('labelHint') },
@@ -860,6 +908,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       ...Object.values(description.taxonomies).map(taxonomyCollection),
       // Every image field chooses from it, the site's logo among them.
       imageLibraryCollection(),
+      // Every field of kind `document` chooses from it.
+      documentLibraryCollection(),
       {
         name: 'settings',
         label: say('settings'),
