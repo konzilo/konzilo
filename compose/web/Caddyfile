@@ -252,12 +252,13 @@
 			respond 404
 		}
 
-		# Forgejo's root is closed, but a colleague's account recovery ends there, and Forgejo would
-		# send whoever has no second factor on to their security settings, where they set one up
-		# (ADR 0007, ADR 0008): the proxy sends everyone there.
+		# Forgejo's root is closed, but a colleague's account recovery ends there: the proxy sends
+		# everyone on to the editor, whose sign-in through Forgejo has whoever has no second factor
+		# set one up first, and then lets them in, or tells a Reviewer where the preview is
+		# (ADR 0007, ADR 0008).
 		@root path /
 		handle @root {
-			redir * /user/settings/security 303
+			redir {$KONZILO_ADMIN_ORIGIN}/ 303
 		}
 
 		@open {

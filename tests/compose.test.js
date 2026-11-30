@@ -263,9 +263,10 @@ test('refuses making tokens and keys before anything else reaches Forgejo', () =
   const caddyfile = read('compose/web/Caddyfile');
   const host = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_GIT}'));
   assert.ok(host.indexOf('handle @refused') < host.indexOf('handle @open'), 'first, since handles run in order');
-  // The root, closed, where a colleague's account recovery ends, leads on to their second factor;
-  // `*` first, since Caddy takes a first argument that starts with a slash as a matcher.
-  assert.match(host, /^\t\t@root path \/\n\t\thandle @root \{\n\t\t\tredir \* \/user\/settings\/security 303\n\t\t\}$/m);
+  // The root, closed, where a colleague's account recovery ends, leads on to the editor, whose
+  // sign-in has them set up a second factor first.
+  assert.match(host, /^\t\t@root path \/\n\t\thandle @root \{\n\t\t\tredir \{\$KONZILO_ADMIN_ORIGIN\}\/ 303\n\t\t\}$/m);
+  assert.match(servicesOf(compose).web, /^ {6}KONZILO_ADMIN_ORIGIN: http:\/\/localhost:\$\{KONZILO_PORT_ADMIN\}$/m);
   assert.match(host, /@refused path_regexp \(\?i\)\^\/api\/v1\/\(users\/\[\^\/\]\+\/tokens\|user\/applications\|user\/keys\|user\/gpg_keys\)/);
   assert.match(host, /header_up -X-Real-IP/);
   assert.equal((host.match(/reverse_proxy/g) ?? []).length, (host.match(/header_up -X-Real-IP/g) ?? []).length);
