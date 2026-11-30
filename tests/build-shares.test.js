@@ -24,6 +24,7 @@ describe('share links\' builds', () => {
   let made;
   let failing;
   let clock;
+  let warned;
 
   before(() => {
     root = mkdtempSync(join(tmpdir(), 'konzilo-share-builds-'));
@@ -38,6 +39,7 @@ describe('share links\' builds', () => {
     made = [];
     failing = false;
     clock = 0;
+    warned = [];
   });
 
   const ask = (...shares) => writeFileSync(requests, JSON.stringify(shares));
@@ -48,14 +50,14 @@ describe('share links\' builds', () => {
     record: () => record,
     make: async ({ id, path }) => {
       made.push([id, path]);
-      if (failing) throw new Error('Astro could not build it');
+      if (failing) throw new Error(`Astro could not build ${path}, as ${path.split('/')[1].replace('.md', '')} broke`);
       const pages = join(root, `dist-${made.length}`);
       mkdirSync(join(pages, 'a-draft'), { recursive: true });
       writeFileSync(join(pages, 'a-draft', 'index.html'), `<h1>${record.posts[path].version}</h1>`);
       return { pages, headers: [['Content-Security-Policy', "default-src 'self'"]], address: '/a-draft/' };
     },
     now: () => new Date(Date.UTC(2026, 10, 30, 10, 0, (clock += 1))),
-    warn: () => {},
+    warn: (line) => warned.push(line),
   });
   const builtOf = (id) => JSON.parse(readFileSync(join(folder, id, 'built.json'), 'utf8'));
   const page = (id) => readFileSync(join(folder, id, 'pages', 'a-draft', 'index.html'), 'utf8');
@@ -117,6 +119,7 @@ describe('share links\' builds', () => {
     await shares.build(shares.due());
     assert.equal(existsSync(join(folder, ONE)), false);
     assert.equal(shares.due(), null);
+    assert.deepEqual(warned, ['A share link\'s build failed, and is tried again at its post\'s next save: Astro could not build the post, as the post broke'], 'the log says why, naming no post');
     record = { posts: { [DRAFT]: { version: 'v2' } } };
     failing = false;
     await runAll(shares);

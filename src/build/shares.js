@@ -117,7 +117,10 @@ export function shareBuilds({ requests, folder, code, record, make, now = () => 
         tidy();
       } catch (error) {
         failed.set(id, version);
-        warn(`A share link's build failed, and is tried again at its post's next save: ${error.name}`);
+        // Why, with neither the post's source file nor its ID, so that the log names no post.
+        const post = path.split('/').at(-1).replace(/\.md$/, '');
+        const why = String(error.message ?? error).split(path).join('the post').split(post).join('the post').split('\n')[0].slice(0, 300);
+        warn(`A share link's build failed, and is tried again at its post's next save: ${why}`);
       }
     },
   };
