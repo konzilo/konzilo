@@ -172,9 +172,10 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   const table = lockTable({ now, ...(alive ? { alive } : {}) });
   // An Admin's purge (ADR 0078), which shuts the forms while it waits and runs, and is told to
   // every tab with the locks. Once it is done, the entry's addresses go from the counts of
-  // addresses not found, and answer as any unknown address does (ADR 0040).
-  const purge = purgeKeeper({ table, control: shared, now, warn, ...purgeOptions, onDone: (addresses) => {
-    history.purgesChanged();
+  // addresses not found, and answer as any unknown address does (ADR 0040), and each save it gave a
+  // new identity keeps who pushed it (ADR 0074).
+  const purge = purgeKeeper({ table, control: shared, now, warn, ...purgeOptions, onDone: (addresses, renamed) => {
+    history.purgesChanged(renamed);
     pictures?.forget?.();
     if (addresses.length > 0) notFound?.forget(addresses);
   } });

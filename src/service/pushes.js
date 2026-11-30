@@ -31,7 +31,10 @@ const COMMIT = /^[0-9a-f]{4,64}$/;
 // pushes the record of purges carried over, { [sha]: { login, name, at } or null }, over what the
 // feed said, but a null over nothing kept from before the purge; `carryOver` gives each save a
 // purge rewrote, { [old sha]: new sha, or null where it went }, what was kept of it before, over
-// whatever is kept of its new identity, and forgets the old; and `of` gives what is kept of each
+// whatever is kept of its new identity but an account the record of purges names, and forgets the
+// old; so that, whichever comes first, an account the record of purges names stands first, then
+// what was kept of a save before a purge, then the record's word that it names none, then the
+// feed's; and `of` gives what is kept of each
 // of `shas`, { [sha]: { login, name, at } or null }, a commit with none kept left out.
 export function pushRecord(store) {
   const lastOf = store.prepare('SELECT last FROM push_feed WHERE id = 1');
@@ -42,7 +45,8 @@ export function pushRecord(store) {
     WHERE excluded.login IS NOT NULL OR push.source <> 'carried'`);
   const carried = store.prepare(`INSERT INTO push (sha, login, name, at, source)
     SELECT ?, login, name, at, 'carried' FROM push WHERE sha = ? AND login IS NOT NULL
-    ON CONFLICT (sha) DO UPDATE SET login = excluded.login, name = excluded.name, at = excluded.at, source = excluded.source`);
+    ON CONFLICT (sha) DO UPDATE SET login = excluded.login, name = excluded.name, at = excluded.at, source = excluded.source
+    WHERE push.source <> 'purges' OR push.login IS NULL`);
   const forget = store.prepare('DELETE FROM push WHERE sha = ?');
   const kept = store.prepare('SELECT sha, login, name, at FROM push WHERE sha IN (SELECT value FROM json_each(?))');
   const pushOf = ({ login, name, at }) => (login === null ? null : { login, name: name ?? login, at });

@@ -84,10 +84,15 @@ async function attempt({ source, content, by, at, pushedBy, plan }) {
 
   // Who pushed each save as it was, by its new identity; a save that kept its own keeps what the
   // record held of it.
+  // And each save whose identity changed, by its new one, or null where it went, for the service,
+  // which carries over what it kept of each (ADR 0074).
   const carried = {};
+  const renamed = {};
   for (const commit of oldCommits) {
     const now = rewritten.renamed.get(commit);
-    if (rewritten.gone.has(commit) || now === null || !newCommits.has(now)) continue;
+    const went = rewritten.gone.has(commit) || now === null || now === undefined || !newCommits.has(now);
+    if (now !== commit) renamed[commit] = went ? null : now;
+    if (went) continue;
     const pusher = Object.hasOwn(record.pushes, commit) ? record.pushes[commit] : pushes[commit] ?? null;
     if (now !== commit || Object.hasOwn(record.pushes, commit)) carried[now] = pusher;
   }
@@ -114,7 +119,7 @@ async function attempt({ source, content, by, at, pushedBy, plan }) {
     contentHead = done.head;
   }
   if (rewritten.head === before.source && (contentHead === null || contentHead === before.content)) throw new PurgeRefusal('not-found');
-  return { before, source: rewritten, contentHead, noteCommit, record: noted, planned };
+  return { before, source: rewritten, contentHead, noteCommit, record: noted, renamed, planned };
 }
 
 // Whether the source was pushed as `planned` said it would be, by a purge stopped before it said
@@ -155,8 +160,9 @@ export async function pushContent({ content, before, after, tries = TRIES, sleep
 // repository's, `published(message)` giving the source commit a content commit's message says it
 // publishes, as it was, and `outcome` what the purge gives once done beside the histories, as JSON.
 // `noted(step, more)`: called with `planned` before the source is pushed, `more` { before, after,
-// dropped, outcome }, the heads each branch had and is to have, `before` and `after`, { source,
-// content, record }, and the source commits that held nothing but what went, `dropped`; with
+// dropped, renamed, outcome }, the heads each branch had and is to have, `before` and `after`, {
+// source, content, record }, the source commits that held nothing but what went, `dropped`, and
+// each source commit whose identity changed, by its new one, or null where it went, `renamed`; with
 // `source` once the source is pushed, and with `content` once the content is. Gives { source: {
 // before, after, renamed, gone, dropped }, content: { before, after }, record, outcome }, `gone`
 // the source commits that are no more, and `dropped` those of them that held nothing else.
@@ -171,6 +177,7 @@ export async function purgeHistories({ source, content, by, at, pushedBy, plan, 
       before,
       after: { source: made.source.head, content: made.contentHead, record: made.noteCommit },
       dropped: [...made.source.gone],
+      renamed: made.renamed,
       outcome: made.planned.outcome ?? {},
     });
     try {

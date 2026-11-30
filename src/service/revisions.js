@@ -169,8 +169,11 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
 
     // The record of purges, { purges, pushes } (ADR 0078).
     purges,
-    // Looks at the record of purges again at the next call, as after a purge.
-    purgesChanged() {
+    // Looks at the record of purges again at the next call, as after a purge, and gives each save
+    // the purge rewrote, `renamed`, { [old sha]: new sha, or null where it went }, what was kept of
+    // it before.
+    purgesChanged(renamed = {}) {
+      known.carryOver(renamed);
       record.at = -Infinity;
     },
   };
