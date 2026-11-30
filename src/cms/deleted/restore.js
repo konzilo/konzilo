@@ -1,8 +1,9 @@
-// Restoring a deleted post, term or image library entry (ADR 0077): its last revision is saved at
+// Restoring a deleted post, term or library entry (ADR 0077): its last revision is saved at
 // once, at its own path, so under its own ID, a post as a draft, by one commit to the source
 // repository made through Forgejo's API with what Sveltia signed in with, as Sveltia's own saves
-// are, so that Forgejo records the Editor's push; then its form opens. A library entry comes back
-// with its original where the deletion took that too (ADR 0063).
+// are, so that Forgejo records the Editor's push; then its form opens. An image library entry comes back
+// with its original, and a document library entry with its PDF and its cover, where the deletion
+// took them too (ADR 0063).
 //
 // It goes through the same guards as a save from a form (ADR 0073): the lock of the entry's form,
 // held for the restore; and the check against the latest save, which is the deletion: where the

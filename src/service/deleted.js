@@ -1,4 +1,4 @@
-// The deleted posts, terms and image library entries (ADR 0077): each source file of one that a
+// The deleted posts, terms and library entries (ADR 0077): each source file of one that a
 // save removed, and that the source repository's history still holds. Deleting is a save like any
 // other, so the history keeps all an entry held until it is purged, and nothing is stored beside
 // it: what has been purged from the history is in no list.
@@ -10,22 +10,24 @@
 // learned again from its start.
 
 import { branchHead, commitsFrom, filesAt } from '../forgejo.js';
+import { DOCUMENT_LIBRARY_FOLDER, documentEntryFiles } from '../format/documents.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from '../format/masters.js';
 
 // The branch the editor saves to.
 const BRANCH = 'main';
 
-// Whether a source file is a post, a term or an image library entry of the site `site` describes:
-// { collection, kind } where it is, `kind` one of `post`, `term` and `image`, else null. A post is
-// `.md` and a term `.json` in its collection's folder, on a site in several languages in its
-// language's folder below it, and a library entry `.json` in the library's folder, which is in one
-// language.
+// Whether a source file is a post, a term, an image library entry or a document library entry of
+// the site `site` describes: { collection, kind } where it is, `kind` one of `post`, `term`,
+// `image` and `document`, else null. A post is `.md` and a term `.json` in its collection's folder,
+// on a site in several languages in its language's folder below it, and a library entry `.json` in
+// its library's folder, each library in one language.
 export function deletableIn(site) {
   const tags = site.languages.length > 1 ? site.languages.map(({ tag }) => tag) : null;
   const folders = [
     ...Object.values(site.types ?? {}).map(({ collection }) => [collection, '.md', tags, 'post']),
     ...Object.values(site.taxonomies ?? {}).map(({ collection }) => [collection, '.json', tags, 'term']),
     [IMAGE_LIBRARY_FOLDER, '.json', null, 'image'],
+    [DOCUMENT_LIBRARY_FOLDER, '.json', null, 'document'],
   ];
   return (path) => {
     const parts = path.split('/');
@@ -41,14 +43,16 @@ export function deletableIn(site) {
   };
 }
 
-// The original a library entry names, as its path in the source, or null.
-function originalOf(text) {
+// The files a library entry names, as paths in the source: an image library entry's original, a
+// document library entry's originals and its cover's.
+function filesOf(collection, text) {
   try {
-    const { src } = JSON.parse(text);
-    const [, name] = /^\/?media\/([^?#]+)$/.exec(typeof src === 'string' ? src : '') ?? [];
-    return name === undefined ? null : `${MEDIA_FOLDER}/${decodeURI(name)}`;
+    const value = JSON.parse(text);
+    if (collection === DOCUMENT_LIBRARY_FOLDER) return documentEntryFiles(value);
+    const [, name] = /^\/?media\/([^?#]+)$/.exec(typeof value?.src === 'string' ? value.src : '') ?? [];
+    return name === undefined ? [] : [`${MEDIA_FOLDER}/${decodeURI(name)}`];
   } catch {
-    return null;
+    return [];
   }
 }
 
@@ -111,7 +115,8 @@ export function deletions({ ask, textAt, saved }) {
     // given, by `deletable(path)` as deletableIn() gives it: { deleted, more }, each { path,
     // collection, commit, moment, account, last: { commit, text }, along }, `commit` the deletion's
     // and `last` the revision before it, and `along` the files that went with it and come back
-    // with it: a library entry's original, where the deletion took it too.
+    // with it: a library entry's original, and a document library entry's cover, where the deletion
+    // took each too.
     async list({ page = 1, perPage, collection = null, deletable }) {
       await learn();
       const { head, changed } = learned;
@@ -128,8 +133,8 @@ export function deletions({ ask, textAt, saved }) {
       const pushes = await saved(shown.map(({ commit, date }) => ({ sha: commit, date })));
       const deleted = await Promise.all(shown.map(async ({ path, collection: of, commit, parent }) => {
         const text = await textAt(path, parent);
-        const original = of === IMAGE_LIBRARY_FOLDER && text !== null ? originalOf(text) : null;
-        const along = original !== null && !files.has(original) && changed.get(original)?.commit === commit ? [original] : [];
+        const named = (of === IMAGE_LIBRARY_FOLDER || of === DOCUMENT_LIBRARY_FOLDER) && text !== null ? filesOf(of, text) : [];
+        const along = named.filter((one) => !files.has(one) && changed.get(one)?.commit === commit);
         return { path, collection: of, commit, ...pushes[commit], last: { commit: parent, text }, along };
       }));
       return { deleted, more: found.length > page * perPage };

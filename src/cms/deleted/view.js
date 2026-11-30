@@ -1,4 +1,4 @@
-// The *Deleted* page (ADR 0077): the posts, terms and image library entries deleted from the
+// The *Deleted* page (ADR 0077): the posts, terms and library entries deleted from the
 // source, newest deletion first, each with what its last save called it, its type, when it was
 // deleted and the account that pushed the deletion, a type at a time where one is chosen. A deleted
 // entry opens read-only, at its last revision, beside its revisions, which compare as a form's do,

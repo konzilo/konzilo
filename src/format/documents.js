@@ -95,6 +95,27 @@ function originalName(address) {
   }
 }
 
+// The source files an entry of the document library names, as paths in the source, once each, in
+// the entry's order: each original its `file` gives, below `documents/`, one for every language or
+// one by locale, then its cover's original, below `media/`; whatever else the entry holds or lacks,
+// as an old revision of it may. What a deletion takes with it, a restore brings back and a purge
+// takes from the history (ADR 0077, ADR 0078).
+export function documentEntryFiles(value) {
+  if (!isObject(value)) return [];
+  const files = typeof value.file === 'string' ? [value.file] : isObject(value.file) ? Object.values(value.file) : [];
+  const originals = files.map(originalName).filter((name) => name !== null).map((name) => `${DOCUMENTS_FOLDER}/${name}`);
+  const [, cover] = /^\/?media\/([^?#]+)$/.exec(isObject(value.cover) && typeof value.cover.src === 'string' ? value.cover.src.trim() : '') ?? [];
+  let coverPath = null;
+  if (cover !== undefined) {
+    try {
+      coverPath = `media/${decodeURI(cover)}`;
+    } catch {
+      coverPath = null;
+    }
+  }
+  return [...new Set([...originals, ...(coverPath === null ? [] : [coverPath])])];
+}
+
 // A value given once for every language, or by locale, each of `locales`, the site's: { value }, a
 // text, on a site in one language its own language's, else by locale in the site's order; or null.
 function byLocale(given, locales) {

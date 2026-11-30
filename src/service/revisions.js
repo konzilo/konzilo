@@ -6,7 +6,7 @@
 // learns of who pushed what it keeps in its data (pushes.js), since a commit's pusher never
 // changes, so that a save keeps its account when Forgejo forgets it, as after the account is
 // deleted, and a restart asks the feed only for what is new. The same history, and the same
-// pushes, give the deleted posts, terms and image library entries (deleted.js, ADR 0077). A save a
+// pushes, give the deleted posts, terms and library entries (deleted.js, ADR 0077). A save a
 // purge rewrote was pushed anew by the instance's account, so the feed names the purge's push; the
 // record of purges, which only that account writes, names the push that brought it as it was, and
 // is kept over the feed's word; and once a purge is done, each save whose identity it changed
@@ -160,7 +160,7 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
       return { revisions, more: shown.length === perPage };
     },
 
-    // A page of the deleted posts, terms and image library entries, newest deletion first, as
+    // A page of the deleted posts, terms and library entries, newest deletion first, as
     // deleted.js lists them, with the moment and the account of the push that deleted each.
     deleted: ({ page = 1, collection = null, deletable }) => removed.list({ page, perPage, collection, deletable }),
 

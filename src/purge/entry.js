@@ -1,8 +1,11 @@
-// A purge of a deleted post, term or image library entry (ADR 0078): every revision of its source
-// file goes from the source repository's history, and every content file the builds made from it
-// from the content repository's, with the rules that led to it or from or to an address it had
-// (ADR 0036), and, for an image library entry, its original, unless another entry or a file in the
-// current source names the same one (ADR 0055), with the masters made of it. Each save after the
+// A purge of a deleted post, term, image library entry or document library entry (ADR 0078): every
+// revision of its source file goes from the source repository's history, and every content file the
+// builds made from it from the content repository's, with the rules that led to it or from or to an
+// address it had (ADR 0036); for an image library entry, its original, and for a document library
+// entry, every original any revision of it named and its covers, each unless another entry or a
+// file in the current source names the same one (ADR 0055, ADR 0063), with the masters made of
+// them and the LFS objects no commit names any longer. A document's addresses go on answering that
+// it is gone, as its posts may still name it. Each save after the
 // oldest one rewritten gets a new identity: the content repository's commits name the source
 // commit they publish by its new one, and the record of purges (record.js) names the push that
 // brought each save as it was.
@@ -16,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { parse as parseYaml } from 'yaml';
 
 import { termSlug } from '../format/addresses.js';
-import { lfsObject } from '../format/documents.js';
+import { documentAddress, documentEntryFiles, documentFile, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER, factsFile, lfsObject, slugOfAddress } from '../format/documents.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from '../format/masters.js';
 import { keyOf, REDIRECTS_FILE } from '../format/redirects.js';
 import { POST_IDS_FILE } from '../format/write.js';
@@ -105,21 +108,44 @@ const addressKey = (address) => {
   }
 };
 
-// Whether an original is named by another library entry, in any revision, deleted or not, or by
-// a file of the source as it stands, but the entry purged.
+// The folders of the source that hold originals, each file in them an LFS pointer.
+const ORIGINALS = [MEDIA_FOLDER, DOCUMENTS_FOLDER];
+
+// The files a library entry's version names: an image library entry's original, a document
+// library entry's originals and its cover's.
+const filesNamedBy = (path, bytes) => (path.startsWith(`${DOCUMENT_LIBRARY_FOLDER}/`) ? documentEntryFiles(readJson(bytes)) : [originalOf(bytes)].filter(Boolean));
+
+// Whether an original, `media/<name>` or `documents/<name>`, is named by another library entry, in
+// any revision, deleted or not, or by a file of the source as it stands, but the entry purged.
 async function namedElsewhere(git, original, entry) {
-  const name = original.slice(MEDIA_FOLDER.length + 1);
-  const forms = [...new Set([`${MEDIA_FOLDER}/${name}`, `${MEDIA_FOLDER}/${encodeURI(name)}`])];
+  const folder = original.slice(0, original.indexOf('/'));
+  const name = original.slice(folder.length + 1);
+  const forms = [...new Set([`${folder}/${name}`, `${folder}/${encodeURI(name)}`])];
   let current = '';
   try {
     current = await gitText(git, ['grep', '-F', '-l', ...forms.flatMap((form) => ['-e', form]), BRANCH, '--']);
   } catch {
     current = '';
   }
-  if (current.split('\n').some((line) => line !== '' && !line.slice(BRANCH.length + 1).startsWith(`${MEDIA_FOLDER}/`))) return true;
-  const others = await versionsBelow(git, IMAGE_LIBRARY_FOLDER, entry);
+  if (current.split('\n').some((line) => line !== '' && !ORIGINALS.some((one) => line.slice(BRANCH.length + 1).startsWith(`${one}/`)))) return true;
+  const others = [...await versionsBelow(git, IMAGE_LIBRARY_FOLDER, entry), ...await versionsBelow(git, DOCUMENT_LIBRARY_FOLDER, entry)];
+  const paths = new Map(others.map(([path, blob]) => [blob, path]));
   const read = await blobsOf(git, others.map(([, blob]) => blob));
-  return [...read.values()].some((bytes) => originalOf(bytes) === original);
+  return [...read].some(([blob, bytes]) => filesNamedBy(paths.get(blob), bytes).includes(original));
+}
+
+// The LFS objects each pointer of the branch's history below `folders` names, by their oids.
+async function objectsNamed(git, folders) {
+  const raw = await gitText(git, ['log', '--format=', '--raw', '--no-abbrev', '--no-renames', BRANCH, '--', ...folders.map((folder) => `${folder}/`)]);
+  const blobs = [...new Set(raw.split('\n').filter((line) => line.startsWith(':')).map((line) => line.split(/\s+/)[3]).filter((sha) => !/^0+$/.test(sha)))];
+  return new Set([...(await blobsOf(git, blobs)).values()].map((bytes) => lfsObject(Buffer.from(bytes))?.oid).filter(Boolean));
+}
+
+// The LFS objects every version of each of `paths` named, once each.
+async function objectsOf(git, paths) {
+  const found = [];
+  for (const path of paths) found.push(...[...(await blobsOf(git, await versionsOf(git, path))).values()].map((bytes) => lfsObject(Buffer.from(bytes))).filter(Boolean));
+  return [...new Map(found.map((one) => [one.oid, one])).values()];
 }
 
 // Whether another translation of an entry, of the same ID in another language's folder, stands
@@ -152,8 +178,33 @@ function rulesWithout(bytes, { names, kind, addresses }) {
   return json(made);
 }
 
+// The content's rules once a document is purged, whose `addresses` go on answering that it is
+// gone: a rule from one of them that led to it answers so, one from elsewhere that led to it goes,
+// and so does a rule of the site's from one of them, which goes from the source: the file's new
+// text, or null where none changes.
+function documentRulesWithout(bytes, addresses) {
+  const read = readJson(bytes);
+  if (!Array.isArray(read?.rules)) return null;
+  let changed = false;
+  const rules = read.rules.flatMap((rule) => {
+    const from = addresses.has(addressKey(rule?.from));
+    if (addresses.has(addressKey(rule?.to))) {
+      changed = true;
+      return from ? [{ from: rule.from, status: 410 }] : [];
+    }
+    if (from && rule?.status !== 410) {
+      changed = true;
+      return [];
+    }
+    return [rule];
+  });
+  return changed ? json({ ...read, rules }) : null;
+}
+
 // What goes from the source: the entry's file, the originals only it names, the addresses its
-// own file gave it, and the slugs a term had.
+// own file gave it, and the slugs a term or a document had. `originals`: the LFS objects of the
+// originals that go, `{ oid, size }`, of which those no commit names once the history is rewritten
+// go from Forgejo too.
 async function sourcePlan(git, entry) {
   const { path, kind } = entry;
   if (await exists(git, `${BRANCH}:${path}`)) throw new PurgeRefusal('not-deleted');
@@ -171,12 +222,20 @@ async function sourcePlan(git, entry) {
       if (slug !== '') slugs.add(slug);
     }
   }
-  if (kind === 'image') {
-    for (const original of new Set(read.map(originalOf).filter(Boolean))) {
+  if (kind === 'document') {
+    for (const bytes of read) {
+      const slug = readJson(bytes)?.slug;
+      if (typeof slug === 'string' && slugOfAddress(documentAddress(slug)) === slug) {
+        slugs.add(slug);
+        addresses.add(addressKey(documentAddress(slug)));
+      }
+    }
+  }
+  if (kind === 'image' || kind === 'document') {
+    for (const original of new Set(read.flatMap((bytes) => filesNamedBy(path, bytes)))) {
       if (await namedElsewhere(git, original, path)) continue;
       drop.add(original);
-      const pointers = await blobsOf(git, await versionsOf(git, original));
-      originals.push(...[...pointers.values()].map((bytes) => lfsObject(Buffer.from(bytes))).filter(Boolean));
+      originals.push(...await objectsOf(git, [original]));
     }
   }
   addresses.delete(null);
@@ -194,7 +253,7 @@ async function ledgerPlan(git, entry) {
   const read = await blobsOf(git, await versionsOf(git, POST_IDS_FILE));
   for (const bytes of read.values()) {
     const ledger = readJson(bytes);
-    const held = entry.kind === 'post' ? ledger?.posts?.[key] : entry.kind === 'term' ? ledger?.terms?.[id] : null;
+    const held = entry.kind === 'post' ? ledger?.posts?.[key] : entry.kind === 'term' ? ledger?.terms?.[id] : entry.kind === 'document' ? ledger?.documents?.[id] : null;
     if (!held) continue;
     for (const one of [held.path, ...(held.paths ?? [])]) if (typeof one === 'string') paths.add(one);
     for (const one of [held.address, ...(held.addresses ?? [])]) addresses.add(addressKey(one));
@@ -204,7 +263,8 @@ async function ledgerPlan(git, entry) {
 }
 
 // The ledger without the entry, and with an Admin's file named by its new version where the
-// purge changed it: its new text, or null where nothing changes.
+// purge changed it: its new text, or null where nothing changes. A document stays in it, live
+// nowhere, with the addresses it was live at, so that each answers that it is gone (ADR 0036).
 function ledgerWithout(bytes, { kind, key, id, files }) {
   const ledger = readJson(bytes);
   if (ledger === null || typeof ledger !== 'object') return null;
@@ -217,6 +277,11 @@ function ledgerWithout(bytes, { kind, key, id, files }) {
   };
   if (kind === 'post') for (const part of ['posts', 'awaited', 'released']) without(part, key);
   if (kind === 'term') without('terms', id);
+  const document = kind === 'document' ? ledger.documents?.[id] : null;
+  if (document && document.address !== null) {
+    ledger.documents = { ...ledger.documents, [id]: { ...document, address: null } };
+    changed = true;
+  }
   for (const [path, hash] of Object.entries(ledger.files ?? {})) {
     if (files.has(hash)) {
       ledger.files[path] = files.get(hash);
@@ -258,7 +323,29 @@ async function entryPlan({ source, content, entry, before }) {
     if (!ledgers.has(at.commit)) ledgers.set(at.commit, at.read(POST_IDS_FILE).then((bytes) => (bytes === null ? null : readJson(bytes))));
     return ledgers.get(at.commit);
   };
-  const masters = plan.originals.length === 0 ? null : new RegExp(`^${MEDIA_FOLDER}/.+-(?:${plan.originals.map(({ oid }) => hashDigits(oid)).join('|')})\\.(?:webp|svg)$`);
+  // The LFS objects the source names once its history is rewritten, which is before the content
+  // repository's is: an original's object that one of them holds stays, as do the masters made of
+  // it, as another original holds the same bytes.
+  let sourceNames = null;
+  const namedInSource = () => {
+    sourceNames ??= objectsNamed(source.git, ORIGINALS);
+    return sourceNames;
+  };
+  const goneOriginals = async () => {
+    const named = await namedInSource();
+    return plan.originals.filter(({ oid }) => !named.has(oid));
+  };
+  let masters = null;
+  const isMaster = async (path) => {
+    masters ??= goneOriginals().then((gone) => (gone.length === 0 ? null : new RegExp(`^${MEDIA_FOLDER}/.+-(?:${gone.map(({ oid }) => hashDigits(oid)).join('|')})\\.(?:webp|svg)$`)));
+    return (await masters)?.test(path) ?? false;
+  };
+  // A document's published files, by each slug it had, which are its where the content's ledger
+  // says it was live there in the commit that wrote them, and not another's that took the slug
+  // later; and the LFS objects they named.
+  const documentSlugs = entry.kind === 'document' ? new Set([...plan.slugs, ...[...ledger.addresses].map(slugOfAddress).filter(Boolean)]) : new Set();
+  const documentPaths = new Map([...documentSlugs].flatMap((slug) => [[documentFile(slug), slug], [factsFile(slug), slug]]));
+  const published = before.content === null ? [] : await objectsOf(content.git, [...documentSlugs].map(documentFile));
   const termFolder = `${entry.collection}/${tag === null ? '' : `${tag}/`}`;
   const termPaths = new Set([...plan.slugs].map((slug) => `${termFolder}${slug}.json`));
   const slugsAt = new Map();
@@ -274,7 +361,8 @@ async function entryPlan({ source, content, entry, before }) {
   };
   const contentRules = ({ published }) => ({
     drop: async (path, at) => {
-      if (masters?.test(path)) return true;
+      if (path.startsWith(`${MEDIA_FOLDER}/`) && await isMaster(path)) return true;
+      if (documentPaths.has(path)) return (await ledgerAt(at))?.documents?.[id]?.address === documentAddress(documentPaths.get(path));
       if (entry.kind === 'post' && ledger.paths.has(path)) return (await ledgerAt(at))?.posts?.[ledger.key]?.path === path;
       if (entry.kind === 'term' && termPaths.has(path)) {
         const commit = published(at.message);
@@ -284,18 +372,26 @@ async function entryPlan({ source, content, entry, before }) {
     },
     change: (path, bytes) => {
       if (path === POST_IDS_FILE) return ledgerWithout(bytes, { kind: entry.kind, key: ledger.key, id, files });
-      if (path === REDIRECTS_FILE) return rulesWithout(bytes, { names, kind: entry.kind, addresses });
+      if (path === REDIRECTS_FILE) return entry.kind === 'document' ? documentRulesWithout(bytes, addresses) : rulesWithout(bytes, { names, kind: entry.kind, addresses });
       return null;
     },
   });
-  return { source: sourceRules, content: contentRules, outcome: { paths: [...plan.drop, ...ledger.paths], originals: plan.originals, addresses: [...addresses] } };
+  const outcome = { paths: [...plan.drop, ...ledger.paths, ...documentPaths.keys()], originals: plan.originals, published, addresses: [...addresses] };
+  // Once both histories are rewritten: the LFS objects no commit of either names any longer.
+  const settle = async () => {
+    const named = before.content === null ? new Set() : await objectsNamed(content.git, [DOCUMENTS_FOLDER]);
+    return { ...outcome, originals: await goneOriginals(), published: published.filter(({ oid }) => !named.has(oid)) };
+  };
+  return { source: sourceRules, content: contentRules, outcome, settle };
 }
 
-// Purges `entry`, { path, kind, collection }, `kind` one of `post`, `term` and `image`, as `by`,
+// Purges `entry`, { path, kind, collection }, `kind` one of `post`, `term`, `image` and
+// `document`, as `by`,
 // { login, name }, at `at`, as purgeHistories() does, which takes `tries`, `sleep` and `noted`.
 // Gives { source, content, record, outcome, paths, originals, addresses }, the first four as
 // purgeHistories() gives them, and in `outcome` and beside it `paths`, the files that went, of
-// both repositories, `originals`, the LFS objects, { oid, size }, that no commit names now, and
+// both repositories, `originals`, the LFS objects, { oid, size }, that no commit of the source
+// names now, `published`, those that no commit of the content repository names now, and
 // `addresses`, those the entry had, as rules match them, which the counts of addresses not found
 // then forget (ADR 0040). Throws a PurgeRefusal where the entry is not to be purged.
 export async function purgeEntry({ source, content, entry, by, at, pushedBy, tries, sleep, noted }) {

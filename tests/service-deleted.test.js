@@ -35,6 +35,10 @@ const TOPIC = 'topics/dddddddddddd.json';
 const IMAGE = 'image-library/eeeeeeeeeeee.json';
 const PICTURE = 'media/meadow.jpg';
 const SHARED = 'image-library/ffffffffffff.json';
+const DOCUMENT = 'document-library/gggggggggggg.json';
+const PDF = 'documents/report-0123456789.pdf';
+const COVER = 'media/report-cover.webp';
+const OTHER_DOCUMENT = 'document-library/hhhhhhhhhhhh.json';
 
 const push = (id, login, name, at, after, before) => ({ id, op_type: 'commit_repo', act_user: { login, full_name: name }, created: at, content: JSON.stringify({ HeadCommit: { Sha1: after }, CompareURL: `org/source/compare/${before}...${after}` }) });
 
@@ -188,6 +192,22 @@ describe('the deleted posts, terms and image library entries', () => {
     });
   }));
 
+  test('lists a deleted document library entry with its PDF and its cover, where the deletion took them', withService({ source: {
+    commits: [
+      { sha: 'c1', date: '2026-11-01T08:00:00Z', files: { [DOCUMENT]: JSON.stringify({ title: 'The report', slug: 'report', file: '/documents/report-0123456789.pdf', pages: 2, cover: { src: '/media/report-cover.webp', alt: '' } }), [PDF]: 'lfs', [COVER]: 'lfs', 'media/kept-cover.webp': 'lfs', [OTHER_DOCUMENT]: JSON.stringify({ title: 'Kept', slug: 'kept', file: '/documents/kept-9876543210.pdf', cover: { src: '/media/kept-cover.webp', alt: '', own: true } }), 'documents/kept-9876543210.pdf': 'lfs' } },
+      { sha: 'c2', date: '2026-11-02T08:00:00Z', files: { [DOCUMENT]: undefined, [PDF]: undefined, [COVER]: undefined } },
+      { sha: 'c3', date: '2026-11-03T08:00:00Z', files: { [OTHER_DOCUMENT]: undefined, 'documents/kept-9876543210.pdf': undefined } },
+    ],
+    feed: [],
+  } }, async ({ deleted }) => {
+    const { status, body } = await deleted('ebba');
+    assert.equal(status, 200);
+    assert.deepEqual(body.deleted.map(({ path, collection, along }) => ({ path, collection, along })), [
+      { path: OTHER_DOCUMENT, collection: 'document-library', along: ['documents/kept-9876543210.pdf'] },
+      { path: DOCUMENT, collection: 'document-library', along: [PDF, COVER] },
+    ], 'each file the deletion took comes back with it, and a cover it left stays where it is');
+  }));
+
   test('lists one type at a time, and a page at a time', withService({ perPage: 2 }, async ({ deleted }) => {
     assert.deepEqual((await deleted('anna', { collection: 'articles' })).body.deleted.map(({ path }) => path), [AGAIN, ARTICLE]);
     assert.deepEqual((await deleted('anna', { collection: 'authors' })).body, { deleted: [], more: false });
@@ -239,6 +259,7 @@ describe('which source files are posts, terms and image library entries', () => 
     assert.deepEqual(deletable('articles/aaaaaaaaaaaa.md'), { collection: 'articles', kind: 'post' });
     assert.deepEqual(deletable('topics/aaaaaaaaaaaa.json'), { collection: 'topics', kind: 'term' });
     assert.deepEqual(deletable('image-library/aaaaaaaaaaaa.json'), { collection: 'image-library', kind: 'image' });
+    assert.deepEqual(deletable('document-library/aaaaaaaaaaaa.json'), { collection: 'document-library', kind: 'document' });
     for (const path of ['articles/aaaaaaaaaaaa.json', 'topics/aaaaaaaaaaaa.md', 'articles/.gitkeep', 'articles/en-GB/aaaaaaaaaaaa.md', 'menus/main.json', 'settings.json', 'media/meadow.jpg', 'redirects.json', 'start.page.md', 'other/aaaaaaaaaaaa.md']) {
       assert.equal(deletable(path), null, path);
     }
@@ -249,6 +270,7 @@ describe('which source files are posts, terms and image library entries', () => 
     assert.deepEqual(deletable('articles/en-GB/aaaaaaaaaaaa.md'), { collection: 'articles', kind: 'post' });
     assert.deepEqual(deletable('topics/sv-SE/aaaaaaaaaaaa.json'), { collection: 'topics', kind: 'term' });
     assert.deepEqual(deletable('image-library/aaaaaaaaaaaa.json'), { collection: 'image-library', kind: 'image' }, 'the library is in one language');
-    for (const path of ['articles/aaaaaaaaaaaa.md', 'articles/de-DE/aaaaaaaaaaaa.md', 'image-library/sv-SE/aaaaaaaaaaaa.json']) assert.equal(deletable(path), null, path);
+    assert.deepEqual(deletable('document-library/aaaaaaaaaaaa.json'), { collection: 'document-library', kind: 'document' }, 'so is the document library');
+    for (const path of ['articles/aaaaaaaaaaaa.md', 'articles/de-DE/aaaaaaaaaaaa.md', 'image-library/sv-SE/aaaaaaaaaaaa.json', 'document-library/sv-SE/aaaaaaaaaaaa.json', 'documents/report-0123456789.pdf']) assert.equal(deletable(path), null, path);
   });
 });

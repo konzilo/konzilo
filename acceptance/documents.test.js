@@ -10,7 +10,11 @@
 // count and a WebP cover PDF.js drew of its first page; a corrected file, which keeps the entry and
 // its slug; the list, which says each entry's size and the published posts that name it; and a
 // deletion, refused while a published post names the document, and taking its PDF with it where
-// only a draft does.
+// only a draft does. Last, a document library entry deleted while a published post names it: listed
+// among the deleted entries with its PDF and its cover, restored with them, deleted again and purged
+// by an Admin (ADR 0077, ADR 0078), after which neither repository, cloned anew, holds any of its
+// files, Forgejo holds none of its LFS objects in either, the post that names it is refused, naming
+// its field, and its address answers 410.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -18,8 +22,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
+import sharp from 'sharp';
+
 import { openEditor, openNew, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
+import { restoreDeleted } from '../src/cms/deleted/restore.js';
 import { pdfOf } from '../tests/lib/pdf.js';
 
 const PDF = Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
@@ -269,5 +276,133 @@ describe('a document', () => {
     await until('the document gone', async () => (await get(DOCUMENT('/documents/annual-report-2026.pdf'))).status === 410);
     assert.equal((await get(DOCUMENT('/documents/annual-report.pdf'), { redirect: 'manual' })).status, 410);
     assert.equal((await get(DOCUMENT('/documents/never-published.pdf'))).status, 404);
+  });
+
+  describe('deleted, restored and purged', () => {
+    const PURGED = 'document-library/d0c000000003.json';
+    const POST = 'reports/cccccccccccc.md';
+    const FIRST = Buffer.from('%PDF-1.7\n% the report to purge, with a mistake\n%%EOF\n');
+    const SECOND = Buffer.from('%PDF-1.7\n% the report to purge, corrected\n%%EOF\n');
+    const named = (file, cover) => JSON.stringify({ title: 'Report to purge', slug: 'report-to-purge', file: `/${file}`, pages: 1, cover: { src: `/${cover}`, alt: '' } });
+    const files = { first: 'documents/report-to-purge-1111111111.pdf', second: 'documents/report-to-purge-2222222222.pdf', firstCover: 'media/report-to-purge-cover-1.webp', secondCover: 'media/report-to-purge-cover-2.webp' };
+    // A purge waits for Forgejo to let go of what went, and an LFS object only a minute after it came.
+    const PURGED_WITHIN = 600_000;
+    let credential;
+    let covers;
+
+    const service = async (path, init = {}) => {
+      const answer = await get(`${site.origin.admin}${path}`, { ...init, headers: { authorization: credential, ...(init.body ? { 'content-type': 'application/json' } : {}) } });
+      const text = await answer.text();
+      return { status: answer.status, body: text ? JSON.parse(text) : null };
+    };
+    const remove = async (message, paths) => {
+      const operations = [];
+      for (const path of paths) operations.push({ operation: 'delete', path, sha: (await (await api(`/repos/${site.name}/source/contents/${path}`)).json()).sha });
+      const saved = await api(`/repos/${site.name}/source/contents?sudo=anna`, { method: 'POST', body: JSON.stringify({ message, files: operations }) });
+      assert.ok(saved.ok, `${message}: ${saved.status}`);
+    };
+    const object = (bytes) => ({ oid: sha(bytes), size: bytes.length });
+    // Whether Forgejo holds each LFS object in a repository, as its batch API answers whoever may
+    // read it.
+    const held = async (repository, objects) => {
+      const answer = await get(`${site.origin.git}/${site.name}/${repository}.git/info/lfs/objects/batch`, {
+        method: 'POST',
+        headers: { authorization: `Basic ${Buffer.from(`konzilo:${token}`).toString('base64')}`, accept: 'application/vnd.git-lfs+json', 'content-type': 'application/vnd.git-lfs+json' },
+        body: JSON.stringify({ operation: 'download', transfers: ['basic'], objects }),
+      });
+      assert.ok(answer.ok, `the LFS batch of ${repository}: ${answer.status}`);
+      return (await answer.json()).objects.map(({ error }) => error?.code !== 404);
+    };
+    // A repository cloned anew from Forgejo, inside the copy, where Git reaches it: every path any
+    // commit of any branch holds.
+    const pathsAnew = (name) => new Set(site.compose('run', '--rm', '--no-deps', '-T', '--entrypoint', 'sh', 'purge', '-c', [
+      'set -e',
+      'cd /tmp',
+      `H="Authorization: Basic $(printf 'konzilo:%s' "$(cat /secret/token)" | base64 -w0)"`,
+      `GIT_LFS_SKIP_SMUDGE=1 git -c http.extraHeader="$H" clone --quiet --mirror http://forgejo:3000/${site.name}/${name}.git r`,
+      'cd r',
+      'git log --all --format= --name-only | sort -u',
+    ].join('\n')).split('\n').filter(Boolean));
+    const record = () => JSON.parse(site.compose('exec', '-T', 'builder', 'cat', '/control/published.json'));
+    const etag = async () => {
+      const answer = await get(DOCUMENT('/documents/report-to-purge.pdf'));
+      await answer.arrayBuffer();
+      return answer.status === 200 ? answer.headers.get('ETag') : null;
+    };
+
+    before(async () => {
+      const session = await openEditor('chromium', site);
+      try {
+        await signIn(session, site);
+        credential = `token ${JSON.parse(await session.page.evaluate(() => localStorage.getItem('sveltia-cms.user'))).token}`;
+      } finally {
+        await session.browser.close();
+      }
+      const cover = (red) => sharp({ create: { width: 1600, height: 1200, channels: 3, background: { r: red, g: 40, b: 40 } } }).webp().toBuffer();
+      covers = { first: await cover(200), second: await cover(90) };
+      await save('Add a report to purge', { [files.first]: FIRST, [files.firstCover]: covers.first, [PURGED]: named(files.first, files.firstCover), [POST]: '---\ntitle: The report to purge\nslug: the-report-to-purge\nstatus: published\nfile: d0c000000003\n---\n\nA report.\n' });
+      await until('the document published', async () => (await etag()) === `"${sha(FIRST)}"`);
+      // A corrected file, with a new cover; the first file and cover stay, named by no entry.
+      await save('Correct the report to purge', { [files.second]: SECOND, [files.secondCover]: covers.second, [PURGED]: named(files.second, files.secondCover) });
+      await until('the corrected document published', async () => (await etag()) === `"${sha(SECOND)}"`);
+      // Deleted with its file and its cover, as the document library deletes it, while the post
+      // still names it.
+      await remove('Delete the report to purge', [PURGED, files.second, files.secondCover]);
+    }, { timeout: 1_200_000 });
+
+    test('is listed among the deleted entries with its PDF and its cover, and restored with them', { timeout: 600_000 }, async () => {
+      const listed = await until('the deleted entry listed', async () => (await service('/_konzilo/deleted?collection=document-library')).body?.deleted?.find(({ path }) => path === PURGED), 120_000);
+      assert.deepEqual(listed.along, [files.second, files.secondCover]);
+      const restored = await restoreDeleted({
+        entry: listed,
+        api: `${site.origin.git}/api/v1`,
+        repository: `${site.name}/source`,
+        branch: 'main',
+        credential: () => credential,
+        ask: get,
+        lock: { beforeRestoring: async () => ({ done: async () => {} }) },
+        latestSave: async () => null,
+      });
+      assert.deepEqual(restored, { restored: true });
+      assert.match((await blobOf('source', files.second)).toString(), pointerTo(SECOND), 'its PDF back in Git LFS');
+      assert.ok(Buffer.from(await (await api(`/repos/${site.name}/source/media/${files.second}`)).arrayBuffer()).equals(SECOND));
+      assert.ok(Buffer.from(await (await api(`/repos/${site.name}/source/media/${files.secondCover}`)).arrayBuffer()).equals(covers.second), 'its cover back');
+      assert.equal(JSON.parse((await blobOf('source', PURGED)).toString()).file, `/${files.second}`);
+      await until('the document published again', async () => (await etag()) === `"${sha(SECOND)}"`);
+    });
+
+    test('is purged by an Admin while a post names it: no commit of either repository reaches its files, Forgejo holds none of its LFS objects, the post is refused and its address answers 410', { timeout: 1_200_000 }, async () => {
+      await remove('Delete the report to purge again', [PURGED, files.second, files.secondCover]);
+      await until('the deleted entry listed', async () => (await service('/_konzilo/deleted?collection=document-library')).body?.deleted?.some(({ path }) => path === PURGED), 120_000);
+      assert.deepEqual(await held('source', [object(FIRST), object(SECOND)]), [true, true]);
+      assert.deepEqual(await held('content', [object(FIRST), object(SECOND)]), [true, true], 'both files were published');
+
+      const asked = await service('/_konzilo/purge', { method: 'POST', body: JSON.stringify({ path: PURGED, course: 'anyway' }) });
+      assert.equal(asked.status, 202, JSON.stringify(asked.body));
+      const { id } = asked.body.purge;
+      const ended = await until('the purge ended', async () => {
+        const now = (await service('/_konzilo/purge')).body.purge;
+        return now?.id === id && ['done', 'failed'].includes(now.state) ? now : null;
+      }, PURGED_WITHIN);
+      assert.equal(ended.state, 'done', JSON.stringify(ended));
+
+      const source = pathsAnew('source');
+      for (const path of [PURGED, ...Object.values(files)]) assert.ok(!source.has(path), `no source commit holds ${path}`);
+      assert.ok(source.has(POST), 'the post that names it stays');
+      const content = pathsAnew('content');
+      for (const path of ['documents/report-to-purge.pdf', 'documents/report-to-purge.json']) assert.ok(!content.has(path), `no content commit holds ${path}`);
+      assert.ok(![...content].some((path) => path.startsWith('media/report-to-purge-cover-')), 'nor a master of its covers');
+      assert.deepEqual(await held('source', [object(FIRST), object(SECOND), object(covers.first), object(covers.second)]), [false, false, false, false], 'its LFS objects are gone from the source');
+      assert.deepEqual(await held('content', [object(FIRST), object(SECOND)]), [false, false], 'and from the content repository');
+
+      await until('its address gone', async () => {
+        const answer = await get(DOCUMENT('/documents/report-to-purge.pdf'));
+        await answer.arrayBuffer();
+        return answer.status === 410;
+      });
+      const refused = record().posts[POST];
+      assert.equal(refused.state, 'refused', JSON.stringify(refused));
+      assert.ok(refused.refusals.some(({ name, field }) => name === 'refusal.document-gone' && (field?.name ?? field) === 'file'), JSON.stringify(refused.refusals));
+    });
   });
 });

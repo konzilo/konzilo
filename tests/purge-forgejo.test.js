@@ -5,6 +5,7 @@
 // archives among them, leaves the purge unfinished rather than done.
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -47,8 +48,16 @@ function site() {
   const deleted = source.save({ files: { [PATH]: null } });
   content.save({ files: { 'articles/the-secret.md': null, '.post-ids.json': json({ posts: { kept: { path: 'articles/kept.md' }, [ID]: { path: null, address: '/the-secret/' } } }) }, message: `Publish ${deleted.slice(0, 12)}` });
   const asked = [];
-  const api = { failing: null };
-  const get = async (url, { method = 'GET' } = {}) => {
+  // `lfs`: the LFS objects each repository holds, by their oids, which `gc_lfs` lets go of.
+  const api = { failing: null, lfs: {} };
+  const get = async (url, { method = 'GET', body } = {}) => {
+    if (url.includes('.git/info/lfs/objects/batch')) {
+      const of = url.slice(forgejo.length + 1, url.indexOf('.git/info/'));
+      asked.push(`${method} ${of} LFS`);
+      const objects = JSON.parse(body).objects.map(({ oid, size }) => ({ oid, size, ...(api.lfs[of]?.has(oid) ? { actions: { download: {} } } : { error: { code: 404, message: 'Object does not exist' } }) }));
+      return { ok: true, status: 200, json: async () => ({ objects }) };
+    }
+    if (url.endsWith('/admin/cron/gc_lfs')) api.lfs = {};
     // Forgejo here is a folder, which its API's addresses begin with.
     const { pathname } = new URL(url.slice(url.indexOf('/api/v1/')), 'http://forgejo');
     asked.push(`${method} ${pathname}`);
@@ -140,6 +149,34 @@ describe('a purge in the site\'s Forgejo', () => {
     await assert.rejects(purgeOf(one, { work, control })({ ...REQUEST, path: 'articles/kept.md' }, progressOf(shared, { id: REQUEST.id, request: { ...REQUEST, path: 'articles/kept.md' }, steps: [] })), /not-deleted/);
     assert.equal(shared.progress(), null);
     assert.ok(!existsSync(join(work, REQUEST.id)));
+  });
+});
+
+describe('a purge of a document in the site\'s Forgejo', () => {
+  test('has Forgejo let go of its LFS objects in both repositories, and is done only once neither holds them', async () => {
+    const one = site();
+    const pdf = '%PDF-1.7 the report';
+    const oid = createHash('sha256').update(pdf).digest('hex');
+    const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize ${pdf.length}\n`;
+    const entry = 'document-library/gggggggggggg.json';
+    const made = one.source.save({ files: { [entry]: json({ title: 'The report', slug: 'report', file: '/documents/report-0123456789.pdf' }), 'documents/report-0123456789.pdf': pointer } });
+    one.content.save({ files: { 'documents/report.pdf': pointer, 'documents/report.json': json({ title: 'The report', type: 'pdf', size: pdf.length, pages: null, hash: oid, cover: null }), '.post-ids.json': json({ posts: { kept: { path: 'articles/kept.md' } }, documents: { gggggggggggg: { address: '/documents/report.pdf', addresses: ['/documents/report.pdf'] } } }) }, message: `Publish ${made.slice(0, 12)}` });
+    const deleted = one.source.save({ files: { [entry]: null, 'documents/report-0123456789.pdf': null } });
+    one.content.save({ files: {}, message: `Publish ${deleted.slice(0, 12)}` });
+    one.api.lfs = { 'org/source': new Set([oid]), 'org/content': new Set([oid]) };
+
+    const folder = newFolder();
+    const shared = purgeControl(join(folder, 'purge-control'));
+    const request = { ...REQUEST, path: entry, collection: 'document-library', kind: 'document' };
+    const result = await forgejoPurge({ forgejo: one.forgejo, repository: 'org/source', token: 't', work: join(folder, 'work'), control: buildControl(join(folder, 'control')), get: one.get, sleep: async () => {} })(request, progressOf(shared, { id: request.id, request, steps: [] }));
+    assert.deepEqual(result.originals, [{ oid, size: pdf.length }]);
+    assert.deepEqual(result.published, [{ oid, size: pdf.length }]);
+    assert.ok(one.asked.includes('POST /api/v1/admin/cron/gc_lfs'));
+    assert.ok(one.asked.includes('POST org/source LFS') && one.asked.includes('POST org/content LFS'), 'it asks both repositories whether they hold the objects');
+    assert.equal(one.asked.lastIndexOf('POST org/content LFS') > one.asked.indexOf('POST /api/v1/admin/cron/gc_lfs'), true, 'until the content repository holds them no more');
+    assert.deepEqual(shared.progress().steps, ['planned', 'source', 'content', 'collected', 'archives', 'log']);
+    const fresh = cloned(one.content.bare);
+    assert.ok(!everyPath(fresh).has('documents/report.pdf'));
   });
 });
 

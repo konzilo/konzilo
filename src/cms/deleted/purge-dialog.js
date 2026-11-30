@@ -9,6 +9,7 @@
 
 import { say } from '../interface-language.js';
 import { momentValue, wordsShown } from '../refusals.js';
+import { DOCUMENT_LIBRARY_FOLDER } from '../../format/documents.js';
 import { IMAGE_LIBRARY_FOLDER } from '../../format/masters.js';
 import { fetchedEntry } from './client.js';
 
@@ -60,6 +61,9 @@ function formShown({ form, name, since }, collectionOf) {
 const FAILED = { 'not-deleted': 'deleted.purgeFailed-not-deleted', 'not-found': 'deleted.purgeFailed-not-found', unanswered: 'deleted.purgeFailed-unanswered', unfinished: 'deleted.purgeFailed-unfinished' };
 const failedWords = (reason) => say(FAILED[reason] ?? 'deleted.purgeFailed-broke');
 
+// What goes with a library entry, in words, by its library; a post's or a term's is `deleted.purgeWhat`.
+const PURGE_WHAT = { [IMAGE_LIBRARY_FOLDER]: 'deleted.purgeWhatImage', [DOCUMENT_LIBRARY_FOLDER]: 'deleted.purgeWhatDocument' };
+
 // A deleted entry as the dialog purges it, `row` as the *Deleted* page lists it: what it is
 // called, what goes, and how it is confirmed and asked for, kept for the page from the moment it
 // starts.
@@ -69,7 +73,7 @@ function entrySubject(row, service, collectionOf) {
   return {
     heading: wordsShown({ name: 'deleted.purgeTitle', values }),
     during: wordsShown({ name: 'deleted.purgeOf', values }),
-    what: say(row.collection === IMAGE_LIBRARY_FOLDER ? 'deleted.purgeWhatImage' : 'deleted.purgeWhat'),
+    what: say(PURGE_WHAT[row.collection] ?? 'deleted.purgeWhat'),
     noWayBack: say('deleted.purgeNoWayBack'),
     write: wordsShown({ name: 'deleted.purgeWrite', values: { title } }),
     matches: (written) => written.trim() === title.trim(),
