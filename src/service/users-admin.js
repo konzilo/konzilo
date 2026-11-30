@@ -29,8 +29,6 @@ export const USERS_PATH = '/_konzilo/users';
 // The most a colleague to add takes, as JSON, and a role to give or a username typed to confirm.
 const COLLEAGUE_LIMIT = 4096;
 const ROLE_LIMIT = 256;
-// What may be asked of a person below the page's path, with the methods each takes.
-const ACTIONS = new Set(['link', 'role', 'remove', 'restore', 'delete']);
 // How long the accounts' program is waited for, which makes an account, puts it in a team and has
 // Forgejo send a mail, and how often its answer is looked for.
 const ANSWERED_WITHIN = 60_000;
@@ -232,13 +230,17 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
     return answer.sent === true ? answerJson(outgoing, 202, { sent: true }) : answerJson(outgoing, 502, {});
   };
 
+  // What may be asked of a person below the page's path, `/<login>/<action>`, each by POST alone,
+  // and what answers it.
+  const ACTIONS = { link: sendLink, role: setRole, remove, restore, delete: erase };
+
   return {
     owns: (pathname) => pathname === USERS_PATH || pathname.startsWith(`${USERS_PATH}/`),
 
     async answer(incoming, outgoing, pathname) {
       const below = pathname.slice(USERS_PATH.length);
       const [, login, action] = /^\/([^/]+)\/([a-z]+)$/.exec(below) ?? [];
-      if (below !== '' && !ACTIONS.has(action)) {
+      if (below !== '' && !Object.hasOwn(ACTIONS, action ?? '')) {
         incoming.resume();
         return answerJson(outgoing, 404, {});
       }
@@ -259,11 +261,7 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
           } catch {
             decoded = '';
           }
-          if (action === 'role') return await setRole(incoming, outgoing, decoded, withRemoved);
-          if (action === 'remove') return await remove(incoming, outgoing, decoded, withRemoved);
-          if (action === 'restore') return await restore(incoming, outgoing, decoded, withRemoved);
-          if (action === 'delete') return await erase(incoming, outgoing, decoded, withRemoved);
-          return await sendLink(incoming, outgoing, decoded);
+          return await ACTIONS[action](incoming, outgoing, decoded, withRemoved);
         }
         if (incoming.method === 'POST') return await add(incoming, outgoing, withRemoved);
         incoming.resume();
