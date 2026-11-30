@@ -536,8 +536,8 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     const body = await bodyOf(incoming, CODE_FORM_LIMIT);
     const form = new URLSearchParams(body === null ? '' : body.toString('utf8'));
     const windowStart = new Date(now().getTime() - CODE_MINUTES * MINUTE).toISOString();
-    // `429`, with how long until `since`, a moment in the window, has left it, and what stops no
-    // more is asked again.
+    // `429` for a limit that stops what was asked, saying how long until `since`, a moment in the
+    // window, has left it, and with it the limit.
     const stopped = (which, since) => {
       const seconds = Math.max(1, Math.ceil((new Date(since).getTime() + CODE_MINUTES * MINUTE - now().getTime()) / 1000));
       return page(outgoing, 429, which, { action, wait: Math.ceil(seconds / 60), headers: { 'retry-after': String(seconds) } });
