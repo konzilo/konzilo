@@ -14,6 +14,13 @@ export const DOCUMENTS_FOLDER = 'documents';
 // The type of a field of the site's own that names documents.
 export const DOCUMENT = 'document';
 
+// The collection of a site's content collections that holds the documents' facts, which a site
+// has when a type of it names documents.
+export const DOCUMENTS_COLLECTION = DOCUMENTS_FOLDER;
+
+// Whether a field of any of `types`, a checked site description's, names documents.
+export const namesDocuments = (types) => Object.values(types).some((type) => type.fields.some((field) => field.kind === DOCUMENT));
+
 // The largest document the site takes.
 export const MOST_DOCUMENT_BYTES = 100 * 1024 * 1024;
 
@@ -105,3 +112,17 @@ export function readDocumentEntry(value, locales) {
 // A document's facts file, `documents/<slug>.json`: its title, its type, its size in bytes, its
 // pages, its original's SHA-256, and its cover, a master and its alt text, or null.
 export const factsText = ({ title, size, pages, hash, cover }) => `${JSON.stringify({ title, type: PDF, size, pages, hash, cover }, null, 2)}\n`;
+
+// The units a document's size is written in, decimal, as Intl names them.
+const SIZE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'];
+
+// A document's size, `bytes`, as a visitor reads it beside its type, in the language of `locale`,
+// `sv_SE` or `sv-SE`, with its decimal mark: `2.4 MB` in British English and `2,4 MB` in Swedish,
+// in the unit that keeps the number below a thousand once it is rounded to one decimal, and the
+// unit's short name as the language writes it, so that no catalogue holds a word of it.
+export function documentSizeText(bytes, locale) {
+  const tag = String(locale).replace('_', '-');
+  let step = 0;
+  while (step < SIZE_UNITS.length - 1 && Math.round(bytes / 1000 ** step * 10) / 10 >= 1000) step += 1;
+  return new Intl.NumberFormat(tag, { style: 'unit', unit: SIZE_UNITS[step], unitDisplay: 'short', maximumFractionDigits: 1 }).format(bytes / 1000 ** step);
+}

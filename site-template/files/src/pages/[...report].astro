@@ -1,0 +1,38 @@
+---
+// A report, the site template's sample of a type of the site's own, at its
+// address: /reports/<slug>/, as the type's address in site-description.json
+// has it, under its language's prefix on a site in several languages. It
+// shows its title and its date, then its documents, the field `documents`, a
+// field of the type `document`, as a list of links, each with the document's
+// type and size after it, in the class the core writes after a link to a
+// document in a body, `kn-content-file`: `PDF, 2.4 MB`, the size in the
+// page's language's decimal mark, from Konzilo's documentsOf(). Then its body,
+// through Konzilo's Body, wrapped in the class the body styles name
+// (astro.config.mjs).
+import Body from '@kntnt/konzilo/astro/Body.astro';
+import { documentsOf } from '@kntnt/konzilo/astro/documents';
+import { longDate } from '@kntnt/konzilo/astro/helpers';
+import { entryPages } from '@kntnt/konzilo/astro/languages';
+import { render } from 'astro:content';
+import Site from '../layouts/Site.astro';
+
+export function getStaticPaths() {
+  return entryPages('reports', 'report');
+}
+
+const { entry: report, page } = Astro.props;
+const { Content } = await render(report);
+const documents = await documentsOf(report);
+---
+<Site entry={report} page={page}>
+  <main class="body-text">
+    <h1>{report.data.title}</h1>
+    <p class="meta-line"><time datetime={report.data.date.toISOString()}>{longDate(report.data.date, Astro.url)}</time></p>
+    {documents.length > 0 && (
+      <ul class="documents">
+        {documents.map(({ address, title, type, sizeText }) => <li><a href={address}>{title}</a> <span class="kn-content-file">{type}, {sizeText}</span></li>)}
+      </ul>
+    )}
+    <Body post={report} page={page}><Content /></Body>
+  </main>
+</Site>

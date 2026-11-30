@@ -29,7 +29,7 @@ docker compose down                 # stops it, and keeps what is saved
 
 `new-site` needs git, Node and npm, and curl for a release, and Compose needs Docker. The site's name becomes its folder and later its hostnames, so it must be a hostname label: lowercase letters, digits and inner hyphens, at most 63 characters.
 
-The template's `site-description.json` is the demo model, in British English (`"language": "en_GB"`), with one form, `contact`, which a page of the demo content places. `demo-content/` holds what that model's content files look like, as `content-format.md` describes them.
+The template's `site-description.json` is the demo model, in British English (`"language": "en_GB"`), with one form, `contact`, which a page of the demo content places, and one type of the site's own as a sample, the report, whose field `documents` names documents of the document library, and whose page, `src/pages/[...report].astro`, lists them as links, each with its type and size after it, through Konzilo's `documentsOf()`. The demo content holds no report. `demo-content/` holds what that model's content files look like, as `content-format.md` describes them.
 
 ## The start page
 

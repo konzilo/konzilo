@@ -97,6 +97,7 @@ test('gives a body that takes post lists what a list may name, as the intake che
       },
       page: { label: 'Page', plural: 'Pages', taxonomies: [], fields: dated },
       canvas: { label: 'Canvas', plural: 'Canvases', taxonomies: [], fields: dated },
+      report: { label: 'Report', plural: 'Reports', taxonomies: [], fields: { date: dated.date } },
     },
     presentations: {
       list: { label: 'List', options: [{ name: 'date', type: 'boolean', required: false, label: 'Date' }, { name: 'excerpt', type: 'boolean', required: false, label: 'Excerpt' }] },
@@ -137,11 +138,11 @@ test('tells a body\'s field every public host the site answers on, and what each
   const body = field(cmsConfig(siteDescription(declared), place).collections.find((one) => one.name === 'articles').fields, 'body');
   assert.deepEqual(body.links, {
     hosts: ['localhost:4401', '127.0.0.1:4401', '[::1]:4401'],
-    types: { article: 'Article', page: 'Page', canvas: 'Canvas' },
+    types: { article: 'Article', page: 'Page', canvas: 'Canvas', report: 'Report' },
     taxonomies: { topics: 'Topic' },
   });
   const swedish = field(cmsConfig(siteDescription(declared), { ...place, site: 'https://www.example.com', language: 'sv' }).collections.find((one) => one.name === 'articles').fields, 'body');
-  assert.deepEqual(swedish.links, { hosts: ['www.example.com'], types: { article: 'Artikel', page: 'Sida', canvas: 'Arbetsyta' }, taxonomies: { topics: 'Ämne' } });
+  assert.deepEqual(swedish.links, { hosts: ['www.example.com'], types: { article: 'Artikel', page: 'Sida', canvas: 'Arbetsyta', report: 'Rapport' }, taxonomies: { topics: 'Ämne' } });
 });
 
 test('refers to a term and a parent by ID', () => {
@@ -179,13 +180,15 @@ test('gives the built-in types and taxonomies the core\'s labels in the interfac
     articles: ['article', 'Articles'],
     pages: ['page', 'Pages'],
     canvases: ['canvas', 'Canvases'],
+    reports: ['report', 'Reports'],
     authors: ['author', 'Authors'],
     categories: ['category', 'Categories'],
     topics: ['topic', 'Topics'],
     'image-library': ['image', 'Image library'],
   });
   const swedish = cmsConfig(description, { ...place, language: 'sv' });
-  assert.deepEqual(Object.values(labels(swedish)).slice(0, 6), [['artikel', 'Artiklar'], ['sida', 'Sidor'], ['arbetsyta', 'Arbetsytor'], ['författare', 'Författare'], ['kategori', 'Kategorier'], ['ämne', 'Ämnen']]);
+  // The sample type of the site's own by the labels the site gives it in each language.
+  assert.deepEqual(Object.values(labels(swedish)).slice(0, 7), [['artikel', 'Artiklar'], ['sida', 'Sidor'], ['arbetsyta', 'Arbetsytor'], ['rapport', 'Rapporter'], ['författare', 'Författare'], ['kategori', 'Kategorier'], ['ämne', 'Ämnen']]);
   assert.equal(field(collection('articles').fields, 'authors').label, 'Authors');
   assert.equal(field(swedish.collections.find((one) => one.name === 'articles').fields, 'category').label, 'Kategori');
   assert.equal(field(collection('authors').fields, 'description').label, 'Biography');
@@ -576,7 +579,8 @@ describe('the interface language', () => {
       assert.deepEqual(settings.filter(([, one]) => ![...texts].some((shownText) => shownText === one || shownText?.startsWith?.(`${one} `))), [], `${language}: settings texts the form does not show`);
     }
     const swedish = new Set(Object.values(catalogue('sv')));
-    const own = new Set([...Object.values(site.types).map((type) => type.plural), ...Object.values(site.forms).map((form) => form.label)]);
+    // A label the site gives by language is the site's own in each.
+    const own = new Set([...Object.values(site.types).flatMap((type) => (typeof type.plural === 'object' ? Object.values(type.plural) : [type.plural])), ...Object.values(site.forms).map((form) => form.label)]);
     // Or a hint of the catalogue's that names the server's ceiling in the catalogue's words.
     const ceiling = new RegExp(`^${catalogue('sv')['form.shareLinksCeiling'].replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace('{days}', '[0-9]+')}$`);
     const withCeiling = (one) => [...swedish].some((text) => one.startsWith(`${text} `) && ceiling.test(one.slice(text.length + 1)));
@@ -1049,8 +1053,14 @@ describe('the form\'s field groups', () => {
         'group-terms': ['authors', 'category', 'topics'],
         'group-headline': ['eyebrow', 'headline', 'subheadline'],
       },
+      // The sample type of the site's own, a report, has its own fields outside the core's groups.
+      frontmatter: {
+        'group-name': ['title', 'slug'],
+        'group-status': ['status', 'date', 'triggers'],
+      },
     });
     for (const name of ['articles', 'pages', 'canvases']) assert.equal(collection(name).format, 'yaml-frontmatter', name);
+    assert.equal(collection('reports').format, 'frontmatter');
   });
 
   test('keep each field\'s language on a site in several: a group of fields alike in each is alike, and one with a text per language is per language', () => {
@@ -1108,8 +1118,8 @@ describe('labels in phrases', () => {
   // "Lägg till {name}", and by its plural alone.
   test('give a collection\'s singular label as it stands in a phrase, the core\'s and the site\'s alike, and an abbreviation as it is', () => {
     const singular = (made) => Object.fromEntries(made.collections.filter((each) => each.label_singular).map((each) => [each.name, each.label_singular]));
-    assert.deepEqual(singular(swedish), { articles: 'artikel', pages: 'sida', canvases: 'arbetsyta', authors: 'författare', categories: 'kategori', topics: 'ämne', 'image-library': 'bild' });
-    assert.deepEqual(singular(config), { articles: 'article', pages: 'page', canvases: 'canvas', authors: 'author', categories: 'category', topics: 'topic', 'image-library': 'image' });
+    assert.deepEqual(singular(swedish), { articles: 'artikel', pages: 'sida', canvases: 'arbetsyta', reports: 'rapport', authors: 'författare', categories: 'kategori', topics: 'ämne', 'image-library': 'bild' });
+    assert.deepEqual(singular(config), { articles: 'article', pages: 'page', canvases: 'canvas', reports: 'report', authors: 'author', categories: 'category', topics: 'topic', 'image-library': 'image' });
     assert.equal(one(swedish, 'articles').label, 'Artiklar', 'its plural stands alone');
     const given = declared();
     given.language = 'sv_SE';
