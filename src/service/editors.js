@@ -151,7 +151,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // *Policy violations* (ADR 0051), *Feeds* (ADR 0079), *Users* (ADR 0008) and *Privacy texts*
   // (ADR 0052).
   const adminPages = [
-    usersPage({ forgejo, organisation, rolesToken, control: accounts, adminOf, get, warn, ...accountsOptions }),
+    usersPage({ forgejo, organisation, rolesToken, control: accounts, adminOf, learnPushes: () => history.learn(), get, warn, ...accountsOptions }),
     mailPage({ store, forms, local, adminOf, now }),
     consentRecordsPage({ store, adminOf, warn }),
     notFoundPage({ notFound, adminOf, forgejo, repository, token, get, warn }),

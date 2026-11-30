@@ -1,11 +1,13 @@
 // What an Admin's *Users* page asks of the service in its role for editors (ADR 0008): who has a
 // role on the site, read with the credential that reads the teams, and, when asked, every removed
 // account; a colleague added; a new link sent to whoever has not signed in yet; a role changed; a
-// colleague removed, whose account is shut and kept; and a removed account given a role again. All
-// but the listing of those with a role is asked of the accounts' program, which alone holds a
-// credential that may make an account, shut it and change a team, in the folder only the two of
-// them share, one request at a time, and which keeps the last Admin. To an Admin alone, an Editor
-// told only that, and whoever may not write nothing.
+// colleague removed, whose account is shut and kept; and a removed account given a role again, or
+// deleted, once the Admin has typed its username, after the service has learnt from the feed who
+// pushed each save, since Forgejo forgets that with the account. All but the listing of those with
+// a role is asked of the accounts' program, which alone holds a credential that may make an
+// account, shut it, delete it and change a team, in the folder only the two of them share, one
+// request at a time, and which keeps the last Admin. To an Admin alone, an Editor told only that,
+// and whoever may not write nothing.
 //
 // Listed are the members of the teams `admins`, `editors` and `reviewers`, each in the role the
 // build counts, a Reviewer wherever they are in `reviewers`. The instance administrator, Kntnt's
@@ -24,11 +26,11 @@ import { answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 
 export const USERS_PATH = '/_konzilo/users';
 
-// The most a colleague to add takes, as JSON, and a role to give.
+// The most a colleague to add takes, as JSON, and a role to give or a username typed to confirm.
 const COLLEAGUE_LIMIT = 4096;
 const ROLE_LIMIT = 256;
 // What may be asked of a person below the page's path, with the methods each takes.
-const ACTIONS = new Set(['link', 'role', 'remove', 'restore']);
+const ACTIONS = new Set(['link', 'role', 'remove', 'restore', 'delete']);
 // How long the accounts' program is waited for, which makes an account, puts it in a team and has
 // Forgejo send a mail, and how often its answer is looked for.
 const ANSWERED_WITHIN = 60_000;
@@ -41,10 +43,12 @@ const COUNTED = ['reviewer', 'admin', 'editor'];
 // credential that reads the teams, or null, without which the page tells nothing. `control`: what
 // the service shares with the accounts' program, as accounts/control.js gives it. `people()`: the
 // names of the people the seed puts back in their role's team at every start, which `KONZILO_PEOPLE`
-// lists. `adminOf(credential)`: as answers.js's asAdmin() takes it.
+// lists. `adminOf(credential)`: as answers.js's asAdmin() takes it. `learnPushes()`: learns from
+// the repository's feed who pushed each save and keeps it, as revisions.js's learn() does, which a
+// deletion waits for, since Forgejo's feed no longer names a deleted account.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname) }.
-export function usersPage({ forgejo, organisation, rolesToken, control, people = () => [], adminOf, get = fetch, warn = console.error, answeredWithin = ANSWERED_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
+export function usersPage({ forgejo, organisation, rolesToken, control, people = () => [], adminOf, learnPushes = async () => {}, get = fetch, warn = console.error, answeredWithin = ANSWERED_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
   // The names no colleague may have, the accounts Konzilo makes and the site's organisation.
   const reserved = new Set([...CORE_ACCOUNTS, organisation].map((name) => name.toLowerCase()));
 
@@ -195,6 +199,17 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
     return changed(outgoing, await ask({ kind: 'restore', login, role }), 'restored', withRemoved);
   };
 
+  // A removed account deleted, once the name typed to confirm it, `confirmation`, is its username
+  // exactly: learnt from the feed first who pushed each of its saves, else nothing is deleted.
+  const erase = async (incoming, outgoing, login, withRemoved) => {
+    const given = await jsonOf(incoming, outgoing, ROLE_LIMIT);
+    if (given === undefined) return undefined;
+    if (given?.confirmation !== login) return answerJson(outgoing, 400, { problems: { confirmation: 'mismatch' } });
+    if (!isPersonName(login) || reserved.has(login.toLowerCase())) return answerJson(outgoing, 404, {});
+    await learnPushes();
+    return changed(outgoing, await ask({ kind: 'delete', login }), 'deleted', withRemoved);
+  };
+
   const sendLink = async (incoming, outgoing, login) => {
     incoming.resume();
     const person = await personOf(login);
@@ -238,6 +253,7 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
           if (action === 'role') return await setRole(incoming, outgoing, decoded, withRemoved);
           if (action === 'remove') return await remove(incoming, outgoing, decoded, withRemoved);
           if (action === 'restore') return await restore(incoming, outgoing, decoded, withRemoved);
+          if (action === 'delete') return await erase(incoming, outgoing, decoded, withRemoved);
           return await sendLink(incoming, outgoing, decoded);
         }
         if (incoming.method === 'POST') return await add(incoming, outgoing, withRemoved);
