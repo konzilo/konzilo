@@ -769,7 +769,7 @@ test('says where the live preview is, and which collections have pages to show t
   const given = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: 'http://localhost:3' });
   const withPages = Object.values(description.types).filter((type) => type.address).map((type) => type.collection);
   const { groups: _groups, forms: _forms, services: _services, ...konzilo } = given.konzilo;
-  assert.deepEqual(konzilo, { language: 'en', preview: { origin: 'http://localhost:3', collections: withPages } });
+  assert.deepEqual(konzilo, { language: 'en', preview: { origin: 'http://localhost:3', collections: withPages }, shares: true });
   assert.ok(withPages.length > 0);
   const { groups: _none, forms: _taken, services: _declared, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
   assert.deepEqual(without, { language: 'en' });
@@ -795,6 +795,8 @@ test('gives no form its share links where the server allows none', () => {
   const has = (config) => config.collections.some((one) => (one.fields ?? []).some((made) => made.name === 'konzilo-shares'));
   assert.ok(has(cmsConfig(description, { ...place, shareLinks: { kinds: ['personal'], ceilings: { days: 30, recordDays: null } } })));
   assert.ok(!has(cmsConfig(description, { ...place, shareLinks: { kinds: [], ceilings: { days: 30, recordDays: null } } })));
+  assert.equal(cmsConfig(description, { ...place, shareLinks: { kinds: ['personal'], ceilings: { days: 30, recordDays: null } } }).konzilo.shares, true, 'and the Share links page lists them');
+  assert.equal(cmsConfig(description, { ...place, shareLinks: { kinds: [], ceilings: { days: 30, recordDays: null } } }).konzilo.shares, undefined, 'nor is there a Share links page');
 });
 
 // How long share links last is an Admin's site setting, under the server's ceilings, which the

@@ -37,7 +37,7 @@ import { registerRedirects } from './redirects/register.js';
 import { registerFeeds } from './feeds/register.js';
 import { registerUsers } from './users/register.js';
 import { registerServices } from './services/register.js';
-import { registerShares } from './shares/register.js';
+import { registerShares, registerSharesPage } from './shares/register.js';
 import { chosenLanguage, followSite, languageChanged, loadedWith, say, useInterfaceLanguage } from './interface-language.js';
 import './form.css';
 // The preview's window hides its pane by these; template.js, which shows it, is read by tests too.
@@ -104,6 +104,9 @@ function start() {
     registerPreview(CMS, config, konzilo.preview);
     registerOpenInTab(konzilo.preview);
   }
+  // Share links open on the preview's host, so a copy without one has none to list, nor one whose
+  // server allows none (ADR 0032).
+  if (konzilo.shares) registerSharesPage(CMS);
   CMS.init({ config });
 
   // A language chosen in Sveltia's preferences shows in Sveltia at once, which then names it

@@ -815,12 +815,14 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     // format a post's files are read in, whether the site declares a form, whose submissions
     // the Submissions page shows (ADR 0045), the site's body styles, which the body field
     // loads (ADR 0030), and the Services form's file, with every public host the site answers on,
-    // which its check at Save refuses a service (ADR 0049).
+    // which its check at Save refuses a service (ADR 0049), and whether there are share links,
+    // which the *Share links* page lists (ADR 0032).
     konzilo: {
       language: interfaceLanguage,
       ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).filter((type) => type.address).map((type) => type.collection) } }),
       ...(Object.keys(components).length === 0 ? {} : { components }),
       ...(Object.keys(description.forms ?? {}).length === 0 ? {} : { forms: true }),
+      ...(sharing ? { shares: true } : {}),
       groups: groupsOf(postCollections),
       services: { file: SERVICES_FILE, publicHosts: publicHosts(site) },
       ...(bodyStyles === null ? {} : { bodyStyles }),

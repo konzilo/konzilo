@@ -1,14 +1,16 @@
 // What the *Share links* field in a post's form asks of the service and makes of its answers
 // (ADR 0032), before it is React: a post's links, a link made and one revoked, each with the
 // editor's credential; where the field is offered; the source files a post's links are made for;
-// and each link in words. The service's side is proved in service-shares.test.js, and the two meet
+// and each link in words; and the *Share links* page's list of every link of the site, filtered
+// by kind, maker and open or ended, each link in words and leading to its post's form. The
+// service's side is proved in service-shares.test.js, and the two meet
 // in a real browser in the Compose acceptance suite.
 
 import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { kindsOffered, makeShare, openingsShown, readShares, revokeShare, sharesHint, shareShown, sharedPaths, sharingOffered } from '../src/cms/shares/client.js';
+import { kindShown, kindsOffered, madeShown, makersOf, makeShare, openingsShown, readShares, readSiteShares, recipientShown, revokeShare, shareEndShown, shareFormOf, sharesFiltered, sharesHint, shareShown, sharedPaths, sharingOffered } from '../src/cms/shares/client.js';
 
 const zone = process.env.TZ;
 process.env.TZ = 'Europe/Stockholm';
@@ -125,5 +127,56 @@ describe('the field', () => {
     useInterfaceLanguage('sv');
     assert.match(sharesHint(3), /i 3 dagar,/);
     assert.match(sharesHint(1), /i en dag,/);
+  });
+});
+
+describe('the Share links page', () => {
+  const PERSONAL = { ...SHARE, id: 'BBBBBBBBBBBBBBBBBBBBBB', kind: 'personal', madeBy: 'anna', address: 'adviser@example.org', openings: ['2026-11-30T10:05:00.000Z'], post: 'a1b2c3d4e5f6', title: 'A draft' };
+  const ENDED = { ...SHARE, id: 'CCCCCCCCCCCCCCCCCCCCCC', state: 'revoked', revokedAt: '2026-12-01T09:30:00.000Z', post: 'b1b2c3d4e5f6', path: 'pages/sv/b1b2c3d4e5f6.md', language: 'sv', title: 'Om oss' };
+  const OPEN = { ...SHARE, post: 'a1b2c3d4e5f6', title: 'A draft' };
+  const ALL = [ENDED, PERSONAL, OPEN];
+
+  test('reads every link of the site with the Admin\'s credential, an Editor told only that it is an Admin\'s', async () => {
+    const credential = () => 'token mine';
+    const listed = service(200, { shares: ALL });
+    assert.deepEqual(await readSiteShares({ credential, ask: listed.ask }), { shares: ALL });
+    assert.deepEqual(listed.asked.map(({ address, method, headers }) => [address, method, headers.authorization]), [['/_konzilo/shares', 'GET', 'token mine']]);
+    assert.deepEqual(await readSiteShares({ credential, ask: service(403, { adminOnly: true }).ask }), { adminOnly: true });
+    assert.equal(await readSiteShares({ credential, ask: service(500, {}).ask }), null, 'where the service cannot tell');
+    assert.equal(await readSiteShares({ credential, ask: async () => { throw new TypeError('fetch failed'); } }), null);
+    assert.equal(await readSiteShares({ credential: () => null, ask: () => assert.fail('asks nothing') }), null);
+  });
+
+  test('filters the links by kind, by maker and by open or ended', () => {
+    const ids = (shares) => shares.map(({ id }) => id);
+    assert.deepEqual(ids(sharesFiltered(ALL, {})), ids(ALL), 'every link, unfiltered');
+    assert.deepEqual(ids(sharesFiltered(ALL, { kind: 'personal' })), [PERSONAL.id]);
+    assert.deepEqual(ids(sharesFiltered(ALL, { kind: 'open' })), [ENDED.id, OPEN.id]);
+    assert.deepEqual(ids(sharesFiltered(ALL, { maker: 'ebba' })), [ENDED.id, OPEN.id]);
+    assert.deepEqual(ids(sharesFiltered(ALL, { state: 'open' })), [PERSONAL.id, OPEN.id]);
+    assert.deepEqual(ids(sharesFiltered(ALL, { state: 'ended' })), [ENDED.id]);
+    assert.deepEqual(ids(sharesFiltered(ALL, { kind: 'open', maker: 'ebba', state: 'open' })), [OPEN.id]);
+    assert.deepEqual(makersOf(ALL), ['anna', 'ebba'], 'whom a link can be filtered by, each once');
+  });
+
+  test('leads each link to its post\'s form', () => {
+    assert.equal(shareFormOf(OPEN), '#/collections/articles/entries/a1b2c3d4e5f6');
+    assert.equal(shareFormOf(ENDED), '#/collections/pages/entries/b1b2c3d4e5f6', 'a post in one of the site\'s languages');
+  });
+
+  test('says each link\'s kind, maker, recipient and end in words, in the interface language and the reader\'s time zone', () => {
+    useInterfaceLanguage('en');
+    assert.deepEqual([kindShown(OPEN), kindShown(PERSONAL)], ['Open', 'Personal']);
+    assert.equal(madeShown(OPEN), 'ebba, 30 November 2026 at 11:00');
+    assert.equal(recipientShown(PERSONAL), 'adviser@example.org', 'a personal link\'s recipient');
+    assert.equal(recipientShown(OPEN), 'Whoever holds it');
+    assert.equal(shareEndShown(OPEN), 'Open until 3 December 2026 at 11:00');
+    assert.equal(shareEndShown(ENDED), 'Revoked 1 December 2026 at 10:30');
+    assert.equal(shareEndShown({ ...OPEN, state: 'expired' }), 'Ended 3 December 2026 at 11:00');
+    assert.equal(shareEndShown({ ...OPEN, state: 'published' }), 'Ended when the post was published');
+    useInterfaceLanguage('sv');
+    assert.deepEqual([kindShown(OPEN), kindShown(PERSONAL)], ['Öppen', 'Personlig']);
+    assert.equal(recipientShown(OPEN), 'Den som har länken');
+    assert.equal(shareEndShown(OPEN), 'Öppen till 3 december 2026 kl. 11:00');
   });
 });

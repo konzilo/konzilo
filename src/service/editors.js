@@ -204,7 +204,12 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
 
   // Share links (ADR 0032): made, listed and revoked by whoever may edit the post, and opened on
   // the preview's host by whoever holds one.
-  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, personOf, isPost, readSource, deliver, now, warn }) : null;
+  // The *Share links* page names each link's post by its title, as the list of titles has it.
+  const postTitles = async () => {
+    const { posts } = await titles.addresses();
+    return new Map(posts.map(({ collection, language, id, title }) => [`${collection}/${language ? `${language}/` : ''}${id}.md`, title]));
+  };
+  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, personOf, isPost, readSource, deliver, postTitles, now, warn }) : null;
 
   // The forms of the posts made from a feed's item, which only the feed reader changes (ADR 0079):
   // `<collection>/<ID>`, as the lock names a form, a translation's its entry's.
