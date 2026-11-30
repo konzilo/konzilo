@@ -1,8 +1,11 @@
 // What a reference by ID leads to now: the one place that says whether the site shows a
 // post, and where. Links, menus and settings all resolve through it, so that none can
-// lead elsewhere than the others.
+// lead elsewhere than the others. A link in body text may lead to a document of the
+// document library as well, which it names as a field does, so that a published post's
+// link publishes it (ADR 0035).
 
 import { referenceParts } from '../format/internal-link.js';
+import { documentOf } from './documents.js';
 import { say } from './words.js';
 
 // The page a post has now: where it is live this build, or, for a refused post that
@@ -20,9 +23,15 @@ export function pageOf(post, run) {
 // What a reference by ID leads to now: { address, title }, or { none: <words> } for a
 // target with no page now, or { reason } for what no page can show. `language` is the
 // language of what refers; a reference may name another, `<tag>/<id>`. A post is looked
-// for in that language, then in each of the site's.
-export function leadsTo(run, reference, language) {
+// for in that language, then in each of the site's. An entry of the document library, or
+// one the ledger knows a document of that is gone from it, is { document: <ID> } where
+// `documents` says the reference may lead to one, as a link in body text may, else what
+// no page can show: a menu entry and a setting name no document.
+export function leadsTo(run, reference, language, { documents = false } = {}) {
   const { tag, id } = referenceParts(reference);
+  if (run.source.documents.has(id) || Object.hasOwn(run.ledger.documents ?? {}, id)) {
+    return documents ? { document: id } : { reason: say('refusal.reference-document', { id }) };
+  }
   const posts = run.postsById.get(id);
   if (posts) {
     const [any] = posts;
@@ -45,9 +54,21 @@ export function leadsTo(run, reference, language) {
   return { none: null };
 }
 
+// Where a link in a post's body text leads: { href, warning? }, { text: true, warning } where the
+// site shows its text alone, or { reason }. A link to a document leads to its address, with no
+// fragment, as a PDF's own fragments are no anchors of the site's, and the post names the
+// document, as a field of kind `document` does (documents.js).
 export function linkTarget(run, post, reference, fragment) {
-  const target = leadsTo(run, reference, post.language);
+  const target = leadsTo(run, reference, post.language, { documents: true });
   if (target.reason) return { reason: target.reason };
+  if (target.document !== undefined) {
+    const document = documentOf(run, target.document);
+    if (document.reason) return { reason: document.reason };
+    if (fragment) return { reason: say('refusal.link-document-fragment', { fragment }) };
+    post.documents.set(document.slug, document);
+    if (document.cover) post.masters.set(document.cover.path, document.cover.contents);
+    return { href: document.address };
+  }
   if (target.none !== undefined) {
     return { text: true, warning: target.none === null ? say('warning.link-gone') : say('warning.link-no-page', { title: target.none }) };
   }

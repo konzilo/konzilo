@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { hrefTo, isAddress, matchingTitles, ownAddressHref, targetOf } from '../src/cms/body/link-targets.js';
+import { hrefTo, isAddress, isDocument, matchingTitles, ownAddressHref, targetOf } from '../src/cms/body/link-targets.js';
 
 // The list as the service gives it on a site in one language.
 const GUIDE = { id: 'aaaaaaaaaaaa', type: 'article', title: 'The harbour guide', status: 'published', published: true, address: '/the-harbour-guide/', anchors: [{ anchor: 'the-quay', text: 'The quay' }] };
@@ -13,7 +13,8 @@ const DRAFT = { id: 'bbbbbbbbbbbb', type: 'article', title: 'The lighthouse', st
 const ABOUT = { id: 'cccccccccccc', type: 'page', title: 'About the harbour', status: 'published', published: true, address: '/about/', anchors: [] };
 const TOPIC = { id: 'dddddddddddd', taxonomy: 'topics', title: 'Harbours', published: true, address: '/topics/harbours/' };
 const ÅRE = { id: 'eeeeeeeeeeee', type: 'article', title: 'Åre in winter', status: 'scheduled', published: false, address: null, anchors: [] };
-const TITLES = [GUIDE, DRAFT, ABOUT, TOPIC, ÅRE];
+const REPORT = { id: 'd0c000000001', kind: 'document', title: 'Annual report 2026', address: '/documents/annual-report.pdf' };
+const TITLES = [GUIDE, DRAFT, ABOUT, TOPIC, ÅRE, REPORT];
 
 // And on one in two.
 const SV = { ...GUIDE, language: 'sv', title: 'Hamnguiden', address: '/sv/hamnguiden/' };
@@ -46,6 +47,27 @@ describe('the titles words find', () => {
 
   test('are those in the language being edited first, on a site in several', () => {
     assert.deepEqual(matchingTitles([EN, SV, { ...SV, id: 'ffffffffffff', title: 'Guide to the harbour', language: 'sv' }], 'guide', { language: 'sv' }).map(({ id, language }) => `${language}/${id}`), ['sv/ffffffffffff', 'sv/aaaaaaaaaaaa', 'en/aaaaaaaaaaaa']);
+  });
+});
+
+describe('a document of the document library', () => {
+  test('is found by its title, beside posts and terms, and marked as a document', () => {
+    assert.deepEqual(matchingTitles(TITLES, 'annual'), [REPORT]);
+    assert.deepEqual(matchingTitles(TITLES, 'report 2026'), [REPORT]);
+    assert.equal(isDocument(REPORT), true);
+    for (const entry of [GUIDE, TOPIC, null]) assert.equal(isDocument(entry), false);
+  });
+
+  test('is written by its ID alone, whatever the language being edited', () => {
+    assert.equal(hrefTo(REPORT, 'sv'), 'konzilo:d0c000000001');
+    assert.equal(targetOf('konzilo:d0c000000001', TITLES, 'sv').entry, REPORT);
+  });
+
+  test('is what its address becomes, typed or pasted, and one with a fragment stays as typed, as a link to a document has none', () => {
+    const site = { hosts: ['www.example.com'] };
+    assert.equal(ownAddressHref('/documents/annual-report.pdf', TITLES, site), 'konzilo:d0c000000001');
+    assert.equal(ownAddressHref('https://www.example.com/documents/annual-report.pdf', TITLES, site), 'konzilo:d0c000000001');
+    assert.equal(ownAddressHref('/documents/annual-report.pdf#page=2', TITLES, site), null);
   });
 });
 

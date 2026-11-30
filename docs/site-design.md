@@ -184,6 +184,16 @@ The rest of a body is plain elements with no class of Konzilo's, as `content-for
 | A task list | `ul.contains-task-list > li.task-list-item > input[type=checkbox][disabled]` |
 | A code block in a language | `pre > code.language-<language>` |
 
+### A link to a document
+
+A link in a body to a document of the document library leads to its address, `/documents/<slug>.pdf`, as a plain `a`, and is followed by a space and the document's type and size, which a visitor reads before opening it. The class is the one the Konzilo Design System's document row uses, so the design draws them alike.
+
+| Class | On | State |
+|---|---|---|
+| `.kn-content-file` | The `span` right after a link to a document, holding its type and size, `PDF, 2.4 MB`: the type the core's word, the size in decimal units in the page's language's decimal mark, a no-break space before the unit | |
+
+The words come from the document's facts file, `documents/<slug>.json` (`content-format.md`, *Documents*), as the page is rendered, so a corrected file's new size is drawn with no post rewritten, and no content file holds them. A link to a document whose facts file is not there has none. The Markdown alternate and a feed's item keep the plain link.
+
 ### The lightbox
 
 The core's stylesheet makes it work, and it stands inside a body's wrapper, so a design's rules on `ul`, `li`, `figure`, `figcaption`, `img` or `button` must not reach into it. On a page an image stands in a button: `figure > button.konzilo-lightbox-open > img`. A closed dialog stands right after each single image's figure, and after a gallery as a whole, and counts as a sibling. Each image in it has the `srcset` it has on the page, or the whole image's where the page's is cropped to its context's ratio, and the lightbox's `sizes` from `images`, `100vw` by default.
