@@ -18,6 +18,17 @@ export const MOST_ROWS = 50_000;
 const COLUMNS = ['from', 'to', 'status'];
 const BYTE_ORDER_MARK = '﻿';
 
+// How a cell begins where a spreadsheet would take it as a formula, which an export writes after
+// an apostrophe.
+const FORMULA = /^[=+\-@\t\r]/;
+
+// A cell as the file holds it, trimmed, and without the one apostrophe an export writes before
+// what would begin a formula.
+const valueOf = (cell = '') => {
+  const value = cell.trim();
+  return value.startsWith("'") && FORMULA.test(value.slice(1)) ? value.slice(1) : value;
+};
+
 const refused = (name, values = {}) => ({ refusal: { name, values } });
 
 // The separator the first line uses: the first comma or semicolon outside quotes, a comma where
@@ -79,8 +90,8 @@ const blank = (record) => record.every((cell) => cell.trim() === '');
 
 /**
  * A CSV file of redirect rules, as bytes: { rows }, each { row, from, to, status }, `row` its
- * number in the file, the first line 1, and each cell as the file holds it, trimmed, empty where
- * left out; or { refusal }, by its name and values, for a file that cannot be read as such. A row
+ * number in the file, the first line 1, and each cell as the file holds it, trimmed, without the
+ * apostrophe an export writes before what would begin a formula, empty where left out; or { refusal }, by its name and values, for a file that cannot be read as such. A row
  * with a cell past the named columns carries { extra: true }. Blank lines are left out.
  */
 export function readCsv(given) {
@@ -106,7 +117,7 @@ export function readCsv(given) {
     const record = records[index];
     if (blank(record)) continue;
     if (rows.length === MOST_ROWS) return refused('redirects.csvTooMany', { most: MOST_ROWS });
-    const cells = Object.fromEntries(COLUMNS.map((column) => [column, (record[names.indexOf(column)] ?? '').trim()]));
+    const cells = Object.fromEntries(COLUMNS.map((column) => [column, valueOf(record[names.indexOf(column)])]));
     const extra = record.slice(names.length).some((cell) => cell.trim() !== '');
     rows.push({ row: index + 1, ...cells, ...(extra ? { extra: true } : {}) });
   }
@@ -233,10 +244,10 @@ const SEPARATORS = { comma: ',', semicolon: ';' };
 
 // A cell as an export writes it: in quotes, its own doubled, where it holds either separator, a
 // quote or a line break, so that a spreadsheet reading it by the other separator keeps it whole
-// too; and after an apostrophe where it begins as a formula would, which no rule's source,
-// target or answer the site can answer with does.
+// too; and after an apostrophe where it begins as a formula would, which an import takes off
+// again, so that a post's ID that begins with a hyphen comes back as it was.
 const cellOf = (value) => {
-  const written = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  const written = FORMULA.test(value) ? `'${value}` : value;
   return /[,;"\r\n]/.test(written) ? `"${written.replaceAll('"', '""')}"` : written;
 };
 
