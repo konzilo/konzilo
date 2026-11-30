@@ -135,6 +135,18 @@ test('every privacy text is named in the service\'s code, and every name it asks
   assert.deepEqual(Object.keys(source).filter((key) => key.startsWith('privacy.') && !named.has(key)), [], 'texts no code names');
 });
 
+// A suggested privacy text speaks of the site, which its publisher runs, in each language, never
+// as "we": its explanation, written to the Admin, is not a suggestion.
+test('every suggested privacy text speaks of the site, never as we', () => {
+  const we = { en: /\b(?:we|us|our|ours)\b/i, sv: /(?<!\p{L})(?:vi|oss|vår|vårt|våra)(?!\p{L})/iu };
+  assert.deepEqual(Object.keys(we).sort(), files.map((one) => one.replace(/\.json$/, '')));
+  for (const [language, pattern] of Object.entries(we)) {
+    for (const [name, value] of Object.entries(read(`${language}.json`))) {
+      if (name.startsWith('privacy.') && !name.endsWith('.explanation')) assert.doesNotMatch(value, pattern, `${language} ${name}`);
+    }
+  }
+});
+
 test('the source is written in British English, not American', () => {
   const american = /\b(?:colors?|centers?|behaviors?|favorites?|gray|catalogs?|canceled|canceling|organizations?|organize[ds]?|recognize[ds]?|customize[ds]?|optimize[ds]?|analyze[ds]?|labeled|labeling|modeled|traveled)\b/i;
   for (const [name, value] of Object.entries(source)) assert.doesNotMatch(value, american, name);

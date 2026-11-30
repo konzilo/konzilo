@@ -313,7 +313,9 @@ services:
     command: ["node", "/konzilo/bin/konzilo-service.js", "editors"]
     environment:
       KONZILO_REPOSITORY: ${KONZILO_SITE}/source
-      KONZILO_MAIL_TO_LOG: ${KONZILO_MAIL_TO_LOG:-true}
+      # Off unless a local copy's `.env` turns it on, so that a server never takes a mail written to
+      # a log as sent to its recipient (ADR 0003).
+      KONZILO_MAIL_TO_LOG: ${KONZILO_MAIL_TO_LOG:-false}
       # Forgejo's mailer's protocol: a mail it writes to its log counts as sent on the Users page
       # in a local copy alone (ADR 0007).
       KONZILO_FORGEJO_MAIL_PROTOCOL: ${KONZILO_FORGEJO_MAIL_PROTOCOL:-}

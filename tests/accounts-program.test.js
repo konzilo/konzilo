@@ -64,21 +64,21 @@ describe('the accounts\' program', () => {
       remove: async (login) => (seen.push(['remove', login]), { refused: 'lastAdmin' }),
       removed: async () => (seen.push(['removed']), { removed: [{ login: 'olle', name: 'olle', email: 'olle@example.org' }] }),
       restore: async (login, role) => (seen.push(['restore', login, role]), { restored: true }),
-      delete: async (login) => (seen.push(['delete', login]), { deleted: true }),
+      delete: async (login, typed) => (seen.push(['delete', login, typed]), { deleted: true }),
     };
     const asked = [
       ['r1', { kind: 'role', login: 'ebba', role: 'admin' }, { changed: true }],
       ['r2', { kind: 'remove', login: 'anna' }, { refused: 'lastAdmin' }],
       ['r3', { kind: 'removed' }, { removed: [{ login: 'olle', name: 'olle', email: 'olle@example.org' }] }],
       ['r4', { kind: 'restore', login: 'olle', role: 'reviewer' }, { restored: true }],
-      ['r5', { kind: 'delete', login: 'stig' }, { deleted: true }],
+      ['r5', { kind: 'delete', login: 'stig', confirmation: 'Stig' }, { deleted: true }],
     ];
     for (const [id, request, answer] of asked) {
       control.ask({ id, ...request });
       await running(control, accounts);
       assert.deepEqual(control.answerTo(id), { id, ...answer }, id);
     }
-    assert.deepEqual(seen, [['role', 'ebba', 'admin'], ['remove', 'anna'], ['removed'], ['restore', 'olle', 'reviewer'], ['delete', 'stig']]);
+    assert.deepEqual(seen, [['role', 'ebba', 'admin'], ['remove', 'anna'], ['removed'], ['restore', 'olle', 'reviewer'], ['delete', 'stig', 'Stig']]);
   });
 
   test('answers a request it cannot read as refused, and does nothing of it', async () => {

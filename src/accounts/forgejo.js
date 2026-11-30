@@ -3,21 +3,19 @@
 // `write:organization`, and `read:user`, without which Forgejo tells no token of an account by its
 // name: a colleague added, with a password nobody is given, put in the team of their role and in no
 // other; a role changed; a colleague removed, their sign-in shut (`prohibit_login`, which Forgejo
-// checks at every call, a token's too) and out of every team, the account kept so that every
-// form's history still names them; the removed accounts listed; one given a role again, or
-// deleted; and the one mail of Forgejo's account recovery sent them, whose link
-// leads straight to choosing their own password, after which Forgejo asks for their second factor
-// (ADR 0007). Forgejo 17.0.2's notice of a new account links only to the page of a forgotten
-// password, where the person would have to ask for a second mail, so no notice is sent, and the
-// mail is asked for on that page as the person would ask for it, which needs no credential.
+// checks at every call, a token's too) and out of every team, the account kept so that every form's
+// history still names them; the removed accounts listed; one given a role again, or deleted; and
+// the one mail of Forgejo's account recovery sent them, whose link leads straight to choosing their
+// own password, after which Forgejo asks for their second factor (ADR 0007). Forgejo 17.0.2's
+// notice of a new account links only to the page of a forgotten password, where the person would
+// have to ask for a second mail, so no notice is sent, and the mail is asked for on that page as
+// the person would ask for it, which needs no credential.
 
 import { randomBytes } from 'node:crypto';
 
-import { accountName, FORGOT_PASSWORD, forgejoSendsMail, holdsMailForm } from '../forgejo.js';
+import { accountName, everyListed, FORGOT_PASSWORD, forgejoSendsMail, holdsMailForm } from '../forgejo.js';
 import { CORE_ACCOUNTS, putInRoleTeam, roleOf, ROLES } from '../people.js';
 
-// How many of a list Forgejo is asked for at a time.
-const LISTED = 50;
 // The accounts no person has, which no request touches: the ones Konzilo makes itself.
 const CORE = new Set(CORE_ACCOUNTS.map((name) => name.toLowerCase()));
 
@@ -33,7 +31,7 @@ export const hasSignedIn = (user) => Date.parse(user?.last_login ?? '') > 0;
 // credential. `password()`: a password nobody is given, which the account is made with.
 //
 // Gives { add(colleague), setRole(login, role), remove(login), removed(), restore(login, role),
-// delete(login), sendLink(login) }, each with what came of it, or a refusal by its reason.
+// delete(login, typed), sendLink(login) }, each with what came of it, or a refusal by its reason.
 export function forgejoAccounts({ forgejo, organisation, token, get = fetch, password = () => randomBytes(24).toString('base64url') }) {
   const call = async (method, path, body) => {
     const answer = await get(`${forgejo}/api/v1${path}`, {
@@ -44,16 +42,12 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
     const text = await answer.text();
     return { status: answer.status, body: text && answer.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text };
   };
-  // Each of a list of Forgejo's, read a page at a time.
-  const every = async (path, what) => {
-    const found = [];
-    for (let page = 1; ; page += 1) {
-      const listed = await call('GET', `${path}?limit=${LISTED}&page=${page}`);
-      if (listed.status !== 200) throw new Error(`listing ${what}: ${listed.status}`);
-      found.push(...listed.body);
-      if (listed.body.length < LISTED) return found;
-    }
-  };
+  // Each of a list of Forgejo's, `what`, read a page at a time.
+  const every = (path, what) => everyListed(path, async (asked) => {
+    const listed = await call('GET', asked);
+    if (listed.status !== 200) throw new Error(`listing ${what}: ${listed.status}`);
+    return listed.body;
+  });
   const teams = () => every(`/orgs/${encodeURIComponent(organisation)}/teams`, 'the teams');
   // Everyone with a role, by login in lower case, each { user, role }, never the instance
   // administrator or an account Konzilo makes, with `all` the site's teams.
@@ -124,16 +118,19 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
     await putInRoleTeam(call, await teams(), { name: login, team: ROLES[role] });
     return { added: true, sent: await recoveryMail(email) };
   };
+  // `login` taken out of each of `all`, the site's teams, that it is in.
+  const leaveTeams = async (login, all) => {
+    for (const { id, name } of all) {
+      if (!await inTeam(id, login)) continue;
+      const taken = await call('DELETE', `/teams/${id}/members/${encodeURIComponent(login)}`);
+      if (taken.status !== 204) throw new Error(`taking ${login} out of ${name}: ${taken.status} ${JSON.stringify(taken.body)}`);
+    }
+  };
   // The account `login`, just made and never signed in to, taken out of each team of the site it is
   // in, where the teams can be read, and deleted, never by Forgejo's purge, which would delete what
   // it owns.
   const unmake = async (login) => {
-    const all = await teams().catch(() => []);
-    for (const { id, name } of all) {
-      if (!await inTeam(id, login)) continue;
-      const taken = await call('DELETE', `/teams/${id}/members/${encodeURIComponent(login)}`);
-      if (taken.status !== 204) throw new Error(`taking ${login} out of ${name}: ${taken.status}`);
-    }
+    await leaveTeams(login, await teams().catch(() => []));
     const deleted = await call('DELETE', `/admin/users/${encodeURIComponent(login)}`);
     if (deleted.status !== 204) throw new Error(`deleting the account ${login}: ${deleted.status} ${JSON.stringify(deleted.body)}`);
   };
@@ -222,11 +219,7 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
       if (lastAdmin(people, login)) return { refused: 'lastAdmin' };
       const { login: name } = person.user;
       await shut(name, true);
-      for (const { id, name: team } of all) {
-        if (!await inTeam(id, name)) continue;
-        const taken = await call('DELETE', `/teams/${id}/members/${encodeURIComponent(name)}`);
-        if (taken.status !== 204) throw new Error(`taking ${name} out of ${team}: ${taken.status} ${JSON.stringify(taken.body)}`);
-      }
+      await leaveTeams(name, all);
       return { removed: true };
     },
 
@@ -254,16 +247,19 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
       return { restored: true };
     },
 
-    // A removed account, `login`, deleted from Forgejo, after which its username and address are
-    // free again. Never with Forgejo's purge, which would delete the repositories and packages the
-    // account owns: a removed account is out of every team of the site, and so out of its
-    // organisation, and where Forgejo still refuses it, since it owns something or belongs to
-    // another organisation, nothing is deleted. Gives { deleted: true }, or { refused }: `unknown`
-    // for an account that is not removed, the instance administrator's and those of the machine
-    // accounts among them; `holds` for one Forgejo deletes only with a purge.
-    async delete(login) {
+    // A removed account, `login`, deleted from Forgejo once `typed`, the name an Admin typed to
+    // confirm it, is its username as Forgejo has it, exactly, case included, after which its
+    // username and address are free again. Never with Forgejo's purge, which would delete the
+    // repositories and packages the account owns: a removed account is out of every team of the
+    // site, and so out of its organisation, and where Forgejo still refuses it, since it owns
+    // something or belongs to another organisation, nothing is deleted. Gives { deleted: true }, or
+    // { refused }: `unknown` for an account that is not removed, the instance administrator's and
+    // those of the machine accounts among them; `mismatch` where the name typed is not its
+    // username; `holds` for one Forgejo deletes only with a purge.
+    async delete(login, typed) {
       const user = await accountOf(login);
       if (!await isRemoved(user, await teams())) return { refused: 'unknown' };
+      if (typed !== user.login) return { refused: 'mismatch' };
       const deleted = await call('DELETE', `/admin/users/${encodeURIComponent(user.login)}`);
       if (deleted.status === 422) return { refused: 'holds' };
       if (deleted.status !== 204) throw new Error(`deleting the account ${user.login}: ${deleted.status} ${JSON.stringify(deleted.body)}`);
@@ -280,13 +276,7 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
       if (user === null || user.is_admin === true) return { refused: 'unknown' };
       const all = await teams();
       let member = false;
-      for (const team of Object.values(ROLES)) {
-        const id = all.find((one) => one.name === team)?.id;
-        if (id === undefined) continue;
-        const asked = await call('GET', `/teams/${id}/members/${encodeURIComponent(user.login)}`);
-        if (asked.status === 200) member = true;
-        else if (asked.status !== 404) throw new Error(`asking whether ${login} is in ${team}: ${asked.status}`);
-      }
+      for (const { id, name } of all) if (Object.values(ROLES).includes(name) && await inTeam(id, user.login)) member = true;
       if (!member) return { refused: 'unknown' };
       if (hasSignedIn(user)) return { refused: 'signedIn' };
       if (!await forgejoSendsMail({ forgejo, get })) return { refused: 'noMail' };

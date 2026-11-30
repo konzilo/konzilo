@@ -94,10 +94,22 @@ export async function mayWrite(asked) {
 // Forgejo lists a page at a time, and this many at most on each.
 const LISTED = 50;
 
+// Each of the list Forgejo's API gives at `path`, read a page at a time, so that none past the
+// first is missed. `page(asked)` asks for the path with its page's query, and gives that page's
+// list, or throws where Forgejo would not give it.
+export async function everyListed(path, page) {
+  const found = [];
+  for (let at = 1; ; at += 1) {
+    const listed = await page(`${path}?limit=${LISTED}&page=${at}`);
+    found.push(...listed);
+    if (listed.length < LISTED) return found;
+  }
+}
+
 // The commits of a repository's history from `head` back, newest first, as Forgejo's API lists
-// them: to `before`, and none of it or before it, or to the first where `before` is null. `ask(path)`
-// asks Forgejo below the repository, and gives its answer. `files`: whether each commit names the
-// files it changed.
+// them: to `before`, and none of it or before it, or to the first where `before` is null.
+// `ask(path)` asks Forgejo below the repository, and gives its answer. `files`: whether each commit
+// names the files it changed.
 export async function commitsFrom(ask, head, before = null, { files = false } = {}) {
   const found = [];
   for (let page = 1; ; page += 1) {
@@ -133,16 +145,11 @@ export async function filesAt(ask, head) {
 // can read the teams and nothing else. The teams, and a team's members, are read page after page,
 // so that none past the first is missed.
 export function organisationTeams({ forgejo, organisation, token, get = fetch }) {
-  const every = async (path) => {
-    const found = [];
-    for (let page = 1; ; page += 1) {
-      const answer = await get(`${forgejo}/api/v1${path}?limit=${LISTED}&page=${page}`, { headers: { authorization: `token ${token}` } });
-      if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} to ${path}`);
-      const listed = await answer.json();
-      found.push(...listed);
-      if (listed.length < LISTED) return found;
-    }
-  };
+  const every = (path) => everyListed(path, async (asked) => {
+    const answer = await get(`${forgejo}/api/v1${asked}`, { headers: { authorization: `token ${token}` } });
+    if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} to ${path}`);
+    return answer.json();
+  });
   let teams = null;
   const accounts = async (name) => {
     teams ??= every(`/orgs/${encodeURIComponent(organisation)}/teams`);

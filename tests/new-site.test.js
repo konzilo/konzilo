@@ -118,9 +118,11 @@ describe('new-site', () => {
     assert.equal(port('ADMIN'), port('SITE') + 1);
     assert.equal(port('GIT'), port('SITE') + 2);
     assert.match(settings, /^KONZILO_SITE=lantern$/m);
-    // A local copy, by its own settings, has Forgejo write each mail to its log (ADR 0003).
+    // A local copy, by its own settings, has Forgejo and the service write each mail to their logs
+    // (ADR 0003).
     assert.match(settings, /^KONZILO_FORGEJO_MAIL=true$/m);
     assert.match(settings, /^KONZILO_FORGEJO_MAIL_PROTOCOL=dummy$/m);
+    assert.match(settings, /^KONZILO_MAIL_TO_LOG=true$/m);
     assert.ok(readFileSync(join(site, 'compose.yaml'), 'utf8').includes(`path: ${realpathSync(core).replace(/\/$/, '')}/compose/compose.yaml`));
     assert.match(run('git', ['-C', site, 'ls-files'], folder).stdout, /^\.env$/m);
     assert.match(run('git', ['-C', site, 'ls-files'], folder).stdout, /^local-secrets\/account-password$/m);

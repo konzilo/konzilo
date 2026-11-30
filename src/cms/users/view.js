@@ -3,12 +3,12 @@
 // mark on each a local copy puts back in their role at every start; a person's role changed, and a
 // person removed, whose account is shut and kept, after the Admin confirms it; every removed
 // account too, marked, when the Admin asks, each of which can be given a role again, or deleted for
-// good once the Admin has typed its username; and the form
-// that adds a colleague as an Admin, an Editor or a Reviewer, who gets a mail from Forgejo with the
-// link to choose their own password, and which offers a removed account's username a role again in
-// place of a new account. Where Forgejo cannot send mail, it says that no colleague can be added
-// until it can, and has no form. An Admin alone sees it. It is React, since that is what Sveltia
-// takes, with its styles on the elements.
+// good once the Admin has typed its username; and the form that adds a colleague as an Admin, an
+// Editor or a Reviewer, who gets a mail from Forgejo with the link to choose their own password,
+// and which offers a removed account's username a role again in place of a new account. Where
+// Forgejo cannot send mail, it says that no colleague can be added until it can, and has no form.
+// An Admin alone sees it. It is React, since that is what Sveltia takes, with its styles on the
+// elements.
 
 import { CELL as PLAIN_CELL, heldBack, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
@@ -38,15 +38,15 @@ function Field({ id, label, problem, control, ...rest }) {
     problem ? h('p', { id: `${id}-problem`, style: PROBLEM }, problem) : null);
 }
 
-// What the page says once a change to `person` is made, by what was done: whether a local copy
-// undoes it at its next start, since `KONZILO_PEOPLE` lists the person.
-function saidOfChange(done, person, role) {
-  const values = { login: person.login, role: role ? roleShown(role) : '' };
-  if (done === 'role') return say(person.seeded ? 'users.roleChangedSeeded' : 'users.roleChanged', values);
-  if (done === 'remove') return say(person.seeded ? 'users.removedSeeded' : 'users.removedDone', values);
-  if (done === 'delete') return say('users.deleted', values);
-  return say('users.restored', values);
-}
+// Each change the page asks of the service: how client.js asks it, and what the page says once it
+// is made, by the text `said(person)` names, which says whether a local copy undoes it at its next
+// start, since `KONZILO_PEOPLE` lists the person.
+const CHANGES = {
+  role: { asked: changeRole, said: (person) => (person.seeded ? 'users.roleChangedSeeded' : 'users.roleChanged') },
+  remove: { asked: removeColleague, said: (person) => (person.seeded ? 'users.removedSeeded' : 'users.removedDone') },
+  restore: { asked: restoreAccount, said: () => 'users.restored' },
+  delete: { asked: deleteAccount, said: () => 'users.deleted' },
+};
 
 // What the page does with an answer to a change: the people shown anew and the change said, or
 // the refusal said. `ask()` asks the service.
@@ -56,7 +56,7 @@ const changing = async ({ ask, setBusy, onShown, onTold, done, person, role }) =
   setBusy(false);
   if (result?.users) {
     onShown(result.users);
-    onTold(saidOfChange(done, person, role), 'status');
+    onTold(say(CHANGES[done].said(person), { login: person.login, role: role ? roleShown(role) : '' }), 'status');
     return true;
   }
   onTold(result?.refused ? refusalShown(result.refused) : say('users.failed'), 'alert');
@@ -75,22 +75,41 @@ function RoleControl({ person, current, action, busy, onGive }) {
     h('button', { type: 'button', disabled: busy || role === '' || role === current, onClick: () => onGive(role) }, action));
 }
 
+// A change the Admin confirms before it is made, `label` naming it on the button that asks for it:
+// what it does said, `said`, with `children`, such as a field to fill, and the button that makes
+// it, `yes`, which `ready` enables, and one that cancels it. `onYes()` makes it, and gives whether
+// it was made, after which the confirmation closes; `onCancel()` is told of a cancel.
+function Confirmed({ label, said, yes, busy, ready = true, onYes, onCancel = () => {}, children = null }) {
+  const { createElement: h, useState } = react();
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) return h('button', { type: 'button', disabled: busy, onClick: () => setConfirming(true) }, label);
+  return h('div', { role: 'group', 'aria-label': label, style: { ...CONTROLS, marginTop: 4 } },
+    h('p', { style: { ...TEXT, margin: 0, flexBasis: '100%' } }, said),
+    children,
+    h('button', { type: 'button', disabled: busy || !ready, onClick: async () => {
+      if (await onYes()) setConfirming(false);
+    } }, yes),
+    h('button', { type: 'button', disabled: busy, onClick: () => {
+      setConfirming(false);
+      onCancel();
+    } }, say('users.cancel')));
+}
+
 // Deleting a removed account, `person`, for good: what deleting does said, and done only once its
 // username is typed exactly. `ask(done, login, role, confirmation)` asks the service.
 function DeleteAccount({ person, ask, onShown, onTold }) {
   const { createElement: h, useState } = react();
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState('');
-  if (!confirming) return h('button', { type: 'button', onClick: () => setConfirming(true) }, say('users.delete'));
-  return h('div', { role: 'group', 'aria-label': say('users.delete'), style: { ...CONTROLS, marginTop: 4 } },
-    h('p', { style: { ...TEXT, margin: 0, flexBasis: '100%' } }, say('users.deleteConfirm', { login: person.login, name: person.name })),
-    h(Field, { id: `konzilo-user-${person.login}-delete`, label: say('users.deleteTyped'), control: 'input', value: typed, onChange: (event) => setTyped(event.target.value), autoComplete: 'off', spellCheck: false, disabled: busy }),
-    h('button', { type: 'button', disabled: busy || typed !== person.login, onClick: () => changing({ ask: () => ask('delete', person.login, undefined, typed), setBusy, onShown, onTold, done: 'delete', person }) }, say('users.deleteYes', { login: person.login })),
-    h('button', { type: 'button', disabled: busy, onClick: () => {
-      setConfirming(false);
-      setTyped('');
-    } }, say('users.cancel')));
+  return h(Confirmed, {
+    label: say('users.delete'),
+    said: say('users.deleteConfirm', { login: person.login, name: person.name }),
+    yes: say('users.deleteYes', { login: person.login }),
+    busy,
+    ready: typed === person.login,
+    onYes: () => changing({ ask: () => ask('delete', person.login, undefined, typed), setBusy, onShown, onTold, done: 'delete', person }),
+    onCancel: () => setTyped(''),
+  }, h(Field, { id: `konzilo-user-${person.login}-delete`, label: say('users.deleteTyped'), control: 'input', value: typed, onChange: (event) => setTyped(event.target.value), autoComplete: 'off', spellCheck: false, disabled: busy }));
 }
 
 // A person with a role: the way to change it, to send them a new link while they have not signed
@@ -99,7 +118,6 @@ function DeleteAccount({ person, ask, onShown, onTold }) {
 function Person({ person, mail, ask, onShown, onTold }) {
   const { createElement: h, useState } = react();
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const link = async () => {
     setBusy(true);
     const result = await sendLink({ credential: signedInCredential, login: person.login });
@@ -108,14 +126,13 @@ function Person({ person, mail, ask, onShown, onTold }) {
     else onTold(result?.refused ? refusalShown(result.refused) : say('users.failed'), 'alert');
   };
   const change = (done, role) => changing({ ask: () => ask(done, person.login, role), setBusy, onShown, onTold, done, person, role });
-  const removing = confirming
-    ? h('div', { role: 'group', 'aria-label': say('users.remove'), style: { ...CONTROLS, marginTop: 4 } },
-      h('p', { style: { ...TEXT, margin: 0, flexBasis: '100%' } }, say('users.removeConfirm', { name: person.name })),
-      h('button', { type: 'button', disabled: busy, onClick: async () => {
-        if (await change('remove')) setConfirming(false);
-      } }, say('users.removeYes', { login: person.login })),
-      h('button', { type: 'button', disabled: busy, onClick: () => setConfirming(false) }, say('users.cancel')))
-    : h('button', { type: 'button', disabled: busy, onClick: () => setConfirming(true) }, say('users.remove'));
+  const removing = h(Confirmed, {
+    label: say('users.remove'),
+    said: say('users.removeConfirm', { name: person.name }),
+    yes: say('users.removeYes', { login: person.login }),
+    busy,
+    onYes: () => change('remove'),
+  });
   return h('tr', { 'data-login': person.login, 'data-removed': person.removed ? 'true' : undefined },
     h('th', { scope: 'row', style: ROW_HEAD }, person.login,
       person.seeded ? h('p', { style: NOTE }, say('users.seeded')) : null),
@@ -209,13 +226,7 @@ export function usersPage({ credential = signedInCredential } = {}) {
     const onShown = (shown) => setAnswer({ users: shown });
     // A change to `login`, by what is done, asked with the removed accounts where the page shows
     // them: a deletion with the username typed to confirm it, `confirmation`.
-    const ask = (done, login, role, confirmation) => {
-      const given = { credential, login, role, removed: showRemoved };
-      if (done === 'role') return changeRole(given);
-      if (done === 'remove') return removeColleague(given);
-      if (done === 'delete') return deleteAccount({ ...given, confirmation });
-      return restoreAccount(given);
-    };
+    const ask = (done, login, role, confirmation) => CHANGES[done].asked({ credential, login, role, confirmation, removed: showRemoved });
     const rows = [...people, ...(showRemoved ? removed : [])];
     return pageOf([
       h('p', { style: LINE }, say('users.intro')),
