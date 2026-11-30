@@ -39,14 +39,14 @@ const STATUSES = new Set(POST_STATUSES);
 // source file's path, { by, admin, reviewer, feedReader, released }, `released` where the feed
 // reader released a post made from a feed by a change since, which the last change came after; a
 // path it does not name is not held to a role.
-// `images(path)`: what an original below `media/` is, as images.js gives it. `adminHost`:
-// the host no link may lead to, or null. `publicHosts`: the hosts visitors reach the site on,
-// which no service an Admin declares may name (declared-services.js). `reader`: the Markdown reader, the site's own
-// but in a test of what happens when it breaks. `preview`: the paths of the source files
-// a live preview shows: a draft among them is checked and written from its own moment on, or
-// from now where it has none, while it waits for it as a scheduled post does, and every other
-// draft stays nobody's business; one on its way for the preview alone gives way to a post on its
-// own, as it would once published. A run at a moment of the timeline is a run with that `now`.
+// `images(path)`: what an original below `media/` is, as images.js gives it. `adminHost`: the host
+// no link may lead to, or null. `publicHosts`: the hosts visitors reach the site on, which no
+// service an Admin declares may name (declared-services.js). `reader`: the Markdown reader, the
+// site's own but in a test of what happens when it breaks. `preview`: the paths of the source files
+// a live preview shows: a draft among them is checked and written from its own moment on, or from
+// now where it has none, while it waits for it as a scheduled post does, and every other draft
+// stays nobody's business; one on its way for the preview alone gives way to a post on its own, as
+// it would once published. A run at a moment of the timeline is a run with that `now`.
 // `share`: in a share link's build, the path of the one source file it shares, which is shown as it
 // is saved, now, whatever its own status and moment, as a draft a live preview shows is, and is so
 // among `preview` whether or not that names it (ADR 0032).

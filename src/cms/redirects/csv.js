@@ -9,15 +9,25 @@
 // page's as that term. It holds no React.
 
 import { isSource, keyOf, REDIRECT_STATUSES } from '../../format/redirects.js';
-import { readRules } from '../../intake/rules-file.js';
-import { problemKey } from '../rules-save.js';
-import { holdersOf, isFilePattern, siteKey, sourceOf, statusOf } from './rules.js';
+import { problemsGained, readRules } from '../../intake/rules-file.js';
+import { holdersOf, siteKey, sourceOf, statusOf, withAdded } from './rules.js';
 
 // The most rows a file may hold, its first line not counted.
 export const MOST_ROWS = 50_000;
 
 const COLUMNS = ['from', 'to', 'status'];
 const BYTE_ORDER_MARK = '﻿';
+
+// How a cell begins where a spreadsheet would take it as a formula, which an export writes after
+// an apostrophe.
+const FORMULA = /^[=+\-@\t\r]/;
+
+// A cell as the file holds it, trimmed, and without the one apostrophe an export writes before
+// what would begin a formula.
+const valueOf = (cell = '') => {
+  const value = cell.trim();
+  return value.startsWith("'") && FORMULA.test(value.slice(1)) ? value.slice(1) : value;
+};
 
 const refused = (name, values = {}) => ({ refusal: { name, values } });
 
@@ -80,9 +90,10 @@ const blank = (record) => record.every((cell) => cell.trim() === '');
 
 /**
  * A CSV file of redirect rules, as bytes: { rows }, each { row, from, to, status }, `row` its
- * number in the file, the first line 1, and each cell as the file holds it, trimmed, empty where
- * left out; or { refusal }, by its name and values, for a file that cannot be read as such. A row
- * with a cell past the named columns carries { extra: true }. Blank lines are left out.
+ * number in the file, the first line 1, and each cell as the file holds it, trimmed, without the
+ * apostrophe an export writes before what would begin a formula, empty where left out; or
+ * { refusal }, by its name and values, for a file that cannot be read as such. A row with a cell
+ * past the named columns carries { extra: true }. Blank lines are left out.
  */
 export function readCsv(given) {
   let text;
@@ -107,7 +118,7 @@ export function readCsv(given) {
     const record = records[index];
     if (blank(record)) continue;
     if (rows.length === MOST_ROWS) return refused('redirects.csvTooMany', { most: MOST_ROWS });
-    const cells = Object.fromEntries(COLUMNS.map((column) => [column, (record[names.indexOf(column)] ?? '').trim()]));
+    const cells = Object.fromEntries(COLUMNS.map((column) => [column, valueOf(record[names.indexOf(column)])]));
     const extra = record.slice(names.length).some((cell) => cell.trim() !== '');
     rows.push({ row: index + 1, ...cells, ...(extra ? { extra: true } : {}) });
   }
@@ -166,11 +177,7 @@ function rulesWith(rules, changing) {
   const replaced = new Map(changing.filter((one) => one.verdict === 'replaces').map((one) => [one.at, one]));
   const placed = rules.map((rule, index) => ({ rule: replaced.get(index)?.rule ?? rule, row: replaced.get(index) ?? null }));
   const added = changing.filter((one) => one.verdict === 'added').map((one) => ({ rule: one.rule, row: one }));
-  let last = -1;
-  placed.forEach(({ rule }, index) => {
-    if (!isFilePattern(rule)) last = index;
-  });
-  const all = [...placed.slice(0, last + 1), ...added.filter(({ rule }) => !isFilePattern(rule)), ...placed.slice(last + 1), ...added.filter(({ rule }) => isFilePattern(rule))];
+  const all = withAdded(placed, added, ({ rule }) => rule);
   return { rules: all.map(({ rule }) => rule), rows: all.map(({ row }) => row) };
 }
 
@@ -212,12 +219,12 @@ export function importOf(rows, { rules, posts, terms }, { replace }) {
 
   // The rows together, checked as the intake checks the file: a problem the file did not have is
   // the row's whose rule it lies in, which is refused, and the rest are checked again.
-  const before = new Set(readRules({ rules }).problems.map(problemKey));
+  const before = readRules({ rules }).problems;
   for (;;) {
     const changing = planned.filter((one) => one.verdict === 'added' || one.verdict === 'replaces');
     if (changing.length === 0) return { rows: planned, rules: null, refusal: null };
     const next = rulesWith(rules, changing);
-    const fresh = readRules({ rules: next.rules }).problems.filter((problem) => !before.has(problemKey(problem)));
+    const fresh = problemsGained(before, readRules({ rules: next.rules }).problems);
     if (fresh.length === 0) return { rows: planned, rules: next.rules, refusal: null };
     const blamed = fresh.filter(({ entry }) => entry && next.rows[Number(entry) - 1]);
     if (blamed.length === 0) return { rows: planned, rules: null, refusal: fresh[0].reason };
@@ -233,10 +240,10 @@ const SEPARATORS = { comma: ',', semicolon: ';' };
 
 // A cell as an export writes it: in quotes, its own doubled, where it holds either separator, a
 // quote or a line break, so that a spreadsheet reading it by the other separator keeps it whole
-// too; and after an apostrophe where it begins as a formula would, which no rule's source,
-// target or answer the site can answer with does.
+// too; and after an apostrophe where it begins as a formula would, which an import takes off
+// again, so that a post's ID that begins with a hyphen comes back as it was.
 const cellOf = (value) => {
-  const written = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  const written = FORMULA.test(value) ? `'${value}` : value;
   return /[,;"\r\n]/.test(written) ? `"${written.replaceAll('"', '""')}"` : written;
 };
 

@@ -1,9 +1,11 @@
 // What an Admin's *Users* page asks of the service in its role for editors (ADR 0008): who has a
-// role on the site, read with the credential that reads the teams; a colleague added; and a new
-// link sent to whoever has not signed in yet. Adding and sending are asked of the accounts' program,
-// which alone holds a credential that may make an account and change a team, in the folder only the
-// two of them share, one request at a time. To an Admin alone, an Editor told only that, and
-// whoever may not write nothing.
+// role on the site, read with the credential that reads the teams, and, when asked, every removed
+// account; a colleague added; a new link sent to whoever has not signed in yet; a role changed; a
+// colleague removed, whose account is shut and kept; and a removed account given a role again. All
+// but the listing of those with a role is asked of the accounts' program, which alone holds a
+// credential that may make an account, shut it and change a team, in the folder only the two of
+// them share, one request at a time, and which keeps the last Admin. To an Admin alone, an Editor
+// told only that, and whoever may not write nothing.
 //
 // Listed are the members of the teams `admins`, `editors` and `reviewers`, each in the role the
 // build counts, a Reviewer wherever they are in `reviewers`. The instance administrator, Kntnt's
@@ -22,8 +24,11 @@ import { answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 
 export const USERS_PATH = '/_konzilo/users';
 
-// The most a colleague to add takes, as JSON.
+// The most a colleague to add takes, as JSON, and a role to give.
 const COLLEAGUE_LIMIT = 4096;
+const ROLE_LIMIT = 256;
+// What may be asked of a person below the page's path, with the methods each takes.
+const ACTIONS = new Set(['link', 'role', 'remove', 'restore']);
 // How long the accounts' program is waited for, which makes an account, puts it in a team and has
 // Forgejo send a mail, and how often its answer is looked for.
 const ANSWERED_WITHIN = 60_000;
@@ -64,8 +69,6 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
     }
     return [...found.values()].sort((one, other) => one.login.localeCompare(other.login));
   };
-  const shown = async () => ({ people: await listed(), mail: await forgejoSendsMail({ forgejo, get }) });
-
   // One request to the accounts' program at a time, its answer waited for, and taken as soon as
   // it is read: the answer, or { unanswered } where none came in time, its request taken back.
   let queue = Promise.resolve();
@@ -100,9 +103,40 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
     else return false;
     return true;
   };
+  // Every removed account, each { login, name, email, removed, seeded }, by login, as the program
+  // lists them; or the program's trouble, { failed } or { unanswered }.
+  const removedAccounts = async () => {
+    const answer = await ask({ kind: 'removed' });
+    if (answer.failed || answer.unanswered) return answer;
+    if (!Array.isArray(answer.removed)) return { failed: true };
+    const seeded = new Set(people().map((name) => name.toLowerCase()));
+    return {
+      removed: answer.removed
+        .filter((one) => isPersonName(one?.login) && !reserved.has(one.login.toLowerCase()))
+        .map(({ login, name, email }) => ({ login, name: typeof name === 'string' ? name : login, email: typeof email === 'string' ? email : '', removed: true, seeded: seeded.has(login.toLowerCase()) })),
+    };
+  };
+  // The page's people, { people, mail }, and with `removed` where the page shows them; or the
+  // program's trouble, as removedAccounts() gives it.
+  const shown = async (withRemoved = false) => {
+    const listing = { people: await listed(), mail: await forgejoSendsMail({ forgejo, get }) };
+    if (!withRemoved) return listing;
+    const removed = await removedAccounts();
+    return removed.removed ? { ...listing, removed: removed.removed } : removed;
+  };
+  // Answers the page's people as shown() gives them, with `more` beside them. After a change the
+  // program made, `done`, the people are answered without the removed accounts where these could
+  // not be listed, since the change itself is made.
+  const answerShown = async (outgoing, status, withRemoved, { done = false, more = {} } = {}) => {
+    let listing = await shown(withRemoved);
+    if (done && listing.people === undefined) listing = await shown(false);
+    if (troubled(outgoing, listing)) return undefined;
+    return answerJson(outgoing, status, { ...listing, ...more });
+  };
+
   const PROBLEMS = { taken: { login: 'taken' }, emailTaken: { email: 'taken' }, notAllowed: { login: 'notAllowed' } };
 
-  const add = async (incoming, outgoing) => {
+  const add = async (incoming, outgoing, withRemoved) => {
     const given = await jsonOf(incoming, outgoing, COLLEAGUE_LIMIT);
     if (given === undefined) return undefined;
     const checked = checkColleague(given);
@@ -113,14 +147,57 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
     const answer = await ask({ kind: 'add', colleague });
     if (troubled(outgoing, answer)) return undefined;
     if (Object.hasOwn(PROBLEMS, answer.refused)) return answerJson(outgoing, 400, { problems: PROBLEMS[answer.refused] });
+    if (answer.refused === 'removed' && isPersonName(answer.login)) return answerJson(outgoing, 409, { refused: 'removed', login: answer.login });
     if (answer.refused) return answerJson(outgoing, 409, { refused: answer.refused });
     if (answer.added !== true) return answerJson(outgoing, 502, {});
-    return answerJson(outgoing, 201, { ...await shown(), added: { login: colleague.login, sent: answer.sent === true } });
+    return answerShown(outgoing, 201, withRemoved, { done: true, more: { added: { login: colleague.login, sent: answer.sent === true } } });
+  };
+
+  // The role a request's body gives, { role }, or undefined where it has been answered.
+  const roleGiven = async (incoming, outgoing) => {
+    const given = await jsonOf(incoming, outgoing, ROLE_LIMIT);
+    if (given === undefined) return undefined;
+    const role = typeof given?.role === 'string' ? given.role.trim() : '';
+    if (role === '') return void answerJson(outgoing, 400, { problems: { role: 'missing' } });
+    if (!Object.hasOwn(ROLES, role)) return void answerJson(outgoing, 400, { problems: { role: 'unknown' } });
+    return role;
+  };
+  // Answers what the program made of a change to `login`, `done` naming what it says when done.
+  const changed = (outgoing, answer, done, withRemoved) => {
+    if (troubled(outgoing, answer)) return undefined;
+    if (answer.refused === 'unknown') return answerJson(outgoing, 404, {});
+    if (answer.refused) return answerJson(outgoing, 409, { refused: answer.refused });
+    if (answer[done] !== true) return answerJson(outgoing, 502, {});
+    return answerShown(outgoing, 200, withRemoved, { done: true });
+  };
+  // The listed person `login` is, or undefined.
+  const personOf = async (login) => (isPersonName(login) ? (await listed()).find((one) => one.login.toLowerCase() === login.toLowerCase()) : undefined);
+
+  const setRole = async (incoming, outgoing, login, withRemoved) => {
+    const role = await roleGiven(incoming, outgoing);
+    if (role === undefined) return undefined;
+    const person = await personOf(login);
+    if (person === undefined) return answerJson(outgoing, 404, {});
+    return changed(outgoing, await ask({ kind: 'role', login: person.login, role }), 'changed', withRemoved);
+  };
+
+  const remove = async (incoming, outgoing, login, withRemoved) => {
+    incoming.resume();
+    const person = await personOf(login);
+    if (person === undefined) return answerJson(outgoing, 404, {});
+    return changed(outgoing, await ask({ kind: 'remove', login: person.login }), 'removed', withRemoved);
+  };
+
+  const restore = async (incoming, outgoing, login, withRemoved) => {
+    const role = await roleGiven(incoming, outgoing);
+    if (role === undefined) return undefined;
+    if (!isPersonName(login) || reserved.has(login.toLowerCase())) return answerJson(outgoing, 404, {});
+    return changed(outgoing, await ask({ kind: 'restore', login, role }), 'restored', withRemoved);
   };
 
   const sendLink = async (incoming, outgoing, login) => {
     incoming.resume();
-    const person = isPersonName(login) ? (await listed()).find((one) => one.login.toLowerCase() === login.toLowerCase()) : undefined;
+    const person = await personOf(login);
     if (person === undefined) return answerJson(outgoing, 404, {});
     if (person.signedIn) return answerJson(outgoing, 409, { refused: 'signedIn' });
     if (!await forgejoSendsMail({ forgejo, get })) return answerJson(outgoing, 409, { refused: 'noMail' });
@@ -136,8 +213,8 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
 
     async answer(incoming, outgoing, pathname) {
       const below = pathname.slice(USERS_PATH.length);
-      const [, login] = /^\/([^/]+)\/link$/.exec(below) ?? [];
-      if (below !== '' && login === undefined) {
+      const [, login, action] = /^\/([^/]+)\/([a-z]+)$/.exec(below) ?? [];
+      if (below !== '' && !ACTIONS.has(action)) {
         incoming.resume();
         return answerJson(outgoing, 404, {});
       }
@@ -148,6 +225,8 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
         return answerJson(outgoing, 404, {});
       }
       if (!await asAdmin(incoming, outgoing, adminOf)) return undefined;
+      // Whether the page shows the removed accounts, which each answer with the people then holds.
+      const withRemoved = new URL(incoming.url ?? '/', 'http://service').searchParams.has('removed');
       try {
         if (login !== undefined) {
           let decoded;
@@ -156,11 +235,14 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
           } catch {
             decoded = '';
           }
+          if (action === 'role') return await setRole(incoming, outgoing, decoded, withRemoved);
+          if (action === 'remove') return await remove(incoming, outgoing, decoded, withRemoved);
+          if (action === 'restore') return await restore(incoming, outgoing, decoded, withRemoved);
           return await sendLink(incoming, outgoing, decoded);
         }
-        if (incoming.method === 'POST') return await add(incoming, outgoing);
+        if (incoming.method === 'POST') return await add(incoming, outgoing, withRemoved);
         incoming.resume();
-        return answerJson(outgoing, 200, await shown());
+        return await answerShown(outgoing, 200, withRemoved);
       } catch (error) {
         warn(`The Users page could not be answered: ${error.message}`);
         if (!outgoing.headersSent) return answerJson(outgoing, 502, {});

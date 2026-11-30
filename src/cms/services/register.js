@@ -12,7 +12,7 @@ import { SERVICE_ID_WIDGET } from './widget.js';
 // `services`: the generated configuration's `konzilo.services`, the file and every public host the
 // site answers on.
 export function registerServices(CMS, config, services) {
-  // A service's id draws nothing, and its section is hidden (form.css): the check at Save writes it.
+  // A service's id draws nothing and its section is hidden (form.css): the check at Save writes it.
   CMS.registerFieldType(SERVICE_ID_WIDGET, function KonziloServiceId() {
     return null;
   });

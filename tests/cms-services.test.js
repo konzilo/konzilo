@@ -53,6 +53,18 @@ describe('the Services form at Save', () => {
     assert.deepEqual(services.map(({ id }) => id), ['pixel', 'pixel-2', 'pixel-3', 'youtube-2', 'service-24-7-chat', 'service']);
   });
 
+  test('gives a duplicated service, whose hidden id repeats an earlier one\'s, an id of its own from its name', () => {
+    const { services, refusal } = check([
+      service({ id: 'pixel', name: 'Pixel' }),
+      service({ id: 'pixel', name: 'Second pixel' }),
+      service({ id: 'pixel', name: 'Pixel' }),
+      service({ id: 'chat', name: 'Chat' }),
+    ]);
+    assert.equal(refusal, null);
+    assert.deepEqual(services.map(({ id }) => id), ['pixel', 'second-pixel', 'pixel-2', 'chat']);
+    assert.equal(Object.keys(services[1])[0], 'id', 'first in the file, as the form has it');
+  });
+
   test('leaves out what is left empty, as the file would, a host left empty among it', () => {
     const { services, refusal } = check([service({ purpose: 'Counts visits.', storage: [], hosts: { scripts: [], frames: null, images: ['', 'https://pixel.example.com'], fonts: [''] }, transfers: null })]);
     assert.equal(refusal, null);
@@ -95,7 +107,6 @@ const cases = {
   'service-shape': [['not a service'], 'Service 1: '],
   'service-id': [[service({ id: 'Not an id' })], 'Pixel, ID: '],
   'service-core': [[service({ id: 'vimeo' })], 'Pixel, ID: '],
-  'service-twice': [[service(), service({ name: 'Another' })], 'Another, ID: '],
   'service-name': [[service({ name: '' })], 'Service 1, Name: '],
   'service-necessary': [[service({ category: 'necessary' })], 'Pixel, Category: '],
   'service-category': [[service({ category: 'advertising' })], 'Pixel, Category: '],
@@ -142,9 +153,13 @@ const cases = {
   'service-host-site-under': [[hosting('https://*.example.com')], 'Pixel, Hosts › Images 1: ', { adminHost: null }],
 };
 
+// The problems the intake names that Save never meets, each with why: a repeated id is a
+// duplicated service, which Save gives an id of its own.
+const NOT_AT_SAVE = ['service-twice'];
+
 test('every problem of a declared service the catalogues name has its case at Save', () => {
   const named = Object.keys(CATALOGUES.en).filter((name) => name.startsWith('refusal.service-')).map((name) => name.slice('refusal.'.length));
-  assert.deepEqual(Object.keys(cases).sort(), named.sort());
+  assert.deepEqual(Object.keys(cases).sort(), named.filter((name) => !NOT_AT_SAVE.includes(name)).sort());
 });
 
 // The words of a refusal as a pattern, its values any text.

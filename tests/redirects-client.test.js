@@ -149,8 +149,8 @@ describe('a change to the site\'s rules', () => {
 });
 
 describe('an automatic old address', () => {
-  // The harbour's removal of /harbour/ counts; its removal of /harbour-once/ lapsed, since it was live
-  // there again.
+  // The harbour's removal of /harbour/ counts; its removal of /harbour-once/ lapsed, since it was
+  // live there again.
   const harbour = { ...HARBOUR, lapsed: ['/harbour-once/'] };
   const held = { posts: [harbour, LIGHTHOUSE, FERRY], terms: TERMS };
 
