@@ -8,8 +8,9 @@
 // ends a link whose post was published, forgets one that ended long ago, and tells the builder
 // which links are open, so that it builds each and removes the build of each that ended.
 //
-// A link is open until its third day, until it is revoked, or until its post is published, whichever
-// comes first, and is never extended. An open link opens for whoever holds it. A personal link is
+// A link is open for the days an Admin set when it was made, under the server's ceiling, until it
+// is revoked, or until its post is published, whichever comes first, and is never extended; a
+// lowered ceiling and a kind the server turns off end it sooner (share-settings.js). An open link opens for whoever holds it. A personal link is
 // made for one e-mail address, and mailed there through the mail the forms' submissions go by
 // (ADR 0003); in each browser it opens only once a one-time code, mailed to that address when the
 // page is asked for one, has been typed in, and each browser it opens in is recorded with its
