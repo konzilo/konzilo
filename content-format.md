@@ -371,7 +371,7 @@ An article that sets every field. Its body renders as the HTML after it.
 title: "Harbour lights & lanterns"
 date: 2026-10-20T08:00:00Z
 modified: 2026-10-21T09:30:00Z
-image: {"src":"../media/harbour-lights-e978159ef2.webp","alt":"A lantern on the quay at dusk","focalPoint":{"x":0.3,"y":0.6}}
+image: {"src":"../media/lantern-at-dusk-e978159ef2.webp","alt":"A lantern on the quay at dusk","focalPoint":{"x":0.3,"y":0.6}}
 breadcrumb: "Harbour lights"
 eyebrow: "The quay"
 headline: "Why the harbour keeps its lanterns lit"
@@ -380,13 +380,13 @@ standfirst: "The lanterns have burned every night for two hundred years."
 authors: ["ben-holm","ada-lind"]
 category: ["local"]
 topics: ["harbours","lanterns"]
-teaser: {"image":{"src":"../media/harbour-lights-5c0ffee5a1.webp","alt":"Two keepers by a lantern"},"headline":"The keepers of the lanterns","text":"Two hundred years of light."}
+teaser: {"image":{"src":"../media/keepers-5c0ffee5a1.webp","alt":"Two keepers by a lantern"},"headline":"The keepers of the lanterns","text":"Two hundred years of light."}
 readingTime: 7
 rating: 4.5
 featured: true
 eventDay: 2026-11-05
 size: "large"
-seo: {"title":"Harbour lights","description":"Why the lanterns stay lit.","socialImage":"../media/harbour-lights-a7b543496f.webp","socialImageAlt":"Lanterns along the quay","socialImageFocalPoint":{"x":0.5,"y":0.25},"schema":"NewsArticle"}
+seo: {"title":"Harbour lights","description":"Why the lanterns stay lit.","socialImage":"../media/lanterns-along-the-quay-a7b543496f.webp","socialImageAlt":"Lanterns along the quay","socialImageFocalPoint":{"x":0.5,"y":0.25},"schema":"NewsArticle"}
 oldAddresses: ["/harbour-light/"]
 otherAddresses: [{"address":"/campaign/","answer":302},{"address":"/lights/","answer":"show"}]
 ---
@@ -515,14 +515,14 @@ An item may be a task, its box after its marker: `[ ] ` for one not done, `[x] `
 An item's text may hold an image, as a list of logos does, or an image that is a link, its alt text then naming where the link leads. The image is its master, as a figure's ([Images](#images)), and never goes without its alt text.
 
 ```markdown body read
-- ![The harbour office](../media/example-3f9a1c2b7d.webp)
-- [![The lantern guild](../media/example-3f9a1c2b7d.webp)](/pages/about-us/)
+- ![The harbour office](../media/quay-3f9a1c2b7d.webp)
+- [![The lantern guild](../media/quay-3f9a1c2b7d.webp)](/pages/about-us/)
 ```
 
 ```html rendered
 <ul>
-<li><img src="../media/example-3f9a1c2b7d.webp" alt="The harbour office"></li>
-<li><a href="/pages/about-us/"><img src="../media/example-3f9a1c2b7d.webp" alt="The lantern guild"></a></li>
+<li><img src="../media/quay-3f9a1c2b7d.webp" alt="The harbour office"></li>
+<li><a href="/pages/about-us/"><img src="../media/quay-3f9a1c2b7d.webp" alt="The lantern guild"></a></li>
 </ul>
 ```
 
@@ -698,12 +698,12 @@ An image is a Markdown image of its master ([Masters](#masters)) alone in a para
 The site shows such a paragraph as a figure:
 
 ```markdown body read
-![A lantern on the quay](../media/example-3f9a1c2b7d.webp)\
+![A lantern on the quay](../media/quay-3f9a1c2b7d.webp)\
 The quay _at dusk_
 ```
 
 ```html rendered
-<figure><img src="../media/example-3f9a1c2b7d.webp" alt="A lantern on the quay"><figcaption>The quay <em>at dusk</em></figcaption></figure>
+<figure><img src="../media/quay-3f9a1c2b7d.webp" alt="A lantern on the quay"><figcaption>The quay <em>at dusk</em></figcaption></figure>
 ```
 
 An image is drawn as wide as its column lets it, and never wider than its master. One drawn at most a width of its own, its *display width*, such as a diagram or a screenshot saved at twice the size it is meant to be read at, has it as its title, `width=` and a whole number of pixels from 1 to 16383, in double quotes after the address. The site writes its `width` and `height` at that width, by its master's proportions, or its crop's ([Focal point](#focal-point)), and its versions as any other image's, up to its master's width, so that a dense screen draws it sharp ([Masters](#masters)). An image in a gallery keeps its display width, and fills what the design gives it all the same.
@@ -711,12 +711,12 @@ An image is drawn as wide as its column lets it, and never wider than its master
 An image's title holds its *focal point* too, `focus=` and two fractions with a comma between: `"width=632 focus=0.3,0.6"` ([Focal point](#focal-point)). A writer puts it after the display width, with a space between where it has both, and a reader takes the two in either order. A title that says anything else, or one thing twice, is refused, and so is a display width or a focal point that is not one.
 
 ```markdown body read
-![A diagram of the flow of work](../media/example-8c1e5d2a90.webp "width=632")\
+![A diagram of the flow of work](../media/flow-of-work-8c1e5d2a90.webp "width=632")\
 The flow _of work_
 ```
 
 ```html rendered
-<figure><img src="../media/example-8c1e5d2a90.webp" alt="A diagram of the flow of work" width="632"><figcaption>The flow <em>of work</em></figcaption></figure>
+<figure><img src="../media/flow-of-work-8c1e5d2a90.webp" alt="A diagram of the flow of work" width="632"><figcaption>The flow <em>of work</em></figcaption></figure>
 ```
 
 ### Focal point
@@ -726,11 +726,11 @@ An image's *focal point* is what every crop of it keeps: two fractions, `x` of i
 A site's design may draw the images of a context in an aspect ratio of its own, a body's, a gallery's, a hero's or a card's, by `konzilo({ images })` ([`docs/site-design.md`](docs/site-design.md#images-and-galleries-in-a-body)). An image of another ratio is then served there as versions of its crop to that ratio: as large as fits in the image, and centred on its focal point as far as the image's edges allow, or on its middle where it has none, scaled to the context's widths, with `width` and `height` in the crop's ratio, so that no pixel outside the crop is sent. An image in that ratio already is not cropped. The sharing image a page's head names is cropped to 1.91:1 so, 1200 × 630, around the focal point of the image it is made of. The lightbox shows the whole image, and an SVG is never cropped. The reader holds the point as the figure's own data, and renders no more of it:
 
 ```markdown body read
-![A lantern on the quay](../media/example-2d4f6a8c0e.webp "focus=0.3,0.6")
+![A lantern on the quay](../media/lantern-2d4f6a8c0e.webp "focus=0.3,0.6")
 ```
 
 ```html rendered
-<figure><img src="../media/example-2d4f6a8c0e.webp" alt="A lantern on the quay"></figure>
+<figure><img src="../media/lantern-2d4f6a8c0e.webp" alt="A lantern on the quay"></figure>
 ```
 
 ### Galleries
@@ -738,14 +738,14 @@ A site's design may draw the images of a context in an aspect ratio of its own, 
 A gallery is its images, each in the form of an image, on lines of their own in one paragraph, and its own caption, when it has one, on the last line. The line after an image is its caption, after a line break; or the next image, or the gallery's caption, after a plain newline.
 
 ```markdown body read
-![A red barn](../media/example-faf546aae9.webp)
-![A lake at dawn](../media/example-500a71b248.webp)\
+![A red barn](../media/red-barn-faf546aae9.webp)
+![A lake at dawn](../media/lake-at-dawn-500a71b248.webp)\
 At dawn
 A farm in summer
 ```
 
 ```html rendered
-<figure class="konzilo-gallery"><figure><img src="../media/example-faf546aae9.webp" alt="A red barn"></figure><figure><img src="../media/example-500a71b248.webp" alt="A lake at dawn"><figcaption>At dawn</figcaption></figure><figcaption>A farm in summer</figcaption></figure>
+<figure class="konzilo-gallery"><figure><img src="../media/red-barn-faf546aae9.webp" alt="A red barn"></figure><figure><img src="../media/lake-at-dawn-500a71b248.webp" alt="A lake at dawn"><figcaption>At dawn</figcaption></figure><figcaption>A farm in summer</figcaption></figure>
 ```
 
 ### Post lists
@@ -973,7 +973,7 @@ Plural <strong>"quote"</strong>s look odd.
 A *master* is an image as the site shows it, made from the original an editor uploaded, in the content folder's `media/`:
 
 - **Its format.** A JPEG, PNG or still WebP becomes a WebP at quality 90, its longest side at most 2520 pixels, upright, in sRGB and without metadata. An original that is a lossless WebP, as an image the editor uploads with *Lossless compression* is, becomes a lossless WebP: a master says it is lossless as its original does, by its own encoding, its picture in a `VP8L` chunk where a lossy one's is in `VP8 `, which `isLosslessWebp()` in [`src/format/originals.js`](src/format/originals.js) reads. An SVG stays an SVG, checked and optimised, which the site shows as it is: no script, event handler, `javascript:` address, `foreignObject` or reference outside itself.
-- **Its name**: a stem, a hyphen, the first ten hexadecimal digits of the original's SHA-256, and `.webp` or `.svg`. The stem of a post's image is the post's slug: `harbour-lights-e978159ef2.webp`. The stem of the site's logo is `logo`, of its icon `site-icon`, and of an image a setting chooses the setting's path in lowercase words joined by hyphens, `hero-image` for `heroImage`. The same original always gives the same name and the same bytes.
+- **Its name**: its original's stem, a hyphen, the first ten hexadecimal digits of the original's SHA-256, and `.webp` or `.svg`. The original's stem is its file name without its extension and without a trailing hyphen and ten hexadecimal digits, as the editor ends the name of an upload, in lowercase words joined by hyphens, letters without their accents, at most 60 characters, or `image` where nothing is left: `Harbour At Dusk.jpg` and `harbour-at-dusk-3f9a1c2b7d.webp` both give `harbour-at-dusk-` and the original's own hash. One original is one master, whichever posts and settings show it, and every content file that shows it names the same master, so a post's new slug leaves its images' names as they were. The site's logo and its icon are the exception, with the stems `logo` and `site-icon`, which a web manifest and the icon links name. The same original always gives the same name and the same bytes.
 - **How a file names it**: by its address from the file's folder, `../media/<name>` in a post's file in a collection's folder, `../../media/<name>` one folder below, `media/<name>` in `settings.json`, `start.<type>.md` and `not-found.md`, at the content folder's root, and `../media/<name>` in `settings/<tag>.json` and `not-found/<tag>.md`.
 
 ## The JSON files
@@ -1090,7 +1090,7 @@ A menu the site description declares is `menus/<menu>.json`: `items`, its entrie
     "url": "/pages/about-us/"
   },
   "heroImage": {
-    "src": "media/hero-image-dc2dd17407.webp",
+    "src": "media/harbour-at-dusk-dc2dd17407.webp",
     "alt": "The harbour at night"
   },
   "search": {
@@ -1482,15 +1482,15 @@ An ID is text, the name of the post's source file, such as `96ba709ec918`, which
         "/harbour-lights/"
       ],
       "title": "Harbour lights & lanterns",
-      "source": "dcfef8f58f5bac4dd2687eabe06b3338da9fbdef690a64e59a11b825207fe196",
-      "published": "4e7e65383a899722caa4b444992ca1a6125f53585316804721cd665bf7219c06",
+      "source": "c0c3483ba83b3fa60c346c15c98153873bad1ebf6200271116487068d25fda8e",
+      "published": "71680c18e5c431214bec4156a9fd0153c046f0016258c67fa320c3c5ae3c25aa",
       "taken": "2026-10-20T08:00:00Z",
       "modified": "2026-10-21T09:30:00Z",
       "names": {
         "media": [
-          "harbour-lights-5c0ffee5a1.webp",
-          "harbour-lights-a7b543496f.webp",
-          "harbour-lights-e978159ef2.webp"
+          "keepers-5c0ffee5a1.webp",
+          "lantern-at-dusk-e978159ef2.webp",
+          "lanterns-along-the-quay-a7b543496f.webp"
         ],
         "terms": [
           "authors/ada-lind.json",
@@ -1508,7 +1508,7 @@ An ID is text, the name of the post's source file, such as `96ba709ec918`, which
   "files": {
     "menus/main.json": "f84f1a0e3bc087a76f33c39e32840bcd0436641941f14b2b9508d172e2260ba5",
     "redirects.json": "085117efe120292600d9f626c75d16f9653ac63a34b3c343b452d365925dbfc2",
-    "settings.json": "b87272d0a3028d7249bd446e947b92bf1991dd8751825f6fb2ad5f7c4ea4ac2d"
+    "settings.json": "07916f716fcb32ecc9ba223a6e32d9e504312918a0023eff06f932d97d9baf3c"
   },
   "chosen": {
     "legalPages": [
@@ -1518,7 +1518,7 @@ An ID is text, the name of the post's source file, such as `96ba709ec918`, which
     "startPage": "a7be960c8ef2"
   },
   "settingsMedia": [
-    "media/hero-image-dc2dd17407.webp",
+    "media/harbour-at-dusk-dc2dd17407.webp",
     "media/logo-908319c58a.svg",
     "media/site-icon-f521d4c15b.svg"
   ],
@@ -1916,11 +1916,11 @@ $$
 
 https://www.youtube.com/watch?v=Kz3pQ8vXw1A
 
-![A lantern on the quay](../media/a-tour-3f9a1c2b7d.webp)\
+![A lantern on the quay](../media/quay-3f9a1c2b7d.webp)\
 The quay _at dusk_
 
-![A red barn](../media/a-tour-faf546aae9.webp)
-![A lake at dawn](../media/a-tour-500a71b248.webp)
+![A red barn](../media/red-barn-faf546aae9.webp)
+![A lake at dawn](../media/lake-at-dawn-500a71b248.webp)
 A farm in summer
 
 ::post-list{type="article" number="3" presentation="list" date="true"}

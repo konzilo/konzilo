@@ -75,9 +75,9 @@ export function settingsFiles(run, files) {
         const translated = run.several && target.otherLanguage ? say('warning.setting-translation', { title: target.title, language: language.tag }) : undefined;
         return { value: { title: target.title, url: target.address }, warning: translated };
       },
-      image(value, stem, options = {}) {
+      image(value, options = {}) {
         const given = isObject(value) ? value : { src: value };
-        const master = masterFor(run, given.src, stem, from, options);
+        const master = masterFor(run, given.src, from, options);
         if (master.reason) return { reason: master.reason };
         masters.set(`media/${master.master}`, master.contents);
         const alt = typeof given.alt === 'string' ? given.alt.trim() : '';

@@ -15,10 +15,6 @@ import { notOffered, say } from './words.js';
 
 const NOT_FOUND = 'notFound';
 
-// A setting's path as a master's name takes it, in lowercase words joined by hyphens:
-// `hero-image` for `heroImage`, `search-image` for `search.image`.
-const stemOf = (path) => path.replace(/[A-Z]/g, (capital) => `-${capital.toLowerCase()}`).replaceAll('.', '-');
-
 // What a value of a text setting must also hold to. `variables`: those a metadata
 // template and a meta line's format may name where the setting is.
 function textProblem(setting, value, variables) {
@@ -90,7 +86,7 @@ function settingValue(setting, raw, at, context) {
   }
   if (setting.type === IMAGE) {
     if (empty) return setting.required ? { reason: say('refusal.setting-required') } : {};
-    return context.image(raw, stemOf(at));
+    return context.image(raw);
   }
   // An empty yes-or-no is a no, which a default must not turn into a yes. A text that is
   // a default the setting once had is none, so that the default it has now reaches it.
@@ -119,20 +115,20 @@ function identity(source, into, context) {
     else into.title = own.trim();
   }
   if (logo) {
-    const read = context.image(logo, 'logo');
+    const read = context.image(logo, { stem: 'logo' });
     if (read.reason) context.problems.push({ setting: 'logo', reason: read.reason });
     else into.logo = read.value;
     if (read.warning) context.warnings.push({ setting: 'logo', reason: read.warning });
   }
   if (icon) {
-    const read = context.image(icon, 'site-icon', { icon: true });
+    const read = context.image(icon, { stem: 'site-icon', icon: true });
     if (read.reason) context.problems.push({ setting: 'icon', reason: read.reason });
     else into.icon = { src: read.value.src };
   }
 }
 
 // One language's settings: { values, problems, warnings }. `hands`: `choice(id, path)`
-// and `image(value, stem, { icon })`, each { value, warning } or { reason }, and
+// and `image(value, { stem, icon })`, each { value, warning } or { reason }, and
 // `title`, the main language's title, for a language without its own.
 export function settingsFor(site, source, language, hands) {
   const main = language === null || language.main;

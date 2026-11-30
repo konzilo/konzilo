@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- An image is one master per original, named by the original rather than by the post that shows it: `media/<the original's stem>-<the first ten hex digits of its SHA-256>.webp`, the stem its file name in lowercase words joined by hyphens without the hash an upload's name ends in, so that `Harbour At Dusk.jpg` gives `harbour-at-dusk-…` and an upload `harbour-3f9a1c2b7d.webp` gives `harbour-…`. One original in several posts is now one file in the content repository and each release, whose versions the build makes once for each width and crop, two posts showing it around two focal points still getting a crop each; and a post's new slug leaves its images' addresses as they were. An image a setting chooses, such as a hero image, is named by its original too; the logo and the site icon keep `logo-…` and `site-icon-…`. Each master named by a post's slug is renamed once, at the next build, with no redirect from its old name.
+
 ## [0.15.0] – 2026-11-30
 
 ### Added

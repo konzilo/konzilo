@@ -93,6 +93,16 @@ const posts = [
       '![Stripes, drawn smaller](../media/stripes.webp "width=600 focus=0.1,0.5")',
     ),
   }),
+  // Another post showing the same master, around the point the first does and around another.
+  post({
+    ID: 4,
+    slug: 'crops-again',
+    title: 'Crops again',
+    body: paragraphs(
+      '![Stripes, held at the left again](../media/stripes.webp "focus=0.1,0.5")',
+      '![Stripes, held right of the middle](../media/stripes.webp "focus=0.6,0.5")',
+    ),
+  }),
 ];
 
 // A page that draws the stripes as a card, with its focal point near the right edge, through the
@@ -414,6 +424,14 @@ describe('a build of a site whose design names aspect ratios', () => {
     const smaller = images.at(-1);
     assert.deepEqual([smaller.width, smaller.height], ['600', '600']);
     assert.deepEqual(versionsOf(smaller).map(({ width }) => width), [480, 800, 1000]);
+  });
+
+  test('makes each crop of a master once, whichever posts show it, and a crop of its own for each other point', () => {
+    const again = imagesOf(pageOf(repository, 'crops-again'));
+    const files = (image) => versionsOf(image).map(({ file }) => file);
+    assert.deepEqual(files(again[0]), files(images[0]), 'the same point, the same versions');
+    assert.notDeepEqual(files(again[1]), files(images[0]), 'another point, versions of its own');
+    assert.equal(new Set([...files(again[1]), ...files(images[0])]).size, files(again[1]).length + files(images[0]).length);
   });
 
   test('does not crop an image in the context\'s own ratio, whose versions are its whole picture\'s', () => {

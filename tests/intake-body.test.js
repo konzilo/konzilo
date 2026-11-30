@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { checkBody, formulaText, writtenAsBlock } from '../src/format/body.js';
 import { embedOf } from '../src/format/embeds.js';
@@ -109,21 +109,70 @@ test('replaces an image\'s path with its master, from where the file is', () => 
   };
   const result = run(files, site);
   assert.deepEqual(result.refusals, []);
-  assert.equal(written(result)['pages/parent/child.md'], '---\ntitle: "Child"\ndate: 2026-11-03T12:00:00Z\nmodified: 2026-11-03T12:00:00Z\n---\n\n![A barn](../../media/child-faf546aae9.webp)\\\nThe barn\n');
-  assert.equal(written(result)['media/child-faf546aae9.webp'], 'the master of media/barn-faf546aae9.jpg');
+  assert.equal(written(result)['pages/parent/child.md'], '---\ntitle: "Child"\ndate: 2026-11-03T12:00:00Z\nmodified: 2026-11-03T12:00:00Z\n---\n\n![A barn](../../media/barn-faf546aae9.webp)\\\nThe barn\n');
+  assert.equal(written(result)['media/barn-faf546aae9.webp'], 'the master of media/barn-faf546aae9.jpg');
+});
+
+describe('one master per original, named by the original', () => {
+  const twoPosts = (first, second, image = '/media/harbour-faf546aae9.jpg') => ({
+    'pages/firstfirst0.md': sourcePost({ title: 'First', slug: first, status: 'published' }, `![A harbour](${image} "focus=0.2,0.3")`),
+    'pages/secondsecon.md': sourcePost({ title: 'Second', slug: second, status: 'published' }, `![A harbour](${image} "focus=0.8,0.7")`),
+  });
+
+  test('one original in two posts with different slugs is one master, which both content files name', () => {
+    const result = run(twoPosts('one', 'two'), everyElement);
+    assert.deepEqual(result.refusals, []);
+    const files = written(result);
+    assert.deepEqual(Object.keys(files).filter((path) => path.startsWith('media/')), ['media/harbour-faf546aae9.webp']);
+    assert.match(files['pages/one.md'], /!\[A harbour\]\(\.\.\/media\/harbour-faf546aae9\.webp "focus=0\.2,0\.3"\)/);
+    assert.match(files['pages/two.md'], /!\[A harbour\]\(\.\.\/media\/harbour-faf546aae9\.webp "focus=0\.8,0\.7"\)/);
+  });
+
+  test('a post whose slug changes keeps its images\' addresses', () => {
+    const before = written(run(twoPosts('one', 'two'), everyElement));
+    const after = written(run(twoPosts('moved', 'two'), everyElement));
+    assert.equal(after['pages/moved.md'].split('---\n\n')[1], before['pages/one.md'].split('---\n\n')[1]);
+  });
+
+  test('a shared master stays while either content file names it, and goes when neither does', () => {
+    const files = twoPosts('one', 'two');
+    const media = (result) => Object.keys(written(result)).filter((path) => path.startsWith('media/'));
+    const one = run({ ...files, 'pages/secondsecon.md': sourcePost({ title: 'Second', slug: 'two', status: 'published' }, 'Text.') }, everyElement);
+    assert.deepEqual(media(one), ['media/harbour-faf546aae9.webp']);
+    const none = run({ 'pages/firstfirst0.md': sourcePost({ title: 'First', slug: 'one', status: 'published' }, 'Text.') }, everyElement);
+    assert.deepEqual(media(none), []);
+  });
+
+  // Each original's own hash is 0123456789, whatever its name holds.
+  const ownHash = (path) => ({ ...namedImages()(path), hash: `0123456789${'0'.repeat(54)}` });
+  for (const [name, master] of [
+    ['Harbour At Dusk.jpg', 'harbour-at-dusk-0123456789.webp'],
+    ['harbour-3f9a1c2b7d.webp', 'harbour-0123456789.webp'],
+    ['Kaj 12-3F9A1C2B7D.png', 'kaj-12-0123456789.webp'],
+    ['Höst på kajen.png', 'host-pa-kajen-0123456789.webp'],
+    ['3f9a1c2b7d.png', '3f9a1c2b7d-0123456789.webp'],
+    ['--.png', 'image-0123456789.webp'],
+    ['-3f9a1c2b7d.svg', 'image-0123456789.svg'],
+  ]) {
+    test(`an original named ${JSON.stringify(name)} gives ${master}`, () => {
+      const result = run({ [pagePath]: pageSource(`![A harbour](/media/${encodeURI(name)})`) }, everyElement, { images: ownHash });
+      assert.deepEqual(result.refusals, []);
+      assert.deepEqual(Object.keys(written(result)).filter((path) => path.startsWith('media/')), [`media/${master}`]);
+    });
+  }
 });
 
 test('keeps an image\'s display width, its title, alone and in a gallery, in the exact form', () => {
   const source = "![A flow](/media/flow-faf546aae9.png 'width=0632')\\\nThe flow\n\n![One](/media/one-500a71b248.png (width=300))\n![Two](/media/two-3f9a1c2b7d.png)";
   const { text } = out(source);
-  assert.equal(text, pageFile('![A flow](../media/hello-world-faf546aae9.webp "width=632")\\\nThe flow\n\n![One](../media/hello-world-500a71b248.webp "width=300")\n![Two](../media/hello-world-3f9a1c2b7d.webp)'));
+  assert.equal(text, pageFile('![A flow](../media/flow-faf546aae9.webp "width=632")\\\nThe flow\n\n![One](../media/one-500a71b248.webp "width=300")\n![Two](../media/two-3f9a1c2b7d.webp)'));
   assert.equal(out(text.split('---\n\n')[1].trim()).text, text, 'and reads it back the same');
 });
 
 test('keeps an image\'s focal point, in its title after its display width, alone and in a gallery, in the exact form', () => {
   const source = "![A flow](/media/flow-faf546aae9.png 'focus=0.250,0.4 width=632')\\\nThe flow\n\n![One](/media/one-500a71b248.png \"focus=0.1,1.0\")\n![Two](/media/two-3f9a1c2b7d.png \"width=300 focus=0.3333,0\")";
   const { text } = out(source);
-  assert.equal(text, pageFile('![A flow](../media/hello-world-faf546aae9.webp "width=632 focus=0.25,0.4")\\\nThe flow\n\n![One](../media/hello-world-500a71b248.webp "focus=0.1,1")\n![Two](../media/hello-world-3f9a1c2b7d.webp "width=300 focus=0.333,0")'));
+  assert.equal(text, pageFile('![A flow](../media/flow-faf546aae9.webp "width=632 focus=0.25,0.4")\\\nThe flow\n\n![One](../media/one-500a71b248.webp "focus=0.1,1")\n![Two](../media/two-3f9a1c2b7d.webp "width=300 focus=0.333,0")'));
   assert.equal(out(text.split('---\n\n')[1].trim()).text, text, 'and reads it back the same');
 });
 
@@ -233,7 +282,7 @@ test('keeps each task\'s box, ticked or not, beside plain items, and escapes a p
 
 test('takes an image in a list\'s item, as a link too, resolved to its master', () => {
   const { text } = out('- ![Harbour](/media/harbour.png)\n- [![Guild](/media/harbour.png)](https://example.com/)', everyElement, { 'media/harbour.png': 'an original' });
-  assert.match(text, /^- !\[Harbour\]\(\.\.\/media\/hello-world-[0-9a-f]{10}\.webp\)\n- \[!\[Guild\]\(\.\.\/media\/hello-world-[0-9a-f]{10}\.webp\)\]\(https:\/\/example\.com\/\)$/m);
+  assert.match(text, /^- !\[Harbour\]\(\.\.\/media\/harbour-[0-9a-f]{10}\.webp\)\n- \[!\[Guild\]\(\.\.\/media\/harbour-[0-9a-f]{10}\.webp\)\]\(https:\/\/example\.com\/\)$/m);
 });
 
 // A site whose pages take formulas of one kind, or of none.
@@ -258,11 +307,11 @@ test('a $ beside a formula, in a quote and in an image\'s alt text is written so
     ['It costs $5 and \\$10, and \\$x$ too', 'It costs $5 and \\$10, and \\$x$ too'],
     ['Pay \\$5, now $x$', 'Pay $5, now $x$'],
     ['> Pay \\$5 for \\$y$', '> Pay \\$5 for \\$y$'],
-    ['![A \\$x$ sign](/media/a.png)', '![A \\$x$ sign](../media/hello-world-612e706e67.webp)'],
+    ['![A \\$x$ sign](/media/a.png)', '![A \\$x$ sign](../media/a-612e706e67.webp)'],
   ]) {
     const { text } = out(source, everyElement, { 'media/a.png': 'an original' });
     assert.equal(text, pageFile(exact), source);
-    assert.equal(out(exact.replace('../media/hello-world-612e706e67.webp', '/media/a.png'), everyElement, { 'media/a.png': 'an original' }).text, pageFile(exact), 'and what it writes stands');
+    assert.equal(out(exact.replace('../media/a-612e706e67.webp', '/media/a.png'), everyElement, { 'media/a.png': 'an original' }).text, pageFile(exact), 'and what it writes stands');
   }
 });
 

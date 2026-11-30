@@ -226,7 +226,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Lossless compression**: The choice, made in the image library before an image is uploaded and ticked for a PNG, that keeps every pixel: the original is a lossless WebP, and its master and every version made of it are lossless too. Without it, an image is compressed as hard as can be done without it showing. _Avoid_: lossless mode, PNG quality.
 
-**Master**: The public version of an original that the intake writes at the site's set size and format, without metadata; of an SVG, the SVG itself, checked and optimised. _Avoid_: derivative, rendition.
+**Master**: The public version of an original that the intake writes at the site's set size and format, without metadata; of an SVG, the SVG itself, checked and optimised. One original gives one master, named by the original, whichever posts and settings show it. _Avoid_: derivative, rendition.
 
 **Image version**: One of the fixed widths a build makes of a master, as WebP, never wider than the master, which a page lists in an image's `srcset` for the browser to choose from by the image's `sizes`. _Avoid_: rendition, derivative, thumbnail.
 
