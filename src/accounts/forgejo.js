@@ -1,6 +1,7 @@
 // What the accounts' program asks of the site's Forgejo (ADR 0008), by the one credential that may
 // make an account and change a team, a token of the instance's account with `write:admin` and
-// `write:organization`: a colleague added, with a password nobody is given, put in the team of
+// `write:organization`, and `read:user`, without which Forgejo tells no token of an account by its
+// name: a colleague added, with a password nobody is given, put in the team of
 // their role and in no other; and the one mail of Forgejo's account recovery sent them, whose link
 // leads straight to choosing their own password, after which Forgejo asks for their second factor
 // (ADR 0007). Forgejo 17.0.2's notice of a new account links only to the page of a forgotten

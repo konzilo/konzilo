@@ -263,8 +263,9 @@ test('refuses making tokens and keys before anything else reaches Forgejo', () =
   const caddyfile = read('compose/web/Caddyfile');
   const host = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_GIT}'));
   assert.ok(host.indexOf('handle @refused') < host.indexOf('handle @open'), 'first, since handles run in order');
-  // The root, closed, where a colleague's account recovery ends, leads on to their second factor.
-  assert.match(host, /^\t\t@root path \/\n\t\thandle @root \{\n\t\t\tredir \/user\/settings\/security 303\n\t\t\}$/m);
+  // The root, closed, where a colleague's account recovery ends, leads on to their second factor;
+  // `*` first, since Caddy takes a first argument that starts with a slash as a matcher.
+  assert.match(host, /^\t\t@root path \/\n\t\thandle @root \{\n\t\t\tredir \* \/user\/settings\/security 303\n\t\t\}$/m);
   assert.match(host, /@refused path_regexp \(\?i\)\^\/api\/v1\/\(users\/\[\^\/\]\+\/tokens\|user\/applications\|user\/keys\|user\/gpg_keys\)/);
   assert.match(host, /header_up -X-Real-IP/);
   assert.equal((host.match(/reverse_proxy/g) ?? []).length, (host.match(/header_up -X-Real-IP/g) ?? []).length);
@@ -524,7 +525,7 @@ test('passes the Users page to the service for editors, and keeps the credential
   assert.match(seed, /const ACCOUNTS_TOKEN = '\/accounts-secret\/token';/);
   const made = /if \(!existsSync\(ACCOUNTS_TOKEN\)\) \{\n([\s\S]*?)\n {2}\}/.exec(seed)?.[1];
   assert.ok(made, 'made once, at whichever start finds it missing');
-  assert.match(made, /scopes: \['write:admin', 'write:organization'\]/);
+  assert.match(made, /scopes: \['write:admin', 'write:organization', 'read:user'\]/);
   assert.match(made, /\/users\/konzilo\/tokens/);
   assert.match(seed, /const SEEDED_PEOPLE = '\/editors-secret\/people\.json';/);
   assert.match(read('bin/konzilo-service.js'), /join\(secrets, 'people\.json'\)/);

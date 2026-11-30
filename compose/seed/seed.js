@@ -266,9 +266,10 @@ async function publishing(call, instancePassword, instanceKey) {
     writeFileSync(PURGE_TOKEN, `${sha1}\n`, { mode: 0o600 });
   }
   await keepPurgesProtected(call, `${site}/${REPOSITORY}`);
-  // The accounts' credential, which the *Users* page asks to add a colleague (ADR 0008).
+  // The accounts' credential, which the *Users* page asks to add a colleague (ADR 0008): Forgejo
+  // tells even an admin token of an account by its name only with `read:user`.
   if (!existsSync(ACCOUNTS_TOKEN)) {
-    const { sha1 } = must('making the accounts\' token', await request('/users/konzilo/tokens', { name: `accounts-${randomBytes(4).toString('hex')}`, scopes: ['write:admin', 'write:organization'] }, basic('konzilo', instancePassword), totp(instanceKey)), 201);
+    const { sha1 } = must('making the accounts\' token', await request('/users/konzilo/tokens', { name: `accounts-${randomBytes(4).toString('hex')}`, scopes: ['write:admin', 'write:organization', 'read:user'] }, basic('konzilo', instancePassword), totp(instanceKey)), 201);
     writeFileSync(ACCOUNTS_TOKEN, `${sha1}\n`, { mode: 0o600 });
   }
   await clients(call);

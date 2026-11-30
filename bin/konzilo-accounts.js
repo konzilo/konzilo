@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The accounts' container's one program (ADR 0008): it holds the one credential that may make an
 // account and change a team, a token of the instance's account with `write:admin` and
-// `write:organization`, takes nothing from outside but what the service for editors asks in the
+// `write:organization`, and `read:user` to look an account up, takes nothing from outside but what the service for editors asks in the
 // folder the two of them alone share, a colleague to add or a new link to send, and sleeps until
 // one is asked. It runs nothing of the site's code. It finds Forgejo and its credential where the
 // arrangement says (src/arrangement.js).

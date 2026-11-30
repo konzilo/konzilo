@@ -240,7 +240,7 @@
 		# (ADR 0007, ADR 0008): the proxy sends everyone there.
 		@root path /
 		handle @root {
-			redir /user/settings/security 303
+			redir * /user/settings/security 303
 		}
 
 		@open {

@@ -50,6 +50,15 @@ describe('the Users page', () => {
       await new Promise((go) => setTimeout(go, 1000));
     }
   };
+  // Where a page is once it has gone `to`, or a failure that says where it is instead, and what it
+  // shows.
+  const landed = async (page, to) => {
+    try {
+      await page.waitForURL(to, { timeout: 30_000 });
+    } catch {
+      assert.fail(`at ${page.url()} rather than ${to}: ${(await page.locator('body').innerText()).slice(0, 1500)}`);
+    }
+  };
   const mailsTo = (address) => mailsIn(site.compose('logs', '--no-log-prefix', 'forgejo')).filter(({ to }) => to.includes(address));
 
   before(async () => {
@@ -82,7 +91,12 @@ describe('the Users page', () => {
       await anna.page.getByLabel('E-mail address').fill(ERIK.email);
       await anna.page.getByLabel('Role').selectOption('editor');
       await anna.page.getByRole('button', { name: 'Add the colleague' }).click();
-      await anna.page.getByRole('status').filter({ hasText: `${ERIK.name} is added, and a mail with the link to choose a password is on its way to ${ERIK.email}.` }).waitFor({ timeout: 60_000 });
+      // What the page says once the service has answered, said whole where it is not the word of an
+      // added colleague, with the logs of the programs that took part.
+      const told = anna.page.locator('.konzilo-users [role=status], .konzilo-users [role=alert]').filter({ hasNotText: 'Working…' });
+      await told.first().waitFor({ timeout: 90_000 });
+      const said = (await told.allTextContents()).join(' | ');
+      assert.equal(said, `${ERIK.name} is added, and a mail with the link to choose a password is on its way to ${ERIK.email}.`, `${said}\n${site.compose('logs', '--no-log-prefix', 'accounts', 'editors').slice(-4000)}`);
       const erikRow = anna.page.locator('tr[data-login="erik"]');
       await erikRow.waitFor();
       assert.match(await erikRow.textContent(), /Editor/);
@@ -106,7 +120,7 @@ describe('the Users page', () => {
       await page.goto(link.href);
       await page.locator('#password').fill(PASSWORD);
       await page.locator('#password').press('Enter');
-      await page.waitForURL(`${site.origin.git}/user/settings/security`, { timeout: 30_000 });
+      await landed(page, `${site.origin.git}/user/settings/security`);
       await page.goto(`${site.origin.git}/user/settings/security/two_factor/enroll`);
       const key = /Or enter the secret: ([A-Z2-7]+)/.exec(await page.content())?.[1];
       assert.ok(key, 'Forgejo shows the key to enrol with');
@@ -114,7 +128,7 @@ describe('the Users page', () => {
       usedCode(ERIK.login, code);
       await page.locator('input[name=passcode]').fill(code);
       await page.locator('input[name=passcode]').press('Enter');
-      await page.waitForURL(`${site.origin.git}/user/settings/security`, { timeout: 30_000 });
+      await landed(page, `${site.origin.git}/user/settings/security`);
 
       // The new Editor signs in to the editor with both factors, and saves.
       erik = await openEditor('chromium', site);
