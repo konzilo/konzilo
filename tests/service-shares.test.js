@@ -4,9 +4,12 @@
 // never the secret; whoever follows the link gets the share's cookie for its own address alone,
 // and the share's build, checked at every request; and a link ends at its third day, when revoked
 // and when its post is published, each with 403 and a page that says nothing of the draft, the
-// last leading to the published page. The timed duty tells the builder which links are open.
+// last leading to the published page. The timed duty tells the builder which links are open. An
+// Admin lists every link of the site for the *Share links* page, and revokes another's there,
+// while an Editor is told only that the page is an Admin's.
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -59,6 +62,9 @@ describe('share links', () => {
   };
   const MAIL_ON = { adapter: 'smtp', smtp: { host: 'smtp.example.com', port: 587, security: 'starttls', username: '', password: '', sender: 'site@example.com' } };
 
+  // Whether Forgejo fails the list of titles, and a file's version, by its contents.
+  let titlesBreak;
+  const versionOf = (path) => createHash('sha1').update(files[path]).digest('hex');
   const answerOf = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   const get = async (url, init = {}) => {
     const { pathname } = new URL(url);
@@ -67,6 +73,14 @@ describe('share links', () => {
     if (pathname === '/api/v1/repos/org/source') return person ? answerOf({ permissions: { push: person.push, pull: true } }) : answerOf({}, 401);
     if (pathname === '/api/v1/orgs/org/teams') return answerOf([{ id: 7, name: 'admins' }]);
     if (pathname === '/api/v1/teams/7/members') return answerOf([{ login: 'anna' }]);
+    // The source's branch, its files and their contents, as the list of titles reads them.
+    if (titlesBreak && pathname.startsWith('/api/v1/repos/org/source/branches/')) return answerOf({ message: 'down' }, 500);
+    if (pathname === '/api/v1/repos/org/source/branches/main') return answerOf({ commit: { id: 'head' } });
+    if (pathname === '/api/v1/repos/org/source/git/trees/head') return answerOf({ tree: Object.keys(files).map((path) => ({ path, type: 'blob', sha: versionOf(path) })), truncated: false });
+    if (pathname === '/api/v1/repos/org/source/git/blobs') {
+      const shas = new URL(url).searchParams.get('shas').split(',');
+      return answerOf(Object.keys(files).filter((path) => shas.includes(versionOf(path))).map((path) => ({ sha: versionOf(path), content: Buffer.from(files[path]).toString('base64') })));
+    }
     if (pathname.startsWith('/api/v1/repos/org/source/contents/')) {
       assert.equal(init.headers.authorization, 'token read-token');
       const path = decodeURIComponent(pathname.slice('/api/v1/repos/org/source/contents/'.length));
@@ -86,7 +100,7 @@ describe('share links', () => {
       store,
       isPost: (path) => /^(articles|pages)\/.+\.md$/.test(path),
       shares: { previewOrigin: preview, siteOrigin: SITE, releases, requests },
-      site: () => ({ language: 'en_GB' }),
+      site: () => ({ language: 'en_GB', languages: [{ tag: 'en-GB' }], types: { article: { collection: 'articles', address: '/{slug}/' }, page: { collection: 'pages', address: '/{slug}/' } } }),
       deliver,
       get,
       now: () => clock,
@@ -147,6 +161,7 @@ describe('share links', () => {
     logged = [];
     mails = [];
     mailBreaks = false;
+    titlesBreak = false;
     store.setSetting(MAIL_SETTING, MAIL_ON);
     files = {
       [DRAFT]: sourcePost({ title: 'A draft', status: 'draft' }, 'The draft\'s words.'),
@@ -591,5 +606,82 @@ describe('share links', () => {
     const all = logged.join('\n');
     assert.match(all, /could not be mailed/);
     for (const held of [secretOf(link), code, asking, cookie.split(';')[0].split('=')[1], DRAFT, 'a1b2c3d4e5f6', 'adviser@example.org', 'another@example.org']) assert.ok(!all.includes(held), held);
+  });
+
+  // The *Share links* page (ADR 0032): every link of the site, an Admin's alone.
+  const siteList = (headers = ADMIN) => ask('GET', '/_konzilo/shares', { headers });
+
+  test('an Admin lists every link of the site, open and ended, each with its post\'s title, kind, maker, recipient and openings', async () => {
+    const open = (await make(DRAFT)).body.share;
+    clock = new Date('2026-11-30T11:00:00Z');
+    const { share: personal, link } = await personalMade();
+    const { asking } = await followPersonal(link);
+    await sendCode(personal.id, asking);
+    clock = new Date('2026-11-30T11:05:00Z');
+    await typeCode(personal.id, asking, codeIn(mails.at(-1)));
+    clock = new Date('2026-11-30T12:00:00Z');
+    const legal = (await make(LEGAL, ADMIN)).body.share;
+    clock = new Date('2026-11-30T13:00:00Z');
+    const revoked = (await make(SCHEDULED)).body.share;
+    await ask('DELETE', `/_konzilo/shares/${revoked.id}`);
+
+    const list = await siteList();
+    assert.equal(list.status, 200);
+    assert.deepEqual(list.body.shares.map(({ id, post, title, kind, madeBy, state }) => [id, post, title, kind, madeBy, state]), [
+      [revoked.id, 'b1b2c3d4e5f6', 'Ahead', 'open', 'ebba', 'revoked'],
+      [legal.id, 'd1b2c3d4e5f6', 'Privacy', 'open', 'anna', 'open'],
+      [personal.id, 'a1b2c3d4e5f6', 'A draft', 'personal', 'ebba', 'open'],
+      [open.id, 'a1b2c3d4e5f6', 'A draft', 'open', 'ebba', 'open'],
+    ], 'the latest made first, a legal page\'s among them');
+    const shownPersonal = list.body.shares.find(({ id }) => id === personal.id);
+    assert.equal(shownPersonal.address, 'adviser@example.org', 'a personal link\'s recipient');
+    assert.deepEqual(shownPersonal.openings, ['2026-11-30T11:05:00.000Z'], 'and who opened it when');
+    assert.equal(shownPersonal.path, DRAFT, 'with the source file its form is found by');
+    assert.equal(list.body.shares.find(({ id }) => id === open.id).address, undefined, 'an open link has no recipient');
+    assert.equal(list.body.shares.find(({ id }) => id === revoked.id).revokedAt, '2026-11-30T13:00:00.000Z');
+    assert.ok(!list.text.includes(secretOf(link)), 'and no secret');
+  });
+
+  test('an Editor is told only that the page is an Admin\'s, and whoever may not write nothing', async () => {
+    await make(DRAFT);
+    const editor = await siteList(EDITOR);
+    assert.equal(editor.status, 403);
+    assert.deepEqual(editor.body, { adminOnly: true });
+    assert.equal((await siteList(REVIEWER)).status, 401);
+    assert.equal((await siteList({})).status, 401);
+  });
+
+  test('an ended link is listed while its record is kept, and gone once it is forgotten', async () => {
+    await make(DRAFT);
+    await makePersonal(SCHEDULED);
+    clock = new Date('2026-12-04T10:00:00Z');
+    service.shareDuty();
+    assert.deepEqual((await siteList()).body.shares.map(({ state }) => state), ['expired', 'expired']);
+    clock = new Date('2027-01-02T10:00:01Z');
+    service.shareDuty();
+    assert.deepEqual((await siteList()).body.shares, []);
+  });
+
+  test('a link is listed by its post\'s ID where the titles cannot be read', async () => {
+    await make(DRAFT);
+    titlesBreak = true;
+    const list = await siteList();
+    assert.equal(list.status, 200);
+    assert.deepEqual(list.body.shares.map(({ post, title }) => [post, title]), [['a1b2c3d4e5f6', null]]);
+    assert.match(logged.join('\n'), /titles/);
+    assert.ok(!logged.join('\n').includes('a1b2c3d4e5f6'), 'the log names no post');
+  });
+
+  test('an Admin revokes another editor\'s link from the page, which ends it at the next request', async () => {
+    const { link, share } = (await make(DRAFT)).body;
+    built(share.id);
+    const { cookie } = await follow(link);
+    assert.equal((await ask('GET', `/share/${share.id}/a-draft/`, { headers: {}, cookie })).status, 200);
+    const revoked = await ask('DELETE', `/_konzilo/shares/${share.id}`, { headers: ADMIN });
+    assert.equal(revoked.status, 200);
+    assert.equal(revoked.body.share.state, 'revoked');
+    assert.equal((await ask('GET', `/share/${share.id}/a-draft/`, { headers: {}, cookie })).status, 403);
+    assert.equal((await follow(link)).posted.status, 403);
+    assert.deepEqual((await siteList()).body.shares.map(({ state }) => state), ['revoked']);
   });
 });
