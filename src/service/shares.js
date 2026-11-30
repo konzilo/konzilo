@@ -11,14 +11,16 @@
 //
 // A link is open for the days an Admin set when it was made, under the server's ceiling, until it
 // is revoked, or until its post is published, whichever comes first, and is never extended; a
-// lowered ceiling and a kind the server turns off end it sooner (share-settings.js). An open link opens for whoever holds it. A personal link is
-// made for one e-mail address, and mailed there through the mail the forms' submissions go by
-// (ADR 0003); in each browser it opens only once a one-time code, mailed to that address when the
-// page is asked for one, has been typed in, and each browser it opens in is recorded with its
-// moment, which the post's form lists. The store holds a secret's SHA-256 alone, so that neither a
-// copy nor a backup opens a draft; an open link's secret is shown once, as the link, and a personal
-// link's only to its recipient. Nothing here writes a secret, a code, a cookie or a post to the
-// log.
+// lowered ceiling and a kind the server turns off end it sooner (share-settings.js). An open link
+// opens for whoever holds it. A personal link is made for one e-mail address, and mailed there
+// through the mail the forms' submissions go by (ADR 0003); in each browser it opens only once a
+// one-time code, mailed to that address when the page is asked for one, has been typed in, and
+// each browser it opens in is recorded with its moment, which the post's form lists. The store
+// holds a secret's SHA-256 alone, so that neither a copy nor a backup opens a draft; an open
+// link's secret is shown once, as the link, and a personal link's only to its recipient. Nothing
+// here writes a secret, a code, a cookie or a post to the log itself; but a local copy's mail goes
+// to the service's log (mail-delivery.js), so there a personal link, with its secret, and each of
+// its codes are written to the log of `editors`, as the forms' mails are.
 
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
@@ -28,6 +30,7 @@ import { catalogueFor } from '../catalogues.js';
 import { cookieIn } from '../cookies.js';
 import { postParts } from '../intake/source.js';
 import { chosenIn } from '../intake/settings.js';
+import { postOf, SHARE_FAILED, SHARE_ID, SHARE_PAGES_FOLDER, SHARE_PATH, shareBuiltIn } from '../share-builds.js';
 import { DAYS_CEILING, OPEN, PERSONAL, shareFigures } from '../share-settings.js';
 import { languageTag } from '../site-description.js';
 import { answerJson, answerMethods, jsonOf } from './answers.js';
@@ -37,7 +40,6 @@ import { bodyOf } from './request-body.js';
 import { minutesIn, SHARE_MAILS, SHARE_PAGE_POLICY, SHARE_PAGES, shareMail, sharePage } from './share-pages.js';
 
 export const SHARES_PATH = '/_konzilo/shares';
-export const SHARE_PATH = '/share';
 
 // The service's data for the links (ADR 0044), a numbered step of store.js: each link's ID, its
 // kind, the post's ID, its language on a site in several, else none, and its source file, which the
@@ -98,14 +100,13 @@ export const CODES_AT_ONCE = 3;
 export const CODE_TRIES = 5;
 // How often a page whose build is being made loads itself again, in seconds.
 const LOOKS_AGAIN = 2;
-// The most a secret posted takes, and the most a link's call takes, as JSON.
+// The most a secret posted takes, sent as a form's own encoding.
 const SECRET_LIMIT = 1024;
 // The most a code's form takes, sent as a form's own encoding.
 const CODE_FORM_LIMIT = 1024;
+// The most a link's call takes, as JSON.
 const SHARE_LIMIT = 4096;
 
-// A link's ID, as its address and the builder's folder name it.
-export const SHARE_ID = /^[A-Za-z0-9_-]{22}$/;
 const SECRET = /^[A-Za-z0-9_-]{43}$/;
 const POST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const CODE = /^[0-9]{6}$/;
@@ -141,24 +142,6 @@ const TYPES = {
   '.md': 'text/markdown; charset=utf-8',
 };
 
-// What the builder writes beside a share's pages (src/build/shares.js): { path, version, code,
-// address, headers }, and the folder of its pages.
-export const SHARE_BUILT = 'built.json';
-export const SHARE_PAGES_FOLDER = 'pages';
-// What the builder writes beside the builds of the links whose build failed: { <ID>: version }, the
-// version of the post it failed at, which the post's form marks as not built.
-export const SHARE_FAILED = 'failed.json';
-
-// A share's build in the folder of the builds, `releases`, as the builder last wrote it, or null
-// while it has none.
-export function shareBuiltIn(releases, id) {
-  try {
-    return JSON.parse(readFileSync(join(releases, id, SHARE_BUILT), 'utf8'));
-  } catch {
-    return null;
-  }
-}
-
 export const sha256 = (text) => createHash('sha256').update(text).digest();
 
 // A link's state at `at`, an ISO 8601 moment: `revoked`, `published`, `expired` or `open`.
@@ -167,13 +150,6 @@ const stateOf = (row, at) => {
   if (row.published_at !== null) return 'published';
   return row.ends_at <= at ? 'expired' : OPEN;
 };
-
-// The post a source file holds, by its path: its ID and its language, on a site in several, else
-// null.
-export function postOf(path) {
-  const parts = path.split('/');
-  return { post: parts.at(-1).replace(/\.md$/, ''), language: parts.length === 3 ? parts[1] : null };
-}
 
 // The links in `store`, as store.js opens it: { make(link), remove(id), ofPost(post), every(),
 // byId(id), byHash(hash), revoke(id, at), published(id, at), open(at), forgetEnded(openBefore,
@@ -249,24 +225,6 @@ export function shareStore(store) {
     },
   };
 }
-
-// A link as its post's form lists it, without its secret, which no one is shown again: in `state`,
-// with whether the builder failed to build it, and, a personal link, with its address and the
-// moments a browser first opened it, `openings`.
-const shown = (row, state, buildFailed = false, openings = []) => ({
-  id: row.id,
-  kind: row.kind,
-  language: row.language,
-  path: row.path,
-  madeBy: row.made_by,
-  madeAt: row.made_at,
-  endsAt: row.ends_at,
-  revokedAt: row.revoked_at,
-  publishedAt: row.published_at,
-  state,
-  buildFailed: state === OPEN && buildFailed,
-  ...(row.kind === PERSONAL ? { address: row.address, openings } : {}),
-});
 
 // The service's share links. `store`: as store.js opens it. `record()`: the last public build's
 // record, as record.js reads it, which says whether a post is live. `releases`: the folder the
@@ -346,6 +304,29 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       return {};
     }
   };
+  // The moments a browser first opened a link, a personal one's, the earliest first.
+  const openingsOf = (row) => (row.kind === PERSONAL ? links.openingsOf(row.id) : []);
+  // A link as its post's form lists it, without its secret, which no one is shown again: in its
+  // state now, marked where the builder failed to build it while open, by `failed`, as
+  // buildsFailed() gives it, and, a personal link, with its address and its openings, read from
+  // the store unless given.
+  const shown = (row, { failed = {}, openings = openingsOf(row) } = {}) => {
+    const state = stateNow(row);
+    return {
+      id: row.id,
+      kind: row.kind,
+      language: row.language,
+      path: row.path,
+      madeBy: row.made_by,
+      madeAt: row.made_at,
+      endsAt: row.ends_at,
+      revokedAt: row.revoked_at,
+      publishedAt: row.published_at,
+      state,
+      buildFailed: state === OPEN && Object.hasOwn(failed, row.id),
+      ...(row.kind === PERSONAL ? { address: row.address, openings } : {}),
+    };
+  };
 
   // The site settings an Admin saved, settings.json as it stands, or null where there is none or it
   // holds no JSON; throws where the source cannot be read. They choose the legal pages, and give
@@ -401,7 +382,7 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     const failed = buildsFailed();
     const openings = links.everyOpening();
     const shares = links.every().filter((row) => allowed(row.kind)).map((row) => ({
-      ...shown(row, stateNow(row), Object.hasOwn(failed, row.id), openings.get(row.id) ?? []),
+      ...shown(row, { failed, openings: openings.get(row.id) ?? [] }),
       post: row.post,
       title: titles.get(row.path) ?? null,
     }));
@@ -427,7 +408,7 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       const settings = await settingsOr502(outgoing, 'listed');
       if (settings === undefined || await refusedAt(outgoing, person, post, settings)) return undefined;
       const failed = buildsFailed();
-      const shares = links.ofPost(post).filter((row) => allowed(row.kind)).map((row) => shown(row, stateNow(row), Object.hasOwn(failed, row.id), row.kind === PERSONAL ? links.openingsOf(row.id) : []));
+      const shares = links.ofPost(post).filter((row) => allowed(row.kind)).map((row) => shown(row, { failed }));
       // With the kinds the form may make, how many days a new link lasts, and whether a personal
       // link can be made now, which it cannot where the site sends no mail.
       return answerJson(outgoing, 200, { shares, kinds, days: figuresOf(settings).days, personal: personalNow() });
@@ -441,8 +422,7 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       if (settings === undefined || await refusedAt(outgoing, person, row.post, settings)) return undefined;
       links.revoke(id, at());
       writeOpenLinks();
-      const revoked = links.byId(id);
-      return answerJson(outgoing, 200, { share: shown(revoked, stateNow(revoked), false, revoked.kind === PERSONAL ? links.openingsOf(id) : []) });
+      return answerJson(outgoing, 200, { share: shown(links.byId(id)) });
     }
     const given = await jsonOf(incoming, outgoing, SHARE_LIMIT);
     if (given === undefined) return undefined;
@@ -492,8 +472,8 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       }
     }
     writeOpenLinks();
-    if (kind === PERSONAL) return answerJson(outgoing, 201, { share: shown(links.byId(id), OPEN) });
-    return answerJson(outgoing, 201, { link, share: shown(links.byId(id), OPEN) });
+    const share = shown(links.byId(id));
+    return answerJson(outgoing, 201, kind === PERSONAL ? { share } : { link, share });
   };
 
   // One of the share's own pages, with nothing of the draft; `wait`, where a limit stops what was
@@ -504,8 +484,11 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     const values = { minutes: CODE_MINUTES, ...(wait === null ? {} : { wait: minutesIn(language, wait) }) };
     outgoing.end(sharePage(which, language, { to, refresh, action, values }));
   };
-  // A cookie for a share's own address alone, expiring with its link, `row`.
-  const cookieFor = (row, name, value) => [`${name}=${value}`, `Path=${SHARE_PATH}/${row.id}/`, `Expires=${new Date(row.ends_at).toUTCString()}`, 'HttpOnly', 'SameSite=Lax', ...(secure ? ['Secure'] : [])].join('; ');
+  // A cookie for the share's own address of the link `row` alone, which lasts as `lasting` says;
+  // one that expires with the link; and one cleared.
+  const cookieOf = (row, name, value, lasting) => [`${name}=${value}`, `Path=${SHARE_PATH}/${row.id}/`, lasting, 'HttpOnly', 'SameSite=Lax', ...(secure ? ['Secure'] : [])].join('; ');
+  const cookieFor = (row, name, value) => cookieOf(row, name, value, `Expires=${new Date(row.ends_at).toUTCString()}`);
+  const cleared = (row, name) => cookieOf(row, name, '', 'Max-Age=0');
   // Whether `given`, a cookie's value, is the secret of the link `row`.
   const isSecretOf = (row, given) => SECRET.test(given ?? '') && timingSafeEqual(sha256(given), Buffer.from(row.secret_hash));
   // A link that has ended, in `state`, or a request with no cookie of an open link: `403`, and, for
@@ -571,8 +554,7 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
         links.codeUsed(code);
         const own = newSecret().toString('base64url');
         links.opened(row.id, sha256(own), at());
-        const gone = [`${codeCookieName}=`, `Path=${SHARE_PATH}/${row.id}/`, 'Max-Age=0', 'HttpOnly', 'SameSite=Lax', ...(secure ? ['Secure'] : [])].join('; ');
-        outgoing.writeHead(303, { ...SHARED, location: `${SHARE_PATH}/${row.id}/?post`, 'set-cookie': [cookieFor(row, cookieName, own), gone] });
+        outgoing.writeHead(303, { ...SHARED, location: `${SHARE_PATH}/${row.id}/?post`, 'set-cookie': [cookieFor(row, cookieName, own), cleared(row, codeCookieName)] });
         return outgoing.end();
       }
       links.triedWrong(row.id, at());

@@ -183,3 +183,10 @@ describe('share links\' builds', () => {
     assert.deepEqual(shares.due(), { id: ONE, path: DRAFT, version: 'v1' }, 'though nothing was saved');
   });
 });
+
+test('the builder takes what it shares with the service from a module of their own, and loads nothing of the service', () => {
+  const folder = new URL('../src/build/', import.meta.url);
+  for (const file of readdirSync(folder).filter((name) => name.endsWith('.js'))) {
+    assert.doesNotMatch(readFileSync(new URL(file, folder), 'utf8'), /from '\.\.\/service\//, file);
+  }
+});

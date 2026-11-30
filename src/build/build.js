@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { STOPPED } from '../intake/guard.js';
 import { failure } from '../intake/words.js';
 import { commandWithin, TookTooLong } from './command.js';
-import { SHARE_PATH } from '../service/shares.js';
+import { SHARE_PATH } from '../share-builds.js';
 import { FOR_THE_WEB_SERVER } from './release.js';
 import { markdownMarks, releaseHeaders, webRules } from './web-server.js';
 

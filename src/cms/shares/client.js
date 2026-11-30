@@ -24,9 +24,8 @@ async function answered(address, init, { credential, ask, read }) {
 
 // What a refused answer says: { adminOnly } for a legal page's links asked for by an Editor,
 // { published } for a post published, { kindOff } for a kind of link the server does not allow,
-// and, for a personal link, { notEmail } for an address that
-// is none, { mailOff } where the site sends no mail, or { mailFailed } where its mail failed; else
-// null.
+// and, for a personal link, { notEmail } for an address that is none, { mailOff } where the site
+// sends no mail, or { mailFailed } where its mail failed; else null.
 async function refusalOf(answer) {
   if (![400, 403, 409, 502].includes(answer.status)) return null;
   const { adminOnly, published, kindOff, address, mailOff, mailFailed } = await answer.json();

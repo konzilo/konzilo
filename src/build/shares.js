@@ -19,7 +19,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-import { postOf, SHARE_BUILT, SHARE_FAILED, SHARE_ID as ID, SHARE_PAGES_FOLDER, shareBuiltIn } from '../service/shares.js';
+import { postOf, SHARE_BUILT, SHARE_FAILED, SHARE_ID as ID, SHARE_PAGES_FOLDER, shareBuiltIn } from '../share-builds.js';
 
 // The file in the folder the builder and the service share, which the service writes.
 export const SHARE_REQUESTS = 'shares.json';
