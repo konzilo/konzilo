@@ -31,7 +31,7 @@ import { cookieIn } from '../cookies.js';
 import { postParts } from '../intake/source.js';
 import { chosenIn } from '../intake/settings.js';
 import { postOf, SHARE_FAILED, SHARE_ID, SHARE_PAGES_FOLDER, SHARE_PATH, shareBuiltIn } from '../share-builds.js';
-import { DAYS_CEILING, OPEN, PERSONAL, shareFigures } from '../share-settings.js';
+import { OPEN, PERSONAL, shareFigures, shareServerSettings } from '../share-settings.js';
 import { languageTag } from '../site-description.js';
 import { answerJson, answerMethods, jsonOf } from './answers.js';
 import { isEmailAddress } from './email-address.js';
@@ -85,6 +85,8 @@ export const PERSONAL_SHARES_STEP = `ALTER TABLE share_link ADD COLUMN address T
    CREATE INDEX share_opening_by_link ON share_opening (link);`;
 
 export { OPEN, PERSONAL };
+// The server's settings where none is given: both kinds, and a link's ceiling alone.
+const SERVER_DEFAULTS = shareServerSettings({});
 const DAY = 86_400_000;
 const MINUTE = 60_000;
 // How long an open link that has ended stays listed in its post's form, after which it is
@@ -98,6 +100,9 @@ export const ENDED_KEPT_DAYS = 30;
 export const CODE_MINUTES = 10;
 export const CODES_AT_ONCE = 3;
 export const CODE_TRIES = 5;
+// How long the site settings are waited for, in milliseconds, so that a source that does not answer
+// holds neither the timed duty nor an editor for long.
+export const SETTINGS_WAIT = 10_000;
 // How often a page whose build is being made loads itself again, in seconds.
 const LOOKS_AGAIN = 2;
 // The most a secret posted takes, sent as a form's own encoding.
@@ -233,8 +238,9 @@ export function shareStore(store) {
 // `siteOrigin`: the public site's, which a link ended by publishing leads to. `language()`: the
 // site's language, which the share's own pages are in. `personOf(credential)`: who is asking, as
 // editors.js has it, { login, admin() }, or null for whoever may not write. `isPost(path)`: whether
-// a source file is a post. `readSource(path)`: a file of the source as it stands, its text, or null
-// where there is none. `deliver(settings, mail)`: hands a mail to the adapter an Admin chose, as
+// a source file is a post. `readSource(path, { signal })`: a file of the source as it stands, its
+// text, or null where there is none, given up as `signal` aborts. `settingsWait`: how long the site
+// settings are waited for, in milliseconds. `deliver(settings, mail)`: hands a mail to the adapter an Admin chose, as
 // mail-delivery.js gives it, or null where the service sends none. `postTitles()`: each post's
 // title, by its source file, a Map, which the *Share links* page names a post by; it throws where
 // the source cannot be read. `kinds`: the kinds the server allows, OPEN and PERSONAL, and
@@ -242,7 +248,7 @@ export function shareStore(store) {
 // reads them; with no kind, nothing here answers but `404`, and the timed duty ends every open
 // link. `now()`: the moment. `newSecret()`, `newId()`: 32 and 16 random bytes. `newCode()`: a
 // one-time code's number, below a million.
-export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, personOf, isPost = () => true, readSource, deliver = null, postTitles = async () => new Map(), kinds = [OPEN, PERSONAL], ceilings = { days: DAYS_CEILING, recordDays: null }, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16), newCode = () => randomInt(0, 1_000_000) }) {
+export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, personOf, isPost = () => true, readSource, deliver = null, postTitles = async () => new Map(), kinds = SERVER_DEFAULTS.kinds, ceilings = SERVER_DEFAULTS.ceilings, settingsWait = SETTINGS_WAIT, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16), newCode = () => randomInt(0, 1_000_000) }) {
   const links = shareStore(store);
   // Whether the server allows a kind of link; a link of a kind it does not is no link at all.
   const allowed = (kind) => kinds.includes(kind);
@@ -328,20 +334,34 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     };
   };
 
-  // The site settings an Admin saved, settings.json as it stands, or null where there is none or it
-  // holds no JSON; throws where the source cannot be read. They choose the legal pages, and give
-  // the days a link lasts and a personal link's record is kept, under the server's ceilings.
+  // The site settings an Admin saved, settings.json as it stands, or null where there is none;
+  // throws where the source cannot be read, where it is not read within SETTINGS_WAIT, and where it
+  // holds no JSON, which is no sign that an Admin saved nothing. They choose the legal pages, and
+  // give the days a link lasts and a personal link's record is kept, under the server's ceilings.
   const siteSettings = async () => {
-    const settings = await readSource('settings.json');
+    const stop = new AbortController();
+    let timer;
+    const timedOut = new Promise((_, fail) => {
+      timer = setTimeout(() => {
+        stop.abort();
+        fail(new Error(`settings.json was not read within ${settingsWait / 1000} seconds`));
+      }, settingsWait);
+    });
+    let settings;
+    try {
+      settings = await Promise.race([readSource('settings.json', { signal: stop.signal }), timedOut]);
+    } finally {
+      clearTimeout(timer);
+    }
     if (settings === null) return null;
     try {
       return JSON.parse(settings);
     } catch {
-      return null;
+      throw new Error('settings.json holds no JSON');
     }
   };
   // The figures, { days, recordDays }, from the site settings, kept as last read for a timed duty
-  // that cannot read them.
+  // that cannot read them; null until they have been read since the start.
   let lastFigures = null;
   const figuresOf = (settings) => {
     lastFigures = shareFigures(settings, ceilings);
@@ -689,12 +709,13 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
 
     // The timed duty, at the start and each minute: an open link of a kind the server does not
     // allow ends, one that lasts past the server's ceiling is shortened to it, ending one older
-    // than it, a link whose post the last public build made live ends, an open link that ended
-    // more than ENDED_KEPT_DAYS ago is forgotten, and a personal one, with its record, the days an
-    // Admin set after it ended, under the server's ceiling, a code that no longer counts is
-    // forgotten, and the builder is told which links are open, so that it removes the build of
-    // each that ended. Where the site settings cannot be read, the figures last read hold, else
-    // the defaults under the ceilings.
+    // than it, a link whose post the last public build made live ends, and the builder is told
+    // which links are open, so that it removes the build of each that ended, before anything waits
+    // for the source; then an open link that ended more than ENDED_KEPT_DAYS ago is forgotten, and
+    // a personal one, with its record, the days an Admin set after it ended, under the server's
+    // ceiling, and a code that no longer counts. Where the site settings cannot be read, the
+    // figures last read hold; where none has been read since the start, no personal link is
+    // forgotten, since a record an Admin keeps longer than the default is never deleted by a guess.
     async run() {
       for (const row of links.open(at())) {
         const ceiling = new Date(new Date(row.made_at).getTime() + ceilings.days * DAY).toISOString();
@@ -702,15 +723,17 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
         else if (ceiling < row.ends_at) links.endAt(row.id, ceiling);
       }
       for (const row of links.open(at())) recordPublished(row);
+      writeOpenLinks();
       let figures;
       try {
         figures = figuresOf(await siteSettings());
       } catch (error) {
         warn(`The share links' site settings could not be read, so the figures last read hold: ${error.message}`);
-        figures = lastFigures ?? shareFigures(null, ceilings);
+        figures = lastFigures;
       }
       const daysAgo = (days) => new Date(now().getTime() - days * DAY).toISOString();
-      links.forgetEnded(daysAgo(ENDED_KEPT_DAYS), daysAgo(figures.recordDays));
+      // No moment is before '', so with no figures no personal link is forgotten.
+      links.forgetEnded(daysAgo(ENDED_KEPT_DAYS), figures === null ? '' : daysAgo(figures.recordDays));
       links.forgetCodes(new Date(now().getTime() - CODE_MINUTES * MINUTE).toISOString(), at());
       writeOpenLinks();
     },

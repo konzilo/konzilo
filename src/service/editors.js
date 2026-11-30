@@ -193,9 +193,11 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     return person;
   };
 
-  // A file of the source as it stands, its text, or null where there is none.
-  const readSource = async (path) => {
-    const answer = await get(`${forgejo}/api/v1/repos/${repository}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=main`, { headers: { authorization: `token ${token}` } });
+  // A file of the source as it stands, its text, or null where there is none; the request given up
+  // as `signal` aborts.
+  const readSource = async (path, { signal } = {}) => {
+    const address = `${forgejo}/api/v1/repos/${repository}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=main`;
+    const answer = await get(address, { headers: { authorization: `token ${token}` }, ...(signal ? { signal } : {}) });
     if (answer.status === 404) return null;
     if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} about the source`);
     const { content, type } = await answer.json();

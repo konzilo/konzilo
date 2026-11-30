@@ -393,6 +393,30 @@ describe('share links', () => {
     assert.deepEqual(listed(), []);
   });
 
+  test('the timed duty tells the builder which links are open before it waits for the site settings, which it waits for no longer than its own time', async () => {
+    let asked;
+    let signal;
+    const links = shareLinks({ store, releases, requests, previewOrigin: PREVIEW, personOf: async () => null, settingsWait: 50, warn: (line) => logged.push(line), now: () => clock, readSource: (path, options) => {
+      asked = path;
+      signal = options?.signal;
+      return new Promise(() => {});
+    } });
+    const insert = store.prepare("INSERT INTO share_link (id, kind, post, path, secret_hash, made_by, made_at, ends_at) VALUES (?, 'open', 'a1b2c3d4e5f6', ?, ?, 'ebba', '2026-11-30T10:00:00.000Z', ?)");
+    insert.run('AAAAAAAAAAAAAAAAAAAAAA', DRAFT, Buffer.from([0]), '2026-12-03T10:00:00.000Z');
+    await links.run().catch(() => {});
+    insert.run('BBBBBBBBBBBBBBBBBBBBBB', DRAFT, Buffer.from([1]), '2026-12-03T10:00:00.000Z');
+    clock = new Date('2026-12-02T10:00:00Z');
+    store.prepare("UPDATE share_link SET ends_at = '2026-12-01T10:00:00.000Z' WHERE id = 'AAAAAAAAAAAAAAAAAAAAAA'").run();
+    const running = links.run();
+    assert.deepEqual(listed().map(({ id }) => id), ['BBBBBBBBBBBBBBBBBBBBBB'], 'the ended link\'s build goes while the source does not answer');
+    const started = Date.now();
+    await running;
+    assert.ok(Date.now() - started < 5000, 'given up within its own time');
+    assert.equal(asked, 'settings.json');
+    assert.equal(signal?.aborted, true, 'the request given up too');
+    assert.match(logged.join('\n'), /site settings could not be read.*not read within/);
+  });
+
   test('the log holds neither a secret, a cookie nor the post', async () => {
     const { link, share } = (await make(DRAFT)).body;
     built(share.id);
@@ -800,6 +824,46 @@ describe('share links', () => {
     broken = false;
     assert.deepEqual((await listOf()).shares, [], 'removed by the figures last read');
     assert.match(logged.join('\n'), /site settings could not be read/);
+  });
+
+  // How many personal links' records the store keeps.
+  const personalKept = () => store.prepare("SELECT COUNT(*) AS count FROM share_link WHERE kind = 'personal'").get().count;
+
+  test('a timed duty that has not read the site settings since the start forgets no personal link\'s record, though an open link\'s 30 days still hold', async () => {
+    adminSets({ recordDays: 90 });
+    await personalOpened();
+    await make(DRAFT);
+    clock = new Date('2027-01-10T10:00:00Z');
+    await restart();
+    broken = true;
+    await service.shareDuty();
+    assert.equal(personalKept(), 1, 'kept, since the 90 days an Admin set could not be read');
+    assert.equal(store.prepare("SELECT COUNT(*) AS count FROM share_link WHERE kind = 'open'").get().count, 0, 'the open link forgotten');
+    broken = false;
+    await service.shareDuty();
+    assert.equal(personalKept(), 1, 'kept once read, 90 days after it ended');
+    clock = new Date('2027-03-04T10:00:01Z');
+    await service.shareDuty();
+    assert.equal(personalKept(), 0);
+  });
+
+  test('a settings.json that holds no JSON is a failed read: the figures last read hold, and none read forgets no record', async () => {
+    adminSets({ recordDays: 90 });
+    await service.shareDuty();
+    await personalOpened();
+    clock = new Date('2027-01-10T10:00:00Z');
+    const good = files['settings.json'];
+    files['settings.json'] = '{ "shareLinks": ';
+    await service.shareDuty();
+    assert.equal(personalKept(), 1, 'kept by the 90 days last read, not the 30 of no settings');
+    assert.match(logged.join('\n'), /site settings could not be read/);
+    await restart();
+    clock = new Date('2027-03-04T10:00:01Z');
+    await service.shareDuty();
+    assert.equal(personalKept(), 1, 'none read since the start: none forgotten');
+    files['settings.json'] = good;
+    await service.shareDuty();
+    assert.equal(personalKept(), 0);
   });
 
   test('the log holds neither a personal link\'s secret, a code nor a cookie, whatever the mail does', async () => {
