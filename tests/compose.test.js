@@ -3,7 +3,7 @@
 // by its digest, every volume says what it holds, and the proxy's list stands.
 
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -444,6 +444,24 @@ test('passes what the Redirects page lists to the service for editors, on the ad
   const admin = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_ADMIN}'), caddyfile.indexOf(':{$KONZILO_PORT_PREVIEW}'));
   const matcher = /@service path (.*)$/m.exec(admin)?.[1].split(' ') ?? [];
   assert.ok(matcher.includes('/_konzilo/redirects'));
+});
+
+// Every page of the service for editors that the editor asks on the admin host reaches it there,
+// and ADR 0044, which lists every endpoint of the role, names each (waves.md).
+test('passes every page of the service for editors to it on the admin host, and names each in ADR 0044', () => {
+  const caddyfile = read('compose/web/Caddyfile');
+  const admin = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_ADMIN}'), caddyfile.indexOf(':{$KONZILO_PORT_PREVIEW}'));
+  const matcher = /@service path (.*)$/m.exec(admin)?.[1].split(' ') ?? [];
+  // Each path a module of the role names, but those of the role for visitors.
+  const visitors = ['forms.js', 'consent-records.js'];
+  const pages = readdirSync(fileURLToPath(new URL('../src/service/', import.meta.url)))
+    .filter((file) => file.endsWith('.js') && !visitors.includes(file))
+    .flatMap((file) => [...read(`src/service/${file}`).matchAll(/_PATH = '(\/_konzilo\/[a-z-]+)'/g)].map(([, path]) => path));
+  assert.ok(pages.includes('/_konzilo/privacy-texts') && pages.includes('/_konzilo/users'), pages.join(' '));
+  for (const path of pages) assert.ok(matcher.includes(path), `the web server passes ${path}`);
+  const adr = read('docs/adr/0044-take-visitors-requests-at-one-service-below-konzilo-and-keep-nothing-of-the-visitor.md');
+  const forEditors = /^- \*\*For editors,\*\*.*$/m.exec(adr)?.[0] ?? '';
+  for (const path of new Set(matcher.map((one) => one.replace(/\/\*$|\.csv$|\/search$/, '')))) assert.ok(forEditors.includes(`\`${path}\``), `ADR 0044 names ${path}`);
 });
 
 // The policy's violations (ADR 0051): browsers report them on the public host, where the web
