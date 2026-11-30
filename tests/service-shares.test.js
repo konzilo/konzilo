@@ -556,55 +556,96 @@ describe('share links', () => {
     assert.equal((await ask('GET', `/share/${other.share.id}/a-draft/`, { headers: {}, cookie: firstCookie })).status, 403);
   });
 
-  test('a wrong code five times, or a code after 10 minutes, opens nothing, and a new code must be asked for', async () => {
+  test('every code mailed in the last 10 minutes opens, so a first mail that is slow can still be typed, and each opens once', async () => {
+    const { share, link } = await personalMade();
+    const { asking } = await followPersonal(link);
+    await sendCode(share.id, asking);
+    const first = codeIn(mails.at(-1));
+    clock = new Date('2026-11-30T10:02:00Z');
+    await sendCode(share.id, asking);
+    const second = codeIn(mails.at(-1));
+    clock = new Date('2026-11-30T10:09:00Z');
+    const typed = await typeCode(share.id, asking, first);
+    assert.equal(typed.status, 303, 'the first code, asked for before the second, opens');
+    assert.deepEqual((await listOf()).shares[0].openings, ['2026-11-30T10:09:00.000Z']);
+    const spent = await typeCode(share.id, asking, first);
+    assert.equal(spent.headers.get('set-cookie'), null, 'a code opens once');
+    clock = new Date('2026-11-30T10:12:01Z');
+    if (second !== first) {
+      const expired = await typeCode(share.id, asking, second);
+      assert.equal(expired.headers.get('set-cookie'), null, 'nor a code after 10 minutes');
+      assert.doesNotMatch(expired.text, /name="code"/, 'and a new one must be asked for');
+    }
+  });
+
+  test('at most three codes are mailed for a link in 10 minutes, the page saying how long to wait, and a code that cannot be mailed counts none', async () => {
+    const { share, link } = await personalMade();
+    const { asking } = await followPersonal(link);
+    mailBreaks = true;
+    const broken = await sendCode(share.id, asking);
+    assert.equal(broken.status, 503);
+    assert.match(broken.text, /name="send"/, 'a code that cannot be mailed may be asked for again');
+    mailBreaks = false;
+    for (const minute of ['00', '02', '04']) {
+      clock = new Date(`2026-11-30T10:${minute}:00Z`);
+      assert.equal((await sendCode(share.id, asking)).status, 200, minute);
+    }
+    assert.equal(mails.length, 4, 'the link and three codes');
+    clock = new Date('2026-11-30T10:05:30Z');
+    const refused = await sendCode(share.id, asking);
+    assert.equal(refused.status, 429);
+    assert.equal(refused.headers.get('retry-after'), '270');
+    assert.match(refused.text, /in 5 minutes/);
+    assert.match(refused.text, /name="code"/, 'a code already mailed may still be typed');
+    assert.doesNotMatch(refused.text, /name="send"/);
+    assert.equal(mails.length, 4);
+    assert.equal((await typeCode(share.id, asking, codeIn(mails.at(-1)))).status, 303);
+    clock = new Date('2026-11-30T10:10:01Z');
+    assert.equal((await sendCode(share.id, asking)).status, 200, 'once the first of them is 10 minutes old, another may be mailed');
+  });
+
+  test('requests in parallel mail no more than three codes, each recorded before its mail is sent', async () => {
+    const { share, link } = await personalMade();
+    const { asking } = await followPersonal(link);
+    let release;
+    mailHeld = new Promise((go) => {
+      release = go;
+    });
+    const asked = Array.from({ length: 6 }, () => sendCode(share.id, asking));
+    await new Promise((go) => setTimeout(go, 50));
+    release();
+    const statuses = (await Promise.all(asked)).map(({ status }) => status).sort();
+    assert.deepEqual(statuses, [200, 200, 200, 429, 429, 429]);
+    assert.equal(mails.length, 4, 'the link and three codes');
+  });
+
+  test('five wrong tries for a link in 10 minutes stop every try, the right code too, until that window passes', async () => {
     const { share, link } = await personalMade();
     const { asking } = await followPersonal(link);
     await sendCode(share.id, asking);
     const code = codeIn(mails.at(-1));
     const wrong = code === '000000' ? '111111' : '000000';
     for (let tried = 1; tried <= 4; tried += 1) {
+      clock = new Date(`2026-11-30T10:0${tried}:00Z`);
       const typed = await typeCode(share.id, asking, wrong);
       assert.equal(typed.status, 200);
       assert.match(typed.text, /name="code"/, 'it may be typed again');
     }
+    clock = new Date('2026-11-30T10:05:00Z');
     const fifth = await typeCode(share.id, asking, wrong);
-    assert.doesNotMatch(fifth.text, /name="code"/, 'after the fifth wrong try, only a new code');
-    const late = await typeCode(share.id, asking, code);
-    assert.equal(late.status, 200);
-    assert.equal(late.headers.get('set-cookie'), null, 'the right code opens nothing after five wrong tries');
+    assert.equal(fifth.status, 429);
+    assert.match(fifth.text, /in 6 minutes/, 'until the first of the five tries is 10 minutes old');
+    assert.equal(fifth.headers.get('retry-after'), '360');
+    const right = await typeCode(share.id, asking, code);
+    assert.equal(right.status, 429);
+    assert.equal(right.headers.get('set-cookie'), null, 'the right code opens nothing while tries are stopped');
+    // Another browser holding the link is stopped alike: the tries are the link's.
+    const other = await followPersonal(link);
+    assert.equal((await typeCode(share.id, other.asking, code)).status, 429);
 
+    clock = new Date('2026-11-30T10:11:01Z');
     await sendCode(share.id, asking);
-    const next = codeIn(mails.at(-1));
-    clock = new Date('2026-11-30T10:10:00Z');
-    const expired = await typeCode(share.id, asking, next);
-    assert.equal(expired.headers.get('set-cookie'), null, 'nor a code after 10 minutes');
-    assert.doesNotMatch(expired.text, /name="code"/);
-
-    await sendCode(share.id, asking);
-    const third = codeIn(mails.at(-1));
-    const older = await sendCode(share.id, asking);
-    assert.equal(older.status, 200);
-    const fourth = codeIn(mails.at(-1));
-    if (third !== fourth) assert.equal((await typeCode(share.id, asking, third)).headers.get('set-cookie'), null, 'a code asked for anew replaces the one before');
-    assert.equal((await typeCode(share.id, asking, fourth)).status, 303);
-    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares[0].openings, ['2026-11-30T10:10:00.000Z']);
-  });
-
-  test('no more than ten codes a day are mailed for a link, and a code that cannot be mailed says so', async () => {
-    const { share, link } = await personalMade();
-    const { asking } = await followPersonal(link);
-    for (let asked = 0; asked < 10; asked += 1) assert.equal((await sendCode(share.id, asking)).status, 200);
-    const refused = await sendCode(share.id, asking);
-    assert.equal(refused.status, 429);
-    assert.doesNotMatch(refused.text, /<form/);
-    assert.equal(mails.length, 11);
-    clock = new Date('2026-12-01T10:00:01Z');
-    mailBreaks = true;
-    const broken = await sendCode(share.id, asking);
-    assert.equal(broken.status, 503);
-    assert.match(broken.text, /name="send"/, 'and may be asked for again');
-    mailBreaks = false;
-    assert.equal((await sendCode(share.id, asking)).status, 200, 'a day later, codes may be asked for again');
+    assert.equal((await typeCode(share.id, asking, codeIn(mails.at(-1)))).status, 303, 'once the window passes, a code opens again');
   });
 
   test('a personal link\'s record is removed by the timed duty 30 days after the link ends', async () => {
