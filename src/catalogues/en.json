@@ -652,6 +652,7 @@
   "shares.pageIntro": "Every share link of the site: those that are open, and those that have ended while their record is kept. A personal link names its recipient and when each browser opened it. Revoking a link ends it at once, whoever made it. Links are made in a post's form. Only an Admin sees this.",
   "shares.pageAdminOnly": "Only an Admin may see every share link of the site.",
   "shares.pageUnknown": "Cannot show the site's share links just now.",
+  "shares.pageOff": "This server allows no share links. A personal link that has ended is listed here while its record is kept.",
   "shares.pageNone": "The site has no share links.",
   "shares.pageNoneFiltered": "No share link matches what is chosen.",
   "shares.pageCaption": "Share links, the latest made first",

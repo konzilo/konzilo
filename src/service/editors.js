@@ -69,27 +69,28 @@ const PICTURE_HOLDS = 3600;
 // `pushesToken`: one that can read who pushed each commit, which the feed shows of a private
 // account only to the instance's account, else `token`. `control`: as record.js gives it.
 // `purgeControl`: what the service shares with the purge's program alone, as purge/control.js gives
-// it, else nothing. `isPost(file)`: whether a file in the source is a post.
-// `pictures`: as thumbnails.js gives them. `store`: the service's data, as store.js opens it, which
-// holds the forms' submissions and how the site mails them, and `forms()`: the forms the site
-// description in use declares. `local`: whether this is a local copy, which sends no mail.
-// `deliver(settings, mail)`: hands a mail to the adapter an Admin chose, as mail-delivery.js gives
-// it, which a personal share link is mailed by, or null where the service sends none.
-// `locks`: how the locks of the editor's forms wait, { waitAtMost }, the longest a tab's call for
-// them is held open until they change, and { alive }, as locks.js has it. `revisions`: how a form's
-// revisions are given, { perPage }, as revisions.js has it. `deletable()`: whether a file in the
-// source is a post, a term or an image library entry, by the site description in use, as
-// deleted.js's deletableIn() tells it. `notFound`: the log of addresses not found, as not-found.js
-// gives it, or null where there is none. `site()`: the site description in use, as checked, which
-// the *Feeds* page chooses a feed's type and language from. `feeds`: the feed reader, as feeds.js
-// gives it, or null. `purge`: how an Admin's purge waits, as purge.js has it. `shares`: where share
-// links open and are built (ADR 0032), { previewOrigin, siteOrigin, releases, requests }, and the
-// server's { kinds, ceilings }, as shares.js takes them, or null for none. `accounts`: what the *Users* page asks of the accounts'
-// program, { control }, as accounts/control.js gives it, else nothing, { people() }, the names of
-// the people the seed puts back in their role's team at every start, Forgejo's mailer's protocol,
-// { mailProtocol }, and how long and how often it is waited for, { answeredWithin, lookEvery }, as
-// users-admin.js has them. `releases`: the folder of the releases the web server serves, read-only,
-// whose release in use the *Privacy texts* page reads the registry from, or null.
+// it, else nothing. `isPost(file)`: whether a file in the source is a post. `pictures`: as
+// thumbnails.js gives them. `store`: the service's data, as store.js opens it, which holds the
+// forms' submissions and how the site mails them, and `forms()`: the forms the site description in
+// use declares. `local`: whether this is a local copy, which sends no mail. `deliver(settings,
+// mail)`: hands a mail to the adapter an Admin chose, as mail-delivery.js gives it, which a
+// personal share link is mailed by, or null where the service sends none. `locks`: how the locks of
+// the editor's forms wait, { waitAtMost }, the longest a tab's call for them is held open until
+// they change, and { alive }, as locks.js has it. `revisions`: how a form's revisions are given, {
+// perPage }, as revisions.js has it. `deletable()`: whether a file in the source is a post, a term
+// or an image library entry, by the site description in use, as deleted.js's deletableIn() tells
+// it. `notFound`: the log of addresses not found, as not-found.js gives it, or null where there is
+// none. `site()`: the site description in use, as checked, which the *Feeds* page chooses a feed's
+// type and language from. `feeds`: the feed reader, as feeds.js gives it, or null. `purge`: how an
+// Admin's purge waits, as purge.js has it. `shares`: where share links open and are built (ADR
+// 0032), { previewOrigin, siteOrigin, releases, requests }, and the server's { kinds, ceilings },
+// as shares.js takes them, or null for none. `accounts`: what the *Users* page asks of the
+// accounts' program, { control }, as accounts/control.js gives it, else nothing, { people() }, the
+// names of the people the seed puts back in their role's team at every start, Forgejo's mailer's
+// protocol, { mailProtocol }, and how long and how often it is waited for, { answeredWithin,
+// lookEvery }, as users-admin.js has them. `releases`: the folder of the releases the web server
+// serves, read-only, whose release in use the *Privacy texts* page reads the registry from, or
+// null.
 export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, releases = null, shares: sharing = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // What Forgejo answers `ask(credential)` for the one holding a credential, which an answer holds
   // a moment, by its credential.
@@ -161,7 +162,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     redirectsPage({ titles, site, adminOf, warn }),
     violationsPage({ store, adminOf }),
     feedsPage({ store, feeds, site, record: () => control.record(), adminOf, now, warn }),
-    privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: async () => (shareLinksOf?.personalNow() ? shareLinksOf.figures() : null), adminOf, now, warn }),
+    privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: async () => (shareLinksOf ? shareLinksOf.privacyFigures() : null), adminOf, now, warn }),
   ];
 
   // Who is asking, for the locks, which a tab asks about again and again: { login, name, admin },
@@ -193,9 +194,11 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     return person;
   };
 
-  // A file of the source as it stands, its text, or null where there is none.
-  const readSource = async (path) => {
-    const answer = await get(`${forgejo}/api/v1/repos/${repository}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=main`, { headers: { authorization: `token ${token}` } });
+  // A file of the source as it stands, its text, or null where there is none; the request given up
+  // as `signal` aborts.
+  const readSource = async (path, { signal } = {}) => {
+    const address = `${forgejo}/api/v1/repos/${repository}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=main`;
+    const answer = await get(address, { headers: { authorization: `token ${token}` }, ...(signal ? { signal } : {}) });
     if (answer.status === 404) return null;
     if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} about the source`);
     const { content, type } = await answer.json();
@@ -203,13 +206,9 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   };
 
   // Share links (ADR 0032): made, listed and revoked by whoever may edit the post, and opened on
-  // the preview's host by whoever holds one.
-  // The *Share links* page names each link's post by its title, as the list of titles has it.
-  const postTitles = async () => {
-    const { posts } = await titles.addresses();
-    return new Map(posts.map(({ collection, language, id, title }) => [`${collection}/${language ? `${language}/` : ''}${id}.md`, title]));
-  };
-  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, personOf, isPost, readSource, deliver, postTitles, now, warn }) : null;
+  // the preview's host by whoever holds one. The *Share links* page names each link's post by its
+  // title, as the list of titles has it.
+  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, personOf, isPost, readSource, deliver, postTitles: () => titles.postTitles(), now, warn }) : null;
 
   // The forms of the posts made from a feed's item, which only the feed reader changes (ADR 0079):
   // `<collection>/<ID>`, as the lock names a form, a translation's its entry's.

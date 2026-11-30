@@ -24,7 +24,7 @@ import { inCatalogue, labelIn, labelInPhrase, text } from '../catalogues.js';
 import { BODY_WIDGET } from './body/widget.js';
 import { PUBLISHING_WIDGET } from './publishing/widget.js';
 import { SHARES_FIELD, SHARES_WIDGET } from './shares/widget.js';
-import { DAYS_CEILING, OPEN, PERSONAL, SHARE_GROUP } from '../share-settings.js';
+import { SHARE_GROUP, shareServerSettings } from '../share-settings.js';
 import { TRIGGERS_WIDGET } from './schedule/widget.js';
 import { BUILT_IN_FORMAT, GROUP_PREFIX, GROUP_WIDGET, OWN_FORMAT } from './groups/widget.js';
 import { SETTING_WIDGET } from './settings/widget.js';
@@ -74,7 +74,7 @@ function publicHosts(site) {
  *   { stylesheet, bodyClass }, the stylesheet's address beside this configuration and the class
  *   the site's templates wrap a body in, or null (src/field-body-styles.js)
  */
-export function cmsConfig(description, { forgejo, repository, clientId, site, preview = null, language: interfaceLanguage = description.interfaceLanguage, ratios = {}, bodyStyles = null, shareLinks = { kinds: [OPEN, PERSONAL], ceilings: { days: DAYS_CEILING, recordDays: null } } }) {
+export function cmsConfig(description, { forgejo, repository, clientId, site, preview = null, language: interfaceLanguage = description.interfaceLanguage, ratios = {}, bodyStyles = null, shareLinks = shareServerSettings({}) }) {
   const say = (key, values) => text(interfaceLanguage, `form.${key}`, values);
   // A label of the site's own, as its site description gives it, in the interface language.
   const own = (label) => labelIn(label, interfaceLanguage);
@@ -288,17 +288,14 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     return Object.fromEntries(description.languages.map((language) => [language.tag, addressTemplate(type, language)]));
   };
 
-  // The separator a title tag takes until the site's settings give another: the Search and
-  // sharing settings' default (parts/register.js).
   // Share links are where this copy has the live preview's host, where they open, and the server
   // allows a kind of them (ADR 0032). How long they last is an Admin's site setting, each held to
   // the server's ceiling, which its hint names, and Sveltia's own field refuses a value above.
   const sharing = preview !== null && shareLinks.kinds.length > 0;
-  const ceilingOf = { days: shareLinks.ceilings.days, recordDays: shareLinks.ceilings.recordDays };
   const shareGroup = (group) => ({
     ...group,
     settings: group.settings.map((setting) => {
-      const ceiling = ceilingOf[setting.name] ?? null;
+      const ceiling = shareLinks.ceilings[setting.name] ?? null;
       if (ceiling === null) return setting;
       return { ...setting, max: ceiling, help: `${own(setting.help)} ${say('shareLinksCeiling', { days: ceiling })}` };
     }),
@@ -308,6 +305,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     return sharing ? [shareGroup(group)] : [];
   });
 
+  // The separator a title tag takes until the site's settings give another: the Search and
+  // sharing settings' default (parts/register.js).
   const separator = description.groups.find((group) => group.name === 'search')?.settings.find((setting) => setting.name === 'separator')?.default ?? '';
 
   const seoFields = (type) => {
@@ -822,7 +821,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).filter((type) => type.address).map((type) => type.collection) } }),
       ...(Object.keys(components).length === 0 ? {} : { components }),
       ...(Object.keys(description.forms ?? {}).length === 0 ? {} : { forms: true }),
-      ...(sharing ? { shares: true } : {}),
+      // The *Share links* page is wherever links open, even where the server now allows none,
+      // since a personal link's record outlives the setting, which the service lists.
+      ...(preview === null ? {} : { shares: true }),
       groups: groupsOf(postCollections),
       services: { file: SERVICES_FILE, publicHosts: publicHosts(site) },
       ...(bodyStyles === null ? {} : { bodyStyles }),

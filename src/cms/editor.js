@@ -104,8 +104,8 @@ function start() {
     registerPreview(CMS, config, konzilo.preview);
     registerOpenInTab(konzilo.preview);
   }
-  // Share links open on the preview's host, so a copy without one has none to list, nor one whose
-  // server allows none (ADR 0032).
+  // Share links open on the preview's host, so a copy without one has none to list; one whose
+  // server now allows none lists the personal links' records still kept (ADR 0032).
   if (konzilo.shares) registerSharesPage(CMS);
   CMS.init({ config });
 

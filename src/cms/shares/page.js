@@ -1,14 +1,16 @@
 // The *Share links* page (ADR 0032): every share link of the site, open, and ended while its record
 // is kept, the latest made first, each with its post by title, which leads to the post's form, its
 // kind, who made it and when, a personal link's recipient and when each browser opened it, and when
-// it ends or how it ended; filtered by kind, by maker and by open or ended; and any open link
-// revoked, a removed colleague's among them. Links are made in a post's form, not here. An Admin
-// alone sees it. It is React, since that is what Sveltia takes, with its styles on the elements.
+// it ends or how it ended; filtered by kind, where the server allows both, by maker and by open or
+// ended; and any open link revoked, a removed colleague's among them. Where the server allows no
+// kind, or no longer the personal one, a personal link that has ended is still listed while its
+// record is kept. Links are made in a post's form, not here. An Admin alone sees it. It is React,
+// since that is what Sveltia takes, with its styles on the elements.
 
 import { CELL as PLAIN_CELL, heldBack, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
-import { kindShown, madeShown, makersOf, openingsShown, readSiteShares, recipientShown, revokeShare, shareEndShown, shareFormOf, sharesFiltered } from './client.js';
+import { kindChoices, kindShown, madeShown, makersOf, openingsShown, readSiteShares, recipientShown, revokeShare, shareEndShown, shareFormOf, sharesFiltered } from './client.js';
 
 const TABLE = { ...TEXT, borderCollapse: 'collapse', width: '100%' };
 const CAPTION = { fontWeight: 600, textAlign: 'start', marginBottom: 8 };
@@ -79,12 +81,14 @@ export function sharesPage({ credential = signedInCredential } = {}) {
     };
 
     const { shares } = answer;
+    const kinds = kindChoices(answer.kinds);
     const shown = sharesFiltered(shares, { kind, maker, state });
     return pageOf([
       h('p', { key: 'intro', style: LINE }, say('shares.pageIntro')),
+      answer.kinds.length === 0 ? h('p', { key: 'off', role: 'status', style: LINE }, say('shares.pageOff')) : null,
       told ? h('p', { key: 'told', role: told.role, style: told.role === 'alert' ? PROBLEM : LINE }, told.words) : null,
       shares.length === 0 ? h('p', { key: 'none', role: 'status', style: LINE }, say('shares.pageNone')) : h('div', { key: 'filters', style: FILTERS },
-        h(Filter, { id: 'konzilo-shares-kind', label: say('shares.filterKind'), value: kind, onChange: setKind, choices: [['', say('shares.filterAnyKind')], ['open', say('shares.filterOpenLinks')], ['personal', say('shares.filterPersonalLinks')]] }),
+        kinds.length === 0 ? null : h(Filter, { id: 'konzilo-shares-kind', label: say('shares.filterKind'), value: kind, onChange: setKind, choices: [['', say('shares.filterAnyKind')], ...kinds] }),
         h(Filter, { id: 'konzilo-shares-maker', label: say('shares.filterMaker'), value: maker, onChange: setMaker, choices: [['', say('shares.filterAnyone')], ...makersOf(shares).map((login) => [login, login])] }),
         h(Filter, { id: 'konzilo-shares-state', label: say('shares.filterState'), value: state, onChange: setState, choices: [['', say('shares.filterEither')], ['open', say('shares.filterOpen')], ['ended', say('shares.filterEnded')]] })),
       shares.length === 0 ? null : shown.length === 0

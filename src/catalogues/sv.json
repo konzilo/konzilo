@@ -652,6 +652,7 @@
   "shares.pageIntro": "Alla delningslänkar på webbplatsen: de som är öppna, och de som har upphört medan uppgifterna om dem sparas. En personlig länk visar sin mottagare och när varje webbläsare öppnade den. Att återkalla en länk avslutar den genast, vem som än skapade den. Länkar skapas i ett inläggs formulär. Bara en Admin ser detta.",
   "shares.pageAdminOnly": "Bara en Admin får se alla delningslänkar på webbplatsen.",
   "shares.pageUnknown": "Webbplatsens delningslänkar kan inte visas just nu.",
+  "shares.pageOff": "Den här servern tillåter inga delningslänkar. En personlig länk som har upphört listas här medan uppgifterna om den sparas.",
   "shares.pageNone": "Webbplatsen har inga delningslänkar.",
   "shares.pageNoneFiltered": "Ingen delningslänk stämmer med det som är valt.",
   "shares.pageCaption": "Delningslänkar, den senast skapade först",

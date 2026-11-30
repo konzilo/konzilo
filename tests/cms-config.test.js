@@ -789,14 +789,16 @@ test('gives each post\'s form its share links beside its status, where the live 
 });
 
 // The server allows both kinds of share link, personal links alone, or none (ADR 0032): with
-// none, no form has the field.
-test('gives no form its share links where the server allows none', () => {
+// none, no form has the field, while the Share links page lists the personal links' records an
+// earlier setting left, for as long as they are kept, which the service alone knows.
+test('gives no form its share links where the server allows none, and keeps the Share links page', () => {
   const place = { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: 'http://localhost:3' };
   const has = (config) => config.collections.some((one) => (one.fields ?? []).some((made) => made.name === 'konzilo-shares'));
   assert.ok(has(cmsConfig(description, { ...place, shareLinks: { kinds: ['personal'], ceilings: { days: 30, recordDays: null } } })));
   assert.ok(!has(cmsConfig(description, { ...place, shareLinks: { kinds: [], ceilings: { days: 30, recordDays: null } } })));
   assert.equal(cmsConfig(description, { ...place, shareLinks: { kinds: ['personal'], ceilings: { days: 30, recordDays: null } } }).konzilo.shares, true, 'and the Share links page lists them');
-  assert.equal(cmsConfig(description, { ...place, shareLinks: { kinds: [], ceilings: { days: 30, recordDays: null } } }).konzilo.shares, undefined, 'nor is there a Share links page');
+  assert.equal(cmsConfig(description, { ...place, shareLinks: { kinds: [], ceilings: { days: 30, recordDays: null } } }).konzilo.shares, true, 'and the Share links page the records still kept');
+  assert.equal(cmsConfig(description, { ...place, preview: null, shareLinks: { kinds: [], ceilings: { days: 30, recordDays: null } } }).konzilo.shares, undefined, 'none where there is no preview\'s host');
 });
 
 // How long share links last is an Admin's site setting, under the server's ceilings, which the

@@ -397,17 +397,21 @@ describe('the Users page', () => {
       assert.equal(answer.status, 200);
       assert.ok(Array.isArray(answer.body.people));
       assert.ok(Array.isArray(answer.body.removed));
-      assert.deepEqual(asked.slice(0, 2), [['feed'], ['delete', 'stig', 'stig']]);
+      assert.deepEqual(asked.slice(0, 3), [['removed'], ['feed'], ['delete', 'stig', 'stig']], 'the name typed compared with the removed account listed first');
     }));
 
-    // The program compares the name typed with the account's username as Forgejo has it, which
-    // the stand-in has as `stig`, so that a name in the address in another case deletes nothing.
-    const asForgejo = { delete: (login, typed) => (typed === 'stig' ? { deleted: true } : { refused: 'mismatch' }) };
-    test('deletes nothing where the name typed is not the username as Forgejo has it, exactly, whatever the address names', withService({ accounts: asForgejo }, async ({ erase, asked }) => {
-      for (const [login, typed] of [['Stig', 'Stig'], ['stig', 'Stig'], ['stig', 'stig '], ['stig', 'sti']]) {
+    test('deletes nothing where the name typed is not the removed account\'s username as listed, exactly, whatever the address names, and asks the feed nothing', withService({ feed: 'broken' }, async ({ erase, asked }) => {
+      for (const [login, typed] of [['Stig', 'Stig'], ['stig', 'Stig'], ['stig', 'stig '], ['stig', 'sti'], ['ebba', 'ebba']]) {
         assert.deepEqual(await erase(login, typed), { status: 400, body: { problems: { confirmation: 'mismatch' } } }, `${login} ${typed}`);
       }
-      assert.deepEqual(asked.filter(([kind]) => kind !== 'feed').map(([, login, typed]) => [login, typed]), [['Stig', 'Stig'], ['stig', 'Stig'], ['stig', 'stig '], ['stig', 'sti']]);
+      assert.deepEqual(asked.filter(([kind]) => kind !== 'removed'), [], 'a mismatch, though the feed cannot be read');
+    }));
+
+    // The program compares the name typed with the account's username as Forgejo has it, should
+    // the account have changed since it was listed.
+    test('deletes nothing where the program finds the name typed is not the username as Forgejo has it', withService({ accounts: { delete: () => ({ refused: 'mismatch' }) } }, async ({ erase, asked }) => {
+      assert.deepEqual(await erase('stig', 'stig'), { status: 400, body: { problems: { confirmation: 'mismatch' } } });
+      assert.deepEqual(asked.at(-1), ['delete', 'stig', 'stig']);
     }));
 
     test('asks nothing where no name is typed', withService({}, async ({ erase, call, asked }) => {
@@ -418,13 +422,19 @@ describe('the Users page', () => {
 
     test('deletes nothing where the feed cannot be read, since the account\'s saves would lose its name', withService({ feed: 'broken' }, async ({ erase, asked }) => {
       assert.equal((await erase('stig', 'stig')).status, 502);
-      assert.deepEqual(asked.filter(([kind]) => kind !== 'feed'), []);
+      assert.deepEqual(asked.filter(([kind]) => kind === 'delete'), []);
     }));
 
     test('is refused for an account that is not removed, and never asks of the instance administrator or a machine account', withService({ accounts: { delete: () => ({ refused: 'unknown' }) } }, async ({ erase, asked }) => {
-      assert.equal((await erase('ebba', 'ebba')).status, 404);
+      assert.equal((await erase('olle', 'olle')).status, 404, 'an account not listed as removed');
+      assert.equal((await erase('stig', 'stig')).status, 404, 'one the program no longer finds removed');
       for (const login of ['konzilo', 'builder', '..']) assert.equal((await erase(login, login)).status, 404, login);
-      assert.deepEqual(asked.filter(([kind]) => kind !== 'feed'), [['delete', 'ebba', 'ebba']]);
+      assert.deepEqual(asked.filter(([kind]) => kind === 'delete'), [['delete', 'stig', 'stig']]);
+    }));
+
+    test('says what broke where the removed accounts cannot be listed, and deletes nothing', withService({ accounts: { removed: () => ({ failed: true }) } }, async ({ erase, asked }) => {
+      assert.equal((await erase('stig', 'stig')).status, 502);
+      assert.deepEqual(asked.filter(([kind]) => kind === 'delete' || kind === 'feed'), []);
     }));
 
     test('says what the program refused: an account Forgejo deletes only with a purge', withService({ accounts: { delete: () => ({ refused: 'holds' }) } }, async ({ erase }) => {

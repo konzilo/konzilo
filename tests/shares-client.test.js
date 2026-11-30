@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { kindShown, kindsOffered, madeShown, makersOf, makeShare, openingsShown, readShares, readSiteShares, recipientShown, revokeShare, shareEndShown, shareFormOf, sharesFiltered, sharesHint, shareShown, sharedPaths, sharingOffered } from '../src/cms/shares/client.js';
+import { kindChoices, kindShown, kindsOffered, madeShown, makersOf, makeShare, openingsShown, readShares, readSiteShares, recipientShown, revokeShare, shareEndShown, shareFormOf, sharesFiltered, sharesHint, shareShown, sharedPaths, sharingOffered } from '../src/cms/shares/client.js';
 
 const zone = process.env.TZ;
 process.env.TZ = 'Europe/Stockholm';
@@ -138,8 +138,8 @@ describe('the Share links page', () => {
 
   test('reads every link of the site with the Admin\'s credential, an Editor told only that it is an Admin\'s', async () => {
     const credential = () => 'token mine';
-    const listed = service(200, { shares: ALL });
-    assert.deepEqual(await readSiteShares({ credential, ask: listed.ask }), { shares: ALL });
+    const listed = service(200, { shares: ALL, kinds: ['personal'] });
+    assert.deepEqual(await readSiteShares({ credential, ask: listed.ask }), { shares: ALL, kinds: ['personal'] }, 'with the kinds the server allows');
     assert.deepEqual(listed.asked.map(({ address, method, headers }) => [address, method, headers.authorization]), [['/_konzilo/shares', 'GET', 'token mine']]);
     assert.deepEqual(await readSiteShares({ credential, ask: service(403, { adminOnly: true }).ask }), { adminOnly: true });
     assert.equal(await readSiteShares({ credential, ask: service(500, {}).ask }), null, 'where the service cannot tell');
@@ -157,6 +157,14 @@ describe('the Share links page', () => {
     assert.deepEqual(ids(sharesFiltered(ALL, { state: 'ended' })), [ENDED.id]);
     assert.deepEqual(ids(sharesFiltered(ALL, { kind: 'open', maker: 'ebba', state: 'open' })), [OPEN.id]);
     assert.deepEqual(makersOf(ALL), ['anna', 'ebba'], 'whom a link can be filtered by, each once');
+  });
+
+  test('offers a filter by kind only of the kinds the server allows, and none where it allows one or none', () => {
+    useInterfaceLanguage('en');
+    assert.deepEqual(kindChoices(['open', 'personal']), [['open', 'Open links'], ['personal', 'Personal links']]);
+    assert.deepEqual(kindChoices(['personal']), [], 'no choice of one kind');
+    assert.deepEqual(kindChoices(['open']), []);
+    assert.deepEqual(kindChoices([]), [], 'where personal links\' records outlive the setting');
   });
 
   test('leads each link to its post\'s form', () => {
