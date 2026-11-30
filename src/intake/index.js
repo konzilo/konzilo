@@ -441,6 +441,7 @@ function writePost(post, run) {
   if (post.place.address !== null) {
     const old = oldAddressesOf(post, run);
     if (old.length > 0) lines.push(['oldAddresses', JSON.stringify(old)]);
+    post.oldAddresses = old;
     const others = allOthers(post).sort((a, b) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0));
     if (others.length > 0) lines.push(['otherAddresses', JSON.stringify(others)]);
   }
@@ -574,11 +575,13 @@ function assemble(run) {
       ...(post.triggers ? { triggers: shownTriggers(post, run), terms: termIdsOf(post, run), ...(post.assumed ? { assumed: true } : {}), ...(post.awaits && post.holdsAt === null ? { untimed: true } : {}) } : {}),
       address: updated.posts[post.key]?.address ?? null,
       shown: Boolean(updated.posts[post.key]?.path),
+      // The automatic old addresses its content file holds, which the Redirects page lists.
+      ...(post.written && post.oldAddresses?.length > 0 ? { oldAddresses: post.oldAddresses } : {}),
       ...(run.refused.has(post.key) ? { wanted: addressWanted(post, run) } : {}),
       // The post the 404 page is written from, by its content file, in its language.
       ...(post.written?.notFound ? { notFound: post.written.path } : {}),
     })),
-    termPages: [...(run.termPages ?? [])].map(([key, address]) => ({ file: run.terms.get(key).file, title: run.terms.get(key).label, address })),
+    termPages: [...(run.termPages ?? [])].map(([key, address]) => ({ file: run.terms.get(key).file, title: run.terms.get(key).label, address, ...(run.termOld?.get(key) ? { oldAddresses: [...run.termOld.get(key)].sort() } : {}) })),
     next,
   };
 }

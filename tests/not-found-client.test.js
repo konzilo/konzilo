@@ -9,45 +9,9 @@ import { describe, test } from 'node:test';
 
 import { hideNotFound, readNotFound, ruleMayBeMade, saveRule } from '../src/cms/not-found/client.js';
 
-const API = 'http://git/api/v1';
-const SIGNED_IN = 'token anna';
+import { pause, rulesForgejo as forgejo, SIGNED_IN, SOURCE } from './lib/rules-forgejo.js';
+
 const credential = () => SIGNED_IN;
-const SOURCE = { api: API, repository: 'org/source', branch: 'main', credential };
-
-const fromBase64 = (content) => Buffer.from(content, 'base64').toString();
-const toBase64 = (text) => Buffer.from(text).toString('base64');
-
-// Forgejo with the source's redirects.json as `text`, or none, answering each commit in turn as
-// `answers` says: 201 saves it, `in` saves it and answers 502 all the same, and any other status
-// saves nothing.
-const forgejo = ({ text = null, answers = [] } = {}) => {
-  const asked = [];
-  const commits = [];
-  let file = text === null ? null : { text, sha: 'sha-1' };
-  const ask = async (address, init = {}) => {
-    const url = new URL(address);
-    asked.push({ method: init.method ?? 'GET', path: `${url.pathname}${url.search}`, authorization: init.headers?.authorization });
-    const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
-    if (url.pathname === '/api/v1/repos/org/source/contents/redirects.json' && (init.method ?? 'GET') === 'GET') {
-      assert.equal(url.searchParams.get('ref'), 'main');
-      return file === null ? json({}, 404) : json({ content: toBase64(file.text), sha: file.sha, encoding: 'base64' });
-    }
-    if (url.pathname === '/api/v1/repos/org/source/contents' && init.method === 'POST') {
-      const body = JSON.parse(init.body);
-      const status = answers.shift() ?? 201;
-      if (status === 201 || status === 'in') {
-        commits.push(body);
-        const [one] = body.files;
-        file = { text: fromBase64(one.content), sha: `sha-${commits.length + 1}` };
-      }
-      return json({}, status === 'in' ? 502 : status);
-    }
-    throw new Error(`nothing to say of ${url.pathname}`);
-  };
-  return { ask, asked, commits, file: () => file };
-};
-
-const pause = async () => {};
 
 describe('a rule made from an address not found', () => {
   test('is added to the source\'s redirects.json, as the Admin, by one commit, a redirect as a 301 and a gone address as a 410', async () => {
@@ -110,7 +74,7 @@ describe('a rule made from an address not found', () => {
   test('says so, and saves nothing, where the source\'s rules are in a file the site cannot read', async () => {
     for (const text of ['not json', '{ "rules": "none" }']) {
       const source = forgejo({ text });
-      assert.deepEqual(await saveRule({ ...SOURCE, address: '/gone/', ask: source.ask, pause }), { refusal: { name: 'notFound.unreadableRules', values: {} } });
+      assert.deepEqual(await saveRule({ ...SOURCE, address: '/gone/', ask: source.ask, pause }), { refusal: { name: 'redirects.unreadable', values: {} } });
       assert.equal(source.commits.length, 0);
     }
   });

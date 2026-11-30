@@ -176,6 +176,25 @@ describe('a build', () => {
     assert.deepEqual(record.terms, { 'topics/tttttttttttt.json': '/topics/harbours/' });
   });
 
+  test('records the automatic old addresses of each post and each term\'s page, which the Redirects page lists (ADR 0036)', async () => {
+    const described = {
+      ...description,
+      types: { story: { ...description.types.story, fields: { topics: { taxonomy: 'topics' } } } },
+      taxonomies: { topics: { label: 'Topic', plural: 'Topics', collection: 'topics', address: '/topics/{slug}/' } },
+    };
+    const site = newSite({
+      'articles/aaaaaaaaaaaa.md': post('first', { topics: ['tttttttttttt'] }),
+      'topics/tttttttttttt.json': '{ "name": "Harbours", "slug": "harbours" }',
+    }, { described });
+    const first = await site.build()();
+    assert.equal(first.posts['articles/aaaaaaaaaaaa.md'].oldAddresses, undefined);
+    assert.deepEqual(first.termOldAddresses, {});
+    site.save({ 'articles/aaaaaaaaaaaa.md': post('second', { topics: ['tttttttttttt'] }), 'topics/tttttttttttt.json': '{ "name": "Harbours", "slug": "ports" }' });
+    const second = await site.build()();
+    assert.deepEqual(second.posts['articles/aaaaaaaaaaaa.md'].oldAddresses, ['/first/']);
+    assert.deepEqual(second.termOldAddresses, { 'topics/tttttttttttt.json': ['/topics/harbours/'] });
+  });
+
   test('after a purge, drops its checkouts, takes both repositories as they now are, and makes a release of its own, alone (ADR 0078)', async () => {
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
     await site.build()();

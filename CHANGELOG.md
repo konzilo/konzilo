@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A *Redirects* page in the editor, in Swedish *Omdirigeringar*, an Admin's alone, lists every rule the site answers an address with, in the order it answers: each post's other addresses, the site's own rules, the old addresses of posts and term pages that moved, then the patterns in their order, each with where it comes from, its answer and where it leads, a post or a term by its title, and a rule that another higher up answers first marked. An Admin adds, changes and removes the site's own rules there, an exact address or a pattern, any of `301`, `302`, `307`, `308`, `404` and `410`, and a post or a term chosen by title, a path or an `https://` address, and drags the patterns into order or moves them with their buttons. A rule the build would refuse is refused before anything is saved, with the reason. Each change is the Admin's own save of `redirects.json`, made again from the file as it then is where someone else saved first. A post's other addresses and old addresses lead to its form. The list shows 200 rules at a time, with a search by source and target, so that tens of thousands stay usable.
+
 ### Changed
 
 - The service keeps who pushed each save of the source repository in its data, learnt from Forgejo's feed as before, so that a form's *History*, the latest save a refusal names and the *Deleted* page name a save's account after Forgejo no longer has it, as after the account is deleted, and across a restart, after which only what is new is read from the feed. A save a purge rewrote keeps the account the record of purges carried over, and, where the record names none, the one the service kept of it before the purge.

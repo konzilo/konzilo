@@ -1,23 +1,17 @@
 // What the *Addresses not found* page asks of the service and of Forgejo (ADR 0040): the addresses
 // visitors asked for in vain, as the service counts them, one hidden, and a rule made for one.
-// *Redirect…* and *Answer 410* add the rule to the source's `redirects.json`, as an Admin's save of
-// the redirect rules is (ADR 0036): one commit made through Forgejo's API with what Sveltia signed
-// in with, so that Forgejo records the Admin's push, which the build goes by. The rules are checked
-// first as the intake checks them, since a file it refuses holds up every rule in it; a rule it
-// would refuse is not saved, and the reason is given, by its name and values. A save turned away
-// because another commit came first is made again from the file as it is then, at most three times
-// more; one answered with a server error that went in all the same is done. It holds no React.
+// *Redirect…* and *Answer 410* add the rule to the source's redirects.json by the editor's one
+// save of the redirect rules, which the *Redirects* page makes too (rules-save.js, ADR 0036): one
+// commit made through Forgejo's API with what Sveltia signed in with, checked first as the intake
+// checks it, and made again from the file as it then is where another commit came first. It holds
+// no React.
 
-import { saveAgain } from '../../forgejo-saves.js';
-import { base64 } from '../base64.js';
+import { saveRules } from '../rules-save.js';
 import { askAsAdmin, fetching } from '../service.js';
-import { contentsPath, decodedContent } from '../source.js';
 import { isSource, keyOf, reservedBy } from '../../format/redirects.js';
 import { isPattern } from '../../format/patterns.js';
-import { readRules } from '../../intake/rules-file.js';
 
 const NOT_FOUND = '/_konzilo/not-found';
-const REDIRECTS = 'redirects.json';
 // A redirect made from the log leads on for good, as an old address does.
 const REDIRECT = 301;
 const GONE = 410;
@@ -49,51 +43,23 @@ const holds = (rule, address) => {
   return keyOf(source) === keyOf(address) && (source.endsWith('/') || source === address);
 };
 
-const said = (problem) => JSON.stringify([problem.entry ?? null, problem.reason]);
-
 /**
- * Adds a rule for `address` to the source's rules: a 301 to `to`, or, without `to`, a 410. `api`,
- * `repository` and `branch`: the source, as sourceOf() names it. `credential()`: what Sveltia
- * signed in with. Gives { saved: true }, also where a rule holds the address already, or
- * { refusal }, by its name and values; throws where Forgejo cannot be asked or answers otherwise.
+ * Adds a rule for `address` to the source's rules: a 301 to `to`, or, without `to`, a 410, by the
+ * editor's one save of them (rules-save.js). `api`, `repository` and `branch`: the source, as
+ * sourceOf() names it. `credential()`: what Sveltia signed in with. Gives { saved: true }, also
+ * where a rule holds the address already, or { refusal }, by its name and values; throws where
+ * Forgejo cannot be asked or answers otherwise.
  */
-export async function saveRule({ api, repository, branch, credential, address, to, ask = (...args) => globalThis.fetch(...args), pause = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
-  const forgejo = async (path, init = {}) => {
-    const signedIn = credential();
-    if (!signedIn) throw new Error('nobody is signed in');
-    return ask(`${api}/repos/${repository}${path}`, { ...init, headers: { ...init.headers, authorization: signedIn }, cache: 'no-store' });
-  };
+export function saveRule({ api, repository, branch, credential, address, to, ask, pause }) {
   const made = to === undefined ? { from: address, status: GONE } : { from: address, to, status: REDIRECT };
-  for (let tried = 1; ; tried += 1) {
-    const answer = await forgejo(contentsPath(REDIRECTS, branch));
-    if (!answer.ok && answer.status !== 404) throw Object.assign(new Error(`Forgejo answered ${answer.status} for ${REDIRECTS}`), { status: answer.status });
-    const file = answer.ok ? await answer.json() : null;
-    let given = { rules: [] };
-    if (file !== null) {
-      try {
-        given = JSON.parse(decodedContent(file.content));
-      } catch {
-        given = undefined;
-      }
-    }
-    const rules = Array.isArray(given) ? given : Array.isArray(given?.rules) ? given.rules : null;
-    if (rules === null) return { refusal: { name: 'notFound.unreadableRules', values: {} } };
-    if (rules.some((rule) => holds(rule, address))) return { saved: true };
-    const next = [...rules, made];
-    const before = new Set(readRules({ rules }).problems.map(said));
-    const refused = readRules({ rules: next }).problems.find((problem) => !before.has(said(problem)));
-    if (refused) return { refusal: refused.reason };
-    const text = `${JSON.stringify(Array.isArray(given) ? next : { ...given, rules: next }, null, 2)}\n`;
-    const saved = await forgejo('/contents', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        branch,
-        message: to === undefined ? `Answer ${address} with 410` : `Redirect ${address} to ${to}`,
-        files: [{ operation: file === null ? 'create' : 'update', path: REDIRECTS, content: base64(new TextEncoder().encode(text)), ...(file === null ? {} : { sha: file.sha }) }],
-      }),
-    });
-    if (saved.ok) return { saved: true };
-    if (!await saveAgain(saved.status, tried, pause)) throw Object.assign(new Error(`Forgejo answered ${saved.status} to the rule for ${address}`), { status: saved.status });
-  }
+  return saveRules({
+    api,
+    repository,
+    branch,
+    credential,
+    ask,
+    pause,
+    message: to === undefined ? `Answer ${address} with 410` : `Redirect ${address} to ${to}`,
+    change: (rules) => (rules.some((rule) => holds(rule, address)) ? { unchanged: true } : { rules: [...rules, made] }),
+  });
 }

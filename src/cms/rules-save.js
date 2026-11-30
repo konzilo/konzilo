@@ -1,0 +1,72 @@
+// The editor's one save of the site's redirect rules (ADR 0036), which the *Redirects* page and
+// *Addresses not found* both make: a change to the rules of the source's redirects.json, made to
+// the file as it stands, and saved by one commit through Forgejo's API with what Sveltia signed in
+// with, so that Forgejo records the Admin's push, which the build goes by (ADR 0008). The rules are
+// checked first as the intake checks them, since a file it refuses holds up every rule in it: a
+// change that gives the file a problem it did not have is not saved, and the reason is given, by
+// its name and values, while one the file had already is not blamed on it. A save turned away
+// because another commit came first is made again from the file as it is then, the change made
+// anew, at most three times more; one answered with a server error that went in all the same is
+// done. It holds no React.
+
+import { saveAgain } from '../forgejo-saves.js';
+import { REDIRECTS_FILE } from '../format/redirects.js';
+import { readRules } from '../intake/rules-file.js';
+import { base64 } from './base64.js';
+import { contentsPath, decodedContent } from './source.js';
+
+const UNREADABLE = { name: 'redirects.unreadable', values: {} };
+
+// A problem as the save tells one from another: by its reason alone, so that a rule the change
+// moves keeps the problem it had.
+const said = (problem) => JSON.stringify(problem.reason);
+
+/**
+ * Changes the site's rules. `api`, `repository` and `branch`: the source, as sourceOf() names it.
+ * `credential()`: what Sveltia signed in with. `change(rules)`: the rules as the file holds them
+ * now, a list, made into { rules }, the next list, { unchanged: true }, or { refusal }, by its name
+ * and values; it is called again for each try, with the file as it is then. `message`: the
+ * commit's. Gives { saved: true }, also where nothing needed saving, or { refusal }; throws where
+ * Forgejo cannot be asked or answers otherwise.
+ */
+export async function saveRules({ api, repository, branch, credential, change, message, ask = (...args) => globalThis.fetch(...args), pause = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
+  const forgejo = async (path, init = {}) => {
+    const signedIn = credential();
+    if (!signedIn) throw new Error('nobody is signed in');
+    return ask(`${api}/repos/${repository}${path}`, { ...init, headers: { ...init.headers, authorization: signedIn }, cache: 'no-store' });
+  };
+  for (let tried = 1; ; tried += 1) {
+    const answer = await forgejo(contentsPath(REDIRECTS_FILE, branch));
+    if (!answer.ok && answer.status !== 404) throw Object.assign(new Error(`Forgejo answered ${answer.status} for ${REDIRECTS_FILE}`), { status: answer.status });
+    const file = answer.ok ? await answer.json() : null;
+    let given = { rules: [] };
+    if (file !== null) {
+      try {
+        given = JSON.parse(decodedContent(file.content));
+      } catch {
+        given = undefined;
+      }
+    }
+    const rules = Array.isArray(given) ? given : Array.isArray(given?.rules) ? given.rules : null;
+    if (rules === null) return { refusal: UNREADABLE };
+    const changed = change(rules);
+    if (changed.refusal) return { refusal: changed.refusal };
+    if (changed.unchanged) return { saved: true };
+    const next = changed.rules;
+    const before = new Set(readRules({ rules }).problems.map(said));
+    const refused = readRules({ rules: next }).problems.find((problem) => !before.has(said(problem)));
+    if (refused) return { refusal: refused.reason };
+    const text = `${JSON.stringify(Array.isArray(given) ? next : { ...given, rules: next }, null, 2)}\n`;
+    const saved = await forgejo('/contents', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        branch,
+        message,
+        files: [{ operation: file === null ? 'create' : 'update', path: REDIRECTS_FILE, content: base64(new TextEncoder().encode(text)), ...(file === null ? {} : { sha: file.sha }) }],
+      }),
+    });
+    if (saved.ok) return { saved: true };
+    if (!await saveAgain(saved.status, tried, pause)) throw Object.assign(new Error(`Forgejo answered ${saved.status} to the save of ${REDIRECTS_FILE}`), { status: saved.status });
+  }
+}

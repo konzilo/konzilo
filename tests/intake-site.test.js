@@ -599,6 +599,9 @@ describe('redirect rules', () => {
     const before = run({ 'categories/newsnewsnews.json': { name: 'News', slug: 'old-news' }, 'articles/aaaaaaaaaaaa.md': article({ categories: ['newsnewsnews'] }) }, site);
     const after = run({ 'categories/newsnewsnews.json': { name: 'News', slug: 'news' }, 'articles/aaaaaaaaaaaa.md': article({ categories: ['newsnewsnews'] }) }, site, { ledger: before.ledger });
     assert.deepEqual(JSON.parse(written(after)['redirects.json']).rules, [{ from: '/category/old-news/', to: '/category/news/', status: 301 }]);
+    // The report names it beside the term's page, which the Redirects page lists as an old address.
+    assert.deepEqual(after.termPages, [{ file: 'categories/newsnewsnews.json', title: 'News', address: '/category/news/', oldAddresses: ['/category/old-news/'] }]);
+    assert.equal(before.termPages[0].oldAddresses, undefined);
   });
 });
 
