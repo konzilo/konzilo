@@ -157,7 +157,7 @@ export function nextLedger(run, settings) {
     const previous = terms[term.id];
     terms[term.id] = { address: page, addresses: onePerKey([...(previous?.addresses ?? []), page]) };
   }
-  const documents = nextDocuments(run);
+  const documents = documentsLedger(run);
   const files = { ...ledger.files };
   for (const [path, hash] of source.hashes) {
     const held = run.gated.has(path) || refusedFile(run, path);
@@ -189,7 +189,7 @@ export function nextLedger(run, settings) {
 // every address it had answering that it is gone. A document a refused post names stays live with
 // that post's kept file. An address gives way, as a post's does: the document that goes live at it
 // takes it.
-function nextDocuments(run) {
+export function documentsLedger(run) {
   const { ledger, source } = run;
   const documents = { ...(ledger.documents ?? {}) };
   const live = new Map();

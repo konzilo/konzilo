@@ -4,8 +4,8 @@
 // visitor gets one release or the other and never a mix. Only the one before stays with it, since
 // a request may still be reading it.
 
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { constants, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative } from 'node:path';
 
 import { ALTERNATE_MARKS } from './web-server.js';
 
@@ -19,7 +19,10 @@ const RULES = 'web-rules.caddy';
 // not found reads (ADR 0040).
 export const RELEASE_REDIRECTS = '_redirects';
 // What a build writes for the web server, and no address of a visitor's.
-export const FOR_THE_WEB_SERVER = ['_headers', '_redirects', '_markdown'];
+export const FOR_THE_WEB_SERVER = ['_headers', '_redirects', '_markdown', '_documents'];
+// The documents a release holds, each its address and its hash, beside its pages, where the next
+// release reads which of its documents it may link rather than copy.
+const RELEASE_DOCUMENTS = 'documents.json';
 // What a public build writes for the service among its pages, its consent revision with what its
 // pages showed (ADR 0049), and the file the release holds it in beside its pages, where the service
 // reads it.
@@ -43,12 +46,32 @@ export function releases(folder) {
     // at its path from the pages' root (web-server.js), in place of any the build wrote there, and
     // makes it what visitors get. The web server looks for a change of its rules by itself, and
     // for a mark at each request. `alone`: no release from before stays, as after a purge, which
-    // one may hold what it took (ADR 0078).
-    publish(built, name, rules = '', marks = [], { alone = false } = {}) {
+    // one may hold what it took (ADR 0078). `documents`: the documents among its pages, each {
+    // address, hash }, as releaseDocuments() reads them (web-server.js); one with the hash it had
+    // in the release before is a hard link to that one's file, so that a large report costs one
+    // copy whichever release holds it, and the rest are copied.
+    publish(built, name, rules = '', marks = [], { alone = false, documents = [] } = {}) {
       mkdirSync(below, { recursive: true });
       const making = join(below, `.${name}`);
       rmSync(making, { recursive: true, force: true });
-      cpSync(built, join(making, RELEASE_PAGES), { recursive: true });
+      const before = current() === null ? new Map() : heldDocuments(join(below, current()));
+      const linked = new Map();
+      for (const { address, hash } of documents) {
+        const from = join(below, current() ?? '', RELEASE_PAGES, address);
+        if (before.get(address) === hash && statSync(from, { throwIfNoEntry: false })?.size === statSync(join(built, address), { throwIfNoEntry: false })?.size) linked.set(join(built, address), from);
+      }
+      cpSync(built, join(making, RELEASE_PAGES), { recursive: true, filter: (path) => !linked.has(path) });
+      for (const [path, from] of linked) {
+        const to = join(making, RELEASE_PAGES, relative(built, path));
+        mkdirSync(dirname(to), { recursive: true });
+        try {
+          linkSync(from, to);
+        } catch {
+          // Another file system, where a link cannot reach: a copy, as clonable as it can be.
+          copyFileSync(path, to, constants.COPYFILE_FICLONE);
+        }
+      }
+      if (documents.length > 0) writeFileSync(join(making, RELEASE_DOCUMENTS), `${JSON.stringify(Object.fromEntries(documents.map(({ address, hash }) => [address, hash])))}\n`);
       writeFileSync(join(making, RELEASE_REDIRECTS), existsSync(join(built, RELEASE_REDIRECTS)) ? readFileSync(join(built, RELEASE_REDIRECTS)) : '');
       for (const file of FOR_THE_WEB_SERVER) rmSync(join(making, RELEASE_PAGES, file), { force: true });
       if (existsSync(join(making, RELEASE_PAGES, BUILT_CONSENT_REVISION))) renameSync(join(making, RELEASE_PAGES, BUILT_CONSENT_REVISION), join(making, RELEASE_CONSENT_REVISION));
@@ -80,4 +103,15 @@ export function releases(folder) {
       for (const name of names) if (!staying.has(name)) rmSync(join(below, name), { recursive: true, force: true });
     },
   };
+}
+
+// The documents the release in `folder` holds, by their addresses, each its hash, or none where it
+// says nothing of them.
+function heldDocuments(folder) {
+  try {
+    const held = JSON.parse(readFileSync(join(folder, RELEASE_DOCUMENTS), 'utf8'));
+    return new Map(Object.entries(held).filter(([, hash]) => typeof hash === 'string'));
+  } catch {
+    return new Map();
+  }
 }

@@ -5,8 +5,10 @@
 import { isObject } from '../checks.js';
 import { registryFile } from '../format/consent.js';
 import { declaredServices } from '../format/declared-services.js';
-import { keyOf, REDIRECTS_FILE } from '../format/redirects.js';
+import { patternMatcher } from '../format/patterns.js';
+import { isSource, keyOf, REDIRECTS_FILE } from '../format/redirects.js';
 import { climb, handsFor, masterFor } from './hands.js';
+import { documentsLedger } from './ledger.js';
 import { menuItems } from './menus.js';
 import { fileText, writtenBody } from './post-file.js';
 import { leadsTo } from './resolve.js';
@@ -140,6 +142,17 @@ export function redirectsFile(run, files) {
       if (keyOf(from) === keyOf(page) || run.held.byAddress.has(keyOf(from)) || run.held.exact.has(keyOf(from)) || run.held.others.has(keyOf(from))) continue;
       exact.push({ from, to: page, status: 301 });
       run.termOld.set(key, [...(run.termOld.get(key) ?? []), from]);
+    }
+  }
+  // A document's old addresses, from where the ledger says it was live (ADR 0036): each leads to
+  // where it is live now, and while it is live nowhere each answers that it is gone, for good, but
+  // where a rule of the site's answers, a pattern among them, or a post is.
+  const patterns = patternMatcher(run.rules.patterns, { isPath: isSource });
+  const others = (from) => run.held.byAddress.has(keyOf(from)) || run.held.exact.has(keyOf(from)) || run.held.others.has(keyOf(from)) || patterns.answer(from, null) !== undefined;
+  for (const { address, addresses } of Object.values(documentsLedger(run))) {
+    for (const from of addresses) {
+      if (from === address || others(from)) continue;
+      exact.push(address === null ? { from, status: 410 } : { from, to: address, status: 301 });
     }
   }
   exact.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));

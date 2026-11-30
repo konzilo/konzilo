@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -607,6 +607,35 @@ describe('a build', () => {
     assert.match(site.seen.warned.at(-1), /_markdown, line 1: \/index\.md is no file of the release/);
   });
 
+  // ADR 0051: the release's list of its documents gives each its ETag in the web server's rules,
+  // each line checked before the release is current, and an unchanged one is linked.
+  test('gives each document of the release its ETag, links one unchanged, and keeps the release when a line names no file of the new one', async () => {
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
+    const hash = 'c'.repeat(64);
+    const made = (files) => {
+      const built = join(site.root, `dist-${Math.random().toString(36).slice(2)}`);
+      for (const [path, contents] of Object.entries(files)) {
+        mkdirSync(dirname(join(built, path)), { recursive: true });
+        writeFileSync(join(built, path), contents);
+      }
+      return built;
+    };
+    const release = { 'index.html': 'start', 'documents/report.pdf': '%PDF-1.7', _headers: '/*\n  X-Content-Type-Options: nosniff\n/documents/*\n  Cache-Control: public, no-cache\n', _documents: `/documents/report.pdf ${hash}\n` };
+    await site.build({ astro: async () => made(release) })();
+    assert.match(readFileSync(join(site.root, 'public/current/web-rules.caddy'), 'utf8'), new RegExp(`\`/documents/report\\.pdf\` \`report\\.pdf\` \`"${hash}"\``));
+    assert.equal(existsSync(join(site.root, 'public/current/pages/_documents')), false);
+    const first = statSync(join(site.root, 'public/current/pages/documents/report.pdf')).ino;
+    site.save({ 'articles/aaaaaaaaaaaa.md': post('first', {}, 'New words.') });
+    await site.build({ astro: async () => made(release) })();
+    assert.equal(statSync(join(site.root, 'public/current/pages/documents/report.pdf')).ino, first);
+    const current = readlinkSync(join(site.root, 'public/current'));
+    site.save({ 'articles/aaaaaaaaaaaa.md': post('first', {}, 'Newer words.') });
+    const record = await site.build({ astro: async () => made({ ...release, _documents: `/documents/report.pdf ${hash}\n/documents/gone.pdf ${hash}\n` }) })();
+    assert.deepEqual(record.reason, NOT_RELEASED);
+    assert.equal(readlinkSync(join(site.root, 'public/current')), current);
+    assert.match(site.seen.warned.at(-1), /_documents, line 2: \/documents\/gone\.pdf is no file of the release/);
+  });
+
   test('says what it can when the source cannot be read, and goes on', async () => {
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
     const first = await site.build()();
@@ -801,6 +830,34 @@ describe('releases', () => {
     rmSync(join(built, '_redirects'));
     releases(root).publish(built, '2', '');
     assert.equal(readFileSync(join(root, 'current/_redirects'), 'utf8'), '');
+  });
+
+  // A large report costs one copy whichever release holds it (ADR 0022).
+  test('links a document unchanged since the release before into the new one, and copies one corrected', () => {
+    const root = join(folder, 'documents');
+    const built = join(folder, 'dist-documents');
+    mkdirSync(join(built, 'documents'), { recursive: true });
+    writeFileSync(join(built, 'index.html'), 'x');
+    const one = 'a'.repeat(64);
+    const other = 'b'.repeat(64);
+    writeFileSync(join(built, 'documents/report.pdf'), '%PDF-1.7 the report');
+    writeFileSync(join(built, 'documents/price-list.pdf'), '%PDF-1.7 the prices');
+    const live = releases(root);
+    live.publish(built, '1', '', [], { documents: [{ address: '/documents/report.pdf', hash: one }, { address: '/documents/price-list.pdf', hash: one }] });
+    writeFileSync(join(built, 'documents/price-list.pdf'), '%PDF-1.7 the prices, corrected');
+    live.publish(built, '2', '', [], { documents: [{ address: '/documents/report.pdf', hash: one }, { address: '/documents/price-list.pdf', hash: other }] });
+    const inode = (release, name) => statSync(join(root, 'releases', release, 'pages/documents', name)).ino;
+    assert.equal(inode('2', 'report.pdf'), inode('1', 'report.pdf'));
+    assert.notEqual(inode('2', 'price-list.pdf'), inode('1', 'price-list.pdf'));
+    assert.equal(readFileSync(join(root, 'current/pages/documents/price-list.pdf'), 'utf8'), '%PDF-1.7 the prices, corrected');
+    assert.equal(readFileSync(join(root, 'releases/1/pages/documents/price-list.pdf'), 'utf8'), '%PDF-1.7 the prices');
+    // A release that went without it holds nothing to link from: the next copies it again.
+    const linkedBefore = inode('2', 'report.pdf');
+    live.publish(built, '3', '', [], { documents: [{ address: '/documents/price-list.pdf', hash: other }] });
+    rmSync(join(built, 'documents/price-list.pdf'));
+    live.publish(built, '4', '', [], { documents: [{ address: '/documents/report.pdf', hash: one }] });
+    assert.notEqual(inode('4', 'report.pdf'), linkedBefore);
+    assert.equal(readFileSync(join(root, 'current/pages/documents/report.pdf'), 'utf8'), '%PDF-1.7 the report');
   });
 
   test('clears a release a stop left half made', () => {

@@ -16,7 +16,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -88,7 +88,7 @@ const page = [
 
 // A site repository with Astro and Konzilo's package installed, a page per
 // article, and one article's content file.
-function siteRepository(description) {
+function siteRepository(description, extra = {}) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-headers-'));
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
   const integration = JSON.stringify(join(core, 'src/astro/index.js'));
@@ -99,6 +99,7 @@ function siteRepository(description) {
     'src/pages/[slug].astro': page,
     'content/articles/harbour.md': '---\ntitle: "The harbour"\noldAddresses: ["/old-harbour/"]\n---\n\nBoats.\n',
     'public/mark.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>\n',
+    ...extra,
   };
   for (const [path, contents] of Object.entries(sources)) {
     mkdirSync(dirname(join(repository, path)), { recursive: true });
@@ -119,6 +120,24 @@ function parse(text) {
   });
 }
 
+// A document the intake published, its file and its facts (content-format.md), and the rules it
+// wrote of its old addresses: its old slug's 301 and a 410 where another was live, and one, from
+// before, at the address it is live at again.
+const HASH = 'f'.repeat(64);
+const DOCUMENT = '%PDF-1.7\nThe annual report.\n';
+const DOCUMENTS = {
+  'content/documents/annual-report.pdf': DOCUMENT,
+  'content/documents/annual-report.json': `${JSON.stringify({ title: 'Annual report', type: 'pdf', size: DOCUMENT.length, pages: 1, hash: HASH, cover: null })}\n`,
+  'content/redirects.json': `${JSON.stringify({ rules: [{ from: '/documents/annual-report.pdf', status: 410 }, { from: '/documents/report.pdf', to: '/documents/annual-report.pdf', status: 301 }, { from: '/documents/withdrawn.pdf', status: 410 }] })}\n`,
+};
+const DOCUMENT_HEADERS = [
+  ['Content-Type', 'application/pdf'],
+  ['X-Content-Type-Options', 'nosniff'],
+  ['Content-Security-Policy', 'sandbox'],
+  ['Content-Disposition', 'inline; filename=":splat"'],
+  ['Cache-Control', 'public, no-cache'],
+];
+
 describe('the static build', () => {
   const builds = {};
 
@@ -127,9 +146,10 @@ describe('the static build', () => {
       plain: { types },
       opted: { types, security: { includeSubDomains: true, frameAncestors: ['https://partner.example.org', 'https://intranet.example.com'] } },
       strict: { types, security: { dataImages: false } },
+      documents: { types },
     };
     for (const [name, description] of Object.entries(descriptions)) {
-      const repository = siteRepository(description);
+      const repository = siteRepository(description, name === 'documents' ? DOCUMENTS : {});
       const built = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
       builds[name] = { repository, built };
     }
@@ -148,6 +168,23 @@ describe('the static build', () => {
   test('writes every security header into the release, beside _redirects, for every page', () => {
     assert.deepEqual(parse(output('plain', '_headers')), HEADERS);
     assert.equal(output('plain', '_redirects'), '/old-harbour/ /harbour/ 301\n');
+  });
+
+  // ADR 0051: each document the content folder holds is a file of the release at its address, the
+  // web server is told its hash, and `_headers` gives the documents a section of their own.
+  test('puts each document into the release at its address, lists it with its hash, and gives the documents their headers', () => {
+    assert.equal(output('documents', 'documents/annual-report.pdf'), DOCUMENT);
+    assert.equal(output('documents', '_documents'), `/documents/annual-report.pdf ${HASH}\n`);
+    const [every, documents] = output('documents', '_headers').split(/^(?=\/documents\/\*$)/m);
+    assert.deepEqual(parse(every), HEADERS);
+    assert.equal(documents, `/documents/*\n${DOCUMENT_HEADERS.map(([name, value]) => `  ${name}: ${value}\n`).join('')}`);
+    assert.equal(existsSync(join(builds.plain.repository, 'dist/_documents')), false);
+    assert.doesNotMatch(output('plain', '_headers'), /\/documents\//);
+  });
+
+  test('leaves out a rule at the address of a document it holds, which comes before every rule', () => {
+    assert.equal(output('documents', '_redirects'), '/documents/report.pdf /documents/annual-report.pdf 301\n/documents/withdrawn.pdf 410\n/old-harbour/ /harbour/ 301\n');
+    assert.match(builds.documents.built.stdout, /the 410 from \/documents\/annual-report\.pdf does not answer, since the site has a document there/);
   });
 
   test('holds every header within what a web server is asked to take', () => {
@@ -184,7 +221,7 @@ describe('the dev server', () => {
   let origin;
 
   before(async () => {
-    repository = siteRepository({ types, security: { frameAncestors: ['https://partner.example.org'] } });
+    repository = siteRepository({ types, security: { frameAncestors: ['https://partner.example.org'] } }, DOCUMENTS);
     const port = await freePort();
     origin = `http://127.0.0.1:${port}`;
     // In the foreground, which Astro leaves for the background when it finds
@@ -218,6 +255,32 @@ describe('the dev server', () => {
       assert.equal(response.headers.get('Reporting-Endpoints'), null, `${path}: Reporting-Endpoints`);
     });
   }
+
+  // ADR 0051: a document as the public host serves it, with its headers in place of the pages'
+  // and its ETag, and a 304 to a request that has it.
+  test('serves a document with its own headers, its ETag, and 304 to a request that has it', async () => {
+    const response = await fetch(`${origin}/documents/annual-report.pdf`);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), DOCUMENT);
+    for (const [name, value] of DOCUMENT_HEADERS) assert.equal(response.headers.get(name), value.replace(':splat', 'annual-report.pdf'), name);
+    assert.equal(response.headers.get('ETag'), `"${HASH}"`);
+    assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
+    const again = await fetch(`${origin}/documents/annual-report.pdf`, { headers: { 'If-None-Match': `"${HASH}"` } });
+    assert.equal(again.status, 304);
+    assert.equal(again.headers.get('ETag'), `"${HASH}"`);
+    assert.equal(await again.text(), '');
+    const head = await fetch(`${origin}/documents/annual-report.pdf`, { method: 'HEAD' });
+    assert.deepEqual([head.status, head.headers.get('Content-Length')], [200, String(DOCUMENT.length)]);
+  });
+
+  test('answers a document\'s old address and one no longer named as the build does, and one never named 404', async () => {
+    const moved = await fetch(`${origin}/documents/report.pdf`, { redirect: 'manual' });
+    assert.deepEqual([moved.status, moved.headers.get('Location')], [301, '/documents/annual-report.pdf']);
+    assert.equal((await fetch(`${origin}/documents/withdrawn.pdf`)).status, 410);
+    const never = await fetch(`${origin}/documents/never.pdf`);
+    assert.equal(never.status, 404);
+    assert.notEqual(never.headers.get('Content-Type'), 'application/pdf');
+  });
 });
 
 function freePort() {

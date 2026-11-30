@@ -2,7 +2,10 @@
 // source, which keeps the PDF in Git LFS, and a published report that names it, which the build
 // publishes as `documents/<slug>.pdf` beside its facts in the content repository, the PDF there in
 // Git LFS too, its object pushed with it; and a draft that names another document, of which the
-// build publishes nothing.
+// build publishes nothing. The public site serves the document at its address with its headers and
+// its hash as its ETag (ADR 0051); a corrected file keeps the address and changes the ETag; a new
+// slug leaves the old address leading to the new, and once nothing names it each address it had
+// answers 410, while one never live answers 404 (ADR 0036).
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -14,6 +17,11 @@ import { makeSite } from './lib/site.js';
 
 const PDF = Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
 const DRAFTED = Buffer.from('%PDF-1.7\n% a draft\'s document\n%%EOF\n');
+const CORRECTED = Buffer.from('%PDF-1.7\n% corrected\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
+const ENTRY = 'document-library/d0c000000001.json';
+const REPORT = 'reports/aaaaaaaaaaaa.md';
+const entry = (more = {}) => JSON.stringify({ title: 'Annual report', slug: 'annual-report', file: '/documents/annual-report-0123456789.pdf', pages: 1, ...more });
+const report = (named = true) => `---\ntitle: The annual report\nslug: the-annual-report\nstatus: published\n${named ? 'file: d0c000000001\n' : ''}---\n\nThe year in figures.\n`;
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 describe('a document', () => {
@@ -47,6 +55,18 @@ describe('a document', () => {
     assert.ok(answer.ok, `${repository}:${path}: ${answer.status}`);
     return Buffer.from((await answer.json()).content, 'base64');
   };
+  // A save of these files, by their paths, each made or changed, as an editor's is.
+  const save = async (message, files) => {
+    const operations = [];
+    for (const [path, contents] of Object.entries(files)) {
+      const listed = await api(`/repos/${site.name}/source/contents/${path}`);
+      const existing = listed.ok ? (await listed.json()).sha : null;
+      operations.push({ operation: existing ? 'update' : 'create', path, content: Buffer.from(contents).toString('base64'), ...(existing ? { sha: existing } : {}) });
+    }
+    const saved = await api(`/repos/${site.name}/source/contents?sudo=anna`, { method: 'POST', body: JSON.stringify({ message, files: operations }) });
+    assert.ok(saved.ok, `${message}: ${saved.status} ${await saved.text()}`);
+  };
+  const DOCUMENT = (address) => `${site.origin.site}${address}`;
   const pointerTo = (bytes) => new RegExp(`^version https://git-lfs\\.github\\.com/spec/v1\\noid sha256:${sha(bytes)}\\nsize ${bytes.length}\\n$`);
 
   before(async () => {
@@ -60,11 +80,11 @@ describe('a document', () => {
     site.up('--build');
     token = site.state('instance-token');
     const files = [
-      ['document-library/d0c000000001.json', JSON.stringify({ title: 'Annual report', slug: 'annual-report', file: '/documents/annual-report-0123456789.pdf', pages: 1 })],
+      [ENTRY, entry()],
       ['documents/annual-report-0123456789.pdf', PDF],
       ['document-library/d0c000000002.json', JSON.stringify({ title: 'Drafted', slug: 'drafted', file: '/documents/drafted-0123456789.pdf', pages: 1 })],
       ['documents/drafted-0123456789.pdf', DRAFTED],
-      ['reports/aaaaaaaaaaaa.md', '---\ntitle: The annual report\nslug: the-annual-report\nstatus: published\nfile: d0c000000001\n---\n\nThe year in figures.\n'],
+      [REPORT, report()],
       ['reports/bbbbbbbbbbbb.md', '---\ntitle: A draft\nslug: a-draft\nstatus: draft\nfile: d0c000000002\n---\n\nNot yet.\n'],
     ];
     const saved = await api(`/repos/${site.name}/source/contents?sudo=anna`, {
@@ -94,5 +114,45 @@ describe('a document', () => {
   test('a draft\'s document is published nowhere', async () => {
     assert.equal(await blobOf('content', 'documents/drafted.json'), null);
     assert.equal(await blobOf('content', 'documents/drafted.pdf'), null);
+  });
+
+  test('the public site serves it at its address with its headers and its hash as its ETag, 304 to a request that has it, and a draft\'s not at all', async () => {
+    const response = await until('the document on the public site', async () => {
+      const answer = await get(DOCUMENT('/documents/annual-report.pdf'));
+      return answer.status === 200 ? answer : null;
+    });
+    assert.ok(Buffer.from(await response.arrayBuffer()).equals(PDF));
+    assert.equal(response.headers.get('Content-Type'), 'application/pdf');
+    assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.equal(response.headers.get('Content-Security-Policy'), 'sandbox');
+    assert.equal(response.headers.get('Content-Disposition'), 'inline; filename="annual-report.pdf"');
+    assert.equal(response.headers.get('Cache-Control'), 'public, no-cache');
+    assert.equal(response.headers.get('ETag'), `"${sha(PDF)}"`);
+    assert.equal((await get(DOCUMENT('/documents/annual-report.pdf'), { headers: { 'If-None-Match': `"${sha(PDF)}"` } })).status, 304);
+    assert.equal((await get(DOCUMENT('/documents/drafted.pdf'))).status, 404);
+  });
+
+  test('a corrected file keeps its address and changes its ETag', async () => {
+    await save('Correct the annual report', { 'documents/annual-report-abcdef0123.pdf': CORRECTED, [ENTRY]: entry({ file: '/documents/annual-report-abcdef0123.pdf' }) });
+    const response = await until('the corrected document', async () => {
+      const answer = await get(DOCUMENT('/documents/annual-report.pdf'), { headers: { 'If-None-Match': `"${sha(PDF)}"` } });
+      return answer.status === 200 ? answer : null;
+    });
+    assert.equal(response.headers.get('ETag'), `"${sha(CORRECTED)}"`);
+    assert.ok(Buffer.from(await response.arrayBuffer()).equals(CORRECTED));
+  });
+
+  test('a new slug leaves its old address leading to the new one', async () => {
+    await save('Rename the annual report', { [ENTRY]: entry({ slug: 'annual-report-2026', file: '/documents/annual-report-abcdef0123.pdf' }) });
+    await until('the document at its new address', async () => (await get(DOCUMENT('/documents/annual-report-2026.pdf'))).status === 200);
+    const moved = await get(DOCUMENT('/documents/annual-report.pdf'), { redirect: 'manual' });
+    assert.deepEqual([moved.status, moved.headers.get('Location')], [301, '/documents/annual-report-2026.pdf']);
+  });
+
+  test('once nothing names it, each address it had answers 410, and one never live 404', async () => {
+    await save('Name no document in the report', { [REPORT]: report(false) });
+    await until('the document gone', async () => (await get(DOCUMENT('/documents/annual-report-2026.pdf'))).status === 410);
+    assert.equal((await get(DOCUMENT('/documents/annual-report.pdf'), { redirect: 'manual' })).status, 410);
+    assert.equal((await get(DOCUMENT('/documents/never-published.pdf'))).status, 404);
   });
 });

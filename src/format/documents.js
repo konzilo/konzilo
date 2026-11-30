@@ -30,6 +30,29 @@ export const PDF = 'pdf';
 // The address a document is published at, which stays when its file is corrected.
 export const documentAddress = (slug) => `/${DOCUMENTS_FOLDER}/${slug}.pdf`;
 
+// The headers a document is served with, its file named `name`, wherever it is served: a PDF by
+// that type alone, never sniffed as another; under a policy of its own, a bare sandbox, so that
+// script in it never runs in the site's origin; shown in the browser's tab, saved by its own name;
+// and asked again of the server each time a cache would show it, so that a correction is never
+// missed (ADR 0051). With them goes its ETag, documentTag().
+export const documentHeaders = (name) => [
+  ['Content-Type', 'application/pdf'],
+  ['X-Content-Type-Options', 'nosniff'],
+  ['Content-Security-Policy', 'sandbox'],
+  ['Content-Disposition', `inline; filename="${name}"`],
+  ['Cache-Control', 'public, no-cache'],
+];
+
+// A document's ETag, strong, from its original's SHA-256, so that a correction changes it.
+export const documentTag = (hash) => `"${hash}"`;
+
+// Where `_headers` names the file below the section's path, as static hosts read it.
+export const SPLAT = ':splat';
+
+// The documents' section of a release's `_headers` (security-headers.js), each document's file
+// named as its address names it.
+export const DOCUMENT_HEADERS = Object.freeze({ path: `/${DOCUMENTS_FOLDER}/*`, headers: documentHeaders(SPLAT) });
+
 // The content folder's files of a document: its published file and its facts.
 export const documentFile = (slug) => `${DOCUMENTS_FOLDER}/${slug}.pdf`;
 export const factsFile = (slug) => `${DOCUMENTS_FOLDER}/${slug}.json`;

@@ -10,7 +10,8 @@
 // start page with a 301.
 //
 // Every address is answered by the first holder in the order of addresses:
-// the site's own files (the core's reserved addresses, the pages of the
+// the site's own files (the core's reserved addresses, the documents the
+// content folder holds, the pages of the
 // site's design, and the addresses below `<address>page/` of a post whose
 // list has pages of its own), a post's own address, its other
 // addresses, the site's rules, and old addresses. A rule that a holder above
@@ -44,6 +45,7 @@ import { startPageFiles } from '../format/start-page.js';
 import { textsOf } from '../catalogues.js';
 import { languageTag, OLD_ADDRESSES, OTHER_ADDRESSES, readSiteDescription, SITE_DESCRIPTION_FILE } from '../site-description.js';
 import { contentFolder } from './collections.js';
+import { contentDocuments } from './document-files.js';
 import { pageLanguage, startAddress, termFilesIn } from './languages.js';
 import { postListsIn } from './reader.js';
 import { termsWithPages } from './term-pages.js';
@@ -113,12 +115,14 @@ export function siteRules(root, { pages = new Set() } = {}) {
   const ledOn = new Set(leadingOn.map(({ from }) => keyOf(from)));
   const withPages = new Set(posts.filter((post) => post.pages).map(({ address }) => address));
   const listPage = (key) => listPageOwners(key).some((owner) => withPages.has(owner));
-  const page = (key) => (shown.has(key) ? 'post' : pages.has(key) || starts.includes(key) || ledOn.has(key) ? 'page' : listPage(key) ? 'list' : null);
+  // A document the content folder holds is a file of the site's, above every rule.
+  const documents = new Set(contentDocuments(content).map(({ address }) => keyOf(address)));
+  const page = (key) => (documents.has(key) ? 'document' : shown.has(key) ? 'post' : pages.has(key) || starts.includes(key) || ledOn.has(key) ? 'page' : listPage(key) ? 'list' : null);
   const { answering, shadowed } = inOrder(held.filter((rule) => !reserved.includes(rule)), page);
   for (const { rule, by } of shadowed) {
     // An old address gives way without a word, as it always has.
     if (rule.level === 5) continue;
-    const holder = { post: 'a post', page: 'a page of its own', list: 'the pages of a list' }[by.page] ?? named(by.rule);
+    const holder = { document: 'a document', post: 'a post', page: 'a page of its own', list: 'the pages of a list' }[by.page] ?? named(by.rule);
     warnings.push(`${named(rule)} does not answer, since the site has ${holder} there`);
   }
   // On a site in several languages the root, which the site keeps for
