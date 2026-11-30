@@ -4,13 +4,12 @@
 // It loads at the save of the services alone, since the check holds the Public Suffix List and
 // the core's facts of its services.
 
+import { isObject } from '../../checks.js';
 import { slugFrom } from '../../format/article-parts.js';
 import { coreServiceIds } from '../../format/core-services.js';
 import { declaredServices } from '../../format/declared-services.js';
 import { reasonIn } from '../../refusals.js';
 import { interfaceLanguage, say } from '../interface-language.js';
-
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // A value as the file holds it, with Sveltia's `omit_empty_optional_fields`: an empty text, a
 // `null`, an empty list and an empty object left out, within and all, and so a host left empty
