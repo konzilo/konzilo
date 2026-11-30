@@ -185,6 +185,7 @@ test('gives the built-in types and taxonomies the core\'s labels in the interfac
     categories: ['category', 'Categories'],
     topics: ['topic', 'Topics'],
     'image-library': ['image', 'Image library'],
+    'document-library': ['document', 'Document library'],
   });
   const swedish = cmsConfig(description, { ...place, language: 'sv' });
   // The sample type of the site's own by the labels the site gives it in each language.
@@ -915,6 +916,61 @@ describe('the image library', () => {
   });
 });
 
+describe('the document library', () => {
+  const REPORT = { label: 'Report', plural: 'Reports', collection: 'reports', elements: ['paragraph'], fields: { file: { label: 'File', type: 'document', control: 'document', most: 1 }, annexes: { label: 'Annexes', type: 'document', control: 'document', most: 3, required: true }, appendices: { label: 'Appendices', type: 'document', control: 'document' } } };
+  const describedIn = (languages) => siteDescription({ ...(languages.length === 1 ? { language: languages[0] } : { languages }), images: { smallestWidth: 400, displayWidth: 1280 }, types: { report: REPORT } });
+  const place = { forgejo: 'http://git', repository: 'a/b', clientId: 'c', site: 'http://site' };
+  const made = (languages = ['en_GB']) => cmsConfig(describedIn(languages), place);
+  const libraryOf = (config) => config.collections.find(({ name }) => name === 'document-library');
+
+  test('is a collection of its own, in a folder of its own, each entry a PDF with its page count, its cover, its title and its slug', () => {
+    const library = libraryOf(made());
+    assert.deepEqual([library.folder, library.format, library.extension, library.create, library.i18n], ['document-library', 'json', 'json', true, undefined]);
+    assert.deepEqual(library.fields.map(({ name, widget, required }) => [name, widget, required]), [
+      ['file', 'konzilo-document-file', true],
+      ['pages', 'konzilo-document-pages', false],
+      ['cover', 'konzilo-document-cover', false],
+      ['title', 'string', true],
+      ['slug', 'string', true],
+    ]);
+    // The PDF goes into `documents/`, saved with the entry, and the cover, as any image, into `media/`.
+    assert.deepEqual([library.fields[0].media_folder, library.fields[0].public_folder], ['/documents', '/documents']);
+    assert.equal(library.fields[2].media_folder, undefined);
+    assert.equal(library.fields[2].smallestWidth, 400);
+    assert.deepEqual([library.identifier_field, library.summary, library.thumbnail], ['title', '{{title}}', 'cover.src']);
+    assert.equal(new RegExp(library.fields[4].pattern[0]).test('annual-report_2026'), true);
+    assert.equal(new RegExp(library.fields[4].pattern[0]).test('Annual report'), false);
+    assert.equal(library.slug.template, '{{uuid_short}}', 'each entry named by an ID that never changes');
+  });
+
+  test('holds a title per language on a site in several, the main language\'s required, by which the entry is named', () => {
+    const library = libraryOf(made(['sv_SE', 'en_GB']));
+    const title = library.fields.find(({ name }) => name === 'title');
+    assert.equal(title.widget, 'object');
+    assert.deepEqual(title.fields.map(({ name, required }) => [name, required]), [['sv_SE', true], ['en_GB', false]]);
+    assert.deepEqual([library.identifier_field, library.summary], ['title.sv_SE', '{{title.sv_SE}}']);
+  });
+
+  test('is what a field of kind document chooses from by search, as many as its most allows', () => {
+    const { fields } = made().collections.find(({ name }) => name === 'reports');
+    const one = field(fields, 'file');
+    assert.deepEqual([one.widget, one.collection, one.value_field, one.display_fields, one.search_fields, one.multiple, one.max, one.required, one.allow_add], ['relation', 'document-library', '{{slug}}', ['title'], ['title'], false, undefined, false, false]);
+    const some = field(fields, 'annexes');
+    assert.deepEqual([some.label, some.multiple, some.max, some.required], ['Annexes', true, 3, true]);
+    const any = field(fields, 'appendices');
+    assert.deepEqual([any.multiple, any.max], [true, undefined]);
+    const several = field(made(['sv_SE', 'en_GB']).collections.find(({ name }) => name === 'reports').fields, 'file');
+    assert.deepEqual([several.display_fields, several.i18n], [['title.sv_SE'], 'duplicate']);
+  });
+
+  test('is no name a type may take', () => {
+    assert.throws(() => siteDescription({
+      language: 'en_GB',
+      types: { report: { label: 'Report', plural: 'Reports', collection: 'document-library', address: '/{slug}/', elements: ['paragraph'] } },
+    }), /document-library is the collection of the document library/);
+  });
+});
+
 // A post's form in field groups: each one section with one menu over every field it covers. A
 // group of several fields is one field of Sveltia's, of the core's own type or an object, which
 // the editor reads from and writes to a source file whose fields stay flat (ADR 0071).
@@ -1118,8 +1174,8 @@ describe('labels in phrases', () => {
   // "Lägg till {name}", and by its plural alone.
   test('give a collection\'s singular label as it stands in a phrase, the core\'s and the site\'s alike, and an abbreviation as it is', () => {
     const singular = (made) => Object.fromEntries(made.collections.filter((each) => each.label_singular).map((each) => [each.name, each.label_singular]));
-    assert.deepEqual(singular(swedish), { articles: 'artikel', pages: 'sida', canvases: 'arbetsyta', reports: 'rapport', authors: 'författare', categories: 'kategori', topics: 'ämne', 'image-library': 'bild' });
-    assert.deepEqual(singular(config), { articles: 'article', pages: 'page', canvases: 'canvas', reports: 'report', authors: 'author', categories: 'category', topics: 'topic', 'image-library': 'image' });
+    assert.deepEqual(singular(swedish), { articles: 'artikel', pages: 'sida', canvases: 'arbetsyta', reports: 'rapport', authors: 'författare', categories: 'kategori', topics: 'ämne', 'image-library': 'bild', 'document-library': 'dokument' });
+    assert.deepEqual(singular(config), { articles: 'article', pages: 'page', canvases: 'canvas', reports: 'report', authors: 'author', categories: 'category', topics: 'topic', 'image-library': 'image', 'document-library': 'document' });
     assert.equal(one(swedish, 'articles').label, 'Artiklar', 'its plural stands alone');
     const given = declared();
     given.language = 'sv_SE';

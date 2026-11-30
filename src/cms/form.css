@@ -44,6 +44,12 @@ section.field[data-field-type='konzilo-lossless'] {
   display: none;
 }
 
+/* The field that writes a document library entry's page count, which its file's field reads
+   (document/register.js), draws nothing, and has no place in the form. */
+section.field[data-field-type='konzilo-document-pages'] {
+  display: none;
+}
+
 /* The field that keeps a declared service's id, which the Services form's check at Save makes from
    its name (services/register.js), draws nothing, and has no place in the form. */
 section.field[data-field-type='konzilo-service-id'] {
