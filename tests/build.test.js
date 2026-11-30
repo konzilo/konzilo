@@ -12,11 +12,13 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { documentList, writeDocuments } from '../src/astro/document-files.js';
+import { headersFile } from '../src/astro/security-headers.js';
 import { CHECK_BROKE, intakeCommand, NOT_BUILT, NOT_READ, NOT_RELEASED, shareBuild, siteBuild, TOOK_TOO_LONG } from '../src/build/build.js';
 import { TookTooLong } from '../src/build/command.js';
 import { buildControl } from '../src/build/record.js';
 import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
+import { DOCUMENT_HEADERS } from '../src/format/documents.js';
 import { publishStatus } from '../src/build/status.js';
 import { STOPPED } from '../src/intake/guard.js';
 import { wordsIn } from '../src/refusals.js';
@@ -622,7 +624,7 @@ describe('a build', () => {
       }
       return built;
     };
-    const release = { 'index.html': 'start', 'documents/report.pdf': '%PDF-1.7', _headers: '/*\n  X-Content-Type-Options: nosniff\n/documents/*\n  Cache-Control: public, no-cache\n', _documents: `/documents/report.pdf ${hash}\n` };
+    const release = { 'index.html': 'start', 'documents/report.pdf': '%PDF-1.7', _headers: headersFile([['X-Content-Type-Options', 'nosniff']], [DOCUMENT_HEADERS]), _documents: `/documents/report.pdf ${hash}\n` };
     await site.build({ astro: async () => made(release) })();
     assert.match(readFileSync(join(site.root, 'public/current/web-rules.caddy'), 'utf8'), new RegExp(`\`/documents/report\\.pdf\` \`report\\.pdf\` \`"${hash}"\``));
     assert.equal(existsSync(join(site.root, 'public/current/pages/_documents')), false);
@@ -783,7 +785,7 @@ describe('a build', () => {
         mkdirSync(given.built, { recursive: true });
         const documents = writeDocuments(given.built, join(site.siteFolder, given.environment.KONZILO_CONTENT));
         writeFileSync(join(given.built, '_documents'), documentList(documents));
-        writeFileSync(join(given.built, '_headers'), "/*\n  X-Content-Type-Options: nosniff\n/documents/*\n  Content-Type: application/pdf\n");
+        writeFileSync(join(given.built, '_headers'), headersFile([['X-Content-Type-Options', 'nosniff']], [DOCUMENT_HEADERS]));
         return given.built;
       },
     });
@@ -819,7 +821,7 @@ describe('releases', () => {
       assert.equal(live.current(), name);
       assert.equal(readFileSync(join(root, 'current/pages/index.html'), 'utf8'), name);
     }
-    assert.deepEqual(readdirSync(root).sort(), ['current', 'releases']);
+    assert.deepEqual(readdirSync(root).sort(), ['by-rules', 'current', 'releases']);
     assert.deepEqual(readdirSync(join(root, 'releases')).sort(), ['2', '3']);
   });
 
@@ -829,8 +831,44 @@ describe('releases', () => {
     mkdirSync(built);
     for (const file of ['index.html', '_headers', '_redirects', '_markdown']) writeFileSync(join(built, file), 'x');
     releases(root).publish(built, '1', 'the rules\n');
-    assert.equal(readFileSync(join(root, 'current/web-rules.caddy'), 'utf8'), 'the rules\n');
+    assert.match(readFileSync(join(root, 'current/web-rules.caddy'), 'utf8'), /\nthe rules\n$/);
     assert.deepEqual(readdirSync(join(root, 'current/pages')), ['index.html']);
+  });
+
+  // The web server reads a release's rules a second or two after `current` has moved, so its
+  // rules name the pages they go with, by a link that the same rules always name: rules that
+  // change reach the new pages only as the web server takes them, and rules that stay reach the
+  // new pages at once, with no reload. Never the rules of one release with the pages of another.
+  test('names, in its rules, a place that leads to its own pages until other rules name a later release', () => {
+    const root = join(folder, 'one-step');
+    const built = join(folder, 'dist-one-step');
+    mkdirSync(built);
+    const live = releases(root);
+    // The pages a release's rules lead to, as the web server reads the place they name, with
+    // its own folder, `{args[0]}`, given as it imports them.
+    const ledTo = (release) => {
+      const rules = readFileSync(join(root, 'releases', release, 'web-rules.caddy'), 'utf8');
+      const [, place] = /^root \* \{args\[0\]\}\/([^\s]+)\n/.exec(rules) ?? [];
+      assert.ok(place, `the rules of ${release} name their pages first`);
+      return readFileSync(join(root, place, 'index.html'), 'utf8');
+    };
+    for (const [name, rules] of [['1', 'rules A\n'], ['2', 'rules B\n']]) {
+      writeFileSync(join(built, 'index.html'), `pages ${name}`);
+      live.publish(built, name, rules);
+    }
+    assert.equal(ledTo('2'), 'pages 2');
+    assert.equal(ledTo('1'), 'pages 1', 'the rules before still lead to their own pages');
+    writeFileSync(join(built, 'index.html'), 'pages 3');
+    live.publish(built, '3', 'rules B\n');
+    assert.equal(readFileSync(join(root, 'releases/3/web-rules.caddy'), 'utf8'), readFileSync(join(root, 'releases/2/web-rules.caddy'), 'utf8'), 'the same rules, so no reload');
+    assert.equal(ledTo('2'), 'pages 3', 'the same rules lead to the new pages at once');
+    writeFileSync(join(built, 'index.html'), 'pages 4');
+    live.publish(built, '4', 'rules A\n');
+    assert.equal(ledTo('4'), 'pages 4');
+    assert.equal(ledTo('3'), 'pages 3');
+    assert.deepEqual(readdirSync(join(root, 'releases')).sort(), ['3', '4']);
+    assert.equal(readdirSync(join(root, 'by-rules')).length, 2, 'a place for each release kept, and none for one gone');
+    assert.deepEqual(readdirSync(root).sort(), ['by-rules', 'current', 'releases']);
   });
 
   test('holds its consent revision beside its pages, where the service reads it and no visitor reaches it, and a release without one holds none', () => {
