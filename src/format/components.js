@@ -15,9 +15,9 @@
 
 const NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const ATTRIBUTE = /^[a-z][a-zA-Z0-9]*$/;
-// What an attribute may not be called: the names the reader gives `#x` and `.x`, and the
-// prop that holds a component's body as a tree.
-const RESERVED = new Set(['id', 'class', 'content']);
+// What an attribute may not be called: the names the reader gives `#x` and `.x`, the prop that
+// holds a component's body as a tree, and the prop that holds the place it is rendered in.
+const RESERVED = new Set(['id', 'class', 'content', 'place']);
 const BODIES = Object.freeze({ leaf: Object.freeze(['none', 'text']), container: Object.freeze(['blocks']) });
 const TYPES = Object.freeze(['string', 'integer', 'boolean']);
 const COMPONENT_KEYS = Object.freeze(['label', 'form', 'body', 'attributes']);
@@ -36,7 +36,7 @@ export function componentElement(name, rules) {
 const fitsType = (type, value) => (type === 'string' ? typeof value === 'string' : type === 'integer' ? Number.isInteger(value) : typeof value === 'boolean');
 
 function readAttribute(name, setting, path, problems, readLabel) {
-  if (!ATTRIBUTE.test(name) || RESERVED.has(name)) problems.push(`${path}: an attribute's name is in camelCase, and not id, class or content`);
+  if (!ATTRIBUTE.test(name) || RESERVED.has(name)) problems.push(`${path}: an attribute's name is in camelCase, and not id, class, content or place`);
   if (!isObject(setting)) {
     problems.push(`${path}: must be an object`);
     return null;
