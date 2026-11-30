@@ -3,13 +3,14 @@
 // live before visitors have it. There is one builder per site and it does one thing at a time,
 // so it needs no lock. Nothing is built again for the same content, code and origin.
 
-import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { STOPPED } from '../intake/guard.js';
 import { failure } from '../intake/words.js';
 import { commandWithin, TookTooLong } from './command.js';
-import { markdownMarks, webRules } from './web-server.js';
+import { FOR_THE_WEB_SERVER } from './release.js';
+import { markdownMarks, releaseHeaders, webRules } from './web-server.js';
 
 const STOPPED_BY_GUARD = 3;
 
@@ -245,11 +246,12 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
 
 // The intake as a program of its own, so that it can break without taking the builder along.
 // `limit`: how long it may take, in milliseconds (src/arrangement.js); one still running then is
-// stopped, and the function rejects with TookTooLong.
+// stopped, and the function rejects with TookTooLong. A run for a share link's build names its own
+// content folder, `content`, and the post it shares, `share` (ADR 0032).
 export function intakeCommand({ program, siteFolder, contentFolder, environment, limit }) {
   const command = commandWithin(limit);
-  return async (checkout, { admins, reviewers, pushers }, confirmed) => {
-    const args = [program, checkout, '--admins', admins, '--reviewers', reviewers, '--pushers', pushers, '--site', siteFolder, '--content', contentFolder, ...(confirmed ? ['--confirm', confirmed] : [])];
+  return async (checkout, { admins, reviewers, pushers }, confirmed, { content = contentFolder, share = null } = {}) => {
+    const args = [program, checkout, '--admins', admins, '--reviewers', reviewers, '--pushers', pushers, '--site', siteFolder, '--content', content, ...(confirmed ? ['--confirm', confirmed] : []), ...(share ? ['--share', share] : [])];
     try {
       const { stdout } = await command(process.execPath, args, { env: environment });
       return { status: 0, report: JSON.parse(stdout) };
@@ -265,12 +267,81 @@ export function intakeCommand({ program, siteFolder, contentFolder, environment,
 // the folder it wrote the pages into, which it clears first, so that pages a build left behind,
 // one that was stopped among them, are never taken for this one's. `limit`: how long it may take,
 // in milliseconds; one still running then is stopped, and the function rejects with TookTooLong.
+// A share link's build gives Astro `args` of its own, more of the `environment`, and the folder it
+// writes into, `built`.
 export function astroBuild({ folder, environment, limit, built = `${folder}/dist` }) {
   const command = commandWithin(limit);
-  return async () => {
-    rmSync(built, { recursive: true, force: true });
-    await command('npm', ['run', 'build', '--silent'], { cwd: folder, env: environment });
-    if (!existsSync(built)) throw new Error(`no pages in ${built}`);
-    return built;
+  return async ({ args = [], environment: more = {}, built: into = built } = {}) => {
+    rmSync(into, { recursive: true, force: true });
+    await command('npm', ['run', 'build', '--silent', ...(args.length > 0 ? ['--', ...args] : [])], { cwd: folder, env: { ...environment, ...more } });
+    if (!existsSync(into)) throw new Error(`no pages in ${into}`);
+    return into;
+  };
+}
+
+// A share link's build in the site's folder (ADR 0032): its content folder and the folder Astro
+// writes its pages into, beside the public build's.
+export const SHARE_CONTENT = 'share-content';
+export const SHARE_DIST = 'share-dist';
+
+// Astro's cache, in which its content layer keeps each entry with the file it was read from: one
+// for the public build and one for the share links', so that neither takes an entry for the
+// other's, which Astro refuses as two files with one ID. The share links' is put in place for
+// their build alone, and the public one back after it.
+const ASTRO_CACHE = 'node_modules/.astro';
+const PUBLIC_CACHE = 'node_modules/.astro-public';
+const SHARE_CACHE = 'node_modules/.astro-share';
+const moved = (from, to) => {
+  if (!existsSync(from)) return;
+  rmSync(to, { recursive: true, force: true });
+  renameSync(from, to);
+};
+
+// The public build's cache back where Astro reads it, should a share link's build have been stopped
+// while it held the place; which the builder makes sure of at its start.
+export function settleAstroCache(siteFolder) {
+  if (!existsSync(join(siteFolder, PUBLIC_CACHE))) return;
+  moved(join(siteFolder, ASTRO_CACHE), join(siteFolder, SHARE_CACHE));
+  moved(join(siteFolder, PUBLIC_CACHE), join(siteFolder, ASTRO_CACHE));
+}
+
+async function withShareCache(siteFolder, work) {
+  settleAstroCache(siteFolder);
+  moved(join(siteFolder, ASTRO_CACHE), join(siteFolder, PUBLIC_CACHE));
+  moved(join(siteFolder, SHARE_CACHE), join(siteFolder, ASTRO_CACHE));
+  try {
+    return await work();
+  } finally {
+    moved(join(siteFolder, ASTRO_CACHE), join(siteFolder, SHARE_CACHE));
+    moved(join(siteFolder, PUBLIC_CACHE), join(siteFolder, ASTRO_CACHE));
+  }
+}
+
+// A share link's build (ADR 0032): the source as the last public build read it, through the intake
+// into a copy of the public content folder, with the one post shared written as it is saved, and
+// through Astro below the share's own address, `/share/<ID>/`, under the policy that build works
+// out, which the service enforces. `source`, `content`: as repositories.js gives them.
+// `siteFolder`: the site's code. `roles`: as roles.js gives it. `intake`, `astro`: as
+// intakeCommand() and astroBuild() give them. Gives a function of { id, path }, the link's ID and
+// the post's source file, which gives { pages, headers, address }: the folder of its pages, the
+// headers they are served with, as [name, value], and the address of the post's page, or null; or
+// throws.
+export function shareBuild({ source, content, siteFolder, roles, intake, astro }) {
+  return async ({ id, path }) => {
+    const shared = join(siteFolder, SHARE_CONTENT);
+    rmSync(shared, { recursive: true, force: true });
+    cpSync(content.folder, shared, { recursive: true, filter: (from) => from !== join(content.folder, '.git') });
+    const held = (await roles.held?.()) ?? await roles.read({ source, awaited: [] });
+    const ran = await intake(source.folder, held, null, { content: shared, share: path });
+    if (ran.status !== 0) throw new Error(`the intake ended with ${ran.status}`);
+    const built = await withShareCache(siteFolder, () => astro({
+      args: ['--base', `/share/${id}/`, '--outDir', `./${SHARE_DIST}`],
+      environment: { KONZILO_CONTENT: `./${SHARE_CONTENT}` },
+      built: join(siteFolder, SHARE_DIST),
+    }));
+    const headersFile = join(built, '_headers');
+    const headers = existsSync(headersFile) ? releaseHeaders(readFileSync(headersFile, 'utf8')).every : [];
+    for (const file of FOR_THE_WEB_SERVER) rmSync(join(built, file), { force: true });
+    return { pages: built, headers, address: ran.report.posts.find(({ file }) => file === path)?.address ?? null };
   };
 }

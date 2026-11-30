@@ -1,0 +1,125 @@
+// Share links' builds (ADR 0032): the builder builds each open link the service names, one at a
+// time and after any public build that waits (requests.js), from the post's latest saved version,
+// as the last public build read it, into a volume of their own, `share-releases`, which the service
+// serves from, read-only. A save of the post builds its link again; a link that has ended has its
+// build removed; and a start with new code removes every share's build, so that the next is made
+// from the new code. A build that fails stops nothing else, and is tried again at the post's next
+// save. Nothing here writes the post to the log.
+//
+// The folder holds each build in `builds/`, by its link's ID and when it was made, and a link by the
+// link's ID that moves to a new one all at once, so that the service reads one build or the other
+// and never a mix: its pages, and `built.json`, { path, version, code, address, headers }, the post's
+// source file and the version it was built from, the code it was built by, the address of the
+// post's page below the share's own, and the headers its pages are served with.
+
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+
+import { SHARE_BUILT, SHARE_PAGES_FOLDER } from '../service/shares.js';
+
+// The file in the folder the builder and the service share, which the service writes.
+export const SHARE_REQUESTS = 'shares.json';
+const BUILDS = 'builds';
+const ID = /^[A-Za-z0-9_-]{22}$/;
+
+// `requests`: the file the service names the open links in, each { id, path }. `folder`: the
+// share-releases volume. `code`: what names the site's code as it stands. `record()`: the last
+// public build's record, whose posts give each source file's version. `make({ id, path })`: builds
+// the share, and gives { pages, headers, address }, the folder of its pages, the headers they are
+// served with, as [name, value], and the address of the post's page, or null; or throws.
+export function shareBuilds({ requests, folder, code, record, make, now = () => new Date(), warn = console.error }) {
+  const below = join(folder, BUILDS);
+  // Each link whose build failed, by its ID, with the version it failed at.
+  const failed = new Map();
+
+  const asked = () => {
+    try {
+      const listed = JSON.parse(readFileSync(requests, 'utf8'));
+      return Array.isArray(listed) ? listed.filter((one) => ID.test(one?.id ?? '') && typeof one.path === 'string') : [];
+    } catch {
+      return [];
+    }
+  };
+  const builtOf = (id) => {
+    try {
+      return JSON.parse(readFileSync(join(folder, id, SHARE_BUILT), 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  // The build a link leads to, by its folder's name, or null.
+  const linked = (id) => {
+    try {
+      return basename(readlinkSync(join(folder, id)));
+    } catch {
+      return null;
+    }
+  };
+  const remove = (id) => {
+    rmSync(join(folder, id), { force: true });
+  };
+  // Whatever lies in the folder that no link leads to: a build replaced, or one a stop left half
+  // made.
+  const tidy = () => {
+    if (!existsSync(below)) return;
+    const kept = new Set(readdirSync(folder).filter((name) => ID.test(name)).map(linked).filter(Boolean));
+    for (const name of readdirSync(below)) if (!kept.has(name)) rmSync(join(below, name), { recursive: true, force: true });
+  };
+
+  return {
+    // At the builder's start: every build of other code removed.
+    start() {
+      if (!existsSync(folder)) return;
+      for (const name of readdirSync(folder)) {
+        if (ID.test(name) && builtOf(name)?.code !== code) remove(name);
+      }
+      tidy();
+    },
+
+    // The share whose build is due, { id, path, version }, or null; and every build of a link that
+    // is no longer open removed.
+    due() {
+      const open = asked();
+      if (existsSync(folder)) {
+        const ids = new Set(open.map(({ id }) => id));
+        const ended = readdirSync(folder).filter((name) => ID.test(name) && !ids.has(name));
+        for (const id of ended) remove(id);
+        if (ended.length > 0) tidy();
+      }
+      const posts = record()?.posts ?? {};
+      for (const { id, path } of open) {
+        const version = posts[path]?.version;
+        if (typeof version !== 'string') continue;
+        if (failed.get(id) === version) continue;
+        const built = builtOf(id);
+        if (built?.version === version && built.code === code && built.path === path) continue;
+        return { id, path, version };
+      }
+      return null;
+    },
+
+    // Builds the share, and puts it in place.
+    async build({ id, path, version }) {
+      try {
+        const { pages, headers, address } = await make({ id, path });
+        const name = `${id}-${now().toISOString().replace(/[-:.]/g, '')}`;
+        const making = join(below, `.${name}`);
+        mkdirSync(below, { recursive: true });
+        rmSync(making, { recursive: true, force: true });
+        cpSync(pages, join(making, SHARE_PAGES_FOLDER), { recursive: true });
+        writeFileSync(join(making, SHARE_BUILT), `${JSON.stringify({ path, version, code, address, headers })}\n`);
+        renameSync(making, join(below, name));
+        const link = join(folder, `.${id}`);
+        rmSync(link, { force: true });
+        symlinkSync(join(BUILDS, name), link);
+        renameSync(link, join(folder, id));
+        failed.delete(id);
+        tidy();
+      } catch (error) {
+        failed.set(id, version);
+        warn(`A share link's build failed, and is tried again at its post's next save: ${error.name}`);
+      }
+    },
+  };
+}
+
