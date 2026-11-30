@@ -1,0 +1,319 @@
+// What an Admin's *Privacy texts* page asks of the service in its role for editors (ADR 0052): the
+// suggested texts for the privacy policy, one section per feature the site uses, made from the
+// registry of the release in use, each form's retention in the service's data and the core's
+// constants, in the content's language, each with its explanation in the interface language, and
+// each marked, for every Admin alike, when its text has changed since an Admin last copied it.
+
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
+
+import { buildControl } from '../src/build/record.js';
+import { editorsService } from '../src/service/editors.js';
+import { openStore } from '../src/service/store.js';
+import { siteDescription } from '../src/site-description.js';
+
+const PEOPLE = {
+  'token anna': { login: 'anna', is_admin: false, push: true },
+  'token erik': { login: 'erik', is_admin: false, push: true },
+  'token instance': { login: 'konzilo', is_admin: true, push: true },
+  'token rita': { login: 'rita', is_admin: false, push: false },
+};
+const ROLES = 'token roles';
+
+const answerOf = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
+const forgejo = async (url, { headers }) => {
+  const { pathname } = new URL(url);
+  const person = PEOPLE[headers.authorization];
+  if (pathname === '/api/v1/user') return person ? answerOf(person) : answerOf({}, 401);
+  if (pathname === '/api/v1/repos/org/source') return person ? answerOf({ permissions: { push: person.push, pull: true } }) : answerOf({}, 401);
+  if (headers.authorization === ROLES) {
+    if (pathname === '/api/v1/orgs/org/teams') return answerOf([{ id: 7, name: 'admins' }]);
+    if (pathname === '/api/v1/teams/7/members') return answerOf([{ login: 'anna' }]);
+  }
+  throw new Error(`nothing to say of ${pathname}`);
+};
+
+const site = (language, more = {}) => siteDescription({
+  language,
+  images: { smallestWidth: 400, displayWidth: 1280 },
+  types: { article: { collection: 'articles', address: '/{slug}/', elements: ['paragraph'] } },
+  ...more,
+});
+
+const FORMS = {
+  contact: { name: 'contact', label: 'Contact us' },
+  newsletter: { name: 'newsletter', label: 'Newsletter' },
+};
+
+const CONSENT = { id: 'consent', name: 'Consent', category: 'necessary', provider: null, purpose: 'Remembers your choice.', storage: [{ name: 'konzilo-consent', kind: 'localStorage', lifetime: 'P12M', party: 'first' }], necessity: 'Needed.' };
+const YOUTUBE = {
+  id: 'youtube',
+  name: 'YouTube',
+  category: 'marketing',
+  provider: { name: 'Google Ireland Limited', country: 'IE', privacyPolicy: 'https://policies.google.com/privacy' },
+  purpose: 'Plays videos from YouTube in the page.',
+  storage: [],
+  hosts: { frames: ['www.youtube-nocookie.com'] },
+  transfers: [{ country: 'US', safeguards: ['adequacy', 'scc'] }],
+};
+const MATOMO = {
+  id: 'matomo',
+  name: 'Matomo',
+  category: 'statistics',
+  provider: null,
+  purpose: 'Counts visits.',
+  storage: [{ name: '_pk_id.*', kind: 'cookie', lifetime: 'P13M', party: 'first' }],
+  hosts: { scripts: ['stats.example.com'], connections: ['stats.example.com'] },
+  transfers: [],
+};
+const CHAT = {
+  id: 'chat',
+  name: 'Chat',
+  category: 'functional',
+  provider: { name: 'Chatty Inc.', country: 'US', privacyPolicy: 'https://chatty.example/privacy' },
+  purpose: 'Lets you ask us questions.',
+  storage: [{ name: 'chat-session', kind: 'sessionStorage', lifetime: 'session', party: 'third' }],
+  hosts: { scripts: ['chatty.example'] },
+  transfers: [{ country: 'US', safeguards: [] }],
+};
+
+// A release's consent revision, as the build writes it, with the registry's services and the
+// publisher.
+const revisionOf = (services, { tag = 'en-GB', publisher = { name: 'Harbour Books AB' }, departures = [] } = {}) => {
+  const categories = ['necessary', 'functional', 'statistics', 'marketing'].filter((id) => services.some((service) => service.category === id));
+  const names = { necessary: 'Necessary', functional: 'Functional', statistics: 'Statistics', marketing: 'Marketing' };
+  return {
+    revision: 'r1',
+    categories: Object.fromEntries(categories.map((id) => [id, services.filter((service) => service.category === id).map((service) => service.id)])),
+    languages: { [tag]: { categories: categories.map((id) => ({ id, name: names[id], description: '', services: [] })) } },
+    registry: { services, departures },
+    publisher,
+  };
+};
+
+describe('the Privacy texts page, for Admins', () => {
+  let folder;
+  let server;
+  let origin;
+  let store;
+  let count = 0;
+
+  // The service on `given`: the site description, the forms, the release in use's consent
+  // revision, or none, and whether there is a log of addresses not found.
+  const start = async ({ description = site('en_GB', { search: { address: '/search/' } }), forms = FORMS, revision = revisionOf([CONSENT, YOUTUBE, MATOMO, CHAT]), notFound = true } = {}) => {
+    count += 1;
+    const releases = join(folder, `public-${count}`);
+    mkdirSync(join(releases, 'releases', 'one'), { recursive: true });
+    if (revision !== null) {
+      writeFileSync(join(releases, 'releases', 'one', 'consent.json'), JSON.stringify(revision));
+      symlinkSync(join('releases', 'one'), join(releases, 'current'));
+    }
+    const service = editorsService({
+      forgejo: 'http://forgejo',
+      repository: 'org/source',
+      token: 'read-token',
+      rolesToken: 'roles',
+      control: buildControl(join(folder, `control-${count}`)),
+      store,
+      forms: () => forms,
+      site: () => description,
+      releases,
+      notFound: notFound ? { fold() {}, shown: () => ({}) } : null,
+      get: forgejo,
+    });
+    server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
+    await new Promise((go) => server.listen(0, '127.0.0.1', go));
+    origin = `http://127.0.0.1:${server.address().port}`;
+  };
+
+  const read = async (authorization, { language = 'en', method = 'GET', body } = {}) => {
+    const answer = await fetch(`${origin}/_konzilo/privacy-texts?language=${language}`, {
+      method,
+      headers: { ...(authorization ? { authorization } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
+    });
+    const text = await answer.text();
+    return { status: answer.status, body: text ? JSON.parse(text) : null, headers: answer.headers };
+  };
+  const sectionsOf = async (authorization = 'token anna', options = {}) => (await read(authorization, options)).body.sections;
+  const section = (sections, id) => sections.find((one) => one.id === id);
+  const copy = (authorization, { id, digest }) => read(authorization, { method: 'POST', body: { section: id, digest } });
+
+  before(() => {
+    folder = mkdtempSync(join(tmpdir(), 'konzilo-service-privacy-'));
+  });
+  after(() => rmSync(folder, { recursive: true, force: true }));
+  beforeEach(() => {
+    store = openStore(join(folder, `service-${count + 1}.sqlite`));
+  });
+  afterEach(async () => {
+    if (server) {
+      server.closeAllConnections();
+      await new Promise((go) => server.close(go));
+      server = null;
+    }
+    store.close();
+  });
+
+  test('gives a section per feature the site uses, in ADR 0052\'s order, each with its text and its explanation', async () => {
+    await start();
+    const { status, body, headers } = await read('token anna');
+    assert.equal(status, 200);
+    assert.equal(headers.get('cache-control'), 'no-store');
+    assert.equal(body.language, 'en');
+    assert.equal(body.untranslated, false);
+    assert.deepEqual(body.sections.map(({ id }) => id), ['hosting', 'consent', 'embed:youtube', 'tag-manager:matomo', 'service:chat', 'forms', 'not-found', 'violations', 'search']);
+    for (const one of body.sections) {
+      assert.equal(typeof one.heading, 'string', one.id);
+      assert.ok(one.paragraphs.length > 0, one.id);
+      assert.match(one.explanation, /\S/, one.id);
+      assert.match(one.digest, /^[0-9a-f]{64}$/, one.id);
+      assert.equal(one.state, 'new', one.id);
+      assert.equal(one.text.startsWith(`${one.heading}\n\n`), true, one.id);
+      assert.equal(one.text.includes(one.explanation), false, `${one.id}: the copy leaves out the explanation`);
+    }
+  });
+
+  test('names the publisher as the controller, and holds a marked gap for where backups go and how long they are kept', async () => {
+    await start();
+    const hosting = section(await sectionsOf(), 'hosting');
+    assert.match(hosting.text, /Harbour Books AB is the controller/);
+    const gaps = hosting.paragraphs.flat().filter((part) => typeof part !== 'string');
+    assert.equal(gaps.length, 2);
+    for (const { gap } of gaps) assert.ok(hosting.text.includes(`[${gap}]`), gap);
+  });
+
+  test('marks a gap for the publisher where the site names none', async () => {
+    await start({ revision: revisionOf([CONSENT], { publisher: {} }) });
+    const hosting = section(await sectionsOf(), 'hosting');
+    assert.equal(hosting.paragraphs.flat().filter((part) => typeof part !== 'string').length, 3);
+    assert.doesNotMatch(hosting.text, /undefined|null/);
+  });
+
+  test('gives the figures the site runs with: each form\'s retention from the service\'s data, and the core\'s constants', async () => {
+    store.setFormSettings('contact', { recipients: [], retention: 90 });
+    await start();
+    const sections = await sectionsOf();
+    const forms = section(sections, 'forms').text;
+    assert.match(forms, /Contact us[^\n]*90 days/);
+    assert.match(forms, /Newsletter[^\n]*30 days/);
+    assert.match(forms, /spam[^\n]*7 days/);
+    assert.match(section(sections, 'consent').text, /12 months/);
+    assert.match(section(sections, 'consent').text, /13 months/);
+    assert.match(section(sections, 'not-found').text, /30 days/);
+    assert.match(section(sections, 'violations').text, /30 days/);
+  });
+
+  test('says of each service what the registry says: its provider, what it stores and where its data may go', async () => {
+    await start();
+    const sections = await sectionsOf();
+    const youtube = section(sections, 'embed:youtube');
+    assert.equal(youtube.heading, 'YouTube');
+    assert.match(youtube.text, /Google Ireland Limited \(Ireland\)/);
+    assert.match(youtube.text, /Plays videos from YouTube in the page\./);
+    assert.match(youtube.text, /lists nothing that it stores/);
+    assert.match(youtube.text, /United States, on the basis of an adequacy decision and standard contractual clauses/);
+    assert.match(youtube.text, /https:\/\/policies\.google\.com\/privacy/);
+    assert.match(youtube.text, /the category Marketing/);
+    const matomo = section(sections, 'tag-manager:matomo');
+    assert.match(matomo.text, /_pk_id\.\* \(cookie, 13 months\)/);
+    assert.match(matomo.text, /Harbour Books AB/);
+    assert.doesNotMatch(matomo.text, /outside the EU/);
+    const chat = section(sections, 'service:chat');
+    assert.match(chat.text, /chat-session \(session storage, until you close the browser\)/);
+    assert.match(chat.text, /United States, with no safeguard its provider documents/);
+  });
+
+  test('leaves out what the site does not use', async () => {
+    await start({ description: site('en_GB'), forms: {}, revision: revisionOf([CONSENT]), notFound: false });
+    assert.deepEqual((await sectionsOf()).map(({ id }) => id), ['hosting', 'violations']);
+  });
+
+  test('tells the statistics counted without storage before consent', async () => {
+    await start({ revision: revisionOf([CONSENT, MATOMO], { departures: [{ departure: 'statisticsWithoutStorageBeforeConsent', reason: 'Counting.' }] }) });
+    assert.match(section(await sectionsOf(), 'tag-manager:matomo').text, /without storing anything in your browser/);
+  });
+
+  test('says of a service the site counts as necessary that it is used without consent', async () => {
+    await start({ revision: revisionOf([CONSENT, { ...CHAT, category: 'necessary', necessity: 'The shop needs it.' }]) });
+    const chat = section(await sectionsOf(), 'service:chat');
+    assert.match(chat.text, /without your consent/);
+    assert.match(chat.text, /The shop needs it\./);
+  });
+
+  test('marks a section after a copy as copied, and as changed once its text changes, for every Admin alike', async () => {
+    await start();
+    const first = await sectionsOf();
+    const forms = section(first, 'forms');
+    const copied = await copy('token anna', forms);
+    assert.equal(copied.status, 200);
+    assert.equal(section(copied.body.sections, 'forms').state, 'copied');
+    assert.match(section(copied.body.sections, 'forms').copiedAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.equal(section(await sectionsOf('token instance'), 'forms').state, 'copied', 'the instance administrator sees the same');
+    store.setFormSettings('contact', { recipients: [], retention: 60 });
+    const after = await sectionsOf();
+    assert.equal(section(after, 'forms').state, 'changed');
+    assert.notEqual(section(after, 'forms').digest, forms.digest);
+    assert.ok(after.filter(({ id }) => id !== 'forms').every(({ state }) => state === 'new'));
+    await copy('token instance', section(after, 'forms'));
+    assert.equal(section(await sectionsOf(), 'forms').state, 'copied');
+  });
+
+  test('keeps no copy of a text the Admin did not see: one changed meanwhile is refused, and the page given anew', async () => {
+    await start();
+    const forms = section(await sectionsOf(), 'forms');
+    store.setFormSettings('contact', { recipients: [], retention: 60 });
+    const refused = await copy('token anna', forms);
+    assert.equal(refused.status, 409);
+    assert.equal(section(refused.body.sections, 'forms').state, 'new');
+    assert.equal((await copy('token anna', { id: 'service:gone', digest: forms.digest })).status, 404);
+    for (const body of [{ section: 'forms' }, { section: 7, digest: forms.digest }, '[]']) assert.equal((await read('token anna', { method: 'POST', body })).status, 400, JSON.stringify(body));
+    assert.equal((await read('token anna', { method: 'POST', body: 'not json' })).status, 400);
+  });
+
+  test('gives a Swedish site its suggestions in Swedish, and each explanation in the interface language', async () => {
+    await start({ description: site('sv_SE'), revision: revisionOf([CONSENT], { tag: 'sv-SE' }) });
+    const inEnglish = await read('token anna', { language: 'en' });
+    assert.equal(inEnglish.body.language, 'sv');
+    assert.equal(inEnglish.body.untranslated, false);
+    const hosting = section(inEnglish.body.sections, 'hosting');
+    assert.match(hosting.text, /Harbour Books AB är personuppgiftsansvarig/);
+    assert.match(hosting.explanation, /controller/);
+    const inSwedish = section((await read('token anna', { language: 'sv' })).body.sections, 'hosting');
+    assert.equal(inSwedish.text, hosting.text);
+    assert.equal(inSwedish.digest, hosting.digest);
+    assert.match(inSwedish.explanation, /personuppgiftsansvarig/);
+    assert.notEqual(inSwedish.explanation, hosting.explanation);
+  });
+
+  test('gives a site whose language has no catalogue its suggestions in British English, saying that they need translating', async () => {
+    await start({ description: site('fi_FI'), revision: revisionOf([CONSENT], { tag: 'fi-FI' }) });
+    const { body } = await read('token anna', { language: 'sv' });
+    assert.equal(body.language, 'en');
+    assert.equal(body.untranslated, true);
+    assert.match(section(body.sections, 'hosting').text, /is the controller/);
+    assert.match(section(body.sections, 'hosting').explanation, /personuppgiftsansvarig/);
+  });
+
+  test('says so where the release in use holds no registry, as before the first public build', async () => {
+    await start({ revision: null });
+    const { status, body } = await read('token anna');
+    assert.equal(status, 200);
+    assert.deepEqual(body, { unpublished: true });
+  });
+
+  test('is an Admin\'s alone: an Editor is told only that, and whoever may not write nothing', async () => {
+    await start();
+    assert.equal((await read('token instance')).status, 200);
+    assert.equal((await read('token erik')).status, 403);
+    for (const who of ['token rita', 'token nobody', null]) assert.equal((await read(who)).status, 401, who);
+    assert.equal((await read('token erik', { method: 'POST', body: { section: 'forms', digest: '0'.repeat(64) } })).status, 403);
+    const put = await read('token anna', { method: 'PUT', body: {} });
+    assert.equal(put.status, 405);
+    assert.equal(put.headers.get('allow'), 'GET, POST');
+  });
+});

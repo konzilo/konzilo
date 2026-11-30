@@ -58,11 +58,11 @@ for (const name of files.filter((one) => one !== `${SOURCE_LANGUAGE}.json`)) {
 // Personal data page's, the Policy violations page's, the article parts' fields', the authors
 // field's, the field groups', the lock's, the History's, the Deleted page's, the Purge a passage
 // page's, a scheduled post's triggers', the Addresses not found page's, the Redirects page's, the
-// Feeds page's and the Services form's check at Save,
+// Feeds page's, the Services form's check at Save and the Privacy texts page's,
 // names each text whole, as `say('body.loading')`, so that a name it asks for and the source can
 // be held side by side: a name the source lacks would throw in the editor, and a text no code
 // names is dead.
-const EDITOR_AREAS = ['body', 'image', 'structure', 'preview', 'publishing', 'submissions', 'mail', 'personalData', 'violations', 'parts', 'authors', 'groups', 'lock', 'history', 'deleted', 'passage', 'schedule', 'notFound', 'redirects', 'feeds', 'serviceCheck'];
+const EDITOR_AREAS = ['body', 'image', 'structure', 'preview', 'publishing', 'submissions', 'mail', 'personalData', 'violations', 'parts', 'authors', 'groups', 'lock', 'history', 'deleted', 'passage', 'schedule', 'notFound', 'redirects', 'feeds', 'serviceCheck', 'privacyTexts'];
 const editorCode = fileURLToPath(new URL('../src/cms/', import.meta.url));
 const namedInCode = () => {
   const name = new RegExp(String.raw`(['"\`])((?:${EDITOR_AREAS.join('|')})\.[a-zA-Z0-9.-]+)\1`, 'g');
@@ -113,6 +113,16 @@ test('every text of a submission\'s mail is named in the service\'s code, and ev
   assert.ok(named.size > 0);
   assert.deepEqual([...named].filter((key) => !Object.hasOwn(source, key)), [], 'names the source does not have');
   assert.deepEqual(Object.keys(source).filter((key) => key.startsWith('notification.') && !named.has(key)), [], 'texts no code names');
+});
+
+// The suggested privacy texts and their explanations, which the service writes for the *Privacy
+// texts* page, the one in the content's language and the other in the interface language
+// (ADR 0052), name their texts whole in the service's code, as the editor's code does.
+test('every privacy text is named in the service\'s code, and every name it asks for is in the source', () => {
+  const named = new Set([...readFileSync(fileURLToPath(new URL('../src/service/privacy-texts.js', import.meta.url)), 'utf8').matchAll(/['"`](privacy\.[a-zA-Z0-9.-]+)['"`]/g)].map(([, found]) => found));
+  assert.ok(named.size > 0);
+  assert.deepEqual([...named].filter((key) => !Object.hasOwn(source, key)), [], 'names the source does not have');
+  assert.deepEqual(Object.keys(source).filter((key) => key.startsWith('privacy.') && !named.has(key)), [], 'texts no code names');
 });
 
 test('the source is written in British English, not American', () => {

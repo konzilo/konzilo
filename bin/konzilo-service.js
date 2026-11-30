@@ -14,7 +14,8 @@
 //   Admins the addresses visitors asked for in vain (ADR 0040). It shows an Admin the counts of
 //   what the site's policy blocked, and forgets each 30 days after it was last seen (ADR 0051).
 //   It reads the incoming feeds an Admin adds, making a post of each new item (ADR 0079). It
-//   lists the titles of the posts and terms an internal link may lead to (ADR 0035). It has
+//   lists the titles of the posts and terms an internal link may lead to (ADR 0035). It gives an
+//   Admin the suggested privacy texts, made from what the site runs with (ADR 0052). It has
 //   a credential that can only read the source repository, one that can only read who is an
 //   Admin, a read-only token of the instance's account, by which it reads who pushed what, and
 //   the feed reader's, which writes the posts made from a feed.
@@ -55,7 +56,8 @@ const DESCRIPTION = `/site/${SITE_DESCRIPTION_FILE}`;
 // the consent records and the policy's violations there, and the role for editors shows them.
 const SERVICE_DATA = '/service-data';
 // The releases the web server serves, which the role for visitors reads the consent revision of
-// the release in use from, read-only.
+// the release in use from, read-only, and the role for editors the registry the *Privacy texts*
+// page is made from.
 const RELEASES = '/public';
 
 // How often the duty looks for a submission to mail, in milliseconds.
@@ -150,6 +152,7 @@ function editors(store) {
     notFound,
     site: described,
     feeds,
+    releases: RELEASES,
   });
   serve(service, PORT);
   // The locks of tabs that have stopped answering let go, well within the two minutes ADR 0073

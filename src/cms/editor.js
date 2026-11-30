@@ -26,6 +26,7 @@ import { registerMail } from './mail/register.js';
 import { registerPersonalData } from './personal-data/register.js';
 import { registerConsentRecords } from './consent-records/register.js';
 import { registerViolations } from './violations/register.js';
+import { registerPrivacyTexts } from './privacy-texts/register.js';
 import { registerSettings } from './settings/register.js';
 import { registerLock } from './lock/register.js';
 import { registerHistory } from './history/register.js';
@@ -83,6 +84,8 @@ function start() {
   registerConsentRecords(CMS);
   // Every release has a policy, which reports what it blocks (ADR 0051).
   registerViolations(CMS);
+  // Every site has a privacy policy's suggested texts (ADR 0052).
+  registerPrivacyTexts(CMS);
   // Before the parts' check at Save, which reads what the groups hold.
   registerGroups(CMS, config, konzilo.groups);
   registerParts(CMS, config);

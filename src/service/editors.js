@@ -7,7 +7,8 @@
 // found* page (ADR 0040), what the *Redirects* page lists beside the site's rules (ADR 0036), the
 // counts of what the site's policy blocked, which an Admin reads on
 // *Policy violations* (ADR 0051), and the incoming feeds an Admin adds, changes and removes on the
-// *Feeds* page (ADR 0079), whose posts no form saves, and the list of titles an internal link is
+// *Feeds* page (ADR 0079), whose posts no form saves, the suggested privacy texts an Admin copies
+// from the *Privacy texts* page (ADR 0052), and the list of titles an internal link is
 // chosen from (ADR 0035), which a Reviewer reads too. Forgejo's webhook only says that something
 // may have happened: the build looks for itself, so a request here decides nothing, and needs no
 // secret. Everything an editor asks goes by what Forgejo says of the one asking, each time. Each
@@ -29,6 +30,7 @@ import { findSubmissions, idsOf, soughtOf } from './personal-data.js';
 import { passageOf } from '../purge/passage.js';
 import { purgeControl } from '../purge/control.js';
 import { purgeKeeper } from './purge.js';
+import { privacyTextsPage } from './privacy-texts.js';
 import { redirectsPage } from './redirects-admin.js';
 import { isSourcePath, sourceHistory } from './revisions.js';
 import { SEPARATORS, submissionsCsv, timeZoneOf } from './submissions-csv.js';
@@ -73,8 +75,10 @@ const PICTURE_HOLDS = 3600;
 // deleted.js's deletableIn() tells it. `notFound`: the log of addresses not found, as not-found.js
 // gives it, or null where there is none. `site()`: the site description in use, as checked, which
 // the *Feeds* page chooses a feed's type and language from. `feeds`: the feed reader, as feeds.js
-// gives it, or null. `purge`: how an Admin's purge waits, as purge.js has it.
-export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {} }) {
+// gives it, or null. `purge`: how an Admin's purge waits, as purge.js has it. `releases`: the
+// folder of the releases the web server serves, read-only, whose release in use the *Privacy
+// texts* page reads the registry from, or null.
+export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, releases = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {} }) {
   // What Forgejo answers `ask(credential)` for the one holding a credential, which an answer holds
   // a moment, by its credential.
   const heldLately = (ask) => {
@@ -112,9 +116,10 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     return await mayWrite({ forgejo, repository, credential, get }) ? 'writer' : null;
   };
   // Whether a role may use the Admin's pages, *Mail*, *Personal data*, *Consent records*,
-  // *Addresses not found*, *Redirects*, *Policy violations*, *Feeds* and *Purge a passage*, and an Admin's purge
-  // from the *Deleted* page: an Admin's, and the instance administrator's; and whether the one
-  // asking may, by their credential, or null for whoever may not write.
+  // *Addresses not found*, *Redirects*, *Policy violations*, *Feeds*, *Privacy texts* and *Purge a
+  // passage*, and an Admin's purge from the *Deleted* page: an Admin's, and the instance
+  // administrator's; and whether the one asking may, by their credential, or null for whoever may
+  // not write.
   const usesAdminPages = (role) => role === 'admin' || role === 'instanceAdministrator';
   const adminOf = async (credential) => {
     const role = await roleOf(credential);
@@ -134,7 +139,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   });
   // The Admin's pages that are modules of their own, each owning its paths: *Mail* (ADR 0003),
   // *Consent records* (ADR 0049), *Addresses not found* (ADR 0040), *Redirects* (ADR 0036),
-  // *Policy violations* (ADR 0051) and *Feeds* (ADR 0079).
+  // *Policy violations* (ADR 0051), *Feeds* (ADR 0079) and *Privacy texts* (ADR 0052).
   const adminPages = [
     mailPage({ store, forms, local, adminOf, now }),
     consentRecordsPage({ store, adminOf, warn }),
@@ -142,6 +147,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     redirectsPage({ titles, site, adminOf, warn }),
     violationsPage({ store, adminOf }),
     feedsPage({ store, feeds, site, record: () => control.record(), adminOf, now, warn }),
+    privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, adminOf, now, warn }),
   ];
 
   // Who is asking, for the locks, which a tab asks about again and again: { login, name, admin },
