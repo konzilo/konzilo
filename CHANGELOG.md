@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.15.0] – 2026-11-30
+
 ### Added
 
 - A post list's presentation is given, as `list.number`, how many posts a page of its list shows, as the list's `number` attribute says, or 10 where it leaves it out: the number asked for, not the number found, so that a list with `number="9"` that matches two posts has `number` 9 and `total` 2, and a design can tell a list that asked for one post from one that asked for more and found one. A term page's `list` holds its number of posts a page too, and a template's own list from `listedPosts()` its `number`. Nothing else in what a presentation is given changes.
