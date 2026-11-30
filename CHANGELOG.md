@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.12.1] – 2026-11-30
+
+### Fixed
+
+- The editor's configuration reads a site's Astro configuration from the site's own folder, as Astro does, also where the builder writes it from another. A configuration that names a file relative to the site, as `fromDesign('./design/site.design.json')` does, failed to load there, so the body field showed neither the site's body styles nor the frames of its design's aspect ratios.
+
 ## [0.12.0] – 2026-11-29
 
 ### Added
