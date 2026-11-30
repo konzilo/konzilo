@@ -432,7 +432,7 @@ describe('the Users page', () => {
       assert.deepEqual(asked.filter(([kind]) => kind === 'delete'), [['delete', 'stig', 'stig']]);
     }));
 
-    test('says that the program did not answer, where the removed accounts cannot be listed', withService({ accounts: { removed: () => ({ failed: true }) } }, async ({ erase, asked }) => {
+    test('says what broke where the removed accounts cannot be listed, and deletes nothing', withService({ accounts: { removed: () => ({ failed: true }) } }, async ({ erase, asked }) => {
       assert.equal((await erase('stig', 'stig')).status, 502);
       assert.deepEqual(asked.filter(([kind]) => kind === 'delete' || kind === 'feed'), []);
     }));
