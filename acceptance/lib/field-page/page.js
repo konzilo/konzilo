@@ -10,6 +10,8 @@ import { base64 } from '../../../src/cms/base64.js';
 import { convertForUpload } from '../../../src/cms/image/convert.js';
 import { displayWidthBox } from '../../../src/cms/image/display-width.js';
 import { mountImageField } from '../../../src/cms/image/field.js';
+import { coverDrawn, pagesRead } from '../../../src/cms/document/choices.js';
+import { mountDocumentCover, mountDocumentFile } from '../../../src/cms/document/field.js';
 import { focalPointPicker } from '../../../src/cms/image/focal-point.js';
 import { handsFor, loadFormulas, loadReader } from '../../../src/cms/body/check.js';
 import { useComponents } from '../../../src/cms/body/components.js';
@@ -654,6 +656,62 @@ globalThis.focalPage = {
     width: Number.parseFloat(box.style.width) / 100,
     height: Number.parseFloat(box.style.height) / 100,
   })),
+};
+
+// The document library entry's own fields (ADR 0063), its file and its cover, on a draft with
+// nothing behind it: what each added, as Sveltia's `addFile` would take it, with its bytes as base64,
+// what each wrote, and the page count told. `cover` is the entry's cover to start with.
+let documentFields = null;
+globalThis.documentPage = {
+  open({ value = '', pages = null, cover = null, settings = { longestSide: 1600, quality: 90 } } = {}) {
+    documentFields?.file.destroy();
+    documentFields?.cover.destroy();
+    documentFields?.host.remove();
+    useInterfaceLanguage('en');
+    const host = document.createElement('div');
+    host.className = 'the-document-fields';
+    document.body.append(host);
+    const record = { added: [], files: [], covers: [], pages: [] };
+    const adding = (into) => async (file) => {
+      record.added.push({ into, name: file.name, type: file.type, bytes: base64(new Uint8Array(await file.arrayBuffer())) });
+      return URL.createObjectURL(file);
+    };
+    const library = { uploadSettings: async () => settings, picture: async () => null };
+    const stopPages = pagesRead.watch((count) => record.pages.push(count));
+    const fileHost = Object.assign(document.createElement('div'), { className: 'the-document-file' });
+    const coverHost = Object.assign(document.createElement('div'), { className: 'the-document-cover' });
+    host.append(fileHost, coverHost);
+    const file = mountDocumentFile(fileHost, {
+      value,
+      pages,
+      changed: (next) => record.files.push(next),
+      addFile: adding('file'),
+      exists: async () => false,
+      library,
+      tellPages: (count) => pagesRead.tell(count),
+      tellCover: (drawn) => coverDrawn.tell(drawn),
+    });
+    const coverField = mountDocumentCover(coverHost, {
+      value: cover,
+      changed: (next) => record.covers.push(next),
+      addFile: adding('cover'),
+      exists: async () => false,
+      library,
+      watchDrawn: (listener) => coverDrawn.watch(listener),
+    });
+    documentFields = { file, cover: coverField, host, record, stopPages };
+  },
+  record: () => documentFields.record,
+  // A file chosen in the file's field, made here, as large as `size` where it is given, its first
+  // bytes `head`: what a picker hands the field, without carrying it from the test.
+  choose({ head = '%PDF-1.7', size = null, name = 'big.pdf' } = {}) {
+    const bytes = new TextEncoder().encode(head);
+    const file = new File(size === null ? [bytes] : [bytes, new Uint8Array(size - bytes.length)], name, { type: 'application/pdf' });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    documentFields.file.input.files = transfer.files;
+    documentFields.file.input.dispatchEvent(new Event('change'));
+  },
 };
 
 // The conversion before an upload alone (ADR 0022): a file's bytes in, as base64, and what would be

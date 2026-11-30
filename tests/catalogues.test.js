@@ -53,17 +53,17 @@ for (const name of files.filter((one) => one !== `${SOURCE_LANGUAGE}.json`)) {
   });
 }
 
-// The editor's own code in the browser, the body field's, the image field's, the structure
-// field's, the preview's, the publish status's, the Submissions page's, the Mail page's, the
-// Personal data page's, the Policy violations page's, the article parts' fields', the authors
-// field's, the field groups', the lock's, the History's, the Deleted page's, the Purge a passage
-// page's, a scheduled post's triggers', the Addresses not found page's, the Redirects page's, the
-// Feeds page's, the Services form's check at Save, the Share links field's, the Users page's and
-// the Privacy texts page's,
+// The editor's own code in the browser, the body field's, the image field's, the document
+// library's, the structure field's, the preview's, the publish status's, the Submissions page's,
+// the Mail page's, the Personal data page's, the Policy violations page's, the article parts'
+// fields', the authors field's, the field groups', the lock's, the History's, the Deleted page's,
+// the Purge a passage page's, a scheduled post's triggers', the Addresses not found page's, the
+// Redirects page's, the Feeds page's, the Services form's check at Save, the Share links field's,
+// the Users page's and the Privacy texts page's,
 // names each text whole, as `say('body.loading')`, so that a name it asks for and the source can
 // be held side by side: a name the source lacks would throw in the editor, and a text no code
 // names is dead.
-const EDITOR_AREAS = ['body', 'image', 'structure', 'preview', 'publishing', 'submissions', 'mail', 'personalData', 'violations', 'parts', 'authors', 'groups', 'lock', 'history', 'deleted', 'passage', 'schedule', 'notFound', 'redirects', 'feeds', 'serviceCheck', 'shares', 'users', 'privacyTexts'];
+const EDITOR_AREAS = ['body', 'image', 'document', 'structure', 'preview', 'publishing', 'submissions', 'mail', 'personalData', 'violations', 'parts', 'authors', 'groups', 'lock', 'history', 'deleted', 'passage', 'schedule', 'notFound', 'redirects', 'feeds', 'serviceCheck', 'shares', 'users', 'privacyTexts'];
 const editorCode = fileURLToPath(new URL('../src/cms/', import.meta.url));
 const namedInCode = () => {
   const name = new RegExp(String.raw`(['"\`])((?:${EDITOR_AREAS.join('|')})\.[a-zA-Z0-9.-]+)\1`, 'g');

@@ -208,10 +208,17 @@ export function registerLock(CMS) {
     },
   });
 
-  // A deletion, from the form or from the list, of the entries Sveltia is handed.
+  // A deletion, from the form or from the list, of the entries Sveltia is handed: refused first by
+  // any check another part of the editor adds, in its own words, as the document library refuses an
+  // entry a published post names, and then where another tab holds one of them.
+  const checks = [];
   globalThis.konziloBeforeDeleting = async ({ items = [], collection, collectionFile } = {}) => {
     const forms = items.map(({ entry }) => `${collection?.name}/${collectionFile?.name ?? entry?.subPath}`);
     if (forms.length === 0) return null;
+    for (const check of checks) {
+      const refusal = await check({ collection: collection?.name, forms });
+      if (refusal) return { refusal };
+    }
     const answer = await keeper.beforeDeleting(forms);
     return answer.refusal ? { refusal: wordsShown(answer.refusal) } : answer;
   };
@@ -221,7 +228,9 @@ export function registerLock(CMS) {
   globalThis.konziloStaleBackup = (timestamp) => keeper.staleBackup(new Date(timestamp).toISOString());
 
   // What the *Deleted* page restores a deleted entry under (ADR 0077): the lock of its form, held
-  // for the restore, as for a deletion from the list; and what a page that saves outside a form
-  // asks first, the refusal while an Admin's purge waits, runs or is unfinished (ADR 0078).
-  return { beforeRestoring: (form) => keeper.beforeRestoring(form), purgeRefusal: () => keeper.purgeRefusal() };
+  // for the restore, as for a deletion from the list; what a page that saves outside a form asks
+  // first, the refusal while an Admin's purge waits, runs or is unfinished (ADR 0078).
+  // And what refuses a deletion before its lock, `check({ collection, forms })`, which gives the
+  // refusal's words, or nothing where the deletion may go on.
+  return { beforeRestoring: (form) => keeper.beforeRestoring(form), purgeRefusal: () => keeper.purgeRefusal(), checkBeforeDeleting: (check) => checks.push(check) };
 }

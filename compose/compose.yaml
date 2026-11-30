@@ -29,6 +29,9 @@ x-forgejo: &forgejo
     FORGEJO__server__DISABLE_SSH: "true"
     FORGEJO__server__START_SSH_SERVER: "false"
     FORGEJO__server__LFS_START_SERVER: "true"
+    # The largest file Git LFS takes: a document, 100 MB at most (ADR 0063), as the editor and the
+    # intake hold it to, and every original besides, an image's far smaller.
+    FORGEJO__server__LFS_MAX_FILE_SIZE: "104857600"
     FORGEJO__database__DB_TYPE: sqlite3
     FORGEJO__security__INSTALL_LOCK: "true"
     FORGEJO__security__GLOBAL_TWO_FACTOR_REQUIREMENT: all

@@ -10,7 +10,8 @@
 // (ADR 0079), whose posts no form saves, the people with a role, whom an Admin adds on the *Users*
 // page through the accounts' own program (ADR 0008), the suggested privacy texts an Admin
 // copies from the *Privacy texts* page (ADR 0052), and the list of titles an internal link is
-// chosen from (ADR 0035), which a Reviewer reads too. Forgejo's webhook only says that something
+// chosen from (ADR 0035), which a Reviewer reads too, and what the document library shows of each
+// entry and refuses a deletion by (ADR 0063). Forgejo's webhook only says that something
 // may have happened: the build looks for itself, so a request here decides nothing, and needs no
 // secret. Everything an editor asks goes by what Forgejo says of the one asking, each time. Each
 // of the Admin's pages but *Personal data* is a module of its own, which owns its paths and answers
@@ -38,6 +39,7 @@ import { privacyTextsPage } from './privacy-texts.js';
 import { redirectsPage } from './redirects-admin.js';
 import { isSourcePath, sourceHistory } from './revisions.js';
 import { SEPARATORS, submissionsCsv, timeZoneOf } from './submissions-csv.js';
+import { documentLibrary } from './documents.js';
 import { titleList } from './titles.js';
 import { usersPage } from './users-admin.js';
 import { violationsPage } from './violations-admin.js';
@@ -48,6 +50,7 @@ const LOCKS = '/_konzilo/locks';
 const REVISIONS = '/_konzilo/revisions';
 const DELETED = '/_konzilo/deleted';
 const TITLES = '/_konzilo/titles';
+const DOCUMENTS = '/_konzilo/documents';
 const PURGE = '/_konzilo/purge';
 const PURGE_SEARCH = '/_konzilo/purge/search';
 // The most an Admin's purge takes, as JSON.
@@ -149,6 +152,17 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     },
     site,
     record: () => control.record(),
+  });
+  // What the document library shows of each entry, and what refuses its deletion (ADR 0063): its
+  // title, its file's size and the published and scheduled posts that name it, as documents.js
+  // reads them, to whoever may write, who may delete one.
+  const documents = documentLibrary({
+    ask: async (path) => {
+      const answer = await get(`${forgejo}/api/v1/repos/${repository}${path}`, { headers: { authorization: `token ${token}` } });
+      if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} to ${path.split('?')[0]}`);
+      return answer;
+    },
+    site,
   });
   // The Admin's pages that are modules of their own, each owning its paths: *Mail* (ADR 0003),
   // *Consent records* (ADR 0049), *Addresses not found* (ADR 0040), *Redirects* (ADR 0036),
@@ -333,6 +347,19 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       return answerJson(outgoing, 200, { titles: await titles.list() });
     } catch (error) {
       warn(`The list of titles could not be read: ${error.message}`);
+      return answerJson(outgoing, 502, {});
+    }
+  };
+
+  const answerDocuments = async (incoming, outgoing) => {
+    incoming.resume();
+    if (incoming.method !== 'GET') return answerMethods(incoming, outgoing, ['GET']);
+    if (!await mayWriteLately(incoming.headers.authorization)) return answerJson(outgoing, 401, {});
+    if (site() === null) return answerJson(outgoing, 404, {});
+    try {
+      return answerJson(outgoing, 200, { documents: await documents.list() });
+    } catch (error) {
+      warn(`The document library could not be read: ${error.message}`);
       return answerJson(outgoing, 502, {});
     }
   };
@@ -544,6 +571,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       if (pathname === REVISIONS) return answerRevisions(incoming, outgoing, searchParams);
       if (pathname === DELETED) return answerDeleted(incoming, outgoing, searchParams);
       if (pathname === TITLES) return answerTitles(incoming, outgoing);
+      if (pathname === DOCUMENTS) return answerDocuments(incoming, outgoing);
       if (pathname === PURGE) return answerPurge(incoming, outgoing);
       if (pathname === PURGE_SEARCH) return answerSearch(incoming, outgoing);
       if (shareLinksOf?.owns(pathname)) return shareLinksOf.answer(incoming, outgoing, pathname, searchParams);

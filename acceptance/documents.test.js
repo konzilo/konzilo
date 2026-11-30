@@ -5,7 +5,12 @@
 // build publishes nothing. The public site serves the document at its address with its headers and
 // its hash as its ETag (ADR 0051); a corrected file keeps the address and changes the ETag; a new
 // slug leaves the old address leading to the new, and once nothing names it each address it had
-// answers 410, while one never live answers 404 (ADR 0036).
+// answers 410, while one never live answers 404 (ADR 0036). And the document library in the editor
+// (ADR 0063), before any of that: a PDF uploaded in its form, saved in one commit with its page
+// count and a WebP cover PDF.js drew of its first page; a corrected file, which keeps the entry and
+// its slug; the list, which says each entry's size and the published posts that name it; and a
+// deletion, refused while a published post names the document, and taking its PDF with it where
+// only a draft does.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -13,7 +18,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
+import { openEditor, openNew, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
+import { pdfOf } from '../tests/lib/pdf.js';
 
 const PDF = Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
 const DRAFTED = Buffer.from('%PDF-1.7\n% a draft\'s document\n%%EOF\n');
@@ -114,6 +121,114 @@ describe('a document', () => {
   test('a draft\'s document is published nowhere', async () => {
     assert.equal(await blobOf('content', 'documents/drafted.json'), null);
     assert.equal(await blobOf('content', 'documents/drafted.pdf'), null);
+  });
+
+  describe('in the editor', () => {
+    let session;
+    let made;
+
+    const page = () => session.page;
+    const go = (hash) => page().evaluate((to) => {
+      window.location.hash = to;
+    }, hash);
+    const entries = async () => {
+      const listed = await api(`/repos/${site.name}/source/contents/document-library`);
+      const found = [];
+      for (const { path } of await listed.json()) {
+        const { content } = await (await api(`/repos/${site.name}/source/contents/${path}`)).json();
+        found.push({ path, ...JSON.parse(Buffer.from(content, 'base64').toString()) });
+      }
+      return found;
+    };
+    const entryTitled = (title) => until(`the entry ${title}`, async () => (await entries()).find((one) => one.title === title), 60_000);
+    const lfsObject = async (path) => Buffer.from(await (await api(`/repos/${site.name}/source/media/${path}`)).arrayBuffer());
+    const fileField = () => page().locator('.field[data-key-path="file"]');
+    const coverField = () => page().locator('.field[data-key-path="cover"]');
+    const save = () => page().getByRole('button', { name: 'Save', exact: true }).click();
+    // Once the PDF is read, added, and its first page's picture added as the cover.
+    const choosePdf = async (name, buffer, pages) => {
+      await fileField().locator('.konzilo-document input[type=file]').setInputFiles({ name, mimeType: 'application/pdf', buffer });
+      await page().waitForFunction((count) => {
+        const about = document.querySelector('.field[data-key-path="file"] .konzilo-document-about')?.textContent;
+        const cover = document.querySelector('.field[data-key-path="cover"] .konzilo-pick-picture img:not([hidden])');
+        return about === `${count} pages` && cover?.src.startsWith('blob:') && document.querySelector('.field[data-key-path="cover"] .konzilo-pick-status').textContent === '';
+      }, pages, { timeout: 60_000 });
+      assert.equal(await fileField().locator('.konzilo-pick-note').textContent(), '');
+    };
+    const deleteOpen = async () => {
+      await page().getByRole('button', { name: 'Show Editor Options' }).click();
+      await page().getByRole('menuitem', { name: /Delete/ }).click();
+      await page().getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
+    };
+
+    before(async () => {
+      session = await openEditor('chromium', site);
+      await signIn(session, site);
+    }, { timeout: 300_000 });
+
+    after(() => session?.browser.close());
+
+    test('saves a PDF uploaded in the form in one commit with its page count and a WebP cover of its first page', { timeout: 300_000 }, async () => {
+      await openNew(page(), 'document-library', '.field[data-key-path="file"] .konzilo-document');
+      const pdf = pdfOf({ pages: 2 });
+      await choosePdf('Quarterly report.pdf', pdf, 2);
+      await page().getByRole('textbox', { name: 'Title', exact: true }).fill('Quarterly report');
+      await page().getByRole('textbox', { name: 'Slug', exact: true }).fill('quarterly-report');
+      await save();
+      made = await entryTitled('Quarterly report');
+      assert.match(made.path, /^document-library\/[0-9a-f]{12}\.json$/);
+      assert.equal(made.slug, 'quarterly-report');
+      assert.equal(made.pages, 2);
+      assert.match(made.file, /^\/documents\/quarterly-report-[0-9a-f]{10}\.pdf$/);
+      assert.match(made.cover.src, /^\/media\/quarterly-report-[0-9a-f]{10}\.webp$/);
+      assert.deepEqual(Object.keys(made.cover), ['src'], 'its alt text empty, and the first page\'s');
+      assert.match((await blobOf('source', made.file.slice(1))).toString(), pointerTo(pdf), 'the PDF in Git LFS');
+      const cover = await lfsObject(made.cover.src.slice(1));
+      assert.deepEqual([cover.subarray(0, 4).toString('latin1'), cover.subarray(8, 12).toString('latin1')], ['RIFF', 'WEBP'], 'the cover a WebP, in Git LFS');
+      const [commit] = await (await api(`/repos/${site.name}/source/commits?path=${made.path}&limit=1`)).json();
+      assert.deepEqual(commit.files.map(({ filename }) => filename).sort(), [made.cover.src.slice(1), made.file.slice(1), made.path].sort(), 'in one commit');
+    });
+
+    test('says in the list each entry\'s size and the published and scheduled posts that name it', { timeout: 120_000 }, async () => {
+      await go('#/collections/document-library');
+      const about = (title) => page().locator(`[data-konzilo-about][aria-label^="${title}"]`).first();
+      await about('Annual report').waitFor({ timeout: 30_000 });
+      assert.equal(await about('Annual report').getAttribute('data-konzilo-about'), `${PDF.length} B · Named by “The annual report”`);
+      assert.equal(await about('Drafted').getAttribute('data-konzilo-about'), `${DRAFTED.length} B · Named by no published or scheduled post`, 'a draft names nothing');
+      assert.match(await about('Quarterly report').getAttribute('data-konzilo-about'), /^\d+ B · Named by no published or scheduled post$/);
+    });
+
+    test('takes a corrected file, which keeps the entry and its slug, and draws a new cover', { timeout: 300_000 }, async () => {
+      await go(`#/collections/document-library/entries/${made.path.split('/')[1].replace('.json', '')}`);
+      await fileField().getByRole('button', { name: 'Choose a corrected file…' }).waitFor({ timeout: 30_000 });
+      const corrected = pdfOf({ pages: 5, first: [0.8, 0.1, 0.1] });
+      await choosePdf('Quarterly report.pdf', corrected, 5);
+      await save();
+      const now = await until('the corrected entry', async () => (await entries()).find((one) => one.path === made.path && one.pages === 5), 60_000);
+      assert.equal(now.slug, 'quarterly-report');
+      assert.notEqual(now.file, made.file);
+      assert.match(now.file, /^\/documents\/quarterly-report-[0-9a-f]{10}\.pdf$/);
+      assert.notEqual(now.cover.src, made.cover.src, 'a new cover, of the new first page');
+      assert.match((await blobOf('source', now.file.slice(1))).toString(), pointerTo(corrected));
+    });
+
+    test('refuses to delete an entry a published post names, naming the post, and deletes one only a draft names, its PDF with it', { timeout: 300_000 }, async () => {
+      await go('#/collections/document-library/entries/d0c000000001');
+      await fileField().getByRole('button', { name: 'Choose a corrected file…' }).waitFor({ timeout: 30_000 });
+      await deleteOpen();
+      await page().getByText('“Annual report” was not deleted, since a published or scheduled post names it: “The annual report”. Take the document out of them first.').waitFor({ timeout: 30_000 });
+      assert.ok((await entries()).some(({ path }) => path === 'document-library/d0c000000001.json'), 'the entry stands');
+
+      await go('#/collections/document-library/entries/d0c000000002');
+      await page().getByRole('textbox', { name: 'Title', exact: true }).waitFor({ timeout: 30_000 });
+      await page().waitForFunction(() => document.querySelector('.field[data-key-path="title"] input')?.value === 'Drafted');
+      await deleteOpen();
+      await until('the deletion', async () => !(await entries()).some(({ path }) => path === 'document-library/d0c000000002.json'), 60_000);
+      assert.equal(await blobOf('source', 'documents/drafted-0123456789.pdf'), null, 'its PDF went with it, which no other entry names');
+      assert.ok(await blobOf('source', 'documents/annual-report-0123456789.pdf'), 'and no other');
+      assert.deepEqual(session.seen.refused, []);
+      assert.deepEqual(session.seen.outside, []);
+    });
   });
 
   test('the public site serves it at its address with its headers and its hash as its ETag, 304 to a request that has it, and a draft\'s not at all', async () => {
