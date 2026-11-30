@@ -16,6 +16,10 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Reviewer**: The customer's role for someone who must read what is coming without changing anything, such as a chief executive, a board member or a legal adviser: an account of their own, with a second factor, in the site's team `reviewers`, which signs in to the live preview in a tab of its own and sees there what an Editor sees, never enters Sveltia, and cannot save, publish or comment. Not an editor. _Avoid_: viewer, guest, read-only editor, approver.
 
+**Removed account**: The account of a person an Admin has taken off the site: it can no longer sign in or save, and it is kept, so that the person's earlier saves still name them. The *Users* page lists it only when asked to show every account, and an Admin may give it a role again, or delete it for good. _Avoid_: archived (an archive moves a site), deactivated, deleted.
+
+**Deleted account**: A removed account an Admin has then deleted from Forgejo on purpose, after typing its name to confirm, so that it can never be given a role again. Konzilo keeps its name, so that every form's history still names the person behind each of their saves. _Avoid_: purged account.
+
 **Instance administrator**: Kntnt's account on a customer's Forgejo, listed to nobody else. _Avoid_: Admin.
 
 **Operator**: The person at Kntnt who runs the hosting layer's servers and may run every job on them. _Avoid_: admin, sysadmin.
@@ -168,7 +172,11 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Timeline**: The moments at which the site will change, *now* first and then each moment a scheduled post or a draft with a moment goes out, or a post whose triggers hold then; the live preview shows the site as it stands at one of them. _Avoid_: time travel, future view.
 
-**Share link**: A secret link to one post not yet published, which lets someone without a login read it in a static preview build for three days, or until revoked. _Avoid_: public preview, magic link.
+**Share link**: A secret link to one post not yet published, which lets someone without a login read it in a static preview build for as many days as an Admin sets, three by default, until revoked or until the post is published. _Avoid_: public preview, magic link.
+
+**Open share link**: A share link that opens for whoever holds it. _Avoid_: public link, anonymous link.
+
+**Personal share link**: A share link made for one e-mail address and sent there, which opens in a browser only once a one-time code mailed to that address has been typed in, and which tells the editor who opened it and when. _Avoid_: protected link, private link.
 
 **Preview toolbar**: The small bar on every page of the live preview in a tab of its own, which says what the page is built from, a post with its status or a term, and, for someone who may write, leads to its form on the admin host, and lists the timeline, with the moment the page shows; it is dragged anywhere, and tucks into a tab on the left or right edge. _Avoid_: admin bar, edit bar.
 
