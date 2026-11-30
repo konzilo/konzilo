@@ -6,14 +6,16 @@
 // makes a personal link for one address, once an Admin has turned mail on, and this local copy
 // writes its mail to the service's log; a browser with no session follows it, asks for a code,
 // which reaches the log too, types it in and reads the draft, and the post's form names the
-// opening. Neither the web server's log nor the service's holds an open link's secret, a cookie or
+// opening. An Editor makes a link of her own and is told that the *Share links* page is an Admin's,
+// and the Admin finds every link there, the personal one with its recipient and opening, and
+// revokes the Editor's, which then answers 403. Neither the web server's log nor the service's holds an open link's secret, a cookie or
 // the post, and the web server's holds neither a personal link's secret nor its code.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { idOf } from '../src/demo-source.js';
-import { ENGINES, openEditor, signIn } from './lib/editor.js';
+import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
 
 const ID = 'a5a4e000000a';
@@ -36,7 +38,7 @@ describe('share links', () => {
   const mailsLogged = () => site.compose('logs', '--no-color', 'editors').split('\n').map((line) => line.replace(/^[^|]*\| ?/, '')).join('\n').split(LOCAL).slice(1);
 
   before(async () => {
-    site = await makeSite();
+    site = await makeSite({ name: `accept-share-${process.pid}`, people: 'anna:admin,ebba:editor' });
     site.up('--build');
     // The draft, saved as anna saves, from an article of the demo content, and the public site
     // built from it, which leaves it out.
@@ -173,6 +175,48 @@ describe('share links', () => {
     await editor.page.getByText(/^For adviser@example\.org: Open until/).waitFor({ timeout: 60_000 });
     await editor.page.locator('[data-share-opening]').filter({ hasText: /^Opened \d/ }).waitFor({ timeout: 30_000 });
   }, { timeout: BUILT_WITHIN + 120_000 });
+
+  test('an Admin revokes an Editor\'s link on the Share links page, and it answers 403, while the Editor is told the page is an Admin\'s', async () => {
+    assert.ok(personal?.cookie, 'a personal link was opened');
+    // A secret posted as the page that loads nothing posts it: 303 while its link is open.
+    const opening = (secret) => fetch(`${site.origin.preview}/share/`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `secret=${encodeURIComponent(secret)}` });
+    let secret;
+    const ebba = await openEditor('chromium', site);
+    try {
+      await signIn(ebba, site, seeded(site, 'ebba'));
+      await ebba.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+      const token = await ebba.page.evaluate(() => JSON.parse(localStorage.getItem('sveltia-cms.user')).token);
+      const made = await fetch(`${site.origin.admin}/_konzilo/shares`, { method: 'POST', headers: { authorization: `token ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ path: PATH }) });
+      assert.equal(made.status, 201);
+      secret = (await made.json()).link.split('#')[1];
+      assert.equal((await opening(secret)).status, 303, 'her link opens');
+      await ebba.page.evaluate(() => {
+        window.location.hash = '#/pages/shares';
+      });
+      await ebba.page.getByText('Only an Admin may see every share link of the site.').waitFor({ timeout: 30_000 });
+      assert.equal(await ebba.page.getByRole('table').count(), 0);
+    } finally {
+      await ebba.browser.close();
+    }
+
+    await editor.page.evaluate(() => {
+      window.location.hash = '#/pages/shares';
+    });
+    const table = editor.page.getByRole('table', { name: 'Share links, the latest made first' });
+    await table.waitFor({ timeout: 60_000 });
+    const mine = table.getByRole('row').filter({ hasText: 'adviser@example.org' });
+    await mine.first().waitFor();
+    assert.match(await mine.first().textContent(), /Opened \d/, 'a personal link with its recipient and who opened it');
+    assert.ok(await table.getByRole('link', { name: TITLE }).count() >= 3, 'each link\'s post by its title');
+    await editor.page.getByLabel('Made by').selectOption('ebba');
+    const hers = table.locator('tbody tr');
+    assert.equal(await hers.count(), 1, 'the Editor\'s link alone');
+    assert.equal(await hers.getAttribute('data-share'), 'open');
+    await hers.getByRole('button', { name: 'Revoke' }).click();
+    await editor.page.getByText(/^The link was revoked\./).waitFor({ timeout: 30_000 });
+    await table.locator('tbody tr[data-share="revoked"]').waitFor({ timeout: 30_000 });
+    assert.equal((await opening(secret)).status, 403, 'and it answers 403');
+  }, { timeout: 300_000 });
 
   test('neither the web server\'s log nor the service\'s holds the secret, the cookie or the post', () => {
     assert.ok(link, 'a link was made');
