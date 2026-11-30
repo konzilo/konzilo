@@ -514,13 +514,23 @@ describe('a site in Compose', () => {
         await openArticle(page, title);
         const editor = page.locator('.konzilo-body-visual .ProseMirror');
         await editor.waitFor({ timeout: 30_000 });
-        await editor.locator('p').first().click();
-        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
+        // The second paragraph, as the test before made the first one's first word bold, which
+        // what is typed before it would take.
+        const paragraph = editor.locator('> p').nth(1);
+        await paragraph.click();
+        await paragraph.evaluate((element) => {
+          const range = document.createRange();
+          range.setStart(element.firstChild, 0);
+          const selection = document.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+        });
+        await page.waitForTimeout(100);
         await page.keyboard.type(`${word} `, { delay: 30 });
         await page.waitForTimeout(100);
         const newLink = async () => {
-          await editor.locator('p').first().evaluate((paragraph, text) => {
-            const node = paragraph.firstChild;
+          await paragraph.evaluate((element, text) => {
+            const node = element.firstChild;
             const range = document.createRange();
             range.setStart(node, 0);
             range.setEnd(node, text.length);
