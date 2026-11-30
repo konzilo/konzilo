@@ -861,6 +861,22 @@ describe('the body field, alone', () => {
       assert.equal(await call('value'), body, 'an undo gives the bytes back');
     });
 
+    test('to a document is chosen by its title, marked as a document, with no heading, and written by its ID', async () => {
+      const REPORT = { id: 'd0c000000001', kind: 'document', title: 'Annual report 2026', address: '/documents/annual-report-2026.pdf' };
+      await call('open', 'Read the report first.', { titles: [...TITLES, REPORT] });
+      await newLink('the report');
+      await address().pressSequentially('annual', { delay: KEY_DELAY });
+      const option = editing().getByRole('option', { name: /Annual report 2026/ });
+      await option.waitFor();
+      assert.equal(await option.locator('.konzilo-link-kind').textContent(), 'Document');
+      await address().press('Enter');
+      assert.equal(await address().inputValue(), 'konzilo:d0c000000001');
+      assert.match(await about().textContent(), /^Annual report 2026Document$/, 'no state, as the post that links to it publishes it');
+      assert.equal(await editing().getByRole('combobox', { name: 'Heading' }).isVisible(), false);
+      await done();
+      assert.equal(await call('value'), 'Read [the report](konzilo:d0c000000001) first.');
+    });
+
     test('leads to one of the target\'s headings where one is chosen, none by default', async () => {
       await call('open', 'Read the guide first.', { titles: TITLES });
       await newLink('the guide');
@@ -964,7 +980,7 @@ describe('the body field, alone', () => {
         await editing().getByRole('option', { name: /Sveltia: a guide to Node\.js/ }).waitFor();
       }
       await address().fill('example.com');
-      await editing().getByText('No post or term page is called that.').waitFor();
+      await editing().getByText('No post, term page or document is called that.').waitFor();
       await done();
       assert.equal(await call('value'), 'Read [the guide](example.com) first.');
     });

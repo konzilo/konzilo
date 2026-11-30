@@ -38,6 +38,7 @@ const NOTE = 'notes/dddddddddddd.md';
 const TOPIC = 'topics/eeeeeeeeeeee.json';
 const AUTHOR = 'authors/ffffffffffff.json';
 const ENTRY = 'image-library/gggggggggggg.json';
+const DOCUMENT = 'document-library/d0c000000001.json';
 
 const post = (fields, body = 'Text.\n') => `---\n${Object.entries(fields).map(([name, value]) => `${name}: ${value}`).join('\n')}\n---\n${body}`;
 
@@ -49,6 +50,7 @@ const SOURCE = {
   [TOPIC]: '{ "name": "Harbours", "slug": "harbours" }',
   [AUTHOR]: '{ "name": "Anna" }',
   [ENTRY]: '{ "src": "/media/a.webp", "alt": "A" }',
+  [DOCUMENT]: '{ "title": "Annual report 2026", "slug": "annual-report-2026", "file": "/documents/annual-report-2026-0123456789.pdf", "pages": 48 }',
   'settings.json': '{}',
 };
 
@@ -151,13 +153,14 @@ describe('the list of titles', () => {
         { id: 'aaaaaaaaaaaa', type: 'article', title: 'The harbour', status: 'published', published: true, address: '/the-harbour/', anchors: [{ anchor: 'the-quay', text: 'The quay' }, { anchor: 'inside', text: 'Inside a section' }] },
         { id: 'bbbbbbbbbbbb', type: 'article', title: 'The lighthouse', status: 'draft', published: false, address: null, anchors: [] },
         { id: 'cccccccccccc', type: 'article', title: 'The ferry', status: 'scheduled', published: false, address: null, anchors: [] },
+        { id: 'd0c000000001', kind: 'document', title: 'Annual report 2026', address: '/documents/annual-report-2026.pdf' },
         { id: 'eeeeeeeeeeee', taxonomy: 'topics', title: 'Harbours', published: true, address: '/topics/harbours/' },
       ],
     });
   }));
   test('answers a Reviewer, who may read the source, and tells whoever may not nothing', withService({}, async ({ titles }) => {
     assert.equal((await titles('rut')).status, 200);
-    assert.equal((await titles('anna')).body.titles.length, 4);
+    assert.equal((await titles('anna')).body.titles.length, 5);
     for (const who of ['olle', 'nobody', null]) {
       const answer = await titles(who);
       assert.equal(answer.status, 401);
@@ -170,7 +173,7 @@ describe('the list of titles', () => {
 
   test('reads the source again once its latest commit has moved, and only the files whose version is new', withService({}, async ({ titles, save, asked, blobsAsked }) => {
     await titles('ebba');
-    assert.equal(blobsAsked.length, 4, 'only the posts and terms a link may lead to are read');
+    assert.equal(blobsAsked.length, 5, 'only the posts, terms and documents a link may lead to are read');
     asked.length = 0;
     blobsAsked.length = 0;
     await titles('ebba');
@@ -182,13 +185,14 @@ describe('the list of titles', () => {
       ['aaaaaaaaaaaa', 'The harbour', 'published'],
       ['bbbbbbbbbbbb', 'The new lighthouse', 'draft'],
       ['hhhhhhhhhhhh', 'The pier', 'published'],
+      ['d0c000000001', 'Annual report 2026', null],
       ['eeeeeeeeeeee', 'Harbours', null],
     ].map(([id, title, status]) => (status === null ? [id, title, undefined] : [id, title, status])));
     assert.equal(answer.body.titles[2].published, false, 'a post no build has published is not published yet');
   }));
 
   test('says what the last build published, and nothing is published before a build has finished', withService({ record: null }, async ({ titles, control }) => {
-    assert.deepEqual((await titles('ebba')).body.titles.map(({ published, address }) => [published, address]), [[false, null], [false, null], [false, null], [false, null]]);
+    assert.deepEqual((await titles('ebba')).body.titles.filter((one) => one.kind !== 'document').map(({ published, address }) => [published, address]), [[false, null], [false, null], [false, null], [false, null]]);
     control.writeRecord({ ...RECORD, posts: { ...RECORD.posts, [PUBLISHED]: { ...RECORD.posts[PUBLISHED], address: '/harbour/' } } });
     assert.equal((await titles('ebba')).body.titles[0].address, '/harbour/', 'a new build is read at the next request');
   }));
@@ -206,13 +210,34 @@ describe('the list of titles', () => {
       'pages/sv-SE/bbbbbbbbbbbb.md': post({ status: 'draft' }),
       'pages/de-DE/cccccccccccc.md': post({ title: 'Über uns' }),
       'pages/dddddddddddd.md': post({ title: 'No language' }),
+      'document-library/d0c000000001.json': '{ "title": { "sv_SE": "Årsredovisning", "en_GB": "Annual report" }, "slug": "annual-report", "file": "/documents/a.pdf" }',
+      'document-library/d0c000000002.json': '{ "title": { "sv_SE": "Bara svenska" }, "slug": "Not A Slug", "file": "/documents/b.pdf" }',
+      'document-library/sv-SE/d0c000000003.json': '{ "title": "In a folder no entry is in", "slug": "c", "file": "/documents/c.pdf" }',
     },
     record: { posts: { 'pages/sv-SE/aaaaaaaaaaaa.md': { state: 'live', address: '/sv/om-oss/', shown: true } } },
   }, async ({ titles }) => {
-    assert.deepEqual((await titles('ebba')).body.titles, [
+    assert.deepEqual((await titles('ebba')).body.titles.filter((one) => one.kind !== 'document'), [
       { id: 'aaaaaaaaaaaa', language: 'en-GB', type: 'page', title: 'About us', status: 'published', published: false, address: null, anchors: [] },
       { id: 'aaaaaaaaaaaa', language: 'sv-SE', type: 'page', title: 'Om oss', status: 'published', published: true, address: '/sv/om-oss/', anchors: [] },
       { id: 'bbbbbbbbbbbb', language: 'sv-SE', type: 'page', title: 'bbbbbbbbbbbb', status: 'draft', published: false, address: null, anchors: [] },
     ]);
+    assert.deepEqual((await titles('ebba')).body.titles.filter((one) => one.kind === 'document'), [
+      { id: 'd0c000000001', kind: 'document', title: 'Annual report', address: '/documents/annual-report.pdf' },
+      { id: 'd0c000000002', kind: 'document', title: 'Bara svenska', address: null },
+    ], 'a document in its main language\'s title, else another\'s, and with no address where its slug is none');
   }));
+});
+
+test('what the Redirects page lists leaves the documents out, which have no page of their own', async () => {
+  const { titleList } = await import('../src/service/titles.js');
+  const blob = (path) => `blob-${path}`;
+  const ask = async (path) => {
+    const body = path.startsWith('/branches/') ? { commit: { id: 'c1' } }
+      : path.startsWith('/git/trees/') ? { tree: Object.keys(SOURCE).map((one) => ({ path: one, type: 'blob', sha: blob(one) })), truncated: false }
+        : new URL(`http://x${path}`).searchParams.get('shas').split(',').map((sha) => ({ sha, content: Buffer.from(SOURCE[sha.slice('blob-'.length)]).toString('base64') }));
+    return { json: async () => body };
+  };
+  const { posts, terms } = await titleList({ ask, site: () => ONE_LANGUAGE, record: () => RECORD }).addresses();
+  assert.deepEqual(posts.map(({ id }) => id), ['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'cccccccccccc']);
+  assert.deepEqual(terms.map(({ id }) => id), ['eeeeeeeeeeee']);
 });
