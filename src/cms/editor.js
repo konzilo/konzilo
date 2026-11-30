@@ -33,6 +33,7 @@ import { registerDeleted } from './deleted/register.js';
 import { registerPassage } from './passage/register.js';
 import { registerNotFound } from './not-found/register.js';
 import { registerFeeds } from './feeds/register.js';
+import { registerUsers } from './users/register.js';
 import { chosenLanguage, followSite, languageChanged, loadedWith, say, useInterfaceLanguage } from './interface-language.js';
 import './form.css';
 // The preview's window hides its pane by these; template.js, which shows it, is read by tests too.
@@ -80,6 +81,8 @@ function start() {
   registerConsentRecords(CMS);
   // Every release has a policy, which reports what it blocks (ADR 0051).
   registerViolations(CMS);
+  // Every site has its people, whom an Admin adds (ADR 0008).
+  registerUsers(CMS);
   // Before the parts' check at Save, which reads what the groups hold.
   registerGroups(CMS, config, konzilo.groups);
   registerParts(CMS, config);
