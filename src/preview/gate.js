@@ -22,6 +22,7 @@ import { connect } from 'node:net';
 
 import { DRAFT_PATH, HEALTH_PATH, MOMENT_PARAMETER, momentKey, NOW, SESSION_PATH, SIGN_IN_PATH, WHERE_PATH } from '../cms/preview/paths.js';
 import { cookieIn } from '../cookies.js';
+import { slugOfAddress } from '../format/documents.js';
 import { accessTo, CREDENTIAL } from '../forgejo.js';
 import { forgejoSignIn, SIGN_IN_LASTS, STATE } from './sign-in.js';
 import { previewStage } from './stage.js';
@@ -47,7 +48,7 @@ const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const NOT_FOUND = new Set([404, 410]);
 // As many steps of a redirect as are followed, about what a visitor's browser would take.
 const MOST_STEPS = 10;
-const DROPPED = new Set(['x-frame-options', 'content-security-policy', 'content-security-policy-report-only', 'reporting-endpoints', 'strict-transport-security', 'cache-control', 'x-robots-tag', 'set-cookie', 'connection', 'keep-alive', 'transfer-encoding']);
+const DROPPED = new Set(['x-frame-options', 'x-content-type-options', 'content-security-policy', 'content-security-policy-report-only', 'reporting-endpoints', 'strict-transport-security', 'cache-control', 'x-robots-tag', 'set-cookie', 'connection', 'keep-alive', 'transfer-encoding']);
 // What a page with the toolbar in it is asked for without, so that the dev server gives the whole
 // page, unpacked, and what it says of the page it gave, which the toolbar makes another.
 const ASKED_WHOLE = ['accept-encoding', 'if-none-match', 'if-modified-since'];
@@ -55,6 +56,10 @@ const OF_THE_PAGE = new Set(['content-length', 'etag', 'last-modified']);
 // How many pages, each as it was last drawn at a moment, are kept for a browser that asks for
 // one again while the dev server shows another.
 const PAGES_KEPT = 200;
+
+// Whether the dev server's answer at `path` is a document it serves (document-files.js).
+const isDocument = (path, status, headers) => slugOfAddress(new URL(path, 'http://preview').pathname) !== null
+  && (status === 304 || (status === 200 && /^application\/pdf\b/i.test(headers['content-type'] ?? '')));
 
 const digest = (secret) => createHash('sha256').update(secret).digest('hex');
 
@@ -122,6 +127,10 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': `frame-ancestors ${adminOrigin}`,
   };
+  // A document keeps what the dev server gives it, its type, its name and its ETag, as the public
+  // site serves it (ADR 0051), under the gate's own headers, its policy a bare sandbox, so that
+  // script in it never runs in this host's origin, framed for the editor alone.
+  const ownFor = (path, status, headers) => (isDocument(path, status, headers) ? { ...own, 'Content-Security-Policy': `sandbox; frame-ancestors ${adminOrigin}` } : own);
   const forTheEditor = { 'Access-Control-Allow-Origin': adminOrigin, 'Access-Control-Allow-Credentials': 'true', Vary: 'Origin' };
 
   const answer = (outgoing, status, value, headers = {}) => {
@@ -320,7 +329,7 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     const forward = request({ host: '127.0.0.1', port: dev.port, path: incoming.url, method: incoming.method, headers: forwarded(incoming) }, (from) => {
       const kept = Object.fromEntries(Object.entries(from.headers).filter(([name]) => !DROPPED.has(name)));
       if (kept.location?.startsWith(`http://127.0.0.1:${dev.port}`)) kept.location = kept.location.slice(`http://127.0.0.1:${dev.port}`.length) || '/';
-      outgoing.writeHead(from.statusCode, { ...kept, ...own });
+      outgoing.writeHead(from.statusCode, { ...kept, ...ownFor(incoming.url, from.statusCode, from.headers) });
       return from.pipe(outgoing);
     });
     forward.on('error', () => {
@@ -354,9 +363,10 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       outgoing.writeHead(204, own);
       return outgoing.end();
     }
-    const rest = Object.fromEntries(Object.entries(headers).filter(([name]) => !OF_THE_PAGE.has(name)));
+    const document = isDocument(incoming.url, status, headers);
+    const rest = Object.fromEntries(Object.entries(headers).filter(([name]) => document ? name !== 'content-length' : !OF_THE_PAGE.has(name)));
     const page = toolbarFor !== null && takesToolbar({ statusCode: status, headers }) ? Buffer.from(withToolbar(body.toString('utf8'), toolbarFor(status)), 'utf8') : body;
-    outgoing.writeHead(status, { ...rest, ...own, ...more, 'Content-Length': String(page.length) });
+    outgoing.writeHead(status, { ...rest, ...ownFor(incoming.url, status, headers), ...more, 'Content-Length': String(page.length) });
     return outgoing.end(incoming.method === 'HEAD' ? undefined : page);
   };
 
@@ -382,7 +392,8 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       // Drawn from what the folder shows, which is this moment's latest version as it begins.
       const shown = runner.version(moment);
       const page = await drawnBy(incoming, path);
-      if (shown !== null) keepDrawn(drawnKey(moment, shown, path), page);
+      // A document, which may be large, is not kept: it is asked for again.
+      if (shown !== null && !isDocument(path, page.status, page.headers)) keepDrawn(drawnKey(moment, shown, path), page);
       return page;
     });
   };

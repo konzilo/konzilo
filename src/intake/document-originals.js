@@ -52,13 +52,15 @@ export function documentsIn(checkout) {
 // entry of the document library whose ID another file holds, as a post that names the document
 // does, each file it gives. Found in the text, as namedOriginals() finds an image, so that a
 // document a draft names is among them, which a live preview shows, and one nothing names is not,
-// as most of a large library is: the build fetches the LFS objects of these alone.
-export function namedDocumentOriginals(checkout) {
+// as most of a large library is: the build fetches the LFS objects of these alone. `more`: texts
+// beside the checkout's own, such as the drafts a live preview shows, whose documents count too.
+export function namedDocumentOriginals(checkout, more = []) {
   const paths = walk(checkout).map((path) => relative(checkout, path));
   const inFolder = (path, folder) => path.startsWith(`${folder}/`);
   const text = paths
     .filter((path) => ![MEDIA_FOLDER, DOCUMENTS_FOLDER, DOCUMENT_LIBRARY_FOLDER].some((folder) => inFolder(path, folder)))
     .map((path) => readFileSync(join(checkout, path), 'utf8'))
+    .concat(more)
     .join('\n');
   const named = new Set();
   for (const path of paths.filter((one) => inFolder(one, DOCUMENT_LIBRARY_FOLDER) && one.endsWith('.json'))) {

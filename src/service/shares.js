@@ -23,11 +23,12 @@
 // its codes are written to the log of `editors`, as the forms' mails are.
 
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 
 import { catalogueFor } from '../catalogues.js';
 import { cookieIn } from '../cookies.js';
+import { documentHeaders, documentTag } from '../format/documents.js';
 import { postParts } from '../intake/source.js';
 import { chosenIn } from '../intake/settings.js';
 import { postOf, SHARE_FAILED, SHARE_ID, SHARE_PAGES_FOLDER, SHARE_PATH, shareBuiltIn } from '../share-builds.js';
@@ -673,6 +674,27 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     if (answer === null) {
       outgoing.writeHead(404, { ...headers, ...SHARED, 'content-type': 'text/plain; charset=utf-8' });
       return outgoing.end();
+    }
+    // A document the post names, which may be large, is served as it is read, with a document's
+    // own headers, its ETag among them, as the public site serves it (ADR 0051), under the share's
+    // own: never kept, never indexed.
+    const document = answer.status === 200 ? (built.documents ?? []).find(({ address }) => address === rest) : undefined;
+    if (document) {
+      let handle;
+      try {
+        handle = openSync(answer.file, 'r');
+      } catch {
+        return page(outgoing, 503, SHARE_PAGES.preparing, { refresh: LOOKS_AGAIN, headers: { 'retry-after': String(LOOKS_AGAIN) } });
+      }
+      const own = Object.fromEntries(documentHeaders(document.name).map(([name, value]) => [name.toLowerCase(), value]));
+      outgoing.writeHead(200, { ...headers, ...own, etag: documentTag(document.hash), ...SHARED, 'content-length': fstatSync(handle).size });
+      const stream = createReadStream(null, { fd: handle });
+      if (incoming.method === 'HEAD') {
+        stream.destroy();
+        return outgoing.end();
+      }
+      stream.on('error', (error) => outgoing.destroy(error));
+      return stream.pipe(outgoing);
     }
     let bytes;
     try {

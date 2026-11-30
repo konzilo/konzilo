@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -10,6 +11,7 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
+import { documentList, writeDocuments } from '../src/astro/document-files.js';
 import { CHECK_BROKE, intakeCommand, NOT_BUILT, NOT_READ, NOT_RELEASED, shareBuild, siteBuild, TOOK_TOO_LONG } from '../src/build/build.js';
 import { TookTooLong } from '../src/build/command.js';
 import { buildControl } from '../src/build/record.js';
@@ -752,6 +754,45 @@ describe('a build', () => {
     assert.deepEqual(readdirSync(made.pages).sort(), ['shared']);
     assert.deepEqual(readdirSync(join(site.siteFolder, 'content', 'articles')), ['first.md'], 'the public content holds no draft');
     assert.equal(existsSync(join(site.siteFolder, 'share-content', '.git')), false);
+  });
+
+  // A share link's build holds the documents its post names, as its published posts' are held
+  // on the public site, and none another post names, whatever the public content folder holds.
+  test('a share link\'s build holds the documents its post names, and no others', async () => {
+    const reports = { language: 'en_GB', types: { report: { label: 'Report', plural: 'Reports', collection: 'reports', address: '/{slug}/', elements: ['paragraph'], fields: { file: { label: 'File', type: 'document', control: 'document', most: 1 } } } } };
+    const entry = (slug) => `${JSON.stringify({ title: slug, slug, file: `/documents/${slug}-0123456789.pdf` })}\n`;
+    const site = newSite({
+      'document-library/d0c000000001.json': entry('published-report'),
+      'document-library/d0c000000002.json': entry('shared-report'),
+      'documents/published-report-0123456789.pdf': '%PDF-1.7\npublished\n',
+      'documents/shared-report-0123456789.pdf': '%PDF-1.7\nshared\n',
+      'reports/aaaaaaaaaaaa.md': post('published', { file: 'd0c000000001' }),
+      'reports/bbbbbbbbbbbb.md': post('shared', { status: 'draft', file: 'd0c000000002' }),
+    }, { described: reports });
+    await site.build()();
+    assert.ok(existsSync(join(site.siteFolder, 'content/documents/published-report.pdf')));
+    const make = shareBuild({
+      source: site.source,
+      content: site.content,
+      siteFolder: site.siteFolder,
+      roles: site.roles,
+      intake: site.intake,
+      // As the site's build writes them (document-files.js).
+      astro: async (given) => {
+        rmSync(given.built, { recursive: true, force: true });
+        mkdirSync(given.built, { recursive: true });
+        const documents = writeDocuments(given.built, join(site.siteFolder, given.environment.KONZILO_CONTENT));
+        writeFileSync(join(given.built, '_documents'), documentList(documents));
+        writeFileSync(join(given.built, '_headers'), "/*\n  X-Content-Type-Options: nosniff\n/documents/*\n  Content-Type: application/pdf\n");
+        return given.built;
+      },
+    });
+    const made = await make({ id: 'AAAAAAAAAAAAAAAAAAAAAA', path: 'reports/bbbbbbbbbbbb.md' });
+    assert.deepEqual(readdirSync(join(made.pages, 'documents')), ['shared-report.pdf']);
+    assert.equal(readFileSync(join(made.pages, 'documents/shared-report.pdf'), 'utf8'), '%PDF-1.7\nshared\n');
+    assert.deepEqual(made.documents, [{ address: '/documents/shared-report.pdf', name: 'shared-report.pdf', hash: createHash('sha256').update('%PDF-1.7\nshared\n').digest('hex') }]);
+    assert.deepEqual(made.headers, [['X-Content-Type-Options', 'nosniff']]);
+    assert.equal(existsSync(join(made.pages, '_documents')), false);
   });
 
 });

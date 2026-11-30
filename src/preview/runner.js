@@ -10,6 +10,7 @@ import { join, relative } from 'node:path';
 
 import { pageLanguage } from '../astro/languages.js';
 import { momentKey, NOW } from '../cms/preview/paths.js';
+import { DOCUMENT } from '../format/documents.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from '../format/post-status.js';
 import { keyOf } from '../format/redirects.js';
@@ -27,6 +28,18 @@ const KEPT = 15 * 60 * 1000;
 // library commits it at once, and the draft that names it comes right after.
 const JUST_UPLOADED = 1000;
 const NAMED_IMAGE = /\/media\/([^\s)"'>?#\\]+)/g;
+const LINKED = /konzilo:([A-Za-z0-9_-]+)/g;
+
+// The IDs a draft at `path` names, `fields` its form's values and `contents` its file: each
+// document its fields of kind `document` name, and whatever a link in its body leads to by ID.
+function idsNamed(site, path, fields, contents) {
+  const type = Object.values(site.types).find(({ collection }) => collection === path.split('/')[0]);
+  const inFields = (type?.fields ?? []).filter(({ kind }) => kind === DOCUMENT).flatMap(({ name }) => [fields[name]].flat());
+  return [...inFields.filter((id) => typeof id === 'string' && id !== ''), ...[...contents.matchAll(LINKED)].map(([, id]) => id)];
+}
+
+// The ID a source file holds, by its name.
+const idOfPath = (path) => path.split('/').at(-1).replace(/\.[^.]*$/, '');
 
 // A refusal as the pane and a page of the gate's show it: by its field or its block, with its
 // name and values, which they show in the interface language.
@@ -140,11 +153,21 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     return images.of;
   };
 
-  // Whether a draft names an original that has not reached this checkout.
+  // Whether a draft names an original that has not reached this checkout, or an entry of the
+  // document library, or anything else it names by ID.
   const namesWhatIsNotHere = () => {
     const here = new Set([...source.originals(), ...[...drafts.values()].flatMap(({ images: own }) => own)].map(({ path }) => path));
-    return [...drafts.values()].some(({ contents }) => [...contents.matchAll(NAMED_IMAGE)].some(([, name]) => !here.has(`media/${decoded(name)}`)));
+    if ([...drafts.values()].some(({ contents }) => [...contents.matchAll(NAMED_IMAGE)].some(([, name]) => !here.has(`media/${decoded(name)}`)))) return true;
+    const named = [...drafts.values()].flatMap(({ named: ids }) => ids);
+    if (named.length === 0) return false;
+    const ids = new Set([...source.files().map(({ path }) => idOfPath(path)), ...[...drafts.keys()].map(idOfPath)]);
+    return named.some((id) => !ids.has(id));
   };
+
+  // What a document's original is, by its path in the checkout, as document-originals.js gives
+  // it, with the objects of those a saved file or a draft names fetched: none where the source
+  // gives no documents.
+  const documentsFor = async (texts) => (source.documents ? source.documents(texts) : () => null);
 
   // What is saved, and the drafts still kept, read once for each new commit or draft changed.
   const gather = async () => {
@@ -163,7 +186,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     const unsaved = [...drafts.values()].flatMap(({ images: own }) => own.map((image) => ({ ...image, unsaved: true })));
     const named = new Set(unsaved.map(({ path }) => path));
     const originals = [...source.originals().filter(({ path }) => !named.has(path)), ...unsaved];
-    input = { from, files, drafts: [...drafts.keys()], images: await imagesFor(namedOriginals(originals, files), source.head()) };
+    input = { from, files, drafts: [...drafts.keys()], images: await imagesFor(namedOriginals(originals, files), source.head()), documents: await documentsFor([...inDrafts.values()]) };
   };
 
   // The ledger a moment's run goes on from: its own last one, else now's, else the one the
@@ -188,7 +211,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     const last = runs.get(key);
     const clock = moment === null ? now() : new Date(moment);
     if (last?.from === input.from && !(moment === null && last.result.next && new Date(last.result.next) <= clock)) return last;
-    const given = { files: input.files, site, now: clock, ledger: ledgerFor(key), images: input.images, adminHost, publicHosts, components, assume: now() };
+    const given = { files: input.files, site, now: clock, ledger: ledgerFor(key), images: input.images, documents: input.documents, adminHost, publicHosts, components, assume: now() };
     // Every saved post, as it stands at this moment. Should its check break on one, the preview
     // goes on as it was before it showed them, with the drafts someone looks at alone.
     let result;
@@ -320,7 +343,8 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     // `moment`, the one it goes out at, or null, now, where it is out already or has none.
     take({ path, fields, images: given = [] }) {
       return inTurn(async () => {
-        drafts.set(path, { contents: draftFile(fields), images: given.map(unsavedImage), touched: now() });
+        const contents = draftFile(fields);
+        drafts.set(path, { contents, images: given.map(unsavedImage), named: idsNamed(site, path, fields, contents), touched: now() });
         changes += 1;
         await gather();
         const own = runAt(null).result.posts.find(({ file }) => file === path);
