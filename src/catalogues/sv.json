@@ -56,6 +56,8 @@
   "site.lightbox.previous": "Föregående bild",
   "site.lightbox.next": "Nästa bild",
   "site.lightbox.place": "{at} av {all}",
+  "site.document.file": "{type}, {size}",
+  "site.document.type.pdf": "PDF",
   "site.embed.noScript": "Webbplatsens skript har inte körts, så innehållet kan varken be om ditt samtycke eller laddas.",
   "site.notFound.title": "Sidan finns inte",
   "site.notFound.text": "Det finns ingen sida på den här adressen. Den kan ha flyttats, eller så är länken hit fel.",

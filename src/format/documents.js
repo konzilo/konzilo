@@ -105,3 +105,29 @@ export function readDocumentEntry(value, locales) {
 // A document's facts file, `documents/<slug>.json`: its title, its type, its size in bytes, its
 // pages, its original's SHA-256, and its cover, a master and its alt text, or null.
 export const factsText = ({ title, size, pages, hash, cover }) => `${JSON.stringify({ title, type: PDF, size, pages, hash, cover }, null, 2)}\n`;
+
+// The units a document's size is said in, each a thousand of the one before, as a download's size
+// is given.
+const SIZE_UNITS = ['B', 'kB', 'MB', 'GB'];
+
+// A document's size in bytes as a visitor reads it in `locale`, the site's language's locale or a
+// language tag (`sv_SE`, `sv-SE`): in the largest unit it makes one of, with one decimal below ten
+// of them and none from there, in the language's decimal mark, and a no-break space before the
+// unit, `2.4 MB`, `2,4 MB`. Templates and the body's links to documents both say it so.
+export function documentSizeText(bytes, locale) {
+  const tag = typeof locale === 'string' ? locale.replace(/_/g, '-') : undefined;
+  let unit = 0;
+  let value = bytes;
+  while (value >= 1000 && unit < SIZE_UNITS.length - 1) {
+    value /= 1000;
+    unit += 1;
+  }
+  const digits = unit === 0 || value >= 10 ? 0 : 1;
+  // What rounds up to a thousand of one unit is one of the next.
+  if (Number(value.toFixed(digits)) >= 1000 && unit < SIZE_UNITS.length - 1) {
+    value /= 1000;
+    unit += 1;
+  }
+  const number = new Intl.NumberFormat(tag, { maximumFractionDigits: unit === 0 || value >= 10 ? 0 : 1, useGrouping: false }).format(value);
+  return `${number} ${SIZE_UNITS[unit]}`;
+}

@@ -56,6 +56,8 @@
   "site.lightbox.previous": "Previous image",
   "site.lightbox.next": "Next image",
   "site.lightbox.place": "{at} of {all}",
+  "site.document.file": "{type}, {size}",
+  "site.document.type.pdf": "PDF",
   "site.embed.noScript": "The site's script has not run, so this content can neither ask for your consent nor load.",
   "site.notFound.title": "Page not found",
   "site.notFound.text": "There is no page at this address. It may have moved, or the link that led here may be wrong.",
