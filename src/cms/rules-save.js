@@ -41,10 +41,10 @@ export function rulesFileOf(text) {
  * Changes the site's rules. `api`, `repository` and `branch`: the source, as sourceOf() names it.
  * `credential()`: what Sveltia signed in with. `change(rules, released)`: the rules and the entries
  * of `released` as the file holds them now, lists, made into { rules, released }, the next lists,
- * either left out where it stays as it is, with `again` where the change says so, { unchanged: true },
- * or { refusal }, by its name and values; it is called again for each try, with the file as it is
- * then. `message`: the commit's. Gives { saved: true }, with `again` where the change gave it, also
- * where nothing needed saving, or { refusal }; throws where Forgejo cannot be asked or answers
+ * either left out where it stays as it is, with `again` where the change says so,
+ * { unchanged: true }, or { refusal }, by its name and values; it is called again for each try,
+ * with the file as it is then. `message`: the commit's. Gives { saved: true }, with `again` where the change gave it,
+ * also where nothing needed saving, or { refusal }; throws where Forgejo cannot be asked or answers
  * otherwise.
  */
 export async function saveRules({ api, repository, branch, credential, change, message, ask = (...args) => globalThis.fetch(...args), pause = (ms) => new Promise((go) => setTimeout(go, ms)) }) {

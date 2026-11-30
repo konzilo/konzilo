@@ -91,8 +91,9 @@ const blank = (record) => record.every((cell) => cell.trim() === '');
 /**
  * A CSV file of redirect rules, as bytes: { rows }, each { row, from, to, status }, `row` its
  * number in the file, the first line 1, and each cell as the file holds it, trimmed, without the
- * apostrophe an export writes before what would begin a formula, empty where left out; or { refusal }, by its name and values, for a file that cannot be read as such. A row
- * with a cell past the named columns carries { extra: true }. Blank lines are left out.
+ * apostrophe an export writes before what would begin a formula, empty where left out; or
+ * { refusal }, by its name and values, for a file that cannot be read as such. A row with a cell
+ * past the named columns carries { extra: true }. Blank lines are left out.
  */
 export function readCsv(given) {
   let text;

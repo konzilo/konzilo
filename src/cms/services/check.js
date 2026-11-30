@@ -82,10 +82,12 @@ function fieldShown(path, fields) {
  * @param {object} data the services file as the form holds it, `{ services }`
  * @param {object} options
  * @param {string|null} options.adminHost the admin host, which no service may name
- * @param {string[]} options.publicHosts the hosts visitors reach the site on, which no service may name
- * @param {object[]} options.fields the fields of a service, as the generated configuration gives them
- * @returns {{ services: object[], refusal: string|null }} the services as the file will hold them, and
- *   what stops the save, each problem named, or null
+ * @param {string[]} options.publicHosts the hosts visitors reach the site on, which no service may
+ *   name
+ * @param {object[]} options.fields the fields of a service, as the generated configuration gives
+ *   them
+ * @returns {{ services: object[], refusal: string|null }} the services as the file will hold them,
+ *   and what stops the save, each problem named, or null
  */
 export function servicesAtSave(data, { adminHost = null, publicHosts = [], fields = [] }) {
   const services = savedServices(data?.services);

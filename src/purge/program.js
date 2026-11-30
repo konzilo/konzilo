@@ -4,11 +4,11 @@
 // entry that is done names the addresses the entry had, which the service takes out of its counts
 // of addresses not found, and then writes the state again without them (ADR 0040); a purge of a
 // passage changes no address, and names none. Either names each save whose identity it changed by
-// its new one, which the service carries who pushed it over to (ADR 0074). A purge that pushed the source and then stopped or
-// broke is unfinished: the builds stay held back, as the history is half rewritten, no other purge
-// is made, and once the service asks for it to be finished, by its name, it goes on from the first
-// step it had not taken, as it was asked for. Between purges it answers the service's search for
-// a passage, which holds no build back.
+// its new one, which the service carries who pushed it over to (ADR 0074). A purge that pushed the
+// source and then stopped or broke is unfinished: the builds stay held back, as the history is half
+// rewritten, no other purge is made, and once the service asks for it to be finished, by its name,
+// it goes on from the first step it had not taken, as it was asked for. Between purges it answers
+// the service's search for a passage, which holds no build back.
 
 import { progressOf } from './control.js';
 import { PurgeRefusal } from './histories.js';
