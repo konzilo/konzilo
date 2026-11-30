@@ -26,10 +26,11 @@
 // component says it renders the slot in, `Astro.slots.render(name, [place])`,
 // which each presentation and component the slot renders at its top is given
 // as the prop `place`, as given; the core passes nothing on by itself, and a
-// slot rendered with no argument gives none. A block's slot is handed in an
-// element of the core's, `<konzilo>`, as Astro hands a named slot's arguments
-// only to a function within an element, and BlockSlots.astro takes that
-// element out where the component renders the slot with no argument. In the
+// slot rendered with no argument gives none. A block's slot is written as an
+// element of the core's, `<konzilo>`, around that function, as Astro takes a
+// named slot only on an element, and is handed as the function alone
+// (bare-slots.js), so that the component gets the block's HTML with nothing
+// around it whether it renders the slot with an argument or none. In the
 // live preview, a component
 // and a presentation are given their own block's mark as well, in the prop
 // `data-konzilo-block`, to place on their root (BlockMark.astro). The body is
@@ -59,9 +60,9 @@ import components from 'virtual:konzilo/directives';
 import contexts from 'virtual:konzilo/images';
 import './modal.css';
 import BlockMark from './BlockMark.astro';
-import BlockSlots from './BlockSlots.astro';
 import ConsentControls from './ConsentControls.astro';
 import { BLOCK_ATTRIBUTE } from './block-marks.js';
+import { bareSlots } from './bare-slots.js';
 import { bodyParts } from './directives.js';
 import { withLightboxes } from './lightbox.js';
 import { bodyPostLists } from './post-lists.js';
@@ -104,8 +105,7 @@ const lightboxes = {
   const Component = components[part.name];
   if (part.body === null) return marked(<Component {...part.attributes} {...given} />);
   // A component's slots are functions of the place it renders them in, which each body they render
-  // is given; a block's slot is handed in an element of the core's, which BlockSlots.astro removes
-  // where the component renders the slot with no argument.
-  const body = <Component {...part.attributes} {...given} content={part.content}>{(place) => <Astro.self parts={part.parts} place={place} />}{part.blocks.map(({ slot, parts }) => <konzilo slot={slot}>{(place) => <Astro.self parts={parts} place={place} />}</konzilo>)}</Component>;
-  return marked(part.blocks.length === 0 ? body : <BlockSlots>{body}</BlockSlots>);
+  // is given; a block's slot is written on an element of the core's and handed as its function
+  // alone (bare-slots.js).
+  return marked(<Component {...part.attributes} {...given} content={part.content}>{(place) => <Astro.self parts={part.parts} place={place} />}{bareSlots(part.blocks.map(({ slot, parts }) => <konzilo slot={slot}>{(place) => <Astro.self parts={parts} place={place} />}</konzilo>))}</Component>);
 })}

@@ -4,7 +4,10 @@
 // prop `place`, to each post list's presentation and each component that slot renders at its top,
 // and passes nothing on by itself: what a component's own body renders is given only what that
 // component says. A slot rendered with no argument, and a template's body, render as before, with
-// no `place`. The site is built as the public site and as the live preview.
+// no `place`, and the HTML a component reads from a block's slot is the block's alone. The core
+// takes nothing out of what a component renders, so an element called `konzilo`, as the one the
+// core writes each block's slot on, keeps its tags where a component or a body writes it. The site
+// is built as the public site and as the live preview.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -19,7 +22,7 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 const astro = join(core, 'node_modules/astro/bin/astro.mjs');
 const integration = join(core, 'src/astro/index.js');
 
-const containers = ['band', 'column', 'box', 'note', 'plain'];
+const containers = ['band', 'column', 'box', 'note', 'plain', 'peek', 'wrap'];
 const site = {
   language: 'en_GB',
   images: { smallestWidth: 400, displayWidth: 1280 },
@@ -38,7 +41,8 @@ const given = "data-place={Astro.props.place === undefined ? undefined : JSON.st
 // which renders its default slot with a place that is an object; a box, which renders its default
 // slot with the place 'box', whatever it is given; a note, which renders its default slot with
 // `<slot />`; plain, which renders each block's slot with no argument, the first by `<slot name>`
-// and the rest by Astro.slots.render(name); and a list's presentation, each post's title. Each
+// and the rest by Astro.slots.render(name); peek, which reads its first block's HTML; wrap, which
+// writes an element called konzilo of its own; and a list's presentation, each post's title. Each
 // shows on its root the place it is given.
 const components = {
   'src/components/Band.astro': [
@@ -74,6 +78,22 @@ const components = {
     'for (const name of rest) blocks.push(await Astro.slots.render(name));',
     '---',
     `<div class="plain" ${given}><slot name={first} />{blocks.map((html) => <Fragment set:html={html} />)}</div>`,
+    '',
+  ].join('\n'),
+  'src/components/Peek.astro': [
+    '---',
+    "const html = (await Astro.slots.render('block-0')) ?? '';",
+    "const placed = (await Astro.slots.render('block-0', [undefined])) ?? '';",
+    '---',
+    `<div class="peek" data-html={encodeURIComponent(html)} data-placed={encodeURIComponent(placed)} ${given}><Fragment set:html={html} /></div>`,
+    '',
+  ].join('\n'),
+  'src/components/Wrap.astro': [
+    '---',
+    'const { content } = Astro.props;',
+    "const names = content.children.flatMap((node, index) => (node.type === 'element' ? [`block-${index}`] : []));",
+    '---',
+    `<div class="wrap" ${given}><konzilo>own</konzilo>{names.map((name) => <slot name={name} />)}</div>`,
     '',
   ].join('\n'),
   'src/components/List.astro': `---\nconst { posts } = Astro.props;\n---\n<ul class="list" ${given}>{posts.map(({ entry }) => <li>{entry.data.title}</li>)}</ul>\n`,
@@ -123,6 +143,8 @@ const content = {
   'content/sheets/column.md': sheet('column'),
   'content/sheets/plain.md': sheet('plain'),
   'content/sheets/note.md': sheet('note'),
+  'content/sheets/peek.md': post('peek', [':::peek', 'First.', ':::'].join('\n\n')),
+  'content/sheets/wrap.md': post('wrap', [':::wrap', 'In <konzilo>a</konzilo> box.', ':::', 'Out <konzilo>b</konzilo> box.'].join('\n\n')),
 };
 
 const repositories = [];
@@ -130,8 +152,8 @@ after(() => {
   for (const repository of repositories) rmSync(repository, { recursive: true, force: true });
 });
 
-// A site repository with the site's files, built; { status, output, main(path) }, `main` the HTML
-// of a page's main, its lines joined.
+// A site repository with the site's files, built; { status, output, main(path), page(path) },
+// `main` the HTML of a page's main, its lines joined, and `page` that HTML as written.
 async function build(env = {}) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-block-place-'));
   repositories.push(repository);
@@ -148,8 +170,9 @@ async function build(env = {}) {
   write('content/media/barn.webp', await plainImage(sharp, { width: 900, height: 600, format: 'webp' }));
   for (const [path, contents] of Object.entries({ ...components, ...content })) write(path, contents);
   const built = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: { ...astroEnvironment, ...env } });
-  const main = (path) => /<main>(.*)<\/main>/s.exec(readFileSync(join(repository, 'dist', path, 'index.html'), 'utf8'))?.[1].replaceAll('\n', '');
-  return { status: built.status, output: `${built.stdout}\n${built.stderr}`, main };
+  const page = (path) => /<main>(.*)<\/main>/s.exec(readFileSync(join(repository, 'dist', path, 'index.html'), 'utf8'))?.[1];
+  const main = (path) => page(path)?.replaceAll('\n', '');
+  return { status: built.status, output: `${built.stdout}\n${built.stderr}`, main, page };
 }
 
 // A page's main but for what the image service and the lightbox write within it, which their own
@@ -212,5 +235,43 @@ describe('a component that renders a slot with no argument', () => {
     const mark = (block) => ` data-konzilo-block="${block}"`;
     assert.equal(pinned(previewed.main('sheets/note')), expected(`<aside${mark('0')} class="note">`, undefined, mark));
     assert.equal(pinned(previewed.main('sheets/plain')), expected(`<div${mark('0')} class="plain">`, undefined, mark));
+  });
+});
+
+describe('a component that reads a block\'s HTML', () => {
+  // Peek shows on its root the HTML Astro.slots.render() gives it for its block, with no argument
+  // and with [undefined], each URI-encoded, so that nothing the core does to what it renders can
+  // change it there, and places the first.
+  const peek = (mark = () => '') => {
+    const block = `<p${mark('0.0')}>First.</p>`;
+    return `<div${mark('0')} class="peek" data-html="${encodeURIComponent(block)}" data-placed="${encodeURIComponent(block)}">${block}</div>\n`;
+  };
+
+  test('is given it as the block renders it, with no element of the core\'s around it, whether it renders the slot with no argument or with [undefined]', () => {
+    assert.equal(published.status, 0, published.output);
+    assert.equal(published.page('sheets/peek'), peek());
+  });
+
+  test('is given it so in the live preview, with the block\'s mark', () => {
+    assert.equal(previewed.status, 0, previewed.output);
+    const mark = (block) => ` data-konzilo-block="${block}"`;
+    assert.equal(previewed.page('sheets/peek'), peek(mark));
+  });
+});
+
+describe('an element called konzilo', () => {
+  // Wrap writes one of its own around its blocks' slots, and the body holds one inside it and one
+  // below it.
+  const wrap = (mark = () => '') => `<div${mark('0')} class="wrap"><konzilo>own</konzilo><p${mark('0.0')}>In <konzilo>a</konzilo> box.</p></div>\n<p${mark('1')}>Out <konzilo>b</konzilo> box.</p>\n`;
+
+  test('keeps its tags, a component\'s own and a body\'s, inside a container and out', () => {
+    assert.equal(published.status, 0, published.output);
+    assert.equal(published.page('sheets/wrap'), wrap());
+  });
+
+  test('keeps its tags in the live preview', () => {
+    assert.equal(previewed.status, 0, previewed.output);
+    const mark = (block) => ` data-konzilo-block="${block}"`;
+    assert.equal(previewed.page('sheets/wrap'), wrap(mark));
   });
 });

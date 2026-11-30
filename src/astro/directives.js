@@ -368,12 +368,6 @@ function placedParts(html, names, known, withheld) {
 // node that is no block, text of whitespace alone or a comment, takes its index and has no slot.
 export const blockSlot = (index) => `block-${index}`;
 
-// The HTML of a container's component, `html`, without the element of the core's, `<konzilo>`, in
-// which Body.astro hands it each block's slot, which Astro renders around a block where the
-// component renders its slot with no argument (BlockSlots.astro). Its tags are the element's
-// alone, since it has no attributes, and a body's HTML holds no element of that name.
-export const unslotted = (html) => html.replaceAll('<konzilo>', '').replaceAll('</konzilo>', '');
-
 // HTML's whitespace, which text between a body's blocks is.
 const WHITESPACE = /^[ \t\n\f\r]*$/;
 
