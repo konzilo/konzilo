@@ -848,6 +848,7 @@
   "users.problemUnknown": "Webbplatsen har ingen sådan roll.",
   "users.problemTaken": "Någon har redan det här användarnamnet.",
   "users.problemEmailTaken": "Ett annat konto har redan den här e-postadressen.",
+  "users.problemEmailRefused": "Forgejo tar inte emot den här e-postadressen; skriv en annan.",
   "users.problemNotAllowed": "Forgejo håller det här användarnamnet för sig själv; välj ett annat.",
   "users.problemMalformed": "Det här går inte att läsa.",
   "users.refusedNoMail": "Ingen kollega kan läggas till förrän webbplatsens Forgejo kan skicka e-post, eftersom länken för att välja lösenord kommer per e-post.",

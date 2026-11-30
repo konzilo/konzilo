@@ -3,7 +3,7 @@
 // by its digest, every volume says what it holds, and the proxy's list stands.
 
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -263,9 +263,10 @@ test('refuses making tokens and keys before anything else reaches Forgejo', () =
   const caddyfile = read('compose/web/Caddyfile');
   const host = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_GIT}'));
   assert.ok(host.indexOf('handle @refused') < host.indexOf('handle @open'), 'first, since handles run in order');
-  // The root, closed, where a colleague's account recovery ends, leads on to their second factor;
-  // `*` first, since Caddy takes a first argument that starts with a slash as a matcher.
-  assert.match(host, /^\t\t@root path \/\n\t\thandle @root \{\n\t\t\tredir \* \/user\/settings\/security 303\n\t\t\}$/m);
+  // The root, closed, where a colleague's account recovery ends, leads on to the editor, whose
+  // sign-in has them set up a second factor first.
+  assert.match(host, /^\t\t@root path \/\n\t\thandle @root \{\n\t\t\tredir \{\$KONZILO_ADMIN_ORIGIN\}\/ 303\n\t\t\}$/m);
+  assert.match(servicesOf(compose).web, /^ {6}KONZILO_ADMIN_ORIGIN: http:\/\/localhost:\$\{KONZILO_PORT_ADMIN\}$/m);
   assert.match(host, /@refused path_regexp \(\?i\)\^\/api\/v1\/\(users\/\[\^\/\]\+\/tokens\|user\/applications\|user\/keys\|user\/gpg_keys\)/);
   assert.match(host, /header_up -X-Real-IP/);
   assert.equal((host.match(/reverse_proxy/g) ?? []).length, (host.match(/header_up -X-Real-IP/g) ?? []).length);
@@ -446,6 +447,24 @@ test('passes what the Redirects page lists to the service for editors, on the ad
   assert.ok(matcher.includes('/_konzilo/redirects'));
 });
 
+// Every page of the service for editors that the editor asks on the admin host reaches it there,
+// and ADR 0044, which lists every endpoint of the role, names each (waves.md).
+test('passes every page of the service for editors to it on the admin host, and names each in ADR 0044', () => {
+  const caddyfile = read('compose/web/Caddyfile');
+  const admin = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_ADMIN}'), caddyfile.indexOf(':{$KONZILO_PORT_PREVIEW}'));
+  const matcher = /@service path (.*)$/m.exec(admin)?.[1].split(' ') ?? [];
+  // Each path a module of the role names, but those of the role for visitors.
+  const visitors = ['forms.js', 'consent-records.js'];
+  const pages = readdirSync(fileURLToPath(new URL('../src/service/', import.meta.url)))
+    .filter((file) => file.endsWith('.js') && !visitors.includes(file))
+    .flatMap((file) => [...read(`src/service/${file}`).matchAll(/_PATH = '(\/_konzilo\/[a-z-]+)'/g)].map(([, path]) => path));
+  assert.ok(pages.includes('/_konzilo/privacy-texts') && pages.includes('/_konzilo/users'), pages.join(' '));
+  for (const path of pages) assert.ok(matcher.includes(path), `the web server passes ${path}`);
+  const adr = read('docs/adr/0044-take-visitors-requests-at-one-service-below-konzilo-and-keep-nothing-of-the-visitor.md');
+  const forEditors = /^- \*\*For editors,\*\*.*$/m.exec(adr)?.[0] ?? '';
+  for (const path of new Set(matcher.map((one) => one.replace(/\/\*$|\.csv$|\/search$/, '')))) assert.ok(forEditors.includes(`\`${path}\``), `ADR 0044 names ${path}`);
+});
+
 // The policy's violations (ADR 0051): browsers report them on the public host, where the web
 // server passes them to the service for visitors with every other reserved path, and an Admin reads
 // their counts on the admin host, from the service for editors.
@@ -541,14 +560,16 @@ test('passes the Users page to the service for editors, and keeps the credential
   assert.match(read('bin/konzilo-service.js'), /accountsControl\('\/accounts-control'\)/);
 });
 
-// Forgejo's own mail (ADR 0003): a local copy has Forgejo write each mail to its log, by a writer
-// of its own that takes the mail alone, and send none; a server names an SMTP server, its password
-// in a file, which a local copy has empty; the service tells whether Forgejo sends from Forgejo's
-// own page.
-test('has Forgejo write each mail to its log in a local copy, and lets a server give it an SMTP server, its password as a file', () => {
+// Forgejo's own mail (ADR 0003): off unless a site turns it on, so that a server that names no SMTP
+// server sends none and adds no one; a local copy's settings have Forgejo write each mail to its
+// log, by a writer of its own that takes the mail alone, and send none; a server names an SMTP
+// server, its password in a file, which a local copy has empty; the service tells whether Forgejo
+// sends from Forgejo's own page and the protocol, which counts a mail written to the log as sent in
+// a local copy alone (ADR 0007).
+test('sends no mail from Forgejo unless a site turns it on, and lets a server give it an SMTP server, its password as a file', () => {
   for (const line of [
-    'FORGEJO__mailer__ENABLED: ${KONZILO_FORGEJO_MAIL:-true}',
-    'FORGEJO__mailer__PROTOCOL: ${KONZILO_FORGEJO_MAIL_PROTOCOL:-dummy}',
+    'FORGEJO__mailer__ENABLED: ${KONZILO_FORGEJO_MAIL:-false}',
+    'FORGEJO__mailer__PROTOCOL: ${KONZILO_FORGEJO_MAIL_PROTOCOL:-}',
     'FORGEJO__mailer__FROM: ${KONZILO_FORGEJO_MAIL_FROM:-konzilo@localhost.invalid}',
     'FORGEJO__mailer__SMTP_ADDR: ${KONZILO_FORGEJO_SMTP_ADDR:-}',
     'FORGEJO__mailer__SMTP_PORT: ${KONZILO_FORGEJO_SMTP_PORT:-}',
@@ -564,6 +585,9 @@ test('has Forgejo write each mail to its log in a local copy, and lets a server 
   for (const name of ['forgejo', 'forgejo-init']) assert.match(blocks[name], /^ {4}secrets: \[[^\]]*\bforgejo-smtp-password\b[^\]]*\]$/m, name);
   assert.match(compose, /^ {2}forgejo-smtp-password:\n {4}file: \$\{KONZILO_FORGEJO_SMTP_PASSWORD_FILE:-\$\{KONZILO_CORE\}\/compose\/forgejo\/no-password\}$/m);
   assert.equal(read('compose/forgejo/no-password'), '');
+  assert.doesNotMatch(compose, /dummy/, 'never a server\'s default');
+  assert.match(blocks.editors, /^ {6}KONZILO_FORGEJO_MAIL_PROTOCOL: \$\{KONZILO_FORGEJO_MAIL_PROTOCOL:-\}$/m);
+  assert.match(read('bin/konzilo-service.js'), /mailProtocol: process\.env\.KONZILO_FORGEJO_MAIL_PROTOCOL/);
 });
 
 // The search for a passage an Admin is shown before its purge (ADR 0078), asked of the service for

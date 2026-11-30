@@ -1,9 +1,10 @@
 // The *Users* page (ADR 0008), in a site in Compose, in Chromium (ADR 0014): an Admin sees the
 // people with a role, a person the local copy puts back at every start marked, and adds a colleague
-// as an Editor; Forgejo writes the one mail it sends them to its log, as a local copy does; its link
-// leads to choosing a password, the proxy leads on from Forgejo's closed root to the account's
-// security settings, a second factor is set up there, and the new Editor signs in to the editor and
-// saves, which the source holds and the page then shows as signed in. The Admin then removes the
+// as an Editor; Forgejo writes the one mail it sends them to its log, as a local copy does; its
+// link leads to choosing a password, the proxy leads on from Forgejo's closed root to the editor,
+// whose sign-in through Forgejo has them set up a second factor first, and the new Editor, signed
+// in again, is in the editor and saves, which the source holds and the page then shows as signed
+// in. The Admin then removes the
 // Editor, who is listed again only among the removed accounts; the Editor's next save is refused,
 // and their earlier save still names them in the form's *History*. The Admin then deletes the
 // removed account, which a wrong typed name does not, after which the save still names them, also
@@ -77,7 +78,6 @@ describe('the Users page', () => {
     assert.ok(ENGINES.chromium);
     const anna = await openEditor('chromium', site);
     let erik = null;
-    let forgejo = null;
     try {
       await signIn(anna, site, seeded(site, 'anna'));
       await anna.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
@@ -117,26 +117,39 @@ describe('the Users page', () => {
       assert.equal(link.origin, site.origin.git);
       assert.equal(link.pathname, '/user/recover_account');
 
-      // The new colleague, in a browser of their own, chooses a password, and is led on to a second
-      // factor, which they set up.
-      forgejo = await ENGINES.chromium.launch();
-      const page = await (await forgejo.newContext({ locale: 'en-GB' })).newPage();
-      await page.goto(link.href);
-      await page.locator('#password').fill(PASSWORD);
-      await page.locator('#password').press('Enter');
-      await landed(page, `${site.origin.git}/user/settings/security`);
-      await page.goto(`${site.origin.git}/user/settings/security/two_factor/enroll`);
-      const key = /Or enter the secret: ([A-Z2-7]+)/.exec(await page.content())?.[1];
+      // The new colleague, in a browser of their own, chooses a password, and Forgejo's closed root
+      // leads them to the editor, whose sign-in through Forgejo has them set up a second factor
+      // first; they close Forgejo's window once they have kept their recovery key, sign in again,
+      // and are in the editor.
+      erik = await openEditor('chromium', site);
+      await erik.page.goto(link.href);
+      await erik.page.locator('#password').fill(PASSWORD);
+      await erik.page.locator('#password').press('Enter');
+      await landed(erik.page, `${site.origin.admin}/`);
+      const signInButton = erik.page.getByRole('button', { name: /Forgejo/ });
+      await signInButton.waitFor({ timeout: 30_000 });
+      await erik.page.waitForTimeout(1000);
+      const [enrolling] = await Promise.all([erik.context.waitForEvent('page'), signInButton.click()]);
+      await landed(enrolling, `${site.origin.git}/user/settings/security`);
+      await enrolling.goto(`${site.origin.git}/user/settings/security/two_factor/enroll`);
+      const key = /Or enter the secret: ([A-Z2-7]+)/.exec(await enrolling.content())?.[1];
       assert.ok(key, 'Forgejo shows the key to enrol with');
       const code = totp(key);
       usedCode(ERIK.login, code);
-      await page.locator('input[name=passcode]').fill(code);
-      await page.locator('input[name=passcode]').press('Enter');
-      await landed(page, `${site.origin.git}/user/settings/security`);
-
-      // The new Editor signs in to the editor with both factors, and saves.
-      erik = await openEditor('chromium', site);
-      await signIn(erik, site, { login: ERIK.login, password: PASSWORD, code: () => totp(key) });
+      await enrolling.locator('input[name=passcode]').fill(code);
+      await enrolling.locator('input[name=passcode]').press('Enter');
+      await landed(enrolling, `${site.origin.git}/user/settings/security`);
+      assert.match(await enrolling.locator('body').innerText(), /recovery key/i, 'Forgejo shows the recovery key once');
+      await enrolling.close();
+      // Sveltia may still wait for the closed window, until its sign-in is cancelled.
+      const cancel = erik.page.getByRole('button', { name: 'Cancel' });
+      await Promise.race([signInButton.waitFor({ timeout: 30_000 }), cancel.waitFor({ timeout: 30_000 })]);
+      if (await cancel.isVisible()) await cancel.click();
+      await signInButton.waitFor({ timeout: 30_000 });
+      await erik.page.waitForTimeout(1000);
+      const [again] = await Promise.all([erik.context.waitForEvent('page'), signInButton.click()]);
+      erik.watch(again, { closing: true });
+      await again.waitForEvent('close', { timeout: 120_000 }).catch(async () => assert.fail(`the second sign-in stayed at ${again.url()}: ${(await again.locator('body').innerText()).slice(0, 1500)}`));
       await erik.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
       const [article] = (await api(`/repos/${site.name}/source/contents/articles`)).filter(({ name }) => name.endsWith('.md')).map(({ name }) => name.replace(/\.md$/, ''));
       await erik.page.evaluate((to) => {
@@ -152,7 +165,8 @@ describe('the Users page', () => {
       const { people } = await listed.json();
       assert.deepEqual(people.find(({ login }) => login === ERIK.login), { ...ERIK, role: 'editor', signedIn: true, seeded: false });
 
-      // The Admin removes the Editor, confirming it, and finds them only among the removed accounts.
+      // The Admin removes the Editor, confirming it, and finds them only among the removed
+      // accounts.
       await erikRow.waitFor({ timeout: 30_000 });
       await erikRow.getByRole('button', { name: 'Remove', exact: true }).click();
       await erikRow.getByRole('button', { name: `Remove ${ERIK.login}` }).click();
@@ -254,7 +268,6 @@ describe('the Users page', () => {
     } finally {
       await anna.browser.close();
       await erik?.browser.close();
-      await forgejo?.close();
     }
   }, { timeout: 600_000 });
 });

@@ -42,15 +42,19 @@ const COUNTED = ['reviewer', 'admin', 'editor'];
 // The page's answers. `forgejo`: where to ask. `organisation`: the site's. `rolesToken`: the
 // credential that reads the teams, or null, without which the page tells nothing. `control`: what
 // the service shares with the accounts' program, as accounts/control.js gives it. `people()`: the
-// names of the people the seed puts back in their role's team at every start, which `KONZILO_PEOPLE`
-// lists. `adminOf(credential)`: as answers.js's asAdmin() takes it. `learnPushes()`: learns from
-// the repository's feed who pushed each save and keeps it, as revisions.js's learn() does, which a
-// deletion waits for, since Forgejo's feed no longer names a deleted account.
+// names of the people the seed puts back in their role's team at every start, which
+// `KONZILO_PEOPLE` lists. `adminOf(credential)`: as answers.js's asAdmin() takes it.
+// `learnPushes()`: learns from the repository's feed who pushed each save and keeps it, as
+// revisions.js's learn() does, which a deletion waits for, since Forgejo's feed no longer names a
+// deleted account. `mailProtocol`: Forgejo's mailer's protocol, and `local`, whether this is a
+// local copy, as forgejoSendsMail() takes them.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname) }.
-export function usersPage({ forgejo, organisation, rolesToken, control, people = () => [], adminOf, learnPushes = async () => {}, get = fetch, warn = console.error, answeredWithin = ANSWERED_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
+export function usersPage({ forgejo, organisation, rolesToken, control, people = () => [], adminOf, learnPushes = async () => {}, mailProtocol = '', local = false, get = fetch, warn = console.error, answeredWithin = ANSWERED_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
   // The names no colleague may have, the accounts Konzilo makes and the site's organisation.
   const reserved = new Set([...CORE_ACCOUNTS, organisation].map((name) => name.toLowerCase()));
+  // Whether Forgejo can send mail, without which nobody is added and no link is sent.
+  const sendsMail = () => forgejoSendsMail({ forgejo, get, protocol: mailProtocol, local });
 
   // Everyone with a role, each { login, name, email, role, signedIn, seeded }, by login.
   const listed = async () => {
@@ -123,7 +127,7 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
   // The page's people, { people, mail }, and with `removed` where the page shows them; or the
   // program's trouble, as removedAccounts() gives it.
   const shown = async (withRemoved = false) => {
-    const listing = { people: await listed(), mail: await forgejoSendsMail({ forgejo, get }) };
+    const listing = { people: await listed(), mail: await sendsMail() };
     if (!withRemoved) return listing;
     const removed = await removedAccounts();
     return removed.removed ? { ...listing, removed: removed.removed } : removed;
@@ -138,7 +142,7 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
     return answerJson(outgoing, status, { ...listing, ...more });
   };
 
-  const PROBLEMS = { taken: { login: 'taken' }, emailTaken: { email: 'taken' }, notAllowed: { login: 'notAllowed' } };
+  const PROBLEMS = { taken: { login: 'taken' }, emailTaken: { email: 'taken' }, emailRefused: { email: 'refused' }, notAllowed: { login: 'notAllowed' } };
 
   const add = async (incoming, outgoing, withRemoved) => {
     const given = await jsonOf(incoming, outgoing, COLLEAGUE_LIMIT);
@@ -147,7 +151,7 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
     if (checked.problems) return answerJson(outgoing, 400, { problems: checked.problems });
     const { colleague } = checked;
     if (reserved.has(colleague.login.toLowerCase())) return answerJson(outgoing, 400, { problems: { login: 'taken' } });
-    if (!await forgejoSendsMail({ forgejo, get })) return answerJson(outgoing, 409, { refused: 'noMail' });
+    if (!await sendsMail()) return answerJson(outgoing, 409, { refused: 'noMail' });
     const answer = await ask({ kind: 'add', colleague });
     if (troubled(outgoing, answer)) return undefined;
     if (Object.hasOwn(PROBLEMS, answer.refused)) return answerJson(outgoing, 400, { problems: PROBLEMS[answer.refused] });
@@ -215,7 +219,7 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
     const person = await personOf(login);
     if (person === undefined) return answerJson(outgoing, 404, {});
     if (person.signedIn) return answerJson(outgoing, 409, { refused: 'signedIn' });
-    if (!await forgejoSendsMail({ forgejo, get })) return answerJson(outgoing, 409, { refused: 'noMail' });
+    if (!await sendsMail()) return answerJson(outgoing, 409, { refused: 'noMail' });
     const answer = await ask({ kind: 'link', login: person.login });
     if (troubled(outgoing, answer)) return undefined;
     if (answer.refused === 'unknown') return answerJson(outgoing, 404, {});

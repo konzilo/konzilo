@@ -54,7 +54,9 @@ describe('the Users page', () => {
   // accounts' program, which answers as `accounts` does, or not at all where it is null; with the
   // names the seed puts back at every start, `people`.
   // The repository's feed answers as `feed` says: 'empty', or 'broken' where it cannot be read.
-  const running = async ({ mail = true, accounts = {}, people = ['anna', 'Ebba'], rolesToken = 'roles-token', feed = 'empty' } = {}) => {
+  // `mailProtocol`: Forgejo's mailer's protocol, as Compose gives it, and `local`, whether this is a
+  // local copy.
+  const running = async ({ mail = true, mailProtocol = '', local = false, accounts = {}, people = ['anna', 'Ebba'], rolesToken = 'roles-token', feed = 'empty' } = {}) => {
     const asked = [];
     const get = async (url, init = {}) => {
       const { pathname, searchParams } = new URL(url);
@@ -101,7 +103,8 @@ describe('the Users page', () => {
       token: 'read-token',
       rolesToken,
       control: buildControl(join(folder, `control-${count}`)),
-      accounts: { control, people: () => people, answeredWithin: 300, lookEvery: 2 },
+      accounts: { control, people: () => people, mailProtocol, answeredWithin: 300, lookEvery: 2 },
+      local,
       get,
       warn: () => {},
     });
@@ -173,6 +176,22 @@ describe('the Users page', () => {
       }
     });
 
+    test('counts Forgejo\'s mail written to its log as sent in a local copy alone, so that a server whose Forgejo was left so adds no one', async () => {
+      for (const [mailProtocol, local, sends] of [['dummy', false, false], ['dummy', true, true], ['smtps', false, true], ['', false, true]]) {
+        const one = await running({ mailProtocol, local });
+        try {
+          const what = `${mailProtocol || 'no protocol named'}, ${local ? 'a local copy' : 'a server'}`;
+          assert.equal((await one.shown()).body.mail, sends, what);
+          if (sends) continue;
+          assert.deepEqual(await one.add(EBBE), { status: 409, body: { refused: 'noMail' } }, what);
+          assert.deepEqual(await one.link('olle'), { status: 409, body: { refused: 'noMail' } }, what);
+          assert.deepEqual(one.asked, [], what);
+        } finally {
+          await one.close();
+        }
+      }
+    });
+
     test('tells nothing where the service cannot read the teams', withService({ rolesToken: null }, async ({ shown }) => {
       assert.equal((await shown()).status, 404);
     }));
@@ -224,7 +243,8 @@ describe('the Users page', () => {
       assert.deepEqual(asked, []);
     }));
 
-    test('says what the program refused, a taken name or address beside its field', withService({ accounts: { add: ({ login }) => ({ refused: { anna: 'taken', kntnt: 'taken', eve: 'emailTaken', admin: 'notAllowed' }[login] }) } }, async ({ add }) => {
+    test('says what the program refused, a taken name or address beside its field', withService({ accounts: { add: ({ login }) => ({ refused: { anna: 'taken', kntnt: 'taken', eve: 'emailTaken', ewa: 'emailRefused', admin: 'notAllowed' }[login] }) } }, async ({ add }) => {
+      assert.deepEqual((await add({ ...EBBE, login: 'ewa' })).body, { problems: { email: 'refused' } });
       assert.deepEqual((await add({ ...EBBE, login: 'anna' })).body, { problems: { login: 'taken' } });
       assert.deepEqual((await add({ ...EBBE, login: 'kntnt' })).body, { problems: { login: 'taken' } });
       assert.deepEqual((await add({ ...EBBE, login: 'eve' })).body, { problems: { email: 'taken' } });

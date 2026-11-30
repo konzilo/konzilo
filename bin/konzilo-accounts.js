@@ -4,8 +4,9 @@
 // `write:admin` and `write:organization`, and `read:user` to look an account up, takes nothing from
 // outside but what the service for editors asks in the folder the two of them alone share, a
 // colleague to add or a new link to send, a role to change, a colleague to remove, the removed
-// accounts to list or one to give a role again, and sleeps until one is asked. It runs nothing of the site's code. It finds Forgejo and its credential where the
-// arrangement says (src/arrangement.js).
+// accounts to list or one to give a role again, and sleeps until one is asked. It runs nothing of
+// the site's code. It finds Forgejo and its credential where the arrangement says
+// (src/arrangement.js).
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

@@ -128,9 +128,10 @@ export async function filesAt(ask, head) {
 // The teams of `organisation`, as Forgejo shows them to `token`, a credential that may read them
 // (ADR 0008): members(name), the logins of the members of the team `name`, none where it has no
 // such team, and accounts(name), the members as Forgejo's API gives a user to the instance's
-// account, with their address and when they last signed in. Who is in a team Forgejo tells only those in it and the instance administrator, so
-// the token is one of the instance's account that can read the teams and nothing else. The teams,
-// and a team's members, are read page after page, so that none past the first is missed.
+// account, with their address and when they last signed in. Who is in a team Forgejo tells only
+// those in it and the instance administrator, so the token is one of the instance's account that
+// can read the teams and nothing else. The teams, and a team's members, are read page after page,
+// so that none past the first is missed.
 export function organisationTeams({ forgejo, organisation, token, get = fetch }) {
   const every = async (path) => {
     const found = [];
@@ -163,9 +164,17 @@ const MAIL_FIELD = /<input\b[^>]*\bname="email"/;
 // Whether a page of Forgejo's holds the form of a forgotten password.
 export const holdsMailForm = (page) => MAIL_FIELD.test(page);
 
+// Forgejo's mailer's protocol that writes each mail to Forgejo's log and sends none.
+const TO_LOG = 'dummy';
+
 // Whether Forgejo at `forgejo` can send mail, as its page of a forgotten password says: with no
-// mailer set, it shows a notice in place of the form. Forgejo's API says nothing of its mailer.
-export async function forgejoSendsMail({ forgejo, get = fetch }) {
+// mailer set, it shows a notice in place of the form. Forgejo's API says nothing of its mailer, so
+// `protocol` is its mailer's, as the arrangement gives it to both: a mail written to Forgejo's log
+// counts as sent in a local copy alone, `local`, where whoever reads the log is the person it is
+// for, and never on a server, where it would hand whoever reads the log the person's account
+// (ADR 0007).
+export async function forgejoSendsMail({ forgejo, get = fetch, protocol = '', local = false }) {
+  if (protocol.trim().toLowerCase() === TO_LOG && !local) return false;
   const answer = await get(`${forgejo}${FORGOT_PASSWORD}`, { redirect: 'manual' });
   if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} to ${FORGOT_PASSWORD}`);
   return holdsMailForm(await answer.text());

@@ -1,8 +1,8 @@
 // What the service for editors and the accounts' program share, in a folder only the two of them
 // mount (ADR 0008), so that no other program, the builder that runs the site's code least of all,
-// can ask for an account: a request, such as a colleague to add or a role to change, and the program's
-// answer, each by the request's name, and each taken as soon as it is read. Written whole and then
-// moved into place, so that a reader never meets half a file.
+// can ask for an account: a request, such as a colleague to add or a role to change, and the
+// program's answer, each by the request's name, and each taken as soon as it is read. Written whole
+// and then moved into place, so that a reader never meets half a file.
 
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
