@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The builder container's one program (ADR 0031): it prepares the site's code once, writes the
-// editor's configuration, and then sleeps and builds when asked. It builds once at each start,
+// editor's configuration, and then sleeps and builds when asked, and builds each open share link
+// between public builds (ADR 0032). It builds once at each start,
 // which costs nothing when nothing has changed, since a new image is new code. A first build
 // that makes no site stops it, so that `up --wait` says so at once. It finds Forgejo, Typesense,
 // its credentials and the folder it works in where the arrangement says (src/arrangement.js), and
@@ -14,13 +15,14 @@ import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 
 import { arrangement, commandTimeLimit } from '../src/arrangement.js';
-import { astroBuild, intakeCommand, siteBuild } from '../src/build/build.js';
+import { astroBuild, intakeCommand, settleAstroCache, shareBuild, siteBuild } from '../src/build/build.js';
 import { nodeOptions } from '../src/build/command.js';
 import { buildControl } from '../src/build/record.js';
 import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
 import { buildOnRequest } from '../src/build/requests.js';
 import { forgejoRoles } from '../src/build/roles.js';
+import { SHARE_REQUESTS, shareBuilds } from '../src/build/shares.js';
 import { searchDocumentsCommand, siteSearch } from '../src/build/search-index.js';
 import { INSTANCE_ACCOUNT } from '../src/forgejo.js';
 import { walk } from '../src/intake/content-folder.js';
@@ -85,26 +87,31 @@ const content = contentRepository({ remote: `${FORGEJO}/${repository.split('/')[
 const purgeRecords = purgeRecordReader({ forgejo: FORGEJO, repository, token });
 const purges = purgeMarks({ reader: purgeRecords, file: join(work, 'purge-mark') });
 
+const code = codeOf('/site', `${SITE_FOLDER}/node_modules/@kntnt/konzilo`);
+const roles = forgejoRoles({ forgejo: FORGEJO, repository, token: secret('roles-token'), instance: INSTANCE_ACCOUNT, folder: join(work, 'roles'), carried: async () => (await purgeRecords.record()).pushes });
+const intake = intakeCommand({
+  program: '/konzilo/bin/konzilo-intake.js',
+  siteFolder: SITE_FOLDER,
+  contentFolder: content.folder,
+  // A link to the admin host is refused, unless the site has the same name, as on a local copy;
+  // and a service an Admin declares is refused the site's own host.
+  environment: { PATH: process.env.PATH, HOME, KONZILO_ORIGIN: origin, ...(new URL(adminOrigin).hostname === new URL(origin).hostname ? {} : { KONZILO_ADMIN_ORIGIN: adminOrigin }) },
+  limit,
+});
+const astro = astroBuild({ folder: SITE_FOLDER, environment, limit });
+
 const build = siteBuild({
   site,
   origin,
-  code: codeOf('/site', `${SITE_FOLDER}/node_modules/@kntnt/konzilo`),
+  code,
   source,
   content,
-  roles: forgejoRoles({ forgejo: FORGEJO, repository, token: secret('roles-token'), instance: INSTANCE_ACCOUNT, folder: join(work, 'roles'), carried: async () => (await purgeRecords.record()).pushes }),
+  roles,
   purges,
   control,
   live,
-  intake: intakeCommand({
-    program: '/konzilo/bin/konzilo-intake.js',
-    siteFolder: SITE_FOLDER,
-    contentFolder: content.folder,
-    // A link to the admin host is refused, unless the site has the same name, as on a local copy;
-    // and a service an Admin declares is refused the site's own host.
-    environment: { PATH: process.env.PATH, HOME, KONZILO_ORIGIN: origin, ...(new URL(adminOrigin).hostname === new URL(origin).hostname ? {} : { KONZILO_ADMIN_ORIGIN: adminOrigin }) },
-    limit,
-  }),
-  astro: astroBuild({ folder: SITE_FOLDER, environment, limit }),
+  intake,
+  astro,
   // Of the site's code as it stands, which is the same for this builder's life; its documents by
   // the core the site has installed, which has the site's Astro to read its content files with.
   index: siteSearch({
@@ -124,6 +131,20 @@ const build = siteBuild({
   }),
 });
 
+// Share links' builds (ADR 0032), of each link the service names as open in the folder they share,
+// into a volume of their own that the service serves from; those of other code removed at the
+// start, and the public build's cache of Astro's back in place, should a share's build have been
+// stopped while it held it.
+settleAstroCache(SITE_FOLDER);
+const shares = shareBuilds({
+  requests: join('/control', SHARE_REQUESTS),
+  folder: '/share-releases',
+  code,
+  record: () => control.record(),
+  make: shareBuild({ source, content, siteFolder: SITE_FOLDER, roles, intake, astro }),
+});
+shares.start();
+
 let stopping = false;
 process.on('SIGTERM', () => {
   stopping = true;
@@ -135,6 +156,7 @@ let first = true;
 await buildOnRequest({
   control,
   build,
+  shares,
   going: () => !stopping,
   built: () => {
     if (!first) return;

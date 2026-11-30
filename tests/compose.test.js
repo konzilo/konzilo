@@ -96,7 +96,7 @@ test('says what every volume holds, and lists none that is gone', () => {
 // another arrangement sets is in that table instead. An empty default is said in words, since a
 // code span cannot be empty.
 test('names every variable it has a default for in the guide, with that default', () => {
-  const defaults = Object.fromEntries([...compose.matchAll(/\$\{([A-Z_]+):-([^}]*)\}/g)].map(([, name, value]) => [name, value === '' ? null : value]));
+  const defaults = Object.fromEntries([...compose.matchAll(/\$\{([A-Z_]+):-((?:[^${}]|\$\{[A-Z_]+\})*)\}/g)].map(([, name, value]) => [name, value === '' ? null : value]));
   assert.ok(Object.hasOwn(defaults, 'KONZILO_MAIL_TO_LOG'));
   const arranged = tableOf('What another arrangement sets');
   assert.deepEqual(tableOf('What a server sets'), Object.fromEntries(Object.entries(defaults).filter(([name]) => !Object.hasOwn(arranged, name))));
@@ -263,6 +263,9 @@ test('refuses making tokens and keys before anything else reaches Forgejo', () =
   const caddyfile = read('compose/web/Caddyfile');
   const host = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_GIT}'));
   assert.ok(host.indexOf('handle @refused') < host.indexOf('handle @open'), 'first, since handles run in order');
+  // The root, closed, where a colleague's account recovery ends, leads on to their second factor;
+  // `*` first, since Caddy takes a first argument that starts with a slash as a matcher.
+  assert.match(host, /^\t\t@root path \/\n\t\thandle @root \{\n\t\t\tredir \* \/user\/settings\/security 303\n\t\t\}$/m);
   assert.match(host, /@refused path_regexp \(\?i\)\^\/api\/v1\/\(users\/\[\^\/\]\+\/tokens\|user\/applications\|user\/keys\|user\/gpg_keys\)/);
   assert.match(host, /header_up -X-Real-IP/);
   assert.equal((host.match(/reverse_proxy/g) ?? []).length, (host.match(/header_up -X-Real-IP/g) ?? []).length);
@@ -497,6 +500,70 @@ test('passes an Admin\'s purge to the service for editors, and keeps its credent
   assert.match(compose, /^ {4}FORGEJO__git_0X2E_config__gc_0X2E_reflogExpireUnreachable: now$/m);
   assert.match(compose, /^ {4}FORGEJO__cron_0X2E_gc_lfs__OLDER_THAN: 1m$/m);
   assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/purge-secret\b[^\n]*&& chown node:node [^\n]*\/purge-secret\b/);
+});
+
+// The *Users* page (ADR 0008): asked of the service for editors on the admin host, which asks a
+// program of its own to add a colleague, the one that mounts the credential that may make an
+// account and change a team, with no port, nothing of the site's code, and a folder it shares with
+// the service alone. The seed makes the credential, and gives the service the names of the people
+// it puts back in their teams at every start.
+test('passes the Users page to the service for editors, and keeps the credential that adds a colleague to the accounts\' program alone', () => {
+  const caddyfile = read('compose/web/Caddyfile');
+  const admin = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_ADMIN}'), caddyfile.indexOf(':{$KONZILO_PORT_PREVIEW}'));
+  const matcher = /@service path (.*)$/m.exec(admin)?.[1].split(' ') ?? [];
+  assert.ok(matcher.includes('/_konzilo/users'));
+  assert.ok(matcher.includes('/_konzilo/users/*'));
+  const blocks = servicesOf(compose);
+  assert.match(blocks.accounts, /^ {4}command: \["node", "\/konzilo\/bin\/konzilo-accounts\.js"\]$/m);
+  assert.match(blocks.accounts, /^ {4}<<: \*hardened$/m);
+  assert.match(blocks.accounts, /^ {6}- accounts-secret:\/secret:ro$/m);
+  assert.match(blocks.accounts, /^ {6}seed: \{ condition: service_completed_successfully \}$/m);
+  assert.doesNotMatch(blocks.accounts, /^ {4}ports:/m);
+  assert.doesNotMatch(blocks.accounts, /\/site:ro|KONZILO_CORE|build-control/, 'nothing of the site\'s code, and no build');
+  for (const [name, block] of Object.entries(blocks)) {
+    if (['accounts', 'editors'].includes(name)) assert.match(block, /^ {6}- accounts-control:\/accounts-control$/m, name);
+    else assert.doesNotMatch(block, /accounts-control/, name);
+    if (!['accounts', 'seed'].includes(name)) assert.doesNotMatch(block, /accounts-secret/, name);
+  }
+  assert.match(blocks.seed, /^ {6}- accounts-secret:\/accounts-secret$/m);
+  for (const volume of ['accounts-secret', 'accounts-control']) {
+    assert.match(compose, new RegExp(`^volumes:[\\s\\S]*^ {2}${volume}:$`, 'm'), volume);
+    assert.match(read('compose/builder/Dockerfile'), new RegExp(`mkdir -p [^\\n]*/${volume}\\b[^\\n]*&& chown node:node [^\\n]*/${volume}\\b`), volume);
+  }
+  const seed = read('compose/seed/seed.js');
+  assert.match(seed, /const ACCOUNTS_TOKEN = '\/accounts-secret\/token';/);
+  const made = /if \(!existsSync\(ACCOUNTS_TOKEN\)\) \{\n([\s\S]*?)\n {2}\}/.exec(seed)?.[1];
+  assert.ok(made, 'made once, at whichever start finds it missing');
+  assert.match(made, /scopes: \['write:admin', 'write:organization', 'read:user'\]/);
+  assert.match(made, /\/users\/konzilo\/tokens/);
+  assert.match(seed, /const SEEDED_PEOPLE = '\/editors-secret\/people\.json';/);
+  assert.match(read('bin/konzilo-service.js'), /join\(secrets, 'people\.json'\)/);
+  assert.match(read('bin/konzilo-service.js'), /accountsControl\('\/accounts-control'\)/);
+});
+
+// Forgejo's own mail (ADR 0003): a local copy has Forgejo write each mail to its log, by a writer
+// of its own that takes the mail alone, and send none; a server names an SMTP server, its password
+// in a file, which a local copy has empty; the service tells whether Forgejo sends from Forgejo's
+// own page.
+test('has Forgejo write each mail to its log in a local copy, and lets a server give it an SMTP server, its password as a file', () => {
+  for (const line of [
+    'FORGEJO__mailer__ENABLED: ${KONZILO_FORGEJO_MAIL:-true}',
+    'FORGEJO__mailer__PROTOCOL: ${KONZILO_FORGEJO_MAIL_PROTOCOL:-dummy}',
+    'FORGEJO__mailer__FROM: ${KONZILO_FORGEJO_MAIL_FROM:-konzilo@localhost.invalid}',
+    'FORGEJO__mailer__SMTP_ADDR: ${KONZILO_FORGEJO_SMTP_ADDR:-}',
+    'FORGEJO__mailer__SMTP_PORT: ${KONZILO_FORGEJO_SMTP_PORT:-}',
+    'FORGEJO__mailer__USER: ${KONZILO_FORGEJO_SMTP_USER:-}',
+    'FORGEJO__mailer__PASSWD__FILE: /run/secrets/forgejo-smtp-password',
+    'FORGEJO__log__LEVEL: Warn',
+    'FORGEJO__log__MODE: console,mail',
+    'FORGEJO__log_0X2E_mail__MODE: console',
+    'FORGEJO__log_0X2E_mail__LEVEL: Info',
+    'FORGEJO__log_0X2E_mail__EXPRESSION: "^Mail From: "',
+  ]) assert.ok(compose.includes(`\n    ${line}\n`), line);
+  const blocks = servicesOf(compose);
+  for (const name of ['forgejo', 'forgejo-init']) assert.match(blocks[name], /^ {4}secrets: \[[^\]]*\bforgejo-smtp-password\b[^\]]*\]$/m, name);
+  assert.match(compose, /^ {2}forgejo-smtp-password:\n {4}file: \$\{KONZILO_FORGEJO_SMTP_PASSWORD_FILE:-\$\{KONZILO_CORE\}\/compose\/forgejo\/no-password\}$/m);
+  assert.equal(read('compose/forgejo/no-password'), '');
 });
 
 // The search for a passage an Admin is shown before its purge (ADR 0078), asked of the service for

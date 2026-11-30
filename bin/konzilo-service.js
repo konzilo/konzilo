@@ -14,7 +14,11 @@
 //   Admins the addresses visitors asked for in vain (ADR 0040). It shows an Admin the counts of
 //   what the site's policy blocked, and forgets each 30 days after it was last seen (ADR 0051).
 //   It reads the incoming feeds an Admin adds, making a post of each new item (ADR 0079). It
-//   lists the titles of the posts and terms an internal link may lead to (ADR 0035). It gives an
+//   lists the titles of the posts and terms an internal link may lead to (ADR 0035). It keeps the
+//   share links, made, listed and revoked in a post's form, and answers a share link's own address
+//   on the preview's host from the share's build, which the builder writes, read-only, and it alone
+//   sets a cookie, the share's (ADR 0032). It shows an Admin who has a role on the site, and asks
+//   the accounts' own program to add a colleague or send them a new link (ADR 0008). It gives an
 //   Admin the suggested privacy texts, made from what the site runs with (ADR 0052). It has
 //   a credential that can only read the source repository, one that can only read who is an
 //   Admin, a read-only token of the instance's account, by which it reads who pushed what, and
@@ -33,7 +37,9 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 
 import { arrangement } from '../src/arrangement.js';
+import { accountsControl } from '../src/accounts/control.js';
 import { buildControl } from '../src/build/record.js';
+import { SHARE_REQUESTS } from '../src/build/shares.js';
 import { purgeControl } from '../src/purge/control.js';
 import { consentRetention } from '../src/service/consent-records.js';
 import { deletableIn } from '../src/service/deleted.js';
@@ -73,6 +79,11 @@ const NOT_FOUND_LOG = '/not-found-log';
 const NOT_FOUND_COUNTS = '/not-found/counts.json';
 const RELEASE = '/public/current';
 const FOLD_EVERY = 5 * 60_000;
+
+// Share links (ADR 0032): the builds the builder writes, read-only, and the file in the folder they
+// share that names the open links for it.
+const SHARE_RELEASES = '/share-releases';
+const SHARE_REQUESTS_FILE = join('/control', SHARE_REQUESTS);
 
 const { forgejo: FORGEJO, secrets, listen } = arrangement();
 
@@ -124,6 +135,18 @@ function editors(store) {
   const privateHosts = (process.env.KONZILO_FEED_PRIVATE_HOSTS ?? '').split(/[\s,]+/).filter(Boolean).map((host) => host.toLowerCase());
   const feeds = feedReader({ store, site: described, forgejo: FORGEJO, repository, token: feedToken, privateHosts, paused: () => service.purging() });
 
+  // The names of the people the seed puts back in their role's team at every start, which it
+  // writes at each start, and nothing else of the setting that lists them (ADR 0008).
+  const PEOPLE = join(secrets, 'people.json');
+  const people = () => {
+    try {
+      const names = JSON.parse(readFileSync(PEOPLE, 'utf8'));
+      return Array.isArray(names) ? names.filter((name) => typeof name === 'string') : [];
+    } catch {
+      return [];
+    }
+  };
+
   const notFound = notFoundLog({ log: NOT_FOUND_LOG, counts: NOT_FOUND_COUNTS, release: RELEASE });
   const fold = () => {
     try {
@@ -143,6 +166,7 @@ function editors(store) {
     pushesToken,
     control: buildControl('/control'),
     purgeControl: purgeControl('/purge-control'),
+    accounts: { control: accountsControl('/accounts-control'), people },
     pictures: thumbnails({ forgejo: FORGEJO, repository, token, folder: '/thumbnails' }),
     store,
     forms: () => described().forms,
@@ -153,6 +177,9 @@ function editors(store) {
     site: described,
     feeds,
     releases: RELEASES,
+    // Where share links open, the preview's host, and the public site a link ended by publishing
+    // leads to (ADR 0032).
+    shares: process.env.KONZILO_PREVIEW_ORIGIN ? { previewOrigin: process.env.KONZILO_PREVIEW_ORIGIN, siteOrigin: process.env.KONZILO_SITE_ORIGIN ?? null, releases: SHARE_RELEASES, requests: SHARE_REQUESTS_FILE } : null,
   });
   serve(service, PORT);
   // The locks of tabs that have stopped answering let go, well within the two minutes ADR 0073
@@ -179,14 +206,16 @@ function editors(store) {
   mailInAMoment();
 
   // Each submission older than its form's retention, spam older than seven days, each consent
-  // record older than 13 months, and each of the policy's violations last seen more than 30 days
-  // ago, forgotten at the start, so that what grew too old while the service was stopped is gone,
-  // and each minute.
+  // record older than 13 months, each of the policy's violations last seen more than 30 days ago,
+  // and each share link that ended more than 30 days ago, forgotten at the start, so that what grew
+  // too old while the service was stopped is gone, and each minute; and with them each share link
+  // whose post was published ended, and the builder told which are open (ADR 0032).
   const retention = retentionDuty({ store });
   const consent = consentRetention({ store });
   const violations = violationsDuty({ store });
+  const shareDuty = { run: () => service.shareDuty() };
   const forgetWhatIsOld = () => {
-    for (const [what, duty] of [['submissions', retention], ['consent records', consent], ['policy violations', violations]]) {
+    for (const [what, duty] of [['submissions', retention], ['consent records', consent], ['policy violations', violations], ['share links', shareDuty]]) {
       try {
         duty.run();
       } catch (error) {

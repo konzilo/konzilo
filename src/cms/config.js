@@ -23,6 +23,7 @@ import { SCHEMA_WIDGET, SLUG_WIDGET, TEXT_WIDGET } from './parts/widgets.js';
 import { inCatalogue, labelIn, labelInPhrase, text } from '../catalogues.js';
 import { BODY_WIDGET } from './body/widget.js';
 import { PUBLISHING_WIDGET } from './publishing/widget.js';
+import { SHARES_FIELD, SHARES_WIDGET } from './shares/widget.js';
 import { TRIGGERS_WIDGET } from './schedule/widget.js';
 import { BUILT_IN_FORMAT, GROUP_PREFIX, GROUP_WIDGET, OWN_FORMAT } from './groups/widget.js';
 import { SETTING_WIDGET } from './settings/widget.js';
@@ -493,9 +494,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // built-in type its own after the body and before the closed bars. A page and a canvas take
   // the article's parts they have, in its order, beside their parent and body; their status says
   // whether they are published, as an article's does, so neither has a publishing row.
-  const ARTICLE_FORM = ['name', 'status', 'image', 'terms', 'headline', 'standfirst', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
-  const PAGE_FORM = ['name', 'status', 'parent', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
-  const OWN_FORM = ['name', 'status', 'publishing', 'parent', 'body', 'declared', 'otherAddresses'];
+  const ARTICLE_FORM = ['name', 'status', 'shares', 'image', 'terms', 'headline', 'standfirst', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
+  const PAGE_FORM = ['name', 'status', 'shares', 'parent', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
+  const OWN_FORM = ['name', 'status', 'shares', 'publishing', 'parent', 'body', 'declared', 'otherAddresses'];
 
   const typeFields = (type) => {
     const built = type.builtIn;
@@ -574,6 +575,10 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // How it stands on the site, which is nothing the file holds (ADR 0031). A built-in type's
       // status says whether it is published, and its page opens from beside the slug, so only a
       // type of the site's own has it.
+      // The post's share links, beside its status, which are nothing the file holds either
+      // (ADR 0032): where this copy of the site has the live preview's host, where they open, and
+      // made in each language of a site in several.
+      shares: () => (preview === null ? null : { name: SHARES_FIELD, label: say('shares'), widget: SHARES_WIDGET, required: false, languages: several ? description.languages.map(({ tag }) => tag) : [], ...within(SAME_IN_EACH) }),
       publishing: () => ({ name: 'publishing', label: say('publishing'), widget: PUBLISHING_WIDGET, required: false, ...within(SAME_IN_EACH) }),
       parent: () => (type.hierarchical ? { name: 'parent', label: say('parent'), ...relation(type.collection, POST_TITLE), required: false, ...within(SAME_IN_EACH) } : null),
       body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, links, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),

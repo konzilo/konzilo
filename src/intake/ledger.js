@@ -9,10 +9,12 @@
 // post with triggers went out at, while it keeps the same triggers (ADR 0076); the old addresses of terms' pages, the
 // source hash of each file of an Admin's that was accepted, what the settings last
 // chose and the masters they last named, since a refused settings file's kept file holds
-// on to them, and the consent revision with the day it last changed.
+// on to them, and the consent revision with the day it last changed. A post's entry also names,
+// as `released`, each automatic old address an Admin removed whose entry in the source's
+// redirects.json the intake has taken, while the file lists it (ADR 0036).
 
 import { isObject } from '../checks.js';
-import { keyOf } from '../format/redirects.js';
+import { isSource, keyOf } from '../format/redirects.js';
 
 export const emptyLedger = () => ({ posts: {}, awaited: {}, terms: {}, files: {}, chosen: { legalPages: [], notFound: null, startPage: null }, settingsMedia: [], consent: null });
 
@@ -31,6 +33,56 @@ export function normalLedger(given) {
     settingsMedia: Array.isArray(given.settingsMedia) ? given.settingsMedia : empty.settingsMedia,
     consent: isObject(given.consent) ? given.consent : null,
   };
+}
+
+// The ledger with the automatic old addresses an Admin removed taken in: `released`, the entries of
+// the source's redirects.json, each { post, address }, `post` a post's ID, which is every
+// translation's, or its key. An entry is taken once: the address leaves the addresses the post was
+// live at, so that no automatic rule is made of it, and the post's entry names it as `released`.
+// Should the post be live there again, the address is among those it was live at once more, and
+// the entry, still taken, counts no more, so that the rule comes back when the post leaves. An
+// address the file no longer lists is forgotten.
+export function withReleased(ledger, released) {
+  const posts = { ...ledger.posts };
+  const listed = new Map();
+  for (const { post, address } of released) {
+    const wanted = keyOf(address);
+    for (const [key, entry] of Object.entries(posts)) {
+      if (key !== post && (post.includes('/') || key.slice(key.indexOf('/') + 1) !== post)) continue;
+      if (!listed.has(key)) listed.set(key, new Set());
+      listed.get(key).add(wanted);
+      const taken = takenOf(entry);
+      if (taken.some((one) => keyOf(one) === wanted)) continue;
+      posts[key] = { ...entry, addresses: (entry.addresses ?? []).filter((one) => typeof one !== 'string' || !isSource(one) || keyOf(one) !== wanted), released: [...taken, address].sort() };
+    }
+  }
+  for (const [key, entry] of Object.entries(posts)) {
+    if (entry.released === undefined) continue;
+    posts[key] = withTaken(entry, takenOf(entry).filter((one) => listed.get(key)?.has(keyOf(one))));
+  }
+  return { ...ledger, posts };
+}
+
+// The removed old addresses a post's entry names, those the intake can read.
+const takenOf = (entry) => (Array.isArray(entry?.released) ? entry.released.filter((one) => typeof one === 'string' && isSource(one)) : []);
+
+const withTaken = (entry, taken) => {
+  const { released: _released, ...rest } = entry;
+  return taken.length === 0 ? rest : { ...rest, released: taken };
+};
+
+// The removed old addresses that keep a post's automatic rule away, by their keys: those it has not
+// been live at since they were taken.
+export function releasedOf(entry) {
+  const live = new Set((entry?.addresses ?? []).filter((one) => typeof one === 'string' && isSource(one)).map(keyOf));
+  return new Set(takenOf(entry).map(keyOf).filter((key) => !live.has(key)));
+}
+
+// The removed old addresses whose entry counts no more, since the post has been live there again,
+// which the Redirects page takes out of the source's redirects.json at its next save.
+export function lapsedOf(entry) {
+  const counting = releasedOf(entry);
+  return takenOf(entry).filter((one) => !counting.has(keyOf(one)));
 }
 
 const sortedKeys = (object) => Object.fromEntries(Object.entries(object).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
@@ -78,6 +130,7 @@ export function nextLedger(run, settings) {
         taken: post.written.taken,
         modified: post.written.modified,
         names: namesOf({ ...post.written, termPaths }),
+        ...(previous?.released ? { released: previous.released } : {}),
         // A post made from a feed's item, which only the feed reader changes (ADR 0079).
         ...(post.written.fromFeed ? { fromFeed: true } : {}),
       };

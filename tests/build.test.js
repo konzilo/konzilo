@@ -10,7 +10,7 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { CHECK_BROKE, intakeCommand, NOT_BUILT, NOT_READ, NOT_RELEASED, siteBuild, TOOK_TOO_LONG } from '../src/build/build.js';
+import { CHECK_BROKE, intakeCommand, NOT_BUILT, NOT_READ, NOT_RELEASED, shareBuild, siteBuild, TOOK_TOO_LONG } from '../src/build/build.js';
 import { TookTooLong } from '../src/build/command.js';
 import { buildControl } from '../src/build/record.js';
 import { releases } from '../src/build/release.js';
@@ -119,7 +119,7 @@ describe('a build', () => {
     });
     const logged = () => readFileSync(join(root, 'control/build-log.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
     const pushed = () => git(remote.content, 'ls-tree', '-r', '--name-only', 'main').trim().split('\n');
-    return { root, save, version, build, control, live, seen, siteFolder, remote, logged, pushed, content, astro, intake };
+    return { root, save, version, build, control, live, seen, siteFolder, remote, logged, pushed, content, astro, intake, source, roles };
   };
 
   // A command of the build that has not ended within its time limit the first `times` it runs,
@@ -193,6 +193,30 @@ describe('a build', () => {
     const second = await site.build()();
     assert.deepEqual(second.posts['articles/aaaaaaaaaaaa.md'].oldAddresses, ['/first/']);
     assert.deepEqual(second.termOldAddresses, { 'topics/tttttttttttt.json': ['/topics/harbours/'] });
+  });
+
+  test('records each post\'s removed old addresses that count no more, which the Redirects page takes out of redirects.json (ADR 0036)', async () => {
+    // Every save is an Admin's, Anna's, as the pushers say.
+    let source = null;
+    const roles = {
+      read: async () => {
+        const folder = join(source, '..', 'anna-roles');
+        mkdirSync(folder, { recursive: true });
+        const hashes = execFileSync('git', ['log', '--format=%H'], { cwd: source, encoding: 'utf8' }).trim().split('\n');
+        writeFileSync(join(folder, 'admins.json'), '["anna"]');
+        writeFileSync(join(folder, 'reviewers.json'), '[]');
+        writeFileSync(join(folder, 'pushers.json'), JSON.stringify(Object.fromEntries(hashes.map((hash) => [hash, 'anna']))));
+        return { admins: join(folder, 'admins.json'), reviewers: join(folder, 'reviewers.json'), pushers: join(folder, 'pushers.json') };
+      },
+    };
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') }, { roles });
+    source = site.remote.source;
+    const first = await site.build()();
+    assert.equal(first.posts['articles/aaaaaaaaaaaa.md'].lapsed, undefined);
+    site.save({ 'redirects.json': '{ "rules": [], "released": [{ "post": "aaaaaaaaaaaa", "address": "/first/" }] }' });
+    const second = await site.build()();
+    assert.deepEqual(second.refusals, []);
+    assert.deepEqual(second.posts['articles/aaaaaaaaaaaa.md'].lapsed, ['/first/']);
   });
 
   test('after a purge, drops its checkouts, takes both repositories as they now are, and makes a release of its own, alone (ADR 0078)', async () => {
@@ -660,6 +684,40 @@ describe('a build', () => {
     assert.equal(record.outcome, 'live');
     assert.deepEqual(readdirSync(join(site.siteFolder, 'content/articles')), ['first.md']);
   });
+
+  // A share link's build (ADR 0032): the published posts and the one post shared, as its latest
+  // saved version, from the source the last public build read, in a content folder of its own, by
+  // Astro below the share's own address, and nothing of it in the public site's content.
+  test('a share link\'s build: the post it shares beside what is published, below its own address, and nothing of it in the public content', async () => {
+    const asked = [];
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first'), 'articles/bbbbbbbbbbbb.md': post('shared', { status: 'draft' }) });
+    await site.build()();
+    const make = shareBuild({
+      source: site.source,
+      content: site.content,
+      siteFolder: site.siteFolder,
+      roles: site.roles,
+      intake: site.intake,
+      astro: async (given) => {
+        asked.push(given);
+        rmSync(given.built, { recursive: true, force: true });
+        mkdirSync(join(given.built, 'shared'), { recursive: true });
+        writeFileSync(join(given.built, 'shared', 'index.html'), readdirSync(join(site.siteFolder, given.environment.KONZILO_CONTENT, 'articles')).sort().join(' '));
+        writeFileSync(join(given.built, '_headers'), "/*\n  Content-Security-Policy: default-src 'self'\n  X-Content-Type-Options: nosniff\n");
+        writeFileSync(join(given.built, '_redirects'), '');
+        return given.built;
+      },
+    });
+    const made = await make({ id: 'AAAAAAAAAAAAAAAAAAAAAA', path: 'articles/bbbbbbbbbbbb.md' });
+    assert.deepEqual(asked.map(({ args, environment }) => ({ args, environment })), [{ args: ['--base', '/share/AAAAAAAAAAAAAAAAAAAAAA/', '--outDir', './share-dist'], environment: { KONZILO_CONTENT: './share-content' } }]);
+    assert.equal(made.address, '/shared/');
+    assert.deepEqual(made.headers, [['Content-Security-Policy', "default-src 'self'"], ['X-Content-Type-Options', 'nosniff']]);
+    assert.equal(readFileSync(join(made.pages, 'shared', 'index.html'), 'utf8'), 'first.md shared.md');
+    assert.deepEqual(readdirSync(made.pages).sort(), ['shared']);
+    assert.deepEqual(readdirSync(join(site.siteFolder, 'content', 'articles')), ['first.md'], 'the public content holds no draft');
+    assert.equal(existsSync(join(site.siteFolder, 'share-content', '.git')), false);
+  });
+
 });
 
 describe('releases', () => {

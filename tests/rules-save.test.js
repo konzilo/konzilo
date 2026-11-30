@@ -38,6 +38,16 @@ describe('a save of the site\'s rules', () => {
     assert.equal(source.commits.length, 0);
   });
 
+  test('keeps the file\'s released as it is where a change leaves it, and checks one it changes as the intake does', async () => {
+    const released = [{ post: 'aaaaaaaaaaaa', address: '/harbour/' }];
+    const source = rulesForgejo({ text: `${JSON.stringify({ rules: [GONE], released }, null, 2)}\n` });
+    assert.deepEqual(await saveRules({ ...SOURCE, change: add(MOVED), message: 'm', ask: source.ask, pause }), { saved: true });
+    assert.deepEqual(JSON.parse(source.file().text), { rules: [GONE, MOVED], released });
+    const { refusal } = await saveRules({ ...SOURCE, change: (rules, listed) => ({ released: [...listed, { post: 'aaaaaaaaaaaa', address: 'harbour' }] }), message: 'm', ask: source.ask, pause });
+    assert.equal(refusal.name, 'refusal.released-entry');
+    assert.equal(source.commits.length, 1);
+  });
+
   test('gives back a refusal of the change\'s own, and saves nothing where the change leaves the rules as they are', async () => {
     const source = rulesForgejo({ text: fileOf([GONE]) });
     const refusal = { name: 'redirects.gone', values: { source: '/x/' } };

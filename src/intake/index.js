@@ -18,7 +18,7 @@ import { POST_IDS_FILE } from '../format/write.js';
 import { siteDescription } from '../site-description.js';
 import { addressWanted, allOthers, earlier, holdAddresses, oldAddressesOf } from './addresses.js';
 import { climb, contextFor, handsFor } from './hands.js';
-import { emptyLedger, ledgerFile, nextLedger, normalLedger } from './ledger.js';
+import { emptyLedger, lapsedOf, ledgerFile, nextLedger, normalLedger, withReleased } from './ledger.js';
 import { bodyProblems, fieldsOf, fileText, momentOf, otherAddressesIn, publishedHash, slugOf, writtenBody } from './post-file.js';
 import { reader as siteReader } from './reader.js';
 import { readRules } from './rules-file.js';
@@ -47,6 +47,9 @@ const STATUSES = new Set(POST_STATUSES);
 // from now where it has none, while it waits for it as a scheduled post does, and every other
 // draft stays nobody's business; one on its way for the preview alone gives way to a post on its
 // own, as it would once published. A run at a moment of the timeline is a run with that `now`.
+// `share`: in a share link's build, the path of the one source file it shares, which is shown as it
+// is saved, now, whatever its own status and moment, as a draft a live preview shows is, and is so
+// among `preview` whether or not that names it (ADR 0032).
 // `assume`: in a live preview, the moment it stands at now: a trigger that waits for a post the
 // timeline knows nothing of is taken to happen by the latest of its post's own moments, where that
 // is after it (ADR 0076).
@@ -79,7 +82,7 @@ export function intake(options) {
   }
 }
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], components = null, assume = null }, excluded) {
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, components = null, assume = null }, excluded) {
   const run = {
     site,
     now: clock,
@@ -92,7 +95,8 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     publicHosts,
     reader,
     components,
-    preview: new Set(preview),
+    preview: new Set(share === null ? preview : [...preview, share]),
+    share,
     assume,
     excluded,
     refused: new Map(),
@@ -160,9 +164,12 @@ function readAdminFiles(run) {
   const read = readRules(rulesUsable ? source.redirects.value : { rules: [] });
   run.rules = read;
   run.rulesRefused = Boolean(source.redirects?.refused || run.gated.has('redirects.json') || read.problems.length > 0);
-  for (const { entry, reason } of read.problems) run.refusals.push(named({ file: REDIRECTS_FILE, entry, reason }));
+  for (const { setting, entry, reason } of read.problems) run.refusals.push(named({ file: REDIRECTS_FILE, setting, entry, reason }));
   for (const { entry, reason } of read.warnings) run.warnings.push(named({ file: REDIRECTS_FILE, entry, reason }));
-  if (run.rulesRefused) run.rules = { exact: [], patterns: [], problems: [], warnings: [] };
+  if (run.rulesRefused) run.rules = { exact: [], patterns: [], released: [], problems: [], warnings: [] };
+  // The automatic old addresses an Admin removed, while the file lists them; a file not taken says
+  // nothing of them, and what the ledger has taken stays.
+  else run.ledger = withReleased(run.ledger, read.released);
 }
 
 // A post chosen as a legal page whose source a non-Admin was the last to change, which
@@ -229,7 +236,7 @@ function holdPostsTaken(run) {
 function previewStateOf(post, run) {
   if (post.on || post.waiting || !run.preview.has(post.path)) return;
   const date = momentOf(post.fields.date ?? '');
-  if (date && new Date(date) > run.now) {
+  if (date && new Date(date) > run.now && post.path !== run.share) {
     post.waiting = date;
     return;
   }
@@ -281,7 +288,8 @@ function ownStateOf(post, run) {
     refuse(run, post, { reason: say(post.gone ? 'refusal.admin-legal-gone' : 'refusal.admin-legal', { by: taking.by ?? say('about.someone') }) });
     return;
   }
-  if (status === DRAFT || status === null) return;
+  // The post a share link shows is shown as a draft is, whatever its own status says.
+  if (status === DRAFT || status === null || post.path === run.share) return;
   if (status !== PUBLISHED && status !== SCHEDULED) {
     post.on = true;
     refuse(run, post, { field: 'status', reason: say('refusal.status', { status: String(status) }) });
@@ -579,6 +587,9 @@ function assemble(run) {
       shown: Boolean(updated.posts[post.key]?.path),
       // The automatic old addresses its content file holds, which the Redirects page lists.
       ...(post.written && post.oldAddresses?.length > 0 ? { oldAddresses: post.oldAddresses } : {}),
+      // The old addresses an Admin removed that count no more, since it was live there again, which
+      // the Redirects page takes out of the source's redirects.json at its next save.
+      ...(lapsedOf(updated.posts[post.key]).length > 0 ? { lapsed: lapsedOf(updated.posts[post.key]) } : {}),
       ...(run.refused.has(post.key) ? { wanted: addressWanted(post, run) } : {}),
       // The post the 404 page is written from, by its content file, in its language.
       ...(post.written?.notFound ? { notFound: post.written.path } : {}),

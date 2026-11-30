@@ -320,6 +320,41 @@ describe('the build request', () => {
     assert.equal(control.isBuilding(), false);
   });
 
+  // A share link's build (ADR 0032): one at a time, after any public build that waits, and none
+  // while a purge holds the builds back.
+  test('builds each share that is due, one at a time and after a public build that waits', async () => {
+    const control = buildControl(join(folder, 'shares'));
+    const due = ['one', 'two'];
+    const made = [];
+    let going = true;
+    control.request();
+    await buildOnRequest({
+      control,
+      build: async () => made.push('public'),
+      shares: {
+        due: () => due[0] ?? null,
+        build: async (share) => {
+          made.push(share);
+          due.shift();
+          if (share === 'one') control.request();
+          assert.equal(control.isBuilding(), true);
+        },
+      },
+      sleep: async () => {
+        going = false;
+      },
+      going: () => going,
+    });
+    assert.deepEqual(made, ['public', 'one', 'public', 'two']);
+    assert.equal(control.isBuilding(), false);
+
+    control.holdBuilds();
+    due.push('three');
+    going = true;
+    await buildOnRequest({ control, build: async () => {}, shares: { due: () => due[0] ?? null, build: async (share) => made.push(share) }, sleep: async () => { going = false; }, going: () => going });
+    assert.deepEqual(made, ['public', 'one', 'public', 'two'], 'nothing while a purge holds the builds back');
+  });
+
   test('a build that throws is not the end of the builder\'s world, if the caller says so', async () => {
     const control = buildControl(join(folder, 'throws'));
     control.request();

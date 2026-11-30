@@ -35,7 +35,9 @@ import { registerPassage } from './passage/register.js';
 import { registerNotFound } from './not-found/register.js';
 import { registerRedirects } from './redirects/register.js';
 import { registerFeeds } from './feeds/register.js';
+import { registerUsers } from './users/register.js';
 import { registerServices } from './services/register.js';
+import { registerShares } from './shares/register.js';
 import { chosenLanguage, followSite, languageChanged, loadedWith, say, useInterfaceLanguage } from './interface-language.js';
 import './form.css';
 // The preview's window hides its pane by these; template.js, which shows it, is read by tests too.
@@ -70,6 +72,7 @@ function start() {
   const history = registerHistory(CMS, config);
   registerBodyField(CMS, config);
   registerPublishing(CMS, config);
+  registerShares(CMS);
   registerDeleted(CMS, config, { history, lock });
   registerPassage(CMS, config);
   registerNotFound(CMS, config, { lock });
@@ -84,6 +87,8 @@ function start() {
   registerConsentRecords(CMS);
   // Every release has a policy, which reports what it blocks (ADR 0051).
   registerViolations(CMS);
+  // Every site has its people, whom an Admin adds (ADR 0008).
+  registerUsers(CMS);
   // Every site has a privacy policy's suggested texts (ADR 0052).
   registerPrivacyTexts(CMS);
   // Before the parts' check at Save, which reads what the groups hold.

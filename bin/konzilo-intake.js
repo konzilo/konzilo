@@ -3,7 +3,7 @@
 // in the site's build, as the site's user. The checks are one function with no input or
 // output of its own (src/intake/index.js); this is what reads and writes for it.
 //
-//   konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--now <moment>]
+//   konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--now <moment>] [--share <path>]
 //
 // --admins    a JSON list of the accounts that are Admins
 // --reviewers a JSON list of the accounts that are Reviewers, who change nothing
@@ -18,6 +18,9 @@
 //             2026-11-03T12:00:00Z; the clock's by default. What it writes follows the
 //             moment, which posts are published and the service registry's `revised`
 //             among it, so that given one moment it writes the same bytes on any day
+// --share     the source file of the post a share link shows, by its path in the checkout,
+//             which is written as it is saved, now, whatever its own status and moment, as
+//             a share link's build has it beside what is published (ADR 0032)
 //
 // KONZILO_ADMIN_ORIGIN, where set, names the admin host, to which no link may lead and which no
 // service an Admin declares may name; KONZILO_ORIGIN, where set, the site's own origin, whose
@@ -45,13 +48,13 @@ import { exitOnceWritten } from '../src/exit-once-written.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
 const usage = () => {
-  console.error('usage: konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--now <moment>]');
+  console.error('usage: konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--now <moment>] [--share <path>]');
   process.exit(2);
 };
 
 let parsed;
 try {
-  parsed = parseArgs({ allowPositionals: true, options: { site: { type: 'string' }, content: { type: 'string' }, confirm: { type: 'string' }, now: { type: 'string' }, admins: { type: 'string' }, reviewers: { type: 'string' }, pushers: { type: 'string' }, 'no-roles': { type: 'boolean' } } });
+  parsed = parseArgs({ allowPositionals: true, options: { site: { type: 'string' }, content: { type: 'string' }, confirm: { type: 'string' }, now: { type: 'string' }, share: { type: 'string' }, admins: { type: 'string' }, reviewers: { type: 'string' }, pushers: { type: 'string' }, 'no-roles': { type: 'boolean' } } });
 } catch {
   usage();
 }
@@ -138,7 +141,7 @@ try {
   const publicHosts = process.env.KONZILO_ORIGIN ? [new URL(process.env.KONZILO_ORIGIN).host] : [];
 
   const components = await componentChecksOf(site, siteFolder);
-  const result = intake({ files, site, now, ledger, changes, images, adminHost, publicHosts, components });
+  const result = intake({ files, site, now, ledger, changes, images, adminHost, publicHosts, components, share: parsed.values.share ?? null });
 
   const guard = deletion(postFiles(content, site), result, { confirmed: parsed.values.confirm ?? null });
   if (guard.stop) {

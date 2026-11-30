@@ -40,12 +40,12 @@ const escapedForPattern = (text) => text.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
 
 // `_headers` as `header` holds it: `/*`, then one indented `Name: value` per header; and then,
 // or not, the consent scripts' folder, with their Cache-Control alone. Returns { every, consent },
-// the rules of each.
-function headerRules(text) {
+// each [name, value] in order, or refuses the file whole.
+export function releaseHeaders(text) {
   const lines = text.split('\n').filter((line) => line !== '');
   if (lines.length === 0) return { every: [], consent: [] };
   if (lines[0] !== '/*') refuse('_headers', 1, 'it holds headers for every page, and nothing else');
-  const rules = { every: [], consent: [] };
+  const headers = { every: [], consent: [] };
   let section = null;
   let seen = new Set();
   lines.forEach((line, at) => {
@@ -63,9 +63,16 @@ function headerRules(text) {
     if (value.length > LONGEST_HEADER) refuse('_headers', at + 1, `${name} is longer than a host takes`);
     if (section === 'consent' && !CONSENT_CACHE.test(value)) refuse('_headers', at + 1, `${CONSENT_SECTION} takes a public cache lifetime alone, such as public, max-age=300`);
     seen.add(name);
-    rules[section].push(`\t${name} ${quoted(value)}`);
+    headers[section].push([name, value]);
   });
-  return rules;
+  return headers;
+}
+
+// The rules of each section of `_headers`, as releaseHeaders() reads it: { every, consent }.
+function headerRules(text) {
+  const { every, consent } = releaseHeaders(text);
+  const rule = ([name, value]) => `\t${name} ${quoted(value)}`;
+  return { every: every.map(rule), consent: consent.map(rule) };
 }
 
 // Each order the parameters of a source can come in, up to a number of them worth listing.

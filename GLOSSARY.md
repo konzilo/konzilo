@@ -16,6 +16,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Reviewer**: The customer's role for someone who must read what is coming without changing anything, such as a chief executive, a board member or a legal adviser: an account of their own, with a second factor, in the site's team `reviewers`, which signs in to the live preview in a tab of its own and sees there what an Editor sees, never enters Sveltia, and cannot save, publish or comment. Not an editor. _Avoid_: viewer, guest, read-only editor, approver.
 
+**Colleague**: A person an Admin adds on the *Users* page, in Swedish *Användare*, as an Admin, an Editor or a Reviewer: an account of their own, made with a password nobody is given, whose first password they choose themselves from a link in the one mail Forgejo sends them. _Avoid_: invitee, member, user (alone).
+
 **Removed account**: The account of a person an Admin has taken off the site: it can no longer sign in or save, and it is kept, so that the person's earlier saves still name them. The *Users* page lists it only when asked to show every account, and an Admin may give it a role again, or delete it for good. _Avoid_: archived (an archive moves a site), deactivated, deleted.
 
 **Deleted account**: A removed account an Admin has then deleted from Forgejo on purpose, after typing its name to confirm, so that it can never be given a role again. Konzilo keeps its name, so that every form's history still names the person behind each of their saves. _Avoid_: purged account.
@@ -278,7 +280,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Live address**: The public address at which the current release shows a post, which the ledger records. It becomes an old address when the post goes live at another. _Avoid_: last URL.
 
-**Old address**: An address a post had while it was live, which leads on to its current address with a permanent redirect. _Avoid_: alias, old slug.
+**Old address**: An address a post had while it was live, which leads on to its current address with a permanent redirect. An Admin may remove one on the Redirects page, and it comes back only if the post is live there again and leaves. _Avoid_: alias, old slug.
 
 **Other address**: An address an editor gives a post beside its own, where the site leads on to the post or shows it. _Avoid_: alias, vanity URL.
 
