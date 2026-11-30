@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 import { parse as parseYaml } from 'yaml';
 
 import { termSlug } from '../format/addresses.js';
+import { lfsObject } from '../format/documents.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from '../format/masters.js';
 import { keyOf, REDIRECTS_FILE } from '../format/redirects.js';
 import { POST_IDS_FILE } from '../format/write.js';
@@ -82,13 +83,6 @@ function originalOf(bytes) {
   }
 }
 
-// The LFS object a pointer names, { oid, size }, `oid` its SHA-256, or null.
-const objectOf = (bytes) => {
-  const text = Buffer.from(bytes).toString('utf8');
-  const oid = /^oid sha256:([0-9a-f]{64})$/m.exec(text)?.[1];
-  const size = /^size (\d+)$/m.exec(text)?.[1];
-  return oid && size ? { oid, size: Number(size) } : null;
-};
 
 // The addresses a post's own file gives it beside its own, `otherAddresses`.
 function otherAddressesOf(bytes) {
@@ -182,7 +176,7 @@ async function sourcePlan(git, entry) {
       if (await namedElsewhere(git, original, path)) continue;
       drop.add(original);
       const pointers = await blobsOf(git, await versionsOf(git, original));
-      originals.push(...[...pointers.values()].map(objectOf).filter(Boolean));
+      originals.push(...[...pointers.values()].map((bytes) => lfsObject(Buffer.from(bytes))).filter(Boolean));
     }
   }
   addresses.delete(null);

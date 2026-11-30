@@ -8,8 +8,10 @@
 
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
-import { join } from 'node:path';
-import { lfsObject } from '../format/documents.js';
+import { join, relative } from 'node:path';
+import { DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER, lfsObject } from '../format/documents.js';
+import { MEDIA_FOLDER } from '../format/masters.js';
+import { walk } from './content-folder.js';
 
 const HEAD = 1024;
 
@@ -44,4 +46,39 @@ export function documentsIn(checkout) {
     if (!known.has(path)) known.set(path, read(path));
     return known.get(path);
   };
+}
+
+// The originals, by their paths in the checkout, of the documents some source file names: of each
+// entry of the document library whose ID another file holds, as a post that names the document
+// does, each file it gives. Found in the text, as namedOriginals() finds an image, so that a
+// document a draft names is among them, which a live preview shows, and one nothing names is not,
+// as most of a large library is: the build fetches the LFS objects of these alone.
+export function namedDocumentOriginals(checkout) {
+  const paths = walk(checkout).map((path) => relative(checkout, path));
+  const inFolder = (path, folder) => path.startsWith(`${folder}/`);
+  const text = paths
+    .filter((path) => ![MEDIA_FOLDER, DOCUMENTS_FOLDER, DOCUMENT_LIBRARY_FOLDER].some((folder) => inFolder(path, folder)))
+    .map((path) => readFileSync(join(checkout, path), 'utf8'))
+    .join('\n');
+  const named = new Set();
+  for (const path of paths.filter((one) => inFolder(one, DOCUMENT_LIBRARY_FOLDER) && one.endsWith('.json'))) {
+    if (!text.includes(path.slice(DOCUMENT_LIBRARY_FOLDER.length + 1, -'.json'.length))) continue;
+    let entry;
+    try {
+      entry = JSON.parse(readFileSync(join(checkout, path), 'utf8'));
+    } catch {
+      continue;
+    }
+    const files = typeof entry?.file === 'string' ? [entry.file] : entry?.file !== null && typeof entry?.file === 'object' ? Object.values(entry.file) : [];
+    for (const file of files) {
+      const name = typeof file === 'string' ? /^\/documents\/([^/?#,]+)$/.exec(file.trim())?.[1] : undefined;
+      if (name === undefined) continue;
+      try {
+        named.add(`${DOCUMENTS_FOLDER}/${decodeURI(name)}`);
+      } catch {
+        // An address no original has is one the intake refuses.
+      }
+    }
+  }
+  return [...named].sort();
 }

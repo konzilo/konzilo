@@ -36,6 +36,7 @@ import { createReference } from 'astro/content/runtime';
 import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { canonicalAddress } from '../format/addresses.js';
+import { slugOfAddress } from '../format/documents.js';
 import { ORIGINAL_ADDRESS } from '../format/feed-post.js';
 import { CATEGORIES, CONSENT_FILE, CONSENT_GROUP, HOST_KINDS, LIFETIME, SAFEGUARDS, STORAGE_KINDS } from '../format/consent.js';
 import { NOT_FOUND, NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
@@ -232,6 +233,8 @@ function fieldSchema(field, image) {
       return field.most === null ? z.array(reference(field.taxonomy.collection)).min(field.required ? 1 : 0) : z.array(reference(field.taxonomy.collection)).min(field.required ? 1 : 0).max(field.most);
     case 'meta':
       return field.type === 'boolean' ? z.boolean() : optional(metaSchema(field), field);
+    case 'document':
+      return optional(documentSchema(field), field);
     default:
       throw new Error(`no schema for a field of the kind ${field.kind}`);
   }
@@ -258,6 +261,14 @@ function seoSchema(image) {
     (seo) => (seo.socialImage === undefined) === (seo.socialImageAlt === undefined),
     { message: 'a sharing image comes with its alt text, and alt text with its image' },
   ).optional();
+}
+
+// A field that names documents: each one's address, a list, or one where it takes one at most.
+function documentSchema({ most }) {
+  const address = z.string().refine((given) => slugOfAddress(given) !== null && given.startsWith('/'), { message: 'a document\'s address is /documents/<slug>.pdf' });
+  if (most === 1) return address;
+  const list = z.array(address).min(1);
+  return most === null ? list : list.max(most);
 }
 
 function metaSchema({ type, options, min }) {

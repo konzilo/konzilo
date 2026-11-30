@@ -5,12 +5,14 @@
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { gitEnvironment } from '../forgejo.js';
+import { DOCUMENTS_FOLDER } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
+import { namedDocumentOriginals } from '../intake/document-originals.js';
 import { BIG } from './command.js';
 
 const run = promisify(execFile);
@@ -28,18 +30,29 @@ const asNew = async (folder, remote, git) => {
   await git('remote', 'add', 'origin', remote);
 };
 
+// What the content repository keeps in Git LFS: a document's published file, which can be large and
+// which a correction replaces, so that no version of it stays in plain Git's history for good.
+// Masters stay plain Git.
+export const CONTENT_ATTRIBUTES = `${DOCUMENTS_FOLDER}/*.pdf filter=lfs diff=lfs merge=lfs -text\n`;
+
 export function sourceRepository({ remote, folder, access, command = run }) {
   const git = gitIn(folder, access, command);
   return {
     folder,
-    // Brings the checkout to what stands in the repository, and gives its commit.
+    // Brings the checkout to what stands in the repository, and gives its commit. A document's
+    // original is left as its LFS pointer, which says its size and hash, and the objects of the
+    // documents a source file names are fetched into the checkout's own store of them, which the
+    // intake reads a published one's bytes from (document-originals.js): never one nothing names.
     async refresh() {
       if (!existsSync(join(folder, '.git'))) {
         await asNew(folder, remote, git);
         await git('lfs', 'install', '--local', '--skip-repo');
       }
+      await git('config', 'lfs.fetchexclude', `${DOCUMENTS_FOLDER}/**`);
       await git('fetch', '--quiet', '--force', 'origin', 'main');
       await git('reset', '--quiet', '--hard', 'FETCH_HEAD');
+      const named = namedDocumentOriginals(folder);
+      if (named.length > 0) await git('lfs', 'fetch', `--include=${named.join(',')}`, '--exclude=', 'origin');
       return (await git('rev-parse', 'HEAD')).trim();
     },
     // Each file's version: Git's name for what it holds, as Forgejo's tree of it also gives it.
@@ -70,14 +83,22 @@ export function contentRepository({ remote, folder, access, command = run }) {
   return {
     folder,
     // A folder with no history is what something else left there, as a developer's copy of
-    // the demo content: this build's files are what a site publishes.
+    // the demo content: this build's files are what a site publishes. A document's file is kept
+    // in Git LFS (CONTENT_ATTRIBUTES), in a checkout made before as in a new one.
     async prepare() {
-      if (existsSync(join(folder, '.git'))) return;
-      rmSync(folder, { recursive: true, force: true });
-      await asNew(folder, remote, git);
-      if ((await git('ls-remote', '--heads', 'origin', 'main')).trim() === '') return;
-      await git('fetch', '--quiet', 'origin', 'main');
-      await git('reset', '--quiet', '--hard', 'FETCH_HEAD');
+      if (!existsSync(join(folder, '.git'))) {
+        rmSync(folder, { recursive: true, force: true });
+        await asNew(folder, remote, git);
+        await git('lfs', 'install', '--local', '--skip-repo');
+        if ((await git('ls-remote', '--heads', 'origin', 'main')).trim() !== '') {
+          await git('fetch', '--quiet', 'origin', 'main');
+          await git('reset', '--quiet', '--hard', 'FETCH_HEAD');
+        }
+      } else if ((await git('config', '--get', 'filter.lfs.process').catch(() => '')).trim() === '') {
+        await git('lfs', 'install', '--local', '--skip-repo');
+      }
+      const attributes = join(folder, '.gitattributes');
+      if (!existsSync(attributes) || readFileSync(attributes, 'utf8') !== CONTENT_ATTRIBUTES) writeFileSync(attributes, CONTENT_ATTRIBUTES);
     },
     // Commits what the intake wrote, when it changed anything, and gives what names what a
     // site is built from, which leaves out the ledger: a source file saved otherwise changes
@@ -97,7 +118,11 @@ export function contentRepository({ remote, folder, access, command = run }) {
       else await git('rm', '--quiet', '--cached', '-r', '--ignore-unmatch', '.');
       await git('clean', '--quiet', '--force', '-d');
     },
-    push: () => git('push', '--quiet', 'origin', 'main'),
+    // Its LFS objects first, by name, since the checkout runs no hooks, and then the branch.
+    async push() {
+      await git('lfs', 'push', 'origin', 'main');
+      await git('push', '--quiet', 'origin', 'main');
+    },
     // Lets the checkout go, as after a purge, which rewrote the history it holds (ADR 0078); the
     // next build takes it anew from the repository.
     forget: () => rmSync(folder, { recursive: true, force: true }),
