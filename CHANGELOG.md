@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Share links: an editor shares a post that is not yet published with someone who has no account, through an open share link made in the *Share links* field beside the post's status, which the field shows once with a button that copies it, and lists and revokes after. Whoever may edit a post may share it, an Admin alone a legal page. Whoever follows the link reads the post as last saved, with the published site around it, from a build of its own on the preview's host, under the site's enforced policy, never the live preview's dev server; a save of the post builds it again, and a page asked for while it is being built says so and opens by itself. A link ends at its third day, when it is revoked, and when its post is published, each with `403` and a page that says nothing of the post, the last leading to the published page. The service keeps each link's secret's SHA-256 and never the secret, and neither it nor the web server logs the secret, the cookie or the post. Purging a post deletes its links. A Compose site has a new volume, `share-releases`, which the builder writes and the service in its role for editors reads.
+
 ## [0.13.0] – 2026-11-30
 
 ### Added
