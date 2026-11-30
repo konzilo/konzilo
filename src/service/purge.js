@@ -32,8 +32,10 @@ const LOOK_EVERY = 250;
 
 // `table`: the locks, as locks.js gives them. `control`: what the service shares with the purge's
 // program, as purge/control.js gives it.
-// `onDone(addresses)`: what else is to forget once a purge is done, `addresses` those the entry
-// had, as its program names them, which, should it break, is said and leaves the purge done.
+// `onDone(addresses, entry)`: what else is to forget once a purge is done, `addresses` those the
+// entry had, as its program names them, and `entry` the deleted entry, { path, collection, kind },
+// where the purge was of one and is still known here, else null; should it break, it is said and
+// leaves the purge done.
 export function purgeKeeper({ table, control, now = () => new Date(), reloadWithin = RELOAD_WITHIN, answeredWithin = ANSWERED_WITHIN, searchWithin = SEARCH_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), onDone = () => {}, warn = console.error }) {
   let current = null;
   let last = null;
@@ -63,7 +65,7 @@ export function purgeKeeper({ table, control, now = () => new Date(), reloadWith
   // wrote then says it is forgotten, and names none of the entry's addresses.
   const forget = (said) => {
     try {
-      onDone(Array.isArray(said.addresses) ? said.addresses.filter((one) => typeof one === 'string') : []);
+      onDone(Array.isArray(said.addresses) ? said.addresses.filter((one) => typeof one === 'string') : [], current?.id === said.id ? current.entry ?? null : null);
     } catch (error) {
       warn(`What a purge leaves to forget could not be forgotten: ${error.message}`);
     }

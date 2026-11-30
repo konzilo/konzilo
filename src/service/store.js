@@ -5,10 +5,11 @@
 // the service's settings, such as the mail adapter an Admin chooses (ADR 0003), none of which is in
 // Git; the consent records, with what each consent revision showed (ADR 0049), and the counts of
 // what the site's policy blocked (ADR 0051), which consent-records.js and violations.js keep
-// through `prepare`, `inOne`, `forgot` and `snapshotOf`; and the incoming feeds an Admin adds, with
-// what is known of each one's items (ADR 0079). Nothing in it holds a visitor's address, browser or referrer, and nothing it
-// forgets stays in it: a submission, a record or a count forgotten is overwritten where it stood,
-// and the log of writes emptied.
+// through `prepare`, `inOne`, `forgot` and `snapshotOf`; the incoming feeds an Admin adds, with
+// what is known of each one's items (ADR 0079); and the share links, each with its secret's SHA-256
+// and never the secret (ADR 0032), which shares.js keeps. Nothing in it holds a visitor's address,
+// browser or referrer, and nothing it forgets stays in it: a submission, a record, a count or a
+// link forgotten is overwritten where it stood, and the log of writes emptied.
 //
 // Each change to what it holds is one step in STEPS, taken once, in order, and counted in the
 // database's own `user_version`, so that a later duty adds a step of its own, such as a column of
@@ -18,6 +19,7 @@ import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 import { CONSENT_RECORDS_STEP } from './consent-records.js';
+import { SHARES_STEP } from './shares.js';
 
 // The file in the service's data folder.
 export const STORE_FILE = 'service.sqlite';
@@ -88,6 +90,9 @@ const STEPS = [
      slug TEXT,
      PRIMARY KEY (feed, item)
    ) STRICT;`,
+  // Share links (ADR 0032): each link, by its ID, with the SHA-256 of its secret and never the
+  // secret, and when it ends (shares.js).
+  SHARES_STEP,
 ];
 
 // The store in `file`, made where there is none, and brought up to the last step. Two programs may
