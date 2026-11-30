@@ -177,8 +177,8 @@ const shown = (row, state, buildFailed = false) => ({
 // builder reads the open links from. `previewOrigin`: the preview's host's, where a link opens.
 // `siteOrigin`: the public site's, which a link ended by publishing leads to. `language()`: the
 // site's language, which the share's own pages are in. `personOf(credential)`: who is asking, as
-// editors.js has it, { login, admin() }, or null for whoever may not write. `isPost(path)`: whether a
-// source file is a post. `readSource(path)`: a file of the source as it stands, its text, or null
+// editors.js has it, { login, admin() }, or null for whoever may not write. `isPost(path)`: whether
+// a source file is a post. `readSource(path)`: a file of the source as it stands, its text, or null
 // where there is none. `now()`: the moment. `newSecret()`, `newId()`: 32 and 16 random bytes.
 export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, personOf, isPost = () => true, readSource, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16) }) {
   const links = shareStore(store);

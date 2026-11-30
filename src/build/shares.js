@@ -5,15 +5,16 @@
 // build removed; and a start with new code removes every share's build, so that the next is made
 // from the new code. A build that fails stops nothing else, and is tried again at the post's next
 // save, or at the builder's next start; the builder says which failed beside the builds, which the
-// post's form marks. Nothing here writes the post to the log. What a share's build is made in, which holds the
-// post's text, goes once the build is done or has failed, and once a link ends; and after a purge
-// every share's build goes with it, so that none holds what the purge took (ADR 0078).
+// post's form marks. Nothing here writes the post to the log. What a share's build is made in,
+// which holds the post's text, goes once the build is done or has failed, and once a link ends;
+// and after a purge every share's build goes with it, so that none holds what the purge took
+// (ADR 0078).
 //
-// The folder holds each build in `builds/`, by its link's ID and when it was made, and a link by the
-// link's ID that moves to a new one all at once, so that the service reads one build or the other
-// and never a mix: its pages, and `built.json`, { path, version, code, address, headers }, the post's
-// source file and the version it was built from, the code it was built by, the address of the
-// post's page below the share's own, and the headers its pages are served with.
+// The folder holds each build in `builds/`, by its link's ID and when it was made, and a link by
+// the link's ID that moves to a new one all at once, so that the service reads one build or the
+// other and never a mix: its pages, and `built.json`, { path, version, code, address, headers },
+// the post's source file and the version it was built from, the code it was built by, the address
+// of the post's page below the share's own, and the headers its pages are served with.
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
