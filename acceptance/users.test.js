@@ -1,0 +1,142 @@
+// The *Users* page (ADR 0008), in a site in Compose, in Chromium (ADR 0014): an Admin sees the
+// people with a role, a person the local copy puts back at every start marked, and adds a colleague
+// as an Editor; Forgejo writes the one mail it sends them to its log, as a local copy does; its link
+// leads to choosing a password, the proxy leads on from Forgejo's closed root to the account's
+// security settings, a second factor is set up there, and the new Editor signs in to the editor and
+// saves, which the source holds and the page then shows as signed in.
+
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+
+import { totp } from '../src/totp.js';
+import { ENGINES, openEditor, seeded, signIn, usedCode } from './lib/editor.js';
+import { makeSite } from './lib/site.js';
+
+const ERIK = { login: 'erik', name: 'Erik Editor', email: 'erik@example.org' };
+const PASSWORD = 'A-new-colleague-chose-this-1';
+
+// Each mail Forgejo wrote to its log, as its writer of mail writes one, with its address and its
+// plain text undone from quoted-printable.
+const mailsIn = (log) => [...log.replace(/\r\n/g, '\n').matchAll(/Mail From: \S+ To: \[([^\]]*)\] Body: ([\s\S]*?)(?=\n\S*\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2} |$)/g)].map(([, to, body]) => {
+  const plain = /Content-Type: text\/plain; charset=UTF-8\n\n([\s\S]*?)\n--/.exec(body)?.[1] ?? '';
+  const text = Buffer.from(plain.replace(/=\n/g, '').replace(/=([0-9A-F]{2})/g, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16))), 'latin1').toString('utf8');
+  return { to, subject: /^Subject: (.*)$/m.exec(body)?.[1] ?? '', text };
+});
+
+describe('the Users page', () => {
+  let site;
+  let token;
+
+  const get = async (url, init) => {
+    try {
+      return await fetch(url, init);
+    } catch (error) {
+      if (!['ECONNRESET', 'UND_ERR_SOCKET'].includes(error.cause?.code)) throw error;
+      return fetch(url, init);
+    }
+  };
+  const api = async (path) => {
+    const answer = await get(`${site.origin.git}/api/v1${path}`, { headers: { authorization: `token ${token}` } });
+    assert.ok(answer.ok, `${path}: ${answer.status}`);
+    return answer.json();
+  };
+  const fileOf = async (path) => Buffer.from((await api(`/repos/${site.name}/source/contents/${path}`)).content, 'base64').toString();
+  const until = async (look, what, within = 60_000) => {
+    const deadline = Date.now() + within;
+    for (;;) {
+      const found = await look();
+      if (found) return found;
+      if (Date.now() > deadline) assert.fail(`no ${what} within ${within / 1000} s`);
+      await new Promise((go) => setTimeout(go, 1000));
+    }
+  };
+  const mailsTo = (address) => mailsIn(site.compose('logs', '--no-log-prefix', 'forgejo')).filter(({ to }) => to.includes(address));
+
+  before(async () => {
+    site = await makeSite({ name: `accept-users-${process.pid}`, people: 'anna:admin' });
+    site.up('--build');
+    token = site.state('instance-token');
+  }, { timeout: 1_200_000 });
+
+  after(() => site?.remove());
+
+  test('lets an Admin add an Editor, who chooses a password from Forgejo\'s mail, sets up a second factor, and saves', async () => {
+    assert.ok(ENGINES.chromium);
+    const anna = await openEditor('chromium', site);
+    let erik = null;
+    let forgejo = null;
+    try {
+      await signIn(anna, site, seeded(site, 'anna'));
+      await anna.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+      await anna.page.evaluate(() => {
+        window.location.hash = '#/pages/users';
+      });
+      const annaRow = anna.page.locator('tr[data-login="anna"]');
+      await annaRow.waitFor({ timeout: 30_000 });
+      assert.match(await annaRow.textContent(), /Admin/);
+      assert.match(await annaRow.textContent(), /KONZILO_PEOPLE/, 'marked as the local copy puts her back');
+      assert.equal(await anna.page.locator('tr[data-login="konzilo"]').count(), 0, 'the instance administrator is listed to nobody');
+
+      await anna.page.getByLabel('Username').fill(ERIK.login);
+      await anna.page.getByLabel('Full name').fill(ERIK.name);
+      await anna.page.getByLabel('E-mail address').fill(ERIK.email);
+      await anna.page.getByLabel('Role').selectOption('editor');
+      await anna.page.getByRole('button', { name: 'Add the colleague' }).click();
+      await anna.page.getByRole('status').filter({ hasText: `${ERIK.name} is added, and a mail with the link to choose a password is on its way to ${ERIK.email}.` }).waitFor({ timeout: 60_000 });
+      const erikRow = anna.page.locator('tr[data-login="erik"]');
+      await erikRow.waitFor();
+      assert.match(await erikRow.textContent(), /Editor/);
+      assert.match(await erikRow.textContent(), /Not yet/);
+      assert.deepEqual(anna.seen, { outside: [], refused: [], errors: [] });
+
+      // One mail, written to Forgejo's log, whose link leads straight to choosing a password.
+      const [mail] = await until(() => {
+        const found = mailsTo(ERIK.email);
+        return found.length > 0 && found;
+      }, 'mail in Forgejo\'s log');
+      assert.equal(mailsTo(ERIK.email).length, 1, 'one mail');
+      const link = new URL(/http\S+\/user\/recover_account\?code=\S+/.exec(mail.text)?.[0]);
+      assert.equal(link.origin, site.origin.git);
+      assert.equal(link.pathname, '/user/recover_account');
+
+      // The new colleague, in a browser of their own, chooses a password, and is led on to a second
+      // factor, which they set up.
+      forgejo = await ENGINES.chromium.launch();
+      const page = await (await forgejo.newContext({ locale: 'en-GB' })).newPage();
+      await page.goto(link.href);
+      await page.locator('#password').fill(PASSWORD);
+      await page.locator('#password').press('Enter');
+      await page.waitForURL(`${site.origin.git}/user/settings/security`, { timeout: 30_000 });
+      await page.goto(`${site.origin.git}/user/settings/security/two_factor/enroll`);
+      const key = /Or enter the secret: ([A-Z2-7]+)/.exec(await page.content())?.[1];
+      assert.ok(key, 'Forgejo shows the key to enrol with');
+      const code = totp(key);
+      usedCode(ERIK.login, code);
+      await page.locator('input[name=passcode]').fill(code);
+      await page.locator('input[name=passcode]').press('Enter');
+      await page.waitForURL(`${site.origin.git}/user/settings/security`, { timeout: 30_000 });
+
+      // The new Editor signs in to the editor with both factors, and saves.
+      erik = await openEditor('chromium', site);
+      await signIn(erik, site, { login: ERIK.login, password: PASSWORD, code: () => totp(key) });
+      await erik.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+      const [article] = (await api(`/repos/${site.name}/source/contents/articles`)).filter(({ name }) => name.endsWith('.md')).map(({ name }) => name.replace(/\.md$/, ''));
+      await erik.page.evaluate((to) => {
+        window.location.hash = to;
+      }, `#/collections/articles/entries/${article}`);
+      const title = erik.page.getByRole('textbox', { name: 'Working name' });
+      await title.waitFor({ timeout: 30_000 });
+      await title.fill('Saved by the new Editor');
+      await erik.page.getByRole('button', { name: 'Save', exact: true }).click();
+      await until(async () => (await fileOf(`articles/${article}.md`)).includes('title: Saved by the new Editor'), 'save in the source');
+
+      const listed = await get(`${site.origin.admin}/_konzilo/users`, { headers: { authorization: `token ${token}` } });
+      const { people } = await listed.json();
+      assert.deepEqual(people.find(({ login }) => login === ERIK.login), { ...ERIK, role: 'editor', signedIn: true, seeded: false });
+    } finally {
+      await anna.browser.close();
+      await erik?.browser.close();
+      await forgejo?.close();
+    }
+  }, { timeout: 600_000 });
+});

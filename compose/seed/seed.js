@@ -2,7 +2,7 @@
 // three teams, the machine accounts, the feed reader's among them, a source repository holding the
 // demo content, the site repository's own where it
 // has any, else the core's (ADR 0025), the editor's OAuth client and the live preview's,
-// Typesense's keys, and the local copy's people, each with a known password and a second factor,
+// Typesense's keys, the purge's and the accounts' credentials, and the local copy's people, each with a known password and a second factor,
 // in the team of their role (ADR 0002, ADR 0007, ADR 0008, ADR 0053). It talks to Forgejo
 // itself, behind the proxy, since the proxy refuses making a token, and there is no API for a
 // second factor, so an account enrols through the forms a person uses. Each step looks first,

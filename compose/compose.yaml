@@ -163,7 +163,8 @@ services:
   # else the core's, and the editor's OAuth client; and at every start makes sure of the
   # machine accounts, the content repository, the webhook, the live preview's OAuth client
   # and the people KONZILO_PEOPLE lists, else the one Admin KONZILO_ACCOUNT names, each in
-  # the team of their role with a second factor whose key it keeps in `state`.
+  # the team of their role with a second factor whose key it keeps in `state`, and whose names
+  # alone it gives `editors` for the Users page.
   seed:
     <<: *hardened
     build: &builder
@@ -282,7 +283,8 @@ services:
   # server's log of addresses not found into its counts every five minutes, in a volume of their
   # own that no archive holds, and lets go an address the release now answers, which it reads
   # (ADR 0040). It reads the incoming feeds an Admin adds on the Feeds page, and none while there
-  # are none (ADR 0079). It has a credential that can only read the source repository, one that
+  # are none (ADR 0079). It lists the people with a role on the Users page, and asks `accounts`,
+  # in a folder only the two of them share, to add a colleague (ADR 0008). It has a credential that can only read the source repository, one that
   # can only read who is an Admin, and the feed reader's, which writes the posts made from a feed
   # and nothing else may change.
   editors:

@@ -263,6 +263,8 @@ test('refuses making tokens and keys before anything else reaches Forgejo', () =
   const caddyfile = read('compose/web/Caddyfile');
   const host = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_GIT}'));
   assert.ok(host.indexOf('handle @refused') < host.indexOf('handle @open'), 'first, since handles run in order');
+  // The root, closed, where a colleague's account recovery ends, leads on to their second factor.
+  assert.match(host, /^\t\t@root path \/\n\t\thandle @root \{\n\t\t\tredir \/user\/settings\/security 303\n\t\t\}$/m);
   assert.match(host, /@refused path_regexp \(\?i\)\^\/api\/v1\/\(users\/\[\^\/\]\+\/tokens\|user\/applications\|user\/keys\|user\/gpg_keys\)/);
   assert.match(host, /header_up -X-Real-IP/);
   assert.equal((host.match(/reverse_proxy/g) ?? []).length, (host.match(/header_up -X-Real-IP/g) ?? []).length);

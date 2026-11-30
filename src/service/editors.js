@@ -6,8 +6,9 @@
 // addresses visitors asked for in vain, which an Admin reads and hides on the *Addresses not
 // found* page (ADR 0040), the counts of what the site's policy blocked, which an Admin reads on
 // *Policy violations* (ADR 0051), and the incoming feeds an Admin adds, changes and removes on the
-// *Feeds* page (ADR 0079), whose posts no form saves, and the list of titles an internal link is
-// chosen from (ADR 0035), which a Reviewer reads too. Forgejo's webhook only says that something
+// *Feeds* page (ADR 0079), whose posts no form saves, the people with a role, whom an Admin adds on
+// the *Users* page through the accounts' own program (ADR 0008), and the list of titles an internal
+// link is chosen from (ADR 0035), which a Reviewer reads too. Forgejo's webhook only says that something
 // may have happened: the build looks for itself, so a request here decides nothing, and needs no
 // secret. Everything an editor asks goes by what Forgejo says of the one asking, each time. Each
 // of the Admin's pages but *Personal data* is a module of its own, which owns its paths and answers

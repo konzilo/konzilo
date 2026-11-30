@@ -235,6 +235,14 @@
 			respond 404
 		}
 
+		# Forgejo's root is closed, but a colleague's account recovery ends there, and Forgejo would
+		# send whoever has no second factor on to their security settings, where they set one up
+		# (ADR 0007, ADR 0008): the proxy sends everyone there.
+		@root path /
+		handle @root {
+			redir /user/settings/security 303
+		}
+
 		@open {
 			path /user/login /user/login/* /user/two_factor /user/two_factor/* /user/webauthn /user/webauthn/* /user/logout
 			path /user/forgot_password /user/recover_account

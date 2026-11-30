@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A *Users* page in the editor, in Swedish *Användare*, an Admin's alone, lists the people with a role on the site, each with their full name, address, role and whether they have signed in yet, and adds a colleague as an Admin, an Editor or a Reviewer. The colleague gets one mail from the site's Forgejo with a link where they choose their own password, and then sets up a second factor, so that nobody else ever knows their password; one who has not signed in yet can be sent a new link. Where Forgejo cannot send mail, the page says that no colleague can be added until it can. A person a local copy puts back in their role at every start, by `KONZILO_PEOPLE`, is marked. An Editor is told only that the page is an Admin's.
+- Forgejo sends mail. A local copy has it write each mail to its log, `docker compose logs forgejo`, and send none; a server gives it an SMTP server by `KONZILO_FORGEJO_MAIL_PROTOCOL`, `KONZILO_FORGEJO_SMTP_ADDR`, `KONZILO_FORGEJO_SMTP_PORT`, `KONZILO_FORGEJO_SMTP_USER` and `KONZILO_FORGEJO_MAIL_FROM`, with the password in the file `KONZILO_FORGEJO_SMTP_PASSWORD_FILE` names, and turns it off by `KONZILO_FORGEJO_MAIL=false`.
+- A container of its own, `accounts`, holds the one credential that may make an account and change a team, a token the seed makes in the volume `accounts-secret`, and takes what the service asks in the volume `accounts-control`, which only the two of them mount.
+
+### Changed
+
+- Forgejo's address with no path, which showed nothing, leads to the account's security settings, where a colleague who has just chosen a password sets up a second factor.
+
 ## [0.13.0] – 2026-11-30
 
 ### Added
