@@ -5,7 +5,9 @@
 // security settings, a second factor is set up there, and the new Editor signs in to the editor and
 // saves, which the source holds and the page then shows as signed in. The Admin then removes the
 // Editor, who is listed again only among the removed accounts; the Editor's next save is refused,
-// and their earlier save still names them in the form's *History*.
+// and their earlier save still names them in the form's *History*. The Admin then deletes the
+// removed account, which a wrong typed name does not, after which the save still names them, also
+// once the service has started again, and the username and the address make a new account.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -71,7 +73,7 @@ describe('the Users page', () => {
 
   after(() => site?.remove());
 
-  test('lets an Admin add an Editor, who chooses a password from Forgejo\'s mail, sets up a second factor, and saves, and then remove them, whose next save is refused while their earlier one still names them', async () => {
+  test('lets an Admin add an Editor, who chooses a password from Forgejo\'s mail, sets up a second factor, and saves, then remove them, whose next save is refused while their earlier one still names them, and then delete the account, after which it still does', async () => {
     assert.ok(ENGINES.chromium);
     const anna = await openEditor('chromium', site);
     let erik = null;
@@ -177,22 +179,78 @@ describe('the Users page', () => {
 
       // The Admin opens the form, which the removed Editor's closed tab may still hold, to read,
       // and its History names the Editor as the one who saved it.
-      await anna.page.evaluate((to) => {
-        window.location.hash = to;
-      }, `#/collections/articles/entries/${article}`);
-      const readOnly = anna.page.getByRole('button', { name: 'Read only' });
-      await anna.page.getByRole('textbox', { name: 'Working name' }).waitFor({ timeout: 30_000 });
-      try {
-        await readOnly.waitFor({ timeout: 10_000 });
-        await readOnly.click();
-      } catch {
-        // No other tab holds the form.
-      }
-      const panel = anna.page.locator('.konzilo-history');
-      if (await panel.count() === 0) await anna.page.locator('.sidebar [aria-label="History"]').first().click();
-      const newest = panel.locator('.konzilo-history-list > li[data-commit]').first();
-      await newest.waitFor({ timeout: 30_000 });
-      assert.match(await newest.textContent(), new RegExp(`by ${ERIK.name}`), 'the removed Editor\'s save still names them');
+      const historyNames = async (because) => {
+        await anna.page.evaluate((to) => {
+          window.location.hash = to;
+        }, `#/collections/articles/entries/${article}`);
+        const readOnly = anna.page.getByRole('button', { name: 'Read only' });
+        await anna.page.getByRole('textbox', { name: 'Working name' }).waitFor({ timeout: 30_000 });
+        try {
+          await readOnly.waitFor({ timeout: 10_000 });
+          await readOnly.click();
+        } catch {
+          // No other tab holds the form.
+        }
+        const panel = anna.page.locator('.konzilo-history');
+        if (await panel.count() === 0) await anna.page.locator('.sidebar [aria-label="History"]').first().click();
+        const newest = panel.locator('.konzilo-history-list > li[data-commit]').first();
+        await newest.waitFor({ timeout: 30_000 });
+        assert.match(await newest.textContent(), new RegExp(`by ${ERIK.name}`), because);
+      };
+      await historyNames('the removed Editor\'s save still names them');
+
+      // The Admin deletes the removed account, which a username typed wrong does not.
+      await anna.page.evaluate(() => {
+        window.location.hash = '#/pages/users';
+      });
+      await annaRow.waitFor({ timeout: 30_000 });
+      await anna.page.getByLabel('Show the removed accounts too').check();
+      await removedRow.waitFor({ timeout: 30_000 });
+      await removedRow.getByRole('button', { name: 'Delete', exact: true }).click();
+      const typed = removedRow.getByLabel('Username of the account to delete');
+      const deleteIt = removedRow.getByRole('button', { name: `Delete ${ERIK.login}` });
+      await typed.fill(ERIK.login.toUpperCase());
+      assert.equal(await deleteIt.isDisabled(), true, 'a wrong name deletes nothing');
+      const wrong = await get(`${site.origin.admin}/_konzilo/users/${ERIK.login}/delete`, { method: 'POST', headers: { authorization: `token ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ confirmation: 'Erik' }) });
+      assert.equal(wrong.status, 400);
+      assert.equal((await api(`/users/${ERIK.login}`)).login, ERIK.login, 'the account is kept');
+      await typed.fill(ERIK.login);
+      await deleteIt.click();
+      const deleted = anna.page.locator('.konzilo-users [role=status]').filter({ hasText: `${ERIK.login} is deleted` });
+      await deleted.waitFor({ timeout: 90_000 }).catch(async () => assert.fail(`${(await anna.page.locator('.konzilo-users').innerText()).slice(0, 2000)}\n${site.compose('logs', '--no-log-prefix', 'accounts', 'editors').slice(-4000)}`));
+      await removedRow.waitFor({ state: 'detached' });
+      const gone = await get(`${site.origin.git}/api/v1/users/${ERIK.login}`, { headers: { authorization: `token ${token}` } });
+      assert.equal(gone.status, 404, 'Forgejo has the account no more');
+
+      // Its save still names the Editor, also once the service has started again.
+      await historyNames('the deleted Editor\'s save still names them');
+      site.compose('restart', 'editors');
+      await until(async () => {
+        try {
+          return (await get(`${site.origin.admin}/_konzilo/users`, { headers: { authorization: `token ${token}` } })).status === 200;
+        } catch {
+          return false;
+        }
+      }, 'the service started again');
+      await anna.page.reload();
+      await anna.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+      await historyNames('the deleted Editor\'s save still names them after the service started again');
+
+      // The username and the address are free again: adding a colleague with them makes a new
+      // account, whose mail Forgejo may hold back for the minutes after the first mail to the
+      // address.
+      await anna.page.evaluate(() => {
+        window.location.hash = '#/pages/users';
+      });
+      await annaRow.waitFor({ timeout: 30_000 });
+      await anna.page.getByLabel('Username').fill(ERIK.login);
+      await anna.page.getByLabel('Full name').fill(ERIK.name);
+      await anna.page.getByLabel('E-mail address').fill(ERIK.email);
+      await anna.page.getByLabel('Role', { exact: true }).selectOption('editor');
+      await anna.page.getByRole('button', { name: 'Add the colleague' }).click();
+      await anna.page.locator('.konzilo-users [role=status], .konzilo-users [role=alert]').filter({ hasText: `${ERIK.name} is added` }).waitFor({ timeout: 90_000 })
+        .catch(async () => assert.fail(`${(await anna.page.locator('.konzilo-users').innerText()).slice(0, 2000)}\n${site.compose('logs', '--no-log-prefix', 'accounts', 'editors').slice(-4000)}`));
+      assert.match(await erikRow.textContent(), /Not yet/, 'a new account, which has never signed in');
     } finally {
       await anna.browser.close();
       await erik?.browser.close();
