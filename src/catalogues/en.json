@@ -1497,6 +1497,8 @@
   "refusal.term-gone": "the post names a term of its {plural} that no longer exists ({id}); choose another",
   "refusal.reference-no-address": "a reference leads to \"{title}\", and {plural} have no page of their own; choose another",
   "refusal.reference-term": "a reference leads to the term \"{term}\", and {plural} have no page of their own; choose another",
+  "refusal.reference-document": "a reference leads to a document of the document library ({id}), which only a link in body text or a field of documents can name; choose a post or a term page",
+  "refusal.link-document-fragment": "a link leads to a document with the fragment #{fragment}, which the site cannot keep; link to the document alone",
   "refusal.parent-missing": "the post's parent no longer exists ({parent}); choose another",
   "refusal.parent-type": "the post's parent \"{parent}\" is not one of its {plural}; choose another",
   "refusal.parent-loop": "the post stands under itself, through \"{parent}\"; choose another parent",

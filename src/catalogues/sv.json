@@ -1497,6 +1497,8 @@
   "refusal.term-gone": "inlägget anger en term bland sina {plural} som inte längre finns ({id}); välj en annan",
   "refusal.reference-no-address": "en hänvisning leder till \"{title}\", och {plural} har ingen egen sida; välj en annan",
   "refusal.reference-term": "en hänvisning leder till termen \"{term}\", och {plural} har ingen egen sida; välj en annan",
+  "refusal.reference-document": "en hänvisning leder till ett dokument i dokumentbiblioteket ({id}), som bara en länk i brödtext eller ett fält för dokument kan ange; välj ett inlägg eller en termsida",
+  "refusal.link-document-fragment": "en länk leder till ett dokument med fragmentet #{fragment}, som webbplatsen inte kan behålla; länka till enbart dokumentet",
   "refusal.parent-missing": "inläggets förälder finns inte längre ({parent}); välj en annan",
   "refusal.parent-type": "inläggets förälder \"{parent}\" är inte bland dess {plural}; välj en annan",
   "refusal.parent-loop": "inlägget står under sig självt, genom \"{parent}\"; välj en annan förälder",
