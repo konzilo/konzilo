@@ -12,6 +12,7 @@ import { after, before, describe, test } from 'node:test';
 
 import { buildControl } from '../src/build/record.js';
 import { editorsService } from '../src/service/editors.js';
+import { openStore } from '../src/service/store.js';
 
 const PEOPLE = {
   'token anna': { login: 'anna', full_name: 'Anna Admin', push: true },
@@ -49,7 +50,7 @@ describe('a form\'s revisions', () => {
 
   const answerOf = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
 
-  const running = async ({ source = history(), perPage, now, onSleep, pushFails = 0 } = {}) => {
+  const running = async ({ source = history(), perPage, now, onSleep, pushFails = 0, storeFile = null } = {}) => {
     const asked = [];
     // A push's commits Forgejo cannot list just now, this many times.
     let failing = pushFails;
@@ -102,12 +103,15 @@ describe('a form\'s revisions', () => {
       }
       throw new Error(`nothing to say of ${pathname}`);
     };
+    // The service's data, where a test keeps it in a file of its own, as across a restart.
+    const store = storeFile === null ? null : openStore(storeFile);
     const service = editorsService({
       forgejo: 'http://forgejo',
       repository: 'org/source',
       token: 'read-token',
       pushesToken: 'pushes-token',
       control: buildControl(join(folder, `control-${(count += 1)}`)),
+      store,
       get,
       revisions: { ...(perPage ? { perPage } : {}), now: now ?? (() => new Date('2026-11-23T10:00:00Z')), sleep: async () => onSleep?.(source) },
     });
@@ -125,10 +129,13 @@ describe('a form\'s revisions', () => {
       source,
       asked,
       revisions,
-      close: () => new Promise((go) => {
-        server.closeAllConnections();
-        server.close(go);
-      }),
+      close: async () => {
+        await new Promise((go) => {
+          server.closeAllConnections();
+          server.close(go);
+        });
+        store?.close();
+      },
     };
   };
 
@@ -203,6 +210,35 @@ describe('a form\'s revisions', () => {
     source.commits.splice(0, source.commits.length, ...source.commits.filter((one) => one.sha === 'c2'));
     assert.deepEqual((await revisions('ebba', { path: FILE })).body.revisions, []);
   }));
+
+  test('keeps who pushed each save in the service\'s data, so that a save keeps its name after the feed forgets it, across a restart', async () => {
+    const storeFile = join(folder, 'kept.sqlite');
+    const source = history();
+    const first = await running({ source, storeFile });
+    try {
+      assert.deepEqual((await first.revisions('ebba', { path: FILE })).body.revisions.find(({ commit }) => commit === 'c3').account, { login: 'ebba', name: 'Ebba Editor' });
+      // Forgejo drops a deleted account's pushes from the repository's feed.
+      source.feed.splice(source.feed.findIndex(({ id }) => id === 2), 1);
+      const again = await first.revisions('ebba', { path: FILE });
+      assert.deepEqual(again.body.revisions.find(({ commit }) => commit === 'c3'), { commit: 'c3', moment: '2026-11-03T08:00:05Z', account: { login: 'ebba', name: 'Ebba Editor' }, text: 'title: Second\n' });
+    } finally {
+      await first.close();
+    }
+    source.feed.push({ id: 4, op_type: 'commit_repo', act_user: { login: 'anna', full_name: 'Anna Admin' }, created: '2026-11-04T08:00:03Z', content: JSON.stringify({ HeadCommit: { Sha1: 'c4' }, CompareURL: 'org/source/compare/c3...c4' }) });
+    const second = await running({ source, storeFile });
+    try {
+      const { revisions } = (await second.revisions('ebba', { path: FILE })).body;
+      assert.deepEqual(revisions.map(({ commit, moment, account }) => [commit, moment, account?.login ?? null]), [
+        ['c4', '2026-11-04T08:00:03Z', 'anna'],
+        ['c3', '2026-11-03T08:00:05Z', 'ebba'],
+        ['c1', '2026-11-02T09:00:00Z', 'konzilo'],
+      ]);
+      const commitsAsked = second.asked.filter((one) => one.startsWith('/api/v1/repos/org/source/commits?') && one.includes('sha='));
+      assert.deepEqual(commitsAsked.map((one) => new URL(one, 'http://x').searchParams.get('sha')), ['c4'], 'after a restart, only what is new is learnt from the feed');
+    } finally {
+      await second.close();
+    }
+  });
 
   test('answers only someone who may write, a file in the source alone, and nothing but GET', withService({}, async ({ revisions }) => {
     assert.equal((await revisions(null, { path: FILE })).status, 401);

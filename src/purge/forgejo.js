@@ -81,7 +81,8 @@ export function forgejoPurge({ forgejo, repository, token, work, control = null,
 
   // `request`: the purge, as the service asked for it. `progress`: its progress, as control.js's
   // progressOf() gives it. Gives what the purge gives once done beside the histories: of an entry,
-  // { paths, originals, addresses }, as entry.js does; of a passage, { changed }.
+  // { paths, originals, addresses }, as entry.js does; of a passage, { changed }; and of both,
+  // `renamed`, each source commit whose identity changed, by its new one, or null where it went.
   return async (request, progress) => {
     if (!isPurgeId(request.id)) throw new Error('the purge has no name the program takes');
     const folder = join(work, request.id);
@@ -153,7 +154,7 @@ export function forgejoPurge({ forgejo, repository, token, work, control = null,
         await progress.did('log');
       }
       done = true;
-      return outcome;
+      return { ...outcome, renamed: progress.planned.renamed ?? {} };
     } finally {
       if (done || !progress.has('source')) rmSync(folder, { recursive: true, force: true });
     }

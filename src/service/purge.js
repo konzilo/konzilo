@@ -9,7 +9,8 @@
 // purge is of a deleted entry or of a passage; a passage is kept only until the program is asked,
 // and no one is told it. What a purge that is done leaves to forget, whichever it was and whenever
 // it ended, is handed to `onDone` once: the addresses a deleted entry had, which its program names
-// and which are then kept no longer, and the rest, which a passage's purge leaves too. The search
+// and which are then kept no longer, the saves it gave new identities, which its program names
+// too, and the rest, which a passage's purge leaves too. The search
 // for a passage an Admin is shown first is asked of the program too, one at a time, and its answer
 // taken as soon as it is read.
 //
@@ -32,10 +33,11 @@ const LOOK_EVERY = 250;
 
 // `table`: the locks, as locks.js gives them. `control`: what the service shares with the purge's
 // program, as purge/control.js gives it.
-// `onDone(addresses, entry)`: what else is to forget once a purge is done, `addresses` those the
-// entry had, as its program names them, and `entry` the deleted entry, { path, collection, kind },
-// where the purge was of one and is still known here, else null; should it break, it is said and
-// leaves the purge done.
+// `onDone(addresses, renamed, entry)`: what else is to forget once a purge is done, `addresses`
+// those the entry had, and `renamed` the new identity of each save the purge rewrote, { [old]: new,
+// or null where it went }, as its program names them, and `entry` the deleted entry, { path,
+// collection, kind }, where the purge was of one and is still known here, else null; should it
+// break, it is said and leaves the purge done.
 export function purgeKeeper({ table, control, now = () => new Date(), reloadWithin = RELOAD_WITHIN, answeredWithin = ANSWERED_WITHIN, searchWithin = SEARCH_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), onDone = () => {}, warn = console.error }) {
   let current = null;
   let last = null;
@@ -62,15 +64,17 @@ export function purgeKeeper({ table, control, now = () => new Date(), reloadWith
     become({ ...current, passage: null, state: 'running', since: now().getTime() });
   };
   // What a purge that is done, as its program said it, `said`, leaves to forget, once: the state it
-  // wrote then says it is forgotten, and names none of the entry's addresses.
+  // wrote then says it is forgotten, and names none of the entry's addresses, nor the saves' new
+  // identities.
   const forget = (said) => {
     try {
-      onDone(Array.isArray(said.addresses) ? said.addresses.filter((one) => typeof one === 'string') : [], current?.id === said.id ? current.entry ?? null : null);
+      const renamed = said.renamed !== null && typeof said.renamed === 'object' && !Array.isArray(said.renamed) ? said.renamed : {};
+      onDone(Array.isArray(said.addresses) ? said.addresses.filter((one) => typeof one === 'string') : [], renamed, current?.id === said.id ? current.entry ?? null : null);
     } catch (error) {
       warn(`What a purge leaves to forget could not be forgotten: ${error.message}`);
     }
     try {
-      const { addresses, ...rest } = said;
+      const { addresses, renamed, ...rest } = said;
       control.writePurgeState({ ...rest, forgotten: true });
     } catch (error) {
       warn(`A purge's state could not be written as forgotten: ${error.message}`);
