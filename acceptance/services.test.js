@@ -45,6 +45,8 @@ async function fillService(page, { host }) {
   const hosts = fieldGroup(service, 'Hosts');
   // A closed bar, whose button says what it does and shows the label.
   await hosts.getByRole('button', { name: 'Expand' }).filter({ hasText: 'Hosts' }).click();
+  // Sveltia draws a field as it comes near the window.
+  await hosts.evaluate((element) => element.scrollIntoView({ block: 'start' }));
   const images = fieldGroup(hosts, 'Images');
   await addButton(images, 'Images').click();
   await images.getByRole('textbox').fill(host);
@@ -113,7 +115,10 @@ describe('the Services form in Sveltia', () => {
   test('stops a host visitors reach the site on at Save, naming the service, the field and the reason, and keeps the id as the name changes', async () => {
     const service = page.getByRole('group', { name: 'Item 1 of 1', exact: true }).first();
     const images = fieldGroup(fieldGroup(service, 'Hosts'), 'Images');
-    if (await images.count() === 0) await fieldGroup(service, 'Hosts').getByRole('button', { name: 'Expand' }).filter({ hasText: 'Hosts' }).click();
+    // A closed bar that holds something opens by itself (ADR 0029).
+    const bar = fieldGroup(service, 'Hosts').getByRole('button').filter({ hasText: 'Hosts' });
+    await fieldGroup(service, 'Hosts').evaluate((element) => element.scrollIntoView({ block: 'start' }));
+    if (await bar.getAttribute('aria-expanded') === 'false') await bar.click();
     await images.getByRole('textbox').fill('https://*.example.com');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     const dialog = page.getByRole('alertdialog');
