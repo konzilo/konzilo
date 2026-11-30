@@ -7,13 +7,14 @@
 // kept file holds on to them. Beside the posts: what each scheduled post was seen waiting for,
 // its moment or its triggers by their hash, while it is still scheduled for it; the moment each
 // post with triggers went out at, while it keeps the same triggers (ADR 0076); the old addresses of terms' pages, the
-// source hash of each file of an Admin's that was accepted, what the settings last
+// addresses each document of the document library is and was live at, the source hash of each file of an Admin's that was accepted, what the settings last
 // chose and the masters they last named, since a refused settings file's kept file holds
 // on to them, and the consent revision with the day it last changed. A post's entry also names,
 // as `released`, each automatic old address an Admin removed whose entry in the source's
 // redirects.json the intake has taken, while the file lists it (ADR 0036).
 
 import { isObject } from '../checks.js';
+import { documentAddress } from '../format/documents.js';
 import { isSource, keyOf } from '../format/redirects.js';
 
 export const emptyLedger = () => ({ posts: {}, awaited: {}, terms: {}, files: {}, chosen: { legalPages: [], notFound: null, startPage: null }, settingsMedia: [], consent: null });
@@ -28,6 +29,7 @@ export function normalLedger(given) {
     awaited: isObject(given.awaited) ? given.awaited : empty.awaited,
     ...(isObject(given.released) ? { released: given.released } : {}),
     terms: isObject(given.terms) ? given.terms : empty.terms,
+    ...(isObject(given.documents) ? { documents: given.documents } : {}),
     files: isObject(given.files) ? given.files : empty.files,
     chosen: isObject(given.chosen) ? { legalPages: given.chosen.legalPages ?? [], notFound: given.chosen.notFound ?? null, startPage: given.chosen.startPage ?? null } : empty.chosen,
     settingsMedia: Array.isArray(given.settingsMedia) ? given.settingsMedia : empty.settingsMedia,
@@ -95,6 +97,7 @@ function namesOf(written) {
   if (media.length > 0) names.media = media;
   if (written.termPaths.length > 0) names.terms = written.termPaths;
   if ((written.embeds ?? []).length > 0) names.embeds = [...written.embeds].sort();
+  if ((written.documents?.size ?? 0) > 0) names.documents = [...written.documents.keys()].sort();
   return names;
 }
 
@@ -154,6 +157,7 @@ export function nextLedger(run, settings) {
     const previous = terms[term.id];
     terms[term.id] = { address: page, addresses: onePerKey([...(previous?.addresses ?? []), page]) };
   }
+  const documents = nextDocuments(run);
   const files = { ...ledger.files };
   for (const [path, hash] of source.hashes) {
     const held = run.gated.has(path) || refusedFile(run, path);
@@ -171,11 +175,42 @@ export function nextLedger(run, settings) {
     awaited: sortedKeys(awaited),
     ...(Object.keys(released).length > 0 ? { released: sortedKeys(released) } : {}),
     terms: sortedKeys(terms),
+    ...(Object.keys(documents).length > 0 ? { documents: sortedKeys(documents) } : {}),
     files: sortedKeys(files),
     chosen: settings.refused ? ledger.chosen : run.chosen,
     settingsMedia: settings.refused ? ledger.settingsMedia : [...settings.masters.keys()].sort(),
     consent: run.consentRecord ?? ledger.consent,
   };
+}
+
+// The documents, by their entries' IDs, each with the `address` it is live at, null while nothing
+// published names it, and the `addresses` it has been live at, from which its old addresses come: a
+// document live at a new slug leaves its old address leading to it, and one live nowhere leaves
+// every address it had answering that it is gone. A document a refused post names stays live with
+// that post's kept file. An address gives way, as a post's does: the document that goes live at it
+// takes it.
+function nextDocuments(run) {
+  const { ledger, source } = run;
+  const documents = { ...(ledger.documents ?? {}) };
+  const live = new Map();
+  for (const post of source.posts) {
+    if (run.refused.has(post.key)) {
+      const previous = ledger.posts[post.key];
+      if (post.keepsNothing || post.notFound || !previous?.path) continue;
+      for (const slug of previous.names?.documents ?? []) {
+        const address = documentAddress(slug);
+        const [id] = Object.entries(documents).find(([, entry]) => entry.address === address) ?? [];
+        if (id !== undefined) live.set(id, address);
+      }
+      continue;
+    }
+    for (const document of post.written?.documents?.values() ?? []) live.set(document.id, document.address);
+  }
+  for (const [id, entry] of Object.entries(documents)) if (!live.has(id)) documents[id] = { address: null, addresses: entry.addresses ?? [] };
+  for (const [id, address] of live) documents[id] = { address, addresses: onePerKey([...(documents[id]?.addresses ?? []), address]) };
+  const liveAt = new Map([...live].map(([id, address]) => [address, id]));
+  for (const [id, entry] of Object.entries(documents)) documents[id] = { ...entry, addresses: entry.addresses.filter((address) => (liveAt.get(address) ?? id) === id) };
+  return documents;
 }
 
 const refusedFile = (run, path) => run.refusals.some((refusal) => refusal.file === path);

@@ -86,6 +86,26 @@ describe('the examples of content-format.md', () => {
     for (const { path, contents } of published) assert.equal(got[path], contents, path);
   });
 
+  // A document's facts and the report that names it, from the document library's entries and the
+  // seam's facts of their originals, as their LFS pointers give them.
+  test('a type of the site\'s own whose posts name documents', () => {
+    const reports = siteDescription(marked.sites.documents);
+    const published = documentFiles('documents');
+    assert.ok(published.some(({ path }) => path.startsWith('reports/')) && published.some(({ path }) => path.startsWith('documents/')));
+    const facts = JSON.parse(published.find(({ path }) => path === 'documents/annual-report-2026.json').contents);
+    const files = [
+      { path: 'document-library/d0c000000001.json', contents: JSON.stringify({ title: facts.title, slug: 'annual-report-2026', file: '/documents/annual-report-2026-5e2b7c0d91.pdf', pages: facts.pages, cover: { src: '/media/annual-report-2026-cover-a1b2c3d4e5.webp' } }) },
+      { path: 'document-library/d0c000000002.json', contents: JSON.stringify({ title: 'Annex', slug: 'annual-report-2026-annex', file: '/documents/annex-0011223344.pdf', pages: 2 }) },
+      { path: 'reports/aaaaaaaaaaaa.md', contents: sourcePost({ title: 'Annual report', slug: 'annual-report', status: 'published', date: NOW.toISOString(), file: 'd0c000000001', annexes: ['d0c000000002'] }, 'The year in figures.') },
+    ];
+    const pdf = Buffer.from('%PDF-1.7\n');
+    const documents = (path) => ({ hash: path.includes('annual') ? facts.hash : 'b'.repeat(64), size: path.includes('annual') ? facts.size : 1024, head: () => pdf, contents: () => pdf });
+    const result = intake({ files, site: reports, now: NOW, images: namedImages(), documents });
+    assert.deepEqual(result.refusals, []);
+    const got = written(result);
+    for (const { path, contents } of published) assert.equal(got[path], contents, path);
+  });
+
   test('its tour of every element', () => {
     const tour = marked.checked.find((one) => one.attributes.tour);
     const { path, contents } = exampleFile(tour);

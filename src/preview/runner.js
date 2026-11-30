@@ -66,9 +66,10 @@ function pagesOf(result, waiting) {
 // What a run writes, as one value: two runs that would write the same give the same.
 const versionOf = (result) => {
   const hash = createHash('sha256');
-  for (const { path, contents } of result.files) {
+  for (const { path, contents, hash: given } of result.files) {
     if (path === POST_IDS_FILE) continue;
-    hash.update(`${path}\n`).update(contents).update('\n');
+    // A document's contents are read only to be written; its hash says them.
+    hash.update(`${path}\n`).update(typeof contents === 'function' ? given : contents).update('\n');
   }
   hash.update(result.keep.join('\n'));
   return hash.digest('hex').slice(0, 16);

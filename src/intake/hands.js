@@ -3,6 +3,7 @@
 
 import { keepsOrder } from '../format/built-in-types.js';
 import { hashDigits, masterStem } from '../format/masters.js';
+import { documentField } from './documents.js';
 import { bodyHands } from './post-file.js';
 import { linkTarget } from './resolve.js';
 import { fieldValued, say } from './words.js';
@@ -53,10 +54,12 @@ function mediaName(address) {
   }
 }
 
-// What a post's fields take of the site. `from` is how its file climbs to the root.
+// What a post's fields take of the site. `from` is how its file climbs to the root. A post's
+// documents, by slug, are what its fields name of the document library (documents.js).
 export function contextFor(post, run, from) {
   post.masters = new Map();
   post.termIds = new Set();
+  post.documents = new Map();
   return {
     images: (address) => {
       const master = masterFor(run, address, from);
@@ -64,6 +67,7 @@ export function contextFor(post, run, from) {
       return master;
     },
     terms: (field, value) => termField(field, value, post, run),
+    documents: (field, value) => documentField(field, value, post, run),
   };
 }
 

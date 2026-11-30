@@ -1,0 +1,107 @@
+// A document (ADR 0022, ADR 0063): an original in the source repository's `documents/`, in Git
+// LFS, which an entry of the document library names, published as `documents/<slug>.pdf` in the
+// content folder, with its facts in `documents/<slug>.json`, while a published post names it. What
+// the intake, the editor and the build all read of one, which reads bytes and values and nothing
+// else, so that each can have it.
+
+// Where the source repository keeps the document library, which no type or taxonomy may take.
+export const DOCUMENT_LIBRARY_FOLDER = 'document-library';
+
+// Where the source repository keeps a document's original, and the content folder its published file
+// and its facts.
+export const DOCUMENTS_FOLDER = 'documents';
+
+// The type of a field of the site's own that names documents.
+export const DOCUMENT = 'document';
+
+// The largest document the site takes.
+export const MOST_DOCUMENT_BYTES = 100 * 1024 * 1024;
+
+// The one type of document the site takes, by its word in the facts file.
+export const PDF = 'pdf';
+
+// The address a document is published at, which stays when its file is corrected.
+export const documentAddress = (slug) => `/${DOCUMENTS_FOLDER}/${slug}.pdf`;
+
+// The content folder's files of a document: its published file and its facts.
+export const documentFile = (slug) => `${DOCUMENTS_FOLDER}/${slug}.pdf`;
+export const factsFile = (slug) => `${DOCUMENTS_FOLDER}/${slug}.json`;
+
+// The slug of a document an address names, `/documents/<slug>.pdf` or as a content file names
+// it, or null.
+export function slugOfAddress(address) {
+  if (typeof address !== 'string') return null;
+  return /^(?:\/|(?:\.\.\/)*)documents\/([a-z0-9_-]+)\.pdf$/.exec(address)?.[1] ?? null;
+}
+
+// Whether bytes are a PDF, by its first bytes, whatever its name says.
+export const isPdf = (bytes) => bytes.length >= 5 && String.fromCharCode(...bytes.subarray(0, 5)) === '%PDF-';
+
+// The LFS object a Git LFS pointer names, { oid, size }, `oid` its SHA-256, or null for what is
+// no pointer. A pointer is a small text file, so what is larger is none.
+export function lfsObject(bytes) {
+  if (bytes.length > 1024) return null;
+  const text = Buffer.from(bytes).toString('utf8');
+  if (!text.startsWith('version https://git-lfs')) return null;
+  const oid = /^oid sha256:([0-9a-f]{64})$/m.exec(text)?.[1];
+  const size = /^size (\d+)$/m.exec(text)?.[1];
+  return oid && size ? { oid, size: Number(size) } : null;
+}
+
+const SLUG = /^[a-z0-9_-]+$/;
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const filled = (value) => typeof value === 'string' && value.trim() !== '';
+
+// An original's name below `documents/` from the address an entry gives it by, `/documents/<name>`,
+// or null.
+function originalName(address) {
+  if (typeof address !== 'string') return null;
+  const match = /^\/documents\/([^/?#]+)$/.exec(address.trim());
+  if (!match) return null;
+  try {
+    return decodeURI(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+// A value given once for every language, or by locale, each of `locales`, the site's: { value }, a
+// text, on a site in one language its own language's, else by locale in the site's order; or null.
+function byLocale(given, locales) {
+  if (filled(given)) return { value: given.trim() };
+  if (!isObject(given) || Object.keys(given).length === 0) return null;
+  if (!Object.entries(given).every(([locale, value]) => locales.includes(locale) && filled(value))) return null;
+  if (locales.length === 1) return { value: given[locales[0]].trim() };
+  return { value: Object.fromEntries(locales.filter((locale) => Object.hasOwn(given, locale)).map((locale) => [locale, given[locale].trim()])) };
+}
+
+// An entry of the document library, `document-library/<ID>.json`, as its form writes it, read for a
+// site whose languages' locales are `locales`: { title, slug, originals, pages, cover }, `title` a
+// text, or by locale on a site in several languages; `originals`, each original's name below
+// `documents/` its `file` gives, once each, one for every language or one by locale; `pages`, a
+// whole number, or null where it gives none; and `cover`, { src, alt, own }, or null. Or { problem },
+// the key that is not as the form writes it.
+export function readDocumentEntry(value, locales) {
+  if (!isObject(value)) return { problem: 'entry' };
+  const title = byLocale(value.title, locales);
+  if (title === null) return { problem: 'title' };
+  if (typeof value.slug !== 'string' || !SLUG.test(value.slug)) return { problem: 'slug' };
+  const files = typeof value.file === 'string' ? [value.file] : isObject(value.file) && Object.keys(value.file).length > 0 && Object.keys(value.file).every((locale) => locales.includes(locale)) ? Object.values(value.file) : null;
+  const originals = files?.map(originalName);
+  if (!originals || originals.includes(null)) return { problem: 'file' };
+  const pages = value.pages ?? null;
+  if (pages !== null && !(Number.isSafeInteger(pages) && pages > 0)) return { problem: 'pages' };
+  const cover = value.cover ?? null;
+  if (cover !== null && !(isObject(cover) && filled(cover.src) && (cover.alt === undefined || typeof cover.alt === 'string') && (cover.own === undefined || typeof cover.own === 'boolean'))) return { problem: 'cover' };
+  return {
+    title: title.value,
+    slug: value.slug,
+    originals: [...new Set(originals)],
+    pages,
+    cover: cover === null ? null : { src: cover.src.trim(), alt: (cover.alt ?? '').trim(), own: cover.own === true },
+  };
+}
+
+// A document's facts file, `documents/<slug>.json`: its title, its type, its size in bytes, its
+// pages, its original's SHA-256, and its cover, a master and its alt text, or null.
+export const factsText = ({ title, size, pages, hash, cover }) => `${JSON.stringify({ title, type: PDF, size, pages, hash, cover }, null, 2)}\n`;

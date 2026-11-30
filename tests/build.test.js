@@ -79,7 +79,7 @@ describe('a build', () => {
     writeFileSync(join(siteFolder, 'site-description.json'), JSON.stringify(described));
     const access = { user: 'builder', token: 'a-token', home: root };
     const source = sourceRepository({ remote: `file://${remote.source}`, folder: join(root, 'source'), access, command: noLfs });
-    const content = contentRepository({ remote: `file://${remote.content}`, folder: join(siteFolder, 'content'), access });
+    const content = contentRepository({ remote: `file://${remote.content}`, folder: join(siteFolder, 'content'), access, command: noLfs });
     const control = buildControl(join(root, 'control'));
     const live = releases(join(root, 'public'));
     mkdirSync(join(root, 'public'));
@@ -810,5 +810,82 @@ describe('releases', () => {
     mkdirSync(built);
     releases(root).publish(built, '1');
     assert.deepEqual(readdirSync(join(root, 'releases')), ['1']);
+  });
+});
+
+// Git LFS is the builder's: what the repositories ask of it, recorded, and the rest of Git run.
+describe('the repositories and Git LFS', () => {
+  let folder;
+  before(() => {
+    folder = mkdtempSync(join(tmpdir(), 'konzilo-repositories-'));
+  });
+  after(() => rmSync(folder, { recursive: true, force: true }));
+
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: ENV });
+  const recording = () => {
+    const asked = [];
+    const command = async (program, args, options) => {
+      if (args[0] === 'lfs' || args[0] === 'push') asked.push(args.join(' '));
+      return args[0] === 'lfs' ? { stdout: '' } : run(program, args, options);
+    };
+    return { asked, command };
+  };
+  const access = () => ({ user: 'builder', token: 'a-token', home: folder });
+  let count = 0;
+  const bare = () => {
+    const path = join(folder, `remote-${(count += 1)}.git`);
+    mkdirSync(path);
+    git(path, 'init', '--quiet', '--bare', '--initial-branch=main');
+    return path;
+  };
+
+  test('the content repository keeps a document\'s file in LFS, and pushes its objects before the branch', async () => {
+    const remote = bare();
+    const { asked, command } = recording();
+    const content = contentRepository({ remote: `file://${remote}`, folder: join(folder, `content-${count}`), access: access(), command });
+    await content.prepare();
+    assert.equal(readFileSync(join(content.folder, '.gitattributes'), 'utf8'), 'documents/*.pdf filter=lfs diff=lfs merge=lfs -text\n');
+    mkdirSync(join(content.folder, 'documents'));
+    writeFileSync(join(content.folder, 'documents/report.pdf'), '%PDF-1.7\n');
+    await content.commit('Publish');
+    await content.push();
+    assert.deepEqual(asked, ['lfs install --local --skip-repo', 'lfs push origin main', 'push --quiet origin main']);
+    assert.match(git(remote, 'ls-tree', '-r', '--name-only', 'main'), /^\.gitattributes$/m);
+  });
+
+  test('a content repository made before keeps its documents in LFS too', async () => {
+    const remote = bare();
+    const made = join(folder, `content-${count}`);
+    const { command } = recording();
+    await contentRepository({ remote: `file://${remote}`, folder: made, access: access(), command }).prepare();
+    rmSync(join(made, '.gitattributes'));
+    const { asked, command: again } = recording();
+    await contentRepository({ remote: `file://${remote}`, folder: made, access: access(), command: again }).prepare();
+    assert.ok(existsSync(join(made, '.gitattributes')));
+    assert.deepEqual(asked, ['lfs install --local --skip-repo']);
+  });
+
+  test('the source repository leaves documents as their pointers, and fetches the objects of those a post names alone', async () => {
+    const remote = bare();
+    const writing = join(folder, `writing-${count}`);
+    mkdirSync(writing);
+    git(writing, 'init', '--quiet', '--initial-branch=main');
+    const files = {
+      'document-library/d0c000000001.json': JSON.stringify({ title: 'Named', slug: 'named', file: '/documents/named-0123456789.pdf' }),
+      'document-library/d0c000000002.json': JSON.stringify({ title: 'Unnamed', slug: 'unnamed', file: '/documents/unnamed-0123456789.pdf' }),
+      'reports/aaaaaaaaaaaa.md': post('report', { status: 'draft', file: 'd0c000000001' }),
+    };
+    for (const [path, contents] of Object.entries(files)) {
+      mkdirSync(dirname(join(writing, path)), { recursive: true });
+      writeFileSync(join(writing, path), contents);
+    }
+    git(writing, 'add', '--all');
+    git(writing, '-c', 'user.name=Someone', '-c', 'user.email=someone@example.com', 'commit', '--quiet', '--message=A save');
+    git(writing, 'push', '--quiet', `file://${remote}`, 'main');
+    const { asked, command } = recording();
+    const source = sourceRepository({ remote: `file://${remote}`, folder: join(folder, `source-${count}`), access: access(), command });
+    await source.refresh();
+    assert.equal(git(source.folder, 'config', 'lfs.fetchexclude').trim(), 'documents/**');
+    assert.deepEqual(asked, ['lfs install --local --skip-repo', 'lfs fetch --include=documents/named-0123456789.pdf --exclude= origin']);
   });
 });

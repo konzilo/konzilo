@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { optimize } from 'svgo';
+import { DOCUMENT_LIBRARY_FOLDER } from '../format/documents.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { isLosslessWebp, kindOf, LONGEST_SIDE, MOST_BYTES } from '../format/originals.js';
 import { svgProblem, svgSize } from './svg.js';
@@ -68,13 +69,20 @@ export async function originalFacts(bytes, existing = null) {
 // The originals some source file names, of a whole media folder: only those are read, since the
 // image library (ADR 0055) holds many that no post uses, and a master of each at every build would
 // take as long as a site can wait. It looks for a name in the text, with no escapes, whatever
-// form the text gives it in, so a name found by chance costs a read and nothing else.
+// form the text gives it in, so a name found by chance costs a read and nothing else. A document's
+// cover is named by its entry in the document library, which counts only where another file names
+// the entry by its ID, as a post that names the document does.
 export function namedOriginals(originals, files) {
-  const text = files
-    .filter(({ path }) => !path.startsWith(`${IMAGE_LIBRARY_FOLDER}/`))
-    .map(({ contents }) => (typeof contents === 'string' ? contents : Buffer.from(contents).toString('utf8')))
-    .join('\n')
-    .replaceAll('\\', '');
+  const asText = ({ contents }) => (typeof contents === 'string' ? contents : Buffer.from(contents).toString('utf8'));
+  const inLibrary = (path, folder) => path.startsWith(`${folder}/`);
+  const named = files
+    .filter(({ path }) => !inLibrary(path, IMAGE_LIBRARY_FOLDER) && !inLibrary(path, DOCUMENT_LIBRARY_FOLDER))
+    .map(asText)
+    .join('\n');
+  const covers = files
+    .filter(({ path }) => inLibrary(path, DOCUMENT_LIBRARY_FOLDER) && named.includes(path.slice(DOCUMENT_LIBRARY_FOLDER.length + 1).replace(/\.json$/, '')))
+    .map(asText);
+  const text = [named, ...covers].join('\n').replaceAll('\\', '');
   return originals.filter(({ path }) => {
     const name = path.slice(path.indexOf('/') + 1);
     return text.includes(name) || text.includes(encodeURI(name));

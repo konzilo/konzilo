@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { parse, YAMLParseError } from 'yaml';
 import { isObject } from '../checks.js';
+import { DOCUMENT_LIBRARY_FOLDER } from '../format/documents.js';
 import { named, say } from './words.js';
 
 export const sha256 = (contents) => createHash('sha256').update(contents).digest('hex');
@@ -50,11 +51,12 @@ function jsonFile(file) {
 
 const asText = (contents) => (typeof contents === 'string' ? contents : Buffer.from(contents).toString('utf8'));
 
-// The files as { posts, terms, settings, menus, redirects, services, refusals }:
+// The files as { posts, terms, documents, settings, menus, redirects, services, refusals }:
 // `posts` each { key, id, language, type, path, hash, fields, body, bodyLine, title },
 // its key its ID, on a site in several languages `<tag>/<ID>`, sorted by path; `terms`
 // each { key, id, language, taxonomy, path, hash, value }. A post in a folder of no
-// language of the site's is { language: null, unknown: <folder> }.
+// language of the site's is { language: null, unknown: <folder> }. `documents`, the document
+// library's entries by ID, each { id, path, hash, value }, `value` null where it is no JSON.
 export function readSource(files, site) {
   const several = site.languages.length > 1;
   const collections = new Map([
@@ -62,7 +64,7 @@ export function readSource(files, site) {
     ...Object.values(site.taxonomies).map((taxonomy) => [taxonomy.collection, { taxonomy }]),
   ]);
   const languageOf = (tag) => (several ? site.languages.find((one) => one.tag === tag) ?? null : site.languages[0] ?? null);
-  const found = { posts: [], terms: [], settings: null, menus: new Map(), redirects: null, services: null, refusals: [], hashes: new Map() };
+  const found = { posts: [], terms: [], documents: new Map(), settings: null, menus: new Map(), redirects: null, services: null, refusals: [], hashes: new Map() };
   const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   for (const file of sorted) {
     const first = file.path.indexOf('/');
@@ -77,6 +79,11 @@ export function readSource(files, site) {
     if (place?.taxonomy) {
       const at = placeOf(rest, 'json', several);
       if (at) readTerm(file, at, place.taxonomy, languageOf, found);
+      continue;
+    }
+    if (folder === DOCUMENT_LIBRARY_FOLDER) {
+      const at = placeOf(rest, 'json', false);
+      if (at) readDocumentEntry(file, at, found);
       continue;
     }
     if (file.path === 'settings.json' || file.path === 'redirects.json' || file.path === 'services.json') {
@@ -117,6 +124,12 @@ function readPost(file, at, type, languageOf, found) {
   };
   if (parts.problem) post.unreadable = { reason: parts.problem, line: parts.line };
   found.posts.push(post);
+}
+
+// An entry of the document library, which only a post that names it reads (documents.js).
+function readDocumentEntry(file, at, found) {
+  const read = jsonFile({ ...file, contents: asText(file.contents) });
+  found.documents.set(at.id, { id: at.id, path: file.path, hash: sha256(file.contents), value: read.refusal ? null : read.value });
 }
 
 function readTerm(file, at, taxonomy, languageOf, found) {

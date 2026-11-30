@@ -1,0 +1,262 @@
+// A document: an entry of the document library and its original in the source's LFS, published
+// into the content folder as `documents/<slug>.pdf` beside its facts, `documents/<slug>.json`,
+// while a published post names it, through a field of kind `document`. The intake learns a
+// document's size and hash from its LFS pointer, through the seam, and asks for its bytes only for
+// a document a published post names.
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { describe, test } from 'node:test';
+import { CATALOGUES } from '../src/catalogues.js';
+import { reasonIn } from '../src/refusals.js';
+import { NOW, run, sourcePost, written } from './lib/intake.js';
+
+const site = Object.freeze({
+  language: 'en_GB',
+  images: { smallestWidth: 400, displayWidth: 1280 },
+  types: {
+    report: {
+      label: 'Report',
+      plural: 'Reports',
+      collection: 'reports',
+      address: '/reports/{slug}/',
+      elements: ['paragraph'],
+      fields: {
+        date: {},
+        file: { label: 'File', type: 'document', control: 'document', most: 1 },
+        annexes: { label: 'Annexes', type: 'document', control: 'document', most: 2 },
+      },
+    },
+  },
+});
+
+// The same site in two languages.
+const several = { ...site, language: undefined, languages: ['en_GB', 'sv_SE'] };
+
+const pdf = (text) => Buffer.from(`%PDF-1.7\n${text}\n%%EOF\n`);
+const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+
+const ANNUAL = 'd0c000000001';
+const ANNEX = 'd0c000000002';
+const ORIGINAL = 'documents/annual-report-2026-0123456789.pdf';
+const ANNEX_ORIGINAL = 'documents/annex-abcdef0123.pdf';
+const COVER = '/media/annual-report-2026-cover-a1b2c3d4e5.webp';
+
+const entry = (more = {}) => ({ title: 'Annual report 2026', slug: 'annual-report-2026', file: `/${ORIGINAL}`, pages: 48, cover: { src: COVER, alt: '' }, ...more });
+const annex = (more = {}) => ({ title: 'Annex', slug: 'annex', file: `/${ANNEX_ORIGINAL}`, pages: 3, cover: { src: COVER, alt: 'The annex' }, ...more });
+
+// The seam the command fills from the checkout: what an original is, by its path, as its pointer
+// says, with what reads its first bytes and its whole, each counted.
+function seam(originals = { [ORIGINAL]: pdf('the annual report'), [ANNEX_ORIGINAL]: pdf('an annex') }, { size = null } = {}) {
+  const asked = { head: [], contents: [] };
+  const documents = (path) => {
+    const bytes = originals[path];
+    if (bytes === undefined) return null;
+    return {
+      hash: sha(bytes),
+      size: size ?? bytes.length,
+      head: () => {
+        asked.head.push(path);
+        return bytes.subarray(0, 1024);
+      },
+      contents: () => {
+        asked.contents.push(path);
+        return bytes;
+      },
+    };
+  };
+  return { documents, asked };
+}
+
+const report = (fields = {}) => sourcePost({ title: 'The annual report', slug: 'annual', status: 'published', date: '2026-10-01T08:00:00Z', ...fields });
+const THE_POST = 'reports/aaaaaaaaaaaa.md';
+const OTHER_POST = 'reports/bbbbbbbbbbbb.md';
+const library = (entries = { [ANNUAL]: entry(), [ANNEX]: annex() }) => Object.fromEntries(Object.entries(entries).map(([id, value]) => [`document-library/${id}.json`, value]));
+
+const build = (files, { documents = seam().documents, ...options } = {}) => run({ ...library(), ...files }, site, { documents, ...options });
+const contentsOf = (result, path) => {
+  const found = result.files.find((file) => file.path === path);
+  return typeof found?.contents === 'function' ? found.contents() : found?.contents;
+};
+const frontmatter = (text) => Object.fromEntries(text.split('---\n')[1].trim().split('\n').map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 2)]));
+const words = (key) => new RegExp(`^${CATALOGUES.en[`refusal.${key}`].replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '[\\s\\S]*')}$`);
+
+describe('a document a published post names', () => {
+  test('is published as its original\'s bytes at its slug, beside its facts, and the field holds its address', () => {
+    const result = build({ [THE_POST]: report({ file: ANNUAL }) });
+    assert.deepEqual(result.refusals, []);
+    assert.ok(contentsOf(result, 'documents/annual-report-2026.pdf').equals(pdf('the annual report')));
+    const original = pdf('the annual report');
+    assert.equal(contentsOf(result, 'documents/annual-report-2026.json'), `${JSON.stringify({
+      title: 'Annual report 2026',
+      type: 'pdf',
+      size: original.length,
+      pages: 48,
+      hash: sha(original),
+      cover: { src: '../media/annual-report-2026-cover-a1b2c3d4e5.webp', alt: '' },
+    }, null, 2)}\n`);
+    assert.equal(frontmatter(written(result)['reports/annual.md']).file, '"/documents/annual-report-2026.pdf"');
+    assert.ok(written(result)['media/annual-report-2026-cover-a1b2c3d4e5.webp'], 'its cover\'s master');
+  });
+
+  test('of a field of several is one of a list, in the order the post gives them', () => {
+    const result = build({ [THE_POST]: report({ annexes: [ANNEX, ANNUAL] }) });
+    assert.deepEqual(result.refusals, []);
+    assert.equal(frontmatter(written(result)['reports/annual.md']).annexes, '["/documents/annex.pdf","/documents/annual-report-2026.pdf"]');
+    assert.ok(written(result)['documents/annex.json']);
+    assert.ok(written(result)['documents/annual-report-2026.json']);
+  });
+
+  test('named by two posts is one document', () => {
+    const result = build({ [THE_POST]: report({ file: ANNUAL }), [OTHER_POST]: report({ slug: 'other', annexes: [ANNUAL] }) });
+    assert.deepEqual(result.refusals, []);
+    assert.equal(result.files.filter((file) => file.path === 'documents/annual-report-2026.pdf').length, 1);
+  });
+
+  test('takes its size and hash from the pointer, and its bytes only when they are written', () => {
+    const { documents, asked } = seam(undefined, { size: 4242 });
+    const result = build({ [THE_POST]: report({ file: ANNUAL }) }, { documents });
+    assert.equal(JSON.parse(contentsOf(result, 'documents/annual-report-2026.json')).size, 4242);
+    assert.ok(asked.head.every((path) => path === ORIGINAL));
+    const before = asked.contents.length;
+    contentsOf(result, 'documents/annual-report-2026.pdf');
+    assert.equal(before, 0, 'no bytes read before the file is written');
+  });
+
+  test('without a field value of its own leaves the field out, and is no document of the post\'s', () => {
+    const result = build({ [THE_POST]: report({}) });
+    assert.equal(frontmatter(written(result)['reports/annual.md']).file, undefined);
+    assert.equal(result.files.some((file) => file.path.startsWith('documents/')), false);
+  });
+
+  test('without a cover has none in its facts', () => {
+    const result = build({ [THE_POST]: report({ file: ANNUAL }), ...library({ [ANNUAL]: entry({ cover: undefined }) }) });
+    assert.deepEqual(result.refusals, []);
+    assert.equal(JSON.parse(contentsOf(result, 'documents/annual-report-2026.json')).cover, null);
+  });
+
+  test('on a site in several languages has its title in each, and one file for every language', () => {
+    const files = {
+      ...library({ [ANNUAL]: entry({ title: { en_GB: 'Annual report 2026', sv_SE: 'Årsredovisning 2026' }, file: { en_GB: `/${ORIGINAL}`, sv_SE: `/${ORIGINAL}` } }) }),
+      'reports/en-GB/aaaaaaaaaaaa.md': report({ file: ANNUAL }),
+    };
+    const result = run(files, several, { documents: seam().documents });
+    assert.deepEqual(result.refusals, []);
+    assert.deepEqual(JSON.parse(contentsOf(result, 'documents/annual-report-2026.json')).title, { en_GB: 'Annual report 2026', sv_SE: 'Årsredovisning 2026' });
+  });
+});
+
+describe('a document no published post names', () => {
+  test('a draft and a scheduled post publish nothing of it, nor read its bytes', () => {
+    const { documents, asked } = seam();
+    const result = build({
+      [THE_POST]: report({ status: 'draft', file: ANNUAL }),
+      [OTHER_POST]: report({ slug: 'later', status: 'scheduled', date: '2026-12-01T08:00:00Z', file: ANNEX }),
+    }, { documents });
+    assert.deepEqual(result.refusals, []);
+    assert.equal(result.files.some((file) => file.path.startsWith('documents/')), false);
+    assert.deepEqual(asked, { head: [], contents: [] });
+  });
+
+  test('nor does a library with no post naming it', () => {
+    const result = build({});
+    assert.equal(result.files.some((file) => file.path.startsWith('documents/')), false);
+  });
+
+  test('stays while the post that last named it is refused, with its cover', () => {
+    const first = build({ [THE_POST]: report({ file: ANNUAL }) });
+    const ledger = JSON.parse(written(first)['.post-ids.json']);
+    assert.deepEqual(ledger.posts.aaaaaaaaaaaa.names.documents, ['annual-report-2026']);
+    const refused = build({ [THE_POST]: report({ file: ANNUAL, title: '' }) }, { ledger });
+    assert.ok(refused.refusals.length > 0);
+    assert.ok(refused.keep.includes('documents/annual-report-2026.pdf'));
+    assert.ok(refused.keep.includes('documents/annual-report-2026.json'));
+    assert.ok(refused.keep.includes('media/annual-report-2026-cover-a1b2c3d4e5.webp'));
+    assert.equal(refused.ledger.documents[ANNUAL].address, '/documents/annual-report-2026.pdf');
+  });
+});
+
+describe('the ledger\'s documents', () => {
+  const history = (...steps) => {
+    let ledger = null;
+    return steps.map((files, index) => {
+      const result = build(files, { ledger, now: new Date(NOW.valueOf() + index * 86400000) });
+      ledger = JSON.parse(written(result)['.post-ids.json']);
+      return ledger;
+    });
+  };
+
+  test('are left out of a site that has published none', () => {
+    const [ledger] = history({ [THE_POST]: report({}) });
+    assert.equal(ledger.documents, undefined);
+  });
+
+  test('keep, by the entry\'s ID, the address a document is live at and every address it was', () => {
+    const [first, second, third] = history(
+      { [THE_POST]: report({ file: ANNUAL }) },
+      { [THE_POST]: report({ file: ANNUAL }), ...library({ [ANNUAL]: entry({ slug: 'annual-report' }) }) },
+      { [THE_POST]: report({}), ...library({ [ANNUAL]: entry({ slug: 'annual-report' }) }) },
+    );
+    assert.deepEqual(first.documents, { [ANNUAL]: { address: '/documents/annual-report-2026.pdf', addresses: ['/documents/annual-report-2026.pdf'] } });
+    assert.deepEqual(second.documents[ANNUAL], { address: '/documents/annual-report.pdf', addresses: ['/documents/annual-report-2026.pdf', '/documents/annual-report.pdf'] });
+    assert.deepEqual(third.documents[ANNUAL], { address: null, addresses: ['/documents/annual-report-2026.pdf', '/documents/annual-report.pdf'] }, 'named by nothing, it is live nowhere and remembers where it was');
+  });
+
+  test('give an address up to the document that goes live at it', () => {
+    const [, , third] = history(
+      { [THE_POST]: report({ file: ANNUAL }) },
+      { [THE_POST]: report({ file: ANNUAL }), ...library({ [ANNUAL]: entry({ slug: 'annual-report' }), [ANNEX]: annex() }) },
+      { [THE_POST]: report({ file: ANNUAL, annexes: [ANNEX] }), ...library({ [ANNUAL]: entry({ slug: 'annual-report' }), [ANNEX]: annex({ slug: 'annual-report-2026' }) }) },
+    );
+    assert.deepEqual(third.documents[ANNUAL].addresses, ['/documents/annual-report.pdf']);
+    assert.equal(third.documents[ANNEX].address, '/documents/annual-report-2026.pdf');
+  });
+});
+
+describe('a refused document', () => {
+  // By the words' key, what makes it: each names the post and the field.
+  const cases = {
+    'document-gone': () => build({ [THE_POST]: report({ file: 'd0c00000000f' }) }),
+    'document-original': () => build({ [THE_POST]: report({ file: ANNUAL }) }, { documents: seam({}).documents }),
+    'document-kind': () => build({ [THE_POST]: report({ file: ANNUAL }) }, { documents: seam({ [ORIGINAL]: Buffer.from('<html>not a pdf</html>') }).documents }),
+    'document-large': () => build({ [THE_POST]: report({ file: ANNUAL }) }, { documents: seam(undefined, { size: 100 * 1024 * 1024 + 1 }).documents }),
+    'document-files': () => run({ ...library({ [ANNUAL]: entry({ file: { en_GB: `/${ORIGINAL}`, sv_SE: `/${ANNEX_ORIGINAL}` } }) }), 'reports/en-GB/aaaaaaaaaaaa.md': report({ file: ANNUAL }) }, several, { documents: seam().documents }),
+    'document-slug': () => build({ [THE_POST]: report({ file: ANNUAL }), ...library({ [ANNUAL]: entry(), [ANNEX]: annex({ slug: 'annual-report-2026' }) }) }),
+    'document-entry': () => build({ [THE_POST]: report({ file: ANNUAL }), ...library({ [ANNUAL]: entry({ slug: 'Not A Slug' }) }) }),
+    'documents-most': () => build({ [THE_POST]: report({ annexes: [ANNUAL, ANNEX, 'd0c000000003'] }) }),
+  };
+
+  for (const [key, make] of Object.entries(cases)) {
+    test(`${key}: ${CATALOGUES.en[`refusal.${key}`]?.slice(0, 70)}`, () => {
+      const result = make();
+      const found = result.refusals.find((one) => one.name === `refusal.${key}`);
+      assert.ok(found, JSON.stringify(result.refusals.map((one) => one.name)));
+      assert.equal(found.post.id, 'aaaaaaaaaaaa');
+      assert.ok(['file', 'annexes'].includes(found.field.name), JSON.stringify(found));
+      assert.match(found.reason, words(key));
+      assert.ok(reasonIn('sv', found));
+      assert.equal(result.files.some((file) => file.path.startsWith('documents/')), false, 'and nothing of it is published');
+    });
+  }
+
+  test('an entry with a file in each language waits for a file per language, and one file for each is one', () => {
+    const result = build({ [THE_POST]: report({ file: ANNUAL }), ...library({ [ANNUAL]: entry({ file: { en_GB: `/${ORIGINAL}` } }) }) });
+    assert.deepEqual(result.refusals, []);
+  });
+
+  test('an entry or an original a Reviewer changed is none the site takes', () => {
+    for (const path of ['document-library/d0c000000001.json', ORIGINAL]) {
+      const result = build({ [THE_POST]: report({ file: ANNUAL }) }, { changes: { [path]: { by: 'rita', admin: false, reviewer: true } } });
+      const found = result.refusals.find((one) => one.name === 'refusal.reviewer');
+      assert.equal(found?.field.name, 'file', path);
+      assert.equal(result.files.some((file) => file.path.startsWith('documents/')), false);
+    }
+  });
+
+  test('a required field with none is refused as any required field is', () => {
+    const required = { ...site, types: { report: { ...site.types.report, fields: { file: { label: 'File', type: 'document', control: 'document', required: true } } } } };
+    const result = run({ ...library(), [THE_POST]: report({}) }, required, { documents: seam().documents });
+    const found = result.refusals.find((one) => one.name === 'refusal.field-required');
+    assert.equal(found?.field.name, 'file');
+  });
+});

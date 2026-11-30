@@ -335,5 +335,5 @@ export function leadsToLeftOut(description, demo, left) {
   return warnings;
 }
 
-// Originals live in Git LFS (ADR 0026).
-export const GIT_ATTRIBUTES = 'media/** filter=lfs diff=lfs merge=lfs -text\n';
+// Originals live in Git LFS (ADR 0026), an image's and a document's.
+export const GIT_ATTRIBUTES = 'media/** filter=lfs diff=lfs merge=lfs -text\ndocuments/** filter=lfs diff=lfs merge=lfs -text\n';

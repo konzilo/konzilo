@@ -101,8 +101,28 @@ const service = (changes = {}) => ({ id: 'pixel', name: 'Pixel', category: 'mark
 const declaring = (...services) => withFiles({ 'services.json': { services } });
 const hosting = (host, options) => withFiles({ 'services.json': { services: [service({ hosts: { images: [host] } })] } }, options);
 
+// A site whose reports name documents of the document library, an entry of it, and the seam's
+// facts of its original (intake-documents.test.js).
+const reports = Object.freeze({
+  language: 'en_GB',
+  types: { report: { label: 'Report', plural: 'Reports', collection: 'reports', address: '/reports/{slug}/', elements: ['paragraph'], fields: { file: { label: 'File', type: 'document', control: 'document', most: 1 } } } },
+});
+const PDF_BYTES = Buffer.from('%PDF-1.7\n%%EOF\n');
+const documentEntry = (more = {}) => ({ title: 'Annual report', slug: 'annual-report', file: '/documents/annual-report.pdf', pages: 1, ...more });
+const originalOf = (bytes = PDF_BYTES, size = bytes.length) => (path) => (path === 'documents/annual-report.pdf' ? { hash: 'a'.repeat(64), size, head: () => bytes, contents: () => bytes } : null);
+const withDocument = ({ entry = documentEntry(), file = 'd0c000000001', more = {}, documents = originalOf() } = {}) => run({ 'document-library/d0c000000001.json': entry, 'reports/aaaaaaaaaaaa.md': sourcePost({ title: 'A report', slug: 'a-report', status: 'published', file }), ...more }, reports, { documents });
+
 // By the words' key: what makes them, and what they must name.
 const cases = {
+  'document-gone': [() => withDocument({ file: 'd0c00000000f' }), { field: 'file' }],
+  'document-entry': [() => withDocument({ entry: documentEntry({ pages: 0 }) }), { field: 'file' }],
+  'document-files': [() => run({ 'document-library/d0c000000001.json': documentEntry({ file: { en_GB: '/documents/annual-report.pdf', sv_SE: '/documents/arsredovisning.pdf' } }), 'reports/en-GB/aaaaaaaaaaaa.md': sourcePost({ title: 'A report', slug: 'a-report', status: 'published', file: 'd0c000000001' }) }, { ...reports, language: undefined, languages: ['en_GB', 'sv_SE'] }, { documents: originalOf() }), { field: 'file' }],
+  'document-slug': [() => withDocument({ more: { 'document-library/d0c000000002.json': documentEntry({ title: 'Another' }) } }), { field: 'file' }],
+  'document-original': [() => withDocument({ documents: () => null }), { field: 'file' }],
+  'document-large': [() => withDocument({ documents: originalOf(PDF_BYTES, 100 * 1024 * 1024 + 1) }), { field: 'file' }],
+  'document-kind': [() => withDocument({ documents: originalOf(Buffer.from('PK\x03\x04')) }), { field: 'file' }],
+  'document-pointer': [() => withDocument({ documents: (path) => ({ ...originalOf()(path), head: () => null }) }), { field: 'file' }],
+  'documents-most': [() => withDocument({ file: ['d0c000000001', 'd0c000000002'] }), { field: 'file' }],
   'element-not-taken': [() => withFiles({ 'guides/aaaaaaaaaaaa.md': sourcePost({ title: 'G', slug: 'g', status: 'published' }, '## A heading') }), inBlock('heading')],
   'inline-element': [() => inArticle('## A heading[^1]\n\n[^1]: Its note.'), inBlock('heading')],
   'soft-break': [() => inArticle('One line\nand the next'), inBlock('paragraph')],
