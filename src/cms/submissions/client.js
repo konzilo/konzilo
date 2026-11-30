@@ -79,7 +79,7 @@ export const momentShown = (at, timeZone = browserTimeZone()) => new Date(at).to
 const dayIn = (at, timeZone) => momentIn(timeZone)(at).slice(0, 10);
 
 // What the browser does with a file it is given: it saves it under its name.
-function saveInBrowser(blob, name) {
+export function saveInBrowser(blob, name) {
   const address = URL.createObjectURL(blob);
   const link = Object.assign(document.createElement('a'), { href: address, download: name });
   document.body.append(link);

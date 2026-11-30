@@ -24,16 +24,16 @@ const LEVELS = { other: 3, site: 4, old: 5 };
 // A rule's source as the file holds it: an exact rule's `from`, or a pattern, which may be held
 // as `from` too where it begins with `^`, as the intake reads it.
 export const sourceOf = (rule) => (typeof rule?.pattern === 'string' ? rule.pattern : rule?.from);
-const isFilePattern = (rule) => rule !== null && typeof rule === 'object' && (Object.hasOwn(rule, 'pattern') || (typeof rule.from === 'string' && rule.from.startsWith('^')));
+export const isFilePattern = (rule) => rule !== null && typeof rule === 'object' && (Object.hasOwn(rule, 'pattern') || (typeof rule.from === 'string' && rule.from.startsWith('^')));
 
 // A rule's answer as a number, as the intake reads it, 301 where it gives none.
-const statusOf = (rule) => (/^\d+$/.test(String(rule?.status)) ? Number(rule.status) : rule?.status ?? 301);
+export const statusOf = (rule) => (/^\d+$/.test(String(rule?.status)) ? Number(rule.status) : rule?.status ?? 301);
 
 const bySource = (a, b) => (a.source < b.source ? -1 : a.source > b.source ? 1 : 0);
 
 // The key of a path on the site, its query kept and its fragment left out, or null for an
 // address off it or no address at all.
-const siteKey = (address) => {
+export const siteKey = (address) => {
   const site = typeof address === 'string' ? onSite(address) : null;
   return site === null ? null : keyOf(`${site.path}${site.query === null ? '' : `?${site.query}`}`);
 };
@@ -132,17 +132,26 @@ export function ruleOf({ kind, source, status, target, post, term, to }, { posts
   return { ...own, to: address, status: answer };
 }
 
-// What holds an address above the site's rules, by name, or null: a published post's own address
-// or other address, or a term's page (ADR 0034).
-function holderOf(source, { posts, terms }) {
-  const key = siteKey(source);
-  if (key === null) return null;
-  for (const post of posts) {
+// What holds each address above the site's rules, by its key, as a name: a published post's own
+// address or other address, or a term's page (ADR 0034).
+export function holdersOf({ posts, terms }) {
+  const holders = new Map();
+  for (const term of terms) if (term.address) holders.set(keyOf(term.address), term.title);
+  for (const post of [...posts].reverse()) {
     if (!post.published) continue;
-    if ((post.address && keyOf(post.address) === key) || post.others.some(({ address }) => siteKey(address) === key)) return post.title;
+    for (const { address } of post.others) {
+      const key = siteKey(address);
+      if (key !== null) holders.set(key, post.title);
+    }
+    if (post.address) holders.set(keyOf(post.address), post.title);
   }
-  const term = terms.find((one) => one.address && keyOf(one.address) === key);
-  return term ? term.title : null;
+  return holders;
+}
+
+// What holds an address above the site's rules, by name, or null.
+function holderOf(source, held) {
+  const key = siteKey(source);
+  return key === null ? null : holdersOf(held).get(key) ?? null;
 }
 
 /**
