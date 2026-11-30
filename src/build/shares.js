@@ -4,7 +4,9 @@
 // serves from, read-only. A save of the post builds its link again; a link that has ended has its
 // build removed; and a start with new code removes every share's build, so that the next is made
 // from the new code. A build that fails stops nothing else, and is tried again at the post's next
-// save. Nothing here writes the post to the log.
+// save. Nothing here writes the post to the log. What a share's build is made in, which holds the
+// post's text, goes once the build is done or has failed, and once a link ends; and after a purge
+// every share's build goes with it, so that none holds what the purge took (ADR 0078).
 //
 // The folder holds each build in `builds/`, by its link's ID and when it was made, and a link by the
 // link's ID that moves to a new one all at once, so that the service reads one build or the other
@@ -26,8 +28,9 @@ const ID = /^[A-Za-z0-9_-]{22}$/;
 // share-releases volume. `code`: what names the site's code as it stands. `record()`: the last
 // public build's record, whose posts give each source file's version. `make({ id, path })`: builds
 // the share, and gives { pages, headers, address }, the folder of its pages, the headers they are
-// served with, as [name, value], and the address of the post's page, or null; or throws.
-export function shareBuilds({ requests, folder, code, record, make, now = () => new Date(), warn = console.error }) {
+// served with, as [name, value], and the address of the post's page, or null; or throws. `work`:
+// the folders a share's build is made in (shareWorkFolders()).
+export function shareBuilds({ requests, folder, code, record, make, work = [], now = () => new Date(), warn = console.error }) {
   const below = join(folder, BUILDS);
   // Each link whose build failed, by its ID, with the version it failed at.
   const failed = new Map();
@@ -58,6 +61,9 @@ export function shareBuilds({ requests, folder, code, record, make, now = () => 
   const remove = (id) => {
     rmSync(join(folder, id), { force: true });
   };
+  const clearWork = () => {
+    for (const one of work) rmSync(one, { recursive: true, force: true });
+  };
   // Whatever lies in the folder that no link leads to: a build replaced, or one a stop left half
   // made.
   const tidy = () => {
@@ -67,8 +73,10 @@ export function shareBuilds({ requests, folder, code, record, make, now = () => 
   };
 
   return {
-    // At the builder's start: every build of other code removed.
+    // At the builder's start: every build of other code removed, and what a build stopped halfway
+    // was made in.
     start() {
+      clearWork();
       if (!existsSync(folder)) return;
       for (const name of readdirSync(folder)) {
         if (ID.test(name) && builtOf(name)?.code !== code) remove(name);
@@ -84,7 +92,10 @@ export function shareBuilds({ requests, folder, code, record, make, now = () => 
         const ids = new Set(open.map(({ id }) => id));
         const ended = readdirSync(folder).filter((name) => ID.test(name) && !ids.has(name));
         for (const id of ended) remove(id);
-        if (ended.length > 0) tidy();
+        if (ended.length > 0) {
+          tidy();
+          clearWork();
+        }
       }
       const posts = record()?.posts ?? {};
       for (const { id, path } of open) {
@@ -121,7 +132,20 @@ export function shareBuilds({ requests, folder, code, record, make, now = () => 
         const post = path.split('/').at(-1).replace(/\.md$/, '');
         const why = String(error.message ?? error).split(path).join('the post').split(post).join('the post').split('\n')[0].slice(0, 300);
         warn(`A share link's build failed, and is tried again at its post's next save: ${why}`);
+      } finally {
+        clearWork();
       }
+    },
+
+    // After a purge (ADR 0078): every share's build removed, and what they were made in, so that
+    // each is made anew from the repositories as the purge left them.
+    forget() {
+      if (existsSync(folder)) {
+        for (const name of readdirSync(folder)) if (ID.test(name)) remove(name);
+        tidy();
+      }
+      failed.clear();
+      clearWork();
     },
   };
 }

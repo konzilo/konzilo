@@ -82,9 +82,11 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
       }
     } finally {
       purgeControl.takePurgeRequest(id);
+      // The build asked for before the builds go, so that the builder takes it before anything
+      // else, a share link's build from the checkouts as they were among them.
       if (!left) {
-        control.releaseBuilds();
         control.request();
+        control.releaseBuilds();
       }
     }
   }

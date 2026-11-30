@@ -60,6 +60,19 @@ describe('the purge\'s program', () => {
     assert.equal(control.requested(), true, 'a build follows');
   });
 
+  test('asks for its build before it lets the builds go, so that the builder builds nothing else first, a share link\'s build from what was purged among them', async () => {
+    const control = controlOf();
+    const asked = [];
+    const releaseBuilds = control.releaseBuilds;
+    control.releaseBuilds = () => {
+      asked.push(control.requested());
+      releaseBuilds();
+    };
+    control.askPurge({ id: 'p9', path: 'articles/aaaaaaaaaaaa.md' });
+    await running(control, async () => ({}));
+    assert.deepEqual(asked.at(-1), true);
+  });
+
   test('names the addresses the entry had once it is done, which the service takes out of its counts of addresses not found', async () => {
     const control = controlOf();
     control.askPurge({ id: 'p5', path: 'articles/aaaaaaaaaaaa.md' });
