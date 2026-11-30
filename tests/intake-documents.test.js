@@ -244,6 +244,15 @@ describe('a refused document', () => {
     assert.deepEqual(result.refusals, []);
   });
 
+  test('an entry or an original a Reviewer changed is none the site takes', () => {
+    for (const path of ['document-library/d0c000000001.json', ORIGINAL]) {
+      const result = build({ [THE_POST]: report({ file: ANNUAL }) }, { changes: { [path]: { by: 'rita', admin: false, reviewer: true } } });
+      const found = result.refusals.find((one) => one.name === 'refusal.reviewer');
+      assert.equal(found?.field.name, 'file', path);
+      assert.equal(result.files.some((file) => file.path.startsWith('documents/')), false);
+    }
+  });
+
   test('a required field with none is refused as any required field is', () => {
     const required = { ...site, types: { report: { ...site.types.report, fields: { file: { label: 'File', type: 'document', control: 'document', required: true } } } } };
     const result = run({ ...library(), [THE_POST]: report({}) }, required, { documents: seam().documents });
