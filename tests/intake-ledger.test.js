@@ -50,6 +50,12 @@ describe('an old address', () => {
     assert.equal(entry(second).address, '/second/');
   });
 
+  test('the report names each live post\'s old addresses, which the Redirects page lists', () => {
+    const [first, second] = history({ [THE_POST]: post() }, { [THE_POST]: post({ slug: 'second' }) });
+    assert.equal(first.posts[0].oldAddresses, undefined, 'a post with none has none named');
+    assert.deepEqual(second.posts[0].oldAddresses, ['/first/']);
+  });
+
   test('a rename while it is off the site makes no old address of what was never live', () => {
     const [, , , fourth] = history(
       { [THE_POST]: post() },

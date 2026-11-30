@@ -36,6 +36,8 @@ function postsFrom(report, versions) {
     ...(post.triggers ? { triggers: post.triggers, terms: post.terms ?? [] } : {}),
     address: post.address,
     shown: post.shown,
+    // The automatic old addresses its content file holds, which the Redirects page lists.
+    ...(post.oldAddresses ? { oldAddresses: post.oldAddresses } : {}),
     version: versions[post.file],
     refusals: about(report.refusals, post.file),
     warnings: about(report.warnings, post.file),
@@ -45,6 +47,10 @@ function postsFrom(report, versions) {
 // Each term's page in the release, by the term's source file, from what a run of the intake
 // reported: the address a link to the term leads to, which the list of titles shows (ADR 0035).
 const termPagesFrom = (report) => Object.fromEntries((report.termPages ?? []).map(({ file, address }) => [file, address]));
+
+// The old addresses of each term's page, by the term's source file, which the Redirects page lists
+// (ADR 0036).
+const termOldFrom = (report) => Object.fromEntries((report.termPages ?? []).filter(({ oldAddresses }) => oldAddresses).map(({ file, oldAddresses }) => [file, oldAddresses]));
 
 const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { state }]) => state === 'live').map(([file, { version }]) => [file, version]));
 
@@ -131,6 +137,7 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
         posts,
         // The term pages of the release in use: a build that made none keeps those before it.
         terms: reason === null && report ? termPagesFrom(report) : previous?.terms ?? {},
+        termOldAddresses: reason === null && report ? termOldFrom(report) : previous?.termOldAddresses ?? {},
         refusals: refusals.filter(({ post }) => !post),
         warnings: (report?.warnings ?? previous?.warnings ?? []).filter(({ post }) => !post),
       };
