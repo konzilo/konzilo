@@ -18,9 +18,9 @@ import { contentsPath, decodedContent } from './source.js';
 
 const UNREADABLE = { name: 'redirects.unreadable', values: {} };
 
-// A problem as the save tells one from another: by its reason alone, so that a rule the change
-// moves keeps the problem it had.
-const said = (problem) => JSON.stringify(problem.reason);
+// A problem as a change of the rules tells one from another: by its reason alone, so that a rule
+// the change moves keeps the problem it had. The CSV import tells them apart alike.
+export const problemKey = (problem) => JSON.stringify(problem.reason);
 
 /**
  * Changes the site's rules. `api`, `repository` and `branch`: the source, as sourceOf() names it.
@@ -58,8 +58,8 @@ export async function saveRules({ api, repository, branch, credential, change, m
     if (changed.unchanged) return { saved: true };
     const next = changed.rules ?? rules;
     const released = changed.released ?? listed;
-    const before = new Set(readRules({ rules, released: listed }).problems.map(said));
-    const refused = readRules({ rules: next, released }).problems.find((problem) => !before.has(said(problem)));
+    const before = new Set(readRules({ rules, released: listed }).problems.map(problemKey));
+    const refused = readRules({ rules: next, released }).problems.find((problem) => !before.has(problemKey(problem)));
     if (refused) return { refusal: refused.reason };
     const { released: _listed, ...rest } = Array.isArray(given) ? {} : given;
     const kept = released === undefined || (Array.isArray(released) && released.length === 0) ? {} : { released };
