@@ -3,10 +3,13 @@
 // live before visitors have it. There is one builder per site and it does one thing at a time,
 // so it needs no lock. Nothing is built again for the same content, code and origin.
 
-import { cpSync, existsSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { constants, cpSync, existsSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { documentAddress } from '../format/documents.js';
+import { POST_IDS_FILE } from '../format/write.js';
 import { STOPPED } from '../intake/guard.js';
+import { keyOfPath } from '../preview/draft.js';
 import { failure } from '../intake/words.js';
 import { commandWithin, TookTooLong } from './command.js';
 import { SHARE_PATH } from '../share-builds.js';
@@ -344,14 +347,16 @@ async function withShareCache(siteFolder, work) {
 // out, which the service enforces. `source`, `content`: as repositories.js gives them.
 // `siteFolder`: the site's code. `roles`: as roles.js gives it. `intake`, `astro`: as
 // intakeCommand() and astroBuild() give them. Gives a function of { id, path }, the link's ID and
-// the post's source file, which gives { pages, headers, address }: the folder of its pages, the
-// headers they are served with, as [name, value], and the address of the post's page, or null; or
-// throws.
+// the post's source file, which gives { pages, headers, address, documents }: the folder of its
+// pages, the headers they are served with, as [name, value], the address of the post's page, or
+// null, and the documents the post names, which the pages hold and no others, each { address,
+// name, hash }, as releaseDocuments() gives them, which the service serves with their own headers;
+// or throws.
 export function shareBuild({ source, content, siteFolder, roles, intake, astro }) {
   return async ({ id, path }) => {
     const shared = join(siteFolder, SHARE_CONTENT);
     rmSync(shared, { recursive: true, force: true });
-    cpSync(content.folder, shared, { recursive: true, filter: (from) => from !== join(content.folder, '.git') });
+    cpSync(content.folder, shared, { recursive: true, mode: constants.COPYFILE_FICLONE, filter: (from) => from !== join(content.folder, '.git') });
     const held = (await roles.held?.()) ?? await roles.read({ source, awaited: [] });
     const ran = await intake(source.folder, held, null, { content: shared, share: path });
     if (ran.status !== 0) throw new Error(`the intake ended with ${ran.status}`);
@@ -360,9 +365,14 @@ export function shareBuild({ source, content, siteFolder, roles, intake, astro }
       environment: { KONZILO_CONTENT: `./${SHARE_CONTENT}` },
       built: join(siteFolder, SHARE_DIST),
     }));
-    const headersFile = join(built, '_headers');
-    const headers = existsSync(headersFile) ? releaseHeaders(readFileSync(headersFile, 'utf8')).every : [];
+    const given = (file) => (existsSync(join(built, file)) ? readFileSync(join(built, file), 'utf8') : '');
+    const headers = releaseHeaders(given('_headers')).every;
+    // The documents the post names, as the ledger of its build says, and none another names.
+    const ledger = JSON.parse(readFileSync(join(shared, POST_IDS_FILE), 'utf8'));
+    const named = new Set((ledger.posts?.[keyOfPath(path)]?.names?.documents ?? []).map(documentAddress));
+    const documents = releaseDocuments(given('_documents'), (file) => statSync(join(built, file), { throwIfNoEntry: false })?.isFile() === true);
+    for (const { address } of documents) if (!named.has(address)) rmSync(join(built, address.slice(1)), { force: true });
     for (const file of FOR_THE_WEB_SERVER) rmSync(join(built, file), { force: true });
-    return { pages: built, headers, address: ran.report.posts.find(({ file }) => file === path)?.address ?? null };
+    return { pages: built, headers, address: ran.report.posts.find(({ file }) => file === path)?.address ?? null, documents: documents.filter(({ address }) => named.has(address)) };
   };
 }

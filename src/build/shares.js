@@ -12,9 +12,10 @@
 //
 // The folder holds each build in `builds/`, by its link's ID and when it was made, and a link by
 // the link's ID that moves to a new one all at once, so that the service reads one build or the
-// other and never a mix: its pages, and `built.json`, { path, version, code, address, headers },
-// the post's source file and the version it was built from, the code it was built by, the address
-// of the post's page below the share's own, and the headers its pages are served with.
+// other and never a mix: its pages, and `built.json`, { path, version, code, address, headers,
+// documents }, the post's source file and the version it was built from, the code it was built by,
+// the address of the post's page below the share's own, the headers its pages are served with, and
+// the documents the post names, which its pages hold, each { address, name, hash }.
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -28,8 +29,9 @@ const BUILDS = 'builds';
 // `requests`: the file the service names the open links in, each { id, path }. `folder`: the
 // share-releases volume. `code`: what names the site's code as it stands. `record()`: the last
 // public build's record, whose posts give each source file's version. `make({ id, path })`: builds
-// the share, and gives { pages, headers, address }, the folder of its pages, the headers they are
-// served with, as [name, value], and the address of the post's page, or null; or throws. `work`:
+// the share, and gives { pages, headers, address, documents }, the folder of its pages, the headers
+// they are served with, as [name, value], the address of the post's page, or null, and the
+// documents its pages hold, each { address, name, hash }; or throws. `work`:
 // the folders a share's build is made in (shareWorkFolders()).
 export function shareBuilds({ requests, folder, code, record, make, work = [], now = () => new Date(), warn = console.error }) {
   const below = join(folder, BUILDS);
@@ -117,13 +119,13 @@ export function shareBuilds({ requests, folder, code, record, make, work = [], n
     // Builds the share, and puts it in place.
     async build({ id, path, version }) {
       try {
-        const { pages, headers, address } = await make({ id, path });
+        const { pages, headers, address, documents = [] } = await make({ id, path });
         const name = `${id}-${now().toISOString().replace(/[-:.]/g, '')}`;
         const making = join(below, `.${name}`);
         mkdirSync(below, { recursive: true });
         rmSync(making, { recursive: true, force: true });
         cpSync(pages, join(making, SHARE_PAGES_FOLDER), { recursive: true });
-        writeFileSync(join(making, SHARE_BUILT), `${JSON.stringify({ path, version, code, address, headers })}\n`);
+        writeFileSync(join(making, SHARE_BUILT), `${JSON.stringify({ path, version, code, address, headers, documents })}\n`);
         renameSync(making, join(below, name));
         const link = join(folder, `.${id}`);
         rmSync(link, { force: true });
