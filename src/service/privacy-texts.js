@@ -76,10 +76,11 @@ const plain = (paragraph) => paragraph.map((part) => (typeof part === 'string' ?
 // The sections, each { id, heading, paragraphs, explanation, text }, `text` the heading and its
 // paragraphs as copied. `revision`: the consent revision of the release in use. `site`: the site
 // description in use. `forms`: the forms it declares. `retention(form)`: the days a form's
-// submissions are kept. `mailed`: whether the site mails them. `personalShares`: where the server
-// allows personal share links, each of which keeps its recipient's address and when they opened it
-// (ADR 0032), the days a link lasts and the days that record is kept after it ends, { days,
-// recordDays }, as an Admin set them under the server's ceilings; else null. `notFound`: whether the site counts the addresses not found. `language`:
+// submissions are kept. `mailed`: whether the site mails them. `personalShares`: where personal
+// share links can be made, the server allowing them and the site sending mail, each of which keeps
+// its recipient's address and when they opened it (ADR 0032), the days a link lasts and the days
+// that record is kept after it ends, { days, recordDays }, as an Admin set them under the server's
+// ceilings; else null. `notFound`: whether the site counts the addresses not found. `language`:
 // the suggestions', and `interfaceLanguage` the explanations'.
 export function privacySections({ revision, site, forms, retention, mailed, personalShares = null, notFound, language, interfaceLanguage }) {
   const say = (name, values) => joined(textParts(language, name, values));
@@ -190,8 +191,9 @@ const holdsRegistry = (held) => isObject(held) && isObject(held.registry) && Arr
 // The page's answers. `store`: as store.js opens it, or null. `site()`: the site description in
 // use, as checked, or null. `forms()`: the forms it declares. `releases`: the folder of the
 // releases the web server serves, or null. `notFound`: whether the site counts the addresses not
-// found. `personalShares()`: where the server allows personal share links, the figures they keep a
-// record by, as privacySections() takes them, which throws where they cannot be read; else null.
+// found. `personalShares()`: the figures personal share links keep a record by, as
+// privacySections() takes them, where one can be made now, the server allowing them and the site
+// sending mail, else null; it throws where they cannot be read. Where it is null, there is none.
 // `adminOf(credential)`: as answers.js's asAdmin() takes it. `now()`: the moment. `warn`: the
 // service's log.
 //

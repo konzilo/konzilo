@@ -24,7 +24,8 @@ import { FORM_NAME } from '../site-description.js';
 import { answerCsv, answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { consentRecordsPage } from './consent-records-admin.js';
 import { refusedPosts } from './feed-settings.js';
-import { PERSONAL, postOf, shareLinks } from './shares.js';
+import { postOf } from '../share-builds.js';
+import { shareLinks } from './shares.js';
 import { feedsPage } from './feeds-admin.js';
 import { isAdminsForm, isForm, isTab, lockTable } from './locks.js';
 import { mailPage } from './mail-admin.js';
@@ -160,7 +161,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     redirectsPage({ titles, site, adminOf, warn }),
     violationsPage({ store, adminOf }),
     feedsPage({ store, feeds, site, record: () => control.record(), adminOf, now, warn }),
-    privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: sharing !== null && (sharing.kinds ?? [PERSONAL]).includes(PERSONAL) ? () => shareLinksOf.figures() : null, adminOf, now, warn }),
+    privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: async () => (shareLinksOf?.personalNow() ? shareLinksOf.figures() : null), adminOf, now, warn }),
   ];
 
   // Who is asking, for the locks, which a tab asks about again and again: { login, name, admin },

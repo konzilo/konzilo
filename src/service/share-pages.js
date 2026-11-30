@@ -21,8 +21,12 @@ export const SHARE_PAGES = Object.freeze({
   wrongCode: { title: 'share.personalTitle', says: 'share.wrongCode', forms: ['code', 'sendAgain'] },
   codeSpent: { title: 'share.personalTitle', says: 'share.codeSpent', forms: ['send'] },
   codeNotSent: { title: 'share.personalTitle', says: 'share.codeNotSent', forms: ['send'] },
-  tooManyCodes: { title: 'share.personalTitle', says: 'share.tooManyCodes', forms: [] },
+  tooManyCodes: { title: 'share.personalTitle', says: 'share.tooManyCodes', forms: ['code'] },
+  tooManyTries: { title: 'share.personalTitle', says: 'share.tooManyTries', forms: ['code'] },
 });
+
+// A number of minutes, `count`, in words of `language`.
+export const minutesIn = (language, count) => new Intl.NumberFormat(interfaceLanguageTag(language), { style: 'unit', unit: 'minute', unitDisplay: 'long' }).format(count);
 
 // A personal link's forms, by their names in SHARE_PAGES, in `language`, posted to `action`: one
 // that asks for a code, first or anew, and one that takes it.
