@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { addColleague, colleagueProblemsShown, readUsers, refusalShown, roleShown, sendLink } from '../src/cms/users/client.js';
+import { addColleague, changeRole, colleagueProblemsShown, readUsers, refusalShown, removeColleague, restoreAccount, roleShown, sendLink } from '../src/cms/users/client.js';
 
 after(() => useInterfaceLanguage('en'));
 
@@ -40,6 +40,38 @@ describe('asking the service', () => {
     ]);
   });
 
+  test('changes a role, removes a colleague and gives a removed account a role, each with the removed accounts where the page shows them', async () => {
+    const credential = () => 'token mine';
+    const withRemoved = { ...SHOWN, removed: [{ login: 'stig', name: 'Stig', email: 'stig@example.org', removed: true, seeded: false }] };
+    const one = service(200, withRemoved);
+    assert.deepEqual(await readUsers({ credential, removed: true, ask: one.ask }), { users: withRemoved });
+    assert.deepEqual(await changeRole({ credential, login: 'ebba', role: 'admin', ask: one.ask }), { users: withRemoved });
+    assert.deepEqual(await removeColleague({ credential, login: 'ebba', removed: true, ask: one.ask }), { users: withRemoved });
+    assert.deepEqual(await restoreAccount({ credential, login: 'stig', role: 'reviewer', removed: true, ask: one.ask }), { users: withRemoved });
+    assert.deepEqual(one.asked.map(({ path, method, body }) => [path, method, body]), [
+      ['/_konzilo/users', 'GET', undefined],
+      ['/_konzilo/users/ebba/role', 'POST', { role: 'admin' }],
+      ['/_konzilo/users/ebba/remove', 'POST', undefined],
+      ['/_konzilo/users/stig/restore', 'POST', { role: 'reviewer' }],
+    ]);
+    const queries = [];
+    const asking = service(200, SHOWN);
+    const ask = (address, init) => (queries.push(new URL(address, 'http://admin').search), asking.ask(address, init));
+    await readUsers({ credential, removed: true, ask });
+    await readUsers({ credential, ask });
+    await changeRole({ credential, login: 'ebba', role: 'admin', removed: true, ask });
+    await addColleague({ credential, given: {}, removed: true, ask });
+    assert.deepEqual(queries, ['?removed', '', '?removed', '?removed']);
+  });
+
+  test('gives the refusal of the last Admin, and the removed account a new colleague\'s username names', async () => {
+    const credential = () => 'token mine';
+    assert.deepEqual(await changeRole({ credential, login: 'anna', role: 'editor', ask: service(409, { refused: 'lastAdmin' }).ask }), { refused: 'lastAdmin' });
+    assert.deepEqual(await removeColleague({ credential, login: 'anna', ask: service(409, { refused: 'lastAdmin' }).ask }), { refused: 'lastAdmin' });
+    assert.deepEqual(await addColleague({ credential, given: {}, ask: service(409, { refused: 'removed', login: 'stig' }).ask }), { refused: 'removed', login: 'stig' });
+    assert.equal(await restoreAccount({ credential, login: 'nils', role: 'editor', ask: service(404, {}).ask }), null);
+  });
+
   test('gives the problems of a colleague refused, by their fields, and a refusal by its reason', async () => {
     const credential = () => 'token mine';
     assert.deepEqual(await addColleague({ credential, given: {}, ask: service(400, { problems: { login: 'missing' } }).ask }), { problems: { login: 'missing' } });
@@ -67,6 +99,7 @@ describe('the words', () => {
     });
     assert.equal(refusalShown('noMail'), 'No colleague can be added until the site\'s Forgejo can send mail, since the link to choose a password comes by mail.');
     assert.equal(refusalShown('something new'), 'Could not do that just now.');
+    assert.equal(refusalShown('lastAdmin'), 'The site must keep at least one Admin, so this Admin keeps their role until someone else is an Admin.');
     useInterfaceLanguage('sv');
     assert.equal(roleShown('reviewer'), 'Granskare');
     assert.equal(colleagueProblemsShown({ email: 'taken' }).email, 'Ett annat konto har redan den här e-postadressen.');
