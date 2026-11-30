@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { kindShown, madeShown, makersOf, makeShare, openingsShown, readShares, readSiteShares, recipientShown, revokeShare, shareEndShown, shareFormOf, sharesFiltered, sharesHint, shareShown, sharedPaths, sharingOffered } from '../src/cms/shares/client.js';
+import { kindShown, kindsOffered, madeShown, makersOf, makeShare, openingsShown, readShares, readSiteShares, recipientShown, revokeShare, shareEndShown, shareFormOf, sharesFiltered, sharesHint, shareShown, sharedPaths, sharingOffered } from '../src/cms/shares/client.js';
 
 const zone = process.env.TZ;
 process.env.TZ = 'Europe/Stockholm';
@@ -33,8 +33,8 @@ function service(status, body) {
 describe('asking the service', () => {
   test('reads a post\'s links, makes one and revokes one, with the editor\'s credential', async () => {
     const credential = () => 'token mine';
-    const listed = service(200, { shares: [SHARE], days: 3, personal: true });
-    assert.deepEqual(await readShares({ credential, post: 'a1b2c3d4e5f6', ask: listed.ask }), { shares: [SHARE], days: 3, personal: true });
+    const listed = service(200, { shares: [SHARE], kinds: ['open', 'personal'], days: 3, personal: true });
+    assert.deepEqual(await readShares({ credential, post: 'a1b2c3d4e5f6', ask: listed.ask }), { shares: [SHARE], kinds: ['open', 'personal'], days: 3, personal: true });
     const made = service(201, { link: 'http://localhost:4004/share/#secret', share: SHARE });
     assert.deepEqual(await makeShare({ credential, path: SHARE.path, ask: made.ask }), { link: 'http://localhost:4004/share/#secret', share: SHARE });
     const revoked = service(200, { share: { ...SHARE, state: 'revoked' } });
@@ -55,6 +55,13 @@ describe('asking the service', () => {
     assert.deepEqual(await makeShare({ credential, path: SHARE.path, kind: 'personal', address: 'x', ask: service(400, { address: 'not-email' }).ask }), { notEmail: true });
     assert.deepEqual(await makeShare({ credential, path: SHARE.path, kind: 'personal', address: 'a@b.se', ask: service(409, { mailOff: true }).ask }), { mailOff: true });
     assert.deepEqual(await makeShare({ credential, path: SHARE.path, kind: 'personal', address: 'a@b.se', ask: service(502, { mailFailed: true }).ask }), { mailFailed: true });
+  });
+
+  test('reads which kinds the server allows, and is told when a kind it does not is asked for', async () => {
+    const credential = () => 'token mine';
+    const listed = service(200, { shares: [], kinds: ['personal'], days: 5, personal: true });
+    assert.deepEqual(await readShares({ credential, post: 'a1b2c3d4e5f6', ask: listed.ask }), { shares: [], kinds: ['personal'], days: 5, personal: true });
+    assert.deepEqual(await makeShare({ credential, path: SHARE.path, ask: service(409, { kindOff: true }).ask }), { kindOff: true });
   });
 
   test('tells why a link was not made, and that the service could not be asked', async () => {
@@ -103,6 +110,13 @@ describe('the field', () => {
     useInterfaceLanguage('sv');
     assert.equal(shareShown(personal), 'Till adviser@example.org: Öppen till 3 december 2026 kl. 11:00, skapad av ebba');
     assert.deepEqual(openingsShown({ ...personal, openings: ['2026-11-30T10:05:00.000Z'] }), ['Öppnad 30 november 2026 kl. 11:05']);
+  });
+
+  test('offers the kinds the server allows, a personal link only where the site sends mail', () => {
+    assert.deepEqual(kindsOffered(['open', 'personal'], true), ['open', 'personal']);
+    assert.deepEqual(kindsOffered(['open', 'personal'], false), ['open']);
+    assert.deepEqual(kindsOffered(['personal'], true), ['personal']);
+    assert.deepEqual(kindsOffered(['personal'], false), []);
   });
 
   test('says how many days a link lasts, as the service gives it', () => {

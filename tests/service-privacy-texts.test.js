@@ -25,9 +25,14 @@ const PEOPLE = {
 const ROLES = 'token roles';
 
 const answerOf = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
+// The site settings an Admin saved, as Forgejo gives settings.json, or null for none.
+let settingsSaved = null;
 const forgejo = async (url, { headers }) => {
   const { pathname } = new URL(url);
   const person = PEOPLE[headers.authorization];
+  if (pathname === '/api/v1/repos/org/source/contents/settings.json') {
+    return settingsSaved === null ? answerOf({}, 404) : answerOf({ type: 'file', content: Buffer.from(JSON.stringify(settingsSaved)).toString('base64') });
+  }
   if (pathname === '/api/v1/user') return person ? answerOf(person) : answerOf({}, 401);
   if (pathname === '/api/v1/repos/org/source') return person ? answerOf({ permissions: { push: person.push, pull: true } }) : answerOf({}, 401);
   if (headers.authorization === ROLES) {
@@ -104,7 +109,12 @@ describe('the Privacy texts page, for Admins', () => {
 
   // The service on `given`: the site description, the forms, the release in use's consent
   // revision, or none, and whether there is a log of addresses not found.
-  const start = async ({ description = site('en_GB', { search: { address: '/search/' } }), forms = FORMS, revision = revisionOf([CONSENT, YOUTUBE, MATOMO, CHAT]), notFound = true, shares = false } = {}) => {
+  const start = async ({ description = site('en_GB', { search: { address: '/search/' } }), forms = FORMS, revision = revisionOf([CONSENT, YOUTUBE, MATOMO, CHAT]), notFound = true, shares = false, kinds, ceilings } = {}) => {
+    if (server) {
+      server.closeAllConnections();
+      await new Promise((go) => server.close(go));
+      server = null;
+    }
     count += 1;
     const releases = join(folder, `public-${count}`);
     mkdirSync(join(releases, 'releases', 'one'), { recursive: true });
@@ -123,7 +133,7 @@ describe('the Privacy texts page, for Admins', () => {
       site: () => description,
       releases,
       notFound: notFound ? { fold() {}, shown: () => ({}) } : null,
-      shares: shares ? { previewOrigin: 'http://localhost:4004', releases: join(folder, `shares-${count}`) } : null,
+      shares: shares ? { previewOrigin: 'http://localhost:4004', releases: join(folder, `shares-${count}`), ...(kinds ? { kinds } : {}), ...(ceilings ? { ceilings } : {}) } : null,
       get: forgejo,
     });
     server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
@@ -149,6 +159,7 @@ describe('the Privacy texts page, for Admins', () => {
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
   beforeEach(() => {
+    settingsSaved = null;
     store = openStore(join(folder, `service-${count + 1}.sqlite`));
   });
   afterEach(async () => {
@@ -237,10 +248,38 @@ describe('the Privacy texts page, for Admins', () => {
     assert.match(personal.text, /e-mail address/);
     assert.match(personal.text, /each of your browsers first opened/);
     assert.match(personal.text, /30 days after the link has ended/);
+    assert.match(personal.text, /lasts 3 days at most/);
     assert.match(personal.explanation, /personal share link/);
     const swedish = section(await sectionsOf('token anna', { language: 'sv' }), 'personal-shares');
     assert.equal(swedish.text, personal.text, 'the suggestion is in the content\'s language');
     assert.notEqual(swedish.explanation, personal.explanation, 'its explanation in the interface language');
+  });
+
+  test('states the figures an Admin set for share links, under the server\'s ceilings', async () => {
+    settingsSaved = { shareLinks: { days: 7, recordDays: 10 } };
+    await start({ shares: true });
+    let personal = section(await sectionsOf(), 'personal-shares');
+    assert.match(personal.text, /lasts 7 days at most/);
+    assert.match(personal.text, /10 days after the link has ended/);
+    assert.match(personal.explanation, /10 days/);
+    settingsSaved = { shareLinks: { days: 1, recordDays: 0 } };
+    personal = section(await sectionsOf(), 'personal-shares');
+    assert.match(personal.text, /lasts 1 day at most/);
+    assert.match(personal.text, /delete both as it ends/);
+    assert.doesNotMatch(personal.text, /after the link has ended/);
+    assert.match(personal.explanation, /until the link ends, and removes both then/);
+    settingsSaved = { shareLinks: { days: 7, recordDays: 10 } };
+    await start({ shares: true, ceilings: { days: 2, recordDays: 4 } });
+    personal = section(await sectionsOf(), 'personal-shares');
+    assert.match(personal.text, /lasts 2 days at most/);
+    assert.match(personal.text, /4 days after the link has ended/);
+  });
+
+  test('says nothing of personal links where the server allows none', async () => {
+    for (const kinds of [[], ['open']]) {
+      await start({ shares: true, kinds });
+      assert.equal(section(await sectionsOf(), 'personal-shares'), undefined, JSON.stringify(kinds));
+    }
   });
 
   test('leaves out what the site does not use', async () => {

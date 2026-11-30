@@ -54,6 +54,8 @@ describe('share links', () => {
   // The mails the service hands over, and whether the mail server takes them.
   let mails;
   let mailBreaks;
+  // Whether Forgejo fails to give a file of the source.
+  let broken = false;
   const deliver = async (settings, mail) => {
     if (mailBreaks) throw Object.assign(new Error('the mail server did not answer'), { kind: 'unreachable' });
     assert.equal(settings.adapter, 'smtp');
@@ -82,6 +84,7 @@ describe('share links', () => {
       return answerOf(Object.keys(files).filter((path) => shas.includes(versionOf(path))).map((path) => ({ sha: versionOf(path), content: Buffer.from(files[path]).toString('base64') })));
     }
     if (pathname.startsWith('/api/v1/repos/org/source/contents/')) {
+      if (broken) return answerOf({ message: 'down' }, 500);
       assert.equal(init.headers.authorization, 'token read-token');
       const path = decodeURIComponent(pathname.slice('/api/v1/repos/org/source/contents/'.length));
       if (!Object.hasOwn(files, path)) return answerOf({ message: 'not found' }, 404);
@@ -90,7 +93,7 @@ describe('share links', () => {
     throw new Error(`nothing to say of ${url}`);
   };
 
-  const start = async ({ preview = PREVIEW } = {}) => {
+  const start = async ({ preview = PREVIEW, kinds, ceilings } = {}) => {
     service = editorsService({
       forgejo: 'http://forgejo',
       repository: 'org/source',
@@ -99,7 +102,7 @@ describe('share links', () => {
       control,
       store,
       isPost: (path) => /^(articles|pages)\/.+\.md$/.test(path),
-      shares: { previewOrigin: preview, siteOrigin: SITE, releases, requests },
+      shares: { previewOrigin: preview, siteOrigin: SITE, releases, requests, ...(kinds ? { kinds } : {}), ...(ceilings ? { ceilings } : {}) },
       site: () => ({ language: 'en_GB', languages: [{ tag: 'en-GB' }], types: { article: { collection: 'articles', address: '/{slug}/' }, page: { collection: 'pages', address: '/{slug}/' } } }),
       deliver,
       get,
@@ -176,10 +179,19 @@ describe('share links', () => {
     requests = join(own, 'control', 'shares.json');
     await start();
   });
-  afterEach(async () => {
+  const stop = async () => {
     server.closeAllConnections();
     await new Promise((go) => server.close(go));
+  };
+  // The service started again, as a server whose settings changed starts it.
+  const restart = async (options) => {
+    await stop();
+    await start(options);
+  };
+  afterEach(async () => {
+    await stop();
     store.close();
+    broken = false;
   });
 
   test('an editor makes a link to a draft and to a scheduled post, shown once, and lists them without it', async () => {
@@ -315,7 +327,7 @@ describe('share links', () => {
     assert.equal((await ask('GET', `/share/${share.id}/a-draft/`, { headers: {}, cookie })).status, 200);
     clock = new Date('2026-12-03T10:00:00Z');
     assert.equal((await ask('GET', `/share/${share.id}/a-draft/`, { headers: {}, cookie })).status, 403);
-    service.shareDuty();
+    await service.shareDuty();
     assert.deepEqual(listed(), []);
     assert.equal((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares[0].state, 'expired');
   });
@@ -333,7 +345,7 @@ describe('share links', () => {
     assert.equal((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares[0].state, 'published');
     assert.equal(listed().length, 1);
     // The timed duty records it, and it stays ended, should the post be taken off again.
-    service.shareDuty();
+    await service.shareDuty();
     assert.deepEqual(listed(), []);
     control.writeRecord({ posts: { [DRAFT]: { state: 'off', address: null } } });
     assert.equal((await ask('GET', `/share/${share.id}/a-draft/`, { headers: {}, cookie })).status, 403);
@@ -357,18 +369,18 @@ describe('share links', () => {
     await make(DRAFT);
     await make(SCHEDULED);
     control.writeRecord({ posts: { [SCHEDULED]: { state: 'live', address: '/ahead/' } } });
-    service.shareDuty();
+    await service.shareDuty();
     assert.deepEqual(listed().map(({ path }) => path), [DRAFT]);
     clock = new Date('2027-01-01T11:00:00Z');
-    service.shareDuty();
+    await service.shareDuty();
     assert.deepEqual((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares.map(({ state }) => state), ['expired']);
     assert.deepEqual((await ask('GET', '/_konzilo/shares?post=b1b2c3d4e5f6')).body.shares, []);
   });
 
-  test('a purge deletes its post\'s links', () => {
+  test('a purge deletes its post\'s links', async () => {
     const links = shareLinks({ store, releases, requests, previewOrigin: PREVIEW, personOf: async () => null, readSource: async () => null, now: () => clock });
     store.prepare("INSERT INTO share_link (id, kind, post, path, secret_hash, made_by, made_at, ends_at) VALUES ('AAAAAAAAAAAAAAAAAAAAAA', 'open', 'a1b2c3d4e5f6', ?, X'00', 'ebba', '2026-11-30T10:00:00.000Z', '2026-12-03T10:00:00.000Z')").run(DRAFT);
-    links.run();
+    await links.run();
     assert.equal(listed().length, 1);
     links.forgetPost('a1b2c3d4e5f6');
     assert.deepEqual(listed(), []);
@@ -582,15 +594,152 @@ describe('share links', () => {
     await sendCode(share.id, asking);
     await typeCode(share.id, asking, codeIn(mails.at(-1)));
     clock = new Date('2027-01-02T09:59:00Z');
-    service.shareDuty();
+    await service.shareDuty();
     assert.deepEqual((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares.map(({ state, openings }) => [state, openings.length]), [['expired', 1]]);
     clock = new Date('2027-01-02T10:00:01Z');
-    service.shareDuty();
+    await service.shareDuty();
     assert.deepEqual((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).body.shares, []);
     const kept = (name) => (existsSync(join(releases, '..', name)) ? readFileSync(join(releases, '..', name)) : Buffer.alloc(0));
     assert.equal(store.prepare('SELECT COUNT(*) AS count FROM share_opening').get().count, 0);
     assert.equal(store.prepare('SELECT COUNT(*) AS count FROM share_code').get().count, 0);
     assert.equal(Buffer.concat([kept('service.sqlite'), kept('service.sqlite-wal')]).includes('adviser@example.org'), false, 'the address is overwritten where it stood');
+  });
+
+  // An Admin's site settings, as Sveltia saves the core's group `shareLinks`.
+  const adminSets = (shareLinks) => {
+    files['settings.json'] = JSON.stringify({ ...JSON.parse(files['settings.json']), shareLinks });
+  };
+  const listOf = async (post = 'a1b2c3d4e5f6') => (await ask('GET', `/_konzilo/shares?post=${post}`)).body;
+
+  test('with personal links alone, no open link is made or opened, and an open one made before ends', async () => {
+    const before = (await make(DRAFT)).body;
+    built(before.share.id);
+    const { cookie } = await follow(before.link);
+    await restart({ kinds: ['personal'] });
+    const refused = await make(DRAFT);
+    assert.equal(refused.status, 409);
+    assert.deepEqual(refused.body, { kindOff: true });
+    assert.equal((await ask('GET', `/share/${before.share.id}/a-draft/`, { headers: {}, cookie })).status, 403, 'not opened, even before the timed duty');
+    assert.equal((await follow(before.link)).posted.status, 403);
+    await service.shareDuty();
+    assert.deepEqual(listed(), [], 'its build removed');
+    assert.equal(store.prepare('SELECT ends_at FROM share_link WHERE id = ?').get(before.share.id).ends_at, '2026-11-30T10:00:00.000Z', 'ended as the server started without its kind');
+    const list = await listOf();
+    assert.deepEqual(list.kinds, ['personal'], 'the form offers personal links alone');
+    assert.deepEqual(list.shares, [], 'and lists no open link');
+    const { share } = (await makePersonal(DRAFT)).body;
+    assert.equal(share.state, 'open', 'while a personal link is made and mailed');
+    assert.deepEqual((await ask('GET', '/_konzilo/shares', { headers: ADMIN })).body.shares.map(({ kind }) => kind), ['personal'], 'nor does the Share links page list the open one');
+    assert.equal(mails.length, 1);
+  });
+
+  test('with none, nothing below /share/ answers but 404, no link is made, and every open link ends', async () => {
+    const open = (await make(DRAFT)).body;
+    built(open.share.id);
+    const { cookie } = await follow(open.link);
+    await makePersonal(SCHEDULED);
+    await restart({ kinds: [] });
+    assert.equal((await make(DRAFT)).status, 404);
+    assert.equal((await makePersonal(DRAFT)).status, 404);
+    assert.equal((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).status, 404);
+    assert.equal((await ask('GET', '/_konzilo/shares', { headers: ADMIN })).status, 404, 'nor the Share links page\'s list');
+    assert.equal((await ask('DELETE', `/_konzilo/shares/${open.share.id}`)).status, 404);
+    for (const path of ['/share/', `/share/${open.share.id}/a-draft/`, `/share/${open.share.id}/?post`, `/share/${open.share.id}`]) {
+      const answer = await ask('GET', path, { headers: {}, cookie });
+      assert.equal(answer.status, 404, path);
+      assert.ok(!answer.text.includes('A draft'), path);
+    }
+    assert.equal((await follow(open.link)).posted.status, 404);
+    await service.shareDuty();
+    assert.deepEqual(listed(), [], 'the builder builds none');
+    assert.deepEqual(store.prepare('SELECT ends_at FROM share_link ORDER BY made_at').all().map(({ ends_at: ends }) => ends), ['2026-11-30T10:00:00.000Z', '2026-11-30T10:00:00.000Z']);
+  });
+
+  test('a link lasts the days an Admin sets, and a change holds for new links', async () => {
+    adminSets({ days: 7 });
+    const week = (await make(DRAFT)).body.share;
+    assert.equal(week.endsAt, '2026-12-07T10:00:00.000Z');
+    assert.equal((await listOf()).days, 7, 'which the field says');
+    adminSets({ days: 1 });
+    const day = (await makePersonal(DRAFT)).body.share;
+    assert.equal(day.endsAt, '2026-12-01T10:00:00.000Z');
+    await service.shareDuty();
+    assert.deepEqual(Object.fromEntries((await listOf()).shares.map(({ id, endsAt }) => [id, endsAt])), { [week.id]: '2026-12-07T10:00:00.000Z', [day.id]: '2026-12-01T10:00:00.000Z' }, 'the first link keeps its days');
+  });
+
+  test('a link lasts no longer than the server\'s ceiling, 30 days where it sets none, whatever an Admin saved', async () => {
+    adminSets({ days: 45 });
+    assert.equal((await make(DRAFT)).body.share.endsAt, '2026-12-30T10:00:00.000Z');
+    await restart({ ceilings: { days: 5, recordDays: null } });
+    assert.equal((await make(DRAFT)).body.share.endsAt, '2026-12-05T10:00:00.000Z');
+    assert.equal((await listOf()).days, 5);
+  });
+
+  test('a lowered ceiling shortens the open links, and ends one older than it', async () => {
+    adminSets({ days: 20 });
+    const old = (await make(DRAFT)).body;
+    built(old.share.id);
+    const { cookie } = await follow(old.link);
+    clock = new Date('2026-12-02T10:00:00Z');
+    const young = (await make(DRAFT)).body.share;
+    clock = new Date('2026-12-04T10:00:00Z');
+    await restart({ ceilings: { days: 3, recordDays: null } });
+    await service.shareDuty();
+    const ends = Object.fromEntries((await listOf()).shares.map(({ id, endsAt, state }) => [id, [endsAt, state]]));
+    assert.deepEqual(ends, { [old.share.id]: ['2026-12-03T10:00:00.000Z', 'expired'], [young.id]: ['2026-12-05T10:00:00.000Z', 'open'] });
+    assert.equal((await ask('GET', `/share/${old.share.id}/a-draft/`, { headers: {}, cookie })).status, 403);
+    assert.deepEqual(listed().map(({ id }) => id), [young.id]);
+  });
+
+  // A personal link opened once, its record of the opening kept.
+  const personalOpened = async () => {
+    const { share, link } = await personalMade();
+    const { asking } = await followPersonal(link);
+    await sendCode(share.id, asking);
+    await typeCode(share.id, asking, codeIn(mails.at(-1)));
+    return share;
+  };
+
+  test('a personal link\'s record is kept the days an Admin sets after it ends, and 0 removes it as it ends', async () => {
+    adminSets({ recordDays: 2 });
+    await personalOpened();
+    clock = new Date('2026-12-05T09:59:00Z');
+    await service.shareDuty();
+    assert.equal((await listOf()).shares[0].openings.length, 1);
+    clock = new Date('2026-12-05T10:00:01Z');
+    await service.shareDuty();
+    assert.deepEqual((await listOf()).shares, []);
+
+    clock = new Date('2026-12-10T10:00:00Z');
+    adminSets({ recordDays: 0 });
+    const share = await personalOpened();
+    await ask('DELETE', `/_konzilo/shares/${share.id}`);
+    clock = new Date('2026-12-10T10:01:00Z');
+    await service.shareDuty();
+    assert.deepEqual((await listOf()).shares, [], 'removed as it ended');
+    assert.equal(store.prepare('SELECT COUNT(*) AS count FROM share_opening').get().count, 0);
+  });
+
+  test('a personal link\'s record is kept no longer than the server\'s ceiling, which removes one past its new time', async () => {
+    await personalOpened();
+    clock = new Date('2026-12-10T10:00:00Z');
+    await service.shareDuty();
+    assert.equal((await listOf()).shares.length, 1, 'kept 30 days by default');
+    await restart({ ceilings: { days: 30, recordDays: 5 } });
+    await service.shareDuty();
+    assert.deepEqual((await listOf()).shares, [], 'past its new time, five days after it ended');
+  });
+
+  test('where the site settings cannot be read, the timed duty keeps the figures it last read', async () => {
+    adminSets({ recordDays: 0 });
+    await service.shareDuty();
+    await personalOpened();
+    clock = new Date('2026-12-03T10:01:00Z');
+    broken = true;
+    await service.shareDuty();
+    broken = false;
+    assert.deepEqual((await listOf()).shares, [], 'removed by the figures last read');
+    assert.match(logged.join('\n'), /site settings could not be read/);
   });
 
   test('the log holds neither a personal link\'s secret, a code nor a cookie, whatever the mail does', async () => {

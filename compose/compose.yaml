@@ -264,6 +264,11 @@ services:
       KONZILO_FORGEJO_ORIGIN: http://localhost:${KONZILO_PORT_GIT}
       KONZILO_PREVIEW_ORIGIN: http://localhost:${KONZILO_PORT_PREVIEW}
       KONZILO_REPOSITORY: ${KONZILO_SITE}/source
+      # Which share links the server allows, and how long at most, which the editor's configuration
+      # offers and holds an Admin's settings to (ADR 0032).
+      KONZILO_SHARE_LINKS: ${KONZILO_SHARE_LINKS:-both}
+      KONZILO_SHARE_DAYS_CEILING: ${KONZILO_SHARE_DAYS_CEILING:-}
+      KONZILO_SHARE_RECORD_DAYS_CEILING: ${KONZILO_SHARE_RECORD_DAYS_CEILING:-}
       ASTRO_TELEMETRY_DISABLED: "1"
     volumes:
       - builder-secret:/secret:ro
@@ -320,9 +325,13 @@ services:
       # in a local copy alone (ADR 0007).
       KONZILO_FORGEJO_MAIL_PROTOCOL: ${KONZILO_FORGEJO_MAIL_PROTOCOL:-}
       KONZILO_FEED_PRIVATE_HOSTS: ${KONZILO_FEED_PRIVATE_HOSTS:-}
-      # Where a share link opens, and where one ended by publishing leads (ADR 0032).
+      # Where a share link opens, and where one ended by publishing leads, and which share links the
+      # server allows, and how long at most (ADR 0032).
       KONZILO_PREVIEW_ORIGIN: http://localhost:${KONZILO_PORT_PREVIEW}
       KONZILO_SITE_ORIGIN: http://localhost:${KONZILO_PORT_SITE}
+      KONZILO_SHARE_LINKS: ${KONZILO_SHARE_LINKS:-both}
+      KONZILO_SHARE_DAYS_CEILING: ${KONZILO_SHARE_DAYS_CEILING:-}
+      KONZILO_SHARE_RECORD_DAYS_CEILING: ${KONZILO_SHARE_RECORD_DAYS_CEILING:-}
     volumes:
       - editors-secret:/secret:ro
       - build-control:/control

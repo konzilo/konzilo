@@ -29,7 +29,6 @@ import { answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { RECORD_MONTHS } from './consent-records.js';
 import { MAIL_OFF, MAIL_SETTING } from './mail.js';
 import { RETENTION_DAYS, SPAM_DAYS } from './retention.js';
-import { RECORD_KEPT_DAYS } from './shares.js';
 import { VIOLATION_DAYS } from './violations.js';
 
 export const PRIVACY_TEXTS_PATH = '/_konzilo/privacy-texts';
@@ -77,11 +76,12 @@ const plain = (paragraph) => paragraph.map((part) => (typeof part === 'string' ?
 // The sections, each { id, heading, paragraphs, explanation, text }, `text` the heading and its
 // paragraphs as copied. `revision`: the consent revision of the release in use. `site`: the site
 // description in use. `forms`: the forms it declares. `retention(form)`: the days a form's
-// submissions are kept. `mailed`: whether the site mails them. `personalShares`: whether share
-// links are on, a personal one among them, which keeps its recipient's address and when they
-// opened it (ADR 0032). `notFound`: whether the site counts the addresses not found. `language`:
+// submissions are kept. `mailed`: whether the site mails them. `personalShares`: where the server
+// allows personal share links, each of which keeps its recipient's address and when they opened it
+// (ADR 0032), the days a link lasts and the days that record is kept after it ends, { days,
+// recordDays }, as an Admin set them under the server's ceilings; else null. `notFound`: whether the site counts the addresses not found. `language`:
 // the suggestions', and `interfaceLanguage` the explanations'.
-export function privacySections({ revision, site, forms, retention, mailed, personalShares = false, notFound, language, interfaceLanguage }) {
+export function privacySections({ revision, site, forms, retention, mailed, personalShares = null, notFound, language, interfaceLanguage }) {
   const say = (name, values) => joined(textParts(language, name, values));
   const explain = (name, values) => text(interfaceLanguage, name, values);
   const facts = factWords(language, CATALOGUES);
@@ -161,10 +161,12 @@ export function privacySections({ revision, site, forms, retention, mailed, pers
   }
 
   if (personalShares) {
+    const { days: lasts, recordDays } = personalShares;
+    const none = recordDays === 0;
     add('personal-shares', text(language, 'privacy.personalShares.heading'), [
       say('privacy.personalShares.kept'),
-      say('privacy.personalShares.period', { period: days(RECORD_KEPT_DAYS) }),
-    ], explain('privacy.personalShares.explanation', { period: explained.lifetime(`P${RECORD_KEPT_DAYS}D`) }));
+      say(none ? 'privacy.personalShares.periodNone' : 'privacy.personalShares.period', { days: days(lasts), period: days(recordDays) }),
+    ], explain(none ? 'privacy.personalShares.explanationNone' : 'privacy.personalShares.explanation', { period: explained.lifetime(`P${recordDays}D`) }));
   }
 
   if (notFound) {
@@ -188,12 +190,13 @@ const holdsRegistry = (held) => isObject(held) && isObject(held.registry) && Arr
 // The page's answers. `store`: as store.js opens it, or null. `site()`: the site description in
 // use, as checked, or null. `forms()`: the forms it declares. `releases`: the folder of the
 // releases the web server serves, or null. `notFound`: whether the site counts the addresses not
-// found. `personalShares`: whether share links are on, a personal one among them.
+// found. `personalShares()`: where the server allows personal share links, the figures they keep a
+// record by, as privacySections() takes them, which throws where they cannot be read; else null.
 // `adminOf(credential)`: as answers.js's asAdmin() takes it. `now()`: the moment. `warn`: the
 // service's log.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname, searchParams) }.
-export function privacyTextsPage({ store, site, forms, releases, notFound, personalShares = false, adminOf, now = () => new Date(), warn = console.error }) {
+export function privacyTextsPage({ store, site, forms, releases, notFound, personalShares = null, adminOf, now = () => new Date(), warn = console.error }) {
   const copies = store && {
     all: store.prepare('SELECT section, digest, copied_at FROM privacy_copy'),
     keep: store.prepare('INSERT INTO privacy_copy (section, digest, copied_at) VALUES (?, ?, ?) ON CONFLICT (section) DO UPDATE SET digest = excluded.digest, copied_at = excluded.copied_at'),
@@ -217,7 +220,7 @@ export function privacyTextsPage({ store, site, forms, releases, notFound, perso
   // untranslated, sections }, each section with its digest and how it stands, `new` where no Admin
   // has copied it, `copied` where its text is as last copied, with when, and `changed` where it is
   // not; or { unpublished } where the release in use holds no registry.
-  const shown = (interfaceLanguage) => {
+  const shown = (interfaceLanguage, shareFigures) => {
     const held = revision();
     if (held === null) return { unpublished: true };
     const described = site();
@@ -229,7 +232,7 @@ export function privacyTextsPage({ store, site, forms, releases, notFound, perso
       forms: forms(),
       retention: (form) => kept[form]?.retention ?? RETENTION_DAYS,
       mailed: (store.setting(MAIL_SETTING) ?? MAIL_OFF).adapter !== MAIL_OFF.adapter,
-      personalShares,
+      personalShares: shareFigures,
       notFound,
       language,
       interfaceLanguage,
@@ -265,8 +268,10 @@ export function privacyTextsPage({ store, site, forms, releases, notFound, perso
         return answerJson(outgoing, 400, {});
       }
       let page;
+      let shareFigures;
       try {
-        page = shown(interfaceLanguage);
+        shareFigures = personalShares === null ? null : await personalShares();
+        page = shown(interfaceLanguage, shareFigures);
       } catch (error) {
         warn(`The privacy texts could not be made: ${error.message}`);
         return answerJson(outgoing, 502, {});
@@ -278,7 +283,7 @@ export function privacyTextsPage({ store, site, forms, releases, notFound, perso
       // A copy of a text the Admin was not shown keeps nothing: the page is given as it stands.
       if (section.digest !== given.digest) return answerJson(outgoing, 409, page);
       copies.keep.run(section.id, section.digest, now().toISOString());
-      return answerJson(outgoing, 200, shown(interfaceLanguage));
+      return answerJson(outgoing, 200, shown(interfaceLanguage, shareFigures));
     },
   };
 }

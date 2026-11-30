@@ -10,7 +10,8 @@
 //
 // KONZILO_FORGEJO_ORIGIN, KONZILO_SITE_ORIGIN, KONZILO_REPOSITORY and
 // KONZILO_OAUTH_CLIENT say where, and KONZILO_PREVIEW_ORIGIN where its live preview
-// is, if it has one. Refuses a description the checker refuses. The aspect ratios
+// is, if it has one. KONZILO_SHARE_LINKS and the share links' ceilings say which share links the
+// server allows and how long, as share-settings.js reads them (ADR 0032). Refuses a description the checker refuses. The aspect ratios
 // of the site's design, for the frames an editor places an image's focal point by,
 // come from its Astro configuration, which its installed code loads once, and so do its body styles,
 // which it builds through the site's own Vite into `body.css` beside the file, for the Crepe field
@@ -24,6 +25,7 @@ import { INTERFACE_LANGUAGES } from '../src/catalogues.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { designRatios } from '../src/design-ratios.js';
 import { fieldBodyStyles } from '../src/field-body-styles.js';
+import { shareServerSettings } from '../src/share-settings.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
 const [site, out] = process.argv.slice(2);
@@ -41,6 +43,14 @@ const needed = (name) => {
   return value;
 };
 
+let shareLinks;
+try {
+  shareLinks = shareServerSettings(process.env);
+} catch (error) {
+  console.error(`konzilo-cms: ${error.message}`);
+  process.exit(2);
+}
+
 const description = readSiteDescription(join(resolve(site), SITE_DESCRIPTION_FILE));
 const astro = await siteAstroConfig(resolve(site));
 const bodyStyles = await fieldBodyStyles(resolve(site), astro);
@@ -51,6 +61,7 @@ const place = {
   repository: needed('KONZILO_REPOSITORY'),
   clientId: needed('KONZILO_OAUTH_CLIENT'),
   preview: process.env.KONZILO_PREVIEW_ORIGIN || null,
+  shareLinks,
   ratios: designRatios(astro),
   bodyStyles: bodyStyles && { stylesheet: BODY_STYLES, bodyClass: bodyStyles.bodyClass },
 };

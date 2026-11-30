@@ -24,6 +24,7 @@ import { inCatalogue, labelIn, labelInPhrase, text } from '../catalogues.js';
 import { BODY_WIDGET } from './body/widget.js';
 import { PUBLISHING_WIDGET } from './publishing/widget.js';
 import { SHARES_FIELD, SHARES_WIDGET } from './shares/widget.js';
+import { DAYS_CEILING, OPEN, PERSONAL, SHARE_GROUP } from '../share-settings.js';
 import { TRIGGERS_WIDGET } from './schedule/widget.js';
 import { BUILT_IN_FORMAT, GROUP_PREFIX, GROUP_WIDGET, OWN_FORMAT } from './groups/widget.js';
 import { SETTING_WIDGET } from './settings/widget.js';
@@ -66,11 +67,14 @@ function publicHosts(site) {
  * @param {object} [place.ratios] the aspect ratio of each context the site's design draws images
  *   in, as its konzilo({ images }) names them, { card: '1:1' } (src/design-ratios.js), for the frames
  *   an editor places an image's focal point by
+ * @param {object} [place.shareLinks] which share links the server allows and its ceilings, as
+ *   share-settings.js reads them, { kinds, ceilings: { days, recordDays } }, both kinds and a link
+ *   at most 30 days by default (ADR 0032)
  * @param {object} [place.bodyStyles] the site's body styles as the Crepe field loads them,
  *   { stylesheet, bodyClass }, the stylesheet's address beside this configuration and the class
  *   the site's templates wrap a body in, or null (src/field-body-styles.js)
  */
-export function cmsConfig(description, { forgejo, repository, clientId, site, preview = null, language: interfaceLanguage = description.interfaceLanguage, ratios = {}, bodyStyles = null }) {
+export function cmsConfig(description, { forgejo, repository, clientId, site, preview = null, language: interfaceLanguage = description.interfaceLanguage, ratios = {}, bodyStyles = null, shareLinks = { kinds: [OPEN, PERSONAL], ceilings: { days: DAYS_CEILING, recordDays: null } } }) {
   const say = (key, values) => text(interfaceLanguage, `form.${key}`, values);
   // A label of the site's own, as its site description gives it, in the interface language.
   const own = (label) => labelIn(label, interfaceLanguage);
@@ -286,6 +290,24 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
 
   // The separator a title tag takes until the site's settings give another: the Search and
   // sharing settings' default (parts/register.js).
+  // Share links are where this copy has the live preview's host, where they open, and the server
+  // allows a kind of them (ADR 0032). How long they last is an Admin's site setting, each held to
+  // the server's ceiling, which its hint names, and Sveltia's own field refuses a value above.
+  const sharing = preview !== null && shareLinks.kinds.length > 0;
+  const ceilingOf = { days: shareLinks.ceilings.days, recordDays: shareLinks.ceilings.recordDays };
+  const shareGroup = (group) => ({
+    ...group,
+    settings: group.settings.map((setting) => {
+      const ceiling = ceilingOf[setting.name] ?? null;
+      if (ceiling === null) return setting;
+      return { ...setting, max: ceiling, help: `${own(setting.help)} ${say('shareLinksCeiling', { days: ceiling })}` };
+    }),
+  });
+  const settingsGroups = description.groups.flatMap((group) => {
+    if (group.name !== SHARE_GROUP) return [group];
+    return sharing ? [shareGroup(group)] : [];
+  });
+
   const separator = description.groups.find((group) => group.name === 'search')?.settings.find((setting) => setting.name === 'separator')?.default ?? '';
 
   const seoFields = (type) => {
@@ -578,7 +600,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // The post's share links, beside its status, which are nothing the file holds either
       // (ADR 0032): where this copy of the site has the live preview's host, where they open, and
       // made in each language of a site in several.
-      shares: () => (preview === null ? null : { name: SHARES_FIELD, label: say('shares'), widget: SHARES_WIDGET, required: false, languages: several ? description.languages.map(({ tag }) => tag) : [], ...within(SAME_IN_EACH) }),
+      shares: () => (!sharing ? null : { name: SHARES_FIELD, label: say('shares'), widget: SHARES_WIDGET, required: false, languages: several ? description.languages.map(({ tag }) => tag) : [], ...within(SAME_IN_EACH) }),
       publishing: () => ({ name: 'publishing', label: say('publishing'), widget: PUBLISHING_WIDGET, required: false, ...within(SAME_IN_EACH) }),
       parent: () => (type.hierarchical ? { name: 'parent', label: say('parent'), ...relation(type.collection, POST_TITLE), required: false, ...within(SAME_IN_EACH) } : null),
       body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, links, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
@@ -793,12 +815,14 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     // format a post's files are read in, whether the site declares a form, whose submissions
     // the Submissions page shows (ADR 0045), the site's body styles, which the body field
     // loads (ADR 0030), and the Services form's file, with every public host the site answers on,
-    // which its check at Save refuses a service (ADR 0049).
+    // which its check at Save refuses a service (ADR 0049), and whether there are share links,
+    // which the *Share links* page lists (ADR 0032).
     konzilo: {
       language: interfaceLanguage,
       ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).filter((type) => type.address).map((type) => type.collection) } }),
       ...(Object.keys(components).length === 0 ? {} : { components }),
       ...(Object.keys(description.forms ?? {}).length === 0 ? {} : { forms: true }),
+      ...(sharing ? { shares: true } : {}),
       groups: groupsOf(postCollections),
       services: { file: SERVICES_FILE, publicHosts: publicHosts(site) },
       ...(bodyStyles === null ? {} : { bodyStyles }),
@@ -849,7 +873,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
               imageField('logo', say('logo'), { required: false }),
               imageField('icon', say('icon'), { required: false }, false),
               ...settingFields(description.settings),
-              ...description.groups.map(groupField),
+              ...settingsGroups.map(groupField),
             ],
           },
           servicesFile(),

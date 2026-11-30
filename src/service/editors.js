@@ -24,7 +24,7 @@ import { FORM_NAME } from '../site-description.js';
 import { answerCsv, answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { consentRecordsPage } from './consent-records-admin.js';
 import { refusedPosts } from './feed-settings.js';
-import { postOf, shareLinks } from './shares.js';
+import { PERSONAL, postOf, shareLinks } from './shares.js';
 import { feedsPage } from './feeds-admin.js';
 import { isAdminsForm, isForm, isTab, lockTable } from './locks.js';
 import { mailPage } from './mail-admin.js';
@@ -82,8 +82,8 @@ const PICTURE_HOLDS = 3600;
 // gives it, or null where there is none. `site()`: the site description in use, as checked, which
 // the *Feeds* page chooses a feed's type and language from. `feeds`: the feed reader, as feeds.js
 // gives it, or null. `purge`: how an Admin's purge waits, as purge.js has it. `shares`: where share
-// links open and are built (ADR 0032), { previewOrigin, siteOrigin, releases, requests }, as
-// shares.js takes them, or null for none. `accounts`: what the *Users* page asks of the accounts'
+// links open and are built (ADR 0032), { previewOrigin, siteOrigin, releases, requests }, and the
+// server's { kinds, ceilings }, as shares.js takes them, or null for none. `accounts`: what the *Users* page asks of the accounts'
 // program, { control }, as accounts/control.js gives it, else nothing, { people() }, the names of
 // the people the seed puts back in their role's team at every start, Forgejo's mailer's protocol,
 // { mailProtocol }, and how long and how often it is waited for, { answeredWithin, lookEvery }, as
@@ -160,7 +160,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     redirectsPage({ titles, site, adminOf, warn }),
     violationsPage({ store, adminOf }),
     feedsPage({ store, feeds, site, record: () => control.record(), adminOf, now, warn }),
-    privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: sharing !== null, adminOf, now, warn }),
+    privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: sharing !== null && (sharing.kinds ?? [PERSONAL]).includes(PERSONAL) ? () => shareLinksOf.figures() : null, adminOf, now, warn }),
   ];
 
   // Who is asking, for the locks, which a tab asks about again and again: { login, name, admin },
