@@ -20,12 +20,19 @@ const CONFIG_FILES = ['astro.config.mjs', 'astro.config.js', 'astro.config.ts', 
 export async function siteAstroConfig(site, warn = (message) => console.warn(message)) {
   const name = CONFIG_FILES.find((one) => existsSync(join(site, one)));
   if (name === undefined) return null;
+  // Loaded with the site's folder as the working folder, as Astro loads it, since a configuration
+  // may name its files relative to it, as `fromDesign('./design/site.design.json')` does, and
+  // the command that loads it may run elsewhere, as the builder does.
   let config;
+  const here = process.cwd();
   try {
+    process.chdir(site);
     ({ default: config } = await import(pathToFileURL(join(site, name)).href));
   } catch (error) {
     warn(`Konzilo could not read the site's Astro configuration from ${name}: ${error.message}`);
     return null;
+  } finally {
+    process.chdir(here);
   }
   const integrations = [config?.integrations ?? []].flat(Number.POSITIVE_INFINITY);
   return { name, config: config ?? {}, konzilo: integrations.find((one) => one?.name === INTEGRATION_NAME) ?? null };

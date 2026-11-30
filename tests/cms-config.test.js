@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -1202,6 +1202,21 @@ describe('the aspect ratios of a site\'s design, as the editor\'s configuration 
     try {
       assert.deepEqual(designRatios(await siteAstroConfig(folder)), { gallery: '4:3', card: '1:1' });
     } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  test('are read with the site\'s folder as the working folder, as Astro reads its configuration, wherever the command is run from', async () => {
+    const folder = siteWith(`import { readFileSync } from 'node:fs';\nimport konzilo from ${JSON.stringify(integration)};\nconst ratio = readFileSync('./design/ratio.txt', 'utf8').trim();\nexport default { integrations: [konzilo({ images: { card: { ratio } } })] };\n`);
+    mkdirSync(join(folder, 'design'));
+    writeFileSync(join(folder, 'design', 'ratio.txt'), '3:2\n');
+    const here = process.cwd();
+    try {
+      process.chdir(tmpdir());
+      assert.deepEqual(designRatios(await siteAstroConfig(folder, (message) => assert.fail(message))), { card: '3:2' });
+      assert.equal(process.cwd(), realpathSync(tmpdir()), 'and the working folder is given back');
+    } finally {
+      process.chdir(here);
       rmSync(folder, { recursive: true, force: true });
     }
   });
