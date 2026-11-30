@@ -67,6 +67,14 @@ describe('the purge\'s program', () => {
     assert.deepEqual(control.purgeState(), { id: 'p5', state: 'done', at: '2026-11-26T10:00:00.000Z', addresses: ['/the-meadow', '/old-meadow'] });
   });
 
+  test('names the new identity of each save it rewrote once it is done, which the service carries who pushed it over to', async () => {
+    const control = controlOf();
+    control.askPurge({ id: 'p9', path: 'articles/aaaaaaaaaaaa.md' });
+    const renamed = { ['a'.repeat(40)]: 'b'.repeat(40), ['c'.repeat(40)]: null };
+    await running(control, async () => ({ renamed }));
+    assert.deepEqual(control.purgeState(), { id: 'p9', state: 'done', at: '2026-11-26T10:00:00.000Z', renamed });
+  });
+
   test('waits for a build that runs to end before it starts', async () => {
     const control = controlOf();
     control.building(true);

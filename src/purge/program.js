@@ -3,7 +3,8 @@
 // go on and asks for one, so that the release in use is made anew from what is left. A purge of an
 // entry that is done names the addresses the entry had, which the service takes out of its counts
 // of addresses not found, and then writes the state again without them (ADR 0040); a purge of a
-// passage changes no address, and names none. A purge that pushed the source and then stopped or
+// passage changes no address, and names none. Either names each save whose identity it changed by
+// its new one, which the service carries who pushed it over to (ADR 0074). A purge that pushed the source and then stopped or
 // broke is unfinished: the builds stay held back, as the history is half rewritten, no other purge
 // is made, and once the service asks for it to be finished, by its name, it goes on from the first
 // step it had not taken, as it was asked for. Between purges it answers the service's search for
@@ -18,7 +19,8 @@ const unfinished = (progress) => progress !== null && progress.steps.includes('s
 // `control`: as build/record.js gives it, for the builds. `purgeControl`: as control.js gives it,
 // for what the service asks. `purge(request, progress)`: the purge itself, `progress` as
 // control.js's progressOf() gives it, which throws where it cannot be made, and gives, of an
-// entry, { addresses } as entry.js does, and of a passage, { changed }, how much it changed.
+// entry, { addresses } as entry.js does, and of a passage, { changed }, how much it changed, and of
+// both { renamed }, each save whose identity changed, by its new one, or null where it went.
 // `search(request)`: the files and revisions that hold the passage a request names, as passage.js
 // finds them.
 export async function purgeOnRequest({ control, purgeControl, purge, search = async () => null, every = 1000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, now = () => new Date(), warn = console.error }) {
@@ -63,7 +65,8 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
     try {
       const made = await purge(progress.request, progress);
       const addresses = Array.isArray(made?.addresses) ? made.addresses.filter((one) => typeof one === 'string') : [];
-      say({ id, state: 'done', ...(made?.changed ? { changed: made.changed } : {}), ...(addresses.length > 0 ? { addresses } : {}) });
+      const renamed = made?.renamed !== null && typeof made?.renamed === 'object' && Object.keys(made.renamed).length > 0 ? made.renamed : null;
+      say({ id, state: 'done', ...(made?.changed ? { changed: made.changed } : {}), ...(addresses.length > 0 ? { addresses } : {}), ...(renamed ? { renamed } : {}) });
       purgeControl.takeProgress(id);
     } catch (error) {
       const what = progress.request.path ?? 'a passage';

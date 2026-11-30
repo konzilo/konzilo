@@ -97,6 +97,8 @@ describe('a purge in the site\'s Forgejo', () => {
 
     const made = await purgeOf(one, { work, control })(REQUEST, kept(shared));
     assert.deepEqual(made.addresses, ['/the-secret'], 'what it gives once done, as it would have');
+    assert.deepEqual(made.renamed, shared.progress().planned.renamed, 'with the new identity of each save it rewrote, as it planned them');
+    assert.ok(Object.keys(made.renamed).length > 0);
     assert.ok(gone(one.content.bare), 'the content repository holds none of it now');
     assert.deepEqual(shared.progress().steps, ['planned', 'source', 'content', 'collected', 'archives', 'log']);
     assert.ok(!existsSync(join(work, REQUEST.id)), 'its clones go once it is done');
