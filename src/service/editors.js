@@ -160,7 +160,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     redirectsPage({ titles, site, adminOf, warn }),
     violationsPage({ store, adminOf }),
     feedsPage({ store, feeds, site, record: () => control.record(), adminOf, now, warn }),
-    privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, adminOf, now, warn }),
+    privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: sharing !== null, adminOf, now, warn }),
   ];
 
   // Who is asking, for the locks, which a tab asks about again and again: { login, name, admin },

@@ -104,7 +104,7 @@ describe('the Privacy texts page, for Admins', () => {
 
   // The service on `given`: the site description, the forms, the release in use's consent
   // revision, or none, and whether there is a log of addresses not found.
-  const start = async ({ description = site('en_GB', { search: { address: '/search/' } }), forms = FORMS, revision = revisionOf([CONSENT, YOUTUBE, MATOMO, CHAT]), notFound = true } = {}) => {
+  const start = async ({ description = site('en_GB', { search: { address: '/search/' } }), forms = FORMS, revision = revisionOf([CONSENT, YOUTUBE, MATOMO, CHAT]), notFound = true, shares = false } = {}) => {
     count += 1;
     const releases = join(folder, `public-${count}`);
     mkdirSync(join(releases, 'releases', 'one'), { recursive: true });
@@ -123,6 +123,7 @@ describe('the Privacy texts page, for Admins', () => {
       site: () => description,
       releases,
       notFound: notFound ? { fold() {}, shown: () => ({}) } : null,
+      shares: shares ? { previewOrigin: 'http://localhost:4004', releases: join(folder, `shares-${count}`) } : null,
       get: forgejo,
     });
     server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
@@ -226,6 +227,20 @@ describe('the Privacy texts page, for Admins', () => {
     const chat = section(sections, 'service:chat');
     assert.match(chat.text, /chat-session \(session storage, until you close the browser\)/);
     assert.match(chat.text, /United States, with no safeguard its provider documents/);
+  });
+
+  test('tells, where share links are on, what a personal link keeps of its recipient, and for how long', async () => {
+    await start({ shares: true });
+    const sections = await sectionsOf();
+    assert.deepEqual(sections.map(({ id }) => id), ['hosting', 'consent', 'embed:youtube', 'tag-manager:matomo', 'service:chat', 'forms', 'personal-shares', 'not-found', 'violations', 'search']);
+    const personal = section(sections, 'personal-shares');
+    assert.match(personal.text, /e-mail address/);
+    assert.match(personal.text, /each of your browsers first opened/);
+    assert.match(personal.text, /30 days after the link has ended/);
+    assert.match(personal.explanation, /personal share link/);
+    const swedish = section(await sectionsOf('token anna', { language: 'sv' }), 'personal-shares');
+    assert.equal(swedish.text, personal.text, 'the suggestion is in the content\'s language');
+    assert.notEqual(swedish.explanation, personal.explanation, 'its explanation in the interface language');
   });
 
   test('leaves out what the site does not use', async () => {

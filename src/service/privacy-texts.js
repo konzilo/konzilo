@@ -2,8 +2,8 @@
 // Konzilo's suggested texts for the site's privacy policy, about what the core itself does on the
 // site, one section per feature the site uses, in ADR 0052's order: hosting and backups, naming the
 // publisher as the controller; consent and its records; each embed service the posts use; the tag
-// manager's statistics; each service an Admin declared; forms; the log of addresses not found; the
-// log of policy violations; and search. Each is made from what the site runs with: the registry the
+// manager's statistics; each service an Admin declared; forms; personal share links' records; the
+// log of addresses not found; the log of policy violations; and search. Each is made from what the site runs with: the registry the
 // site shows now and the publisher, from the consent revision of the release in use, which the
 // build writes beside its pages; each form's retention, from the service's data; and the core's
 // constants. A suggestion is what visitors will read, so it is in the content's language, the
@@ -28,6 +28,7 @@ import { answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { RECORD_MONTHS } from './consent-records.js';
 import { MAIL_OFF, MAIL_SETTING } from './mail.js';
 import { RETENTION_DAYS, SPAM_DAYS } from './retention.js';
+import { RECORD_KEPT_DAYS } from './shares.js';
 import { VIOLATION_DAYS } from './violations.js';
 
 export const PRIVACY_TEXTS_PATH = '/_konzilo/privacy-texts';
@@ -75,10 +76,11 @@ const plain = (paragraph) => paragraph.map((part) => (typeof part === 'string' ?
 // The sections, each { id, heading, paragraphs, explanation, text }, `text` the heading and its
 // paragraphs as copied. `revision`: the consent revision of the release in use. `site`: the site
 // description in use. `forms`: the forms it declares. `retention(form)`: the days a form's
-// submissions are kept. `mailed`: whether the site mails them. `notFound`: whether the site counts
-// the addresses not found. `language`: the suggestions', and `interfaceLanguage` the
-// explanations'.
-export function privacySections({ revision, site, forms, retention, mailed, notFound, language, interfaceLanguage }) {
+// submissions are kept. `mailed`: whether the site mails them. `personalShares`: whether share
+// links are on, a personal one among them, which keeps its recipient's address and when they
+// opened it (ADR 0032). `notFound`: whether the site counts the addresses not found. `language`:
+// the suggestions', and `interfaceLanguage` the explanations'.
+export function privacySections({ revision, site, forms, retention, mailed, personalShares = false, notFound, language, interfaceLanguage }) {
   const say = (name, values) => joined(textParts(language, name, values));
   const explain = (name, values) => text(interfaceLanguage, name, values);
   const facts = factWords(language, CATALOGUES);
@@ -157,6 +159,13 @@ export function privacySections({ revision, site, forms, retention, mailed, notF
     ], explain('privacy.forms.explanation'));
   }
 
+  if (personalShares) {
+    add('personal-shares', text(language, 'privacy.personalShares.heading'), [
+      say('privacy.personalShares.kept'),
+      say('privacy.personalShares.period', { period: days(RECORD_KEPT_DAYS) }),
+    ], explain('privacy.personalShares.explanation', { period: explained.lifetime(`P${RECORD_KEPT_DAYS}D`) }));
+  }
+
   if (notFound) {
     add('not-found', text(language, 'privacy.notFound.heading'), [say('privacy.notFound.text', { period: days(NOT_FOUND_KEPT / 86400) })], explain('privacy.notFound.explanation'));
   }
@@ -178,11 +187,11 @@ const holdsRegistry = (held) => isObject(held) && isObject(held.registry) && Arr
 // The page's answers. `store`: as store.js opens it, or null. `site()`: the site description in
 // use, as checked, or null. `forms()`: the forms it declares. `releases`: the folder of the
 // releases the web server serves, or null. `notFound`: whether the site counts the addresses not
-// found. `adminOf(credential)`: as answers.js's asAdmin() takes it. `now()`: the moment. `warn`:
-// the service's log.
+// found. `personalShares`: whether share links are on, a personal one among them. `adminOf(credential)`:
+// as answers.js's asAdmin() takes it. `now()`: the moment. `warn`: the service's log.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname, searchParams) }.
-export function privacyTextsPage({ store, site, forms, releases, notFound, adminOf, now = () => new Date(), warn = console.error }) {
+export function privacyTextsPage({ store, site, forms, releases, notFound, personalShares = false, adminOf, now = () => new Date(), warn = console.error }) {
   const copies = store && {
     all: store.prepare('SELECT section, digest, copied_at FROM privacy_copy'),
     keep: store.prepare('INSERT INTO privacy_copy (section, digest, copied_at) VALUES (?, ?, ?) ON CONFLICT (section) DO UPDATE SET digest = excluded.digest, copied_at = excluded.copied_at'),
@@ -218,6 +227,7 @@ export function privacyTextsPage({ store, site, forms, releases, notFound, admin
       forms: forms(),
       retention: (form) => kept[form]?.retention ?? RETENTION_DAYS,
       mailed: (store.setting(MAIL_SETTING) ?? MAIL_OFF).adapter !== MAIL_OFF.adapter,
+      personalShares,
       notFound,
       language,
       interfaceLanguage,
