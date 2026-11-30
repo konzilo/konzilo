@@ -70,7 +70,7 @@ export const PERSONAL_SHARES_STEP = `ALTER TABLE share_link ADD COLUMN address T
    CREATE INDEX share_code_by_link ON share_code (link, asked_at);
    CREATE TABLE share_opening (
      link TEXT NOT NULL,
-     browser_hash BLOB NOT NULL UNIQUE,
+     cookie_hash BLOB NOT NULL UNIQUE,
      opened_at TEXT NOT NULL
    ) STRICT;
    CREATE INDEX share_opening_by_link ON share_opening (link);`;
@@ -204,8 +204,8 @@ export function shareStore(store) {
   // none.
   const forgetCodes = store.prepare(`DELETE FROM share_code WHERE asked_at < ?
     OR link NOT IN (SELECT id FROM share_link WHERE revoked_at IS NULL AND published_at IS NULL AND ends_at > ?)`);
-  const opened = store.prepare('INSERT INTO share_opening (link, browser_hash, opened_at) VALUES (?, ?, ?)');
-  const openedBy = store.prepare('SELECT link FROM share_opening WHERE browser_hash = ?');
+  const opened = store.prepare('INSERT INTO share_opening (link, cookie_hash, opened_at) VALUES (?, ?, ?)');
+  const openedBy = store.prepare('SELECT link FROM share_opening WHERE cookie_hash = ?');
   const openingsOf = store.prepare('SELECT opened_at FROM share_opening WHERE link = ? ORDER BY opened_at, rowid');
   return {
     make: (link) => insert.run({ address: null, ...link }),
