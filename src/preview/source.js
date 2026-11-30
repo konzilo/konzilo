@@ -47,7 +47,7 @@ export function gitSource({ remote, user, token, folder, home, now = Date.now, c
       }
     },
     head: () => head,
-    files: () => walk(folder).map((path) => relative(folder, path)).filter((path) => !path.startsWith('media/')).map((path) => ({ path, contents: readFileSync(join(folder, path), 'utf8') })),
+    files: () => walk(folder).map((path) => relative(folder, path)).filter((path) => !path.startsWith('media/') && !path.startsWith('documents/')).map((path) => ({ path, contents: readFileSync(join(folder, path), 'utf8') })),
     originals: () => walk(folder).map((path) => relative(folder, path)).filter((path) => path.startsWith('media/')).map((path) => ({ path, contents: () => readFileSync(join(folder, path)) })),
   };
 }

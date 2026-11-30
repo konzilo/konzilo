@@ -41,6 +41,7 @@ import { FEED_READER, isFeedPost } from '../src/format/feed-post.js';
 import { POST_IDS_FILE } from '../src/format/write.js';
 import { postFiles, walk, writeContent } from '../src/intake/content-folder.js';
 import { componentChecksOf } from '../src/intake/component-checks.js';
+import { documentsIn } from '../src/intake/document-originals.js';
 import { imagesFrom, namedOriginals } from '../src/intake/images.js';
 import { deletion, intake } from '../src/intake/index.js';
 import { postParts } from '../src/intake/source.js';
@@ -126,9 +127,9 @@ const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
 try {
   const site = readSiteDescription(join(siteFolder, SITE_DESCRIPTION_FILE));
-  // An original reaches the function only through the seam.
+  // An original, an image's or a document's, reaches the function only through a seam.
   const paths = walk(checkout).map((path) => relative(checkout, path));
-  const files = paths.filter((path) => !path.startsWith('media/')).map((path) => ({ path, contents: readFileSync(join(checkout, path), 'utf8') }));
+  const files = paths.filter((path) => !path.startsWith('media/') && !path.startsWith('documents/')).map((path) => ({ path, contents: readFileSync(join(checkout, path), 'utf8') }));
   const media = join(content, 'media');
   const masters = new Map(walk(media).map((path) => [relative(media, path), () => readFileSync(path)]));
   const originals = paths.filter((path) => path.startsWith('media/')).map((path) => ({ path, contents: () => readFileSync(join(checkout, path)) }));
@@ -141,7 +142,7 @@ try {
   const publicHosts = process.env.KONZILO_ORIGIN ? [new URL(process.env.KONZILO_ORIGIN).host] : [];
 
   const components = await componentChecksOf(site, siteFolder);
-  const result = intake({ files, site, now, ledger, changes, images, adminHost, publicHosts, components, share: parsed.values.share ?? null });
+  const result = intake({ files, site, now, ledger, changes, images, documents: documentsIn(checkout), adminHost, publicHosts, components, share: parsed.values.share ?? null });
 
   const guard = deletion(postFiles(content, site), result, { confirmed: parsed.values.confirm ?? null });
   if (guard.stop) {

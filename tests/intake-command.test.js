@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -138,6 +139,64 @@ describe('konzilo-intake', () => {
     put(site.checkout, { 'articles/aaaaaaaaaaaa.md': post('first') });
     const { report } = intake(site);
     assert.deepEqual(report.removed.map((path) => path.replace(/-[0-9a-f]{10}/, '')), ['articles/stray.md', 'media/photo.webp', 'tags/a-tag.json']);
+  });
+
+  // A document as the build's checkout has it: its original a Git LFS pointer, and the object it
+  // names fetched into the checkout's own store (document-originals.js).
+  describe('a document', () => {
+    const reports = { ...description, types: { ...description.types, report: { label: 'Report', plural: 'Reports', collection: 'reports', address: '/reports/{slug}/', elements: ['paragraph'], fields: { file: { label: 'File', type: 'document', control: 'document', most: 1 } } } } };
+    const pdf = (text) => Buffer.from(`%PDF-1.7\n${text}\n%%EOF\n`);
+    const oid = (bytes) => createHash('sha256').update(bytes).digest('hex');
+    const pointer = (bytes) => `version https://git-lfs.github.com/spec/v1\noid sha256:${oid(bytes)}\nsize ${bytes.length}\n`;
+    const stored = (bytes) => ({ [`.git/lfs/objects/${oid(bytes).slice(0, 2)}/${oid(bytes).slice(2, 4)}/${oid(bytes)}`]: bytes });
+    const entry = (more = {}) => JSON.stringify({ title: 'Annual report', slug: 'annual-report', file: '/documents/annual-report-0123456789.pdf', pages: 2, ...more });
+    const report = (fields = {}) => sourcePost({ title: 'The report', slug: 'the-report', status: 'published', file: 'd0c000000001', ...fields });
+    const reportSite = (files) => {
+      const site = newSite(files);
+      writeFileSync(join(site.root, 'site-description.json'), JSON.stringify(reports));
+      return site;
+    };
+
+    test('is published from the object its pointer names, and a second run leaves its bytes alone', () => {
+      const bytes = pdf('the report');
+      const site = reportSite({ 'document-library/d0c000000001.json': entry(), 'documents/annual-report-0123456789.pdf': pointer(bytes), ...stored(bytes), 'reports/aaaaaaaaaaaa.md': report() });
+      const first = intake(site);
+      assert.equal(first.status, 0, first.stderr);
+      assert.deepEqual(first.report.refusals, []);
+      assert.ok(readFileSync(join(site.content, 'documents/annual-report.pdf')).equals(bytes));
+      assert.equal(JSON.parse(readFileSync(join(site.content, 'documents/annual-report.json'), 'utf8')).hash, oid(bytes));
+      assert.match(readFileSync(join(site.content, 'reports/the-report.md'), 'utf8'), /^file: "\/documents\/annual-report\.pdf"$/m);
+      assert.deepEqual(intake(site).report.written, []);
+    });
+
+    test('a corrected file is written again at its address, and one nothing names any longer goes', () => {
+      const [before, after] = [pdf('the report'), pdf('the corrected report')];
+      const site = reportSite({ 'document-library/d0c000000001.json': entry(), 'documents/annual-report-0123456789.pdf': pointer(before), ...stored(before), 'reports/aaaaaaaaaaaa.md': report() });
+      intake(site);
+      put(site.checkout, { 'document-library/d0c000000001.json': entry({ file: '/documents/annual-report-9876543210.pdf' }), 'documents/annual-report-9876543210.pdf': pointer(after), ...stored(after) });
+      const corrected = intake(site).report;
+      assert.deepEqual(corrected.written.sort(), ['documents/annual-report.json', 'documents/annual-report.pdf'], 'and no post\'s file');
+      assert.ok(readFileSync(join(site.content, 'documents/annual-report.pdf')).equals(after));
+      put(site.checkout, { 'reports/aaaaaaaaaaaa.md': report({ file: '' }) });
+      const gone = intake(site).report;
+      assert.deepEqual(gone.removed, ['documents/annual-report.json', 'documents/annual-report.pdf']);
+      assert.equal(existsSync(join(site.content, 'documents')), false);
+    });
+
+    test('whose object the checkout does not hold is refused as a pointer the build could not fetch', () => {
+      const bytes = pdf('the report');
+      const site = reportSite({ 'document-library/d0c000000001.json': entry(), 'documents/annual-report-0123456789.pdf': pointer(bytes), 'reports/aaaaaaaaaaaa.md': report() });
+      const { report: result } = intake(site);
+      assert.deepEqual(result.refusals.map(({ name, field }) => [name, field.name]), [['refusal.document-pointer', 'file']]);
+    });
+
+    test('kept as its bytes, as in a developer\'s own folder, is read as it is', () => {
+      const bytes = pdf('the report');
+      const site = reportSite({ 'document-library/d0c000000001.json': entry(), 'documents/annual-report-0123456789.pdf': bytes, 'reports/aaaaaaaaaaaa.md': report() });
+      const { report: result } = intake(site);
+      assert.deepEqual(result.refusals, []);
+      assert.equal(JSON.parse(readFileSync(join(site.content, 'documents/annual-report.json'), 'utf8')).size, bytes.length);
+    });
   });
 
   // The start page an Admin chooses is the post's file at the content folder's root, which

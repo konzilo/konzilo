@@ -4,6 +4,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+import { DOCUMENTS_FOLDER } from '../format/documents.js';
 import { startPageFiles } from '../format/start-page.js';
 
 export const walk = (folder) => (existsSync(folder) ? readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
@@ -20,23 +21,40 @@ export const postFiles = (content, site) => [
   ...startPageFiles(content, site).map(({ file }) => file),
 ];
 
+// The SHA-256 the facts file beside a document in the content folder says its file has, or null.
+function factsHash(content, path) {
+  try {
+    return JSON.parse(readFileSync(join(content, path.replace(/\.pdf$/, '.json')), 'utf8')).hash ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // Writes what `result`, the intake's, holds, and removes what the site owns that it no
-// longer keeps: each post's and term's file in a collection's folder, and each master. A
-// name with a leading dot and any other kind of file is left alone. A master already
-// there stays, and a file that has not changed is not touched, so that a content
-// repository's history, and a dev server's reloads, change only where the content does.
+// longer keeps: each post's and term's file in a collection's folder, each master, and each
+// document's file and facts. A name with a leading dot and any other kind of file is left alone.
+// A master already there stays, as does a document whose facts already say the hash the new one
+// has, which is never read to see; and a file that has not changed is not touched, so that a
+// content repository's history, and a dev server's reloads, change only where the content does.
+// A file's contents may be a function that reads them, as a document's is, which is called only
+// to write it.
 export function writeContent(content, site, result) {
   const media = join(content, 'media');
   const terms = Object.values(site.taxonomies).flatMap((taxonomy) => owned(content, taxonomy.collection, '.json'));
   const pictures = walk(media).map((path) => relative(content, path)).filter((path) => /\.(?:webp|svg)$/.test(path));
+  const documents = walk(join(content, DOCUMENTS_FOLDER)).map((path) => relative(content, path)).filter((path) => /^documents\/[^/]+\.(?:pdf|json)$/.test(path));
   const notFound = [...(existsSync(join(content, 'not-found.md')) ? ['not-found.md'] : []), ...owned(content, 'not-found', '.md')];
   const stays = new Set([...result.files.map(({ path }) => path), ...result.keep]);
-  const removed = [...postFiles(content, site), ...terms, ...pictures, ...notFound].filter((path) => !stays.has(path)).sort();
+  const removed = [...postFiles(content, site), ...terms, ...pictures, ...documents, ...notFound].filter((path) => !stays.has(path)).sort();
+  // Read before anything is written, since a document's facts are written beside it.
+  const same = new Set(result.files.filter(({ path, hash }) => hash !== undefined && existsSync(join(content, path)) && factsHash(content, path) === hash).map(({ path }) => path));
   const written = [];
   for (const { path, contents } of result.files) {
     const target = join(content, path);
-    const bytes = Buffer.from(contents);
-    if (existsSync(target) && (path.startsWith('media/') || readFileSync(target).equals(bytes))) continue;
+    if (same.has(path)) continue;
+    if (existsSync(target) && path.startsWith('media/')) continue;
+    const bytes = Buffer.from(typeof contents === 'function' ? contents() : contents);
+    if (existsSync(target) && readFileSync(target).equals(bytes)) continue;
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, bytes);
     written.push(path);

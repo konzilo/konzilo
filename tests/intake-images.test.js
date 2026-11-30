@@ -215,4 +215,13 @@ describe('which originals are read', () => {
     ];
     assert.deepEqual(paths(namedOriginals(originalsNamed('waiting.webp', 'used.webp'), files)), ['media/used.webp']);
   });
+
+  test('a document\'s cover where a post names the document, and not one no post names', () => {
+    const files = [
+      { path: 'document-library/d0c000000001.json', contents: '{"title":"Named","cover":{"src":"/media/named-cover.webp"}}' },
+      { path: 'document-library/d0c000000002.json', contents: '{"title":"Unnamed","cover":{"src":"/media/unnamed-cover.webp"}}' },
+      { path: 'reports/a.md', contents: '---\nfile: d0c000000001\n---\n' },
+    ];
+    assert.deepEqual(paths(namedOriginals(originalsNamed('named-cover.webp', 'unnamed-cover.webp'), files)), ['media/named-cover.webp']);
+  });
 });

@@ -33,7 +33,9 @@ function readDocument(run, id) {
   if (!original) return { reason: say('refusal.document-original', { title, name }) };
   if (original.reason) return { reason: original.reason };
   if (original.size > MOST_DOCUMENT_BYTES) return { reason: say('refusal.document-large', { title }) };
-  if (!isPdf(original.head())) return { reason: say('refusal.document-kind', { title }) };
+  const head = original.head();
+  if (head === null) return { reason: say('refusal.document-pointer', { title }) };
+  if (!isPdf(head)) return { reason: say('refusal.document-kind', { title }) };
   let cover = null;
   let coverFact = null;
   if (entry.cover) {
