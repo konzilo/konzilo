@@ -498,6 +498,8 @@
   "document.namedByNone": "Named by no published or scheduled post",
   "document.deleteRefused": "“{title}” was not deleted, since a published or scheduled post names it: {posts}. Take the document out of them first.",
   "document.deleteUnchecked": "Whether a published or scheduled post names the document could not be told just now, so it was not deleted. Try again in a moment.",
+  "document.deleteUnread": "“{title}” was not deleted, since whether a post names it cannot be told while these files cannot be read: {files}. Correct them first.",
+  "document.deleteNowhere": "Whether a published or scheduled post names the document cannot be told here, so it was not deleted.",
   "image.focalPointEdit": "Move the focal point",
   "image.frame": "{contexts} {ratio}",
   "image.context.body": "text",

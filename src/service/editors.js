@@ -357,7 +357,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     if (!await mayWriteLately(incoming.headers.authorization)) return answerJson(outgoing, 401, {});
     if (site() === null) return answerJson(outgoing, 404, {});
     try {
-      return answerJson(outgoing, 200, { documents: await documents.list() });
+      return answerJson(outgoing, 200, await documents.list());
     } catch (error) {
       warn(`The document library could not be read: ${error.message}`);
       return answerJson(outgoing, 502, {});

@@ -31,7 +31,8 @@ export function registerDocumentLibrary(CMS, config, { lock }) {
 
   // Where nothing can be asked whether a post names a document, it is not deleted.
   lock.checkBeforeDeleting(async ({ collection, forms }) => {
-    if (collection !== DOCUMENT_LIBRARY_FOLDER || !api) return null;
+    if (collection !== DOCUMENT_LIBRARY_FOLDER) return null;
+    if (!api) return say('document.deleteNowhere');
     try {
       return deletionRefusal(await documents.list(), forms);
     } catch (error) {
@@ -45,7 +46,7 @@ export function registerDocumentLibrary(CMS, config, { lock }) {
   const follow = async () => {
     if (!api || !LISTED.test(globalThis.location.hash)) return;
     try {
-      const marks = aboutMarks(await documents.list());
+      const marks = aboutMarks((await documents.list()).documents);
       if (globalThis.konziloAbout) globalThis.konziloAbout.current = marks;
     } catch (error) {
       console.warn(`The document library could not be read: ${error.message}`);

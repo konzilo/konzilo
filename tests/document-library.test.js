@@ -77,24 +77,33 @@ describe('the document library\'s list', () => {
     const asked = [];
     const ask = async (address, init) => {
       asked.push([address, init.headers.authorization, init.cache]);
-      return { ok: true, status: 200, json: async () => ({ documents: [ANNUAL] }) };
+      return { ok: true, status: 200, json: async () => ({ documents: [ANNUAL], unread: [] }) };
     };
-    assert.deepEqual(await documentsFrom({ credential: () => 'token mine', ask }).list(), [ANNUAL]);
+    assert.deepEqual(await documentsFrom({ credential: () => 'token mine', ask }).list(), { documents: [ANNUAL], unread: [] });
     assert.deepEqual(asked, [['/_konzilo/documents', 'token mine', 'no-store']]);
     await assert.rejects(documentsFrom({ credential: () => null, ask }).list(), /nobody is signed in/);
     await assert.rejects(documentsFrom({ credential: () => 'token mine', ask: async () => ({ ok: false, status: 502 }) }).list(), /502/);
+    await assert.rejects(documentsFrom({ credential: () => 'token mine', ask: async () => ({ ok: true, status: 200, json: async () => ({ documents: [] }) }) }).list(), /no list/);
   });
 });
 
 describe('deleting a document library entry', () => {
   test('is refused while a published or scheduled post names the document, naming those posts', () => {
     useInterfaceLanguage('en');
-    assert.equal(deletionRefusal([ANNUAL, ANNEX], ['document-library/d0c000000001']), '“Annual report” was not deleted, since a published or scheduled post names it: “The annual report” and “Next year” (scheduled). Take the document out of them first.');
-    assert.match(deletionRefusal([ANNUAL, ANNEX], ['document-library/d0c000000002', 'document-library/d0c000000001']), /^“Annual report” was not deleted/);
+    assert.equal(deletionRefusal({ documents: [ANNUAL, ANNEX], unread: [] }, ['document-library/d0c000000001']), '“Annual report” was not deleted, since a published or scheduled post names it: “The annual report” and “Next year” (scheduled). Take the document out of them first.');
+    assert.match(deletionRefusal({ documents: [ANNUAL, ANNEX], unread: [] }, ['document-library/d0c000000002', 'document-library/d0c000000001']), /^“Annual report” was not deleted/);
+  });
+
+  test('is refused while a post cannot be read, which may name it, naming that post', () => {
+    useInterfaceLanguage('en');
+    const unread = ['reports/ffffffffffff.md', 'articles/sv-SE/eeeeeeeeeeee.md'];
+    assert.equal(deletionRefusal({ documents: [ANNUAL, ANNEX], unread }, ['document-library/d0c000000002']), '“Annex” was not deleted, since whether a post names it cannot be told while these files cannot be read: reports/ffffffffffff.md and articles/sv-SE/eeeeeeeeeeee.md. Correct them first.');
+    useInterfaceLanguage('sv');
+    assert.equal(deletionRefusal({ documents: [ANNEX], unread: unread.slice(0, 1) }, ['document-library/d0c000000002']), '”Annex” raderades inte, eftersom det inte går att se om ett inlägg nämner det så länge de här filerna inte kan läsas: reports/ffffffffffff.md. Rätta dem först.');
   });
 
   test('goes on where only a draft names it, or nothing does', () => {
-    assert.equal(deletionRefusal([ANNUAL, ANNEX], ['document-library/d0c000000002']), null);
-    assert.equal(deletionRefusal([ANNUAL, ANNEX], ['document-library/gone00000000']), null);
+    assert.equal(deletionRefusal({ documents: [ANNUAL, ANNEX], unread: [] }, ['document-library/d0c000000002']), null);
+    assert.equal(deletionRefusal({ documents: [ANNUAL, ANNEX], unread: [] }, ['document-library/gone00000000']), null);
   });
 });

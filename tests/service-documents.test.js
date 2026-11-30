@@ -59,6 +59,8 @@ describe('the document library\'s entries', () => {
     const source = { head: 1, files: { ...files } };
     const blobOf = (path) => `blob-${createHash('sha1').update(source.files[path]).digest('hex')}`;
     const blobsAsked = [];
+    // The blobs Forgejo leaves out of its answer.
+    const leftOut = new Set();
     const get = async (url, { headers }) => {
       const { pathname, searchParams } = new URL(url);
       if (pathname === '/api/v1/user') return PEOPLE[headers.authorization] ? answerOf({ login: PEOPLE[headers.authorization].login, is_admin: false }) : answerOf({}, 401);
@@ -69,7 +71,7 @@ describe('the document library\'s entries', () => {
       if (pathname === '/api/v1/repos/org/source/git/blobs') {
         const shas = searchParams.get('shas').split(',');
         blobsAsked.push(...shas);
-        return answerOf(shas.map((sha) => ({ sha, content: Buffer.from(source.files[Object.keys(source.files).find((one) => blobOf(one) === sha)]).toString('base64'), encoding: 'base64' })));
+        return answerOf(shas.filter((sha) => !leftOut.has(sha)).map((sha) => ({ sha, content: Buffer.from(source.files[Object.keys(source.files).find((one) => blobOf(one) === sha)]).toString('base64'), encoding: 'base64' })));
       }
       throw new Error(`nothing to say of ${pathname}`);
     };
@@ -94,6 +96,8 @@ describe('the document library\'s entries', () => {
       documents,
       save,
       blobsAsked,
+      leaveOut: (path) => leftOut.add(blobOf(path)),
+      giveAll: () => leftOut.clear(),
       close: () => new Promise((go) => {
         server.closeAllConnections();
         server.close(go);
@@ -137,6 +141,7 @@ describe('the document library\'s entries', () => {
         // Named by a draft, and by a field of no kind `document`, which name nothing.
         { id: UNNAMED, title: 'Unnamed', size: null, names: [] },
       ],
+      unread: [],
     });
   }));
 
@@ -175,5 +180,25 @@ describe('the document library\'s entries', () => {
     assert.deepEqual((await documents('ebba')).body.documents, [
       { id: ANNUAL, title: 'Årsredovisning', size: 100, names: [{ id: 'aaaaaaaaaaaa', type: 'report', language: 'sv-SE', title: 'Årsredovisningen', status: 'published' }] },
     ]);
+  }));
+
+  test('counts a link in a body as the body reads it, and none in a code block', withService({
+    files: {
+      [`document-library/${ANNUAL}.json`]: SOURCE[`document-library/${ANNUAL}.json`],
+      'articles/dddddddddddd.md': post({ title: 'Code', status: 'published' }, '```\n[the report](konzilo:d0c000000001)\n```\n'),
+      'articles/eeeeeeeeeeee.md': post({ title: 'In a box', status: 'published' }, ':::note\nSee [it](<konzilo:en/d0c000000001#figures>).\n:::\n'),
+    },
+  }, async ({ documents }) => {
+    assert.deepEqual((await documents('ebba')).body.documents[0].names.map(({ id }) => id), ['eeeeeeeeeeee']);
+  }));
+
+  test('names each post it cannot read, which may name any document, and reads again a file Forgejo left out', withService({}, async ({ documents, save, leaveOut, giveAll }) => {
+    save({ 'reports/ffffffffffff.md': '---\ntitle: [broken\nstatus: published\n---\nText.\n' });
+    leaveOut('articles/dddddddddddd.md');
+    const answer = await documents('ebba');
+    assert.equal(answer.status, 200);
+    assert.deepEqual(answer.body.unread, ['articles/dddddddddddd.md', 'reports/ffffffffffff.md']);
+    giveAll();
+    assert.deepEqual((await documents('ebba')).body.unread, ['reports/ffffffffffff.md'], 'a file left out is read the next time');
   }));
 });

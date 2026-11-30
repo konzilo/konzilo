@@ -10,17 +10,18 @@ import { sizeWords } from './upload.js';
 
 export const DOCUMENTS = '/_konzilo/documents';
 
-// `list()`, each entry as the service gives it, { id, title, size, names }, which throws where
-// nobody is signed in or the service answers otherwise.
+// `list()`, the library as the service gives it, { documents, unread }, each entry { id, title,
+// size, names } and `unread` the posts' files that cannot be read, which throws where nobody is
+// signed in or the service answers otherwise.
 export function documentsFrom({ credential, ask = fetching() }) {
   return {
     async list() {
       const answer = await askSignedIn(DOCUMENTS, {}, { credential, ask });
       if (answer === null) throw new Error('nobody is signed in');
       if (!answer.ok) throw new Error(`the service answered ${answer.status}`);
-      const { documents } = await answer.json();
-      if (!Array.isArray(documents)) throw new Error('the service gave no list');
-      return documents;
+      const { documents, unread } = await answer.json();
+      if (!Array.isArray(documents) || !Array.isArray(unread)) throw new Error('the service gave no list');
+      return { documents, unread };
     },
   };
 }
@@ -40,11 +41,14 @@ export function aboutWords({ size, names }) {
 // The marks of the list, by form, `document-library/<ID>`, as the patched list reads them.
 export const aboutMarks = (documents) => Object.fromEntries(documents.map((one) => [`${DOCUMENT_LIBRARY_FOLDER}/${one.id}`, aboutWords(one)]));
 
-// Why the entries of `forms`, `document-library/<ID>` each, may not be deleted, in the editor's
-// words, or null: a published or scheduled post names one of them. A draft does not stop it.
-export function deletionRefusal(documents, forms) {
+// Why the entries of `forms`, `document-library/<ID>` each, may not be deleted, by the library as
+// list() gives it, in the editor's words, or null: a published or scheduled post names one of them,
+// or a post cannot be read, which may. A draft does not stop it.
+export function deletionRefusal({ documents, unread }, forms) {
   const ids = new Set(forms.filter((form) => form.startsWith(`${DOCUMENT_LIBRARY_FOLDER}/`)).map((form) => form.slice(DOCUMENT_LIBRARY_FOLDER.length + 1)));
   const named = documents.filter((one) => ids.has(one.id) && one.names.length > 0);
-  if (named.length === 0) return null;
-  return named.map(({ title, names }) => say('document.deleteRefused', { title, posts: listed(names.map(postWords)) })).join(' ');
+  if (named.length > 0) return named.map(({ title, names }) => say('document.deleteRefused', { title, posts: listed(names.map(postWords)) })).join(' ');
+  const asked = documents.filter((one) => ids.has(one.id));
+  if (unread.length === 0 || asked.length === 0) return null;
+  return asked.map(({ title }) => say('document.deleteUnread', { title, files: listed(unread) })).join(' ');
 }

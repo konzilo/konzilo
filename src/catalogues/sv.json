@@ -498,6 +498,8 @@
   "document.namedByNone": "Nämns inte av något publicerat eller schemalagt inlägg",
   "document.deleteRefused": "”{title}” raderades inte, eftersom ett publicerat eller schemalagt inlägg nämner det: {posts}. Ta först bort dokumentet ur dem.",
   "document.deleteUnchecked": "Det gick inte att se just nu om ett publicerat eller schemalagt inlägg nämner dokumentet, så det raderades inte. Försök igen om en stund.",
+  "document.deleteUnread": "”{title}” raderades inte, eftersom det inte går att se om ett inlägg nämner det så länge de här filerna inte kan läsas: {files}. Rätta dem först.",
+  "document.deleteNowhere": "Här går det inte att se om ett publicerat eller schemalagt inlägg nämner dokumentet, så det raderades inte.",
   "image.focalPointEdit": "Flytta fokuspunkten",
   "image.frame": "{contexts} {ratio}",
   "image.context.body": "text",
