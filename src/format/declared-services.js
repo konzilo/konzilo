@@ -1,5 +1,7 @@
 // The services an Admin declares, such as the advertiser's pixel a tag of the tag
 // manager loads: each one joins the service registry (consent.js) with its facts.
+// It runs in the intake and, at Save, in the editor's Services form, so it imports
+// nothing that needs Node.
 // A host reaches the registry, and with it the security policy, only as part of
 // such a service. A declaration names a host as an origin,
 // `https://pixel.example.com`, and the registry holds it as a host, as it holds
@@ -8,9 +10,9 @@
 // that fill it (refusals.js), which the intake gives the Admin and the build writes in
 // British English.
 
-import { isObject } from '../checks.js';
-import { SERVICE_ID } from '../site-description.js';
-import { CATEGORIES, coreServiceIds, HOST_KINDS, LIFETIME, SAFEGUARDS, STORAGE_KINDS } from './consent.js';
+import { isObject, SERVICE_ID } from '../checks.js';
+import { CATEGORIES, HOST_KINDS, LIFETIME, SAFEGUARDS, STORAGE_KINDS } from '../consent/lists.js';
+import { coreServiceIds } from './core-services.js';
 import { suffixTakenIn } from './public-suffixes.js';
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
@@ -122,8 +124,10 @@ function problemsOf(kept, { adminHost, publicHosts, found }) {
     if (transfer.country !== null && (typeof transfer.country !== 'string' || !COUNTRY.test(transfer.country))) {
       add(`${at}.country`, 'country', { country: shown(transfer.country), example: 'US' });
     }
-    const wrong = Array.isArray(transfer.safeguards) ? transfer.safeguards.find((safeguard) => !SAFEGUARDS.includes(safeguard)) : transfer.safeguards;
-    if (!Array.isArray(transfer.safeguards) || wrong !== undefined) add(`${at}.safeguards`, 'safeguards', { safeguard: shown(wrong), safeguards: { and: SAFEGUARDS } });
+    // None given is none, as for the lists of a service, since a provider may document none.
+    const safeguards = transfer.safeguards ?? [];
+    const wrong = Array.isArray(safeguards) ? safeguards.find((safeguard) => !SAFEGUARDS.includes(safeguard)) : safeguards;
+    if (!Array.isArray(safeguards) || wrong !== undefined) add(`${at}.safeguards`, 'safeguards', { safeguard: shown(wrong), safeguards: { and: SAFEGUARDS } });
     for (const key of Object.keys(transfer)) if (!['country', 'safeguards'].includes(key)) add(`${at}.${key}`, 'transfer-part');
   });
   for (const key of Object.keys(kept)) if (!FIELDS.includes(key)) add(key, 'part');
@@ -185,7 +189,7 @@ function serviceOf(kept, hosts) {
     purpose: kept.purpose.trim(),
     storage: (kept.storage ?? []).map((item) => ({ name: item.name.trim(), kind: item.kind, lifetime: item.lifetime, party: item.party })),
     hosts,
-    transfers: (kept.transfers ?? []).map((transfer) => ({ country: transfer.country, safeguards: SAFEGUARDS.filter((safeguard) => transfer.safeguards.includes(safeguard)) })),
+    transfers: (kept.transfers ?? []).map((transfer) => ({ country: transfer.country, safeguards: SAFEGUARDS.filter((safeguard) => (transfer.safeguards ?? []).includes(safeguard)) })),
   };
 }
 

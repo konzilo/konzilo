@@ -206,6 +206,58 @@ test('shows the site\'s settings and groups in one file, and a menu in its own',
   }
 });
 
+// The services an Admin declares (ADR 0049), a plain form of their own under the site's settings
+// (ADR 0029), with the fields declaredServices() checks, the id among them, which the core's own
+// field keeps out of sight, and the hosts visitors reach the site on, which the check at Save
+// refuses a service.
+describe('the services an Admin declares', () => {
+  const services = (made = config) => made.collections.find((one) => one.name === 'settings').files.find((one) => one.name === 'services');
+  const list = (made) => services(made).fields[0];
+  const shape = (fields) => fields.map((one) => [one.name, one.widget, ...(one.fields ? [shape(one.fields)] : []), ...(one.field ? [shape([one.field])] : [])]);
+
+  test('are a file of their own under the site\'s settings, services.json, a list of services', () => {
+    assert.deepEqual([services().file, services().format, services().label], ['services.json', 'json', 'Services']);
+    assert.equal(services().fields.length, 1);
+    assert.deepEqual([list().name, list().widget, list().label, list().label_singular, list().summary], ['services', 'list', 'Services', 'service', '{{fields.name}}']);
+  });
+
+  test('give each service the fields the build checks, its id in the core\'s own field', () => {
+    assert.deepEqual(shape(list().fields), [
+      ['id', 'konzilo-service-id'],
+      ['name', 'string'],
+      ['category', 'select'],
+      ['provider', 'object', [['name', 'string'], ['country', 'string'], ['privacyPolicy', 'string']]],
+      ['purpose', 'text'],
+      ['storage', 'list', [['name', 'string'], ['kind', 'select'], ['lifetime', 'string'], ['party', 'select']]],
+      ['hosts', 'object', ['scripts', 'frames', 'connections', 'images', 'styles', 'fonts'].map((kind) => [kind, 'list', [['host', 'string']]])],
+      ['transfers', 'list', [['country', 'string'], ['safeguards', 'select']]],
+    ]);
+    const fields = Object.fromEntries(list().fields.map((one) => [one.name, one]));
+    const inner = (name, member) => fields[name].fields.find((one) => one.name === member);
+    const values = (field) => field.options.map((one) => one.value);
+    assert.deepEqual(values(fields.category), ['functional', 'statistics', 'marketing'], 'necessary only through a departure');
+    assert.deepEqual(values(inner('storage', 'kind')), ['cookie', 'localStorage', 'sessionStorage', 'other']);
+    assert.deepEqual(values(inner('storage', 'party')), ['first', 'third']);
+    assert.deepEqual(values(inner('transfers', 'safeguards')), ['adequacy', 'scc', 'bcr']);
+    assert.equal(inner('transfers', 'safeguards').multiple, true);
+    assert.equal(fields.id.required, false);
+    for (const name of ['name', 'category', 'provider', 'purpose']) assert.equal(fields[name].required, true, name);
+    for (const name of ['storage', 'hosts', 'transfers']) assert.equal(fields[name].required, false, name);
+    assert.deepEqual(fields.category.options.map((one) => one.label), ['Functional', 'Statistics', 'Marketing']);
+  });
+
+  test('are labelled in the interface language', () => {
+    const swedish = cmsConfig(description, { ...place, language: 'sv' });
+    assert.deepEqual([services(swedish).label, list(swedish).label, list(swedish).label_singular], ['Tjänster', 'Tjänster', 'tjänst']);
+    assert.deepEqual(list(swedish).fields.find((one) => one.name === 'category').options.map((one) => one.label), ['Funktionella', 'Statistik', 'Marknadsföring']);
+  });
+
+  test('tell the check at Save every public host the site answers on', () => {
+    assert.deepEqual(config.konzilo.services, { file: 'services.json', publicHosts: ['localhost:4401', '127.0.0.1:4401', '[::1]:4401'] });
+    assert.deepEqual(cmsConfig(description, { ...place, site: 'https://www.example.com' }).konzilo.services.publicHosts, ['www.example.com']);
+  });
+});
+
 // The start page is chosen as the page for addresses not found is, among the site's pages, on a
 // site in one language; a site in several shows its own start page in each, and is offered
 // no choice (ADR 0033, ADR 0042).
@@ -710,10 +762,10 @@ describe('the canonical address', () => {
 test('says where the live preview is, and which collections have pages to show there', () => {
   const given = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: 'http://localhost:3' });
   const withPages = Object.values(description.types).filter((type) => type.address).map((type) => type.collection);
-  const { groups: _groups, forms: _forms, ...konzilo } = given.konzilo;
+  const { groups: _groups, forms: _forms, services: _services, ...konzilo } = given.konzilo;
   assert.deepEqual(konzilo, { language: 'en', preview: { origin: 'http://localhost:3', collections: withPages } });
   assert.ok(withPages.length > 0);
-  const { groups: _none, forms: _taken, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
+  const { groups: _none, forms: _taken, services: _declared, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
   assert.deepEqual(without, { language: 'en' });
 });
 

@@ -9,7 +9,7 @@
 import { inCatalogue } from '../catalogues.js';
 import { CATEGORIES, CONSENT_STORAGE, HOST_KINDS, registryRevision } from '../consent/registry.js';
 
-import { isWithoutStorage, tagManagerIds, tagManagerOf, tagManagerServices, trackerOf } from './tag-manager.js';
+import { isWithoutStorage, tagManagerOf, tagManagerServices, trackerOf } from './tag-manager.js';
 import rules from './rules.json' with { type: 'json' };
 import coreFacts from './services.json' with { type: 'json' };
 
@@ -77,13 +77,9 @@ export function playerHosts(service) {
   return [...new Set(service.addresses.map((form) => new URL(form.player.replace(/\{[^}]+\}/g, 'x')).host))].sort();
 }
 
-// The ids of the core's own services, which no service an Admin declares
-// may take: the consent's own storage, every embed service of the rule
-// data and every tag manager's (tag-managers.json). A feature that adds a
-// service adds its id here.
-export function coreServiceIds() {
-  return ['consent', ...Object.keys(rules.embeds.services), ...tagManagerIds()];
-}
+// The ids of the core's own services (core-services.js), which no service an
+// Admin declares may take.
+export { coreServiceIds } from './core-services.js';
 
 // The core features that add services to the registry, each a function of
 // what the build knows to the services it adds: { site, settings, embeds,

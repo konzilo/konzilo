@@ -33,6 +33,7 @@ import { registerDeleted } from './deleted/register.js';
 import { registerPassage } from './passage/register.js';
 import { registerNotFound } from './not-found/register.js';
 import { registerFeeds } from './feeds/register.js';
+import { registerServices } from './services/register.js';
 import { chosenLanguage, followSite, languageChanged, loadedWith, say, useInterfaceLanguage } from './interface-language.js';
 import './form.css';
 // The preview's window hides its pane by these; template.js, which shows it, is read by tests too.
@@ -88,6 +89,7 @@ function start() {
   registerAuthorsField(CMS, config);
   registerStructureField(CMS, config);
   registerSettings(CMS);
+  registerServices(CMS, config, konzilo.services);
   if (konzilo.preview) {
     registerPreview(CMS, config, konzilo.preview);
     registerOpenInTab(konzilo.preview);
