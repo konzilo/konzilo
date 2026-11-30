@@ -22,7 +22,15 @@
 // index in that tree (blockSlot() in directives.js), rendered here as the
 // default slot renders it, so that a component that lays its items out by the
 // tree has each item's blocks drawn as a body is. Astro renders a slot only
-// when the component asks for it. In the live preview, a component
+// when the component asks for it. Each slot is a function of the place the
+// component says it renders the slot in, `Astro.slots.render(name, [place])`,
+// which each presentation and component the slot renders at its top is given
+// as the prop `place`, as given; the core passes nothing on by itself, and a
+// slot rendered with no argument gives none. A block's slot is handed in an
+// element of the core's, `<konzilo>`, as Astro hands a named slot's arguments
+// only to a function within an element, and BlockSlots.astro takes that
+// element out where the component renders the slot with no argument. In the
+// live preview, a component
 // and a presentation are given their own block's mark as well, in the prop
 // `data-konzilo-block`, to place on their root (BlockMark.astro). The body is
 // read once, components' bodies within at any depth (bodyParts()), and its
@@ -51,6 +59,7 @@ import components from 'virtual:konzilo/directives';
 import contexts from 'virtual:konzilo/images';
 import './modal.css';
 import BlockMark from './BlockMark.astro';
+import BlockSlots from './BlockSlots.astro';
 import ConsentControls from './ConsentControls.astro';
 import { BLOCK_ATTRIBUTE } from './block-marks.js';
 import { bodyParts } from './directives.js';
@@ -60,8 +69,9 @@ import { publicSite } from './public-site.js';
 
 const LIST = 'post-list';
 const OBJECTION = 'consent-objection';
-// `parts`: a component's body, as the Body around it read it, its lists evaluated there.
-const { parts: within, post, page = 1 } = Astro.props;
+// `parts`: a component's body, as the Body around it read it, its lists evaluated there; `place`:
+// the place the component said it renders that body in, if it said any.
+const { parts: within, post, page = 1, place } = Astro.props;
 // A container whose body raw HTML makes read otherwise than its tree is given no block's slot,
 // which the build log says, in British English as its other warnings, naming the post.
 const where = post ? `the post ${post.collection}/${post.id}, at ${Astro.url.pathname}` : `the page at ${Astro.url.pathname}`;
@@ -80,16 +90,22 @@ const lightboxes = {
 ---
 {parts.map((part) => {
   if (typeof part === 'string') return <Fragment set:html={withLightboxes(part, lightboxes)} />;
+  // A component and a presentation are given the place the component around them said, if any.
   // In the live preview a component is given the mark of its block to place on its root, and
   // keeps it there whether it does or not (BlockMark.astro, block-marks.js).
-  const mark = part.block === null ? {} : { [BLOCK_ATTRIBUTE]: part.block };
+  const given = { ...(place === undefined ? {} : { place }), ...(part.block === null ? {} : { [BLOCK_ATTRIBUTE]: part.block }) };
   const marked = (rendered) => (part.block === null ? rendered : <BlockMark block={part.block}>{rendered}</BlockMark>);
   if (part.name === OBJECTION) return marked(<ConsentControls links={false} buttons={false} objection />);
   if (part.name === LIST) {
     if (part.list === null) return null;
     const { component: Presentation, posts, options, empty, pager, list } = part.list;
-    return marked(<Presentation posts={posts} options={options} empty={empty} pager={pager} list={list} {...mark} />);
+    return marked(<Presentation posts={posts} options={options} empty={empty} pager={pager} list={list} {...given} />);
   }
   const Component = components[part.name];
-  return marked(part.body === null ? <Component {...part.attributes} {...mark} /> : <Component {...part.attributes} {...mark} content={part.content}><Astro.self parts={part.parts} />{part.blocks.map(({ slot, parts }) => <Astro.self parts={parts} slot={slot} />)}</Component>);
+  if (part.body === null) return marked(<Component {...part.attributes} {...given} />);
+  // A component's slots are functions of the place it renders them in, which each body they render
+  // is given; a block's slot is handed in an element of the core's, which BlockSlots.astro removes
+  // where the component renders the slot with no argument.
+  const body = <Component {...part.attributes} {...given} content={part.content}>{(place) => <Astro.self parts={part.parts} place={place} />}{part.blocks.map(({ slot, parts }) => <konzilo slot={slot}>{(place) => <Astro.self parts={parts} place={place} />}</konzilo>)}</Component>;
+  return marked(part.blocks.length === 0 ? body : <BlockSlots>{body}</BlockSlots>);
 })}

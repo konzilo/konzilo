@@ -55,6 +55,19 @@ content.children.forEach((node, index) => {
 
 A post list in a component's body is evaluated in its place among the body's lists, in the order they are written, whether the component renders its body, part of it or none of it: the lists written below it leave out its posts even where the component shows none of them. In the tree it stands as its plain rendering, so a design that wants its posts shown places the slot, or the list's own block's slot, which draws the posts the list was given in its place, however many times it is drawn.
 
+A component says where what its slot renders stands by rendering the slot with an argument, `Astro.slots.render(name, [place])`, its default slot or a block's: each post list's presentation and each component that slot renders at its top is given `place`, as given, as the prop `place`, so that a presentation can make its pictures in the widths of the place it stands in, such as a section's column beside its photo. What `place` holds is the design's: the core neither reads nor checks it, and passes nothing on by itself. A component given a place hands it on, or a place of its own, as it renders its own slots, and what its slots render is given only what it says there. A slot rendered with no argument, by `<slot />`, `<slot name="…" />` or `Astro.slots.render(name)`, renders as before and gives no place, and neither does a template's `Body`, which stands in no component, so a presentation given none keeps to the widest place it may stand in:
+
+```astro
+---
+const { content, place, ...rest } = Astro.props;
+const columns = content.children.filter((node) => node.type === 'element').length > 1 ? 2 : 1;
+const html = await Astro.slots.render('default', [{ columns }]);
+---
+<section class="…" {...rest}><Fragment set:html={html} /></section>
+```
+
+No attribute of a component is called `place`. A component that passes the props it does not take on to its root leaves `place` out of them, as it does the tree, or Astro writes it there as an attribute. The core hands a component each block's slot in an element of its own, `<konzilo>`, around a function of the place, since Astro hands a named slot's argument only to a function within an element: Astro leaves the element out where the component renders the slot with an argument, and the core takes it out of what the component renders where it renders the slot with none, so no HTML of a body or a component holds an element of that name. Each slot is rendered from the same parts whatever place it is given, so a post list in it shows the same posts in any place, and each image's dialog takes its number as it is drawn.
+
 A template is given its post's body as the same tree by `bodyTree(entry)` from `@kntnt/konzilo/astro`, a promise of the tree a component holding the whole body would be given as `content`: each heading with its ID, an image as the page draws it but for the lightbox, a component, a post list and the right to object as their plain rendering, holding their bodies, and in the live preview each block's mark, so that a component's `content` is its part of it. Given HTML in place of the entry, `bodyTree(html)` gives that HTML's tree, read the same way, so a template's own component around `Body` reads the body as the page renders it, each component as the site's component drew it, each post list by its presentation and the right to object as the consent's controls draw it: `const tree = await bodyTree(await Astro.slots.render('default'))`. Each call gives a new tree, which the template may change. A template that draws a block from the tree with its properties keeps the block's mark, so that a click on it in the live preview leads to the block, as on a component that draws its tree. A table of contents, which points at a block rather than draws it, leaves the mark off, since the page shows a block a field asks for at the first element that holds its mark:
 
 ```astro

@@ -1,0 +1,15 @@
+---
+// A container's component that Body.astro gives a slot for each block of its body, rendered. Each
+// such slot is handed to the component in an element of the core's, `<konzilo>`, around a function
+// of the place the component renders the slot in, since Astro hands a named slot's arguments only
+// to a function within an element (ADR 0068). Astro leaves that element out where the component
+// renders the slot with an argument, and renders it where the slot is rendered with none, by
+// `<slot name>` or Astro.slots.render(name); this removes it there, so that such a component
+// renders as it did before a slot could be given a place (unslotted() in directives.js).
+//
+//   <BlockSlots><Component …><konzilo slot="block-0">{(place) => …}</konzilo></Component></BlockSlots>
+import { unslotted } from './directives.js';
+
+const rendered = (await Astro.slots.render('default')) ?? '';
+---
+<Fragment set:html={unslotted(rendered)} />

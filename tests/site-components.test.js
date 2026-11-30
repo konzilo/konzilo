@@ -70,6 +70,7 @@ describe('the site description', () => {
     ['an attribute required and with a default', { box: { label: 'Box', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', required: true, default: 'x' } } } }, /components\.box\.attributes\.tone: is required, or has a default, not both/],
     ['a default that is none of the values', { box: { label: 'Box', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', values: ['a'], default: 'b' } } } }, /components\.box\.attributes\.tone\.default: must be one of its values/],
     ['a pattern that is no regular expression', { box: { label: 'Box', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', pattern: '(' } } } }, /components\.box\.attributes\.tone\.pattern: must be a regular expression/],
+    ['an attribute named as the prop that holds the place a component is rendered in', { box: { label: 'Box', form: 'container', body: 'blocks', attributes: { place: { type: 'string' } } } }, /components\.box\.attributes\.place: an attribute's name is in camelCase, and not id, class, content or place/],
     ['a key a component does not take', { box: { label: 'Box', form: 'container', body: 'blocks', look: 'wide' } }, /components\.box\.look: is no key of a component/],
   ]) {
     test(`refuses ${what}`, () => {
