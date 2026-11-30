@@ -10,7 +10,7 @@ import { base64 } from '../../../src/cms/base64.js';
 import { convertForUpload } from '../../../src/cms/image/convert.js';
 import { displayWidthBox } from '../../../src/cms/image/display-width.js';
 import { mountImageField } from '../../../src/cms/image/field.js';
-import { coverDrawn, pagesRead } from '../../../src/cms/document/choices.js';
+import { coverDrawn, pagesRead } from '../../../src/cms/document/channels.js';
 import { mountDocumentCover, mountDocumentFile } from '../../../src/cms/document/field.js';
 import { focalPointPicker } from '../../../src/cms/image/focal-point.js';
 import { handsFor, loadFormulas, loadReader } from '../../../src/cms/body/check.js';

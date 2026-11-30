@@ -9,7 +9,8 @@ import { createHash } from 'node:crypto';
 import { describe, test } from 'node:test';
 
 import { aboutMarks, aboutWords, deletionRefusal, documentsFrom } from '../src/cms/document/library.js';
-import { coverScale, documentProblem, MOST_COVER_PIXELS, originalName, sizeWords } from '../src/cms/document/upload.js';
+import { coverScale, documentProblem, MOST_COVER_PIXELS, sizeWords } from '../src/cms/document/upload.js';
+import { uploadedName } from '../src/format/masters.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 
 const PDF = new File([Buffer.from('%PDF-1.7\n%%EOF\n')], 'Annual report 2026.PDF');
@@ -37,8 +38,8 @@ describe('a file chosen as a document', () => {
   test('gets its original\'s name as an uploaded image\'s, so that the same file twice is one original', async () => {
     const bytes = new Uint8Array(await PDF.arrayBuffer());
     const hash = createHash('sha256').update(bytes).digest('hex');
-    assert.equal(await originalName(PDF.name, bytes), `annual-report-2026-${hash.slice(0, 10)}.pdf`);
-    assert.equal(await originalName('Ångström – Översikt.pdf', bytes), `angstrom-oversikt-${hash.slice(0, 10)}.pdf`);
+    assert.equal(await uploadedName(PDF.name, bytes), `annual-report-2026-${hash.slice(0, 10)}.pdf`);
+    assert.equal(await uploadedName('Ångström – Översikt.pdf', bytes), `angstrom-oversikt-${hash.slice(0, 10)}.pdf`);
   });
 
   test('has its first page drawn at the upload\'s longest side, within what any canvas takes', () => {

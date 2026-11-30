@@ -7,7 +7,7 @@ import { describe, test } from 'node:test';
 import { uploadProblem } from '../src/cms/body/chooser-check.js';
 import { wordsIn } from '../src/refusals.js';
 import { imageLibrary, mediaNameOf } from '../src/cms/body/library.js';
-import { stemOf } from '../src/format/masters.js';
+import { stemOf, uploadedName } from '../src/format/masters.js';
 import { displayWidthByName, scaleInName } from '../src/cms/image/display-width.js';
 
 const encoded = (text) => Buffer.from(text).toString('base64');
@@ -260,6 +260,15 @@ describe('the image library', () => {
     assert.equal(stemOf('...'), 'image');
     assert.equal(stemOf('日本語.png'), 'image');
     assert.ok(stemOf(`${'a'.repeat(100)}.png`).length <= 60);
+  });
+
+  test('names an uploaded original by its file\'s stem and its SHA-256, so that the same file twice is one original', async () => {
+    const png = Buffer.from('\x89PNG\r\n\x1a\n and the rest', 'latin1');
+    const pdf = Buffer.from('%PDF-1.7\n%%EOF\n');
+    // The first ten hexadecimal digits of each file's SHA-256, worked out by `shasum -a 256`.
+    assert.equal(await uploadedName('En Båt.PNG', png), 'en-bat-8fd214381b.png');
+    assert.equal(await uploadedName('Annual report 2026.pdf', pdf), 'annual-report-2026-1e7313ace7.pdf');
+    assert.equal(await uploadedName('notes.txt', Buffer.from('words')), null, 'no kind of original the site takes');
   });
 });
 

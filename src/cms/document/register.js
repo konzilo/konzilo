@@ -11,7 +11,7 @@ import { say } from '../interface-language.js';
 import { plain } from '../plain.js';
 import { sourceOf, sourceReader } from '../source.js';
 import { DOCUMENT_LIBRARY_FOLDER } from '../../format/documents.js';
-import { coverDrawn, pagesRead } from './choices.js';
+import { coverDrawn, pagesRead } from './channels.js';
 import { aboutMarks, deletionRefusal, documentsFrom } from './library.js';
 import { DOCUMENT_COVER_WIDGET, DOCUMENT_FILE_WIDGET, DOCUMENT_PAGES_WIDGET } from './widget.js';
 
