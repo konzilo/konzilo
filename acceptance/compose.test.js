@@ -2251,7 +2251,7 @@ describe('a site with demo content of its own, in Compose', () => {
     assert.match(article, /^status: "?published"?$/m);
     assert.equal((await api(`${repository()}/contents/pages`)).length, 1);
     const media = await api(`${repository()}/contents/media`);
-    assert.deepEqual(media.map((file) => file.name.replace(/[0-9a-f]{10}\.webp$/, '…')), ['lamps-along-the-northern-quay-…']);
+    assert.deepEqual(media.map((file) => file.name.replace(/[0-9a-f]{10}\.webp$/, '…')), ['lit-lamps-on-a-quay-…']);
     const read = (kind) => fetch(`${site.origin.git}/api/v1${repository()}/${kind}/media/${media[0].name}`, { headers: { authorization: `token ${token}` } });
     assert.match(await (await read('raw')).text(), /^version https:\/\/git-lfs/, 'Git holds a pointer');
     assert.ok((await (await read('media')).arrayBuffer()).byteLength > 1000, 'and LFS the file');

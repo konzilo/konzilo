@@ -35,7 +35,7 @@ export function masterFor(run, address, from, { icon = false, displayWidth = nul
   }
   const sized = displayWidth !== null && displayWidth <= facts.width;
   const warning = !icon && !sized && !facts.svg && widths?.displayWidth && facts.width < widths.displayWidth ? say('warning.image-narrow', { name, width: facts.width, display: widths.displayWidth }) : undefined;
-  const master = `${stem ?? masterStem(name.split('/').pop())}-${hashDigits(facts.hash)}.${facts.extension}`;
+  const master = `${stem ?? masterStem(name)}-${hashDigits(facts.hash)}.${facts.extension}`;
   return { src: `${from}media/${master}`, warning, master, contents: facts.contents };
 }
 

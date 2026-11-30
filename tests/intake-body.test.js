@@ -5,13 +5,17 @@
 // nothing, so that the field can run it in the browser.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { checkBody, formulaText, writtenAsBlock } from '../src/format/body.js';
 import { embedOf } from '../src/format/embeds.js';
+import { writeContent } from '../src/intake/content-folder.js';
 import rules from '../src/format/rules.json' with { type: 'json' };
 import { reader } from '../src/intake/reader.js';
+import { siteDescription } from '../src/site-description.js';
 import { everyElement, namedImages, pageFile, pagePath, pageSource, run, sourcePost, written } from './lib/intake.js';
 
 const out = (body, site = everyElement, extra = {}) => {
@@ -134,13 +138,41 @@ describe('one master per original, named by the original', () => {
     assert.equal(after['pages/moved.md'].split('---\n\n')[1], before['pages/one.md'].split('---\n\n')[1]);
   });
 
-  test('a shared master stays while either content file names it, and goes when neither does', () => {
-    const files = twoPosts('one', 'two');
-    const media = (result) => Object.keys(written(result)).filter((path) => path.startsWith('media/'));
-    const one = run({ ...files, 'pages/secondsecon.md': sourcePost({ title: 'Second', slug: 'two', status: 'published' }, 'Text.') }, everyElement);
-    assert.deepEqual(media(one), ['media/harbour-faf546aae9.webp']);
-    const none = run({ 'pages/firstfirst0.md': sourcePost({ title: 'First', slug: 'one', status: 'published' }, 'Text.') }, everyElement);
-    assert.deepEqual(media(none), []);
+  test('a shared master stays while a content file names it, a refused post\'s last one too, and goes when none does', () => {
+    const content = mkdtempSync(join(tmpdir(), 'konzilo-shared-master-'));
+    const page = (title, slug, body) => sourcePost({ title, slug, status: 'published' }, body);
+    const MASTER = 'media/harbour-faf546aae9.webp';
+    let ledger = null;
+    const build = (files) => {
+      const result = run(files, everyElement, { ledger });
+      ledger = result.ledger;
+      writeContent(content, siteDescription(everyElement), result);
+      return result;
+    };
+    const has = (path) => existsSync(join(content, path));
+    try {
+      build(twoPosts('one', 'two'));
+      assert.equal(has(MASTER), true);
+      const shown = readFileSync(join(content, 'pages/two.md'), 'utf8');
+
+      // The first post shows it no more; the second still does.
+      const first = { 'pages/firstfirst0.md': page('First', 'one', 'Text.') };
+      build({ ...twoPosts('one', 'two'), ...first });
+      assert.equal(has(MASTER), true, 'the second post names it');
+
+      // The second post is refused, and its last file, which names it, stays.
+      const refused = build({ ...first, 'pages/secondsecon.md': page('Second', 'two', '![A harbour](https://example.com/harbour.jpg)') });
+      assert.equal(refused.refusals.length, 1);
+      assert.equal(readFileSync(join(content, 'pages/two.md'), 'utf8'), shown);
+      assert.equal(has(MASTER), true, 'the refused post\'s last file names it');
+
+      // Neither shows it.
+      const none = build({ ...first, 'pages/secondsecon.md': page('Second', 'two', 'Text.') });
+      assert.deepEqual(none.refusals, []);
+      assert.equal(has(MASTER), false, 'no content file names it');
+    } finally {
+      rmSync(content, { recursive: true, force: true });
+    }
   });
 
   // Each original's own hash is 0123456789, whatever its name holds.

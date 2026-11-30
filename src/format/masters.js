@@ -9,13 +9,14 @@ export const IMAGE_LIBRARY_FOLDER = 'image-library';
 export const hashDigits = (hash) => hash.slice(0, 10);
 
 const withoutExtension = (name) => name.replace(/\.[^.]*$/, '');
-const words = (text) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'image';
+const asStem = (text) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'image';
 
-// A file's name as words a site's address can hold, lowercase and joined by hyphens, with no
-// leading or trailing hyphen, or `image` where nothing is left.
-export const wordsOf = (name) => words(withoutExtension(name));
+// A file's stem: its name without its extension, in lowercase words joined by hyphens, letters
+// without their accents, at most 60 characters, with no leading or trailing hyphen, or `image`
+// where nothing is left.
+export const stemOf = (name) => asStem(withoutExtension(name));
 
-// The stem of a master of the original named `name`: the original's own words, without the
-// `-<ten hex digits>` an uploaded original's name ends in, so that one original is one master,
-// whichever posts show it.
-export const masterStem = (name) => words(withoutExtension(name).replace(/-[0-9a-f]{10}$/i, ''));
+// The stem of the master of the original at `path`, a path or a file's name: the stem of its
+// file's name, without the `-<ten hex digits>` an uploaded original's name ends in, so that one
+// original is one master, whichever posts show it.
+export const masterStem = (path) => asStem(withoutExtension(path.split('/').pop()).replace(/-[0-9a-f]{10}$/i, ''));
