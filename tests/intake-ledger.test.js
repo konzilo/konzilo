@@ -237,9 +237,9 @@ describe('a refused post', () => {
     };
     const fields = { tags: ['tagtagtagtag'], image: { src: '/media/barn-faf546aae9.jpg', alt: 'A barn' } };
     const first = run({ [THE_POST]: post(fields), 'tags/tagtagtagtag.json': { name: 'A tag', slug: 'a-tag' } }, named);
-    assert.deepEqual(entry(first).names, { media: ['first-faf546aae9.webp'], terms: ['tags/a-tag.json'] });
+    assert.deepEqual(entry(first).names, { media: ['barn-faf546aae9.webp'], terms: ['tags/a-tag.json'] });
     const second = run({ [THE_POST]: post({ ...fields, title: '<b>Refused</b>' }), 'tags/tagtagtagtag.json': { name: 'A tag', slug: 'a-tag' } }, named, { ledger: first.ledger });
-    assert.deepEqual(second.keep, ['articles/first.md', 'media/first-faf546aae9.webp', 'tags/a-tag.json']);
+    assert.deepEqual(second.keep, ['articles/first.md', 'media/barn-faf546aae9.webp', 'tags/a-tag.json']);
     assert.equal(written(second)['tags/a-tag.json'], undefined);
   });
 });

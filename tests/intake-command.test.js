@@ -76,7 +76,7 @@ describe('konzilo-intake', () => {
     assert.ok(files.includes('tags/a-tag.json'));
     assert.ok(files.includes('settings.json') && files.includes('consent.json') && files.includes('redirects.json') && files.includes('menus/main.json') && files.includes('.post-ids.json'));
     const master = files.find((path) => path.startsWith('media/'));
-    assert.match(master, /^media\/first-[0-9a-f]{10}\.webp$/);
+    assert.match(master, /^media\/photo-[0-9a-f]{10}\.webp$/);
     assert.equal((await sharp(readFileSync(join(site.content, master))).metadata()).format, 'webp');
     assert.deepEqual(report.written.sort(), files);
   });
@@ -137,7 +137,7 @@ describe('konzilo-intake', () => {
     put(site.content, { 'articles/stray.md': 'another tool wrote this' });
     put(site.checkout, { 'articles/aaaaaaaaaaaa.md': post('first') });
     const { report } = intake(site);
-    assert.deepEqual(report.removed.map((path) => path.replace(/-[0-9a-f]{10}/, '')), ['articles/stray.md', 'media/first.webp', 'tags/a-tag.json']);
+    assert.deepEqual(report.removed.map((path) => path.replace(/-[0-9a-f]{10}/, '')), ['articles/stray.md', 'media/photo.webp', 'tags/a-tag.json']);
   });
 
   // The start page an Admin chooses is the post's file at the content folder's root, which

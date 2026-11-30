@@ -2,8 +2,8 @@
 // their IDs, and where a link leads.
 
 import { keepsOrder } from '../format/built-in-types.js';
-import { hashDigits } from '../format/masters.js';
-import { bodyHands, slugOf } from './post-file.js';
+import { hashDigits, masterStem } from '../format/masters.js';
+import { bodyHands } from './post-file.js';
 import { linkTarget } from './resolve.js';
 import { fieldValued, say } from './words.js';
 
@@ -13,12 +13,14 @@ const fileFolders = (path) => path.split('/').length - 1;
 // content folder's root.
 export const climb = (path) => '../'.repeat(fileFolders(path));
 
-// A master for an image a post names: { src, warning }, or { reason }. `displayWidth`: an
+// A master for an image a post or a setting names: { src, warning }, or { reason }. It is named
+// by its original, one master per original whichever files name it, unless `stem` names it, as
+// the logo's and the site icon's are, which a web manifest and the icon links name. `displayWidth`: an
 // image's display width of its own, standing alone in a body, or null. Its size is chosen where
 // its master is at least as wide, so it is not then warned of for being narrower than the width
 // the site usually shows images at; one wider than its master is drawn at the master's width,
 // and warned of as one with none.
-export function masterFor(run, address, stem, from, { icon = false, displayWidth = null } = {}) {
+export function masterFor(run, address, from, { icon = false, displayWidth = null, stem = null } = {}) {
   const name = mediaName(address);
   if (name === null) return { reason: say('refusal.image-outside', { address: String(address) }) };
   const facts = run.images(`media/${name}`);
@@ -33,7 +35,7 @@ export function masterFor(run, address, stem, from, { icon = false, displayWidth
   }
   const sized = displayWidth !== null && displayWidth <= facts.width;
   const warning = !icon && !sized && !facts.svg && widths?.displayWidth && facts.width < widths.displayWidth ? say('warning.image-narrow', { name, width: facts.width, display: widths.displayWidth }) : undefined;
-  const master = `${stem}-${hashDigits(facts.hash)}.${facts.extension}`;
+  const master = `${stem ?? masterStem(name.split('/').pop())}-${hashDigits(facts.hash)}.${facts.extension}`;
   return { src: `${from}media/${master}`, warning, master, contents: facts.contents };
 }
 
@@ -53,12 +55,11 @@ function mediaName(address) {
 
 // What a post's fields take of the site. `from` is how its file climbs to the root.
 export function contextFor(post, run, from) {
-  const slug = slugOf(post).slug ?? post.id;
   post.masters = new Map();
   post.termIds = new Set();
   return {
     images: (address) => {
-      const master = masterFor(run, address, slug, from);
+      const master = masterFor(run, address, from);
       if (master.master) post.masters.set(`media/${master.master}`, master.contents);
       return master;
     },
@@ -113,7 +114,6 @@ function listTermsOf(run) {
 }
 
 export function handsFor(post, run, from) {
-  const slug = slugOf(post).slug ?? post.id;
   return bodyHands(run.site, post, {
     reader: run.reader,
     adminHost: run.adminHost,
@@ -121,7 +121,7 @@ export function handsFor(post, run, from) {
     listTerms: listTermsOf(run),
     link: (id, fragment) => linkTarget(run, post, id, fragment),
     image: (address, { displayWidth = null } = {}) => {
-      const master = masterFor(run, address, slug, from, { displayWidth });
+      const master = masterFor(run, address, from, { displayWidth });
       if (master.master) post.masters.set(`media/${master.master}`, master.contents);
       return master;
     },

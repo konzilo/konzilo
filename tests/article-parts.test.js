@@ -102,7 +102,7 @@ describe('the intake', () => {
       search: { title: 'Egen titel' },
     });
     assert.deepEqual(reasons(result), []);
-    assert.match(fileOf(result), /^---\ntitle: "Arbetsnamn"\ndate: 2026-10-01T08:00:00Z\nmodified: 2026-10-01T08:00:00Z\nimage: \{"src":"\.\.\/media\/en-artikel-[0-9a-f]{10}\.webp","alt":"En kamera"\}\nbreadcrumb: "Kameror"\neyebrow: "Analys"\nheadline: "Smarta kameror"\nsubheadline: "Och gör det bra"\nstandfirst: "Kameran ser\."\nauthors: \["signe-lind"\]\ncategory: \["brf"\]\ntopics: \["kameror"\]\nteaser: \{"image":\{"src":"\.\.\/media\/en-artikel-[0-9a-f]{10}\.webp","alt":"En puff"\},"headline":"Puffens rubrik"\}\nseo: \{"title":"Egen titel"\}\n---\n/);
+    assert.match(fileOf(result), /^---\ntitle: "Arbetsnamn"\ndate: 2026-10-01T08:00:00Z\nmodified: 2026-10-01T08:00:00Z\nimage: \{"src":"\.\.\/media\/huvud-[0-9a-f]{10}\.webp","alt":"En kamera"\}\nbreadcrumb: "Kameror"\neyebrow: "Analys"\nheadline: "Smarta kameror"\nsubheadline: "Och gör det bra"\nstandfirst: "Kameran ser\."\nauthors: \["signe-lind"\]\ncategory: \["brf"\]\ntopics: \["kameror"\]\nteaser: \{"image":\{"src":"\.\.\/media\/puff-[0-9a-f]{10}\.webp","alt":"En puff"\},"headline":"Puffens rubrik"\}\nseo: \{"title":"Egen titel"\}\n---\n/);
     assert.equal(written(result)['authors/signe-lind.json'], '{\n  "name": "Signe Lind",\n  "description": "Skriver om teknik."\n}\n');
     assert.ok(written(result)['categories/brf.json']);
     assert.ok(written(result)['topics/kameror.json']);
@@ -111,7 +111,7 @@ describe('the intake', () => {
   test('writes the teaser\'s image with its focal point, and refuses one that is no point, naming the teaser\'s image', () => {
     const held = article({ teaser: { image: { src: '/media/puff.png', alt: 'En puff', focalPoint: { x: 0.75, y: 0.5 } } } });
     assert.deepEqual(reasons(held), []);
-    assert.match(fileOf(held), /\nteaser: \{"image":\{"src":"\.\.\/media\/en-artikel-[0-9a-f]{10}\.webp","alt":"En puff","focalPoint":\{"x":0\.75,"y":0\.5\}\}\}\n/);
+    assert.match(fileOf(held), /\nteaser: \{"image":\{"src":"\.\.\/media\/puff-[0-9a-f]{10}\.webp","alt":"En puff","focalPoint":\{"x":0\.75,"y":0\.5\}\}\}\n/);
     const wrong = article({ teaser: { image: { src: '/media/puff.png', alt: 'En puff', focalPoint: { x: 0.75 } } } });
     assert.deepEqual(wrong.refusals.map(({ name, field }) => [name, field?.name]), [['refusal.focal-point', 'teaser.image']]);
   });
@@ -135,7 +135,7 @@ describe('the intake', () => {
       structured: { schema: 'NewsArticle' },
     });
     assert.deepEqual(reasons(result), []);
-    assert.match(fileOf(result), /^seo: \{"title":"Egen titel","socialDescription":"Delas så","socialImage":"\.\.\/media\/en-artikel-[0-9a-f]{10}\.webp","socialImageAlt":"Delad","schema":"NewsArticle","noindex":true\}$/m);
+    assert.match(fileOf(result), /^seo: \{"title":"Egen titel","socialDescription":"Delas så","socialImage":"\.\.\/media\/del-[0-9a-f]{10}\.webp","socialImageAlt":"Delad","schema":"NewsArticle","noindex":true\}$/m);
   });
 
   // A post's structured data type is one its type offers; one it does not offer, which an

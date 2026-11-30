@@ -54,7 +54,7 @@ const shown = {
     table: /<th>Item<\/th>.*<caption>What we packed<\/caption>.*<tfoot>/s,
     footnotes: /<section[^>]*data-footnotes[^>]*>.*A footnote's text\./s,
     embed: /<figure class="konzilo-embed" data-embed="youtube"/,
-    image: /<figure><img[^>]*src="\/_astro\/a-tour-3f9a1c2b7d\.[^"]*\.webp"[^>]*><figcaption>/,
+    image: /<figure><img[^>]*src="\/_astro\/quay-3f9a1c2b7d\.[^"]*\.webp"[^>]*><figcaption>/,
     gallery: /<figure class="konzilo-gallery"><figure>.*<figcaption>A farm in summer<\/figcaption><\/figure>/s,
     'post-list': /<ul class="post-list">.*<a href="\/harbour-lights\/">Harbour lights &amp; lanterns<\/a>/s,
     form: /<form class="konzilo-form" id="konzilo-form-contact" method="post" action="\/_konzilo\/forms\/contact"/,

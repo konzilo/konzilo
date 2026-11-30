@@ -79,8 +79,24 @@ describe('the site settings', () => {
     assert.equal(values.opening, '2026-05-01');
     assert.deepEqual(values.logo, { src: 'media/logo-1111111111.svg', alt: 'A lantern' });
     assert.deepEqual(values.icon, { src: 'media/site-icon-2222222222.svg' });
-    assert.deepEqual(values.heroImage, { src: 'media/hero-image-3333333333.webp', alt: 'The harbour' });
-    assert.equal(written(result)['media/hero-image-3333333333.webp'], 'the master of media/hero-3333333333.jpg');
+    assert.deepEqual(values.heroImage, { src: 'media/hero-3333333333.webp', alt: 'The harbour' });
+    assert.equal(written(result)['media/hero-3333333333.webp'], 'the master of media/hero-3333333333.jpg');
+  });
+
+  test('the logo and the site icon keep their stems, whatever their originals are named, and any other image is named by its original', () => {
+    // Each original square, and its own hash 0123456789, whatever its name holds.
+    const images = (path) => ({ ...namedImages()(path), width: 1600, height: 1600, hash: `0123456789${'0'.repeat(54)}` });
+    const named = run({
+      'settings.json': {
+        logo: { src: '/media/lantern-1111111111.svg', alt: 'A lantern' },
+        icon: { src: '/media/Lantern%20Icon.svg' },
+        heroImage: { src: '/media/Harbour%20At%20Dusk.jpg', alt: 'The harbour' },
+      },
+    }, site, { images });
+    assert.deepEqual(named.refusals, []);
+    assert.deepEqual(settingsOf(named).logo, { src: 'media/logo-0123456789.svg', alt: 'A lantern' });
+    assert.deepEqual(settingsOf(named).icon, { src: 'media/site-icon-0123456789.svg' });
+    assert.deepEqual(settingsOf(named).heroImage, { src: 'media/harbour-at-dusk-0123456789.webp', alt: 'The harbour' });
   });
 
   test('a choice of a post is its title and current address', () => {
@@ -372,8 +388,8 @@ describe('a post\'s fields', () => {
 title: "An article"
 categories: []
 tags: []
-image: {"src":"../media/an-article-aaaaaaaaaa.webp","alt":"A barn"}
-seo: {"title":"A title","socialImage":"../media/an-article-bbbbbbbbbb.webp","socialImageAlt":"Shared","noindex":true}
+image: {"src":"../media/barn-aaaaaaaaaa.webp","alt":"A barn"}
+seo: {"title":"A title","socialImage":"../media/share-bbbbbbbbbb.webp","socialImageAlt":"Shared","noindex":true}
 featured: true
 eventDay: 2026-11-05
 rating: 4.5
@@ -393,8 +409,8 @@ Text.
     }, site);
     assert.deepEqual(given.refusals, []);
     const text = written(given)['articles/an-article.md'];
-    assert.match(text, /\nimage: \{"src":"\.\.\/media\/an-article-aaaaaaaaaa\.webp","alt":"A barn","focalPoint":\{"x":0\.25,"y":0\.333\}\}\n/);
-    assert.match(text, /\nseo: \{"socialImage":"\.\.\/media\/an-article-bbbbbbbbbb\.webp","socialImageAlt":"Shared","socialImageFocalPoint":\{"x":0,"y":0\.9\}\}\n/);
+    assert.match(text, /\nimage: \{"src":"\.\.\/media\/barn-aaaaaaaaaa\.webp","alt":"A barn","focalPoint":\{"x":0\.25,"y":0\.333\}\}\n/);
+    assert.match(text, /\nseo: \{"socialImage":"\.\.\/media\/share-bbbbbbbbbb\.webp","socialImageAlt":"Shared","socialImageFocalPoint":\{"x":0,"y":0\.9\}\}\n/);
   });
 
   test('a focal point that is no two fractions from 0 to 1 is refused, naming the field', () => {
@@ -436,7 +452,7 @@ describe('the page for addresses not found', () => {
 
   test('is its title and body alone, its images named from the content folder\'s root', () => {
     assert.deepEqual(result.refusals, []);
-    assert.equal(written(result)['not-found.md'], '---\ntitle: "Lost"\n---\n\nNothing here.\n\n![A map](media/lost-aaaaaaaaaa.webp)\n');
+    assert.equal(written(result)['not-found.md'], '---\ntitle: "Lost"\n---\n\nNothing here.\n\n![A map](media/map-aaaaaaaaaa.webp)\n');
   });
 
   test('has no address of its own: nothing leads to it', () => {
@@ -476,7 +492,7 @@ describe('the start page an Admin chooses', () => {
 
   test('is the chosen post\'s file as its type writes it, at the root and named by its type, its images named from there', () => {
     assert.deepEqual(result.refusals, []);
-    assert.equal(written(result)['start.page.md'], '---\ntitle: "Welcome"\nslug: "welcome"\ndate: 2026-11-03T12:00:00Z\nmodified: 2026-11-03T12:00:00Z\nbreadcrumb: "Home"\notherAddresses: [{"address":"/hello/","answer":301}]\n---\n\nWelcome.\n\n![A map](media/welcome-aaaaaaaaaa.webp)\n');
+    assert.equal(written(result)['start.page.md'], '---\ntitle: "Welcome"\nslug: "welcome"\ndate: 2026-11-03T12:00:00Z\nmodified: 2026-11-03T12:00:00Z\nbreadcrumb: "Home"\notherAddresses: [{"address":"/hello/","answer":301}]\n---\n\nWelcome.\n\n![A map](media/map-aaaaaaaaaa.webp)\n');
     assert.equal(written(result)['pages/welcome.md'], undefined);
     assert.equal(settingsOf(result).startPage, undefined);
   });
