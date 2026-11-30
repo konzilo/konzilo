@@ -275,6 +275,16 @@ describe('a page of a site whose registry asks for consent', () => {
     assert.deepEqual(shown.policies, [{ title: 'Privacy policy', href: '/privacy/' }, { title: 'Cookie policy', href: '/cookies/' }]);
     assert.deepEqual(shown.placeholders.map(({ service }) => service), ['vimeo', 'youtube']);
   });
+
+  test('the release holds, for the Privacy texts page, the registry\'s services and departures as the site shows them, and the publisher', () => {
+    const registry = JSON.parse(readFileSync(join(site.repository, 'content/consent.json'), 'utf8'));
+    const settings = JSON.parse(readFileSync(join(site.repository, 'content/settings.json'), 'utf8'));
+    const held = JSON.parse(site.output('_consent.json'));
+    assert.deepEqual(held.registry, { services: registry.services, departures: registry.departures });
+    assert.deepEqual(held.registry.services.map(({ id }) => id), ['consent', 'vimeo', 'youtube']);
+    assert.ok(settings.search.publisher.name);
+    assert.deepEqual(held.publisher, settings.search.publisher);
+  });
 });
 
 test('a public release holds the consent script for pages the site does not build, and its stylesheet, served with a short cache lifetime; a preview\'s holds neither', () => {

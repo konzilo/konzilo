@@ -42,7 +42,7 @@ const SOURCE = {
 const RECORD = {
   source: 'c1',
   posts: {
-    'articles/aaaaaaaaaaaa.md': { id: 'aaaaaaaaaaaa', type: 'article', title: 'The harbour', state: 'live', address: '/the-harbour/', shown: true, oldAddresses: ['/harbour/'] },
+    'articles/aaaaaaaaaaaa.md': { id: 'aaaaaaaaaaaa', type: 'article', title: 'The harbour', state: 'live', address: '/the-harbour/', shown: true, oldAddresses: ['/harbour/'], lapsed: ['/harbour-once/'] },
     'articles/bbbbbbbbbbbb.md': { id: 'bbbbbbbbbbbb', type: 'article', title: 'The lighthouse', state: 'off', address: null, shown: false },
   },
   terms: { 'topics/eeeeeeeeeeee.json': '/topics/harbours/' },
@@ -105,8 +105,8 @@ describe('what the Redirects page lists, for Admins', () => {
     assert.equal(headers.get('cache-control'), 'no-store');
     assert.deepEqual(body, {
       posts: [
-        { id: 'aaaaaaaaaaaa', type: 'article', collection: 'articles', title: 'The harbour', status: 'published', published: true, address: '/the-harbour/', others: [{ address: '/campaign/', answer: 302 }, { address: '/harbour-again/', answer: 'show' }], old: ['/harbour/'] },
-        { id: 'bbbbbbbbbbbb', type: 'article', collection: 'articles', title: 'The lighthouse', status: 'draft', published: false, address: null, others: [], old: [] },
+        { id: 'aaaaaaaaaaaa', type: 'article', collection: 'articles', title: 'The harbour', status: 'published', published: true, address: '/the-harbour/', others: [{ address: '/campaign/', answer: 302 }, { address: '/harbour-again/', answer: 'show' }], old: ['/harbour/'], lapsed: ['/harbour-once/'] },
+        { id: 'bbbbbbbbbbbb', type: 'article', collection: 'articles', title: 'The lighthouse', status: 'draft', published: false, address: null, others: [], old: [], lapsed: [] },
       ],
       terms: [
         { id: 'eeeeeeeeeeee', taxonomy: 'topics', collection: 'topics', title: 'Harbours', published: true, address: '/topics/harbours/', old: ['/topics/ports/'] },

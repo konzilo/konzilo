@@ -18,7 +18,8 @@
 //   share links, made, listed and revoked in a post's form, and answers a share link's own address
 //   on the preview's host from the share's build, which the builder writes, read-only, and it alone
 //   sets a cookie, the share's (ADR 0032). It shows an Admin who has a role on the site, and asks
-//   the accounts' own program to add a colleague or send them a new link (ADR 0008). It has
+//   the accounts' own program to add a colleague or send them a new link (ADR 0008). It gives an
+//   Admin the suggested privacy texts, made from what the site runs with (ADR 0052). It has
 //   a credential that can only read the source repository, one that can only read who is an
 //   Admin, a read-only token of the instance's account, by which it reads who pushed what, and
 //   the feed reader's, which writes the posts made from a feed.
@@ -61,7 +62,8 @@ const DESCRIPTION = `/site/${SITE_DESCRIPTION_FILE}`;
 // the consent records and the policy's violations there, and the role for editors shows them.
 const SERVICE_DATA = '/service-data';
 // The releases the web server serves, which the role for visitors reads the consent revision of
-// the release in use from, read-only.
+// the release in use from, read-only, and the role for editors the registry the *Privacy texts*
+// page is made from.
 const RELEASES = '/public';
 
 // How often the duty looks for a submission to mail, in milliseconds.
@@ -174,6 +176,7 @@ function editors(store) {
     notFound,
     site: described,
     feeds,
+    releases: RELEASES,
     // Where share links open, the preview's host, and the public site a link ended by publishing
     // leads to (ADR 0032).
     shares: process.env.KONZILO_PREVIEW_ORIGIN ? { previewOrigin: process.env.KONZILO_PREVIEW_ORIGIN, siteOrigin: process.env.KONZILO_SITE_ORIGIN ?? null, releases: SHARE_RELEASES, requests: SHARE_REQUESTS_FILE } : null,

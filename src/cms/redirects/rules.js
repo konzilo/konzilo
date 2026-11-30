@@ -5,7 +5,10 @@
 // its title, and one that something higher in the order holds first marked as shadowed, as the
 // build warns of it. The site's rules are the source's redirects.json, the posts' other
 // addresses their source files, and the old addresses what the last build wrote, as the service
-// gives them (src/service/redirects-admin.js).
+// gives them (src/service/redirects-admin.js). An automatic old address an Admin removed is in the
+// file's `released`, each { post, address }, and is not listed while that entry counts; one whose
+// entry lapsed, since the post was live there again, is listed again, and each save of the page
+// takes such entries out of the file, which the intake never writes.
 //
 // A change is made to the rules as the file holds them when it is saved, which may be newer than
 // the page read, so each finds the rule it changes by its source as the page read it. It holds no
@@ -24,22 +27,36 @@ const LEVELS = { other: 3, site: 4, old: 5 };
 // A rule's source as the file holds it: an exact rule's `from`, or a pattern, which may be held
 // as `from` too where it begins with `^`, as the intake reads it.
 export const sourceOf = (rule) => (typeof rule?.pattern === 'string' ? rule.pattern : rule?.from);
-const isFilePattern = (rule) => rule !== null && typeof rule === 'object' && (Object.hasOwn(rule, 'pattern') || (typeof rule.from === 'string' && rule.from.startsWith('^')));
+export const isFilePattern = (rule) => rule !== null && typeof rule === 'object' && (Object.hasOwn(rule, 'pattern') || (typeof rule.from === 'string' && rule.from.startsWith('^')));
 
 // A rule's answer as a number, as the intake reads it, 301 where it gives none.
-const statusOf = (rule) => (/^\d+$/.test(String(rule?.status)) ? Number(rule.status) : rule?.status ?? 301);
+export const statusOf = (rule) => (/^\d+$/.test(String(rule?.status)) ? Number(rule.status) : rule?.status ?? 301);
 
 const bySource = (a, b) => (a.source < b.source ? -1 : a.source > b.source ? 1 : 0);
 
 // The key of a path on the site, its query kept and its fragment left out, or null for an
 // address off it or no address at all.
-const siteKey = (address) => {
+export const siteKey = (address) => {
   const site = typeof address === 'string' ? onSite(address) : null;
   return site === null ? null : keyOf(`${site.path}${site.query === null ? '' : `?${site.query}`}`);
 };
 
+// Whether `post`, as the service gives it, is the one an entry of `released` names: by its ID, which
+// is each translation's, or by its key on a site in several languages, `<tag>/<ID>`.
+const names = (name, post) => name === post.id || (post.language ? name === `${post.language}/${post.id}` : false);
+
+// The key of an address of an entry of `released`, or null for none the intake reads.
+const releasedKey = (entry) => (entry !== null && typeof entry === 'object' && isSource(entry.address) ? keyOf(entry.address) : null);
+
+// Whether an entry of `released` lapsed: the post it names has been live at its address since.
+const lapsed = (entry, posts) => {
+  const key = releasedKey(entry);
+  return key !== null && posts.some((post) => names(String(entry.post), post) && (post.lapsed ?? []).some((address) => keyOf(address) === key));
+};
+
 /**
- * The rows of the page. `rules`: the source's rules, as its redirects.json holds them. `posts`,
+ * The rows of the page. `rules`: the source's rules, as its redirects.json holds them. `released`:
+ * its automatic old addresses an Admin removed, each { post, address }. `posts`,
  * `terms`: as the service gives them. Each row is { kind, source, answer, target, shadowedBy,
  * waiting, problem, rule }: `kind` 'other', 'site', 'old' or 'pattern'; `answer` a status or
  * 'show'; `target` { post }, { term }, { to } or null; `shadowedBy` null, or what holds the
@@ -47,7 +64,7 @@ const siteKey = (address) => {
  * leads to is published; `problem` the intake's reason for refusing a rule of the file, or null;
  * and `rule`, a rule of the file's own.
  */
-export function rowsOf({ rules, posts, terms }) {
+export function rowsOf({ rules, released = [], posts, terms }) {
   const postById = new Map(posts.map((post) => [post.id, post]));
   const termById = new Map(terms.map((term) => [term.id, term]));
   const problems = new Map(readRules({ rules }).problems.filter(({ entry }) => entry).map(({ entry, reason }) => [Number(entry) - 1, reason]));
@@ -75,8 +92,9 @@ export function rowsOf({ rules, posts, terms }) {
     (made.kind === 'pattern' ? patterns : site).push(made);
   });
   site.sort(bySource);
+  const removed = (post, address) => released.some((entry) => releasedKey(entry) === keyOf(address) && names(String(entry.post), post) && !lapsed(entry, posts));
   const old = [
-    ...posts.flatMap((post) => post.old.map((address) => row({ kind: 'old', source: address, answer: 301, target: { post } }))),
+    ...posts.flatMap((post) => post.old.filter((address) => !removed(post, address)).map((address) => row({ kind: 'old', source: address, answer: 301, target: { post } }))),
     ...terms.flatMap((term) => term.old.map((address) => row({ kind: 'old', source: address, answer: 301, target: { term } }))),
   ].sort(bySource);
 
@@ -132,17 +150,52 @@ export function ruleOf({ kind, source, status, target, post, term, to }, { posts
   return { ...own, to: address, status: answer };
 }
 
-// What holds an address above the site's rules, by name, or null: a published post's own address
-// or other address, or a term's page (ADR 0034).
-function holderOf(source, { posts, terms }) {
-  const key = siteKey(source);
-  if (key === null) return null;
-  for (const post of posts) {
+// What holds each address above the site's rules, by its key, as a name: a published post's own
+// address or other address, or a term's page (ADR 0034).
+export function holdersOf({ posts, terms }) {
+  const holders = new Map();
+  for (const term of terms) if (term.address) holders.set(keyOf(term.address), term.title);
+  for (const post of [...posts].reverse()) {
     if (!post.published) continue;
-    if ((post.address && keyOf(post.address) === key) || post.others.some(({ address }) => siteKey(address) === key)) return post.title;
+    for (const { address } of post.others) {
+      const key = siteKey(address);
+      if (key !== null) holders.set(key, post.title);
+    }
+    if (post.address) holders.set(keyOf(post.address), post.title);
   }
-  const term = terms.find((one) => one.address && keyOf(one.address) === key);
-  return term ? term.title : null;
+  return holders;
+}
+
+// What holds an address above the site's rules, by name, or null.
+function holderOf(source, held) {
+  const key = siteKey(source);
+  return key === null ? null : holdersOf(held).get(key) ?? null;
+}
+
+// The rule of the site's that an automatic old address's *Change* starts from: one at its address
+// that leads where the automatic one does, which the Admin may then change, and which answers before
+// it (ADR 0034). One that leads to the post is the post's other address.
+export function changedOld(row) {
+  const target = row.target?.post ? { post: row.target.post.id } : { term: row.target.term.id };
+  return { from: row.source, ...target, status: 301 };
+}
+
+// The entries of `released` without those that lapsed, by the posts as the service gives them.
+export const withoutLapsed = (released, posts) => released.filter((entry) => !lapsed(entry, posts));
+
+/**
+ * The automatic old address `entry`, { post, address }, removed: `released` with it added, and
+ * without each entry that lapsed. { released }; { unchanged: true } where it is removed already; or,
+ * where it is one whose entry lapsed, { released, again: true }, without that entry, since the same
+ * entry written again would read as the lapsed one: it is removed by its own entry once a build has
+ * read the file without it. `posts`: as the service gives them.
+ */
+export function withRelease(released, entry, { posts }) {
+  const kept = withoutLapsed(released, posts);
+  if (lapsed(entry, posts)) return { released: kept, again: true };
+  const key = keyOf(entry.address);
+  if (kept.some((one) => releasedKey(one) === key && String(one.post) === entry.post)) return kept.length === released.length ? { unchanged: true } : { released: kept };
+  return { released: [...kept, entry] };
 }
 
 /**

@@ -138,8 +138,9 @@ async function translatedAtHead(git, path) {
 }
 
 // The rules of a redirects file without those that lead to the entry, `post` or `term` by one of
-// `names`, or come from or lead to one of `addresses`: the file's new text, or null where none
-// goes.
+// `names`, or come from or lead to one of `addresses`, and without the automatic old addresses an
+// Admin removed of a post that goes, its own by one of `names`, or at one of `addresses`: the file's
+// new text, or null where none goes.
 function rulesWithout(bytes, { names, kind, addresses }) {
   const read = readJson(bytes);
   if (!Array.isArray(read?.rules)) return null;
@@ -148,7 +149,13 @@ function rulesWithout(bytes, { names, kind, addresses }) {
     || addresses.has(addressKey(rule?.from))
     || addresses.has(addressKey(rule?.to));
   const kept = read.rules.filter((rule) => !leads(rule));
-  return kept.length === read.rules.length ? null : json({ ...read, rules: kept });
+  const released = Array.isArray(read.released) ? read.released : null;
+  const releasedKept = released?.filter((one) => !(kind === 'post' && names.has(String(one?.post ?? ''))) && !addresses.has(addressKey(one?.address)));
+  if (kept.length === read.rules.length && releasedKept?.length === released?.length) return null;
+  const made = { ...read, rules: kept };
+  if (released !== null && releasedKept.length > 0) made.released = releasedKept;
+  else if (released !== null) delete made.released;
+  return json(made);
 }
 
 // What goes from the source: the entry's file, the originals only it names, the addresses its

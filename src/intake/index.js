@@ -18,7 +18,7 @@ import { POST_IDS_FILE } from '../format/write.js';
 import { siteDescription } from '../site-description.js';
 import { addressWanted, allOthers, earlier, holdAddresses, oldAddressesOf } from './addresses.js';
 import { climb, contextFor, handsFor } from './hands.js';
-import { emptyLedger, ledgerFile, nextLedger, normalLedger } from './ledger.js';
+import { emptyLedger, lapsedOf, ledgerFile, nextLedger, normalLedger, withReleased } from './ledger.js';
 import { bodyProblems, fieldsOf, fileText, momentOf, otherAddressesIn, publishedHash, slugOf, writtenBody } from './post-file.js';
 import { reader as siteReader } from './reader.js';
 import { readRules } from './rules-file.js';
@@ -164,9 +164,12 @@ function readAdminFiles(run) {
   const read = readRules(rulesUsable ? source.redirects.value : { rules: [] });
   run.rules = read;
   run.rulesRefused = Boolean(source.redirects?.refused || run.gated.has('redirects.json') || read.problems.length > 0);
-  for (const { entry, reason } of read.problems) run.refusals.push(named({ file: REDIRECTS_FILE, entry, reason }));
+  for (const { setting, entry, reason } of read.problems) run.refusals.push(named({ file: REDIRECTS_FILE, setting, entry, reason }));
   for (const { entry, reason } of read.warnings) run.warnings.push(named({ file: REDIRECTS_FILE, entry, reason }));
-  if (run.rulesRefused) run.rules = { exact: [], patterns: [], problems: [], warnings: [] };
+  if (run.rulesRefused) run.rules = { exact: [], patterns: [], released: [], problems: [], warnings: [] };
+  // The automatic old addresses an Admin removed, while the file lists them; a file not taken says
+  // nothing of them, and what the ledger has taken stays.
+  else run.ledger = withReleased(run.ledger, read.released);
 }
 
 // A post chosen as a legal page whose source a non-Admin was the last to change, which
@@ -584,6 +587,9 @@ function assemble(run) {
       shown: Boolean(updated.posts[post.key]?.path),
       // The automatic old addresses its content file holds, which the Redirects page lists.
       ...(post.written && post.oldAddresses?.length > 0 ? { oldAddresses: post.oldAddresses } : {}),
+      // The old addresses an Admin removed that count no more, since it was live there again, which
+      // the Redirects page takes out of the source's redirects.json at its next save.
+      ...(lapsedOf(updated.posts[post.key]).length > 0 ? { lapsed: lapsedOf(updated.posts[post.key]) } : {}),
       ...(run.refused.has(post.key) ? { wanted: addressWanted(post, run) } : {}),
       // The post the 404 page is written from, by its content file, in its language.
       ...(post.written?.notFound ? { notFound: post.written.path } : {}),
