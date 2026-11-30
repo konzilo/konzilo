@@ -50,11 +50,12 @@ x-forgejo: &forgejo
     FORGEJO__cors__HEADERS: Content-Type,User-Agent,Authorization,Accept
     FORGEJO__log__LEVEL: Warn
     # Forgejo's own mail (ADR 0003), which sends a colleague an Admin adds on the Users page the
-    # link to choose a password (ADR 0008): a local copy has Forgejo write each mail to its log, by
-    # a writer of its own that takes nothing but the mail, and send none; a server names an SMTP
-    # server, its password in a file (README.md, What a server sets).
-    FORGEJO__mailer__ENABLED: ${KONZILO_FORGEJO_MAIL:-true}
-    FORGEJO__mailer__PROTOCOL: ${KONZILO_FORGEJO_MAIL_PROTOCOL:-dummy}
+    # link to choose a password (ADR 0008), off unless a site turns it on: a server names an SMTP
+    # server, its password in a file (README.md, What a server sets), and a local copy's own
+    # settings have Forgejo write each mail to its log, by a writer of its own that takes nothing
+    # but the mail, and send none, which is never a server's default (ADR 0007).
+    FORGEJO__mailer__ENABLED: ${KONZILO_FORGEJO_MAIL:-false}
+    FORGEJO__mailer__PROTOCOL: ${KONZILO_FORGEJO_MAIL_PROTOCOL:-}
     FORGEJO__mailer__FROM: ${KONZILO_FORGEJO_MAIL_FROM:-konzilo@localhost.invalid}
     FORGEJO__mailer__SMTP_ADDR: ${KONZILO_FORGEJO_SMTP_ADDR:-}
     FORGEJO__mailer__SMTP_PORT: ${KONZILO_FORGEJO_SMTP_PORT:-}
@@ -311,6 +312,9 @@ services:
     environment:
       KONZILO_REPOSITORY: ${KONZILO_SITE}/source
       KONZILO_MAIL_TO_LOG: ${KONZILO_MAIL_TO_LOG:-true}
+      # Forgejo's mailer's protocol: a mail it writes to its log counts as sent on the Users page
+      # in a local copy alone (ADR 0007).
+      KONZILO_FORGEJO_MAIL_PROTOCOL: ${KONZILO_FORGEJO_MAIL_PROTOCOL:-}
       KONZILO_FEED_PRIVATE_HOSTS: ${KONZILO_FEED_PRIVATE_HOSTS:-}
       # Where a share link opens, and where one ended by publishing leads (ADR 0032).
       KONZILO_PREVIEW_ORIGIN: http://localhost:${KONZILO_PORT_PREVIEW}

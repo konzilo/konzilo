@@ -541,14 +541,16 @@ test('passes the Users page to the service for editors, and keeps the credential
   assert.match(read('bin/konzilo-service.js'), /accountsControl\('\/accounts-control'\)/);
 });
 
-// Forgejo's own mail (ADR 0003): a local copy has Forgejo write each mail to its log, by a writer
-// of its own that takes the mail alone, and send none; a server names an SMTP server, its password
-// in a file, which a local copy has empty; the service tells whether Forgejo sends from Forgejo's
-// own page.
-test('has Forgejo write each mail to its log in a local copy, and lets a server give it an SMTP server, its password as a file', () => {
+// Forgejo's own mail (ADR 0003): off unless a site turns it on, so that a server that names no SMTP
+// server sends none and adds no one; a local copy's settings have Forgejo write each mail to its
+// log, by a writer of its own that takes the mail alone, and send none; a server names an SMTP
+// server, its password in a file, which a local copy has empty; the service tells whether Forgejo
+// sends from Forgejo's own page and the protocol, which counts a mail written to the log as sent in
+// a local copy alone (ADR 0007).
+test('sends no mail from Forgejo unless a site turns it on, and lets a server give it an SMTP server, its password as a file', () => {
   for (const line of [
-    'FORGEJO__mailer__ENABLED: ${KONZILO_FORGEJO_MAIL:-true}',
-    'FORGEJO__mailer__PROTOCOL: ${KONZILO_FORGEJO_MAIL_PROTOCOL:-dummy}',
+    'FORGEJO__mailer__ENABLED: ${KONZILO_FORGEJO_MAIL:-false}',
+    'FORGEJO__mailer__PROTOCOL: ${KONZILO_FORGEJO_MAIL_PROTOCOL:-}',
     'FORGEJO__mailer__FROM: ${KONZILO_FORGEJO_MAIL_FROM:-konzilo@localhost.invalid}',
     'FORGEJO__mailer__SMTP_ADDR: ${KONZILO_FORGEJO_SMTP_ADDR:-}',
     'FORGEJO__mailer__SMTP_PORT: ${KONZILO_FORGEJO_SMTP_PORT:-}',
@@ -564,6 +566,9 @@ test('has Forgejo write each mail to its log in a local copy, and lets a server 
   for (const name of ['forgejo', 'forgejo-init']) assert.match(blocks[name], /^ {4}secrets: \[[^\]]*\bforgejo-smtp-password\b[^\]]*\]$/m, name);
   assert.match(compose, /^ {2}forgejo-smtp-password:\n {4}file: \$\{KONZILO_FORGEJO_SMTP_PASSWORD_FILE:-\$\{KONZILO_CORE\}\/compose\/forgejo\/no-password\}$/m);
   assert.equal(read('compose/forgejo/no-password'), '');
+  assert.doesNotMatch(compose, /dummy/, 'never a server\'s default');
+  assert.match(blocks.editors, /^ {6}KONZILO_FORGEJO_MAIL_PROTOCOL: \$\{KONZILO_FORGEJO_MAIL_PROTOCOL:-\}$/m);
+  assert.match(read('bin/konzilo-service.js'), /mailProtocol: process\.env\.KONZILO_FORGEJO_MAIL_PROTOCOL/);
 });
 
 // The search for a passage an Admin is shown before its purge (ADR 0078), asked of the service for

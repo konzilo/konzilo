@@ -53,7 +53,9 @@ describe('the Users page', () => {
   // The service with a stand-in for Forgejo, which sends mail where `mail` says so, and for the
   // accounts' program, which answers as `accounts` does, or not at all where it is null; with the
   // names the seed puts back at every start, `people`.
-  const running = async ({ mail = true, accounts = {}, people = ['anna', 'Ebba'], rolesToken = 'roles-token' } = {}) => {
+  // `mailProtocol`: Forgejo's mailer's protocol, as Compose gives it, and `local`, whether this is a
+  // local copy.
+  const running = async ({ mail = true, mailProtocol = '', local = false, accounts = {}, people = ['anna', 'Ebba'], rolesToken = 'roles-token' } = {}) => {
     const asked = [];
     const get = async (url, init = {}) => {
       const { pathname, searchParams } = new URL(url);
@@ -95,7 +97,8 @@ describe('the Users page', () => {
       token: 'read-token',
       rolesToken,
       control: buildControl(join(folder, `control-${count}`)),
-      accounts: { control, people: () => people, answeredWithin: 300, lookEvery: 2 },
+      accounts: { control, people: () => people, mailProtocol, answeredWithin: 300, lookEvery: 2 },
+      local,
       get,
       warn: () => {},
     });
@@ -160,6 +163,22 @@ describe('the Users page', () => {
         const one = await running({ mail });
         try {
           assert.equal((await one.shown()).body.mail, mail);
+        } finally {
+          await one.close();
+        }
+      }
+    });
+
+    test('counts Forgejo\'s mail written to its log as sent in a local copy alone, so that a server whose Forgejo was left so adds no one', async () => {
+      for (const [mailProtocol, local, sends] of [['dummy', false, false], ['dummy', true, true], ['smtps', false, true], ['', false, true]]) {
+        const one = await running({ mailProtocol, local });
+        try {
+          const what = `${mailProtocol || 'no protocol named'}, ${local ? 'a local copy' : 'a server'}`;
+          assert.equal((await one.shown()).body.mail, sends, what);
+          if (sends) continue;
+          assert.deepEqual(await one.add(EBBE), { status: 409, body: { refused: 'noMail' } }, what);
+          assert.deepEqual(await one.link('olle'), { status: 409, body: { refused: 'noMail' } }, what);
+          assert.deepEqual(one.asked, [], what);
         } finally {
           await one.close();
         }
