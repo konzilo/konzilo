@@ -1778,7 +1778,7 @@
   "notFound.failed": "The rule could not be saved. Try again in a moment.",
   "notFound.hideFailed": "The address could not be hidden. Try again in a moment.",
   "redirects.page": "Redirects",
-  "redirects.intro": "Every rule the site answers an address with, in the order it answers: each post's other addresses, the site's own rules, the old addresses of posts that moved, then the patterns, in their order. A rule that another higher up holds first does not answer, and is marked. Add, change and remove the site's own rules here, and drag the patterns into order or move them with their buttons; a post's other addresses are changed in its form.",
+  "redirects.intro": "Every rule the site answers an address with, in the order it answers: each post's other addresses, the site's own rules, the old addresses of posts that moved, then the patterns, in their order. A rule that another higher up holds first does not answer, and is marked. Add, change and remove the site's own rules here, and drag the patterns into order or move them with their buttons; change an old address into a rule of the site's, or remove it; a post's other addresses are changed in its form.",
   "redirects.loading": "Reading the redirect rules…",
   "redirects.unknown": "Cannot show the redirect rules just now.",
   "redirects.retry": "Try again",
@@ -1824,6 +1824,8 @@
   "redirects.changeOne": "Change the rule from {source}…",
   "redirects.remove": "Remove",
   "redirects.removeOne": "Remove the rule from {source}",
+  "redirects.changeOld": "Change the old address {source} into a rule of the site's…",
+  "redirects.removeOld": "Remove the old address {source}",
   "redirects.up": "Move up",
   "redirects.upOne": "Move the pattern {source} up",
   "redirects.down": "Move down",
@@ -1855,6 +1857,8 @@
   "redirects.saving": "Saving…",
   "redirects.saved": "The rule from {source} is saved, and the site answers with it once it is published, within a minute.",
   "redirects.removed": "The rule from {source} is removed, and the site stops answering with it once it is published, within a minute.",
+  "redirects.released": "The old address {source} is removed, and the site stops answering it once that is published, within a minute. It comes back only if the post is live there again and then moves.",
+  "redirects.releaseAgain": "The old address {source} was removed before, and that removal ended when the post was live there again. The old removal is taken out now; remove the address again once that is published, within a minute.",
   "redirects.orderSaved": "The patterns' order is saved, and the site answers in it once it is published, within a minute.",
   "redirects.failed": "The change could not be saved. Try again in a moment."
 }

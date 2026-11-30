@@ -4,9 +4,10 @@
 // target. An Admin adds, changes and removes the site's own rules in a row's form, and reorders
 // its patterns by dragging them or by their buttons, which the keyboard reaches; each change is
 // one commit of the source's redirects.json, checked first as the intake checks it, and a rule
-// it would refuse is not saved, the reason given. A post's other addresses and the rules that lead
-// to a post lead to the post's form, where they are edited. An Admin's alone, as the service
-// says. It is React, since that is what Sveltia takes.
+// it would refuse is not saved, the reason given. An automatic old address is changed into a rule of
+// the site's at its address, or removed, by an entry of the file's `released`. A post's other
+// addresses and the rules that lead to a post lead to the post's form, where they are edited. An
+// Admin's alone, as the service says. It is React, since that is what Sveltia takes.
 
 import { useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
@@ -14,7 +15,7 @@ import { say } from '../interface-language.js';
 import { wordsShown } from '../refusals.js';
 import { sourceOf as sourceIn } from '../source.js';
 import { readHolders, readSiteRules, saveChange } from './client.js';
-import { AT_ONCE, pageOf, ruleOf, rowsFound, rowsOf, sourceOf, withPatternOrder } from './rules.js';
+import { AT_ONCE, changedOld, pageOf, ruleOf, rowsFound, rowsOf, sourceOf, withPatternOrder } from './rules.js';
 import './redirects.css';
 
 const react = () => globalThis.__SVELTIA_CMS_REACT__;
@@ -132,8 +133,8 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
     const [file, setFile] = useAnswer(() => readSiteRules({ ...source, credential }).catch(() => null), [tried]);
     const [sought, setSought] = useState('');
     const [page, setPage] = useState(0);
-    // The form open: { was, initial }, `was` the source of the rule it changes, or null for a new
-    // one; or null.
+    // The form open: { was, initial, old }, `was` the source of the rule it changes, or null for a
+    // new one, and `old` the row of the automatic old address it changes, by its key; or null.
     const [editing, setEditing] = useState(null);
     // The patterns in an order not yet saved, by their sources, or null.
     const [order, setOrder] = useState(null);
@@ -143,12 +144,13 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
 
     const rules = file?.rules ?? [];
     const shownRules = useMemo(() => (order ? withPatternOrder(rules, order).rules ?? rules : rules), [file, order]);
-    const rows = useMemo(() => (held?.posts ? rowsOf({ rules: shownRules, posts: held.posts, terms: held.terms }) : []), [held, shownRules]);
+    const rows = useMemo(() => (held?.posts ? rowsOf({ rules: shownRules, released: file?.released ?? [], posts: held.posts, terms: held.terms }) : []), [held, shownRules]);
     const found = useMemo(() => rowsFound(rows, sought), [rows, sought]);
     const shown = pageOf(found, page);
     const patterns = rows.filter((row) => row.kind === 'pattern').map((row) => row.source);
 
-    // A change saved, the rules read again, and the page told.
+    // A change saved, the rules read again, and the page told: `done`, the words, or what gives them
+    // from what the save answered.
     const save = async (change, done) => {
       setBusy(true);
       setTold({ words: say('redirects.saving'), alert: false });
@@ -162,7 +164,7 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
         setFile(await readSiteRules({ ...source, credential }));
         setEditing(null);
         setOrder(null);
-        setTold({ words: done, alert: false });
+        setTold({ words: typeof done === 'function' ? done(answer) : done, alert: false });
       } catch (error) {
         console.warn(`The redirect rules could not be saved: ${error.message}`);
         setTold({ words: say('redirects.failed'), alert: true });
@@ -202,7 +204,7 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
         h('button', { type: 'button', className: 'konzilo-redirects-button', disabled: !editable || editing !== null || order !== null, onClick: () => setEditing({ was: null, initial: formFor(null) }) }, say('redirects.add')),
         h('label', { htmlFor: 'konzilo-redirects-search' }, say('redirects.search')),
         h('input', { id: 'konzilo-redirects-search', type: 'search', value: sought, spellCheck: false, autoComplete: 'off', onChange: (event) => { setSought(event.target.value); setPage(0); } })),
-      editing?.was === null ? formRow(null, editing.initial) : null,
+      editing?.was === null && !editing.old ? formRow(null, editing.initial) : null,
       order !== null
         ? h('div', { className: 'konzilo-redirects-ways', role: 'group', 'aria-label': say('redirects.orderChanged') },
           h('p', { className: 'konzilo-redirects-warning' }, say('redirects.orderChanged')),
@@ -225,7 +227,7 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
           const at = row.kind === 'pattern' ? patterns.indexOf(row.source) : -1;
           const leadsTo = row.target?.post?.collection ? row.target.post : row.target?.term?.collection ? row.target.term : null;
           const key = `${row.kind} ${row.source}`;
-          const changing = own && editing?.was === row.source;
+          const changing = own ? editing?.was === row.source : row.kind === 'old' && editing?.old === key;
           return h('tr', {
             key,
             'data-kind': row.kind,
@@ -253,12 +255,20 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
           h('td', null, targetCell(h, row.target)),
           h('td', null, say(KINDS[row.kind]), ...notesOf(h, row)),
           h('td', null, changing
-            ? formRow(row.source, formFor(row.rule))
+            ? formRow(own ? row.source : null, own ? formFor(row.rule) : editing.initial)
             : h('div', { className: 'konzilo-redirects-ways' },
               ...(own
                 ? [
                     h('button', { type: 'button', key: 'c', className: 'konzilo-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.changeOne', { source: row.source }), onClick: () => setEditing({ was: row.source, initial: formFor(row.rule) }) }, say('redirects.change')),
                     h('button', { type: 'button', key: 'r', className: 'konzilo-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.removeOne', { source: row.source }), onClick: () => save({ remove: row.source }, say('redirects.removed', { source: row.source })) }, say('redirects.remove')),
+                  ]
+                : []),
+              ...(row.kind === 'old'
+                ? [
+                    h('button', { type: 'button', key: 'c', className: 'konzilo-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.changeOld', { source: row.source }), onClick: () => setEditing({ was: null, old: key, initial: formFor(changedOld(row)) }) }, say('redirects.change')),
+                    row.target?.post
+                      ? h('button', { type: 'button', key: 'r', className: 'konzilo-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.removeOld', { source: row.source }), onClick: () => save({ release: { post: row.target.post.id, address: row.source } }, (answer) => say(answer.again ? 'redirects.releaseAgain' : 'redirects.released', { source: row.source })) }, say('redirects.remove'))
+                      : null,
                   ]
                 : []),
               ...(at !== -1 && editable && !sought.trim()
