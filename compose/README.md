@@ -83,7 +83,7 @@ Compose is the one arrangement the core ships, documents and tests, and it sets 
 |---|---|---|---|
 | `KONZILO_PEER_FORGEJO` | `http://forgejo:3000` | The seed, `builder`, `preview`, `editors`, `purge` and `web` | Forgejo's peer address, where the programs call its API and its Git, and the web server passes on what it lets through to it; not `KONZILO_FORGEJO_ORIGIN`, where browsers reach it |
 | `KONZILO_PEER_TYPESENSE` | `http://typesense:8108` | `builder`, and `web` through the route to search | Typesense's peer address, where the builder indexes, and which it writes into the web server's route to search, so that the web server must reach Typesense there too |
-| `KONZILO_PEER_EDITORS` | `http://editors:4100` | The seed and `web` | The service in its role for editors, which Forgejo's webhook reaches at `/webhook` |
+| `KONZILO_PEER_EDITORS` | `http://editors:4100` | The seed and `web` | The service in its role for editors, which Forgejo's webhook reaches at `/webhook`, and the web server a share link's address on the preview's host |
 | `KONZILO_PEER_VISITORS` | `http://visitors:4200` | `web` | The service in its role for visitors |
 | `KONZILO_PEER_PREVIEW` | `http://127.0.0.1:4000` | `web` | The live preview's gate |
 | `KONZILO_FOLDER_SECRET` | `/secret` | `builder`, `preview`, `editors` and `purge` | The folder a program reads its own credentials from, which the seed writes in `/builder-secret`, `/preview-secret`, `/editors-secret` and `/purge-secret`; programs that share a file system each name their own, since the files in each have the same names |
