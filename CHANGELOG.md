@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.13.0] – 2026-11-30
+
 ### Added
 
 - A site's component says where what its slot renders stands by rendering the slot with an argument, `Astro.slots.render(name, [place])`, its default slot or a block's `block-<index>`. Each post list's presentation and each component that slot renders at its top is given that argument, as given, as the prop `place`, so that a presentation can make its teasers' pictures in the widths of the place it stands in rather than those of the widest place a list may stand in. The core passes nothing on by itself: a component given a place hands it on, or one of its own, as it renders its own slots. A slot rendered with no argument, by `<slot />`, `<slot name="…" />` or `Astro.slots.render(name)`, and a template's `Body`, render as before, with no place, and the HTML a component reads from a block's slot is the block's alone, byte for byte, whether it renders the slot with an argument or none. A component that passes the props it does not take on to its root leaves `place` out of them, as it does `content`.
