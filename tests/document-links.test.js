@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { withDocumentFiles } from '../src/astro/document-links.js';
-import { documentSizeText } from '../src/format/documents.js';
+import { withDocumentLabels } from '../src/astro/document-links.js';
+import { documentSizeText, factsText, readFacts } from '../src/format/documents.js';
 
 const NBSP = ' ';
 
@@ -23,10 +23,30 @@ describe('a document\'s size in words', () => {
   });
 });
 
+// What reads a document's facts file raw, the build's, the dev server's and a body's link to it,
+// reads it one way, as the intake writes it.
+describe('a document\'s facts file, read raw', () => {
+  const HASH = 'a'.repeat(64);
+  const facts = { title: 'Annual report', size: 2_400_000, pages: 48, hash: HASH, cover: null };
+
+  test('is read as the intake writes it', () => {
+    assert.deepEqual(readFacts(factsText(facts)), { ...facts, type: 'pdf' });
+    assert.deepEqual(readFacts(Buffer.from(factsText({ ...facts, title: { en_GB: 'Annual report', sv_SE: 'Årsredovisning' }, pages: null }))).title, { en_GB: 'Annual report', sv_SE: 'Årsredovisning' });
+  });
+
+  test('is none without a type the site takes, a size in whole bytes, or a SHA-256', () => {
+    const written = JSON.parse(factsText(facts));
+    for (const [what, value] of [['type', 'docx'], ['size', 2.5], ['size', -1], ['size', '2400000'], ['hash', HASH.toUpperCase()], ['hash', HASH.slice(1)], ['hash', undefined]]) {
+      assert.equal(readFacts(JSON.stringify({ ...written, [what]: value })), null, `${what}: ${value}`);
+    }
+    for (const text of ['', 'not json', 'null', '[]']) assert.equal(readFacts(text), null, text);
+  });
+});
+
 describe('a link to a document in a body', () => {
   const FACTS = { 'annual-report': { title: 'Annual report', type: 'pdf', size: 2_400_000, pages: 48, hash: 'a'.repeat(64), cover: null } };
   const facts = (slug) => FACTS[slug] ?? null;
-  const drawn = (html, locale = 'en_GB', base = '/') => withDocumentFiles(html, { locale, facts, base });
+  const drawn = (html, locale = 'en_GB', base = '/') => withDocumentLabels(html, { locale, facts, base });
 
   test('is followed by the document\'s type and size', () => {
     assert.equal(drawn('<p>Read <a href="/documents/annual-report.pdf">the report</a>.</p>'), `<p>Read <a href="/documents/annual-report.pdf">the report</a> <span class="kn-content-file">PDF, 2.4${NBSP}MB</span>.</p>`);

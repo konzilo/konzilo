@@ -19,7 +19,7 @@ import { writeMetaLine } from '../meta-line.js';
 import { articleAuthors } from './authors.js';
 import { describedSite, pageLanguage, settingsEntry } from './languages.js';
 import { metaLineValues } from './meta-line.js';
-import { publicSite } from './public-site.js';
+import { languageTagOf } from './public-site.js';
 
 // The separator between a term's parents' names and its own in termPath().
 export const TERM_SEPARATOR = ' › ';
@@ -30,13 +30,7 @@ export const TERM_SEPARATOR = ' › ';
 // page's address, Astro.url, whose language it takes, or a
 // language tag such as `sv-SE`.
 export function longDate(date, language) {
-  return new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'long', timeZone: 'UTC' }).format(date);
-}
-
-function tagOf(language) {
-  if (language instanceof URL) return publicSite(language).languageTag;
-  if (typeof language === 'string' && language !== '') return language;
-  throw new Error('longDate(), ordered() and metaLine() take the page\'s language as its address, Astro.url, or a language tag, such as sv-SE');
+  return new Intl.DateTimeFormat(languageTagOf(language), { dateStyle: 'long', timeZone: 'UTC' }).format(date);
 }
 
 // A term's name after its parents' names, the topmost first, each after
@@ -116,7 +110,7 @@ export function countOf(list) {
 // same keep their order. `language`: the page's address, Astro.url, whose
 // language it takes, or a language tag such as `sv-SE`.
 export function ordered(items, by, { language, descending = false } = {}) {
-  const collator = new Intl.Collator(tagOf(language));
+  const collator = new Intl.Collator(languageTagOf(language));
   const textOf = typeof by === 'function' ? by : (item) => item?.[by];
   const sign = descending ? -1 : 1;
   return [...(items ?? [])].map((item, index) => ({ item, index, text: String(textOf(item) ?? '') }))
@@ -162,7 +156,7 @@ export async function authorsOf(entry, { site = describedSite(), getEntries } = 
 // settings of the page's language, by default those of `language`; `getEntries`,
 // `getEntry` and `getCollection`: Astro's own from astro:content, by default.
 export async function metaLine(entry, language, { site = describedSite(), settings, getEntries, getEntry, getCollection } = {}) {
-  const tag = tagOf(language);
+  const tag = languageTagOf(language);
   const type = Object.values(site.types).find((declared) => declared?.collection === entry?.collection);
   if (!type) return [];
   const astro = getEntries && getEntry && getCollection ? null : await import('astro:content');

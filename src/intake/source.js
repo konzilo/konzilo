@@ -83,7 +83,7 @@ export function readSource(files, site) {
     }
     if (folder === DOCUMENT_LIBRARY_FOLDER) {
       const at = placeOf(rest, 'json', false);
-      if (at) readDocumentEntry(file, at, found);
+      if (at) readDocumentLibraryFile(file, at, found);
       continue;
     }
     if (file.path === 'settings.json' || file.path === 'redirects.json' || file.path === 'services.json') {
@@ -127,7 +127,7 @@ function readPost(file, at, type, languageOf, found) {
 }
 
 // An entry of the document library, which only a post that names it reads (documents.js).
-function readDocumentEntry(file, at, found) {
+function readDocumentLibraryFile(file, at, found) {
   const read = jsonFile({ ...file, contents: asText(file.contents) });
   found.documents.set(at.id, { id: at.id, path: file.path, hash: sha256(file.contents), value: read.refusal ? null : read.value });
 }

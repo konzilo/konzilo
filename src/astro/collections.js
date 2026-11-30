@@ -39,7 +39,7 @@ import { createReference } from 'astro/content/runtime';
 import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { canonicalAddress } from '../format/addresses.js';
-import { DOCUMENTS_COLLECTION, DOCUMENTS_FOLDER, namesDocuments, PDF, slugOfAddress } from '../format/documents.js';
+import { DOCUMENT_HASH, DOCUMENTS_COLLECTION, DOCUMENTS_FOLDER, namesDocuments, PDF, slugOfAddress } from '../format/documents.js';
 import { ORIGINAL_ADDRESS } from '../format/feed-post.js';
 import { CATEGORIES, CONSENT_FILE, CONSENT_GROUP, HOST_KINDS, LIFETIME, SAFEGUARDS, STORAGE_KINDS } from '../format/consent.js';
 import { NOT_FOUND, NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
@@ -113,7 +113,7 @@ export function collections(site, { groups } = {}) {
       DOCUMENTS_COLLECTION,
       defineCollection({
         loader: loader({ pattern: `${DOCUMENTS_FOLDER}/*.json`, base: contentFolder(), generateId: ({ entry }) => entry.slice(DOCUMENTS_FOLDER.length + 1, -'.json'.length) }, { documents: DOCUMENTS_FOLDER }),
-        schema: ({ image }) => documentFacts(image),
+        schema: ({ image }) => factsSchema(image),
       }),
     ]]),
     ...(!applied.some((group) => group.name === CONSENT_GROUP) ? [] : [[
@@ -126,15 +126,15 @@ export function collections(site, { groups } = {}) {
   ]);
 }
 
-// A document's facts (format/documents.js): its title, a text, or by locale on a site in several
-// languages, its type, its size in bytes, its pages, its hash, and its cover, a master with its alt
-// text, which Astro's <Image> takes, or null.
-const documentFacts = (image) => z.strictObject({
+// A document's facts file (factsText() and readFacts() of format/documents.js): its title, a
+// text, or by locale on a site in several languages, its type, its size in bytes, its pages, its
+// hash, and its cover, a master with its alt text, which Astro's <Image> takes, or null.
+const factsSchema = (image) => z.strictObject({
   title: z.union([z.string().min(1), z.record(z.string(), z.string().min(1))]),
   type: z.literal(PDF),
   size: z.number().int().nonnegative(),
   pages: z.number().int().positive().nullable(),
-  hash: z.string().regex(/^[0-9a-f]{64}$/),
+  hash: z.string().regex(DOCUMENT_HASH),
   cover: z.strictObject({ src: image(), alt: z.string() }).nullable(),
 });
 

@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -99,8 +99,11 @@ describe('the public host\'s web server', () => {
     const name = `release-${count}`;
     const listed = releaseDocuments(documents, holds);
     live.publish(built, name, webRules({ origin: ORIGIN, headers, redirects, documents: listed }), markdownMarks(list, holds), { documents: listed });
-    execFileSync('docker', ['exec', NAME, 'mkdir', '-p', '/srv/site/releases'], { stdio: 'pipe' });
+    execFileSync('docker', ['exec', NAME, 'mkdir', '-p', '/srv/site/releases', '/srv/site/by-rules'], { stdio: 'pipe' });
     execFileSync('docker', ['cp', join(folder, 'site/releases', name), `${NAME}:/srv/site/releases/${name}`], { stdio: 'pipe' });
+    // The link by which its rules name its pages, as the release made it, before `current`.
+    const key = readdirSync(join(folder, 'site/by-rules')).find((one) => readlinkSync(join(folder, 'site/by-rules', one)) === join('..', 'releases', name));
+    execFileSync('docker', ['exec', NAME, 'ln', '-sfn', `../releases/${name}`, `/srv/site/by-rules/${key}`], { stdio: 'pipe' });
     execFileSync('docker', ['exec', NAME, 'ln', '-sfn', `releases/${name}`, '/srv/site/current'], { stdio: 'pipe' });
   };
 
@@ -226,6 +229,23 @@ describe('the public host\'s web server', () => {
     // The web server looks for a change of its configuration each second.
     await new Promise((go) => setTimeout(go, 3000));
     assert.equal(reloads(), before);
+  });
+
+  // The web server takes a release's rules a second or two after `current` has moved: its rules
+  // name its own pages (src/build/release.js), so that a page moved and the rule that leads to it
+  // go live together, and no request meets the new pages with the rules before.
+  test('takes a release\'s pages and its rules together, never one without the other', async () => {
+    const rest = Object.fromEntries(Object.entries(BUILT).filter(([path]) => !path.startsWith('notes/jotting')));
+    publish({ ...rest, 'notes/renamed/index.html': BUILT['notes/jotting/index.html'] }, LIST, { redirects: '/notes/jotting/ /notes/renamed/ 301\n' });
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      const renamed = (await asked('/notes/renamed/')).status;
+      const old = (await asked('/notes/jotting/')).status;
+      assert.notDeepEqual([renamed, old], [200, 404], 'the new pages with the rules before');
+      if (renamed === 200 && old === 301) break;
+      assert.ok(Date.now() < deadline, `the web server did not take the release: ${renamed}, ${old}`);
+      await new Promise((go) => setTimeout(go, 20));
+    }
   });
 
   // ADR 0051: a release's documents, each with its section's headers in place of the pages' it

@@ -3,7 +3,16 @@
 // where the build wrote one, and `current`, a link that moves to a new one all at once, so that a
 // visitor gets one release or the other and never a mix. Only the one before stays with it, since
 // a request may still be reading it.
+//
+// The web server takes a release's rules a second or two after `current` has moved, as it looks
+// for a change of them (ADR 0051), so its rules do not reach the pages through `current`: they
+// name, first, a link below `by-rules/` by the rules' own hash, which leads to the newest release
+// with those rules. Rules that change lead to the new pages only once the web server takes them,
+// and until then the rules before lead to the pages before; rules that stay the same are the same
+// file, which the web server does not reload, and lead to the new pages as the link moves. A
+// visitor never gets one release's rules with another's pages.
 
+import { createHash } from 'node:crypto';
 import { constants, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 
@@ -15,6 +24,12 @@ const KEPT = 2;
 // A release's pages, which the web server serves.
 export const RELEASE_PAGES = 'pages';
 const RULES = 'web-rules.caddy';
+// The links by which a release's rules name its pages, each by the rules' hash, leading to the
+// newest release with those rules. The web server imports a release's rules with the folder it
+// sees this one as, its first argument.
+const BY_RULES = 'by-rules';
+const rulesKey = (rules) => createHash('sha256').update(rules).digest('hex').slice(0, 16);
+const rulesFile = (rules) => `root * {args[0]}/${BY_RULES}/${rulesKey(rules)}/${RELEASE_PAGES}\n${rules}`;
 // The release's redirects as the build wrote them, beside its pages, which the log of addresses
 // not found reads (ADR 0040).
 export const RELEASE_REDIRECTS = '_redirects';
@@ -80,20 +95,20 @@ export function releases(folder) {
         mkdirSync(dirname(join(making, RELEASE_PAGES, mark)), { recursive: true });
         writeFileSync(join(making, RELEASE_PAGES, mark), '');
       }
-      writeFileSync(join(making, RULES), rules);
+      writeFileSync(join(making, RULES), rulesFile(rules));
       renameSync(making, join(below, name));
-      const link = join(folder, `.${CURRENT}`);
-      rmSync(link, { force: true });
-      symlinkSync(join(RELEASES, name), link);
-      renameSync(link, join(folder, CURRENT));
+      mkdirSync(join(folder, BY_RULES), { recursive: true });
+      moveLink(join(folder, BY_RULES, rulesKey(rules)), join('..', RELEASES, name));
+      moveLink(join(folder, CURRENT), join(RELEASES, name));
       this.tidy(alone ? 1 : KEPT);
     },
 
-    // Removes what no longer serves: older releases, one that a stop left half made, and
-    // whatever else lies in the folder, which only this code writes in.
+    // Removes what no longer serves: older releases, one that a stop left half made, the links
+    // of rules to releases gone, and whatever else lies in the folder, which only this code
+    // writes in.
     tidy(kept = KEPT) {
       for (const name of readdirSync(folder)) {
-        if (name !== RELEASES && name !== CURRENT) rmSync(join(folder, name), { recursive: true, force: true });
+        if (name !== RELEASES && name !== CURRENT && name !== BY_RULES) rmSync(join(folder, name), { recursive: true, force: true });
       }
       if (!existsSync(below)) return;
       const here = current();
@@ -101,8 +116,26 @@ export function releases(folder) {
       const staying = new Set(names.filter((name) => !name.startsWith('.')).sort().slice(-kept));
       if (here) staying.add(here);
       for (const name of names) if (!staying.has(name)) rmSync(join(below, name), { recursive: true, force: true });
+      const links = join(folder, BY_RULES);
+      for (const key of existsSync(links) ? readdirSync(links) : []) {
+        let to = null;
+        try {
+          to = basename(readlinkSync(join(links, key)));
+        } catch {
+          // No link: nothing this code wrote.
+        }
+        if (key.startsWith('.') || to === null || !staying.has(to)) rmSync(join(links, key), { recursive: true, force: true });
+      }
     },
   };
+}
+
+// Makes `path` a link to `to` all at once: a new link beside it, renamed over it.
+function moveLink(path, to) {
+  const making = join(dirname(path), `.${basename(path)}`);
+  rmSync(making, { force: true });
+  symlinkSync(to, making);
+  renameSync(making, path);
 }
 
 // The documents the release in `folder` holds, by their addresses, each its hash, or none where it
