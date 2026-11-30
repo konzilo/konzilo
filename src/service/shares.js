@@ -2,7 +2,8 @@
 // account, through a link on the preview's host, `/share/#<secret>`, which shows a static build of
 // its own of the published posts and that post as its latest saved version. This module is the
 // service's part, in its role for editors (ADR 0044): the links in the service's data, made, listed
-// and revoked at /_konzilo/shares by whoever may edit the post, each call checked against Forgejo;
+// and revoked at /_konzilo/shares by whoever may edit the post, each call checked against Forgejo,
+// and every link of the site listed there for an Admin's *Share links* page, who revokes any;
 // the share's own address, which takes the secret, sets the share's cookie and answers from the
 // share's build, checking the cookie against the store at every request; and the timed duty, which
 // ends a link whose post was published, forgets one that ended long ago, and tells the builder
@@ -172,16 +173,18 @@ export function postOf(path) {
   return { post: parts.at(-1).replace(/\.md$/, ''), language: parts.length === 3 ? parts[1] : null };
 }
 
-// The links in `store`, as store.js opens it: { make(link), remove(id), ofPost(post), byId(id),
+// The links in `store`, as store.js opens it: { make(link), remove(id), ofPost(post), every(), byId(id),
 // byHash(hash), revoke(id, at), published(id, at), open(at), forgetEnded(openBefore,
 // personalBefore), forgetPost(post) }, and a personal link's codes and openings: { codeAsked(link,
 // hash, at), codesSince(link, at), lastCode(link), codeWrong(code), codeUsed(code), forgetCodes(before,
-// at), opened(link, hash, at), openedBy(hash), openingsOf(link) }.
+// at), opened(link, hash, at), openedBy(hash), openingsOf(link), everyOpening() }, the last the
+// moments of every link's openings, by its ID.
 export function shareStore(store) {
   const insert = store.prepare(`INSERT INTO share_link (id, kind, post, language, path, secret_hash, made_by, made_at, ends_at, address)
     VALUES (:id, :kind, :post, :language, :path, :hash, :by, :at, :ends, :address)`);
   const remove = store.prepare('DELETE FROM share_link WHERE id = ?');
   const ofPost = store.prepare('SELECT * FROM share_link WHERE post = ? ORDER BY made_at DESC, id');
+  const every = store.prepare('SELECT * FROM share_link ORDER BY made_at DESC, id');
   const byId = store.prepare('SELECT * FROM share_link WHERE id = ?');
   const byHash = store.prepare('SELECT * FROM share_link WHERE secret_hash = ?');
   const revoke = store.prepare('UPDATE share_link SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL AND published_at IS NULL AND ends_at > ?');
@@ -207,10 +210,12 @@ export function shareStore(store) {
   const opened = store.prepare('INSERT INTO share_opening (link, cookie_hash, opened_at) VALUES (?, ?, ?)');
   const openedBy = store.prepare('SELECT link FROM share_opening WHERE cookie_hash = ?');
   const openingsOf = store.prepare('SELECT opened_at FROM share_opening WHERE link = ? ORDER BY opened_at, rowid');
+  const everyOpening = store.prepare('SELECT link, opened_at FROM share_opening ORDER BY opened_at, rowid');
   return {
     make: (link) => insert.run({ address: null, ...link }),
     remove: (id) => store.forgot(Number(remove.run(id).changes)),
     ofPost: (post) => ofPost.all(post),
+    every: () => every.all(),
     byId: (id) => byId.get(id) ?? null,
     byHash: (hash) => byHash.get(hash) ?? null,
     revoke: (id, at) => Number(revoke.run(at, id, at).changes) > 0,
@@ -227,6 +232,11 @@ export function shareStore(store) {
     opened: (link, hash, at) => opened.run(link, hash, at),
     openedBy: (hash) => openedBy.get(hash)?.link ?? null,
     openingsOf: (link) => openingsOf.all(link).map((row) => row.opened_at),
+    everyOpening: () => {
+      const openings = new Map();
+      for (const { link, opened_at: at } of everyOpening.all()) openings.set(link, [...openings.get(link) ?? [], at]);
+      return openings;
+    },
   };
 }
 
@@ -257,10 +267,12 @@ const shown = (row, state, buildFailed = false, openings = []) => ({
 // editors.js has it, { login, admin() }, or null for whoever may not write. `isPost(path)`: whether
 // a source file is a post. `readSource(path)`: a file of the source as it stands, its text, or null
 // where there is none. `deliver(settings, mail)`: hands a mail to the adapter an Admin chose, as
-// mail-delivery.js gives it, or null where the service sends none. `now()`: the moment.
+// mail-delivery.js gives it, or null where the service sends none. `postTitles()`: each post's
+// title, by its source file, a Map, which the *Share links* page names a post by; it throws where
+// the source cannot be read. `now()`: the moment.
 // `newSecret()`, `newId()`: 32 and 16 random bytes. `newCode()`: a one-time code's number, below a
 // million.
-export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, personOf, isPost = () => true, readSource, deliver = null, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16), newCode = () => randomInt(0, 1_000_000) }) {
+export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, personOf, isPost = () => true, readSource, deliver = null, postTitles = async () => new Map(), now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16), newCode = () => randomInt(0, 1_000_000) }) {
   const links = shareStore(store);
   const secure = new URL(previewOrigin).protocol === 'https:';
   // A `__Secure-` name over HTTPS, since `__Host-` needs the path `/`, and a plain one on
@@ -347,6 +359,28 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     return true;
   };
 
+  // The *Share links* page's list, an Admin's alone: every link of the site, open, and ended while
+  // its record is kept, the latest made first, each with its post's ID and title, a personal one
+  // with its recipient and openings, as its post's form shows them. An Editor is told only that the
+  // page is an Admin's. A post whose title cannot be read is named by its ID.
+  const answerSiteShares = async (outgoing, person) => {
+    if (!await person.admin()) return answerJson(outgoing, 403, { adminOnly: true });
+    let titles = new Map();
+    try {
+      titles = await postTitles();
+    } catch (error) {
+      warn(`The share links were listed without their posts' titles, since the source could not be read: ${error.message}`);
+    }
+    const failed = buildsFailed();
+    const openings = links.everyOpening();
+    const shares = links.every().map((row) => ({
+      ...shown(row, stateNow(row), Object.hasOwn(failed, row.id), openings.get(row.id) ?? []),
+      post: row.post,
+      title: titles.get(row.path) ?? null,
+    }));
+    return answerJson(outgoing, 200, { shares });
+  };
+
   const answerShares = async (incoming, outgoing, below, searchParams) => {
     const methods = below === '' ? ['GET', 'POST'] : ['DELETE'];
     if (!methods.includes(incoming.method)) return answerMethods(incoming, outgoing, methods);
@@ -354,6 +388,10 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     if (person === null) {
       incoming.resume();
       return answerJson(outgoing, 401, {});
+    }
+    if (incoming.method === 'GET' && !searchParams.has('post')) {
+      incoming.resume();
+      return answerSiteShares(outgoing, person);
     }
     if (incoming.method === 'GET') {
       incoming.resume();
