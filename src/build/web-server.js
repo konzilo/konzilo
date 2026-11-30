@@ -124,7 +124,7 @@ function pageAndDocumentRules(every, own, documents) {
     ...documents.map(({ address, name, hash }) => `\t${quoted(address)} ${quoted(name)} ${quoted(documentTag(hash))}`),
     '\tdefault "" ""',
     '}',
-    ...(every.length > 0 ? ['@konzilo-page expression `{konzilo.document} == ""`', 'header @konzilo-page {', ...every.map(headerRule), '}'] : []),
+    ...(every.length > 0 ? ['@konzilo-no-document expression `{konzilo.document} == ""`', 'header @konzilo-no-document {', ...every.map(headerRule), '}'] : []),
     '@konzilo-document expression `{konzilo.document} != ""`',
     'header @konzilo-document {',
     ...every.filter(([name]) => !named.has(name)).map(headerRule),

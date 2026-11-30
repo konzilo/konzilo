@@ -16,7 +16,9 @@ import { fileURLToPath } from 'node:url';
 
 import { prefersMarkdown } from '../src/astro/markdown-alternates.js';
 import { releases } from '../src/build/release.js';
-import { markdownMarks, webRules } from '../src/build/web-server.js';
+import { markdownMarks, releaseDocuments, webRules } from '../src/build/web-server.js';
+import { headersFile } from '../src/astro/security-headers.js';
+import { DOCUMENT_HEADERS } from '../src/format/documents.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const pinned = (key) => execFileSync('sh', [join(core, 'scripts/versions'), key], { encoding: 'utf8' }).trim();
@@ -86,7 +88,8 @@ describe('the public host\'s web server', () => {
   // A release made of a build's files, as the builder makes it (src/build/build.js), and then made
   // what the web server serves, in a volume of Docker's, as in Compose: a folder this machine
   // shares with a container shows a link replaced by a rename late, if at all.
-  const publish = (files, list) => {
+  // `documents`: its `_documents`, with `headers` and `redirects`, its `_headers` and `_redirects`.
+  const publish = (files, list, { headers = '', redirects = '', documents = '' } = {}) => {
     const built = join(folder, `built-${(count += 1)}`);
     for (const [path, contents] of Object.entries({ ...files, _markdown: list })) {
       mkdirSync(dirname(join(built, path)), { recursive: true });
@@ -94,7 +97,8 @@ describe('the public host\'s web server', () => {
     }
     const holds = (path) => statSync(join(built, path), { throwIfNoEntry: false })?.isFile() === true;
     const name = `release-${count}`;
-    live.publish(built, name, webRules({ origin: ORIGIN }), markdownMarks(list, holds));
+    const listed = releaseDocuments(documents, holds);
+    live.publish(built, name, webRules({ origin: ORIGIN, headers, redirects, documents: listed }), markdownMarks(list, holds), { documents: listed });
     execFileSync('docker', ['exec', NAME, 'mkdir', '-p', '/srv/site/releases'], { stdio: 'pipe' });
     execFileSync('docker', ['cp', join(folder, 'site/releases', name), `${NAME}:/srv/site/releases/${name}`], { stdio: 'pipe' });
     execFileSync('docker', ['exec', NAME, 'ln', '-sfn', `releases/${name}`, '/srv/site/current'], { stdio: 'pipe' });
@@ -222,5 +226,76 @@ describe('the public host\'s web server', () => {
     // The web server looks for a change of its configuration each second.
     await new Promise((go) => setTimeout(go, 3000));
     assert.equal(reloads(), before);
+  });
+
+  // ADR 0051: a release's documents, each with its section's headers in place of the pages' it
+  // names, and its hash as a strong ETag, which file_server compares a conditional request with.
+  // A document's old address leads to it, one no longer named answers 410, and one never named
+  // 404, none of them with a document's headers.
+  describe('with documents', () => {
+    const REPORT = '%PDF-1.7\nThe annual report.\n%%EOF\n';
+    const CORRECTED = '%PDF-1.7\nThe annual report, corrected.\n%%EOF\n';
+    const HASH = 'a1'.repeat(32);
+    const NEW_HASH = 'b2'.repeat(32);
+    const PAGE_POLICY = "default-src 'self'; frame-ancestors 'self'";
+    const HEADERS = headersFile([['X-Content-Type-Options', 'nosniff'], ['Content-Security-Policy', PAGE_POLICY], ['X-Frame-Options', 'SAMEORIGIN'], ['Referrer-Policy', 'strict-origin-when-cross-origin']], [DOCUMENT_HEADERS]);
+    const REDIRECTS = '/documents/annual-report-2026.pdf /documents/annual-report.pdf 301\n/documents/withdrawn.pdf 410\n';
+    const released = (report, hash) => publish({ ...BUILT, 'documents/annual-report.pdf': report }, LIST, { headers: HEADERS, redirects: REDIRECTS, documents: `/documents/annual-report.pdf ${hash}\n` });
+    // Once the web server has taken the release's rules, which give the document this ETag.
+    const taken = async (hash) => {
+      const deadline = Date.now() + 30_000;
+      while ((await fetch(`${site}/documents/annual-report.pdf`).catch(() => null))?.headers.get('etag') !== `"${hash}"`) {
+        assert.ok(Date.now() < deadline, `the web server did not take the ETag ${hash}`);
+        await new Promise((go) => setTimeout(go, 250));
+      }
+    };
+
+    before(async () => {
+      released(REPORT, HASH);
+      await taken(HASH);
+    });
+
+    test('serves a document with its own headers, the pages\' it does not name, and its ETag, and the pages keep theirs', async () => {
+      const response = await fetch(`${site}/documents/annual-report.pdf`);
+      assert.equal(response.status, 200);
+      assert.equal(await response.text(), REPORT);
+      for (const [name, value] of DOCUMENT_HEADERS.headers) assert.equal(response.headers.get(name), value.replace(':splat', 'annual-report.pdf'), name);
+      assert.equal(response.headers.get('ETag'), `"${HASH}"`);
+      assert.equal(response.headers.get('X-Frame-Options'), 'SAMEORIGIN');
+      assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
+      const page = await fetch(`${site}/about/`);
+      assert.equal(page.headers.get('Content-Security-Policy'), PAGE_POLICY);
+      assert.equal(page.headers.get('Content-Disposition'), null);
+      assert.notEqual(page.headers.get('ETag'), `"${HASH}"`);
+    });
+
+    test('answers a request that has its ETag 304, and one with another the document', async () => {
+      const again = await fetch(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': `"${HASH}"` } });
+      assert.equal(again.status, 304);
+      assert.equal(again.headers.get('ETag'), `"${HASH}"`);
+      const other = await fetch(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': '"something-else"' } });
+      assert.equal(other.status, 200);
+    });
+
+    test('answers an old address 301, one no longer named 410 and one never named 404, as pages, not documents', async () => {
+      const moved = await fetch(`${site}/documents/annual-report-2026.pdf`, { redirect: 'manual' });
+      assert.deepEqual([moved.status, moved.headers.get('Location')], [301, '/documents/annual-report.pdf']);
+      for (const [address, status] of [['/documents/withdrawn.pdf', 410], ['/documents/never.pdf', 404]]) {
+        const answer = await fetch(`${site}${address}`);
+        assert.equal(answer.status, status, address);
+        assert.match(answer.headers.get('Content-Type'), /^text\/html/, address);
+        assert.equal(answer.headers.get('Content-Security-Policy'), PAGE_POLICY, address);
+        assert.equal(answer.headers.get('Content-Disposition'), null, address);
+      }
+    });
+
+    test('keeps a corrected document\'s address and changes its ETag, so that a cached copy is never shown', async () => {
+      released(CORRECTED, NEW_HASH);
+      await taken(NEW_HASH);
+      const response = await fetch(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': `"${HASH}"` } });
+      assert.equal(response.status, 200);
+      assert.equal(await response.text(), CORRECTED);
+      assert.equal((await fetch(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': `"${NEW_HASH}"` } })).status, 304);
+    });
   });
 });

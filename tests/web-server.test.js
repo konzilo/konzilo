@@ -282,8 +282,8 @@ describe('a release\'s documents', () => {
       `\t\`/documents/report.pdf\` \`report.pdf\` \`"${HASH}"\``,
       '\tdefault "" ""',
       '}',
-      '@konzilo-page expression `{konzilo.document} == ""`',
-      'header @konzilo-page {',
+      '@konzilo-no-document expression `{konzilo.document} == ""`',
+      'header @konzilo-no-document {',
       '\tX-Content-Type-Options `nosniff`',
       "\tContent-Security-Policy `default-src 'self'`",
       '\tX-Frame-Options `SAMEORIGIN`',
@@ -300,6 +300,9 @@ describe('a release\'s documents', () => {
       '}',
       '',
     ].join('\n'));
+    // Caddy refuses a matcher named twice, and the Markdown alternates' rules have theirs.
+    const matchers = webRules({ headers, documents, origin: 'https://www.example.com', redirects: '/a/ 410\n' }).match(/^@[\w-]+/gm);
+    assert.equal(new Set(matchers).size, matchers.length);
     // A release without documents gives its pages' headers as before.
     assert.equal(webRules({ headers, documents: [] }), 'header {\n\tX-Content-Type-Options `nosniff`\n\tContent-Security-Policy `default-src \'self\'`\n\tX-Frame-Options `SAMEORIGIN`\n}\n');
   });
