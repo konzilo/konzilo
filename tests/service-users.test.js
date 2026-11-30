@@ -4,8 +4,8 @@
 // accounts' program, alone of what the service holds, and what it refuses with its reason by name;
 // a new link for whoever has not signed in yet; what is said where Forgejo cannot send mail; a role
 // changed and the last Admin kept, by a new role and by removing; a person removed and given a role
-// again; the removed accounts hidden unless asked for, and then marked; and the page for an Admin
-// alone. The page's own asking is proved in users-client.test.js, the
+// again; a removed account deleted once its username is typed, after the feed is learnt; the
+// removed accounts hidden unless asked for, and then marked; and the page for an Admin alone. The page's own asking is proved in users-client.test.js, the
 // program's Forgejo in accounts-forgejo.test.js, and the whole in the acceptance suite's
 // users.test.js.
 
@@ -53,7 +53,10 @@ describe('the Users page', () => {
   // The service with a stand-in for Forgejo, which sends mail where `mail` says so, and for the
   // accounts' program, which answers as `accounts` does, or not at all where it is null; with the
   // names the seed puts back at every start, `people`.
-  const running = async ({ mail = true, accounts = {}, people = ['anna', 'Ebba'], rolesToken = 'roles-token' } = {}) => {
+  // The repository's feed answers as `feed` says: 'empty', or 'broken' where it cannot be read.
+  // `mailProtocol`: Forgejo's mailer's protocol, as Compose gives it, and `local`, whether this is a
+  // local copy.
+  const running = async ({ mail = true, mailProtocol = '', local = false, accounts = {}, people = ['anna', 'Ebba'], rolesToken = 'roles-token', feed = 'empty' } = {}) => {
     const asked = [];
     const get = async (url, init = {}) => {
       const { pathname, searchParams } = new URL(url);
@@ -62,6 +65,10 @@ describe('the Users page', () => {
       if (pathname === '/user/forgot_password') return answerOf(mail ? '<input id="email" name="email" type="email">' : '<p>disabled</p>', 200, 'text/html');
       if (pathname === '/api/v1/user') return PERMISSIONS[login] ? answerOf({ login, is_admin: false }) : answerOf({}, 401);
       if (pathname === '/api/v1/repos/org/source') return PERMISSIONS[login] ? answerOf({ permissions: { pull: true, ...PERMISSIONS[login] } }) : answerOf({}, 404);
+      if (pathname === '/api/v1/repos/org/source/activities/feeds') {
+        asked.push(['feed']);
+        return feed === 'broken' ? answerOf({}, 500) : answerOf([]);
+      }
       assert.equal(credential, 'token roles-token', `the roles' token reads ${pathname}`);
       if (Number(searchParams.get('page') ?? 1) > 1) return answerOf([]);
       if (pathname === '/api/v1/orgs/org/teams') return answerOf(TEAMS);
@@ -83,6 +90,7 @@ describe('the Users page', () => {
         remove: async (login) => (asked.push(['remove', login]), accounts.remove?.(login) ?? { removed: true }),
         removed: async () => (asked.push(['removed']), accounts.removed?.() ?? { removed: REMOVED }),
         restore: async (login, role) => (asked.push(['restore', login, role]), accounts.restore?.(login, role) ?? { restored: true }),
+        delete: async (login) => (asked.push(['delete', login]), accounts.delete?.(login) ?? { deleted: true }),
       },
       every: 2,
       going: () => going,
@@ -95,7 +103,8 @@ describe('the Users page', () => {
       token: 'read-token',
       rolesToken,
       control: buildControl(join(folder, `control-${count}`)),
-      accounts: { control, people: () => people, answeredWithin: 300, lookEvery: 2 },
+      accounts: { control, people: () => people, mailProtocol, answeredWithin: 300, lookEvery: 2 },
+      local,
       get,
       warn: () => {},
     });
@@ -114,6 +123,7 @@ describe('the Users page', () => {
       role: (login, role, who = 'anna', query = '') => call('POST', `/_konzilo/users/${encodeURIComponent(login)}/role${query}`, who, { role }),
       remove: (login, who = 'anna', query = '') => call('POST', `/_konzilo/users/${encodeURIComponent(login)}/remove${query}`, who),
       restore: (login, role, who = 'anna', query = '') => call('POST', `/_konzilo/users/${encodeURIComponent(login)}/restore${query}`, who, { role }),
+      erase: (login, confirmation, who = 'anna', query = '') => call('POST', `/_konzilo/users/${encodeURIComponent(login)}/delete${query}`, who, { confirmation }),
       add: (body, who = 'anna') => call('POST', '/_konzilo/users', who, body),
       link: (login, who = 'anna') => call('POST', `/_konzilo/users/${encodeURIComponent(login)}/link`, who),
       call,
@@ -166,14 +176,30 @@ describe('the Users page', () => {
       }
     });
 
+    test('counts Forgejo\'s mail written to its log as sent in a local copy alone, so that a server whose Forgejo was left so adds no one', async () => {
+      for (const [mailProtocol, local, sends] of [['dummy', false, false], ['dummy', true, true], ['smtps', false, true], ['', false, true]]) {
+        const one = await running({ mailProtocol, local });
+        try {
+          const what = `${mailProtocol || 'no protocol named'}, ${local ? 'a local copy' : 'a server'}`;
+          assert.equal((await one.shown()).body.mail, sends, what);
+          if (sends) continue;
+          assert.deepEqual(await one.add(EBBE), { status: 409, body: { refused: 'noMail' } }, what);
+          assert.deepEqual(await one.link('olle'), { status: 409, body: { refused: 'noMail' } }, what);
+          assert.deepEqual(one.asked, [], what);
+        } finally {
+          await one.close();
+        }
+      }
+    });
+
     test('tells nothing where the service cannot read the teams', withService({ rolesToken: null }, async ({ shown }) => {
       assert.equal((await shown()).status, 404);
     }));
   });
 
   describe('for an Admin alone', () => {
-    test('an Editor is told only that the page is an Admin\'s, and a Reviewer and anyone signed out nothing', withService({}, async ({ shown, add, link, role, remove, restore, asked }) => {
-      for (const ask of [shown, (who) => shown(who, '?removed'), (who) => add(EBBE, who), (who) => link('olle', who), (who) => role('olle', 'editor', who), (who) => remove('olle', who), (who) => restore('stig', 'editor', who)]) {
+    test('an Editor is told only that the page is an Admin\'s, and a Reviewer and anyone signed out nothing', withService({}, async ({ shown, add, link, role, remove, restore, erase, asked }) => {
+      for (const ask of [shown, (who) => shown(who, '?removed'), (who) => add(EBBE, who), (who) => link('olle', who), (who) => role('olle', 'editor', who), (who) => remove('olle', who), (who) => restore('stig', 'editor', who), (who) => erase('stig', 'stig', who)]) {
         const asEditor = await ask('ebba');
         assert.equal(asEditor.status, 403);
         assert.deepEqual(asEditor.body, {});
@@ -186,8 +212,8 @@ describe('the Users page', () => {
     test('answers no other method', withService({}, async ({ call }) => {
       assert.equal((await call('DELETE', '/_konzilo/users', 'anna')).status, 405);
       assert.equal((await call('GET', '/_konzilo/users/olle/link', 'anna')).status, 405);
-      for (const action of ['role', 'remove', 'restore']) assert.equal((await call('GET', `/_konzilo/users/olle/${action}`, 'anna')).status, 405, action);
-      assert.equal((await call('POST', '/_konzilo/users/olle/delete', 'anna')).status, 404);
+      for (const action of ['role', 'remove', 'restore', 'delete']) assert.equal((await call('GET', `/_konzilo/users/olle/${action}`, 'anna')).status, 405, action);
+      assert.equal((await call('POST', '/_konzilo/users/olle/purge', 'anna')).status, 404);
     }));
   });
 
@@ -217,7 +243,8 @@ describe('the Users page', () => {
       assert.deepEqual(asked, []);
     }));
 
-    test('says what the program refused, a taken name or address beside its field', withService({ accounts: { add: ({ login }) => ({ refused: { anna: 'taken', kntnt: 'taken', eve: 'emailTaken', admin: 'notAllowed' }[login] }) } }, async ({ add }) => {
+    test('says what the program refused, a taken name or address beside its field', withService({ accounts: { add: ({ login }) => ({ refused: { anna: 'taken', kntnt: 'taken', eve: 'emailTaken', ewa: 'emailRefused', admin: 'notAllowed' }[login] }) } }, async ({ add }) => {
+      assert.deepEqual((await add({ ...EBBE, login: 'ewa' })).body, { problems: { email: 'refused' } });
       assert.deepEqual((await add({ ...EBBE, login: 'anna' })).body, { problems: { login: 'taken' } });
       assert.deepEqual((await add({ ...EBBE, login: 'kntnt' })).body, { problems: { login: 'taken' } });
       assert.deepEqual((await add({ ...EBBE, login: 'eve' })).body, { problems: { email: 'taken' } });
@@ -363,6 +390,36 @@ describe('the Users page', () => {
 
     test('is what adding a colleague with a removed account\'s username offers', withService({ accounts: { add: () => ({ refused: 'removed', login: 'stig' }) } }, async ({ add }) => {
       assert.deepEqual(await add({ ...EBBE, login: 'Stig' }), { status: 409, body: { refused: 'removed', login: 'stig' } });
+    }));
+  });
+  describe('deleting a removed account', () => {
+    test('asks the program once its username is typed exactly, after learning from the feed who pushed each save, and shows the people afterwards', withService({}, async ({ erase, asked }) => {
+      const answer = await erase('stig', 'stig', 'anna', '?removed');
+      assert.equal(answer.status, 200);
+      assert.ok(Array.isArray(answer.body.people));
+      assert.ok(Array.isArray(answer.body.removed));
+      assert.deepEqual(asked.slice(0, 2), [['feed'], ['delete', 'stig']]);
+    }));
+
+    test('deletes nothing where the typed name is not the username, exactly', withService({}, async ({ erase, call, asked }) => {
+      for (const typed of ['Stig', 'stig ', 'sti', '', 42, null]) assert.deepEqual(await erase('stig', typed), { status: 400, body: { problems: { confirmation: 'mismatch' } } }, String(typed));
+      assert.equal((await call('POST', '/_konzilo/users/stig/delete', 'anna')).status, 415, 'a body of JSON alone');
+      assert.deepEqual(asked, []);
+    }));
+
+    test('deletes nothing where the feed cannot be read, since the account\'s saves would lose its name', withService({ feed: 'broken' }, async ({ erase, asked }) => {
+      assert.equal((await erase('stig', 'stig')).status, 502);
+      assert.deepEqual(asked.filter(([kind]) => kind !== 'feed'), []);
+    }));
+
+    test('is refused for an account that is not removed, and never asks of the instance administrator or a machine account', withService({ accounts: { delete: () => ({ refused: 'unknown' }) } }, async ({ erase, asked }) => {
+      assert.equal((await erase('ebba', 'ebba')).status, 404);
+      for (const login of ['konzilo', 'builder', '..']) assert.equal((await erase(login, login)).status, 404, login);
+      assert.deepEqual(asked.filter(([kind]) => kind !== 'feed'), [['delete', 'ebba']]);
+    }));
+
+    test('says what the program refused: an account Forgejo deletes only with a purge', withService({ accounts: { delete: () => ({ refused: 'holds' }) } }, async ({ erase }) => {
+      assert.deepEqual(await erase('stig', 'stig'), { status: 409, body: { refused: 'holds' } });
     }));
   });
 });

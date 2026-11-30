@@ -1,7 +1,7 @@
-// What the *Users* page asks of the service (ADR 0008), and what it makes of the answers: the people
-// with a role, and the removed accounts where the page shows them, a colleague added, a new link
-// sent, a role changed, a colleague removed, a removed account given a role, each problem beside
-// its field, and each refusal by its reason. It holds no React.
+// What the *Users* page asks of the service (ADR 0008), and what it makes of the answers: the
+// people with a role, and the removed accounts where the page shows them, a colleague added, a new
+// link sent, a role changed, a colleague removed, a removed account given a role or deleted, each
+// problem beside its field, and each refusal by its reason. It holds no React.
 
 import { say } from '../interface-language.js';
 import { askAsAdmin, fetching } from '../service.js';
@@ -48,8 +48,14 @@ export const changeRole = ({ credential, login, role, removed = false, ask = fet
 // `login` removed, their account shut and kept: the people as readUsers() gives them.
 export const removeColleague = ({ credential, login, removed = false, ask = fetching() }) => answered(addressOf(ofPerson(login, 'remove'), removed), { method: 'POST' }, { credential, ask, ok: asUsers });
 
-// The removed account `login` given `role`, its sign-in opened: the people as readUsers() gives them.
+// The removed account `login` given `role`, its sign-in opened: the people as readUsers() gives
+// them.
 export const restoreAccount = ({ credential, login, role, removed = false, ask = fetching() }) => answered(addressOf(ofPerson(login, 'restore'), removed), asJson({ role }), { credential, ask, ok: asUsers });
+
+// The removed account `login` deleted, `confirmation` the username the Admin typed to confirm it:
+// the people as readUsers() gives them, or { problems: { confirmation } } where it is not the
+// username.
+export const deleteAccount = ({ credential, login, confirmation, removed = false, ask = fetching() }) => answered(addressOf(ofPerson(login, 'delete'), removed), asJson({ confirmation }), { credential, ask, ok: asUsers });
 
 // A new link to choose a password, mailed to `login`, who has not signed in yet: { sent }.
 export const sendLink = ({ credential, login, ask = fetching() }) => answered(addressOf(ofPerson(login, 'link'), false), { method: 'POST' }, { credential, ask, ok: ({ sent }) => ({ sent: sent === true }) });
@@ -69,11 +75,14 @@ const PROBLEMS = {
   notAllowed: 'users.problemNotAllowed',
 };
 
+// An address's own words for a problem, where it has them.
+const EMAIL_PROBLEMS = { taken: 'users.problemEmailTaken', refused: 'users.problemEmailRefused' };
+
 // The service's problems, by the field's name, each as the page shows it beside its field: a taken
-// address in words of its own.
+// address, and one Forgejo refuses, in words of their own.
 export const colleagueProblemsShown = (problems) => Object.fromEntries(Object.entries(problems).map(([field, problem]) => [
   field,
-  say(field === 'email' && problem === 'taken' ? 'users.problemEmailTaken' : PROBLEMS[problem] ?? 'users.problemMalformed'),
+  say((field === 'email' && EMAIL_PROBLEMS[problem]) || PROBLEMS[problem] || 'users.problemMalformed'),
 ]));
 
 const REFUSALS = {
@@ -82,6 +91,7 @@ const REFUSALS = {
   signedIn: 'users.refusedSignedIn',
   unanswered: 'users.refusedUnanswered',
   lastAdmin: 'users.refusedLastAdmin',
+  holds: 'users.refusedHolds',
 };
 
 // What the service would not do, by its reason, in the interface language.

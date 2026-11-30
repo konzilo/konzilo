@@ -85,8 +85,9 @@ const PICTURE_HOLDS = 3600;
 // links open and are built (ADR 0032), { previewOrigin, siteOrigin, releases, requests }, as
 // shares.js takes them, or null for none. `accounts`: what the *Users* page asks of the accounts'
 // program, { control }, as accounts/control.js gives it, else nothing, { people() }, the names of
-// the people the seed puts back in their role's team at every start, and how long and how often it
-// is waited for, { answeredWithin, lookEvery }, as users-admin.js has them. `releases`: the folder
+// the people the seed puts back in their role's team at every start, Forgejo's mailer's protocol,
+// { mailProtocol }, and how long and how often it is waited for, { answeredWithin, lookEvery }, as
+// users-admin.js has them. `releases`: the folder
 // of the releases the web server serves, read-only, whose release in use the *Privacy texts* page
 // reads the registry from, or null.
 export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, releases = null, shares: sharing = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
@@ -153,7 +154,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // *Policy violations* (ADR 0051), *Feeds* (ADR 0079), *Users* (ADR 0008) and *Privacy texts*
   // (ADR 0052).
   const adminPages = [
-    usersPage({ forgejo, organisation, rolesToken, control: accounts, adminOf, get, warn, ...accountsOptions }),
+    usersPage({ forgejo, organisation, rolesToken, control: accounts, adminOf, learnPushes: () => history.learn(), local, get, warn, ...accountsOptions }),
     mailPage({ store, forms, local, adminOf, now }),
     consentRecordsPage({ store, adminOf, warn }),
     notFoundPage({ notFound, adminOf, forgejo, repository, token, get, warn }),

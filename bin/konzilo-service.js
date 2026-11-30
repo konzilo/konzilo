@@ -169,7 +169,8 @@ function editors(store) {
     pushesToken,
     control: buildControl('/control'),
     purgeControl: purgeControl('/purge-control'),
-    accounts: { control: accountsControl('/accounts-control'), people },
+    // Forgejo's mail written to its log counts as sent in a local copy alone (ADR 0007).
+    accounts: { control: accountsControl('/accounts-control'), people, mailProtocol: process.env.KONZILO_FORGEJO_MAIL_PROTOCOL ?? '' },
     pictures: thumbnails({ forgejo: FORGEJO, repository, token, folder: '/thumbnails' }),
     store,
     forms: () => described().forms,
