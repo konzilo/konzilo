@@ -9,8 +9,8 @@
 // page's as that term. It holds no React.
 
 import { isSource, keyOf, REDIRECT_STATUSES } from '../../format/redirects.js';
-import { readRules } from '../../intake/rules-file.js';
-import { holdersOf, isFilePattern, siteKey, sourceOf, statusOf } from './rules.js';
+import { problemsGained, readRules } from '../../intake/rules-file.js';
+import { holdersOf, siteKey, sourceOf, statusOf, withAdded } from './rules.js';
 
 // The most rows a file may hold, its first line not counted.
 export const MOST_ROWS = 50_000;
@@ -168,7 +168,6 @@ function cellsOf(rule, lookups) {
   return { from: String(sourceOf(rule) ?? ''), to, status: String(status) };
 }
 
-const said = (problem) => JSON.stringify(problem.reason);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // The rules with the rows' rules in them: each replacing one in its place, an exact rule added
@@ -177,11 +176,7 @@ function rulesWith(rules, changing) {
   const replaced = new Map(changing.filter((one) => one.verdict === 'replaces').map((one) => [one.at, one]));
   const placed = rules.map((rule, index) => ({ rule: replaced.get(index)?.rule ?? rule, row: replaced.get(index) ?? null }));
   const added = changing.filter((one) => one.verdict === 'added').map((one) => ({ rule: one.rule, row: one }));
-  let last = -1;
-  placed.forEach(({ rule }, index) => {
-    if (!isFilePattern(rule)) last = index;
-  });
-  const all = [...placed.slice(0, last + 1), ...added.filter(({ rule }) => !isFilePattern(rule)), ...placed.slice(last + 1), ...added.filter(({ rule }) => isFilePattern(rule))];
+  const all = withAdded(placed, added, ({ rule }) => rule);
   return { rules: all.map(({ rule }) => rule), rows: all.map(({ row }) => row) };
 }
 
@@ -223,12 +218,12 @@ export function importOf(rows, { rules, posts, terms }, { replace }) {
 
   // The rows together, checked as the intake checks the file: a problem the file did not have is
   // the row's whose rule it lies in, which is refused, and the rest are checked again.
-  const before = new Set(readRules({ rules }).problems.map(said));
+  const before = readRules({ rules }).problems;
   for (;;) {
     const changing = planned.filter((one) => one.verdict === 'added' || one.verdict === 'replaces');
     if (changing.length === 0) return { rows: planned, rules: null, refusal: null };
     const next = rulesWith(rules, changing);
-    const fresh = readRules({ rules: next.rules }).problems.filter((problem) => !before.has(said(problem)));
+    const fresh = problemsGained(before, readRules({ rules: next.rules }).problems);
     if (fresh.length === 0) return { rows: planned, rules: next.rules, refusal: null };
     const blamed = fresh.filter(({ entry }) => entry && next.rows[Number(entry) - 1]);
     if (blamed.length === 0) return { rows: planned, rules: null, refusal: fresh[0].reason };

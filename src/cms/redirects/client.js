@@ -6,7 +6,7 @@
 // change made again to the file as it then is where another commit came first. It holds no React.
 
 import { REDIRECTS_FILE } from '../../format/redirects.js';
-import { saveRules } from '../rules-save.js';
+import { rulesFileOf, saveRules } from '../rules-save.js';
 import { askAsAdmin, fetching } from '../service.js';
 import { sourceReader } from '../source.js';
 import { importOf } from './csv.js';
@@ -31,30 +31,37 @@ export const readHolders = ({ credential, ask = fetching() }) => askAsAdmin(REDI
 // { unreadable: true } for a file the site cannot read. Throws where Forgejo cannot be asked or
 // nobody is signed in.
 export async function readSiteRules({ api, repository, branch, credential, get }) {
-  const text = await sourceReader({ api, repository, branch, credential, get }).text(REDIRECTS_FILE);
-  if (text === null) return { rules: [], released: [] };
-  let given;
-  try {
-    given = JSON.parse(text);
-  } catch {
-    return { unreadable: true };
-  }
-  const rules = Array.isArray(given) ? given : Array.isArray(given?.rules) ? given.rules : null;
-  if (rules === null) return { unreadable: true };
-  return { rules, released: Array.isArray(given?.released) ? given.released : [] };
+  const read = rulesFileOf(await sourceReader({ api, repository, branch, credential, get }).text(REDIRECTS_FILE));
+  return read === null ? { unreadable: true } : { rules: read.rules, released: read.released };
 }
 
-// A change's commit message.
-const messageOf = (change) => {
-  if (change.imported) {
-    const count = (verdict) => change.imported.verdicts.filter((one) => one === verdict).length;
-    return `Import redirect rules from CSV: ${count('added')} added, ${count('replaces')} replaced`;
-  }
-  if (change.order) return 'Reorder the redirect patterns';
-  if (change.remove !== undefined) return `Remove the redirect rule from ${change.remove}`;
-  if (change.release) return `Remove the automatic old address ${change.release.address}`;
-  const source = change.rule.pattern ?? change.rule.from;
-  return change.was ? `Change the redirect rule from ${change.was}` : `Add a redirect rule from ${source}`;
+// Each kind of change, by the key of the change that names it: its commit `message(change)`, and
+// what it makes, as saveRules() takes a change, of the rules, `rules(rules, change, held)`, or of
+// the file's `released`, `released(released, change, held)`.
+const CHANGES = {
+  imported: {
+    message: ({ imported }) => {
+      const count = (verdict) => imported.verdicts.filter((one) => one === verdict).length;
+      return `Import redirect rules from CSV: ${count('added')} added, ${count('replaces')} replaced`;
+    },
+    rules: (rules, { imported }, held) => importMade(rules, imported, held),
+  },
+  order: {
+    message: () => 'Reorder the redirect patterns',
+    rules: (rules, { order }) => withPatternOrder(rules, order),
+  },
+  remove: {
+    message: ({ remove }) => `Remove the redirect rule from ${remove}`,
+    rules: (rules, { remove }) => withoutRule(rules, remove),
+  },
+  release: {
+    message: ({ release }) => `Remove the automatic old address ${release.address}`,
+    released: (released, { release }, held) => withRelease(released, release, held),
+  },
+  rule: {
+    message: ({ was, rule }) => (was ? `Change the redirect rule from ${was}` : `Add a redirect rule from ${rule.pattern ?? rule.from}`),
+    rules: (rules, { was, rule }, held) => withRule(rules, { was: was ?? null, rule }, held),
+  },
 };
 
 /**
@@ -70,18 +77,17 @@ const messageOf = (change) => {
  * (withRelease()), or { refusal }; throws where Forgejo cannot be asked or answers otherwise.
  */
 export function saveChange({ api, repository, branch, credential, change, held, ask, pause }) {
+  const kind = CHANGES[Object.keys(CHANGES).find((name) => change[name] !== undefined)];
+  if (kind === undefined) throw new Error(`no change of the redirect rules is named in ${JSON.stringify(Object.keys(change))}`);
   const made = (rules, released) => {
-    if (change.release) return withRelease(released, change.release, held);
-    const changed = change.imported ? importMade(rules, change.imported, held)
-      : change.order ? withPatternOrder(rules, change.order)
-        : change.remove !== undefined ? withoutRule(rules, change.remove)
-          : withRule(rules, { was: change.was ?? null, rule: change.rule }, held);
+    if (kind.released) return kind.released(released, change, held);
+    const changed = kind.rules(rules, change, held);
     if (changed.refusal) return changed;
     const kept = withoutLapsed(released, held.posts);
     if (kept.length === released.length) return changed;
     return { rules: changed.rules ?? rules, released: kept };
   };
-  return saveRules({ api, repository, branch, credential, ask, pause, message: messageOf(change), change: made });
+  return saveRules({ api, repository, branch, credential, ask, pause, message: kind.message(change), change: made });
 }
 
 // The rules as a CSV's import makes them, as saveRules() takes a change: refused where a row would

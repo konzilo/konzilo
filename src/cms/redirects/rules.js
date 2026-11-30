@@ -217,13 +217,15 @@ export function withRule(rules, { was = null, rule }, held) {
     return { rules: next };
   }
   if (at !== -1) next.splice(at, 1);
-  if (isFilePattern(rule)) return { rules: [...next, rule] };
-  let last = -1;
-  next.forEach((one, index) => {
-    if (!isFilePattern(one)) last = index;
-  });
-  next.splice(last + 1, 0, rule);
-  return { rules: next };
+  return { rules: withAdded(next, [rule]) };
+}
+
+// `items` with `added` where a new rule stands, each in its order: an exact rule after the last
+// exact rule, a pattern last. `ruleOf(item)`: the rule an item holds, the item itself by default.
+export function withAdded(items, added, ruleOf = (item) => item) {
+  const pattern = (item) => isFilePattern(ruleOf(item));
+  const last = items.findLastIndex((item) => !pattern(item));
+  return [...items.slice(0, last + 1), ...added.filter((item) => !pattern(item)), ...items.slice(last + 1), ...added.filter(pattern)];
 }
 
 // The rules without the one whose source is `was`: { rules }, or { unchanged: true } where it is

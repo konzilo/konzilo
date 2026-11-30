@@ -34,6 +34,15 @@ export function readRules(given) {
   return { exact, patterns, released, problems, warnings };
 }
 
+// The problems of `after` that `before` does not have, as the editor tells a change's problems
+// from those the file had: by its reason alone, so that a rule the change moves keeps the problem
+// it had. Each list is as readRules() gives it.
+export function problemsGained(before, after) {
+  const said = (problem) => JSON.stringify(problem.reason);
+  const had = new Set(before.map(said));
+  return after.filter((problem) => !had.has(said(problem)));
+}
+
 // The list of the automatic old addresses an Admin removed, each { post, address }: the post's ID,
 // or its key on a site in several languages, and an address on the site as a browser sends it,
 // each once. What is not so is a problem, as a rule's is.

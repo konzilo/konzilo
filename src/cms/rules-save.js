@@ -12,15 +12,30 @@
 
 import { saveAgain } from '../forgejo-saves.js';
 import { REDIRECTS_FILE } from '../format/redirects.js';
-import { readRules } from '../intake/rules-file.js';
+import { problemsGained, readRules } from '../intake/rules-file.js';
 import { base64 } from './base64.js';
 import { contentsPath, decodedContent } from './source.js';
 
 const UNREADABLE = { name: 'redirects.unreadable', values: {} };
 
-// A problem as the save tells one from another: by its reason alone, so that a rule the change
-// moves keeps the problem it had.
-const said = (problem) => JSON.stringify(problem.reason);
+/**
+ * The source's redirects.json, as `text`, read as the editor reads it: { given, rules, released },
+ * `given` the file as parsed, a list of rules or an object that holds one as `rules`, `rules` that
+ * list and `released` the file's entries of `released`, an empty list where it has none; the same,
+ * with no rules, for no file, `text` null; or null for a file the site cannot read.
+ */
+export function rulesFileOf(text) {
+  if (text === null) return { given: { rules: [] }, rules: [], released: [] };
+  let given;
+  try {
+    given = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const rules = Array.isArray(given) ? given : Array.isArray(given?.rules) ? given.rules : null;
+  if (rules === null) return null;
+  return { given, rules, released: Array.isArray(given?.released) ? given.released : [] };
+}
 
 /**
  * Changes the site's rules. `api`, `repository` and `branch`: the source, as sourceOf() names it.
@@ -42,24 +57,16 @@ export async function saveRules({ api, repository, branch, credential, change, m
     const answer = await forgejo(contentsPath(REDIRECTS_FILE, branch));
     if (!answer.ok && answer.status !== 404) throw Object.assign(new Error(`Forgejo answered ${answer.status} for ${REDIRECTS_FILE}`), { status: answer.status });
     const file = answer.ok ? await answer.json() : null;
-    let given = { rules: [] };
-    if (file !== null) {
-      try {
-        given = JSON.parse(decodedContent(file.content));
-      } catch {
-        given = undefined;
-      }
-    }
-    const rules = Array.isArray(given) ? given : Array.isArray(given?.rules) ? given.rules : null;
-    if (rules === null) return { refusal: UNREADABLE };
+    const read = rulesFileOf(file === null ? null : decodedContent(file.content));
+    if (read === null) return { refusal: UNREADABLE };
+    const { given, rules } = read;
     const listed = Array.isArray(given) ? undefined : given.released;
-    const changed = change(rules, Array.isArray(listed) ? listed : []);
+    const changed = change(rules, read.released);
     if (changed.refusal) return { refusal: changed.refusal };
     if (changed.unchanged) return { saved: true };
     const next = changed.rules ?? rules;
     const released = changed.released ?? listed;
-    const before = new Set(readRules({ rules, released: listed }).problems.map(said));
-    const refused = readRules({ rules: next, released }).problems.find((problem) => !before.has(said(problem)));
+    const [refused] = problemsGained(readRules({ rules, released: listed }).problems, readRules({ rules: next, released }).problems);
     if (refused) return { refusal: refused.reason };
     const { released: _listed, ...rest } = Array.isArray(given) ? {} : given;
     const kept = released === undefined || (Array.isArray(released) && released.length === 0) ? {} : { released };
