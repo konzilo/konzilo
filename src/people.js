@@ -77,7 +77,8 @@ export async function putInRoleTeam(call, teams, { name, team: wanted }) {
 }
 
 // Makes sure of each of `people`, as peopleOf() gives them, at a start (ADR 0007, ADR 0008):
-// their account, made with their password where Forgejo has none; a second factor, enrolled
+// their account, made with their password where Forgejo has none, and its sign-in open where the
+// *Users* page shut it; a second factor, enrolled
 // through Forgejo's forms, whose key `state` keeps; and the team of their role and no other
 // role's. It changes nothing that is already so. A person whose account Forgejo has already,
 // with no key `state` keeps, is enrolled where the seed signs in as them with the password it has
@@ -100,6 +101,9 @@ export async function seedPeople(people, { call, teams, enrol, known, remember, 
     const found = await call('GET', `/users/${encodeURIComponent(name)}`);
     must(`looking for the account ${name}`, found, 200, 404);
     const made = found.status === 404;
+    // A person the *Users* page removed has their sign-in opened again, since the setting wins at
+    // every start (ADR 0008).
+    if (!made && found.body?.prohibit_login === true) must(`opening the sign-in of ${name}`, await call('PATCH', `/admin/users/${encodeURIComponent(name)}`, { prohibit_login: false }), 200);
     if (made || !known(keyFile)) {
       const password = passwordOf(name);
       if (made) {
