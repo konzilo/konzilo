@@ -386,8 +386,9 @@ function checkPresentations(described, components) {
 // description declares, by the presentation's name, as a path
 // from the site's root (`{ cards: './src/components/Cards.astro' }`). Body
 // renders each post list with its presentation's component, given `posts`,
-// the posts the list shows, each { entry, url }, the post's entry and its
-// address below the site's base, or null for a type without one; `options`,
+// the posts the list shows, each { entry, url, documents }, the post's entry,
+// its address below the site's base, or null for a type without one, and its
+// documents (documentsOf() of documents.js); `options`,
 // the presentation's options as the list sets them; and `empty`, the text
 // for a list that matches nothing. A declared presentation without a
 // component fails Astro's start and every build, naming it.

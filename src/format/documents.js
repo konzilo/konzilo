@@ -14,6 +14,13 @@ export const DOCUMENTS_FOLDER = 'documents';
 // The type of a field of the site's own that names documents.
 export const DOCUMENT = 'document';
 
+// The collection of a site's content collections that holds the documents' facts, which a site
+// has when a type of it names documents.
+export const DOCUMENTS_COLLECTION = DOCUMENTS_FOLDER;
+
+// Whether a field of any of `types`, a checked site description's, names documents.
+export const namesDocuments = (types) => Object.values(types).some((type) => type.fields.some((field) => field.kind === DOCUMENT));
+
 // The largest document the site takes.
 export const MOST_DOCUMENT_BYTES = 100 * 1024 * 1024;
 
