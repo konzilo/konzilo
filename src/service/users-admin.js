@@ -202,8 +202,10 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
   };
 
   // A removed account deleted, once the name typed to confirm it, `confirmation`, is its username
-  // exactly, case included, as the accounts' program reads it from Forgejo, never as the address
-  // names it: learnt from the feed first who pushed each of its saves, else nothing is deleted.
+  // exactly, case included, as the removed accounts are listed and as the accounts' program reads
+  // it from Forgejo again, never as the address names it: learnt from the feed first who pushed
+  // each of its saves, else nothing is deleted. A name typed that is not the listed username is
+  // refused before the feed is read, so that a typing mistake says so whatever the feed does.
   const MISMATCH = { problems: { confirmation: 'mismatch' } };
   const erase = async (incoming, outgoing, login, withRemoved) => {
     const given = await jsonOf(incoming, outgoing, ROLE_LIMIT);
@@ -211,6 +213,11 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
     const { confirmation } = given ?? {};
     if (typeof confirmation !== 'string' || confirmation === '') return answerJson(outgoing, 400, MISMATCH);
     if (!isPersonName(login) || reserved.has(login.toLowerCase())) return answerJson(outgoing, 404, {});
+    const removed = await removedAccounts();
+    if (troubled(outgoing, removed)) return undefined;
+    const account = removed.removed.find((one) => one.login.toLowerCase() === login.toLowerCase());
+    if (account === undefined) return answerJson(outgoing, 404, {});
+    if (confirmation !== account.login) return answerJson(outgoing, 400, MISMATCH);
     await learnPushes();
     const answer = await ask({ kind: 'delete', login, confirmation });
     if (answer.refused === 'mismatch') return answerJson(outgoing, 400, MISMATCH);
