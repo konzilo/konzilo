@@ -17,6 +17,14 @@ export const CORE_ACCOUNTS = Object.freeze([INSTANCE_ACCOUNT, ...MACHINE_ACCOUNT
 // Each role a person may have, with the team of the site's organisation that gives it.
 export const ROLES = Object.freeze({ admin: 'admins', editor: 'editors', reviewer: 'reviewers' });
 
+// The role a person has, by the names of the site's teams they are in, as the build counts it: a
+// Reviewer wherever they are in `reviewers`, since a Reviewer's change is never meant, then an Admin,
+// then an Editor (ADR 0008); null for someone in none of the three.
+export function roleOf(teams) {
+  const names = new Set(teams);
+  return ['reviewer', 'admin', 'editor'].find((role) => names.has(ROLES[role])) ?? null;
+}
+
 // The roles by name, as a refusal lists them: `admin, editor or reviewer`.
 const ROLE_NAMES = `${Object.keys(ROLES).slice(0, -1).join(', ')} or ${Object.keys(ROLES).at(-1)}`;
 
