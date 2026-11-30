@@ -147,3 +147,22 @@ test('says where each term\'s page is, by the term\'s source file and its name',
   assert.deepEqual(run(files, described, { preview: Object.keys(files) }).termPages, [{ file: 'topics/tttttttttttt.json', title: 'Harbours', address: '/topics/harbours/' }]);
   assert.deepEqual(run(files, described).termPages, [], 'a draft\'s term has no page on the public site');
 });
+
+// A share link's build (ADR 0032): the published posts and the one post shared, as its latest saved
+// version, whatever its own status and moment, and no other draft or scheduled post.
+test('a share link\'s run writes the post it shares now, a draft or a scheduled post ahead of its moment, and nothing else not yet published', () => {
+  const files = {
+    'pages/a-draft.md': draft('A draft', { date: later }),
+    'pages/b-scheduled.md': draft('Scheduled', { status: 'scheduled', date: later }),
+    'pages/c-other.md': draft('Other'),
+    'pages/d-live.md': sourcePost({ title: 'Live', status: 'published' }, 'Words.'),
+  };
+  for (const [shared, page] of [['pages/a-draft.md', 'pages/a-draft.md'], ['pages/b-scheduled.md', 'pages/scheduled.md']]) {
+    const result = run(files, site, { share: shared });
+    assert.deepEqual(result.refusals, []);
+    assert.deepEqual(Object.keys(written(result)).filter((path) => path.startsWith('pages/')).sort(), [page, 'pages/live.md'].sort());
+    const post = result.posts.find(({ file }) => file === shared);
+    assert.equal(post.state, 'live');
+    assert.ok(post.address.startsWith('/pages/'));
+  }
+});

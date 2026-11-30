@@ -190,14 +190,15 @@
 		# open until they change, a form's revisions, at /_konzilo/revisions (ADR 0074), the
 		# deleted posts, terms and image library entries, at /_konzilo/deleted (ADR 0077), an
 		# Admin's purge of one or of a passage, at /_konzilo/purge, with the search for a passage
-		# at /_konzilo/purge/search (ADR 0078), the consent records, an Admin's, at
+		# at /_konzilo/purge/search (ADR 0078), the share links of a post, at /_konzilo/shares
+		# (ADR 0032), the consent records, an Admin's, at
 		# /_konzilo/consent-records (ADR 0049), the addresses visitors asked for in vain, at
 		# /_konzilo/not-found (ADR 0040), the counts of what the site's policy blocked, at
 		# /_konzilo/violations (ADR 0051), the incoming feeds, at /_konzilo/feeds (ADR 0079), the
 		# list of titles internal links are chosen from, at /_konzilo/titles (ADR 0035), and what
 		# the Redirects page lists, at /_konzilo/redirects (ADR 0036), from the service, which asks
 		# Forgejo who is asking.
-		@service path /_konzilo/status /_konzilo/thumbnail /_konzilo/submissions /_konzilo/submissions/* /_konzilo/mail /_konzilo/personal-data /_konzilo/personal-data.csv /_konzilo/locks /_konzilo/locks/* /_konzilo/revisions /_konzilo/deleted /_konzilo/purge /_konzilo/purge/search /_konzilo/consent-records /_konzilo/consent-records.csv /_konzilo/not-found /_konzilo/not-found/* /_konzilo/violations /_konzilo/feeds /_konzilo/feeds/* /_konzilo/titles /_konzilo/redirects
+		@service path /_konzilo/status /_konzilo/thumbnail /_konzilo/submissions /_konzilo/submissions/* /_konzilo/mail /_konzilo/personal-data /_konzilo/personal-data.csv /_konzilo/locks /_konzilo/locks/* /_konzilo/revisions /_konzilo/deleted /_konzilo/purge /_konzilo/purge/search /_konzilo/consent-records /_konzilo/consent-records.csv /_konzilo/not-found /_konzilo/not-found/* /_konzilo/violations /_konzilo/feeds /_konzilo/feeds/* /_konzilo/titles /_konzilo/shares /_konzilo/shares/* /_konzilo/redirects
 		handle @service {
 			reverse_proxy {$KONZILO_PEER_EDITORS:http://editors:4100} {
 				header_up -X-Real-IP
@@ -212,13 +213,28 @@
 }
 
 # The live preview (ADR 0032), on an origin of its own, since a page there is written by
-# an editor and this host holds a token. Its gate decides all of what it answers.
+# an editor and this host holds a token. Its gate decides all of what it answers, but a share
+# link's address, /share/ and below, which the service in its role for editors answers from the
+# share's build, checking the share's cookie at every request, so that a link never reaches the
+# dev server. A secret posted is cut off at four kilobytes, and nothing is logged.
 :{$KONZILO_PORT_PREVIEW} {
 	import own_hosts
 	handle {
-		reverse_proxy {$KONZILO_PEER_PREVIEW:http://127.0.0.1:4000} {
-			flush_interval -1
-			header_up -X-Real-IP
+		@share path /share /share/*
+		handle @share {
+			request_body {
+				max_size 4KB
+			}
+			reverse_proxy {$KONZILO_PEER_EDITORS:http://editors:4100} {
+				header_up -Authorization
+				header_up -X-Real-IP
+			}
+		}
+		handle {
+			reverse_proxy {$KONZILO_PEER_PREVIEW:http://127.0.0.1:4000} {
+				flush_interval -1
+				header_up -X-Real-IP
+			}
 		}
 	}
 }

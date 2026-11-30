@@ -769,6 +769,19 @@ test('says where the live preview is, and which collections have pages to show t
   assert.deepEqual(without, { language: 'en' });
 });
 
+// Share links (ADR 0032) open on the live preview's host: each post's form has their field beside its
+// status where this copy has that host, which writes nothing to the post's file, and none where not.
+test('gives each post\'s form its share links beside its status, where the live preview has a host', () => {
+  const place = { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' };
+  const names = (config) => config.collections.filter((one) => Object.values(description.types).some((type) => type.collection === one.name)).map((one) => one.fields.map((made) => made.name));
+  for (const fields of names(cmsConfig(description, { ...place, preview: 'http://localhost:3' }))) {
+    assert.equal(fields[fields.indexOf('group-status') + 1], 'konzilo-shares', fields.join(' '));
+  }
+  const shares = cmsConfig(description, { ...place, preview: 'http://localhost:3' }).collections[0].fields.find((made) => made.name === 'konzilo-shares');
+  assert.deepEqual({ ...shares, i18n: undefined }, { name: 'konzilo-shares', label: 'Share links', widget: 'konzilo-shares', required: false, languages: [], i18n: undefined });
+  for (const fields of names(cmsConfig(description, place))) assert.ok(!fields.includes('konzilo-shares'));
+});
+
 test('holds search and sharing per language on a site in several', () => {
   const { language: _one, ...declared } = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
   declared.languages = ['sv_SE', 'en_GB'];

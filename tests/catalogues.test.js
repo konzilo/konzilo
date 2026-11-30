@@ -62,7 +62,7 @@ for (const name of files.filter((one) => one !== `${SOURCE_LANGUAGE}.json`)) {
 // names each text whole, as `say('body.loading')`, so that a name it asks for and the source can
 // be held side by side: a name the source lacks would throw in the editor, and a text no code
 // names is dead.
-const EDITOR_AREAS = ['body', 'image', 'structure', 'preview', 'publishing', 'submissions', 'mail', 'personalData', 'violations', 'parts', 'authors', 'groups', 'lock', 'history', 'deleted', 'passage', 'schedule', 'notFound', 'redirects', 'feeds', 'serviceCheck'];
+const EDITOR_AREAS = ['body', 'image', 'structure', 'preview', 'publishing', 'submissions', 'mail', 'personalData', 'violations', 'parts', 'authors', 'groups', 'lock', 'history', 'deleted', 'passage', 'schedule', 'notFound', 'redirects', 'feeds', 'serviceCheck', 'shares'];
 const editorCode = fileURLToPath(new URL('../src/cms/', import.meta.url));
 const namedInCode = () => {
   const name = new RegExp(String.raw`(['"\`])((?:${EDITOR_AREAS.join('|')})\.[a-zA-Z0-9.-]+)\1`, 'g');
@@ -91,6 +91,15 @@ test('every text the preview\'s own pages name is in the source, and every text 
   assert.ok(named.size > 0);
   assert.deepEqual([...named].filter((key) => !Object.hasOwn(source, key)), [], 'names the source does not have');
   assert.deepEqual(Object.keys(source).filter((key) => key.startsWith('previewTab.') && !named.has(key)), [], 'texts no code names');
+});
+
+// A share link's own pages (ADR 0032), which the service answers on the preview's host, name their
+// texts whole in their module, as the preview's own pages do.
+test('every text a share link\'s own pages name is in the source, and every text of their area is named there', () => {
+  const named = new Set([...readFileSync(fileURLToPath(new URL('../src/service/share-pages.js', import.meta.url)), 'utf8').matchAll(/['"`](share\.[a-zA-Z0-9.-]+)['"`]/g)].map(([, found]) => found));
+  assert.ok(named.size > 0);
+  assert.deepEqual([...named].filter((key) => !Object.hasOwn(source, key)), [], 'names the source does not have');
+  assert.deepEqual(Object.keys(source).filter((key) => key.startsWith('share.') && !named.has(key)), [], 'texts no code names');
 });
 
 // A scheduled post's triggers in words, which the publish status and the preview's toolbar share,
