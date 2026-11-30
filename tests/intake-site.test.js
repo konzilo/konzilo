@@ -1105,13 +1105,13 @@ describe('source files as the editing tool writes them', () => {
   test('hold a body\'s links and images by ID and place', () => {
     const body = source.find((one) => one.path.startsWith('articles/') && one.content.includes('Every element of body text')).content;
     assert.match(body, /\[a page of the site\]\(konzilo:[0-9a-f]{12}\)/);
-    assert.match(body, /!\[A landscape with a low sun\]\(\/media\/every-element-[0-9a-f]{10}\.webp\)/);
+    assert.match(body, /!\[A landscape with a low sun\]\(\/media\/golden-harbours-and-the-harbour-898a545757\.webp\)/);
   });
 
   test('hold a body\'s image with a display width by its place, with its display width', () => {
-    const published = [{ path: 'pages/a-figure.md', content: '---\ntitle: "A figure"\ndate: 2026-01-17T08:00:00Z\nmodified: 2026-01-17T08:00:00Z\n---\n\n![A flow](../media/a-figure-0123456789.webp "width=632")\\\nThe flow\n' }];
+    const published = [{ path: 'pages/a-figure.md', content: '---\ntitle: "A figure"\ndate: 2026-01-17T08:00:00Z\nmodified: 2026-01-17T08:00:00Z\n---\n\n![A flow](../media/a-flow-0123456789.webp "width=632")\\\nThe flow\n' }];
     const [page] = sourceFrom(description, published).filter(({ path }) => path.startsWith('pages/'));
-    assert.match(page.content, /\n!\[A flow\]\(\/media\/a-figure-0123456789\.webp "width=632"\)\\\nThe flow\n$/);
+    assert.match(page.content, /\n!\[A flow\]\(\/media\/a-flow-0123456789\.webp "width=632"\)\\\nThe flow\n$/);
   });
 
   // A draft publishes nothing, so what the intake writes gives back all but the draft.

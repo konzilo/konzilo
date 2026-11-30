@@ -9,7 +9,7 @@
 
 import { isDisplayWidth } from '../../format/body.js';
 import { heldFocalPoint } from '../../format/focal-point.js';
-import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER, wordsOf } from '../../format/masters.js';
+import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER, stemOf } from '../../format/masters.js';
 import { kindOf } from '../../format/originals.js';
 import { base64 } from '../base64.js';
 import { contentsPath, decodedContent } from '../source.js';
@@ -21,10 +21,6 @@ const BLOBS_AT_ONCE = 30;
 const EXTENSIONS = { jpeg: 'jpg', png: 'png', webp: 'webp', svg: 'svg' };
 
 const hex = (buffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-
-
-// A file's name as words a site's address can hold, with no leading or trailing hyphen.
-export const stemOf = wordsOf;
 
 // An address as the name below the media folder it means, or null.
 export function mediaNameOf(address) {

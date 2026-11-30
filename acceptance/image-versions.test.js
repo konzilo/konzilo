@@ -27,7 +27,7 @@ const ARTICLE = '/every-element/';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 // The figure: 1264 px wide, a drawing with lines a pixel wide, lossless, meant to be read at 632.
-const FIGURE = { alt: 'A flow of work', master: 'every-element-0123456789.webp', width: 1264, height: 800, display: 632 };
+const FIGURE = { alt: 'A flow of work', master: 'a-flow-of-work-0123456789.webp', width: 1264, height: 800, display: 632 };
 
 async function figureMaster() {
   const lines = Array.from({ length: FIGURE.width / 8 }, (_, at) => `<rect x="${at * 8}" y="0" width="1" height="${FIGURE.height}" fill="#222"/>`).join('');

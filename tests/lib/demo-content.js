@@ -20,7 +20,7 @@ export const OWN_DEMO = Object.freeze({
 // Writes it into `folder`, a site repository's demo-content/, with the article's image in media/.
 export async function writeOwnDemoContent(folder) {
   const image = await plainImage(sharp, { width: 800, height: 600, format: 'webp' });
-  const master = `lamps-along-the-northern-quay-${shortHash(image)}.webp`;
+  const master = `lit-lamps-on-a-quay-${shortHash(image)}.webp`;
   mkdirSync(join(folder, 'media'), { recursive: true });
   writeFileSync(join(folder, 'media', master), image);
   const { article, page } = OWN_DEMO;
