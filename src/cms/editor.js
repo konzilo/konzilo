@@ -33,6 +33,7 @@ import { registerDeleted } from './deleted/register.js';
 import { registerPassage } from './passage/register.js';
 import { registerNotFound } from './not-found/register.js';
 import { registerFeeds } from './feeds/register.js';
+import { registerShares } from './shares/register.js';
 import { chosenLanguage, followSite, languageChanged, loadedWith, say, useInterfaceLanguage } from './interface-language.js';
 import './form.css';
 // The preview's window hides its pane by these; template.js, which shows it, is read by tests too.
@@ -67,6 +68,7 @@ function start() {
   const history = registerHistory(CMS, config);
   registerBodyField(CMS, config);
   registerPublishing(CMS, config);
+  registerShares(CMS);
   registerDeleted(CMS, config, { history, lock });
   registerPassage(CMS, config);
   registerNotFound(CMS, config, { lock });

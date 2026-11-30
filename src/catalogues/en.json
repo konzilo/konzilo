@@ -1082,6 +1082,7 @@
   "form.parent": "Parent",
   "form.status": "Status",
   "form.publishing": "Publishing",
+  "form.shares": "Share links",
   "form.draft": "Draft",
   "form.scheduled": "Scheduled",
   "form.published": "Published",

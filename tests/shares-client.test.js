@@ -1,0 +1,79 @@
+// What the *Share links* field in a post's form asks of the service and makes of its answers
+// (ADR 0032), before it is React: a post's links, a link made and one revoked, each with the
+// editor's credential; where the field is offered; the source files a post's links are made for;
+// and each link in words. The service's side is proved in service-shares.test.js, and the two meet
+// in a real browser in the Compose acceptance suite.
+
+import assert from 'node:assert/strict';
+import { after, describe, test } from 'node:test';
+
+import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { makeShare, readShares, revokeShare, shareShown, sharedPaths, sharingOffered } from '../src/cms/shares/client.js';
+
+const zone = process.env.TZ;
+process.env.TZ = 'Europe/Stockholm';
+after(() => {
+  process.env.TZ = zone;
+  useInterfaceLanguage('en');
+});
+
+const SHARE = { id: 'AAAAAAAAAAAAAAAAAAAAAA', kind: 'open', language: null, path: 'articles/a1b2c3d4e5f6.md', madeBy: 'ebba', madeAt: '2026-11-30T10:00:00.000Z', endsAt: '2026-12-03T10:00:00.000Z', revokedAt: null, publishedAt: null, state: 'open' };
+
+function service(status, body) {
+  const asked = [];
+  const ask = async (address, { method = 'GET', headers, body: sent }) => {
+    asked.push({ address, method, headers, body: sent === undefined ? undefined : JSON.parse(sent) });
+    return { ok: status < 400, status, json: async () => body };
+  };
+  return { asked, ask };
+}
+
+describe('asking the service', () => {
+  test('reads a post\'s links, makes one and revokes one, with the editor\'s credential', async () => {
+    const credential = () => 'token mine';
+    const listed = service(200, { shares: [SHARE] });
+    assert.deepEqual(await readShares({ credential, post: 'a1b2c3d4e5f6', ask: listed.ask }), { shares: [SHARE] });
+    const made = service(201, { link: 'http://localhost:4004/share/#secret', share: SHARE });
+    assert.deepEqual(await makeShare({ credential, path: SHARE.path, ask: made.ask }), { link: 'http://localhost:4004/share/#secret', share: SHARE });
+    const revoked = service(200, { share: { ...SHARE, state: 'revoked' } });
+    assert.deepEqual(await revokeShare({ credential, id: SHARE.id, ask: revoked.ask }), { share: { ...SHARE, state: 'revoked' } });
+    assert.deepEqual([...listed.asked, ...made.asked, ...revoked.asked].map(({ address, method, headers, body }) => [address, method, headers.authorization, body]), [
+      ['/_konzilo/shares?post=a1b2c3d4e5f6', 'GET', 'token mine', undefined],
+      ['/_konzilo/shares', 'POST', 'token mine', { path: SHARE.path }],
+      [`/_konzilo/shares/${SHARE.id}`, 'DELETE', 'token mine', undefined],
+    ]);
+  });
+
+  test('tells why a link was not made, and that the service could not be asked', async () => {
+    const credential = () => 'token mine';
+    assert.deepEqual(await makeShare({ credential, path: SHARE.path, ask: service(403, { adminOnly: true }).ask }), { adminOnly: true });
+    assert.deepEqual(await makeShare({ credential, path: SHARE.path, ask: service(409, { published: true }).ask }), { published: true });
+    assert.deepEqual(await makeShare({ credential, path: SHARE.path, ask: service(502, {}).ask }), { failed: true });
+    assert.deepEqual(await readShares({ credential, post: 'x', ask: async () => { throw new TypeError('fetch failed'); } }), { failed: true });
+    assert.equal(await readShares({ credential: () => null, post: 'x', ask: () => assert.fail('asks nothing') }), null);
+  });
+});
+
+describe('the field', () => {
+  test('is offered while the post is a draft or scheduled, and not once it is published', () => {
+    assert.equal(sharingOffered('draft'), true);
+    assert.equal(sharingOffered('scheduled'), true);
+    assert.equal(sharingOffered(''), true, 'a post with no status is a draft');
+    assert.equal(sharingOffered('published'), false);
+  });
+
+  test('makes a link for the post\'s source file, in each of the site\'s languages where it has several', () => {
+    assert.deepEqual(sharedPaths('articles', 'a1b2c3d4e5f6', []), [{ path: 'articles/a1b2c3d4e5f6.md', language: null }]);
+    assert.deepEqual(sharedPaths('articles', 'a1b2c3d4e5f6', ['en', 'sv']), [{ path: 'articles/en/a1b2c3d4e5f6.md', language: 'en' }, { path: 'articles/sv/a1b2c3d4e5f6.md', language: 'sv' }]);
+  });
+
+  test('says each link in words, in the interface language and the reader\'s time zone', () => {
+    useInterfaceLanguage('en');
+    assert.equal(shareShown(SHARE), 'Open until 3 December 2026 at 11:00, made by ebba');
+    assert.equal(shareShown({ ...SHARE, state: 'revoked', revokedAt: '2026-12-01T09:30:00.000Z' }), 'Revoked 1 December 2026 at 10:30');
+    assert.equal(shareShown({ ...SHARE, state: 'expired' }), 'Ended 3 December 2026 at 11:00');
+    assert.equal(shareShown({ ...SHARE, state: 'published', publishedAt: '2026-12-01T09:30:00.000Z' }), 'Ended when the post was published');
+    useInterfaceLanguage('sv');
+    assert.equal(shareShown(SHARE), 'Öppen till 3 december 2026 kl. 11:00, skapad av ebba');
+  });
+});
