@@ -166,7 +166,7 @@ export function titleList({ ask, site, record }) {
         if (place.type) {
           const about = built?.posts?.[path];
           const published = about?.shown === true;
-          return { id: place.id, ...language, type: place.type, collection: described.types[place.type].collection, title: said.title ?? place.id, status: said.status, published, address: published ? about.address ?? null : null, others: said.others, old: published ? about.oldAddresses ?? [] : [] };
+          return { id: place.id, ...language, type: place.type, collection: described.types[place.type].collection, title: said.title ?? place.id, status: said.status, published, address: published ? about.address ?? null : null, others: said.others, old: published ? about.oldAddresses ?? [] : [], lapsed: about?.lapsed ?? [] };
         }
         const address = built?.terms?.[path] ?? null;
         return { id: place.id, ...language, taxonomy: place.taxonomy, collection: described.taxonomies[place.taxonomy].collection, title: said.title ?? place.id, published: address !== null, address, old: address === null ? [] : built?.termOldAddresses?.[path] ?? [] };

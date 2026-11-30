@@ -195,6 +195,30 @@ describe('a build', () => {
     assert.deepEqual(second.termOldAddresses, { 'topics/tttttttttttt.json': ['/topics/harbours/'] });
   });
 
+  test('records each post\'s removed old addresses that count no more, which the Redirects page takes out of redirects.json (ADR 0036)', async () => {
+    // Every save is an Admin's, Anna's, as the pushers say.
+    let source = null;
+    const roles = {
+      read: async () => {
+        const folder = join(source, '..', 'anna-roles');
+        mkdirSync(folder, { recursive: true });
+        const hashes = execFileSync('git', ['log', '--format=%H'], { cwd: source, encoding: 'utf8' }).trim().split('\n');
+        writeFileSync(join(folder, 'admins.json'), '["anna"]');
+        writeFileSync(join(folder, 'reviewers.json'), '[]');
+        writeFileSync(join(folder, 'pushers.json'), JSON.stringify(Object.fromEntries(hashes.map((hash) => [hash, 'anna']))));
+        return { admins: join(folder, 'admins.json'), reviewers: join(folder, 'reviewers.json'), pushers: join(folder, 'pushers.json') };
+      },
+    };
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') }, { roles });
+    source = site.remote.source;
+    const first = await site.build()();
+    assert.equal(first.posts['articles/aaaaaaaaaaaa.md'].lapsed, undefined);
+    site.save({ 'redirects.json': '{ "rules": [], "released": [{ "post": "aaaaaaaaaaaa", "address": "/first/" }] }' });
+    const second = await site.build()();
+    assert.deepEqual(second.refusals, []);
+    assert.deepEqual(second.posts['articles/aaaaaaaaaaaa.md'].lapsed, ['/first/']);
+  });
+
   test('after a purge, drops its checkouts, takes both repositories as they now are, and makes a release of its own, alone (ADR 0078)', async () => {
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
     await site.build()();

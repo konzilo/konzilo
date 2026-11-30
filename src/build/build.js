@@ -38,6 +38,9 @@ function postsFrom(report, versions) {
     shown: post.shown,
     // The automatic old addresses its content file holds, which the Redirects page lists.
     ...(post.oldAddresses ? { oldAddresses: post.oldAddresses } : {}),
+    // The old addresses an Admin removed whose entry counts no more, which the Redirects page takes
+    // out of the source's redirects.json at its next save.
+    ...(post.lapsed ? { lapsed: post.lapsed } : {}),
     version: versions[post.file],
     refusals: about(report.refusals, post.file),
     warnings: about(report.warnings, post.file),
