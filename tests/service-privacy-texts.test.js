@@ -289,6 +289,39 @@ describe('the Privacy texts page, for Admins', () => {
     }
   });
 
+  // A personal link in the service's data, made `madeDaysAgo` days ago to last `days` days, as
+  // shares.js keeps it.
+  let links = 0;
+  const personalKept = ({ madeDaysAgo, days }) => {
+    links += 1;
+    const day = 86_400_000;
+    const made = Date.now() - madeDaysAgo * day;
+    store.prepare("INSERT INTO share_link (id, kind, post, path, secret_hash, made_by, made_at, ends_at, address) VALUES (?, 'personal', 'a1b2c3d4e5f6', 'articles/a1b2c3d4e5f6.md', ?, 'erik', ?, ?, 'adviser@example.org')")
+      .run(`link${String(links).padStart(18, '0')}`, Buffer.from([links]), new Date(made).toISOString(), new Date(made + days * day).toISOString());
+  };
+
+  test('tells of personal links while a record of one is kept, where the server now allows none or the site sends no mail', async () => {
+    personalKept({ madeDaysAgo: 10, days: 3 });
+    for (const options of [{ kinds: [] }, { kinds: ['open'] }, { mail: false }]) {
+      await start({ shares: true, ...options });
+      const personal = section(await sectionsOf(), 'personal-shares');
+      assert.ok(personal, JSON.stringify(options));
+      assert.match(personal.text, /30 days after the link has ended/);
+    }
+    store.prepare('DELETE FROM share_link').run();
+    assert.equal(section(await sectionsOf(), 'personal-shares'), undefined, 'and nothing once none is kept');
+  });
+
+  test('says a link lasts as long as the longest personal link still open, where an Admin has since lowered the days', async () => {
+    settingsSaved = { shareLinks: { days: 3 } };
+    personalKept({ madeDaysAgo: 1, days: 14 });
+    personalKept({ madeDaysAgo: 25, days: 21 });
+    await start({ shares: true });
+    assert.match(section(await sectionsOf(), 'personal-shares').text, /lasts 14 days at most/, 'not the 21 days of one that has ended');
+    store.prepare('DELETE FROM share_link').run();
+    assert.match(section(await sectionsOf(), 'personal-shares').text, /lasts 3 days at most/);
+  });
+
   test('says nothing of personal links where the site sends no mail, and tells of them once it does', async () => {
     await start({ shares: true, mail: false });
     assert.equal(section(await sectionsOf(), 'personal-shares'), undefined);

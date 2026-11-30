@@ -157,7 +157,7 @@ const stateOf = (row, at) => {
 };
 
 // The links in `store`, as store.js opens it: { make(link), remove(id), ofPost(post), every(),
-// byId(id), byHash(hash), revoke(id, at), published(id, at), open(at), forgetEnded(openBefore,
+// keepsPersonal(), whether a personal link's record is kept, byId(id), byHash(hash), revoke(id, at), published(id, at), open(at), forgetEnded(openBefore,
 // personalBefore), forgetPost(post), endAt(id, at) }, the last moving a link's end earlier; and a
 // personal link's codes, wrong tries and openings: { codeAsked(link, hash, at), which gives the
 // code's row, codeRemoved(row), codesSince(link, at), the codes asked for after `at`, the earliest
@@ -170,6 +170,7 @@ export function shareStore(store) {
   const remove = store.prepare('DELETE FROM share_link WHERE id = ?');
   const ofPost = store.prepare('SELECT * FROM share_link WHERE post = ? ORDER BY made_at DESC, id');
   const every = store.prepare('SELECT * FROM share_link ORDER BY made_at DESC, id');
+  const keepsPersonal = store.prepare("SELECT 1 FROM share_link WHERE kind = 'personal' LIMIT 1");
   const byId = store.prepare('SELECT * FROM share_link WHERE id = ?');
   const byHash = store.prepare('SELECT * FROM share_link WHERE secret_hash = ?');
   const revoke = store.prepare('UPDATE share_link SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL AND published_at IS NULL AND ends_at > ?');
@@ -205,6 +206,7 @@ export function shareStore(store) {
     remove: (id) => store.forgot(Number(remove.run(id).changes)),
     ofPost: (post) => ofPost.all(post),
     every: () => every.all(),
+    keepsPersonal: () => keepsPersonal.get() !== undefined,
     byId: (id) => byId.get(id) ?? null,
     byHash: (hash) => byHash.get(hash) ?? null,
     revoke: (id, at) => Number(revoke.run(at, id, at).changes) > 0,
@@ -245,8 +247,8 @@ export function shareStore(store) {
 // title, by its source file, a Map, which the *Share links* page names a post by; it throws where
 // the source cannot be read. `kinds`: the kinds the server allows, OPEN and PERSONAL, and
 // `ceilings`: its { days, recordDays }, the latter null where it sets none, as share-settings.js
-// reads them; with no kind, nothing here answers but `404`, and the timed duty ends every open
-// link. `now()`: the moment. `newSecret()`, `newId()`: 32 and 16 random bytes. `newCode()`: a
+// reads them; with no kind, nothing here answers but `404`, but the *Share links* page's list of
+// the records still kept, and the timed duty ends every open link. `now()`: the moment. `newSecret()`, `newId()`: 32 and 16 random bytes. `newCode()`: a
 // one-time code's number, below a million.
 export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, personOf, isPost = () => true, readSource, deliver = null, postTitles = async () => new Map(), kinds = SERVER_DEFAULTS.kinds, ceilings = SERVER_DEFAULTS.ceilings, settingsWait = SETTINGS_WAIT, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16), newCode = () => randomInt(0, 1_000_000) }) {
   const links = shareStore(store);
@@ -389,8 +391,11 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
 
   // The *Share links* page's list, an Admin's alone: every link of the site, open, and ended while
   // its record is kept, the latest made first, each with its post's ID and title, a personal one
-  // with its recipient and openings, as its post's form shows them. An Editor is told only that the
-  // page is an Admin's. A post whose title cannot be read is named by its ID.
+  // with its recipient and openings, as its post's form shows them, with the kinds the server
+  // allows, which the page filters by. A link of a kind the server no longer allows is not listed,
+  // but a personal link that has ended, whose record outlives the setting and is listed while it
+  // is kept. An Editor is told only that the page is an Admin's. A post whose title cannot be read
+  // is named by its ID.
   const answerSiteShares = async (outgoing, person) => {
     if (!await person.admin()) return answerJson(outgoing, 403, { adminOnly: true });
     let titles = new Map();
@@ -401,12 +406,13 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     }
     const failed = buildsFailed();
     const openings = links.everyOpening();
-    const shares = links.every().filter((row) => allowed(row.kind)).map((row) => ({
+    const listed = (row) => allowed(row.kind) || (row.kind === PERSONAL && stateNow(row) !== OPEN);
+    const shares = links.every().filter(listed).map((row) => ({
       ...shown(row, { failed, openings: openings.get(row.id) ?? [] }),
       post: row.post,
       title: titles.get(row.path) ?? null,
     }));
-    return answerJson(outgoing, 200, { shares });
+    return answerJson(outgoing, 200, { shares, kinds });
   };
 
   const answerShares = async (incoming, outgoing, below, searchParams) => {
@@ -682,8 +688,10 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
 
     async answer(incoming, outgoing, pathname, searchParams) {
       const api = pathname === SHARES_PATH || pathname.startsWith(`${SHARES_PATH}/`);
-      // With no kind allowed, there are no share links: nothing answers but `404`.
-      if (kinds.length === 0) {
+      // With no kind allowed, there are no share links: nothing answers but `404`, but the *Share
+      // links* page's list, since a personal link's record outlives the setting.
+      const siteList = pathname === SHARES_PATH && incoming.method === 'GET' && !searchParams.has('post');
+      if (kinds.length === 0 && !siteList) {
         incoming.resume();
         if (api) return answerJson(outgoing, 404, {});
         outgoing.writeHead(404, { ...SHARED, 'content-type': 'text/plain; charset=utf-8' });
@@ -738,13 +746,19 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       writeOpenLinks();
     },
 
-    // Whether a personal link, which keeps a record of who opened it, can be made now: the server
-    // allows them, and the site sends mail.
-    personalNow,
-
-    // The days a link lasts and a personal link's record is kept, { days, recordDays }, as the site
-    // settings give them now, under the server's ceilings; throws where they cannot be read.
-    figures: async () => figuresOf(await siteSettings()),
+    // What the privacy texts say of personal links, which keep a record of who opened them, where
+    // one can be made now, the server allowing them and the site sending mail, or a record of one
+    // is still kept, whatever the server allows now: { days, recordDays }, the most days a personal
+    // link still open lasts, the days an Admin set where no such link was made to last longer, and
+    // the days a record is kept after its link ends, as the site settings give them now, under the
+    // server's ceilings; else null. Throws where the site settings cannot be read.
+    async privacyFigures() {
+      if (!personalNow() && !links.keepsPersonal()) return null;
+      const { days, recordDays } = figuresOf(await siteSettings());
+      const lasting = links.open(at()).filter((row) => row.kind === PERSONAL)
+        .map((row) => Math.ceil((new Date(row.ends_at).getTime() - new Date(row.made_at).getTime()) / DAY));
+      return { days: Math.max(days, ...lasting), recordDays };
+    },
 
     // A post purged (ADR 0078): its links deleted, and their builds with them.
     forgetPost(post) {

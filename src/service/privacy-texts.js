@@ -77,10 +77,10 @@ const plain = (paragraph) => paragraph.map((part) => (typeof part === 'string' ?
 // paragraphs as copied. `revision`: the consent revision of the release in use. `site`: the site
 // description in use. `forms`: the forms it declares. `retention(form)`: the days a form's
 // submissions are kept. `mailed`: whether the site mails them. `personalShares`: where personal
-// share links can be made, the server allowing them and the site sending mail, each of which keeps
-// its recipient's address and when they opened it (ADR 0032), the days a link lasts and the days
-// that record is kept after it ends, { days, recordDays }, as an Admin set them under the server's
-// ceilings; else null. `notFound`: whether the site counts the addresses not found. `language`:
+// share links can be made, the server allowing them and the site sending mail, or a record of one
+// is still kept, each of which keeps its recipient's address and when they opened it (ADR 0032),
+// the most days a link lasts and the days that record is kept after it ends, { days, recordDays },
+// as shares.js's privacyFigures() gives them; else null. `notFound`: whether the site counts the addresses not found. `language`:
 // the suggestions', and `interfaceLanguage` the explanations'.
 export function privacySections({ revision, site, forms, retention, mailed, personalShares = null, notFound, language, interfaceLanguage }) {
   const say = (name, values) => joined(textParts(language, name, values));
@@ -193,7 +193,8 @@ const holdsRegistry = (held) => isObject(held) && isObject(held.registry) && Arr
 // releases the web server serves, or null. `notFound`: whether the site counts the addresses not
 // found. `personalShares()`: the figures personal share links keep a record by, as
 // privacySections() takes them, where one can be made now, the server allowing them and the site
-// sending mail, else null; it throws where they cannot be read. Where it is null, there is none.
+// sending mail, or a record of one is still kept, else null; it throws where they cannot be read.
+// Where it is null, there is none.
 // `adminOf(credential)`: as answers.js's asAdmin() takes it. `now()`: the moment. `warn`: the
 // service's log.
 //

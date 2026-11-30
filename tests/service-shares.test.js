@@ -726,7 +726,8 @@ describe('share links', () => {
     assert.equal((await make(DRAFT)).status, 404);
     assert.equal((await makePersonal(DRAFT)).status, 404);
     assert.equal((await ask('GET', '/_konzilo/shares?post=a1b2c3d4e5f6')).status, 404);
-    assert.equal((await ask('GET', '/_konzilo/shares', { headers: ADMIN })).status, 404, 'nor the Share links page\'s list');
+    assert.deepEqual((await ask('GET', '/_konzilo/shares', { headers: ADMIN })).body, { shares: [], kinds: [] }, 'the Share links page lists no link still open');
+    assert.equal((await ask('GET', '/_konzilo/shares', { headers: EDITOR })).status, 403);
     assert.equal((await ask('DELETE', `/_konzilo/shares/${open.share.id}`)).status, 404);
     for (const path of ['/share/', `/share/${open.share.id}/a-draft/`, `/share/${open.share.id}/?post`, `/share/${open.share.id}`]) {
       const answer = await ask('GET', path, { headers: {}, cookie });
@@ -737,6 +738,25 @@ describe('share links', () => {
     await service.shareDuty();
     assert.deepEqual(listed(), [], 'the builder builds none');
     assert.deepEqual(store.prepare('SELECT ends_at FROM share_link ORDER BY made_at').all().map(({ ends_at: ends }) => ends), ['2026-11-30T10:00:00.000Z', '2026-11-30T10:00:00.000Z']);
+    assert.deepEqual((await ask('GET', '/_konzilo/shares', { headers: ADMIN })).body.shares.map(({ kind, state }) => [kind, state]), [['personal', 'expired']], 'a personal link\'s record is listed while it is kept, an open link not at all');
+    clock = new Date('2026-12-30T10:00:01Z');
+    await service.shareDuty();
+    assert.deepEqual((await ask('GET', '/_konzilo/shares', { headers: ADMIN })).body.shares, [], 'and gone once forgotten');
+  });
+
+  test('with personal links turned off, the Share links page lists their ended links while their records are kept, and offers open links alone', async () => {
+    const { share } = (await makePersonal(DRAFT)).body;
+    clock = new Date('2026-11-30T11:00:00Z');
+    const open = (await make(DRAFT)).body.share;
+    await restart({ kinds: ['open'] });
+    let list = (await ask('GET', '/_konzilo/shares', { headers: ADMIN })).body;
+    assert.deepEqual(list.kinds, ['open']);
+    assert.deepEqual(list.shares.map(({ id }) => id), [open.id], 'not the personal link, not yet ended');
+    await service.shareDuty();
+    list = (await ask('GET', '/_konzilo/shares', { headers: ADMIN })).body;
+    assert.deepEqual(list.shares.map(({ id, state }) => [id, state]), [[open.id, 'open'], [share.id, 'expired']]);
+    assert.equal(list.shares[1].address, 'adviser@example.org', 'with its recipient');
+    assert.deepEqual((await listOf()).shares.map(({ id }) => id), [open.id], 'while the post\'s form lists the kinds it may make alone');
   });
 
   test('a link lasts the days an Admin sets, and a change holds for new links', async () => {

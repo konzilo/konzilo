@@ -10,6 +10,9 @@ import { momentShown } from '../submissions/client.js';
 
 const SHARES_PATH = '/_konzilo/shares';
 
+// The kinds of share link, where the service names none, as an older one did not.
+export const SHARE_KINDS = ['open', 'personal'];
+
 // What the service answers, as `read(answer)` makes it, or { failed } where it could not be asked
 // or answered otherwise, or null where nothing is signed in.
 async function answered(address, init, { credential, ask, read }) {
@@ -47,7 +50,7 @@ export const readShares = ({ credential, post, ask = fetching() }) => answered(`
   read: async (answer) => {
     if (!answer.ok) return refusalOf(answer);
     const { shares, kinds, days, personal } = await answer.json();
-    return { shares, kinds: Array.isArray(kinds) ? kinds : ['open', 'personal'], days, personal: personal === true };
+    return { shares, kinds: Array.isArray(kinds) ? kinds : SHARE_KINDS, days, personal: personal === true };
   },
 });
 
@@ -109,15 +112,25 @@ export function openingsShown(share) {
 // The kinds of link the form may make now, of those the server allows, `kinds`: a personal link
 // only where one can be made, `personal`, which it cannot where the site sends no mail.
 export const kindsOffered = (kinds, personal) => kinds.filter((kind) => kind !== 'personal' || personal);
-// Every link of the site, for the *Share links* page, an Admin's alone: { shares }, each as a
-// post's form lists it, with its post's ID, `post`, and its title, or null where the service could
-// not read it; or { adminOnly } for one who may write and is no Admin, or null where it cannot be
-// told.
+// Every link of the site, for the *Share links* page, an Admin's alone, and the kinds the server
+// allows: { shares, kinds }, each link as a post's form lists it, with its post's ID, `post`, and
+// its title, or null where the service could not read it; or { adminOnly } for one who may write
+// and is no Admin, or null where it cannot be told.
 export const readSiteShares = ({ credential, ask = fetching() }) => askAsAdmin(SHARES_PATH, { method: 'GET' }, {
   credential,
   ask,
-  read: async (answer) => (answer.ok ? { shares: (await answer.json()).shares } : null),
+  read: async (answer) => {
+    if (!answer.ok) return null;
+    const { shares, kinds } = await answer.json();
+    return { shares, kinds: Array.isArray(kinds) ? kinds : SHARE_KINDS };
+  },
 });
+
+// The page's choices of kind, each [kind, words], of the kinds the server allows, `kinds`: none
+// where it allows fewer than two, since a choice of one kind leaves nothing out, and a link of a
+// kind it no longer allows, a personal link's record, is listed all the same.
+const KIND_FILTERS = { open: 'shares.filterOpenLinks', personal: 'shares.filterPersonalLinks' };
+export const kindChoices = (kinds) => (kinds.length < 2 ? [] : kinds.map((kind) => [kind, say(KIND_FILTERS[kind])]));
 
 // The links the page shows, by `kind`, 'open' or 'personal', by who made them, `maker`, and by
 // `state`, 'open' or 'ended', each left out, or empty, for any.
