@@ -1,6 +1,6 @@
 # ADR 0026: Name source files by ID, and let references use IDs
 
-**Date:** 2026-11-02 · **Status:** Accepted, settled by Thomas on 2026-11-02 as part of the design: a source file is named by a generated ID, which never changes.
+**Date:** 2026-11-02, amended 2026-11-30 · **Status:** Accepted, settled by Thomas on 2026-11-02 as part of the design: a source file is named by a generated ID, which never changes. Amended 2026-11-30 (#177) with the document library's entries and documents' originals, settled by Thomas on 2026-11-29 and 2026-11-30 (#124).
 
 ## Decision
 
@@ -14,6 +14,8 @@ The source repository holds one file per thing an editor edits, under `<collecti
 | `services.json`, `redirects.json` | What an Admin declares. Not `consent.json`, which the intake makes. |
 | `media/<name>` | Originals, in Git LFS. |
 | `image-library/<id>.json` | An entry of the image library (ADR 0055), which no content file reads. |
+| `documents/<name>` | A document's original, in Git LFS (ADR 0022). |
+| `document-library/<id>.json` | An entry of the document library, which a post's field of the type `document` names by its ID (ADR 0022). |
 
 - **The ID** comes from Sveltia's `{{uuid_short}}`, with the slug not editable, so it never changes and duplicating an entry makes a new one. `slug` and `parent` are ordinary fields.
 - **References use IDs.** A relation's stored value is the target's file name by default. An internal link in a body is `[text](konzilo:<id>)`, and the Crepe field shows the target's title. The intake writes references out as addresses and slugs.
