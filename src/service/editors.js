@@ -63,12 +63,12 @@ const ANSWERS_AT_MOST = 256;
 // A picture changes only with its file, which is seldom, and is looked at again within the hour.
 const PICTURE_HOLDS = 3600;
 
-// `forgejo`: where to ask. `repository`: the source repository. `token`: a credential that can
-// read it. `rolesToken`: one that can read the organisation's teams, and so who is an Admin.
-// `pushesToken`: one that can read who pushed each commit, which the feed shows of a private account
-// only to the instance's account, else `token`.
-// `control`: as record.js gives it. `purgeControl`: what the service shares with the purge's
-// program alone, as purge/control.js gives it, else nothing. `isPost(file)`: whether a file in the source is a post.
+// `forgejo`: where to ask. `repository`: the source repository. `token`: a credential that can read
+// it. `rolesToken`: one that can read the organisation's teams, and so who is an Admin.
+// `pushesToken`: one that can read who pushed each commit, which the feed shows of a private
+// account only to the instance's account, else `token`. `control`: as record.js gives it.
+// `purgeControl`: what the service shares with the purge's program alone, as purge/control.js gives
+// it, else nothing. `isPost(file)`: whether a file in the source is a post.
 // `pictures`: as thumbnails.js gives them. `store`: the service's data, as store.js opens it, which
 // holds the forms' submissions and how the site mails them, and `forms()`: the forms the site
 // description in use declares. `local`: whether this is a local copy, which sends no mail.
@@ -87,9 +87,8 @@ const PICTURE_HOLDS = 3600;
 // program, { control }, as accounts/control.js gives it, else nothing, { people() }, the names of
 // the people the seed puts back in their role's team at every start, Forgejo's mailer's protocol,
 // { mailProtocol }, and how long and how often it is waited for, { answeredWithin, lookEvery }, as
-// users-admin.js has them. `releases`: the folder
-// of the releases the web server serves, read-only, whose release in use the *Privacy texts* page
-// reads the registry from, or null.
+// users-admin.js has them. `releases`: the folder of the releases the web server serves, read-only,
+// whose release in use the *Privacy texts* page reads the registry from, or null.
 export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, releases = null, shares: sharing = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // What Forgejo answers `ask(credential)` for the one holding a credential, which an answer holds
   // a moment, by its credential.
@@ -527,8 +526,8 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
         const record = control.record();
         const standing = await versions();
         const posts = Object.entries(standing).filter(([file]) => isPost(file)).map(([file, version]) => publishStatus(record, file, version));
-        // Each incoming feed that could not be read, until a read succeeds, and each with a post the
-        // build refused as the feed reader wrote it (ADR 0079).
+        // Each incoming feed that could not be read, until a read succeeds, and each with a post
+        // the build refused as the feed reader wrote it (ADR 0079).
         const refused = store ? refusedPosts({ store, record }) : new Map();
         const failing = (store?.feeds() ?? []).filter(({ id, failure }) => failure !== null || refused.has(id)).map(({ id, address, failure }) => ({ address, failure, refused: refused.get(id) ?? [] }));
         return answerJson(outgoing, 200, { posts, others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [] }, feeds: failing, reason: record?.reason ?? null, at: record?.at ?? null });

@@ -5,9 +5,9 @@
 // a new link for whoever has not signed in yet; what is said where Forgejo cannot send mail; a role
 // changed and the last Admin kept, by a new role and by removing; a person removed and given a role
 // again; a removed account deleted once its username is typed, after the feed is learnt; the
-// removed accounts hidden unless asked for, and then marked; and the page for an Admin alone. The page's own asking is proved in users-client.test.js, the
-// program's Forgejo in accounts-forgejo.test.js, and the whole in the acceptance suite's
-// users.test.js.
+// removed accounts hidden unless asked for, and then marked; and the page for an Admin alone. The
+// page's own asking is proved in users-client.test.js, the program's Forgejo in
+// accounts-forgejo.test.js, and the whole in the acceptance suite's users.test.js.
 
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -52,10 +52,9 @@ describe('the Users page', () => {
 
   // The service with a stand-in for Forgejo, which sends mail where `mail` says so, and for the
   // accounts' program, which answers as `accounts` does, or not at all where it is null; with the
-  // names the seed puts back at every start, `people`.
-  // The repository's feed answers as `feed` says: 'empty', or 'broken' where it cannot be read.
-  // `mailProtocol`: Forgejo's mailer's protocol, as Compose gives it, and `local`, whether this is a
-  // local copy.
+  // names the seed puts back at every start, `people`. The repository's feed answers as `feed`
+  // says: 'empty', or 'broken' where it cannot be read. `mailProtocol`: Forgejo's mailer's
+  // protocol, as Compose gives it, and `local`, whether this is a local copy.
   const running = async ({ mail = true, mailProtocol = '', local = false, accounts = {}, people = ['anna', 'Ebba'], rolesToken = 'roles-token', feed = 'empty' } = {}) => {
     const asked = [];
     const get = async (url, init = {}) => {

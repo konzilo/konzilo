@@ -24,9 +24,9 @@ const SENT = '<p>A confirmation email has been sent to <b>ebba@example.org</b>.<
 const answerOf = (body, status = 200, type = 'application/json') => new Response(status === 204 ? null : typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': type } });
 
 // A stand-in for Forgejo: its accounts, the site's teams, whether it sends mail, and the mails it
-// sent, each by its address, as `sent` lists them.
-// `failing`: what answers 500, of 'teams' (reading the site's teams), 'put' (putting an account
-// in a team) and 'mail' (asking for the mail of account recovery), until it is emptied.
+// sent, each by its address, as `sent` lists them. `failing`: what answers 500, of 'teams' (reading
+// the site's teams), 'put' (putting an account in a team) and 'mail' (asking for the mail of
+// account recovery), until it is emptied.
 function standIn({ mail = true, heldBack = [], owning = [], failing = new Set() } = {}) {
   const users = new Map([
     ['konzilo', { login: 'konzilo', email: 'konzilo@localhost.invalid', is_admin: true, prohibit_login: false, last_login: '2026-11-30T08:00:00Z' }],

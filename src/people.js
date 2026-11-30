@@ -18,8 +18,8 @@ export const CORE_ACCOUNTS = Object.freeze([INSTANCE_ACCOUNT, ...MACHINE_ACCOUNT
 export const ROLES = Object.freeze({ admin: 'admins', editor: 'editors', reviewer: 'reviewers' });
 
 // The role a person has, by the names of the site's teams they are in, as the build counts it: a
-// Reviewer wherever they are in `reviewers`, since a Reviewer's change is never meant, then an Admin,
-// then an Editor (ADR 0008); null for someone in none of the three.
+// Reviewer wherever they are in `reviewers`, since a Reviewer's change is never meant, then an
+// Admin, then an Editor (ADR 0008); null for someone in none of the three.
 export function roleOf(teams) {
   const names = new Set(teams);
   return ['reviewer', 'admin', 'editor'].find((role) => names.has(ROLES[role])) ?? null;
@@ -32,8 +32,8 @@ const ROLE_NAMES = `${Object.keys(ROLES).slice(0, -1).join(', ')} or ${Object.ke
 // single dots, dashes or underscores between them, at most 40 characters.
 export const isPersonName = (name) => typeof name === 'string' && name.length <= 40 && /^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/.test(name);
 
-// The file in `state` that names the account whose key is `account-totp`: the one
-// `KONZILO_ACCOUNT` named at the first start that wrote it, whatever it names later.
+// The file in `state` that names the account whose key is `account-totp`: the one `KONZILO_ACCOUNT`
+// named at the first start that wrote it, whatever it names later.
 export const ACCOUNT_NAME = 'account-name';
 
 const nameOf = (name) => {
@@ -76,15 +76,15 @@ export async function putInRoleTeam(call, teams, { name, team: wanted }) {
   }
 }
 
-// Makes sure of each of `people`, as peopleOf() gives them, at a start (ADR 0007, ADR 0008):
-// their account, made with their password where Forgejo has none, and its sign-in open where the
-// *Users* page shut it; a second factor, enrolled
-// through Forgejo's forms, whose key `state` keeps; and the team of their role and no other
-// role's. It changes nothing that is already so. A person whose account Forgejo has already,
-// with no key `state` keeps, is enrolled where the seed signs in as them with the password it has
-// and they have no second factor. Where it cannot, they are put in their team all the same, the
-// seed's log names them with what the operator can do, and the start goes on: a local copy's
-// people never stop it. An account the seed has just made that Forgejo will not enrol does.
+// Makes sure of each of `people`, as peopleOf() gives them, at a start (ADR 0007, ADR 0008): their
+// account, made with their password where Forgejo has none, and its sign-in open where the *Users*
+// page shut it; a second factor, enrolled through Forgejo's forms, whose key `state` keeps; and the
+// team of their role and no other role's. It changes nothing that is already so. A person whose
+// account Forgejo has already, with no key `state` keeps, is enrolled where the seed signs in as
+// them with the password it has and they have no second factor. Where it cannot, they are put in
+// their team all the same, the seed's log names them with what the operator can do, and the start
+// goes on: a local copy's people never stop it. An account the seed has just made that Forgejo will
+// not enrol does.
 //
 //   call        Forgejo's API as the instance's account: (method, path, body) => { status, body }
 //   teams       the site's teams, as Forgejo's API lists them

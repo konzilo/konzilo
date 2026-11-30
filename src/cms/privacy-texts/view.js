@@ -1,8 +1,8 @@
 // The *Privacy texts* page (ADR 0052): Konzilo's suggested texts for the site's privacy policy, a
 // section per feature the site uses, each with its text, in the content's language, its gaps marked
-// for the Admin to fill in, its explanation, in the interface language, how it stands since an Admin
-// last copied it, and a button that copies its text without the explanation. An Admin alone sees
-// it. It is React, since that is what Sveltia takes, with its styles on the elements.
+// for the Admin to fill in, its explanation, in the interface language, how it stands since an
+// Admin last copied it, and a button that copies its text without the explanation. An Admin alone
+// sees it. It is React, since that is what Sveltia takes, with its styles on the elements.
 
 import { heldBack, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';

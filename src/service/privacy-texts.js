@@ -3,15 +3,16 @@
 // site, one section per feature the site uses, in ADR 0052's order: hosting and backups, naming the
 // publisher as the controller; consent and its records; each embed service the posts use; the tag
 // manager's statistics; each service an Admin declared; forms; personal share links' records; the
-// log of addresses not found; the log of policy violations; and search. Each is made from what the site runs with: the registry the
-// site shows now and the publisher, from the consent revision of the release in use, which the
-// build writes beside its pages; each form's retention, from the service's data; and the core's
-// constants. A suggestion is what visitors will read, so it is in the content's language, the
-// site's main language, else British English, which the page says needs translating; its
-// explanation is the Admin's, in the interface language the page names (ADR 0066). When an Admin
-// copies a section, the service keeps the SHA-256 of its text, by a numbered schema step of the
-// service's data, so that a section whose text no longer has it is marked as changed, for every
-// Admin alike. An Admin's alone, an Editor told only that, and whoever may not write nothing.
+// log of addresses not found; the log of policy violations; and search. Each is made from what the
+// site runs with: the registry the site shows now and the publisher, from the consent revision of
+// the release in use, which the build writes beside its pages; each form's retention, from the
+// service's data; and the core's constants. A suggestion is what visitors will read, so it is in
+// the content's language, the site's main language, else British English, which the page says needs
+// translating; its explanation is the Admin's, in the interface language the page names (ADR 0066).
+// When an Admin copies a section, the service keeps the SHA-256 of its text, by a numbered schema
+// step of the service's data, so that a section whose text no longer has it is marked as changed,
+// for every Admin alike. An Admin's alone, an Editor told only that, and whoever may not write
+// nothing.
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -187,8 +188,9 @@ const holdsRegistry = (held) => isObject(held) && isObject(held.registry) && Arr
 // The page's answers. `store`: as store.js opens it, or null. `site()`: the site description in
 // use, as checked, or null. `forms()`: the forms it declares. `releases`: the folder of the
 // releases the web server serves, or null. `notFound`: whether the site counts the addresses not
-// found. `personalShares`: whether share links are on, a personal one among them. `adminOf(credential)`:
-// as answers.js's asAdmin() takes it. `now()`: the moment. `warn`: the service's log.
+// found. `personalShares`: whether share links are on, a personal one among them.
+// `adminOf(credential)`: as answers.js's asAdmin() takes it. `now()`: the moment. `warn`: the
+// service's log.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname, searchParams) }.
 export function privacyTextsPage({ store, site, forms, releases, notFound, personalShares = false, adminOf, now = () => new Date(), warn = console.error }) {
