@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { makeShare, readShares, revokeShare, sharesHint, shareShown, sharedPaths, sharingOffered } from '../src/cms/shares/client.js';
+import { makeShare, openingsShown, readShares, revokeShare, sharesHint, shareShown, sharedPaths, sharingOffered } from '../src/cms/shares/client.js';
 
 const zone = process.env.TZ;
 process.env.TZ = 'Europe/Stockholm';
@@ -31,8 +31,8 @@ function service(status, body) {
 describe('asking the service', () => {
   test('reads a post\'s links, makes one and revokes one, with the editor\'s credential', async () => {
     const credential = () => 'token mine';
-    const listed = service(200, { shares: [SHARE], days: 3 });
-    assert.deepEqual(await readShares({ credential, post: 'a1b2c3d4e5f6', ask: listed.ask }), { shares: [SHARE], days: 3 });
+    const listed = service(200, { shares: [SHARE], days: 3, personal: true });
+    assert.deepEqual(await readShares({ credential, post: 'a1b2c3d4e5f6', ask: listed.ask }), { shares: [SHARE], days: 3, personal: true });
     const made = service(201, { link: 'http://localhost:4004/share/#secret', share: SHARE });
     assert.deepEqual(await makeShare({ credential, path: SHARE.path, ask: made.ask }), { link: 'http://localhost:4004/share/#secret', share: SHARE });
     const revoked = service(200, { share: { ...SHARE, state: 'revoked' } });
@@ -42,6 +42,17 @@ describe('asking the service', () => {
       ['/_konzilo/shares', 'POST', 'token mine', { path: SHARE.path }],
       [`/_konzilo/shares/${SHARE.id}`, 'DELETE', 'token mine', undefined],
     ]);
+  });
+
+  test('makes a personal link for one address, which the service mails and shows no one', async () => {
+    const credential = () => 'token mine';
+    const personal = { ...SHARE, kind: 'personal', address: 'adviser@example.org', openings: [] };
+    const made = service(201, { share: personal });
+    assert.deepEqual(await makeShare({ credential, path: SHARE.path, kind: 'personal', address: 'adviser@example.org', ask: made.ask }), { share: personal });
+    assert.deepEqual(made.asked[0].body, { path: SHARE.path, kind: 'personal', address: 'adviser@example.org' });
+    assert.deepEqual(await makeShare({ credential, path: SHARE.path, kind: 'personal', address: 'x', ask: service(400, { address: 'not-email' }).ask }), { notEmail: true });
+    assert.deepEqual(await makeShare({ credential, path: SHARE.path, kind: 'personal', address: 'a@b.se', ask: service(409, { mailOff: true }).ask }), { mailOff: true });
+    assert.deepEqual(await makeShare({ credential, path: SHARE.path, kind: 'personal', address: 'a@b.se', ask: service(502, { mailFailed: true }).ask }), { mailFailed: true });
   });
 
   test('tells why a link was not made, and that the service could not be asked', async () => {
@@ -78,6 +89,18 @@ describe('the field', () => {
     assert.equal(shareShown({ ...SHARE, language: 'sv' }), 'sv: Open until 3 December 2026 at 11:00, made by ebba', 'a link in one of the site\'s languages');
     useInterfaceLanguage('sv');
     assert.equal(shareShown(SHARE), 'Öppen till 3 december 2026 kl. 11:00, skapad av ebba');
+  });
+
+  test('says a personal link\'s recipient, and when each browser opened it', () => {
+    useInterfaceLanguage('en');
+    const personal = { ...SHARE, kind: 'personal', address: 'adviser@example.org', openings: [] };
+    assert.equal(shareShown(personal), 'For adviser@example.org: Open until 3 December 2026 at 11:00, made by ebba');
+    assert.deepEqual(openingsShown(personal), ['Not opened yet']);
+    assert.deepEqual(openingsShown({ ...personal, openings: ['2026-11-30T10:05:00.000Z', '2026-12-01T08:00:00.000Z'] }), ['Opened 30 November 2026 at 11:05', 'Opened 1 December 2026 at 09:00']);
+    assert.deepEqual(openingsShown(SHARE), [], 'an open link tells no one');
+    useInterfaceLanguage('sv');
+    assert.equal(shareShown(personal), 'Till adviser@example.org: Öppen till 3 december 2026 kl. 11:00, skapad av ebba');
+    assert.deepEqual(openingsShown({ ...personal, openings: ['2026-11-30T10:05:00.000Z'] }), ['Öppnad 30 november 2026 kl. 11:05']);
   });
 
   test('says how many days a link lasts, as the service gives it', () => {

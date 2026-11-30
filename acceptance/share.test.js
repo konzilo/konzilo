@@ -2,8 +2,12 @@
 // post's form; a browser with no session follows it and reads the draft as saved, from the share's
 // own build on the preview's host, holding the share's cookie for the share's own address alone,
 // in Chromium, Firefox and WebKit, whose handling of a cookie's name and path on http://localhost is
-// what differs (ADR 0002); the editor revokes it, and the next request gets 403. Neither the web
-// server's log nor the service's holds the secret, the cookie or the post.
+// what differs (ADR 0002); the editor revokes it, and the next request gets 403. An editor then
+// makes a personal link for one address, once an Admin has turned mail on, and this local copy
+// writes its mail to the service's log; a browser with no session follows it, asks for a code,
+// which reaches the log too, types it in and reads the draft, and the post's form names the
+// opening. Neither the web server's log nor the service's holds an open link's secret, a cookie or
+// the post, and the web server's holds neither a personal link's secret nor its code.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -25,6 +29,11 @@ describe('share links', () => {
   let link;
   // Each engine's browser with no session, and its page, open at the shared post.
   const strangers = new Map();
+  // The personal link as mailed, its code, and the cookie of the browser it opened in.
+  let personal;
+  // What this local copy wrote of each mail it would have sent, from the service's log.
+  const LOCAL = 'A local copy sends no mail.';
+  const mailsLogged = () => site.compose('logs', '--no-color', 'editors').split('\n').map((line) => line.replace(/^[^|]*\| ?/, '')).join('\n').split(LOCAL).slice(1);
 
   before(async () => {
     site = await makeSite();
@@ -56,6 +65,7 @@ describe('share links', () => {
 
   after(async () => {
     for (const { browser } of strangers.values()) await browser.close();
+    await personal?.browser?.close();
     await editor?.browser.close();
     site?.remove();
   });
@@ -109,10 +119,71 @@ describe('share links', () => {
     }
   }, { timeout: 120_000 });
 
+  test('an editor makes a personal link for one address, which the service mails, here to its log', async () => {
+    assert.ok(editor, 'the editor is open');
+    const token = site.state('instance-token');
+    const mail = { adapter: 'smtp', smtp: { host: 'smtp.invalid', port: 587, security: 'starttls', username: '', password: '', sender: 'site@example.com' }, forms: {} };
+    const on = await fetch(`${site.origin.admin}/_konzilo/mail`, { method: 'PUT', headers: { authorization: `token ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(mail) });
+    assert.equal(on.status, 200);
+    await editor.page.reload();
+    const kind = editor.page.getByRole('radio', { name: 'Personal link, for one e-mail address' });
+    await kind.waitFor({ timeout: 60_000 });
+    await editor.page.waitForFunction(() => !document.querySelector('input[type="radio"][value="personal"]')?.disabled, null, { timeout: 30_000 });
+    await kind.check();
+    await editor.page.getByRole('textbox', { name: 'The recipient\'s e-mail address' }).fill('adviser@example.org');
+    await editor.page.getByRole('button', { name: 'Mail a personal link' }).click();
+    await editor.page.getByText(/^The link was mailed to adviser@example\.org\./).waitFor({ timeout: 30_000 });
+    await editor.page.getByText(/^For adviser@example\.org: Open until/).waitFor();
+    await editor.page.getByText('Not opened yet').waitFor();
+    const mailed = mailsLogged().find((one) => one.includes('To: adviser@example.org') && one.includes('shared a draft with you'));
+    assert.ok(mailed, 'the mail reached the log');
+    const found = mailed.match(new RegExp(`${site.origin.preview}/share/#[A-Za-z0-9_-]{43}`));
+    assert.ok(found, 'with the link');
+    assert.ok(!mailed.includes(TITLE), 'and nothing of the draft');
+    personal = { link: found[0] };
+  }, { timeout: 180_000 });
+
+  test('a browser with no session types the code mailed to the address, and reads the draft, and the form names the opening', async () => {
+    assert.ok(personal, 'a personal link was made');
+    const browser = await ENGINES.chromium.launch();
+    personal.browser = browser;
+    const context = await browser.newContext({ locale: 'en-GB' });
+    const page = await context.newPage();
+    await page.goto(personal.link);
+    await page.getByRole('heading', { level: 1, name: 'This link is for one person' }).waitFor({ timeout: 30_000 });
+    assert.equal(await page.getByText('adviser').count(), 0, 'the page shows no address');
+    assert.equal(await page.getByText(TITLE).count(), 0, 'nor anything of the draft');
+    const before = mailsLogged().length;
+    await page.getByRole('button', { name: 'Mail me a code' }).click();
+    await page.getByRole('textbox', { name: 'Code' }).waitFor({ timeout: 30_000 });
+    const coded = mailsLogged().slice(before).find((one) => one.includes('To: adviser@example.org'));
+    assert.ok(coded, 'the code reached the log');
+    personal.code = coded.match(/Your code is ([0-9]{6})/)[1];
+    await page.getByRole('textbox', { name: 'Code' }).fill(personal.code);
+    await page.getByRole('button', { name: 'Open', exact: true }).click();
+    await page.getByRole('heading', { level: 1, name: TITLE }).waitFor({ timeout: BUILT_WITHIN });
+    const at = new URL(page.url());
+    assert.match(at.pathname, new RegExp(`^/share/[A-Za-z0-9_-]{22}/${SLUG}/$`));
+    const [cookie] = await context.cookies(page.url());
+    assert.equal(cookie.name, 'konzilo-share');
+    assert.notEqual(cookie.value, personal.link.split('#')[1], 'the browser\'s own cookie, not the link\'s secret');
+    personal.cookie = cookie.value;
+
+    await editor.page.reload();
+    await editor.page.getByText(/^For adviser@example\.org: Open until/).waitFor({ timeout: 60_000 });
+    await editor.page.locator('[data-share-opening]').filter({ hasText: /^Opened \d/ }).waitFor({ timeout: 30_000 });
+  }, { timeout: BUILT_WITHIN + 120_000 });
+
   test('neither the web server\'s log nor the service\'s holds the secret, the cookie or the post', () => {
     assert.ok(link, 'a link was made');
     const logs = site.compose('logs', '--no-color', 'web', 'editors');
     const secret = link.split('#')[1];
     for (const held of [secret, `konzilo-share=${secret}`, PATH, ID, TITLE, SLUG]) assert.ok(!logs.includes(held), held);
+    // A local copy writes the mails it would have sent to the service's log, a personal link's and
+    // its code among them; nothing else holds them, nor the cookie of the browser it opened in.
+    assert.ok(personal?.cookie, 'a personal link was opened');
+    const web = site.compose('logs', '--no-color', 'web');
+    for (const held of [personal.link.split('#')[1], personal.code, personal.cookie]) assert.ok(!web.includes(held), 'the web server\'s log');
+    assert.ok(!logs.includes(personal.cookie), 'the browser\'s cookie');
   });
 });

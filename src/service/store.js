@@ -24,7 +24,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { CONSENT_RECORDS_STEP } from './consent-records.js';
 import { PRIVACY_COPIES_STEP } from './privacy-texts.js';
 import { PUSHES_STEP } from './pushes.js';
-import { SHARES_STEP } from './shares.js';
+import { PERSONAL_SHARES_STEP, SHARES_STEP } from './shares.js';
 
 // The file in the service's data folder.
 export const STORE_FILE = 'service.sqlite';
@@ -103,6 +103,9 @@ const STEPS = [
   SHARES_STEP,
   // The digest of each privacy text as an Admin last copied it (ADR 0052, privacy-texts.js).
   PRIVACY_COPIES_STEP,
+  // Personal share links (ADR 0032): each one's address, the one-time codes asked for, and when
+  // each browser opened it (shares.js).
+  PERSONAL_SHARES_STEP,
 ];
 
 // The store in `file`, made where there is none, and brought up to the last step. Two programs may

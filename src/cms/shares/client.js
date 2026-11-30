@@ -1,6 +1,7 @@
 // What the *Share links* field in a post's form asks of the service (ADR 0032), and what it makes
-// of the answers: a post's links, a link made, and one revoked; where the field is offered; the
-// source files a post's links are made for; and each link in words. It holds no React.
+// of the answers: a post's links, a link made, open or personal, and one revoked; where the field is
+// offered; the source files a post's links are made for; and each link in words, a personal link's
+// recipient and openings among them. It holds no React.
 
 import { say } from '../interface-language.js';
 import { askSignedIn, fetching } from '../service.js';
@@ -20,37 +21,44 @@ async function answered(address, init, { credential, ask, read }) {
   }
 }
 
-// What a refused answer says: { adminOnly } for a legal page's links asked for by an Editor, or
-// { published } for a post published; else null.
+// What a refused answer says: { adminOnly } for a legal page's links asked for by an Editor,
+// { published } for a post published, and, for a personal link, { notEmail } for an address that
+// is none, { mailOff } where the site sends no mail, or { mailFailed } where its mail failed; else
+// null.
 async function refusalOf(answer) {
-  if (answer.status !== 403 && answer.status !== 409) return null;
-  const { adminOnly, published } = await answer.json();
+  if (![400, 403, 409, 502].includes(answer.status)) return null;
+  const { adminOnly, published, address, mailOff, mailFailed } = await answer.json();
   if (adminOnly) return { adminOnly: true };
   if (published) return { published: true };
+  if (address === 'not-email') return { notEmail: true };
+  if (mailOff) return { mailOff: true };
+  if (mailFailed) return { mailFailed: true };
   return null;
 }
 
-// A post's links, by its ID, and how many days a link lasts: { shares, days }; or { adminOnly }
-// for a legal page's, which an Admin alone lists.
+// A post's links, by its ID, how many days a link lasts, and whether a personal link can be made,
+// which it cannot where the site sends no mail: { shares, days, personal }; or { adminOnly } for a
+// legal page's, which an Admin alone lists.
 export const readShares = ({ credential, post, ask = fetching() }) => answered(`${SHARES_PATH}?post=${encodeURIComponent(post)}`, { method: 'GET' }, {
   credential,
   ask,
   read: async (answer) => {
     if (!answer.ok) return refusalOf(answer);
-    const { shares, days } = await answer.json();
-    return { shares, days };
+    const { shares, days, personal } = await answer.json();
+    return { shares, days, personal: personal === true };
   },
 });
 
-// A link made for the post's source file at `path`: { link, share }, the link shown this once;
-// { adminOnly } for a legal page an Editor asked for, or { published } for a post published.
-export const makeShare = ({ credential, path, ask = fetching() }) => answered(SHARES_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path }) }, {
+// A link made for the post's source file at `path`, open, or personal for one e-mail address,
+// `address`: { link, share }, an open link shown this once, or { share }, a personal link, which
+// the service mails to its address alone; or why it was not made, as refusalOf() says.
+export const makeShare = ({ credential, path, kind = 'open', address, ask = fetching() }) => answered(SHARES_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(kind === 'personal' ? { path, kind, address } : { path }) }, {
   credential,
   ask,
   read: async (answer) => {
     if (answer.status === 201) {
       const { link, share } = await answer.json();
-      return { link, share };
+      return link === undefined ? { share } : { link, share };
     }
     return refusalOf(answer);
   },
@@ -82,8 +90,19 @@ function stateShown(share) {
   return say('shares.expired', { at: momentShown(share.endsAt) });
 }
 
-// A link in words, with its language on a site in several.
-export const shareShown = (share) => (share.language ? say('shares.inLanguage', { language: share.language, state: stateShown(share) }) : stateShown(share));
+// A link in words, with its recipient where it is personal, and its language on a site in several.
+export function shareShown(share) {
+  const state = share.kind === 'personal' ? say('shares.personalFor', { address: share.address, state: stateShown(share) }) : stateShown(share);
+  return share.language ? say('shares.inLanguage', { language: share.language, state }) : state;
+}
+
+// When each browser first opened a personal link, each in words, or that none has yet; an open
+// link tells no one.
+export function openingsShown(share) {
+  if (share.kind !== 'personal') return [];
+  if (share.openings.length === 0) return [say('shares.notOpened')];
+  return share.openings.map((at) => say('shares.opened', { at: momentShown(at) }));
+}
 
 // What a share link does, and for how many days, `days`, as the service says.
 export const sharesHint = (days) => (days === 1 ? say('shares.hintOneDay') : say('shares.hint', { days }));

@@ -158,6 +158,9 @@ function editors(store) {
   fold();
   setInterval(fold, FOLD_EVERY).unref();
 
+  // What hands each mail to the adapter an Admin chose, the forms' submissions and a personal share
+  // link alike, or, in a local copy, writes it to the log.
+  const deliver = mailDelivery({ toLog: local });
   const service = editorsService({
     forgejo: FORGEJO,
     repository,
@@ -172,6 +175,7 @@ function editors(store) {
     store,
     forms: () => described().forms,
     local,
+    deliver,
     isPost: (file) => file.endsWith('.md') && collections.includes(file.split('/')[0]),
     deletable: () => deletableIn(described()),
     notFound,
@@ -197,7 +201,7 @@ function editors(store) {
   }, 1000).unref();
 
   // Each submission whose mail is due, a moment after it is kept, one look after another.
-  const mail = mailDuty({ store, forms: () => described().forms, deliver: mailDelivery({ toLog: local }) });
+  const mail = mailDuty({ store, forms: () => described().forms, deliver });
   const mailInAMoment = () => {
     setTimeout(async () => {
       await mail.run().catch((error) => console.error(`The service's mail broke: ${error.stack ?? error.message}`));

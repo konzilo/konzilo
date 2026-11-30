@@ -72,6 +72,8 @@ const PICTURE_HOLDS = 3600;
 // `pictures`: as thumbnails.js gives them. `store`: the service's data, as store.js opens it, which
 // holds the forms' submissions and how the site mails them, and `forms()`: the forms the site
 // description in use declares. `local`: whether this is a local copy, which sends no mail.
+// `deliver(settings, mail)`: hands a mail to the adapter an Admin chose, as mail-delivery.js gives
+// it, which a personal share link is mailed by, or null where the service sends none.
 // `locks`: how the locks of the editor's forms wait, { waitAtMost }, the longest a tab's call for
 // them is held open until they change, and { alive }, as locks.js has it. `revisions`: how a form's
 // revisions are given, { perPage }, as revisions.js has it. `deletable()`: whether a file in the
@@ -88,7 +90,7 @@ const PICTURE_HOLDS = 3600;
 // users-admin.js has them. `releases`: the folder
 // of the releases the web server serves, read-only, whose release in use the *Privacy texts* page
 // reads the registry from, or null.
-export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, releases = null, shares: sharing = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
+export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, releases = null, shares: sharing = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // What Forgejo answers `ask(credential)` for the one holding a credential, which an answer holds
   // a moment, by its credential.
   const heldLately = (ask) => {
@@ -159,7 +161,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     redirectsPage({ titles, site, adminOf, warn }),
     violationsPage({ store, adminOf }),
     feedsPage({ store, feeds, site, record: () => control.record(), adminOf, now, warn }),
-    privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, adminOf, now, warn }),
+    privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: sharing !== null, adminOf, now, warn }),
   ];
 
   // Who is asking, for the locks, which a tab asks about again and again: { login, name, admin },
@@ -202,7 +204,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
 
   // Share links (ADR 0032): made, listed and revoked by whoever may edit the post, and opened on
   // the preview's host by whoever holds one.
-  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, personOf, isPost, readSource, now, warn }) : null;
+  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, personOf, isPost, readSource, deliver, now, warn }) : null;
 
   // The forms of the posts made from a feed's item, which only the feed reader changes (ADR 0079):
   // `<collection>/<ID>`, as the lock names a form, a translation's its entry's.
