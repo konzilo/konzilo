@@ -22,30 +22,32 @@ async function answered(address, init, { credential, ask, read }) {
 }
 
 // What a refused answer says: { adminOnly } for a legal page's links asked for by an Editor,
-// { published } for a post published, and, for a personal link, { notEmail } for an address that
+// { published } for a post published, { kindOff } for a kind of link the server does not allow,
+// and, for a personal link, { notEmail } for an address that
 // is none, { mailOff } where the site sends no mail, or { mailFailed } where its mail failed; else
 // null.
 async function refusalOf(answer) {
   if (![400, 403, 409, 502].includes(answer.status)) return null;
-  const { adminOnly, published, address, mailOff, mailFailed } = await answer.json();
+  const { adminOnly, published, kindOff, address, mailOff, mailFailed } = await answer.json();
   if (adminOnly) return { adminOnly: true };
   if (published) return { published: true };
+  if (kindOff) return { kindOff: true };
   if (address === 'not-email') return { notEmail: true };
   if (mailOff) return { mailOff: true };
   if (mailFailed) return { mailFailed: true };
   return null;
 }
 
-// A post's links, by its ID, how many days a link lasts, and whether a personal link can be made,
-// which it cannot where the site sends no mail: { shares, days, personal }; or { adminOnly } for a
-// legal page's, which an Admin alone lists.
+// A post's links, by its ID, the kinds of link the server allows, how many days a new link lasts,
+// and whether a personal link can be made, which it cannot where the site sends no mail: { shares,
+// kinds, days, personal }; or { adminOnly } for a legal page's, which an Admin alone lists.
 export const readShares = ({ credential, post, ask = fetching() }) => answered(`${SHARES_PATH}?post=${encodeURIComponent(post)}`, { method: 'GET' }, {
   credential,
   ask,
   read: async (answer) => {
     if (!answer.ok) return refusalOf(answer);
-    const { shares, days, personal } = await answer.json();
-    return { shares, days, personal: personal === true };
+    const { shares, kinds, days, personal } = await answer.json();
+    return { shares, kinds: Array.isArray(kinds) ? kinds : ['open', 'personal'], days, personal: personal === true };
   },
 });
 
@@ -103,6 +105,10 @@ export function openingsShown(share) {
   if (share.openings.length === 0) return [say('shares.notOpened')];
   return share.openings.map((at) => say('shares.opened', { at: momentShown(at) }));
 }
+
+// The kinds of link the form may make now, of those the server allows, `kinds`: a personal link
+// only where one can be made, `personal`, which it cannot where the site sends no mail.
+export const kindsOffered = (kinds, personal) => kinds.filter((kind) => kind !== 'personal' || personal);
 
 // What a share link does, and for how many days, `days`, as the service says.
 export const sharesHint = (days) => (days === 1 ? say('shares.hintOneDay') : say('shares.hint', { days }));

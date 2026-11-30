@@ -54,6 +54,7 @@ import { openStore, STORE_FILE } from '../src/service/store.js';
 import { thumbnails } from '../src/service/thumbnails.js';
 import { violationsDuty } from '../src/service/violations.js';
 import { visitorsService } from '../src/service/visitors.js';
+import { shareServerSettings } from '../src/share-settings.js';
 import { readSiteDescriptionWithoutTakenComponents, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
 // In the site's folder, which Compose mounts whole, so that a description replaced is seen.
@@ -122,6 +123,15 @@ function editors(store) {
   if (pushesToken === null) console.error(`The service has no ${PUSHES_TOKEN}, so it cannot tell who pushed what a private account pushed`);
   // A local copy sends no mail, and writes each to the log instead.
   const local = process.env.KONZILO_MAIL_TO_LOG === 'true';
+  // The kinds of share link the server allows and its ceilings, which no Admin can change; one it
+  // sets wrong stops the service, rather than share more than the server meant (ADR 0032).
+  let sharing;
+  try {
+    sharing = shareServerSettings(process.env);
+  } catch (error) {
+    console.error(`konzilo-service: ${error.message}`);
+    process.exit(2);
+  }
   // The seed makes it at each start where it is missing; without it, the feed reader reads, and
   // saves nothing, which each feed's failure says.
   const FEED_TOKEN = join(secrets, 'feed-token');
@@ -183,8 +193,8 @@ function editors(store) {
     feeds,
     releases: RELEASES,
     // Where share links open, the preview's host, and the public site a link ended by publishing
-    // leads to (ADR 0032).
-    shares: process.env.KONZILO_PREVIEW_ORIGIN ? { previewOrigin: process.env.KONZILO_PREVIEW_ORIGIN, siteOrigin: process.env.KONZILO_SITE_ORIGIN ?? null, releases: SHARE_RELEASES, requests: SHARE_REQUESTS_FILE } : null,
+    // leads to, and the kinds and ceilings the server sets (ADR 0032).
+    shares: process.env.KONZILO_PREVIEW_ORIGIN ? { previewOrigin: process.env.KONZILO_PREVIEW_ORIGIN, siteOrigin: process.env.KONZILO_SITE_ORIGIN ?? null, releases: SHARE_RELEASES, requests: SHARE_REQUESTS_FILE, ...sharing } : null,
   });
   serve(service, PORT);
   // The locks of tabs that have stopped answering let go, well within the two minutes ADR 0073
@@ -212,13 +222,14 @@ function editors(store) {
 
   // Each submission older than its form's retention, spam older than seven days, each consent
   // record older than 13 months, each of the policy's violations last seen more than 30 days ago,
-  // and each share link that ended more than 30 days ago, forgotten at the start, so that what grew
-  // too old while the service was stopped is gone, and each minute; and with them each share link
-  // whose post was published ended, and the builder told which are open (ADR 0032).
+  // and each share link that ended more than 30 days ago, a personal one the days an Admin set,
+  // forgotten at the start, so that what grew too old while the service was stopped is gone, and
+  // each minute; and with them each share link whose post was published, of a kind the server
+  // does not allow, or past its ceiling ended, and the builder told which are open (ADR 0032).
   const retention = retentionDuty({ store });
   const consent = consentRetention({ store });
   const violations = violationsDuty({ store });
-  const shareDuty = { run: () => service.shareDuty() };
+  const shareDuty = { run: () => void service.shareDuty()?.catch((error) => console.error(`The service's retention of share links broke: ${error.stack ?? error.message}`)) };
   const forgetWhatIsOld = () => {
     for (const [what, duty] of [['submissions', retention], ['consent records', consent], ['policy violations', violations], ['share links', shareDuty]]) {
       try {

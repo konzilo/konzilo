@@ -1,8 +1,8 @@
 // The *Share links* field in a post's form (ADR 0032): beside the post's status, offered while the
 // post is a draft or scheduled, it lists the post's links, each marked where its build failed, a
-// personal link with its recipient and when each browser opened it, makes one, an open link shown
-// this once with a button that copies it, or a personal link for one e-mail address, which the
-// service mails there, where the site sends mail, and revokes one; a legal page's links are an
+// personal link with its recipient and when each browser opened it, makes one of a kind the server
+// allows, an open link shown this once with a button that copies it, or a personal link for one
+// e-mail address, which the service mails there, where the site sends mail, and revokes one; a legal page's links are an
 // Admin's alone, and an Editor is told so in place of them. It is React, since that is what
 // Sveltia takes, with its styles on its elements, and it writes nothing: it never calls its owner's
 // `onChange`, so it leaves nothing in a post's file.
@@ -12,7 +12,7 @@ import { postValues } from '../groups/values.js';
 import { say } from '../interface-language.js';
 import { plain } from '../plain.js';
 import { momentShown } from '../submissions/client.js';
-import { makeShare, openingsShown, readShares, revokeShare, sharesHint, shareShown, sharedPaths, sharingOffered } from './client.js';
+import { kindsOffered, makeShare, openingsShown, readShares, revokeShare, sharesHint, shareShown, sharedPaths, sharingOffered } from './client.js';
 
 const TEXT = { margin: '4px 0', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
 const QUIET = { ...TEXT, color: '#6e7781' };
@@ -26,7 +26,7 @@ const react = () => globalThis.__SVELTIA_CMS_REACT__;
 const OPENINGS = { margin: '0 0 0 1em', padding: 0, listStyle: 'none', flexBasis: '100%', color: '#6e7781' };
 const KINDS = { border: 0, margin: '4px 0', padding: 0, display: 'flex', gap: 12, flexWrap: 'wrap', font: '14px/1.4 system-ui, sans-serif' };
 
-const PROBLEMS = { adminOnly: 'shares.adminOnly', published: 'shares.publishedPost', notEmail: 'shares.notEmail', mailOff: 'shares.noMail', mailFailed: 'shares.mailFailed', failed: 'shares.failed' };
+const PROBLEMS = { adminOnly: 'shares.adminOnly', published: 'shares.publishedPost', kindOff: 'shares.kindOff', notEmail: 'shares.notEmail', mailOff: 'shares.noMail', mailFailed: 'shares.mailFailed', failed: 'shares.failed' };
 
 export function sharesField({ credential = signedInCredential } = {}) {
   return function KonziloShares({ entry, field, forID }) {
@@ -38,6 +38,7 @@ export function sharesField({ credential = signedInCredential } = {}) {
     const [shares, setShares] = useState(undefined);
     const [days, setDays] = useState(null);
     const [personal, setPersonal] = useState(false);
+    const [kinds, setKinds] = useState(['open', 'personal']);
     const [kind, setKind] = useState('open');
     const [address, setAddress] = useState('');
     const [adminOnly, setAdminOnly] = useState(false);
@@ -61,7 +62,9 @@ export function sharesField({ credential = signedInCredential } = {}) {
       setShares(answer.shares);
       setDays(answer.days);
       setPersonal(answer.personal);
-      if (!answer.personal) setKind('open');
+      setKinds(answer.kinds);
+      const offered = kindsOffered(answer.kinds, answer.personal);
+      setKind((chosen) => (offered.includes(chosen) ? chosen : offered[0] ?? chosen));
     };
     useEffect(() => {
       if (id) void load();
@@ -100,6 +103,8 @@ export function sharesField({ credential = signedInCredential } = {}) {
 
     if (adminOnly) return h('p', { role: 'alert', style: QUIET }, say('shares.adminOnly'));
     const paths = sharedPaths(collection, id, languages);
+    // Nothing can be made where the server allows personal links alone and the site sends no mail.
+    const makes = kindsOffered(kinds, personal).length > 0;
     return h('div', { className: 'konzilo-shares', id: forID },
       typeof days === 'number' ? h('p', { style: QUIET }, sharesHint(days)) : null,
       problem ? h('p', { role: 'alert', style: { ...TEXT, color: '#cf222e' } }, say(problem)) : null,
@@ -116,16 +121,17 @@ export function sharesField({ credential = signedInCredential } = {}) {
           share.buildFailed ? h('span', { style: { color: '#cf222e' }, 'data-share-unbuilt': '' }, say('shares.notBuilt')) : null,
           share.state === 'open' ? h('button', { type: 'button', style: BUTTON, disabled: busy, onClick: () => revoke(share) }, say('shares.revoke')) : null,
           share.kind === 'personal' ? h('ul', { style: OPENINGS }, openingsShown(share).map((words, at) => h('li', { key: at, 'data-share-opening': '' }, words))) : null))),
-      h('fieldset', { style: KINDS },
+      // A choice of kind only where the server allows both.
+      kinds.length > 1 ? h('fieldset', { style: KINDS },
         h('legend', { style: { padding: 0, marginBottom: 4 } }, say('shares.kind')),
-        ...[['open', 'shares.kindOpen'], ['personal', 'shares.kindPersonal']].map(([value, words]) => h('label', { key: value, style: { display: 'flex', gap: 4, alignItems: 'baseline' } },
+        ...[['open', 'shares.kindOpen'], ['personal', 'shares.kindPersonal']].filter(([value]) => kinds.includes(value)).map(([value, words]) => h('label', { key: value, style: { display: 'flex', gap: 4, alignItems: 'baseline' } },
           h('input', { type: 'radio', name: `${forID ?? 'konzilo-shares'}-kind`, value, checked: kind === value, disabled: busy || (value === 'personal' && !personal), onChange: () => setKind(value) }),
-          say(words)))),
-      shares !== undefined && !personal ? h('p', { style: QUIET }, say('shares.noMail')) : null,
-      kind === 'personal' ? h('div', { style: ROW },
+          say(words)))) : null,
+      shares !== undefined && kinds.includes('personal') && !personal ? h('p', { style: QUIET }, say('shares.noMail')) : null,
+      makes && kind === 'personal' ? h('div', { style: ROW },
         h('input', { type: 'email', value: address, 'aria-label': say('shares.address'), placeholder: say('shares.address'), autoComplete: 'off', style: { flex: '1 1 20em', font: '14px/1.4 system-ui, sans-serif' }, onChange: (event) => setAddress(event.target.value) })) : null,
-      h('div', { style: ROW }, paths.map(({ path, language }) => h('button', { key: path, type: 'button', style: BUTTON, disabled: busy, onClick: () => make(path) }, kind === 'personal'
+      makes ? h('div', { style: ROW }, paths.map(({ path, language }) => h('button', { key: path, type: 'button', style: BUTTON, disabled: busy, onClick: () => make(path) }, kind === 'personal'
         ? (language ? say('shares.makePersonalIn', { language }) : say('shares.makePersonal'))
-        : (language ? say('shares.makeIn', { language }) : say('shares.make'))))));
+        : (language ? say('shares.makeIn', { language }) : say('shares.make'))))) : null);
   };
 }

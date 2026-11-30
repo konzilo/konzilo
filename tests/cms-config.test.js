@@ -196,9 +196,11 @@ test('gives the built-in types and taxonomies the core\'s labels in the interfac
 test('shows the site\'s settings and groups in one file, and a menu in its own', () => {
   const [settings] = collection('settings').files;
   assert.equal(settings.file, 'settings.json');
-  for (const name of ['title', 'logo', 'icon', ...description.groups.map((group) => group.name)]) {
+  // Share links' group is there where share links are, with the live preview's host.
+  for (const name of ['title', 'logo', 'icon', ...description.groups.map((group) => group.name).filter((name) => name !== 'shareLinks')]) {
     assert.ok(field(settings.fields, name), name);
   }
+  assert.ok(field(cmsConfig(description, { ...place, preview: 'http://localhost:4404' }).collections.find((one) => one.name === 'settings').files[0].fields, 'shareLinks'));
   for (const [name, menu] of Object.entries(description.menus)) {
     const one = collection('menus').files.find((entry) => entry.name === name);
     assert.equal(one.file, `menus/${name}.json`);
@@ -554,7 +556,7 @@ describe('the interface language', () => {
     const site = siteDescription(given);
     const catalogue = (language) => JSON.parse(readFileSync(file(`src/catalogues/${language}.json`), 'utf8'));
     const groupsIn = (language) => {
-      const fields = cmsConfig(site, { ...place, language }).collections.find((one) => one.name === 'settings').files[0].fields;
+      const fields = cmsConfig(site, { ...place, preview: 'http://localhost:4404', language }).collections.find((one) => one.name === 'settings').files[0].fields;
       return fields.filter((one) => site.groups.some((group) => group.name === one.name));
     };
     const shown = (fields, texts = new Set()) => {
@@ -570,11 +572,15 @@ describe('the interface language', () => {
     for (const language of ['en', 'sv']) {
       const texts = shown(groupsIn(language));
       const settings = Object.entries(catalogue(language)).filter(([name]) => name.startsWith('settings.'));
-      assert.deepEqual(settings.filter(([, one]) => !texts.has(one)), [], `${language}: settings texts the form does not show`);
+      // A hint may go on to name a ceiling the server sets, as share links' do.
+      assert.deepEqual(settings.filter(([, one]) => ![...texts].some((shownText) => shownText === one || shownText?.startsWith?.(`${one} `))), [], `${language}: settings texts the form does not show`);
     }
     const swedish = new Set(Object.values(catalogue('sv')));
     const own = new Set([...Object.values(site.types).map((type) => type.plural), ...Object.values(site.forms).map((form) => form.label)]);
-    assert.deepEqual([...shown(groupsIn('sv'))].filter((one) => !swedish.has(one) && !own.has(one)), [], 'texts in neither the Swedish catalogue nor the site description');
+    // Or a hint of the catalogue's that names the server's ceiling in the catalogue's words.
+    const ceiling = new RegExp(`^${catalogue('sv')['form.shareLinksCeiling'].replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace('{days}', '[0-9]+')}$`);
+    const withCeiling = (one) => [...swedish].some((text) => one.startsWith(`${text} `) && ceiling.test(one.slice(text.length + 1)));
+    assert.deepEqual([...shown(groupsIn('sv'))].filter((one) => !swedish.has(one) && !own.has(one) && !withCeiling(one)), [], 'texts in neither the Swedish catalogue nor the site description');
   });
 
   test('labels a select\'s options in the interface language and keeps their values, and keeps each default visitors read in the content\'s language', () => {
@@ -780,6 +786,44 @@ test('gives each post\'s form its share links beside its status, where the live 
   const shares = cmsConfig(description, { ...place, preview: 'http://localhost:3' }).collections[0].fields.find((made) => made.name === 'konzilo-shares');
   assert.deepEqual({ ...shares, i18n: undefined }, { name: 'konzilo-shares', label: 'Share links', widget: 'konzilo-shares', required: false, languages: [], i18n: undefined });
   for (const fields of names(cmsConfig(description, place))) assert.ok(!fields.includes('konzilo-shares'));
+});
+
+// The server allows both kinds of share link, personal links alone, or none (ADR 0032): with
+// none, no form has the field.
+test('gives no form its share links where the server allows none', () => {
+  const place = { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: 'http://localhost:3' };
+  const has = (config) => config.collections.some((one) => (one.fields ?? []).some((made) => made.name === 'konzilo-shares'));
+  assert.ok(has(cmsConfig(description, { ...place, shareLinks: { kinds: ['personal'], ceilings: { days: 30, recordDays: null } } })));
+  assert.ok(!has(cmsConfig(description, { ...place, shareLinks: { kinds: [], ceilings: { days: 30, recordDays: null } } })));
+});
+
+// How long share links last is an Admin's site setting, under the server's ceilings, which the
+// form holds a value to, naming the ceiling: a link 30 days where the server sets none, and a
+// personal link's record as long as an Admin sets where it sets none. Where share links are off,
+// or where this copy has no live preview's host, the group is not there.
+test('shows how long share links last among the settings groups, held under the server\'s ceilings', () => {
+  const place = { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: 'http://localhost:3' };
+  const shareGroup = (config) => field(config.collections.find((one) => one.name === 'settings').files[0].fields, 'shareLinks');
+  const shown = (config) => {
+    const group = shareGroup(config);
+    return {
+      heading: group.label,
+      ...Object.fromEntries(group.fields.map(({ name, label, hint, field: made }) => [name, { label, hint, widget: made.widget, default: made.default, min: made.min, max: made.max }])),
+    };
+  };
+  assert.deepEqual(shown(cmsConfig(description, place)), {
+    heading: 'Share links',
+    days: { label: 'Days a link lasts', hint: 'A new link of either kind ends after this many days, unless it is revoked or its post is published first. A change holds for links made after it. This server allows at most 30.', widget: 'number', default: 3, min: 1, max: 30 },
+    recordDays: { label: 'Days a personal link\'s record is kept', hint: 'How long a personal link\'s recipient\'s e-mail address, and when each of their browsers opened it, are kept after the link ends; 0 removes them as it ends. The Privacy texts page states it.', widget: 'number', default: 30, min: 0, max: undefined },
+  });
+  const limited = shown(cmsConfig(description, { ...place, language: 'sv', shareLinks: { kinds: ['open', 'personal'], ceilings: { days: 7, recordDays: 10 } } }));
+  assert.equal(limited.heading, 'Delningslänkar');
+  assert.deepEqual([limited.days.max, limited.recordDays.max], [7, 10]);
+  assert.match(limited.days.hint, /Servern tillåter högst 7\.$/);
+  assert.match(limited.recordDays.hint, /Servern tillåter högst 10\.$/);
+  assert.deepEqual(Object.keys(shown(cmsConfig(description, { ...place, shareLinks: { kinds: ['personal'], ceilings: { days: 30, recordDays: null } } }))), ['heading', 'days', 'recordDays']);
+  assert.equal(shareGroup(cmsConfig(description, { ...place, shareLinks: { kinds: [], ceilings: { days: 30, recordDays: null } } })), undefined);
+  assert.equal(shareGroup(cmsConfig(description, { ...place, preview: null })), undefined);
 });
 
 test('holds search and sharing per language on a site in several', () => {
