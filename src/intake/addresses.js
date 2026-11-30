@@ -7,6 +7,7 @@ import { momentOf } from '../format/moment.js';
 import { keyOf, REDIRECTS_FILE, reservedBy, SHOW } from '../format/redirects.js';
 import { START_ADDRESS, startFile } from '../format/start-page.js';
 import { otherAddressesIn, slugOf } from './post-file.js';
+import { releasedOf } from './ledger.js';
 import { refuse } from './run.js';
 import { termPagesOf } from './terms.js';
 import { named, say } from './words.js';
@@ -226,10 +227,12 @@ function siteHolder(address, site) {
 }
 
 // A post's old addresses: where it was live before, but where something higher in the
-// order holds the address now. The rule goes when another post goes live there.
+// order holds the address now, or an Admin removed it (ADR 0036). The rule goes when another post
+// goes live there.
 export function oldAddressesOf(post, run) {
   const { address } = post.place;
   const live = new Set(run.ledger.posts[post.key]?.addresses ?? []);
+  const released = releasedOf(run.ledger.posts[post.key]);
   if (run.several && post.language?.main) {
     const bare = unprefixedAddress(post.type, addressValues(post, run, post.place.name), post.language);
     if (bare) live.add(bare);
@@ -237,7 +240,7 @@ export function oldAddressesOf(post, run) {
   const own = keyOf(address);
   return [...live].filter((one) => {
     const key = keyOf(one);
-    if (key === own) return false;
+    if (key === own || released.has(key)) return false;
     if (siteHolder(one, run.site)) return false;
     if (run.held.byAddress.has(key) || run.held.others.has(key) || run.held.exact.has(key)) return false;
     return ![...run.termPages.values()].some((page) => keyOf(page) === key);
