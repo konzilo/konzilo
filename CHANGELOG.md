@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The service writes a mail to its log in place of sending it only where a site's `.env` sets `KONZILO_MAIL_TO_LOG=true`, as a local copy's, which `new-site` writes, now does: Compose's default is off, so that a server never takes a mail written to a log as sent, neither a form's submission nor a personal share link and its code, nor Forgejo's mail on the *Users* page. An older local copy adds the line `KONZILO_MAIL_TO_LOG=true` to its `.env` to go on writing its mail to the log.
 - Forgejo's address with no path, which showed nothing, leads to the editor, where a colleague who has just chosen a password signs in through Forgejo, which has them set up a second factor first.
 - A public release holds, beside its consent revision, the registry's services and departures and the publisher, which the service reads for the *Privacy texts* page.
 - The build refuses a declared service that names the host the site is built for, or takes it in with `*.`, as it refuses the admin host. A site whose `services.json` declares such a service has that file refused from this version, at its first build after the upgrade, naming the service and the host, until the host is taken out of that service on the *Services* form or in the file. A transfer of a declared service whose `safeguards` are left out has none, as an empty list does.

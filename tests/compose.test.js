@@ -617,8 +617,9 @@ test('lets the service for editors read who pushed each commit', () => {
 // by a credential of its own that reads the teams and nothing else.
 test('mails from the service for editors alone, writes a local copy\'s mail to its log, and lets it read who is an Admin', () => {
   const blocks = servicesOf(compose);
-  // On by default, as a local copy has it, and turned off by a server, which sends.
-  assert.match(blocks.editors, /^ {6}KONZILO_MAIL_TO_LOG: \$\{KONZILO_MAIL_TO_LOG:-true\}$/m);
+  // Off by default, so that a server never takes a mail written to the log as sent, and turned on
+  // by a local copy's own `.env`, as new-site writes it.
+  assert.match(blocks.editors, /^ {6}KONZILO_MAIL_TO_LOG: \$\{KONZILO_MAIL_TO_LOG:-false\}$/m);
   for (const [name, block] of Object.entries(blocks)) {
     if (name !== 'editors') assert.doesNotMatch(block, /KONZILO_MAIL/, name);
   }
