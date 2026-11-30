@@ -186,10 +186,13 @@ export function consentShown(input) {
 // The consent revision of a public build, for the service, which takes a
 // record of a choice only of a revision the site has published, with
 // exactly its categories and services, and keeps it with what its pages
-// showed (ADR 0049): { revision, categories, languages }, each category's
-// services by its id, and what the pages showed in each language of the
-// site, by its language tag, as consentShown() gives it; null while the
-// content folder holds no registry. `folder` is the content folder the build
+// showed (ADR 0049): { revision, categories, languages, registry,
+// publisher }, each category's services by its id, and what the pages
+// showed in each language of the site, by its language tag, as
+// consentShown() gives it; and, for the *Privacy texts* page (ADR 0052),
+// the registry's services and departures as the site shows them, and the
+// publisher of the Search and sharing settings, the main language's; null
+// while the content folder holds no registry. `folder` is the content folder the build
 // reads, `languages` the site's, `base` the build's and `origin` the public
 // host's.
 export function consentRevision({ folder, languages = [], base = '/', origin: host = null }) {
@@ -201,10 +204,20 @@ export function consentRevision({ folder, languages = [], base = '/', origin: ho
   if (registry === null) return null;
   const several = languages.length > 1;
   const shown = {};
+  let publisher = null;
   for (const language of languages.length > 0 ? languages : [{ tag: 'en' }]) {
-    shown[language.tag] = consentShown(consentInput(registry, read(several ? `settings/${language.tag}.json` : 'settings.json'), { languageTag: language.tag, base, origin: host }));
+    const settings = read(several ? `settings/${language.tag}.json` : 'settings.json');
+    // The publisher is not translated, so the main language's, which comes first.
+    publisher ??= settings?.search?.publisher ?? {};
+    shown[language.tag] = consentShown(consentInput(registry, settings, { languageTag: language.tag, base, origin: host }));
   }
-  return { revision: registry.revision, categories: Object.fromEntries(registry.categories.map((category) => [category.id, category.services])), languages: shown };
+  return {
+    revision: registry.revision,
+    categories: Object.fromEntries(registry.categories.map((category) => [category.id, category.services])),
+    languages: shown,
+    registry: { services: registry.services, departures: registry.departures },
+    publisher,
+  };
 }
 
 // Write the consent revision into the release at `dir`, as
