@@ -950,6 +950,32 @@ describe('releases', () => {
 });
 
 // Git LFS is the builder's: what the repositories ask of it, recorded, and the rest of Git run.
+// A large report costs no copy at a build: the site's build puts each document of the content
+// folder into its output as a link to the content folder's file (document-files.js).
+describe('a build\'s documents', () => {
+  test('are links to the content folder\'s files, listed with their hashes, and none without its facts', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'konzilo-build-documents-'));
+    try {
+      const content = join(folder, 'content');
+      const dist = join(folder, 'dist');
+      mkdirSync(join(content, 'documents'), { recursive: true });
+      mkdirSync(join(dist, 'documents'), { recursive: true });
+      const hash = 'd'.repeat(64);
+      writeFileSync(join(content, 'documents/report.pdf'), '%PDF-1.7 the report');
+      writeFileSync(join(content, 'documents/report.json'), JSON.stringify({ title: 'The report', type: 'pdf', size: 19, pages: null, hash, cover: null }));
+      writeFileSync(join(content, 'documents/no-facts.pdf'), '%PDF-1.7');
+      writeFileSync(join(dist, 'documents/report.pdf'), 'what the build wrote there before');
+      const documents = writeDocuments(dist, content);
+      assert.deepEqual(documents.map(({ address, hash: given }) => [address, given]), [['/documents/report.pdf', hash]]);
+      assert.equal(statSync(join(dist, 'documents/report.pdf')).ino, statSync(join(content, 'documents/report.pdf')).ino);
+      assert.equal(readFileSync(join(dist, 'documents/report.pdf'), 'utf8'), '%PDF-1.7 the report');
+      assert.deepEqual(readdirSync(join(dist, 'documents')), ['report.pdf']);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('the repositories and Git LFS', () => {
   let folder;
   before(() => {

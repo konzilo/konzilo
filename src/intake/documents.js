@@ -12,7 +12,7 @@ import { fieldValued, say } from './words.js';
 // or { reason }. `files`, the content folder's files of it, each { path, contents, hash }, the
 // original's contents a function that reads it; `cover`, its master, { path, contents }, or null.
 // Each entry is read once in a run.
-export function documentOf(run, id) {
+export function entryDocument(run, id) {
   run.documentsRead ??= new Map();
   if (!run.documentsRead.has(id)) run.documentsRead.set(id, readDocument(run, id));
   return run.documentsRead.get(id);
@@ -61,14 +61,14 @@ function readDocument(run, id) {
 // them, a list, or the one address where the field takes one at most, `{ yaml }`, with each
 // document taken among the post's own; {} where it names none; or { reason }. Its source holds the
 // entries' IDs, a list, or one ID alone, as a field of terms does.
-export function documentField(field, value, post, run) {
+export function documentFieldValue(field, value, post, run) {
   const given = value === undefined || value === null || value === '' ? [] : Array.isArray(value) ? value : [value];
   if (given.length === 0) return field.required ? { reason: say('refusal.field-required', { field: fieldValued(post.type, field.name) }) } : {};
   const ids = [...new Set(given.map(String))];
   if (field.most !== null && ids.length > field.most) return { reason: say('refusal.documents-most', { most: field.most, field: fieldValued(post.type, field.name) }) };
   const addresses = [];
   for (const id of ids) {
-    const document = documentOf(run, id);
+    const document = entryDocument(run, id);
     if (document.reason) return { reason: document.reason };
     post.documents.set(document.slug, document);
     if (document.cover) post.masters.set(document.cover.path, document.cover.contents);

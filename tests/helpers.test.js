@@ -210,7 +210,7 @@ describe('metaLine writes a post\'s meta line by its type\'s format in the page\
 
   test('says what it takes for the page\'s language, naming itself, when it is given none', async () => {
     await assert.rejects(metaLine(article(), undefined, { site: siteDescription(declared), settings: formats('By {authors}'), getEntries, getEntry, getCollection }), /metaLine\(\) take/);
-    assert.throws(() => longDate(new Date(), undefined), /longDate\(\), ordered\(\) and metaLine\(\) take the page's language/);
+    assert.throws(() => longDate(new Date(), undefined), /longDate\(\), ordered\(\), documentOf\(\) and metaLine\(\) take the page's language/);
   });
 
   test('gives the last change only where it is on a later day than the date', async () => {
