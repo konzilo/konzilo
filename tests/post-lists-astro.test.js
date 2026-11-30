@@ -670,6 +670,8 @@ describe('what the whole list holds', () => {
       '::post-list{type="article" order="title" number="3" pages="true" presentation="probe"}',
       '',
       '::post-list{type="note" presentation="probe"}',
+      '',
+      '::post-list{type="note" number="9" leaveOutShown="false" presentation="probe"}',
     ].join('\n')),
   };
   const built = build(files, { presentations: { probe: './src/components/Probe.astro' }, termPage: './src/components/TermPage.astro', searchPage: './src/components/SearchPage.astro' }, { base: {} });
@@ -682,12 +684,13 @@ describe('what the whole list holds', () => {
   const topic = (id, name, count) => ({ id, name, count, url: `/amne/${id}/` });
   const category = (id, name, count) => ({ id, name, count, url: null });
 
-  test('gives a presentation the type, the total and the terms of every post its list matches, most posts first, then by name', () => {
+  test('gives a presentation the type, the number of posts a page shows, the total and the terms of every post its list matches, most posts first, then by name', () => {
     assert.equal(built.status, 0, built.output);
     const [first] = probes('pages/insikter');
     assert.equal(first.posts, 'Artikel 1');
     assert.deepEqual(first.list, {
       type: article,
+      number: 1,
       total: 7,
       terms: {
         authors: [],
@@ -702,6 +705,7 @@ describe('what the whole list holds', () => {
     assert.equal(built.status, 0, built.output);
     const rest = {
       type: article,
+      number: 3,
       total: 6,
       terms: {
         authors: [],
@@ -718,11 +722,18 @@ describe('what the whole list holds', () => {
     assert.deepEqual(two.list, rest);
   });
 
-  test('gives a type of the site\'s own its labels in the site\'s language, and no search page where its posts are not in the search', () => {
+  test('gives a type of the site\'s own its labels in the site\'s language, the default number of posts a page shows for a list without one, and no search page where its posts are not in the search', () => {
     assert.equal(built.status, 0, built.output);
     const [, , notes] = probes('pages/insikter');
     assert.equal(notes.posts, 'Första notisen');
-    assert.deepEqual(notes.list, { type: { name: 'note', label: 'Notis', plural: 'Notiser' }, total: 1, terms: {}, search: null });
+    assert.deepEqual(notes.list, { type: { name: 'note', label: 'Notis', plural: 'Notiser' }, number: 10, total: 1, terms: {}, search: null });
+  });
+
+  test('gives the number of posts a page shows as the list asks for it, not as many as it finds', () => {
+    assert.equal(built.status, 0, built.output);
+    const [, , , notes] = probes('pages/insikter');
+    assert.equal(notes.posts, 'Första notisen');
+    assert.deepEqual(notes.list, { type: { name: 'note', label: 'Notis', plural: 'Notiser' }, number: 9, total: 1, terms: {}, search: null });
   });
 
   test("gives a template's list the same, beside the posts listedPosts() gives it", () => {
@@ -731,6 +742,7 @@ describe('what the whole list holds', () => {
     assert.equal(listed.posts, 'Artikel 1, Artikel 2');
     assert.deepEqual(listed.list, {
       type: article,
+      number: 2,
       total: 4,
       terms: {
         authors: [],
@@ -757,6 +769,7 @@ describe('what the whole list holds', () => {
       settled: { taxonomy: 'topics', term: 'sol' },
       list: {
         type: null,
+        number: 10,
         total: 5,
         terms: {
           authors: [],
@@ -774,7 +787,7 @@ describe('what the whole list holds', () => {
       posts: '',
       taxonomy: { name: 'authors', label: 'Författare' },
       settled: { taxonomy: 'authors', term: 'anna' },
-      list: { type: article, total: 0, terms: { authors: [], category: [], topics: [] }, search: '/sok/' },
+      list: { type: article, number: 10, total: 0, terms: { authors: [], category: [], topics: [] }, search: '/sok/' },
     });
   });
 });

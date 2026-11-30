@@ -394,12 +394,15 @@ async function listed(query, { post, shown, page = 1, counting = false, whole = 
 // type a term's page lists, as a presentation is given it:
 //
 //   { type: { name, label, plural },
+//     number,
 //     total,
 //     terms: { <taxonomy>: [{ id, name, count, url }] },
 //     search }
 //
 // The type's name, and its label and plural in the language, or null for
-// several types. How many posts the list matches. For each taxonomy the
+// several types. How many posts one page of the list shows, as the query
+// asks for them, its `number`, whether or not it matches as many. How many
+// posts the list matches. For each taxonomy the
 // types take, by its name, which is the taxonomy's key in a query, in a
 // filter's row and on the search page, the terms those posts hold: each by
 // its ID, its slug, its name in the language, how many of the posts hold
@@ -431,6 +434,7 @@ async function wholeListOf(query, counted, language, types = [query.type]) {
   const [only] = types.length === 1 ? types : [];
   return {
     type: only === undefined ? null : { name: only, label: labelIn(described.types[only].label, locale), plural: labelIn(described.types[only].plural, locale) },
+    number: query.number,
     total: counted.total,
     terms,
     search: searched ? `${base}${prefix}${described.search.address}` : null,
