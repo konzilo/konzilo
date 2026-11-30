@@ -39,12 +39,17 @@ function idFrom(name, taken) {
 
 // The services as the file will hold them: each without what is left empty, and a service with
 // no id given one from its name, first, as the form has it. An id once made is kept, whatever the
-// name becomes, so that a departure can still name it.
+// name becomes, so that a departure can still name it. A service whose id an earlier one has, as
+// Sveltia's *Duplicate* copies the hidden field, is a new one, given an id of its own.
 function savedServices(given) {
   const services = (Array.isArray(given) ? given : []).map((one) => (isObject(one) ? kept(one) ?? {} : one));
-  const taken = new Set([...coreServiceIds(), ...services.map((one) => (isObject(one) && typeof one.id === 'string' ? one.id : null)).filter(Boolean)]);
-  return services.map((one) => {
-    if (!isObject(one) || (typeof one.id === 'string' && one.id !== '')) return one;
+  const owners = new Map();
+  services.forEach((one, index) => {
+    if (isObject(one) && typeof one.id === 'string' && one.id !== '' && !owners.has(one.id)) owners.set(one.id, index);
+  });
+  const taken = new Set([...coreServiceIds(), ...owners.keys()]);
+  return services.map((one, index) => {
+    if (!isObject(one) || owners.get(one.id) === index) return one;
     const { id: _none, ...rest } = one;
     return { id: idFrom(rest.name ?? '', taken), ...rest };
   });
@@ -77,10 +82,12 @@ function fieldShown(path, fields) {
  * @param {object} data the services file as the form holds it, `{ services }`
  * @param {object} options
  * @param {string|null} options.adminHost the admin host, which no service may name
- * @param {string[]} options.publicHosts the hosts visitors reach the site on, which no service may name
- * @param {object[]} options.fields the fields of a service, as the generated configuration gives them
- * @returns {{ services: object[], refusal: string|null }} the services as the file will hold them, and
- *   what stops the save, each problem named, or null
+ * @param {string[]} options.publicHosts the hosts visitors reach the site on, which no service may
+ *   name
+ * @param {object[]} options.fields the fields of a service, as the generated configuration gives
+ *   them
+ * @returns {{ services: object[], refusal: string|null }} the services as the file will hold them,
+ *   and what stops the save, each problem named, or null
  */
 export function servicesAtSave(data, { adminHost = null, publicHosts = [], fields = [] }) {
   const services = savedServices(data?.services);

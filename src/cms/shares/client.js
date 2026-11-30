@@ -20,11 +20,26 @@ async function answered(address, init, { credential, ask, read }) {
   }
 }
 
-// A post's links, by its ID: { shares }.
+// What a refused answer says: { adminOnly } for a legal page's links asked for by an Editor, or
+// { published } for a post published; else null.
+async function refusalOf(answer) {
+  if (answer.status !== 403 && answer.status !== 409) return null;
+  const { adminOnly, published } = await answer.json();
+  if (adminOnly) return { adminOnly: true };
+  if (published) return { published: true };
+  return null;
+}
+
+// A post's links, by its ID, and how many days a link lasts: { shares, days }; or { adminOnly }
+// for a legal page's, which an Admin alone lists.
 export const readShares = ({ credential, post, ask = fetching() }) => answered(`${SHARES_PATH}?post=${encodeURIComponent(post)}`, { method: 'GET' }, {
   credential,
   ask,
-  read: async (answer) => (answer.ok ? { shares: (await answer.json()).shares } : null),
+  read: async (answer) => {
+    if (!answer.ok) return refusalOf(answer);
+    const { shares, days } = await answer.json();
+    return { shares, days };
+  },
 });
 
 // A link made for the post's source file at `path`: { link, share }, the link shown this once;
@@ -37,20 +52,16 @@ export const makeShare = ({ credential, path, ask = fetching() }) => answered(SH
       const { link, share } = await answer.json();
       return { link, share };
     }
-    if (answer.status === 403 || answer.status === 409) {
-      const { adminOnly, published } = await answer.json();
-      if (adminOnly) return { adminOnly: true };
-      if (published) return { published: true };
-    }
-    return null;
+    return refusalOf(answer);
   },
 });
 
-// The link `id` revoked: { share }.
+// The link `id` revoked: { share }; or { adminOnly } for a legal page's, which an Admin alone
+// revokes.
 export const revokeShare = ({ credential, id, ask = fetching() }) => answered(`${SHARES_PATH}/${encodeURIComponent(id)}`, { method: 'DELETE' }, {
   credential,
   ask,
-  read: async (answer) => (answer.ok ? { share: (await answer.json()).share } : null),
+  read: async (answer) => (answer.ok ? { share: (await answer.json()).share } : refusalOf(answer)),
 });
 
 // Whether a post may be shared, by its status as the form holds it: while it is a draft, one with
@@ -63,10 +74,16 @@ export const sharedPaths = (collection, id, languages = []) => (languages.length
   ? languages.map((language) => ({ path: `${collection}/${language}/${id}.md`, language }))
   : [{ path: `${collection}/${id}.md`, language: null }]);
 
-// A link in words: open until when and made by whom, or how it ended.
-export function shareShown(share) {
+// A link's state in words: open until when and made by whom, or how it ended.
+function stateShown(share) {
   if (share.state === 'open') return say('shares.open', { ends: momentShown(share.endsAt), by: share.madeBy });
   if (share.state === 'revoked') return say('shares.revoked', { at: momentShown(share.revokedAt) });
   if (share.state === 'published') return say('shares.published');
   return say('shares.expired', { at: momentShown(share.endsAt) });
 }
+
+// A link in words, with its language on a site in several.
+export const shareShown = (share) => (share.language ? say('shares.inLanguage', { language: share.language, state: stateShown(share) }) : stateShown(share));
+
+// What a share link does, and for how many days, `days`, as the service says.
+export const sharesHint = (days) => (days === 1 ? say('shares.hintOneDay') : say('shares.hint', { days }));

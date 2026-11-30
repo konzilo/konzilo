@@ -4,8 +4,8 @@
 // name: a colleague added, with a password nobody is given, put in the team of their role and in no
 // other; a role changed; a colleague removed, their sign-in shut (`prohibit_login`, which Forgejo
 // checks at every call, a token's too) and out of every team, the account kept so that every
-// form's history still names them; the removed accounts listed; one given a role again; and the
-// one mail of Forgejo's account recovery sent them, whose link
+// form's history still names them; the removed accounts listed; one given a role again, or
+// deleted; and the one mail of Forgejo's account recovery sent them, whose link
 // leads straight to choosing their own password, after which Forgejo asks for their second factor
 // (ADR 0007). Forgejo 17.0.2's notice of a new account links only to the page of a forgotten
 // password, where the person would have to ask for a second mail, so no notice is sent, and the
@@ -33,7 +33,7 @@ export const hasSignedIn = (user) => Date.parse(user?.last_login ?? '') > 0;
 // credential. `password()`: a password nobody is given, which the account is made with.
 //
 // Gives { add(colleague), setRole(login, role), remove(login), removed(), restore(login, role),
-// sendLink(login) }, each with what came of it, or a refusal by its reason.
+// delete(login), sendLink(login) }, each with what came of it, or a refusal by its reason.
 export function forgejoAccounts({ forgejo, organisation, token, get = fetch, password = () => randomBytes(24).toString('base64url') }) {
   const call = async (method, path, body) => {
     const answer = await get(`${forgejo}/api/v1${path}`, {
@@ -124,6 +124,19 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
     await putInRoleTeam(call, await teams(), { name: login, team: ROLES[role] });
     return { added: true, sent: await recoveryMail(email) };
   };
+  // The account `login`, just made and never signed in to, taken out of each team of the site it is
+  // in, where the teams can be read, and deleted, never by Forgejo's purge, which would delete what
+  // it owns.
+  const unmake = async (login) => {
+    const all = await teams().catch(() => []);
+    for (const { id, name } of all) {
+      if (!await inTeam(id, login)) continue;
+      const taken = await call('DELETE', `/teams/${id}/members/${encodeURIComponent(login)}`);
+      if (taken.status !== 204) throw new Error(`taking ${login} out of ${name}: ${taken.status}`);
+    }
+    const deleted = await call('DELETE', `/admin/users/${encodeURIComponent(login)}`);
+    if (deleted.status !== 204) throw new Error(`deleting the account ${login}: ${deleted.status} ${JSON.stringify(deleted.body)}`);
+  };
   // Opens or shuts `login`'s sign-in.
   const shut = async (login, prohibited) => {
     const edited = await call('PATCH', `/admin/users/${encodeURIComponent(login)}`, { prohibit_login: prohibited });
@@ -174,8 +187,11 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
       } catch (error) {
         // The account, which nobody has signed in to, goes again, so that no account is left in no
         // team and adding again works; where it cannot, adding again completes it.
-        const unmade = await call('DELETE', `/admin/users/${encodeURIComponent(login)}?purge=true`).catch((failed) => ({ status: failed.message }));
-        if (unmade.status !== 204) error.message += `; and the account ${login} made for it could not be removed: ${unmade.status}`;
+        try {
+          await unmake(login);
+        } catch (failed) {
+          error.message += `; and the account ${login} made for it could not be removed: ${failed.message}`;
+        }
         throw error;
       }
     },
@@ -236,6 +252,22 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
       await putInRoleTeam(call, await teams(), { name: user.login, team: ROLES[role] });
       await shut(user.login, false);
       return { restored: true };
+    },
+
+    // A removed account, `login`, deleted from Forgejo, after which its username and address are
+    // free again. Never with Forgejo's purge, which would delete the repositories and packages the
+    // account owns: a removed account is out of every team of the site, and so out of its
+    // organisation, and where Forgejo still refuses it, since it owns something or belongs to
+    // another organisation, nothing is deleted. Gives { deleted: true }, or { refused }: `unknown`
+    // for an account that is not removed, the instance administrator's and those of the machine
+    // accounts among them; `holds` for one Forgejo deletes only with a purge.
+    async delete(login) {
+      const user = await accountOf(login);
+      if (!await isRemoved(user, await teams())) return { refused: 'unknown' };
+      const deleted = await call('DELETE', `/admin/users/${encodeURIComponent(user.login)}`);
+      if (deleted.status === 422) return { refused: 'holds' };
+      if (deleted.status !== 204) throw new Error(`deleting the account ${user.login}: ${deleted.status} ${JSON.stringify(deleted.body)}`);
+      return { deleted: true };
     },
 
     // A new mail of account recovery to `login`, who has a role and has never signed in. Gives

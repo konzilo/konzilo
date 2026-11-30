@@ -1,6 +1,7 @@
 // What the editor's *Users* page asks of the service and makes of its answers (ADR 0008), before it
-// is React: the people with a role, a colleague added, a new link sent, each problem beside its
-// field, and each refusal by its reason in the interface language. The service's side is proved in
+// is React: the people with a role, a colleague added, a new link sent, a role changed, a colleague
+// removed, a removed account given a role or deleted, each problem beside its field, and each
+// refusal by its reason in the interface language. The service's side is proved in
 // service-users.test.js, and the two meet in a real browser in the acceptance suite's
 // users.test.js.
 
@@ -8,7 +9,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { addColleague, changeRole, colleagueProblemsShown, readUsers, refusalShown, removeColleague, restoreAccount, roleShown, sendLink } from '../src/cms/users/client.js';
+import { addColleague, changeRole, colleagueProblemsShown, deleteAccount, readUsers, refusalShown, removeColleague, restoreAccount, roleShown, sendLink } from '../src/cms/users/client.js';
 
 after(() => useInterfaceLanguage('en'));
 
@@ -40,7 +41,7 @@ describe('asking the service', () => {
     ]);
   });
 
-  test('changes a role, removes a colleague and gives a removed account a role, each with the removed accounts where the page shows them', async () => {
+  test('changes a role, removes a colleague, gives a removed account a role and deletes one, each with the removed accounts where the page shows them', async () => {
     const credential = () => 'token mine';
     const withRemoved = { ...SHOWN, removed: [{ login: 'stig', name: 'Stig', email: 'stig@example.org', removed: true, seeded: false }] };
     const one = service(200, withRemoved);
@@ -48,11 +49,13 @@ describe('asking the service', () => {
     assert.deepEqual(await changeRole({ credential, login: 'ebba', role: 'admin', ask: one.ask }), { users: withRemoved });
     assert.deepEqual(await removeColleague({ credential, login: 'ebba', removed: true, ask: one.ask }), { users: withRemoved });
     assert.deepEqual(await restoreAccount({ credential, login: 'stig', role: 'reviewer', removed: true, ask: one.ask }), { users: withRemoved });
+    assert.deepEqual(await deleteAccount({ credential, login: 'stig', confirmation: 'stig', removed: true, ask: one.ask }), { users: withRemoved });
     assert.deepEqual(one.asked.map(({ path, method, body }) => [path, method, body]), [
       ['/_konzilo/users', 'GET', undefined],
       ['/_konzilo/users/ebba/role', 'POST', { role: 'admin' }],
       ['/_konzilo/users/ebba/remove', 'POST', undefined],
       ['/_konzilo/users/stig/restore', 'POST', { role: 'reviewer' }],
+      ['/_konzilo/users/stig/delete', 'POST', { confirmation: 'stig' }],
     ]);
     const queries = [];
     const asking = service(200, SHOWN);
@@ -70,6 +73,13 @@ describe('asking the service', () => {
     assert.deepEqual(await removeColleague({ credential, login: 'anna', ask: service(409, { refused: 'lastAdmin' }).ask }), { refused: 'lastAdmin' });
     assert.deepEqual(await addColleague({ credential, given: {}, ask: service(409, { refused: 'removed', login: 'stig' }).ask }), { refused: 'removed', login: 'stig' });
     assert.equal(await restoreAccount({ credential, login: 'nils', role: 'editor', ask: service(404, {}).ask }), null);
+  });
+
+  test('gives the refusal to delete an account that holds what only a purge would delete, and a typed name that is not the username', async () => {
+    const credential = () => 'token mine';
+    assert.deepEqual(await deleteAccount({ credential, login: 'stig', confirmation: 'stig', ask: service(409, { refused: 'holds' }).ask }), { refused: 'holds' });
+    assert.deepEqual(await deleteAccount({ credential, login: 'stig', confirmation: 'Stig', ask: service(400, { problems: { confirmation: 'mismatch' } }).ask }), { problems: { confirmation: 'mismatch' } });
+    assert.equal(await deleteAccount({ credential, login: 'ebba', confirmation: 'ebba', ask: service(404, {}).ask }), null);
   });
 
   test('gives the problems of a colleague refused, by their fields, and a refusal by its reason', async () => {
@@ -102,6 +112,7 @@ describe('the words', () => {
     assert.equal(refusalShown('noMail'), 'No colleague can be added until the site\'s Forgejo can send mail, since the link to choose a password comes by mail.');
     assert.equal(refusalShown('something new'), 'Could not do that just now.');
     assert.equal(refusalShown('lastAdmin'), 'The site must keep at least one Admin, so this Admin keeps their role until someone else is an Admin.');
+    assert.match(refusalShown('holds'), /^Forgejo deletes this account only together with what it owns/);
     useInterfaceLanguage('sv');
     assert.equal(roleShown('reviewer'), 'Granskare');
     assert.equal(colleagueProblemsShown({ email: 'taken' }).email, 'Ett annat konto har redan den här e-postadressen.');

@@ -2,7 +2,8 @@
 // name, address, role and whether they have signed in yet, a new link for one who has not, and a
 // mark on each a local copy puts back in their role at every start; a person's role changed, and a
 // person removed, whose account is shut and kept, after the Admin confirms it; every removed
-// account too, marked, when the Admin asks, each of which can be given a role again; and the form
+// account too, marked, when the Admin asks, each of which can be given a role again, or deleted for
+// good once the Admin has typed its username; and the form
 // that adds a colleague as an Admin, an Editor or a Reviewer, who gets a mail from Forgejo with the
 // link to choose their own password, and which offers a removed account's username a role again in
 // place of a new account. Where Forgejo cannot send mail, it says that no colleague can be added
@@ -12,7 +13,7 @@
 import { CELL as PLAIN_CELL, heldBack, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
-import { addColleague, changeRole, colleagueProblemsShown, readUsers, refusalShown, removeColleague, restoreAccount, roleShown, sendLink } from './client.js';
+import { addColleague, changeRole, colleagueProblemsShown, deleteAccount, readUsers, refusalShown, removeColleague, restoreAccount, roleShown, sendLink } from './client.js';
 
 const TABLE = { ...TEXT, borderCollapse: 'collapse', width: '100%', marginBottom: 16 };
 const CELL = { ...PLAIN_CELL, padding: '8px 12px 8px 0', borderBottom: '1px solid rgba(128, 128, 128, 0.3)' };
@@ -43,6 +44,7 @@ function saidOfChange(done, person, role) {
   const values = { login: person.login, role: role ? roleShown(role) : '' };
   if (done === 'role') return say(person.seeded ? 'users.roleChangedSeeded' : 'users.roleChanged', values);
   if (done === 'remove') return say(person.seeded ? 'users.removedSeeded' : 'users.removedDone', values);
+  if (done === 'delete') return say('users.deleted', values);
   return say('users.restored', values);
 }
 
@@ -73,9 +75,27 @@ function RoleControl({ person, current, action, busy, onGive }) {
     h('button', { type: 'button', disabled: busy || role === '' || role === current, onClick: () => onGive(role) }, action));
 }
 
+// Deleting a removed account, `person`, for good: what deleting does said, and done only once its
+// username is typed exactly. `ask(done, login, role, confirmation)` asks the service.
+function DeleteAccount({ person, ask, onShown, onTold }) {
+  const { createElement: h, useState } = react();
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [typed, setTyped] = useState('');
+  if (!confirming) return h('button', { type: 'button', onClick: () => setConfirming(true) }, say('users.delete'));
+  return h('div', { role: 'group', 'aria-label': say('users.delete'), style: { ...CONTROLS, marginTop: 4 } },
+    h('p', { style: { ...TEXT, margin: 0, flexBasis: '100%' } }, say('users.deleteConfirm', { login: person.login, name: person.name })),
+    h(Field, { id: `konzilo-user-${person.login}-delete`, label: say('users.deleteTyped'), control: 'input', value: typed, onChange: (event) => setTyped(event.target.value), autoComplete: 'off', spellCheck: false, disabled: busy }),
+    h('button', { type: 'button', disabled: busy || typed !== person.login, onClick: () => changing({ ask: () => ask('delete', person.login, undefined, typed), setBusy, onShown, onTold, done: 'delete', person }) }, say('users.deleteYes', { login: person.login })),
+    h('button', { type: 'button', disabled: busy, onClick: () => {
+      setConfirming(false);
+      setTyped('');
+    } }, say('users.cancel')));
+}
+
 // A person with a role: the way to change it, to send them a new link while they have not signed
 // in, and to remove them, after the Admin confirms it. A removed account, `person.removed`, is
-// marked as such, with the way to give it a role again.
+// marked as such, with the way to give it a role again, and to delete it.
 function Person({ person, mail, ask, onShown, onTold }) {
   const { createElement: h, useState } = react();
   const [busy, setBusy] = useState(false);
@@ -109,7 +129,7 @@ function Person({ person, mail, ask, onShown, onTold }) {
       say('users.notSignedIn'),
       mail ? h('div', { key: 'link', style: { marginTop: 4 } }, h('button', { type: 'button', disabled: busy, onClick: link }, say('users.sendLink'))) : null,
     ]),
-    h('td', { style: CELL }, person.removed ? null : removing));
+    h('td', { style: CELL }, person.removed ? h(DeleteAccount, { person, ask, onShown, onTold }) : removing));
 }
 
 // A colleague to add: their username, full name, address and role.
@@ -188,11 +208,12 @@ export function usersPage({ credential = signedInCredential } = {}) {
     const onTold = (words, role) => setTold({ words, role });
     const onShown = (shown) => setAnswer({ users: shown });
     // A change to `login`, by what is done, asked with the removed accounts where the page shows
-    // them.
-    const ask = (done, login, role) => {
+    // them: a deletion with the username typed to confirm it, `confirmation`.
+    const ask = (done, login, role, confirmation) => {
       const given = { credential, login, role, removed: showRemoved };
       if (done === 'role') return changeRole(given);
       if (done === 'remove') return removeColleague(given);
+      if (done === 'delete') return deleteAccount({ ...given, confirmation });
       return restoreAccount(given);
     };
     const rows = [...people, ...(showRemoved ? removed : [])];

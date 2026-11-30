@@ -1,7 +1,7 @@
 // What the *Users* page asks of the service (ADR 0008), and what it makes of the answers: the
 // people with a role, and the removed accounts where the page shows them, a colleague added, a new
-// link sent, a role changed, a colleague removed, a removed account given a role, each problem
-// beside its field, and each refusal by its reason. It holds no React.
+// link sent, a role changed, a colleague removed, a removed account given a role or deleted, each
+// problem beside its field, and each refusal by its reason. It holds no React.
 
 import { say } from '../interface-language.js';
 import { askAsAdmin, fetching } from '../service.js';
@@ -52,6 +52,11 @@ export const removeColleague = ({ credential, login, removed = false, ask = fetc
 // them.
 export const restoreAccount = ({ credential, login, role, removed = false, ask = fetching() }) => answered(addressOf(ofPerson(login, 'restore'), removed), asJson({ role }), { credential, ask, ok: asUsers });
 
+// The removed account `login` deleted, `confirmation` the username the Admin typed to confirm it:
+// the people as readUsers() gives them, or { problems: { confirmation } } where it is not the
+// username.
+export const deleteAccount = ({ credential, login, confirmation, removed = false, ask = fetching() }) => answered(addressOf(ofPerson(login, 'delete'), removed), asJson({ confirmation }), { credential, ask, ok: asUsers });
+
 // A new link to choose a password, mailed to `login`, who has not signed in yet: { sent }.
 export const sendLink = ({ credential, login, ask = fetching() }) => answered(addressOf(ofPerson(login, 'link'), false), { method: 'POST' }, { credential, ask, ok: ({ sent }) => ({ sent: sent === true }) });
 
@@ -86,6 +91,7 @@ const REFUSALS = {
   signedIn: 'users.refusedSignedIn',
   unanswered: 'users.refusedUnanswered',
   lastAdmin: 'users.refusedLastAdmin',
+  holds: 'users.refusedHolds',
 };
 
 // What the service would not do, by its reason, in the interface language.

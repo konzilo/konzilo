@@ -27,7 +27,7 @@ const answerOf = (body, status = 200, type = 'application/json') => new Response
 // sent, each by its address, as `sent` lists them.
 // `failing`: what answers 500, of 'teams' (reading the site's teams), 'put' (putting an account
 // in a team) and 'mail' (asking for the mail of account recovery), until it is emptied.
-function standIn({ mail = true, heldBack = [], failing = new Set() } = {}) {
+function standIn({ mail = true, heldBack = [], owning = [], failing = new Set() } = {}) {
   const users = new Map([
     ['konzilo', { login: 'konzilo', email: 'konzilo@localhost.invalid', is_admin: true, prohibit_login: false, last_login: '2026-11-30T08:00:00Z' }],
     ['anna', { login: 'anna', full_name: 'Anna Admin', email: 'anna@example.org', is_admin: false, prohibit_login: false, last_login: '2026-11-30T08:00:00Z' }],
@@ -40,6 +40,9 @@ function standIn({ mail = true, heldBack = [], failing = new Set() } = {}) {
   const made = [];
   const patched = [];
   const deleted = [];
+  // The accounts that own a repository or a package, or belong to an organisation, which Forgejo
+  // deletes only with a purge.
+  const holding = new Set(owning);
   const get = async (url, init = {}) => {
     const { pathname, searchParams } = new URL(url);
     const method = init.method ?? 'GET';
@@ -78,16 +81,6 @@ function standIn({ mail = true, heldBack = [], failing = new Set() } = {}) {
     }
     if (pathname === '/api/v1/admin/users' && method === 'GET') return paged([...users.values()]);
     const edited = /^\/api\/v1\/admin\/users\/([^/]+)$/.exec(pathname);
-    if (edited && method === 'DELETE') {
-      const login = decodeURIComponent(edited[1]).toLowerCase();
-      if (!users.has(login)) return answerOf({ message: 'user does not exist' }, 404);
-      const inTeams = teams.some(({ id }) => members.get(id).has(login));
-      if (inTeams && searchParams.get('purge') !== 'true') return answerOf({ message: 'user still has membership of organizations' }, 422);
-      for (const team of members.values()) team.delete(login);
-      users.delete(login);
-      deleted.push(login);
-      return answerOf(null, 204);
-    }
     if (edited && method === 'PATCH') {
       const found = users.get(decodeURIComponent(edited[1]).toLowerCase());
       if (!found) return answerOf({ message: 'user does not exist' }, 404);
@@ -95,6 +88,15 @@ function standIn({ mail = true, heldBack = [], failing = new Set() } = {}) {
       patched.push([found.login, given]);
       Object.assign(found, given);
       return answerOf(found);
+    }
+    if (edited && method === 'DELETE') {
+      const login = decodeURIComponent(edited[1]).toLowerCase();
+      if (!users.has(login)) return answerOf({ message: 'user does not exist' }, 404);
+      assert.equal(searchParams.get('purge'), null, 'never a purge, which deletes what the account owns');
+      if (holding.has(login) || [...members.values()].some((team) => team.has(users.get(login).login))) return answerOf({ message: 'user still has ownership of repositories or membership of organizations' }, 422);
+      deleted.push(users.get(login).login);
+      users.delete(login);
+      return answerOf(null, 204);
     }
     if (pathname === '/api/v1/orgs/site/teams' && method === 'GET') return failing.has('teams') ? answerOf({ message: 'broke' }, 500) : paged(teams);
     const listed = /^\/api\/v1\/teams\/(\d+)\/members$/.exec(pathname);
@@ -410,5 +412,40 @@ describe('giving a removed account a role', () => {
     await accounts.remove('ebba');
     assert.deepEqual(await accounts.add({ ...EBBA, login: 'Ebba', email: 'other@example.org' }), { refused: 'removed', login: 'ebba' });
     assert.deepEqual(forgejo.made, []);
+  });
+});
+
+describe('deleting a removed account', () => {
+  test('deletes it from Forgejo, without a purge, after which its username and address make a new account', async () => {
+    const forgejo = standIn();
+    forgejo.has({ login: 'ebba', full_name: 'Ebba Editor', email: 'ebba@example.org' }, ['editors']);
+    const accounts = accountsOf(forgejo);
+    await accounts.remove('ebba');
+    assert.deepEqual(await accounts.delete('Ebba'), { deleted: true });
+    assert.deepEqual(forgejo.deleted, ['ebba']);
+    assert.deepEqual(await accounts.removed(), { removed: [] });
+    assert.deepEqual(await accounts.add(EBBA), { added: true, sent: true });
+    assert.deepEqual(forgejo.teamsOf('ebba'), ['editors']);
+  });
+
+  test('is refused for an account with a role, one shut but still in a team, the instance administrator\'s and a machine account, and deletes nothing', async () => {
+    const forgejo = standIn();
+    forgejo.has({ login: 'ebba', email: 'ebba@example.org' }, ['editors']);
+    forgejo.has({ login: 'half', email: 'half@example.org', prohibit_login: true }, ['editors']);
+    forgejo.users.get('builder').prohibit_login = true;
+    forgejo.has({ login: 'kntnt', email: 'ops@example.org', is_admin: true, prohibit_login: true });
+    const accounts = accountsOf(forgejo);
+    for (const login of ['anna', 'ebba', 'half', 'builder', 'kntnt', 'konzilo', 'nobody']) assert.deepEqual(await accounts.delete(login), { refused: 'unknown' }, login);
+    assert.deepEqual(forgejo.deleted, []);
+  });
+
+  test('is refused where the account still owns something or belongs to another organisation, which only a purge would delete, and deletes nothing', async () => {
+    const forgejo = standIn({ owning: ['ebba'] });
+    forgejo.has({ login: 'ebba', email: 'ebba@example.org' }, ['editors']);
+    const accounts = accountsOf(forgejo);
+    await accounts.remove('ebba');
+    assert.deepEqual(await accounts.delete('ebba'), { refused: 'holds' });
+    assert.deepEqual(forgejo.deleted, []);
+    assert.ok(forgejo.users.has('ebba'));
   });
 });

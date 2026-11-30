@@ -1,14 +1,14 @@
-// What the *Redirects* page lists and how it changes the site's rules (ADR 0034, ADR 0036). It lists
-// every rule the site answers with, in the order an address is answered: each post's other
-// addresses, the site's exact rules, the automatic old addresses, then the patterns in their
-// order, each with where it comes from, what it answers and where it leads, a post or a term by
-// its title, and one that something higher in the order holds first marked as shadowed, as the
-// build warns of it. The site's rules are the source's redirects.json, the posts' other
-// addresses their source files, and the old addresses what the last build wrote, as the service
-// gives them (src/service/redirects-admin.js). An automatic old address an Admin removed is in the
-// file's `released`, each { post, address }, and is not listed while that entry counts; one whose
-// entry lapsed, since the post was live there again, is listed again, and each save of the page
-// takes such entries out of the file, which the intake never writes.
+// What the *Redirects* page lists and how it changes the site's rules (ADR 0034, ADR 0036). It
+// lists every rule the site answers with, in the order an address is answered: each post's other
+// addresses, the site's exact rules, the automatic old addresses, then the patterns in their order,
+// each with where it comes from, what it answers and where it leads, a post or a term by its title,
+// and one that something higher in the order holds first marked as shadowed, as the build warns of
+// it. The site's rules are the source's redirects.json, the posts' other addresses their source
+// files, and the old addresses what the last build wrote, as the service gives them
+// (src/service/redirects-admin.js). An automatic old address an Admin removed is in the file's
+// `released`, each { post, address }, and is not listed while that entry counts; one whose entry
+// lapsed, since the post was live there again, is listed again, and each save of the page takes
+// such entries out of the file, which the intake never writes.
 //
 // A change is made to the rules as the file holds them when it is saved, which may be newer than
 // the page read, so each finds the rule it changes by its source as the page read it. It holds no
@@ -41,8 +41,8 @@ export const siteKey = (address) => {
   return site === null ? null : keyOf(`${site.path}${site.query === null ? '' : `?${site.query}`}`);
 };
 
-// Whether `post`, as the service gives it, is the one an entry of `released` names: by its ID, which
-// is each translation's, or by its key on a site in several languages, `<tag>/<ID>`.
+// Whether `post`, as the service gives it, is the one an entry of `released` names: by its ID,
+// which is each translation's, or by its key on a site in several languages, `<tag>/<ID>`.
 const names = (name, post) => name === post.id || (post.language ? name === `${post.language}/${post.id}` : false);
 
 // The key of an address of an entry of `released`, or null for none the intake reads.
@@ -173,8 +173,8 @@ function holderOf(source, held) {
 }
 
 // The rule of the site's that an automatic old address's *Change* starts from: one at its address
-// that leads where the automatic one does, which the Admin may then change, and which answers before
-// it (ADR 0034). One that leads to the post is the post's other address.
+// that leads where the automatic one does, which the Admin may then change, and which answers
+// before it (ADR 0034). One that leads to the post is the post's other address.
 export function changedOld(row) {
   const target = row.target?.post ? { post: row.target.post.id } : { term: row.target.term.id };
   return { from: row.source, ...target, status: 301 };
@@ -185,10 +185,10 @@ export const withoutLapsed = (released, posts) => released.filter((entry) => !la
 
 /**
  * The automatic old address `entry`, { post, address }, removed: `released` with it added, and
- * without each entry that lapsed. { released }; { unchanged: true } where it is removed already; or,
- * where it is one whose entry lapsed, { released, again: true }, without that entry, since the same
- * entry written again would read as the lapsed one: it is removed by its own entry once a build has
- * read the file without it. `posts`: as the service gives them.
+ * without each entry that lapsed. { released }; { unchanged: true } where it is removed already;
+ * or, where it is one whose entry lapsed, { released, again: true }, without that entry, since the
+ * same entry written again would read as the lapsed one: it is removed by its own entry once a
+ * build has read the file without it. `posts`: as the service gives them.
  */
 export function withRelease(released, entry, { posts }) {
   const kept = withoutLapsed(released, posts);
@@ -217,13 +217,15 @@ export function withRule(rules, { was = null, rule }, held) {
     return { rules: next };
   }
   if (at !== -1) next.splice(at, 1);
-  if (isFilePattern(rule)) return { rules: [...next, rule] };
-  let last = -1;
-  next.forEach((one, index) => {
-    if (!isFilePattern(one)) last = index;
-  });
-  next.splice(last + 1, 0, rule);
-  return { rules: next };
+  return { rules: withAdded(next, [rule]) };
+}
+
+// `items` with `added` where a new rule stands, each in its order: an exact rule after the last
+// exact rule, a pattern last. `ruleOf(item)`: the rule an item holds, the item itself by default.
+export function withAdded(items, added, ruleOf = (item) => item) {
+  const pattern = (item) => isFilePattern(ruleOf(item));
+  const last = items.findLastIndex((item) => !pattern(item));
+  return [...items.slice(0, last + 1), ...added.filter((item) => !pattern(item)), ...items.slice(last + 1), ...added.filter(pattern)];
 }
 
 // The rules without the one whose source is `was`: { rules }, or { unchanged: true } where it is
