@@ -32,7 +32,7 @@ export async function accountsOnRequest({ control, accounts, every = 500, sleep 
     const role = Object.hasOwn(ROLES, request.role) ? request.role : null;
     if (request.kind === 'link') return accounts.sendLink(request.login);
     if (request.kind === 'remove') return accounts.remove(request.login);
-    if (request.kind === 'delete') return accounts.delete(request.login);
+    if (request.kind === 'delete') return accounts.delete(request.login, request.confirmation);
     if (request.kind === 'role' && role) return accounts.setRole(request.login, role);
     if (request.kind === 'restore' && role) return accounts.restore(request.login, role);
     return { refused: 'malformed' };

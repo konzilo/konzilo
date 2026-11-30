@@ -90,7 +90,7 @@ describe('the Users page', () => {
         remove: async (login) => (asked.push(['remove', login]), accounts.remove?.(login) ?? { removed: true }),
         removed: async () => (asked.push(['removed']), accounts.removed?.() ?? { removed: REMOVED }),
         restore: async (login, role) => (asked.push(['restore', login, role]), accounts.restore?.(login, role) ?? { restored: true }),
-        delete: async (login) => (asked.push(['delete', login]), accounts.delete?.(login) ?? { deleted: true }),
+        delete: async (login, typed) => (asked.push(['delete', login, typed]), accounts.delete?.(login, typed) ?? { deleted: true }),
       },
       every: 2,
       going: () => going,
@@ -393,16 +393,26 @@ describe('the Users page', () => {
     }));
   });
   describe('deleting a removed account', () => {
-    test('asks the program once its username is typed exactly, after learning from the feed who pushed each save, and shows the people afterwards', withService({}, async ({ erase, asked }) => {
+    test('asks the program with the name typed, after learning from the feed who pushed each save, and shows the people afterwards', withService({}, async ({ erase, asked }) => {
       const answer = await erase('stig', 'stig', 'anna', '?removed');
       assert.equal(answer.status, 200);
       assert.ok(Array.isArray(answer.body.people));
       assert.ok(Array.isArray(answer.body.removed));
-      assert.deepEqual(asked.slice(0, 2), [['feed'], ['delete', 'stig']]);
+      assert.deepEqual(asked.slice(0, 2), [['feed'], ['delete', 'stig', 'stig']]);
     }));
 
-    test('deletes nothing where the typed name is not the username, exactly', withService({}, async ({ erase, call, asked }) => {
-      for (const typed of ['Stig', 'stig ', 'sti', '', 42, null]) assert.deepEqual(await erase('stig', typed), { status: 400, body: { problems: { confirmation: 'mismatch' } } }, String(typed));
+    // The program compares the name typed with the account's username as Forgejo has it, which
+    // the stand-in has as `stig`, so that a name in the address in another case deletes nothing.
+    const asForgejo = { delete: (login, typed) => (typed === 'stig' ? { deleted: true } : { refused: 'mismatch' }) };
+    test('deletes nothing where the name typed is not the username as Forgejo has it, exactly, whatever the address names', withService({ accounts: asForgejo }, async ({ erase, asked }) => {
+      for (const [login, typed] of [['Stig', 'Stig'], ['stig', 'Stig'], ['stig', 'stig '], ['stig', 'sti']]) {
+        assert.deepEqual(await erase(login, typed), { status: 400, body: { problems: { confirmation: 'mismatch' } } }, `${login} ${typed}`);
+      }
+      assert.deepEqual(asked.filter(([kind]) => kind !== 'feed').map(([, login, typed]) => [login, typed]), [['Stig', 'Stig'], ['stig', 'Stig'], ['stig', 'stig '], ['stig', 'sti']]);
+    }));
+
+    test('asks nothing where no name is typed', withService({}, async ({ erase, call, asked }) => {
+      for (const typed of ['', 42, null]) assert.deepEqual(await erase('stig', typed), { status: 400, body: { problems: { confirmation: 'mismatch' } } }, String(typed));
       assert.equal((await call('POST', '/_konzilo/users/stig/delete', 'anna')).status, 415, 'a body of JSON alone');
       assert.deepEqual(asked, []);
     }));
@@ -415,7 +425,7 @@ describe('the Users page', () => {
     test('is refused for an account that is not removed, and never asks of the instance administrator or a machine account', withService({ accounts: { delete: () => ({ refused: 'unknown' }) } }, async ({ erase, asked }) => {
       assert.equal((await erase('ebba', 'ebba')).status, 404);
       for (const login of ['konzilo', 'builder', '..']) assert.equal((await erase(login, login)).status, 404, login);
-      assert.deepEqual(asked.filter(([kind]) => kind !== 'feed'), [['delete', 'ebba']]);
+      assert.deepEqual(asked.filter(([kind]) => kind !== 'feed'), [['delete', 'ebba', 'ebba']]);
     }));
 
     test('says what the program refused: an account Forgejo deletes only with a purge', withService({ accounts: { delete: () => ({ refused: 'holds' }) } }, async ({ erase }) => {

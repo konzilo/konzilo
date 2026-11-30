@@ -416,16 +416,27 @@ describe('giving a removed account a role', () => {
 });
 
 describe('deleting a removed account', () => {
-  test('deletes it from Forgejo, without a purge, after which its username and address make a new account', async () => {
+  test('deletes it from Forgejo, without a purge, once the name typed is its username as Forgejo has it, after which its username and address make a new account', async () => {
     const forgejo = standIn();
     forgejo.has({ login: 'ebba', full_name: 'Ebba Editor', email: 'ebba@example.org' }, ['editors']);
     const accounts = accountsOf(forgejo);
     await accounts.remove('ebba');
-    assert.deepEqual(await accounts.delete('Ebba'), { deleted: true });
+    assert.deepEqual(await accounts.delete('Ebba', 'ebba'), { deleted: true });
     assert.deepEqual(forgejo.deleted, ['ebba']);
     assert.deepEqual(await accounts.removed(), { removed: [] });
     assert.deepEqual(await accounts.add(EBBA), { added: true, sent: true });
     assert.deepEqual(forgejo.teamsOf('ebba'), ['editors']);
+  });
+
+  test('deletes nothing where the name typed is not its username as Forgejo has it, exactly, case included, whatever the name it was asked by', async () => {
+    const forgejo = standIn();
+    forgejo.has({ login: 'ebba', email: 'ebba@example.org' }, ['editors']);
+    const accounts = accountsOf(forgejo);
+    await accounts.remove('ebba');
+    for (const [login, typed] of [['Ebba', 'Ebba'], ['ebba', 'Ebba'], ['ebba', 'ebba '], ['ebba', ''], ['ebba', undefined]]) {
+      assert.deepEqual(await accounts.delete(login, typed), { refused: 'mismatch' }, `${login} ${typed}`);
+    }
+    assert.deepEqual(forgejo.deleted, []);
   });
 
   test('is refused for an account with a role, one shut but still in a team, the instance administrator\'s and a machine account, and deletes nothing', async () => {
@@ -435,7 +446,7 @@ describe('deleting a removed account', () => {
     forgejo.users.get('builder').prohibit_login = true;
     forgejo.has({ login: 'kntnt', email: 'ops@example.org', is_admin: true, prohibit_login: true });
     const accounts = accountsOf(forgejo);
-    for (const login of ['anna', 'ebba', 'half', 'builder', 'kntnt', 'konzilo', 'nobody']) assert.deepEqual(await accounts.delete(login), { refused: 'unknown' }, login);
+    for (const login of ['anna', 'ebba', 'half', 'builder', 'kntnt', 'konzilo', 'nobody']) assert.deepEqual(await accounts.delete(login, login), { refused: 'unknown' }, login);
     assert.deepEqual(forgejo.deleted, []);
   });
 
@@ -444,7 +455,7 @@ describe('deleting a removed account', () => {
     forgejo.has({ login: 'ebba', email: 'ebba@example.org' }, ['editors']);
     const accounts = accountsOf(forgejo);
     await accounts.remove('ebba');
-    assert.deepEqual(await accounts.delete('ebba'), { refused: 'holds' });
+    assert.deepEqual(await accounts.delete('ebba', 'ebba'), { refused: 'holds' });
     assert.deepEqual(forgejo.deleted, []);
     assert.ok(forgejo.users.has('ebba'));
   });

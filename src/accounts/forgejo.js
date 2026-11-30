@@ -33,7 +33,7 @@ export const hasSignedIn = (user) => Date.parse(user?.last_login ?? '') > 0;
 // credential. `password()`: a password nobody is given, which the account is made with.
 //
 // Gives { add(colleague), setRole(login, role), remove(login), removed(), restore(login, role),
-// delete(login), sendLink(login) }, each with what came of it, or a refusal by its reason.
+// delete(login, typed), sendLink(login) }, each with what came of it, or a refusal by its reason.
 export function forgejoAccounts({ forgejo, organisation, token, get = fetch, password = () => randomBytes(24).toString('base64url') }) {
   const call = async (method, path, body) => {
     const answer = await get(`${forgejo}/api/v1${path}`, {
@@ -254,16 +254,19 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
       return { restored: true };
     },
 
-    // A removed account, `login`, deleted from Forgejo, after which its username and address are
-    // free again. Never with Forgejo's purge, which would delete the repositories and packages the
-    // account owns: a removed account is out of every team of the site, and so out of its
-    // organisation, and where Forgejo still refuses it, since it owns something or belongs to
-    // another organisation, nothing is deleted. Gives { deleted: true }, or { refused }: `unknown`
-    // for an account that is not removed, the instance administrator's and those of the machine
-    // accounts among them; `holds` for one Forgejo deletes only with a purge.
-    async delete(login) {
+    // A removed account, `login`, deleted from Forgejo once `typed`, the name an Admin typed to
+    // confirm it, is its username as Forgejo has it, exactly, case included, after which its
+    // username and address are free again. Never with Forgejo's purge, which would delete the
+    // repositories and packages the account owns: a removed account is out of every team of the
+    // site, and so out of its organisation, and where Forgejo still refuses it, since it owns
+    // something or belongs to another organisation, nothing is deleted. Gives { deleted: true }, or
+    // { refused }: `unknown` for an account that is not removed, the instance administrator's and
+    // those of the machine accounts among them; `mismatch` where the name typed is not its
+    // username; `holds` for one Forgejo deletes only with a purge.
+    async delete(login, typed) {
       const user = await accountOf(login);
       if (!await isRemoved(user, await teams())) return { refused: 'unknown' };
+      if (typed !== user.login) return { refused: 'mismatch' };
       const deleted = await call('DELETE', `/admin/users/${encodeURIComponent(user.login)}`);
       if (deleted.status === 422) return { refused: 'holds' };
       if (deleted.status !== 204) throw new Error(`deleting the account ${user.login}: ${deleted.status} ${JSON.stringify(deleted.body)}`);

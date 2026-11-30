@@ -204,14 +204,19 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
   };
 
   // A removed account deleted, once the name typed to confirm it, `confirmation`, is its username
-  // exactly: learnt from the feed first who pushed each of its saves, else nothing is deleted.
+  // exactly, case included, as the accounts' program reads it from Forgejo, never as the address
+  // names it: learnt from the feed first who pushed each of its saves, else nothing is deleted.
+  const MISMATCH = { problems: { confirmation: 'mismatch' } };
   const erase = async (incoming, outgoing, login, withRemoved) => {
     const given = await jsonOf(incoming, outgoing, ROLE_LIMIT);
     if (given === undefined) return undefined;
-    if (given?.confirmation !== login) return answerJson(outgoing, 400, { problems: { confirmation: 'mismatch' } });
+    const { confirmation } = given ?? {};
+    if (typeof confirmation !== 'string' || confirmation === '') return answerJson(outgoing, 400, MISMATCH);
     if (!isPersonName(login) || reserved.has(login.toLowerCase())) return answerJson(outgoing, 404, {});
     await learnPushes();
-    return changed(outgoing, await ask({ kind: 'delete', login }), 'deleted', withRemoved);
+    const answer = await ask({ kind: 'delete', login, confirmation });
+    if (answer.refused === 'mismatch') return answerJson(outgoing, 400, MISMATCH);
+    return changed(outgoing, answer, 'deleted', withRemoved);
   };
 
   const sendLink = async (incoming, outgoing, login) => {
