@@ -1,15 +1,15 @@
 // The *Redirects* page (ADR 0036): every rule the site answers with, in the order it answers an
 // address (ADR 0034), each with where it comes from, what it answers and where it leads, and one
 // that something higher holds first marked; a few hundred rows at a time, found by source and
-// target. An Admin adds, changes and removes the site's own rules in a row's form, and reorders
-// its patterns by dragging them or by their buttons, which the keyboard reaches; each change is
-// one commit of the source's redirects.json, checked first as the intake checks it, and a rule
-// it would refuse is not saved, the reason given. An automatic old address is changed into a rule of
-// the site's at its address, or removed, by an entry of the file's `released`. A post's other
-// addresses and the rules that lead to a post lead to the post's form, where they are edited. The
-// site's rules are imported from CSV, each row's verdict shown before anything changes, and exported
-// to CSV that imports back unchanged. An Admin's alone, as the service says. It is React, since
-// that is what Sveltia takes.
+// target. An Admin adds, changes and removes the site's own rules in a row's form, and reorders its
+// patterns by dragging them or by their buttons, which the keyboard reaches; each change is one
+// commit of the source's redirects.json, checked first as the intake checks it, and a rule it would
+// refuse is not saved, the reason given. An automatic old address is changed into a rule of the
+// site's at its address, or removed, by an entry of the file's `released`. A post's other addresses
+// and the rules that lead to a post lead to the post's form, where they are edited. The site's
+// rules are imported from CSV, each row's verdict shown before anything changes, and exported to
+// CSV that imports back unchanged. An Admin's alone, as the service says. It is React, since that
+// is what Sveltia takes.
 
 import { useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
@@ -237,8 +237,8 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
     const shown = pageOf(found, page);
     const patterns = rows.filter((row) => row.kind === 'pattern').map((row) => row.source);
 
-    // A change saved, the rules read again, and the page told: `done`, the words, or what gives them
-    // from what the save answered.
+    // A change saved, the rules read again, and the page told: `done`, the words, or what gives
+    // them from what the save answered.
     const save = async (change, done) => {
       setBusy(true);
       setTold({ words: say('redirects.saving'), alert: false });

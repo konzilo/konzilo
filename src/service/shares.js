@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { dirname, extname, join, normalize, sep } from 'node:path';
 
 import { catalogueFor } from '../catalogues.js';
+import { cookieIn } from '../cookies.js';
 import { postParts } from '../intake/source.js';
 import { chosenIn } from '../intake/settings.js';
 import { answerJson, answerMethods, jsonOf } from './answers.js';
@@ -58,7 +59,8 @@ const LOOKS_AGAIN = 2;
 const SECRET_LIMIT = 1024;
 const SHARE_LIMIT = 4096;
 
-const ID = /^[A-Za-z0-9_-]{22}$/;
+// A link's ID, as its address and the builder's folder name it.
+export const SHARE_ID = /^[A-Za-z0-9_-]{22}$/;
 const SECRET = /^[A-Za-z0-9_-]{43}$/;
 const POST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -97,6 +99,19 @@ const TYPES = {
 // address, headers }, and the folder of its pages.
 export const SHARE_BUILT = 'built.json';
 export const SHARE_PAGES_FOLDER = 'pages';
+// What the builder writes beside the builds of the links whose build failed: { <ID>: version }, the
+// version of the post it failed at, which the post's form marks as not built.
+export const SHARE_FAILED = 'failed.json';
+
+// A share's build in the folder of the builds, `releases`, as the builder last wrote it, or null
+// while it has none.
+export function shareBuiltIn(releases, id) {
+  try {
+    return JSON.parse(readFileSync(join(releases, id, SHARE_BUILT), 'utf8'));
+  } catch {
+    return null;
+  }
+}
 
 export const sha256 = (text) => createHash('sha256').update(text).digest();
 
@@ -106,8 +121,6 @@ const stateOf = (row, at) => {
   if (row.published_at !== null) return 'published';
   return row.ends_at <= at ? 'expired' : OPEN;
 };
-// When a link ended, or null for one that is open.
-const endedAt = (row) => [row.revoked_at, row.published_at, row.ends_at].filter((one) => one !== null).sort()[0];
 
 // The post a source file holds, by its path: its ID and its language, on a site in several, else
 // null.
@@ -142,8 +155,9 @@ export function shareStore(store) {
   };
 }
 
-// A link as its post's form lists it, without its secret, which no one is shown again.
-const shown = (row, at) => ({
+// A link as its post's form lists it, without its secret, which no one is shown again: in `state`,
+// and with whether the builder failed to build it.
+const shown = (row, state, buildFailed = false) => ({
   id: row.id,
   kind: row.kind,
   language: row.language,
@@ -153,17 +167,9 @@ const shown = (row, at) => ({
   endsAt: row.ends_at,
   revokedAt: row.revoked_at,
   publishedAt: row.published_at,
-  state: stateOf(row, at),
+  state,
+  buildFailed: state === OPEN && buildFailed,
 });
-
-// The value of the cookie `name` in a request's Cookie header, or null.
-function cookieValue(header, name) {
-  for (const part of String(header ?? '').split(';')) {
-    const at = part.indexOf('=');
-    if (at > 0 && part.slice(0, at).trim() === name) return part.slice(at + 1).trim();
-  }
-  return null;
-}
 
 // The service's share links. `store`: as store.js opens it. `record()`: the last public build's
 // record, as record.js reads it, which says whether a post is live. `releases`: the folder the
@@ -171,8 +177,8 @@ function cookieValue(header, name) {
 // builder reads the open links from. `previewOrigin`: the preview's host's, where a link opens.
 // `siteOrigin`: the public site's, which a link ended by publishing leads to. `language()`: the
 // site's language, which the share's own pages are in. `personOf(credential)`: who is asking, as
-// editors.js has it, { login, admin() }, or null for whoever may not write. `isPost(path)`: whether a
-// source file is a post. `readSource(path)`: a file of the source as it stands, its text, or null
+// editors.js has it, { login, admin() }, or null for whoever may not write. `isPost(path)`: whether
+// a source file is a post. `readSource(path)`: a file of the source as it stands, its text, or null
 // where there is none. `now()`: the moment. `newSecret()`, `newId()`: 32 and 16 random bytes.
 export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, personOf, isPost = () => true, readSource, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16) }) {
   const links = shareStore(store);
@@ -183,8 +189,8 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
   const at = () => now().toISOString();
   const pageLanguage = () => catalogueFor(language());
 
-  // Tells the builder which links are open, written whole and moved into place.
-  const tell = () => {
+  // Writes the file that names the open links to the builder, whole and moved into place.
+  const writeOpenLinks = () => {
     if (requests === null) return;
     const open = links.open(at()).map(({ id, path }) => ({ id, path }));
     mkdirSync(dirname(requests), { recursive: true });
@@ -192,13 +198,30 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     renameSync(`${requests}.new`, requests);
   };
 
-  // Ends a link whose post the last public build made live, whose page is public now; gives the
-  // row as it then stands.
-  const looked = (row) => {
-    if (stateOf(row, at()) !== OPEN || record()?.posts?.[row.path]?.state !== 'live') return row;
+  // Whether the last public build made a link's post live, whose page is public now, which ends it.
+  const madeLive = (row) => record()?.posts?.[row.path]?.state === 'live';
+  // A link's state now, an open one whose post was made live ended by publishing, read without
+  // writing anything; the timed duty and a secret posted record it.
+  const stateNow = (row) => {
+    const state = stateOf(row, at());
+    return state === OPEN && madeLive(row) ? 'published' : state;
+  };
+  // Records the end of a link whose post the last public build made live, and writes the open
+  // links anew for the builder; gives the row as it then stands.
+  const recordPublished = (row) => {
+    if (stateOf(row, at()) !== OPEN || !madeLive(row)) return row;
     links.published(row.id, at());
-    tell();
+    writeOpenLinks();
     return links.byId(row.id);
+  };
+  // The links whose build failed, by their ID, as the builder says.
+  const buildsFailed = () => {
+    try {
+      const failed = JSON.parse(readFileSync(join(releases, SHARE_FAILED), 'utf8'));
+      return failed !== null && typeof failed === 'object' ? failed : {};
+    } catch {
+      return {};
+    }
   };
 
   // Whether the one asking may share the post at `path`: an Admin any, anyone else who may write
@@ -213,6 +236,23 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     }
   };
 
+  // Whether the post `post` is a legal page, whose links are an Admin's alone to make, list and
+  // revoke, and the one asking is no Admin.
+  const adminOnly = async (person, post) => (await legalPages()).includes(post) && !await person.admin();
+
+  // Answers `403` where a legal page's links are listed or revoked by someone who is no Admin, or
+  // `502` where the source cannot be read to tell, and says whether it answered.
+  const refusedAt = async (outgoing, person, post, what) => {
+    try {
+      if (!await adminOnly(person, post)) return false;
+      answerJson(outgoing, 403, { adminOnly: true });
+    } catch (error) {
+      warn(`A post's share links could not be ${what}, since the source could not be read: ${error.message}`);
+      answerJson(outgoing, 502, {});
+    }
+    return true;
+  };
+
   const answerShares = async (incoming, outgoing, below, searchParams) => {
     const methods = below === '' ? ['GET', 'POST'] : ['DELETE'];
     if (!methods.includes(incoming.method)) return answerMethods(incoming, outgoing, methods);
@@ -225,16 +265,20 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       incoming.resume();
       const post = searchParams.get('post');
       if (!POST_ID.test(post ?? '')) return answerJson(outgoing, 400, {});
-      return answerJson(outgoing, 200, { shares: links.ofPost(post).map((row) => shown(looked(row), at())) });
+      if (await refusedAt(outgoing, person, post, 'listed')) return undefined;
+      const failed = buildsFailed();
+      return answerJson(outgoing, 200, { shares: links.ofPost(post).map((row) => shown(row, stateNow(row), Object.hasOwn(failed, row.id))), days: SHARE_DAYS });
     }
     if (incoming.method === 'DELETE') {
       incoming.resume();
       const id = below.slice(1);
-      const row = ID.test(id) ? links.byId(id) : null;
+      const row = SHARE_ID.test(id) ? links.byId(id) : null;
       if (row === null) return answerJson(outgoing, 404, {});
+      if (await refusedAt(outgoing, person, row.post, 'revoked')) return undefined;
       links.revoke(id, at());
-      tell();
-      return answerJson(outgoing, 200, { share: shown(links.byId(id), at()) });
+      writeOpenLinks();
+      const revoked = links.byId(id);
+      return answerJson(outgoing, 200, { share: shown(revoked, stateNow(revoked)) });
     }
     const given = await jsonOf(incoming, outgoing, SHARE_LIMIT);
     if (given === undefined) return undefined;
@@ -260,8 +304,8 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     const id = newId().toString('base64url');
     const made = now();
     links.make({ id, kind: OPEN, post, language: tag, path, hash: sha256(secret), by: person.login, at: made.toISOString(), ends: new Date(made.getTime() + SHARE_DAYS * DAY).toISOString() });
-    tell();
-    return answerJson(outgoing, 201, { link: `${previewOrigin}${SHARE_PATH}/#${secret}`, share: shown(links.byId(id), at()) });
+    writeOpenLinks();
+    return answerJson(outgoing, 201, { link: `${previewOrigin}${SHARE_PATH}/#${secret}`, share: shown(links.byId(id), OPEN) });
   };
 
   // One of the share's own pages, with nothing of the draft.
@@ -269,10 +313,10 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     outgoing.writeHead(status, { ...SHARED, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': SHARE_PAGE_POLICY, ...headers });
     outgoing.end(sharePage(which, pageLanguage(), { to, refresh }));
   };
-  // A link that has ended, or a request with no cookie of an open link: `403`, and, for a link
-  // whose post was published, a lead to the published page.
-  const ended = (outgoing, row) => {
-    const address = row?.published_at ? record()?.posts?.[row.path]?.address : null;
+  // A link that has ended, in `state`, or a request with no cookie of an open link: `403`, and, for
+  // a link whose post was published, a lead to the published page.
+  const ended = (outgoing, row = null, state = null) => {
+    const address = state === 'published' ? record()?.posts?.[row.path]?.address : null;
     if (address && siteOrigin) return page(outgoing, 403, SHARE_PAGES.published, { to: new URL(address, siteOrigin).href });
     return page(outgoing, 403, SHARE_PAGES.ended);
   };
@@ -288,21 +332,13 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     const body = await bodyOf(incoming, SECRET_LIMIT);
     const secret = body === null ? null : new URLSearchParams(body.toString('utf8')).get('secret');
     const row = SECRET.test(secret ?? '') ? links.byHash(sha256(secret)) : null;
-    if (row === null) return ended(outgoing, null);
-    const current = looked(row);
-    if (stateOf(current, at()) !== OPEN) return ended(outgoing, current);
+    if (row === null) return ended(outgoing);
+    const current = recordPublished(row);
+    const state = stateOf(current, at());
+    if (state !== OPEN) return ended(outgoing, current, state);
     const cookie = [`${cookieName}=${secret}`, `Path=${SHARE_PATH}/${row.id}/`, `Expires=${new Date(row.ends_at).toUTCString()}`, 'HttpOnly', 'SameSite=Lax', ...(secure ? ['Secure'] : [])].join('; ');
     outgoing.writeHead(303, { ...SHARED, location: `${SHARE_PATH}/${row.id}/?post`, 'set-cookie': cookie });
     return outgoing.end();
-  };
-
-  // A share's build, as the builder last wrote it, or null while it has none.
-  const builtOf = (id) => {
-    try {
-      return JSON.parse(readFileSync(join(releases, id, SHARE_BUILT), 'utf8'));
-    } catch {
-      return null;
-    }
   };
 
   // A file of a share's build, by its path below the share's address, `rest`, beginning with `/`:
@@ -332,12 +368,12 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     incoming.resume();
     if (incoming.method !== 'GET' && incoming.method !== 'HEAD') return answerMethods(incoming, outgoing, ['GET', 'HEAD']);
     const row = links.byId(id);
-    const given = cookieValue(incoming.headers.cookie, cookieName);
+    const given = cookieIn(incoming, cookieName);
     const holds = row !== null && SECRET.test(given ?? '') && timingSafeEqual(sha256(given), Buffer.from(row.secret_hash));
-    if (!holds) return ended(outgoing, null);
-    const current = looked(row);
-    if (stateOf(current, at()) !== OPEN) return ended(outgoing, current);
-    const built = builtOf(id);
+    if (!holds) return ended(outgoing);
+    const state = stateNow(row);
+    if (state !== OPEN) return ended(outgoing, row, state);
+    const built = shareBuiltIn(releases, id);
     if (built === null) return page(outgoing, 503, SHARE_PAGES.preparing, { refresh: LOOKS_AGAIN, headers: { 'retry-after': String(LOOKS_AGAIN) } });
     const base = `${SHARE_PATH}/${id}`;
     if (rest === '/' && searchParams.has('post')) {
@@ -373,10 +409,13 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     async answer(incoming, outgoing, pathname, searchParams) {
       if (pathname === SHARES_PATH || pathname.startsWith(`${SHARES_PATH}/`)) return answerShares(incoming, outgoing, pathname.slice(SHARES_PATH.length), searchParams);
       if (pathname === SHARE_PATH || pathname === `${SHARE_PATH}/`) return answerOpening(incoming, outgoing);
-      const [, id, rest] = /^\/share\/([^/]+)(\/.*)?$/.exec(pathname) ?? [];
-      if (id === undefined || !ID.test(id)) {
+      const below = pathname.slice(SHARE_PATH.length + 1);
+      const slash = below.indexOf('/');
+      const id = slash === -1 ? below : below.slice(0, slash);
+      const rest = slash === -1 ? undefined : below.slice(slash);
+      if (!SHARE_ID.test(id)) {
         incoming.resume();
-        return ended(outgoing, null);
+        return ended(outgoing);
       }
       if (rest === undefined) {
         incoming.resume();
@@ -390,15 +429,15 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     // live ends, a link that ended more than ENDED_KEPT_DAYS ago is forgotten, and the builder is
     // told which are open, so that it removes the build of each that ended.
     run() {
-      for (const row of links.open(at())) looked(row);
+      for (const row of links.open(at())) recordPublished(row);
       links.forgetEnded(new Date(now().getTime() - ENDED_KEPT_DAYS * DAY).toISOString());
-      tell();
+      writeOpenLinks();
     },
 
     // A post purged (ADR 0078): its links deleted, and their builds with them.
     forgetPost(post) {
       links.forgetPost(post);
-      tell();
+      writeOpenLinks();
     },
   };
 }

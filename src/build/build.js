@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { STOPPED } from '../intake/guard.js';
 import { failure } from '../intake/words.js';
 import { commandWithin, TookTooLong } from './command.js';
+import { SHARE_PATH } from '../service/shares.js';
 import { FOR_THE_WEB_SERVER } from './release.js';
 import { markdownMarks, releaseHeaders, webRules } from './web-server.js';
 
@@ -65,13 +66,15 @@ const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { 
 // with TookTooLong (command.js) where its command had not ended within the builder's time limit.
 // `index()` makes the site's search index of the release in use (search-index.js), or throws.
 // `purges`: { take(), done() }, `take()` whether a purge has been made since the last build that
-// took one in, and `done()` called once a build has (ADR 0078).
+// took one in, and `done()` called once a build has (ADR 0078). `forgetShares()`: removes every
+// share link's build and what it was made in, which a build that takes a purge in calls, as they
+// may hold what the purge took (ADR 0032).
 //
 // A build whose intake or site's build took too long runs once more from the start, since what
 // holds a command up, Node's deadlock as it exits (nodejs/node#67596), comes by chance; its line in
 // the build log says why. One that takes too long again fails, with a reason of its own, and the
 // release in use stays. A build that fails otherwise is not tried again.
-export function siteBuild({ site, origin, code, source, content, roles, control, live, intake, astro, index = async () => {}, purges = { take: async () => false, done: () => {} }, now = () => new Date(), warn = console.error }) {
+export function siteBuild({ site, origin, code, source, content, roles, control, live, intake, astro, index = async () => {}, purges = { take: async () => false, done: () => {} }, forgetShares = () => {}, now = () => new Date(), warn = console.error }) {
   const stamp = (date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 
   // The content repository is a copy here until this has worked. A push that fails goes with
@@ -168,6 +171,7 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
     if (purged) {
       source.forget();
       content.forget();
+      forgetShares();
     }
 
     let head;
@@ -291,16 +295,22 @@ export function astroBuild({ folder, environment, limit, built = `${folder}/dist
 
 // A share link's build in the site's folder (ADR 0032): its content folder and the folder Astro
 // writes its pages into, beside the public build's.
-export const SHARE_CONTENT = 'share-content';
-export const SHARE_DIST = 'share-dist';
+const SHARE_CONTENT = 'share-content';
+const SHARE_DIST = 'share-dist';
 
 // Astro's cache, in which its content layer keeps each entry with the file it was read from: one
 // for the public build and one for the share links', so that neither takes an entry for the
 // other's, which Astro refuses as two files with one ID. The share links' is put in place for
-// their build alone, and the public one back after it.
+// their build alone, and the public one back after it; the builder then removes the share links'
+// with the rest of what the build was made in (shareWorkFolders()).
 const ASTRO_CACHE = 'node_modules/.astro';
 const PUBLIC_CACHE = 'node_modules/.astro-public';
 const SHARE_CACHE = 'node_modules/.astro-share';
+
+// The folders in the site's folder that a share link's build is made in, each of which holds the
+// post's text: its content folder, the pages Astro wrote and Astro's cache of its entries.
+export const shareWorkFolders = (siteFolder) => [SHARE_CONTENT, SHARE_DIST, SHARE_CACHE].map((name) => join(siteFolder, name));
+
 const moved = (from, to) => {
   if (!existsSync(from)) return;
   rmSync(to, { recursive: true, force: true });
@@ -345,7 +355,7 @@ export function shareBuild({ source, content, siteFolder, roles, intake, astro }
     const ran = await intake(source.folder, held, null, { content: shared, share: path });
     if (ran.status !== 0) throw new Error(`the intake ended with ${ran.status}`);
     const built = await withShareCache(siteFolder, () => astro({
-      args: ['--base', `/share/${id}/`, '--outDir', `./${SHARE_DIST}`],
+      args: ['--base', `${SHARE_PATH}/${id}/`, '--outDir', `./${SHARE_DIST}`],
       environment: { KONZILO_CONTENT: `./${SHARE_CONTENT}` },
       built: join(siteFolder, SHARE_DIST),
     }));

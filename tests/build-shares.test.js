@@ -25,6 +25,7 @@ describe('share links\' builds', () => {
   let failing;
   let clock;
   let warned;
+  let work;
 
   before(() => {
     root = mkdtempSync(join(tmpdir(), 'konzilo-share-builds-'));
@@ -40,6 +41,7 @@ describe('share links\' builds', () => {
     failing = false;
     clock = 0;
     warned = [];
+    work = [join(own, 'site', 'share-content'), join(own, 'site', 'share-dist'), join(own, 'site', 'node_modules', '.astro-share')];
   });
 
   const ask = (...shares) => writeFileSync(requests, JSON.stringify(shares));
@@ -48,8 +50,14 @@ describe('share links\' builds', () => {
     folder,
     code,
     record: () => record,
+    work,
     make: async ({ id, path }) => {
       made.push([id, path]);
+      // What a share's build leaves where it is made: the post's text, among the rest.
+      for (const one of work) {
+        mkdirSync(one, { recursive: true });
+        writeFileSync(join(one, 'the-draft.md'), 'The draft\'s words.');
+      }
       if (failing) throw new Error(`Astro could not build ${path}, as ${path.split('/')[1].replace('.md', '')} broke`);
       const pages = join(root, `dist-${made.length}`);
       mkdirSync(join(pages, 'a-draft'), { recursive: true });
@@ -59,6 +67,7 @@ describe('share links\' builds', () => {
     now: () => new Date(Date.UTC(2026, 10, 30, 10, 0, (clock += 1))),
     warn: (line) => warned.push(line),
   });
+  const failedOf = () => (existsSync(join(folder, 'failed.json')) ? JSON.parse(readFileSync(join(folder, 'failed.json'), 'utf8')) : {});
   const builtOf = (id) => JSON.parse(readFileSync(join(folder, id, 'built.json'), 'utf8'));
   const page = (id) => readFileSync(join(folder, id, 'pages', 'a-draft', 'index.html'), 'utf8');
   const runAll = async (shares) => {
@@ -102,8 +111,11 @@ describe('share links\' builds', () => {
     ask({ id: ONE, path: DRAFT });
     await runAll(builds());
     const again = builds({ code: 'code-2' });
+    // What a share's build stopped halfway left.
+    for (const one of work) mkdirSync(one, { recursive: true });
     again.start();
     assert.equal(existsSync(join(folder, ONE)), false);
+    assert.deepEqual(work.filter((one) => existsSync(one)), []);
     assert.deepEqual(again.due(), { id: ONE, path: DRAFT, version: 'v1' });
   });
 
@@ -120,9 +132,54 @@ describe('share links\' builds', () => {
     assert.equal(existsSync(join(folder, ONE)), false);
     assert.equal(shares.due(), null);
     assert.deepEqual(warned, ['A share link\'s build failed, and is tried again at its post\'s next save: Astro could not build the post, as the post broke'], 'the log says why, naming no post');
+    assert.deepEqual(failedOf(), { [ONE]: 'v1' }, 'and says which, for the post\'s form');
     record = { posts: { [DRAFT]: { version: 'v2' } } };
     failing = false;
     await runAll(shares);
     assert.equal(page(ONE), '<h1>v2</h1>');
+    assert.deepEqual(failedOf(), {});
+  });
+
+  test('a link whose build failed is no longer said to have failed once it has ended, or after a purge', async () => {
+    const shares = builds();
+    ask({ id: ONE, path: DRAFT }, { id: TWO, path: OTHER });
+    failing = true;
+    await shares.build(shares.due());
+    await shares.build(shares.due());
+    assert.deepEqual(failedOf(), { [ONE]: 'v1', [TWO]: 'w1' });
+    ask({ id: TWO, path: OTHER });
+    shares.due();
+    assert.deepEqual(failedOf(), { [TWO]: 'w1' });
+    shares.forget();
+    assert.deepEqual(failedOf(), {});
+  });
+
+  test('what a share\'s build was made in goes once it is done, once it failed, and once a link ends', async () => {
+    const shares = builds();
+    ask({ id: ONE, path: DRAFT });
+    await runAll(shares);
+    assert.equal(page(ONE), '<h1>v1</h1>');
+    assert.deepEqual(work.filter((one) => existsSync(one)), [], 'after a build that is done');
+    record = { posts: { [DRAFT]: { version: 'v2' } } };
+    failing = true;
+    await shares.build(shares.due());
+    assert.deepEqual(work.filter((one) => existsSync(one)), [], 'after one that failed');
+    for (const one of work) mkdirSync(one, { recursive: true });
+    ask();
+    assert.equal(shares.due(), null);
+    assert.deepEqual(work.filter((one) => existsSync(one)), [], 'after its link ended');
+  });
+
+  test('after a purge, every share\'s build goes, and what they were made in, and each is made anew (ADR 0078)', async () => {
+    const shares = builds();
+    ask({ id: ONE, path: DRAFT }, { id: TWO, path: OTHER });
+    await runAll(shares);
+    for (const one of work) mkdirSync(one, { recursive: true });
+    shares.forget();
+    assert.equal(existsSync(join(folder, ONE)), false);
+    assert.equal(existsSync(join(folder, TWO)), false);
+    assert.deepEqual(readdirSync(join(folder, 'builds')), [], 'no build is left to serve');
+    assert.deepEqual(work.filter((one) => existsSync(one)), []);
+    assert.deepEqual(shares.due(), { id: ONE, path: DRAFT, version: 'v1' }, 'though nothing was saved');
   });
 });

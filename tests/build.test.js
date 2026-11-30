@@ -233,16 +233,23 @@ describe('a build', () => {
     writeFileSync(join(site.root, 'source/.git/left-behind'), 'x');
     writeFileSync(join(site.siteFolder, 'content/.git/left-behind'), 'x');
     await new Promise((go) => setTimeout(go, 1100));
-    const record = await site.build({ purges })();
+    let forgot = 0;
+    const record = await site.build({ purges, forgetShares: () => {
+      forgot += 1;
+    } })();
     assert.equal(record.outcome, 'live');
+    assert.equal(forgot, 1, 'and every share link\'s build goes, which may hold what went');
     assert.ok(!existsSync(join(site.root, 'source/.git/left-behind')), 'the source\'s checkout is made anew');
     assert.ok(!existsSync(join(site.siteFolder, 'content/.git/left-behind')), 'and the content\'s');
     const now = readlinkSync(join(site.root, 'public/current'));
     assert.notEqual(now, before, 'a release of its own, though nothing a visitor sees changed');
     assert.deepEqual(readdirSync(join(site.root, 'public/releases')), [now.split('/').at(-1)], 'and no release from before');
     assert.equal(done, 1);
-    await site.build({ purges })();
+    await site.build({ purges, forgetShares: () => {
+      forgot += 1;
+    } })();
     assert.equal(readlinkSync(join(site.root, 'public/current')), now, 'and the next is as any');
+    assert.equal(forgot, 1);
   });
 
   test('says of a new version that it is being published, until a build has read it', async () => {

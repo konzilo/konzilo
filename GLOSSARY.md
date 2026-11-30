@@ -174,7 +174,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Timeline**: The moments at which the site will change, *now* first and then each moment a scheduled post or a draft with a moment goes out, or a post whose triggers hold then; the live preview shows the site as it stands at one of them. _Avoid_: time travel, future view.
 
-**Share link**: A secret link to one post not yet published, which lets someone without a login read it in a static preview build for as many days as an Admin sets, three by default, until revoked or until the post is published. _Avoid_: public preview, magic link.
+**Share link**: A secret link to one post not yet published, which lets someone without a login read it in a static preview build for as many days as an Admin sets, until revoked or until the post is published. _Avoid_: public preview, magic link.
 
 **Open share link**: A share link that opens for whoever holds it. _Avoid_: public link, anonymous link.
 

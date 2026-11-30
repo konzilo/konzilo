@@ -139,8 +139,8 @@ async function translatedAtHead(git, path) {
 
 // The rules of a redirects file without those that lead to the entry, `post` or `term` by one of
 // `names`, or come from or lead to one of `addresses`, and without the automatic old addresses an
-// Admin removed of a post that goes, its own by one of `names`, or at one of `addresses`: the file's
-// new text, or null where none goes.
+// Admin removed of a post that goes, its own by one of `names`, or at one of `addresses`: the
+// file's new text, or null where none goes.
 function rulesWithout(bytes, { names, kind, addresses }) {
   const read = readJson(bytes);
   if (!Array.isArray(read?.rules)) return null;

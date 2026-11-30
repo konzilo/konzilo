@@ -24,7 +24,7 @@ import { FORM_NAME } from '../site-description.js';
 import { answerCsv, answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { consentRecordsPage } from './consent-records-admin.js';
 import { refusedPosts } from './feed-settings.js';
-import { shareLinks } from './shares.js';
+import { postOf, shareLinks } from './shares.js';
 import { feedsPage } from './feeds-admin.js';
 import { isAdminsForm, isForm, isTab, lockTable } from './locks.js';
 import { mailPage } from './mail-admin.js';
@@ -205,10 +205,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
 
   // The forms of the posts made from a feed's item, which only the feed reader changes (ADR 0079):
   // `<collection>/<ID>`, as the lock names a form, a translation's its entry's.
-  const feedForms = () => new Set((store?.feedPosts() ?? []).map(({ path }) => {
-    const parts = path.split('/');
-    return `${parts[0]}/${parts.at(-1).replace(/\.md$/, '')}`;
-  }));
+  const feedForms = () => new Set((store?.feedPosts() ?? []).map(({ path }) => `${path.split('/')[0]}/${postOf(path).post}`));
 
   // The locks of the editor's forms (ADR 0073). A tab asks for them all, and the call is held open
   // until they change or the wait is up, so that a tab whose form is taken over is told at once,
@@ -222,7 +219,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // with them (ADR 0032).
   const purge = purgeKeeper({ table, control: shared, now, warn, ...purgeOptions, onDone: (addresses, renamed, entry) => {
     history.purgesChanged(renamed);
-    if (entry?.path && isPost(entry.path)) shareLinksOf?.forgetPost(entry.path.split('/').at(-1).replace(/\.md$/, ''));
+    if (entry?.path && isPost(entry.path)) shareLinksOf?.forgetPost(postOf(entry.path).post);
     pictures?.forget?.();
     if (addresses.length > 0) notFound?.forget(addresses);
   } });

@@ -66,8 +66,9 @@ describe('share links', () => {
     await editor.page.goto(`${site.origin.admin}/#/collections/articles/entries/${ID}`);
     const make = editor.page.getByRole('button', { name: 'Make a share link' });
     await make.waitFor({ timeout: 60_000 });
+    await editor.page.getByText(/for 3 days, until it is revoked/).waitFor({ timeout: 30_000 });
     await make.click();
-    const shown = editor.page.getByRole('textbox', { name: 'Share links' });
+    const shown = editor.page.getByRole('textbox', { name: 'The share link just made' });
     await shown.waitFor({ timeout: 30_000 });
     link = await shown.inputValue();
     assert.match(link, new RegExp(`^${site.origin.preview}/share/#[A-Za-z0-9_-]{43}$`));
