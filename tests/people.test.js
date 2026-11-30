@@ -163,12 +163,17 @@ test('reads a person\'s password from a file of their own first, then from the o
 const FORGEJO = 'http://forgejo.test';
 
 function forgejoWithAccounts(accounts, members = { admins: [], editors: [], reviewers: [] }) {
-  const users = new Map(Object.entries(accounts).map(([name, { password, key = null }]) => [name, { password, key }]));
+  const users = new Map(Object.entries(accounts).map(([name, { password, key = null, shut }]) => [name, { password, key, ...(shut ? { shut } : {}) }]));
   const { teams, call: teamCall, now } = forgejo(members);
   const asked = [];
   const call = async (method, path, body) => {
     const user = /^\/users\/([^/]+)$/.exec(path)?.[1];
-    if (method === 'GET' && user) return users.has(user) ? { status: 200, body: { login: user } } : { status: 404, body: { message: 'user does not exist' } };
+    if (method === 'GET' && user) return users.has(user) ? { status: 200, body: { login: user, prohibit_login: users.get(user).shut === true } } : { status: 404, body: { message: 'user does not exist' } };
+    const edited = /^\/admin\/users\/([^/]+)$/.exec(path)?.[1];
+    if (method === 'PATCH' && edited && users.has(edited)) {
+      users.get(edited).shut = body.prohibit_login;
+      return { status: 200, body: { login: edited, prohibit_login: body.prohibit_login } };
+    }
     if (method === 'POST' && path === '/admin/users') {
       if (users.has(body.username)) return { status: 422, body: { message: 'user already exists' } };
       users.set(body.username, { password: body.password, key: null });
@@ -247,6 +252,14 @@ describe('seeding a local copy\'s people', () => {
     stand.asked.length = 0;
     await seed.run([anna, ebba]);
     assert.deepEqual(stand.asked, [], 'no sign-in at a start where all is so');
+  });
+
+  test('opens the sign-in of a person the Users page removed, and puts them back in their team, since the setting wins at every start', async () => {
+    const stand = forgejoWithAccounts({ ebba: { password: 'shared-password', key: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', shut: true } });
+    const seed = seeding(stand, { keys: { 'people/ebba-totp': 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ' } });
+    await seed.run([ebba]);
+    assert.equal(stand.users.get('ebba').shut, false);
+    assert.deepEqual(stand.now(), { admins: [], editors: ['ebba'], reviewers: [] });
   });
 
   test('enrols an account Forgejo has already, with no key the seed keeps, where it signs in as them and they have no second factor', async () => {

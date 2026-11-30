@@ -2,8 +2,10 @@
 // for the accounts' program: who is listed, each in the role the build counts, and who is left out,
 // the instance administrator and the machine accounts among them; a colleague added through the
 // accounts' program, alone of what the service holds, and what it refuses with its reason by name;
-// a new link for whoever has not signed in yet; what is said where Forgejo cannot send mail; and
-// the page for an Admin alone. The page's own asking is proved in users-client.test.js, the
+// a new link for whoever has not signed in yet; what is said where Forgejo cannot send mail; a role
+// changed and the last Admin kept, by a new role and by removing; a person removed and given a role
+// again; the removed accounts hidden unless asked for, and then marked; and the page for an Admin
+// alone. The page's own asking is proved in users-client.test.js, the
 // program's Forgejo in accounts-forgejo.test.js, and the whole in the acceptance suite's
 // users.test.js.
 
@@ -34,6 +36,8 @@ const ACCOUNTS = [
   { login: 'builder', full_name: '', email: 'builder@localhost.invalid', is_admin: false, last_login: LATELY, teams: ['editors'] },
   { login: 'nils', full_name: 'Nils Nobody', email: 'nils@example.org', is_admin: false, last_login: LATELY, teams: [] },
 ];
+// The removed accounts, as the accounts' program lists them.
+const REMOVED = [{ login: 'Ebba', name: 'Ebba Again', email: 'ebba2@example.org' }, { login: 'stig', name: 'Stig Shut', email: 'stig@example.org' }];
 const TEAMS = ['Owners', 'admins', 'editors', 'reviewers'].map((name, at) => ({ id: at + 1, name }));
 
 const answerOf = (body, status = 200, type = 'application/json') => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': type } });
@@ -75,6 +79,10 @@ describe('the Users page', () => {
       accounts: {
         add: async (colleague) => (asked.push(['add', colleague]), accounts.add?.(colleague) ?? { added: true, sent: true }),
         sendLink: async (login) => (asked.push(['link', login]), accounts.sendLink?.(login) ?? { sent: true }),
+        setRole: async (login, role) => (asked.push(['role', login, role]), accounts.setRole?.(login, role) ?? { changed: true }),
+        remove: async (login) => (asked.push(['remove', login]), accounts.remove?.(login) ?? { removed: true }),
+        removed: async () => (asked.push(['removed']), accounts.removed?.() ?? { removed: REMOVED }),
+        restore: async (login, role) => (asked.push(['restore', login, role]), accounts.restore?.(login, role) ?? { restored: true }),
       },
       every: 2,
       going: () => going,
@@ -102,7 +110,10 @@ describe('the Users page', () => {
     return {
       asked,
       control,
-      shown: (who = 'anna') => call('GET', '/_konzilo/users', who),
+      shown: (who = 'anna', query = '') => call('GET', `/_konzilo/users${query}`, who),
+      role: (login, role, who = 'anna', query = '') => call('POST', `/_konzilo/users/${encodeURIComponent(login)}/role${query}`, who, { role }),
+      remove: (login, who = 'anna', query = '') => call('POST', `/_konzilo/users/${encodeURIComponent(login)}/remove${query}`, who),
+      restore: (login, role, who = 'anna', query = '') => call('POST', `/_konzilo/users/${encodeURIComponent(login)}/restore${query}`, who, { role }),
       add: (body, who = 'anna') => call('POST', '/_konzilo/users', who, body),
       link: (login, who = 'anna') => call('POST', `/_konzilo/users/${encodeURIComponent(login)}/link`, who),
       call,
@@ -161,8 +172,8 @@ describe('the Users page', () => {
   });
 
   describe('for an Admin alone', () => {
-    test('an Editor is told only that the page is an Admin\'s, and a Reviewer and anyone signed out nothing', withService({}, async ({ shown, add, link, asked }) => {
-      for (const ask of [shown, (who) => add(EBBE, who), (who) => link('olle', who)]) {
+    test('an Editor is told only that the page is an Admin\'s, and a Reviewer and anyone signed out nothing', withService({}, async ({ shown, add, link, role, remove, restore, asked }) => {
+      for (const ask of [shown, (who) => shown(who, '?removed'), (who) => add(EBBE, who), (who) => link('olle', who), (who) => role('olle', 'editor', who), (who) => remove('olle', who), (who) => restore('stig', 'editor', who)]) {
         const asEditor = await ask('ebba');
         assert.equal(asEditor.status, 403);
         assert.deepEqual(asEditor.body, {});
@@ -175,6 +186,8 @@ describe('the Users page', () => {
     test('answers no other method', withService({}, async ({ call }) => {
       assert.equal((await call('DELETE', '/_konzilo/users', 'anna')).status, 405);
       assert.equal((await call('GET', '/_konzilo/users/olle/link', 'anna')).status, 405);
+      for (const action of ['role', 'remove', 'restore']) assert.equal((await call('GET', `/_konzilo/users/olle/${action}`, 'anna')).status, 405, action);
+      assert.equal((await call('POST', '/_konzilo/users/olle/delete', 'anna')).status, 404);
     }));
   });
 
@@ -263,6 +276,93 @@ describe('the Users page', () => {
     test('is sent nowhere while Forgejo cannot send mail', withService({ mail: false }, async ({ link, asked }) => {
       assert.deepEqual(await link('olle'), { status: 409, body: { refused: 'noMail' } });
       assert.deepEqual(asked, []);
+    }));
+  });
+
+  describe('the removed accounts', () => {
+    test('are not listed unless asked for, and then each is shown marked as removed, with the mark of a person the seed puts back', withService({}, async ({ shown, asked }) => {
+      assert.equal((await shown()).body.removed, undefined);
+      assert.deepEqual(asked, [], 'the program is not asked');
+      const answer = await shown('anna', '?removed');
+      assert.equal(answer.status, 200);
+      assert.deepEqual(answer.body.people.map(({ login }) => login), ['anna', 'ebba', 'ivar', 'olle', 'rut']);
+      assert.deepEqual(answer.body.removed, [
+        { login: 'Ebba', name: 'Ebba Again', email: 'ebba2@example.org', removed: true, seeded: true },
+        { login: 'stig', name: 'Stig Shut', email: 'stig@example.org', removed: true, seeded: false },
+      ]);
+      assert.deepEqual(asked, [['removed']]);
+    }));
+
+    test('say so where the program did not answer', withService({ accounts: null }, async ({ shown }) => {
+      assert.deepEqual(await shown('anna', '?removed'), { status: 503, body: { refused: 'unanswered' } });
+    }));
+
+    test('are left out after a change the program made, where they cannot be listed, since the change is made', withService({ accounts: { removed: () => { throw new Error('Forgejo answered 500'); } } }, async ({ shown, role }) => {
+      assert.equal((await shown('anna', '?removed')).status, 502);
+      const answer = await role('ebba', 'reviewer', 'anna', '?removed');
+      assert.equal(answer.status, 200);
+      assert.equal(answer.body.removed, undefined);
+      assert.ok(Array.isArray(answer.body.people));
+    }));
+  });
+
+  describe('changing a role', () => {
+    test('asks the program for someone listed, and shows the people afterwards', withService({}, async ({ role, asked }) => {
+      const answer = await role('ebba', 'admin');
+      assert.equal(answer.status, 200);
+      assert.ok(Array.isArray(answer.body.people));
+      assert.equal(answer.body.removed, undefined);
+      assert.deepEqual(asked, [['role', 'ebba', 'admin']]);
+      assert.ok(Array.isArray((await role('rut', 'editor', 'anna', '?removed')).body.removed), 'with the removed accounts where the page shows them');
+    }));
+
+    test('keeps the last Admin, as the program refuses', withService({ accounts: { setRole: () => ({ refused: 'lastAdmin' }) } }, async ({ role }) => {
+      assert.deepEqual(await role('anna', 'reviewer'), { status: 409, body: { refused: 'lastAdmin' } });
+    }));
+
+    test('refuses a role the site does not have, and anyone not listed, the instance administrator as an account that does not exist', withService({}, async ({ role, asked }) => {
+      assert.deepEqual(await role('ebba', 'owner'), { status: 400, body: { problems: { role: 'unknown' } } });
+      assert.deepEqual(await role('ebba', ''), { status: 400, body: { problems: { role: 'missing' } } });
+      for (const login of ['konzilo', 'kntnt', 'builder', 'nils', 'nobody', '..']) assert.equal((await role(login, 'editor')).status, 404, login);
+      assert.deepEqual(asked, []);
+    }));
+  });
+
+  describe('removing a colleague', () => {
+    test('asks the program for someone listed, and shows the people afterwards', withService({}, async ({ remove, asked }) => {
+      const answer = await remove('ebba');
+      assert.equal(answer.status, 200);
+      assert.ok(Array.isArray(answer.body.people));
+      assert.deepEqual(asked, [['remove', 'ebba']]);
+    }));
+
+    test('keeps the last Admin, as the program refuses', withService({ accounts: { remove: () => ({ refused: 'lastAdmin' }) } }, async ({ remove }) => {
+      assert.deepEqual(await remove('anna'), { status: 409, body: { refused: 'lastAdmin' } });
+    }));
+
+    test('removes nobody who is not listed', withService({}, async ({ remove, asked }) => {
+      for (const login of ['konzilo', 'builder', 'nils', 'nobody']) assert.equal((await remove(login)).status, 404, login);
+      assert.deepEqual(asked, []);
+    }));
+  });
+
+  describe('giving a removed account a role', () => {
+    test('asks the program, and shows the people afterwards', withService({}, async ({ restore, asked }) => {
+      const answer = await restore('stig', 'reviewer', 'anna', '?removed');
+      assert.equal(answer.status, 200);
+      assert.ok(Array.isArray(answer.body.removed));
+      assert.deepEqual(asked.slice(0, 1), [['restore', 'stig', 'reviewer']]);
+    }));
+
+    test('is refused for an account that is not removed, and never asks of the instance administrator or a machine account', withService({ accounts: { restore: () => ({ refused: 'unknown' }) } }, async ({ restore, asked }) => {
+      assert.equal((await restore('nils', 'editor')).status, 404);
+      for (const login of ['konzilo', 'builder', '..']) assert.equal((await restore(login, 'editor')).status, 404, login);
+      assert.deepEqual(await restore('stig', 'owner'), { status: 400, body: { problems: { role: 'unknown' } } });
+      assert.deepEqual(asked, [['restore', 'nils', 'editor']]);
+    }));
+
+    test('is what adding a colleague with a removed account\'s username offers', withService({ accounts: { add: () => ({ refused: 'removed', login: 'stig' }) } }, async ({ add }) => {
+      assert.deepEqual(await add({ ...EBBE, login: 'Stig' }), { status: 409, body: { refused: 'removed', login: 'stig' } });
     }));
   });
 });

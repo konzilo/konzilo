@@ -1,11 +1,17 @@
 // What the *Users* page asks of the service (ADR 0008), and what it makes of the answers: the people
-// with a role, a colleague added, a new link sent, each problem beside its field, and each refusal
-// by its reason. It holds no React.
+// with a role, and the removed accounts where the page shows them, a colleague added, a new link
+// sent, a role changed, a colleague removed, a removed account given a role, each problem beside
+// its field, and each refusal by its reason. It holds no React.
 
 import { say } from '../interface-language.js';
 import { askAsAdmin, fetching } from '../service.js';
 
 const USERS_PATH = '/_konzilo/users';
+
+// The address of `path` below the page's, asking for the removed accounts too where `removed`.
+const addressOf = (path, removed) => `${USERS_PATH}${path}${removed ? '?removed' : ''}`;
+// What a person's own address below the page's is, for `action`.
+const ofPerson = (login, action) => `/${encodeURIComponent(login)}/${action}`;
 
 // What the service answers, as the page takes it, by `ok(body)` for an answer it took: { problems }
 // for a colleague it refused, { refused } for what it would not do, by its reason, { adminOnly }
@@ -15,27 +21,38 @@ const answered = (address, init, { credential, ask, ok }) => askAsAdmin(address,
   ask,
   read: async (answer) => {
     if ([400, 409, 503].includes(answer.status)) {
-      const { problems, refused } = await answer.json();
+      const { problems, refused, login } = await answer.json();
       if (problems) return { problems };
+      if (refused === 'removed' && typeof login === 'string') return { refused, login };
       return refused ? { refused } : null;
     }
     return answer.ok ? ok(await answer.json()) : null;
   },
 });
 
-// The people with a role, and whether Forgejo can send mail, { people, mail }, as { users }.
-export const readUsers = ({ credential, ask = fetching() }) => answered(USERS_PATH, { method: 'GET' }, { credential, ask, ok: (users) => ({ users }) });
+const asJson = (body) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const asUsers = (users) => ({ users });
+
+// The people with a role, and whether Forgejo can send mail, { people, mail }, and where `removed`
+// every removed account too, `removed`, as { users }.
+export const readUsers = ({ credential, removed = false, ask = fetching() }) => answered(addressOf('', removed), { method: 'GET' }, { credential, ask, ok: asUsers });
 
 // A colleague an Admin adds, { login, name, email, role }: the people as readUsers() gives them,
-// with `added`, { login, sent }, whether the mail with the link went.
-export const addColleague = ({ credential, given, ask = fetching() }) => answered(USERS_PATH, {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify(given),
-}, { credential, ask, ok: (users) => ({ users }) });
+// with `added`, { login, sent }, whether the mail with the link went; or { refused: 'removed',
+// login } for a removed account's username, which is offered a role instead.
+export const addColleague = ({ credential, given, removed = false, ask = fetching() }) => answered(addressOf('', removed), asJson(given), { credential, ask, ok: asUsers });
+
+// `login`'s role changed to `role`: the people as readUsers() gives them.
+export const changeRole = ({ credential, login, role, removed = false, ask = fetching() }) => answered(addressOf(ofPerson(login, 'role'), removed), asJson({ role }), { credential, ask, ok: asUsers });
+
+// `login` removed, their account shut and kept: the people as readUsers() gives them.
+export const removeColleague = ({ credential, login, removed = false, ask = fetching() }) => answered(addressOf(ofPerson(login, 'remove'), removed), { method: 'POST' }, { credential, ask, ok: asUsers });
+
+// The removed account `login` given `role`, its sign-in opened: the people as readUsers() gives them.
+export const restoreAccount = ({ credential, login, role, removed = false, ask = fetching() }) => answered(addressOf(ofPerson(login, 'restore'), removed), asJson({ role }), { credential, ask, ok: asUsers });
 
 // A new link to choose a password, mailed to `login`, who has not signed in yet: { sent }.
-export const sendLink = ({ credential, login, ask = fetching() }) => answered(`${USERS_PATH}/${encodeURIComponent(login)}/link`, { method: 'POST' }, { credential, ask, ok: ({ sent }) => ({ sent: sent === true }) });
+export const sendLink = ({ credential, login, ask = fetching() }) => answered(addressOf(ofPerson(login, 'link'), false), { method: 'POST' }, { credential, ask, ok: ({ sent }) => ({ sent: sent === true }) });
 
 const ROLES = { admin: 'users.roleAdmin', editor: 'users.roleEditor', reviewer: 'users.roleReviewer' };
 
@@ -64,6 +81,7 @@ const REFUSALS = {
   tooSoon: 'users.refusedTooSoon',
   signedIn: 'users.refusedSignedIn',
   unanswered: 'users.refusedUnanswered',
+  lastAdmin: 'users.refusedLastAdmin',
 };
 
 // What the service would not do, by its reason, in the interface language.

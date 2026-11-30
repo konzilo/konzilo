@@ -27,18 +27,21 @@ const answerOf = (body, status = 200, type = 'application/json') => new Response
 // sent, each by its address, as `sent` lists them.
 function standIn({ mail = true, heldBack = [] } = {}) {
   const users = new Map([
-    ['konzilo', { login: 'konzilo', email: 'konzilo@localhost.invalid', is_admin: true, last_login: '2026-11-30T08:00:00Z' }],
-    ['anna', { login: 'anna', email: 'anna@example.org', is_admin: false, last_login: '2026-11-30T08:00:00Z' }],
-    ['builder', { login: 'builder', email: 'builder@localhost.invalid', is_admin: false, last_login: '2026-11-30T08:00:00Z' }],
+    ['konzilo', { login: 'konzilo', email: 'konzilo@localhost.invalid', is_admin: true, prohibit_login: false, last_login: '2026-11-30T08:00:00Z' }],
+    ['anna', { login: 'anna', full_name: 'Anna Admin', email: 'anna@example.org', is_admin: false, prohibit_login: false, last_login: '2026-11-30T08:00:00Z' }],
+    ['builder', { login: 'builder', email: 'builder@localhost.invalid', is_admin: false, prohibit_login: false, last_login: '2026-11-30T08:00:00Z' }],
   ]);
   const teams = [{ id: 1, name: 'Owners' }, { id: 2, name: 'admins' }, { id: 3, name: 'editors' }, { id: 4, name: 'reviewers' }];
   const members = new Map([[1, new Set(['konzilo'])], [2, new Set(['anna'])], [3, new Set()], [4, new Set()]]);
   const sent = [];
   const limited = new Set(heldBack);
   const made = [];
+  const patched = [];
   const get = async (url, init = {}) => {
-    const { pathname } = new URL(url);
+    const { pathname, searchParams } = new URL(url);
     const method = init.method ?? 'GET';
+    // Forgejo's lists come a page at a time; the stand-in's fit on the first.
+    const paged = (list) => answerOf(Number(searchParams.get('page') ?? 1) > 1 ? [] : list);
     if (pathname === '/user/forgot_password') {
       if (method === 'GET') return answerOf(`<html>${mail ? FORM : DISABLED}</html>`, 200, 'text/html');
       if (!mail) return answerOf('<html>Not found</html>', 404, 'text/html');
@@ -63,11 +66,23 @@ function standIn({ mail = true, heldBack = [] } = {}) {
       if (users.has(given.username.toLowerCase())) return answerOf({ message: 'user already exists [name: x]' }, 422);
       if ([...users.values()].some((one) => one.email === given.email)) return answerOf({ message: 'e-mail already in use [email: x]' }, 422);
       if (given.username === 'admin') return answerOf({ message: 'name is reserved [name: admin]' }, 422);
-      const account = { login: given.username, full_name: given.full_name, email: given.email, is_admin: false, last_login: NEVER };
+      const account = { login: given.username, full_name: given.full_name, email: given.email, is_admin: false, prohibit_login: false, last_login: NEVER };
       users.set(given.username.toLowerCase(), account);
       return answerOf(account, 201);
     }
-    if (pathname === '/api/v1/orgs/site/teams' && method === 'GET') return answerOf(teams);
+    if (pathname === '/api/v1/admin/users' && method === 'GET') return paged([...users.values()]);
+    const edited = /^\/api\/v1\/admin\/users\/([^/]+)$/.exec(pathname);
+    if (edited && method === 'PATCH') {
+      const found = users.get(decodeURIComponent(edited[1]).toLowerCase());
+      if (!found) return answerOf({ message: 'user does not exist' }, 404);
+      const given = JSON.parse(init.body);
+      patched.push([found.login, given]);
+      Object.assign(found, given);
+      return answerOf(found);
+    }
+    if (pathname === '/api/v1/orgs/site/teams' && method === 'GET') return paged(teams);
+    const listed = /^\/api\/v1\/teams\/(\d+)\/members$/.exec(pathname);
+    if (listed && method === 'GET') return paged([...members.get(Number(listed[1]))].map((login) => users.get(login)));
     const member = /^\/api\/v1\/teams\/(\d+)\/members\/([^/]+)$/.exec(pathname);
     if (member) {
       const team = members.get(Number(member[1]));
@@ -90,7 +105,13 @@ function standIn({ mail = true, heldBack = [] } = {}) {
     users,
     sent,
     made,
+    patched,
     teamsOf,
+    // An account Forgejo has, `teams` naming the site's it is in.
+    has: (user, inTeams = []) => {
+      users.set(user.login, { is_admin: false, prohibit_login: false, last_login: '2026-11-30T08:00:00Z', ...user });
+      for (const team of inTeams) members.get(teams.find(({ name }) => name === team).id).add(user.login);
+    },
     join: (login, team) => members.get(teams.find(({ name }) => name === team).id).add(login),
     signIn: (login) => {
       users.get(login).last_login = '2026-11-30T09:00:00Z';
@@ -198,5 +219,126 @@ describe('a new link', () => {
     without.users.set('ebba', { login: 'ebba', email: 'ebba@example.org', is_admin: false, last_login: NEVER });
     without.join('ebba', 'editors');
     assert.deepEqual(await accountsOf(without).sendLink('ebba'), { refused: 'noMail' });
+  });
+});
+
+describe('changing a role', () => {
+  test('moves the person to the new role\'s team and out of the other two', async () => {
+    const forgejo = standIn();
+    forgejo.has({ login: 'ebba', email: 'ebba@example.org' }, ['editors']);
+    forgejo.has({ login: 'ivar', email: 'ivar@example.org' }, ['editors', 'reviewers']);
+    const accounts = accountsOf(forgejo);
+    assert.deepEqual(await accounts.setRole('ebba', 'admin'), { changed: true });
+    assert.deepEqual(forgejo.teamsOf('ebba'), ['admins']);
+    assert.deepEqual(await accounts.setRole('ivar', 'editor'), { changed: true });
+    assert.deepEqual(forgejo.teamsOf('ivar'), ['editors']);
+  });
+
+  test('refuses to take the last Admin out of admins, and changes nothing', async () => {
+    const forgejo = standIn();
+    forgejo.has({ login: 'ebba', email: 'ebba@example.org' }, ['editors']);
+    const accounts = accountsOf(forgejo);
+    assert.deepEqual(await accounts.setRole('anna', 'editor'), { refused: 'lastAdmin' });
+    assert.deepEqual(forgejo.teamsOf('anna'), ['admins']);
+    await accounts.setRole('ebba', 'admin');
+    assert.deepEqual(await accounts.setRole('anna', 'editor'), { changed: true });
+    assert.deepEqual(await accounts.setRole('ebba', 'reviewer'), { refused: 'lastAdmin' });
+  });
+
+  test('counts no Reviewer, shut account or instance administrator in admins as an Admin', async () => {
+    const forgejo = standIn();
+    forgejo.join('konzilo', 'admins');
+    forgejo.has({ login: 'ivar', email: 'ivar@example.org' }, ['admins', 'reviewers']);
+    forgejo.has({ login: 'stig', email: 'stig@example.org', prohibit_login: true }, ['admins']);
+    assert.deepEqual(await accountsOf(forgejo).setRole('anna', 'editor'), { refused: 'lastAdmin' });
+  });
+
+  test('is refused for anyone without a role, the instance administrator and the machine accounts among them', async () => {
+    const forgejo = standIn();
+    forgejo.join('konzilo', 'editors');
+    forgejo.join('builder', 'editors');
+    forgejo.has({ login: 'nils', email: 'nils@example.org' });
+    const accounts = accountsOf(forgejo);
+    for (const login of ['konzilo', 'builder', 'nils', 'nobody']) assert.deepEqual(await accounts.setRole(login, 'admin'), { refused: 'unknown' }, login);
+    assert.deepEqual(forgejo.teamsOf('nils'), []);
+  });
+});
+
+describe('removing a colleague', () => {
+  test('shuts their sign-in, takes them out of every team of the site, and keeps the account', async () => {
+    const forgejo = standIn();
+    forgejo.has({ login: 'ivar', email: 'ivar@example.org' }, ['Owners', 'editors', 'reviewers']);
+    assert.deepEqual(await accountsOf(forgejo).remove('ivar'), { removed: true });
+    assert.deepEqual(forgejo.teamsOf('ivar'), []);
+    assert.equal(forgejo.users.get('ivar').prohibit_login, true);
+    assert.deepEqual(forgejo.patched, [['ivar', { prohibit_login: true }]], 'shut before it leaves the teams, so that a half-done removal still lists it');
+  });
+
+  test('refuses to remove the last Admin, and anyone without a role', async () => {
+    const forgejo = standIn();
+    forgejo.has({ login: 'nils', email: 'nils@example.org' });
+    const accounts = accountsOf(forgejo);
+    assert.deepEqual(await accounts.remove('anna'), { refused: 'lastAdmin' });
+    for (const login of ['konzilo', 'builder', 'nils', 'nobody']) assert.deepEqual(await accounts.remove(login), { refused: 'unknown' }, login);
+    assert.deepEqual(forgejo.teamsOf('anna'), ['admins']);
+    assert.deepEqual(forgejo.patched, []);
+  });
+});
+
+describe('the removed accounts', () => {
+  test('are the accounts made for a person, shut and in none of the site\'s teams, never the instance administrator or a machine account', async () => {
+    const forgejo = standIn();
+    forgejo.has({ login: 'ebba', full_name: 'Ebba Editor', email: 'ebba@example.org' }, ['editors']);
+    forgejo.has({ login: 'stig', full_name: 'Stig Shut', email: 'stig@example.org', prohibit_login: true });
+    forgejo.has({ login: 'olle', full_name: '', email: 'olle@example.org', prohibit_login: true });
+    forgejo.has({ login: 'half', email: 'half@example.org', prohibit_login: true }, ['editors']);
+    forgejo.has({ login: 'nils', email: 'nils@example.org' });
+    forgejo.users.get('builder').prohibit_login = true;
+    forgejo.has({ login: 'kntnt', email: 'ops@example.org', is_admin: true, prohibit_login: true });
+    await accountsOf(forgejo).remove('ebba');
+    assert.deepEqual(await accountsOf(forgejo).removed(), { removed: [
+      { login: 'ebba', name: 'Ebba Editor', email: 'ebba@example.org' },
+      { login: 'olle', name: 'olle', email: 'olle@example.org' },
+      { login: 'stig', name: 'Stig Shut', email: 'stig@example.org' },
+    ] });
+  });
+});
+
+describe('giving a removed account a role', () => {
+  test('opens its sign-in and puts it in that role\'s team alone', async () => {
+    const forgejo = standIn();
+    forgejo.has({ login: 'ebba', email: 'ebba@example.org' }, ['editors']);
+    const accounts = accountsOf(forgejo);
+    await accounts.remove('ebba');
+    assert.deepEqual(await accounts.restore('ebba', 'reviewer'), { restored: true });
+    assert.deepEqual(forgejo.teamsOf('ebba'), ['reviewers']);
+    assert.equal(forgejo.users.get('ebba').prohibit_login, false);
+  });
+
+  test('mends a removal left half done, a shut account still in a team', async () => {
+    const forgejo = standIn();
+    forgejo.has({ login: 'half', email: 'half@example.org', prohibit_login: true }, ['editors']);
+    assert.deepEqual(await accountsOf(forgejo).restore('half', 'admin'), { restored: true });
+    assert.deepEqual(forgejo.teamsOf('half'), ['admins']);
+    assert.equal(forgejo.users.get('half').prohibit_login, false);
+  });
+
+  test('is refused for an account that is not shut, the instance administrator\'s and a machine account', async () => {
+    const forgejo = standIn();
+    forgejo.has({ login: 'nils', email: 'nils@example.org' });
+    forgejo.users.get('builder').prohibit_login = true;
+    forgejo.has({ login: 'kntnt', email: 'ops@example.org', is_admin: true, prohibit_login: true });
+    const accounts = accountsOf(forgejo);
+    for (const login of ['anna', 'nils', 'builder', 'kntnt', 'konzilo', 'nobody']) assert.deepEqual(await accounts.restore(login, 'editor'), { refused: 'unknown' }, login);
+    assert.deepEqual(forgejo.patched, []);
+  });
+
+  test('is what adding a colleague with a removed account\'s username offers instead', async () => {
+    const forgejo = standIn();
+    forgejo.has({ login: 'ebba', email: 'ebba@example.org' }, ['editors']);
+    const accounts = accountsOf(forgejo);
+    await accounts.remove('ebba');
+    assert.deepEqual(await accounts.add({ ...EBBA, login: 'Ebba', email: 'other@example.org' }), { refused: 'removed', login: 'ebba' });
+    assert.deepEqual(forgejo.made, []);
   });
 });
