@@ -222,7 +222,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 ## Media
 
-**Original**: The file an editor uploads, kept private in Git LFS: the WebP the editor's browser made of the image chosen, upright, in sRGB, no larger than the site's settings allow and without metadata, or an SVG as it was chosen. _Avoid_: upload, source image.
+**Original**: The file an editor uploads, kept private in Git LFS: the WebP the editor's browser made of the image chosen, upright, in sRGB, no larger than the site's settings allow and without metadata, or an SVG or a document as it was chosen. _Avoid_: upload, source image.
 
 **Lossless compression**: The choice, made in the image library before an image is uploaded and ticked for a PNG, that keeps every pixel: the original is a lossless WebP, and its master and every version made of it are lossless too. Without it, an image is compressed as hard as can be done without it showing. _Avoid_: lossless mode, PNG quality.
 
@@ -234,7 +234,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Focal point**: What every crop of an image keeps, as two fractions of its width and its height, set in the image library and copied into a post with the image, where the post may move its own copy; an image drawn in a context of another aspect ratio is cropped around it, and around its middle without one. _Avoid_: focus area, hotspot, crop point.
 
-**Featured image**: The image a post is shown with, beside its body, with alt text that belongs to the post. _Avoid_: hero image, cover.
+**Featured image**: The image a post is shown with, beside its body, with alt text that belongs to the post. _Avoid_: hero image, cover (a document's).
 
 **Image in body text**: An image placed between the blocks of a body and shown as its image versions, the browser choosing among them by the widths the design draws it at, with alt text and an optional caption that belong to that use. _Avoid_: inline image, figure.
 
@@ -245,6 +245,12 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 **Gallery**: Two or more images in body text shown together, with an optional caption of its own. _Avoid_: slideshow, carousel.
 
 **Lightbox**: An image of a body shown over the page, as large as it can be, in the dialog a page shows things over itself in; a gallery steps through its images there. _Avoid_: popup, for this use.
+
+**Document**: A file, such as a PDF, that an editor publishes for visitors to open or download, at an address that stays when its file is corrected, public while something published names it. _Avoid_: file, attachment, download, media.
+
+**Document library**: The collection of documents an editor adds and chooses from, each with its title and cover. _Avoid_: file archive, media library.
+
+**Cover**: The picture of a document, made from its first page, which an editor may replace. _Avoid_: thumbnail, preview (Konzilo's word for something else).
 
 ## Languages
 
