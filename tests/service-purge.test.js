@@ -20,6 +20,7 @@ import { recordFile } from '../src/purge/record.js';
 import { deletableIn } from '../src/service/deleted.js';
 import { editorsService } from '../src/service/editors.js';
 import { LOG_FILE, notFoundLog } from '../src/service/not-found.js';
+import { openStore } from '../src/service/store.js';
 
 const PEOPLE = {
   'token anna': { login: 'anna', full_name: 'Anna Admin', push: true },
@@ -40,6 +41,9 @@ const TAB_C = 'tab-cccccccc';
 const C1 = 'c1'.padEnd(40, '0');
 const C2 = 'c2'.padEnd(40, '0');
 const C3 = 'c3'.padEnd(40, '0');
+// The saves C2 and C3 were before a purge gave them new identities.
+const O2 = 'a2'.padEnd(40, '0');
+const O3 = 'a3'.padEnd(40, '0');
 const push = (id, login, name, at, after, before) => ({ id, op_type: 'commit_repo', act_user: { login, full_name: name }, created: at, content: JSON.stringify({ HeadCommit: { Sha1: after }, CompareURL: `org/source/compare/${before}...${after}` }) });
 
 describe('an Admin\'s purge', () => {
@@ -56,19 +60,22 @@ describe('an Admin\'s purge', () => {
   // `record`, as a purge left it, its record naming who pushed C3 before. With `notFound`, a log of
   // addresses not found, and its counts; with `ended`, how the purge's program said a purge stands
   // before the service started, and with `progress`, how far it had come; with `forget`, how the small pictures are forgotten.
-  const running = async ({ record = null, clock = { at: Date.parse('2026-11-26T10:00:00Z') }, notFound = false, ended = null, progress = null, forget = null } = {}) => {
+  // With `before`, the saves after the first have the identities they had before a purge, O2 and
+  // O3. With `storeFile`, the service's data is kept in that file, as across a restart.
+  const running = async ({ record = null, before: unpurged = false, storeFile = null, clock = { at: Date.parse('2026-11-26T10:00:00Z') }, notFound = false, ended = null, progress = null, forget = null } = {}) => {
+    const [s2, s3] = unpurged ? [O2, O3] : [C2, C3];
     const commits = [
       { sha: C1, date: '2026-11-01T08:00:00Z', files: { [ARTICLE]: '---\ntitle: The meadow\n---\n', [KEPT]: '---\ntitle: Kept\n---\n' } },
-      { sha: C2, date: '2026-11-02T08:00:00Z', files: { [KEPT]: '---\ntitle: Kept, changed\n---\n' } },
-      { sha: C3, date: '2026-11-03T08:00:00Z', files: { [ARTICLE]: undefined } },
+      { sha: s2, date: '2026-11-02T08:00:00Z', files: { [KEPT]: '---\ntitle: Kept, changed\n---\n' } },
+      { sha: s3, date: '2026-11-03T08:00:00Z', files: { [ARTICLE]: undefined } },
     ];
     // After a purge, the instance's account pushed every rewritten save anew.
     const feed = record
-      ? [push(1, 'konzilo', '', '2026-11-01T09:00:00Z', C1, '0'.repeat(40)), push(2, 'konzilo', '', '2026-11-26T09:00:00Z', C3, 'f'.repeat(40))]
-      : [push(1, 'konzilo', '', '2026-11-01T09:00:00Z', C1, '0'.repeat(40)), push(2, 'ebba', 'Ebba Editor', '2026-11-02T08:00:05Z', C2, C1), push(3, 'ebba', 'Ebba Editor', '2026-11-03T08:00:05Z', C3, C2)];
+      ? [push(1, 'konzilo', '', '2026-11-01T09:00:00Z', C1, '0'.repeat(40)), push(4, 'konzilo', '', '2026-11-26T09:00:00Z', C3, 'f'.repeat(40))]
+      : [push(1, 'konzilo', '', '2026-11-01T09:00:00Z', C1, '0'.repeat(40)), push(2, 'ebba', 'Ebba Editor', '2026-11-02T08:00:05Z', s2, C1), push(3, 'ebba', 'Ebba Editor', '2026-11-03T08:00:05Z', s3, s2)];
     const upTo = (sha) => commits.slice(0, commits.findIndex((one) => one.sha === sha) + 1);
     const fileAt = (sha, path) => [...upTo(sha)].reverse().find((one) => Object.hasOwn(one.files, path))?.files[path];
-    const head = C3;
+    const head = s3;
     const get = async (url, { headers }) => {
       const address = new URL(url);
       const { pathname, searchParams } = address;
@@ -134,6 +141,7 @@ describe('an Admin\'s purge', () => {
       };
     }
     const forgotten = [];
+    const store = storeFile === null ? null : openStore(storeFile);
     const service = editorsService({
       forgejo: 'http://forgejo',
       repository: 'org/source',
@@ -142,6 +150,7 @@ describe('an Admin\'s purge', () => {
       pushesToken: 'pushes-token',
       control: buildControl(join(folder, `control-${count}`)),
       purgeControl: control,
+      store,
       get,
       now: () => new Date(clock.at),
       deletable: () => deletableIn(SITE),
@@ -178,10 +187,13 @@ describe('an Admin\'s purge', () => {
       end: (who, tab) => call('DELETE', '/_konzilo/locks', who, { query: { tab } }),
       locks: (who, tab) => call('GET', '/_konzilo/locks', who, { query: { tab } }),
       step: () => service.purgeStep(),
-      close: () => new Promise((go) => {
-        server.closeAllConnections();
-        server.close(go);
-      }),
+      close: async () => {
+        await new Promise((go) => {
+          server.closeAllConnections();
+          server.close(go);
+        });
+        store?.close();
+      },
     };
   };
   const withService = (options, work) => async () => {
@@ -385,6 +397,36 @@ describe('an Admin\'s purge', () => {
     assert.deepEqual(deleted.body.deleted.map(({ path, account, moment }) => [path, account, moment]), [[ARTICLE, null, '2026-11-03T08:00:00Z']], 'a save Forgejo had no record of the account of before');
     assert.deepEqual((await shown('anna')).body.purges, [{ at: '2026-11-26T09:00:00Z', by: { login: 'anna', name: 'Anna Admin' } }], 'an Admin sees who purged and when');
   }));
+
+  test('keeps the account of each save a purge rewrote, from the record of purges and else from what it kept before', async () => {
+    const storeFile = join(folder, 'purged.sqlite');
+    const before = await running({ before: true, storeFile });
+    try {
+      const { body } = await before.call('GET', '/_konzilo/revisions', 'ebba', { query: { path: KEPT } });
+      assert.deepEqual(body.revisions.map(({ commit, account }) => [commit, account?.login ?? null]), [[O2, 'ebba'], [C1, 'konzilo']]);
+      await before.purge('anna', { path: ARTICLE, course: 'anyway' });
+      const { id } = before.control.purgeRequest();
+      // The purge's program says which saves it gave new identities, and which went.
+      before.control.writePurgeState({ id, state: 'done', renamed: { [O2]: C2, [O3]: C3 }, at: '2026-11-26T10:00:30Z' });
+      await before.step();
+    } finally {
+      await before.close();
+    }
+    // The record of purges names no account of either, as of an account Forgejo no longer had
+    // when the purge read its feed.
+    const after = await running({ storeFile, record: { purges: [{ at: '2026-11-26T09:00:00Z', by: { login: 'anna', name: 'Anna Admin' } }], pushes: { [C2]: null, [C3]: { login: 'rut', name: 'Rut Reviewer', at: '2026-11-03T08:00:06Z' } } } });
+    try {
+      const { body } = await after.call('GET', '/_konzilo/revisions', 'ebba', { query: { path: KEPT } });
+      assert.deepEqual(body.revisions.map(({ commit, account, moment }) => [commit, account?.login ?? null, moment]), [
+        [C2, 'ebba', '2026-11-02T08:00:05Z'],
+        [C1, 'konzilo', '2026-11-01T09:00:00Z'],
+      ], 'what was kept of a save before stands over a record that names no account');
+      const deleted = await after.call('GET', '/_konzilo/deleted', 'ebba');
+      assert.deepEqual(deleted.body.deleted.map(({ path, account }) => [path, account?.login ?? null]), [[ARTICLE, 'rut']], 'the record of purges stands over the purge\'s own push');
+    } finally {
+      await after.close();
+    }
+  });
 
   // The purge's program, as it answers the next search the service asks it for.
   const program = (control, answer) => (async () => {
