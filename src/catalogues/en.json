@@ -1179,7 +1179,7 @@
   "form.serviceParties.first": "First party",
   "form.serviceParties.third": "Third party",
   "form.serviceHosts": "Hosts",
-  "form.serviceHostsHint": "Every host the service makes the pages reach, by kind of request, such as https://pixel.example.com, or https://*.example.com for its subdomains. The site's security policy lets the pages reach no other.",
+  "form.serviceHostsHint": "Every host the service makes the pages reach, by kind of request, such as `https://pixel.example.com`, or `https://*.example.com` for its subdomains. The site's security policy lets the pages reach no other.",
   "form.serviceHostKinds.scripts": "Scripts",
   "form.serviceHostKinds.frames": "Frames",
   "form.serviceHostKinds.connections": "Connections",

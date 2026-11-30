@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- *Services*, in Swedish *Tjänster*, beside the site settings: a form where an Admin declares the services the site uses, such as an advertiser's pixel a tag of the tag manager loads, each with its name, category, provider, purpose, what it stores and for how long, the hosts it loads from by kind of request and its transfers outside the EU and EEA, which the consent banner, the cookie declaration and the security policy follow. Save gives a new service its ID from its name, kept from then on, and stops a service the build would refuse, naming the service, the field and the reason, a host visitors reach the site on among them.
+
+### Changed
+
+- The build refuses a declared service that names the host the site is built for, or takes it in with `*.`, as it refuses the admin host. A transfer of a declared service whose `safeguards` are left out has none, as an empty list does.
+
 ## [0.13.0] – 2026-11-30
 
 ### Added
