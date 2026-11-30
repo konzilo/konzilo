@@ -165,5 +165,9 @@
   "imageUpload": {
     "longestSide": 3840,
     "quality": 90
+  },
+  "shareLinks": {
+    "days": 3,
+    "recordDays": 30
   }
 }

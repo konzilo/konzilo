@@ -677,5 +677,21 @@
         "default": 90
       }
     }
+  },
+  "shareLinks": {
+    "settings": {
+      "days": {
+        "type": "integer",
+        "control": "number",
+        "min": 1,
+        "default": 3
+      },
+      "recordDays": {
+        "type": "integer",
+        "control": "number",
+        "min": 0,
+        "default": 30
+      }
+    }
   }
 }

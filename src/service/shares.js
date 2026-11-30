@@ -26,6 +26,7 @@ import { catalogueFor } from '../catalogues.js';
 import { cookieIn } from '../cookies.js';
 import { postParts } from '../intake/source.js';
 import { chosenIn } from '../intake/settings.js';
+import { DAYS_CEILING, OPEN, PERSONAL, shareFigures } from '../share-settings.js';
 import { languageTag } from '../site-description.js';
 import { answerJson, answerMethods, jsonOf } from './answers.js';
 import { isEmailAddress } from './email-address.js';
@@ -75,18 +76,12 @@ export const PERSONAL_SHARES_STEP = `ALTER TABLE share_link ADD COLUMN address T
    ) STRICT;
    CREATE INDEX share_opening_by_link ON share_opening (link);`;
 
-export const OPEN = 'open';
-export const PERSONAL = 'personal';
-// How long a link lasts.
-export const SHARE_DAYS = 3;
+export { OPEN, PERSONAL };
 const DAY = 86_400_000;
 const MINUTE = 60_000;
 // How long an open link that has ended stays listed in its post's form, after which it is
 // forgotten.
 export const ENDED_KEPT_DAYS = 30;
-// How long a personal link's record, its address and who opened it, is kept after it has ended,
-// after which the link is forgotten with it.
-export const RECORD_KEPT_DAYS = 30;
 // How long a one-time code lasts, in minutes, how many wrong tries it takes, after which a new one
 // must be asked for, and how many may be asked for one link in a day, so that guessing gets nowhere
 // and nobody fills its recipient's mailbox.
@@ -174,7 +169,7 @@ export function postOf(path) {
 
 // The links in `store`, as store.js opens it: { make(link), remove(id), ofPost(post), byId(id),
 // byHash(hash), revoke(id, at), published(id, at), open(at), forgetEnded(openBefore,
-// personalBefore), forgetPost(post) }, and a personal link's codes and openings: { codeAsked(link,
+// personalBefore), forgetPost(post), endAt(id, at) }, the last moving a link's end earlier, and a personal link's codes and openings: { codeAsked(link,
 // hash, at), codesSince(link, at), lastCode(link), codeWrong(code), codeUsed(code), forgetCodes(before,
 // at), opened(link, hash, at), openedBy(hash), openingsOf(link) }.
 export function shareStore(store) {
@@ -190,6 +185,7 @@ export function shareStore(store) {
   const forgetEnded = store.prepare(`DELETE FROM share_link
     WHERE MIN(ends_at, COALESCE(revoked_at, ends_at), COALESCE(published_at, ends_at)) < (CASE kind WHEN 'personal' THEN :personal ELSE :open END)`);
   const forgetPost = store.prepare('DELETE FROM share_link WHERE post = ?');
+  const endAt = store.prepare('UPDATE share_link SET ends_at = ? WHERE id = ? AND ends_at > ?');
   // What is kept of a link no longer kept.
   const orphanCodes = store.prepare('DELETE FROM share_code WHERE link NOT IN (SELECT id FROM share_link)');
   const orphanOpenings = store.prepare('DELETE FROM share_opening WHERE link NOT IN (SELECT id FROM share_link)');
@@ -218,6 +214,7 @@ export function shareStore(store) {
     open: (at) => open.all(at),
     forgetEnded: (openBefore, personalBefore) => forgotWithLinks(Number(forgetEnded.run({ open: openBefore, personal: personalBefore }).changes)),
     forgetPost: (post) => forgotWithLinks(Number(forgetPost.run(post).changes)),
+    endAt: (id, at) => endAt.run(at, id, at),
     codeAsked: (link, hash, at) => codeAsked.run(link, hash, at),
     codesSince: (link, at) => Number(codesSince.get(link, at).count),
     lastCode: (link) => lastCode.get(link) ?? null,
@@ -257,11 +254,16 @@ const shown = (row, state, buildFailed = false, openings = []) => ({
 // editors.js has it, { login, admin() }, or null for whoever may not write. `isPost(path)`: whether
 // a source file is a post. `readSource(path)`: a file of the source as it stands, its text, or null
 // where there is none. `deliver(settings, mail)`: hands a mail to the adapter an Admin chose, as
-// mail-delivery.js gives it, or null where the service sends none. `now()`: the moment.
-// `newSecret()`, `newId()`: 32 and 16 random bytes. `newCode()`: a one-time code's number, below a
-// million.
-export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, personOf, isPost = () => true, readSource, deliver = null, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16), newCode = () => randomInt(0, 1_000_000) }) {
+// mail-delivery.js gives it, or null where the service sends none. `kinds`: the kinds the server
+// allows, OPEN and PERSONAL, and `ceilings`: its { days, recordDays }, the latter null where it sets
+// none, as share-settings.js reads them; with no kind, nothing here answers but `404`, and the timed
+// duty ends every open link. `now()`: the moment. `newSecret()`, `newId()`: 32 and 16 random bytes.
+// `newCode()`: a one-time code's number, below a million.
+export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, personOf, isPost = () => true, readSource, deliver = null, kinds = [OPEN, PERSONAL], ceilings = { days: DAYS_CEILING, recordDays: null }, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16), newCode = () => randomInt(0, 1_000_000) }) {
   const links = shareStore(store);
+  // Whether the server allows a kind of link; a link of a kind it does not is no link at all.
+  const allowed = (kind) => kinds.includes(kind);
+  const ofAllowedKind = (row) => (row !== null && allowed(row.kind) ? row : null);
   const secure = new URL(previewOrigin).protocol === 'https:';
   // A `__Secure-` name over HTTPS, since `__Host-` needs the path `/`, and a plain one on
   // http://localhost, whose Secure cookie WebKit refuses (ADR 0002).
@@ -318,32 +320,42 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     }
   };
 
-  // Whether the one asking may share the post at `path`: an Admin any, anyone else who may write
-  // any but a legal page, which is an Admin's (ADR 0052).
-  const legalPages = async () => {
+  // The site settings an Admin saved, settings.json as it stands, or null where there is none or it
+  // holds no JSON; throws where the source cannot be read. They choose the legal pages, and give
+  // the days a link lasts and a personal link's record is kept, under the server's ceilings.
+  const siteSettings = async () => {
     const settings = await readSource('settings.json');
-    if (settings === null) return [];
+    if (settings === null) return null;
     try {
-      return chosenIn(JSON.parse(settings)).legalPages;
+      return JSON.parse(settings);
     } catch {
-      return [];
+      return null;
     }
   };
+  // The figures, { days, recordDays }, from the site settings, kept as last read for a timed duty
+  // that cannot read them.
+  let lastFigures = null;
+  const figuresOf = (settings) => {
+    lastFigures = shareFigures(settings, ceilings);
+    return lastFigures;
+  };
 
-  // Whether the post `post` is a legal page, whose links are an Admin's alone to make, list and
-  // revoke, and the one asking is no Admin.
-  const adminOnly = async (person, post) => (await legalPages()).includes(post) && !await person.admin();
-
-  // Answers `403` where a legal page's links are listed or revoked by someone who is no Admin, or
-  // `502` where the source cannot be read to tell, and says whether it answered.
-  const refusedAt = async (outgoing, person, post, what) => {
+  // The site settings, or `502` where the source cannot be read, and undefined.
+  const settingsOr502 = async (outgoing, what) => {
     try {
-      if (!await adminOnly(person, post)) return false;
-      answerJson(outgoing, 403, { adminOnly: true });
+      return await siteSettings();
     } catch (error) {
       warn(`A post's share links could not be ${what}, since the source could not be read: ${error.message}`);
       answerJson(outgoing, 502, {});
+      return undefined;
     }
+  };
+
+  // Answers `403` where a legal page's links, chosen in the site settings, `settings`, are made,
+  // listed or revoked by someone who is no Admin (ADR 0052), and says whether it answered.
+  const refusedAt = async (outgoing, person, post, settings) => {
+    if (!chosenIn(settings).legalPages.includes(post) || await person.admin()) return false;
+    answerJson(outgoing, 403, { adminOnly: true });
     return true;
   };
 
@@ -359,17 +371,21 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       incoming.resume();
       const post = searchParams.get('post');
       if (!POST_ID.test(post ?? '')) return answerJson(outgoing, 400, {});
-      if (await refusedAt(outgoing, person, post, 'listed')) return undefined;
+      const settings = await settingsOr502(outgoing, 'listed');
+      if (settings === undefined || await refusedAt(outgoing, person, post, settings)) return undefined;
       const failed = buildsFailed();
-      const shares = links.ofPost(post).map((row) => shown(row, stateNow(row), Object.hasOwn(failed, row.id), row.kind === PERSONAL ? links.openingsOf(row.id) : []));
-      return answerJson(outgoing, 200, { shares, days: SHARE_DAYS, personal: mails() });
+      const shares = links.ofPost(post).filter((row) => allowed(row.kind)).map((row) => shown(row, stateNow(row), Object.hasOwn(failed, row.id), row.kind === PERSONAL ? links.openingsOf(row.id) : []));
+      // With the kinds the form may make, how many days a new link lasts, and whether a personal
+      // link can be made now, which it cannot where the site sends no mail.
+      return answerJson(outgoing, 200, { shares, kinds, days: figuresOf(settings).days, personal: allowed(PERSONAL) && mails() });
     }
     if (incoming.method === 'DELETE') {
       incoming.resume();
       const id = below.slice(1);
       const row = SHARE_ID.test(id) ? links.byId(id) : null;
       if (row === null) return answerJson(outgoing, 404, {});
-      if (await refusedAt(outgoing, person, row.post, 'revoked')) return undefined;
+      const settings = await settingsOr502(outgoing, 'revoked');
+      if (settings === undefined || await refusedAt(outgoing, person, row.post, settings)) return undefined;
       links.revoke(id, at());
       writeOpenLinks();
       const revoked = links.byId(id);
@@ -383,28 +399,32 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     if (!POST_ID.test(post)) return answerJson(outgoing, 400, {});
     const kind = given.kind ?? OPEN;
     if (kind !== OPEN && kind !== PERSONAL) return answerJson(outgoing, 400, {});
+    // A kind the server does not allow is never made.
+    if (!allowed(kind)) return answerJson(outgoing, 409, { kindOff: true });
     const address = kind === PERSONAL && typeof given.address === 'string' ? given.address.trim() : null;
     if (kind === PERSONAL && !isEmailAddress(address)) return answerJson(outgoing, 400, { address: 'not-email' });
     // Where the service cannot send mail, no personal link is made.
     if (kind === PERSONAL && !mails()) return answerJson(outgoing, 409, { mailOff: true });
     let contents;
-    let legal;
+    let settings;
     try {
       contents = await readSource(path);
-      legal = contents === null ? [] : await legalPages();
+      settings = contents === null ? null : await siteSettings();
     } catch (error) {
       warn(`A share link could not be made, since the source could not be read: ${error.message}`);
       return answerJson(outgoing, 502, {});
     }
     if (contents === null) return answerJson(outgoing, 404, {});
-    if (legal.includes(post) && !await person.admin()) return answerJson(outgoing, 403, { adminOnly: true });
+    if (await refusedAt(outgoing, person, post, settings)) return undefined;
     // Whoever may edit a post may share it while it is not yet published (ADR 0032).
     const { fields } = postParts(contents);
     if (fields?.status === 'published' || record()?.posts?.[path]?.state === 'live') return answerJson(outgoing, 409, { published: true });
     const secret = newSecret().toString('base64url');
     const id = newId().toString('base64url');
     const made = now();
-    const ends = new Date(made.getTime() + SHARE_DAYS * DAY);
+    // It lasts the days an Admin set, under the server's ceiling, which a later change leaves as
+    // it is.
+    const ends = new Date(made.getTime() + figuresOf(settings).days * DAY);
     const link = `${previewOrigin}${SHARE_PATH}/#${secret}`;
     links.make({ id, kind, post, language: tag, path, hash: sha256(secret), by: person.login, at: made.toISOString(), ends: ends.toISOString(), address });
     if (kind === PERSONAL) {
@@ -449,7 +469,7 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     if (incoming.method !== 'POST') return answerMethods(incoming, outgoing, ['GET', 'HEAD', 'POST']);
     const body = await bodyOf(incoming, SECRET_LIMIT);
     const secret = body === null ? null : new URLSearchParams(body.toString('utf8')).get('secret');
-    const row = SECRET.test(secret ?? '') ? links.byHash(sha256(secret)) : null;
+    const row = SECRET.test(secret ?? '') ? ofAllowedKind(links.byHash(sha256(secret))) : null;
     if (row === null) return ended(outgoing);
     const current = recordPublished(row);
     const state = stateOf(current, at());
@@ -528,7 +548,7 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
   // every request; and a personal link's page that asks for a code, to a browser that holds its
   // secret alone, which posts to the share's own address.
   const answerShared = async (incoming, outgoing, id, rest, searchParams) => {
-    const row = links.byId(id);
+    const row = ofAllowedKind(links.byId(id));
     const personal = row?.kind === PERSONAL;
     const methods = personal && rest === '/' ? ['GET', 'HEAD', 'POST'] : ['GET', 'HEAD'];
     if (!methods.includes(incoming.method)) return answerMethods(incoming, outgoing, methods);
@@ -584,7 +604,15 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     owns: (pathname) => pathname === SHARES_PATH || pathname.startsWith(`${SHARES_PATH}/`) || pathname === SHARE_PATH || pathname.startsWith(`${SHARE_PATH}/`),
 
     async answer(incoming, outgoing, pathname, searchParams) {
-      if (pathname === SHARES_PATH || pathname.startsWith(`${SHARES_PATH}/`)) return answerShares(incoming, outgoing, pathname.slice(SHARES_PATH.length), searchParams);
+      const api = pathname === SHARES_PATH || pathname.startsWith(`${SHARES_PATH}/`);
+      // With no kind allowed, there are no share links: nothing answers but `404`.
+      if (kinds.length === 0) {
+        incoming.resume();
+        if (api) return answerJson(outgoing, 404, {});
+        outgoing.writeHead(404, { ...SHARED, 'content-type': 'text/plain; charset=utf-8' });
+        return outgoing.end();
+      }
+      if (api) return answerShares(incoming, outgoing, pathname.slice(SHARES_PATH.length), searchParams);
       if (pathname === SHARE_PATH || pathname === `${SHARE_PATH}/`) return answerOpening(incoming, outgoing);
       const below = pathname.slice(SHARE_PATH.length + 1);
       const slash = below.indexOf('/');
@@ -602,18 +630,40 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       return answerShared(incoming, outgoing, id, rest, searchParams);
     },
 
-    // The timed duty, at the start and each minute: a link whose post the last public build made
-    // live ends, an open link that ended more than ENDED_KEPT_DAYS ago is forgotten, and a personal
-    // one, with its record, RECORD_KEPT_DAYS after it ended, a code that no longer counts is
+    // The timed duty, at the start and each minute: an open link of a kind the server does not
+    // allow ends, one that lasts past the server's ceiling is shortened to it, ending one older
+    // than it, a link whose post the last public build made live ends, an open link that ended
+    // more than ENDED_KEPT_DAYS ago is forgotten, and a personal one, with its record, the days an
+    // Admin set after it ended, under the server's ceiling, a code that no longer counts is
     // forgotten, and the builder is told which links are open, so that it removes the build of
-    // each that ended.
-    run() {
+    // each that ended. Where the site settings cannot be read, the figures last read hold, else
+    // the defaults under the ceilings.
+    async run() {
+      for (const row of links.open(at())) {
+        const ceiling = new Date(new Date(row.made_at).getTime() + ceilings.days * DAY).toISOString();
+        if (!allowed(row.kind)) links.endAt(row.id, at());
+        else if (ceiling < row.ends_at) links.endAt(row.id, ceiling);
+      }
       for (const row of links.open(at())) recordPublished(row);
+      let figures;
+      try {
+        figures = figuresOf(await siteSettings());
+      } catch (error) {
+        warn(`The share links' site settings could not be read, so the figures last read hold: ${error.message}`);
+        figures = lastFigures ?? shareFigures(null, ceilings);
+      }
       const daysAgo = (days) => new Date(now().getTime() - days * DAY).toISOString();
-      links.forgetEnded(daysAgo(ENDED_KEPT_DAYS), daysAgo(RECORD_KEPT_DAYS));
+      links.forgetEnded(daysAgo(ENDED_KEPT_DAYS), daysAgo(figures.recordDays));
       links.forgetCodes(daysAgo(1), at());
       writeOpenLinks();
     },
+
+    // Whether the server allows personal links, which keep a record of who opened them.
+    personal: allowed(PERSONAL),
+
+    // The days a link lasts and a personal link's record is kept, { days, recordDays }, as the site
+    // settings give them now, under the server's ceilings; throws where they cannot be read.
+    figures: async () => figuresOf(await siteSettings()),
 
     // A post purged (ADR 0078): its links deleted, and their builds with them.
     forgetPost(post) {
