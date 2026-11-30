@@ -300,9 +300,11 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
   const pageLanguage = () => catalogueFor(language());
 
   // How the site sends mail, as an Admin set it on the *Mail* page, and whether it sends any, which
-  // a personal link needs.
+  // a personal link needs; and whether a personal link can be made now, which takes both the
+  // server's leave and the site's mail.
   const mailSettings = () => store.setting(MAIL_SETTING) ?? MAIL_OFF;
   const mails = () => deliver !== null && mailSettings().adapter !== MAIL_OFF.adapter && ADAPTERS.includes(mailSettings().adapter);
+  const personalNow = () => allowed(PERSONAL) && mails();
   // Mails `written`, { subject, text }, to `to`, in the site's language, or throws, saying why.
   const mailTo = async (to, written) => {
     const settings = mailSettings();
@@ -428,7 +430,7 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       const shares = links.ofPost(post).filter((row) => allowed(row.kind)).map((row) => shown(row, stateNow(row), Object.hasOwn(failed, row.id), row.kind === PERSONAL ? links.openingsOf(row.id) : []));
       // With the kinds the form may make, how many days a new link lasts, and whether a personal
       // link can be made now, which it cannot where the site sends no mail.
-      return answerJson(outgoing, 200, { shares, kinds, days: figuresOf(settings).days, personal: allowed(PERSONAL) && mails() });
+      return answerJson(outgoing, 200, { shares, kinds, days: figuresOf(settings).days, personal: personalNow() });
     }
     if (incoming.method === 'DELETE') {
       incoming.resume();
@@ -731,8 +733,9 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       writeOpenLinks();
     },
 
-    // Whether the server allows personal links, which keep a record of who opened them.
-    personal: allowed(PERSONAL),
+    // Whether a personal link, which keeps a record of who opened it, can be made now: the server
+    // allows them, and the site sends mail.
+    personalNow,
 
     // The days a link lasts and a personal link's record is kept, { days, recordDays }, as the site
     // settings give them now, under the server's ceilings; throws where they cannot be read.

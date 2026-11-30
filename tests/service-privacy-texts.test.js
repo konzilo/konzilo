@@ -13,6 +13,7 @@ import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
 
 import { buildControl } from '../src/build/record.js';
 import { editorsService } from '../src/service/editors.js';
+import { MAIL_SETTING } from '../src/service/mail.js';
 import { openStore } from '../src/service/store.js';
 import { siteDescription } from '../src/site-description.js';
 
@@ -100,6 +101,8 @@ const revisionOf = (services, { tag = 'en-GB', publisher = { name: 'Harbour Book
   };
 };
 
+const MAIL_ON = { adapter: 'smtp', smtp: { host: 'smtp.example.com', port: 587, security: 'starttls', username: '', password: '', sender: 'site@example.com' } };
+
 describe('the Privacy texts page, for Admins', () => {
   let folder;
   let server;
@@ -108,14 +111,17 @@ describe('the Privacy texts page, for Admins', () => {
   let count = 0;
 
   // The service on `given`: the site description, the forms, the release in use's consent
-  // revision, or none, and whether there is a log of addresses not found.
-  const start = async ({ description = site('en_GB', { search: { address: '/search/' } }), forms = FORMS, revision = revisionOf([CONSENT, YOUTUBE, MATOMO, CHAT]), notFound = true, shares = false, kinds, ceilings } = {}) => {
+  // revision, or none, whether there is a log of addresses not found, whether share links are on,
+  // with the kinds and ceilings the server sets, and whether the site sends mail, by SMTP, which a
+  // personal link needs, as where share links are on unless said.
+  const start = async ({ description = site('en_GB', { search: { address: '/search/' } }), forms = FORMS, revision = revisionOf([CONSENT, YOUTUBE, MATOMO, CHAT]), notFound = true, shares = false, kinds, ceilings, mail = shares } = {}) => {
     if (server) {
       server.closeAllConnections();
       await new Promise((go) => server.close(go));
       server = null;
     }
     count += 1;
+    store.setSetting(MAIL_SETTING, mail ? MAIL_ON : { adapter: 'none' });
     const releases = join(folder, `public-${count}`);
     mkdirSync(join(releases, 'releases', 'one'), { recursive: true });
     if (revision !== null) {
@@ -133,6 +139,7 @@ describe('the Privacy texts page, for Admins', () => {
       site: () => description,
       releases,
       notFound: notFound ? { fold() {}, shown: () => ({}) } : null,
+      deliver: async () => ({ refused: [] }),
       shares: shares ? { previewOrigin: 'http://localhost:4004', releases: join(folder, `shares-${count}`), ...(kinds ? { kinds } : {}), ...(ceilings ? { ceilings } : {}) } : null,
       get: forgejo,
     });
@@ -280,6 +287,13 @@ describe('the Privacy texts page, for Admins', () => {
       await start({ shares: true, kinds });
       assert.equal(section(await sectionsOf(), 'personal-shares'), undefined, JSON.stringify(kinds));
     }
+  });
+
+  test('says nothing of personal links where the site sends no mail, and tells of them once it does', async () => {
+    await start({ shares: true, mail: false });
+    assert.equal(section(await sectionsOf(), 'personal-shares'), undefined);
+    store.setSetting(MAIL_SETTING, MAIL_ON);
+    assert.ok(section(await sectionsOf(), 'personal-shares'), 'as an Admin turns mail on, with no new start');
   });
 
   test('leaves out what the site does not use', async () => {
