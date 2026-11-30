@@ -265,7 +265,7 @@ describe('the Privacy texts page, for Admins', () => {
     settingsSaved = { shareLinks: { days: 1, recordDays: 0 } };
     personal = section(await sectionsOf(), 'personal-shares');
     assert.match(personal.text, /lasts 1 day at most/);
-    assert.match(personal.text, /delete both as it ends/);
+    assert.match(personal.text, /the site deletes both as it ends/);
     assert.doesNotMatch(personal.text, /after the link has ended/);
     assert.match(personal.explanation, /until the link ends, and removes both then/);
     settingsSaved = { shareLinks: { days: 7, recordDays: 10 } };
