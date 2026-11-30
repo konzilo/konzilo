@@ -167,6 +167,10 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
     // The deleted entry at `path`, { path, collection, kind }, or null.
     deletedOne: (path, deletable) => removed.find(path, { deletable }),
 
+    // Learns from the feed what is new, and keeps it, as before an account is deleted, after which
+    // Forgejo's feed no longer names it.
+    learn,
+
     // The record of purges, { purges, pushes } (ADR 0078).
     purges,
     // Looks at the record of purges again at the next call, as after a purge, and gives each save

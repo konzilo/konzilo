@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The service keeps who pushed each save of the source repository in its data, learnt from Forgejo's feed as before, so that a form's *History*, the latest save a refusal names and the *Deleted* page name a save's account after Forgejo no longer has it, as after the account is deleted, and across a restart, after which only what is new is read from the feed. A save a purge rewrote keeps the account the record of purges carried over, and, where the record names none, the one the service kept of it before the purge.
+
 ## [0.13.0] – 2026-11-30
 
 ### Added
