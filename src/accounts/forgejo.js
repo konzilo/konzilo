@@ -32,7 +32,8 @@ export const hasSignedIn = (user) => Date.parse(user?.last_login ?? '') > 0;
 // `forgejo`: where to ask, behind the proxy. `organisation`: the site's. `token`: the accounts'
 // credential. `password()`: a password nobody is given, which the account is made with.
 //
-// Gives { add(colleague), sendLink(login) }, each with what came of it, or a refusal by its reason.
+// Gives { add(colleague), setRole(login, role), remove(login), removed(), restore(login, role),
+// sendLink(login) }, each with what came of it, or a refusal by its reason.
 export function forgejoAccounts({ forgejo, organisation, token, get = fetch, password = () => randomBytes(24).toString('base64url') }) {
   const call = async (method, path, body) => {
     const answer = await get(`${forgejo}/api/v1${path}`, {

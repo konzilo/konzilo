@@ -3,7 +3,9 @@
 // as an Editor; Forgejo writes the one mail it sends them to its log, as a local copy does; its link
 // leads to choosing a password, the proxy leads on from Forgejo's closed root to the account's
 // security settings, a second factor is set up there, and the new Editor signs in to the editor and
-// saves, which the source holds and the page then shows as signed in.
+// saves, which the source holds and the page then shows as signed in. The Admin then removes the
+// Editor, who is listed again only among the removed accounts; the Editor's next save is refused,
+// and their earlier save still names them in the form's *History*.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -69,7 +71,7 @@ describe('the Users page', () => {
 
   after(() => site?.remove());
 
-  test('lets an Admin add an Editor, who chooses a password from Forgejo\'s mail, sets up a second factor, and saves', async () => {
+  test('lets an Admin add an Editor, who chooses a password from Forgejo\'s mail, sets up a second factor, and saves, and then remove them, whose next save is refused while their earlier one still names them', async () => {
     assert.ok(ENGINES.chromium);
     const anna = await openEditor('chromium', site);
     let erik = null;
@@ -89,7 +91,7 @@ describe('the Users page', () => {
       await anna.page.getByLabel('Username').fill(ERIK.login);
       await anna.page.getByLabel('Full name').fill(ERIK.name);
       await anna.page.getByLabel('E-mail address').fill(ERIK.email);
-      await anna.page.getByLabel('Role').selectOption('editor');
+      await anna.page.getByLabel('Role', { exact: true }).selectOption('editor');
       await anna.page.getByRole('button', { name: 'Add the colleague' }).click();
       // What the page says once the service has answered, said whole where it is not the word of an
       // added colleague, with the logs of the programs that took part.
@@ -147,6 +149,50 @@ describe('the Users page', () => {
       const listed = await get(`${site.origin.admin}/_konzilo/users`, { headers: { authorization: `token ${token}` } });
       const { people } = await listed.json();
       assert.deepEqual(people.find(({ login }) => login === ERIK.login), { ...ERIK, role: 'editor', signedIn: true, seeded: false });
+
+      // The Admin removes the Editor, confirming it, and finds them only among the removed accounts.
+      await erikRow.waitFor({ timeout: 30_000 });
+      await erikRow.getByRole('button', { name: 'Remove', exact: true }).click();
+      await erikRow.getByRole('button', { name: `Remove ${ERIK.login}` }).click();
+      const removed = anna.page.locator('.konzilo-users [role=status]').filter({ hasText: `${ERIK.login} is removed` });
+      await removed.waitFor({ timeout: 90_000 }).catch(async () => assert.fail(`${(await anna.page.locator('.konzilo-users').innerText()).slice(0, 2000)}\n${site.compose('logs', '--no-log-prefix', 'accounts', 'editors').slice(-4000)}`));
+      await erikRow.waitFor({ state: 'detached' });
+      await anna.page.getByLabel('Show the removed accounts too').check();
+      const removedRow = anna.page.locator(`tr[data-login="${ERIK.login}"][data-removed="true"]`);
+      await removedRow.waitFor({ timeout: 30_000 });
+      assert.match(await removedRow.textContent(), /Removed/);
+
+      // The removed Editor's next save, in the tab they still have open, is refused, and the source
+      // keeps their earlier save.
+      const refused = erik.page.waitForResponse((response) => [401, 403].includes(response.status()), { timeout: 60_000 });
+      await title.fill('Saved after the Editor was removed');
+      await erik.page.getByRole('button', { name: 'Save', exact: true }).click();
+      await refused;
+      await new Promise((go) => setTimeout(go, 10_000));
+      const kept = await fileOf(`articles/${article}.md`);
+      assert.match(kept, /title: Saved by the new Editor/);
+      assert.doesNotMatch(kept, /Saved after the Editor was removed/);
+      await erik.browser.close();
+      erik = null;
+
+      // The Admin opens the form, which the removed Editor's closed tab may still hold, to read,
+      // and its History names the Editor as the one who saved it.
+      await anna.page.evaluate((to) => {
+        window.location.hash = to;
+      }, `#/collections/articles/entries/${article}`);
+      const readOnly = anna.page.getByRole('button', { name: 'Read only' });
+      await anna.page.getByRole('textbox', { name: 'Working name' }).waitFor({ timeout: 30_000 });
+      try {
+        await readOnly.waitFor({ timeout: 10_000 });
+        await readOnly.click();
+      } catch {
+        // No other tab holds the form.
+      }
+      const panel = anna.page.locator('.konzilo-history');
+      if (await panel.count() === 0) await anna.page.locator('.sidebar [aria-label="History"]').first().click();
+      const newest = panel.locator('.konzilo-history-list > li[data-commit]').first();
+      await newest.waitFor({ timeout: 30_000 });
+      assert.match(await newest.textContent(), new RegExp(`by ${ERIK.name}`), 'the removed Editor\'s save still names them');
     } finally {
       await anna.browser.close();
       await erik?.browser.close();
