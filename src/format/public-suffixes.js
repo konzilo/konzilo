@@ -8,40 +8,14 @@
 // public-suffixes.json holds the list at a commit of its repository's
 // default branch, which versions.env pins as PUBLIC_SUFFIX_LIST: the commit,
 // the SHA-256 of the list's file at it, and the rules of each section, each
-// host name in its xn-- form, as a declared host is written.
+// host name in its xn-- form, as a declared host is written, which
+// scripts/public-suffix-list reads from the list's file. This module imports
+// nothing that needs Node, since the editor's Services form checks a host at Save.
 
-import { domainToASCII } from 'node:url';
 import list from './public-suffixes.json' with { type: 'json' };
 
 // The list's two sections, in the file's order, as the JSON names them.
 export const SECTIONS = Object.freeze(['icann', 'private']);
-
-const MARKERS = { icann: '===BEGIN ICANN DOMAINS===', private: '===BEGIN PRIVATE DOMAINS===' };
-
-// The rules of each section of the list's file `text`, as
-// public-suffixes.json holds them: { icann, private }, each sorted, each
-// once, a rule's host name in its xn-- form, its `*.` or `!` kept. A rule is
-// a line's first word; a line that starts with `//` is a comment. Throws on
-// a rule outside a section, or one that is no host name.
-export function suffixesOf(text) {
-  const found = { icann: new Set(), private: new Set() };
-  let section = null;
-  for (const line of text.split('\n')) {
-    const word = line.trim().split(/\s/)[0];
-    if (word.startsWith('//')) {
-      section = SECTIONS.find((name) => line.includes(MARKERS[name])) ?? section;
-      if (/===END (ICANN|PRIVATE) DOMAINS===/.test(line)) section = null;
-      continue;
-    }
-    if (word === '') continue;
-    if (section === null) throw new Error(`the Public Suffix List's rule ${word} is in no section`);
-    const prefix = /^(!|\*\.)?/.exec(word)[0];
-    const name = domainToASCII(word.slice(prefix.length));
-    if (name === '' || name.includes('*')) throw new Error(`the Public Suffix List's rule ${word} is no host name`);
-    found[section].add(`${prefix}${name}`);
-  }
-  return { icann: [...found.icann].sort(), private: [...found.private].sort() };
-}
 
 // The rules by kind: a name, the name after `*.`, whose every subdomain is a
 // suffix, and an exception, which names a domain anyone may own below such a

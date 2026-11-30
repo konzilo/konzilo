@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { catalogueFor, INTERFACE_LANGUAGES, labelIn, SOURCE_LANGUAGE } from './catalogues.js';
-import { freeze, interfaceLanguagesNamed, isLinkAddress, isObject, label, onlyKeys as checkedKeys, text } from './checks.js';
+import { freeze, interfaceLanguagesNamed, isLinkAddress, isObject, label, onlyKeys as checkedKeys, SERVICE_ID, text } from './checks.js';
 import { addressSteps, DATE_TOKENS, stepsGive, takesSteps } from './format/addresses.js';
 import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STRUCTURED_DATA_TYPE, fieldsWith } from './format/built-in-types.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
@@ -872,9 +872,8 @@ function departureOf(declared, path, problems) {
   return kind.privacySignals ? { departure, reason, privacySignals } : { departure, reason };
 }
 
-// A service's id in the service registry, as the rule data names an embed's
-// service.
-export const SERVICE_ID = /^[a-z][a-z0-9-]*$/;
+// A service's id in the service registry (checks.js).
+export { SERVICE_ID } from './checks.js';
 
 // The site's languages, as the read form gives them: its one language
 //, none for a description that declares none, or its several

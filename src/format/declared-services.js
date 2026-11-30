@@ -1,5 +1,7 @@
 // The services an Admin declares, such as the advertiser's pixel a tag of the tag
 // manager loads: each one joins the service registry (consent.js) with its facts.
+// It runs in the intake and, at Save, in the editor's Services form, so it imports
+// nothing that needs Node.
 // A host reaches the registry, and with it the security policy, only as part of
 // such a service. A declaration names a host as an origin,
 // `https://pixel.example.com`, and the registry holds it as a host, as it holds
@@ -8,9 +10,9 @@
 // that fill it (refusals.js), which the intake gives the Admin and the build writes in
 // British English.
 
-import { isObject } from '../checks.js';
-import { SERVICE_ID } from '../site-description.js';
-import { CATEGORIES, coreServiceIds, HOST_KINDS, LIFETIME, SAFEGUARDS, STORAGE_KINDS } from './consent.js';
+import { isObject, SERVICE_ID } from '../checks.js';
+import { CATEGORIES, HOST_KINDS, LIFETIME, SAFEGUARDS, STORAGE_KINDS } from '../consent/lists.js';
+import { coreServiceIds } from './core-services.js';
 import { suffixTakenIn } from './public-suffixes.js';
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
@@ -32,10 +34,12 @@ const SUFFIXES = { icann: 'public', private: 'shared' };
 // shared domain of the Public Suffix List (public-suffixes.js), the name it
 // stands before or one below it, since anyone may have a host there.
 // `adminHost` is the site's admin host, which no service may name, nor take
-// in with `*.`; the Services screen also refuses the hosts visitors reach
-// the site on, which only the shared server knows. Returns { host }, the
-// host in lowercase as the registry holds it, or { reason }, a refusal by its name.
-export function hostOf(text, { adminHost = null } = {}) {
+// in with `*.`; `publicHosts`, the hosts visitors reach the site on, each with
+// its port or none, which serve the site's own pages and so are no service's
+// either: the intake knows the one it builds for, and the Services form's check
+// at Save those the editor's generated configuration is given. Returns { host },
+// the host in lowercase as the registry holds it, or { reason }, a refusal by its name.
+export function hostOf(text, { adminHost = null, publicHosts = [] } = {}) {
   const given = typeof text === 'string' ? text.trim() : '';
   if (given === '*') return refused('host-any');
   const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):(.*)$/s.exec(given);
@@ -65,6 +69,8 @@ export function hostOf(text, { adminHost = null } = {}) {
   const covers = (own) => own === host || (wildcard && own.endsWith(`.${named}`));
   const admin = adminHost?.toLowerCase().replace(/:\d+$/, '');
   if (admin && covers(admin)) return host === admin ? refused('host-admin') : refused('host-admin-under', { admin });
+  const site = publicHosts.map((one) => one.toLowerCase().replace(/:\d+$/, '')).find(covers);
+  if (site) return host === site ? refused('host-site') : refused('host-site-under', { site });
   return { host };
 }
 
@@ -79,7 +85,7 @@ const shown = (value) => JSON.stringify(value ?? null);
 // field named by its path in the service, such as `provider.country` or
 // `storage.2.lifetime`, a stored item, a host or a transfer counted from 1.
 // Its hosts, as checked, go into `found`.
-function problemsOf(kept, { adminHost, found }) {
+function problemsOf(kept, { adminHost, publicHosts, found }) {
   const problems = [];
   const add = (field, why, values) => problems.push({ field, ...refused(why, values) });
   if (typeof kept.id !== 'string' || !SERVICE_ID.test(kept.id)) add('id', 'id');
@@ -108,7 +114,7 @@ function problemsOf(kept, { adminHost, found }) {
     if (!['first', 'third'].includes(item.party)) add(`${at}.party`, 'storage-party', { party: shown(item.party) });
     for (const key of Object.keys(item)) if (!['name', 'kind', 'lifetime', 'party'].includes(key)) add(`${at}.${key}`, 'storage-part');
   });
-  hostsOf(kept.hosts, { adminHost, found }, problems);
+  hostsOf(kept.hosts, { adminHost, publicHosts, found }, problems);
   listed(kept.transfers, 'transfers', problems).forEach((transfer, index) => {
     const at = `transfers.${index + 1}`;
     if (!isObject(transfer)) {
@@ -118,8 +124,10 @@ function problemsOf(kept, { adminHost, found }) {
     if (transfer.country !== null && (typeof transfer.country !== 'string' || !COUNTRY.test(transfer.country))) {
       add(`${at}.country`, 'country', { country: shown(transfer.country), example: 'US' });
     }
-    const wrong = Array.isArray(transfer.safeguards) ? transfer.safeguards.find((safeguard) => !SAFEGUARDS.includes(safeguard)) : transfer.safeguards;
-    if (!Array.isArray(transfer.safeguards) || wrong !== undefined) add(`${at}.safeguards`, 'safeguards', { safeguard: shown(wrong), safeguards: { and: SAFEGUARDS } });
+    // None given is none, as for the lists of a service, since a provider may document none.
+    const safeguards = transfer.safeguards ?? [];
+    const wrong = Array.isArray(safeguards) ? safeguards.find((safeguard) => !SAFEGUARDS.includes(safeguard)) : safeguards;
+    if (!Array.isArray(safeguards) || wrong !== undefined) add(`${at}.safeguards`, 'safeguards', { safeguard: shown(wrong), safeguards: { and: SAFEGUARDS } });
     for (const key of Object.keys(transfer)) if (!['country', 'safeguards'].includes(key)) add(`${at}.${key}`, 'transfer-part');
   });
   for (const key of Object.keys(kept)) if (!FIELDS.includes(key)) add(key, 'part');
@@ -146,7 +154,7 @@ function isAddress(text) {
 // The hosts of each kind of request, checked, into `found`; none given is
 // none of any kind, as is an empty list, which PHP writes for an empty
 // array.
-function hostsOf(given, { adminHost, found }, problems) {
+function hostsOf(given, { adminHost, publicHosts, found }, problems) {
   if (given === undefined || (Array.isArray(given) && given.length === 0)) return;
   if (!isObject(given)) {
     problems.push({ field: 'hosts', ...refused('hosts') });
@@ -163,7 +171,7 @@ function hostsOf(given, { adminHost, found }, problems) {
     }
     found[kind] = [];
     origins.forEach((origin, index) => {
-      const checked = hostOf(origin, { adminHost });
+      const checked = hostOf(origin, { adminHost, publicHosts });
       if (checked.reason) problems.push({ field: `hosts.${kind}.${index + 1}`, reason: checked.reason });
       else found[kind].push(checked.host);
     });
@@ -181,7 +189,7 @@ function serviceOf(kept, hosts) {
     purpose: kept.purpose.trim(),
     storage: (kept.storage ?? []).map((item) => ({ name: item.name.trim(), kind: item.kind, lifetime: item.lifetime, party: item.party })),
     hosts,
-    transfers: (kept.transfers ?? []).map((transfer) => ({ country: transfer.country, safeguards: SAFEGUARDS.filter((safeguard) => transfer.safeguards.includes(safeguard)) })),
+    transfers: (kept.transfers ?? []).map((transfer) => ({ country: transfer.country, safeguards: SAFEGUARDS.filter((safeguard) => (transfer.safeguards ?? []).includes(safeguard)) })),
   };
 }
 
@@ -190,8 +198,8 @@ function serviceOf(kept, hosts) {
 // field, reason }, `number` its place in the list from 1, and `field` null for
 // what is no service at all. A service with a problem is none of `services`;
 // nor is one with the id of a service of the core's or of another service
-// before it. `adminHost` as hostOf() takes it.
-export function declaredServices(given = [], { adminHost = null } = {}) {
+// before it. `adminHost` and `publicHosts` as hostOf() takes them.
+export function declaredServices(given = [], { adminHost = null, publicHosts = [] } = {}) {
   const services = [];
   const problems = [];
   const core = coreServiceIds();
@@ -199,7 +207,7 @@ export function declaredServices(given = [], { adminHost = null } = {}) {
   for (const [index, kept] of given.entries()) {
     const service = { id: isObject(kept) ? kept.id ?? null : null, name: isObject(kept) ? kept.name ?? null : null, number: index + 1 };
     const hosts = {};
-    const found = isObject(kept) ? problemsOf(kept, { adminHost, found: hosts }) : [{ field: null, ...refused('shape') }];
+    const found = isObject(kept) ? problemsOf(kept, { adminHost, publicHosts, found: hosts }) : [{ field: null, ...refused('shape') }];
     if (found.length === 0 && core.includes(kept.id)) found.push({ field: 'id', ...refused('core') });
     else if (found.length === 0 && seen.has(kept.id)) found.push({ field: 'id', ...refused('twice') });
     seen.add(service.id);

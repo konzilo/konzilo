@@ -20,8 +20,35 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { suffixesOf } from '../src/format/public-suffixes.js';
+import { domainToASCII, fileURLToPath } from 'node:url';
+import { SECTIONS } from '../src/format/public-suffixes.js';
+
+const MARKERS = { icann: '===BEGIN ICANN DOMAINS===', private: '===BEGIN PRIVATE DOMAINS===' };
+
+// The rules of each section of the list's file `text`, as
+// public-suffixes.json holds them: { icann, private }, each sorted, each
+// once, a rule's host name in its xn-- form, its `*.` or `!` kept. A rule is
+// a line's first word; a line that starts with `//` is a comment. Throws on
+// a rule outside a section, or one that is no host name.
+function suffixesOf(text) {
+  const found = { icann: new Set(), private: new Set() };
+  let section = null;
+  for (const line of text.split('\n')) {
+    const word = line.trim().split(/\s/)[0];
+    if (word.startsWith('//')) {
+      section = SECTIONS.find((name) => line.includes(MARKERS[name])) ?? section;
+      if (/===END (ICANN|PRIVATE) DOMAINS===/.test(line)) section = null;
+      continue;
+    }
+    if (word === '') continue;
+    if (section === null) throw new Error(`the Public Suffix List's rule ${word} is in no section`);
+    const prefix = /^(!|\*\.)?/.exec(word)[0];
+    const name = domainToASCII(word.slice(prefix.length));
+    if (name === '' || name.includes('*')) throw new Error(`the Public Suffix List's rule ${word} is no host name`);
+    found[section].add(`${prefix}${name}`);
+  }
+  return { icann: [...found.icann].sort(), private: [...found.private].sort() };
+}
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FILE = join(ROOT, 'src/format/public-suffixes.json');
