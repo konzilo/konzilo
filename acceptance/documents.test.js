@@ -315,7 +315,7 @@ describe('a document', () => {
       await go(`#/collections/document-library/entries/${id}`);
       await fileField().getByRole('button', { name: 'Choose a corrected file…' }).waitFor({ timeout: 30_000 });
       await deleteOpen();
-      await page().getByText('“Quarterly report” was not deleted, since a published or scheduled post names it: “The quarterly report”. Take the document out of them first.').waitFor({ timeout: 30_000 });
+      await page().getByText('“Quarterly report” was not deleted, since a published or scheduled post names it: “The quarterly report” (scheduled). Take the document out of them first.').waitFor({ timeout: 30_000 });
       assert.ok((await entries()).some(({ path }) => path === made.path), 'the entry stands');
       assert.ok(Date.now() < at, 'the report was still scheduled');
       assert.equal((await get(DOCUMENT(ADDRESS))).status, 404, 'still not before the report goes out');
