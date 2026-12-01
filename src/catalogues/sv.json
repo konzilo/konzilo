@@ -1554,6 +1554,7 @@
   "refusal.address-list": "adressen {address} är en av de senare sidorna i listan i \"{holder}\"; ändra det här inläggets slug",
   "refusal.address-term": "adressen {address} är sidan för termen \"{term}\"; ändra det här inläggets slug",
   "refusal.set-twice": "\"{holder}\" är det här inläggets översättning på samma språk; ett språk har ett inlägg i varje uppsättning",
+  "refusal.publishing-sets": "webbplatsen kan inte läsa publiceringsgrupperna i den här filen, så de grupper den läste senast gäller; spara ett inläggs publiceringsgrupp igen från redigeringsverktyget",
   "refusal.setting-pattern": "webbplatsen kan inte använda raden \"{line}\" som mönster; rätta den",
   "refusal.setting-shape": "webbplatsen kan inte läsa det här värdet; spara inställningarna igen från redigeringsverktyget",
   "refusal.setting-required": "webbplatsen behöver den här inställningen; fyll i den",

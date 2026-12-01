@@ -1554,6 +1554,7 @@
   "refusal.address-list": "the address {address} is among the later pages of the list in \"{holder}\"; change this post's slug",
   "refusal.address-term": "the address {address} is the page of the term \"{term}\"; change this post's slug",
   "refusal.set-twice": "\"{holder}\" is this post's translation in the same language; a language holds one post of a set",
+  "refusal.publishing-sets": "the site cannot read the publishing sets in this file, so the sets it last read stand; save a post's publishing set again from the editing tool",
   "refusal.setting-pattern": "the site cannot use the line \"{line}\" as a pattern; correct it",
   "refusal.setting-shape": "the site cannot read this value; save the settings again from the editing tool",
   "refusal.setting-required": "the site needs this setting; fill it in",
