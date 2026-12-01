@@ -6,6 +6,11 @@
 // What has happened counts however late it is seen: a trigger is a state, a moment passed or a
 // matching post published, and not something a build must have been running to see. A post that
 // went out stays out, by the ledger's `released`, whatever becomes of what released it later.
+//
+// A member of a publishing set is published at the set's moment, the latest of its members', and
+// not at all while one of them has none (ADR 0084), as every post outside the set sees it. Inside
+// the set, a member waits for another's own moment, since the set goes out whole in one build, a
+// chain of its members in it, and is never held by itself.
 
 import { holdsAt, kindOf, latestMoment, meets, momentAlone, readTriggers, TRIGGERS } from '../format/triggers.js';
 import { momentOf } from '../format/moment.js';
@@ -72,7 +77,11 @@ const ownMoment = (post, run) => post.dated ?? momentOf(post.fields.date ?? '') 
 export function reckonTriggers(run) {
   const waiting = run.source.posts.filter((post) => post.triggers);
   if (waiting.length === 0) return;
-  const counts = (post) => !post.gone && !run.excluded.has(post.key) && !run.refused.has(post.key);
+  // What publishes nothing that counts: a post refused or gone, and, outside its own set, one
+  // `run.excluded` names.
+  const counts = (post) => !post.gone && !run.refused.has(post.key);
+  const wholeOf = new Map((run.wholes ?? []).flatMap((whole) => whole.map((post) => [post.key, whole])));
+  const together = (a, b) => wholeOf.has(a.key) && wholeOf.get(a.key) === wholeOf.get(b.key);
   const moments = new Map();
   for (const post of run.source.posts) {
     if (post.triggers || !counts(post)) continue;
@@ -87,13 +96,28 @@ export function reckonTriggers(run) {
   const candidates = run.source.posts.filter(counts).map((post) => ({ post, terms: termsOf(post, run) }));
   const assumeAfter = run.assume ? momentOf(run.assume) : null;
 
+  // The moment `other` is published, as `post` sees it: its own inside its set, else its set's.
+  const publishedAt = (other, post) => {
+    if (together(other, post)) return moments.get(other.key) ?? null;
+    if (run.excluded.has(other.key)) return null;
+    const whole = wholeOf.get(other.key);
+    if (!whole) return moments.get(other.key) ?? null;
+    let latest = null;
+    for (const member of whole) {
+      const at = counts(member) && !run.excluded.has(member.key) ? moments.get(member.key) ?? null : null;
+      if (at === null) return null;
+      if (latest === null || at > latest) latest = at;
+    }
+    return latest;
+  };
+
   // The moment a trigger of `post` happens, or null, and what made it happen.
   const happening = (post, trigger) => {
     if (typeof trigger.moment === 'string') return { at: trigger.moment };
     let first = null;
     for (const { post: other, terms } of candidates) {
       if (other.id === post.id) continue;
-      const at = moments.get(other.key) ?? null;
+      const at = publishedAt(other, post);
       if (at === null || at < trigger.since) continue;
       if (!meets(trigger.published, { type: other.type.name, title: other.title ?? '', terms, at }, trigger.since)) continue;
       if (first === null || at < first.at) first = { at, by: other };

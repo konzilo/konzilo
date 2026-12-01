@@ -184,6 +184,15 @@ describe('a publishing set on a site in two languages', () => {
     assert.deepEqual(states(run(files(false, false), inTwo)), ['live', 'held-back', 'live']);
   });
 
+  test('that went out ties no translation added later, which goes by its own post alone', () => {
+    const out = { ...together, [A_SV]: published({ title: 'Rapporten', slug: 'rapporten' }), [B_SV]: published({ title: 'Pressmeddelandet', slug: 'pressmeddelandet' }) };
+    const added = { ...out, [A_EN]: published({ title: 'The report', slug: 'report' }), [B_EN]: draft() };
+    const [went, later] = history(inTwo, [out, '2026-11-10T07:00:00Z'], [added, '2026-11-11T07:00:00Z']);
+    assert.equal(stateOf(went, A_SV).state, 'live');
+    assert.equal(stateOf(later, A_EN).state, 'live');
+    assert.equal(stateOf(later, B_EN).state, 'off');
+  });
+
   test('a translation with no partner in the other post\'s languages goes by its own post\'s coupling', () => {
     const lone = (a) => ({
       ...together,
@@ -226,6 +235,48 @@ describe('triggers inside a publishing set', () => {
   });
 });
 
+describe('a post outside a publishing set that waits for a member\'s publishing', () => {
+  const SAVED = '2026-11-01T10:00:00Z';
+  const waitsFor = (words, fields) => sourcePost({ status: 'scheduled', triggers: [[{ published: [[{ words }]], since: SAVED }]], ...fields }, 'Text.');
+  const press = (date) => scheduled(date, { title: 'The press release', slug: 'press' });
+
+  test('sees the member published at the set\'s moment, waits for it, and goes out dated by it', () => {
+    const files = { ...together, [REPORT]: scheduled('2026-11-10T08:00:00Z'), [PRESS]: press('2026-11-10T10:00:00Z'), [OTHER]: waitsFor('report', { title: 'Other', slug: 'other' }) };
+    const [early, between, out] = history(site, [files, '2026-11-10T07:00:00Z'], [files, '2026-11-10T08:30:00Z'], [files, '2026-11-10T10:00:10Z']);
+    assert.equal(stateOf(early, OTHER).at, '2026-11-10T10:00:00Z');
+    assert.equal(stateOf(between, OTHER).state, 'waiting');
+    assert.equal(stateOf(between, OTHER).at, '2026-11-10T10:00:00Z');
+    assert.equal(stateOf(between, OTHER).untimed, undefined);
+    assert.equal(between.next, '2026-11-10T10:00:00Z');
+    assert.equal(dateIn(out, 'articles/report.md'), '2026-11-10T10:00:00Z');
+    assert.equal(dateIn(out, 'articles/other.md'), '2026-11-10T10:00:00Z', 'never before the report it waited for');
+  });
+
+  test('takes nothing from a chain inside the set, which waits for its last member\'s moment and goes out whole', () => {
+    const A = 'articles/aaaaaaaaaaaa.md';
+    const B = 'articles/bbbbbbbbbbbb.md';
+    const C = 'articles/cccccccccccc.md';
+    const D = 'articles/dddddddddddd.md';
+    const files = {
+      ...sets(['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'cccccccccccc']),
+      [A]: scheduled('2026-11-10T09:00:00Z', { title: 'Alpha', slug: 'alpha' }),
+      [B]: waitsFor('alpha', { title: 'Beta', slug: 'beta' }),
+      [C]: scheduled('2026-11-10T10:00:00Z', { title: 'Gamma', slug: 'gamma' }),
+      [D]: waitsFor('alpha', { title: 'Delta', slug: 'delta' }),
+    };
+    const [between, out] = history(site, [files, '2026-11-10T09:30:00Z'], [files, '2026-11-10T10:00:10Z']);
+    for (const file of [A, B]) {
+      assert.equal(stateOf(between, file).state, 'held-back', file);
+      assert.equal(stateOf(between, file).heldBy.file, C, file);
+      assert.equal(stateOf(between, file).heldBy.why, 'moment', file);
+    }
+    assert.equal(stateOf(between, D).state, 'waiting');
+    assert.equal(stateOf(between, D).at, '2026-11-10T10:00:00Z');
+    assert.equal(between.next, '2026-11-10T10:00:00Z');
+    for (const path of ['articles/alpha.md', 'articles/beta.md', 'articles/gamma.md', 'articles/delta.md']) assert.equal(dateIn(out, path), '2026-11-10T10:00:00Z', path);
+  });
+});
+
 describe('a post that went out with a publishing set', () => {
   test('taken off the site and published again goes out alone, free of every set', () => {
     const out = { ...together, [REPORT]: published({ title: 'The report', slug: 'report' }), [PRESS]: published() };
@@ -246,6 +297,31 @@ describe('a post that went out with a publishing set', () => {
     const [, out] = history(site, [files, '2026-11-10T07:00:00Z'], [files, '2026-11-10T09:00:20Z']);
     assert.deepEqual(out.ledger.posts.pressrelease.publishedWith, { posts: ['reportreport'], at: '2026-11-10T09:00:00Z', own: '2026-11-10T07:00:00Z' });
     assert.deepEqual(out.ledger.posts.reportreport.publishedWith, { posts: ['pressrelease'], at: '2026-11-10T09:00:00Z', own: '2026-11-10T09:00:00Z' });
+  });
+
+  test('names the set\'s other members in the ledger sorted by key, whatever folders their files are in', () => {
+    const twoTypes = { ...site, types: { ...site.types, leaflet: { label: 'Leaflet', plural: 'Leaflets', collection: 'pages', address: '/leaflets/{slug}/', elements: ['paragraph'], fields: { date: {} } } } };
+    const post = (title, slug) => published({ title, slug });
+    const files = { ...sets(['mmmmmmmmmmmm', 'zzzzzzzzzzzz', 'aaaaaaaaaaaa']), 'articles/mmmmmmmmmmmm.md': post('M', 'm'), 'articles/zzzzzzzzzzzz.md': post('Z', 'z'), 'pages/aaaaaaaaaaaa.md': post('A', 'a') };
+    const result = run(files, twoTypes);
+    assert.deepEqual(result.ledger.posts.mmmmmmmmmmmm.publishedWith.posts, ['aaaaaaaaaaaa', 'zzzzzzzzzzzz']);
+  });
+});
+
+describe('a publishing set on a type whose address holds its date', () => {
+  const dated = { ...site, timeZone: 'Europe/Stockholm', types: { story: { ...site.types.story, address: '/news/{year}/{month}/{day}/{slug}/' } } };
+  const addressOf = (result, key) => result.ledger.posts[key]?.address ?? null;
+
+  test('keeps a member at the address of the set\'s moment in every later build, as its date', () => {
+    const held = { ...together, [REPORT]: published({ title: 'The report', slug: 'report' }), [PRESS]: draft() };
+    const out = { ...held, [PRESS]: published() };
+    const corrected = { ...out, [REPORT]: published({ title: 'The report, corrected', slug: 'report' }) };
+    const [, went, later] = history(dated, [held, '2026-12-01T09:00:00Z'], [out, '2026-12-05T09:00:00Z'], [corrected, '2026-12-06T09:00:00Z']);
+    assert.equal(addressOf(went, 'reportreport'), '/news/2026/12/05/report/');
+    assert.equal(dateIn(later, 'articles/report.md'), '2026-12-05T09:00:00Z');
+    assert.match(written(later)['articles/report.md'], /The report, corrected/);
+    assert.equal(addressOf(later, 'reportreport'), '/news/2026/12/05/report/', 'it stays where the set put it');
+    assert.deepEqual(later.refusals, []);
   });
 });
 
