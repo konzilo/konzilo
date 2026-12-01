@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { focalPointPosition } from '../src/astro/image-versions.js';
 import { headTags } from '../src/astro/search-and-sharing.js';
 import { siteDescription } from '../src/site-description.js';
 import { run, sourcePost, written } from './lib/intake.js';
@@ -97,6 +98,43 @@ describe('the structured data', () => {
     const paged = siteDescription({ ...declared, taxonomies: { authors: { address: '/authors/{slug}/' } } });
     const { named } = await authorsInGraph(['en-GB/ben-holm'], paged);
     assert.deepEqual(named, [{ '@type': 'Person', '@id': `${ORIGIN}/#author-ben-holm`, name: 'Ben Holm' }]);
+  });
+
+  test('gives an author with a portrait its image, at its address on the public host, with its size and its alt text', async () => {
+    const portrait = { src: 'ada-portrait', alt: 'Ada on the quay', focalPoint: { x: 0.5, y: 0.2 } };
+    const asked = [];
+    const getImage = async (options) => {
+      asked.push(options);
+      return { src: `/_astro/${options.src}.webp`, attributes: { width: 800, height: 1000 } };
+    };
+    const withPortrait = async (references) => references.map(({ id }) => (id === 'ada-lind' ? { ...authorEntries[id], data: { ...authorEntries[id].data, image: portrait } } : authorEntries[id]));
+    const tags = await headTags(
+      { entry: entry(['ben-holm', 'ada-lind']), path: '/harbour-lights/', settings: { title: 'The Quiet Lantern', search: { separator: '–' } }, site, origin: ORIGIN, locale: 'en_GB', languageTag: 'en-GB' },
+      { getImage, getEntries: withPortrait },
+    );
+    const nodes = JSON.parse(tags.at(-1).text)['@graph'];
+    assert.deepEqual(nodes.filter((node) => node['@type'] === 'Person'), [
+      { '@type': 'Person', '@id': `${ORIGIN}/#author-ben-holm`, name: 'Ben Holm' },
+      { '@type': 'Person', '@id': `${ORIGIN}/#author-ada-lind`, name: 'Ada Lind', image: { '@type': 'ImageObject', url: `${ORIGIN}/_astro/ada-portrait.webp`, contentUrl: `${ORIGIN}/_astro/ada-portrait.webp`, width: 800, height: 1000, caption: 'Ada on the quay' } },
+    ]);
+    assert.deepEqual(asked, [{ src: 'ada-portrait' }]);
+  });
+
+  test('an author\'s page shares the author\'s portrait, cropped around its focal point, and an author without one the default', async () => {
+    const paged = siteDescription({ ...declared, taxonomies: { authors: { address: '/authors/{slug}/' } } });
+    const asked = [];
+    const getImage = async (options) => {
+      asked.push(options);
+      return { src: `/_astro/${options.src}.jpg`, attributes: { width: 1200, height: 630 } };
+    };
+    const page = (data) => headTags(
+      { entry: { id: 'ada-lind', collection: 'authors', data }, path: '/authors/ada-lind/', settings: { title: 'The Quiet Lantern', search: { separator: '–', image: { src: 'default', alt: 'The lantern' } } }, site: paged, origin: ORIGIN, locale: 'en_GB', languageTag: 'en-GB' },
+      { getImage, getEntries },
+    );
+    const shared = (tags) => tags.filter(({ attributes }) => ['og:image', 'og:image:alt'].includes(attributes?.property)).map(({ attributes }) => attributes.content);
+    assert.deepEqual(shared(await page({ name: 'Ada Lind', image: { src: 'ada-portrait', alt: 'Ada on the quay', focalPoint: { x: 0.5, y: 0.2 } } })), [`${ORIGIN}/_astro/ada-portrait.jpg`, 'Ada on the quay']);
+    assert.deepEqual(asked[0].position, focalPointPosition({ x: 0.5, y: 0.2 }));
+    assert.deepEqual(shared(await page({ name: 'Ada Lind' })), [`${ORIGIN}/_astro/default.jpg`, 'The lantern']);
   });
 
   test('names the publisher as the author of an article without authors', async () => {

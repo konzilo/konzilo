@@ -34,15 +34,16 @@
 //   (built-in-types.js), with the post's date and last change, `website` for
 //   any other, and its title,
 //   description, the site's title and its language;
-// - the sharing image, the post's own, else its featured image, else the
-//   default sharing image, else the site's logo, else none, made 1200 × 630,
+// - the sharing image, the post's own, else its featured image, or on a
+//   term's page the term's image, else the default sharing image, else the
+//   site's logo, else none, made 1200 × 630,
 //   cropped to fill around the image's focal point, or its middle, as a JPEG,
 //   with its alt text, for Open Graph and X;
 // - X's card, `summary_large_image` with an image and `summary` without;
 // - the alternates other parts of the core add (ALTERNATES);
 // - its structured data, one JSON-LD graph of the same values
 //   (structured-data.js), with the page's breadcrumbs (breadcrumbs.js) and
-//   an article's authors (authors.js).
+//   an article's authors (authors.js), each with its term's image.
 //
 // A term's page, where its taxonomy declares an address, says
 // the same of the term's name and its description as a page of the
@@ -137,7 +138,7 @@ export async function headTags({ entry = null, title, description, path, page: n
       : ownPage({ title, description, path, search, siteTitle, searchPages: searchPages(site) }, known);
   const chosen = page.image ?? search.image ?? settings?.logo ?? null;
   const image = chosen && await sharingImage(chosen, origin, getImage);
-  const logo = settings?.logo ? await logoImage(settings.logo, origin, getImage) : null;
+  const logo = settings?.logo ? await ownImage(settings.logo, origin, getImage) : null;
   const url = new URL(page.path, origin).href;
   const canonical = page.canonical ?? url;
   const meta = (key, name, content) => (content ? [{ tag: 'meta', attributes: { [key]: name, content } }] : []);
@@ -154,7 +155,12 @@ export async function headTags({ entry = null, title, description, path, page: n
     image,
     logo,
     breadcrumbs: breadcrumbs.map(({ name, path: at }) => ({ name, url: new URL(at, origin).href })),
-    authors: (page.authors ?? []).map(({ name, slug, path: at }) => ({ name, slug, url: at === null ? null : new URL(at, origin).href })),
+    authors: await Promise.all((page.authors ?? []).map(async ({ name, slug, path: at, entry: term }) => ({
+      name,
+      slug,
+      url: at === null ? null : new URL(at, origin).href,
+      image: term?.data?.image ? await ownImage(term.data.image, origin, getImage) : null,
+    }))),
   });
   // A later page of a list's pages is in no other language.
   const inLanguages = number > 1 ? [] : languages;
@@ -209,7 +215,7 @@ function ownPage({ title, description, path, search, siteTitle, searchPages: sea
 // What a term's page says: the term's name, as a page of the
 // site's own gives its title, and its description, at its page's address,
 // each later page at its own, `noindex`; a collection of pages to
-// structured data.
+// structured data; and the term's image as its sharing image, where it has one.
 async function termPage({ entry, taxonomy, number, search, siteTitle }, known, getEntries) {
   const slugs = [entry.id];
   for (let next = entry; taxonomy.address.includes('{path}') && next?.data.parent && slugs.length < 100;) {
@@ -218,7 +224,7 @@ async function termPage({ entry, taxonomy, number, search, siteTitle }, known, g
   }
   const address = taxonomy.address.replace('{slug}', entry.id).replace('{path}', slugs.join('/'));
   const own = ownPage({ title: entry.data.name, description: entry.data.description, path: listPageAddress(address, number), search, siteTitle }, known);
-  return { ...own, robots: number > 1 ? 'noindex' : '', schema: 'CollectionPage' };
+  return { ...own, robots: number > 1 ? 'noindex' : '', schema: 'CollectionPage', image: entry.data.image ?? null };
 }
 
 // What a post's page says: the post's own values, else its type's templates
@@ -280,10 +286,10 @@ async function sharingImage({ src, alt, focalPoint }, origin, getImage) {
   return { src: new URL(made.src, origin).href, width: made.attributes.width, height: made.attributes.height, alt };
 }
 
-// The site's logo, `logo`, { src, alt }, as Astro reads an image, at its
-// address on the public host, as Astro's image pipeline makes it, in its own
-// size and kind: a picture as a WebP, a drawing as an SVG.
-async function logoImage({ src, alt }, origin, getImage) {
+// An image, { src, alt }, as Astro reads it, the site's logo or an author's
+// portrait, at its address on the public host, as Astro's image pipeline makes
+// it, in its own size and kind: a picture as a WebP, a drawing as an SVG.
+async function ownImage({ src, alt }, origin, getImage) {
   const made = await getImage({ src });
   return { src: new URL(made.src, origin).href, width: made.attributes.width, height: made.attributes.height, alt };
 }

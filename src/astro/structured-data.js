@@ -20,7 +20,8 @@
 //   its image, its authors as its author, in the order its editor gave them,
 //   or the publisher where it has none, and the publisher as its publisher;
 // - `<origin>/#author-<slug>`, each of an article's authors (authors.js), a
-//   Person: its name and its page's address where the authors have pages;
+//   Person: its name, its page's address where the authors have pages, and
+//   its term's image, its portrait, where it has one;
 // - `<page address>#primaryimage`, the image the page shares, as its head's
 //   sharing tags give it, with its size and its alt text as its caption;
 // - `<page address>#breadcrumb`, the BreadcrumbList of the page's
@@ -47,8 +48,9 @@ import { isKindOfArticle, isKindOfWebPage } from '../format/built-in-types.js';
 // { src, width, height, alt }, or null; `logo`, the site's logo in the same
 // form, or null; `breadcrumbs`, the page's levels, each { name, url }, its
 // name and its address on the public host, none on the start page;
-// `authors`, an article's authors, in order, each { name, slug, url }, its
-// page's address on the public host or null, none on another page.
+// `authors`, an article's authors, in order, each { name, slug, url, image },
+// its page's address on the public host or null, and its portrait in the
+// form of `image`, or null; none on another page.
 export function structuredData({ page, url, origin, languageTag, siteTitle, search = {}, image = null, logo = null, breadcrumbs = [], authors = [] }) {
   const home = new URL('/', origin).href;
   const website = { '@id': `${home}#website` };
@@ -96,7 +98,7 @@ export function structuredData({ page, url, origin, languageTag, siteTitle, sear
       mainEntityOfPage: webpage,
       inLanguage: languageTag,
     }),
-    ...people.map((person) => present({ '@type': 'Person', '@id': person['@id'], name: person.name, url: person.url })),
+    ...people.map((person) => present({ '@type': 'Person', '@id': person['@id'], name: person.name, url: person.url, image: person.image && imageObject(person.image) })),
     image && { ...imageObject(image), ...primaryImage },
     breadcrumb && {
       '@type': 'BreadcrumbList',

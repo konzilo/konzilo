@@ -7,7 +7,7 @@
 // ID. Empty optional fields are left out, since the intake's schemas refuse an
 // empty string.
 
-import { ARTICLE, AUTHORS, BUILT_IN_TYPES, CATEGORY, descriptionLabel, followsParts, keepsOrder, pageTypeOf, TOPICS } from '../format/built-in-types.js';
+import { ARTICLE, AUTHORS, BUILT_IN_TYPES, CATEGORY, descriptionLabel, followsParts, imageLabel, keepsOrder, pageTypeOf, TOPICS } from '../format/built-in-types.js';
 import { addressTemplate, addressTermFields, CANONICAL_PATTERN } from '../format/addresses.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER } from '../format/documents.js';
 import { IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
@@ -685,6 +685,10 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
         : []),
       // An author's description is the biography an author page shows.
       { name: 'description', label: text(interfaceLanguage, descriptionLabel(taxonomy)), widget: 'text', required: false, ...within(TRANSLATED) },
+      // Its image, such as an author's portrait, where its taxonomy offers one: chosen as a
+      // featured image is, and the same in every language, with its alt text, which the intake
+      // holds a term's files to, as it holds their description.
+      ...(taxonomy.image ? [{ ...imageField('image', text(interfaceLanguage, imageLabel(taxonomy)), { required: false, frames }), ...within(SAME_IN_EACH) }] : []),
     ],
   });
 
