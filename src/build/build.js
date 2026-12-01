@@ -35,6 +35,10 @@ function postsFrom(report, versions) {
     title: post.title,
     state: post.state,
     at: post.at,
+    // The member of its publishing set that holds it back, and whether it has gone out once, which
+    // frees it of every set (ADR 0084).
+    ...(post.heldBy ? { heldBy: post.heldBy } : {}),
+    ...(post.wentOut ? { wentOut: true } : {}),
     // A scheduled post's triggers and its terms, which the editor's check at Save looks for a
     // cycle among (ADR 0076).
     ...(post.triggers ? { triggers: post.triggers, terms: post.terms ?? [] } : {}),

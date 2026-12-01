@@ -48,6 +48,18 @@ describe('the check of the waiting posts', () => {
     return control;
   };
 
+  test('keeps a foreseen hold of a member a publishing set holds back, which its publishing status shows (ADR 0084)', async () => {
+    const heldBy = { file: LIVE, id: 'bbbbbbbbbbbb', type: 'story', title: 'Another', why: 'moment', at: MOMENT };
+    const hold = { hold: true, foreseen: true, at: MOMENT, holder: { file: 'articles/cccccccccccc.md', title: 'Third' }, refusals: [] };
+    const control = newControl(recordOf('2026-11-03T12:00:01.000Z', { release: { name: 'r1', held: {} }, posts: { [WAITING]: { id: 'aaaaaaaaaaaa', type: 'story', title: 'News', state: 'held-back', at: MOMENT, heldBy, address: null, shown: false, version: 'w1', refusals: [], warnings: [] } } }));
+    const check = waitingCheck({ control, foresee: async () => ({ [WAITING]: [hold] }), now: () => NOW });
+    assert.equal(check.due(), true);
+    await check.run();
+    const status = publishStatus(control.record(), WAITING, 'w1');
+    assert.equal(status.status, 'held-back');
+    assert.deepEqual(status.foreseen, [hold]);
+  });
+
   test('keeps what would refuse a waiting post with the build\'s record, which its publish status shows, and the next build forgets it', async () => {
     const control = newControl(recordOf('2026-11-03T12:00:01.000Z'));
     const asked = [];

@@ -9,6 +9,10 @@
 // stopped, or undefined.
 function statusOf({ post, held, reason, read }, version) {
   const about = post?.version === version ? post : null;
+  // A member a publishing set holds back says so, whatever its own status, naming the member that
+  // holds it and why, and what the check after the build found would hold it at the set's moment
+  // (ADR 0084).
+  if (about?.state === 'held-back') return { status: 'held-back', at: about.at, heldBy: about.heldBy, stillShown: about.shown, ...(about.foreseen?.length > 0 ? { foreseen: about.foreseen } : {}) };
   if (about?.state === 'refused') return { status: 'failed', refusals: about.refusals, stillShown: about.shown };
   if (about?.state === 'live' && held === version) return { status: 'live', warnings: about.warnings };
   if (held === version && about === null) return { status: 'live', warnings: post?.warnings ?? [] };
@@ -23,11 +27,11 @@ function statusOf({ post, held, reason, read }, version) {
 
 // The publish status of the file `file`, at the version `version`, by a build's record, or null
 // while no build has finished. It holds the post's address and what it is known by, as the last
-// build read it.
+// build read it, and `wentOut` where it has gone out once, which frees it of every publishing set.
 export function publishStatus(record, file, version) {
   if (!record) return { file, version, status: 'being-published', stillShown: false };
   const post = record.posts?.[file] ?? null;
   const held = record.release?.held?.[file];
   const { status, ...rest } = statusOf({ post, held, reason: record.reason ?? null, read: record.read?.[file] }, version);
-  return { file, version, status, ...rest, ...(post ? { id: post.id, type: post.type, title: post.title, address: post.address } : {}) };
+  return { file, version, status, ...rest, ...(post ? { id: post.id, type: post.type, title: post.title, address: post.address, ...(post.wentOut ? { wentOut: true } : {}) } : {}) };
 }

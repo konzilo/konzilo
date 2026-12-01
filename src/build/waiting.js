@@ -9,7 +9,9 @@
 // a save waits for nothing; a check cut short keeps nothing and is due again, and the build that
 // stopped it is checked in its turn. One that breaks is said, and made again after the next build.
 
-const waits = (record) => Object.values(record.posts ?? {}).some(({ state }) => state === 'waiting');
+// A post that waits, for its moment or its triggers, or held back by its publishing set (ADR 0084).
+const WAITS = new Set(['waiting', 'held-back']);
+const waits = (record) => Object.values(record.posts ?? {}).some(({ state }) => WAITS.has(state));
 
 // `control`: as record.js gives it. `foresee({ moment, signal })`: the intake's check at the moment
 // `moment`, the check's own, as an ISO 8601 text, which gives each waiting post's foreseen refusals
@@ -51,7 +53,7 @@ export function waitingCheck({ control, foresee, now = () => new Date(), every =
       checked = record.at;
       const current = control.record();
       if (current?.at !== record.at) return;
-      const posts = Object.fromEntries(Object.entries(current.posts).map(([file, { foreseen, ...post }]) => [file, post.state === 'waiting' && found[file]?.length > 0 ? { ...post, foreseen: found[file] } : post]));
+      const posts = Object.fromEntries(Object.entries(current.posts).map(([file, { foreseen, ...post }]) => [file, WAITS.has(post.state) && found[file]?.length > 0 ? { ...post, foreseen: found[file] } : post]));
       control.writeRecord({ ...current, posts });
     },
   };
