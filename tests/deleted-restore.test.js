@@ -117,6 +117,21 @@ describe('restoring a deleted entry', () => {
     assert.deepEqual(untouched.commits[0].files.map(({ path }) => path), [POST], 'a file that names it not is left alone');
   });
 
+  test('on a site in several languages, restoring one translation leaves the set alone while another translation of the post is there, and takes the post out where none is (ADR 0084)', async () => {
+    const sets = (...lists) => `${JSON.stringify({ sets: lists.map((ids) => ({ members: ids.map((post) => ({ post })) })) }, null, 2)}\n`;
+    const swedish = 'articles/sv-SE/aaaaaaaaaaaa.md';
+    const english = 'articles/en-GB/aaaaaaaaaaaa.md';
+    const translation = entryOf({ path: swedish });
+    const live = forgejo({ newest: { [swedish]: 'c4' }, files: { [english]: POST_TEXT, 'publishing-sets.json': sets(['aaaaaaaaaaaa', 'bbbbbbbbbbbb']) } });
+    assert.deepEqual(await restoring(live, { entry: translation, languages: ['sv-SE', 'en-GB'] }), { restored: true });
+    assert.deepEqual(live.commits[0].files.map(({ path }) => path), [swedish], 'its English translation still goes out with B');
+    assert.equal(live.files['publishing-sets.json'], sets(['aaaaaaaaaaaa', 'bbbbbbbbbbbb']));
+    const alone = forgejo({ newest: { [swedish]: 'c4' }, files: { 'publishing-sets.json': sets(['aaaaaaaaaaaa', 'bbbbbbbbbbbb']) } });
+    await restoring(alone, { entry: translation, languages: ['sv-SE', 'en-GB'] });
+    assert.deepEqual(alone.commits[0].files.map(({ path }) => path), [swedish, 'publishing-sets.json']);
+    assert.equal(alone.files['publishing-sets.json'], sets());
+  });
+
   test('saves a term as its last revision left it, a translation at its language\'s path, under the form of its entry', async () => {
     const path = 'topics/sv-SE/bbbbbbbbbbbb.json';
     const stand = forgejo({ newest: { [path]: 'c5' } });
