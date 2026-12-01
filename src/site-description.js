@@ -165,7 +165,7 @@ const results = new WeakSet();
 //     languages: [ { locale, tag, prefix, main } ],
 //     interfaceLanguage: <interface language>,
 //     types: { <post type>: { name, builtIn, label, plural, collection, address, feed, hierarchical, search, elements, fields, editor, structuredDataTypes } },
-//     taxonomies: { <taxonomy>: { name, builtIn, label, plural, collection, hierarchical, address, feed } },
+//     taxonomies: { <taxonomy>: { name, builtIn, label, plural, collection, hierarchical, image, address, feed } },
 //     images: { smallestWidth, displayWidth } or null,
 //     menus: { <menu>: { name, label } },
 //     settings: [ { name, label, type, control, options, required, translated } ],
@@ -1235,8 +1235,10 @@ function taxonomyOf(name, taxonomy, path, { collections, addresses }, problems) 
     problems.push(`${path}: must be an object`);
     return null;
   }
-  onlyKeys(taxonomy, ['label', 'plural', 'collection', 'hierarchical', 'address', 'feed'], path, problems);
+  onlyKeys(taxonomy, ['label', 'plural', 'collection', 'hierarchical', 'image', 'address', 'feed'], path, problems);
   const hierarchical = flag(taxonomy.hierarchical, `${path}.hierarchical`, problems);
+  // Whether its terms have an image, which none has unless the site says so.
+  const image = flag(taxonomy.image, `${path}.image`, problems);
   return {
     name,
     builtIn: null,
@@ -1244,6 +1246,7 @@ function taxonomyOf(name, taxonomy, path, { collections, addresses }, problems) 
     plural: label(taxonomy.plural, `${path}.plural`, problems),
     collection: collectionOf(taxonomy.collection, `${path}.collection`, collections, problems),
     hierarchical,
+    image,
     address: termAddressOf(name, taxonomy.address, hierarchical, `${path}.address`, addresses, problems),
     feed: feedAddressOf(taxonomy.feed, `${path}.feed`, true, problems),
   };
@@ -1259,7 +1262,7 @@ function builtInTaxonomyOf(name, taxonomy, path, { collections, addresses }, pro
     taxonomy = {};
   }
   for (const key of Object.keys(taxonomy)) {
-    if (key === 'collection' || key === 'hierarchical') problems.push(`${path}.${key}: the shape of the built-in taxonomy ${name} is the core's; a site gives it an address, a feed and a label of its own, if any`);
+    if (key === 'collection' || key === 'hierarchical' || key === 'image') problems.push(`${path}.${key}: the shape of the built-in taxonomy ${name} is the core's; a site gives it an address, a feed and a label of its own, if any`);
     else if (!['label', 'plural', 'address', 'feed'].includes(key)) problems.push(`${path}.${key}: is not part of the site description`);
   }
   const labelOf = (key) => (taxonomy[key] === undefined ? catalogueLabel(builtIn[key]) : label(taxonomy[key], `${path}.${key}`, problems));
@@ -1270,6 +1273,7 @@ function builtInTaxonomyOf(name, taxonomy, path, { collections, addresses }, pro
     plural: labelOf('plural'),
     collection: collectionOf(builtIn.collection, `${path}.collection`, collections, problems),
     hierarchical: builtIn.hierarchical,
+    image: builtIn.image !== null,
     address: termAddressOf(name, taxonomy.address, builtIn.hierarchical, `${path}.address`, addresses, problems),
     feed: feedAddressOf(taxonomy.feed, `${path}.feed`, true, problems),
   };

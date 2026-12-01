@@ -84,7 +84,11 @@ function termField(field, value, post, run) {
     if (!term) return { reason: say('refusal.term-gone', { id: String(id), plural: { label: field.taxonomy.plural } }) };
     const [problem] = term.chain.flatMap((one) => one.problems);
     if (problem) return { reason: problem };
-    for (const one of term.chain) post.termIds.add(one.key);
+    // A term's file and its image's master are written with the post, and kept with its file.
+    for (const one of term.chain) {
+      post.termIds.add(one.key);
+      if (one.image) post.masters.set(`media/${one.image.master}`, one.image.contents);
+    }
     slugs.push(`${folder}${term.slug}`);
   }
   const once = [...new Set(slugs)];

@@ -197,6 +197,27 @@ test('gives the built-in types and taxonomies the core\'s labels in the interfac
   assert.equal(field(collection('categories').fields, 'description').label, 'Description');
 });
 
+test('gives a term an image after its description, as a featured image is chosen, in authors and in a taxonomy that declares it alone', () => {
+  const featured = field(collection('articles').fields, 'image');
+  const image = field(collection('authors').fields, 'image');
+  assert.deepEqual(collection('authors').fields.map((one) => one.name).slice(-2), ['description', 'image']);
+  assert.deepEqual(image, { ...featured, label: 'Portrait', required: false });
+  assert.equal(field(cmsConfig(description, { ...place, language: 'sv' }).collections.find((one) => one.name === 'authors').fields, 'image').label, 'Porträtt');
+  assert.equal(image.alt, true, 'its alt text required once an image is chosen');
+  for (const name of ['categories', 'topics']) assert.equal(field(collection(name).fields, 'image'), undefined, name);
+  const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
+  declared.types.report.fields = { ...declared.types.report.fields, regions: { taxonomy: 'region' }, places: { taxonomy: 'place' } };
+  declared.taxonomies = { ...declared.taxonomies, region: { label: 'Region', plural: 'Regions', collection: 'regions', image: true }, place: { label: 'Place', plural: 'Places', collection: 'places' } };
+  const own = cmsConfig(siteDescription(declared), place);
+  const of = (name) => own.collections.find((one) => one.name === name).fields;
+  assert.deepEqual([field(of('regions'), 'image').widget, field(of('regions'), 'image').label], [featured.widget, 'Image']);
+  assert.equal(field(of('places'), 'image'), undefined);
+  const { language: _one, ...several } = declared;
+  several.languages = ['sv_SE', 'en_GB'];
+  const inLanguages = cmsConfig(siteDescription(several), place).collections.find((one) => one.name === 'authors').fields;
+  assert.equal(field(inLanguages, 'image').i18n, 'duplicate', 'the same in every language, with its alt text');
+});
+
 test('shows the site\'s settings and groups in one file, and a menu in its own', () => {
   const [settings] = collection('settings').files;
   assert.equal(settings.file, 'settings.json');

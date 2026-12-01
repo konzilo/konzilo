@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A term may have an image, such as an author's portrait, where its taxonomy offers one: the built-in `authors` always does, and a taxonomy of the site's own does where the site description declares `"image": true` on it; a site that declares `image` on `authors`, `category` or `topics` is refused, as any other change of a built-in taxonomy's shape is. The term's form in the editor has the image after the description, labelled *Portrait* for an author, in Swedish *Porträtt*, and *Image* for any other, chosen, uploaded and given a focal point as a featured image is, optional, and with its alt text required once an image is chosen; on a site in several languages it is the same in each language. A term's published file holds it after `description`, `"image": { "src": "../media/<name>", "alt", "focalPoint" }`, its master the original's, as any image's, which stays in the content folder while a term's file names it and goes when none does. A term without an image is written as before. An image without alt text, with markup in its alt text, on a term whose taxonomy offers none, or whose original is gone, refuses the posts that use the term, naming the term, as does a term whose image differs between its languages' files.
+- A template is given a term's image in its entry, `data.image`, `{ src, alt, focalPoint }` as a featured image is, so `authorsOf()`'s `entry` and a term page's `term` hold an author's portrait. A term's page shares the term's image as its sharing image where it has one, and an article's structured data names each author's portrait as the author's `image`.
+
 ## [0.17.0] – 2026-12-01
 
 ### Added

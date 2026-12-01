@@ -1,9 +1,11 @@
 // Terms: each read once across the languages it has a file in, the page it has while a
 // post names it, and its published file, written for each term a published post names and
-// each term above it.
+// each term above it, with the master of its image where it has one.
 
-import { MARKUP } from '../checks.js';
+import { isObject, MARKUP } from '../checks.js';
 import { termChain, termSlug } from '../format/addresses.js';
+import { focalPointOf } from '../format/focal-point.js';
+import { climb, masterFor } from './hands.js';
 import { groupBy } from './run.js';
 import { named, say } from './words.js';
 
@@ -34,6 +36,7 @@ export function readTerms(run) {
     const description = typeof value?.description === 'string' ? value.description.trim() : '';
     term.description = description;
     if (MARKUP.test(name) || MARKUP.test(description)) term.problems.push(say('refusal.term-markup', { term: term.label }));
+    term.image = imageOf(run, term, value?.image);
     const slug = termSlug(value);
     term.slug = typeof slug === 'string' ? slug : '';
     if (!TERM_SLUG.test(term.slug) && name !== '') term.problems.push(say('refusal.term-slug', { term: term.label, slug: String(slug) }));
@@ -42,7 +45,7 @@ export function readTerms(run) {
       if (!run.several || one === main || !one.value) continue;
       const differs = (field) => (typeof one.value[field] === 'string' ? one.value[field].trim() : '') !== (typeof value?.[field] === 'string' ? value[field].trim() : '');
       if (one.language === null) term.problems.push(say('refusal.term-language', { term: term.label, folder: one.tag ?? '' }));
-      else if (differs('description') || differs('parent')) term.problems.push(say('refusal.term-differs', { term: term.label, language: one.tag }));
+      else if (differs('description') || differs('parent') || imageKey(one.value.image) !== imageKey(value?.image)) term.problems.push(say('refusal.term-differs', { term: term.label, language: one.tag }));
     }
     run.terms.set(key, term);
     run.termsById.set(first.id, term);
@@ -53,6 +56,41 @@ export function readTerms(run) {
     if (missing !== undefined) term.problems.push(say('refusal.term-parent', { term: term.label, parent: missing }));
     if (loop) term.problems.push(say('refusal.term-loop', { term: term.label }));
   }
+}
+
+// What a term's source file gives as its image: one with no `src` is none.
+const givenImage = (given) => {
+  const image = isObject(given) ? given : typeof given === 'string' ? { src: given } : null;
+  return image && typeof image.src === 'string' && image.src.trim() !== '' ? image : null;
+};
+
+// A term's image as one language's file gives it, to tell whether two give the same: its
+// original, its alt text and its focal point, or '' for none.
+const imageKey = (given) => {
+  const image = givenImage(given);
+  return image === null ? '' : JSON.stringify([image.src.trim(), typeof image.alt === 'string' ? image.alt.trim() : '', focalPointOf(image.focalPoint)]);
+};
+
+// A term's image, where its taxonomy offers one, as a featured image is: { master, contents,
+// alt, focalPoint }, its master's name and bytes, its alt text and its focal point where it
+// has one; or null for none, or for one with a problem, which refuses the posts that use the
+// term, naming the term.
+function imageOf(run, term, given) {
+  const image = givenImage(given);
+  if (image === null) return null;
+  const problem = (words) => {
+    term.problems.push(words);
+    return null;
+  };
+  if (!term.taxonomy.image) return problem(say('refusal.term-image-none', { term: term.label, plural: { label: term.taxonomy.plural } }));
+  const alt = typeof image.alt === 'string' ? image.alt.trim() : '';
+  if (alt === '') return problem(say('refusal.term-image-alt', { term: term.label }));
+  if (MARKUP.test(alt)) return problem(say('refusal.term-markup', { term: term.label }));
+  const point = focalPointOf(image.focalPoint);
+  if (point?.wrong) return problem(say('refusal.term-image', { term: term.label, reason: say('refusal.focal-point') }));
+  const master = masterFor(run, image.src, '');
+  if (master.reason) return problem(say('refusal.term-image', { term: term.label, reason: master.reason }));
+  return { master: master.master, contents: master.contents, alt, ...(point ? { focalPoint: point } : {}) };
 }
 
 // A term's page, where its taxonomy declares one. On a site in several languages the
@@ -109,9 +147,12 @@ export function termFiles(run, files) {
     const own = typeof inLanguage?.name === 'string' && inLanguage.name.trim() !== '' ? inLanguage.name.trim() : null;
     if (tag && own === null) run.warnings.push(named({ file: `${term.taxonomy.collection}/${term.id}.json`, reason: say('warning.term-translation', { term: term.label, language: language?.tag ?? tag }) }));
     const parent = term.chain.length > 1 ? term.chain.at(-2) : null;
-    files.set(`${term.taxonomy.collection}/${folder}${term.slug}.json`, json({
+    const path = `${term.taxonomy.collection}/${folder}${term.slug}.json`;
+    const { image } = term;
+    files.set(path, json({
       name: own ?? term.name,
       ...(term.description ? { description: term.description } : {}),
+      ...(image ? { image: { src: `${climb(path)}media/${image.master}`, alt: image.alt, ...(image.focalPoint ? { focalPoint: image.focalPoint } : {}) } } : {}),
       ...(parent ? { parent: `${folder}${parent.slug}` } : {}),
     }));
   }

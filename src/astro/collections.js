@@ -24,7 +24,7 @@
 // Each schema is strict and types every value as its field or setting
 // declares, so a template never meets content it does not expect.
 //
-// A post type's schema, and the settings', is a function, as Astro takes it
+// A post type's schema, a taxonomy's and the settings' is a function, as Astro takes it
 // when a schema needs its image() helper: an image's address, next to the
 // content file in content/media/, becomes an image Astro's <Image> and
 // <Picture> take.
@@ -174,12 +174,15 @@ const registrySchema = z.strictObject({
   }),
 });
 
-// A term: its name, its description when it has one, and, in a hierarchical
-// taxonomy, its parent, a term of the same collection.
-function termSchema({ collection, hierarchical }) {
-  return z.strictObject({
+// A term: its name, its description when it has one, its image, as a post's
+// featured image is, where its taxonomy offers one and it has one, and, in a
+// hierarchical taxonomy, its parent, a term of the same collection. `image` is
+// Astro's helper for an image's address.
+function termSchema({ collection, hierarchical, image: offered }) {
+  return ({ image }) => z.strictObject({
     name: z.string(),
     description: z.string().min(1).optional(),
+    ...(offered ? { image: postImage(image).optional() } : {}),
     ...(hierarchical ? { parent: reference(collection).optional() } : {}),
   });
 }

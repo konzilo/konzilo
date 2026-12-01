@@ -3,11 +3,14 @@
 // addresses not found, and what is an Admin's alone.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { cmsConfig } from '../src/cms/config.js';
 import { demoSource, sourceFrom } from '../src/demo-source.js';
+import { writeContent } from '../src/intake/content-folder.js';
 import { deletion, intake } from '../src/intake/index.js';
 import { siteDescription } from '../src/site-description.js';
 import { namedImages, NOW, run, sourcePost, written } from './lib/intake.js';
@@ -366,6 +369,105 @@ describe('a term', () => {
     assert.equal(written(result)['tags/harbours.json'], '{\n  "name": "Harbours"\n}\n', 'its slug made from its name');
     assert.equal(written(result)['categories/unused.json'], undefined);
     assert.match(written(result)['articles/an-article.md'], /\ncategories: \["local"\]\ntags: \["harbours"\]\n/);
+  });
+});
+
+describe('a term\'s image', () => {
+  const declared = {
+    language: 'en_GB',
+    images: { smallestWidth: 400, displayWidth: 1280 },
+    types: { article: { collection: 'articles', address: '/{slug}/', elements: ['paragraph'], fields: { regions: { taxonomy: 'region' }, places: { taxonomy: 'place' } } } },
+    taxonomies: {
+      region: { label: 'Region', plural: 'Regions', collection: 'regions', image: true },
+      place: { label: 'Place', plural: 'Places', collection: 'places' },
+    },
+  };
+  const story = (fields) => sourcePost({ title: 'A story', slug: 'a-story', status: 'published', headline: 'A story', ...fields }, 'Text.');
+  const portrait = { src: '/media/ada-portrait-aaaaaaaaaa.jpg', alt: ' Ada on the quay ', focalPoint: { x: 0.25, y: 1 / 3 } };
+  const authored = (image, more = {}) => run({
+    'authors/adaadaadaada.json': { name: 'Ada Lind', slug: 'ada-lind', description: 'Keeps the history.', ...(image === undefined ? {} : { image }) },
+    'articles/aaaaaaaaaaaa.md': story({ authors: ['adaadaadaada'] }),
+    ...more,
+  }, declared);
+
+  test('is written after the description, naming its master, which the content folder gets', () => {
+    const result = authored(portrait);
+    assert.deepEqual(result.refusals, []);
+    assert.equal(written(result)['authors/ada-lind.json'], '{\n  "name": "Ada Lind",\n  "description": "Keeps the history.",\n  "image": {\n    "src": "../media/ada-portrait-aaaaaaaaaa.webp",\n    "alt": "Ada on the quay",\n    "focalPoint": {\n      "x": 0.25,\n      "y": 0.333\n    }\n  }\n}\n');
+    assert.equal(written(result)['media/ada-portrait-aaaaaaaaaa.webp'], 'the master of media/ada-portrait-aaaaaaaaaa.jpg');
+    assert.deepEqual(result.ledger.posts.aaaaaaaaaaaa.names.media, ['ada-portrait-aaaaaaaaaa.webp'], 'the post that names the term names its master too, which a refused post\'s kept file keeps');
+  });
+
+  test('a term without one is written as before, and names no master', () => {
+    const result = authored(undefined);
+    assert.equal(written(result)['authors/ada-lind.json'], '{\n  "name": "Ada Lind",\n  "description": "Keeps the history."\n}\n');
+    assert.equal(result.ledger.posts.aaaaaaaaaaaa.names.media, undefined);
+  });
+
+  test('a taxonomy of the site\'s own takes one where it declares it, and refuses the posts that use a term of any other with one, naming the term', () => {
+    const own = run({ 'regions/northnorthno.json': { name: 'North', image: { src: '/media/north-bbbbbbbbbb.jpg', alt: 'The north coast' } }, 'articles/aaaaaaaaaaaa.md': story({ regions: ['northnorthno'] }) }, declared);
+    assert.deepEqual(own.refusals, []);
+    assert.equal(JSON.parse(written(own)['regions/north.json']).image.src, '../media/north-bbbbbbbbbb.webp');
+    const none = run({ 'places/quayquayquay.json': { name: 'The quay', image: { src: '/media/quay-cccccccccc.jpg', alt: 'The quay' } }, 'articles/aaaaaaaaaaaa.md': story({ places: ['quayquayquay'] }) }, declared);
+    assert.deepEqual(none.refusals.map(({ name, field, message }) => [name, field?.name, /The quay/.test(message)]), [['refusal.term-image-none', 'places', true]]);
+  });
+
+  test('without alt text, with markup in it, with a focal point that is none, or naming no image, refuses the posts that use the term, naming it', () => {
+    const reasons = (image, options) => authored(image, options).refusals.map(({ name, field, message }) => [name, field?.name, /Ada Lind/.test(message)]);
+    assert.deepEqual(reasons({ src: portrait.src, alt: ' ' }), [['refusal.term-image-alt', 'authors', true]]);
+    assert.deepEqual(reasons({ src: portrait.src }), [['refusal.term-image-alt', 'authors', true]]);
+    assert.deepEqual(reasons({ src: portrait.src, alt: 'Ada <b>Lind</b>' }), [['refusal.term-markup', 'authors', true]]);
+    assert.deepEqual(reasons({ src: portrait.src, alt: 'Ada', focalPoint: { x: 2, y: 0 } }), [['refusal.term-image', 'authors', true]]);
+    assert.deepEqual(reasons({ src: 'https://example.com/ada.jpg', alt: 'Ada' }), [['refusal.term-image', 'authors', true]]);
+    assert.deepEqual(reasons({ src: portrait.src, alt: 'Ada' }, undefined), []);
+    const gone = run({
+      'authors/adaadaadaada.json': { name: 'Ada Lind', image: { src: '/media/gone.jpg', alt: 'Ada' } },
+      'articles/aaaaaaaaaaaa.md': story({ authors: ['adaadaadaada'] }),
+    }, declared, { images: () => null });
+    assert.deepEqual(gone.refusals.map(({ name, message }) => [name, /Ada Lind/.test(message), /gone\.jpg/.test(message)]), [['refusal.term-image', true, true]]);
+  });
+
+  test('keeps its master while the term\'s file names it, a refused post\'s kept one among them, and takes it off once the image is gone', () => {
+    const master = 'media/ada-portrait-aaaaaaaaaa.webp';
+    const stays = (result) => [...result.files.map(({ path }) => path), ...result.keep].includes(master);
+    const first = authored(portrait);
+    const refused = run({
+      'authors/adaadaadaada.json': { name: 'Ada Lind', slug: 'ada-lind', image: portrait },
+      'articles/aaaaaaaaaaaa.md': sourcePost({ title: 'A story', slug: 'a-story', status: 'published', headline: 'A story', authors: ['adaadaadaada'] }, '# Not a paragraph'),
+    }, declared, { ledger: first.ledger });
+    assert.equal(refused.refusals.length, 1);
+    assert.deepEqual(refused.keep, ['articles/a-story.md', 'authors/ada-lind.json', master]);
+    const without = authored(undefined, {});
+    assert.equal(stays(without), false);
+    const content = mkdtempSync(join(tmpdir(), 'konzilo-term-image-'));
+    try {
+      const contentSite = siteDescription(declared);
+      const asFolder = (result) => ({ ...result, files: result.files.map(({ path, contents }) => ({ path, contents: Buffer.from(contents) })) });
+      writeContent(content, contentSite, asFolder(first));
+      assert.ok(existsSync(join(content, master)));
+      writeContent(content, contentSite, asFolder(run({ 'authors/adaadaadaada.json': { name: 'Ada Lind', slug: 'ada-lind', description: 'Keeps the history.' }, 'articles/aaaaaaaaaaaa.md': story({ authors: ['adaadaadaada'] }) }, declared, { ledger: first.ledger })));
+      assert.equal(existsSync(join(content, master)), false);
+    } finally {
+      rmSync(content, { recursive: true, force: true });
+    }
+  });
+
+  test('is the same in each language\'s file of a term, with its alt text, as its description is', () => {
+    const languages = { ...declared, language: undefined, languages: ['sv_SE', 'en_GB'] };
+    const image = { src: '/media/ada-portrait-aaaaaaaaaa.jpg', alt: 'Ada på kajen' };
+    const files = (english) => ({
+      'authors/sv-SE/adaadaadaada.json': { name: 'Ada Lind', image },
+      'authors/en-GB/adaadaadaada.json': { name: 'Ada Lind', ...(english === undefined ? {} : { image: english }) },
+      'articles/sv-SE/aaaaaaaaaaaa.md': story({ authors: ['adaadaadaada'] }),
+      'articles/en-GB/aaaaaaaaaaaa.md': story({ authors: ['adaadaadaada'] }),
+    });
+    const same = run(files(image), languages);
+    assert.deepEqual(same.refusals, []);
+    assert.equal(JSON.parse(written(same)['authors/en-GB/ada-lind.json']).image.src, '../../media/ada-portrait-aaaaaaaaaa.webp');
+    assert.deepEqual(JSON.parse(written(same)['authors/en-GB/ada-lind.json']).image, JSON.parse(written(same)['authors/sv-SE/ada-lind.json']).image);
+    for (const english of [{ ...image, alt: 'Ada on the quay' }, undefined]) {
+      assert.deepEqual([...new Set(run(files(english), languages).refusals.map(({ name }) => name))], ['refusal.term-differs']);
+    }
   });
 });
 

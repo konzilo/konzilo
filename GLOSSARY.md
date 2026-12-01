@@ -60,7 +60,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Article**: The built-in type whose fields are the article parts, the same on every site, with its authors, its category and its topics. _Avoid_: post (for the type), blog post, story.
 
-**Author**: A person credited with an article: a term of the built-in taxonomy `authors`, with a name and a biography. Not the editor who saves it. _Avoid_: byline (for the person), writer.
+**Author**: A person credited with an article: a term of the built-in taxonomy `authors`, with a name, a biography and a portrait, the term's image. Not the editor who saves it. _Avoid_: byline (for the person), writer.
 
 **Byline**: The names of an article's authors, in the order the editor gave them, the main author first, a list a template shows in the meta line. _Avoid_: author line.
 
