@@ -50,5 +50,3 @@ export function unsavedImage({ name, data } = {}) {
   return { path: `media/${name}`, contents: Buffer.from(data, 'base64') };
 }
 
-// A source file's key in the ledger: below its collection, without its extension.
-export const keyOfPath = (path) => path.split('/').slice(1).join('/').slice(0, -'.md'.length);

@@ -35,6 +35,9 @@ const A_PAGE = '<!doctype html><html lang="en"><head><title>A page</title></head
 const showsThePage = (html) => html.includes('<p>a page</p>');
 // A document, as the dev server serves it.
 const A_PDF = Buffer.from('%PDF-1.7\nthe annual report\n%%EOF\n');
+// A large document's two halves, the second of which the dev server gives once `rest` is called.
+const LARGE = [Buffer.from('%PDF-1.7\nthe first half\n'), Buffer.from('the second half\n%%EOF\n')];
+const halfway = { rest: null };
 // The post the page at /a-page/ is built from, as the runner knows it.
 const A_POST = { kind: 'post', file: 'pages/a-page.md', title: 'A page', status: 'draft', at: null, refusals: [] };
 
@@ -149,6 +152,12 @@ describe('the preview\'s gate', () => {
       if (incoming.url === '/documents/annual-report.pdf') {
         outgoing.writeHead(200, { ...Object.fromEntries(documentHeaders('annual-report.pdf')), ETag: documentTag('a'.repeat(64)), 'Content-Length': String(A_PDF.length) });
         return outgoing.end(incoming.method === 'HEAD' ? undefined : A_PDF);
+      }
+      if (incoming.url === '/documents/large-report.pdf') {
+        outgoing.writeHead(200, { ...Object.fromEntries(documentHeaders('large-report.pdf')), ETag: documentTag('b'.repeat(64)), 'Content-Length': String(LARGE[0].length + LARGE[1].length) });
+        outgoing.write(LARGE[0]);
+        halfway.rest = () => outgoing.end(LARGE[1]);
+        return undefined;
       }
       if (incoming.url === '/style.css') {
         outgoing.writeHead(200, { 'Content-Type': 'text/css' });
@@ -1048,6 +1057,23 @@ describe('the preview\'s gate', () => {
     test('opens in a tab of its own with its headers, and no toolbar', async () => {
       const { back } = await signInAs('/', 'code-writer');
       await documentAnswered(await visit('/documents/annual-report.pdf', pairOf(back, 'a_preview=')));
+    });
+
+    test('is passed on as the dev server gives it, never held whole', async () => {
+      await signedIn();
+      const { back } = await signInAs('/', 'code-writer');
+      for (const asked of [() => fetch(`${origin}/documents/large-report.pdf`, { headers: { cookie } }), () => visit('/documents/large-report.pdf', pairOf(back, 'a_preview='))]) {
+        halfway.rest = null;
+        const answer = await Promise.race([asked(), new Promise((resolve) => setTimeout(() => resolve(null), 2000))]);
+        assert.notEqual(answer, null, 'the answer begins before the dev server has given the whole');
+        const reader = answer.body.getReader();
+        assert.deepEqual(Buffer.from((await reader.read()).value), LARGE[0]);
+        halfway.rest();
+        const parts = [];
+        for (let part = await reader.read(); !part.done; part = await reader.read()) parts.push(part.value);
+        assert.deepEqual(Buffer.concat(parts), LARGE[1]);
+        assert.equal(answer.headers.get('content-length'), String(LARGE[0].length + LARGE[1].length));
+      }
     });
 
     test('that is not there is the 404 page, under the gate\'s own policy', async () => {

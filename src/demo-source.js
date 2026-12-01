@@ -15,7 +15,8 @@ import { isDraft, isScheduled, readPost } from './demo-content.js';
 import { contentValues, publicAddress } from './format/addresses.js';
 import { pageTypeOf } from './format/built-in-types.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from './format/post-status.js';
-import { IMAGE_LIBRARY_FOLDER } from './format/masters.js';
+import { DOCUMENTS_FOLDER } from './format/documents.js';
+import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
 import { NOT_FOUND_FILE } from './format/not-found.js';
 import { START_ENTRY, START_PAGE, startFile } from './format/start-page.js';
 import { isSiteTitle } from './settings-groups.js';
@@ -336,4 +337,4 @@ export function leadsToLeftOut(description, demo, left) {
 }
 
 // Originals live in Git LFS (ADR 0026), an image's and a document's.
-export const GIT_ATTRIBUTES = 'media/** filter=lfs diff=lfs merge=lfs -text\ndocuments/** filter=lfs diff=lfs merge=lfs -text\n';
+export const GIT_ATTRIBUTES = `${MEDIA_FOLDER}/** filter=lfs diff=lfs merge=lfs -text\n${DOCUMENTS_FOLDER}/** filter=lfs diff=lfs merge=lfs -text\n`;

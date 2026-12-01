@@ -14,7 +14,7 @@ import { DRAFT, POST_STATUSES, PUBLISHED, SCHEDULED } from '../format/post-statu
 import { REDIRECTS_FILE } from '../format/redirects.js';
 import { START_PAGE, startFile } from '../format/start-page.js';
 import { TRIGGERS, triggersGiven } from '../format/triggers.js';
-import { documentFile, factsFile } from '../format/documents.js';
+import { documentFile, entrySlug, factsFile } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { siteDescription } from '../site-description.js';
 import { addressWanted, allOthers, earlier, holdAddresses, oldAddressesOf } from './addresses.js';
@@ -135,8 +135,8 @@ function readDocumentLibrary(run) {
   for (const entry of run.source.documents.values()) {
     const change = reviewersChange(run, entry.path);
     if (change) entry.held = reviewerReason(change, entry.path);
-    const slug = entry.value?.slug;
-    if (typeof slug !== 'string') continue;
+    const slug = entrySlug(entry.value);
+    if (slug === null) continue;
     run.documentSlugs.set(slug, [...(run.documentSlugs.get(slug) ?? []), entry.id]);
   }
 }

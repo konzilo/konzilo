@@ -39,7 +39,8 @@ import { parseArgs } from 'node:util';
 
 import { FEED_READER, isFeedPost } from '../src/format/feed-post.js';
 import { POST_IDS_FILE } from '../src/format/write.js';
-import { postFiles, walk, writeContent } from '../src/intake/content-folder.js';
+import { MEDIA_FOLDER } from '../src/format/masters.js';
+import { postFiles, sourceFilesIn, walk, writeContent } from '../src/intake/content-folder.js';
 import { componentChecksOf } from '../src/intake/component-checks.js';
 import { documentsIn } from '../src/intake/document-originals.js';
 import { imagesFrom, namedOriginals } from '../src/intake/images.js';
@@ -128,11 +129,10 @@ const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 try {
   const site = readSiteDescription(join(siteFolder, SITE_DESCRIPTION_FILE));
   // An original, an image's or a document's, reaches the function only through a seam.
-  const paths = walk(checkout).map((path) => relative(checkout, path));
-  const files = paths.filter((path) => !path.startsWith('media/') && !path.startsWith('documents/')).map((path) => ({ path, contents: readFileSync(join(checkout, path), 'utf8') }));
-  const media = join(content, 'media');
+  const files = sourceFilesIn(checkout);
+  const media = join(content, MEDIA_FOLDER);
   const masters = new Map(walk(media).map((path) => [relative(media, path), () => readFileSync(path)]));
-  const originals = paths.filter((path) => path.startsWith('media/')).map((path) => ({ path, contents: () => readFileSync(join(checkout, path)) }));
+  const originals = walk(join(checkout, MEDIA_FOLDER)).map((path) => ({ path: relative(checkout, path), contents: () => readFileSync(path) }));
   const images = await imagesFrom(namedOriginals(originals, files), masters);
   const ledgerFile = join(content, POST_IDS_FILE);
   const ledger = existsSync(ledgerFile) ? JSON.parse(readFileSync(ledgerFile, 'utf8')) : null;

@@ -34,6 +34,21 @@ const description = {
 };
 // Git LFS is the builder's, and no file here needs it.
 const noLfs = async (program, args, options) => (args[0] === 'lfs' ? { stdout: '' } : run(program, args, options));
+// A document's original as the source repository holds it, its pointer, and its object, which
+// withObjects() fetches into the checkout's own store.
+const oidOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const pointerOf = (bytes) => `version https://git-lfs.github.com/spec/v1\noid sha256:${oidOf(bytes)}\nsize ${Buffer.byteLength(bytes)}\n`;
+const withObjects = (objects) => async (program, args, options) => {
+  if (args[0] === 'lfs' && args[1] === 'fetch') {
+    for (const bytes of objects) {
+      const oid = oidOf(bytes);
+      const object = join(options.cwd, '.git/lfs/objects', oid.slice(0, 2), oid.slice(2, 4), oid);
+      mkdirSync(dirname(object), { recursive: true });
+      writeFileSync(object, bytes);
+    }
+  }
+  return noLfs(program, args, options);
+};
 const post = (slug, fields = {}, body = 'Text.') => sourcePost({ title: slug, slug, status: 'published', ...fields }, body);
 
 describe('a build', () => {
@@ -46,7 +61,8 @@ describe('a build', () => {
   after(() => rmSync(folder, { recursive: true, force: true }));
 
   // A site: a source repository with these files, an empty content repository, and a build.
-  const newSite = (files, { astro: givenAstro, roles: givenRoles, described = description } = {}) => {
+  // `objects`: the bytes of the LFS objects the source repository's documents name.
+  const newSite = (files, { astro: givenAstro, roles: givenRoles, described = description, objects = [] } = {}) => {
     const root = join(folder, `site-${(count += 1)}`);
     mkdirSync(root);
     const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: ENV });
@@ -82,7 +98,7 @@ describe('a build', () => {
     mkdirSync(siteFolder);
     writeFileSync(join(siteFolder, 'site-description.json'), JSON.stringify(described));
     const access = { user: 'builder', token: 'a-token', home: root };
-    const source = sourceRepository({ remote: `file://${remote.source}`, folder: join(root, 'source'), access, command: noLfs });
+    const source = sourceRepository({ remote: `file://${remote.source}`, folder: join(root, 'source'), access, command: withObjects(objects) });
     const content = contentRepository({ remote: `file://${remote.content}`, folder: join(siteFolder, 'content'), access, command: noLfs });
     const control = buildControl(join(root, 'control'));
     const live = releases(join(root, 'public'));
@@ -766,11 +782,11 @@ describe('a build', () => {
     const site = newSite({
       'document-library/d0c000000001.json': entry('published-report'),
       'document-library/d0c000000002.json': entry('shared-report'),
-      'documents/published-report-0123456789.pdf': '%PDF-1.7\npublished\n',
-      'documents/shared-report-0123456789.pdf': '%PDF-1.7\nshared\n',
+      'documents/published-report-0123456789.pdf': pointerOf('%PDF-1.7\npublished\n'),
+      'documents/shared-report-0123456789.pdf': pointerOf('%PDF-1.7\nshared\n'),
       'reports/aaaaaaaaaaaa.md': post('published', { file: 'd0c000000001' }),
       'reports/bbbbbbbbbbbb.md': post('shared', { status: 'draft', file: 'd0c000000002' }),
-    }, { described: reports });
+    }, { described: reports, objects: ['%PDF-1.7\npublished\n', '%PDF-1.7\nshared\n'] });
     await site.build()();
     assert.ok(existsSync(join(site.siteFolder, 'content/documents/published-report.pdf')));
     const make = shareBuild({
@@ -785,6 +801,10 @@ describe('a build', () => {
         mkdirSync(given.built, { recursive: true });
         const documents = writeDocuments(given.built, join(site.siteFolder, given.environment.KONZILO_CONTENT));
         writeFileSync(join(given.built, '_documents'), documentList(documents));
+        // What else a site's code may leave there, which no list names.
+        writeFileSync(join(given.built, 'documents/left-over.pdf'), '%PDF-1.7\nleft over\n');
+        mkdirSync(join(given.built, 'documents/more'));
+        writeFileSync(join(given.built, 'documents/more/other.pdf'), '%PDF-1.7\nother\n');
         writeFileSync(join(given.built, '_headers'), headersFile([['X-Content-Type-Options', 'nosniff']], [DOCUMENT_HEADERS]));
         return given.built;
       },

@@ -4,13 +4,14 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, beforeEach, describe, test } from 'node:test';
 
 import { parse } from 'yaml';
 
 import { runnerStandIn } from '../acceptance/lib/runner.js';
-import { draftFile, keyOfPath, pathProblem, unsavedImage } from '../src/preview/draft.js';
+import { keyOfPath } from '../src/format/write.js';
+import { draftFile, pathProblem, unsavedImage } from '../src/preview/draft.js';
 import { previewRunner } from '../src/preview/runner.js';
 import { gitSource } from '../src/preview/source.js';
 import { siteDescription } from '../src/site-description.js';
@@ -616,7 +617,9 @@ describe('an unsaved image, through the real seam', () => {
 });
 
 describe('the source, as Git gives it', () => {
-  const made = ({ fails = () => false, moment = { now: 0 } } = {}) => {
+  // `fetched(args)`: what a command does to the checkout, as Git LFS's fetch puts objects in its
+  // store.
+  const made = ({ fails = () => false, moment = { now: 0 }, fetched = () => {} } = {}) => {
     const calls = [];
     const folder = makeFolder();
     const source = gitSource({
@@ -631,6 +634,7 @@ describe('the source, as Git gives it', () => {
         calls.push({ command, args, options });
         if (args[0] === 'init') mkdirSync(join(folder, '.git'));
         if (fails(args)) throw new Error(`${args[0]} failed`);
+        fetched(args, folder);
         return { stdout: 'a-commit\n' };
       },
     });
@@ -688,25 +692,29 @@ describe('the source, as Git gives it', () => {
     assert.ok(excluded < lines.findIndex((line) => line.startsWith('reset ')), lines.join('\n'));
   });
 
-  test('fetches the object of each document a saved file or a draft names, once, and gives what each is', async () => {
-    const { source, calls, folder } = made();
+  test('fetches the object of each original asked for that the checkout does not hold, and gives what each is', async () => {
+    const oids = { annual: 'a'.repeat(64), annex: 'b'.repeat(64), other: 'c'.repeat(64) };
+    const pathOf = (name) => `documents/${name}-0123456789.pdf`;
+    const objectOf = (oid) => `.git/lfs/objects/${oid.slice(0, 2)}/${oid.slice(2, 4)}/${oid}`;
+    const fetched = (args, folder) => {
+      if (args[0] !== 'lfs' || args[1] !== 'fetch') return;
+      for (const path of args[2].slice('--include='.length).split(',')) {
+        const oid = oids[/documents\/(\w+)-/.exec(path)[1]];
+        mkdirSync(dirname(join(folder, objectOf(oid))), { recursive: true });
+        writeFileSync(join(folder, objectOf(oid)), '%PDF-1.7\n');
+      }
+    };
+    const { source, calls, folder } = made({ fetched });
     await source.refresh();
-    mkdirSync(join(folder, 'document-library'));
     mkdirSync(join(folder, 'documents'));
-    mkdirSync(join(folder, 'reports'));
-    writeFileSync(join(folder, 'document-library/d0c000000001.json'), JSON.stringify({ title: 'Annual', slug: 'annual', file: '/documents/annual-0123456789.pdf' }));
-    writeFileSync(join(folder, 'document-library/d0c000000002.json'), JSON.stringify({ title: 'Annex', slug: 'annex', file: '/documents/annex-0123456789.pdf' }));
-    writeFileSync(join(folder, 'document-library/d0c000000003.json'), JSON.stringify({ title: 'Other', slug: 'other', file: '/documents/other-0123456789.pdf' }));
-    const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${'b'.repeat(64)}\nsize 1234\n`;
-    for (const name of ['annual', 'annex', 'other']) writeFileSync(join(folder, `documents/${name}-0123456789.pdf`), pointer);
-    writeFileSync(join(folder, 'reports/a.md'), '---\nfile: d0c000000001\n---\n');
+    for (const [name, oid] of Object.entries(oids)) writeFileSync(join(folder, pathOf(name)), `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 1234\n`);
+    mkdirSync(dirname(join(folder, objectOf(oids.other))), { recursive: true });
+    writeFileSync(join(folder, objectOf(oids.other)), '%PDF-1.7\n');
     const fetches = () => calls.filter(({ args }) => args[0] === 'lfs' && args[1] === 'fetch').map(({ args }) => args.join(' '));
-    const documents = await source.documents(['---\nfile: d0c000000002\n---\n']);
-    assert.deepEqual(fetches(), ['lfs fetch --include=documents/annex-0123456789.pdf,documents/annual-0123456789.pdf --exclude= origin']);
-    assert.deepEqual({ hash: documents('documents/annual-0123456789.pdf').hash, size: documents('documents/annual-0123456789.pdf').size }, { hash: 'b'.repeat(64), size: 1234 });
-    await source.documents(['---\nfile: d0c000000002\n---\n']);
-    assert.equal(fetches().length, 1);
-    await source.documents([]);
+    const documents = await source.documents([pathOf('annex'), pathOf('annual'), pathOf('other')]);
+    assert.deepEqual(fetches(), ['lfs fetch --include=documents/annex-0123456789.pdf,documents/annual-0123456789.pdf --exclude= origin'], 'and not the one the checkout holds');
+    assert.deepEqual({ hash: documents(pathOf('annual')).hash, size: documents(pathOf('annual')).size, head: String(documents(pathOf('annual')).head()) }, { hash: oids.annual, size: 1234, head: '%PDF-1.7\n' });
+    await source.documents([pathOf('annex'), pathOf('annual')]);
     assert.equal(fetches().length, 1, 'what was fetched is held');
   });
 
@@ -737,8 +745,8 @@ describe('a document a draft or a scheduled post names', () => {
   const entry = `${JSON.stringify({ title: 'Annual report', slug: 'annual-report', file: `/${ORIGINAL}`, pages: 4 })}\n`;
   const original = { hash: 'a'.repeat(64), size: PDF.length, head: () => PDF, contents: () => PDF };
 
-  // A source whose checkout holds what `held` holds, and fetches a document's object when asked
-  // with the texts of the drafts that name it.
+  // A source whose checkout holds what `held` holds, and fetches the objects of the originals it
+  // is asked for.
   const sourceOf = (held) => {
     const asked = [];
     let refreshes = 0;
@@ -749,8 +757,8 @@ describe('a document a draft or a scheduled post names', () => {
       head: () => 'a-commit',
       files: () => Object.entries(held).map(([path, contents]) => ({ path, contents })),
       originals: () => [],
-      documents: async (texts) => {
-        asked.push(texts);
+      documents: async (paths) => {
+        asked.push(paths);
         return (path) => (path === ORIGINAL && held['document-library/d0c000000001.json'] ? original : null);
       },
     };
@@ -766,7 +774,7 @@ describe('a document a draft or a scheduled post names', () => {
     await preview.show(null);
     assert.deepEqual(readFileSync(join(content, 'documents/annual-report.pdf')), PDF);
     assert.equal(JSON.parse(readFileSync(join(content, 'documents/annual-report.json'), 'utf8')).hash, 'a'.repeat(64));
-    assert.ok(asked.at(-1).some((text) => text.includes('d0c000000001')), JSON.stringify(asked));
+    assert.deepEqual(asked.at(-1), [ORIGINAL], 'its object is asked for');
   });
 
   test('is there at the moment a scheduled post goes out, and not before', async () => {
@@ -813,5 +821,23 @@ describe('a document a draft or a scheduled post names', () => {
     const shown = await preview.take({ path: 'reports/aaaaaaaaaaaa.md', fields: { title: 'A report', body: 'Read [the report](konzilo:d0c000000001).' } });
     assert.deepEqual(shown.refusals, []);
     assert.equal(refreshes(), 2);
+  });
+
+  test('an ID that names nothing has the source asked again once, and not at every keystroke', async () => {
+    const content = makeFolder();
+    const { source, refreshes } = sourceOf({});
+    const preview = previewRunner({ site: reports, content, source, now: () => new Date('2026-11-03T12:00:00Z') });
+    await preview.take({ path: 'reports/aaaaaaaaaaaa.md', fields: { title: 'A report', file: 'd0c00000000f', body: 'W' } });
+    await preview.take({ path: 'reports/aaaaaaaaaaaa.md', fields: { title: 'A report', file: 'd0c00000000f', body: 'Wo' } });
+    await preview.take({ path: 'reports/aaaaaaaaaaaa.md', fields: { title: 'A report', file: 'd0c00000000f', body: 'Words' } });
+    assert.equal(refreshes(), 3 + 1);
+  });
+
+  test('a line in a code block names nothing, and has nothing asked again', async () => {
+    const content = makeFolder();
+    const { source, refreshes } = sourceOf({});
+    const preview = previewRunner({ site: reports, content, source, now: () => new Date('2026-11-03T12:00:00Z') });
+    await preview.take({ path: 'reports/aaaaaaaaaaaa.md', fields: { title: 'A report', body: '```\n[the report](konzilo:d0c00000000f)\n```' } });
+    assert.equal(refreshes(), 1);
   });
 });

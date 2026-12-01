@@ -190,6 +190,35 @@ describe('konzilo-intake', () => {
       assert.deepEqual(result.refusals.map(({ name, field }) => [name, field.name]), [['refusal.document-pointer', 'file']]);
     });
 
+    // A checkout as Git has it: its HEAD holds each original's pointer, whatever its working tree
+    // holds, as after a checkout that smudged the file to its bytes.
+    const committed = (site) => {
+      const git = (...args) => execFileSync('git', args, { cwd: site.checkout, stdio: 'pipe' });
+      git('init', '--quiet', '--initial-branch=main');
+      git('add', '--all', '--', '.', ':!.git');
+      git('-c', 'user.name=Someone', '-c', 'user.email=someone@example.com', 'commit', '--quiet', '--message=A save');
+    };
+
+    test('in a checkout, is known by the pointer Git holds at its HEAD, never by the bytes its working tree holds', () => {
+      const bytes = pdf('the report');
+      const site = reportSite({ 'document-library/d0c000000001.json': entry(), 'documents/annual-report-0123456789.pdf': pointer(bytes), ...stored(bytes), 'reports/aaaaaaaaaaaa.md': report() });
+      committed(site);
+      put(site.checkout, { 'documents/annual-report-0123456789.pdf': pdf('what a smudge left, which no build reads') });
+      const { status, stderr, report: result } = intake(site);
+      assert.equal(status, 0, stderr);
+      assert.deepEqual(result.refusals, []);
+      assert.equal(JSON.parse(readFileSync(join(site.content, 'documents/annual-report.json'), 'utf8')).hash, oid(bytes));
+      assert.ok(readFileSync(join(site.content, 'documents/annual-report.pdf')).equals(bytes));
+    });
+
+    test('in a checkout, kept by Git as its bytes and not in Git LFS, is refused', () => {
+      const site = reportSite({ 'document-library/d0c000000001.json': entry(), 'documents/annual-report-0123456789.pdf': pdf('the report'), 'reports/aaaaaaaaaaaa.md': report() });
+      committed(site);
+      const { report: result } = intake(site);
+      assert.deepEqual(result.refusals.map(({ name, field }) => [name, field.name]), [['refusal.document-plain', 'file']]);
+      assert.equal(existsSync(join(site.content, 'documents')), false);
+    });
+
     test('kept as its bytes, as in a developer\'s own folder, is read as it is', () => {
       const bytes = pdf('the report');
       const site = reportSite({ 'document-library/d0c000000001.json': entry(), 'documents/annual-report-0123456789.pdf': bytes, 'reports/aaaaaaaaaaaa.md': report() });

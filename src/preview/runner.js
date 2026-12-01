@@ -14,13 +14,15 @@ import { DOCUMENT } from '../format/documents.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from '../format/post-status.js';
 import { keyOf } from '../format/redirects.js';
-import { POST_IDS_FILE } from '../format/write.js';
+import { keyOfPath, POST_IDS_FILE } from '../format/write.js';
 import { componentChecksOf } from '../intake/component-checks.js';
 import { walk, writeContent } from '../intake/content-folder.js';
+import { namedDocumentOriginals } from '../intake/document-originals.js';
 import { imagesFrom, namedOriginals } from '../intake/images.js';
 import { intake } from '../intake/index.js';
+import { idsNamed } from '../intake/post-names.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE, siteDescription } from '../site-description.js';
-import { draftFile, keyOfPath, pathProblem, unsavedImage } from './draft.js';
+import { draftFile, pathProblem, unsavedImage } from './draft.js';
 
 // How long a draft nobody has touched stays on the preview.
 const KEPT = 15 * 60 * 1000;
@@ -28,15 +30,21 @@ const KEPT = 15 * 60 * 1000;
 // library commits it at once, and the draft that names it comes right after.
 const JUST_UPLOADED = 1000;
 const NAMED_IMAGE = /\/media\/([^\s)"'>?#\\]+)/g;
-const LINKED = /konzilo:([A-Za-z0-9_-]+)/g;
 
-// The IDs a draft at `path` names, `fields` its form's values and `contents` its file: each
-// document its fields of kind `document` name, and whatever a link in its body leads to by ID.
-function idsNamed(site, path, fields, contents) {
+// The IDs a draft at `path` names, `fields` its form's values, its body among them: each document
+// its fields of kind `document` name, and whatever a link in its body leads to by ID, as
+// post-names.js reads them.
+function draftNames(site, path, fields) {
   const type = Object.values(site.types).find(({ collection }) => collection === path.split('/')[0]);
-  const inFields = (type?.fields ?? []).filter(({ kind }) => kind === DOCUMENT).flatMap(({ name }) => [fields[name]].flat());
-  return [...inFields.filter((id) => typeof id === 'string' && id !== ''), ...[...contents.matchAll(LINKED)].map(([, id]) => id)];
+  const documentFields = (type?.fields ?? []).filter(({ kind }) => kind === DOCUMENT).map(({ name }) => name);
+  return idsNamed(fields, typeof fields.body === 'string' ? fields.body : '', documentFields);
 }
+
+// A function that reads what `read()` gives once, at its first call.
+const once = (read) => {
+  let kept = null;
+  return () => (kept ??= { value: read() }).value;
+};
 
 // The ID a source file holds, by its name.
 const idOfPath = (path) => path.split('/').at(-1).replace(/\.[^.]*$/, '');
@@ -153,26 +161,36 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     return images.of;
   };
 
-  // Whether a draft names an original that has not reached this checkout, or an entry of the
-  // document library, or anything else it names by ID.
-  const namesWhatIsNotHere = () => {
+  // The IDs a draft has named that nothing saved had, each of which had the source asked again at
+  // once, as an entry of the document library just uploaded may be: once each, so that a mistyped
+  // ID, or a deleted post's, costs no ask at every keystroke.
+  const askedFor = new Set();
+
+  // Whether a draft names an original that has not reached this checkout, or, for the first time,
+  // an ID that nothing saved, `saved()`, nor any draft has.
+  const namesWhatIsNotHere = (saved) => {
     const here = new Set([...source.originals(), ...[...drafts.values()].flatMap(({ images: own }) => own)].map(({ path }) => path));
-    if ([...drafts.values()].some(({ contents }) => [...contents.matchAll(NAMED_IMAGE)].some(([, name]) => !here.has(`media/${decoded(name)}`)))) return true;
-    const named = [...drafts.values()].flatMap(({ named: ids }) => ids);
-    if (named.length === 0) return false;
-    const ids = new Set([...source.files().map(({ path }) => idOfPath(path)), ...[...drafts.keys()].map(idOfPath)]);
-    return named.some((id) => !ids.has(id));
+    const image = [...drafts.values()].some(({ contents }) => [...contents.matchAll(NAMED_IMAGE)].some(([, name]) => !here.has(`media/${decoded(name)}`)));
+    const named = [...drafts.values()].flatMap(({ named: ids }) => ids).filter((id) => !askedFor.has(id));
+    if (named.length === 0) return image;
+    const ids = new Set([...saved().map(({ path }) => idOfPath(path)), ...[...drafts.keys()].map(idOfPath)]);
+    const unknown = named.filter((id) => !ids.has(id));
+    for (const id of unknown) askedFor.add(id);
+    return image || unknown.length > 0;
   };
 
   // What a document's original is, by its path in the checkout, as document-originals.js gives
-  // it, with the objects of those a saved file or a draft names fetched: none where the source
-  // gives no documents.
-  const documentsFor = async (texts) => (source.documents ? source.documents(texts) : () => null);
+  // it, with the objects of those at `paths` fetched: none where the source gives no documents.
+  const documentsFor = async (paths) => (source.documents ? source.documents(paths) : () => null);
 
   // What is saved, and the drafts still kept, read once for each new commit or draft changed.
   const gather = async () => {
     await source.refresh();
-    if (namesWhatIsNotHere()) await source.refresh({ within: JUST_UPLOADED });
+    let saved = once(() => source.files());
+    if (namesWhatIsNotHere(saved)) {
+      await source.refresh({ within: JUST_UPLOADED });
+      saved = once(() => source.files());
+    }
     const moment = now();
     for (const [path, { touched }] of drafts) {
       if (moment - touched <= KEPT) continue;
@@ -182,11 +200,11 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     const from = `${source.head()}\n${changes}`;
     if (from === input?.from) return;
     const inDrafts = new Map([...drafts].map(([path, { contents }]) => [path, contents]));
-    const files = [...source.files().filter(({ path }) => !inDrafts.has(path)), ...[...inDrafts].map(([path, contents]) => ({ path, contents }))];
+    const files = [...saved().filter(({ path }) => !inDrafts.has(path)), ...[...inDrafts].map(([path, contents]) => ({ path, contents }))];
     const unsaved = [...drafts.values()].flatMap(({ images: own }) => own.map((image) => ({ ...image, unsaved: true })));
     const named = new Set(unsaved.map(({ path }) => path));
     const originals = [...source.originals().filter(({ path }) => !named.has(path)), ...unsaved];
-    input = { from, files, drafts: [...drafts.keys()], images: await imagesFor(namedOriginals(originals, files), source.head()), documents: await documentsFor([...inDrafts.values()]) };
+    input = { from, files, drafts: [...drafts.keys()], images: await imagesFor(namedOriginals(originals, files), source.head()), documents: await documentsFor(namedDocumentOriginals(files)) };
   };
 
   // The ledger a moment's run goes on from: its own last one, else now's, else the one the
@@ -344,7 +362,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     take({ path, fields, images: given = [] }) {
       return inTurn(async () => {
         const contents = draftFile(fields);
-        drafts.set(path, { contents, images: given.map(unsavedImage), named: idsNamed(site, path, fields, contents), touched: now() });
+        drafts.set(path, { contents, images: given.map(unsavedImage), named: draftNames(site, path, fields), touched: now() });
         changes += 1;
         await gather();
         const own = runAt(null).result.posts.find(({ file }) => file === path);

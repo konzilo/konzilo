@@ -8,7 +8,8 @@
 // and is named for it, so that a deletion is refused while that cannot be told. A file's size is its LFS pointer's, which Forgejo gives as the file's blob, so that no document's
 // bytes are fetched.
 
-import { DOCUMENT, DOCUMENTS_FOLDER, lfsObject, readDocumentEntry } from '../format/documents.js';
+import { DOCUMENT, DOCUMENTS_FOLDER, entryTitle, readDocumentEntry } from '../format/documents.js';
+import { lfsObject } from '../format/lfs.js';
 import { PUBLISHED, SCHEDULED } from '../format/post-status.js';
 import { idsNamed } from '../intake/post-names.js';
 import { postParts } from '../intake/source.js';
@@ -40,8 +41,7 @@ function entryIn(bytes, locales) {
   }
   const entry = readDocumentEntry(value, locales);
   if (entry.problem) return { title: null, original: null };
-  const title = typeof entry.title === 'string' ? entry.title : entry.title[locales[0]] ?? Object.values(entry.title)[0];
-  return { title, original: `${DOCUMENTS_FOLDER}/${entry.originals[0]}` };
+  return { title: entryTitle(entry.title, locales), original: `${DOCUMENTS_FOLDER}/${entry.originals[0]}` };
 }
 
 // `ask(path)`: Forgejo's answer for the source repository, by a credential that reads it, which

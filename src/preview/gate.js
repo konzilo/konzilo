@@ -339,17 +339,21 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     incoming.pipe(forward);
   };
 
-  // The dev server's answer to a page at `path`, whole and unpacked: { status, headers, body }.
+  // The dev server's answer to a page at `path`, whole and unpacked: { status, headers, body }; or,
+  // for a document, which may be as large as the site takes, { status, headers, stream }, its body
+  // as it comes, given once the answer begins, by which time the dev server has opened its file, so
+  // that a moment shown after it changes nothing of what it gives.
   const drawnBy = (incoming, path) => new Promise((resolve, reject) => {
     const asked = request({ host: '127.0.0.1', port: dev.port, path, method: 'GET', headers: forwarded(incoming, true) }, async (from) => {
+      const headers = Object.fromEntries(Object.entries(from.headers).filter(([name]) => !DROPPED.has(name)));
+      if (headers.location?.startsWith(`http://127.0.0.1:${dev.port}`)) headers.location = headers.location.slice(`http://127.0.0.1:${dev.port}`.length) || '/';
+      if (isDocument(path, from.statusCode, from.headers)) return resolve({ status: from.statusCode, headers, stream: from });
       const parts = [];
       try {
         for await (const part of from) parts.push(part);
       } catch (error) {
         return reject(error);
       }
-      const headers = Object.fromEntries(Object.entries(from.headers).filter(([name]) => !DROPPED.has(name)));
-      if (headers.location?.startsWith(`http://127.0.0.1:${dev.port}`)) headers.location = headers.location.slice(`http://127.0.0.1:${dev.port}`.length) || '/';
       return resolve({ status: from.statusCode, headers, body: Buffer.concat(parts) });
     });
     asked.on('error', reject);
@@ -358,13 +362,24 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
 
   // A page drawn, as the browser is answered with it: a frame kept from a redirect, and a page in
   // a tab with the toolbar `toolbarFor(status)` gives, where it is HTML.
-  const answerDrawn = (incoming, outgoing, { status, headers, body }, toolbarFor = null, more = {}) => {
+  const answerDrawn = (incoming, outgoing, { status, headers, body, stream }, toolbarFor = null, more = {}) => {
     if (keptFromFollowing(incoming, { statusCode: status })) {
+      stream?.destroy();
       outgoing.writeHead(204, own);
       return outgoing.end();
     }
-    const document = isDocument(incoming.url, status, headers);
-    const rest = Object.fromEntries(Object.entries(headers).filter(([name]) => document ? name !== 'content-length' : !OF_THE_PAGE.has(name)));
+    // A document goes on as it comes, with its own length.
+    if (stream) {
+      outgoing.writeHead(status, { ...headers, ...ownFor(incoming.url, status, headers), ...more });
+      if (incoming.method === 'HEAD') {
+        stream.destroy();
+        return outgoing.end();
+      }
+      stream.on('error', () => outgoing.destroy());
+      outgoing.on('close', () => stream.destroy());
+      return stream.pipe(outgoing);
+    }
+    const rest = Object.fromEntries(Object.entries(headers).filter(([name]) => !OF_THE_PAGE.has(name)));
     const page = toolbarFor !== null && takesToolbar({ statusCode: status, headers }) ? Buffer.from(withToolbar(body.toString('utf8'), toolbarFor(status)), 'utf8') : body;
     outgoing.writeHead(status, { ...rest, ...ownFor(incoming.url, status, headers), ...more, 'Content-Length': String(page.length) });
     return outgoing.end(incoming.method === 'HEAD' ? undefined : page);
@@ -393,7 +408,7 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       const shown = runner.version(moment);
       const page = await drawnBy(incoming, path);
       // A document, which may be large, is not kept: it is asked for again.
-      if (shown !== null && !isDocument(path, page.status, page.headers)) keepDrawn(drawnKey(moment, shown, path), page);
+      if (shown !== null && !page.stream) keepDrawn(drawnKey(moment, shown, path), page);
       return page;
     });
   };

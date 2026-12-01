@@ -12,7 +12,8 @@ import { promisify } from 'node:util';
 import { gitEnvironment } from '../forgejo.js';
 import { DOCUMENTS_FOLDER } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
-import { namedDocumentOriginals } from '../intake/document-originals.js';
+import { sourceFilesIn } from '../intake/content-folder.js';
+import { checkOutLeavingDocuments, fetchDocuments, namedDocumentOriginals } from '../intake/document-originals.js';
 import { BIG } from './command.js';
 
 const run = promisify(execFile);
@@ -48,11 +49,8 @@ export function sourceRepository({ remote, folder, access, command = run }) {
         await asNew(folder, remote, git);
         await git('lfs', 'install', '--local', '--skip-repo');
       }
-      await git('config', 'lfs.fetchexclude', `${DOCUMENTS_FOLDER}/**`);
-      await git('fetch', '--quiet', '--force', 'origin', 'main');
-      await git('reset', '--quiet', '--hard', 'FETCH_HEAD');
-      const named = namedDocumentOriginals(folder);
-      if (named.length > 0) await git('lfs', 'fetch', `--include=${named.join(',')}`, '--exclude=', 'origin');
+      await checkOutLeavingDocuments(git, ['--force']);
+      await fetchDocuments(git, namedDocumentOriginals(sourceFilesIn(folder)));
       return (await git('rev-parse', 'HEAD')).trim();
     },
     // Each file's version: Git's name for what it holds, as Forgejo's tree of it also gives it.

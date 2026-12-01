@@ -5,7 +5,7 @@
 // link publishes it (ADR 0035).
 
 import { referenceParts } from '../format/internal-link.js';
-import { entryDocument } from './documents.js';
+import { entryDocument, nameDocument } from './documents.js';
 import { say } from './words.js';
 
 // The page a post has now: where it is live this build, or, for a refused post that
@@ -65,8 +65,7 @@ export function linkTarget(run, post, reference, fragment) {
     const document = entryDocument(run, target.document);
     if (document.reason) return { reason: document.reason };
     if (fragment) return { reason: say('refusal.link-document-fragment', { fragment }) };
-    post.documents.set(document.slug, document);
-    if (document.cover) post.masters.set(document.cover.path, document.cover.contents);
+    nameDocument(post, document);
     return { href: document.address };
   }
   if (target.none !== undefined) {

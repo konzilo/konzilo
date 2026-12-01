@@ -9,7 +9,7 @@
 
 import { ARTICLE, AUTHORS, BUILT_IN_TYPES, CATEGORY, descriptionLabel, followsParts, keepsOrder, pageTypeOf, TOPICS } from '../format/built-in-types.js';
 import { addressTemplate, addressTermFields, CANONICAL_PATTERN } from '../format/addresses.js';
-import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from '../format/documents.js';
+import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER } from '../format/documents.js';
 import { IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { MENU_DESCRIPTION_LENGTH } from '../format/menus.js';
 import { DRAFT, POST_STATUSES } from '../format/post-status.js';
@@ -739,7 +739,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       several
         ? { name: 'title', label: say('title'), widget: 'object', required: true, fields: description.languages.map((language) => ({ name: language.locale, label: language.tag, widget: 'string', required: language.main === true })) }
         : { name: 'title', label: say('title'), widget: 'string', required: true },
-      { name: 'slug', label: say('slug'), widget: 'string', required: true, hint: say('documentSlugHint'), pattern: ['^[a-z0-9_-]+$', say('documentSlugPattern')] },
+      { name: 'slug', label: say('slug'), widget: 'string', required: true, hint: say('documentSlugHint'), pattern: [DOCUMENT_SLUG.source, say('documentSlugPattern')] },
     ],
   });
 

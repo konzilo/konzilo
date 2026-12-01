@@ -11,7 +11,7 @@
 // (intake/resolve.js), never one worked out beside it.
 
 import { headingAnchorOf } from '../format/body.js';
-import { DOCUMENT, documentAddress } from '../format/documents.js';
+import { DOCUMENT, documentAddress, entrySlug, entryTitle } from '../format/documents.js';
 import { otherAddressesIn } from '../intake/post-file.js';
 import { postParts } from '../intake/source.js';
 import { reader as siteReader } from '../intake/reader.js';
@@ -75,10 +75,8 @@ function documentIn(text, locales) {
   } catch {
     return { title: null, address: null };
   }
-  const given = entry?.title;
-  const byLocale = given !== null && typeof given === 'object' ? [...locales, ...Object.keys(given)].map((locale) => textOf(given[locale])).find(Boolean) : null;
-  const slug = typeof entry?.slug === 'string' && /^[a-z0-9_-]+$/.test(entry.slug) ? entry.slug : null;
-  return { title: textOf(given) ?? byLocale ?? null, address: slug === null ? null : documentAddress(slug) };
+  const slug = entrySlug(entry);
+  return { title: entryTitle(entry?.title, locales), address: slug === null ? null : documentAddress(slug) };
 }
 
 // Where a source file stands among the posts, terms and documents of `site` (as checked) that a

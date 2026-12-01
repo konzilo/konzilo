@@ -1502,6 +1502,7 @@
   "refusal.document-original": "filen till dokumentet {title}, {name}, finns inte längre; ladda upp den igen i dokumentbiblioteket",
   "refusal.document-large": "dokumentet {title} är större än de 100 MB som webbplatsen tar; spara det mindre och ladda upp det igen",
   "refusal.document-kind": "dokumentet {title} är ingen PDF, den enda sortens dokument som webbplatsen tar; ladda upp det som PDF",
+  "refusal.document-plain": "filen till dokumentet {title} finns i källan som den är, inte i Git LFS, där webbplatsen hämtar ett dokuments fil; ladda upp den igen i dokumentbiblioteket",
   "refusal.document-pointer": "filen till dokumentet {title} finns i källan som en pekare till den, och bygget kunde inte hämta den; ladda upp den igen i dokumentbiblioteket, eller säg till den som driver webbplatsen",
   "refusal.documents-most": "fältet {field} tar högst {most} dokument; välj färre",
   "refusal.icon-square": "webbplatsikonen måste vara kvadratisk; välj en kvadratisk bild",

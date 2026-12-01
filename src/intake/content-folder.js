@@ -4,7 +4,8 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { DOCUMENTS_FOLDER } from '../format/documents.js';
+import { DOCUMENTS_FOLDER, factsFile, readFacts, slugOfAddress } from '../format/documents.js';
+import { MEDIA_FOLDER } from '../format/masters.js';
 import { startPageFiles } from '../format/start-page.js';
 
 export const walk = (folder) => (existsSync(folder) ? readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
@@ -12,6 +13,13 @@ export const walk = (folder) => (existsSync(folder) ? readdirSync(folder, { with
   const path = join(folder, entry.name);
   return entry.isDirectory() ? walk(path) : entry.isFile() ? [path] : [];
 }) : []);
+
+// The source files of a checkout of the source repository, each { path, contents }, its text: all
+// but the originals, an image's or a document's, which reach the intake through a seam alone.
+export const sourceFilesIn = (checkout) => walk(checkout)
+  .map((path) => relative(checkout, path))
+  .filter((path) => ![MEDIA_FOLDER, DOCUMENTS_FOLDER].some((folder) => path.startsWith(`${folder}/`)))
+  .map((path) => ({ path, contents: readFileSync(join(checkout, path), 'utf8') }));
 
 const owned = (content, collection, extension) => walk(join(content, collection)).map((path) => relative(content, path)).filter((path) => path.endsWith(extension));
 
@@ -21,10 +29,13 @@ export const postFiles = (content, site) => [
   ...startPageFiles(content, site).map(({ file }) => file),
 ];
 
-// The SHA-256 the facts file beside a document in the content folder says its file has, or null.
+// The SHA-256 the facts file beside a document's file at `path` in the content folder says it has,
+// or null.
 function factsHash(content, path) {
+  const slug = slugOfAddress(path);
+  if (slug === null) return null;
   try {
-    return JSON.parse(readFileSync(join(content, path.replace(/\.pdf$/, '.json')), 'utf8')).hash ?? null;
+    return readFacts(readFileSync(join(content, factsFile(slug))))?.hash ?? null;
   } catch {
     return null;
   }
@@ -39,10 +50,10 @@ function factsHash(content, path) {
 // A file's contents may be a function that reads them, as a document's is, which is called only
 // to write it.
 export function writeContent(content, site, result) {
-  const media = join(content, 'media');
+  const media = join(content, MEDIA_FOLDER);
   const terms = Object.values(site.taxonomies).flatMap((taxonomy) => owned(content, taxonomy.collection, '.json'));
   const pictures = walk(media).map((path) => relative(content, path)).filter((path) => /\.(?:webp|svg)$/.test(path));
-  const documents = walk(join(content, DOCUMENTS_FOLDER)).map((path) => relative(content, path)).filter((path) => /^documents\/[^/]+\.(?:pdf|json)$/.test(path));
+  const documents = walk(join(content, DOCUMENTS_FOLDER)).map((path) => relative(content, path)).filter((path) => dirname(path) === DOCUMENTS_FOLDER && /\.(?:pdf|json)$/.test(path));
   const notFound = [...(existsSync(join(content, 'not-found.md')) ? ['not-found.md'] : []), ...owned(content, 'not-found', '.md')];
   const stays = new Set([...result.files.map(({ path }) => path), ...result.keep]);
   const removed = [...postFiles(content, site), ...terms, ...pictures, ...documents, ...notFound].filter((path) => !stays.has(path)).sort();
@@ -52,7 +63,7 @@ export function writeContent(content, site, result) {
   for (const { path, contents } of result.files) {
     const target = join(content, path);
     if (same.has(path)) continue;
-    if (existsSync(target) && path.startsWith('media/')) continue;
+    if (existsSync(target) && path.startsWith(`${MEDIA_FOLDER}/`)) continue;
     const bytes = Buffer.from(typeof contents === 'function' ? contents() : contents);
     if (existsSync(target) && readFileSync(target).equals(bytes)) continue;
     mkdirSync(dirname(target), { recursive: true });

@@ -4,7 +4,7 @@
 // original's size and hash through the seam, from its LFS pointer, and asks for its first bytes
 // only for a document a published post names, and for the whole only when the file is written.
 
-import { documentAddress, documentFile, factsFile, factsText, isPdf, MOST_DOCUMENT_BYTES, readDocumentEntry } from '../format/documents.js';
+import { documentAddress, documentFile, DOCUMENTS_FOLDER, entryTitle, factsFile, factsText, isPdf, MOST_DOCUMENT_BYTES, readDocumentEntry } from '../format/documents.js';
 import { masterFor } from './hands.js';
 import { fieldValued, say } from './words.js';
 
@@ -22,16 +22,18 @@ function readDocument(run, id) {
   const source = run.source.documents.get(id);
   if (!source) return { reason: say('refusal.document-gone', { id }) };
   if (source.held) return { reason: source.held };
-  const entry = readDocumentEntry(source.value, run.site.languages.map(({ locale }) => locale));
+  const locales = run.site.languages.map(({ locale }) => locale);
+  const entry = readDocumentEntry(source.value, locales);
   if (entry.problem) return { reason: say('refusal.document-entry', { id, key: entry.problem }) };
-  const title = typeof entry.title === 'string' ? entry.title : Object.values(entry.title)[0];
-  // A file per language is package 13's; until then an entry holds one for every language.
+  const title = entryTitle(entry.title, locales);
+  // An entry holds one original for every language until a file per language can be published.
   if (entry.originals.length > 1) return { reason: say('refusal.document-files', { title }) };
   if ((run.documentSlugs.get(entry.slug) ?? []).length > 1) return { reason: say('refusal.document-slug', { title, slug: entry.slug }) };
   const [name] = entry.originals;
-  const original = run.documents(`documents/${name}`);
+  const original = run.documents(`${DOCUMENTS_FOLDER}/${name}`);
   if (!original) return { reason: say('refusal.document-original', { title, name }) };
   if (original.reason) return { reason: original.reason };
+  if (original.plain) return { reason: say('refusal.document-plain', { title }) };
   if (original.size > MOST_DOCUMENT_BYTES) return { reason: say('refusal.document-large', { title }) };
   const head = original.head();
   if (head === null) return { reason: say('refusal.document-pointer', { title }) };
@@ -57,6 +59,13 @@ function readDocument(run, id) {
   };
 }
 
+// Takes `document`, as entryDocument() gives it, among the documents `post` names, which are
+// published with it, with its cover's master among the post's.
+export function nameDocument(post, document) {
+  post.documents.set(document.slug, document);
+  if (document.cover) post.masters.set(document.cover.path, document.cover.contents);
+}
+
 // A field of kind `document`: its documents' addresses, each once, in the order the post gives
 // them, a list, or the one address where the field takes one at most, `{ yaml }`, with each
 // document taken among the post's own; {} where it names none; or { reason }. Its source holds the
@@ -70,8 +79,7 @@ export function documentFieldValue(field, value, post, run) {
   for (const id of ids) {
     const document = entryDocument(run, id);
     if (document.reason) return { reason: document.reason };
-    post.documents.set(document.slug, document);
-    if (document.cover) post.masters.set(document.cover.path, document.cover.contents);
+    nameDocument(post, document);
     addresses.push(document.address);
   }
   return { yaml: JSON.stringify(field.most === 1 ? addresses[0] : addresses) };

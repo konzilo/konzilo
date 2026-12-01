@@ -7,7 +7,7 @@
 
 import { constants, copyFileSync, createReadStream, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { DOCUMENTS_FOLDER, documentAddress, documentFile, documentHeaders, documentTag, factsFile, readFacts, slugOfAddress } from '../format/documents.js';
+import { DOCUMENT_SLUG, DOCUMENTS_FOLDER, documentAddress, documentFile, documentHeaders, documentTag, factsFile, readFacts, slugOfAddress } from '../format/documents.js';
 
 // The list of a release's documents in the build's output, never served.
 export const DOCUMENT_LIST = '_documents';
@@ -41,7 +41,7 @@ export function contentDocuments(folder) {
   } catch {
     return [];
   }
-  return names.map((name) => /^([a-z0-9_-]+)\.json$/.exec(name)?.[1]).filter(Boolean).sort().map((slug) => contentDocument(folder, slug)).filter(Boolean);
+  return names.filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -'.json'.length)).filter((slug) => DOCUMENT_SLUG.test(slug)).sort().map((slug) => contentDocument(folder, slug)).filter(Boolean);
 }
 
 // Puts each document of the content folder `folder` into the build's output `dir`, at the path
