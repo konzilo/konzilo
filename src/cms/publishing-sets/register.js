@@ -19,10 +19,10 @@ import { plain } from '../plain.js';
 import { readStatus } from '../publishing/status.js';
 import { refuseAtSave } from '../refusals.js';
 import { sourceOf } from '../source.js';
-import { changedSets, othersOf, PUBLISHED_WITH } from '../../format/publishing-sets.js';
+import { othersOf, PUBLISHED_WITH } from '../../format/publishing-sets.js';
 import { postValues } from '../groups/values.js';
 import { membersShown, postsKnown } from './model.js';
-import { readSetsFile, saveSets } from './save.js';
+import { readSetsFile, saveSetOf } from './save.js';
 import { PUBLISHED_WITH_WIDGET, TRANSLATIONS_TOGETHER_WIDGET } from './widget.js';
 
 const TEXT = { margin: '4px 0', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
@@ -130,7 +130,7 @@ export function registerPublishingSets(CMS, config) {
   });
 
   // Once the post is saved, what its form picked and took out is written to the file of sets, the
-  // posts that are no more taken out with it. One that cannot be written is said, and picked again.
+  // posts that are no more taken out with it (save.js). One that cannot be written is said, and picked again.
   CMS.registerEventListener({
     name: 'postSave',
     handler: async ({ entry }) => {
@@ -142,12 +142,7 @@ export function registerPublishingSets(CMS, config) {
       if (!source.api) return;
       try {
         const status = await readStatus({ credential: signedInCredential });
-        const posts = status ? postsKnown(status) : null;
-        await saveSets({
-          ...source,
-          change: (sets) => changedSets(sets, id, { added, removed, gone: posts ? sets.flat().filter((one) => one !== id && !posts.has(one) && !added.includes(one)) : [] }),
-          message: `Publishing set of ${entry.get('collection')} “${id}”`,
-        });
+        await saveSetOf({ ...source, id, added, removed, known: status ? [...postsKnown(status).keys()] : null, message: `Publishing set of ${entry.get('collection')} “${id}”` });
         for (const again of shown) again();
       } catch (error) {
         console.warn(`The publishing set could not be saved: ${error.message}`);

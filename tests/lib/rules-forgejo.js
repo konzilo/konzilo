@@ -3,7 +3,8 @@
 // publishing sets (ADR 0084). Each commit is answered in turn as
 // `answers` says: 201 saves it, `in` saves it and answers 502 all the same, and any other status
 // saves nothing. `between(file)` runs before each read after the first, and may give the file
-// another's commit made meanwhile, as { text }.
+// another's commit made meanwhile, as { text }. `tree`: the paths of the branch's other files, as
+// its recursive tree lists them, or null for a tree Forgejo will not give.
 
 import assert from 'node:assert/strict';
 
@@ -16,7 +17,7 @@ const toBase64 = (text) => Buffer.from(text).toString('base64');
 
 export const pause = async () => {};
 
-export function rulesForgejo({ text = null, answers = [], between = () => null, path = 'redirects.json' } = {}) {
+export function rulesForgejo({ text = null, answers = [], between = () => null, path = 'redirects.json', tree = null } = {}) {
   const asked = [];
   const commits = [];
   let file = text === null ? null : { text, sha: 'sha-1' };
@@ -32,6 +33,10 @@ export function rulesForgejo({ text = null, answers = [], between = () => null, 
         if (meanwhile) file = { text: meanwhile.text, sha: `sha-other-${reads}` };
       }
       return file === null ? json({}, 404) : json({ content: toBase64(file.text), sha: file.sha, encoding: 'base64' });
+    }
+    if (url.pathname === '/api/v1/repos/org/source/git/trees/main' && tree !== null) {
+      const paths = [...tree, ...(file === null ? [] : [path])];
+      return json({ tree: paths.map((one) => ({ path: one, type: 'blob', sha: `sha-${one}` })), truncated: false });
     }
     if (url.pathname === '/api/v1/repos/org/source/contents' && init.method === 'POST') {
       const body = JSON.parse(init.body);
