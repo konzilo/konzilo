@@ -6,7 +6,7 @@
 // program is in a folder the builder does not share (purge/control.js). Written whole and then
 // moved into place, so that a reader never meets half a file.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const REQUEST = 'build-request';
@@ -23,19 +23,33 @@ export function buildControl(folder) {
     writeFileSync(`${place(name)}.new`, text);
     renameSync(`${place(name)}.new`, place(name));
   };
+  // The record's `at`, with what told the file apart when it was read: its inode, which each
+  // whole write changes, its size and its time.
+  let seen = null;
+  const record = () => {
+    try {
+      return JSON.parse(readFileSync(place(RECORD), 'utf8'));
+    } catch (error) {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    }
+  };
   return {
     // A request written during a build stays for one more; many are one.
     request: () => whole(REQUEST, ''),
     requested: () => existsSync(place(REQUEST)),
     takeRequest: () => rmSync(place(REQUEST), { force: true }),
 
-    record: () => {
-      try {
-        return JSON.parse(readFileSync(place(RECORD), 'utf8'));
-      } catch (error) {
-        if (error.code === 'ENOENT') return null;
-        throw error;
-      }
+    record,
+    // When the last build was recorded, its record's `at`, or null before a first build: read
+    // again only once the file has changed, so that a builder with nothing to do can ask each
+    // second without reading a record that holds every post.
+    recordAt: () => {
+      const stat = statSync(place(RECORD), { throwIfNoEntry: false });
+      if (stat === undefined) return null;
+      const mark = `${stat.ino}:${stat.size}:${stat.mtimeMs}`;
+      if (seen?.mark !== mark) seen = { mark, at: record()?.at ?? null };
+      return seen.at;
     },
     writeRecord: (record) => whole(RECORD, `${JSON.stringify(record, null, 2)}\n`),
 

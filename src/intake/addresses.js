@@ -51,7 +51,7 @@ export function addressValues(post, run, name) {
     if (term) terms[field.name] = term.chain.map((one) => one.slug).join('/');
   }
   const date = post.dated ?? momentOf(post.fields.date ?? '') ?? run.ledger.posts[post.key]?.taken ?? run.nowText;
-  return { name, date, terms };
+  return { name, date, terms, timeZone: run.site.timeZone };
 }
 
 // A post on its own way comes before one a live preview shows whatever its status and moment,

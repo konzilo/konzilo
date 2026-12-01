@@ -98,7 +98,8 @@ export async function searchClient(window, { fetch = (...args) => window.fetch(.
   status.textContent = fill(count === 1 ? oneResult : results, { count, query, within })
     + (last > 1 ? fill(texts.page, { page, pages: last }) : '');
 
-  const dates = new Intl.DateTimeFormat(root.dataset.languageTag || undefined, { dateStyle: 'long', timeZone: 'UTC' });
+  // A result's date in the site's time zone.
+  const dates = new Intl.DateTimeFormat(root.dataset.languageTag || undefined, { dateStyle: 'long', timeZone: root.dataset.timeZone || 'UTC' });
   for (const hit of answer.hits) list.append(result(document, hit, dates));
 
   if (last > 1) {

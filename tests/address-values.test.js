@@ -105,11 +105,15 @@ const categories = (health = 'health') => ({
 });
 const frontmatter = (text) => Object.fromEntries(text.split('---\n')[1].trim().split('\n').map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 2)]));
 
-// A history of builds, each a day after the last, from what the last left.
+// A history of builds, each a day after the last, from what the last left; `address` the type's
+// address, or { address, timeZone } for a site that declares a time zone, a list of zones, one
+// per build, for one whose zone changes.
 function history(address, ...steps) {
   let ledger = null;
+  const { address: typeAddress = address, timeZone } = typeof address === 'string' ? {} : address;
   return steps.map((files, index) => {
-    const result = run(files, site(address), { ledger, now: new Date(`2026-11-${String(index + 1).padStart(2, '0')}T12:00:00Z`) });
+    const zone = Array.isArray(timeZone) ? timeZone[index] : timeZone;
+    const result = run(files, { ...site(typeAddress), ...(zone ? { timeZone: zone } : {}) }, { ledger, now: new Date(`2026-11-${String(index + 1).padStart(2, '0')}T12:00:00Z`) });
     ledger = JSON.parse(written(result)['.post-ids.json']);
     return result;
   });
@@ -128,6 +132,22 @@ describe('a post\'s address', () => {
     for (const [address, expected] of [['/{year}/{slug}/', '/2026/lanterns/'], ['/{year}/{month}/{slug}/', '/2026/03/lanterns/']]) {
       assert.equal(addressOf(history(address, { [STORY]: story(), ...categories() })[0]), expected);
     }
+  });
+
+  test('is its date\'s day in the site\'s time zone, while its content file keeps the moment in UTC', () => {
+    const zoned = { address: '/{year}/{month}/{day}/{slug}/', timeZone: 'Europe/Stockholm' };
+    const [result] = history(zoned, { [STORY]: story(), ...categories() });
+    assert.deepEqual(result.refusals, []);
+    assert.equal(addressOf(result), '/2026/03/08/lanterns/');
+    assert.equal(frontmatter(written(result)['stories/lanterns.md']).date, '2026-03-07T23:30:00Z');
+    const [behind] = history({ ...zoned, timeZone: 'America/New_York' }, { [STORY]: story({ date: '2026-10-05T03:00:00Z' }), ...categories() });
+    assert.equal(addressOf(behind), '/2026/10/04/lanterns/');
+  });
+
+  test('moves when the site\'s time zone changes its day, leaving the address it was live at as an old address', () => {
+    const [, moved] = history({ address: '/{year}/{month}/{day}/{slug}/', timeZone: [undefined, 'Europe/Stockholm'] }, { [STORY]: story(), ...categories() }, { [STORY]: story(), ...categories() });
+    assert.equal(addressOf(moved), '/2026/03/08/lanterns/');
+    assert.equal(frontmatter(written(moved)['stories/lanterns.md']).oldAddresses, '["/2026/03/07/lanterns/"]');
   });
 
   test('holds its term\'s whole path in a hierarchical taxonomy, and its slug in one that is not', () => {

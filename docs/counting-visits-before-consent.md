@@ -100,7 +100,7 @@ In `site-description.json`, under `consent.departures`, declare the departure wi
 }
 ```
 
-On the *Site settings* page, choose *Matomo* as the tag manager, with Matomo's address, the site's ID and its time zone. The consent texts for the right to object are among the *Consent texts*, each with a default in English and Swedish.
+On the *Site settings* page, choose *Matomo* as the tag manager, with Matomo's address, the site's ID and its time zone, which is the site's own, as its site description declares it, where it is left empty. The consent texts for the right to object are among the *Consent texts*, each with a default in English and Swedish.
 
 ## Example wording
 

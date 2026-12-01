@@ -317,6 +317,26 @@ describe('a build', () => {
     assert.deepEqual(readdirSync(join(site.siteFolder, 'content/articles')).sort(), ['launch.md', 'waiting.md']);
   });
 
+  test('keeps a waiting post\'s foreseen refusals through builds that leave it as it was, a failed one too, until it changes (ADR 0031)', async () => {
+    const WAITING = 'articles/aaaaaaaaaaaa.md';
+    const FORESEEN = [{ file: WAITING, field: { name: 'slug' }, name: 'refusal.address-held', values: { address: '/held/', holder: 'Another' }, reason: 'the address /held/ belongs to "Another"', foreseen: true, at: '2099-01-01T08:00:00Z' }];
+    const site = newSite({ [WAITING]: post('waiting', { status: 'scheduled', date: '2099-01-01T08:00:00Z' }), 'articles/bbbbbbbbbbbb.md': post('other') });
+    await site.build()();
+    const record = site.control.record();
+    site.control.writeRecord({ ...record, posts: { ...record.posts, [WAITING]: { ...record.posts[WAITING], foreseen: FORESEEN } } });
+    site.save({ 'articles/bbbbbbbbbbbb.md': post('other', {}, 'New words.') });
+    await site.build()();
+    assert.deepEqual(statusOf(site, WAITING).foreseen, FORESEEN, 'a build that leaves it as it was keeps them until the next check');
+    site.save({ 'articles/bbbbbbbbbbbb.md': post('other', {}, 'Newer words.') });
+    const failed = await site.build({ astro: async () => { throw Object.assign(new Error('no'), { stderr: 'it broke' }); } })();
+    assert.deepEqual(failed.reason, NOT_BUILT);
+    assert.deepEqual(statusOf(site, WAITING).foreseen, FORESEEN, 'and so does one that fails');
+    site.save({ [WAITING]: post('waiting', { status: 'scheduled', date: '2099-01-01T08:00:00Z' }, 'Changed.') });
+    await site.build()();
+    assert.equal(statusOf(site, WAITING).status, 'scheduled');
+    assert.equal(statusOf(site, WAITING).foreseen, undefined, 'a version saved since is checked afresh');
+  });
+
   test('takes a scheduled post once its moment has passed', async () => {
     const moment = new Date(Math.ceil((Date.now() + 2000) / 1000) * 1000).toISOString().replace('.000', '');
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first', { status: 'scheduled', date: moment }), 'articles/bbbbbbbbbbbb.md': post('second') });

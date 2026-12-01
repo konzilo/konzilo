@@ -227,7 +227,7 @@ function editors(store) {
   // each minute; and with them each share link whose post was published, of a kind the server
   // does not allow, or past its ceiling ended, and the builder told which are open (ADR 0032).
   const retention = retentionDuty({ store });
-  const consent = consentRetention({ store });
+  const consent = consentRetention({ store, timeZone: () => described().timeZone });
   const violations = violationsDuty({ store });
   const shareDuty = { run: () => void service.shareDuty()?.catch((error) => console.error(`The service's retention of share links broke: ${error.stack ?? error.message}`)) };
   const forgetWhatIsOld = () => {

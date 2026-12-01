@@ -16,7 +16,8 @@ import { DRAFT, POST_STATUSES } from '../format/post-status.js';
 import { PUBLISHED_WITH, TRANSLATIONS_TOGETHER } from '../format/publishing-sets.js';
 import { declaredNames, INSERT, postListModel } from '../site-description.js';
 import { SHARING_SAFE, SHARING_SIZE } from '../format/article-parts.js';
-import { WITHOUT_STORAGE } from '../format/tag-manager.js';
+import { TAG_MANAGER_GROUP, WITHOUT_STORAGE } from '../format/tag-manager.js';
+import { UTC } from '../format/time-zone.js';
 import { DISPLAY_WIDTH_WIDGET, FOCAL_POINT_WIDGET, IMAGE_WIDGET, LOSSLESS_WIDGET } from './image/widget.js';
 import { DOCUMENT_COVER_WIDGET, DOCUMENT_FILE_WIDGET, DOCUMENT_PAGES_WIDGET } from './document/widget.js';
 import { framesOf } from './image/frames.js';
@@ -266,9 +267,13 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     fields,
   });
 
+  // Matomo's time zone, where the Tag manager settings give none, is the site's, which its field
+  // shows as its default on a site that declares one (ADR 0050).
+  const zoned = (group) => (group.name !== TAG_MANAGER_GROUP || description.timeZone === UTC ? group.settings
+    : group.settings.map((setting) => (setting.name === 'timeZone' ? { ...setting, default: description.timeZone } : setting)));
   const groupField = (group) => {
     const parts = [
-      ...settingFields(group.settings),
+      ...settingFields(zoned(group)),
       ...group.parts.map((one) => part(one.name, one.label, one.description, settingFields(one.settings))),
       ...(group.types === null ? [] : [part('types', say('perType'), null, group.types.map((one) => part(one.type, one.label, null, settingFields(one.settings))))]),
       ...(group.each ?? []).map((one) => part(one.name, one.label, null, settingFields(one.settings))),
@@ -412,7 +417,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   const postField = (field, type) => {
     switch (field.kind) {
       case 'date':
-        return { name: 'date', label: say('date'), widget: 'datetime', required: false, picker_utc: true, ...within(SAME_IN_EACH) };
+        // Taken in the browser's zone, which the editor names under it, and written in UTC (ADR 0071).
+        return { name: 'date', label: say('date'), widget: 'datetime', required: false, input_timezone: 'local', output_utc: true, ...within(SAME_IN_EACH) };
       case 'modified':
         return null;
       case 'excerpt':
@@ -883,7 +889,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   return {
     load_config_file: false,
     // Konzilo's own, which the editor takes out before Sveltia sees the rest: the interface
-    // language this configuration is in, where this copy of the site has its live preview,
+    // language this configuration is in, the site's time zone, which a post's address and the
+    // form's moments name, where this copy of the site has its live preview,
     // and the collections whose posts it shows, every type's, one without an address on a page
     // of the preview's own (ADR 0082), the site's own components, which
     // its bodies may hold beside the core's elements, the fields of each field group, by the
@@ -894,6 +901,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     // which the *Share links* page lists (ADR 0032).
     konzilo: {
       language: interfaceLanguage,
+      timeZone: description.timeZone,
       ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).map((type) => type.collection) } }),
       ...(Object.keys(components).length === 0 ? {} : { components }),
       ...(Object.keys(description.forms ?? {}).length === 0 ? {} : { forms: true }),

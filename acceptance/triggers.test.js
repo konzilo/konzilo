@@ -1,9 +1,11 @@
 // A scheduled post's triggers in real Sveltia on its test repository, with no Compose, in the three
 // browser engines (ADR 0076): added beside the date by the keyboard alone, each control named for a
 // screen reader, saved as rows in the source file, a moment alone kept in the date as it always
-// was; a window wholly passed and a cycle stopped at Save, in words of the catalogues; each
-// trigger ticked on the Publishing page where it has happened; and a waiting post that will be
-// refused at its moment listed there, with its moment and each refusal (ADR 0031).
+// was; each moment taken in the browser's time zone, named, and written in UTC, with a warning
+// where the browser's zone is not the site's; a window wholly passed and a cycle stopped at Save, in
+// words of the catalogues; each trigger ticked on the Publishing page where it has happened; and a
+// waiting post that will be refused at its moment listed there, with its moment and each refusal
+// (ADR 0031).
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -74,10 +76,11 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
     };
 
     before(async () => {
-      const declared = JSON.parse(readFileSync(`${core}site-template/files/site-description.json`, 'utf8'));
+      // A site in Stockholm, edited in a browser there.
+      const declared = { ...JSON.parse(readFileSync(`${core}site-template/files/site-description.json`, 'utf8')), timeZone: 'Europe/Stockholm' };
       const config = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
       site = await openFieldPage({ engine, config: { ...config, backend: { name: 'test-repo' } } });
-      ({ page, seen } = await site.newPage({ viewport: { width: 1400, height: 1200 } }));
+      ({ page, seen } = await site.newPage({ timeZone: 'Europe/Stockholm', viewport: { width: 1400, height: 1200 } }));
       await page.getByRole('button', { name: 'Work with Test Repository' }).click();
       await page.getByText('Articles', { exact: true }).first().waitFor();
     }, { timeout: 120_000 });
@@ -89,6 +92,8 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const moment = date().locator('input[type="datetime-local"]');
       await moment.scrollIntoViewIfNeeded();
       await moment.fill('2999-01-01T09:00');
+      // The browser's zone, named under the date, with no warning, since it is the site's.
+      await status().getByText('In your browser\'s time zone, Europe/Stockholm.', { exact: true }).waitFor();
 
       // An alternative beside the date's moment, on its row: the date goes into the row with it.
       await press(status(), '+ Or another trigger');
@@ -97,7 +102,8 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const first = row.getByRole('group', { name: 'Trigger 1 on row 1' });
       const second = row.getByRole('group', { name: 'Trigger 2 on row 1' });
       assert.equal(await first.getByRole('combobox', { name: 'Trigger', exact: true }).inputValue(), 'moment');
-      assert.equal(await first.getByLabel('Date and time (UTC)').inputValue(), '2999-01-01T09:00');
+      assert.equal(await first.getByLabel('Date and time', { exact: true }).inputValue(), '2999-01-01T09:00');
+      await status().getByText(/In your browser's time zone, Europe\/Stockholm\.$/).waitFor();
       assert.equal(await second.getByRole('combobox', { name: 'Trigger', exact: true }).inputValue(), 'published');
 
       // Its conditions: an article, or words in its title.
@@ -123,7 +129,8 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       if (held) {
         assert.equal(held.status, 'scheduled');
         assert.equal(held.date, undefined, 'the moment is among the triggers');
-        assert.deepEqual(held.triggers.map((one) => one.map(({ since, ...trigger }) => trigger)), [[{ moment: '2999-01-01T09:00:00Z' }, { published: [[{ type: 'article' }, { words: 'launch' }]] }]]);
+        // 09:00 in Stockholm in winter is 08:00 in UTC.
+        assert.deepEqual(held.triggers.map((one) => one.map(({ since, ...trigger }) => trigger)), [[{ moment: '2999-01-01T08:00:00Z' }, { published: [[{ type: 'article' }, { words: 'launch' }]] }]]);
         assert.match(held.triggers[0][1].since, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
         assert.ok(held.triggers[0][1].since >= pressed, `it counts from the save, not from its last change: ${held.triggers[0][1].since} before ${pressed}`);
       }
@@ -135,7 +142,27 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const alone = await saved();
       if (alone) {
         assert.equal(alone.triggers, undefined);
-        assert.match(String(alone.date), /^2999-01-01T09:00:00(?:\.000)?Z$/);
+        assert.match(String(alone.date), /^2999-01-01T08:00:00(?:\.000)?Z$/);
+      }
+      // 09:00 in Stockholm in summer is 07:00 in UTC.
+      await date().locator('input[type="datetime-local"]').fill('2999-07-01T09:00');
+      const summer = await saved();
+      if (summer) assert.match(String(summer.date), /^2999-07-01T07:00:00(?:\.000)?Z$/);
+    });
+
+    test('warns under the date and under the triggers where the browser\'s zone is not the site\'s, naming both', async () => {
+      const own = await site.newPage({ timeZone: 'Europe/London', viewport: { width: 1400, height: 1200 } });
+      try {
+        await own.page.getByRole('button', { name: 'Work with Test Repository' }).click();
+        await openNew(own.page, 'articles');
+        await own.page.getByRole('radio', { name: 'Scheduled' }).click();
+        const ownStatus = own.page.locator('section.field[data-key-path="group-status"]');
+        const warning = 'In your browser\'s time zone, Europe/London, which is not the site\'s, Europe/Stockholm.';
+        await ownStatus.getByText(warning, { exact: true }).waitFor();
+        await ownStatus.getByRole('button', { name: '+ And another row', exact: true }).click();
+        await ownStatus.getByText(new RegExp(`${warning.replace(/[.()/]/g, '\\$&')}$`)).waitFor();
+      } finally {
+        await own.context.close();
       }
     });
 
@@ -146,7 +173,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const trigger = status().getByRole('group', { name: 'Trigger 1 on row 1' });
       const conditions = trigger.getByRole('group', { name: 'Conditions, row 1' });
       await conditions.getByRole('combobox', { name: 'Condition', exact: true }).selectOption('window');
-      await conditions.getByLabel('To (UTC)').fill('2020-01-01T09:00');
+      await conditions.getByLabel('To', { exact: true }).fill('2020-01-01T09:00');
       await refusedWith('A trigger\'s window has passed: its end needs to lie ahead. Change it, remove it, or choose another status.');
       assert.match(await page.evaluate(() => window.location.hash), /\/new$/, 'nothing is saved');
 

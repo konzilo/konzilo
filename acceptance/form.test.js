@@ -203,7 +203,8 @@ describe('field groups in Sveltia', () => {
     await open('articles');
     assert.deepEqual(await sections(), ['group-name', 'group-status', 'image', 'group-terms', 'group-headline', 'standfirst', 'body', 'teaser', 'search', 'sharing', 'structured', 'otherAddresses']);
     await holds('group-name', ['Working name', 'Breadcrumb', 'Slug']);
-    await holds('group-status', ['Status', 'UTC']);
+    await holds('group-status', ['Status']);
+    await group('group-status').getByText(/^In your browser's time zone, \S+(?:, which is not the site's, \S+)?\.$/).waitFor();
     await holds('group-terms', ['Authors', 'Category', 'Topics']);
     await holds('group-headline', ['+ Add an eyebrow', 'Main headline', '+ Add a subheadline']);
     await group('search').scrollIntoViewIfNeeded();
@@ -221,7 +222,8 @@ describe('field groups in Sveltia', () => {
       await open(collection);
       assert.deepEqual(await sections(), order, collection);
       await holds('group-name', ['Title', 'Breadcrumb', 'Slug']);
-      await holds('group-status', ['Status', 'UTC']);
+      await holds('group-status', ['Status']);
+      await group('group-status').getByText(/^In your browser's time zone, \S+(?:, which is not the site's, \S+)?\.$/).waitFor();
       assert.equal(await group('group-status').getByLabel('Date', { exact: true }).getAttribute('type'), 'datetime-local');
       await group('teaser').scrollIntoViewIfNeeded();
       await page.locator('button[aria-expanded]', { hasText: 'Teaser' }).first().waitFor();
@@ -505,7 +507,7 @@ describe('the interface language in Sveltia', () => {
     assert.equal(await status.getByText('Datum', { exact: true }).filter({ visible: true }).count(), 0, 'no label of its own');
     await status.getByRole('button', { name: 'Nu', exact: true }).waitFor();
     assert.equal(await below(date, choices), true, 'the date and time under the choices');
-    assert.equal(await below(status.getByText('UTC', { exact: true }), date), true, 'the time zone under them');
+    assert.equal(await below(status.getByText(/^I webbläsarens tidszon, \S+(?:, som inte är webbplatsens, \S+)?\.$/), date), true, 'the time zone under them');
     assert.equal(await status.getByText(/Draft|Scheduled|Published|Date|Now/).count(), 0, 'nothing in English');
   });
 
@@ -526,7 +528,7 @@ describe('the interface language in Sveltia', () => {
       for (const choice of ['Utkast', 'Schemalagd', 'Publicerad']) await choices.getByRole('radio', { name: choice }).waitFor();
       assert.equal(await status.getByLabel('Datum', { exact: true }).getAttribute('type'), 'datetime-local');
       assert.equal(await status.getByText('Datum', { exact: true }).filter({ visible: true }).count(), 0, 'no label of its own');
-      await status.getByText('UTC', { exact: true }).waitFor();
+      await status.getByText(/^I webbläsarens tidszon, \S+(?:, som inte är webbplatsens, \S+)?\.$/).waitFor();
       assert.equal(await status.getByText(/Draft|Scheduled|Published|Date|Now/).count(), 0, 'nothing in English');
       await page.locator('section.field[data-key-path="teaser"]').scrollIntoViewIfNeeded();
       await bar('Puff').waitFor();

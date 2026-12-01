@@ -19,6 +19,7 @@ import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
 import { buildControl } from '../src/build/record.js';
 import { editorsService } from '../src/service/editors.js';
 import { MAIL_SETTING } from '../src/service/mail.js';
+import { SHARE_MAILS, shareMail } from '../src/service/share-pages.js';
 import { shareLinks } from '../src/service/shares.js';
 import { openStore } from '../src/service/store.js';
 import { sourcePost } from './lib/intake.js';
@@ -1005,4 +1006,11 @@ describe('share links', () => {
     assert.equal((await follow(link)).posted.status, 403);
     assert.deepEqual((await siteList()).body.shares.map(({ state }) => state), ['revoked']);
   });
+});
+
+test('a personal link\'s mail names when the link ends in the site\'s time zone, named, in the site\'s language, and in UTC on a site that declares none', () => {
+  const ends = new Date('2026-11-04T23:30:00Z');
+  assert.match(shareMail(SHARE_MAILS.link, 'en', { name: 'Ebba', link: 'x', ends }, 'Europe/Stockholm').text, /It works until 5 November 2026 at 00:30 Europe\/Stockholm,/);
+  assert.match(shareMail(SHARE_MAILS.link, 'sv', { name: 'Ebba', link: 'x', ends }, 'Europe/Stockholm').text, /5 november 2026 kl. 00:30 Europe\/Stockholm/);
+  assert.match(shareMail(SHARE_MAILS.link, 'en', { name: 'Ebba', link: 'x', ends }).text, /It works until 4 November 2026 at 23:30 UTC,/);
 });

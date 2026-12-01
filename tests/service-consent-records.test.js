@@ -496,6 +496,28 @@ describe('the consent records, for Admins', () => {
     assert.match(swedish, /\r\n6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b,2026-11-09 23:59:59,/);
   });
 
+  test('counts each day and gives each moment in the site\'s time zone, named, where the site declares one', async () => {
+    const zoned = editorsService({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', rolesToken: 'roles', control: buildControl(join(folder, 'control')), store, get: forgejo, site: () => ({ timeZone: 'Europe/Stockholm' }) });
+    const there = createServer((incoming, outgoing) => zoned.request(incoming, outgoing));
+    await new Promise((go) => there.listen(0, '127.0.0.1', go));
+    const at = `http://127.0.0.1:${there.address().port}`;
+    try {
+      consentRecordStore(store).keepRevision(published(), new Date('2026-11-01T00:00:00Z'));
+      consentRecordStore(store).keep(recordOf({ id: ADA, chosen: '2026-11-04T23:30:00.000Z' }));
+      consentRecordStore(store, { timeZone: () => 'Europe/Stockholm' }).notStored(new Date('2026-11-04T23:45:00Z'));
+      const days = await (await fetch(`${at}/_konzilo/consent-records?from=2026-11-04&to=2026-11-05`, { headers: ADMIN })).json();
+      assert.deepEqual(days.days.map(({ day, accept, notStored }) => [day, accept, notStored]), [['2026-11-04', 0, 0], ['2026-11-05', 1, 1]]);
+      const csv = await (await fetch(`${at}/_konzilo/consent-records.csv?from=2026-11-05&to=2026-11-05&separator=comma&language=en`, { headers: ADMIN })).text();
+      assert.match(csv, /^\uFEFF?Consent ID,Made at \(Europe\/Stockholm\),/);
+      assert.match(csv, new RegExp(`\r\n${ADA},2026-11-05 00:30:00,`));
+      const before = await (await fetch(`${at}/_konzilo/consent-records.csv?from=2026-11-04&to=2026-11-04&separator=comma&language=en`, { headers: ADMIN })).text();
+      assert.doesNotMatch(before, new RegExp(ADA), 'not on the day before in the site\'s zone');
+    } finally {
+      there.closeAllConnections();
+      await new Promise((go) => there.close(go));
+    }
+  });
+
   test('is an Admin\'s alone: an Editor is told only that, and whoever may not write nothing', async () => {
     keepAdaAndBea();
     for (const path of ['/_konzilo/consent-records?from=2026-11-10&to=2026-11-10', `/_konzilo/consent-records?id=${ADA}`, '/_konzilo/consent-records.csv?from=2026-11-10&to=2026-11-10&separator=comma']) {

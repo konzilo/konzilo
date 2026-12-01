@@ -56,9 +56,11 @@ export function isPublicBuild(base, environment = process.env) {
 const made = new Map();
 
 // What a site's templates, and the core's own components, need to know of
-// the public site: `{ locale, languageTag, origin }`, the site's language as
-// its locale (null when the description declares none) and as its
-// language tag, and the public host's origin. Given `url`, Astro.url, the
+// the public site: `{ locale, languageTag, timeZone, origin }`, the site's
+// language as its locale (null when the description declares none) and as
+// its language tag, its time zone by its IANA name, UTC when the description
+// declares none, which a template may hand on, such as to a design system,
+// and the public host's origin. Given `url`, Astro.url, the
 // language is that of the page at the address: on a site in
 // several languages the language of its prefix below the site's base, or
 // the main language for a page below none; without one, and on a site in one
@@ -71,14 +73,14 @@ export function publicSite(url = null) {
   const host = origin();
   const key = `${file}\n${host}`;
   if (!made.has(key)) {
-    const { language, languages } = describedSite();
-    made.set(key, { site: Object.freeze({ locale: language, languageTag: languageTag(language), origin: host }), languages });
+    const { language, languages, timeZone } = describedSite();
+    made.set(key, { site: Object.freeze({ locale: language, languageTag: languageTag(language), timeZone, origin: host }), languages });
   }
   const { site, languages } = made.get(key);
   if (url === null || languages.length <= 1) return site;
   // Below the base a build is made for, which Vite gives the site's pages.
   const { locale } = pageLanguage(url.pathname, languages, import.meta.env?.BASE_URL ?? '/');
-  return Object.freeze({ locale, languageTag: languageTag(locale), origin: host });
+  return Object.freeze({ locale, languageTag: languageTag(locale), timeZone: site.timeZone, origin: host });
 }
 
 // The language tag of `language`, as a template's helper takes it: the page's address,

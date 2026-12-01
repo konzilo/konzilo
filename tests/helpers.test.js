@@ -3,12 +3,43 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { authorsOf, builtInType, countOf, legalPages, longDate, metaLine, oneLine, ordered, postalAddress, summary, termPath } from '@kntnt/konzilo/astro/helpers';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { dayOfField } from '../src/format/time-zone.js';
 import { siteDescription } from '../src/site-description.js';
 
 test('longDate writes a date as the same long date in each language', () => {
   const dates = ['2001-02-03T04:05:06Z'];
   assert.equal(longDate(new Date(dates[0]), 'en-GB'), '3 February 2001', 'a known long date');
   assert.equal(longDate(new Date(dates[0]), 'sv-SE'), '3 februari 2001');
+});
+
+// Runs `read` at the root of a site whose description declares `timeZone`, as a site's build runs.
+function inSite(timeZone, read) {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-zone-'));
+  const back = process.cwd();
+  writeFileSync(join(folder, 'site-description.json'), JSON.stringify({ language: 'en_GB', timeZone, images: { smallestWidth: 400, displayWidth: 1280 }, types: { page: { collection: 'pages', address: '/{slug}/', elements: ['paragraph'] } } }));
+  try {
+    process.chdir(folder);
+    read();
+  } finally {
+    process.chdir(back);
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+test('longDate writes a post\'s date in the site\'s time zone, and a field of type date as the day it holds', () => {
+  inSite('Europe/Stockholm', () => {
+    assert.equal(longDate(new Date('2026-11-04T23:30:00Z'), 'en-GB'), '5 November 2026');
+    assert.equal(longDate(new Date('2026-11-04T23:30:00Z'), 'sv-SE'), '5 november 2026');
+    assert.equal(longDate(dayOfField('2026-11-05', 'Europe/Stockholm'), 'en-GB'), '5 November 2026');
+  });
+  inSite('America/New_York', () => {
+    assert.equal(longDate(new Date('2026-11-05T03:00:00Z'), 'en-GB'), '4 November 2026');
+    assert.equal(longDate(dayOfField('2026-11-05', 'America/New_York'), 'en-GB'), '5 November 2026', 'a field of type date, behind UTC');
+  });
+  assert.equal(longDate(new Date('2026-11-04T23:30:00Z'), 'en-GB'), '4 November 2026', 'in UTC outside a site');
 });
 
 test('termPath writes a term after its parents', async () => {
@@ -159,6 +190,12 @@ describe('metaLine writes a post\'s meta line by its type\'s format in the page\
   test('gives the format\'s words, the date in the page\'s language, the category\'s name and the authors after each other, by a comma', async () => {
     assert.equal(await line('Published on {date} in {category} by {authors}'), 'Published on <1 October 2026|2026-10-01T08:00:00.000Z> in Local news by Rafael Berg, Ines Holm');
     assert.equal(await line('Av {authors}, publicerad den {date} under {category}', { language: 'sv-SE' }), 'Av Rafael Berg, Ines Holm, publicerad den <1 oktober 2026|2026-10-01T08:00:00.000Z> under Local news');
+  });
+
+  test('gives the date in the site\'s time zone', async () => {
+    const site = siteDescription({ ...declared, timeZone: 'Europe/Stockholm' });
+    const late = article({ date: new Date('2026-11-04T23:30:00Z') });
+    assert.equal(await line('Published on {date}', { site, entry: late }), 'Published on <5 November 2026|2026-11-04T23:30:00.000Z>');
   });
 
   test('links each author and the category to its page where its taxonomy declares an address, the category by its path', async () => {

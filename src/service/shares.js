@@ -29,6 +29,7 @@ import { dirname, extname, join, normalize, sep } from 'node:path';
 import { catalogueFor } from '../catalogues.js';
 import { cookieIn } from '../cookies.js';
 import { documentHeaders, documentTag } from '../format/documents.js';
+import { UTC } from '../format/time-zone.js';
 import { postParts } from '../intake/source.js';
 import { chosenIn } from '../intake/settings.js';
 import { postOf, SHARE_FAILED, SHARE_ID, SHARE_PAGES_FOLDER, SHARE_PATH, shareBuiltIn } from '../share-builds.js';
@@ -240,7 +241,8 @@ export function shareStore(store) {
 // builder writes each share's build in, each in a folder by the link's ID. `requests`: the file the
 // builder reads the open links from. `previewOrigin`: the preview's host's, where a link opens.
 // `siteOrigin`: the public site's, which a link ended by publishing leads to. `language()`: the
-// site's language, which the share's own pages are in. `personOf(credential)`: who is asking, as
+// site's language, which the share's own pages are in. `timeZone()`: the site's time zone, which a
+// personal link's mail names its end in. `personOf(credential)`: who is asking, as
 // editors.js has it, { login, admin() }, or null for whoever may not write. `isPost(path)`: whether
 // a source file is a post. `readSource(path, { signal })`: a file of the source as it stands, its
 // text, or null where there is none, given up as `signal` aborts. `settingsWait`: how long the site
@@ -253,7 +255,7 @@ export function shareStore(store) {
 // page's list of the records still kept, and the timed duty ends every open link. `now()`: the
 // moment. `newSecret()`, `newId()`: 32 and 16 random bytes. `newCode()`: a one-time code's number,
 // below a million.
-export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, personOf, isPost = () => true, readSource, deliver = null, postTitles = async () => new Map(), kinds = SERVER_DEFAULTS.kinds, ceilings = SERVER_DEFAULTS.ceilings, settingsWait = SETTINGS_WAIT, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16), newCode = () => randomInt(0, 1_000_000) }) {
+export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, timeZone = () => UTC, personOf, isPost = () => true, readSource, deliver = null, postTitles = async () => new Map(), kinds = SERVER_DEFAULTS.kinds, ceilings = SERVER_DEFAULTS.ceilings, settingsWait = SETTINGS_WAIT, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16), newCode = () => randomInt(0, 1_000_000) }) {
   const links = shareStore(store);
   // Whether the server allows a kind of link; a link of a kind it does not is no link at all.
   const allowed = (kind) => kinds.includes(kind);
@@ -492,7 +494,7 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     if (kind === PERSONAL) {
       // The link goes to its recipient alone, and is not kept where it could not be mailed.
       try {
-        await mailTo(address, shareMail(SHARE_MAILS.link, pageLanguage(), { name: person.name ?? person.login, link, ends }));
+        await mailTo(address, shareMail(SHARE_MAILS.link, pageLanguage(), { name: person.name ?? person.login, link, ends }, timeZone()));
       } catch (error) {
         links.remove(id);
         writeOpenLinks();

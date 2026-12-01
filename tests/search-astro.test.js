@@ -284,6 +284,14 @@ describe('the search page\'s script', () => {
     assert.equal(document.querySelector('.konzilo-search-pages').hidden, true);
   });
 
+  test('writes a result\'s date in the site\'s time zone, which the page names, and in UTC where it names none', async () => {
+    const hit = { document: { address: '/hello/', title: 'Hello', type: 'post', label: 'Article', date: Date.parse('2026-11-04T23:30:00Z') / 1000 }, highlights: [] };
+    assert.doesNotMatch(page, /data-time-zone/, 'a site that declares no zone');
+    assert.deepEqual((await searched(page, '?q=hello', () => found([hit]))).texts('.konzilo-search-results time'), ['4 November 2026']);
+    const zoned = page.replace('data-konzilo-search=', 'data-time-zone="Europe/Stockholm" data-konzilo-search=');
+    assert.deepEqual((await searched(zoned, '?q=hello', () => found([hit]))).texts('.konzilo-search-results time'), ['5 November 2026']);
+  });
+
   test('passes a filter by type on to the route, and leads to the other pages of results', async () => {
     const hits = Array.from({ length: 10 }, (_, index) => ({ document: { address: `/p${index}/`, title: `P${index}`, type: 'post', label: 'Article' }, highlights: [] }));
 

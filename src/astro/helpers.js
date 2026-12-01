@@ -17,7 +17,8 @@
 
 import { writeMetaLine } from '../meta-line.js';
 import { articleAuthors } from './authors.js';
-import { describedSite, pageLanguage, settingsEntry } from './languages.js';
+import { longDateIn } from '../format/time-zone.js';
+import { describedSite, pageLanguage, settingsEntry, siteTimeZone } from './languages.js';
 import { metaLineValues } from './meta-line.js';
 import { languageTagOf } from './public-site.js';
 
@@ -25,12 +26,14 @@ import { languageTagOf } from './public-site.js';
 export const TERM_SEPARATOR = ' › ';
 
 // A date as a long date in a language, as Intl's `dateStyle: 'long'`
-// writes it in UTC: `3 February 2001` in British English, `3 februari 2001`
-// in Swedish, `February 3, 2001` in American English. `language`: the
-// page's address, Astro.url, whose language it takes, or a
-// language tag such as `sv-SE`.
+// writes it in the site's time zone: `3 February 2001` in British English,
+// `3 februari 2001` in Swedish, `February 3, 2001` in American English.
+// `language`: the page's address, Astro.url, whose language it takes, or a
+// language tag such as `sv-SE`. A post's date and modified are the day they
+// fall on in the site's zone; a field of type `date` is the day it holds
+// (format/time-zone.js).
 export function longDate(date, language) {
-  return new Intl.DateTimeFormat(languageTagOf(language), { dateStyle: 'long', timeZone: 'UTC' }).format(date);
+  return longDateIn(date, languageTagOf(language), siteTimeZone());
 }
 
 // A term's name after its parents' names, the topmost first, each after
@@ -165,7 +168,7 @@ export async function metaLine(entry, language, { site = describedSite(), settin
   const given = settings ?? (await content.getEntry({ collection: 'settings', id: settingsEntry(languageIn(language, site.languages, base), site.languages) }))?.data;
   const format = given?.metaLine?.types?.[type.name]?.format;
   if (typeof format !== 'string') return [];
-  const values = await metaLineValues(entry, type, { site, base: base.replace(/\/$/, ''), day: (date) => longDate(date, tag), ...content });
+  const values = await metaLineValues(entry, type, { site, base: base.replace(/\/$/, ''), day: (date) => longDateIn(date, tag, site.timeZone), ...content });
   return writeMetaLine(format, values, tag);
 }
 

@@ -17,10 +17,11 @@
 // too; site-settings.js and site-languages.js read the entries with Astro's
 // own functions.
 
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { contentValues, publicAddress } from '../format/addresses.js';
 import { START_ENTRY } from '../format/start-page.js';
+import { UTC } from '../format/time-zone.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE, TRANSLATION_KEY } from '../site-description.js';
 
 // The content folder the collections read: content/ in the site repository,
@@ -70,6 +71,12 @@ export function describedSite() {
   const file = resolve(SITE_DESCRIPTION_FILE);
   if (!read.has(file)) read.set(file, readSiteDescription(file));
   return read.get(file);
+}
+
+// The site's time zone, by its IANA name, as the site description declares it: UTC for a site
+// that declares none, and where there is no site description at all, as outside a site.
+export function siteTimeZone() {
+  return existsSync(resolve(SITE_DESCRIPTION_FILE)) ? describedSite().timeZone : UTC;
 }
 
 // The site's languages, as the site description reads them, each
@@ -136,15 +143,15 @@ export function entryName(id, languages) {
 // getCollection() gives it: its language's prefix and its type's address in
 // that language, filled with its slug or path, its id within its language's
 // folder, its date and its term, whose path `read` gives from the term files
-// (termFilesIn()); null for a type without an address, or an entry in a
-// folder of no language of the site's. The start page an Admin chose, the
-// entry START_ENTRY (collections.js), is at the start page's address.
-export function entryAddress(type, entry, languages, read = termFilesIn()) {
+// (termFilesIn()), its date's day in `timeZone`, the site's own by default; null for a type
+// without an address, or an entry in a folder of no language of the site's. The start page an
+// Admin chose, the entry START_ENTRY (collections.js), is at the start page's address.
+export function entryAddress(type, entry, languages, { read = termFilesIn(), timeZone = siteTimeZone() } = {}) {
   if (type.address === null) return null;
   if (isStartEntry(entry.id)) return startAddress(languages[0] ?? null, languages);
   const language = entryLanguage(entry.id, languages);
   if (languages.length > 1 && language === null) return null;
-  return publicAddress(type, contentValues(type, entryName(entry.id, languages), entry.data, read), language);
+  return publicAddress(type, contentValues(type, entryName(entry.id, languages), entry.data, read, timeZone), language);
 }
 
 // Whether an entry, by its id, is the start page an Admin chose, which its type's

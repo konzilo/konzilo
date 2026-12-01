@@ -109,8 +109,8 @@ describe('a build of a site that declares its language', () => {
     assert.match(html, /<link rel="alternate" href="https:\/\/www\.example\.com\/first\/">/);
   });
 
-  test('hands a template the site\'s locale, its language tag and the public host\'s origin', () => {
-    assert.deepEqual(JSON.parse(site.output('public-site.json')), { locale: 'sv_SE', languageTag: 'sv-SE', origin: ORIGIN });
+  test('hands a template the site\'s locale, its language tag, its time zone and the public host\'s origin', () => {
+    assert.deepEqual(JSON.parse(site.output('public-site.json')), { locale: 'sv_SE', languageTag: 'sv-SE', timeZone: 'UTC', origin: ORIGIN });
   });
 });
 
@@ -126,7 +126,7 @@ describe('a build of a site that declares no language', () => {
   test('says lang="en" on every page, and hands a template no locale', () => {
     assert.equal(site.built.status, 0, `${site.built.stdout}\n${site.built.stderr}`);
     for (const page of pages) assert.match(site.output(page), /^<!DOCTYPE html><html lang="en">/, page);
-    assert.deepEqual(JSON.parse(site.output('public-site.json')), { locale: null, languageTag: 'en', origin: ORIGIN });
+    assert.deepEqual(JSON.parse(site.output('public-site.json')), { locale: null, languageTag: 'en', timeZone: 'UTC', origin: ORIGIN });
   });
 });
 

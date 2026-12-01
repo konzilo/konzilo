@@ -1,6 +1,6 @@
 # ADR 0025: Declare the content model in one JSON site description
 
-**Date:** 2026-11-03, amended 2026-11-11, 2026-11-12, 2026-11-13 and 2026-11-25 · **Status:** Accepted as a technical choice; Thomas may veto. So are the choices for a site's own demo content, which a demo site shows itself with: that it is kept in `demo-content/` at the site repository's root, that it takes the core's place whole, and that Compose's seed reads it from the site repository, mounted read-only. So is how demo content holds a scheduled post: as a post dated ahead, which a copy without Compose leaves out. So are the agent's choices of how it holds a draft (2026-11-25): as a post whose frontmatter says `status: draft`, a key only demo content carries, rather than a source file kept beside the content files; `draft` the one status demo content says, another read as none; a draft dated ahead a draft all the same, its date kept; a copy without Compose leaving it out and naming it, with each link and menu entry that leads to it; and the site template's draft, *Distant workshops and the river*, an article with no date and no image.
+**Date:** 2026-11-03, amended 2026-11-11, 2026-11-12, 2026-11-13, 2026-11-25 and 2026-12-01 · **Status:** Accepted as a technical choice; Thomas may veto. So are the choices for a site's own demo content, which a demo site shows itself with: that it is kept in `demo-content/` at the site repository's root, that it takes the core's place whole, and that Compose's seed reads it from the site repository, mounted read-only. So is how demo content holds a scheduled post: as a post dated ahead, which a copy without Compose leaves out. So are the agent's choices of how it holds a draft (2026-11-25): as a post whose frontmatter says `status: draft`, a key only demo content carries, rather than a source file kept beside the content files; `draft` the one status demo content says, another read as none; a draft dated ahead a draft all the same, its date kept; a copy without Compose leaving it out and naming it, with each link and menu entry that leads to it; and the site template's draft, *Distant workshops and the river*, an article with no date and no image.
 
 ## Decision
 
@@ -18,10 +18,10 @@
   | `number` | `number` | `4.5` | `number` |
   | `integer` | `number` | `7` | whole `number` |
   | `boolean` | `toggle` | `true`, `false` | `boolean`, always present |
-  | `date` | `date` | `2026-11-05` | `Date`, midnight UTC |
+  | `date` | `date` | `2026-11-05` | `Date` on that day in UTC and in the site's time zone ([ADR 0083](0083-let-a-site-declare-its-time-zone-and-show-and-take-every-date-and-time-in-it.md)) |
 
   Field names are letters, digits and underscores starting with a lowercase letter. A required field left empty refuses the post, naming the field; a wrong value says so: `readingTime: the site cannot publish "seven" as a whole number`.
-- **It also declares** `menus`, `settings`, `images`, `language` or `languages`, `presentations`, `forms`, `components`, `search`, `security` and `consent`, each in its own ADR.
+- **It also declares** `menus`, `settings`, `images`, `language` or `languages`, `timeZone`, `presentations`, `forms`, `components`, `search`, `security` and `consent`, each in its own ADR.
 - **Nothing else is accepted.** An unknown key, an element the rules do not know, two collections with one name: the checker names every problem by its path, and the description is refused whole.
 - **One checker, in the npm package.** The intake and Astro's `collections()` both run it, so every build and every start of the dev server checks the description. A deploy checks it before it switches.
 - **Astro makes one collection per type and per taxonomy,** each with a strict schema, so a template meets exactly the declared fields, typed. A changed description gives a build first and then a restart of the dev server, since a file of the old one fails the new schema and Astro stops watching a collection that fails to load.

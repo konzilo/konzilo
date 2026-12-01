@@ -7,7 +7,9 @@
 // of sight (groups/menu.js), and each row is a group of its triggers, each with its kind, what it
 // waits for and a button to remove it, and a button to add another on the row; a post-published
 // trigger's conditions are rows the same way. Every control is the browser's own, labelled, so
-// that the keyboard and a screen reader reach each one.
+// that the keyboard and a screen reader reach each one. A moment is shown and taken in the
+// browser's time zone, which the field names under its triggers, beside the site's where it is
+// another, and written in UTC (time-zone.js).
 //
 // The field's settings in the configuration (config.js):
 //   types: [{ name, label }]           the site's types, which a condition may name
@@ -27,6 +29,7 @@ import { sourceOf } from '../source.js';
 import { authorsIn } from '../authors/terms.js';
 import { addCondition, addTrigger, changeCondition, changeTrigger, cycleThrough, problemAtSave, removeCondition, removeTrigger, rowsIn, stampedAtSave, writtenFrom } from './model.js';
 import { kindOf } from '../../format/triggers.js';
+import { shownMoment, takenMoment, zoneNote } from '../time-zone.js';
 import { TRIGGERS_WIDGET } from './widget.js';
 import './triggers.css';
 
@@ -36,9 +39,6 @@ const nowMoment = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 // Sveltia's Save, the one button with a key of its own, Mod-S, which presses it.
 const SAVE = 'button[aria-keyshortcuts$="+S"]';
 
-// A moment as the browser's own field of a date and time shows it, in UTC, and back.
-const shownMoment = (moment) => (typeof moment === 'string' && moment.length >= 16 ? moment.slice(0, 16) : '');
-const takenMoment = (shown) => (shown ? `${shown}:00Z` : '');
 
 // Why a save is stopped, by what the check at Save names (model.js).
 const PROBLEMS = Object.freeze({ momentAhead: 'schedule.momentAhead', windowPassed: 'schedule.windowPassed', incomplete: 'schedule.incomplete' });
@@ -46,7 +46,8 @@ const PROBLEMS = Object.freeze({ momentAhead: 'schedule.momentAhead', windowPass
 const KINDS = [['moment', 'schedule.kindMoment'], ['published', 'schedule.kindPublished']];
 const CONDITIONS = [['type', 'schedule.kindType'], ['words', 'schedule.kindWords'], ['term', 'schedule.kindTerm'], ['window', 'schedule.kindWindow']];
 
-export function registerSchedule(CMS, config) {
+// `timeZone`: the site's, which the words under the triggers name where the browser's is another.
+export function registerSchedule(CMS, config, { timeZone } = {}) {
   const React = globalThis.__SVELTIA_CMS_REACT__;
   const h = React.createElement;
   const { api, repository, branch } = sourceOf(config);
@@ -189,7 +190,7 @@ export function registerSchedule(CMS, config) {
     // A moment alone, or none yet: the date holds it, and two buttons add others.
     if (heldInDate) return readOnly ? null : h('div', { className: 'konzilo-schedule konzilo-schedule-adding' }, adding(0), adding(null));
     return h('div', { className: 'konzilo-schedule', 'aria-describedby': `${forID}-about` },
-      h('p', { className: 'konzilo-schedule-note', id: `${forID}-about` }, say('schedule.about')),
+      h('p', { className: 'konzilo-schedule-note', id: `${forID}-about` }, say('schedule.about'), ' ', zoneNote(timeZone)),
       rows.map((row, r) => h(React.Fragment, { key: r },
         r > 0 ? h('p', { className: 'konzilo-schedule-joint' }, say('schedule.and')) : null,
         h('fieldset', { className: 'konzilo-schedule-row' },
