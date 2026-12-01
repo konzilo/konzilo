@@ -87,7 +87,7 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { PLACE_MESSAGE, READY_MESSAGE, SHOW_MESSAGE, STOPPED_MESSAGE } from '../cms/preview/paths.js';
+import { INSERT_PATH, PLACE_MESSAGE, READY_MESSAGE, SHOW_MESSAGE, STOPPED_MESSAGE } from '../cms/preview/paths.js';
 import { searchPages } from '../format/addresses.js';
 import { declaredProblem, readPostList } from '../format/post-list.js';
 import { british } from '../refusals.js';
@@ -233,6 +233,23 @@ function imagesModule(contexts) {
     load: (id) => (id === `\0${IMAGES}` ? code : undefined),
   };
 }
+
+// The module the live preview's page of an insert takes the class the site's
+// templates wrap a body in from (InsertPreview.astro): the class, or null.
+const BODY_CLASS = 'virtual:konzilo/body-class';
+
+function bodyClassModule(styles) {
+  const code = `export default ${JSON.stringify(styles?.bodyClass ?? null)};\n`;
+  return {
+    name: 'konzilo-body-class',
+    resolveId: (id) => (id === BODY_CLASS ? `\0${BODY_CLASS}` : undefined),
+    load: (id) => (id === `\0${BODY_CLASS}` ? code : undefined),
+  };
+}
+
+// The live preview's page of each insert, a post of a type without an address, at INSERT_PATH
+// (insert-preview.js), which only its dev server has.
+const INSERT_PREVIEW = new URL('./InsertPreview.astro', import.meta.url);
 
 // The module Form.astro takes the declared forms from, as the site
 // description's read form gives them; their texts in each language are the
@@ -539,7 +556,7 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         for (const locale of Object.keys(ownTexts).filter((given) => !languages.some((one) => one.locale === given))) {
           logger.warn(`konzilo({ texts }) gives texts in ${locale}, which the site description does not declare`);
         }
-        updateConfig({ vite: { plugins: [ownAddresses(), directiveComponents(fileURLToPath(config.root), directives), postListModule(fileURLToPath(config.root), presentations, described), formsModule(described), textsModule(shown.texts), imagesModule(contexts)] } });
+        updateConfig({ vite: { plugins: [ownAddresses(), directiveComponents(fileURLToPath(config.root), directives), postListModule(fileURLToPath(config.root), presentations, described), formsModule(described), textsModule(shown.texts), imagesModule(contexts), bodyClassModule(siteBodyStyles)] } });
         // A content file links to a page by its path on the site, as the
         // public site has it. A build below a base of its own, as a preview
         // and a share's preview are, leads each such
@@ -565,6 +582,10 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         if (config.image.service.entrypoint === ASTROS_IMAGE_SERVICE) {
           updateConfig({ image: { service: { entrypoint: IMAGE_SERVICE, config: config.image.service.config } } });
         }
+
+        // The live preview's page of each insert, which the pane beside its form shows, in its dev
+        // server alone, which answers it before the endpoint (ADR 0082).
+        if (command === 'dev' && isLivePreview()) injectRoute({ pattern: `${INSERT_PATH}[collection]/[...entry]`, entrypoint: INSERT_PREVIEW, prerender: true });
 
         // A page in the live preview is drawn again in place, with no empty frame between.
         if (isLivePreview()) injectScript('head-inline', `(${previewRedraw})();`);
@@ -623,7 +644,7 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         // The consent scripts for pages the site does not build, which the
         // public host serves as files below the endpoint's prefix.
         if (isPublicBuild(base)) server.middlewares.use(devConsentScripts(() => ({ folder: resolve(root, contentFolder()), languages, origin: origin(), domain: null })));
-        server.middlewares.use(endpointProxy(undefined, { notSent: formNotSent }));
+        server.middlewares.use(endpointProxy(undefined, { notSent: formNotSent, own: isLivePreview() ? [INSERT_PATH] : [] }));
         // Each page's Markdown alternate, made from the page as the dev
         // server renders it, at its own address; a preview has none.
         if (isPublicBuild(base)) server.middlewares.use(devMarkdown({ server, logger }));

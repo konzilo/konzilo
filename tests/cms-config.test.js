@@ -282,6 +282,31 @@ test('lets an Admin choose a page as the start page, as the page for addresses n
   assert.ok(field(several, 'notFound'));
 });
 
+// The live preview's pane beside every post's form, a post of a type without an address on a page
+// of the preview's own, its body drawn by the site's design (ADR 0082).
+test('shows the live preview beside the form of every type, those without an address too', () => {
+  const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
+  declared.types.callout = { label: 'Callout', plural: 'Callouts', collection: 'callouts', elements: ['paragraph'] };
+  const made = cmsConfig(siteDescription(declared), { ...place, preview: 'http://localhost:4404' });
+  assert.deepEqual(made.konzilo.preview, { origin: 'http://localhost:4404', collections: ['articles', 'pages', 'canvases', 'reports', 'callouts'] });
+});
+
+// An insert setting chooses among the posts of its one type without an address, by title, and
+// offers none that is a draft; a post setting still chooses among the pages (ADR 0082).
+test('lets an Admin choose an insert among its type\'s posts that are not drafts, by title, and a post as before', () => {
+  const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
+  declared.types.callout = { label: 'Callout', plural: 'Callouts', collection: 'callouts', elements: ['paragraph'] };
+  declared.settings = { ...declared.settings, callout: { label: 'Callout', type: 'insert', control: 'insert', postType: 'callout' }, contact: { label: 'Contact', type: 'post', control: 'post' } };
+  const fields = cmsConfig(siteDescription(declared), place).collections.find((one) => one.name === 'settings').files[0].fields;
+  const callout = field(fields, 'callout');
+  assert.deepEqual(
+    [callout.widget, callout.collection, callout.value_field, callout.display_fields, callout.search_fields, callout.required, callout.allow_add, callout.filters],
+    ['relation', 'callouts', '{{slug}}', ['group-name.title'], ['group-name.title'], false, false, [{ field: 'group-status.status', values: ['draft'], exclude: true }]],
+  );
+  const contact = field(fields, 'contact');
+  assert.deepEqual([contact.widget, contact.collection, contact.filters], ['relation', 'pages', undefined]);
+});
+
 // A line under an entry, as a large menu shows it, at every depth of the menu: one line of at
 // most the characters the intake takes, never required.
 test('gives each entry of a menu, at every depth, a line of description, labelled in the interface language', () => {

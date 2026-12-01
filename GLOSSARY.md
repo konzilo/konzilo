@@ -102,6 +102,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Settings group**: Site settings of the core's own, declared with their defaults and the same on every site they apply to, under a name no site setting may take. _Avoid_: core settings.
 
+**Insert**: A post of a type without an address that a setting of the type `insert` chooses and a site's template places, such as a call to action under every article; it has no page of its own, and the live preview draws its body alone while it is edited. _Avoid_: block, snippet, partial, reusable block.
+
 **Menu**: A list of links a site's design shows, declared in the site description and filled by an Admin; each entry leads to a post's current address or to a link, and may have a line of description under it. _Avoid_: navigation.
 
 **Local**: The copy of a site a developer runs in Compose. _Avoid_: dev site.

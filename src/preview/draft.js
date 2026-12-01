@@ -25,13 +25,14 @@ export function draftFile(fields) {
 
 const NAME = /^[A-Za-z0-9_-]+$/;
 
-// Why a path is no post's source file on this site, or null: only a post with a page of
-// its own has a preview, in its collection's folder, in its language's on a site in several.
+// Why a path is no post's source file on this site, or null: a post of any type, in its
+// collection's folder, in its language's on a site in several, has a preview, one without an
+// address on a page of the preview's own (INSERT_PATH).
 export function pathProblem(path, site) {
   if (typeof path !== 'string') return 'a draft needs a path';
   const parts = path.split('/');
   const collection = parts.shift();
-  if (!Object.values(site.types).some((type) => type.collection === collection && type.address)) return `no type with a page of its own keeps its posts in ${collection}`;
+  if (!Object.values(site.types).some((type) => type.collection === collection)) return `no type keeps its posts in ${collection}`;
   const file = parts.pop() ?? '';
   if (!file.endsWith('.md') || !NAME.test(file.slice(0, -'.md'.length))) return `${file} is no post's file`;
   const several = site.languages.length > 1;

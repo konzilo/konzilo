@@ -46,7 +46,7 @@ import { NOT_FOUND, NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found
 import { isSource, OTHER_ANSWERS } from '../format/redirects.js';
 import { START_ENTRY, START_PAGE, startFile } from '../format/start-page.js';
 import { isSiteTitle, TYPES } from '../settings-groups.js';
-import { declaredNames, DEPARTURES, IMAGE, PRIVACY_SIGNALS, OLD_ADDRESSES, OTHER_ADDRESSES, POST, readSiteDescription, SCHEMA_TYPES, SITE_DESCRIPTION_FILE, siteDescription, TRANSLATION_KEY } from '../site-description.js';
+import { declaredNames, DEPARTURES, IMAGE, INSERT, PRIVACY_SIGNALS, OLD_ADDRESSES, OTHER_ADDRESSES, POST, readSiteDescription, SCHEMA_TYPES, SITE_DESCRIPTION_FILE, siteDescription, TRANSLATION_KEY } from '../site-description.js';
 import { contentFolder, SETTINGS_ENTRY } from './languages.js';
 
 // The same function as `reference` from astro:content, which only Astro's own
@@ -95,7 +95,7 @@ export function collections(site, { groups } = {}) {
         : { pattern: `${alternatives(tags)}.json`, base: `${contentFolder()}/settings`, generateId: ({ entry }) => entry.replace(/\.json$/, '') }, { settings, groups: applied, tags }),
       schema: ({ image }) => z.strictObject({
         ...identitySchema(image),
-        ...settingsSchema(settings, image),
+        ...settingsSchema(settings, image, types),
         ...Object.fromEntries(applied.filter((group) => group.name !== NOT_FOUND && group.name !== START_PAGE).map((group) => [group.name, groupSchema(group, image)])),
       }),
     })],
@@ -350,9 +350,10 @@ function identitySchema(image) {
 }
 
 // Settings by name, each as JSON holds it; `image` is Astro's helper for an
-// image's address.
-function settingsSchema(settings, image) {
-  return Object.fromEntries(settings.map((setting) => [setting.name, settingSchema(setting, image)]));
+// image's address, and `types` the site's post types, whose collections an
+// insert setting's entries are in.
+function settingsSchema(settings, image, types = {}) {
+  return Object.fromEntries(settings.map((setting) => [setting.name, settingSchema(setting, image, types)]));
 }
 
 // A group of Konzilo's own: its settings, each always there when it has a
@@ -376,13 +377,26 @@ function groupSchema(group, image) {
 // address. The intake leaves it out while the post has no page.
 const chosenPost = z.strictObject({ title: z.string(), url: z.string() });
 
+// A chosen insert, its title and its content file, which a template gets as
+// its title and a reference to its entry in its type's collection,
+// `{ title, collection, id }`, which Astro's getEntry() takes as it is
+// (siteInsert() in site-settings.js). The intake leaves it out while the post
+// is not published.
+function chosenInsert(collection) {
+  const within = `${collection}/`;
+  return z.strictObject({ title: z.string(), file: z.string().refine((file) => file.startsWith(within) && file.endsWith('.md'), `not a file of ${collection}`) })
+    .transform(({ title, file }) => ({ title, collection, id: file.slice(within.length, -'.md'.length) }));
+}
+
 // A setting as JSON holds it: a day as its text, `YYYY-MM-DD`, which a
 // template gets as a date at midnight UTC, as a field's; a chosen post as
-// its title and address; a chosen image as an image, as the logo is, with its
-// alt text when the attachment has one.
-function settingSchema(setting, image) {
+// its title and address; a chosen insert as its title and a reference to its
+// entry; a chosen image as an image, as the logo is, with its alt text when
+// the attachment has one.
+function settingSchema(setting, image, types = {}) {
   if (setting.type === 'boolean') return z.boolean();
   if (setting.type === POST) return chosenPost.optional();
+  if (setting.type === INSERT) return chosenInsert(types[setting.postType].collection).optional();
   if (setting.type === IMAGE) return optional(z.strictObject({ src: image(), alt: z.string().min(1).optional() }), setting);
   const schema = setting.type === 'date'
     ? z.string().regex(/^\d{4}-\d{2}-\d{2}$/).transform((day) => new Date(`${day}T00:00:00Z`))

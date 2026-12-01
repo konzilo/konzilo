@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A site setting may be of the type `insert`, `{ "type": "insert", "control": "insert", "postType": "<type>" }`, which chooses an *insert*: a published post of the one type without an address that `postType` names, which a site's template places, such as a call to action under every article, so that an editor writes it once. A `postType` with an address, one the site description does not declare, or none, refuses the description, saying why; the setting takes no default and is never required. The settings form offers the type's posts that are not drafts, by title, and keeps the chosen post's ID. `settings.json` holds the choice as `{ "title": "…", "file": "<collection>/<name>.md" }`, the post's title and its content file, which is published as any post of its type; a chosen post that is not published, or gone, is left out with a warning, and one of another type refuses the settings. On a site in several languages each language's settings hold the post's translation in that language, or, with a warning, the post itself. A template gets the setting from `siteSettings()` as `{ title, collection, id }`, which Astro's `getEntry()` takes as it is, and the entry itself from `siteInsert(name, Astro.url)` in `@kntnt/konzilo/astro/site-settings`, and renders its body through `Body`. A `post` setting is unchanged.
+- The live preview shows a post of a type without an address beside its form, in place of saying it has no page of its own: its body alone, on a page of the preview's own, `/_konzilo/preview/insert/<collection>/<name>/`, in the site's body class and body styles, with the site's components, which only the live preview's dev server has. A page whose template places an insert shows a change to it too, as the preview builds every page again.
+
 ## [0.17.0] – 2026-12-01
 
 ### Added

@@ -1399,3 +1399,76 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
     });
   });
 }
+
+// An insert setting chooses among the posts of its type without an address that are not drafts,
+// by title, and a save writes the chosen post's ID (ADR 0082). The test repository's files are in
+// the browser's own file system, written before the editor reads them, which Chromium has.
+describe('an insert setting in Sveltia', () => {
+  let site;
+  let page;
+  let seen;
+
+  const callout = (title, status) => `---\ntitle: ${JSON.stringify(title)}\nslug: ${JSON.stringify(title.toLowerCase().replaceAll(' ', '-'))}\nstatus: ${JSON.stringify(status)}\n---\n\nWords.\n`;
+  const FILES = {
+    'settings.json': `${JSON.stringify({ title: 'The Gentle Garden' }, null, 2)}\n`,
+    'callouts/aaaaaaaaaaaa.md': callout('Join us', 'published'),
+    'callouts/bbbbbbbbbbbb.md': callout('Not yet', 'draft'),
+    'callouts/cccccccccccc.md': callout('Coming soon', 'scheduled'),
+  };
+  // Each file at its path in the test repository's folder, or the one at `path` as it is now.
+  const fileSystem = (files, path = null) => page.evaluate(async ({ given, asked }) => {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('sveltia-cms-test', { create: true });
+    const handleOf = async (one) => {
+      const parts = one.split('/');
+      let folder = root;
+      for (const part of parts.slice(0, -1)) folder = await folder.getDirectoryHandle(part, { create: true });
+      return folder.getFileHandle(parts.at(-1), { create: true });
+    };
+    if (asked !== null) return (await (await handleOf(asked)).getFile()).text();
+    for (const [one, text] of Object.entries(given)) {
+      const writer = await (await handleOf(one)).createWritable();
+      await writer.write(text);
+      await writer.close();
+    }
+    return null;
+  }, { given: files, asked: path });
+
+  before(async () => {
+    const declared = JSON.parse(readFileSync(`${core}site-template/files/site-description.json`, 'utf8'));
+    declared.types.callout = { label: 'Callout', plural: 'Callouts', collection: 'callouts', elements: ['paragraph'] };
+    declared.settings = { ...declared.settings, callout: { label: 'Callout', type: 'insert', control: 'insert', postType: 'callout' } };
+    const config = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
+    site = await openFieldPage({ engine: ENGINES.chromium, config: { ...config, backend: { name: 'test-repo' } } });
+    ({ page, seen } = await site.newPage({ viewport: { width: 1400, height: 1200 } }));
+    await fileSystem(FILES);
+    await page.getByRole('button', { name: 'Work with Test Repository' }).click();
+    await page.getByText('Pages', { exact: true }).first().waitFor();
+  }, { timeout: 120_000 });
+
+  after(() => site?.close());
+
+  test('offers the type\'s posts that are not drafts, by title, and saves the one chosen by its ID', async () => {
+    const origin = new URL(page.url()).origin;
+    await page.goto(`${origin}/#/collections/callouts`);
+    await page.getByText('Join us').first().waitFor();
+    await page.goto(`${origin}/#/collections/settings/entries/settings`);
+    const field = page.locator('section.field[data-key-path="callout"]');
+    await field.scrollIntoViewIfNeeded();
+    // Sveltia offers a few choices as radio buttons, the first of them none.
+    const choices = field.getByRole('radio');
+    await choices.first().waitFor();
+    const offered = await choices.evaluateAll((all) => all.map((one) => one.getAttribute('aria-labelledby')).map((id) => document.getElementById(id).textContent.trim()));
+    assert.deepEqual(offered.slice(1).sort(), ['Coming soon', 'Join us']);
+    await field.getByRole('radio', { name: 'Join us' }).click();
+    const saved = page.getByText('Entry saved.');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await saved.first().waitFor();
+    assert.equal(JSON.parse(await fileSystem({}, 'settings.json')).callout, 'aaaaaaaaaaaa');
+  });
+
+  test('has asked nothing outside, and broken no policy', () => {
+    assert.deepEqual(seen.outside, []);
+    assert.deepEqual(seen.refused, []);
+    assert.deepEqual(seen.errors, []);
+  });
+});

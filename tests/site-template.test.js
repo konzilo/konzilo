@@ -17,8 +17,10 @@
 // page's language.
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -664,6 +666,111 @@ describe('the site template, built by Astro', () => {
     } finally {
       writeFileSync(description, declared);
     }
+  });
+  test('gives a template the post an insert setting chooses, whose body it renders through Body with its links and lists, and nothing once none is chosen', () => {
+    const description = join(repository, 'site-description.json');
+    const declared = readFileSync(description, 'utf8');
+    const probe = join(repository, 'src/pages/insert.astro');
+    writeFileSync(probe, [
+      '---',
+      "import Body from '@kntnt/konzilo/astro/Body.astro';",
+      "import { siteInsert, siteSettings } from '@kntnt/konzilo/astro/site-settings';",
+      "import { render } from 'astro:content';",
+      'const settings = (await siteSettings(Astro.url)) ?? {};',
+      "const entry = await siteInsert('callout', Astro.url);",
+      'const Content = entry ? (await render(entry)).Content : null;',
+      '---',
+      '<pre id="chosen" set:html={JSON.stringify(settings.callout ?? null)}></pre>',
+      '{entry && <aside class="body-text"><Body post={entry}><Content /></Body></aside>}',
+      '',
+    ].join('\n'));
+    const callout = post({ ID: 30, type: 'callout', slug: 'join-us', title: 'Join us', body: paragraphs('Read [about us](/pages/about/).', '- Lanterns\n- Harbours') });
+    try {
+      const read = JSON.parse(declared);
+      writeFileSync(description, JSON.stringify({
+        ...read,
+        types: { ...read.types, callout: { label: 'Callout', plural: 'Callouts', collection: 'callouts', elements: ['paragraph', 'list'] } },
+        settings: { ...read.settings, callout: { label: 'Callout', type: 'insert', control: 'insert', postType: 'callout' } },
+      }));
+      const chosen = build(repository, { title: 'Lantern', logo: null, icon: null }, { given: [...posts, callout], settings: { callout: { title: 'Join us', file: 'callouts/join-us.md' } } });
+      const html = chosen('insert/index.html');
+      assert.deepEqual(JSON.parse(/<pre id="chosen"[^>]*>(.*?)<\/pre>/s.exec(html)[1]), { title: 'Join us', collection: 'callouts', id: 'join-us' });
+      const aside = /<aside class="body-text"[^>]*>(.*?)<\/aside>/s.exec(html)[1];
+      assert.match(aside, /<p>Read <a href="\/pages\/about\/">about us<\/a>\.<\/p>/);
+      assert.match(aside, /<li>Lanterns<\/li>\s*<li>Harbours<\/li>/);
+      assert.equal(chosen('callouts/join-us/index.html'), null, 'an insert has no page of its own');
+      const none = build(repository, { title: 'Lantern', logo: null, icon: null }, { given: [...posts, callout] });
+      assert.equal(/<pre id="chosen"[^>]*>(.*?)<\/pre>/s.exec(none('insert/index.html'))[1], 'null');
+      assert.doesNotMatch(none('insert/index.html'), /<aside/);
+    } finally {
+      writeFileSync(description, declared);
+      rmSync(probe);
+    }
+  });
+});
+
+// The live preview draws a post of a type without an address, an insert, alone on a page of its
+// own, its body in the site's body class and body styles, with its components, as the pane shows
+// it while it is edited; Astro's dev server answers it itself, never the endpoint (ADR 0082).
+describe('the live preview\'s page of an insert', () => {
+  let repository;
+  let server;
+  let origin;
+
+  before(async () => {
+    repository = siteRepository();
+    const description = join(repository, 'site-description.json');
+    const read = JSON.parse(readFileSync(description, 'utf8'));
+    writeFileSync(description, JSON.stringify({ ...read, types: { ...read.types, callout: { label: 'Callout', plural: 'Callouts', collection: 'callouts', elements: ['paragraph', 'list'] } } }));
+    writeFileSync(join(repository, 'site-settings.json'), JSON.stringify({ menus: {}, settings: {}, redirects: [], identity: { title: 'Lantern' } }));
+    const exported = writeContent(repository, [...posts, post({ ID: 30, type: 'callout', slug: 'join-us', title: 'Join us', body: paragraphs('Read [about us](/pages/about/).', '- Lanterns\n- Harbours') })]);
+    assert.equal(exported.status, 0, exported.stderr);
+    const port = await new Promise((resolve, reject) => {
+      const probe = createServer().listen(0, '127.0.0.1', () => {
+        const { port: free } = probe.address();
+        probe.close(() => resolve(free));
+      }).on('error', reject);
+    });
+    origin = `http://127.0.0.1:${port}`;
+    // In the foreground, which Astro leaves for the background when it finds itself run by an
+    // agent, unless told to ignore its lock file.
+    const args = [astro, 'dev', '--host', '127.0.0.1', '--port', String(port), '--ignore-lock'];
+    server = spawn(process.execPath, args, { cwd: repository, env: { ...astroEnvironment, KONZILO_PREVIEW: '1' }, stdio: 'ignore', detached: true });
+    const end = Date.now() + 90_000;
+    for (;;) {
+      try {
+        if ((await fetch(`${origin}/pages/about/`)).ok) break;
+      } catch {
+        // Not answering yet.
+      }
+      if (Date.now() > end) throw new Error('the dev server did not answer within 90 seconds');
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }, { timeout: 120_000 });
+
+  after(() => {
+    // The dev server and what it started, as one process group.
+    try {
+      process.kill(-server.pid);
+    } catch {
+      // It has ended already.
+    }
+    rmSync(repository, { recursive: true, force: true });
+  });
+
+  test('draws the insert\'s body alone, with its links and lists, in the body class, with its blocks marked for the pane', async () => {
+    const answer = await fetch(`${origin}/_konzilo/preview/insert/callouts/join-us/`);
+    assert.equal(answer.status, 200);
+    const html = await answer.text();
+    assert.match(html, /<title>Join us<\/title>/);
+    const body = main(html);
+    assert.match(body, /<p data-konzilo-block="0">Read <a href="\/pages\/about\/">about us<\/a>\.<\/p>/);
+    assert.match(body, /<li data-konzilo-block="1\.0">Lanterns<\/li>\s*<li data-konzilo-block="1\.1">Harbours<\/li>/);
+  });
+
+  test('has no page for a post of a type with an address, nor for an insert that is not there', async () => {
+    assert.equal((await fetch(`${origin}/_konzilo/preview/insert/pages/about/`)).status, 404);
+    assert.equal((await fetch(`${origin}/_konzilo/preview/insert/callouts/nowhere/`)).status, 404);
   });
 });
 

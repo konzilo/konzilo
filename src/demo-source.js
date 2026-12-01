@@ -106,6 +106,8 @@ export function sourceFrom(description, published, { now = new Date() } = {}) {
   const ids = new Map(posts.filter((post) => post.address).map((post) => [post.address, post.id]));
   const titled = new Map(posts.filter((post) => post.address).map((post) => [post.address, post]));
   const named = new Map(posts.filter((post) => post.address).map((post) => [post.address, post.fields.title]));
+  // What an insert setting chooses by its ID, by the post's content file.
+  const filed = new Map(posts.map((post) => [post.path, post]));
   const fieldsTaking = new Map();
   for (const type of Object.values(description.types)) {
     for (const field of type.fields) {
@@ -192,7 +194,7 @@ export function sourceFrom(description, published, { now = new Date() } = {}) {
   // folder, and only what differs from a default.
   const settings = published.find(({ path }) => path === 'settings.json');
   if (settings || notFoundId || startId) {
-    const source = settingsAsSource(description, settings ? JSON.parse(settings.content) : {}, titled);
+    const source = settingsAsSource(description, settings ? JSON.parse(settings.content) : {}, { titled, filed });
     if (startId) source[START_PAGE] = { page: startId };
     if (notFoundId) source.notFound = { page: notFoundId };
     files.push({ path: 'settings.json', content: `${JSON.stringify(source, null, 2)}\n` });
@@ -234,16 +236,17 @@ function differs(setting, value, title) {
 }
 
 // A setting's value as source holds it, or undefined for what a default gives.
-function settingAsSource(setting, value, title, titled) {
+function settingAsSource(setting, value, title, { titled, filed }) {
   if (value === undefined) return undefined;
   if (setting.type === 'post') return titled.get(value.url)?.id;
+  if (setting.type === 'insert') return filed.get(value.file)?.id;
   if (setting.type === 'image') return { ...value, src: mediaPath(value.src) };
   return differs(setting, value, title) ? value : undefined;
 }
 
 // Settings as source holds them: what differs from a default, each part kept only when
 // anything in it does.
-function settingsAsSource(description, published, titled) {
+function settingsAsSource(description, published, chosen) {
   const out = {};
   const { title, logo, icon } = published;
   if (title !== undefined) out.title = title;
@@ -251,7 +254,7 @@ function settingsAsSource(description, published, titled) {
   if (icon) out.icon = toMedia(icon);
   const copy = (settings, values, into) => {
     for (const setting of settings) {
-      const kept = settingAsSource(setting, values?.[setting.name], title, titled);
+      const kept = settingAsSource(setting, values?.[setting.name], title, chosen);
       if (kept !== undefined) into[setting.name] = kept;
     }
   };

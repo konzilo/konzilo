@@ -6,6 +6,14 @@ export const SESSION_PATH = '/_konzilo/preview/session';
 export const DRAFT_PATH = '/_konzilo/preview/draft';
 export const HEALTH_PATH = '/_konzilo/preview/health';
 export const WHERE_PATH = '/_konzilo/preview/where';
+// Where the live preview's dev server draws a post of a type without an address, an insert, alone,
+// its body drawn by the site's design, as the pane shows it while it is edited: below it, the
+// post's content file without `.md`, `<collection>/<entry>/` (ADR 0082). The dev server answers it
+// itself, never the endpoint, and no build has it.
+export const INSERT_PATH = '/_konzilo/preview/insert/';
+
+// The address of the preview's own page of the post whose content file is `file`.
+export const insertAddress = (file) => `${INSERT_PATH}${file.replace(/\.md$/, '')}/`;
 // Where Forgejo sends a browser back once its person has signed in to the preview's tab, which
 // the seed gives the preview's OAuth client as its one address.
 export const SIGN_IN_PATH = '/_konzilo/preview/sign-in';

@@ -7,6 +7,13 @@
 //   const settings = (await siteSettings(Astro.url)) ?? {};
 //   const main = (await siteMenu('main', Astro.url)) ?? [];
 //
+// A template places the insert a setting chooses by the post's entry, whose
+// body it renders through Body:
+//
+//   const entry = await siteInsert('callToAction', Astro.url);
+//   const { Content } = entry ? await render(entry) : {};
+//   {entry && <Body post={entry}><Content /></Body>}
+//
 // On a site in one language they are the settings' one entry, `site`, and
 // the menu's entry by its name, as getEntry() gives them. The 404 page reads
 // the page an Admin chose for it in its language the same way:
@@ -31,6 +38,14 @@ export function languageOf(url = null) {
 // has written them.
 export async function siteSettings(url = null) {
   return (await getEntry('settings', settingsEntry(languageOf(url), siteLanguages())))?.data;
+}
+
+// The entry of the post the insert setting `name` chooses, in the language of
+// the page at `url`, from its type's collection, as getEntry() gives it;
+// undefined while the setting chooses none, or what it chose is not published.
+export async function siteInsert(name, url = null) {
+  const chosen = (await siteSettings(url))?.[name];
+  return chosen?.collection === undefined ? undefined : getEntry(chosen.collection, chosen.id);
 }
 
 // The entries of the menu `menu`, by its name, in the language of the page

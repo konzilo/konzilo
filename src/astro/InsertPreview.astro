@@ -1,0 +1,30 @@
+---
+// The live preview's page of an insert, a post of a type without an address, which the pane beside
+// its form shows (ADR 0082): its body alone, drawn by the site's design, through Body, in the class
+// the site's templates wrap a body in (`konzilo({ bodyClass })`), which the body styles every page
+// loads are written for, with the site's components for its directives. A template places the
+// insert wherever its design has it, so this page shows no frame of the site's around it.
+import { render } from 'astro:content';
+import bodyClass from 'virtual:konzilo/body-class';
+import Body from './Body.astro';
+import { insertPreviewPaths } from './insert-preview.js';
+
+export const getStaticPaths = insertPreviewPaths;
+
+const { entry, lang } = Astro.props;
+const { Content } = await render(entry);
+---
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>{entry.data.title}</title>
+  </head>
+  <body>
+    <main class={bodyClass ?? undefined}>
+      <Body post={entry}><Content /></Body>
+    </main>
+  </body>
+</html>

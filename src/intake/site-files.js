@@ -11,7 +11,7 @@ import { climb, handsFor, masterFor } from './hands.js';
 import { documentsLedger } from './ledger.js';
 import { menuItems } from './menus.js';
 import { fileText, writtenBody } from './post-file.js';
-import { leadsTo } from './resolve.js';
+import { insertOf, leadsTo } from './resolve.js';
 import { ruleForFile } from './rules-file.js';
 import { inBody, refuse } from './run.js';
 import { settingsFor } from './settings.js';
@@ -60,7 +60,7 @@ export function notFoundFiles(run, files) {
   }
 }
 
-// The settings of each language, and what a choice of a post and an image lead to.
+// The settings of each language, and what a choice of a post, an insert and an image lead to.
 export function settingsFiles(run, files) {
   const { site } = run;
   const languages = run.several ? site.languages : [site.languages[0] ?? null];
@@ -78,6 +78,13 @@ export function settingsFiles(run, files) {
         if (target.none !== undefined) return { warning: say('warning.setting-no-page', { title: target.none ?? String(id), setting: path }) };
         const translated = run.several && target.otherLanguage ? say('warning.setting-translation', { title: target.title, language: language.tag }) : undefined;
         return { value: { title: target.title, url: target.address }, warning: translated };
+      },
+      insert(id, path, setting) {
+        const target = insertOf(run, String(id), language, site.types[setting.postType]);
+        if (target.reason) return { reason: target.reason };
+        if (target.none !== undefined) return { warning: say('warning.setting-insert-unpublished', { title: target.none, setting: path }) };
+        const translated = run.several && target.otherLanguage ? say('warning.setting-insert-translation', { title: target.title, language: language.tag }) : undefined;
+        return { value: { title: target.title, file: target.file }, warning: translated };
       },
       image(value, options = {}) {
         const given = isObject(value) ? value : { src: value };

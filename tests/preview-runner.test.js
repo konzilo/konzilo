@@ -61,10 +61,11 @@ describe('a draft\'s path', () => {
   const one = siteDescription(site);
   const two = siteDescription(several);
 
-  test('is a post\'s file in the folder of a type with pages', () => {
+  test('is a post\'s file in the folder of a type, with pages or without, whose posts the preview draws alone', () => {
     assert.equal(pathProblem('pages/abc-1.md', one), null);
+    assert.equal(pathProblem('notes/abc.md', one), null);
     assert.equal(pathProblem('sv/abc.md', one) === null, false);
-    for (const path of ['notes/abc.md', 'pages/abc.txt', 'pages/.abc.md', 'pages/a/abc.md', '../pages/abc.md', 'pages/../../abc.md', 'settings.json', '', null, 42]) {
+    for (const path of ['pages/abc.txt', 'pages/.abc.md', 'pages/a/abc.md', '../pages/abc.md', 'pages/../../abc.md', 'settings.json', '', null, 42]) {
       assert.ok(pathProblem(path, one), String(path));
     }
   });
@@ -308,6 +309,17 @@ describe('the runs', () => {
     files['settings.json'] = JSON.stringify({ startPage: { page: 'front' } });
     const shown = await runner().take({ path: 'pages/front.md', fields: { title: 'Front', slug: 'front', body: 'Other words.' } });
     assert.deepEqual(shown, { address: '/', refusals: [], moment: null });
+  });
+
+  // A post of a type without an address, an insert, has a page of the preview's own, its body
+  // drawn by the site's design, which the pane shows while it is edited (ADR 0082).
+  test('gives the pane a page of the preview\'s own for a post of a type without an address, which the toolbar knows it by', async () => {
+    const preview = runner();
+    const shown = await preview.take({ path: 'notes/new-note.md', fields: { title: 'Join us', body: 'Words of mine.' } });
+    assert.deepEqual(shown, { address: '/_konzilo/preview/insert/notes/join-us/', refusals: [], moment: null });
+    await preview.show(null);
+    assert.match(read('notes/join-us.md'), /Words of mine\./);
+    assert.deepEqual(preview.at('/_konzilo/preview/insert/notes/join-us/'), { kind: 'post', file: 'notes/new-note.md', title: 'Join us', status: 'draft', at: null, refusals: [] });
   });
 
   // The 404 page is built from the one post an Admin chose for it, which the toolbar leads to.
