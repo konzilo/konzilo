@@ -1,0 +1,151 @@
+// The check of the waiting posts (ADR 0031): after a public build, between public builds, each
+// scheduled post that waits is checked as it would be at its moment, and what would refuse it is
+// kept with the build's record, which the publish status reads. It gives way at once to a build
+// that is asked for, and changes nothing a build says of itself.
+
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+
+import { buildControl } from '../src/build/record.js';
+import { publishStatus } from '../src/build/status.js';
+import { waitingCheck } from '../src/build/waiting.js';
+
+const WAITING = 'articles/aaaaaaaaaaaa.md';
+const LIVE = 'articles/bbbbbbbbbbbb.md';
+const MOMENT = '2026-11-20T08:00:00Z';
+const NOW = new Date('2026-11-03T12:00:00Z');
+const REFUSAL = { file: WAITING, field: { name: 'slug' }, name: 'refusal.address-held', values: { address: '/news/', holder: 'Another' }, reason: 'the address /news/ belongs to "Another"', foreseen: true, at: MOMENT };
+
+const recordOf = (at, fields = {}) => ({
+  source: 'c1',
+  at,
+  outcome: 'live',
+  reason: null,
+  release: { name: 'r1', held: { [LIVE]: 'v1' } },
+  posts: {
+    [WAITING]: { id: 'aaaaaaaaaaaa', type: 'story', title: 'News', state: 'waiting', at: MOMENT, address: null, shown: false, version: 'w1', refusals: [], warnings: [] },
+    [LIVE]: { id: 'bbbbbbbbbbbb', type: 'story', title: 'Another', state: 'live', at: null, address: '/news/', shown: true, version: 'v1', refusals: [], warnings: [] },
+  },
+  refusals: [],
+  warnings: [],
+  ...fields,
+});
+
+describe('the check of the waiting posts', () => {
+  let folder;
+  let count = 0;
+  before(() => {
+    folder = mkdtempSync(join(tmpdir(), 'konzilo-waiting-'));
+  });
+  after(() => rmSync(folder, { recursive: true, force: true }));
+
+  const newControl = (record) => {
+    const control = buildControl(join(folder, `control-${(count += 1)}`));
+    if (record) control.writeRecord(record);
+    return control;
+  };
+
+  test('keeps what would refuse a waiting post with the build\'s record, which its publish status shows, and the next build forgets it', async () => {
+    const control = newControl(recordOf('2026-11-03T12:00:01.000Z'));
+    const asked = [];
+    const check = waitingCheck({ control, foresee: async ({ moment }) => { asked.push(moment); return { [WAITING]: [REFUSAL] }; }, now: () => NOW });
+    assert.equal(check.due(), true);
+    await check.run();
+    assert.deepEqual(asked, [NOW.toISOString()], 'reckoned from the moment the check runs at');
+    assert.equal(check.due(), false, 'once for each build');
+    const status = publishStatus(control.record(), WAITING, 'w1');
+    assert.equal(status.status, 'scheduled');
+    assert.equal(status.at, MOMENT);
+    assert.deepEqual(status.foreseen, [REFUSAL]);
+    assert.equal(publishStatus(control.record(), WAITING, 'w2').status, 'being-published', 'a version saved since is not foreseen');
+    assert.equal(publishStatus(control.record(), LIVE, 'v1').foreseen, undefined);
+
+    control.writeRecord(recordOf('2026-11-03T12:05:00.000Z'));
+    assert.equal(publishStatus(control.record(), WAITING, 'w1').foreseen, undefined, 'scheduled alone until the next check finds it again');
+    assert.equal(check.due(), true);
+    const fixed = waitingCheck({ control, foresee: async () => ({}), now: () => NOW });
+    await fixed.run();
+    assert.deepEqual(publishStatus(control.record(), WAITING, 'w1'), { ...publishStatus(recordOf('x'), WAITING, 'w1') }, 'once its cause is put right, scheduled alone');
+  });
+
+  test('changes neither the build\'s outcome nor its line in the build log', async () => {
+    const control = newControl(recordOf('2026-11-03T12:00:01.000Z'));
+    await waitingCheck({ control, foresee: async () => ({ [WAITING]: [REFUSAL] }), now: () => NOW }).run();
+    assert.equal(control.record().outcome, 'live');
+    assert.deepEqual(control.record().refusals, []);
+    assert.equal(existsSync(join(folder, `control-${count}`, 'build-log.jsonl')), false, 'it writes no line');
+  });
+
+  test('checks nothing after a build that made no release, nor where no post waits', async () => {
+    let asked = 0;
+    const foresee = async () => {
+      asked += 1;
+      return {};
+    };
+    for (const record of [recordOf('a', { reason: { name: 'failure.not-built', reason: 'no' } }), recordOf('b', { posts: {} }), null]) {
+      const control = newControl(record);
+      const check = waitingCheck({ control, foresee, now: () => NOW });
+      if (record === null) {
+        assert.equal(check.due(), false, 'nothing to check before a first build');
+        continue;
+      }
+      await check.run();
+      assert.equal(check.due(), false);
+    }
+    assert.equal(asked, 0);
+  });
+
+  test('stops at once when a build is asked for, keeps nothing, and is made again after it', async () => {
+    const control = newControl(recordOf('2026-11-03T12:00:01.000Z'));
+    let stopped = false;
+    const foresee = ({ signal }) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => {
+        stopped = true;
+        reject(signal.reason);
+      });
+      setTimeout(() => control.request(), 10);
+    });
+    const check = waitingCheck({ control, foresee, now: () => NOW, every: 5 });
+    const at = Date.now();
+    await check.run();
+    assert.equal(stopped, true);
+    assert.ok(Date.now() - at < 1_000);
+    assert.equal(control.record().posts[WAITING].foreseen, undefined);
+    assert.equal(check.due(), true, 'cut short, so still due');
+  });
+
+  test('gives way to a purge that holds the builds back, too', async () => {
+    const control = newControl(recordOf('2026-11-03T12:00:01.000Z'));
+    const foresee = ({ signal }) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason));
+      setTimeout(() => control.holdBuilds(), 10);
+    });
+    const check = waitingCheck({ control, foresee, now: () => NOW, every: 5 });
+    await check.run();
+    assert.equal(check.due(), true);
+  });
+
+  test('that breaks is said, and not made again until the next build', async () => {
+    const control = newControl(recordOf('2026-11-03T12:00:01.000Z'));
+    const warned = [];
+    const check = waitingCheck({ control, foresee: async () => { throw new Error('the intake ended with 1'); }, now: () => NOW, warn: (line) => warned.push(line) });
+    await check.run();
+    assert.equal(check.due(), false);
+    assert.match(warned[0], /the intake ended with 1/);
+    assert.equal(control.record().posts[WAITING].foreseen, undefined);
+  });
+
+  test('keeps nothing in a record a later build wrote meanwhile', async () => {
+    const control = newControl(recordOf('2026-11-03T12:00:01.000Z'));
+    const check = waitingCheck({ control, foresee: async () => {
+      control.writeRecord(recordOf('2026-11-03T12:01:00.000Z'));
+      return { [WAITING]: [REFUSAL] };
+    }, now: () => NOW });
+    await check.run();
+    assert.equal(control.record().posts[WAITING].foreseen, undefined);
+    assert.equal(JSON.parse(readFileSync(join(folder, `control-${count}`, 'published.json'), 'utf8')).at, '2026-11-03T12:01:00.000Z');
+  });
+});

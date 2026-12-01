@@ -168,6 +168,27 @@ describe('a command a build waits for', () => {
     assert.ok(alive(process.pid), 'and the builder goes on');
   });
 
+  test('runs the intake for the check of the waiting posts at the build\'s moment, writing nothing', async () => {
+    const root = newSite({ 'args.mjs': 'process.stdout.write(JSON.stringify(process.argv.slice(2)))' }, 'true');
+    const intake = intakeCommand({ program: join(root, 'args.mjs'), siteFolder: root, contentFolder: root, environment: environment(root), limit: 60_000 });
+    const { report } = await intake('checkout', { admins: 'a', reviewers: 'r', pushers: 'p' }, null, { foresee: '2026-11-03T12:00:00.000Z' });
+    assert.deepEqual(report.slice(-3), ['--now', '2026-11-03T12:00:00.000Z', '--foresee']);
+  });
+
+  test('stops an intake at once when it is told to, with every process it started', async () => {
+    const root = newSite({ 'never.mjs': NEVER }, 'true');
+    const processes = join(root, 'stopped-processes.json');
+    const intake = intakeCommand({ program: join(root, 'never.mjs'), siteFolder: root, contentFolder: root, environment: environment(root), limit: 60_000 });
+    const stop = new AbortController();
+    const running = intake(processes, { admins: 'a', reviewers: 'r', pushers: 'p' }, null, { signal: stop.signal });
+    while (!existsSync(processes)) await new Promise((go) => setTimeout(go, 50));
+    const at = Date.now();
+    stop.abort();
+    await assert.rejects(running, (error) => error.name === 'AbortError');
+    assert.ok(Date.now() - at < 5_000);
+    assert.deepEqual(await gone(processesIn(processes)), [], 'no process is left');
+  });
+
   test('stops the search documents still being made at the limit, saying so', async () => {
     const root = newSite({ 'never.mjs': NEVER }, 'true');
     const processes = join(root, 'search-processes.json');

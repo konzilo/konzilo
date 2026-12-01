@@ -91,6 +91,26 @@ describe('what a status says', () => {
     assert.equal(statusWords({ status: 'scheduled', at: '2026-12-01T09:00:00Z' }, moment).rows, undefined, 'a moment alone is said as it always was');
   });
 
+  test('a scheduled post that will be refused at its moment, or would be as the site stands now, with each refusal', () => {
+    const moment = (at) => `<${at.slice(0, 10)}>`;
+    const foreseen = (at) => [{ field: 'slug', name: 'refusal.address-held', values: { address: '/news/', holder: 'Another' }, reason: 'the address /news/ belongs to "Another"; change this post\'s slug or parent', foreseen: true, at }];
+    const later = statusWords({ status: 'scheduled', at: '2026-12-24T15:00:00Z', foreseen: foreseen('2026-12-24T15:00:00Z') }, moment);
+    assert.equal(later.tone, 'bad');
+    assert.equal(later.words, 'Scheduled: goes live <2026-12-24>. It will be refused at <2026-12-24>:');
+    assert.deepEqual(later.details, ['the field slug: the address /news/ belongs to "Another"; change this post\'s slug or parent']);
+    const triggers = [[{ published: [[{ words: 'launch' }]], since: '2026-11-20T10:00:00Z', happened: false }]];
+    const now = statusWords({ status: 'scheduled', at: null, triggers, foreseen: foreseen(null) }, moment, moment);
+    assert.equal(now.words, 'Scheduled: goes live once a trigger on each row has happened. It would be refused as the site stands now:');
+    assert.equal(now.rows.length, 1);
+    try {
+      useInterfaceLanguage('sv');
+      assert.equal(statusWords({ status: 'scheduled', at: '2026-12-24T15:00:00Z', foreseen: foreseen('2026-12-24T15:00:00Z') }, moment).words, 'Schemalagd: publiceras <2026-12-24>. Det kommer att avvisas <2026-12-24>:');
+      assert.equal(statusWords({ status: 'scheduled', at: null, triggers, foreseen: foreseen(null) }, moment, moment).words, 'Schemalagd: publiceras när en utlösare på varje rad har inträffat. Det skulle avvisas som webbplatsen ser ut nu:');
+    } finally {
+      useInterfaceLanguage('en');
+    }
+  });
+
   test('a refusal by a name these catalogues lack, from a build of another version, in the words it carries', () => {
     const refusals = [{ field: 'title', name: 'refusal.gone-since', values: {}, reason: 'the words it was given' }];
     assert.deepEqual(statusWords({ status: 'failed', refusals, stillShown: true }).details, ['the field title: the words it was given']);

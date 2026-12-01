@@ -3,16 +3,20 @@
 // While a purge holds the builds back, it builds nothing, and the purge waits for a build that
 // runs to end (ADR 0078): the builder says it builds, then looks whether a purge holds it back.
 // Between public builds it builds each share link's build that is due, one at a time, a public
-// build that waits always first (ADR 0032).
+// build that waits always first (ADR 0032); and after them, the check of the waiting posts, which
+// gives way to a public build asked for while it runs (ADR 0031).
 //
 // `shares`: { due(), build(share) }, `due()` the share whose build is due, or null, and
-// `build(share)` that build, as shares.js gives them; none where omitted.
+// `build(share)` that build, as shares.js gives them; none where omitted. `check`: { due(), run() },
+// the check of the waiting posts, as waiting.js gives it; none where omitted.
 
-export async function buildOnRequest({ control, build, shares = null, every = 1000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, built = () => {} }) {
+export async function buildOnRequest({ control, build, shares = null, check = null, every = 1000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, built = () => {} }) {
   control.building?.(false);
   while (going()) {
-    const share = control.buildsHeld?.() || control.requested() ? null : shares?.due() ?? null;
-    if ((!control.requested() && share === null) || control.buildsHeld?.()) {
+    const free = !control.buildsHeld?.() && !control.requested();
+    const share = free ? shares?.due() ?? null : null;
+    const checking = free && share === null && check?.due() === true;
+    if ((!control.requested() && share === null && !checking) || control.buildsHeld?.()) {
       await sleep(every);
       continue;
     }
@@ -21,13 +25,15 @@ export async function buildOnRequest({ control, build, shares = null, every = 10
       control.building(false);
       continue;
     }
-    const asked = share === null;
+    const asked = share === null && !checking;
     try {
       if (asked) {
         control.takeRequest();
         await build();
-      } else {
+      } else if (share !== null) {
         await shares.build(share);
+      } else {
+        await check.run();
       }
     } finally {
       control.building?.(false);

@@ -88,16 +88,22 @@ export function statusWords(status, moment = (at) => new Date(at).toLocaleString
     }
     case 'failed':
       return { tone: 'bad', words: `${say('publishing.failed')} ${where(status)}`, details: status.refusals ? reasonsOf(status.refusals) : [wordsShown(status.reason)] };
-    case 'scheduled':
+    case 'scheduled': {
+      // What the check of the waiting posts found would refuse it, at its moment, or, where
+      // nothing known tells that, as the site stands now (ADR 0031).
+      const foreseen = status.foreseen ?? [];
+      const at = foreseen[0]?.at ?? null;
+      const ahead = foreseen.length > 0 ? ` ${at ? say('publishing.willBeRefused', { at: moment(at) }) : say('publishing.wouldBeRefused')}` : '';
+      const said = { tone: foreseen.length > 0 ? 'bad' : 'quiet', details: reasonsOf(foreseen) };
       if (status.triggers) {
         return {
-          tone: 'quiet',
-          words: status.at ? say('publishing.triggersAt', { at: moment(status.at) }) : say('publishing.triggers'),
-          details: [],
+          ...said,
+          words: `${status.at ? say('publishing.triggersAt', { at: moment(status.at) }) : say('publishing.triggers')}${ahead}`,
           rows: status.triggers.map((row) => row.map((trigger) => ({ words: triggerWords(trigger, interfaceLanguage(), inWords), happened: trigger.happened === true }))),
         };
       }
-      return { tone: 'quiet', words: say('publishing.scheduled', { at: moment(status.at) }), details: [] };
+      return { ...said, words: `${say('publishing.scheduled', { at: moment(status.at) })}${ahead}` };
+    }
     case 'draft':
       return { tone: 'quiet', words: say(status.stillShown ? 'publishing.draftShown' : 'publishing.draft'), details: [] };
     default:

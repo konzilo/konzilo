@@ -264,16 +264,18 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
 // The intake as a program of its own, so that it can break without taking the builder along.
 // `limit`: how long it may take, in milliseconds (src/arrangement.js); one still running then is
 // stopped, and the function rejects with TookTooLong. A run for a share link's build names its own
-// content folder, `content`, and the post it shares, `share` (ADR 0032).
+// content folder, `content`, and the post it shares, `share` (ADR 0032). A run for the check of the
+// waiting posts names the build's moment, `foresee`, and writes nothing (ADR 0031); one whose
+// `signal` aborts is stopped at once, and the function rejects with the signal's reason.
 export function intakeCommand({ program, siteFolder, contentFolder, environment, limit }) {
   const command = commandWithin(limit);
-  return async (checkout, { admins, reviewers, pushers }, confirmed, { content = contentFolder, share = null } = {}) => {
-    const args = [program, checkout, '--admins', admins, '--reviewers', reviewers, '--pushers', pushers, '--site', siteFolder, '--content', content, ...(confirmed ? ['--confirm', confirmed] : []), ...(share ? ['--share', share] : [])];
+  return async (checkout, { admins, reviewers, pushers }, confirmed, { content = contentFolder, share = null, foresee = null, signal = null } = {}) => {
+    const args = [program, checkout, '--admins', admins, '--reviewers', reviewers, '--pushers', pushers, '--site', siteFolder, '--content', content, ...(confirmed ? ['--confirm', confirmed] : []), ...(share ? ['--share', share] : []), ...(foresee ? ['--now', foresee, '--foresee'] : [])];
     try {
-      const { stdout } = await command(process.execPath, args, { env: environment });
+      const { stdout } = await command(process.execPath, args, { env: environment, signal });
       return { status: 0, report: JSON.parse(stdout) };
     } catch (error) {
-      if (error instanceof TookTooLong) throw error;
+      if (error instanceof TookTooLong || (signal?.aborted && error === signal.reason)) throw error;
       if (error.code === STOPPED_BY_GUARD) return { status: STOPPED_BY_GUARD, report: JSON.parse(error.stdout) };
       return { status: error.code ?? 1, detail: error.stderr ?? error.message };
     }

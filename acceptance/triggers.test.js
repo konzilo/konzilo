@@ -3,7 +3,9 @@
 // screen reader, saved as rows in the source file, a moment alone kept in the date as it always
 // was; each moment taken in the browser's time zone, named, and written in UTC, with a warning
 // where the browser's zone is not the site's; a window wholly passed and a cycle stopped at Save, in
-// words of the catalogues; and each trigger ticked on the Publishing page where it has happened.
+// words of the catalogues; each trigger ticked on the Publishing page where it has happened; and a
+// waiting post that will be refused at its moment listed there, with its moment and each refusal
+// (ADR 0031).
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -214,6 +216,31 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.equal(rows.length, 2);
       assert.match(rows[0], /^✓Has happened: on 1 November 2026/);
       assert.match(rows[1], /^and ○Has not happened yet: once a post is published that is of the type article, and has “launch” in its title or ○Has not happened yet: on 1 January 2999/);
+      await page.context().unroute('**/_konzilo/status');
+    });
+
+    test('lists on the Publishing page a waiting post that will be refused at its moment, with each refusal', async () => {
+      const at = '2999-01-01T09:00:00Z';
+      const answer = {
+        posts: [{
+          file: 'articles/dddddddddddd.md', version: 'v1', status: 'scheduled', at, stillShown: false, id: 'dddddddddddd', type: 'article', title: 'The harbour opens',
+          foreseen: [{ file: 'articles/dddddddddddd.md', field: { name: 'slug', label: { en: 'Slug', sv: 'Slug' } }, name: 'refusal.address-held', values: { address: '/the-harbour-opens/', holder: 'Another post' }, reason: 'the address /the-harbour-opens/ belongs to "Another post"; change this post\'s slug or parent', foreseen: true, at }],
+        }],
+        others: { refusals: [], warnings: [] },
+        reason: null,
+        at: '2026-11-25T12:00:00Z',
+      };
+      await page.context().route('**/_konzilo/status', (route) => route.fulfill({ json: answer }));
+      await page.evaluate(() => localStorage.setItem('sveltia-cms.user', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.user') ?? '{}'), token: 'a-token' })));
+      await page.goto(`${new URL(page.url()).origin}/#/collections/articles`);
+      await page.getByRole('radio', { name: 'Publishing' }).click();
+      const section = page.locator('[data-foreseen]');
+      await section.getByRole('heading', { name: 'Scheduled posts that will be refused' }).waitFor();
+      await section.getByRole('link', { name: 'The harbour opens' }).waitFor();
+      const said = await section.textContent();
+      assert.match(said, /Scheduled: goes live .*2999.*\. It will be refused at .*2999.*:/);
+      assert.match(said, /the address \/the-harbour-opens\/ belongs to "Another post"; change this post's slug or parent/);
+      await page.getByRole('row', { name: /The harbour opens/ }).getByText(/It will be refused at/).waitFor();
       await page.context().unroute('**/_konzilo/status');
     });
 
