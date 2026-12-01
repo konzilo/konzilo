@@ -252,6 +252,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Cover**: The picture of a document, made from its first page, which an editor may replace. _Avoid_: thumbnail, preview (Konzilo's word for something else).
 
+**Facts file**: What a published document's facts are kept in beside it: its title, type, size, pages, cover and its file's hash, so that a page can say them without reading the file. _Avoid_: metadata, sidecar.
+
 ## Languages
 
 **Site language**: The one language a site is written in, declared in its site description. _Avoid_: locale.
