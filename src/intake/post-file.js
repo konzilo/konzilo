@@ -266,7 +266,7 @@ export function bodyHands(site, post, { reader, adminHost, listTerms, link, imag
         if (read === '') delete given[key];
         else given[key] = read;
       }
-      const { problems, settings } = readPostList(given, lists, { attributes });
+      const { problems, settings } = readPostList(given, lists, { attributes, within: post.type.name });
       if (values.pages === true && (paged += 1) > 1) problems.push(SECOND_PAGED_LIST);
       const options = lists.presentations[values.presentation]?.options ?? [];
       const ordered = {};

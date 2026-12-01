@@ -257,6 +257,59 @@ test('takes a list of pages ordered by their date or their last change', () => {
   }
 });
 
+// A list ordered as related ranks by the terms its posts share with the post it sits in, so a
+// post whose type takes none of the taxonomies that score in its ranking is refused: in a list
+// of articles, topics and the category; in a list of another type, any of that type's.
+describe('a related list in a post that can share no term with what it lists', () => {
+  const site = (types = {}) => ({
+    language: 'en_GB',
+    images: { smallestWidth: 1, displayWidth: 1 },
+    types: {
+      article: { collection: 'articles', address: '/news/{slug}/', elements: ['paragraph'] },
+      page: { collection: 'pages', address: '/{slug}/', elements: ['paragraph', 'post-list'] },
+      event: { label: 'Event', plural: 'Events', collection: 'events', address: '/events/{slug}/', elements: ['paragraph'], fields: { tags: { taxonomy: 'tag' }, venues: { taxonomy: 'venue' } } },
+      ...types,
+    },
+    taxonomies: {
+      tag: { label: 'Tag', plural: 'Tags', collection: 'tags' },
+      venue: { label: 'Venue', plural: 'Venues', collection: 'venues' },
+    },
+    presentations: { list: { label: 'List', options: {} } },
+  });
+  const withTopics = { page: { collection: 'pages', address: '/{slug}/', elements: ['paragraph', 'post-list'], fields: { topics: { taxonomy: 'topics' } } } };
+  const post = (path, fields, body) => ({ [path]: sourcePost({ title: 'Rivers', slug: 'rivers', status: 'published', ...fields }, body) });
+  const articles = '::post-list{type="article" order="related" presentation="list"}';
+  const events = '::post-list{type="event" order="related" presentation="list"}';
+  const refusals = (result) => result.refusals.map(({ name, block }) => ({ name, block: block?.name }));
+  const refused = [{ name: 'refusal.list-related-post', block: 'post-list' }];
+
+  test('refuses a page without topics that holds a related list of articles, and names what the page must take', () => {
+    const result = run(post(pagePath, {}, articles), site());
+    assert.deepEqual(refusals(result), refused);
+    assert.equal(result.refusals[0].reason, 'a related list of articles ranks them by the terms of "category" or "topics" they share with this post, and pages take none, so it would list nothing; give pages a field of terms of "category" or "topics" in the site description');
+  });
+
+  test('publishes the same page given topics by the site description, its topics chosen or not', () => {
+    const chosen = run({ ...post(pagePath, { topics: ['rivers000000'] }, articles), 'topics/rivers000000.json': { name: 'Rivers' } }, site(withTopics));
+    assert.deepEqual(refusals(chosen), []);
+    const none = run(post(pagePath, {}, articles), site(withTopics));
+    assert.deepEqual(refusals(none), []);
+  });
+
+  test('refuses a type of the site\'s own that takes only authors, which score nothing, and publishes one that takes the category', () => {
+    const profile = { label: 'Profile', plural: 'Profiles', collection: 'profiles', address: '/people/{slug}/', elements: ['paragraph', 'post-list'], fields: { authors: { taxonomy: 'authors' } } };
+    assert.deepEqual(refusals(run(post('profiles/aaaaaaaaaaaa.md', {}, articles), site({ profile }))), refused);
+    const desk = { ...profile, label: 'Desk', plural: 'Desks', collection: 'desks', address: '/desks/{slug}/', fields: { category: { taxonomy: 'category' } } };
+    assert.deepEqual(refusals(run(post('desks/aaaaaaaaaaaa.md', {}, articles), site({ desk }))), []);
+  });
+
+  test('publishes a related list of a type of the site\'s own in a post whose type takes one of its taxonomies, and refuses it in one that takes none', () => {
+    const note = { label: 'Note', plural: 'Notes', collection: 'notes', address: '/notes/{slug}/', elements: ['paragraph', 'post-list'], fields: { venues: { taxonomy: 'venue' } } };
+    assert.deepEqual(refusals(run(post('notes/aaaaaaaaaaaa.md', {}, events), site({ note }))), []);
+    assert.deepEqual(refusals(run(post(pagePath, {}, events), site())), refused);
+  });
+});
+
 test('reads a source the same with any other parser that gives the same tree', () => {
   const hands = {
     reader: { tree: (text) => reader.tree(text) },

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- A post whose body holds a post list ordered as related is refused where the post's own type takes no taxonomy that scores in that list's ranking: for a list of articles, neither topics nor the category, an author scoring nothing; for a list of another type, none of that type's taxonomies. Such a list could never share a term with what it lists, and was published showing nothing. The refusal names the list's type, the post's and the taxonomies the post's type must take, by a field of terms in the site description; the build refuses such a list in a content file, and the list's dialog in the editor at Done. A related list on a page works once the site gives the page topics of its own, `"page": { "fields": { "topics": { "taxonomy": "topics" } } }`, and a post whose type takes such a taxonomy is published with no term of it chosen, its list showing nothing, or its `empty` text, as before.
+
 ## [0.17.0] – 2026-12-01
 
 ### Added
