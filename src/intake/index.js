@@ -274,6 +274,7 @@ function previewStateOf(post, run) {
   post.on = true;
   post.forPreview = true;
   post.notFound = run.chosen.notFound === post.id;
+  keepSetMoment(post, run);
   if (run.several && post.language === null) {
     refuse(run, post, { reason: say('refusal.language-folder', { folder: post.tag ?? say('about.collection-folder') }) });
     post.keepsNothing = true;
@@ -359,9 +360,23 @@ function ownStateOf(post, run) {
   goesOn(post, run);
 }
 
+// A member of a publishing set that went out is dated by the set's moment, in every later build
+// too, while its own moment is what it was then, so that its address, its file and the triggers
+// that wait for its publishing all reckon from that one moment (ADR 0084).
+function keepSetMoment(post, run) {
+  const previous = run.ledger.posts[post.key];
+  const set = previous?.publishedWith;
+  if (set === undefined) return;
+  const own = post.dated ?? momentOf(post.fields.date ?? '') ?? previous.taken ?? run.nowText;
+  if (set.own !== own) return;
+  post.dated = set.at;
+  post.setKept = true;
+}
+
 // A post on the site's way, by its own status and moment or by its triggers.
 function goesOn(post, run) {
   post.on = true;
+  keepSetMoment(post, run);
   if (run.several && post.language === null) {
     refuse(run, post, { reason: say('refusal.language-folder', { folder: post.tag ?? say('about.collection-folder') }) });
     post.keepsNothing = true;
@@ -467,13 +482,8 @@ function writePost(post, run) {
   const { body, problems, warnings, embeds } = writtenBody(post, hands);
   for (const problem of problems) refuse(run, post, inBody(problem, post));
   if (problems.length > 0) return;
-  const own = post.dated ?? momentOf(post.fields.date ?? '');
-  // A member of a publishing set that went out is dated by the set's moment, in every later build
-  // too, while its own moment is what it was then (ADR 0084).
-  const set = previous?.publishedWith;
-  const kept = !post.setAt && set !== undefined && set.own === (own ?? taken);
-  const date = kept ? set.at : own ?? taken;
-  const fields = fieldsOf(post, context, { date, modified: 'PENDING', ...(post.setDated || kept ? { setDate: date } : {}) });
+  const date = post.dated ?? momentOf(post.fields.date ?? '') ?? taken;
+  const fields = fieldsOf(post, context, { date, modified: 'PENDING', ...(post.setDated || post.setKept ? { setDate: date } : {}) });
   for (const problem of fields.problems) refuse(run, post, problem);
   if (fields.problems.length > 0) return;
   const lines = [['title', JSON.stringify(post.title)], ...startPlace(post), ...fields.lines];

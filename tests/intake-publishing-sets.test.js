@@ -257,6 +257,23 @@ describe('a post that went out with a publishing set', () => {
   });
 });
 
+describe('a publishing set on a type whose address holds its date', () => {
+  const dated = { ...site, timeZone: 'Europe/Stockholm', types: { story: { ...site.types.story, address: '/news/{year}/{month}/{day}/{slug}/' } } };
+  const addressOf = (result, key) => result.ledger.posts[key]?.address ?? null;
+
+  test('keeps a member at the address of the set\'s moment in every later build, as its date', () => {
+    const held = { ...together, [REPORT]: published({ title: 'The report', slug: 'report' }), [PRESS]: draft() };
+    const out = { ...held, [PRESS]: published() };
+    const corrected = { ...out, [REPORT]: published({ title: 'The report, corrected', slug: 'report' }) };
+    const [, went, later] = history(dated, [held, '2026-12-01T09:00:00Z'], [out, '2026-12-05T09:00:00Z'], [corrected, '2026-12-06T09:00:00Z']);
+    assert.equal(addressOf(went, 'reportreport'), '/news/2026/12/05/report/');
+    assert.equal(dateIn(later, 'articles/report.md'), '2026-12-05T09:00:00Z');
+    assert.match(written(later)['articles/report.md'], /The report, corrected/);
+    assert.equal(addressOf(later, 'reportreport'), '/news/2026/12/05/report/', 'it stays where the set put it');
+    assert.deepEqual(later.refusals, []);
+  });
+});
+
 describe('the file of publishing sets', () => {
   test('that cannot be read is refused, and the sets last taken stand', () => {
     const files = { ...together, [REPORT]: published({ title: 'The report', slug: 'report' }), [PRESS]: draft() };
