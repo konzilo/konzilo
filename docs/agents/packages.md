@@ -64,6 +64,10 @@ Use the `mattpocock-skills:implement-spec` skill on the package issue. It is bui
 - **A sub-issue still `needs-info` or `ready-for-human`** is left open with a comment, and the rest is built. The package stays open until it is done.
 - **When everything is closed,** close the package issue with a comment naming the releases, and drop its number from its title. Then bring `docs/agents/status.md` up to what is so.
 
+## A run of packages
+
+When Thomas names several packages to build ("paket 05–09"), they are built one after another in the order given, each as *Building a package* says. A package is released, with the demo's lockstep, and closed before the next begins, so that each builds against the releases before it. The run carries on by itself, as `waves.md` says of a run of specs. It is done when every package is closed, or when what is left waits on something only Thomas may do, which `docs/agents/status.md` then says. Thomas gets one report, at the end.
+
 ## Adding to the packages
 
 A new issue that belongs to an open package becomes its sub-issue, and the package goes back to `needs-triage` if it had left it. An issue that belongs to none gets a package of its own, placed in the order by Thomas's priority, and the open packages are renumbered from 01.
