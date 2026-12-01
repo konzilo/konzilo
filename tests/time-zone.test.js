@@ -16,6 +16,11 @@ test('takes a site\'s time zone by its IANA name, and UTC where it declares none
   assert.equal(siteDescription({ language: 'sv_SE', types }).timeZone, 'UTC');
 });
 
+test('keeps a declared time zone by the name the runtime gives it, whatever its case or alias', () => {
+  assert.equal(siteDescription({ language: 'sv_SE', timeZone: 'europe/stockholm', types }).timeZone, 'Europe/Stockholm');
+  for (const utc of ['utc', 'Etc/UTC', 'GMT']) assert.equal(siteDescription({ language: 'sv_SE', timeZone: utc, types }).timeZone, 'UTC', utc);
+});
+
 test('refuses a time zone the runtime does not know, naming the key with an example', () => {
   for (const given of ['Europe/Stockholmm', '', 42, null, 'Stockholm']) {
     assert.throws(
@@ -56,7 +61,7 @@ test('keeps a field of type date on its day in every zone, behind UTC as well as
       assert.equal(date.toISOString().slice(0, 10), day, `${day} in UTC on a site in ${zone}`);
     }
   }
-  assert.equal(dayOfField('2026-11-05', 'UTC').toISOString(), '2026-11-05T00:00:00.000Z', 'as before on a site that declares no zone');
+  assert.equal(dayOfField('2026-11-05', 'UTC').toISOString(), '2026-11-05T00:00:00.000Z', 'midnight UTC on a site that declares no zone');
   assert.equal(dayOfField(new Date('2026-11-05T00:00:00Z'), 'Europe/Stockholm').toISOString(), '2026-11-05T00:00:00.000Z');
   assert.equal(longDateIn(dayOfField('2026-11-05', 'America/New_York'), 'en-GB', 'America/New_York'), '5 November 2026');
   assert.equal(longDateIn(new Date('2026-11-05T03:00:00Z'), 'en-GB', 'America/New_York'), '4 November 2026');

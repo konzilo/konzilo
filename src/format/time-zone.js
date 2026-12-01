@@ -33,6 +33,14 @@ export function isTimeZone(name) {
   }
 }
 
+// The name the runtime's Intl gives a time zone it knows, whatever the case or the alias it is
+// written in, such as Europe/Stockholm for europe/stockholm and UTC for Etc/UTC, so that two names
+// of one zone compare equal; null for what is not a time zone.
+export function resolvedZone(name) {
+  if (!isTimeZone(name)) return null;
+  return new Intl.DateTimeFormat('en', { timeZone: name }).resolvedOptions().timeZone;
+}
+
 // A moment as a Date: a Date, its ISO text or its time in milliseconds; null for what is none.
 function momentFrom(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -96,9 +104,9 @@ export function shownAt(value, timeZone = UTC) {
 export const dayAfter = (day) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 // A day, `YYYY-MM-DD`, as the Date a field of type `date` reaches a template as: one whose day
-// is that day in UTC and in `timeZone` both, at midnight UTC in a zone at or ahead of UTC, as
-// it always was, and at noon UTC in a zone behind it, where midnight UTC falls on the day
-// before; null for what is not a day.
+// is that day in UTC and in `timeZone` both, at midnight UTC in a zone at or ahead of UTC,
+// where midnight UTC already falls on that day, and at noon UTC in a zone behind it, where
+// midnight UTC falls on the day before; null for what is not a day.
 export function dayOfField(value, timeZone = UTC) {
   const day = value instanceof Date ? (Number.isNaN(value.valueOf()) ? null : value.toISOString().slice(0, 10)) : typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
   if (day === null) return null;

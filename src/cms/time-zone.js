@@ -3,16 +3,17 @@
 // holds a local time without a zone. Where the browser's zone is not the site's, the words under the
 // control say so, naming both (ADR 0071, ADR 0076).
 
-import { momentAt, shownAt } from '../format/time-zone.js';
+import { momentAt, resolvedZone, shownAt } from '../format/time-zone.js';
 import { say } from './interface-language.js';
 import { browserTimeZone } from './submissions/client.js';
 
 export { browserTimeZone };
 
 // The words under a control of a date and time: the zone it is taken in, the browser's, and the
-// site's beside it where it is another.
+// site's beside it where it is another, the two compared by the names the browser's own Intl gives
+// them, so that one zone written in two ways is one.
 export function zoneNote(siteTimeZone, browser = browserTimeZone()) {
-  return !siteTimeZone || siteTimeZone === browser ? say('form.zoneBrowser', { zone: browser }) : say('form.zoneNotSite', { zone: browser, site: siteTimeZone });
+  return !siteTimeZone || resolvedZone(siteTimeZone) === resolvedZone(browser) ? say('form.zoneBrowser', { zone: browser }) : say('form.zoneNotSite', { zone: browser, site: siteTimeZone });
 }
 
 // The configuration with `note` under each field of a date and time that takes a moment in the

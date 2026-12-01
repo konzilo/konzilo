@@ -17,7 +17,7 @@ import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
 import { suffixTakenIn } from './format/public-suffixes.js';
 import { readComponents, withComponents } from './format/components.js';
 import rules from './format/rules.json' with { type: 'json' };
-import { isTimeZone, UTC } from './format/time-zone.js';
+import { resolvedZone, UTC } from './format/time-zone.js';
 import { TRIGGERS } from './format/triggers.js';
 import { FEED_ITEM, ORIGINAL_ADDRESS } from './format/feed-post.js';
 import { coreSettingsGroups, groupsFor, settingsGroups } from './settings-groups.js';
@@ -928,10 +928,11 @@ function interfaceLanguageOf(declared, language, problems) {
 }
 
 // The site's time zone (format/time-zone.js): the one it declares by its IANA name, which the
-// runtime's Intl must know, else UTC.
+// runtime's Intl must know, by the name Intl gives it, else UTC.
 function timeZoneOf(declared, problems) {
   if (declared === undefined) return UTC;
-  if (isTimeZone(declared)) return declared;
+  const zone = resolvedZone(declared);
+  if (zone !== null) return zone;
   problems.push(`timeZone: ${JSON.stringify(declared)} is not a time zone by its IANA name, such as Europe/Stockholm`);
   return UTC;
 }
