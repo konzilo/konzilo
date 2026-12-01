@@ -15,7 +15,7 @@ Rounds repeat within a run until no fork is left to put (at most five).
 ## Running it
 
 1. **The packages:** those Thomas has put in scope, in their order, each one still `needs-triage`: #135 (print), #138 (developer tools), #139 (the design tool), #137 (the demo). Another package only when Thomas names it.
-2. **For each in turn,** start `Workflow({ name: "proxy-triage", args: { package: <number>, date: "<today, YYYY-MM-DD>" } })`. A session that began before the workflow file existed does not know the name, and passes `scriptPath: ".claude/workflows/proxy-triage.js"` (as an absolute path) instead.
+2. **For each in turn,** start `Workflow({ name: "proxy-triage", args: { package: <number>, date: "<today, YYYY-MM-DD>" } })`. A session that began before the workflow file existed, or last changed, does not know it by name (or runs its old copy), and passes `scriptPath: ".claude/workflows/proxy-triage.js"` (as an absolute path) instead.
 3. **When a run returns,** start the next package's run at once. Do not stop, do not ask Thomas anything, and do not wait for him between packages.
    - **Recorded:** the run returns `recorded`.
    - **Not recorded:** `for_thomas` is not empty, because the arbiter failed to settle a fork. Run the package once more with `resumeFromRunId`. If that fails too, leave the package `needs-triage`, note why in a comment on it, and go on.
