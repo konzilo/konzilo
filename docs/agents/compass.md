@@ -129,6 +129,8 @@ The sources say little here, and the hosting layer is still open (N9). Settled, 
 
 **X16.** Visitors read the site's language, and every date in the time zone the site declares (UTC where it declares none), never the server's or their browser's, because a page and its address must name the same day for everyone. A person in the editing tool reads the tool in their own language, and a moment in their own zone, named (the zone is a leaning).
 
+**X17.** A site looks the way its designer chose it: light when designed light, dark when designed dark, never switched by the visitor's system setting. A site that follows the system is an exception one site may ask for, and nothing builds it before then, because a page whose look nobody knows in advance is not designed (Thomas, 2026-12-01).
+
 ## When not to decide
 
 Hand a fork over when any of N2 to N10 fits. Name the first that does, put the fork in one line as the person would meet it, and give your nearest principle and a recommendation.
