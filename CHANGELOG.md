@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.18.0] – 2026-12-01
+
 ### Added
 
 - A site setting may be of the type `insert`, `{ "type": "insert", "control": "insert", "postType": "<type>" }`, which chooses an *insert*: a published post of the one type without an address that `postType` names, which a site's template places, such as a call to action under every article, so that an editor writes it once. A `postType` with an address, one the site description does not declare, or none, refuses the description, saying why; the setting takes no default and is never required. The settings form offers the type's posts that are not drafts, by title, and keeps the chosen post's ID. `settings.json` holds the choice as `{ "title": "…", "file": "<collection>/<name>.md" }`, the post's title and its content file, which is published as any post of its type; a chosen post that is not published, gone, or of another type, as after a developer changes `postType`, is left out with a warning, and the rest of the settings are published; a build whose kept `settings.json` names a file outside the type's collection leaves the setting out with a warning instead of failing. On a site in several languages each language's settings hold the post's translation in that language, or, with a warning, the post itself. A template gets the setting from `siteSettings()` as `{ title, collection, id }`, which Astro's `getEntry()` takes as it is, and the entry itself from `siteInsert(name, Astro.url)` in `@kntnt/konzilo/astro/site-settings`, and renders its body through `Body`. A `post` setting is unchanged.
