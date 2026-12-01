@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A site declares its time zone by its IANA name in the site description, `"timeZone": "Europe/Stockholm"`, beside `language`; a name the runtime does not know refuses the description, naming the key with an example, and a site that declares none is in UTC and builds as before. Every day and time a visitor reads is reckoned in it: `longDate()`, the meta line, the metadata templates' dates and current year, a post list's rows, the search page's results, the cookie declaration's revised day and the Markdown alternate's date. A post list's date condition compares a post's date as a day in the zone, and a type's address takes `{year}`, `{month}` and `{day}` from the date's day in it, in the build, the live preview and the form alike, so that a post dated `2026-11-04T23:30:00Z` on a site in Stockholm says 5 November and is under `/2026/11/05/`. A changed zone moves such a post at the next deploy, its old address answering `301`. Content files keep their moments in UTC, and feeds, structured data and the sitemap give them with their offset, as before. A field of the type `date` keeps the day it holds, behind UTC as well as ahead of it. `publicSite()` gives a template the zone, `timeZone`, beside the language tag.
+
+### Changed
+
+- The form takes a post's date and a trigger's moments in the browser's time zone, names it under the date and under the triggers, *In your browser's time zone, Europe/Stockholm.*, and saves them in UTC, so that 09:00 entered in Stockholm is saved as `08:00:00Z` in winter and `07:00:00Z` in summer; where the browser's zone is not the site's, the words under them name both. A source file's moment with no zone is still read as UTC. The triggers' labels no longer say *(UTC)*.
+- *Consent records* counts each day, and gives each moment on the page and in its CSV, in the site's time zone, named, *Made at (Europe/Stockholm)*, UTC on a site that declares none.
+- Matomo's tracker puts a visit's time of day before consent in the site's time zone where the *Tag manager* settings leave *Time zone* empty, and the settings show the site's zone as its default; the build warns only where neither gives one.
+- A personal share link's mail names when the link ends in the site's time zone, named.
+- The live preview's toolbar names the moments a waiting post waits for in the reader's own time zone, named, as it names a scheduled post's, rather than in UTC.
+
 ## [0.18.0] – 2026-12-01
 
 ### Added
