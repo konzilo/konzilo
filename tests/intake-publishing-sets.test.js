@@ -247,6 +247,14 @@ describe('a post that went out with a publishing set', () => {
     assert.deepEqual(out.ledger.posts.pressrelease.publishedWith, { posts: ['reportreport'], at: '2026-11-10T09:00:00Z', own: '2026-11-10T07:00:00Z' });
     assert.deepEqual(out.ledger.posts.reportreport.publishedWith, { posts: ['pressrelease'], at: '2026-11-10T09:00:00Z', own: '2026-11-10T09:00:00Z' });
   });
+
+  test('names the set\'s other members in the ledger sorted by key, whatever folders their files are in', () => {
+    const twoTypes = { ...site, types: { ...site.types, leaflet: { label: 'Leaflet', plural: 'Leaflets', collection: 'pages', address: '/leaflets/{slug}/', elements: ['paragraph'], fields: { date: {} } } } };
+    const post = (title, slug) => published({ title, slug });
+    const files = { ...sets(['mmmmmmmmmmmm', 'zzzzzzzzzzzz', 'aaaaaaaaaaaa']), 'articles/mmmmmmmmmmmm.md': post('M', 'm'), 'articles/zzzzzzzzzzzz.md': post('Z', 'z'), 'pages/aaaaaaaaaaaa.md': post('A', 'a') };
+    const result = run(files, twoTypes);
+    assert.deepEqual(result.ledger.posts.mmmmmmmmmmmm.publishedWith.posts, ['aaaaaaaaaaaa', 'zzzzzzzzzzzz']);
+  });
 });
 
 describe('the file of publishing sets', () => {

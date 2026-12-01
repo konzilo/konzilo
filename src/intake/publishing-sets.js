@@ -132,7 +132,7 @@ export function holdSets(run) {
       for (const { post, at } of members) {
         post.setAt = setAt;
         post.ownAt = at;
-        post.publishedWith = whole.filter((one) => one !== post).map((one) => one.key);
+        post.publishedWith = whole.filter((one) => one !== post).map((one) => one.key).sort();
         if (at < setAt) {
           post.dated = setAt;
           post.setDated = true;
