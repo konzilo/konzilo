@@ -252,23 +252,24 @@ describe('a document', () => {
 
     test('says in the list each entry\'s size and the published and scheduled posts that name it', { timeout: 120_000 }, async () => {
       await go('#/collections/document-library');
-      const about = (title) => page().locator(`[data-konzilo-about][aria-label^="${title}"]`).first();
+      const row = (title) => page().locator(`[role=row][aria-label^="${title}"]`).first();
+      const about = (title) => row(title).locator('[data-konzilo-about]');
       await about('Annual report').waitFor({ timeout: 30_000 });
       assert.equal(await about('Annual report').getAttribute('data-konzilo-about'), `${PDF.length}\u00a0B · Named by “The annual report”`);
       assert.equal(await about('Drafted').getAttribute('data-konzilo-about'), `${DRAFTED.length}\u00a0B · Named by no published or scheduled post`, 'a draft names nothing');
       assert.match(await about('Quarterly report').getAttribute('data-konzilo-about'), /^\d+\u00a0B · Named by no published or scheduled post$/);
-      // Drawn in the row, after its cells, for a sighted editor too, and wide enough to be read.
+      assert.equal(await row('Annual report').getAttribute('aria-label'), `Annual report, ${PDF.length}\u00a0B · Named by “The annual report”`, 'and the row is named by them');
+      // Drawn in the row, for a sighted editor too, wide enough to be read.
       for (const title of ['Annual report', 'Drafted', 'Quarterly report']) {
-        const drawn = await about(title).evaluate((row) => {
-          const mark = getComputedStyle(row, '::before');
-          return { content: mark.content, display: mark.display, width: Number.parseFloat(mark.width), visible: row.checkVisibility({ visibilityProperty: true, opacityProperty: true }) };
+        const drawn = await about(title).evaluate((cell) => {
+          const mark = getComputedStyle(cell, '::before');
+          return { content: mark.content, width: Number.parseFloat(mark.width), visible: cell.checkVisibility({ visibilityProperty: true, opacityProperty: true }) };
         });
         assert.match(drawn.content, /^(?:attr\(data-konzilo-about\)|".+")/, `${title}: ${drawn.content}`);
-        assert.notEqual(drawn.display, 'none');
-        assert.ok(drawn.visible, `${title}'s row is shown`);
+        assert.ok(drawn.visible, `${title}'s mark is shown`);
         assert.ok(drawn.width > 100, `${title}: the mark is ${drawn.width} pixels wide`);
       }
-      if (process.env.KONZILO_SHOT) await page().screenshot({ path: process.env.KONZILO_SHOT, fullPage: true });
+      if (process.env.KONZILO_SHOT) await page().screenshot({ path: process.env.KONZILO_SHOT });
     });
 
     test('takes a corrected file, which keeps the entry and its slug, and draws a new cover', { timeout: 300_000 }, async () => {
