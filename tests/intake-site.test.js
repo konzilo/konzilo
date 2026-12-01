@@ -44,6 +44,7 @@ const site = {
     size: { label: 'Size', type: 'string', control: 'select', options: ['small', 'large'] },
     contact: { label: 'Contact', type: 'post', control: 'post' },
     heroImage: { label: 'Hero', type: 'image', control: 'image' },
+    callout: { label: 'Callout', type: 'insert', control: 'insert', postType: 'note' },
   },
   forms: { contact: { label: 'Contact', fields: [{ name: 'email', label: 'Email', kind: 'email', required: true }] } },
 };
@@ -148,6 +149,70 @@ describe('the site settings', () => {
   test('a choice of what no page can show is refused', () => {
     const notes = run({ 'settings.json': { contact: 'notenotenote' }, 'notes/notenotenote.md': sourcePost({ title: 'N', slug: 'n', status: 'published' }) }, site);
     assert.equal(notes.refusals[0].setting, 'contact');
+  });
+});
+
+// An insert setting chooses a published post of its type without an address, which a
+// template places through Body: the post's title and its content file.
+describe('a setting of the type insert', () => {
+  const note = (fields = {}, body = 'Join us at the harbour.') => sourcePost({ title: 'Join us', slug: 'join-us', status: 'published', ...fields }, body);
+
+  test('is the chosen post\'s title and content file, which is published as any post of its type', () => {
+    const chosen = run({ 'settings.json': { callout: 'notenotenote' }, 'notes/notenotenote.md': note() }, site);
+    assert.deepEqual(chosen.refusals, []);
+    assert.deepEqual(settingsOf(chosen).callout, { title: 'Join us', file: 'notes/join-us.md' });
+    assert.match(written(chosen)['notes/join-us.md'], /Join us at the harbour\./);
+  });
+
+  test('a post not published, or gone, is left out with a warning, and the rest is published', () => {
+    for (const [files, words] of [
+      [{ 'notes/notenotenote.md': note({ status: 'draft' }) }, /the setting callout chooses "Join us", which is not published now, so it is left out until it is/],
+      [{}, /the setting callout chooses "notenotenote", which is not published now, so it is left out until it is/],
+    ]) {
+      const left = run({ 'settings.json': { callout: 'notenotenote', footerText: 'Open.' }, ...files }, site);
+      assert.deepEqual(left.refusals, []);
+      assert.equal(settingsOf(left).callout, undefined);
+      assert.equal(settingsOf(left).footerText, 'Open.');
+      assert.equal(left.warnings[0].setting, 'callout');
+      assert.match(left.warnings[0].reason, words);
+    }
+  });
+
+  test('a post of another type is refused, naming the setting', () => {
+    const other = run({ 'settings.json': { callout: 'contactpage0' }, 'pages/contactpage0.md': page('contact') }, site);
+    assert.equal(other.refusals[0].setting, 'callout');
+    assert.equal(other.refusals[0].reason, 'the setting chooses "The contact", which is not one of the notes; choose one of them');
+  });
+
+  test('comes back from what the intake writes as the chosen post\'s ID', () => {
+    const chosen = run({ 'settings.json': { callout: 'notenotenote' }, 'notes/notenotenote.md': note() }, site);
+    const published = chosen.files.filter(({ path }) => path !== '.post-ids.json' && path !== 'consent.json').map(({ path, contents }) => ({ path, content: contents }));
+    const source = sourceFrom(siteDescription(site), published);
+    const id = /^notes\/([0-9a-f]{12})\.md$/.exec(source.find(({ path }) => path.startsWith('notes/')).path)[1];
+    assert.equal(JSON.parse(source.find(({ path }) => path === 'settings.json').content).callout, id);
+  });
+
+  test('a post setting is unchanged by it', () => {
+    const chosen = run({ 'settings.json': { contact: 'contactpage0', callout: 'notenotenote' }, 'pages/contactpage0.md': page('contact'), 'notes/notenotenote.md': note() }, site);
+    assert.deepEqual(settingsOf(chosen).contact, { title: 'The contact', url: '/pages/contact/' });
+  });
+
+  test('on a site in several languages, each language\'s settings hold its translation, or the chosen post with a warning', () => {
+    const several = {
+      languages: ['sv_SE', 'en_GB'],
+      types: {
+        story: { label: 'A', plural: 'As', collection: 'articles', address: '/{slug}/', elements: ['paragraph'] },
+        note: { label: 'Note', plural: 'Notes', collection: 'notes', elements: ['paragraph'] },
+      },
+      settings: { callout: { label: 'C', type: 'insert', control: 'insert', postType: 'note' } },
+    };
+    const both = run({ 'settings.json': { callout: 'notenotenote' }, 'notes/sv-SE/notenotenote.md': note({ title: 'Kom', slug: 'kom' }), 'notes/en-GB/notenotenote.md': note() }, several);
+    assert.deepEqual(both.refusals, []);
+    assert.deepEqual(settingsOf(both, 'settings/sv-SE.json').callout, { title: 'Kom', file: 'notes/sv-SE/kom.md' });
+    assert.deepEqual(settingsOf(both, 'settings/en-GB.json').callout, { title: 'Join us', file: 'notes/en-GB/join-us.md' });
+    const one = run({ 'settings.json': { callout: 'notenotenote' }, 'notes/sv-SE/notenotenote.md': note({ title: 'Kom', slug: 'kom' }) }, several);
+    assert.deepEqual(settingsOf(one, 'settings/en-GB.json').callout, { title: 'Kom', file: 'notes/sv-SE/kom.md' });
+    assert.match(one.warnings.find((warning) => warning.setting === 'callout').reason, /"Kom", which has no translation in en-GB/);
   });
 });
 

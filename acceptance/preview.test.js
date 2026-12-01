@@ -46,7 +46,9 @@ describe('the live preview', () => {
     // preview; the demo content stays the site template's.
     const description = join(site.directory, 'site-description.json');
     const read = JSON.parse(readFileSync(description, 'utf8'));
-    writeFileSync(description, `${JSON.stringify({ ...read, taxonomies: { ...read.taxonomies, category: { ...read.taxonomies.category, address: '/category/{slug}/' } } }, null, 2)}\n`);
+    // And a type without an address, whose posts, inserts, the preview draws alone (ADR 0082).
+    const types = { ...read.types, callout: { label: 'Callout', plural: 'Callouts', collection: 'callouts', elements: ['paragraph'] } };
+    writeFileSync(description, `${JSON.stringify({ ...read, types, taxonomies: { ...read.taxonomies, category: { ...read.taxonomies.category, address: '/category/{slug}/' } } }, null, 2)}\n`);
     site.up('--build');
   }, { timeout: 900_000 });
 
@@ -836,6 +838,16 @@ describe('the live preview', () => {
       await newEntry('pages');
       await page.getByRole('textbox', { name: 'Title', exact: true }).fill('A page nobody has saved');
       await frameOf(page).getByRole('heading', { level: 1, name: 'A page nobody has saved' }).waitFor({ timeout: ON_THE_PAGE });
+    });
+
+    test('of a type without an address shows its body alone, drawn by the site\'s design, on a page of the preview\'s own', async () => {
+      await newEntry('callouts');
+      await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Join us at the harbour');
+      await page.locator('.konzilo-body-visual .ProseMirror').first().click();
+      await page.keyboard.type('Words of the insert alone.', { delay: 50 });
+      await frameOf(page).locator('main.body-text').getByText('Words of the insert alone.').waitFor({ timeout: ON_THE_PAGE });
+      assert.ok((await paneOf(page).locator('iframe').getAttribute('src')).startsWith(`${site.origin.preview}/_konzilo/preview/insert/callouts/join-us-at-the-harbour/`));
+      assert.equal(await paneOf(page).getByText('This has no page of its own.').count(), 0);
     });
 
     test('says what it lacks while it can have no page, and shows none', async () => {

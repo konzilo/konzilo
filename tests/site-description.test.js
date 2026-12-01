@@ -447,3 +447,35 @@ describe('a field of kind document', () => {
     assert.throws(() => siteDescription({ language: 'en_GB', types: { report: { label: 'Report', plural: 'Reports', collection: 'documents', address: '/reports/{slug}/', elements: ['paragraph'] } } }), /documents is the collection of the documents' facts/);
   });
 });
+
+describe('a setting of the type insert', () => {
+  const types = {
+    story: { label: 'Story', plural: 'Stories', collection: 'stories', address: '/stories/{slug}/', elements: ['paragraph'] },
+    callout: { label: 'Callout', plural: 'Callouts', collection: 'callouts', elements: ['paragraph', 'list'] },
+  };
+  const read = (setting, more = {}) => siteDescription({ language: 'en_GB', types: { ...types, ...more }, settings: { cta: setting } });
+
+  test('names the one type without an address it chooses a post of, by its name under postType', () => {
+    const [setting] = read({ label: 'Call to action', type: 'insert', control: 'insert', postType: 'callout' }).settings;
+    assert.deepEqual(setting, { name: 'cta', label: 'Call to action', type: 'insert', control: 'insert', required: false, postType: 'callout' });
+  });
+
+  test('is refused a type with an address, a type the site does not declare, and none, each saying why', () => {
+    for (const [setting, problem] of [
+      [{ label: 'C', type: 'insert', control: 'insert', postType: 'story' }, /settings\.cta\.postType: story has an address, and an insert is a post of a type without one, which a template places/],
+      [{ label: 'C', type: 'insert', control: 'insert', postType: 'banner' }, /settings\.cta\.postType: "banner" is not a type the site description declares/],
+      [{ label: 'C', type: 'insert', control: 'insert' }, /settings\.cta\.postType: an insert names the type without an address it chooses a post of/],
+    ]) {
+      assert.throws(() => read(setting), (error) => problem.test(error.message), JSON.stringify(setting));
+    }
+  });
+
+  test('takes no default and is never required, as a chosen post can stop being published', () => {
+    assert.throws(() => read({ label: 'C', type: 'insert', control: 'insert', postType: 'callout', required: true }), /settings\.cta\.required: a chosen insert can stop being published at any time/);
+  });
+
+  test('is a setting\'s type alone, never a field\'s, and only a setting of the type insert names a postType', () => {
+    assert.throws(() => siteDescription({ language: 'en_GB', types: { ...types, story: { ...types.story, fields: { cta: { label: 'C', type: 'insert', control: 'insert', postType: 'callout' } } } } }), /types\.story\.fields\.cta\.type: only a site setting can choose an insert; a post's field cannot/);
+    assert.throws(() => read({ label: 'C', type: 'post', control: 'post', postType: 'callout' }), /settings\.cta\.postType: only a setting of the type insert names a type/);
+  });
+});

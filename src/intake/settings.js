@@ -10,7 +10,7 @@ import { START_PAGE } from '../format/start-page.js';
 import { metaLineProblems, metaLineVariables } from '../meta-line.js';
 import { templateProblems, variablesOf } from '../metadata-templates.js';
 import { groupsIn, isSiteTitle, rangeProblem, TYPES } from '../settings-groups.js';
-import { IMAGE, POST, SCHEMA_TYPES } from '../site-description.js';
+import { IMAGE, INSERT, POST, SCHEMA_TYPES } from '../site-description.js';
 import { notOffered, say } from './words.js';
 
 const NOT_FOUND = 'notFound';
@@ -84,6 +84,10 @@ function settingValue(setting, raw, at, context) {
     if (empty) return {};
     return context.choice(raw, at);
   }
+  if (setting.type === INSERT) {
+    if (empty) return {};
+    return context.insert(raw, at, setting);
+  }
   if (setting.type === IMAGE) {
     if (empty) return setting.required ? { reason: say('refusal.setting-required') } : {};
     return context.image(raw);
@@ -127,8 +131,9 @@ function identity(source, into, context) {
   }
 }
 
-// One language's settings: { values, problems, warnings }. `hands`: `choice(id, path)`
-// and `image(value, { stem, icon })`, each { value, warning } or { reason }, and
+// One language's settings: { values, problems, warnings }. `hands`: `choice(id, path)`,
+// `insert(id, path, setting)` and `image(value, { stem, icon })`, each { value, warning } or
+// { reason }, and
 // `title`, the main language's title, for a language without its own.
 export function settingsFor(site, source, language, hands) {
   const main = language === null || language.main;

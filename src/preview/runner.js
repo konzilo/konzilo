@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 import { pageLanguage } from '../astro/languages.js';
-import { momentKey, NOW } from '../cms/preview/paths.js';
+import { insertAddress, momentKey, NOW } from '../cms/preview/paths.js';
 import { DOCUMENT } from '../format/documents.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from '../format/post-status.js';
@@ -59,6 +59,11 @@ const shownRefusal = ({ field = null, block, name, values, reason }) => ({ field
 // public site by its own.
 const statusOf = (status, at, untimed = false) => (status === DRAFT ? DRAFT : at || untimed ? SCHEDULED : PUBLISHED);
 
+// The address the post with the ledger entry `held` has in the preview: its own, or, for a post
+// of a type without an address, `addressless`, that has a file, the preview's own page of it
+// (INSERT_PATH).
+const previewAddress = (held, addressless) => held?.address ?? (addressless && held?.path ? insertAddress(held.path) : null);
+
 // Each page in the preview by its address, as a run at a moment left them: a post's, { kind:
 // 'post', file, title, status, at, refusals }, and a term's, { kind: 'term', file, title,
 // refusals }. A refused post is at the address its kept page has and at the one it would have,
@@ -66,7 +71,7 @@ const statusOf = (status, at, untimed = false) => (status === DRAFT ? DRAFT : at
 // content file. `waiting`: what each post waits for now, by its source file: { at, assumed,
 // untimed }, `assumed` where its moment takes what the timeline knows nothing of as on time, and
 // `untimed` where nothing known tells when it goes out (ADR 0076).
-function pagesOf(result, waiting) {
+function pagesOf(result, waiting, site) {
   const pages = new Map();
   const notFound = new Map();
   const refusals = Object.groupBy(result.refusals.filter(({ file }) => file !== undefined), ({ file }) => file);
@@ -77,7 +82,8 @@ function pagesOf(result, waiting) {
     const waits = waiting.get(file) ?? {};
     const status = statusOf(post.status, waits.at ?? null, waits.untimed);
     const about = { kind: 'post', file, title, status, at: status === SCHEDULED ? waits.at ?? null : null, ...(status === SCHEDULED && waits.assumed ? { assumed: true } : {}), refusals: state === 'refused' ? (refusals[file] ?? []).map(shownRefusal) : [] };
-    for (const at of state === 'refused' ? [address, wanted] : state === 'live' ? [address] : []) if (at) pages.set(keyOf(at), about);
+    const inserted = site.types[post.type]?.address === null ? [previewAddress(result.ledger.posts[keyOfPath(file)], true)] : [];
+    for (const at of state === 'refused' ? [address, wanted, ...inserted] : state === 'live' ? [address, ...inserted] : []) if (at) pages.set(keyOf(at), about);
     if (post.notFound) notFound.set(post.notFound, about);
   }
   return { pages, notFound };
@@ -257,7 +263,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
   const pagesAt = (key) => {
     const made = runs.get(key);
     if (!made) return null;
-    made.pages ??= pagesOf(made.result, waitingNow());
+    made.pages ??= pagesOf(made.result, waitingNow(), site);
     return made.pages;
   };
 
@@ -361,7 +367,8 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     },
 
     // Takes one draft, and gives what its pane shows: { address, refusals, moment }, its page's
-    // address, or null while it has none, and each reason it cannot be published, by its field
+    // address, the preview's own page of it for a post of a type without an address, or null
+    // while it has none, and each reason it cannot be published, by its field
     // or its block, with its name and values, which the pane shows in the interface language, at
     // `moment`, the one it goes out at, or null, now, where it is out already or has none.
     take({ path, fields, images: given = [] }) {
@@ -374,7 +381,8 @@ export function previewRunner({ site: described, source, content, adminHost = nu
         const moment = own?.state === 'waiting' && own.at ? own.at : null;
         const { result } = moment === null ? runs.get(NOW) : runAt(moment);
         const refusals = result.refusals.filter(({ file }) => file === path).map(shownRefusal);
-        return { address: result.ledger.posts[keyOfPath(path)]?.address ?? null, refusals, moment };
+        const addressless = Object.values(site.types).some((type) => type.collection === path.split('/')[0] && type.address === null);
+        return { address: previewAddress(result.ledger.posts[keyOfPath(path)], addressless), refusals, moment };
       });
     },
   };

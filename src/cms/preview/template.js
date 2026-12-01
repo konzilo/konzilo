@@ -164,7 +164,8 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
   };
 }
 
-// A preview for each type with pages. Other collections keep Sveltia's own pane.
+// A preview for each post type, one without an address on a page of the preview's own. Other
+// collections keep Sveltia's own pane.
 export function registerPreview(CMS, config, { origin, collections }) {
   const template = previewTemplate({ origin, several: Boolean(config.i18n) });
   for (const name of collections) CMS.registerPreviewTemplate(name, template);

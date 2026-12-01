@@ -68,11 +68,13 @@ export const CORE_FIELDS = Object.freeze({
 export const TEXT_FIELDS = Object.freeze(['excerpt', 'breadcrumb', 'eyebrow', 'headline', 'subheadline', 'standfirst']);
 
 // The value types of the site's own fields and settings, and the editor
-// controls each may be shown with. A post and an image are a site setting's
-// alone: the choice of one published post of a type with an address, written
-// as the post's title and current address, and the choice of an image, written
-// as its master's address with its alt text. The content format document names
-// each type (content-format.md).
+// controls each may be shown with. A post, an insert and an image are a site
+// setting's alone: the choice of one published post of a type with an address,
+// written as the post's title and current address; the choice of an insert, a
+// published post of the one type without an address the setting names, which
+// a template places, written as the post's title and its content file; and the
+// choice of an image, written as its master's address with its alt text. The
+// content format document names each type (content-format.md).
 export const SETTING_TYPES = Object.freeze({
   string: Object.freeze(['text', 'textarea', 'select']),
   number: Object.freeze(['number']),
@@ -80,20 +82,26 @@ export const SETTING_TYPES = Object.freeze({
   boolean: Object.freeze(['toggle']),
   date: Object.freeze(['date']),
   post: Object.freeze(['post']),
+  insert: Object.freeze(['insert']),
   image: Object.freeze(['image']),
 });
 
 // The type of a setting that chooses a post.
 export const POST = 'post';
 
+// The type of a setting that chooses an insert, and the key by which it names the
+// type it chooses among.
+export const INSERT = 'insert';
+export const POST_TYPE = 'postType';
+
 // The type of a setting that chooses an image.
 export const IMAGE = 'image';
 
 // The value types of a post's fields of the site's own, which never choose a
-// post or an image, and may name documents of the document library, which no
-// setting does.
+// post, an insert or an image, and may name documents of the document library,
+// which no setting does.
 export const FIELD_TYPES = Object.freeze({
-  ...Object.fromEntries(Object.entries(SETTING_TYPES).filter(([type]) => type !== POST && type !== IMAGE)),
+  ...Object.fromEntries(Object.entries(SETTING_TYPES).filter(([type]) => type !== POST && type !== INSERT && type !== IMAGE)),
   [DOCUMENT]: Object.freeze([DOCUMENT]),
 });
 
@@ -168,7 +176,7 @@ const results = new WeakSet();
 //     taxonomies: { <taxonomy>: { name, builtIn, label, plural, collection, hierarchical, image, address, feed } },
 //     images: { smallestWidth, displayWidth } or null,
 //     menus: { <menu>: { name, label } },
-//     settings: [ { name, label, type, control, options, required, translated } ],
+//     settings: [ { name, label, type, control, options, required, translated, postType } ],
 //     consent: { departures: [ { departure, service, reason } ], domain },
 //     security: { includeSubDomains, frameAncestors: [ <origin> ], dataImages },
 //     forms: { <form>: { name, label, button, editable, fields: [ { name, label, labelParts, kind, required, maxLength, options, help } ] } },
@@ -416,7 +424,7 @@ function description(declared, groups, fromSite, problems) {
   }
   const settings = [];
   for (const [name, setting] of entries(declared.settings, 'settings', problems, false)) {
-    const read = settingOf(name, setting, `settings.${name}`, groups, problems);
+    const read = settingOf(name, setting, `settings.${name}`, groups, types, problems);
     if (read) settings.push(read);
   }
   const consent = consentOf(declared.consent, problems);
@@ -1076,8 +1084,9 @@ function presentationOf(name, presentation, path, optionTypes, problems) {
 // A site setting: a value of the site's own, in the form of a type's field,
 // and `translated: true` for a text with a value in each of the site's
 // languages (translatedOf()). Konzilo's own groups are kept and written
-// under their names.
-function settingOf(name, setting, path, groups, problems) {
+// under their names. An insert names the type it chooses among, `postType`, one
+// of `types` without an address (insertTypeOf()).
+function settingOf(name, setting, path, groups, types, problems) {
   if (!fieldName(name, path, problems)) return null;
   if (IDENTITY.includes(name)) {
     problems.push(`${path}: ${name} is where the site settings hold the site's ${name}; give the setting another name`);
@@ -1092,10 +1101,35 @@ function settingOf(name, setting, path, groups, problems) {
     problems.push(`${path}: must be an object`);
     return null;
   }
-  const { translated, ...declared } = setting;
+  const { translated, [POST_TYPE]: postType, ...declared } = setting;
   const read = ownField(name, declared, path, problems);
   if (translatedOf(translated, read, path, problems)) read.translated = true;
+  if (read.type === INSERT) {
+    const type = insertTypeOf(postType, types, `${path}.${POST_TYPE}`, problems);
+    if (type !== null) read[POST_TYPE] = type;
+  } else if (postType !== undefined) {
+    problems.push(`${path}.${POST_TYPE}: only a setting of the type insert names a type`);
+  }
   return read;
+}
+
+// The type an insert setting chooses a post of, by its name: one the site
+// description declares, of the site's own or built in, without an address, since an
+// insert has no page of its own and a template places it; null for any other.
+function insertTypeOf(name, types, path, problems) {
+  if (name === undefined) {
+    problems.push(`${path}: an insert names the type without an address it chooses a post of`);
+    return null;
+  }
+  if (typeof name !== 'string' || !Object.hasOwn(types, name)) {
+    problems.push(`${path}: ${JSON.stringify(name)} is not a type the site description declares`);
+    return null;
+  }
+  if (types[name].address !== null) {
+    problems.push(`${path}: ${name} has an address, and an insert is a post of a type without one, which a template places; choose a post of a type with an address with a setting of the type post`);
+    return null;
+  }
+  return name;
 }
 
 // Whether a setting, as read, is translated: it has a value in
@@ -1446,6 +1480,10 @@ function metaField(name, field, path, problems) {
     problems.push(`${path}.type: only a site setting can choose a post; a post's field cannot`);
     return null;
   }
+  if (field.type === INSERT) {
+    problems.push(`${path}.type: only a site setting can choose an insert; a post's field cannot`);
+    return null;
+  }
   if (field.type === IMAGE) {
     problems.push(`${path}.type: only a site setting can be an image; a post's field cannot`);
     return null;
@@ -1491,6 +1529,9 @@ export function ownField(name, field, path, problems, whole, takes = SETTING_TYP
   }
   if (field.type === POST && field.required !== undefined) {
     problems.push(`${path}.required: a chosen post can lose its page at any time, and the site then leaves it out, so it cannot be required`);
+  }
+  if (field.type === INSERT && field.required !== undefined) {
+    problems.push(`${path}.required: a chosen insert can stop being published at any time, and the site then leaves it out, so it cannot be required`);
   }
   if (field.control === 'select' || field.options !== undefined) {
     if (field.control !== 'select') {

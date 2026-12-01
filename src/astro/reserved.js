@@ -82,10 +82,12 @@ const HOP_BY_HOP = ['connection', 'keep-alive', 'transfer-encoding', 'te', 'trai
 // site's pages never wait for; one below /_konzilo/forms/ gets the page
 // that says the form's message was not sent, from `notSent()`, as the web
 // server gives it online, also when a server in front of the endpoint says that
-// it does not answer.
-export function endpointProxy(target = process.env.KONZILO_ENDPOINT, { notSent = null } = {}) {
+// it does not answer. `own`: the prefixes below it the dev server answers
+// itself, as the live preview's does its page of an insert (ADR 0082).
+export function endpointProxy(target = process.env.KONZILO_ENDPOINT, { notSent = null, own = [] } = {}) {
   return (incoming, outgoing, next) => {
     if (!incoming.url.startsWith(RESERVED_PREFIX)) return next();
+    if (own.some((prefix) => incoming.url.startsWith(prefix))) return next();
     if (CORE_FILES.includes(new URL(incoming.url, 'http://dev').pathname)) return next();
     const form = notSent !== null && incoming.url.startsWith(FORMS_PATH);
     const fail = (why) => {

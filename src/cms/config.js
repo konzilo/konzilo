@@ -13,7 +13,7 @@ import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER } fr
 import { IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { MENU_DESCRIPTION_LENGTH } from '../format/menus.js';
 import { DRAFT, POST_STATUSES } from '../format/post-status.js';
-import { declaredNames, postListModel } from '../site-description.js';
+import { declaredNames, INSERT, postListModel } from '../site-description.js';
 import { SHARING_SAFE, SHARING_SIZE } from '../format/article-parts.js';
 import { WITHOUT_STORAGE } from '../format/tag-manager.js';
 import { DISPLAY_WIDTH_WIDGET, FOCAL_POINT_WIDGET, IMAGE_WIDGET, LOSSLESS_WIDGET } from './image/widget.js';
@@ -207,6 +207,10 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
           ? { ...common, widget: 'string' }
           : { ...common, ...relation(among.collection, POST_TITLE), required: false };
       }
+      // An insert is chosen among the posts of the one type without an address its setting
+      // names, and none that is a draft, which the intake would leave out (ADR 0082).
+      case INSERT:
+        return { ...common, ...relation(description.types[setting.postType].collection, POST_TITLE, { filters: [{ field: `${GROUP_PREFIX}status.status`, values: [DRAFT], exclude: true }] }), required: false };
       case 'image':
         return imageField(setting.name, setting.label, { required: false });
       default:
@@ -864,7 +868,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     load_config_file: false,
     // Konzilo's own, which the editor takes out before Sveltia sees the rest: the interface
     // language this configuration is in, where this copy of the site has its live preview,
-    // and which collections have pages to show there, the site's own components, which
+    // and the collections whose posts it shows, every type's, one without an address on a page
+    // of the preview's own (ADR 0082), the site's own components, which
     // its bodies may hold beside the core's elements, the fields of each field group, by the
     // format a post's files are read in, whether the site declares a form, whose submissions
     // the Submissions page shows (ADR 0045), the site's body styles, which the body field
@@ -873,7 +878,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     // which the *Share links* page lists (ADR 0032).
     konzilo: {
       language: interfaceLanguage,
-      ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).filter((type) => type.address).map((type) => type.collection) } }),
+      ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).map((type) => type.collection) } }),
       ...(Object.keys(components).length === 0 ? {} : { components }),
       ...(Object.keys(description.forms ?? {}).length === 0 ? {} : { forms: true }),
       // The *Share links* page is wherever links open, even where the server now allows none,

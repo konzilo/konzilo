@@ -31,7 +31,7 @@ export function settingsFile(declared, { identity = {}, settings = {}, groups = 
   const site = siteDescription(declared);
   const language = locale ? site.languages.find((one) => one.locale === locale) : site.languages[0] ?? null;
   const source = { ...identity, ...settings, ...groups };
-  const { values, problems } = settingsFor(site, source, language, { title: identity.title, choice: (value) => ({ value }), image: (value) => ({ value }) });
+  const { values, problems } = settingsFor(site, source, language, { title: identity.title, choice: (value) => ({ value }), insert: (value) => ({ value }), image: (value) => ({ value }) });
   if (problems.length > 0) throw new Error(`a test's settings: ${problems.map((one) => `${one.setting}: ${one.reason}`).join('; ')}`);
   return `${JSON.stringify(values, null, 2)}\n`;
 }
