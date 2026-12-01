@@ -235,6 +235,48 @@ describe('triggers inside a publishing set', () => {
   });
 });
 
+describe('a post outside a publishing set that waits for a member\'s publishing', () => {
+  const SAVED = '2026-11-01T10:00:00Z';
+  const waitsFor = (words, fields) => sourcePost({ status: 'scheduled', triggers: [[{ published: [[{ words }]], since: SAVED }]], ...fields }, 'Text.');
+  const press = (date) => scheduled(date, { title: 'The press release', slug: 'press' });
+
+  test('sees the member published at the set\'s moment, waits for it, and goes out dated by it', () => {
+    const files = { ...together, [REPORT]: scheduled('2026-11-10T08:00:00Z'), [PRESS]: press('2026-11-10T10:00:00Z'), [OTHER]: waitsFor('report', { title: 'Other', slug: 'other' }) };
+    const [early, between, out] = history(site, [files, '2026-11-10T07:00:00Z'], [files, '2026-11-10T08:30:00Z'], [files, '2026-11-10T10:00:10Z']);
+    assert.equal(stateOf(early, OTHER).at, '2026-11-10T10:00:00Z');
+    assert.equal(stateOf(between, OTHER).state, 'waiting');
+    assert.equal(stateOf(between, OTHER).at, '2026-11-10T10:00:00Z');
+    assert.equal(stateOf(between, OTHER).untimed, undefined);
+    assert.equal(between.next, '2026-11-10T10:00:00Z');
+    assert.equal(dateIn(out, 'articles/report.md'), '2026-11-10T10:00:00Z');
+    assert.equal(dateIn(out, 'articles/other.md'), '2026-11-10T10:00:00Z', 'never before the report it waited for');
+  });
+
+  test('takes nothing from a chain inside the set, which waits for its last member\'s moment and goes out whole', () => {
+    const A = 'articles/aaaaaaaaaaaa.md';
+    const B = 'articles/bbbbbbbbbbbb.md';
+    const C = 'articles/cccccccccccc.md';
+    const D = 'articles/dddddddddddd.md';
+    const files = {
+      ...sets(['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'cccccccccccc']),
+      [A]: scheduled('2026-11-10T09:00:00Z', { title: 'Alpha', slug: 'alpha' }),
+      [B]: waitsFor('alpha', { title: 'Beta', slug: 'beta' }),
+      [C]: scheduled('2026-11-10T10:00:00Z', { title: 'Gamma', slug: 'gamma' }),
+      [D]: waitsFor('alpha', { title: 'Delta', slug: 'delta' }),
+    };
+    const [between, out] = history(site, [files, '2026-11-10T09:30:00Z'], [files, '2026-11-10T10:00:10Z']);
+    for (const file of [A, B]) {
+      assert.equal(stateOf(between, file).state, 'held-back', file);
+      assert.equal(stateOf(between, file).heldBy.file, C, file);
+      assert.equal(stateOf(between, file).heldBy.why, 'moment', file);
+    }
+    assert.equal(stateOf(between, D).state, 'waiting');
+    assert.equal(stateOf(between, D).at, '2026-11-10T10:00:00Z');
+    assert.equal(between.next, '2026-11-10T10:00:00Z');
+    for (const path of ['articles/alpha.md', 'articles/beta.md', 'articles/gamma.md', 'articles/delta.md']) assert.equal(dateIn(out, path), '2026-11-10T10:00:00Z', path);
+  });
+});
+
 describe('a post that went out with a publishing set', () => {
   test('taken off the site and published again goes out alone, free of every set', () => {
     const out = { ...together, [REPORT]: published({ title: 'The report', slug: 'report' }), [PRESS]: published() };

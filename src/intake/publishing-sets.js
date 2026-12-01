@@ -116,14 +116,21 @@ function standing(post, run) {
 const ORDER = ['refused', 'draft', 'triggers'];
 
 /**
+ * The wholes that must go out together, as `run.wholes`, which the triggers reckon with before the
+ * sets are held: a post outside a whole sees a member published at the whole's moment.
+ */
+export function reckonWholes(run) {
+  run.wholes = wholes(run);
+}
+
+/**
  * Holds back each member of a set that is not wholly due, naming the member that holds it, `heldBy`
  * { post, why, at }, `why` the holder's being refused, a draft, waiting for triggers or due at a
  * later moment, `at`, the set's moment where every member's is known; and dates each member of a
- * set that goes out by the set's moment where its own is earlier, `setAt`. Gives the wholes, as
+ * set that goes out by the set's moment where its own is earlier, `setAt`. Takes the wholes from
  * `run.wholes`.
  */
 export function holdSets(run) {
-  run.wholes = wholes(run);
   for (const whole of run.wholes) {
     const members = whole.map((post) => ({ post, ...standing(post, run) }));
     const timed = members.every((one) => typeof one.at === 'string');

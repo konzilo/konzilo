@@ -21,7 +21,7 @@ import { addressWanted, allOthers, earlier, holdAddresses, oldAddressesOf } from
 import { climb, contextFor, handsFor } from './hands.js';
 import { emptyLedger, lapsedOf, ledgerFile, nextLedger, normalLedger, withReleased } from './ledger.js';
 import { bodyProblems, fieldsOf, fileText, momentOf, otherAddressesIn, publishedHash, slugOf, writtenBody } from './post-file.js';
-import { heldByOf, holdSets, readPublishingSets, refusedInSets, translationSetOf, wentOut } from './publishing-sets.js';
+import { heldByOf, holdSets, readPublishingSets, reckonWholes, refusedInSets, translationSetOf, wentOut } from './publishing-sets.js';
 import { reader as siteReader } from './reader.js';
 import { readRules } from './rules-file.js';
 import { aboutPost, groupBy, inBody, ofPost, refuse } from './run.js';
@@ -125,6 +125,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
   run.posts = new Map(run.source.posts.map((post) => [post.key, post]));
   run.postsById = groupBy(run.source.posts, (post) => post.id);
   for (const post of run.source.posts) ownStateOf(post, run);
+  reckonWholes(run);
   releaseByTriggers(run);
   holdSets(run);
   for (const post of run.source.posts) previewStateOf(post, run);
