@@ -47,6 +47,8 @@ Use the `mattpocock-skills:triage` skill on each sub-issue, in the order the pac
 
 Use the `mattpocock-skills:implement-spec` skill on the package issue. It is built as `docs/agents/waves.md` builds a run, where the package is the run. No pull request is opened: an issue is closed with a comment, as `waves.md` says.
 
+**Several packages** named at once ("paket 05–09") are built one after another in their order, each through its releases, the demo's lockstep and its closing before the next begins, without stopping between them or asking Thomas. A package that cannot finish leaves what waits open and named in `docs/agents/status.md`, and the next one begins.
+
 - **A spec in the package** is built as *One spec* says, on `spec-<number>`, its tickets being its sub-issues, and released after it reaches `main`. Several specs are built in the order their blockers give, one release each.
 - **The plain tickets of the core** in the package, those that are not a spec's, are built together as *One spec* builds tickets, on `package-<number>`, and released once they are all on `main`.
 - **An issue in another repository** is built in that repository, under its own `AGENTS.md` or `README.md`.
