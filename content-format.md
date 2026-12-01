@@ -768,7 +768,7 @@ Such a list ranks by the terms the post it sits in holds, so the post's own type
 "page": { "fields": { "topics": { "taxonomy": "topics" } } }
 ```
 
-A post whose type takes such a taxonomy but which holds no term of it is published; its list shows nothing, or its `empty` text.
+A post whose type takes such a taxonomy but which holds no term of it is published; its list shows nothing, or its `empty` text. The 404 page ([The 404 page](#the-404-page)) holds no terms, whatever its post's type takes, so a related list in its body would always list nothing, and refuses the post chosen as the 404 page.
 
 ```markdown body
 ::post-list{type="article" include="category:news" number="3" presentation="list" date="true"}

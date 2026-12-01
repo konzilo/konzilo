@@ -1683,6 +1683,7 @@
   "refusal.list-where-choice": "the field {field} is one of {choices}, not {value}",
   "refusal.list-related": "{plural} have no terms to relate by",
   "refusal.list-related-post": "a related list of {plural} ranks them by the terms of {taxonomies} they share with this post, and {posts} take none, so it would list nothing; give {posts} a field of terms of {taxonomies} in the site description",
+  "refusal.list-related-not-found": "a related list ranks posts by the terms they share with the post it sits in, and the page for addresses not found holds none, so it would list nothing",
   "refusal.list-related-direction": "a related list is ranked by the terms its posts share, so it takes no direction",
   "refusal.list-order": "{plural} have no field {field} to order by",
   "refusal.field-value": "the site cannot publish this in the field {field}",

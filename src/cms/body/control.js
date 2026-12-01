@@ -67,6 +67,7 @@ export function bodyControl({ adminHost, library = null, terms = null, titles = 
               formLabels: plain(field.get('formLabels')) ?? {},
               countsWithoutStorage: plain(field.get('countsWithoutStorage')) === true,
               lists: plain(field.get('lists')) ?? null,
+              within: plain(field.get('within')) ?? null,
               terms,
               titles,
               links: plain(field.get('links')) ?? {},

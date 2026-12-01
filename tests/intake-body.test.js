@@ -308,6 +308,14 @@ describe('a related list in a post that can share no term with what it lists', (
     assert.deepEqual(refusals(run(post('notes/aaaaaaaaaaaa.md', {}, events), site({ note }))), []);
     assert.deepEqual(refusals(run(post(pagePath, {}, events), site())), refused);
   });
+
+  test('refuses a related list in the page for addresses not found, which holds no terms, whatever its type takes', () => {
+    const chosen = { 'settings.json': { notFound: { page: '1a2b3c4d5e6f' } } };
+    const lost = run({ ...post(pagePath, { topics: ['rivers000000'] }, articles), 'topics/rivers000000.json': { name: 'Rivers' }, ...chosen }, site(withTopics));
+    assert.deepEqual(refusals(lost), [{ name: 'refusal.list-related-not-found', block: 'post-list' }]);
+    assert.equal(lost.refusals[0].reason, 'a related list ranks posts by the terms they share with the post it sits in, and the page for addresses not found holds none, so it would list nothing');
+    assert.deepEqual(refusals(run({ ...post(pagePath, {}, '::post-list{type="article" presentation="list"}'), ...chosen }, site(withTopics))), [], 'and a list in any other order is published there');
+  });
 });
 
 test('reads a source the same with any other parser that gives the same tree', () => {
