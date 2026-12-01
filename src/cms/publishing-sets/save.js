@@ -32,12 +32,20 @@ export async function readSetsFile({ api, repository, branch, credential, ask = 
   return (await fileOf({ api, repository, branch, credential, ask })).sets;
 }
 
+// The file of sets as Forgejo gives it, and its sets. The source's root folder is asked first
+// whether there is one, since a source holds none until a set is saved, and the browser shows a
+// file asked for that is not there as a failure, at every form opened.
 async function fileOf({ api, repository, branch, credential, ask }) {
   const signedIn = credential();
   if (!signedIn) throw new Error('nobody is signed in');
-  const answer = await ask(`${api}/repos/${repository}${contentsPath(PUBLISHING_SETS_FILE, branch)}`, { headers: { authorization: signedIn }, cache: 'no-store' });
-  if (!answer.ok && answer.status !== 404) throw Object.assign(new Error(`Forgejo answered ${answer.status} for ${PUBLISHING_SETS_FILE}`), { status: answer.status });
-  const file = answer.ok ? await answer.json() : null;
+  const get = async (address) => {
+    const answer = await ask(address, { headers: { authorization: signedIn }, cache: 'no-store' });
+    if (!answer.ok && answer.status !== 404) throw Object.assign(new Error(`Forgejo answered ${answer.status} for ${PUBLISHING_SETS_FILE}`), { status: answer.status });
+    return answer.ok ? answer.json() : null;
+  };
+  const root = await get(`${api}/repos/${repository}/contents?ref=${encodeURIComponent(branch)}`);
+  const there = Array.isArray(root) && root.some(({ name, type }) => name === PUBLISHING_SETS_FILE && type === 'file');
+  const file = there ? await get(`${api}/repos/${repository}${contentsPath(PUBLISHING_SETS_FILE, branch)}`) : null;
   return { file, sets: setsIn(file === null ? null : decodedContent(file.content)) };
 }
 

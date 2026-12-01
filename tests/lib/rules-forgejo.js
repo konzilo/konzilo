@@ -4,7 +4,8 @@
 // `answers` says: 201 saves it, `in` saves it and answers 502 all the same, and any other status
 // saves nothing. `between(file)` runs before each read after the first, and may give the file
 // another's commit made meanwhile, as { text }. `tree`: the paths of the branch's other files, as
-// its recursive tree lists them, or null for a tree Forgejo will not give.
+// its recursive tree lists them, or null for a tree Forgejo will not give. The root folder's
+// listing holds the file where there is one. `asked` notes each request and its answer's status.
 
 import assert from 'node:assert/strict';
 
@@ -24,8 +25,16 @@ export function rulesForgejo({ text = null, answers = [], between = () => null, 
   let reads = 0;
   const ask = async (address, init = {}) => {
     const url = new URL(address);
-    asked.push({ method: init.method ?? 'GET', path: `${url.pathname}${url.search}`, authorization: init.headers?.authorization });
-    const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+    const request = { method: init.method ?? 'GET', path: `${url.pathname}${url.search}`, authorization: init.headers?.authorization };
+    asked.push(request);
+    const json = (body, status = 200) => {
+      request.status = status;
+      return { ok: status < 400, status, json: async () => body };
+    };
+    if (url.pathname === '/api/v1/repos/org/source/contents' && (init.method ?? 'GET') === 'GET') {
+      assert.equal(url.searchParams.get('ref'), 'main');
+      return json(file === null ? [] : [{ name: path, path, type: 'file', sha: file.sha }]);
+    }
     if (url.pathname === `/api/v1/repos/org/source/contents/${path}` && (init.method ?? 'GET') === 'GET') {
       assert.equal(url.searchParams.get('ref'), 'main');
       if (reads++ > 0) {
