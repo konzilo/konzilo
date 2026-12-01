@@ -6,9 +6,11 @@
 // on by default, and is written to the post's source file only while it is off.
 //
 // The set itself is kept in the source's file of publishing sets, not in a post's file: what the
-// field picks and takes out waits for the post's save, and is then written to that file by a commit
-// of its own (save.js), so that no other post's source file is written. Save is stopped where a
-// post picked has gone out meanwhile, naming it.
+// field picks and takes out is its value, { added, removed }, which changes the form, so that Save
+// may be pressed, and which the post's file never holds (groups/source.js); once the post is saved,
+// it is written to the file of sets by a commit of its own (save.js), so that no other post's
+// source file is written. Save is stopped where a post picked has gone out meanwhile, naming it.
+// Revert Changes and Clear forget what was picked.
 
 import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
@@ -17,7 +19,8 @@ import { plain } from '../plain.js';
 import { readStatus } from '../publishing/status.js';
 import { refuseAtSave } from '../refusals.js';
 import { sourceOf } from '../source.js';
-import { changedSets, othersOf } from '../../format/publishing-sets.js';
+import { changedSets, othersOf, PUBLISHED_WITH } from '../../format/publishing-sets.js';
+import { postValues } from '../groups/values.js';
 import { membersShown, postsKnown } from './model.js';
 import { readSetsFile, saveSets } from './save.js';
 import { PUBLISHED_WITH_WIDGET, TRANSLATIONS_TOGETHER_WIDGET } from './widget.js';
@@ -30,27 +33,36 @@ const ROW = { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', m
 // The form a post is edited in, by its collection and ID, a new post's with none yet.
 const formOf = (entry) => `${entry?.get('collection') ?? ''}/${entry?.get('slug') ?? ''}`;
 
-// What is picked and taken out in each form open in this tab, until its post's save writes it:
-// { added, removed }, each a set of IDs, by the form.
-const pending = new Map();
-const changesOf = (form) => {
-  if (!pending.has(form)) pending.set(form, { added: new Set(), removed: new Set() });
-  return pending.get(form);
+// What a form's field holds: what is picked and taken out, { added, removed }, each a list of IDs.
+const changesIn = (value) => {
+  const given = plain(value);
+  return { added: Array.isArray(given?.added) ? given.added : [], removed: Array.isArray(given?.removed) ? given.removed : [] };
 };
+
+// What each form's save is to write, from its field's value as Save is pressed, by the form, until
+// the save is over.
+const saving = new Map();
+
+// The fields shown, each read again once a save has written the file of sets.
+const shown = new Set();
 
 export function registerPublishingSets(CMS, config) {
   const React = globalThis.__SVELTIA_CMS_REACT__;
   const h = React.createElement;
   const source = { ...sourceOf(config), credential: signedInCredential };
 
-  CMS.registerFieldType(PUBLISHED_WITH_WIDGET, function KonziloPublishedWith({ entry, field, forID }) {
+  CMS.registerFieldType(PUBLISHED_WITH_WIDGET, function KonziloPublishedWith({ value, onChange, entry, field, forID }) {
     const types = Object.fromEntries((plain(field?.get('types')) ?? []).map(({ name, label }) => [name, label]));
     const readOnly = useReadOnly(React);
-    const form = formOf(entry);
     const id = entry?.get('slug') ?? '';
     const [known, setKnown] = React.useState(undefined);
-    const [, redraw] = React.useState(0);
     const [chosen, setChosen] = React.useState('');
+    const [read, readAgain] = React.useState(0);
+    React.useEffect(() => {
+      const again = () => readAgain((n) => n + 1);
+      shown.add(again);
+      return () => shown.delete(again);
+    }, []);
     React.useEffect(() => {
       let gone = false;
       void Promise.all([readStatus({ credential: signedInCredential }), source.api && id ? readSetsFile(source).catch(() => null) : Promise.resolve([])]).then(([status, sets]) => {
@@ -59,24 +71,20 @@ export function registerPublishingSets(CMS, config) {
       return () => {
         gone = true;
       };
-    }, [id]);
+    }, [id, read]);
     if (known === undefined) return null;
     if (known === null) return h('p', { style: QUIET }, say('publishedWith.unknown'));
     const { posts, others } = known;
     if (posts.get(id)?.wentOut) return h('p', { style: QUIET, 'data-free': '' }, say('publishedWith.free'));
-    const changes = changesOf(form);
-    const members = membersShown({ others, added: [...changes.added], removed: [...changes.removed], posts });
+    const changes = changesIn(value);
+    const members = membersShown({ others, ...changes, posts });
     const offered = [...posts.values()].filter((one) => one.id !== id && !one.wentOut && !members.includes(one.id)).sort((a, b) => a.title.localeCompare(b.title));
     const titleOf = (one) => posts.get(one)?.title ?? one;
-    const take = (one) => {
-      changes.added.delete(one);
-      if (others.includes(one)) changes.removed.add(one);
-      redraw((n) => n + 1);
-    };
+    const change = (next) => onChange(next.added.length === 0 && next.removed.length === 0 ? '' : next);
+    const take = (one) => change({ added: changes.added.filter((other) => other !== one), removed: others.includes(one) ? [...new Set([...changes.removed, one])] : changes.removed });
     const add = () => {
       if (!chosen) return;
-      changes.removed.delete(chosen);
-      if (!others.includes(chosen)) changes.added.add(chosen);
+      change({ added: others.includes(chosen) ? changes.added : [...new Set([...changes.added, chosen])], removed: changes.removed.filter((other) => other !== chosen) });
       setChosen('');
     };
     return h('div', { className: 'konzilo-published-with' },
@@ -103,37 +111,44 @@ export function registerPublishingSets(CMS, config) {
       h('label', { htmlFor: forID }, say('form.translationsTogether')));
   });
 
-  // At Save, a post picked that has gone out meanwhile stops it, naming the post.
+  // At Save, a post picked that has gone out meanwhile stops it, naming the post; else what the
+  // field holds is kept for the save to write once it is over.
   CMS.registerEventListener({
     name: 'preSave',
     handler: async ({ entry }) => {
-      const changes = pending.get(formOf(entry));
-      if (!changes || changes.added.size === 0) return;
-      const posts = postsKnown(await readStatus({ credential: signedInCredential }));
-      const out = [...changes.added].find((one) => posts.get(one)?.wentOut);
-      if (out) refuseAtSave(say('publishedWith.wentOut', { post: posts.get(out).title }));
+      const form = formOf(entry);
+      saving.delete(form);
+      const changes = changesIn(postValues(entry.get('data'))[PUBLISHED_WITH]);
+      if (changes.added.length === 0 && changes.removed.length === 0) return;
+      if (changes.added.length > 0) {
+        const posts = postsKnown(await readStatus({ credential: signedInCredential }));
+        const out = changes.added.find((one) => posts.get(one)?.wentOut);
+        if (out) refuseAtSave(say('publishedWith.wentOut', { post: posts.get(out).title }));
+      }
+      saving.set(form, changes);
     },
   });
 
   // Once the post is saved, what its form picked and took out is written to the file of sets, the
-  // posts that are no more taken out with it. One that cannot be written stays, for the next save.
+  // posts that are no more taken out with it. One that cannot be written is said, and picked again.
   CMS.registerEventListener({
     name: 'postSave',
     handler: async ({ entry }) => {
       const id = entry.get('slug');
-      const form = [formOf(entry), `${entry.get('collection')}/`].find((one) => pending.has(one));
-      if (!id || !form || !source.api) return;
-      const { added, removed } = pending.get(form);
-      if (added.size === 0 && removed.size === 0) return;
+      const form = [formOf(entry), `${entry.get('collection')}/`].find((one) => saving.has(one));
+      if (!id || !form) return;
+      const { added, removed } = saving.get(form);
+      saving.delete(form);
+      if (!source.api) return;
       try {
         const status = await readStatus({ credential: signedInCredential });
         const posts = status ? postsKnown(status) : null;
         await saveSets({
           ...source,
-          change: (sets) => changedSets(sets, id, { added: [...added], removed: [...removed], gone: posts ? sets.flat().filter((one) => one !== id && !posts.has(one) && !added.has(one)) : [] }),
+          change: (sets) => changedSets(sets, id, { added, removed, gone: posts ? sets.flat().filter((one) => one !== id && !posts.has(one) && !added.includes(one)) : [] }),
           message: `Publishing set of ${entry.get('collection')} “${id}”`,
         });
-        pending.delete(form);
+        for (const again of shown) again();
       } catch (error) {
         console.warn(`The publishing set could not be saved: ${error.message}`);
         globalThis.alert?.(say('publishedWith.notSaved'));

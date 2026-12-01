@@ -14,6 +14,8 @@
 
 export const PUBLISHING_SETS_FILE = 'publishing-sets.json';
 export const TRANSLATIONS_TOGETHER = 'translationsTogether';
+// The field of a post's form that picks the others it is published with, which its file never holds.
+export const PUBLISHED_WITH = 'publishedWith';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const POST_ID = /^[A-Za-z0-9_-]+$/;

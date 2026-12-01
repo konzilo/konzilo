@@ -13,7 +13,7 @@ import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER } fr
 import { IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { MENU_DESCRIPTION_LENGTH } from '../format/menus.js';
 import { DRAFT, POST_STATUSES } from '../format/post-status.js';
-import { TRANSLATIONS_TOGETHER } from '../format/publishing-sets.js';
+import { PUBLISHED_WITH, TRANSLATIONS_TOGETHER } from '../format/publishing-sets.js';
 import { declaredNames, INSERT, postListModel } from '../site-description.js';
 import { SHARING_SAFE, SHARING_SIZE } from '../format/article-parts.js';
 import { WITHOUT_STORAGE } from '../format/tag-manager.js';
@@ -536,7 +536,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // The fields that only a group holds, by the names the core gives them: wherever a post has
   // one, it is in the same group, so that a source file is read alike whatever its type.
   const NAME_FIELDS = ['title', 'breadcrumb', 'slug'];
-  const STATUS_FIELDS = ['status', 'date', 'triggers', 'publishedWith', TRANSLATIONS_TOGETHER];
+  const STATUS_FIELDS = ['status', 'date', 'triggers', PUBLISHED_WITH, TRANSLATIONS_TOGETHER];
   const HEADLINE_FIELDS = ['eyebrow', 'headline', 'subheadline'];
   const TERMS_FIELDS = [AUTHORS, CATEGORY, TOPICS];
 
@@ -594,10 +594,10 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     };
     // The other posts it is published with, in a publishing set, and on a site in several languages
     // whether its translations go out together, last in the status group (ADR 0084). The set is
-    // kept in a file of its own, so the first holds nothing of the post's file; the second is
+    // kept in a file of its own, so the first is never written to the post's file; the second is
     // written only while it is off.
     const publishedWith = {
-      name: 'publishedWith',
+      name: PUBLISHED_WITH,
       label: say('publishedWith'),
       widget: PUBLISHED_WITH_WIDGET,
       required: false,
