@@ -67,9 +67,9 @@ export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ 
     if (about.heldBy) {
       const { why, title, translation } = about.heldBy;
       const holder = text(language, translation ? 'publishing.holderTranslation' : 'publishing.holder', { title });
-      const held = why === 'refused' ? 'publishing.heldRefused' : why === 'triggers' ? 'publishing.heldTriggers' : why === 'moment' && about.heldBy.at ? 'publishing.heldMoment' : 'publishing.heldDraft';
-      says = text(language, held, { holder, at: MOMENT_PLACE });
-      waitsFor = held === 'publishing.heldMoment' ? about.heldBy.at : null;
+      const key = why === 'refused' ? 'publishing.heldRefused' : why === 'triggers' ? 'publishing.heldTriggers' : why === 'moment' && about.heldBy.at ? 'publishing.heldMoment' : 'publishing.heldDraft';
+      says = text(language, key, { holder, at: MOMENT_PLACE });
+      waitsFor = key === 'publishing.heldMoment' ? about.heldBy.at : null;
     }
     link = { href: entryOf(adminOrigin, about.file), text: text(language, 'previewTab.toolbar.editPost') };
   } else if (about?.kind === 'term') {

@@ -8,7 +8,7 @@ import { describe, test } from 'node:test';
 
 import { changedSets, othersOf, readSets } from '../src/format/publishing-sets.js';
 import { membersShown, postsKnown } from '../src/cms/publishing-sets/model.js';
-import { readSetsFile, saveSets } from '../src/cms/publishing-sets/save.js';
+import { readSetsFile, saveSetOf, saveSets } from '../src/cms/publishing-sets/save.js';
 import { pause, rulesForgejo, SIGNED_IN, SOURCE } from './lib/rules-forgejo.js';
 
 const PATH = 'publishing-sets.json';
@@ -30,6 +30,27 @@ describe('a save of a post\'s publishing set', () => {
     const source = rulesForgejo({ path: PATH, text: fileOf(['cccccccccccc', 'dddddddddddd']), answers: [409], between: () => ({ text: fileOf(['cccccccccccc', 'dddddddddddd'], ['eeeeeeeeeeee', 'ffffffffffff']) }) });
     await saveSets({ ...SOURCE, change: picking('aaaaaaaaaaaa', { added: ['bbbbbbbbbbbb'] }), message: 'm', ask: source.ask, pause });
     assert.equal(source.file().text, fileOf(['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], ['cccccccccccc', 'dddddddddddd'], ['eeeeeeeeeeee', 'ffffffffffff']));
+  });
+
+  test('keeps a member the service knows not yet, such as a post created since the last build, while its source file is there', async () => {
+    const source = rulesForgejo({ path: PATH, text: fileOf(['nnnnnnnnnnnn', 'rrrrrrrrrrrr']), tree: ['articles/aaaaaaaaaaaa.md', 'articles/bbbbbbbbbbbb.md', 'pages/nnnnnnnnnnnn.md', 'articles/rrrrrrrrrrrr.md'] });
+    await saveSetOf({ ...SOURCE, id: 'aaaaaaaaaaaa', added: ['bbbbbbbbbbbb'], known: ['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'rrrrrrrrrrrr'], message: 'm', ask: source.ask, pause });
+    assert.equal(source.file().text, fileOf(['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], ['nnnnnnnnnnnn', 'rrrrrrrrrrrr']));
+  });
+
+  test('leaves out a member no source file is, in any language, a post deleted', async () => {
+    const source = rulesForgejo({ path: PATH, text: fileOf(['aaaaaaaaaaaa', 'dddddddddddd', 'eeeeeeeeeeee', 'rrrrrrrrrrrr']), tree: ['articles/sv-SE/aaaaaaaaaaaa.md', 'articles/en-GB/eeeeeeeeeeee.md', 'articles/sv-SE/rrrrrrrrrrrr.md'] });
+    await saveSetOf({ ...SOURCE, id: 'aaaaaaaaaaaa', removed: ['rrrrrrrrrrrr'], known: ['aaaaaaaaaaaa', 'rrrrrrrrrrrr'], message: 'm', ask: source.ask, pause });
+    assert.equal(source.file().text, fileOf(['aaaaaaaaaaaa', 'eeeeeeeeeeee']));
+  });
+
+  test('leaves every member in where the source\'s files cannot be read, or the service cannot be asked', async () => {
+    const source = rulesForgejo({ path: PATH, text: fileOf(['aaaaaaaaaaaa', 'dddddddddddd']) });
+    await saveSetOf({ ...SOURCE, id: 'aaaaaaaaaaaa', added: ['bbbbbbbbbbbb'], known: ['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], message: 'm', ask: source.ask, pause });
+    assert.equal(source.file().text, fileOf(['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'dddddddddddd']));
+    const unasked = rulesForgejo({ path: PATH, text: fileOf(['aaaaaaaaaaaa', 'dddddddddddd']), tree: ['articles/aaaaaaaaaaaa.md'] });
+    await saveSetOf({ ...SOURCE, id: 'aaaaaaaaaaaa', added: ['bbbbbbbbbbbb'], known: null, message: 'm', ask: unasked.ask, pause });
+    assert.equal(unasked.file().text, fileOf(['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'dddddddddddd']));
   });
 
   test('saves nothing where the change leaves the sets as they are', async () => {

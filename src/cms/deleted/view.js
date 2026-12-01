@@ -168,7 +168,7 @@ const fromFeed = (row) => {
 
 // A deleted entry, read-only, as its last revision left it, with the way to restore it, but for a
 // post made from a feed, and for an Admin, `admin`, the way to purge it.
-function DeletedEntry({ row, collection, history, lock, api, repository, branch, onBack, admin, onPurge }) {
+function DeletedEntry({ row, collection, history, lock, api, repository, branch, languages, onBack, admin, onPurge }) {
   const { createElement: h, useEffect, useRef, useState } = react();
   const heading = useRef(null);
   const drawn = useRef(null);
@@ -195,6 +195,7 @@ function DeletedEntry({ row, collection, history, lock, api, repository, branch,
         repository,
         branch,
         credential: signedInCredential,
+        languages,
         lock,
         latestSave: (path) => latestSaveOf({ path, credential: signedInCredential }),
         opened: () => openForm(row),
@@ -292,6 +293,7 @@ export function deletedPage({ config, history, lock }) {
         api,
         repository,
         branch,
+        languages: config.i18n?.locales ?? [],
         admin,
         onPurge,
         onBack: () => {

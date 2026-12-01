@@ -14,7 +14,9 @@
 // same is done.
 //
 // A post comes back outside every publishing set (ADR 0084): where the source's file of sets still
-// names its ID, the same commit takes it out.
+// names its ID, the same commit takes it out, unless another translation of the post is there, which
+// keeps the post in its set; the translation restored is then a draft that holds its set, as any
+// draft translation does.
 
 import { parseDocument } from 'yaml';
 
@@ -71,12 +73,13 @@ const refusalOf = (latest) => {
 
 // Restores `entry`, as the service lists it: { path, collection, commit, last: { commit, text },
 // along }, `commit` its deletion's. `api`, `repository` and `branch`: the source, as sourceOf()
-// names it. `credential()`: what Sveltia signed in with.
+// names it. `credential()`: what Sveltia signed in with. `languages`: the tags of the site's
+// languages where it has several, each a folder of a translated collection, else none.
 // `lock`: the keeper's, which holds the form for the restore. `latestSave(path)`: the account and
 // moment of the file's latest save, as its history has them, or null. `opened()`: opens its form,
 // once it is saved, before the lock held for it goes. Gives { restored: true } or { refusal }, by its
 // name and values; throws where Forgejo cannot be asked or answers otherwise.
-export async function restoreDeleted({ entry, api, repository, branch, credential, ask = (...args) => globalThis.fetch(...args), lock, latestSave, opened = async () => {}, pause = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
+export async function restoreDeleted({ entry, api, repository, branch, credential, languages = [], ask = (...args) => globalThis.fetch(...args), lock, latestSave, opened = async () => {}, pause = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
   const { path, collection } = entry;
   const held = await lock.beforeRestoring(formOfEntry(entry));
   if (held.refusal) return { refusal: held.refusal };
@@ -102,7 +105,19 @@ export async function restoreDeleted({ entry, api, repository, branch, credentia
       const answer = await forgejo(`/raw/${encodedPath(path)}?ref=${encodeURIComponent(branch)}`);
       return answer.ok && await answer.text() === text;
     };
-    // The file of sets without the post's ID, where it names it, as an update of the commit.
+    // Whether another translation of the post is in the source, at its language's path.
+    const translated = async () => {
+      const [folder, language, name] = path.split('/');
+      if (name === undefined || !languages.includes(language)) return false;
+      for (const other of languages.filter((one) => one !== language)) {
+        const answer = await forgejo(contentsPath(`${folder}/${other}/${name}`, branch));
+        if (answer.ok) return true;
+        if (answer.status !== 404) throw new Error(`Forgejo answered ${answer.status} for ${folder}/${other}/${name}`);
+      }
+      return false;
+    };
+    // The file of sets without the post's ID, where it names it and no other translation of the
+    // post is there, as an update of the commit.
     const outOfSets = async () => {
       if (!path.endsWith('.md')) return [];
       const answer = await forgejo(contentsPath(PUBLISHING_SETS_FILE, branch));
@@ -110,7 +125,7 @@ export async function restoreDeleted({ entry, api, repository, branch, credentia
       if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} for ${PUBLISHING_SETS_FILE}`);
       const file = await answer.json();
       const sets = setsIn(decodedContent(file.content));
-      if (!sets.flat().includes(idOf(path))) return [];
+      if (!sets.flat().includes(idOf(path)) || await translated()) return [];
       const without = sets.map((set) => set.filter((one) => one !== idOf(path))).filter((set) => set.length > 1);
       return [{ operation: 'update', path: PUBLISHING_SETS_FILE, sha: file.sha, content: base64(new TextEncoder().encode(setsFile(without))) }];
     };
