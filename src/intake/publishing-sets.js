@@ -48,9 +48,12 @@ export function readPublishingSets(run) {
 
 // Each whole that must go out together, of two posts or more, as lists of posts: the posts tied
 // by a set an Editor made, language by language, and the translations of a post that is coupled,
-// of the posts that have never gone out.
+// of the posts that have never gone out. A set an Editor made ties no post whose ID has gone out in
+// any language, as the editor's form counts it, so a translation added later holds nothing and is
+// held by nothing.
 function wholes(run) {
   const free = run.source.posts.filter((post) => !post.gone && !wentOut(post.key, run.ledger));
+  const outIds = new Set(run.source.posts.filter((post) => !post.gone && wentOut(post.key, run.ledger)).map((post) => post.id));
   const parent = new Map(free.map((post) => [post.key, post.key]));
   const find = (key) => {
     while (parent.get(key) !== key) key = parent.get(key);
@@ -81,7 +84,7 @@ function wholes(run) {
   for (const ids of run.idSets) {
     const byLanguage = new Map();
     for (const post of free) {
-      if (!ids.includes(post.id)) continue;
+      if (!ids.includes(post.id) || outIds.has(post.id)) continue;
       if (!byLanguage.has(post.tag)) byLanguage.set(post.tag, []);
       byLanguage.get(post.tag).push(post);
     }
@@ -113,14 +116,21 @@ function standing(post, run) {
 const ORDER = ['refused', 'draft', 'triggers'];
 
 /**
+ * The wholes that must go out together, as `run.wholes`, which the triggers reckon with before the
+ * sets are held: a post outside a whole sees a member published at the whole's moment.
+ */
+export function reckonWholes(run) {
+  run.wholes = wholes(run);
+}
+
+/**
  * Holds back each member of a set that is not wholly due, naming the member that holds it, `heldBy`
  * { post, why, at }, `why` the holder's being refused, a draft, waiting for triggers or due at a
  * later moment, `at`, the set's moment where every member's is known; and dates each member of a
- * set that goes out by the set's moment where its own is earlier, `setAt`. Gives the wholes, as
+ * set that goes out by the set's moment where its own is earlier, `setAt`. Takes the wholes from
  * `run.wholes`.
  */
 export function holdSets(run) {
-  run.wholes = wholes(run);
   for (const whole of run.wholes) {
     const members = whole.map((post) => ({ post, ...standing(post, run) }));
     const timed = members.every((one) => typeof one.at === 'string');
@@ -132,7 +142,7 @@ export function holdSets(run) {
       for (const { post, at } of members) {
         post.setAt = setAt;
         post.ownAt = at;
-        post.publishedWith = whole.filter((one) => one !== post).map((one) => one.key);
+        post.publishedWith = whole.filter((one) => one !== post).map((one) => one.key).sort();
         if (at < setAt) {
           post.dated = setAt;
           post.setDated = true;
