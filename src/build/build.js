@@ -35,6 +35,10 @@ function postsFrom(report, versions) {
     title: post.title,
     state: post.state,
     at: post.at,
+    // The member of its publishing set that holds it back, and whether it has gone out once, which
+    // frees it of every set (ADR 0084).
+    ...(post.heldBy ? { heldBy: post.heldBy } : {}),
+    ...(post.wentOut ? { wentOut: true } : {}),
     // A scheduled post's triggers and its terms, which the editor's check at Save looks for a
     // cycle among (ADR 0076).
     ...(post.triggers ? { triggers: post.triggers, terms: post.terms ?? [] } : {}),
@@ -52,11 +56,12 @@ function postsFrom(report, versions) {
 }
 
 // Each post of `posts` with the refusals foreseen for it in `before`, the last record's posts,
-// where it still waits there and here, at the same version and for the same moment (ADR 0031).
+// where it still waits there and here, at the same version and for the same moment (ADR 0031), or
+// is held back by its publishing set for the same moment in both (ADR 0084).
 function stillForeseen(posts, before) {
   return Object.fromEntries(Object.entries(posts).map(([file, post]) => {
     const was = before[file];
-    const same = post.state === 'waiting' && was?.state === 'waiting' && was.version === post.version && was.at === post.at && was.foreseen?.length > 0;
+    const same = (post.state === 'waiting' || post.state === 'held-back') && was?.state === post.state && was.version === post.version && was.at === post.at && was.foreseen?.length > 0;
     return [file, same ? { ...post, foreseen: was.foreseen } : post];
   }));
 }

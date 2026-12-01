@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { parse, YAMLParseError } from 'yaml';
 import { isObject } from '../checks.js';
 import { DOCUMENT_LIBRARY_FOLDER } from '../format/documents.js';
+import { PUBLISHING_SETS_FILE } from '../format/publishing-sets.js';
 import { named, say } from './words.js';
 
 export const sha256 = (contents) => createHash('sha256').update(contents).digest('hex');
@@ -57,6 +58,8 @@ const asText = (contents) => (typeof contents === 'string' ? contents : Buffer.f
 // each { key, id, language, taxonomy, path, hash, value }. A post in a folder of no
 // language of the site's is { language: null, unknown: <folder> }. `documents`, the document
 // library's entries by ID, each { id, path, hash, value }, `value` null where it is no JSON.
+// `publishingSets`, the file of publishing sets (ADR 0084), { value } or { refusal }, or null where
+// there is none; any writer saves it, so it is no file of an Admin's.
 export function readSource(files, site) {
   const several = site.languages.length > 1;
   const collections = new Map([
@@ -64,7 +67,7 @@ export function readSource(files, site) {
     ...Object.values(site.taxonomies).map((taxonomy) => [taxonomy.collection, { taxonomy }]),
   ]);
   const languageOf = (tag) => (several ? site.languages.find((one) => one.tag === tag) ?? null : site.languages[0] ?? null);
-  const found = { posts: [], terms: [], documents: new Map(), settings: null, menus: new Map(), redirects: null, services: null, refusals: [], hashes: new Map() };
+  const found = { posts: [], terms: [], documents: new Map(), settings: null, menus: new Map(), redirects: null, services: null, publishingSets: null, refusals: [], hashes: new Map() };
   const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   for (const file of sorted) {
     const first = file.path.indexOf('/');
@@ -86,7 +89,9 @@ export function readSource(files, site) {
       if (at) readDocumentLibraryFile(file, at, found);
       continue;
     }
-    if (file.path === 'settings.json' || file.path === 'redirects.json' || file.path === 'services.json') {
+    if (file.path === PUBLISHING_SETS_FILE) {
+      found.publishingSets = jsonFile({ ...file, contents: asText(file.contents) });
+    } else if (file.path === 'settings.json' || file.path === 'redirects.json' || file.path === 'services.json') {
       readAdminFile(file, file.path.slice(0, -'.json'.length), found);
     } else if (folder === 'menus' && rest.endsWith('.json') && !rest.split('/').some((part) => part.startsWith('.'))) {
       found.hashes.set(file.path, sha256(file.contents));

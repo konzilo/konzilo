@@ -391,6 +391,7 @@ const cases = {
     'articles/sv-SE/aaaaaaaaaaaa.md': article({ slug: 'ett', translationKey: '3a1dace55ce438b2' }),
     'articles/sv-SE/bbbbbbbbbbbb.md': article({ slug: 'tva', translationKey: '3a1dace55ce438b2' }),
   }, { languages: ['sv_SE', 'en_GB'], types: { story: { label: 'A', plural: 'As', collection: 'articles', address: '/{slug}/', elements: ['paragraph'] } } }), {}],
+  'publishing-sets': [() => withFiles({ 'publishing-sets.json': { sets: [{ members: ['aaaaaaaaaaaa'] }] } }), { file: 'publishing-sets.json' }],
   'not-found-none': [() => withFiles({ 'settings.json': { ...settled, notFound: { page: 'gone00000000' } } }), { setting: 'notFound.page' }, 'warning'],
   'start-page-none': [() => withFiles({ 'settings.json': { ...settled, startPage: { page: 'gone00000000' } } }), { setting: 'startPage.page' }, 'warning'],
   'start-page-not-found': [() => withFiles({ 'settings.json': { ...settled, startPage: { page: 'aaaaaaaaaaaa' }, notFound: { page: 'aaaaaaaaaaaa' } }, 'articles/aaaaaaaaaaaa.md': article() }), { setting: 'startPage.page' }, 'warning'],

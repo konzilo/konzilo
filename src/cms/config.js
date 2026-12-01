@@ -13,6 +13,7 @@ import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER } fr
 import { IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { MENU_DESCRIPTION_LENGTH } from '../format/menus.js';
 import { DRAFT, POST_STATUSES } from '../format/post-status.js';
+import { PUBLISHED_WITH, TRANSLATIONS_TOGETHER } from '../format/publishing-sets.js';
 import { declaredNames, INSERT, postListModel } from '../site-description.js';
 import { SHARING_SAFE, SHARING_SIZE } from '../format/article-parts.js';
 import { TAG_MANAGER_GROUP, WITHOUT_STORAGE } from '../format/tag-manager.js';
@@ -27,6 +28,7 @@ import { inCatalogue, labelIn, labelInPhrase, text } from '../catalogues.js';
 import { BODY_WIDGET } from './body/widget.js';
 import { PUBLISHING_WIDGET } from './publishing/widget.js';
 import { SHARES_FIELD, SHARES_WIDGET } from './shares/widget.js';
+import { PUBLISHED_WITH_WIDGET, TRANSLATIONS_TOGETHER_WIDGET } from './publishing-sets/widget.js';
 import { SHARE_GROUP, shareServerSettings } from '../share-settings.js';
 import { TRIGGERS_WIDGET } from './schedule/widget.js';
 import { BUILT_IN_FORMAT, GROUP_PREFIX, GROUP_WIDGET, OWN_FORMAT } from './groups/widget.js';
@@ -540,7 +542,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // The fields that only a group holds, by the names the core gives them: wherever a post has
   // one, it is in the same group, so that a source file is read alike whatever its type.
   const NAME_FIELDS = ['title', 'breadcrumb', 'slug'];
-  const STATUS_FIELDS = ['status', 'date', 'triggers'];
+  const STATUS_FIELDS = ['status', 'date', 'triggers', PUBLISHED_WITH, TRANSLATIONS_TOGETHER];
   const HEADLINE_FIELDS = ['eyebrow', 'headline', 'subheadline'];
   const TERMS_FIELDS = [AUTHORS, CATEGORY, TOPICS];
 
@@ -596,6 +598,19 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       type: type.name,
       ...within(SAME_IN_EACH),
     };
+    // The other posts it is published with, in a publishing set, and on a site in several languages
+    // whether its translations go out together, last in the status group (ADR 0084). The set is
+    // kept in a file of its own, so the first is never written to the post's file; the second is
+    // written only while it is off.
+    const publishedWith = {
+      name: PUBLISHED_WITH,
+      label: say('publishedWith'),
+      widget: PUBLISHED_WITH_WIDGET,
+      required: false,
+      types: Object.values(description.types).map((one) => ({ name: one.name, label: own(one.label) })),
+      ...within(SAME_IN_EACH),
+    };
+    const translationsTogether = several ? { name: TRANSLATIONS_TOGETHER, label: say('translationsTogether'), hint: say('translationsTogetherHint'), widget: TRANSLATIONS_TOGETHER_WIDGET, required: false, labelled: false, ...within(SAME_IN_EACH) } : null;
     const headline = HEADLINE_FIELDS.map(fieldOf).filter(Boolean);
     const terms = type.fields.filter((one) => TERMS_FIELDS.includes(one.name)).map((one) => postField(one, type));
     // A site's own fields on a built-in type, which the core's group draws: a value of the site's
@@ -625,7 +640,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
         : coreGroup('name', say('groupName'), [title, fieldOf('breadcrumb'), slug].filter(Boolean))),
       // The date and time under the status's choices, with no label of its own, and the time zone,
       // which Sveltia names, under them.
-      status: () => coreGroup('status', date ? say('groupStatus') : say('status'), [status, date && { ...date, labelled: false, hiddenWhen: 'scheduledByTriggers' }, triggers].filter(Boolean)),
+      status: () => coreGroup('status', date ? say('groupStatus') : say('status'), [status, date && { ...date, labelled: false, hiddenWhen: 'scheduledByTriggers' }, triggers, publishedWith, translationsTogether].filter(Boolean)),
       // How it stands on the site, which is nothing the file holds (ADR 0031). A built-in type's
       // status says whether it is published, and its page opens from beside the slug, so only a
       // type of the site's own has it.

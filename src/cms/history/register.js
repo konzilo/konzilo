@@ -20,6 +20,7 @@ import { imageLibrary } from '../body/library.js';
 import { languageTag, say } from '../interface-language.js';
 import { onReadOnly, readOnlyNow } from '../lock/read-only.js';
 import { PUBLISHING_WIDGET } from '../publishing/widget.js';
+import { PUBLISHED_WITH_WIDGET } from '../publishing-sets/widget.js';
 import { sourceOf } from '../source.js';
 import { latestSaveOf, revisionsOf } from './client.js';
 import { compareForms, restoredValues } from './compare.js';
@@ -197,10 +198,10 @@ export function registerHistory(CMS, config) {
   // A revision's fields, each under its labels and those of what holds it, in the form's order, as
   // the comparison shows a field alike on both sides, but a body as its Markdown: a form read-only,
   // as a deleted entry's last revision is shown (ADR 0077). What holds nothing of the file, a post's
-  // publish status, is left out.
+  // publish status and its publishing set, is left out.
   const drawValues = ({ fields, values }, parent) => {
     for (const row of compareForms({ fields, before: values, after: values })) {
-      if (row.field?.widget === PUBLISHING_WIDGET) continue;
+      if (row.field?.widget === PUBLISHING_WIDGET || row.field?.widget === PUBLISHED_WITH_WIDGET) continue;
       const section = made('section', 'konzilo-history-field', parent);
       section.dataset.kind = row.kind;
       made('h3', '', section, row.labels.join(' › '));

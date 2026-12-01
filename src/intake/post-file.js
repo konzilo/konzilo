@@ -223,7 +223,9 @@ export function otherAddressesIn(post) {
 
 // The problems of a post's fields, and its lines of frontmatter, by a context
 // `{ images(address, field), terms(field, value) }`. The derived ones, the date when
-// the post has none of its own and `modified`, are handed in `derived` or left out.
+// the post has none of its own and `modified`, are handed in `derived` or left out. A date
+// `derived.setDate` is the post's whatever its own, the moment of the publishing set it went out
+// with (ADR 0084).
 export function fieldsOf(post, context, derived = {}) {
   const lines = [];
   const problems = [];
@@ -232,7 +234,7 @@ export function fieldsOf(post, context, derived = {}) {
   for (const field of post.type.fields) {
     const given = post.fields[field.name];
     if (field.kind === 'date') {
-      const moment = given === undefined || given === null || given === '' ? derived.date : momentOf(given);
+      const moment = derived.setDate ?? (given === undefined || given === null || given === '' ? derived.date : momentOf(given));
       if (moment === null) problems.push({ field: field.name, reason: say('refusal.field-moment', { field: named(field.name), value: String(given) }) });
       else lines.push([field.name, moment ?? '']);
       continue;

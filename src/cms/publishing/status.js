@@ -104,6 +104,18 @@ export function statusWords(status, moment = (at) => new Date(at).toLocaleString
       }
       return { ...said, words: `${say('publishing.scheduled', { at: moment(status.at) })}${ahead}` };
     }
+    case 'held-back': {
+      // A member its publishing set holds back, naming the member that holds it and why, and how to
+      // let it go out alone where its own translation, a draft, holds it; and what the check of the
+      // waiting posts found would hold it at the set's moment (ADR 0084).
+      const { why, title, translation } = status.heldBy ?? {};
+      const holder = say(translation ? 'publishing.holderTranslation' : 'publishing.holder', { title: title ?? '' });
+      const words = why === 'moment' && status.at ? say('publishing.heldMoment', { at: moment(status.at), holder }) : say(why === 'refused' ? 'publishing.heldRefused' : why === 'triggers' ? 'publishing.heldTriggers' : 'publishing.heldDraft', { holder });
+      const alone = translation && why === 'draft' ? ` ${say('publishing.uncouple', { choice: say('form.translationsTogether') })}` : '';
+      const holds = (status.foreseen ?? []).filter((one) => one.hold);
+      const ahead = holds.length > 0 ? ` ${say('publishing.willBeHeld', { at: moment(holds[0].at), holder: say('publishing.holder', { title: holds[0].holder?.title ?? '' }) })}` : '';
+      return { tone: holds.length > 0 ? 'bad' : 'quiet', words: `${words}${alone}${ahead}`, details: holds.flatMap((one) => reasonsOf(one.refusals)) };
+    }
     case 'draft':
       return { tone: 'quiet', words: say(status.stillShown ? 'publishing.draftShown' : 'publishing.draft'), details: [] };
     default:

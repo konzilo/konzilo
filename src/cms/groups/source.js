@@ -12,6 +12,7 @@
 import { parse } from 'yaml';
 
 import { FEED_ITEM } from '../../format/feed-post.js';
+import { PUBLISHED_WITH } from '../../format/publishing-sets.js';
 
 const FRONT_MATTER = /^---[ \t]*\n(?:(?<head>[\s\S]*?)\n)?---[ \t]*(?:\n(?<body>[\s\S]*))?$/s;
 
@@ -47,14 +48,15 @@ export function grouped(data, groups) {
 // its order, and nothing of a field left empty, as Sveltia leaves out an empty optional field. A
 // field of a group found beside it, from a file written otherwise, goes, since the group's is
 // what the form shows. What marks a post made from a feed goes too, since only the feed reader
-// writes it, and a copy of such a post saved here is a post like any other (ADR 0079).
+// writes it, and a copy of such a post saved here is a post like any other (ADR 0079); and what
+// the field of a post's publishing set picks, which is saved to a file of its own (ADR 0084).
 export function flattened(data, groups) {
   const covered = new Set(Object.keys(data).filter((key) => isObject(data[key]) && Object.hasOwn(groups, key)).flatMap((key) => groups[key]));
   const flat = {};
   for (const [key, value] of Object.entries(data)) {
     if (key === FEED_ITEM) continue;
     if (Object.hasOwn(groups, key) && isObject(value)) {
-      for (const name of groups[key]) if (Object.hasOwn(value, name) && !isEmpty(value[name])) flat[name] = value[name];
+      for (const name of groups[key]) if (Object.hasOwn(value, name) && !isEmpty(value[name]) && name !== PUBLISHED_WITH) flat[name] = value[name];
     } else if (!covered.has(key)) {
       flat[key] = value;
     }

@@ -36,6 +36,10 @@ const forgejo = ({ newest = {}, files = {}, originals = {}, answers = [] } = {})
       }
       return json({}, status === 'in' ? 502 : status);
     }
+    if (url.pathname.startsWith('/api/v1/repos/org/source/contents/')) {
+      const path = decodeURIComponent(url.pathname.slice('/api/v1/repos/org/source/contents/'.length));
+      return Object.hasOwn(files, path) ? json({ content: Buffer.from(files[path]).toString('base64'), sha: `sha-${path}` }) : json({}, 404);
+    }
     if (url.pathname.startsWith('/api/v1/repos/org/source/raw/')) {
       const path = decodeURIComponent(url.pathname.slice('/api/v1/repos/org/source/raw/'.length));
       return Object.hasOwn(files, path) ? json(files[path]) : json({}, 404);
@@ -100,6 +104,17 @@ describe('restoring a deleted entry', () => {
     assert.equal(stand.files[POST], POST_TEXT.replace('status: published', 'status: draft'));
     assert.ok(stand.asked.every(({ authorization }) => authorization === 'token ebba'), 'asked as the Editor signed in');
     assert.deepEqual(lock.said, [['hold', 'articles/aaaaaaaaaaaa'], ['opened'], ['done', 'articles/aaaaaaaaaaaa']], 'its form opens once it is saved, before the lock held for it goes');
+  });
+
+  test('brings a post back outside every publishing set, taking its ID out of the file of sets in the same commit (ADR 0084)', async () => {
+    const sets = (...lists) => `${JSON.stringify({ sets: lists.map((ids) => ({ members: ids.map((post) => ({ post })) })) }, null, 2)}\n`;
+    const stand = forgejo({ newest: { [POST]: 'c4' }, files: { 'publishing-sets.json': sets(['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], ['cccccccccccc', 'dddddddddddd', 'eeeeeeeeeeee']) } });
+    assert.deepEqual(await restoring(stand), { restored: true });
+    assert.deepEqual(stand.commits[0].files.map(({ operation, path }) => [operation, path]), [['create', POST], ['update', 'publishing-sets.json']]);
+    assert.equal(stand.files['publishing-sets.json'], sets(['cccccccccccc', 'dddddddddddd', 'eeeeeeeeeeee']));
+    const untouched = forgejo({ newest: { [POST]: 'c4' }, files: { 'publishing-sets.json': sets(['cccccccccccc', 'dddddddddddd']) } });
+    await restoring(untouched);
+    assert.deepEqual(untouched.commits[0].files.map(({ path }) => path), [POST], 'a file that names it not is left alone');
   });
 
   test('saves a term as its last revision left it, a translation at its language\'s path, under the form of its entry', async () => {

@@ -11,7 +11,11 @@
 // chose and the masters they last named, since a refused settings file's kept file holds
 // on to them, and the consent revision with the day it last changed. A post's entry also names,
 // as `released`, each automatic old address an Admin removed whose entry in the source's
-// redirects.json the intake has taken, while the file lists it (ADR 0036).
+// redirects.json the intake has taken, while the file lists it (ADR 0036). A post that went out
+// with a publishing set names it, as `publishedWith`, { posts, at, own }: the keys of the other
+// members, the set's moment, which dates it, and its own moment then, while it is the same; and
+// `sets` holds the publishing sets last taken from the source, which stand while the file is
+// refused (ADR 0084).
 
 import { isObject } from '../checks.js';
 import { documentAddress } from '../format/documents.js';
@@ -28,6 +32,7 @@ export function normalLedger(given) {
     posts: given.posts,
     awaited: isObject(given.awaited) ? given.awaited : empty.awaited,
     ...(isObject(given.released) ? { released: given.released } : {}),
+    ...(Array.isArray(given.sets) ? { sets: given.sets.filter((set) => Array.isArray(set) && set.every((id) => typeof id === 'string')) } : {}),
     terms: isObject(given.terms) ? given.terms : empty.terms,
     ...(isObject(given.documents) ? { documents: given.documents } : {}),
     files: isObject(given.files) ? given.files : empty.files,
@@ -134,12 +139,16 @@ export function nextLedger(run, settings) {
         modified: post.written.modified,
         names: namesOf({ ...post.written, termPaths }),
         ...(previous?.released ? { released: previous.released } : {}),
+        ...(post.setAt ? { publishedWith: { posts: post.publishedWith, at: post.setAt, own: post.ownAt } } : previous?.publishedWith ? { publishedWith: previous.publishedWith } : {}),
         // A post made from a feed's item, which only the feed reader changes (ADR 0079).
         ...(post.written.fromFeed ? { fromFeed: true } : {}),
       };
       continue;
     }
     if (previous) posts[post.key] = { ...previous, path: null, names: {} };
+    // A member a publishing set holds back is remembered from the build that first took it, which
+    // dates one set to published that has no date of its own.
+    else if (post.heldBack) posts[post.key] = blank(post, run);
   }
   // An old address gives way: a post that goes live at it takes it, for good.
   const liveAt = new Map();
@@ -174,6 +183,7 @@ export function nextLedger(run, settings) {
     posts: sortedKeys(posts),
     awaited: sortedKeys(awaited),
     ...(Object.keys(released).length > 0 ? { released: sortedKeys(released) } : {}),
+    ...(run.idSets?.length > 0 ? { sets: run.idSets } : {}),
     terms: sortedKeys(terms),
     ...(Object.keys(documents).length > 0 ? { documents: sortedKeys(documents) } : {}),
     files: sortedKeys(files),

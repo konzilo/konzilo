@@ -261,6 +261,40 @@ describe('the runs', () => {
   });
 
   // What the toolbar in a tab of its own says of a page, and where it leads (ADR 0032).
+  // A publishing set, by the same rules as the intake (ADR 0084).
+  describe('a publishing set', () => {
+    const together = (...ids) => JSON.stringify({ sets: [{ members: ids.map((post) => ({ post })) }] });
+
+    test('shows each member on the timeline at the set\'s moment, and nowhere before', async () => {
+      files['publishing-sets.json'] = together('reportreport', 'pressrelease');
+      files['pages/reportreport.md'] = sourcePost({ title: 'The report', status: 'scheduled', date: '2026-11-10T08:00:00Z' }, 'Words.');
+      files['pages/pressrelease.md'] = sourcePost({ title: 'The press release', status: 'published' }, 'Words.');
+      files['pages/otherotherot.md'] = sourcePost({ title: 'Later', status: 'scheduled', date: '2026-11-10T09:00:00Z' }, 'Words.');
+      const preview = runner();
+      await preview.refresh();
+      assert.deepEqual(preview.timeline(), [
+        { at: null, posts: [] },
+        { at: '2026-11-10T08:00:00Z', posts: [{ title: 'The press release', file: 'pages/pressrelease.md' }, { title: 'The report', file: 'pages/reportreport.md' }] },
+        { at: '2026-11-10T09:00:00Z', posts: [{ title: 'Later', file: 'pages/otherotherot.md' }] },
+      ]);
+      await preview.show(null);
+      assert.equal(existsSync(join(content, 'pages/the-press-release.md')), false);
+      await preview.show('2026-11-10T08:00:00Z');
+      for (const path of ['pages/the-press-release.md', 'pages/the-report.md']) assert.ok(existsSync(join(content, path)), path);
+      assert.deepEqual(preview.at('/pages/the-press-release/', '2026-11-10T08:00:00Z'), { kind: 'post', file: 'pages/pressrelease.md', title: 'The press release', status: 'scheduled', at: '2026-11-10T08:00:00Z', refusals: [] });
+    });
+
+    test('knows a member a draft holds back by the member that holds it, which the toolbar names', async () => {
+      files['publishing-sets.json'] = together('reportreport', 'pressrelease');
+      files['pages/reportreport.md'] = sourcePost({ title: 'The report', status: 'draft' }, 'Words.');
+      files['pages/pressrelease.md'] = sourcePost({ title: 'The press release', status: 'published' }, 'Words.');
+      const preview = runner();
+      await preview.refresh();
+      assert.deepEqual(preview.timeline(), [{ at: null, posts: [] }]);
+      assert.deepEqual(preview.at('/pages/the-press-release/'), { kind: 'post', file: 'pages/pressrelease.md', title: 'The press release', status: 'published', at: null, refusals: [], heldBy: { file: 'pages/reportreport.md', id: 'reportreport', type: 'post', title: 'The report', why: 'draft', at: null } });
+    });
+  });
+
   test('knows each page by what it is built from, a post with its status and the moment it waits for, or a term, its later pages too', async () => {
     const described = {
       ...site,

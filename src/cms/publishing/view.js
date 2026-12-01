@@ -15,7 +15,7 @@ const LINE = { display: 'flex', gap: 8, alignItems: 'baseline', margin: '4px 0',
 const DOT = (tone) => ({ flex: 'none', width: 10, height: 10, borderRadius: '50%', background: TONES[tone] });
 const LIST = { margin: '4px 0 8px 18px', padding: 0, font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
 const CELL = { padding: '8px 12px', verticalAlign: 'top', textAlign: 'start', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
-const ORDER = { failed: 0, 'being-published': 1, scheduled: 2, live: 3, draft: 4 };
+const ORDER = { failed: 0, 'being-published': 1, scheduled: 2, 'held-back': 2, live: 3, draft: 4 };
 // What a screen reader reads and the eye does not, and a trigger's tick, which says it in words too.
 const UNSEEN = { position: 'absolute', width: 1, height: 1, margin: -1, padding: 0, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 };
 const TICK = (happened) => ({ display: 'inline-block', width: '1.2em', color: happened ? TONES.good : TONES.quiet, fontWeight: 600 });
@@ -89,7 +89,8 @@ export function publishingPage({ site, collectionOf, credential = signedInCreden
     const entryOf = (post) => `#/collections/${collectionOf(post.file.split('/')[0])}/entries/${post.file.split('/').at(-1).replace(/\.md$/, '')}`;
     // Each waiting post the check after the last build found would be refused at its moment, or as
     // the site stands now, with each refusal, which its editor may still put right (ADR 0031).
-    const foreseen = posts.filter((post) => post.status === 'scheduled' && post.foreseen?.length > 0);
+    // A member its publishing set will hold back at the set's moment is among them (ADR 0084).
+    const foreseen = posts.filter((post) => (post.status === 'scheduled' || post.status === 'held-back') && post.foreseen?.length > 0);
     return h('div', { style: { padding: 16, overflow: 'auto', height: '100%', boxSizing: 'border-box' } },
       status.reason ? h('p', { role: 'alert', style: { ...LINE, color: TONES.bad } }, wordsShown(status.reason)) : null,
       failing.length > 0 ? h('section', { 'data-feeds': '' },

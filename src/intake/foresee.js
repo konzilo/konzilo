@@ -10,6 +10,10 @@
 // moment, in order, posts sharing a moment checked together, each going on from the ledger the run
 // before it left, so that a post out at an earlier moment holds what it took by the later one. A
 // draft is never checked, with a moment or without.
+//
+// A member a publishing set holds back until the set's moment is checked at that moment, whatever
+// its own status, and where another member would be refused then, it is told so as a foreseen hold,
+// naming that member and what would refuse it (ADR 0084).
 
 import { SCHEDULED } from '../format/post-status.js';
 import { intake } from './index.js';
@@ -25,6 +29,12 @@ function foreseenIn(result, files, at, found) {
     if (!files.has(refusal.file)) continue;
     (found[refusal.file] ??= []).push({ ...refusal, foreseen: true, at });
   }
+  for (const post of result.posts) {
+    if (!files.has(post.file) || post.state !== 'held-back' || post.heldBy?.why !== 'refused') continue;
+    const { file, title } = post.heldBy;
+    const refusals = result.refusals.filter((refusal) => refusal.file === file).map(({ field = null, block = null, name, values, reason }) => ({ field, block, name, values, reason }));
+    (found[post.file] ??= []).push({ hold: true, foreseen: true, at, holder: { file, title }, refusals });
+  }
 }
 
 // `options`: as intake() takes them, `now` the build's moment and `ledger` the one the build left.
@@ -36,7 +46,7 @@ export function foresee(options) {
   const found = {};
   const timeline = intake({ ...given, preview: scheduledFiles(options.files) });
   foreseenIn(timeline, new Set(timeline.posts.filter(({ untimed, state }) => untimed && state !== 'waiting').map(({ file }) => file)), null, found);
-  const waiting = timeline.posts.filter(({ state, at, status }) => state === 'waiting' && at && status === SCHEDULED);
+  const waiting = timeline.posts.filter(({ state, at, status }) => at && ((state === 'waiting' && status === SCHEDULED) || state === 'held-back'));
   let ledger = options.ledger ?? null;
   for (const at of [...new Set(waiting.map(({ at: moment }) => moment))].sort()) {
     const result = intake({ ...given, now: new Date(at), ledger });

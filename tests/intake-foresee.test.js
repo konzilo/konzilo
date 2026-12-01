@@ -71,6 +71,21 @@ describe('a waiting post checked before its moment', () => {
     assert.deepEqual(summary(found['articles/aaaaaaaaaaaa.md']), [{ field: null, block: 'form', name: 'refusal.form-name', foreseen: true, at: null }]);
   });
 
+  test('in a publishing set is checked at the set\'s moment, and a member foreseen refused shows on every other as a foreseen hold (ADR 0084)', () => {
+    const early = 'articles/aaaaaaaaaaaa.md';
+    const late = 'articles/bbbbbbbbbbbb.md';
+    const found = foreseen({
+      'publishing-sets.json': { sets: [{ members: [{ post: 'aaaaaaaaaaaa' }, { post: 'bbbbbbbbbbbb' }] }] },
+      [early]: scheduled(SOON, { title: 'The report', slug: 'report' }),
+      [late]: scheduled(LATER, { title: 'The press release', slug: 'press' }, '::form{name="order"}'),
+    });
+    assert.deepEqual(summary(found[late]), [{ field: null, block: 'form', name: 'refusal.form-name', foreseen: true, at: LATER }]);
+    assert.equal(found[early].length, 1);
+    const [hold] = found[early];
+    assert.deepEqual({ hold: hold.hold, foreseen: hold.foreseen, at: hold.at, holder: hold.holder }, { hold: true, foreseen: true, at: LATER, holder: { file: late, title: 'The press release' } });
+    assert.deepEqual(hold.refusals.map(({ name }) => name), ['refusal.form-name']);
+  });
+
   test('is never a draft, with a moment or without', () => {
     const draft = (date) => sourcePost({ title: 'A draft', slug: 'draft', status: 'draft', date }, '::form{name="order"}');
     assert.deepEqual(foreseen({ 'articles/aaaaaaaaaaaa.md': draft(SOON), 'articles/bbbbbbbbbbbb.md': draft(undefined) }), {});

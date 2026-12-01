@@ -1,5 +1,6 @@
-// A stand-in for Forgejo's API holding the source's `redirects.json` as `text`, or none, for the
-// editor's saves of the site's redirect rules (ADR 0036). Each commit is answered in turn as
+// A stand-in for Forgejo's API holding the source's `redirects.json`, or the file at `path`, as
+// `text`, or none, for the editor's saves of the site's redirect rules (ADR 0036) and of its
+// publishing sets (ADR 0084). Each commit is answered in turn as
 // `answers` says: 201 saves it, `in` saves it and answers 502 all the same, and any other status
 // saves nothing. `between(file)` runs before each read after the first, and may give the file
 // another's commit made meanwhile, as { text }.
@@ -15,7 +16,7 @@ const toBase64 = (text) => Buffer.from(text).toString('base64');
 
 export const pause = async () => {};
 
-export function rulesForgejo({ text = null, answers = [], between = () => null } = {}) {
+export function rulesForgejo({ text = null, answers = [], between = () => null, path = 'redirects.json' } = {}) {
   const asked = [];
   const commits = [];
   let file = text === null ? null : { text, sha: 'sha-1' };
@@ -24,7 +25,7 @@ export function rulesForgejo({ text = null, answers = [], between = () => null }
     const url = new URL(address);
     asked.push({ method: init.method ?? 'GET', path: `${url.pathname}${url.search}`, authorization: init.headers?.authorization });
     const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
-    if (url.pathname === '/api/v1/repos/org/source/contents/redirects.json' && (init.method ?? 'GET') === 'GET') {
+    if (url.pathname === `/api/v1/repos/org/source/contents/${path}` && (init.method ?? 'GET') === 'GET') {
       assert.equal(url.searchParams.get('ref'), 'main');
       if (reads++ > 0) {
         const meanwhile = between(file);

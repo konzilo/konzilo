@@ -142,3 +142,12 @@ test('writes no mark of a post made from a feed, and keeps the address of the or
   assert.equal(given.feed, undefined);
   assert.equal(given.originalAddress, 'https://news.example.com/1');
 });
+
+// What the field of a post's publishing set picks is saved to a file of its own, never to the post's
+// (ADR 0084).
+test('writes nothing of what a post\'s publishing set field picks', async () => {
+  const data = format.fromFile('---\ntitle: The report\nstatus: draft\n---\n\nText.\n');
+  const given = await written({ ...data, 'group-status': { ...data['group-status'], publishedWith: { added: ['pressrelease'], removed: [] } } });
+  assert.equal(given.publishedWith, undefined);
+  assert.equal(given.status, 'draft');
+});

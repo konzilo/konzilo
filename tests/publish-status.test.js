@@ -96,6 +96,17 @@ describe('a post\'s publish status', () => {
     assert.equal(draft.foreseen, undefined, 'only a waiting post is foreseen');
   });
 
+  test('is held back, whatever its own status, naming the member of its publishing set that holds it and why (ADR 0084)', () => {
+    const heldBy = { file: 'articles/bbbbbbbbbbbb.md', id: 'bbbbbbbbbbbb', type: 'article', title: 'The press release', why: 'draft', at: null };
+    const held = publishStatus(record({ posts: { [FILE]: post({ state: 'held-back', at: null, shown: false, version: 'v2', heldBy }) }, held: {} }), FILE, 'v2');
+    assert.deepEqual({ status: held.status, at: held.at, heldBy: held.heldBy, stillShown: held.stillShown }, { status: 'held-back', at: null, heldBy, stillShown: false });
+    const failedBuild = publishStatus(record({ posts: { [FILE]: post({ state: 'held-back', at: null, shown: false, version: 'v2', heldBy }) }, held: {}, reason: REASON }), FILE, 'v2');
+    assert.equal(failedBuild.status, 'held-back', 'never failed while it is held');
+    const foreseen = [{ hold: true, foreseen: true, at: '2999-01-01T00:00:00Z', by: 'The press release', file: 'articles/bbbbbbbbbbbb.md', refusals: [{ name: 'refusal.title-markup', values: {}, reason: 'markup' }] }];
+    const ahead = publishStatus(record({ posts: { [FILE]: post({ state: 'held-back', at: '2999-01-01T00:00:00Z', shown: false, version: 'v2', heldBy: { ...heldBy, why: 'moment', at: '2999-01-01T00:00:00Z' }, foreseen }) }, held: {} }), FILE, 'v2');
+    assert.deepEqual(ahead.foreseen, foreseen);
+  });
+
   test('stays a draft through a failed build, and is failed only for one the site still shows', () => {
     const draft = publishStatus(record({ posts: { [FILE]: post({ state: 'off', shown: false, version: 'v2' }) }, held: {}, reason: REASON }), FILE, 'v2');
     assert.equal(draft.status, 'draft');

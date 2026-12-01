@@ -528,7 +528,7 @@ describe('konzilo-intake', () => {
     });
     const { report } = intake(site);
     const by = Object.fromEntries(report.posts.map((one) => [one.file, one]));
-    assert.deepEqual(by['articles/aaaaaaaaaaaa.md'], { file: 'articles/aaaaaaaaaaaa.md', id: 'aaaaaaaaaaaa', type: 'story', title: 'first', state: 'live', status: 'published', at: null, address: '/first/', shown: true });
+    assert.deepEqual(by['articles/aaaaaaaaaaaa.md'], { file: 'articles/aaaaaaaaaaaa.md', id: 'aaaaaaaaaaaa', type: 'story', title: 'first', state: 'live', status: 'published', at: null, wentOut: true, address: '/first/', shown: true });
     assert.equal(by['articles/bbbbbbbbbbbb.md'].state, 'off');
     assert.equal(by['articles/bbbbbbbbbbbb.md'].status, 'draft');
     assert.equal(by['articles/bbbbbbbbbbbb.md'].shown, false);

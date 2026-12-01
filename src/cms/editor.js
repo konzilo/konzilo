@@ -20,6 +20,7 @@ import { registerGroups } from './groups/register.js';
 import { registerAuthorsField } from './authors/register.js';
 import { registerParts } from './parts/register.js';
 import { registerSchedule } from './schedule/register.js';
+import { registerPublishingSets } from './publishing-sets/register.js';
 import { registerStructureField } from './structure/register.js';
 import { registerPublishing } from './publishing/register.js';
 import { registerSubmissions } from './submissions/register.js';
@@ -100,6 +101,7 @@ function start() {
   registerGroups(CMS, config, konzilo.groups);
   registerParts(CMS, config, { timeZone: konzilo.timeZone });
   registerSchedule(CMS, config, { timeZone: konzilo.timeZone });
+  registerPublishingSets(CMS, config);
   registerImageField(CMS, config);
   registerDocumentLibrary(CMS, config, { lock });
   registerAuthorsField(CMS, config);

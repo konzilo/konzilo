@@ -872,6 +872,15 @@ describe('the preview\'s gate', () => {
       }
     });
 
+    // A member its publishing set holds back (ADR 0084): the toolbar names the member that holds it,
+    // and why.
+    test('names the member of a publishing set that holds a post back, and why', async () => {
+      const held = await as('code-writer');
+      built['/pressen/'] = { kind: 'post', file: 'pages/pressen.md', title: 'Pressen', status: 'published', at: null, refusals: [], heldBy: { file: 'pages/rapport.md', id: 'rapport', type: 'page', title: 'Rapporten', why: 'draft', at: null } };
+      const shown = await toolbarIn(await visit('/pressen/', held), '/pressen/');
+      assert.ok(shown.says.startsWith(text('sv', 'publishing.heldDraft', { holder: text('sv', 'publishing.holder', { title: 'Rapporten' }) })), shown.says);
+    });
+
     test('leads from a term\'s page to the term, and from a page of many posts or of settings to the editor\'s start, which it says is not edited in one place', async () => {
       const held = await as('code-writer');
       built['/topics/harbours/'] = { kind: 'term', file: 'topics/tttttttttttt.json', title: 'Hamnar', refusals: [] };

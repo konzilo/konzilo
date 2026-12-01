@@ -1,0 +1,158 @@
+// A post's publishing set in Sveltia (ADR 0084): two fields last in the status group, after the
+// triggers. "Published with" lists the other posts this one is published with, each a link to its
+// form with a button that takes it out, and picks others, of any type, by title, among posts that
+// have never gone out; on a post that has gone out it says why it is offered nothing. "Publish the
+// translations together", on a site in several languages alone, uncouples a post's translations,
+// on by default, and is written to the post's source file only while it is off.
+//
+// The set itself is kept in the source's file of publishing sets, not in a post's file: what the
+// field picks and takes out is its value, { added, removed }, which changes the form, so that Save
+// may be pressed, and which the post's file never holds (groups/source.js); once the post is saved,
+// it is written to the file of sets by a commit of its own (save.js), so that no other post's
+// source file is written. Save is stopped where a post picked has gone out meanwhile, naming it.
+// Revert Changes and Clear forget what was picked.
+
+import { signedInCredential } from '../credential.js';
+import { say } from '../interface-language.js';
+import { useReadOnly } from '../lock/read-only.js';
+import { plain } from '../plain.js';
+import { readStatus } from '../publishing/status.js';
+import { refuseAtSave } from '../refusals.js';
+import { sourceOf } from '../source.js';
+import { changedSets, othersOf, PUBLISHED_WITH } from '../../format/publishing-sets.js';
+import { postValues } from '../groups/values.js';
+import { membersShown, postsKnown } from './model.js';
+import { readSetsFile, saveSets } from './save.js';
+import { PUBLISHED_WITH_WIDGET, TRANSLATIONS_TOGETHER_WIDGET } from './widget.js';
+
+const TEXT = { margin: '4px 0', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
+const QUIET = { ...TEXT, color: 'var(--sui-secondary-foreground-color, #6e7781)' };
+const LIST = { margin: '4px 0 8px', padding: 0, listStyle: 'none', font: '14px/1.4 system-ui, sans-serif' };
+const ROW = { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '4px 0' };
+
+// The form a post is edited in, by its collection and ID, a new post's with none yet.
+const formOf = (entry) => `${entry?.get('collection') ?? ''}/${entry?.get('slug') ?? ''}`;
+
+// What a form's field holds: what is picked and taken out, { added, removed }, each a list of IDs.
+const changesIn = (value) => {
+  const given = plain(value);
+  return { added: Array.isArray(given?.added) ? given.added : [], removed: Array.isArray(given?.removed) ? given.removed : [] };
+};
+
+// What each form's save is to write, from its field's value as Save is pressed, by the form, until
+// the save is over.
+const saving = new Map();
+
+// The fields shown, each read again once a save has written the file of sets.
+const shown = new Set();
+
+export function registerPublishingSets(CMS, config) {
+  const React = globalThis.__SVELTIA_CMS_REACT__;
+  const h = React.createElement;
+  const source = { ...sourceOf(config), credential: signedInCredential };
+
+  CMS.registerFieldType(PUBLISHED_WITH_WIDGET, function KonziloPublishedWith({ value, onChange, entry, field, forID }) {
+    const types = Object.fromEntries((plain(field?.get('types')) ?? []).map(({ name, label }) => [name, label]));
+    const readOnly = useReadOnly(React);
+    const id = entry?.get('slug') ?? '';
+    const [known, setKnown] = React.useState(undefined);
+    const [chosen, setChosen] = React.useState('');
+    const [read, readAgain] = React.useState(0);
+    React.useEffect(() => {
+      const again = () => readAgain((n) => n + 1);
+      shown.add(again);
+      return () => shown.delete(again);
+    }, []);
+    React.useEffect(() => {
+      let gone = false;
+      void Promise.all([readStatus({ credential: signedInCredential }), source.api && id ? readSetsFile(source).catch(() => null) : Promise.resolve([])]).then(([status, sets]) => {
+        if (!gone) setKnown(status === null || sets === null ? null : { posts: postsKnown(status), others: othersOf(sets, id) });
+      });
+      return () => {
+        gone = true;
+      };
+    }, [id, read]);
+    if (known === undefined) return null;
+    if (known === null) return h('p', { style: QUIET }, say('publishedWith.unknown'));
+    const { posts, others } = known;
+    if (posts.get(id)?.wentOut) return h('p', { style: QUIET, 'data-free': '' }, say('publishedWith.free'));
+    const changes = changesIn(value);
+    const members = membersShown({ others, ...changes, posts });
+    const offered = [...posts.values()].filter((one) => one.id !== id && !one.wentOut && !members.includes(one.id)).sort((a, b) => a.title.localeCompare(b.title));
+    const titleOf = (one) => posts.get(one)?.title ?? one;
+    const change = (next) => onChange(next.added.length === 0 && next.removed.length === 0 ? '' : next);
+    const take = (one) => change({ added: changes.added.filter((other) => other !== one), removed: others.includes(one) ? [...new Set([...changes.removed, one])] : changes.removed });
+    const add = () => {
+      if (!chosen) return;
+      change({ added: others.includes(chosen) ? changes.added : [...new Set([...changes.added, chosen])], removed: changes.removed.filter((other) => other !== chosen) });
+      setChosen('');
+    };
+    return h('div', { className: 'konzilo-published-with' },
+      members.length === 0
+        ? h('p', { style: QUIET }, say('publishedWith.none'))
+        : h('ul', { style: LIST, 'aria-labelledby': `${forID}-label` }, members.map((one) => h('li', { key: one, style: ROW },
+          h('a', { href: `#/collections/${encodeURIComponent(posts.get(one)?.collection ?? '')}/entries/${encodeURIComponent(one)}` }, titleOf(one)),
+          readOnly ? null : h('button', { type: 'button', className: 'konzilo-part-button', 'aria-label': say('publishedWith.takeOutOf', { post: titleOf(one) }), onClick: () => take(one) }, say('publishedWith.takeOut'))))),
+      readOnly ? null : h('div', { style: ROW },
+        h('label', { htmlFor: `${forID}-pick` }, say('publishedWith.pick')),
+        h('select', { id: `${forID}-pick`, className: 'konzilo-part-input konzilo-part-select', value: chosen, onChange: (event) => setChosen(event.target.value) },
+          h('option', { value: '' }, say('publishedWith.choose')),
+          offered.map((one) => h('option', { key: one.id, value: one.id }, types[one.type] ? say('publishedWith.option', { title: one.title, type: types[one.type] }) : one.title))),
+        h('button', { type: 'button', className: 'konzilo-part-add', disabled: !chosen, onClick: add }, say('publishedWith.add'))),
+      h('p', { style: QUIET }, say('publishedWith.about')));
+  });
+
+  // On by default: absent, the translations go out together; off, the source file says `false`.
+  CMS.registerFieldType(TRANSLATIONS_TOGETHER_WIDGET, function KonziloTranslationsTogether({ value, onChange, forID }) {
+    const readOnly = useReadOnly(React);
+    const on = plain(value) !== false;
+    return h('div', { style: ROW },
+      h('input', { id: forID, type: 'checkbox', checked: on, disabled: readOnly, onChange: (event) => onChange(event.target.checked ? '' : false) }),
+      h('label', { htmlFor: forID }, say('form.translationsTogether')));
+  });
+
+  // At Save, a post picked that has gone out meanwhile stops it, naming the post; else what the
+  // field holds is kept for the save to write once it is over.
+  CMS.registerEventListener({
+    name: 'preSave',
+    handler: async ({ entry }) => {
+      const form = formOf(entry);
+      saving.delete(form);
+      const changes = changesIn(postValues(entry.get('data'))[PUBLISHED_WITH]);
+      if (changes.added.length === 0 && changes.removed.length === 0) return;
+      if (changes.added.length > 0) {
+        const posts = postsKnown(await readStatus({ credential: signedInCredential }));
+        const out = changes.added.find((one) => posts.get(one)?.wentOut);
+        if (out) refuseAtSave(say('publishedWith.wentOut', { post: posts.get(out).title }));
+      }
+      saving.set(form, changes);
+    },
+  });
+
+  // Once the post is saved, what its form picked and took out is written to the file of sets, the
+  // posts that are no more taken out with it. One that cannot be written is said, and picked again.
+  CMS.registerEventListener({
+    name: 'postSave',
+    handler: async ({ entry }) => {
+      const id = entry.get('slug');
+      const form = [formOf(entry), `${entry.get('collection')}/`].find((one) => saving.has(one));
+      if (!id || !form) return;
+      const { added, removed } = saving.get(form);
+      saving.delete(form);
+      if (!source.api) return;
+      try {
+        const status = await readStatus({ credential: signedInCredential });
+        const posts = status ? postsKnown(status) : null;
+        await saveSets({
+          ...source,
+          change: (sets) => changedSets(sets, id, { added, removed, gone: posts ? sets.flat().filter((one) => one !== id && !posts.has(one) && !added.includes(one)) : [] }),
+          message: `Publishing set of ${entry.get('collection')} “${id}”`,
+        });
+        for (const again of shown) again();
+      } catch (error) {
+        console.warn(`The publishing set could not be saved: ${error.message}`);
+        globalThis.alert?.(say('publishedWith.notSaved'));
+      }
+    },
+  });
+}

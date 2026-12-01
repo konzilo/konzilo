@@ -150,7 +150,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Warning**: The intake's word about a post it publishes otherwise than it holds, such as a link shown as text while its target has no page. _Avoid_: refusal, error.
 
-**Ledger**: `.post-ids.json` in the content repository, which only the intake writes: per ID the paths a post has had, the addresses it had while live, the source file's hash and its times; what each scheduled post was seen waiting for; and the moment each post that went out by its triggers did. _Avoid_: index, mapping.
+**Ledger**: `.post-ids.json` in the content repository, which only the intake writes: per ID the paths a post has had, the addresses it had while live, the source file's hash and its times, and the publishing set it went out with, with the set's moment; what each scheduled post was seen waiting for; the moment each post that went out by its triggers did; and the publishing sets last taken from the source. _Avoid_: index, mapping.
 
 **Content files**: The Markdown and JSON files the intake writes; the published state of a site. A file means *published*. _Avoid_: export, dump.
 
@@ -160,13 +160,13 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Trigger**: What a scheduled post waits for before it goes out, in Swedish *utlösare*: a moment, the default, or the publishing of another post that meets the conditions an Editor gives; a post's triggers are combined by *and* and *or*, and one that has happened counts however late it is seen. _Avoid_: event (for a trigger), condition (for the trigger as a whole), build request.
 
-**Publishing set**: Posts set to be published with one another, in Swedish *publiceringsgrupp*: if one of them is refused, none is published, and once published each is free of the set, its later changes going out alone. A post's translations form one by default, which an Editor may uncouple. _Avoid_: release, link, package.
+**Publishing set**: Posts set to be published with one another, in Swedish *publiceringsgrupp*: they go out together, at the moment the last of them is due, each dated by it, and while one of them is refused or still a draft, none is published; once published each is free of the set, its later changes going out alone. A post's translations form one by default, which an Editor may uncouple; the sets an Editor makes are kept in `publishing-sets.json`. A member that waits for the others is *held back*. _Avoid_: release, link, package, held.
 
 **Build**: The run that takes the source files through the intake, commits the content files and makes a new release. _Avoid_: deploy, rebuild.
 
 **Build request**: The flag that starts a site's build; requests written during a build give one more build. _Avoid_: trigger, queue.
 
-**Publish status**: What a post shows its editor: *being published*, *live*, with any warning, *failed*, with each refusal, or, for a scheduled post, *scheduled*, with each *foreseen refusal*, what the check after each build found would refuse it at its moment, or as the site stands now where nothing tells its moment. _Avoid_: build status.
+**Publish status**: What a post shows its editor: *being published*, *live*, with any warning, *failed*, with each refusal, or, for a scheduled post, *scheduled*, with each *foreseen refusal*, what the check after each build found would refuse it at its moment, or as the site stands now where nothing tells its moment; or *held back*, whatever its own status, for a member its publishing set holds back, naming the member that holds it and why. _Avoid_: build status.
 
 **Build log**: The file where each build adds one line of JSON as it ends. _Avoid_: build history.
 

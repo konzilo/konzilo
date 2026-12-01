@@ -21,6 +21,7 @@ import { addressWanted, allOthers, earlier, holdAddresses, oldAddressesOf } from
 import { climb, contextFor, handsFor } from './hands.js';
 import { emptyLedger, lapsedOf, ledgerFile, nextLedger, normalLedger, withReleased } from './ledger.js';
 import { bodyProblems, fieldsOf, fileText, momentOf, otherAddressesIn, publishedHash, slugOf, writtenBody } from './post-file.js';
+import { heldByOf, holdSets, readPublishingSets, refusedInSets, translationSetOf, wentOut } from './publishing-sets.js';
 import { reader as siteReader } from './reader.js';
 import { readRules } from './rules-file.js';
 import { aboutPost, groupBy, inBody, ofPost, refuse } from './run.js';
@@ -72,21 +73,26 @@ const STATUSES = new Set(POST_STATUSES);
 // happening on time, and `untimed` where nothing known tells when they will hold, which a live
 // preview shows as it shows a draft.
 //
-// A post a trigger counted as published that is refused in the end published nothing: the run is
-// made again without it, until every post that went out by its triggers went out by posts that did.
+// A post a trigger counted as published that is refused, or held back by its publishing set, in the
+// end published nothing: the run is made again without it, until every post that went out by its
+// triggers went out by posts that did. A member of a publishing set refused once the sets were
+// reckoned holds back the others: the run is made again with it holding them (ADR 0084).
 export function intake(options) {
   const site = siteDescription(options.site);
   const clock = typeof options.now === 'function' ? options.now() : options.now;
   const excluded = new Set();
+  const refusedBefore = new Set();
   for (;;) {
-    const run = intakeOnce({ ...options, site, now: clock }, excluded);
-    const unpublished = [...run.counted].filter((key) => run.refused.has(key) && !excluded.has(key));
-    if (unpublished.length === 0) return assemble(run);
+    const run = intakeOnce({ ...options, site, now: clock }, excluded, refusedBefore);
+    const unpublished = [...run.counted].filter((key) => (run.refused.has(key) || run.posts.get(key)?.heldBack) && !excluded.has(key));
+    const holding = refusedInSets(run).filter((key) => !refusedBefore.has(key));
+    if (unpublished.length === 0 && holding.length === 0) return assemble(run);
     for (const key of unpublished) excluded.add(key);
+    for (const key of holding) refusedBefore.add(key);
   }
 }
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, components = null, assume = null }, excluded) {
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, components = null, assume = null }, excluded, refusedBefore) {
   const run = {
     site,
     now: clock,
@@ -104,6 +110,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     share,
     assume,
     excluded,
+    refusedBefore,
     refused: new Map(),
     warnings: [],
     refusals: [],
@@ -114,10 +121,12 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
   readTerms(run);
   readAdminFiles(run);
   holdPostsTaken(run);
+  readPublishingSets(run);
   run.posts = new Map(run.source.posts.map((post) => [post.key, post]));
   run.postsById = groupBy(run.source.posts, (post) => post.id);
   for (const post of run.source.posts) ownStateOf(post, run);
   releaseByTriggers(run);
+  holdSets(run);
   for (const post of run.source.posts) previewStateOf(post, run);
   chooseStartPage(run);
   for (const post of run.source.posts) if (post.on) checkPost(post, run);
@@ -459,8 +468,12 @@ function writePost(post, run) {
   for (const problem of problems) refuse(run, post, inBody(problem, post));
   if (problems.length > 0) return;
   const own = post.dated ?? momentOf(post.fields.date ?? '');
-  const date = own ?? taken;
-  const fields = fieldsOf(post, context, { date, modified: 'PENDING' });
+  // A member of a publishing set that went out is dated by the set's moment, in every later build
+  // too, while its own moment is what it was then (ADR 0084).
+  const set = previous?.publishedWith;
+  const kept = !post.setAt && set !== undefined && set.own === (own ?? taken);
+  const date = kept ? set.at : own ?? taken;
+  const fields = fieldsOf(post, context, { date, modified: 'PENDING', ...(post.setDated || kept ? { setDate: date } : {}) });
   for (const problem of fields.problems) refuse(run, post, problem);
   if (fields.problems.length > 0) return;
   const lines = [['title', JSON.stringify(post.title)], ...startPlace(post), ...fields.lines];
@@ -479,7 +492,7 @@ function writePost(post, run) {
   if (original?.address) lines.push([ORIGINAL_ADDRESS, JSON.stringify(original.address)]);
   const published = publishedHash(lines, body);
   const first = !previous?.published;
-  const modified = previous?.published === published ? previous.modified : first ? own ?? taken : run.nowText;
+  const modified = previous?.published === published ? previous.modified : first ? date : run.nowText;
   const finished = lines.map(([key, value]) => [key, value === 'PENDING' ? modified : value]);
   post.written = {
     path,
@@ -489,8 +502,8 @@ function writePost(post, run) {
     taken,
     embeds,
     warnings: [
-      ...(post.passed ? [{ field: post.momentField ?? 'date', reason: say('warning.scheduled-passed', { moment: { moment: post.passed } }) }] : []),
-      ...(post.passedTriggers ? [{ field: TRIGGERS, reason: say('warning.triggers-passed', { moment: { moment: post.passedTriggers } }) }] : []),
+      ...(post.passed && !post.setDated ? [{ field: post.momentField ?? 'date', reason: say('warning.scheduled-passed', { moment: { moment: post.passed } }) }] : []),
+      ...(post.passedTriggers && !post.setDated ? [{ field: TRIGGERS, reason: say('warning.triggers-passed', { moment: { moment: post.passedTriggers } }) }] : []),
       ...droppedWarnings(post),
       ...warnings.map((warning) => inBody(warning, post)),
       ...fields.warnings,
@@ -505,10 +518,7 @@ function writePost(post, run) {
 // A translation's key: 16 lowercase hexadecimal characters, written only when the release
 // holds another member of the set. The same ID in each language is the set, or the key
 // the source gives where the editing tool wrote one.
-function setOf(post) {
-  const given = post.fields.translationKey;
-  return typeof given === 'string' && given !== '' ? given : post.id;
-}
+const setOf = translationSetOf;
 
 function translationKeyOf(post, run) {
   const set = setOf(post);
@@ -604,9 +614,14 @@ function assemble(run) {
       id: post.id,
       type: post.type.name,
       title: post.title ?? post.id,
-      state: run.refused.has(post.key) ? 'refused' : post.written ? 'live' : post.waiting || post.awaits ? 'waiting' : 'off',
+      state: run.refused.has(post.key) ? 'refused' : post.written ? 'live' : post.heldBack ? 'held-back' : post.waiting || post.awaits ? 'waiting' : 'off',
       status: STATUSES.has(post.fields.status) ? post.fields.status : DRAFT,
       at: post.waiting ?? null,
+      // The member of its publishing set that holds it back, and why (ADR 0084).
+      // A live preview shows one held by a draft or a refusal from now, as it shows a draft.
+      ...(post.heldBack && !run.refused.has(post.key) && (!post.written || post.forPreview) ? { heldBy: heldByOf(post) } : {}),
+      // Whether it has gone out once, which frees it of every publishing set for good.
+      ...(wentOut(post.key, updated) ? { wentOut: true } : {}),
       // A scheduled post's triggers, in their rows, each ticked where it has happened, and its
       // terms, which another post's trigger may wait for (ADR 0076).
       ...(post.triggers ? { triggers: shownTriggers(post, run), terms: termIdsOf(post, run), ...(post.assumed ? { assumed: true } : {}), ...(post.awaits && post.holdsAt === null ? { untimed: true } : {}) } : {}),

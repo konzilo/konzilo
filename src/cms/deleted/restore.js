@@ -12,11 +12,17 @@
 // save turned away because another commit came first is tried again, at most three times more,
 // each time after the check is made anew; one answered with a server error that went in all the
 // same is done.
+//
+// A post comes back outside every publishing set (ADR 0084): where the source's file of sets still
+// names its ID, the same commit takes it out.
 
 import { parseDocument } from 'yaml';
 
 import { saveAgain } from '../../forgejo-saves.js';
+import { PUBLISHING_SETS_FILE, setsFile } from '../../format/publishing-sets.js';
 import { base64 } from '../base64.js';
+import { setsIn } from '../publishing-sets/save.js';
+import { contentsPath, decodedContent } from '../source.js';
 import { momentValue } from '../refusals.js';
 
 const DRAFT = 'draft';
@@ -96,6 +102,18 @@ export async function restoreDeleted({ entry, api, repository, branch, credentia
       const answer = await forgejo(`/raw/${encodedPath(path)}?ref=${encodeURIComponent(branch)}`);
       return answer.ok && await answer.text() === text;
     };
+    // The file of sets without the post's ID, where it names it, as an update of the commit.
+    const outOfSets = async () => {
+      if (!path.endsWith('.md')) return [];
+      const answer = await forgejo(contentsPath(PUBLISHING_SETS_FILE, branch));
+      if (answer.status === 404) return [];
+      if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} for ${PUBLISHING_SETS_FILE}`);
+      const file = await answer.json();
+      const sets = setsIn(decodedContent(file.content));
+      if (!sets.flat().includes(idOf(path))) return [];
+      const without = sets.map((set) => set.filter((one) => one !== idOf(path))).filter((set) => set.length > 1);
+      return [{ operation: 'update', path: PUBLISHING_SETS_FILE, sha: file.sha, content: base64(new TextEncoder().encode(setsFile(without))) }];
+    };
     for (let tried = 1; ; tried += 1) {
       if (await newest() !== entry.commit) {
         if (tried > 1 && await writtenSo()) break;
@@ -104,7 +122,7 @@ export async function restoreDeleted({ entry, api, repository, branch, credentia
       const answer = await forgejo('/contents', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ branch, message: `Restore ${collection} “${idOf(path)}”`, files }),
+        body: JSON.stringify({ branch, message: `Restore ${collection} “${idOf(path)}”`, files: [...files, ...await outOfSets()] }),
       });
       if (answer.ok) break;
       if (!await saveAgain(answer.status, tried, pause)) throw Object.assign(new Error(`Forgejo answered ${answer.status} to the restore of ${path}`), { status: answer.status });
