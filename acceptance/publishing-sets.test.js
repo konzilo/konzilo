@@ -25,13 +25,17 @@ const FORGEJO = 'http://localhost:4499';
 const PLACE = { forgejo: FORGEJO, repository: 'a/b', clientId: 'c', site: 'http://localhost:2' };
 const SETS = `${FORGEJO}/api/v1/repos/a/b/contents/publishing-sets.json`;
 
-// The file of sets as Forgejo holds it, which the page reads and saves through its contents API:
-// `text`, or null for none, each commit kept; the next `refusing` commits are turned away.
+// The file of sets as Forgejo holds it, which the page reads and saves through its contents API,
+// the root folder's listing holding it where there is one: `text`, or null for none, each commit
+// kept; the next `refusing` commits are turned away.
 function setsForgejo(page) {
   const held = { text: null, commits: [], refusing: 0 };
   const routing = page.context().route(`${FORGEJO}/api/v1/**`, async (route) => {
     const request = route.request();
     const url = request.url();
+    if (url.startsWith(`${FORGEJO}/api/v1/repos/a/b/contents?`) && request.method() === 'GET') {
+      return route.fulfill({ json: held.text === null ? [] : [{ name: 'publishing-sets.json', path: 'publishing-sets.json', type: 'file', sha: `sha-${held.commits.length}` }] });
+    }
     if (url.startsWith(SETS) && request.method() === 'GET') {
       return held.text === null
         ? route.fulfill({ status: 404, json: { message: 'not found' } })

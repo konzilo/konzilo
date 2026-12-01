@@ -946,7 +946,8 @@ describe('the live preview', () => {
     describe(`the pane at its post's moment, in ${engine}`, () => {
       test('shows a scheduled post\'s page at its moment, follows its moment as it changes, and opens it in a tab at it', async () => {
         await savedAhead();
-        const session = await openEditor(engine, site);
+        // The form takes a moment in the browser's time zone (ADR 0083): in UTC, 09:00 is 09:00Z.
+        const session = await openEditor(engine, site, { timeZone: 'UTC' });
         try {
           await signIn(session, site);
           const { page } = session;

@@ -53,6 +53,12 @@ describe('a save of a post\'s publishing set', () => {
     assert.equal(unasked.file().text, fileOf(['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'dddddddddddd']));
   });
 
+  test('reads a source with no file of sets as no sets, asking Forgejo for nothing that is not there', async () => {
+    const source = rulesForgejo({ path: PATH });
+    assert.deepEqual(await readSetsFile({ ...SOURCE, ask: source.ask }), []);
+    assert.deepEqual(source.asked.filter(({ status }) => status >= 400), [], 'no answer a browser shows as failed');
+  });
+
   test('saves nothing where the change leaves the sets as they are', async () => {
     const source = rulesForgejo({ path: PATH, text: fileOf(['aaaaaaaaaaaa', 'bbbbbbbbbbbb']) });
     await saveSets({ ...SOURCE, change: (sets) => sets, message: 'm', ask: source.ask, pause });
