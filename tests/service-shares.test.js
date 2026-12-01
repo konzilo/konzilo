@@ -296,6 +296,34 @@ describe('share links', () => {
     assert.equal((await ask('POST', '/share/', { headers: {}, form: `secret=${'B'.repeat(43)}` })).status, 403);
   });
 
+  test('a document its post names is served with a document\'s headers, under the share\'s own', async () => {
+    const { link, share } = (await make(DRAFT)).body;
+    const { cookie } = await follow(link);
+    built(share.id);
+    const pdf = '%PDF-1.7\nthe annual report\n%%EOF\n';
+    mkdirSync(join(releases, share.id, 'pages', 'documents'));
+    writeFileSync(join(releases, share.id, 'pages', 'documents', 'annual-report.pdf'), pdf);
+    const about = JSON.parse(readFileSync(join(releases, share.id, 'built.json'), 'utf8'));
+    writeFileSync(join(releases, share.id, 'built.json'), JSON.stringify({ ...about, documents: [{ address: '/documents/annual-report.pdf', name: 'annual-report.pdf', hash: 'a'.repeat(64) }] }));
+    const answer = await ask('GET', `/share/${share.id}/documents/annual-report.pdf`, { headers: {}, cookie });
+    assert.equal(answer.status, 200);
+    assert.equal(answer.text, pdf);
+    assert.equal(answer.headers.get('content-type'), 'application/pdf');
+    assert.equal(answer.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(answer.headers.get('content-security-policy'), 'sandbox');
+    assert.equal(answer.headers.get('content-disposition'), 'inline; filename="annual-report.pdf"');
+    assert.equal(answer.headers.get('etag'), `"${'a'.repeat(64)}"`);
+    assert.equal(answer.headers.get('x-frame-options'), 'SAMEORIGIN');
+    // As every answer of the share's own address: never kept, never indexed.
+    assert.equal(answer.headers.get('cache-control'), 'no-store');
+    assert.equal(answer.headers.get('x-robots-tag'), 'noindex, nofollow');
+    const head = await ask('HEAD', `/share/${share.id}/documents/annual-report.pdf`, { headers: {}, cookie });
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get('content-length'), String(pdf.length));
+    // One the post does not name is not there.
+    assert.equal((await ask('GET', `/share/${share.id}/documents/other.pdf`, { headers: {}, cookie })).status, 404);
+  });
+
   test('over HTTPS the cookie has a __Secure- name and is Secure', async () => {
     server.closeAllConnections();
     await new Promise((go) => server.close(go));

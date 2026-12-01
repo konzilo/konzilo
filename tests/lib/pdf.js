@@ -1,7 +1,23 @@
 // A PDF for a test, whole and valid, as a reader opens it: `pages` A4 pages, each filled with one
-// colour, the first `first`, as `[red, green, blue]` from 0 to 1, the rest white with a grey band.
+// colour, the first `first`, as `[red, green, blue]` from 0 to 1, the rest white with a grey band;
+// and `size` bytes long where it is given, by a comment after its header that no reader reads.
 
-export function pdfOf({ pages = 1, first = [0.2, 0.4, 0.8], width = 595, height = 842 } = {}) {
+export function pdfOf({ pages = 1, first = [0.2, 0.4, 0.8], width = 595, height = 842, size = null } = {}) {
+  if (size !== null) {
+    // The offset at the end grows by a digit or so with the padding, which the second pass takes off.
+    let padding = 0;
+    for (let pass = 0; pass < 3; pass += 1) {
+      const made = pdfWith({ pages, first, width, height, padding: 'x'.repeat(padding) });
+      if (made.length === size) return made;
+      padding += size - made.length;
+      if (padding < 0) throw new Error(`a PDF of ${pages} pages takes more than ${size} bytes`);
+    }
+    throw new Error(`no PDF of ${pages} pages is ${size} bytes long`);
+  }
+  return pdfWith({ pages, first, width, height, padding: null });
+}
+
+function pdfWith({ pages, first, width, height, padding }) {
   const objects = [];
   const add = (body) => {
     objects.push(body);
@@ -18,7 +34,7 @@ export function pdfOf({ pages = 1, first = [0.2, 0.4, 0.8], width = 595, height 
   objects[catalog - 1] = `<< /Type /Catalog /Pages ${tree} 0 R >>`;
   objects[tree - 1] = `<< /Type /Pages /Kids [${kids.map((kid) => `${kid} 0 R`).join(' ')}] /Count ${pages} >>`;
 
-  let text = '%PDF-1.7\n';
+  let text = padding === null ? '%PDF-1.7\n' : `%PDF-1.7\n%${padding}\n`;
   const offsets = objects.map((body, at) => {
     const offset = Buffer.byteLength(text);
     text += `${at + 1} 0 obj\n${body}\nendobj\n`;

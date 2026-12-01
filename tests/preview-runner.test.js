@@ -679,6 +679,37 @@ describe('the source, as Git gives it', () => {
     await assert.rejects(source.refresh(), /fetch failed/);
   });
 
+  test('leaves a document\'s original as its LFS pointer at every refresh', async () => {
+    const { source, calls } = made();
+    await source.refresh();
+    const lines = calls.map(({ args }) => args.join(' '));
+    const excluded = lines.indexOf('config lfs.fetchexclude documents/**');
+    assert.ok(excluded !== -1, lines.join('\n'));
+    assert.ok(excluded < lines.findIndex((line) => line.startsWith('reset ')), lines.join('\n'));
+  });
+
+  test('fetches the object of each document a saved file or a draft names, once, and gives what each is', async () => {
+    const { source, calls, folder } = made();
+    await source.refresh();
+    mkdirSync(join(folder, 'document-library'));
+    mkdirSync(join(folder, 'documents'));
+    mkdirSync(join(folder, 'reports'));
+    writeFileSync(join(folder, 'document-library/d0c000000001.json'), JSON.stringify({ title: 'Annual', slug: 'annual', file: '/documents/annual-0123456789.pdf' }));
+    writeFileSync(join(folder, 'document-library/d0c000000002.json'), JSON.stringify({ title: 'Annex', slug: 'annex', file: '/documents/annex-0123456789.pdf' }));
+    writeFileSync(join(folder, 'document-library/d0c000000003.json'), JSON.stringify({ title: 'Other', slug: 'other', file: '/documents/other-0123456789.pdf' }));
+    const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${'b'.repeat(64)}\nsize 1234\n`;
+    for (const name of ['annual', 'annex', 'other']) writeFileSync(join(folder, `documents/${name}-0123456789.pdf`), pointer);
+    writeFileSync(join(folder, 'reports/a.md'), '---\nfile: d0c000000001\n---\n');
+    const fetches = () => calls.filter(({ args }) => args[0] === 'lfs' && args[1] === 'fetch').map(({ args }) => args.join(' '));
+    const documents = await source.documents(['---\nfile: d0c000000002\n---\n']);
+    assert.deepEqual(fetches(), ['lfs fetch --include=documents/annex-0123456789.pdf,documents/annual-0123456789.pdf --exclude= origin']);
+    assert.deepEqual({ hash: documents('documents/annual-0123456789.pdf').hash, size: documents('documents/annual-0123456789.pdf').size }, { hash: 'b'.repeat(64), size: 1234 });
+    await source.documents(['---\nfile: d0c000000002\n---\n']);
+    assert.equal(fetches().length, 1);
+    await source.documents([]);
+    assert.equal(fetches().length, 1, 'what was fetched is held');
+  });
+
   test('reads the checkout, with originals apart, and nothing of Git\'s', async () => {
     const { source, folder } = made();
     mkdirSync(join(folder, 'pages'));
@@ -690,5 +721,97 @@ describe('the source, as Git gives it', () => {
     assert.deepEqual(source.files().map(({ path }) => path).sort(), ['pages/a.md', 'settings.json']);
     assert.deepEqual(source.originals().map(({ path }) => path), ['media/a.png']);
     assert.equal(source.originals()[0].contents().toString(), 'bytes');
+  });
+});
+
+describe('a document a draft or a scheduled post names', () => {
+  const reports = {
+    language: 'en_GB',
+    images: { smallestWidth: 1, displayWidth: 1 },
+    types: {
+      report: { label: 'Report', plural: 'Reports', collection: 'reports', address: '/reports/{slug}/', elements: ['paragraph'], fields: { date: {}, file: { label: 'File', type: 'document', control: 'document', most: 1 } } },
+    },
+  };
+  const PDF = Buffer.from('%PDF-1.7\nthe annual report\n%%EOF\n');
+  const ORIGINAL = 'documents/annual-report-0123456789.pdf';
+  const entry = `${JSON.stringify({ title: 'Annual report', slug: 'annual-report', file: `/${ORIGINAL}`, pages: 4 })}\n`;
+  const original = { hash: 'a'.repeat(64), size: PDF.length, head: () => PDF, contents: () => PDF };
+
+  // A source whose checkout holds what `held` holds, and fetches a document's object when asked
+  // with the texts of the drafts that name it.
+  const sourceOf = (held) => {
+    const asked = [];
+    let refreshes = 0;
+    const source = {
+      refresh: async () => {
+        refreshes += 1;
+      },
+      head: () => 'a-commit',
+      files: () => Object.entries(held).map(([path, contents]) => ({ path, contents })),
+      originals: () => [],
+      documents: async (texts) => {
+        asked.push(texts);
+        return (path) => (path === ORIGINAL && held['document-library/d0c000000001.json'] ? original : null);
+      },
+    };
+    return { source, asked, refreshes: () => refreshes };
+  };
+
+  test('is written into the preview\'s content folder for a draft that names it, its object fetched for the draft', async () => {
+    const content = makeFolder();
+    const { source, asked } = sourceOf({ 'document-library/d0c000000001.json': entry });
+    const preview = previewRunner({ site: reports, content, source, now: () => new Date('2026-11-03T12:00:00Z') });
+    const shown = await preview.take({ path: 'reports/aaaaaaaaaaaa.md', fields: { title: 'A report', file: 'd0c000000001', body: 'Words.' } });
+    assert.deepEqual(shown.refusals, []);
+    await preview.show(null);
+    assert.deepEqual(readFileSync(join(content, 'documents/annual-report.pdf')), PDF);
+    assert.equal(JSON.parse(readFileSync(join(content, 'documents/annual-report.json'), 'utf8')).hash, 'a'.repeat(64));
+    assert.ok(asked.at(-1).some((text) => text.includes('d0c000000001')), JSON.stringify(asked));
+  });
+
+  test('is there at the moment a scheduled post goes out, and not before', async () => {
+    const content = makeFolder();
+    const { source } = sourceOf({
+      'document-library/d0c000000001.json': entry,
+      'reports/aaaaaaaaaaaa.md': sourcePost({ title: 'A report', status: 'scheduled', date: '2026-12-24T09:00:00Z', file: 'd0c000000001' }, 'Words.'),
+    });
+    const preview = previewRunner({ site: reports, content, source, now: () => new Date('2026-11-03T12:00:00Z') });
+    await preview.refresh();
+    await preview.show(null);
+    assert.equal(existsSync(join(content, 'documents/annual-report.pdf')), false);
+    await preview.show('2026-12-24T09:00:00Z');
+    assert.deepEqual(readFileSync(join(content, 'documents/annual-report.pdf')), PDF);
+    await preview.show(null);
+    assert.equal(existsSync(join(content, 'documents/annual-report.pdf')), false);
+  });
+
+  test('just uploaded, and not in the checkout yet, has the source asked again at once', async () => {
+    const content = makeFolder();
+    const held = {};
+    const { source, refreshes } = sourceOf(held);
+    const refresh = source.refresh;
+    source.refresh = async (options) => {
+      await refresh(options);
+      if (options?.within !== undefined) held['document-library/d0c000000001.json'] = entry;
+    };
+    const preview = previewRunner({ site: reports, content, source, now: () => new Date('2026-11-03T12:00:00Z') });
+    const shown = await preview.take({ path: 'reports/aaaaaaaaaaaa.md', fields: { title: 'A report', file: 'd0c000000001', body: 'Words.' } });
+    assert.deepEqual(shown.refusals, []);
+    assert.equal(refreshes(), 2);
+  });
+
+  test('just uploaded and linked from the body has the source asked again at once too', async () => {
+    const content = makeFolder();
+    const held = {};
+    const { source, refreshes } = sourceOf(held);
+    const refresh = source.refresh;
+    source.refresh = async (options) => {
+      await refresh(options);
+      if (options?.within !== undefined) held['document-library/d0c000000001.json'] = entry;
+    };
+    const preview = previewRunner({ site: reports, content, source, now: () => new Date('2026-11-03T12:00:00Z') });
+    const shown = await preview.take({ path: 'reports/aaaaaaaaaaaa.md', fields: { title: 'A report', body: 'Read [the report](konzilo:d0c000000001).' } });
+    assert.deepEqual(shown.refusals, []);
+    assert.equal(refreshes(), 2);
   });
 });

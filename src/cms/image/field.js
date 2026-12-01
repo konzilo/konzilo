@@ -27,8 +27,7 @@ import { uploadProblem } from '../body/chooser-check.js';
 import { button, made } from '../body/dialog.js';
 import { pictureAddress } from '../body/library.js';
 import { say } from '../interface-language.js';
-import { MEDIA_FOLDER, stemOf } from '../../format/masters.js';
-import { kindOf } from '../../format/originals.js';
+import { MEDIA_FOLDER, uploadedName } from '../../format/masters.js';
 import { wordsShown } from '../refusals.js';
 import { displayWidthOfFile } from './display-width.js';
 import { moveFocalPoint } from './focal-point.js';
@@ -36,9 +35,7 @@ import { cropOf, heldFocalPoint } from '../../format/focal-point.js';
 import { isConverted, kindOfFile, losslessBox, losslessByDefault, preparedUpload } from './upload.js';
 import './field.css';
 
-const EXTENSIONS = { jpeg: 'jpg', png: 'png', webp: 'webp', svg: 'svg' };
 
-const hex = (buffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
 const fileNameOf = (address) => {
   const last = address.split(/[?#]/)[0].split('/').pop() ?? '';
@@ -223,7 +220,7 @@ export function mountImageField(host, { value, changed, addFile, library, exists
         return false;
       }
       const bytes = new Uint8Array(await prepared.file.arrayBuffer());
-      const named = `${stemOf(file.name)}-${hex(await globalThis.crypto.subtle.digest('SHA-256', bytes)).slice(0, 10)}.${EXTENSIONS[kindOf(bytes)]}`;
+      const named = await uploadedName(file.name, bytes);
       src = (await exists(`${MEDIA_FOLDER}/${named}`)) ? `/${MEDIA_FOLDER}/${named}` : await addFile(new File([bytes], named, { type: prepared.file.type }));
       uploadedNames.set(src, named);
       chosenLossless(losslessly);

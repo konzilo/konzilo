@@ -1,8 +1,9 @@
 // The document library in Sveltia (ADR 0063): the entry's own fields, which load when an entry
 // opens (field.js); what its list says of each entry beside its title and cover, its file's size and
-// the published and scheduled posts that name it, which the patched list reads as `konziloAbout`;
-// and the refusal of a deletion while such a post names the document, before its lock is asked for.
-// A draft does not stop it: the draft is refused, naming its field, when it is published.
+// the published and scheduled posts that name it, which the patched list reads as `konziloAbout`
+// and draws (list.css); and the refusal of a deletion while such a post names the document, or a
+// post that cannot be read may, before its lock is asked for. A draft does not stop it: the draft
+// is refused, naming its field, when it is published.
 
 import { signedInCredential } from '../credential.js';
 import { imageLibrary } from '../body/library.js';
@@ -11,9 +12,10 @@ import { say } from '../interface-language.js';
 import { plain } from '../plain.js';
 import { sourceOf, sourceReader } from '../source.js';
 import { DOCUMENT_LIBRARY_FOLDER } from '../../format/documents.js';
-import { coverDrawn, pagesRead } from './choices.js';
+import { coverDrawn, pagesRead } from './channels.js';
 import { aboutMarks, deletionRefusal, documentsFrom } from './library.js';
 import { DOCUMENT_COVER_WIDGET, DOCUMENT_FILE_WIDGET, DOCUMENT_PAGES_WIDGET } from './widget.js';
+import './list.css';
 
 export { DOCUMENT_COVER_WIDGET, DOCUMENT_FILE_WIDGET, DOCUMENT_PAGES_WIDGET };
 
@@ -31,7 +33,8 @@ export function registerDocumentLibrary(CMS, config, { lock }) {
 
   // Where nothing can be asked whether a post names a document, it is not deleted.
   lock.checkBeforeDeleting(async ({ collection, forms }) => {
-    if (collection !== DOCUMENT_LIBRARY_FOLDER || !api) return null;
+    if (collection !== DOCUMENT_LIBRARY_FOLDER) return null;
+    if (!api) return say('document.deleteNowhere');
     try {
       return deletionRefusal(await documents.list(), forms);
     } catch (error) {
@@ -45,7 +48,7 @@ export function registerDocumentLibrary(CMS, config, { lock }) {
   const follow = async () => {
     if (!api || !LISTED.test(globalThis.location.hash)) return;
     try {
-      const marks = aboutMarks(await documents.list());
+      const marks = aboutMarks((await documents.list()).documents);
       if (globalThis.konziloAbout) globalThis.konziloAbout.current = marks;
     } catch (error) {
       console.warn(`The document library could not be read: ${error.message}`);

@@ -45,7 +45,7 @@ describe('share links\' builds', () => {
   });
 
   const ask = (...shares) => writeFileSync(requests, JSON.stringify(shares));
-  const builds = ({ code = 'code-1' } = {}) => shareBuilds({
+  const builds = ({ code = 'code-1', documents = null } = {}) => shareBuilds({
     requests,
     folder,
     code,
@@ -62,7 +62,7 @@ describe('share links\' builds', () => {
       const pages = join(root, `dist-${made.length}`);
       mkdirSync(join(pages, 'a-draft'), { recursive: true });
       writeFileSync(join(pages, 'a-draft', 'index.html'), `<h1>${record.posts[path].version}</h1>`);
-      return { pages, headers: [['Content-Security-Policy', "default-src 'self'"]], address: '/a-draft/' };
+      return { pages, headers: [['Content-Security-Policy', "default-src 'self'"]], address: '/a-draft/', ...(documents ? { documents } : {}) };
     },
     now: () => new Date(Date.UTC(2026, 10, 30, 10, 0, (clock += 1))),
     warn: (line) => warned.push(line),
@@ -81,9 +81,17 @@ describe('share links\' builds', () => {
     assert.deepEqual(shares.due(), { id: ONE, path: DRAFT, version: 'v1' });
     await runAll(shares);
     assert.deepEqual(made, [[ONE, DRAFT], [TWO, OTHER]]);
-    assert.deepEqual(builtOf(ONE), { path: DRAFT, version: 'v1', code: 'code-1', address: '/a-draft/', headers: [['Content-Security-Policy', "default-src 'self'"]] });
+    assert.deepEqual(builtOf(ONE), { path: DRAFT, version: 'v1', code: 'code-1', address: '/a-draft/', headers: [['Content-Security-Policy', "default-src 'self'"]], documents: [] });
     assert.equal(page(ONE), '<h1>v1</h1>');
     assert.equal(shares.due(), null);
+  });
+
+  test('names the documents its post names beside its pages, which the service serves with their headers', async () => {
+    const documents = [{ address: '/documents/annual-report.pdf', name: 'annual-report.pdf', hash: 'a'.repeat(64) }];
+    const shares = builds({ documents });
+    ask({ id: ONE, path: DRAFT });
+    await runAll(shares);
+    assert.deepEqual(builtOf(ONE).documents, documents);
   });
 
   test('builds a link again once its post is saved, in place of the build before', async () => {

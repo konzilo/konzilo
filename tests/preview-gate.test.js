@@ -11,6 +11,7 @@ import { JSDOM } from 'jsdom';
 import { isLivePreview, isPublicBuild } from '../src/astro/public-site.js';
 import { text } from '../src/catalogues.js';
 import { DRAFT_PATH, HEALTH_PATH, SESSION_PATH, SIGN_IN_PATH, WHERE_PATH } from '../src/cms/preview/paths.js';
+import { documentHeaders, documentTag } from '../src/format/documents.js';
 import { previewGate } from '../src/preview/gate.js';
 
 const ADMIN = 'http://localhost:7002';
@@ -32,6 +33,8 @@ const DOWN = 'code-while-down';
 // A page of the site, as the dev server answers it, and what shows that it is there.
 const A_PAGE = '<!doctype html><html lang="en"><head><title>A page</title></head><body><p>a page</p></body></html>';
 const showsThePage = (html) => html.includes('<p>a page</p>');
+// A document, as the dev server serves it.
+const A_PDF = Buffer.from('%PDF-1.7\nthe annual report\n%%EOF\n');
 // The post the page at /a-page/ is built from, as the runner knows it.
 const A_POST = { kind: 'post', file: 'pages/a-page.md', title: 'A page', status: 'draft', at: null, refusals: [] };
 
@@ -141,6 +144,11 @@ describe('the preview\'s gate', () => {
       if (incoming.url.startsWith('/moment/')) {
         outgoing.writeHead(200, { 'Content-Type': 'text/html' });
         return outgoing.end(`<!doctype html><html><head><title>A moment</title></head><body><p>at ${held}</p></body></html>`);
+      }
+      // A document, as the dev server serves one from the content folder (document-files.js).
+      if (incoming.url === '/documents/annual-report.pdf') {
+        outgoing.writeHead(200, { ...Object.fromEntries(documentHeaders('annual-report.pdf')), ETag: documentTag('a'.repeat(64)), 'Content-Length': String(A_PDF.length) });
+        return outgoing.end(incoming.method === 'HEAD' ? undefined : A_PDF);
       }
       if (incoming.url === '/style.css') {
         outgoing.writeHead(200, { 'Content-Type': 'text/css' });
@@ -1015,6 +1023,38 @@ describe('the preview\'s gate', () => {
     assert.equal(await answer.text(), A_PAGE);
     assert.equal(answer.headers.get('x-site'), 'kept');
     assert.equal(answer.headers.get('set-cookie'), null);
+  });
+
+  describe('a document', () => {
+    // What a document is served with on the public site (ADR 0051), under the gate's own: framed
+    // for the editor alone, never indexed, and nobody else's to keep.
+    const documentAnswered = async (answer) => {
+      assert.equal(answer.status, 200);
+      assert.deepEqual(Buffer.from(await answer.arrayBuffer()), A_PDF);
+      assert.equal(answer.headers.get('content-type'), 'application/pdf');
+      assert.equal(answer.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(answer.headers.get('content-security-policy'), `sandbox; frame-ancestors ${ADMIN}`);
+      assert.equal(answer.headers.get('content-disposition'), 'inline; filename="annual-report.pdf"');
+      assert.equal(answer.headers.get('etag'), `"${'a'.repeat(64)}"`);
+      assert.equal(answer.headers.get('cache-control'), 'private, no-cache');
+      assert.equal(answer.headers.get('x-robots-tag'), 'noindex, nofollow');
+    };
+
+    test('is served with its headers to what a page asks for itself', async () => {
+      await signedIn();
+      await documentAnswered(await fetch(`${origin}/documents/annual-report.pdf`, { headers: { cookie } }));
+    });
+
+    test('opens in a tab of its own with its headers, and no toolbar', async () => {
+      const { back } = await signInAs('/', 'code-writer');
+      await documentAnswered(await visit('/documents/annual-report.pdf', pairOf(back, 'a_preview=')));
+    });
+
+    test('that is not there is the 404 page, under the gate\'s own policy', async () => {
+      await signedIn();
+      const answer = await fetch(`${origin}/documents/none.pdf`, { headers: { cookie } });
+      assert.equal(answer.headers.get('content-security-policy'), `frame-ancestors ${ADMIN}`);
+    });
   });
 
   test('tells the dev server nothing of the session, or of where it was reached', async () => {
