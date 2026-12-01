@@ -46,7 +46,7 @@ As `packages.md` says, with these additions:
   - "Settled for Thomas on <date> by his stand-in, from `docs/agents/compass.md`; he may veto each:" for the stand-in's;
   - "Left to the agent, each a choice Thomas may veto:" for the rest.
 - **A decision that changes an ADR or the glossary** is committed on `main` and pushed, pulling first. It touches docs only, since a builder may be at work.
-- **The rest:** each issue gets its brief, label, split, tickets and blockers. The package gets its comment and `ready-for-agent`.
+- **The rest:** each issue gets its brief, label, split, tickets and blockers. An issue the package needs in Konzilo Design, the demo or the hosting layer is filed there, as a sub-issue of the package (`autonomy.md`). The package gets its comment and `ready-for-agent`.
 - **Clean up:** the drafts file and the state file are deleted.
 
 ## What a run costs
