@@ -1,0 +1,78 @@
+// A waiting post checked at every build (ADR 0031): each scheduled post that waits is run through
+// the intake as it would be at its moment, against the site as it will stand then, with every post
+// out by then, and what would refuse it is said before the moment, flagged as foreseen.
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { foresee } from '../src/intake/foresee.js';
+import { asFiles, namedImages, NOW, run, sourcePost } from './lib/intake.js';
+
+const site = {
+  language: 'en_GB',
+  images: { smallestWidth: 400, displayWidth: 1280 },
+  types: {
+    story: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph', 'form'], fields: { date: {} } },
+    page: { label: 'Page', plural: 'Pages', collection: 'pages', hierarchical: true, address: '/pages/{path}/', elements: ['paragraph'] },
+  },
+  forms: { contact: { label: 'Contact us', fields: [{ name: 'email', label: 'Email', kind: 'email', required: true }] } },
+};
+
+const SOON = '2026-11-10T08:00:00Z';
+const LATER = '2026-11-20T08:00:00Z';
+const SAVED = '2026-11-01T10:00:00Z';
+const scheduled = (date, fields = {}, body = 'Text.') => sourcePost({ title: 'A scheduled post', slug: 'the-news', status: 'scheduled', date, ...fields }, body);
+const published = (fields = {}, body = 'Text.') => sourcePost({ title: 'A published post', slug: 'published', status: 'published', ...fields }, body);
+const waitsFor = (words) => sourcePost({ title: 'A post that waits', slug: 'waits', status: 'scheduled', triggers: [[{ published: [[{ words }]], since: SAVED }]] }, '::form{name="order"}');
+
+// The ledger the build left that read `files` at NOW, which the check goes on from.
+const builtFrom = (files) => run(files, site).ledger;
+
+// What the check foresees, by each post's source file, of the site as the build left it.
+const foreseen = (files) => foresee({ files: asFiles(files), site, now: NOW, ledger: builtFrom(files), images: namedImages() });
+const summary = (refusals = []) => refusals.map(({ field = null, block = null, name, foreseen: flag, at }) => ({ field: field?.name ?? null, block: block?.name ?? null, name, foreseen: flag, at }));
+
+describe('a waiting post checked before its moment', () => {
+  test('is told the address an earlier scheduled post will hold by then, and the earlier post is told nothing', () => {
+    const later = 'articles/aaaaaaaaaaaa.md';
+    const earlier = 'articles/zzzzzzzzzzzz.md';
+    const found = foreseen({ [later]: scheduled(LATER, { title: 'The later one' }), [earlier]: scheduled(SOON, { title: 'The earlier one' }) });
+    assert.deepEqual(Object.keys(found), [later]);
+    assert.deepEqual(summary(found[later]), [{ field: 'slug', block: null, name: 'refusal.address-held', foreseen: true, at: LATER }]);
+    assert.equal(found[later][0].values.address, '/the-news/');
+    assert.equal(found[later][0].values.holder, 'The earlier one');
+  });
+
+  test('whose parent is refused is told so, by its field', () => {
+    const found = foreseen({
+      'pages/cccccccccccc.md': scheduled(SOON, { slug: 'below', parent: 'dddddddddddd' }),
+      'pages/dddddddddddd.md': published({ title: '<b>Refused</b>', slug: 'above' }),
+    });
+    assert.deepEqual(summary(found['pages/cccccccccccc.md']), [{ field: 'parent', block: null, name: 'refusal.parent-refused', foreseen: true, at: SOON }]);
+  });
+
+  test('that names a form the site does not declare is told so, by its block', () => {
+    const found = foreseen({ 'articles/aaaaaaaaaaaa.md': scheduled(SOON, {}, '::form{name="order"}') });
+    assert.deepEqual(summary(found['articles/aaaaaaaaaaaa.md']), [{ field: null, block: 'form', name: 'refusal.form-name', foreseen: true, at: SOON }]);
+  });
+
+  test('that would pass at its moment is told nothing, nor is a post on the site now', () => {
+    const found = foreseen({ 'articles/aaaaaaaaaaaa.md': scheduled(SOON), 'articles/bbbbbbbbbbbb.md': published({ title: '<b>Refused now</b>' }) });
+    assert.deepEqual(found, {});
+  });
+
+  test('that waits for triggers the timeline places is checked at the moment it places them', () => {
+    const found = foreseen({ 'articles/aaaaaaaaaaaa.md': waitsFor('launch'), 'articles/bbbbbbbbbbbb.md': scheduled(SOON, { title: 'The launch', slug: 'launch' }) });
+    assert.deepEqual(summary(found['articles/aaaaaaaaaaaa.md']), [{ field: null, block: 'form', name: 'refusal.form-name', foreseen: true, at: SOON }]);
+  });
+
+  test('that waits for triggers nothing known tells the moment of is checked as the site stands now', () => {
+    const found = foreseen({ 'articles/aaaaaaaaaaaa.md': waitsFor('launch') });
+    assert.deepEqual(summary(found['articles/aaaaaaaaaaaa.md']), [{ field: null, block: 'form', name: 'refusal.form-name', foreseen: true, at: null }]);
+  });
+
+  test('is never a draft, with a moment or without', () => {
+    const draft = (date) => sourcePost({ title: 'A draft', slug: 'draft', status: 'draft', date }, '::form{name="order"}');
+    assert.deepEqual(foreseen({ 'articles/aaaaaaaaaaaa.md': draft(SOON), 'articles/bbbbbbbbbbbb.md': draft(undefined) }), {});
+  });
+});

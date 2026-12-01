@@ -86,6 +86,10 @@ export function publishingPage({ site, collectionOf, credential = signedInCreden
     // Each incoming feed that could not be read, until a read succeeds, and each post made from one
     // that the build refused as the feed reader wrote it, by its item (ADR 0079).
     const failing = status.feeds ?? [];
+    const entryOf = (post) => `#/collections/${collectionOf(post.file.split('/')[0])}/entries/${post.file.split('/').at(-1).replace(/\.md$/, '')}`;
+    // Each waiting post the check after the last build found would be refused at its moment, or as
+    // the site stands now, with each refusal, which its editor may still put right (ADR 0031).
+    const foreseen = posts.filter((post) => post.status === 'scheduled' && post.foreseen?.length > 0);
     return h('div', { style: { padding: 16, overflow: 'auto', height: '100%', boxSizing: 'border-box' } },
       status.reason ? h('p', { role: 'alert', style: { ...LINE, color: TONES.bad } }, wordsShown(status.reason)) : null,
       failing.length > 0 ? h('section', { 'data-feeds': '' },
@@ -94,17 +98,19 @@ export function publishingPage({ site, collectionOf, credential = signedInCreden
           ...(failure ? [h('li', { key: address, style: { color: TONES.bad } }, say('publishing.feedFailed', { address, at: momentShown(failure.at), reason: failureShown(failure) }))] : []),
           ...refused.map(({ title }, at) => h('li', { key: `${address}#${at}`, style: { color: TONES.bad } }, say('publishing.feedRefused', { address, title }))),
         ]))) : null,
+      foreseen.length > 0 ? h('section', { 'data-foreseen': '' },
+        h('h3', { style: { margin: '12px 0 4px', font: '600 15px/1.3 system-ui, sans-serif' } }, say('publishing.foreseen')),
+        h('ul', { style: { ...LIST, listStyle: 'none', marginInlineStart: 0 } }, foreseen.map((post) => h('li', { key: post.file },
+          h('a', { href: entryOf(post) }, post.title ?? post.file),
+          h(PostStatus, { post, site, withLanguage: languageOf(post) !== null }))))) : null,
       others.length > 0 ? h('section', null,
         h('h3', { style: { margin: '12px 0 4px', font: '600 15px/1.3 system-ui, sans-serif' } }, say('publishing.others')),
         h('ul', { style: LIST }, others.map((refusal) => h('li', { key: refusal.message ?? `${refusal.file}:${refusal.reason}` }, fileRefusalShown(refusal))))) : null,
       h('table', { style: { borderCollapse: 'collapse', width: '100%' } },
         h('thead', null, h('tr', null, h('th', { style: CELL }, say('publishing.title')), h('th', { style: CELL }, say('publishing.status')))),
         h('tbody', null, posts.map((post) => {
-          const collection = post.file.split('/')[0];
-          const name = post.title ?? post.file;
-          const entry = `#/collections/${collectionOf(collection)}/entries/${post.file.split('/').at(-1).replace(/\.md$/, '')}`;
           return h('tr', { key: post.file, style: { borderTop: '1px solid rgba(128, 128, 128, 0.3)' } },
-            h('td', { style: CELL }, h('a', { href: entry }, name)),
+            h('td', { style: CELL }, h('a', { href: entryOf(post) }, post.title ?? post.file)),
             h('td', { style: CELL }, h(PostStatus, { post, site, withLanguage: languageOf(post) !== null })));
         }))));
   };

@@ -1,0 +1,58 @@
+// The check of the waiting posts (ADR 0031): after each public build that made its release current,
+// between public builds, each scheduled post that waits is run through the intake as it would be at
+// its moment (src/intake/foresee.js), and what would refuse it is kept with the build's record, by
+// the post, which the publish status reads. It publishes nothing, and the build's outcome, its line
+// in the build log and what goes out stay as the build left them.
+//
+// It gives way to a build that is asked for, and to a purge that holds the builds back, at once:
+// while it runs it looks for one at each `every`, and stops the intake where it finds one, so that
+// a save waits for nothing; a check cut short keeps nothing and is due again, and the build that
+// stopped it is checked in its turn. One that breaks is said, and made again after the next build.
+
+const waits = (record) => Object.values(record.posts ?? {}).some(({ state }) => state === 'waiting');
+
+// `control`: as record.js gives it. `foresee({ moment, signal })`: the intake's check at the moment
+// `moment`, the check's own, as an ISO 8601 text, which gives each waiting post's foreseen refusals
+// by its source file, or rejects with the signal's reason once `signal` aborts.
+export function waitingCheck({ control, foresee, now = () => new Date(), every = 1000, warn = console.error }) {
+  // The build whose record was last checked, or whose check broke, by when it was recorded.
+  let checked = null;
+  const givesWay = () => control.requested() || control.buildsHeld?.() === true;
+
+  return {
+    // Whether the last build's record has not been checked.
+    due() {
+      const record = control.record();
+      return record !== null && record.at !== checked;
+    },
+
+    async run() {
+      const record = control.record();
+      if (record === null) return;
+      if (record.reason !== null || !waits(record)) {
+        checked = record.at;
+        return;
+      }
+      const stop = new AbortController();
+      const looking = setInterval(() => {
+        if (givesWay()) stop.abort();
+      }, every);
+      let found;
+      try {
+        found = await foresee({ moment: now().toISOString(), signal: stop.signal });
+      } catch (error) {
+        if (stop.signal.aborted) return;
+        checked = record.at;
+        warn(`The waiting posts could not be checked, and are checked again after the next build: ${error.message}`);
+        return;
+      } finally {
+        clearInterval(looking);
+      }
+      checked = record.at;
+      const current = control.record();
+      if (current?.at !== record.at) return;
+      const posts = Object.fromEntries(Object.entries(current.posts).map(([file, { foreseen, ...post }]) => [file, post.state === 'waiting' && found[file]?.length > 0 ? { ...post, foreseen: found[file] } : post]));
+      control.writeRecord({ ...current, posts });
+    },
+  };
+}

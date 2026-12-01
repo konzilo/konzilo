@@ -146,6 +146,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Refusal**: The intake's or `preSave`'s no to something it cannot publish, or to a save made from a form older than the latest save, naming the post, the block or the field, or the file and line, and the reason, by its name in the catalogues, which the editor shows in the interface language. _Avoid_: error, validation failure.
 
+**Foreseen refusal**: A refusal of a scheduled post that waits, found before its moment by the check after each build, which runs the intake as the site will stand at that moment, or as it stands now where nothing tells it; it refuses nothing yet and publishes nothing. _Avoid_: future refusal, pre-check.
+
 **Warning**: The intake's word about a post it publishes otherwise than it holds, such as a link shown as text while its target has no page. _Avoid_: refusal, error.
 
 **Ledger**: `.post-ids.json` in the content repository, which only the intake writes: per ID the paths a post has had, the addresses it had while live, the source file's hash and its times; what each scheduled post was seen waiting for; and the moment each post that went out by its triggers did. _Avoid_: index, mapping.
@@ -164,7 +166,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Build request**: The flag that starts a site's build; requests written during a build give one more build. _Avoid_: trigger, queue.
 
-**Publish status**: What a post shows its editor: *being published*, *live*, with any warning, or *failed*, with each refusal. _Avoid_: build status.
+**Publish status**: What a post shows its editor: *being published*, *live*, with any warning, *failed*, with each refusal, or, for a scheduled post, *scheduled*, with each *foreseen refusal*, what the check after each build found would refuse it at its moment, or as the site stands now where nothing tells its moment. _Avoid_: build status.
 
 **Build log**: The file where each build adds one line of JSON as it ends. _Avoid_: build history.
 

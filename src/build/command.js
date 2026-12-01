@@ -35,10 +35,12 @@ export class TookTooLong extends Error {
 // with `args`, as execFile() does, in `cwd` with `env` and no more output than `maxBuffer`, and
 // gives { stdout, stderr } once it has ended with 0. Where it ends otherwise, it rejects as
 // execFile() does, with the exit's `code` and `signal`, and the `stdout` and `stderr`; where it
-// has not ended within `limit`, with TookTooLong.
+// has not ended within `limit`, with TookTooLong. `signal`: an AbortSignal at whose abort it is
+// stopped at once, in the same way, and rejects with the signal's reason.
 export function commandWithin(limit) {
   if (!Number.isInteger(limit) || limit <= 0) throw new TypeError(`a time limit is a whole number of milliseconds above 0, not ${limit}`);
-  return (program, args, { cwd, env = process.env, maxBuffer = BIG } = {}) => new Promise((resolve, reject) => {
+  return (program, args, { cwd, env = process.env, maxBuffer = BIG, signal = null } = {}) => new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
     const command = [program, ...args].join(' ');
     const child = spawn(program, args, { cwd, env: { ...env, NODE_OPTIONS: nodeOptions(env.NODE_OPTIONS) }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     const output = { stdout: [], stderr: [] };
@@ -46,8 +48,11 @@ export function commandWithin(limit) {
     let stopped = null;
     let settled = false;
     const timer = setTimeout(() => stop(new TookTooLong(command, limit)), limit);
+    const abort = () => stop(signal.reason);
+    signal?.addEventListener('abort', abort, { once: true });
     const settle = (go, value) => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
       if (settled) return;
       settled = true;
       go(value);
