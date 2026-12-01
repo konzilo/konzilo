@@ -2,8 +2,8 @@
 // source repository's history, write the record of purges and have Forgejo let go of what no ref
 // reaches any more (ADR 0007): both repositories cloned anew, rewritten and pushed, without a
 // deleted entry (entry.js) or a passage (passage.js); then Forgejo's own collection of what is
-// unreachable, until no commit that is gone answers, and of the LFS objects no commit names, until
-// none that went answers; the archives Forgejo keeps of a repository's files, which may hold what
+// unreachable, until no commit that is gone answers, and of the LFS objects no commit names, of
+// both repositories, until none that went answers; the archives Forgejo keeps of a repository's files, which may hold what
 // went, removed; and the build log without what went. Each step is recorded once it is taken, from
 // before the first push on, and a purge stopped or broken after that push is finished, when it is
 // run again, from the first step it had not taken, its clones kept until then. And the search for
@@ -50,10 +50,10 @@ export function forgejoPurge({ forgejo, repository, token, work, control = null,
     await answer.arrayBuffer();
     return answer.ok;
   };
-  // Whether Forgejo still holds an LFS object, { oid, size }, as its batch API says to whoever may
-  // read it: an object it does not hold is answered with an error of 404.
-  const holdsObject = async ({ oid, size }) => {
-    const answer = await get(`${forgejo}/${repository}.git/info/lfs/objects/batch`, {
+  // Whether Forgejo still holds an LFS object, { oid, size }, in the repository `of`, as its batch
+  // API says to whoever may read it: an object it does not hold is answered with an error of 404.
+  const holdsObject = (of) => async ({ oid, size }) => {
+    const answer = await get(`${forgejo}/${of}.git/info/lfs/objects/batch`, {
       method: 'POST',
       headers: { authorization: `Basic ${Buffer.from(`${user}:${token}`).toString('base64')}`, accept: 'application/vnd.git-lfs+json', 'content-type': 'application/vnd.git-lfs+json' },
       body: JSON.stringify({ operation: 'download', transfers: ['basic'], objects: [{ oid, size }] }),
@@ -81,7 +81,7 @@ export function forgejoPurge({ forgejo, repository, token, work, control = null,
 
   // `request`: the purge, as the service asked for it. `progress`: its progress, as control.js's
   // progressOf() gives it. Gives what the purge gives once done beside the histories: of an entry,
-  // { paths, originals, addresses }, as entry.js does; of a passage, { changed }; and of both,
+  // { paths, originals, published, addresses }, as entry.js does; of a passage, { changed }; and of both,
   // `renamed`, each source commit whose identity changed, by its new one, or null where it went.
   return async (request, progress) => {
     if (!isPurgeId(request.id)) throw new Error('the purge has no name the program takes');
@@ -133,15 +133,20 @@ export function forgejoPurge({ forgejo, repository, token, work, control = null,
       const { before, after, dropped, outcome } = progress.planned;
 
       // What went, let go by Forgejo: the commits that are no more, of both repositories, by the
-      // heads that were and the saves that held nothing else, and the LFS objects no commit names
-      // now.
+      // heads that were and the saves that held nothing else, and the LFS objects no commit of
+      // either names now.
       if (!progress.has('collected')) {
         const gone = [
           ...[...new Set([...(after.source !== before.source ? [before.source] : []), ...dropped])].slice(0, MOST_LOOKED_AT).map((commit) => [repository, commit]),
           ...(after.content !== null && after.content !== before.content ? [[contentRepository, before.content]] : []),
         ];
         await until('git_gc_repos', () => filter(gone, ([of, commit]) => holds(of, commit)));
-        if (outcome.originals?.length > 0) await until('gc_lfs', () => filter(outcome.originals, holdsObject));
+        if (outcome.originals?.length > 0 || outcome.published?.length > 0) {
+          await until('gc_lfs', async () => [
+            ...await filter(outcome.originals ?? [], holdsObject(repository)),
+            ...await filter(outcome.published ?? [], holdsObject(contentRepository)),
+          ]);
+        }
         await progress.did('collected');
       }
       if (!progress.has('archives')) {

@@ -119,7 +119,8 @@ async function attempt({ source, content, by, at, pushedBy, plan }) {
     contentHead = done.head;
   }
   if (rewritten.head === before.source && (contentHead === null || contentHead === before.content)) throw new PurgeRefusal('not-found');
-  return { before, source: rewritten, contentHead, noteCommit, record: noted, renamed, planned };
+  const outcome = planned.settle ? await planned.settle() : planned.outcome ?? {};
+  return { before, source: rewritten, contentHead, noteCommit, record: noted, renamed, planned, outcome };
 }
 
 // Whether the source was pushed as `planned` said it would be, by a purge stopped before it said
@@ -158,7 +159,9 @@ export async function pushContent({ content, before, after, tries = TRIES, sleep
 // heads the attempt read: { source, content, outcome }, `source` the rules the source's history is
 // rewritten by, as rewriteHistory() takes them, `content({ published })` those of the content
 // repository's, `published(message)` giving the source commit a content commit's message says it
-// publishes, as it was, and `outcome` what the purge gives once done beside the histories, as JSON.
+// publishes, as it was, and `outcome` what the purge gives once done beside the histories, as JSON,
+// or `settle()`, where it gives that once both histories are rewritten in the clones, before they
+// are pushed.
 // `noted(step, more)`: called with `planned` before the source is pushed, `more` { before, after,
 // dropped, renamed, outcome }, the heads each branch had and is to have, `before` and `after`, {
 // source, content, record }, the source commits that held nothing but what went, `dropped`, and
@@ -178,7 +181,7 @@ export async function purgeHistories({ source, content, by, at, pushedBy, plan, 
       after: { source: made.source.head, content: made.contentHead, record: made.noteCommit },
       dropped: [...made.source.gone],
       renamed: made.renamed,
-      outcome: made.planned.outcome ?? {},
+      outcome: made.outcome,
     });
     try {
       await source.git(['push', '--quiet', '--atomic', 'origin',
@@ -197,7 +200,7 @@ export async function purgeHistories({ source, content, by, at, pushedBy, plan, 
       source: { before: before.source, after: made.source.head, renamed: made.source.renamed, gone: [...made.source.renamed.keys()].filter((commit) => made.source.renamed.get(commit) !== commit), dropped: [...made.source.gone] },
       content: { before: before.content, after: made.contentHead },
       record: made.record,
-      outcome: made.planned.outcome ?? {},
+      outcome: made.outcome,
     };
   }
 }

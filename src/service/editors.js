@@ -81,7 +81,7 @@ const PICTURE_HOLDS = 3600;
 // the editor's forms wait, { waitAtMost }, the longest a tab's call for them is held open until
 // they change, and { alive }, as locks.js has it. `revisions`: how a form's revisions are given, {
 // perPage }, as revisions.js has it. `deletable()`: whether a file in the source is a post, a term
-// or an image library entry, by the site description in use, as deleted.js's deletableIn() tells
+// or a library entry, by the site description in use, as deleted.js's deletableIn() tells
 // it. `notFound`: the log of addresses not found, as not-found.js gives it, or null where there is
 // none. `site()`: the site description in use, as checked, which the *Feeds* page chooses a feed's
 // type and language from. `feeds`: the feed reader, as feeds.js gives it, or null. `purge`: how an
@@ -321,7 +321,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     }
   };
 
-  // The deleted posts, terms and image library entries (ADR 0077), to whoever may write, who may
+  // The deleted posts, terms and library entries (ADR 0077), to whoever may write, who may
   // open their forms: a page at a time, newest deletion first, of one collection where it is named.
   const answerDeleted = async (incoming, outgoing, searchParams) => {
     incoming.resume();

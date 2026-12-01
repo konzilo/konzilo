@@ -257,6 +257,20 @@ describe('a document\'s old addresses', () => {
     assert.deepEqual(led, [pattern]);
   });
 
+  test('answer 410 once a purge took the document, while the post that names it is refused, naming its field', () => {
+    const first = build({ [THE_POST]: report({ file: ANNUAL }) });
+    // The ledger as a purge leaves it (ADR 0078): the document live nowhere, at the addresses it had.
+    const ledger = JSON.parse(written(first)['.post-ids.json']);
+    assert.equal(ledger.documents[ANNUAL].address, '/documents/annual-report-2026.pdf');
+    ledger.documents[ANNUAL] = { ...ledger.documents[ANNUAL], address: null };
+    const after = run({ ...library({ [ANNEX]: annex() }), [THE_POST]: report({ file: ANNUAL }) }, site, { documents: seam().documents, ledger, now: new Date(NOW.valueOf() + 86400000) });
+    const refused = after.refusals.find((one) => one.name === 'refusal.document-gone');
+    assert.equal(refused?.field?.name, 'file', JSON.stringify(after.refusals));
+    assert.deepEqual(JSON.parse(written(after)['redirects.json']).rules, [{ from: '/documents/annual-report-2026.pdf', status: 410 }]);
+    assert.equal(after.files.some((file) => file.path.startsWith('documents/')), false, 'nothing of it is published');
+    assert.deepEqual(after.ledger.documents[ANNUAL], { address: null, addresses: ['/documents/annual-report-2026.pdf'] });
+  });
+
   test('are none for a document a draft alone has named', () => {
     const [, after] = history({ [THE_POST]: report({ file: ANNUAL, status: 'draft' }) }, { [THE_POST]: report({ status: 'draft' }) });
     assert.deepEqual(after, []);

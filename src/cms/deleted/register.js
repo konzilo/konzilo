@@ -1,5 +1,5 @@
 // The *Deleted* page in Sveltia (ADR 0077), for every Editor, Admins among them: the deleted posts,
-// terms and image library entries, each read with its revisions and restored as a draft under its
+// terms and library entries, each read with its revisions and restored as a draft under its
 // own ID.
 
 import { say } from '../interface-language.js';

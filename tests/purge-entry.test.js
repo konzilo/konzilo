@@ -1,4 +1,4 @@
-// A purge of a deleted post, term or image library entry (ADR 0078), against two repositories that
+// A purge of a deleted post, term, image library entry or document library entry (ADR 0078), against two repositories that
 // stand in for Forgejo's, the source and the content: afterwards neither, cloned anew, holds any
 // revision of it, of its content files or of the rules that led to it; an image library entry's
 // original goes unless another entry or a current file names it; each save after the oldest one
@@ -195,6 +195,123 @@ describe('a purge of a deleted image library entry', () => {
     const freshContent = cloned(content.bare);
     assert.ok(![...everyPath(freshContent)].some((path) => path.startsWith('media/meadow-')), 'the masters made of it go');
     assert.ok(everyPath(freshContent).has(`media/kept-${oidOf(kept).slice(0, 10)}.webp`));
+  });
+});
+
+describe('a purge of a deleted document library entry', () => {
+  const ENTRY = 'document-library/gggggggggggg.json';
+  const ID = 'gggggggggggg';
+  const ledger = (documents, posts = {}) => json({ posts, awaited: {}, terms: {}, files: {}, chosen: { legalPages: [], notFound: null }, documents });
+  const facts = (title, bytes, cover) => json({ title, type: 'pdf', size: bytes.length, pages: 2, hash: oidOf(bytes), cover: { src: `../media/${cover}`, alt: '' } });
+
+  test('takes it, every PDF it named, its covers and its published files from both histories, while a post names it, and leaves its addresses answering that it is gone', async () => {
+    const source = remote();
+    const content = remote();
+    const first = '%PDF-1.7 the report, with a mistake';
+    const corrected = '%PDF-1.7 the report, corrected';
+    const another = '%PDF-1.7 another report that took the slug';
+    const firstCover = 'the first page, drawn';
+    const correctedCover = 'the corrected first page, drawn';
+    const shared = 'a cover from the image library';
+    const firstMaster = `media/report-cover-${oidOf(firstCover).slice(0, 10)}.webp`;
+    const correctedMaster = `media/report-cover-${oidOf(correctedCover).slice(0, 10)}.webp`;
+    const post = '---\ntitle: The press release\nstatus: published\nreport: gggggggggggg\n---\nRead the report.\n';
+
+    // The entry, and another, whose file has the same bytes under another name, and whose cover the
+    // image library names; a post that names the entry; a rule of the site's from its address.
+    const made = source.save({ files: {
+      [ENTRY]: json({ title: 'The annual report', slug: 'report', file: '/documents/report-aaaaaaaaaa.pdf', pages: 2, cover: { src: '/media/report-cover-1.webp', alt: '' } }),
+      'documents/report-aaaaaaaaaa.pdf': pointer(first),
+      'media/report-cover-1.webp': pointer(firstCover),
+      'document-library/kkkkkkkkkkkk.json': json({ title: 'Kept', slug: 'kept', file: '/documents/copy-aaaaaaaaaa.pdf', cover: { src: '/media/shared.webp', alt: '', own: true } }),
+      'documents/copy-aaaaaaaaaa.pdf': pointer(first),
+      'image-library/iiiiiiiiiiii.json': json({ src: '/media/shared.webp', alt: 'Shared' }),
+      'media/shared.webp': pointer(shared),
+      'reports/pppppppppppp.md': post,
+      'redirects.json': json({ rules: [{ from: '/documents/annual-report.pdf', to: '/reports/', status: 301 }, { from: '/elsewhere/', to: '/reports/', status: 301 }] }),
+    } });
+    content.save({ files: {
+      '.post-ids.json': ledger({ [ID]: { address: '/documents/report.pdf', addresses: ['/documents/report.pdf'] }, kkkkkkkkkkkk: { address: '/documents/kept.pdf', addresses: ['/documents/kept.pdf'] } }),
+      'documents/report.pdf': pointer(first),
+      'documents/report.json': facts('The annual report', first, `report-cover-${oidOf(firstCover).slice(0, 10)}.webp`),
+      [firstMaster]: 'master of the first cover',
+      'documents/kept.pdf': pointer(first),
+      'documents/kept.json': facts('Kept', first, 'shared.webp'),
+      'reports/the-press-release.md': '---\ntitle: The press release\nreport: /documents/report.pdf\n---\n',
+      'redirects.json': json({ rules: [{ from: '/elsewhere/', to: '/reports/', status: 301 }] }),
+    }, message: `Publish ${made.slice(0, 12)}` });
+
+    // A corrected file, with a new cover and a new slug; the earlier original stays below
+    // `documents/`, named by no entry.
+    const correct = source.save({ files: {
+      [ENTRY]: json({ title: 'The annual report', slug: 'annual-report', file: '/documents/report-bbbbbbbbbb.pdf', pages: 3, cover: { src: '/media/report-cover-2.webp', alt: '' } }),
+      'documents/report-bbbbbbbbbb.pdf': pointer(corrected),
+      'media/report-cover-2.webp': pointer(correctedCover),
+    } });
+    content.save({ files: {
+      '.post-ids.json': ledger({ [ID]: { address: '/documents/annual-report.pdf', addresses: ['/documents/report.pdf', '/documents/annual-report.pdf'] }, kkkkkkkkkkkk: { address: '/documents/kept.pdf', addresses: ['/documents/kept.pdf'] } }),
+      'documents/report.pdf': null,
+      'documents/report.json': null,
+      [firstMaster]: null,
+      'documents/annual-report.pdf': pointer(corrected),
+      'documents/annual-report.json': facts('The annual report', corrected, `report-cover-${oidOf(correctedCover).slice(0, 10)}.webp`),
+      [correctedMaster]: 'master of the corrected cover',
+      'reports/the-press-release.md': '---\ntitle: The press release\nreport: /documents/annual-report.pdf\n---\n',
+      'redirects.json': json({ rules: [{ from: '/documents/report.pdf', to: '/documents/annual-report.pdf', status: 301 }, { from: '/elsewhere/', to: '/reports/', status: 301 }] }),
+    }, message: `Publish ${correct.slice(0, 12)}` });
+
+    // Deleted with its PDF and its cover, while the post still names it; then another entry takes
+    // its first slug.
+    const deleted = source.save({ files: { [ENTRY]: null, 'documents/report-bbbbbbbbbb.pdf': null, 'media/report-cover-2.webp': null } });
+    content.save({ files: {}, message: `Publish ${deleted.slice(0, 12)}` });
+    const other = source.save({ files: { 'document-library/zzzzzzzzzzzz.json': json({ title: 'Another', slug: 'report', file: '/documents/another-cccccccccc.pdf' }), 'documents/another-cccccccccc.pdf': pointer(another) } });
+    content.save({ files: {
+      '.post-ids.json': ledger({ [ID]: { address: '/documents/annual-report.pdf', addresses: ['/documents/annual-report.pdf'] }, kkkkkkkkkkkk: { address: '/documents/kept.pdf', addresses: ['/documents/kept.pdf'] }, zzzzzzzzzzzz: { address: '/documents/report.pdf', addresses: ['/documents/report.pdf'] } }),
+      'documents/report.pdf': pointer(another),
+      'documents/report.json': json({ title: 'Another', type: 'pdf', size: another.length, pages: null, hash: oidOf(another), cover: null }),
+      'redirects.json': json({ rules: [{ from: '/elsewhere/', to: '/reports/', status: 301 }] }),
+    }, message: `Publish ${other.slice(0, 12)}` });
+
+    const result = await purgeEntry({
+      source: cloneOf(source.bare),
+      content: cloneOf(content.bare),
+      entry: { path: ENTRY, kind: 'document', collection: 'document-library' },
+      by: ADMIN,
+      at: '2026-11-30T10:00:00Z',
+      pushedBy: async () => ({}),
+    });
+
+    const fresh = cloned(source.bare);
+    const paths = everyPath(fresh);
+    for (const path of [ENTRY, 'documents/report-aaaaaaaaaa.pdf', 'documents/report-bbbbbbbbbb.pdf', 'media/report-cover-1.webp', 'media/report-cover-2.webp']) assert.ok(!paths.has(path), `no source commit holds ${path}`);
+    for (const path of ['documents/copy-aaaaaaaaaa.pdf', 'media/shared.webp', 'document-library/kkkkkkkkkkkk.json', 'documents/another-cccccccccc.pdf']) assert.ok(paths.has(path), `${path} stays`);
+    assert.equal(fileAt(fresh, 'main', 'reports/pppppppppppp.md'), post.trim(), 'the post that names it stays as it is');
+    assert.deepEqual(JSON.parse(fileAt(fresh, 'main', 'redirects.json')).rules, [{ from: '/elsewhere/', to: '/reports/', status: 301 }], 'a rule of the site\'s from its address goes');
+
+    // Its LFS objects, those no commit of the source names now, and those of the content
+    // repository: not the first file, whose bytes another original holds in both.
+    const byOid = (list) => [...list].sort((a, b) => (a.oid < b.oid ? -1 : 1));
+    assert.deepEqual(byOid(result.originals), byOid([corrected, firstCover, correctedCover].map((text) => ({ oid: oidOf(text), size: text.length }))));
+    assert.deepEqual(result.published, [{ oid: oidOf(corrected), size: corrected.length }]);
+
+    const freshContent = cloned(content.bare);
+    const contentPaths = everyPath(freshContent);
+    for (const path of ['documents/annual-report.pdf', 'documents/annual-report.json', firstMaster, correctedMaster]) assert.ok(!contentPaths.has(path), `no content commit holds ${path}`);
+    assert.ok(everyText(freshContent).every((text) => !text.includes(oidOf(corrected)) && !/annual report/i.test(text)), 'no content file of any commit holds its corrected file or its facts');
+    assert.equal(fileAt(freshContent, 'main', 'documents/report.pdf'), pointer(another).trim(), 'another document that took its slug after it stays');
+    assert.ok(fileAt(freshContent, 'main', 'documents/kept.pdf'));
+
+    // Its addresses answer that it is gone: the ledger keeps where it was live, live nowhere now,
+    // and a rule that led to it answers so.
+    for (const commit of freshContent('rev-list', 'main').split('\n')) {
+      const held = JSON.parse(fileAt(freshContent, commit, '.post-ids.json')).documents[ID];
+      assert.equal(held.address, null, 'it is live nowhere');
+    }
+    assert.deepEqual(JSON.parse(fileAt(freshContent, 'main', '.post-ids.json')).documents[ID], { address: null, addresses: ['/documents/annual-report.pdf'] });
+    const redirects = freshContent('log', '--format=%H', 'main').split('\n').map((commit) => fileAt(freshContent, commit, 'redirects.json'));
+    assert.ok(redirects.some((text) => text?.includes('"from": "/documents/report.pdf",\n      "status": 410')), 'the rule from its old address to it answers that it is gone');
+    assert.ok(redirects.every((text) => !text?.includes('/documents/annual-report.pdf')), 'no rule leads to it');
+    assert.ok(result.addresses.includes('/documents/annual-report.pdf'));
   });
 });
 

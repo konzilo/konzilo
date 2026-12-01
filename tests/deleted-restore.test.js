@@ -124,6 +124,18 @@ describe('restoring a deleted entry', () => {
     assert.equal(stand.files[path], text);
   });
 
+  test('saves a document library entry with its PDF and its cover, as they stood before the deletion, in the same commit', async () => {
+    const path = 'document-library/gggggggggggg.json';
+    const text = '{\n  "title": "The report",\n  "slug": "report",\n  "file": "/documents/report-0123456789.pdf",\n  "cover": { "src": "/media/report-cover.webp", "alt": "" }\n}\n';
+    const stand = forgejo({ newest: { [path]: 'c7' }, originals: { 'c6:documents/report-0123456789.pdf': '%PDF-1.7 the report', 'c6:media/report-cover.webp': 'the cover\'s bytes' } });
+    const answer = await restoring(stand, { entry: entryOf({ path, collection: 'document-library', commit: 'c7', last: { commit: 'c6', text }, along: ['documents/report-0123456789.pdf', 'media/report-cover.webp'] }) });
+    assert.deepEqual(answer, { restored: true });
+    assert.deepEqual(stand.commits[0].files.map(({ path: one }) => one), [path, 'documents/report-0123456789.pdf', 'media/report-cover.webp']);
+    assert.equal(stand.files['documents/report-0123456789.pdf'], '%PDF-1.7 the report');
+    assert.equal(stand.files['media/report-cover.webp'], 'the cover\'s bytes');
+    assert.equal(stand.files[path], text, 'its revision as it was: an entry has no status');
+  });
+
   test('restores an entry alone, whatever it names that is still deleted, which publishing it meets as any post\'s', async () => {
     const text = '---\ntitle: Child\nstatus: published\nparent: aaaaaaaaaaaa\ntopics:\n  - dddddddddddd\nimage:\n  src: /media/gone.jpg\n---\nSee [the parent](konzilo:aaaaaaaaaaaa).\n';
     const path = 'pages/ffffffffffff.md';

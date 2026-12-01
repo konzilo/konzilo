@@ -1,5 +1,5 @@
 // What the *Deleted* page asks of the service (ADR 0077), with what Sveltia signed in with: the
-// deleted posts, terms and image library entries, a page at a time, newest deletion first, of one
+// deleted posts, terms and library entries, a page at a time, newest deletion first, of one
 // collection where one is chosen; and what it names each by, and an entry Sveltia has fetched. It
 // holds no React.
 

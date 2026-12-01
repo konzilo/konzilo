@@ -141,6 +141,7 @@ services:
       KONZILO_PORT_GIT: ${KONZILO_PORT_GIT}
       KONZILO_PORT_PREVIEW: ${KONZILO_PORT_PREVIEW}
       KONZILO_REPOSITORY: ${KONZILO_SITE}/source
+      KONZILO_CONTENT_REPOSITORY: ${KONZILO_SITE}/content
       KONZILO_FORGEJO_ORIGIN: http://localhost:${KONZILO_PORT_GIT}
       KONZILO_PREVIEW_ORIGIN: http://localhost:${KONZILO_PORT_PREVIEW}
       # Where Forgejo's closed root leads: the editor (ADR 0007).

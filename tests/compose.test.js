@@ -521,6 +521,16 @@ test('passes an Admin\'s purge to the service for editors, and keeps its credent
   assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/purge-secret\b[^\n]*&& chown node:node [^\n]*\/purge-secret\b/);
 });
 
+// A build that takes the content repository anew, as after a purge, downloads its published
+// documents from Forgejo's LFS, whose answers lead to Forgejo's own origin: the proxy lets that
+// repository's LFS through there, and nothing else of it (ADR 0078).
+test('lets the content repository\'s LFS objects through at Forgejo\'s origin, and nothing else of it', () => {
+  const caddyfile = read('compose/web/Caddyfile');
+  assert.match(caddyfile, /^\t+@contentObjects path_regexp \^\/\{\$KONZILO_CONTENT_REPOSITORY\}\\\.git\/info\/lfs\/$/m);
+  assert.equal([...caddyfile.matchAll(/KONZILO_CONTENT_REPOSITORY/g)].length, 1);
+  assert.match(compose, /^ {6}KONZILO_CONTENT_REPOSITORY: \$\{KONZILO_SITE\}\/content$/m);
+});
+
 // The *Users* page (ADR 0008): asked of the service for editors on the admin host, which asks a
 // program of its own to add a colleague, the one that mounts the credential that may make an
 // account and change a team, with no port, nothing of the site's code, and a folder it shares with
