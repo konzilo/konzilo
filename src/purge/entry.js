@@ -345,7 +345,7 @@ async function entryPlan({ source, content, entry, before }) {
   // later; and the LFS objects they named.
   const documentSlugs = entry.kind === 'document' ? new Set([...plan.slugs, ...[...ledger.addresses].map(slugOfAddress).filter(Boolean)]) : new Set();
   const documentPaths = new Map([...documentSlugs].flatMap((slug) => [[documentFile(slug), slug], [factsFile(slug), slug]]));
-  const published = before.content === null ? [] : await objectsOf(content.git, [...documentSlugs].map(documentFile));
+  const documentObjects = before.content === null ? [] : await objectsOf(content.git, [...documentSlugs].map(documentFile));
   const termFolder = `${entry.collection}/${tag === null ? '' : `${tag}/`}`;
   const termPaths = new Set([...plan.slugs].map((slug) => `${termFolder}${slug}.json`));
   const slugsAt = new Map();
@@ -376,19 +376,19 @@ async function entryPlan({ source, content, entry, before }) {
       return null;
     },
   });
-  const outcome = { paths: [...plan.drop, ...ledger.paths, ...documentPaths.keys()], originals: plan.originals, published, addresses: [...addresses] };
+  const outcome = { paths: [...plan.drop, ...ledger.paths, ...documentPaths.keys()], originals: plan.originals, published: documentObjects, addresses: [...addresses] };
   // Once both histories are rewritten: the LFS objects no commit of either names any longer.
   const settle = async () => {
     const named = before.content === null ? new Set() : await objectsNamed(content.git, [DOCUMENTS_FOLDER]);
-    return { ...outcome, originals: await goneOriginals(), published: published.filter(({ oid }) => !named.has(oid)) };
+    return { ...outcome, originals: await goneOriginals(), published: documentObjects.filter(({ oid }) => !named.has(oid)) };
   };
   return { source: sourceRules, content: contentRules, outcome, settle };
 }
 
 // Purges `entry`, { path, kind, collection }, `kind` one of `post`, `term`, `image` and
-// `document`, as `by`,
-// { login, name }, at `at`, as purgeHistories() does, which takes `tries`, `sleep` and `noted`.
-// Gives { source, content, record, outcome, paths, originals, addresses }, the first four as
+// `document`, as `by`, { login, name }, at `at`, as purgeHistories() does, which takes `tries`,
+// `sleep` and `noted`. Gives { source, content, record, outcome, paths, originals, published,
+// addresses }, the first four as
 // purgeHistories() gives them, and in `outcome` and beside it `paths`, the files that went, of
 // both repositories, `originals`, the LFS objects, { oid, size }, that no commit of the source
 // names now, `published`, those that no commit of the content repository names now, and

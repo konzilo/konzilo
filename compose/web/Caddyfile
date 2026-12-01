@@ -281,6 +281,16 @@
 			}
 		}
 
+		# The content repository's LFS objects, its published documents, which Forgejo's LFS answers
+		# lead to here, at its own origin: a build that takes the content repository anew, as after a
+		# purge, downloads them (ADR 0078).
+		@contentObjects path_regexp ^/{$KONZILO_CONTENT_REPOSITORY}\.git/info/lfs/
+		handle @contentObjects {
+			reverse_proxy {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
+				header_up -X-Real-IP
+			}
+		}
+
 		handle {
 			respond 404
 		}

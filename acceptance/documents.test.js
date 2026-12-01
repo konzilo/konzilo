@@ -302,16 +302,15 @@ describe('a document', () => {
       assert.ok(saved.ok, `${message}: ${saved.status}`);
     };
     const object = (bytes) => ({ oid: sha(bytes), size: bytes.length });
-    // Whether Forgejo holds each LFS object in a repository, as its batch API answers whoever may
-    // read it.
-    const held = async (repository, objects) => {
-      const answer = await get(`${site.origin.git}/${site.name}/${repository}.git/info/lfs/objects/batch`, {
-        method: 'POST',
-        headers: { authorization: `Basic ${Buffer.from(`konzilo:${token}`).toString('base64')}`, accept: 'application/vnd.git-lfs+json', 'content-type': 'application/vnd.git-lfs+json' },
-        body: JSON.stringify({ operation: 'download', transfers: ['basic'], objects }),
-      });
-      assert.ok(answer.ok, `the LFS batch of ${repository}: ${answer.status}`);
-      return (await answer.json()).objects.map(({ error }) => error?.code !== 404);
+    // Whether Forgejo holds each LFS object in a repository, as its batch API answers the instance's
+    // account, asked inside the copy, as the proxy lets only the source's LFS through.
+    const held = (repository, objects) => {
+      const script = `const token = require('fs').readFileSync('/secret/token', 'utf8').trim();
+fetch('http://forgejo:3000/${site.name}/${repository}.git/info/lfs/objects/batch', { method: 'POST', headers: { authorization: 'Basic ' + Buffer.from('konzilo:' + token).toString('base64'), accept: 'application/vnd.git-lfs+json', 'content-type': 'application/vnd.git-lfs+json' }, body: process.argv[1] })
+  .then(async (answer) => { if (!answer.ok) throw new Error('the LFS batch: ' + answer.status); console.log(JSON.stringify((await answer.json()).objects.map(({ error }) => error?.code !== 404))); })
+  .catch((error) => { console.error(error.message); process.exit(1); });`;
+      const said = site.compose('run', '--rm', '--no-deps', '-T', '--entrypoint', 'node', 'purge', '-e', script, JSON.stringify({ operation: 'download', transfers: ['basic'], objects }));
+      return JSON.parse(said.trim().split('\n').at(-1));
     };
     // A repository cloned anew from Forgejo, inside the copy, where Git reaches it: every path any
     // commit of any branch holds.
@@ -334,7 +333,16 @@ describe('a document', () => {
       const session = await openEditor('chromium', site);
       try {
         await signIn(session, site);
-        credential = `token ${JSON.parse(await session.page.evaluate(() => localStorage.getItem('sveltia-cms.user'))).token}`;
+        // Once the editor holds what Sveltia signed in with.
+        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+        const user = await session.page.waitForFunction(() => {
+          try {
+            return JSON.parse(localStorage.getItem('sveltia-cms.user'))?.token ?? false;
+          } catch {
+            return false;
+          }
+        }, null, { timeout: 60_000 });
+        credential = `token ${await user.jsonValue()}`;
       } finally {
         await session.browser.close();
       }
@@ -374,8 +382,8 @@ describe('a document', () => {
     test('is purged by an Admin while a post names it: no commit of either repository reaches its files, Forgejo holds none of its LFS objects, the post is refused and its address answers 410', { timeout: 1_200_000 }, async () => {
       await remove('Delete the report to purge again', [PURGED, files.second, files.secondCover]);
       await until('the deleted entry listed', async () => (await service('/_konzilo/deleted?collection=document-library')).body?.deleted?.some(({ path }) => path === PURGED), 120_000);
-      assert.deepEqual(await held('source', [object(FIRST), object(SECOND)]), [true, true]);
-      assert.deepEqual(await held('content', [object(FIRST), object(SECOND)]), [true, true], 'both files were published');
+      assert.deepEqual(held('source', [object(FIRST), object(SECOND)]), [true, true]);
+      assert.deepEqual(held('content', [object(FIRST), object(SECOND)]), [true, true], 'both files were published');
 
       const asked = await service('/_konzilo/purge', { method: 'POST', body: JSON.stringify({ path: PURGED, course: 'anyway' }) });
       assert.equal(asked.status, 202, JSON.stringify(asked.body));
@@ -392,8 +400,8 @@ describe('a document', () => {
       const content = pathsAnew('content');
       for (const path of ['documents/report-to-purge.pdf', 'documents/report-to-purge.json']) assert.ok(!content.has(path), `no content commit holds ${path}`);
       assert.ok(![...content].some((path) => path.startsWith('media/report-to-purge-cover-')), 'nor a master of its covers');
-      assert.deepEqual(await held('source', [object(FIRST), object(SECOND), object(covers.first), object(covers.second)]), [false, false, false, false], 'its LFS objects are gone from the source');
-      assert.deepEqual(await held('content', [object(FIRST), object(SECOND)]), [false, false], 'and from the content repository');
+      assert.deepEqual(held('source', [object(FIRST), object(SECOND), object(covers.first), object(covers.second)]), [false, false, false, false], 'its LFS objects are gone from the source');
+      assert.deepEqual(held('content', [object(FIRST), object(SECOND)]), [false, false], 'and from the content repository');
 
       await until('its address gone', async () => {
         const answer = await get(DOCUMENT('/documents/report-to-purge.pdf'));
