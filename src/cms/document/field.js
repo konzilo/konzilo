@@ -4,7 +4,7 @@
 // is sent. PDF.js (pdf.js) counts its pages and draws its first page, which is converted as an
 // uploaded image is (ADR 0022). The PDF is added under the name an uploaded original has, the same
 // file twice being one original, saved with the entry in one commit, and the page count and the
-// picture are told to the entry's other fields (choices.js). A saved entry takes a corrected file the
+// picture are told to the entry's other fields (channels.js). A saved entry takes a corrected file the
 // same way: the entry, its slug and its address stay, and its cover is drawn again.
 //
 // *Cover* shows the entry's cover, `{ src, alt, own }`. It adds the picture of a PDF's first page as
@@ -18,18 +18,13 @@ import { uploadProblem } from '../body/chooser-check.js';
 import { button, made } from '../body/dialog.js';
 import { pictureAddress } from '../body/library.js';
 import { say } from '../interface-language.js';
-import { MEDIA_FOLDER, stemOf } from '../../format/masters.js';
-import { kindOf } from '../../format/originals.js';
+import { MEDIA_FOLDER, stemOf, uploadedName } from '../../format/masters.js';
 import { wordsShown } from '../refusals.js';
 import { isConverted, kindOfFile, losslessByDefault, preparedUpload } from '../image/upload.js';
-import { documentProblem, originalAddress, originalName, originalPath } from './upload.js';
+import { documentProblem, originalAddress, originalPath } from './upload.js';
 import './field.css';
 
-const EXTENSIONS = { jpeg: 'jpg', png: 'png', webp: 'webp', svg: 'svg' };
-
 let hints = 0;
-
-const hex = (buffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
 const fileNameOf = (address) => {
   const last = address.split(/[?#]/)[0].split('/').pop() ?? '';
@@ -44,7 +39,7 @@ const fileNameOf = (address) => {
 // or named where the source holds the same file already: its address, a blob: one until the entry is
 // saved.
 async function addedImage(bytes, stem, type, { addFile, exists }) {
-  const name = `${stem}-${hex(await globalThis.crypto.subtle.digest('SHA-256', bytes)).slice(0, 10)}.${EXTENSIONS[kindOf(bytes)]}`;
+  const name = await uploadedName(stem, bytes);
   const address = (await exists(`${MEDIA_FOLDER}/${name}`)) ? `/${MEDIA_FOLDER}/${name}` : await addFile(new File([bytes], name, { type }));
   return { address, name };
 }
@@ -117,7 +112,7 @@ export function mountDocumentFile(host, { value, pages = null, changed, addFile,
         return;
       }
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const named = await originalName(file.name, bytes);
+      const named = await uploadedName(file.name, bytes);
       src = (await exists(originalPath(named))) ? originalAddress(named) : await addFile(new File([bytes], named, { type: 'application/pdf' }));
       addedNames.set(src, named);
       count = pdf.pages;

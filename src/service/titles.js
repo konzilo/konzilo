@@ -6,28 +6,16 @@
 // is refused.
 //
 // What each one is called, and a post's status and headings, are read from the source repository
-// as its branch stands, so that a save is in the list at the next request: the branch's latest
-// commit is asked for each time, and where it has moved the tree is read again, and only the files
-// whose version is new. What each file says is kept in memory alone, by its version, which never
-// changes under it. Whether the site shows one now, and where, is what the last build wrote, by
+// as its branch stands (source-files.js), so that a save is in the list at the next request. Whether the site shows one now, and where, is what the last build wrote, by
 // its record (build/record.js), so that a listed address is the one the build resolved
 // (intake/resolve.js), never one worked out beside it.
 
-import { branchHead, filesAt } from '../forgejo.js';
 import { headingAnchorOf } from '../format/body.js';
-import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, documentAddress } from '../format/documents.js';
-import { POST_STATUSES, DRAFT } from '../format/post-status.js';
+import { DOCUMENT, documentAddress } from '../format/documents.js';
 import { otherAddressesIn } from '../intake/post-file.js';
 import { postParts } from '../intake/source.js';
 import { reader as siteReader } from '../intake/reader.js';
-
-// The branch the editor saves to.
-const BRANCH = 'main';
-// Forgejo gives this many files' contents in one answer at most.
-const BLOBS_AT_ONCE = 30;
-
-// A title of digits alone is a number to YAML, and still the title.
-const textOf = (value) => (typeof value === 'number' ? String(value) : typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+import { placesIn, postHead, sourceFiles, textOf } from './source-files.js';
 
 // The text of a part of Markdown's tree, its marks left out.
 const plain = (nodes) => nodes.map((node) => (typeof node.value === 'string' && node.type !== 'html' ? node.value : plain(node.children ?? []))).join('');
@@ -60,8 +48,7 @@ export function headingAnchors(body, reader = siteReader) {
 function postIn(text) {
   const { fields = {}, body = '' } = postParts(text);
   return {
-    title: textOf(fields.title),
-    status: POST_STATUSES.includes(fields.status) ? fields.status : DRAFT,
+    ...postHead(fields),
     anchors: headingAnchors(body),
     others: otherAddressesIn({ fields }).list ?? [],
   };
@@ -96,27 +83,16 @@ function documentIn(text, locales) {
 
 // Where a source file stands among the posts, terms and documents of `site` (as checked) that a
 // link may lead to: { id, language, type }, { id, language, taxonomy } or { id, document: true },
-// `language` its tag on a site in several, else null; or null for any other file. The document
-// library has no folder per language.
-function placesIn(site) {
-  const several = site.languages.length > 1;
-  const tags = site.languages.map(({ tag }) => tag);
-  const folders = new Map([
-    ...Object.entries(site.types ?? {}).filter(([, type]) => type.address != null).map(([name, type]) => [type.collection, { type: name, extension: '.md' }]),
-    ...Object.entries(site.taxonomies ?? {}).filter(([, taxonomy]) => taxonomy.address != null).map(([name, taxonomy]) => [taxonomy.collection, { taxonomy: name, extension: '.json' }]),
-  ]);
+// `language` its tag on a site in several, else null; or null for any other file, a post of a type
+// and a term of a taxonomy without an address among them.
+function linkablesIn(site) {
+  const placed = placesIn(site);
   return (path) => {
-    const parts = path.split('/');
-    if (parts[0] === DOCUMENT_LIBRARY_FOLDER) {
-      const name = parts[1] ?? '';
-      return parts.length === 2 && !name.startsWith('.') && name.endsWith('.json') && name.length > '.json'.length ? { id: name.slice(0, -'.json'.length), document: true } : null;
-    }
-    const folder = folders.get(parts[0]);
-    if (!folder || parts.length !== (several ? 3 : 2) || (several && !tags.includes(parts[1]))) return null;
-    const name = parts.at(-1);
-    if (name.startsWith('.') || !name.endsWith(folder.extension) || name.length === folder.extension.length) return null;
-    const { extension, ...kind } = folder;
-    return { id: name.slice(0, -extension.length), language: several ? parts[1] : null, ...kind };
+    const place = placed(path);
+    if (place?.entry) return { id: place.entry, document: true };
+    if (place?.post && site.types[place.post.type].address != null) return place.post;
+    if (place?.term && site.taxonomies[place.term.taxonomy].address != null) return place.term;
+    return null;
   };
 }
 
@@ -124,36 +100,16 @@ function placesIn(site) {
 // throws where Forgejo answers otherwise. `site()`: the site description in use, as checked.
 // `record()`: the last build's record, or null while no build has finished.
 export function titleList({ ask, site, record }) {
-  // What each file says, by its version.
-  let known = new Map();
-  // The files of the branch at the head last read, each { path, version }.
-  let standing = { head: null, files: [] };
-
-  // One look at the branch at a time, each reading only what is new.
-  let reading = Promise.resolve();
-  const read = (placed, locales) => {
-    reading = reading.catch(() => {}).then(async () => {
-      const head = await branchHead(ask, BRANCH);
-      if (head === null) throw new Error('Forgejo named no latest commit of the source');
-      const files = head === standing.head ? standing.files : await filesAt(ask, head);
-      const wanted = files.map((file) => ({ ...file, place: placed(file.path) })).filter(({ place }) => place !== null);
-      const next = new Map(wanted.filter(({ version }) => known.has(version)).map(({ version }) => [version, known.get(version)]));
-      const unknown = [...new Map(wanted.filter(({ version }) => !next.has(version)).map((file) => [file.version, file])).values()];
-      for (let at = 0; at < unknown.length; at += BLOBS_AT_ONCE) {
-        const some = unknown.slice(at, at + BLOBS_AT_ONCE);
-        const blobs = await (await ask(`/git/blobs?shas=${some.map(({ version }) => version).join(',')}`)).json();
-        const texts = new Map((blobs ?? []).filter(Boolean).map(({ sha, content }) => [sha, Buffer.from(content ?? '', 'base64').toString('utf8')]));
-        for (const { version, place } of some) {
-          const text = texts.get(version) ?? '';
-          next.set(version, place.type ? postIn(text) : place.document ? documentIn(text, locales) : termIn(text));
-        }
-      }
-      known = next;
-      standing = { head, files };
-      return wanted;
-    });
-    return reading;
-  };
+  const files = sourceFiles(ask);
+  const read = (placed, locales) => files({
+    placed,
+    // An entry's title depends on the site's languages, which a new site description may change.
+    keyOf: ({ version, place }) => (place.document ? `${version}:${locales.join(',')}` : version),
+    said: (bytes, { place }) => {
+      const text = bytes?.toString('utf8') ?? '';
+      return place.type ? postIn(text) : place.document ? documentIn(text, locales) : termIn(text);
+    },
+  });
 
   // Each post and term a link may lead to, by `shown(path, place, said, language, built)`, in the
   // order of their files.
@@ -161,9 +117,9 @@ export function titleList({ ask, site, record }) {
     const described = site();
     const several = described.languages.length > 1;
     const main = described.languages.find((language) => language.main) ?? described.languages[0];
-    const wanted = await read(placesIn(described), [main, ...described.languages].filter(Boolean).map(({ locale }) => locale));
+    const wanted = await read(linkablesIn(described), [main, ...described.languages].filter(Boolean).map(({ locale }) => locale));
     const built = record();
-    return wanted.sort((a, b) => (a.path < b.path ? -1 : 1)).map(({ path, version, place }) => shown(path, place, known.get(version), several ? { language: place.language } : {}, built, described));
+    return wanted.sort((a, b) => (a.path < b.path ? -1 : 1)).map(({ path, place, said }) => shown(path, place, said, several ? { language: place.language } : {}, built, described));
   };
 
   return {

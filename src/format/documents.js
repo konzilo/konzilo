@@ -21,8 +21,9 @@ export const DOCUMENTS_COLLECTION = DOCUMENTS_FOLDER;
 // Whether a field of any of `types`, a checked site description's, names documents.
 export const namesDocuments = (types) => Object.values(types).some((type) => type.fields.some((field) => field.kind === DOCUMENT));
 
-// The largest document the site takes.
-export const MOST_DOCUMENT_BYTES = 100 * 1024 * 1024;
+// The largest document the site takes, 100 MB, in thousands, as every size the site writes is
+// counted (documentSizeText()).
+export const MOST_DOCUMENT_BYTES = 100_000_000;
 
 // The one type of document the site takes, by its word in the facts file.
 export const PDF = 'pdf';

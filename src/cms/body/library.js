@@ -8,9 +8,9 @@
 // original in Git LFS by the repository's `.gitattributes`, as it does for any save.
 
 import { isDisplayWidth } from '../../format/body.js';
+import { isPdf } from '../../format/documents.js';
 import { heldFocalPoint } from '../../format/focal-point.js';
-import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER, stemOf } from '../../format/masters.js';
-import { kindOf } from '../../format/originals.js';
+import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER, uploadedName } from '../../format/masters.js';
 import { base64 } from '../base64.js';
 import { contentsPath, decodedContent } from '../source.js';
 import { uploadSettingsOf } from '../image/upload-settings.js';
@@ -18,9 +18,7 @@ import { uploadSettingsOf } from '../image/upload-settings.js';
 export const THUMBNAIL_PATH = '/_konzilo/thumbnail';
 
 const BLOBS_AT_ONCE = 30;
-const EXTENSIONS = { jpeg: 'jpg', png: 'png', webp: 'webp', svg: 'svg' };
 
-const hex = (buffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
 // An address as the name below the media folder it means, or null.
 export function mediaNameOf(address) {
@@ -111,9 +109,8 @@ export function imageLibrary({ api, repository, branch, credential, get = (...ar
     // `displayWidth`: the widest it is drawn in a body, in pixels, or null where it fills the column.
     async add({ file, alt, caption = '', lossless = false, displayWidth = null }) {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const extension = EXTENSIONS[kindOf(bytes)];
-      if (!extension) throw new Error('this file is no image the site can take');
-      const name = `${stemOf(file.name)}-${hex(await digest(bytes)).slice(0, 10)}.${extension}`;
+      const name = isPdf(bytes) ? null : await uploadedName(file.name, bytes, digest);
+      if (!name) throw new Error('this file is no image the site can take');
       const path = `${MEDIA_FOLDER}/${name}`;
       const width = displayWidthOf(displayWidth);
       const entry = { src: `/${path}`, alt: alt.trim(), caption: caption.trim(), ...(lossless ? { lossless: true } : {}), ...(width === null ? {} : { displayWidth: width }) };

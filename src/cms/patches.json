@@ -259,9 +259,15 @@
   },
   {
     "module": "@sveltia/cms/npm/index.js",
-    "why": "The list marks each entry another tab holds with the name of its holder (ADR 0073), which the core gives as the forms' marks, and says of each document library entry its file's size and the published and scheduled posts that name it (ADR 0063), which the core gives too.",
+    "why": "The list marks each entry another tab holds with the name of its holder (ADR 0073), which the core gives as the forms' marks, and names each document library entry with its file's size and the published and scheduled posts that name it (ADR 0063), which the core gives too.",
     "find": "fh(e,{get\"aria-rowindex\"(){return B(r)},get\"aria-label\"(){return B(i)},onChange:e=>{a(e.detail.selected)},",
-    "replace": "fh(e,{get\"aria-rowindex\"(){return B(r)},get\"aria-label\"(){let k=`${t.collection.name}/${t.entry.subPath}`,n=globalThis.konziloHeld.current[k]?.text,o=globalThis.konziloAbout.current[k];return`${B(i)}${o?`, ${o}`:``}${n?` (${n})`:``}`},get\"data-konzilo-held\"(){return globalThis.konziloHeld.current[`${t.collection.name}/${t.entry.subPath}`]?.text},get\"data-konzilo-about\"(){return globalThis.konziloAbout.current[`${t.collection.name}/${t.entry.subPath}`]},onChange:e=>{a(e.detail.selected)},"
+    "replace": "fh(e,{get\"aria-rowindex\"(){return B(r)},get\"aria-label\"(){let k=`${t.collection.name}/${t.entry.subPath}`,n=globalThis.konziloHeld.current[k]?.text,o=globalThis.konziloAbout.current[k];return`${B(i)}${o?`, ${o}`:``}${n?` (${n})`:``}`},get\"data-konzilo-held\"(){return globalThis.konziloHeld.current[`${t.collection.name}/${t.entry.subPath}`]?.text},onChange:e=>{a(e.detail.selected)},"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "What the list says of each document library entry beside its title, its file's size and the published and scheduled posts that name it (ADR 0063), is drawn in the row's last cell, which every view of the list has, as the core gives it, for a sighted editor (list.css).",
+    "find": "lh(I(m,2),{class:`status`,children:",
+    "replace": "lh(I(m,2),{class:`status`,get\"data-konzilo-about\"(){return globalThis.konziloAbout.current[`${t.collection.name}/${t.entry.subPath}`]},children:"
   },
   {
     "module": "@sveltia/cms/npm/index.js",

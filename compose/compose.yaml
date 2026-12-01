@@ -29,9 +29,11 @@ x-forgejo: &forgejo
     FORGEJO__server__DISABLE_SSH: "true"
     FORGEJO__server__START_SSH_SERVER: "false"
     FORGEJO__server__LFS_START_SERVER: "true"
-    # The largest file Git LFS takes: a document, 100 MB at most (ADR 0063), as the editor and the
-    # intake hold it to, and every original besides, an image's far smaller.
-    FORGEJO__server__LFS_MAX_FILE_SIZE: "104857600"
+    # The largest object a push to Git LFS takes: a document, 100 MB at most, 100,000,000 bytes
+    # (ADR 0063), as the editor and the intake hold it to, and every original besides, an image's
+    # far smaller. The editor's upload goes through the contents API, which Forgejo keeps to no
+    # limit of its own, base64 and all, so that the editor's limit is the one it meets.
+    FORGEJO__server__LFS_MAX_FILE_SIZE: "100000000"
     FORGEJO__database__DB_TYPE: sqlite3
     FORGEJO__security__INSTALL_LOCK: "true"
     FORGEJO__security__GLOBAL_TWO_FACTOR_REQUIREMENT: all
