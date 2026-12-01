@@ -1,0 +1,83 @@
+// The editor's save of the publishing sets (ADR 0084): a change to the sets of the source's
+// `publishing-sets.json`, made to the file as it stands, and saved by one commit through Forgejo's
+// API with what Sveltia signed in with, which writes no post's source file; made again from the
+// file as it then is where another commit came first.
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { changedSets, othersOf, readSets } from '../src/format/publishing-sets.js';
+import { membersShown, postsKnown } from '../src/cms/publishing-sets/model.js';
+import { readSetsFile, saveSets } from '../src/cms/publishing-sets/save.js';
+import { pause, rulesForgejo, SIGNED_IN, SOURCE } from './lib/rules-forgejo.js';
+
+const PATH = 'publishing-sets.json';
+const fileOf = (...lists) => `${JSON.stringify({ sets: lists.map((ids) => ({ members: ids.map((post) => ({ post })) })) }, null, 2)}\n`;
+const picking = (id, change) => (sets) => changedSets(sets, id, change);
+
+describe('a save of a post\'s publishing set', () => {
+  test('saving post A with B picked writes the file of sets alone, by one commit, and B\'s set then lists A', async () => {
+    const source = rulesForgejo({ path: PATH });
+    assert.deepEqual(await saveSets({ ...SOURCE, change: picking('aaaaaaaaaaaa', { added: ['bbbbbbbbbbbb'] }), message: 'Publish together', ask: source.ask, pause }), { saved: true });
+    assert.equal(source.commits.length, 1);
+    assert.deepEqual(source.commits[0].files.map(({ path, operation }) => ({ path, operation })), [{ path: PATH, operation: 'create' }], 'no post\'s source file is written');
+    assert.equal(source.file().text, fileOf(['aaaaaaaaaaaa', 'bbbbbbbbbbbb']));
+    assert.ok(source.asked.every(({ authorization }) => authorization === SIGNED_IN));
+    assert.deepEqual(othersOf(await readSetsFile({ ...SOURCE, ask: source.ask }), 'bbbbbbbbbbbb'), ['aaaaaaaaaaaa']);
+  });
+
+  test('is made again from the file as it then is where another commit came first, keeping what that commit saved', async () => {
+    const source = rulesForgejo({ path: PATH, text: fileOf(['cccccccccccc', 'dddddddddddd']), answers: [409], between: () => ({ text: fileOf(['cccccccccccc', 'dddddddddddd'], ['eeeeeeeeeeee', 'ffffffffffff']) }) });
+    await saveSets({ ...SOURCE, change: picking('aaaaaaaaaaaa', { added: ['bbbbbbbbbbbb'] }), message: 'm', ask: source.ask, pause });
+    assert.equal(source.file().text, fileOf(['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], ['cccccccccccc', 'dddddddddddd'], ['eeeeeeeeeeee', 'ffffffffffff']));
+  });
+
+  test('saves nothing where the change leaves the sets as they are', async () => {
+    const source = rulesForgejo({ path: PATH, text: fileOf(['aaaaaaaaaaaa', 'bbbbbbbbbbbb']) });
+    await saveSets({ ...SOURCE, change: (sets) => sets, message: 'm', ask: source.ask, pause });
+    const none = rulesForgejo({ path: PATH });
+    await saveSets({ ...SOURCE, change: () => [], message: 'm', ask: none.ask, pause });
+    assert.equal(source.commits.length + none.commits.length, 0);
+  });
+});
+
+describe('a change of the sets', () => {
+  const sets = readSets({ sets: [{ members: [{ post: 'a' }, { post: 'b' }] }, { members: [{ post: 'c' }, { post: 'd' }] }] }).sets;
+
+  test('picking a post already in another set joins the two sets', () => {
+    assert.deepEqual(changedSets(sets, 'a', { added: ['c'] }), [['a', 'b', 'c', 'd']]);
+  });
+
+  test('taking a member out leaves the rest together, and a set of one is no set', () => {
+    assert.deepEqual(changedSets(sets, 'a', { removed: ['b'] }), [['c', 'd']]);
+    assert.deepEqual(changedSets([['a', 'b', 'e']], 'a', { removed: ['b'] }), [['a', 'e']]);
+  });
+
+  test('leaves out the posts that are no more', () => {
+    assert.deepEqual(changedSets([['a', 'b', 'e']], 'a', { gone: ['e'] }), [['a', 'b']]);
+  });
+
+  test('a member of another kind than a post is passed over as read', () => {
+    assert.deepEqual(readSets({ sets: [{ members: [{ post: 'a' }, { row: 'x' }, { post: 'b' }] }] }).sets, [['a', 'b']]);
+  });
+});
+
+describe('what a post\'s form shows of its set', () => {
+  const status = { posts: [
+    { file: 'articles/sv-SE/aaaaaaaaaaaa.md', title: 'Rapporten', type: 'article' },
+    { file: 'articles/en-GB/aaaaaaaaaaaa.md', title: 'The report', type: 'article', wentOut: true },
+    { file: 'pages/bbbbbbbbbbbb.md', title: 'Press', type: 'page' },
+    { file: 'pages/cccccccccccc.md', title: 'Third', type: 'page' },
+  ] };
+
+  test('knows each post once, by its ID, gone out where any of its translations has', () => {
+    const posts = postsKnown(status);
+    assert.deepEqual(posts.get('aaaaaaaaaaaa'), { id: 'aaaaaaaaaaaa', title: 'Rapporten', type: 'article', collection: 'articles', wentOut: true });
+    assert.deepEqual(posts.get('bbbbbbbbbbbb'), { id: 'bbbbbbbbbbbb', title: 'Press', type: 'page', collection: 'pages', wentOut: false });
+  });
+
+  test('lists the file\'s members with what is picked and without what is taken out, and none that has gone out', () => {
+    const posts = postsKnown(status);
+    assert.deepEqual(membersShown({ others: ['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], added: ['cccccccccccc'], removed: ['bbbbbbbbbbbb'], posts }), ['cccccccccccc']);
+  });
+});

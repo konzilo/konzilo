@@ -1,0 +1,66 @@
+// The editor's save of the publishing sets (ADR 0084): a change to the sets of the source's file of
+// them, made to the file as it stands, and saved by one commit through Forgejo's API with what
+// Sveltia signed in with, so that a save of one post's set writes no other post's source file. A
+// save turned away because another commit came first is made again from the file as it is then,
+// the change made anew, at most three times more. A file the site cannot read is written anew from
+// the change, which mends it. It holds no React.
+
+import { saveAgain } from '../../forgejo-saves.js';
+import { PUBLISHING_SETS_FILE, readSets, setsFile } from '../../format/publishing-sets.js';
+import { base64 } from '../base64.js';
+import { contentsPath, decodedContent } from '../source.js';
+
+// The sets a file holds, as text, or none for no file or one the site cannot read.
+export function setsIn(text) {
+  if (text === null) return [];
+  try {
+    const read = readSets(JSON.parse(text));
+    return read.sets ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The sets as the source holds them now: the lists of IDs, as readSets() gives them. `api`,
+ * `repository` and `branch`: the source, as sourceOf() names it. `credential()`: what Sveltia signed
+ * in with. Throws where Forgejo cannot be asked or answers otherwise.
+ */
+export async function readSetsFile({ api, repository, branch, credential, ask = (...args) => globalThis.fetch(...args) }) {
+  return (await fileOf({ api, repository, branch, credential, ask })).sets;
+}
+
+async function fileOf({ api, repository, branch, credential, ask }) {
+  const signedIn = credential();
+  if (!signedIn) throw new Error('nobody is signed in');
+  const answer = await ask(`${api}/repos/${repository}${contentsPath(PUBLISHING_SETS_FILE, branch)}`, { headers: { authorization: signedIn }, cache: 'no-store' });
+  if (!answer.ok && answer.status !== 404) throw Object.assign(new Error(`Forgejo answered ${answer.status} for ${PUBLISHING_SETS_FILE}`), { status: answer.status });
+  const file = answer.ok ? await answer.json() : null;
+  return { file, sets: setsIn(file === null ? null : decodedContent(file.content)) };
+}
+
+/**
+ * Changes the sets. `change(sets)`: the sets as the file holds them now, made into the next, called
+ * again for each try with the file as it is then. `message`: the commit's. Gives { saved: true },
+ * also where nothing needed saving; throws where Forgejo cannot be asked or answers otherwise.
+ */
+export async function saveSets({ api, repository, branch, credential, change, message, ask = (...args) => globalThis.fetch(...args), pause = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
+  for (let tried = 1; ; tried += 1) {
+    const { file, sets } = await fileOf({ api, repository, branch, credential, ask });
+    const next = change(sets);
+    const text = setsFile(next);
+    if (file === null ? next.length === 0 : decodedContent(file.content) === text) return { saved: true };
+    const saved = await ask(`${api}/repos/${repository}/contents`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: credential() },
+      cache: 'no-store',
+      body: JSON.stringify({
+        branch,
+        message,
+        files: [{ operation: file === null ? 'create' : 'update', path: PUBLISHING_SETS_FILE, content: base64(new TextEncoder().encode(text)), ...(file === null ? {} : { sha: file.sha }) }],
+      }),
+    });
+    if (saved.ok) return { saved: true };
+    if (!await saveAgain(saved.status, tried, pause)) throw Object.assign(new Error(`Forgejo answered ${saved.status} to the save of ${PUBLISHING_SETS_FILE}`), { status: saved.status });
+  }
+}
