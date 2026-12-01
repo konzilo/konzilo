@@ -10,7 +10,9 @@
 // may be pressed, and which the post's file never holds (groups/source.js); once the post is saved,
 // it is written to the file of sets by a commit of its own (save.js), so that no other post's
 // source file is written. Save is stopped where a post picked has gone out meanwhile, naming it.
-// Revert Changes and Clear forget what was picked.
+// Revert Changes and Clear forget what was picked. Where the file of sets cannot be saved, the
+// editor is told so, and the field is given back what it held once Sveltia has taken the post as
+// saved, which changes the form again, so that Save may be pressed once more.
 
 import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
@@ -43,7 +45,11 @@ const changesIn = (value) => {
 // the save is over.
 const saving = new Map();
 
-// The fields shown, each read again once a save has written the file of sets.
+// What each saved post's form picked and took out where the file of sets could not be saved, by
+// the post's collection and ID, until its field is given it back.
+const unsaved = new Map();
+
+// The fields shown, each read again once a save has written the file of sets, or could not.
 const shown = new Set();
 
 export function registerPublishingSets(CMS, config) {
@@ -63,6 +69,15 @@ export function registerPublishingSets(CMS, config) {
       shown.add(again);
       return () => shown.delete(again);
     }, []);
+    // What could not be saved is given back with a count of the tries, which makes it another
+    // value than the one Sveltia saved the post with, so that the form is changed again.
+    React.useEffect(() => {
+      const form = formOf(entry);
+      if (!unsaved.has(form)) return;
+      const again = unsaved.get(form);
+      unsaved.delete(form);
+      onChange({ ...again, tries: (plain(value)?.tries ?? 0) + 1 });
+    }, [id, read]);
     React.useEffect(() => {
       let gone = false;
       void Promise.all([readStatus({ credential: signedInCredential }), source.api && id ? readSetsFile(source).catch(() => null) : Promise.resolve([])]).then(([status, sets]) => {
@@ -130,7 +145,8 @@ export function registerPublishingSets(CMS, config) {
   });
 
   // Once the post is saved, what its form picked and took out is written to the file of sets, the
-  // posts that are no more taken out with it (save.js). One that cannot be written is said, and picked again.
+  // posts that are no more taken out with it (save.js). One that cannot be written is said, and is
+  // given back to the field once Sveltia is done with the save, after this listener.
   CMS.registerEventListener({
     name: 'postSave',
     handler: async ({ entry }) => {
@@ -146,7 +162,11 @@ export function registerPublishingSets(CMS, config) {
         for (const again of shown) again();
       } catch (error) {
         console.warn(`The publishing set could not be saved: ${error.message}`);
+        unsaved.set(`${entry.get('collection')}/${id}`, { added, removed });
         globalThis.alert?.(say('publishedWith.notSaved'));
+        setTimeout(() => {
+          for (const again of shown) again();
+        });
       }
     },
   });

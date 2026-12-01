@@ -2,7 +2,8 @@
 // browser engines (ADR 0084): the field *Published with*, last in the status group after the
 // triggers, picks a post by title among those that have never gone out, lists it as a link to its
 // form, takes it out, and is saved to the file of sets once the post is saved, with Forgejo standing
-// in for that file; Save is stopped where a post picked has gone out meanwhile, and a post that has
+// in for that file, and where that file cannot be saved, given back to the form for Save to try once
+// more; Save is stopped where a post picked has gone out meanwhile, and a post that has
 // gone out is offered nothing; the choice to publish a post's translations together shows on a site
 // in several languages alone; and the Publishing page names what holds a held-back member.
 
@@ -25,9 +26,9 @@ const PLACE = { forgejo: FORGEJO, repository: 'a/b', clientId: 'c', site: 'http:
 const SETS = `${FORGEJO}/api/v1/repos/a/b/contents/publishing-sets.json`;
 
 // The file of sets as Forgejo holds it, which the page reads and saves through its contents API:
-// `text`, or null for none, each commit kept.
+// `text`, or null for none, each commit kept; the next `refusing` commits are turned away.
 function setsForgejo(page) {
-  const held = { text: null, commits: [] };
+  const held = { text: null, commits: [], refusing: 0 };
   const routing = page.context().route(`${FORGEJO}/api/v1/**`, async (route) => {
     const request = route.request();
     const url = request.url();
@@ -37,6 +38,10 @@ function setsForgejo(page) {
         : route.fulfill({ json: { type: 'file', encoding: 'base64', content: Buffer.from(held.text).toString('base64'), sha: `sha-${held.commits.length}` } });
     }
     if (url === `${FORGEJO}/api/v1/repos/a/b/contents` && request.method() === 'POST') {
+      if (held.refusing > 0) {
+        held.refusing -= 1;
+        return route.fulfill({ status: 403, json: { message: 'forbidden' } });
+      }
       const body = JSON.parse(request.postData());
       held.commits.push(body);
       held.text = Buffer.from(body.files[0].content, 'base64').toString();
@@ -129,6 +134,34 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await save();
       await committed(2);
       assert.deepEqual(JSON.parse(forgejo.held.text), { sets: [] });
+    });
+
+    test('where the set cannot be saved with the post, says so and gives the form back what it picked, so that Save tries once more', async () => {
+      await openNew(page, 'articles');
+      await page.getByRole('textbox', { name: 'Working name', exact: true }).fill('The appendix');
+      await page.getByRole('textbox', { name: 'Main headline', exact: true }).fill('The appendix');
+      await field().scrollIntoViewIfNeeded();
+      const pick = field().getByRole('combobox', { name: 'Add a post' });
+      await pick.waitFor();
+      await pick.selectOption('pressrelease');
+      await field().getByRole('button', { name: 'Add', exact: true }).click();
+      await field().getByRole('link', { name: 'The press release' }).waitFor();
+      const commits = forgejo.held.commits.length;
+      forgejo.held.refusing = 1;
+      const told = new Promise((resolve) => {
+        page.once('dialog', async (dialog) => {
+          const said = dialog.message();
+          await dialog.accept();
+          resolve(said);
+        });
+      });
+      await save();
+      assert.equal(await told, 'The post is saved, but its publishing set could not be. Save the post again to try once more.');
+      const appendix = await idShown();
+      await field().getByRole('link', { name: 'The press release' }).waitFor();
+      await save();
+      await committed(commits + 1);
+      assert.deepEqual(JSON.parse(forgejo.held.text), { sets: [{ members: [appendix, 'pressrelease'].sort().map((post) => ({ post })) }] });
     });
 
     test('stops a save where a post picked has gone out meanwhile, naming it, and offers a post that has gone out nothing', async () => {
