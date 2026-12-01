@@ -57,9 +57,11 @@ export function leadsTo(run, reference, language, { documents = false } = {}) {
 // What an insert setting chooses now, `reference` the ID it holds and `type` the type without an
 // address it chooses among, in `language`: { file, title }, the content file of the post as
 // published, its translation in that language where it has one, else any other, with
-// `otherLanguage`; { none: <title or ID> } for a post that is not published now, or gone; or
-// { reason } for one of another type, or what is no post. A refused post that keeps the file it
-// was last published with is chosen there, as a link leads to its kept page.
+// `otherLanguage`; { none: <title or ID> } for a post that is not published now, or gone;
+// { otherType: <title> } for a post of another type, or a term, as when the setting's type has
+// changed since it was chosen; or { reason } for a document. A refused post that keeps the file
+// it was last published with is chosen there, as a link leads to its kept page, while that file
+// is in its type's collection; a file kept from before the collection was renamed is not.
 export function insertOf(run, reference, language, type) {
   const { tag, id } = referenceParts(reference);
   const posts = run.postsById.get(id);
@@ -67,18 +69,18 @@ export function insertOf(run, reference, language, type) {
     const term = run.termsById.get(id);
     const named = run.source.documents.has(id) || Object.hasOwn(run.ledger.documents ?? {}, id);
     if (named) return { reason: say('refusal.reference-document', { id }) };
-    if (term) return { reason: say('refusal.setting-insert-type', { title: term.label, plural: { label: type.plural } }) };
+    if (term) return { otherType: term.label };
     return { none: id };
   }
   const [any] = posts;
-  if (any.type !== type) return { reason: say('refusal.setting-insert-type', { title: any.title ?? id, plural: { label: type.plural } }) };
+  if (any.type !== type) return { otherType: any.title ?? id };
   const wanted = tag ?? language?.tag ?? null;
   const own = posts.find((post) => post.tag === wanted);
   for (const post of own ? [own] : tag ? [] : posts) {
     const live = run.live?.get(post.key);
     if (live) return { file: live.file, title: post.title, otherLanguage: post.tag !== (language?.tag ?? null) };
     const previous = run.refused.has(post.key) && !post.keepsNothing ? run.ledger.posts[post.key] : null;
-    if (previous?.path) return { file: previous.path, title: previous.title, otherLanguage: post.tag !== (language?.tag ?? null) };
+    if (previous?.path?.startsWith(`${type.collection}/`)) return { file: previous.path, title: previous.title, otherLanguage: post.tag !== (language?.tag ?? null) };
   }
   return { none: (own ?? any).title ?? id };
 }

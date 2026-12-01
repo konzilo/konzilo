@@ -405,7 +405,7 @@ const cases = {
   'setting-insert-type': [() => run({
     'settings.json': { callout: 'cccccccccccc' },
     'pages/sv-SE/cccccccccccc.md': sourcePost({ title: 'Kontakt', slug: 'kontakt', status: 'published' }),
-  }, { languages: ['sv_SE', 'en_GB'], settings: { callout: { label: 'C', type: 'insert', control: 'insert', postType: 'note' } }, types: { post: { label: 'P', plural: 'Ps', collection: 'pages', address: '/{slug}/', elements: ['paragraph'] }, note: { label: 'N', plural: 'Ns', collection: 'notes', elements: ['paragraph'] } } }), { setting: 'callout' }],
+  }, { languages: ['sv_SE', 'en_GB'], settings: { callout: { label: 'C', type: 'insert', control: 'insert', postType: 'note' } }, types: { post: { label: 'P', plural: 'Ps', collection: 'pages', address: '/{slug}/', elements: ['paragraph'] }, note: { label: 'N', plural: 'Ns', collection: 'notes', elements: ['paragraph'] } } }), { setting: 'callout' }, 'warning'],
   'setting-insert-unpublished': [() => run({ 'settings.json': { callout: 'gone00000000' } }, { languages: ['sv_SE', 'en_GB'], settings: { callout: { label: 'C', type: 'insert', control: 'insert', postType: 'note' } }, types: { post: { label: 'P', plural: 'Ps', collection: 'pages', address: '/{slug}/', elements: ['paragraph'] }, note: { label: 'N', plural: 'Ns', collection: 'notes', elements: ['paragraph'] } } }), { setting: 'callout' }, 'warning'],
   'setting-insert-translation': [() => run({
     'settings.json': { callout: 'nnnnnnnnnnnn' },

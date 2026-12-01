@@ -64,6 +64,10 @@ const statusOf = (status, at, untimed = false) => (status === DRAFT ? DRAFT : at
 // (INSERT_PATH).
 const previewAddress = (held, addressless) => held?.address ?? (addressless && held?.path ? insertAddress(held.path) : null);
 
+// Whether the source file at `path` is a post of a type without an address, by its collection,
+// the path's first folder: the toolbar and the pane both ask it.
+const addresslessFile = (site, path) => Object.values(site.types).some((type) => type.collection === path.split('/')[0] && type.address === null);
+
 // Each page in the preview by its address, as a run at a moment left them: a post's, { kind:
 // 'post', file, title, status, at, refusals }, and a term's, { kind: 'term', file, title,
 // refusals }. A refused post is at the address its kept page has and at the one it would have,
@@ -82,7 +86,7 @@ function pagesOf(result, waiting, site) {
     const waits = waiting.get(file) ?? {};
     const status = statusOf(post.status, waits.at ?? null, waits.untimed);
     const about = { kind: 'post', file, title, status, at: status === SCHEDULED ? waits.at ?? null : null, ...(status === SCHEDULED && waits.assumed ? { assumed: true } : {}), refusals: state === 'refused' ? (refusals[file] ?? []).map(shownRefusal) : [] };
-    const inserted = site.types[post.type]?.address === null ? [previewAddress(result.ledger.posts[keyOfPath(file)], true)] : [];
+    const inserted = addresslessFile(site, file) ? [previewAddress(result.ledger.posts[keyOfPath(file)], true)] : [];
     for (const at of state === 'refused' ? [address, wanted, ...inserted] : state === 'live' ? [address, ...inserted] : []) if (at) pages.set(keyOf(at), about);
     if (post.notFound) notFound.set(post.notFound, about);
   }
@@ -381,8 +385,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
         const moment = own?.state === 'waiting' && own.at ? own.at : null;
         const { result } = moment === null ? runs.get(NOW) : runAt(moment);
         const refusals = result.refusals.filter(({ file }) => file === path).map(shownRefusal);
-        const addressless = Object.values(site.types).some((type) => type.collection === path.split('/')[0] && type.address === null);
-        return { address: previewAddress(result.ledger.posts[keyOfPath(path)], addressless), refusals, moment };
+        return { address: previewAddress(result.ledger.posts[keyOfPath(path)], addresslessFile(site, path)), refusals, moment };
       });
     },
   };

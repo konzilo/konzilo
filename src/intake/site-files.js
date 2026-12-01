@@ -83,6 +83,7 @@ export function settingsFiles(run, files) {
         const target = insertOf(run, String(id), language, site.types[setting.postType]);
         if (target.reason) return { reason: target.reason };
         if (target.none !== undefined) return { warning: say('warning.setting-insert-unpublished', { title: target.none, setting: path }) };
+        if (target.otherType !== undefined) return { warning: say('warning.setting-insert-type', { title: target.otherType, setting: path, plural: { label: site.types[setting.postType].plural } }) };
         const translated = run.several && target.otherLanguage ? say('warning.setting-insert-translation', { title: target.title, language: language.tag }) : undefined;
         return { value: { title: target.title, file: target.file }, warning: translated };
       },
