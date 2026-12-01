@@ -34,8 +34,9 @@
 //   (built-in-types.js), with the post's date and last change, `website` for
 //   any other, and its title,
 //   description, the site's title and its language;
-// - the sharing image, the post's own, else its featured image, or a term's
-//   page's term's image, else the default sharing image, else the site's logo, else none, made 1200 × 630,
+// - the sharing image, the post's own, else its featured image, or on a
+//   term's page the term's image, else the default sharing image, else the
+//   site's logo, else none, made 1200 × 630,
 //   cropped to fill around the image's focal point, or its middle, as a JPEG,
 //   with its alt text, for Open Graph and X;
 // - X's card, `summary_large_image` with an image and `summary` without;
