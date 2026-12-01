@@ -51,6 +51,16 @@ function postsFrom(report, versions) {
   }]));
 }
 
+// Each post of `posts` with the refusals foreseen for it in `before`, the last record's posts,
+// where it still waits there and here, at the same version and for the same moment (ADR 0031).
+function stillForeseen(posts, before) {
+  return Object.fromEntries(Object.entries(posts).map(([file, post]) => {
+    const was = before[file];
+    const same = post.state === 'waiting' && was?.state === 'waiting' && was.version === post.version && was.at === post.at && was.foreseen?.length > 0;
+    return [file, same ? { ...post, foreseen: was.foreseen } : post];
+  }));
+}
+
 // Each term's page in the release, by the term's source file, from what a run of the intake
 // reported: the address a link to the term leads to, which the list of titles shows (ADR 0035).
 const termPagesFrom = (report) => Object.fromEntries((report.termPages ?? []).map(({ file, address }) => [file, address]));
@@ -130,9 +140,12 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
       return finishing();
     };
     // A build whose intake reported nothing keeps what the last build read of each post, and
-    // `read`, the version of each file it read itself, which its reason fails (status.js).
+    // `read`, the version of each file it read itself, which its reason fails (status.js). A post
+    // that still waits, at the same version and for the same moment, keeps the refusals the last
+    // check of the waiting posts foresaw for it, whatever the build's outcome, until the next check
+    // replaces or clears them (waiting.js).
     const finish = ({ source: read = previous?.source ?? null, reason = null, stopped = null, report = null, versions = {}, release = previous?.release ?? null, unindexed = false }) => {
-      const posts = report ? postsFrom(report, versions) : previous?.posts ?? {};
+      const posts = report ? stillForeseen(postsFrom(report, versions), previous?.posts ?? {}) : previous?.posts ?? {};
       const refusals = report?.refusals ?? previous?.refusals ?? [];
       const record = {
         source: read,

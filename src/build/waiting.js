@@ -12,18 +12,20 @@
 const waits = (record) => Object.values(record.posts ?? {}).some(({ state }) => state === 'waiting');
 
 // `control`: as record.js gives it. `foresee({ moment, signal })`: the intake's check at the moment
-// `moment`, the check's own, as an ISO 8601 text, which gives each waiting post's foreseen refusals
-// by its source file, or rejects with the signal's reason once `signal` aborts.
-export function waitingCheck({ control, foresee, now = () => new Date(), every = 1000, warn = console.error }) {
+// `moment`, the build's, when its record was written, as an ISO 8601 text, so that the check
+// reckons against the site the record describes, which gives each waiting post's foreseen
+// refusals by its source file, or rejects with the signal's reason once `signal` aborts.
+export function waitingCheck({ control, foresee, every = 1000, warn = console.error }) {
   // The build whose record was last checked, or whose check broke, by when it was recorded.
   let checked = null;
   const givesWay = () => control.requested() || control.buildsHeld?.() === true;
 
   return {
-    // Whether the last build's record has not been checked.
+    // Whether the last build's record has not been checked, which the builder asks each second
+    // while it has nothing to do.
     due() {
-      const record = control.record();
-      return record !== null && record.at !== checked;
+      const at = control.recordAt();
+      return at !== null && at !== checked;
     },
 
     async run() {
@@ -39,7 +41,7 @@ export function waitingCheck({ control, foresee, now = () => new Date(), every =
       }, every);
       let found;
       try {
-        found = await foresee({ moment: now().toISOString(), signal: stop.signal });
+        found = await foresee({ moment: record.at, signal: stop.signal });
       } catch (error) {
         if (stop.signal.aborted) return;
         checked = record.at;
