@@ -24,6 +24,25 @@ describe('what a status says', () => {
     assert.deepEqual(gone.details, ['the site could not be built']);
   });
 
+  test('held back by its publishing set, whatever its own status, naming the member that holds it and why, and never being published, live or failed (ADR 0084)', () => {
+    const moment = (at) => `<${at}>`;
+    const heldBy = (why, fields = {}) => ({ file: 'articles/bbbbbbbbbbbb.md', id: 'bbbbbbbbbbbb', type: 'story', title: 'The press release', why, at: null, ...fields });
+    const draft = statusWords({ status: 'held-back', at: null, heldBy: heldBy('draft'), stillShown: false }, moment);
+    assert.equal(draft.tone, 'quiet');
+    assert.equal(draft.words, 'Held back: waits for its publishing set, since "The press release" is still a draft.');
+    assert.deepEqual(draft.details, []);
+    assert.equal(statusWords({ status: 'held-back', at: '2026-11-10T09:00:00Z', heldBy: heldBy('moment', { at: '2026-11-10T09:00:00Z' }) }, moment).words, 'Held back: goes live <2026-11-10T09:00:00Z> with its publishing set, when "The press release" is due.');
+    assert.equal(statusWords({ status: 'held-back', at: null, heldBy: heldBy('refused') }, moment).words, 'Held back: waits for its publishing set, since "The press release" cannot be published.');
+    assert.equal(statusWords({ status: 'held-back', at: null, heldBy: heldBy('triggers') }, moment).words, 'Held back: waits for its publishing set, since "The press release" waits for its triggers.');
+    const translation = statusWords({ status: 'held-back', at: null, heldBy: heldBy('draft', { translation: true, title: 'Pressmeddelandet' }) }, moment);
+    assert.equal(translation.words, 'Held back: waits for its publishing set, since its translation "Pressmeddelandet" is still a draft. To let it go out alone, turn off "Publish the translations together" on the post.');
+    for (const one of [draft, translation]) assert.doesNotMatch(one.words, /Being published|Live|Could not be published/);
+    const foreseen = statusWords({ status: 'held-back', at: '2026-11-10T09:00:00Z', heldBy: heldBy('moment', { at: '2026-11-10T09:00:00Z' }), foreseen: [{ hold: true, foreseen: true, at: '2026-11-10T09:00:00Z', holder: { file: 'articles/bbbbbbbbbbbb.md', title: 'The press release' }, refusals: [{ field: 'title', reason: 'give it a title' }] }] }, moment);
+    assert.equal(foreseen.tone, 'bad');
+    assert.match(foreseen.words, /It will be held back at <2026-11-10T09:00:00Z>, since "The press release" will be refused:$/);
+    assert.deepEqual(foreseen.details, ['the field title: give it a title']);
+  });
+
   test('each refusal and warning in the interface language, by what it names in the post', () => {
     const refusals = [
       { field: 'title', name: 'refusal.title-empty', values: {}, reason: 'the site cannot publish a post without a title; give it one' },
