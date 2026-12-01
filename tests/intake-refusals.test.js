@@ -72,6 +72,9 @@ const site = Object.freeze({
   },
 });
 
+// A site with the built-in article, whose authors have images.
+const withAuthors = Object.freeze({ language: 'en_GB', images: { smallestWidth: 400, displayWidth: 1280 }, types: { article: { collection: 'articles', address: '/{slug}/', elements: ['paragraph'] } } });
+
 const settled = { seats: 40 };
 const article = (fields = {}, body = '') => sourcePost({ title: 'An article', slug: 'an-article', status: 'published', ...fields }, body);
 const inArticle = (body) => run({ 'articles/aaaaaaaaaaaa.md': article({}, body), 'settings.json': settled }, site);
@@ -207,6 +210,7 @@ const cases = {
   'list-where-value': [() => inArticle('::post-list{type="story" presentation="list" where="readingTime=many"}'), inBlock('post-list')],
   'list-where-choice': [() => inArticle('::post-list{type="story" presentation="list" where="tone=quiet"}'), inBlock('post-list')],
   'list-related': [() => inArticle('::post-list{type="note" order="related" presentation="list"}'), inBlock('post-list')],
+  'list-related-post': [() => withFiles(Object.fromEntries([pagePost('aaaaaaaaaaaa', {}, '::post-list{type="story" order="related" presentation="list"}')])), inBlock('post-list')],
   'list-related-direction': [() => inArticle('::post-list{type="story" order="related" direction="ascending" presentation="list"}'), inBlock('post-list')],
   'list-order': [() => inArticle('::post-list{type="story" order="colour" presentation="list"}'), inBlock('post-list')],
   'link-target': [() => inArticle('<a href="/x/" target="_self">A link</a> here'), inBlock('paragraph')],
@@ -324,6 +328,9 @@ const cases = {
   }, { languages: ['sv_SE', 'en_GB'], taxonomies: { category: { label: 'C', plural: 'Cs', collection: 'categories' } }, types: { story: { label: 'A', plural: 'As', collection: 'articles', address: '/{slug}/', elements: ['paragraph'], fields: { categories: { taxonomy: 'category' } } } } }), { field: 'categories' }],
   'term-name': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }), 'categories/tttttttttttt.json': { slug: 'news' } }), { field: 'categories' }],
   'term-markup': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }), 'categories/tttttttttttt.json': { name: 'A <b>term</b>' } }), { field: 'categories' }],
+  'term-image-none': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }), 'categories/tttttttttttt.json': { name: 'News', image: { src: '/media/news-aaaaaaaaaa.jpg', alt: 'News' } } }), { field: 'categories' }],
+  'term-image-alt': [() => run({ 'articles/aaaaaaaaaaaa.md': article({ headline: 'A', authors: ['tttttttttttt'] }), 'authors/tttttttttttt.json': { name: 'Ada', image: { src: '/media/ada-aaaaaaaaaa.jpg' } } }, withAuthors), { field: 'authors' }],
+  'term-image': [() => run({ 'articles/aaaaaaaaaaaa.md': article({ headline: 'A', authors: ['tttttttttttt'] }), 'authors/tttttttttttt.json': { name: 'Ada', image: { src: '/media/gone.jpg', alt: 'Ada' } } }, withAuthors, { images: () => null }), { field: 'authors' }],
   'term-slug': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }), 'categories/tttttttttttt.json': { name: 'News', slug: 'Bad Slug' } }), { field: 'categories' }],
   'term-language': [() => run({
     'articles/sv-SE/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }),

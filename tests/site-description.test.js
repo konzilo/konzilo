@@ -219,6 +219,15 @@ describe('the built-in types', () => {
     assert.deepEqual([without.taxonomies.topics.builtIn, without.taxonomies.topics.collection], [null, 'subjects'], 'without the article, the name is the site\'s own');
   });
 
+  test('give a term an image in authors, and in a taxonomy of the site\'s own that declares it, and never by a site on a built-in taxonomy', () => {
+    const read = siteDescription(site({ article: article({ fields: { regions: { taxonomy: 'region' }, places: { taxonomy: 'place' } } }) }, { taxonomies: { region: { label: 'Region', plural: 'Regions', collection: 'regions', image: true }, place: { label: 'Place', plural: 'Places', collection: 'places' } } }));
+    assert.deepEqual(Object.values(read.taxonomies).map(({ name, image }) => [name, image]), [['authors', true], ['category', false], ['topics', false], ['region', true], ['place', false]]);
+    for (const name of ['authors', 'category', 'topics']) {
+      refused(site({ article: article() }, { taxonomies: { [name]: { image: true } } }), `taxonomies.${name}.image: the shape of the built-in taxonomy ${name} is the core's`);
+    }
+    refused(site({ article: article({ fields: { regions: { taxonomy: 'region' } } }) }, { taxonomies: { region: { label: 'Region', plural: 'Regions', collection: 'regions', image: 'yes' } } }), 'taxonomies.region.image: must be true or false');
+  });
+
   test('refuse a core field redeclared or left out, in plain words', () => {
     refused(site({ article: article({ fields: { headline: { required: true } } }) }), 'types.article.fields.headline: is one of the core\'s fields of the built-in article, which has it without being declared; leave it out of fields');
     refused(site({ article: article({ fields: { category: { taxonomy: 'category' } } }) }), 'types.article.fields.category: is one of the core\'s fields of the built-in article');

@@ -27,15 +27,17 @@ export function declaredProblem(attribute, value, declared) {
 // gives them, each of its type, against what the
 // site's lists may name (`lists`, postListModel() in site-description.js).
 // `attributes` are the directive's own, with their defaults; the others are
-// the options of its presentation. Returns { problems, settings, query }: why
-// the site cannot publish the list; the settings, typed; and the query the
-// evaluator takes (post-lists.js).
+// the options of its presentation. `within`: the type of the post the list
+// sits in, by its name, where it is known; a list ordered as related there
+// must be able to share a term with what it lists. Returns { problems,
+// settings, query }: why the site cannot publish the list; the settings,
+// typed; and the query the evaluator takes (post-lists.js).
 //
 // A list's terms are `<taxonomy>:<term>,<term>`, taxonomies apart by a
 // space, each taxonomy one its type takes; its conditions are
 // `<field><op><value>`, apart by `;`, each op `=`, `!=`, `<`, `<=`, `>` or
 // `>=`, a `;` and a `%` in a text's value written as `%3B` and `%25`.
-export function readPostList(given, lists, { attributes } = {}) {
+export function readPostList(given, lists, { attributes, within } = {}) {
   const problems = [];
   const settings = { ...given };
   const defaults = Object.fromEntries(Object.entries(attributes).filter(([, setting]) => Object.hasOwn(setting, 'default')).map(([name, setting]) => [name, setting.default]));
@@ -66,7 +68,7 @@ export function readPostList(given, lists, { attributes } = {}) {
       else settings[key] = read.text;
     }
     if (values.where !== undefined) query.where = listConditions(values.where, type, problems);
-    const order = listOrder(values, type, problems);
+    const order = listOrder(values, type, problems, lists.types[within]);
     Object.assign(query, order);
   }
   // A list with pages of its own has its later pages, so it is never on the first page alone.
@@ -205,10 +207,16 @@ function conditionText(text) {
 // A list's order and direction, each as it is or as it falls by default:
 // newest first for a type with a date, else by title; ascending, but for a
 // date or a modified date, newest first. { order, direction, orderType }.
-function listOrder(values, type, problems) {
+// A list ordered as related ranks by the terms of its type's `ranks` that its
+// posts share with the post it sits in, of the type `post` where it is known,
+// so in a post whose type takes none of them it would list nothing.
+function listOrder(values, type, problems, post) {
   const order = values.order ?? (Object.hasOwn(type.fields, 'date') ? 'date' : 'title');
   if (order === 'related') {
-    if (type.taxonomies.length === 0) problems.push(said('refusal.list-related', { plural: { label: type.plural } }));
+    if (type.ranks.length === 0) problems.push(said('refusal.list-related', { plural: { label: type.plural } }));
+    else if (post && !post.taxonomies.some(({ name }) => type.ranks.includes(name))) {
+      problems.push(said('refusal.list-related-post', { plural: { label: type.plural }, posts: { label: post.plural }, taxonomies: { or: type.ranks.map((name) => JSON.stringify(name)) } }));
+    }
     if (values.direction !== undefined) problems.push(said('refusal.list-related-direction'));
     return { order, direction: 'descending', orderType: undefined };
   }

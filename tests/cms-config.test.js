@@ -80,7 +80,7 @@ test('tells a body\'s field which texts an editor may change of each form where 
   assert.deepEqual(body.editable, { forms: { contact: [], booking: ['button'] } });
 });
 
-test('gives a body that takes post lists what a list may name, as the intake checks it, with the labels its dialog shows', () => {
+test('gives a body that takes post lists what a list may name, as the intake checks it, with the labels its dialog shows and the type of the post it sits in', () => {
   const page = field(collection('pages').fields, 'body');
   const dated = { date: { type: 'date', label: 'Date' }, modified: { type: 'date', label: 'Last modified' } };
   assert.deepEqual(page.lists, {
@@ -93,16 +93,18 @@ test('gives a body that takes post lists what a list may name, as the intake che
           { name: 'category', label: 'Category', plural: 'Categories', folder: 'categories' },
           { name: 'topics', label: 'Topic', plural: 'Topics', folder: 'topics' },
         ],
+        ranks: ['category', 'topics'],
         fields: dated,
       },
-      page: { label: 'Page', plural: 'Pages', taxonomies: [], fields: dated },
-      canvas: { label: 'Canvas', plural: 'Canvases', taxonomies: [], fields: dated },
-      report: { label: 'Report', plural: 'Reports', taxonomies: [], fields: { date: dated.date } },
+      page: { label: 'Page', plural: 'Pages', taxonomies: [], ranks: [], fields: dated },
+      canvas: { label: 'Canvas', plural: 'Canvases', taxonomies: [], ranks: [], fields: dated },
+      report: { label: 'Report', plural: 'Reports', taxonomies: [], ranks: [], fields: { date: dated.date } },
     },
     presentations: {
       list: { label: 'List', options: [{ name: 'date', type: 'boolean', required: false, label: 'Date' }, { name: 'excerpt', type: 'boolean', required: false, label: 'Excerpt' }] },
       cards: { label: 'Cards', options: [{ name: 'columns', type: 'string', options: ['2', '3', '4'], required: false, label: 'Columns' }] },
     },
+    within: 'page',
   });
   assert.equal(field(collection('articles').fields, 'body').lists, undefined, 'and one that takes none, nothing');
 
@@ -195,6 +197,27 @@ test('gives the built-in types and taxonomies the core\'s labels in the interfac
   assert.equal(field(collection('authors').fields, 'description').label, 'Biography');
   assert.equal(field(swedish.collections.find((one) => one.name === 'authors').fields, 'description').label, 'Biografi');
   assert.equal(field(collection('categories').fields, 'description').label, 'Description');
+});
+
+test('gives a term an image after its description, as a featured image is chosen, in authors and in a taxonomy that declares it alone', () => {
+  const featured = field(collection('articles').fields, 'image');
+  const image = field(collection('authors').fields, 'image');
+  assert.deepEqual(collection('authors').fields.map((one) => one.name).slice(-2), ['description', 'image']);
+  assert.deepEqual(image, { ...featured, label: 'Portrait', required: false });
+  assert.equal(field(cmsConfig(description, { ...place, language: 'sv' }).collections.find((one) => one.name === 'authors').fields, 'image').label, 'Porträtt');
+  assert.equal(image.alt, true, 'its alt text required once an image is chosen');
+  for (const name of ['categories', 'topics']) assert.equal(field(collection(name).fields, 'image'), undefined, name);
+  const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
+  declared.types.report.fields = { ...declared.types.report.fields, regions: { taxonomy: 'region' }, places: { taxonomy: 'place' } };
+  declared.taxonomies = { ...declared.taxonomies, region: { label: 'Region', plural: 'Regions', collection: 'regions', image: true }, place: { label: 'Place', plural: 'Places', collection: 'places' } };
+  const own = cmsConfig(siteDescription(declared), place);
+  const of = (name) => own.collections.find((one) => one.name === name).fields;
+  assert.deepEqual([field(of('regions'), 'image').widget, field(of('regions'), 'image').label], [featured.widget, 'Image']);
+  assert.equal(field(of('places'), 'image'), undefined);
+  const { language: _one, ...several } = declared;
+  several.languages = ['sv_SE', 'en_GB'];
+  const inLanguages = cmsConfig(siteDescription(several), place).collections.find((one) => one.name === 'authors').fields;
+  assert.equal(field(inLanguages, 'image').i18n, 'duplicate', 'the same in every language, with its alt text');
 });
 
 test('shows the site\'s settings and groups in one file, and a menu in its own', () => {

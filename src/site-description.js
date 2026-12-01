@@ -11,7 +11,7 @@ import { dirname, resolve } from 'node:path';
 import { catalogueFor, INTERFACE_LANGUAGES, labelIn, SOURCE_LANGUAGE } from './catalogues.js';
 import { freeze, interfaceLanguagesNamed, isLinkAddress, isObject, label, onlyKeys as checkedKeys, SERVICE_ID, text } from './checks.js';
 import { addressSteps, DATE_TOKENS, stepsGive, takesSteps } from './format/addresses.js';
-import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STRUCTURED_DATA_TYPE, fieldsWith } from './format/built-in-types.js';
+import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STRUCTURED_DATA_TYPE, fieldsWith, relatedPoints } from './format/built-in-types.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from './format/documents.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
 import { suffixTakenIn } from './format/public-suffixes.js';
@@ -173,7 +173,7 @@ const results = new WeakSet();
 //     languages: [ { locale, tag, prefix, main } ],
 //     interfaceLanguage: <interface language>,
 //     types: { <post type>: { name, builtIn, label, plural, collection, address, feed, hierarchical, search, elements, fields, editor, structuredDataTypes } },
-//     taxonomies: { <taxonomy>: { name, builtIn, label, plural, collection, hierarchical, address, feed } },
+//     taxonomies: { <taxonomy>: { name, builtIn, label, plural, collection, hierarchical, image, address, feed } },
 //     images: { smallestWidth, displayWidth } or null,
 //     menus: { <menu>: { name, label } },
 //     settings: [ { name, label, type, control, options, required, translated, postType } ],
@@ -294,18 +294,26 @@ export function siteDescription(declared, groups = coreSettingsGroups(), fromSit
 // What a post list of the site may name, as format/post-list.js checks a list
 // against it:
 //
-//   { types: { <type>: { plural, taxonomies: [ { name, label } ],
+//   { types: { <type>: { plural, taxonomies: [ { name, label } ], ranks: [ <taxonomy> ],
 //                        fields: { <field>: { type, options } } } },
 //     presentations: { <presentation>: { options: [ { name, type, options, required } ] } } }
 //
 // A type's plural and its taxonomies' labels are in British English, as the
-// refusals that name them are. Its taxonomies are those its fields hold the terms of, in order; its
+// refusals that name them are. Its taxonomies are those its fields hold the terms of, in order;
+// its `ranks` those among them whose shared terms score where a list of it is ordered as related
+// (relatedPoints() in built-in-types.js), a list ordered so in a post of a type that takes none
+// of them listing nothing; its
 // fields are those a list filters on and orders by, `date` and `modified`, of
 // the type `date`, and the site's own: `text`, `choice` (a
 // select, with its options), `boolean`, `number`, `integer` or `date`. A
 // presentation's options are of the type `string`, `integer` or `boolean`,
 // a select's with its options.
 export function postListModel({ types, presentations }) {
+  const taxonomiesOf = (type) => type.fields.filter((field) => field.kind === 'terms' && field.taxonomy).map(({ taxonomy }) => taxonomy);
+  const ranksOf = (type) => {
+    const points = relatedPoints(type);
+    return taxonomiesOf(type).map(({ name }) => name).filter((name) => points === null || (points[name] ?? 0) > 0);
+  };
   const fieldOf = (field) => {
     if (field.kind === 'date' || field.kind === 'modified') return { type: 'date' };
     if (field.control === 'select') return { type: 'choice', options: field.options ?? [] };
@@ -314,7 +322,8 @@ export function postListModel({ types, presentations }) {
   return {
     types: Object.fromEntries(Object.values(types).filter(Boolean).map((type) => [type.name, {
       plural: labelIn(type.plural, SOURCE_LANGUAGE),
-      taxonomies: type.fields.filter((field) => field.kind === 'terms' && field.taxonomy).map(({ taxonomy }) => ({ name: taxonomy.name, label: labelIn(taxonomy.label, SOURCE_LANGUAGE) })),
+      taxonomies: taxonomiesOf(type).map((taxonomy) => ({ name: taxonomy.name, label: labelIn(taxonomy.label, SOURCE_LANGUAGE) })),
+      ranks: ranksOf(type),
       fields: Object.fromEntries(type.fields.filter((field) => ['date', 'modified', 'meta'].includes(field.kind)).map((field) => [field.name, fieldOf(field)])),
     }])),
     presentations: Object.fromEntries(Object.values(presentations ?? {}).filter(Boolean).map((presentation) => [presentation.name, {
@@ -1269,8 +1278,10 @@ function taxonomyOf(name, taxonomy, path, { collections, addresses }, problems) 
     problems.push(`${path}: must be an object`);
     return null;
   }
-  onlyKeys(taxonomy, ['label', 'plural', 'collection', 'hierarchical', 'address', 'feed'], path, problems);
+  onlyKeys(taxonomy, ['label', 'plural', 'collection', 'hierarchical', 'image', 'address', 'feed'], path, problems);
   const hierarchical = flag(taxonomy.hierarchical, `${path}.hierarchical`, problems);
+  // Whether its terms have an image, which none has unless the site says so.
+  const image = flag(taxonomy.image, `${path}.image`, problems);
   return {
     name,
     builtIn: null,
@@ -1278,6 +1289,7 @@ function taxonomyOf(name, taxonomy, path, { collections, addresses }, problems) 
     plural: label(taxonomy.plural, `${path}.plural`, problems),
     collection: collectionOf(taxonomy.collection, `${path}.collection`, collections, problems),
     hierarchical,
+    image,
     address: termAddressOf(name, taxonomy.address, hierarchical, `${path}.address`, addresses, problems),
     feed: feedAddressOf(taxonomy.feed, `${path}.feed`, true, problems),
   };
@@ -1293,7 +1305,7 @@ function builtInTaxonomyOf(name, taxonomy, path, { collections, addresses }, pro
     taxonomy = {};
   }
   for (const key of Object.keys(taxonomy)) {
-    if (key === 'collection' || key === 'hierarchical') problems.push(`${path}.${key}: the shape of the built-in taxonomy ${name} is the core's; a site gives it an address, a feed and a label of its own, if any`);
+    if (key === 'collection' || key === 'hierarchical' || key === 'image') problems.push(`${path}.${key}: the shape of the built-in taxonomy ${name} is the core's; a site gives it an address, a feed and a label of its own, if any`);
     else if (!['label', 'plural', 'address', 'feed'].includes(key)) problems.push(`${path}.${key}: is not part of the site description`);
   }
   const labelOf = (key) => (taxonomy[key] === undefined ? catalogueLabel(builtIn[key]) : label(taxonomy[key], `${path}.${key}`, problems));
@@ -1304,6 +1316,7 @@ function builtInTaxonomyOf(name, taxonomy, path, { collections, addresses }, pro
     plural: labelOf('plural'),
     collection: collectionOf(builtIn.collection, `${path}.collection`, collections, problems),
     hierarchical: builtIn.hierarchical,
+    image: builtIn.image !== null,
     address: termAddressOf(name, taxonomy.address, builtIn.hierarchical, `${path}.address`, addresses, problems),
     feed: feedAddressOf(taxonomy.feed, `${path}.feed`, true, problems),
   };
