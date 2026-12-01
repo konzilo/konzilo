@@ -158,6 +158,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Trigger**: What a scheduled post waits for before it goes out, in Swedish *utlösare*: a moment, the default, or the publishing of another post that meets the conditions an Editor gives; a post's triggers are combined by *and* and *or*, and one that has happened counts however late it is seen. _Avoid_: event (for a trigger), condition (for the trigger as a whole), build request.
 
+**Publishing set**: Posts set to be published with one another, in Swedish *publiceringsgrupp*: if one of them is refused, none is published, and once published each is free of the set, its later changes going out alone. A post's translations form one by default, which an Editor may uncouple. _Avoid_: release, link, package.
+
 **Build**: The run that takes the source files through the intake, commits the content files and makes a new release. _Avoid_: deploy, rebuild.
 
 **Build request**: The flag that starts a site's build; requests written during a build give one more build. _Avoid_: trigger, queue.
@@ -266,7 +268,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Language prefix**: The first segment of every public address on a site with several languages, such as `/sv/`. _Avoid_: language slug.
 
-**Translation**: A post that holds another post's content in another language; together they form a translation set, which the published files name by a translation key. _Avoid_: version, copy.
+**Translation**: A post that holds another post's content in another language; together they form a translation set, which the published files name by a translation key, and which goes out as a publishing set unless an Editor uncouples it. _Avoid_: version, copy.
 
 **Translated setting**: A site setting with a value in each of a site's languages.
 
