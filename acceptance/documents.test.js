@@ -10,9 +10,11 @@
 // document at the moment it goes out, each with a document's headers, while the public site
 // answers 404 for it (ADR 0032). And the document library in the editor (ADR 0063), before any of
 // that: a PDF uploaded in its form, saved in one commit with its page count and a WebP cover
-// PDF.js drew of its first page; a corrected file, which keeps the entry and its slug; the list,
-// which says each entry's size and the published posts that name it; and a deletion, refused while
-// a published post names the document, and taking its PDF with it where only a draft does. Last, a
+// PDF.js drew of its first page; a corrected file, which keeps the entry and its slug; a scheduled
+// report that names it, which stops its deletion, its address answering 404 until the report goes
+// out and 200 with every document header from then on; the list, which says each entry's size and
+// the published posts that name it; and a deletion, refused while a published post names the
+// document, and taking its PDF with it where only a draft does. Last, a
 // document library entry deleted while a published post names it: listed among the deleted entries
 // with its PDF and its cover, restored with them, deleted again and purged by an Admin (ADR 0077,
 // ADR 0078), after which neither repository, cloned anew, holds any of its files, Forgejo holds
@@ -194,6 +196,7 @@ describe('a document', () => {
   describe('in the editor', () => {
     let session;
     let made;
+    let corrected;
 
     const page = () => session.page;
     const go = (hash) => page().evaluate((to) => {
@@ -283,7 +286,7 @@ describe('a document', () => {
     test('takes a corrected file, which keeps the entry and its slug, and draws a new cover', { timeout: 300_000 }, async () => {
       await go(`#/collections/document-library/entries/${made.path.split('/')[1].replace('.json', '')}`);
       await fileField().getByRole('button', { name: 'Choose a corrected file…' }).waitFor({ timeout: 30_000 });
-      const corrected = pdfOf({ pages: 5, first: [0.8, 0.1, 0.1] });
+      corrected = pdfOf({ pages: 5, first: [0.8, 0.1, 0.1] });
       await choosePdf('Quarterly report.pdf', corrected, 5);
       await saveForm();
       const now = await until('the corrected entry', async () => (await entries()).find((one) => one.path === made.path && one.pages === 5), 60_000);
@@ -292,6 +295,44 @@ describe('a document', () => {
       assert.match(now.file, /^\/documents\/quarterly-report-[0-9a-f]{10}\.pdf$/);
       assert.notEqual(now.cover.src, made.cover.src, 'a new cover, of the new first page');
       assert.match((await blobOf('source', now.file.slice(1))).toString(), pointerTo(corrected));
+    });
+
+    test('is named by a scheduled report, which stops its deletion, and answers 404 at its address until the report goes out, then 200 with every header', { timeout: 600_000 }, async () => {
+      const PATH = 'reports/eeeeeeeeeeee.md';
+      const id = made.path.split('/')[1].replace('.json', '');
+      const ADDRESS = '/documents/quarterly-report.pdf';
+      // Far enough ahead for the build of the save and the refused deletion to be done before it.
+      const at = Math.ceil((Date.now() + 120_000) / 1000) * 1000;
+      const moment = new Date(at).toISOString().replace('.000', '');
+      await save('Schedule the quarterly report', { [PATH]: `---\ntitle: The quarterly report\nslug: the-quarterly-report\nstatus: scheduled\ndate: ${moment}\nfile: ${id}\n---\n\nThe quarter in figures.\n` });
+      const status = async () => {
+        const answer = await get(`${site.origin.admin}/_konzilo/status`, { headers: { authorization: `token ${token}` } });
+        return (answer.status === 200 ? (await answer.json()).posts : []).find(({ file }) => file === PATH)?.status;
+      };
+      await until('the scheduled report built', async () => (await status()) === 'scheduled', 90_000);
+      assert.equal((await get(DOCUMENT(ADDRESS))).status, 404, 'not before the report goes out');
+
+      await go(`#/collections/document-library/entries/${id}`);
+      await fileField().getByRole('button', { name: 'Choose a corrected file…' }).waitFor({ timeout: 30_000 });
+      await deleteOpen();
+      await page().getByText('“Quarterly report” was not deleted, since a published or scheduled post names it: “The quarterly report”. Take the document out of them first.').waitFor({ timeout: 30_000 });
+      assert.ok((await entries()).some(({ path }) => path === made.path), 'the entry stands');
+      assert.ok(Date.now() < at, 'the report was still scheduled');
+      assert.equal((await get(DOCUMENT(ADDRESS))).status, 404, 'still not before the report goes out');
+
+      // The clock looks at the start of each minute, and the build takes some seconds.
+      const response = await until('the document out with its report', async () => {
+        const answer = await get(DOCUMENT(ADDRESS));
+        if (answer.status === 200) return answer;
+        await answer.arrayBuffer();
+        return null;
+      }, 300_000);
+      assert.ok(Date.now() >= at, 'not before its moment');
+      assert.ok(Buffer.from(await response.arrayBuffer()).equals(corrected));
+      servedAsDocument(response, 'quarterly-report.pdf', corrected);
+      assert.equal(response.headers.get('Content-Security-Policy'), 'sandbox');
+      assert.equal(response.headers.get('Cache-Control'), 'public, no-cache');
+      assert.equal(await status(), 'live');
     });
 
     test('refuses to delete an entry a published post names, naming the post, and deletes one only a draft names, its PDF with it', { timeout: 300_000 }, async () => {
