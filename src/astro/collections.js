@@ -384,11 +384,17 @@ const chosenPost = z.strictObject({ title: z.string(), url: z.string() });
 // its title and a reference to its entry in its type's collection,
 // `{ title, collection, id }`, which Astro's getEntry() takes as it is
 // (siteInsert() in site-settings.js). The intake leaves it out while the post
-// is not published.
-function chosenInsert(collection) {
+// is not published. A file outside the collection, as a settings.json the
+// intake refused to replace keeps after the setting's type changed, is left
+// out too, with a warning, so the site is still built.
+function chosenInsert(name, collection) {
   const within = `${collection}/`;
-  return z.strictObject({ title: z.string(), file: z.string().refine((file) => file.startsWith(within) && file.endsWith('.md'), `not a file of ${collection}`) })
-    .transform(({ title, file }) => ({ title, collection, id: file.slice(within.length, -'.md'.length) }));
+  return z.strictObject({ title: z.string(), file: z.string() })
+    .transform(({ title, file }) => {
+      if (file.startsWith(within) && file.endsWith('.md')) return { title, collection, id: file.slice(within.length, -'.md'.length) };
+      console.warn(`Konzilo: the setting ${name} chooses "${title}" in ${file}, which is not a post of ${collection}, so it is left out until the settings are published again`);
+      return undefined;
+    });
 }
 
 // A setting as JSON holds it: a day as its text, `YYYY-MM-DD`, which a
@@ -399,7 +405,7 @@ function chosenInsert(collection) {
 function settingSchema(setting, image, types = {}) {
   if (setting.type === 'boolean') return z.boolean();
   if (setting.type === POST) return chosenPost.optional();
-  if (setting.type === INSERT) return chosenInsert(types[setting.postType].collection).optional();
+  if (setting.type === INSERT) return chosenInsert(setting.name, types[setting.postType].collection).optional();
   if (setting.type === IMAGE) return optional(z.strictObject({ src: image(), alt: z.string().min(1).optional() }), setting);
   const schema = setting.type === 'date'
     ? z.string().regex(/^\d{4}-\d{2}-\d{2}$/).transform((day) => new Date(`${day}T00:00:00Z`))

@@ -178,10 +178,29 @@ describe('a setting of the type insert', () => {
     }
   });
 
-  test('a post of another type is refused, naming the setting', () => {
-    const other = run({ 'settings.json': { callout: 'contactpage0' }, 'pages/contactpage0.md': page('contact') }, site);
-    assert.equal(other.refusals[0].setting, 'callout');
-    assert.equal(other.refusals[0].reason, 'the setting chooses "The contact", which is not one of the notes; choose one of them');
+  // As after a developer changes the setting's postType, the post chosen before is of another
+  // type, and the rest of the settings are published.
+  test('a post of another type is left out with a warning, naming the setting, and the rest is published', () => {
+    const other = run({ 'settings.json': { callout: 'contactpage0', footerText: 'Open.' }, 'pages/contactpage0.md': page('contact') }, site);
+    assert.deepEqual(other.refusals, []);
+    assert.equal(settingsOf(other).callout, undefined);
+    assert.equal(settingsOf(other).footerText, 'Open.');
+    assert.equal(other.warnings[0].setting, 'callout');
+    assert.equal(other.warnings[0].reason, 'the setting callout chooses "The contact", which is not one of the notes, so it is left out; choose one of them');
+  });
+
+  // The file a refused post was last published with is chosen only where it is in the type's
+  // collection: after the collection is renamed, the kept file is in the old one.
+  test('a refused post whose kept file is outside its type\'s collection is left out with a warning', () => {
+    const first = run({ 'settings.json': { callout: 'notenotenote' }, 'notes/notenotenote.md': note() }, site);
+    assert.deepEqual(settingsOf(first).callout, { title: 'Join us', file: 'notes/join-us.md' });
+    const renamed = { ...site, types: { ...site.types, note: { ...site.types.note, collection: 'callouts' } } };
+    const kept = run({ 'settings.json': { callout: 'notenotenote', footerText: 'Open.' }, 'callouts/notenotenote.md': note({}, '# Not allowed') }, renamed, { ledger: first.ledger });
+    assert.ok(kept.refusals.some((one) => one.post), 'the post is refused');
+    assert.ok(!kept.refusals.some((one) => one.setting), 'the settings are not');
+    assert.equal(settingsOf(kept).callout, undefined);
+    assert.equal(settingsOf(kept).footerText, 'Open.');
+    assert.match(kept.warnings.find((one) => one.setting === 'callout').reason, /the setting callout chooses "Join us", which is not published now/);
   });
 
   test('comes back from what the intake writes as the chosen post\'s ID', () => {

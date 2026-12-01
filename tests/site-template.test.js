@@ -667,9 +667,9 @@ describe('the site template, built by Astro', () => {
       writeFileSync(description, declared);
     }
   });
-  test('gives a template the post an insert setting chooses, whose body it renders through Body with its links and lists, and nothing once none is chosen', () => {
-    const description = join(repository, 'site-description.json');
-    const declared = readFileSync(description, 'utf8');
+  // A page of the test's own, insert.astro, which writes what siteSettings() gives the setting
+  // `callout` as JSON and renders the entry siteInsert() gives through Body in an <aside>.
+  const insertPage = (repository) => {
     const probe = join(repository, 'src/pages/insert.astro');
     writeFileSync(probe, [
       '---',
@@ -684,24 +684,59 @@ describe('the site template, built by Astro', () => {
       '{entry && <aside class="body-text"><Body post={entry}><Content /></Body></aside>}',
       '',
     ].join('\n'));
-    const callout = post({ ID: 30, type: 'callout', slug: 'join-us', title: 'Join us', body: paragraphs('Read [about us](/pages/about/).', '- Lanterns\n- Harbours') });
+    return probe;
+  };
+  const chosenOf = (html) => JSON.parse(/<pre id="chosen"[^>]*>(.*?)<\/pre>/s.exec(html)[1]);
+  const callout = (body = paragraphs('Join us.')) => post({ ID: 30, type: 'callout', slug: 'join-us', title: 'Join us', body });
+  const calloutType = { label: 'Callout', plural: 'Callouts', collection: 'callouts', elements: ['paragraph', 'list', 'image'] };
+
+  test('gives a template the post an insert setting chooses, whose body it renders through Body with its links, lists and images, and nothing once none is chosen', async () => {
+    const description = join(repository, 'site-description.json');
+    const declared = readFileSync(description, 'utf8');
+    const probe = insertPage(repository);
+    const harbour = await plainImage(sharp, { width: 1200, height: 800, format: 'webp' });
+    const chosenPost = callout(paragraphs('Read [about us](/pages/about/).', '- Lanterns\n- Harbours', '![The harbour at dusk](../media/harbour-3f9a1c2b7d.webp)'));
     try {
       const read = JSON.parse(declared);
       writeFileSync(description, JSON.stringify({
         ...read,
-        types: { ...read.types, callout: { label: 'Callout', plural: 'Callouts', collection: 'callouts', elements: ['paragraph', 'list'] } },
+        types: { ...read.types, callout: calloutType },
         settings: { ...read.settings, callout: { label: 'Callout', type: 'insert', control: 'insert', postType: 'callout' } },
       }));
-      const chosen = build(repository, { title: 'Lantern', logo: null, icon: null }, { given: [...posts, callout], settings: { callout: { title: 'Join us', file: 'callouts/join-us.md' } } });
+      const chosen = build(repository, { title: 'Lantern', logo: null, icon: null }, { given: [...posts, chosenPost], settings: { callout: { title: 'Join us', file: 'callouts/join-us.md' } }, files: { 'media/harbour-3f9a1c2b7d.webp': harbour } });
       const html = chosen('insert/index.html');
-      assert.deepEqual(JSON.parse(/<pre id="chosen"[^>]*>(.*?)<\/pre>/s.exec(html)[1]), { title: 'Join us', collection: 'callouts', id: 'join-us' });
+      assert.deepEqual(chosenOf(html), { title: 'Join us', collection: 'callouts', id: 'join-us' });
       const aside = /<aside class="body-text"[^>]*>(.*?)<\/aside>/s.exec(html)[1];
       assert.match(aside, /<p>Read <a href="\/pages\/about\/">about us<\/a>\.<\/p>/);
       assert.match(aside, /<li>Lanterns<\/li>\s*<li>Harbours<\/li>/);
+      assert.match(aside, /<img [^>]*src="\/_astro\/harbour-3f9a1c2b7d[^"]*"[^>]*alt="The harbour at dusk"|<img [^>]*alt="The harbour at dusk"[^>]*src="\/_astro\/harbour-3f9a1c2b7d/, 'its image, served from the build');
       assert.equal(chosen('callouts/join-us/index.html'), null, 'an insert has no page of its own');
-      const none = build(repository, { title: 'Lantern', logo: null, icon: null }, { given: [...posts, callout] });
-      assert.equal(/<pre id="chosen"[^>]*>(.*?)<\/pre>/s.exec(none('insert/index.html'))[1], 'null');
+      const none = build(repository, { title: 'Lantern', logo: null, icon: null }, { given: [...posts, chosenPost], files: { 'media/harbour-3f9a1c2b7d.webp': harbour } });
+      assert.equal(chosenOf(none('insert/index.html')), null);
       assert.doesNotMatch(none('insert/index.html'), /<aside/);
+    } finally {
+      writeFileSync(description, declared);
+      rmSync(probe);
+    }
+  });
+
+  // A settings.json the intake refused to replace keeps the insert chosen before, as when a
+  // developer changes the setting's postType: the build leaves it out, and the site is built.
+  test('leaves out a kept insert whose file is outside the collection of the setting\'s type, and builds', () => {
+    const description = join(repository, 'site-description.json');
+    const declared = readFileSync(description, 'utf8');
+    const probe = insertPage(repository);
+    try {
+      const read = JSON.parse(declared);
+      writeFileSync(description, JSON.stringify({
+        ...read,
+        types: { ...read.types, callout: calloutType, banner: { label: 'Banner', plural: 'Banners', collection: 'banners', elements: ['paragraph'] } },
+        settings: { ...read.settings, callout: { label: 'Callout', type: 'insert', control: 'insert', postType: 'banner' } },
+      }));
+      const kept = build(repository, { title: 'Lantern', logo: null, icon: null }, { given: [...posts, callout()], settings: { callout: { title: 'Join us', file: 'callouts/join-us.md' } } });
+      assert.equal(chosenOf(kept('insert/index.html')), null);
+      assert.doesNotMatch(kept('insert/index.html'), /<aside/);
+      assert.match(kept('harbour-lights/index.html'), /The lantern keeps the harbour\./, 'the rest of the site is built');
     } finally {
       writeFileSync(description, declared);
       rmSync(probe);
