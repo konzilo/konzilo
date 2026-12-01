@@ -98,7 +98,7 @@ export async function searchClient(window, { fetch = (...args) => window.fetch(.
   status.textContent = fill(count === 1 ? oneResult : results, { count, query, within })
     + (last > 1 ? fill(texts.page, { page, pages: last }) : '');
 
-  // A result's date in the site's time zone, which the page names where the site declares one.
+  // A result's date in the site's time zone.
   const dates = new Intl.DateTimeFormat(root.dataset.languageTag || undefined, { dateStyle: 'long', timeZone: root.dataset.timeZone || 'UTC' });
   for (const hit of answer.hits) list.append(result(document, hit, dates));
 

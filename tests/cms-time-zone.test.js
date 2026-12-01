@@ -32,6 +32,8 @@ test('names the browser\'s zone under each moment, and the site\'s beside it whe
   useInterfaceLanguage('en');
   assert.equal(zoneNote('Europe/Stockholm', 'Europe/Stockholm'), 'In your browser\'s time zone, Europe/Stockholm.');
   assert.equal(zoneNote('Europe/Stockholm', 'Europe/London'), 'In your browser\'s time zone, Europe/London, which is not the site\'s, Europe/Stockholm.');
+  assert.equal(zoneNote('europe/stockholm', 'Europe/Stockholm'), 'In your browser\'s time zone, Europe/Stockholm.', 'the same zone, written otherwise');
+  assert.equal(zoneNote('Europe/Kiev', 'Europe/Kyiv'), 'In your browser\'s time zone, Europe/Kyiv.', 'the same zone, by another of its names');
   try {
     useInterfaceLanguage('sv');
     assert.equal(zoneNote('Europe/Stockholm', 'Europe/London'), 'I webbläsarens tidszon, Europe/London, som inte är webbplatsens, Europe/Stockholm.');
