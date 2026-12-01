@@ -88,6 +88,14 @@ describe('a post\'s publish status', () => {
     assert.deepEqual({ status: waiting.status, at: waiting.at, triggers: waiting.triggers, terms: waiting.terms }, { status: 'scheduled', at: null, triggers, terms: ['abc'] });
   });
 
+  test('is scheduled with each foreseen refusal, when the check of the waiting posts found it would be refused', () => {
+    const foreseen = [{ field: 'slug', name: 'refusal.address-held', values: { address: '/a/', holder: 'B' }, reason: 'held', foreseen: true, at: '2999-01-01T00:00:00Z' }];
+    const waiting = publishStatus(record({ posts: { [FILE]: post({ state: 'waiting', at: '2999-01-01T00:00:00Z', shown: false, version: 'v2', foreseen }) }, held: {} }), FILE, 'v2');
+    assert.deepEqual({ status: waiting.status, at: waiting.at, foreseen: waiting.foreseen }, { status: 'scheduled', at: '2999-01-01T00:00:00Z', foreseen });
+    const draft = publishStatus(record({ posts: { [FILE]: post({ state: 'off', shown: false, version: 'v2', foreseen }) }, held: {} }), FILE, 'v2');
+    assert.equal(draft.foreseen, undefined, 'only a waiting post is foreseen');
+  });
+
   test('stays a draft through a failed build, and is failed only for one the site still shows', () => {
     const draft = publishStatus(record({ posts: { [FILE]: post({ state: 'off', shown: false, version: 'v2' }) }, held: {}, reason: REASON }), FILE, 'v2');
     assert.equal(draft.status, 'draft');
@@ -353,6 +361,47 @@ describe('the build request', () => {
     going = true;
     await buildOnRequest({ control, build: async () => {}, shares: { due: () => due[0] ?? null, build: async (share) => made.push(share) }, sleep: async () => { going = false; }, going: () => going });
     assert.deepEqual(made, ['public', 'one', 'public', 'two'], 'nothing while a purge holds the builds back');
+  });
+
+  // The check of the waiting posts (ADR 0031): between public builds, after the share links' builds
+  // that are due, saying it builds, so that a purge waits for it; a public build that waits first,
+  // and none while a purge holds the builds back.
+  test('checks the waiting posts between public builds, after a public build that waits and the shares that are due', async () => {
+    const control = buildControl(join(folder, 'check'));
+    const made = [];
+    let checks = 1;
+    let going = true;
+    control.request();
+    const shares = ['one'];
+    await buildOnRequest({
+      control,
+      build: async () => made.push('public'),
+      shares: { due: () => shares[0] ?? null, build: async (share) => made.push(shares.shift()) },
+      check: {
+        due: () => checks > 0,
+        run: async () => {
+          assert.equal(control.isBuilding(), true);
+          made.push('check');
+          checks -= 1;
+          if (made.length < 4) {
+            control.request();
+            checks += 1;
+          }
+        },
+      },
+      sleep: async () => {
+        going = false;
+      },
+      going: () => going,
+    });
+    assert.deepEqual(made, ['public', 'one', 'check', 'public', 'check']);
+    assert.equal(control.isBuilding(), false);
+
+    control.holdBuilds();
+    going = true;
+    checks = 1;
+    await buildOnRequest({ control, build: async () => {}, check: { due: () => checks > 0, run: async () => made.push('held') }, sleep: async () => { going = false; }, going: () => going });
+    assert.equal(made.includes('held'), false, 'nothing while a purge holds the builds back');
   });
 
   test('a build that throws is not the end of the builder\'s world, if the caller says so', async () => {

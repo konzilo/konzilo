@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Every build checks each scheduled post that waits, however far ahead its moment, as the site will stand at its moment, with every post out by then, as the live preview reckons it: a post that waits for triggers at the moment the live preview's timeline places them, and as the site stands now where nothing tells when. What would refuse it then is said before the moment: its publish status still says *Scheduled*, and adds "It will be refused at <moment>:", or "It would be refused as the site stands now:", with each refusal, in Swedish "Det kommer att avvisas <moment>:" and "Det skulle avvisas som webbplatsen ser ut nu:"; and the *Publishing* page lists such posts under *Scheduled posts that will be refused*, in Swedish *Schemalagda inlägg som kommer att avvisas*. The editor of the later of two scheduled posts that want one address is told so beforehand. The check runs between public builds, after the share links' builds, and gives way at once to a save, so a publish is never slowed by it; it publishes nothing, alerts nobody at Kntnt, changes neither a build's outcome nor its line in the build log, and checks no draft. A waiting post still goes out at its moment if it then passes, and stays away if it then fails. The build's record holds each such post's refusals as `foreseen`, each flagged `foreseen: true` with the moment it was reckoned at, `at`, and `konzilo-intake --foresee` prints them, writing nothing.
+
 ## [0.18.0] – 2026-12-01
 
 ### Added

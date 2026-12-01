@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The builder container's one program (ADR 0031): it prepares the site's code once, writes the
 // editor's configuration, and then sleeps and builds when asked, and builds each open share link
-// between public builds (ADR 0032). It builds once at each start,
+// between public builds (ADR 0032), and after them checks the posts that wait for their moment
+// (ADR 0031). It builds once at each start,
 // which costs nothing when nothing has changed, since a new image is new code. A first build
 // that makes no site stops it, so that `up --wait` says so at once. It finds Forgejo, Typesense,
 // its credentials and the folder it works in where the arrangement says (src/arrangement.js), and
@@ -24,6 +25,7 @@ import { buildOnRequest } from '../src/build/requests.js';
 import { forgejoRoles } from '../src/build/roles.js';
 import { SHARE_REQUESTS, shareBuilds } from '../src/build/shares.js';
 import { searchDocumentsCommand, siteSearch } from '../src/build/search-index.js';
+import { waitingCheck } from '../src/build/waiting.js';
 import { INSTANCE_ACCOUNT } from '../src/forgejo.js';
 import { walk } from '../src/intake/content-folder.js';
 import { purgeMarks, purgeRecordReader } from '../src/purge/mark.js';
@@ -115,6 +117,18 @@ const shares = shareBuilds({
 });
 shares.start();
 
+// The check of the waiting posts (ADR 0031): the intake, writing nothing, from the source as the
+// last build read it and the content folder it left, which gives way at once to a build asked for.
+const check = waitingCheck({
+  control,
+  foresee: async ({ moment, signal }) => {
+    const held = (await roles.held?.()) ?? await roles.read({ source, awaited: [] });
+    const ran = await intake(source.folder, held, null, { foresee: moment, signal });
+    if (ran.status !== 0) throw new Error(`the intake ended with ${ran.status}: ${String(ran.detail ?? '').split('\n')[0].slice(0, 300)}`);
+    return ran.report.foreseen ?? {};
+  },
+});
+
 const build = siteBuild({
   site,
   origin,
@@ -159,6 +173,7 @@ await buildOnRequest({
   control,
   build,
   shares,
+  check,
   going: () => !stopping,
   built: () => {
     if (!first) return;

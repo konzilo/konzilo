@@ -14,7 +14,9 @@ function statusOf({ post, held, reason, read }, version) {
   if (held === version && about === null) return { status: 'live', warnings: post?.warnings ?? [] };
   if (about && reason && (about.state === 'live' || held !== undefined)) return { status: 'failed', reason, stillShown: held !== undefined };
   if (about === null && reason && read === version) return { status: 'failed', reason, stillShown: held !== undefined };
-  if (about?.state === 'waiting') return { status: 'scheduled', at: about.at, stillShown: about.shown, ...(about.triggers ? { triggers: about.triggers, terms: about.terms ?? [] } : {}) };
+  // A waiting post the check after the build found would be refused at its moment, or, where
+  // nothing known tells its moment, as the site stands now, says so, still scheduled.
+  if (about?.state === 'waiting') return { status: 'scheduled', at: about.at, stillShown: about.shown, ...(about.triggers ? { triggers: about.triggers, terms: about.terms ?? [] } : {}), ...(about.foreseen?.length > 0 ? { foreseen: about.foreseen } : {}) };
   if (about?.state === 'off') return { status: 'draft', stillShown: about.shown };
   return { status: 'being-published', stillShown: held !== undefined };
 }

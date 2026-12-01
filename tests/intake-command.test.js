@@ -105,6 +105,20 @@ describe('konzilo-intake', () => {
     assert.equal(report.posts.find(({ file }) => file === 'articles/bbbbbbbbbbbb.md').address, '/shared/');
   });
 
+  test('--foresee writes nothing, and reports what would refuse each waiting post at its moment', () => {
+    const site = newSite({
+      'articles/aaaaaaaaaaaa.md': post('first'),
+      'articles/bbbbbbbbbbbb.md': post('later', { status: 'scheduled', date: '2099-01-01T08:00:00Z', title: '<b>Later</b>' }),
+    });
+    assert.equal(intake(site, '--now', '2026-11-03T12:00:00Z').status, 0);
+    const before = listing(site.content).map((path) => [path, readFileSync(join(site.content, path), 'utf8')]);
+    const { status, stderr, report } = intake(site, '--now', '2026-11-03T12:00:00Z', '--foresee');
+    assert.equal(status, 0, stderr);
+    assert.deepEqual(listing(site.content).map((path) => [path, readFileSync(join(site.content, path), 'utf8')]), before);
+    assert.deepEqual(Object.keys(report.foreseen), ['articles/bbbbbbbbbbbb.md']);
+    assert.deepEqual(report.foreseen['articles/bbbbbbbbbbbb.md'].map(({ name, foreseen, at }) => ({ name, foreseen, at })), [{ name: 'refusal.title-markup', foreseen: true, at: '2099-01-01T08:00:00Z' }]);
+  });
+
   test('a second run changes nothing, and leaves alone what is not its own', () => {
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
     intake(site);

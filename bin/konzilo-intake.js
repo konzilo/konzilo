@@ -3,7 +3,7 @@
 // in the site's build, as the site's user. The checks are one function with no input or
 // output of its own (src/intake/index.js); this is what reads and writes for it.
 //
-//   konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--now <moment>] [--share <path>]
+//   konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--now <moment>] [--share <path> | --foresee]
 //
 // --admins    a JSON list of the accounts that are Admins
 // --reviewers a JSON list of the accounts that are Reviewers, who change nothing
@@ -21,13 +21,18 @@
 // --share     the source file of the post a share link shows, by its path in the checkout,
 //             which is written as it is saved, now, whatever its own status and moment, as
 //             a share link's build has it beside what is published (ADR 0032)
+// --foresee   write nothing, and report what would refuse each scheduled post that waits, as
+//             the site will stand at its moment, with every post out by then, or, for one whose
+//             moment nothing known tells, as the site stands now (ADR 0031): the builder's check
+//             of the waiting posts, made from the content folder its last build left
 //
 // KONZILO_ADMIN_ORIGIN, where set, names the admin host, to which no link may lead and which no
 // service an Admin declares may name; KONZILO_ORIGIN, where set, the site's own origin, whose
 // host no such service may name either.
 //
 // It prints what the build reports, as JSON: { refusals, warnings, posts, termPages, written,
-// removed, next }.
+// removed, next }; with --foresee, { foreseen }, each waiting post's foreseen refusals by its
+// source file (src/intake/foresee.js).
 // A refusal is data, and exits 0, with other posts published. It exits 3 when the guard
 // stops it, having written and removed nothing; 1 when the check itself breaks, with
 // nothing written; 2 for a wrong call.
@@ -44,25 +49,27 @@ import { postFiles, sourceFilesIn, walk, writeContent } from '../src/intake/cont
 import { componentChecksOf } from '../src/intake/component-checks.js';
 import { documentsIn } from '../src/source-checkout.js';
 import { imagesFrom, namedOriginals } from '../src/intake/images.js';
+import { foresee } from '../src/intake/foresee.js';
 import { deletion, intake } from '../src/intake/index.js';
 import { postParts } from '../src/intake/source.js';
 import { exitOnceWritten } from '../src/exit-once-written.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
 const usage = () => {
-  console.error('usage: konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--now <moment>] [--share <path>]');
+  console.error('usage: konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--now <moment>] [--share <path> | --foresee]');
   process.exit(2);
 };
 
 let parsed;
 try {
-  parsed = parseArgs({ allowPositionals: true, options: { site: { type: 'string' }, content: { type: 'string' }, confirm: { type: 'string' }, now: { type: 'string' }, share: { type: 'string' }, admins: { type: 'string' }, reviewers: { type: 'string' }, pushers: { type: 'string' }, 'no-roles': { type: 'boolean' } } });
+  parsed = parseArgs({ allowPositionals: true, options: { site: { type: 'string' }, content: { type: 'string' }, confirm: { type: 'string' }, now: { type: 'string' }, share: { type: 'string' }, foresee: { type: 'boolean' }, admins: { type: 'string' }, reviewers: { type: 'string' }, pushers: { type: 'string' }, 'no-roles': { type: 'boolean' } } });
 } catch {
   usage();
 }
 const [given] = parsed.positionals;
 if (!given || parsed.positionals.length > 1) usage();
 if (Boolean(parsed.values.admins) === Boolean(parsed.values['no-roles'])) usage();
+if (parsed.values.foresee && parsed.values.share !== undefined) usage();
 if (Boolean(parsed.values.admins) !== Boolean(parsed.values.pushers) || Boolean(parsed.values.admins) !== Boolean(parsed.values.reviewers)) usage();
 
 // A moment in ISO 8601, a date and a time with its offset, so that it is the same moment
@@ -142,7 +149,12 @@ try {
   const publicHosts = process.env.KONZILO_ORIGIN ? [new URL(process.env.KONZILO_ORIGIN).host] : [];
 
   const components = await componentChecksOf(site, siteFolder);
-  const result = intake({ files, site, now, ledger, changes, images, documents: documentsIn(checkout), adminHost, publicHosts, components, share: parsed.values.share ?? null });
+  const given = { files, site, now, ledger, changes, images, documents: documentsIn(checkout), adminHost, publicHosts, components };
+  if (parsed.values.foresee) {
+    console.log(JSON.stringify({ foreseen: foresee(given) }, null, 2));
+    await exitOnceWritten(0);
+  }
+  const result = intake({ ...given, share: parsed.values.share ?? null });
 
   const guard = deletion(postFiles(content, site), result, { confirmed: parsed.values.confirm ?? null });
   if (guard.stop) {
