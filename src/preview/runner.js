@@ -49,6 +49,10 @@ const once = (read) => {
 // The ID a source file holds, by its name.
 const idOfPath = (path) => path.split('/').at(-1).replace(/\.[^.]*$/, '');
 
+// A post that waits for a moment: its own, or its publishing set's, which holds it back till then
+// (ADR 0084).
+const WAITS = new Set(['waiting', 'held-back']);
+
 // A refusal as the pane and a page of the gate's show it: by its field or its block, with its
 // name and values, which they show in the interface language.
 const shownRefusal = ({ field = null, block, name, values, reason }) => ({ field, ...(block ? { block } : {}), ...(name ? { name, values } : {}), reason });
@@ -69,8 +73,8 @@ const previewAddress = (held, addressless) => held?.address ?? (addressless && h
 const addresslessFile = (site, path) => Object.values(site.types).some((type) => type.collection === path.split('/')[0] && type.address === null);
 
 // Each page in the preview by its address, as a run at a moment left them: a post's, { kind:
-// 'post', file, title, status, at, refusals }, and a term's, { kind: 'term', file, title,
-// refusals }. A refused post is at the address its kept page has and at the one it would have,
+// 'post', file, title, status, at, refusals }, with `heldBy` where its publishing set holds it back
+// (ADR 0084), and a term's, { kind: 'term', file, title, refusals }. A refused post is at the address its kept page has and at the one it would have,
 // and a post shown there comes first. `notFound`: the post each 404 page is built from, by its
 // content file. `waiting`: what each post waits for now, by its source file: { at, assumed,
 // untimed }, `assumed` where its moment takes what the timeline knows nothing of as on time, and
@@ -85,7 +89,7 @@ function pagesOf(result, waiting, site) {
     const { file, title, state, address, wanted } = post;
     const waits = waiting.get(file) ?? {};
     const status = statusOf(post.status, waits.at ?? null, waits.untimed);
-    const about = { kind: 'post', file, title, status, at: status === SCHEDULED ? waits.at ?? null : null, ...(status === SCHEDULED && waits.assumed ? { assumed: true } : {}), refusals: state === 'refused' ? (refusals[file] ?? []).map(shownRefusal) : [] };
+    const about = { kind: 'post', file, title, status, at: status === SCHEDULED ? waits.at ?? null : null, ...(status === SCHEDULED && waits.assumed ? { assumed: true } : {}), refusals: state === 'refused' ? (refusals[file] ?? []).map(shownRefusal) : [], ...(post.heldBy ? { heldBy: post.heldBy } : {}) };
     const inserted = addresslessFile(site, file) ? [previewAddress(result.ledger.posts[keyOfPath(file)], true)] : [];
     for (const at of state === 'refused' ? [address, wanted, ...inserted] : state === 'live' ? [address, ...inserted] : []) if (at) pages.set(keyOf(at), about);
     if (post.notFound) notFound.set(post.notFound, about);
@@ -234,7 +238,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
   // What each post waits for now, by its source file: its moment, and whether that is assumed, or
   // that nothing known tells it.
   const waitingNow = () => new Map((runs.get(NOW)?.result.posts ?? [])
-    .filter(({ state, at, untimed }) => (state === 'waiting' && at) || untimed)
+    .filter(({ state, at, untimed }) => (WAITS.has(state) && at) || untimed)
     .map(({ file, at, assumed = false, untimed = false }) => [file, { at, assumed, untimed }]));
 
   // The run at `moment`, made again where what is read has changed since, or, now's, where a
@@ -285,7 +289,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
 
   // The later moments at which something goes out, from now's run, each with what goes out then.
   function timelineOf(result) {
-    const waiting = result.posts.filter(({ state, at }) => state === 'waiting' && at);
+    const waiting = result.posts.filter(({ state, at }) => WAITS.has(state) && at);
     const moments = [...new Set(waiting.map(({ at }) => at))].sort();
     return moments.map((at) => ({ at, posts: waiting.filter((post) => post.at === at).map(({ title, file, assumed }) => ({ title, file, ...(assumed ? { assumed: true } : {}) })) }));
   }
@@ -382,7 +386,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
         changes += 1;
         await gather();
         const own = runAt(null).result.posts.find(({ file }) => file === path);
-        const moment = own?.state === 'waiting' && own.at ? own.at : null;
+        const moment = WAITS.has(own?.state) && own.at ? own.at : null;
         const { result } = moment === null ? runs.get(NOW) : runAt(moment);
         const refusals = result.refusals.filter(({ file }) => file === path).map(shownRefusal);
         return { address: previewAddress(result.ledger.posts[keyOfPath(path)], addresslessFile(site, path)), refusals, moment };

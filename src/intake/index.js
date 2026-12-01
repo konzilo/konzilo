@@ -618,7 +618,8 @@ function assemble(run) {
       status: STATUSES.has(post.fields.status) ? post.fields.status : DRAFT,
       at: post.waiting ?? null,
       // The member of its publishing set that holds it back, and why (ADR 0084).
-      ...(post.heldBack && !run.refused.has(post.key) && !post.written ? { heldBy: heldByOf(post) } : {}),
+      // A live preview shows one held by a draft or a refusal from now, as it shows a draft.
+      ...(post.heldBack && !run.refused.has(post.key) && (!post.written || post.forPreview) ? { heldBy: heldByOf(post) } : {}),
       // Whether it has gone out once, which frees it of every publishing set for good.
       ...(wentOut(post.key, updated) ? { wentOut: true } : {}),
       // A scheduled post's triggers, in their rows, each ticked where it has happened, and its

@@ -57,6 +57,14 @@ export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ 
     const words = tone === SCHEDULED && !about.at ? 'previewTab.toolbar.waits' : tone === SCHEDULED && about.assumed ? 'previewTab.toolbar.scheduledAssumed' : STATUSES[tone];
     says = text(language, words, { moment: MOMENT_PLACE });
     waitsFor = tone === SCHEDULED ? about.at ?? null : null;
+    // A member its publishing set holds back, with the member that holds it and why (ADR 0084).
+    if (about.heldBy) {
+      const { why, title, translation } = about.heldBy;
+      const holder = text(language, translation ? 'publishing.holderTranslation' : 'publishing.holder', { title });
+      const held = why === 'refused' ? 'publishing.heldRefused' : why === 'triggers' ? 'publishing.heldTriggers' : why === 'moment' && about.heldBy.at ? 'publishing.heldMoment' : 'publishing.heldDraft';
+      says = text(language, held, { holder, at: MOMENT_PLACE });
+      waitsFor = held === 'publishing.heldMoment' ? about.heldBy.at : null;
+    }
     link = { href: entryOf(adminOrigin, about.file), text: text(language, 'previewTab.toolbar.editPost') };
   } else if (about?.kind === 'term') {
     says = text(language, 'previewTab.toolbar.term', { name: about.title });
