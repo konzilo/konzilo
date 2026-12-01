@@ -80,7 +80,7 @@ test('tells a body\'s field which texts an editor may change of each form where 
   assert.deepEqual(body.editable, { forms: { contact: [], booking: ['button'] } });
 });
 
-test('gives a body that takes post lists what a list may name, as the intake checks it, with the labels its dialog shows', () => {
+test('gives a body that takes post lists what a list may name, as the intake checks it, with the labels its dialog shows and the type of the post it sits in', () => {
   const page = field(collection('pages').fields, 'body');
   const dated = { date: { type: 'date', label: 'Date' }, modified: { type: 'date', label: 'Last modified' } };
   assert.deepEqual(page.lists, {
@@ -93,16 +93,18 @@ test('gives a body that takes post lists what a list may name, as the intake che
           { name: 'category', label: 'Category', plural: 'Categories', folder: 'categories' },
           { name: 'topics', label: 'Topic', plural: 'Topics', folder: 'topics' },
         ],
+        ranks: ['category', 'topics'],
         fields: dated,
       },
-      page: { label: 'Page', plural: 'Pages', taxonomies: [], fields: dated },
-      canvas: { label: 'Canvas', plural: 'Canvases', taxonomies: [], fields: dated },
-      report: { label: 'Report', plural: 'Reports', taxonomies: [], fields: { date: dated.date } },
+      page: { label: 'Page', plural: 'Pages', taxonomies: [], ranks: [], fields: dated },
+      canvas: { label: 'Canvas', plural: 'Canvases', taxonomies: [], ranks: [], fields: dated },
+      report: { label: 'Report', plural: 'Reports', taxonomies: [], ranks: [], fields: { date: dated.date } },
     },
     presentations: {
       list: { label: 'List', options: [{ name: 'date', type: 'boolean', required: false, label: 'Date' }, { name: 'excerpt', type: 'boolean', required: false, label: 'Excerpt' }] },
       cards: { label: 'Cards', options: [{ name: 'columns', type: 'string', options: ['2', '3', '4'], required: false, label: 'Columns' }] },
     },
+    within: 'page',
   });
   assert.equal(field(collection('articles').fields, 'body').lists, undefined, 'and one that takes none, nothing');
 

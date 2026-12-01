@@ -1682,6 +1682,7 @@
   "refusal.list-where-value": "fältet {field} är {kind}, inte {value}",
   "refusal.list-where-choice": "fältet {field} är ett av {choices}, inte {value}",
   "refusal.list-related": "{plural} har inga termer att relatera efter",
+  "refusal.list-related-post": "en relaterad lista av {plural} rangordnar dem efter de termer ur {taxonomies} som de delar med detta inlägg, och {posts} tar inga sådana, så den skulle inte lista något; ge {posts} ett fält med termer ur {taxonomies} i webbplatsbeskrivningen",
   "refusal.list-related-direction": "en lista av relaterade inlägg rangordnas efter de termer som inläggen delar, så den tar ingen riktning",
   "refusal.list-order": "{plural} har inget fält {field} att sortera efter",
   "refusal.field-value": "webbplatsen kan inte publicera detta i fältet {field}",

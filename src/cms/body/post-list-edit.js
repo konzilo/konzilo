@@ -356,7 +356,7 @@ export function editPostList({ settings: given = null, lists, terms = () => Prom
       else if (count === null || count < 1 || count > 100) refused = say('body.listNumberRange');
       else if (skip === null) refused = say('body.listOffsetRange');
       else {
-        const [problem] = readPostList(listGiven(settings, lists), lists, { attributes: ATTRIBUTES }).problems;
+        const [problem] = readPostList(listGiven(settings, lists), lists, { attributes: ATTRIBUTES, within: lists.within }).problems;
         if (problem) refused = wordsShown(problem);
       }
       if (refused) {

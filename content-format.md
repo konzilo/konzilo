@@ -762,6 +762,14 @@ On each later page of a post's list with pages, every other list shows its first
 
 A list whose `order` is `related` takes no `direction`, and lists the posts that share a term with the post it sits in, as the recommended reading under a post ranks them ([ADR 0070](docs/adr/0070-rank-related-posts-by-shared-topics-and-category-times-a-freshness-that-halves.md)): in a list of articles, a point for each topic a post shares and half a point for the same category, its authors none; in a list of another type, a point for each term it shares, of any taxonomy. Each score is multiplied by the post's freshness, 2^(-age / half-life), its age from its date to the build and the half-life in days `related.halfLife` in the site settings ([The site settings](#the-site-settings)), unless `related.freshness` is `false`; a post without a date is not decayed. The highest comes first, then the newest, then by title, and a post that scores nothing is not listed. Since every post ages alike, the order is the same whenever the site is built.
 
+Such a list ranks by the terms the post it sits in holds, so the post's own type must take a taxonomy that scores in it: in a list of articles, topics or the category, in a list of another type, one of that type's taxonomies. A post whose type takes none would always show an empty list, and is refused. The built-in page takes no terms, so a site that wants a related list on a page gives the page a field of topics of its own in the site description, and the list ranks the articles by the page's topics:
+
+```json
+"page": { "fields": { "topics": { "taxonomy": "topics" } } }
+```
+
+A post whose type takes such a taxonomy but which holds no term of it is published; its list shows nothing, or its `empty` text.
+
 ```markdown body
 ::post-list{type="article" include="category:news" number="3" presentation="list" date="true"}
 

@@ -246,6 +246,13 @@ describe('Astro', () => {
     assert.notEqual(failed.status, 0);
     assert.match(failed.output, /content\/pages\/other\.md: line 7: the site has no presentation "slides" for a list; it has list and cards/);
   });
+
+  test('fails the build of a post with a related list that can share no term with what it lists, naming it', () => {
+    const related = '::post-list{type="post" order="related" presentation="list"}\n';
+    const failed = build({ 'content/pages/related.md': `---\ntitle: "Related"\ndate: 2026-01-01T08:00:00Z\nmodified: 2026-01-01T08:00:00Z\n---\n\n${related}` }, { presentations });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.output, /a post list in pages\/related: a related list of articles ranks them by the terms of "section" or "label" they share with this post, and pages take none/);
+  });
 });
 
 // The recommended reading and a list ordered as related, on a site with the built-in
