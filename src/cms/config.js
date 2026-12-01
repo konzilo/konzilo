@@ -99,7 +99,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // What a post list in a body may name (ADR 0039): postListModel() of the site, which the intake
   // checks a list against, so that the list's dialog offers exactly that, with the labels the
   // dialog and the list's sentence show in the interface language, and the folder each
-  // taxonomy's terms are read from by name, the main language's on a site in several.
+  // taxonomy's terms are read from by name, the main language's on a site in several. Each
+  // body's field adds the type of its post, `within`, which a list ordered as related checks.
   const lists = (() => {
     const model = postListModel(description);
     const mainTag = several ? description.languages.find((language) => language.main).tag : null;
@@ -110,7 +111,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       return own(declared.label);
     };
     return {
-      types: Object.fromEntries(Object.entries(model.types).map(([name, { taxonomies, fields }]) => {
+      types: Object.fromEntries(Object.entries(model.types).map(([name, { taxonomies, ranks, fields }]) => {
         const type = description.types[name];
         return [name, {
           label: own(type.label),
@@ -119,6 +120,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
             const taxonomy = description.taxonomies[one.name];
             return { name: one.name, label: own(taxonomy.label), plural: own(taxonomy.plural), folder: mainTag ? `${taxonomy.collection}/${mainTag}` : taxonomy.collection };
           }),
+          ranks,
           fields: Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, { ...value, label: fieldLabel(type, field) }])),
         }];
       })),
@@ -622,7 +624,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       shares: () => (!sharing ? null : { name: SHARES_FIELD, label: say('shares'), widget: SHARES_WIDGET, required: false, languages: several ? description.languages.map(({ tag }) => tag) : [], ...within(SAME_IN_EACH) }),
       publishing: () => ({ name: 'publishing', label: say('publishing'), widget: PUBLISHING_WIDGET, required: false, ...within(SAME_IN_EACH) }),
       parent: () => (type.hierarchical ? { name: 'parent', label: say('parent'), ...relation(type.collection, POST_TITLE), required: false, ...within(SAME_IN_EACH) } : null),
-      body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, links, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
+      body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, links, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists: { ...lists, within: type.name } } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
       headline: () => (headline.length === 0 ? null : coreGroup('headline', say('groupHeadline'), headline)),
       terms: () => (terms.length === 0 ? null : termsGroup(terms)),
       own: () => (mine.length === 0 ? null : coreGroup('own', say('groupOwn'), mine)),

@@ -207,6 +207,7 @@ const cases = {
   'list-where-value': [() => inArticle('::post-list{type="story" presentation="list" where="readingTime=many"}'), inBlock('post-list')],
   'list-where-choice': [() => inArticle('::post-list{type="story" presentation="list" where="tone=quiet"}'), inBlock('post-list')],
   'list-related': [() => inArticle('::post-list{type="note" order="related" presentation="list"}'), inBlock('post-list')],
+  'list-related-post': [() => withFiles(Object.fromEntries([pagePost('aaaaaaaaaaaa', {}, '::post-list{type="story" order="related" presentation="list"}')])), inBlock('post-list')],
   'list-related-direction': [() => inArticle('::post-list{type="story" order="related" direction="ascending" presentation="list"}'), inBlock('post-list')],
   'list-order': [() => inArticle('::post-list{type="story" order="colour" presentation="list"}'), inBlock('post-list')],
   'link-target': [() => inArticle('<a href="/x/" target="_self">A link</a> here'), inBlock('paragraph')],

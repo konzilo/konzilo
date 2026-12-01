@@ -75,7 +75,7 @@ const paged = new WeakSet();
 // first slice. `pager` is null but for a list with pages in a post with an
 // address: the pager's data (pagerOf()).
 export async function postList(given, { post, shown = shownOnPage(), page = 1 } = {}) {
-  const read = settingsOf(given, post);
+  const read = settingsOf(given, post, { inBody: true });
   let at = 1;
   let address = null;
   if (read.settings.pages === true) {
@@ -217,7 +217,7 @@ async function pagesOf(entry) {
   if (withPages.length > 1) throw new Error(`a post list in ${entry.collection}/${entry.id}: ${british(SECOND_PAGED_LIST)}`);
   const shown = shownOnPage();
   for (const given of lists) {
-    const { query, settings } = settingsOf(given, entry);
+    const { query, settings } = settingsOf(given, entry, { inBody: true });
     const { pages } = await listed(query, { post: entry, shown, counting: settings.pages === true });
     if (settings.pages === true) return pages;
   }
@@ -341,8 +341,10 @@ async function listedEntry({ entry, typeName }) {
   return { entry, url: address === null ? null : `${base}${address}`, documents: await documentsOf(entry) };
 }
 
-// A list's settings, read and checked as the build checks a content file's.
-function settingsOf(given, post) {
+// A list's settings, read and checked as the build checks a content file's:
+// a list `inBody`, written in the body of `post`, as the type of that post
+// holds it, a template's own list as its code asks for it.
+function settingsOf(given, post, { inBody = false } = {}) {
   const problems = [];
   for (const [name, value] of Object.entries(given)) {
     const setting = attributes[name];
@@ -351,7 +353,7 @@ function settingsOf(given, post) {
     const allowed = fits && (!setting.values || setting.values.includes(value)) && (!setting.pattern || new RegExp(setting.pattern).test(String(value)));
     if (!allowed) problems.push(`the site cannot list by the setting ${JSON.stringify(name)} with the value ${JSON.stringify(value)}`);
   }
-  const read = problems.length > 0 ? { problems } : readPostList(given, site.lists, { attributes, side: 'file' });
+  const read = problems.length > 0 ? { problems } : readPostList(given, site.lists, { attributes, side: 'file', within: inBody && post ? typeOf(post)[0] : undefined });
   if (read.problems.length > 0) throw new Error(`a post list${post ? ` in ${post.collection}/${post.id}` : ''}: ${read.problems.map(british).join('; ')}`);
   return read;
 }
