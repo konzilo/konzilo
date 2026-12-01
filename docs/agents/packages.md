@@ -27,7 +27,7 @@ Every open issue of `konzilo/konzilo`, `konzilo/konzilo-design`, `konzilo/konzil
 
 ## Triaging a package
 
-Use the `mattpocock-skills:triage` skill on each sub-issue, in the order the package's body gives, one at a time with Thomas.
+Use the `mattpocock-skills:triage` skill on each sub-issue, in the order the package's body gives, one at a time with Thomas. When Thomas asks for the triage process, the package is triaged by proxy instead, as `docs/agents/proxy-triage.md` says.
 
 - **A plain issue** ends `ready-for-agent` with an agent brief, `ready-for-human`, `needs-info` or `wontfix`, as the skill says.
 - **A spec** (a title starting `Spec:`) is grilled with the `mattpocock-skills:grilling` and `mattpocock-skills:domain-modeling` skills until its open questions are settled.
