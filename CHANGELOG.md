@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.17.0] – 2026-12-01
+
 ### Added
 
 - A type of the site's own may have a field of the type `document`, `{ "type": "document", "control": "document" }`, with `"most"` where it is limited, `"most": 1` for one document, which names documents of the document library by their entries' IDs, `document-library/<ID>.json` in the source, each with its title, slug, file, page count and cover, and its PDF in Git LFS in the source's `documents/`. For each document a published post names, a build publishes the PDF at `documents/<slug>.pdf` in the content folder, beside its facts, `documents/<slug>.json`, with its title, type, size, page count, hash and cover, and the post's field holds its address, `/documents/<slug>.pdf`; a draft or a scheduled post publishes nothing of it, and a document no published post names any longer leaves the content folder. A corrected file keeps its address and rewrites no post. A build reads a document's size and hash from its LFS pointer, as Git holds it, never from the file's bytes, fetches only the documents a source file names, and refuses, naming the post and the field, a document whose entry or file is gone, that is no PDF, that is larger than 100 MB, that has a file of its own for a language, whose slug another document has, or whose file the source holds as itself rather than in Git LFS. The content repository keeps `documents/*.pdf` in Git LFS, by a `.gitattributes` the build writes, and pushes their LFS objects with it.
