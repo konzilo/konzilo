@@ -7,10 +7,10 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 
-import { DOCUMENTS_FOLDER, lfsObject } from '../format/documents.js';
 import { gitEnvironment } from '../forgejo.js';
-import { walk } from '../intake/content-folder.js';
-import { documentsIn, namedDocumentOriginals } from '../intake/document-originals.js';
+import { MEDIA_FOLDER } from '../format/masters.js';
+import { sourceFilesIn, walk } from '../intake/content-folder.js';
+import { checkOutLeavingDocuments, documentsIn, fetchDocuments } from '../intake/document-originals.js';
 
 const run = promisify(execFile);
 
@@ -28,19 +28,6 @@ export function gitSource({ remote, user, token, folder, home, now = Date.now, c
   const git = (...args) => command('git', args, { cwd: folder, env: environment, maxBuffer: 1024 * 1024 * 64 });
   let asked = -Infinity;
   let head = null;
-  // The documents' objects fetched, by their SHA-256.
-  const fetched = new Set();
-
-  // The originals among `paths` whose objects the checkout neither holds nor has fetched.
-  const unfetched = (paths) => paths.filter((path) => {
-    let pointer;
-    try {
-      pointer = lfsObject(readFileSync(join(folder, path)).subarray(0, 1025));
-    } catch {
-      return false;
-    }
-    return pointer !== null && !fetched.has(pointer.oid) && !existsSync(join(folder, '.git', 'lfs', 'objects', pointer.oid.slice(0, 2), pointer.oid.slice(2, 4), pointer.oid));
-  });
 
   return {
     // `within`: how old a checkout may be, for what cannot wait for the usual.
@@ -54,9 +41,7 @@ export function gitSource({ remote, user, token, folder, home, now = Date.now, c
         await git('lfs', 'install', '--local', '--skip-repo');
       }
       try {
-        await git('config', 'lfs.fetchexclude', `${DOCUMENTS_FOLDER}/**`);
-        await git('fetch', '--quiet', '--depth=1', 'origin', 'main');
-        await git('reset', '--quiet', '--hard', 'FETCH_HEAD');
+        await checkOutLeavingDocuments(git, ['--depth=1']);
         head = (await git('rev-parse', 'HEAD')).stdout.trim();
         asked = now();
       } catch (error) {
@@ -66,21 +51,21 @@ export function gitSource({ remote, user, token, folder, home, now = Date.now, c
     },
     head: () => head,
     // What a document's original is, by its path, as documentsIn() gives it, with the object of
-    // each a saved file or one of `texts`, the drafts', names fetched first. One that cannot be
-    // fetched now is fetched at the next ask, and the intake refuses its post meanwhile.
-    async documents(texts = []) {
-      const named = unfetched(namedDocumentOriginals(folder, texts));
-      if (named.length > 0) {
-        try {
-          await git('lfs', 'fetch', `--include=${named.join(',')}`, '--exclude=', 'origin');
-          for (const path of named) fetched.add(lfsObject(readFileSync(join(folder, path)).subarray(0, 1025)).oid);
-        } catch (error) {
-          warn(`The preview could not fetch the documents its posts name: ${error.message}`);
-        }
+    // each original at `paths`, those the saved files and the drafts name, fetched first where the
+    // checkout does not hold it. One that cannot be fetched now is fetched at the next ask, and the
+    // intake refuses its post meanwhile.
+    async documents(paths = []) {
+      const known = documentsIn(folder);
+      const missing = paths.filter((path) => known(path)?.held === false);
+      if (missing.length === 0) return known;
+      try {
+        await fetchDocuments(git, missing);
+      } catch (error) {
+        warn(`The preview could not fetch the documents its posts name: ${error.message}`);
       }
       return documentsIn(folder);
     },
-    files: () => walk(folder).map((path) => relative(folder, path)).filter((path) => !path.startsWith('media/') && !path.startsWith('documents/')).map((path) => ({ path, contents: readFileSync(join(folder, path), 'utf8') })),
-    originals: () => walk(folder).map((path) => relative(folder, path)).filter((path) => path.startsWith('media/')).map((path) => ({ path, contents: () => readFileSync(join(folder, path)) })),
+    files: () => sourceFilesIn(folder),
+    originals: () => walk(join(folder, MEDIA_FOLDER)).map((path) => ({ path: relative(folder, path), contents: () => readFileSync(path) })),
   };
 }

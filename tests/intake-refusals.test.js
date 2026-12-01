@@ -121,6 +121,7 @@ const cases = {
   'document-original': [() => withDocument({ documents: () => null }), { field: 'file' }],
   'document-large': [() => withDocument({ documents: originalOf(PDF_BYTES, 100_000_001) }), { field: 'file' }],
   'document-kind': [() => withDocument({ documents: originalOf(Buffer.from('PK\x03\x04')) }), { field: 'file' }],
+  'document-plain': [() => withDocument({ documents: () => ({ plain: true }) }), { field: 'file' }],
   'document-pointer': [() => withDocument({ documents: (path) => ({ ...originalOf()(path), head: () => null }) }), { field: 'file' }],
   'documents-most': [() => withDocument({ file: ['d0c000000001', 'd0c000000002'] }), { field: 'file' }],
   'link-document-fragment': [() => withDocument({ file: null, more: { 'reports/aaaaaaaaaaaa.md': sourcePost({ title: 'A report', slug: 'a-report', status: 'published' }, 'See [page 2](konzilo:d0c000000001#page=2).') } }), inBlock('paragraph')],

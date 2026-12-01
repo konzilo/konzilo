@@ -6,7 +6,7 @@
 
 import { ACCEPT_LENGTH, ACCEPT_RANGES, markdownAddress } from '../markdown-negotiation.js';
 import { CONSENT_SCRIPTS } from '../consent/registry.js';
-import { DOCUMENT_HEADERS, documentAddress, documentTag, SPLAT } from '../format/documents.js';
+import { DOCUMENT_HASH, DOCUMENT_HEADERS, documentAddress, documentTag, slugOfAddress, SPLAT } from '../format/documents.js';
 
 // The names a release may set, and nothing the web server reads as its own.
 const HEADER_NAMES = new Set(['Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy', 'Content-Security-Policy', 'Reporting-Endpoints', 'X-Frame-Options', 'Permissions-Policy', 'Cross-Origin-Opener-Policy']);
@@ -84,8 +84,13 @@ export function releaseHeaders(text) {
 
 const headerRule = ([name, value]) => `\t${name} ${quoted(value)}`;
 
-// A document's line in `_documents`: its address and its original's SHA-256, one space between.
-const DOCUMENT_LINE = /^(\/documents\/([a-z0-9_-]+)\.pdf) ([0-9a-f]{64})$/;
+// A document's line in `_documents`, `line`: its address and its original's SHA-256, one space
+// between, as { address, slug, hash }, or null.
+function documentLine(line) {
+  const [address, hash, ...rest] = line.split(' ');
+  const slug = slugOfAddress(address);
+  return rest.length === 0 && slug !== null && address === documentAddress(slug) && DOCUMENT_HASH.test(hash ?? '') ? { address, slug, hash } : null;
+}
 
 // What the web server takes of a release's `_documents`, `text`, the list of the documents among
 // its pages, which its build wrote and is therefore untrusted: `<address> <SHA-256>`, each line
@@ -99,8 +104,8 @@ export function releaseDocuments(text, holds) {
   text.split('\n').forEach((line, at) => {
     if (line === '') return;
     const number = at + 1;
-    const [, address, slug, hash] = DOCUMENT_LINE.exec(line) ?? [];
-    if (address === undefined || address !== documentAddress(slug)) refuse('_documents', number, 'a line is a document\'s address, /documents/<slug>.pdf, and its SHA-256, in lowercase, one space between');
+    const { address, slug, hash } = documentLine(line) ?? {};
+    if (address === undefined) refuse('_documents', number, 'a line is a document\'s address, /documents/<slug>.pdf, and its SHA-256, in lowercase, one space between');
     if (seen.has(address)) refuse('_documents', number, `${address} comes twice`);
     seen.add(address);
     if (!holds(address.slice(1))) refuse('_documents', number, `${address} is no file of the release`);

@@ -10,6 +10,7 @@ import { optimize } from 'svgo';
 import { DOCUMENT_LIBRARY_FOLDER } from '../format/documents.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { isLosslessWebp, kindOf, LONGEST_SIDE, MOST_BYTES } from '../format/originals.js';
+import { namedEntries } from './document-originals.js';
 import { svgProblem, svgSize } from './svg.js';
 import { say } from './words.js';
 
@@ -71,7 +72,7 @@ export async function originalFacts(bytes, existing = null) {
 // take as long as a site can wait. It looks for a name in the text, with no escapes, whatever
 // form the text gives it in, so a name found by chance costs a read and nothing else. A document's
 // cover is named by its entry in the document library, which counts only where another file names
-// the entry by its ID, as a post that names the document does.
+// the entry by its ID, as a post that names the document does (namedEntries()).
 export function namedOriginals(originals, files) {
   const asText = ({ contents }) => (typeof contents === 'string' ? contents : Buffer.from(contents).toString('utf8'));
   const inLibrary = (path, folder) => path.startsWith(`${folder}/`);
@@ -79,9 +80,7 @@ export function namedOriginals(originals, files) {
     .filter(({ path }) => !inLibrary(path, IMAGE_LIBRARY_FOLDER) && !inLibrary(path, DOCUMENT_LIBRARY_FOLDER))
     .map(asText)
     .join('\n');
-  const covers = files
-    .filter(({ path }) => inLibrary(path, DOCUMENT_LIBRARY_FOLDER) && named.includes(path.slice(DOCUMENT_LIBRARY_FOLDER.length + 1).replace(/\.json$/, '')))
-    .map(asText);
+  const covers = namedEntries(files).map(asText);
   const text = [named, ...covers].join('\n').replaceAll('\\', '');
   return originals.filter(({ path }) => {
     const name = path.slice(path.indexOf('/') + 1);

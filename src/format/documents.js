@@ -28,6 +28,10 @@ export const MOST_DOCUMENT_BYTES = 100_000_000;
 // The one type of document the site takes, by its word in the facts file.
 export const PDF = 'pdf';
 
+// A document's slug, as an entry of the document library gives it and its address and its files in
+// the content folder name it.
+export const DOCUMENT_SLUG = /^[a-z0-9_-]+$/;
+
 // The address a document is published at, which stays when its file is corrected.
 export const documentAddress = (slug) => `/${DOCUMENTS_FOLDER}/${slug}.pdf`;
 
@@ -62,24 +66,13 @@ export const factsFile = (slug) => `${DOCUMENTS_FOLDER}/${slug}.json`;
 // it, or null.
 export function slugOfAddress(address) {
   if (typeof address !== 'string') return null;
-  return /^(?:\/|(?:\.\.\/)*)documents\/([a-z0-9_-]+)\.pdf$/.exec(address)?.[1] ?? null;
+  const [folder, name] = /^(?:\/|(?:\.\.\/)*)([^/]*)\/([^/]*)\.pdf$/.exec(address)?.slice(1) ?? [];
+  return folder === DOCUMENTS_FOLDER && DOCUMENT_SLUG.test(name) ? name : null;
 }
 
 // Whether bytes are a PDF, by its first bytes, whatever its name says.
 export const isPdf = (bytes) => bytes.length >= 5 && String.fromCharCode(...bytes.subarray(0, 5)) === '%PDF-';
 
-// The LFS object a Git LFS pointer names, { oid, size }, `oid` its SHA-256, or null for what is
-// no pointer. A pointer is a small text file, so what is larger is none.
-export function lfsObject(bytes) {
-  if (bytes.length > 1024) return null;
-  const text = Buffer.from(bytes).toString('utf8');
-  if (!text.startsWith('version https://git-lfs')) return null;
-  const oid = /^oid sha256:([0-9a-f]{64})$/m.exec(text)?.[1];
-  const size = /^size (\d+)$/m.exec(text)?.[1];
-  return oid && size ? { oid, size: Number(size) } : null;
-}
-
-const SLUG = /^[a-z0-9_-]+$/;
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const filled = (value) => typeof value === 'string' && value.trim() !== '';
 
@@ -96,6 +89,27 @@ function originalName(address) {
   }
 }
 
+// The originals an entry of the document library, `value` as JSON holds it, names, each its name
+// below `documents/`, once each, in the entry's order: each its `file` gives, one for every language
+// or one by locale, whatever else the entry holds or lacks, and none of an address no original has.
+export function entryOriginals(value) {
+  const given = isObject(value) ? value.file : undefined;
+  const files = typeof given === 'string' ? [given] : isObject(given) ? Object.values(given) : [];
+  return [...new Set(files.map(originalName).filter((name) => name !== null))];
+}
+
+// The slug an entry of the document library, `value` as JSON holds it, gives, or null where it gives
+// none a document can have.
+export const entrySlug = (value) => (isObject(value) && typeof value.slug === 'string' && DOCUMENT_SLUG.test(value.slug) ? value.slug : null);
+
+// An entry's title, `title` as it gives it, once for every language or by locale, in the first of
+// `locales` it has one in, else the first it has; or null where it has none.
+export function entryTitle(title, locales) {
+  if (filled(title)) return title.trim();
+  if (!isObject(title)) return null;
+  return [...locales, ...Object.keys(title)].map((locale) => title[locale]).find(filled)?.trim() ?? null;
+}
+
 // The source files an entry of the document library names, as paths in the source, once each, in
 // the entry's order: each original its `file` gives, below `documents/`, one for every language or
 // one by locale, then its cover's original, below `media/`; whatever else the entry holds or lacks,
@@ -103,8 +117,7 @@ function originalName(address) {
 // takes from the history (ADR 0077, ADR 0078).
 export function documentEntryFiles(value) {
   if (!isObject(value)) return [];
-  const files = typeof value.file === 'string' ? [value.file] : isObject(value.file) ? Object.values(value.file) : [];
-  const originals = files.map(originalName).filter((name) => name !== null).map((name) => `${DOCUMENTS_FOLDER}/${name}`);
+  const originals = entryOriginals(value).map((name) => `${DOCUMENTS_FOLDER}/${name}`);
   const [, cover] = /^\/?media\/([^?#]+)$/.exec(isObject(value.cover) && typeof value.cover.src === 'string' ? value.cover.src.trim() : '') ?? [];
   let coverPath = null;
   if (cover !== undefined) {
@@ -137,7 +150,7 @@ export function readDocumentEntry(value, locales) {
   if (!isObject(value)) return { problem: 'entry' };
   const title = byLocale(value.title, locales);
   if (title === null) return { problem: 'title' };
-  if (typeof value.slug !== 'string' || !SLUG.test(value.slug)) return { problem: 'slug' };
+  if (entrySlug(value) === null) return { problem: 'slug' };
   const files = typeof value.file === 'string' ? [value.file] : isObject(value.file) && Object.keys(value.file).length > 0 && Object.keys(value.file).every((locale) => locales.includes(locale)) ? Object.values(value.file) : null;
   const originals = files?.map(originalName);
   if (!originals || originals.includes(null)) return { problem: 'file' };
