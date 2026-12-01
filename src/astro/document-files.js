@@ -2,30 +2,35 @@
 // published file `documents/<slug>.pdf` beside its facts `documents/<slug>.json`, at its address,
 // `/documents/<slug>.pdf`, which comes before every rule. A build copies each into the release and
 // lists it with its hash in `_documents`, for the web server, which gives it its headers and its
-// ETag; Astro's dev server serves each from the content folder as it is now, with the same.
+// ETag; Astro's dev server serves each from the content folder as it is now, with the same. Each
+// reads a document's facts by factsIn(), as a body's link to it does (document-links.js).
 
-import { constants, copyFileSync, createReadStream, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { constants, copyFileSync, createReadStream, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { DOCUMENTS_FOLDER, documentAddress, documentFile, documentHeaders, documentTag, factsFile, slugOfAddress } from '../format/documents.js';
+import { DOCUMENTS_FOLDER, documentAddress, documentFile, documentHeaders, documentTag, factsFile, readFacts, slugOfAddress } from '../format/documents.js';
 
 // The list of a release's documents in the build's output, never served.
 export const DOCUMENT_LIST = '_documents';
 
-const HASH = /^[0-9a-f]{64}$/;
-
-// The document of `slug` the content folder `folder` holds, { slug, address, file, hash, size },
-// `file` its published file, or null where its file or a hash in its facts is missing.
-function documentIn(folder, slug) {
-  const file = join(folder, documentFile(slug));
-  const found = statSync(file, { throwIfNoEntry: false });
-  if (!found?.isFile()) return null;
-  let hash;
+// The facts of the document of `slug` in the content folder `folder`, as readFacts() gives them,
+// or null where it has none. Read anew each time, so that the dev server and the live preview
+// have a corrected file's.
+export function factsIn(folder, slug) {
   try {
-    ({ hash } = JSON.parse(readFileSync(join(folder, factsFile(slug)), 'utf8')));
+    return readFacts(readFileSync(join(folder, factsFile(slug))));
   } catch {
     return null;
   }
-  return typeof hash === 'string' && HASH.test(hash) ? { slug, address: documentAddress(slug), file, hash, size: found.size } : null;
+}
+
+// The document of `slug` the content folder `folder` holds, { slug, address, file, hash, size },
+// `file` its published file, or null where its file or its facts are missing.
+function contentDocument(folder, slug) {
+  const file = join(folder, documentFile(slug));
+  const found = statSync(file, { throwIfNoEntry: false });
+  if (!found?.isFile()) return null;
+  const facts = factsIn(folder, slug);
+  return facts === null ? null : { slug, address: documentAddress(slug), file, hash: facts.hash, size: found.size };
 }
 
 // The documents the content folder `folder` holds, by their slugs, sorted.
@@ -36,16 +41,24 @@ export function contentDocuments(folder) {
   } catch {
     return [];
   }
-  return names.map((name) => /^([a-z0-9_-]+)\.json$/.exec(name)?.[1]).filter(Boolean).sort().map((slug) => documentIn(folder, slug)).filter(Boolean);
+  return names.map((name) => /^([a-z0-9_-]+)\.json$/.exec(name)?.[1]).filter(Boolean).sort().map((slug) => contentDocument(folder, slug)).filter(Boolean);
 }
 
-// Copies each document of the content folder `folder` into the build's output `dir`, at the path
-// of its address, and gives them as contentDocuments() does.
+// Puts each document of the content folder `folder` into the build's output `dir`, at the path
+// of its address, and gives them as contentDocuments() does: a hard link to the content folder's
+// file, so that a build costs no copy of a large report, or a copy, as clonable as it can be,
+// where a link cannot reach, on another file system. Nothing writes to a file of the output.
 export function writeDocuments(dir, folder) {
   const documents = contentDocuments(folder);
   for (const { slug, file } of documents) {
     mkdirSync(join(dir, DOCUMENTS_FOLDER), { recursive: true });
-    copyFileSync(file, join(dir, documentFile(slug)), constants.COPYFILE_FICLONE);
+    const to = join(dir, documentFile(slug));
+    rmSync(to, { force: true });
+    try {
+      linkSync(file, to);
+    } catch {
+      copyFileSync(file, to, constants.COPYFILE_FICLONE);
+    }
   }
   return documents;
 }
@@ -71,7 +84,7 @@ export function devDocuments(folder, base = '/') {
     const path = new URL(request.url, 'http://dev').pathname;
     if (!path.startsWith(`${prefix}/`)) return next();
     const slug = slugOfAddress(path.slice(prefix.length));
-    const document = slug === null ? null : documentIn(folder(), slug);
+    const document = slug === null ? null : contentDocument(folder(), slug);
     if (document === null) return next();
     const tag = documentTag(document.hash);
     for (const [name, value] of documentHeaders(`${slug}.pdf`)) response.setHeader(name, value);

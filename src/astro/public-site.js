@@ -80,3 +80,12 @@ export function publicSite(url = null) {
   const { locale } = pageLanguage(url.pathname, languages, import.meta.env?.BASE_URL ?? '/');
   return Object.freeze({ locale, languageTag: languageTag(locale), origin: host });
 }
+
+// The language tag of `language`, as a template's helper takes it: the page's address,
+// Astro.url, whose language it takes (publicSite()), or a language tag such as `sv-SE`, or a
+// locale such as `sv_SE`, written as a tag.
+export function languageTagOf(language) {
+  if (language instanceof URL) return publicSite(language).languageTag;
+  if (typeof language === 'string' && language !== '') return languageTag(language);
+  throw new Error('longDate(), ordered(), documentOf() and metaLine() take the page\'s language as its address, Astro.url, or a language tag, such as sv-SE');
+}

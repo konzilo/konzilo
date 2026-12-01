@@ -3,7 +3,7 @@
 
 import { keepsOrder } from '../format/built-in-types.js';
 import { hashDigits, masterStem } from '../format/masters.js';
-import { documentField } from './documents.js';
+import { documentFieldValue } from './documents.js';
 import { bodyHands } from './post-file.js';
 import { linkTarget } from './resolve.js';
 import { fieldValued, say } from './words.js';
@@ -67,7 +67,7 @@ export function contextFor(post, run, from) {
       return master;
     },
     terms: (field, value) => termField(field, value, post, run),
-    documents: (field, value) => documentField(field, value, post, run),
+    documents: (field, value) => documentFieldValue(field, value, post, run),
   };
 }
 

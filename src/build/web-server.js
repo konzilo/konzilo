@@ -12,19 +12,13 @@ import { DOCUMENT_HEADERS, documentAddress, documentTag, SPLAT } from '../format
 const HEADER_NAMES = new Set(['Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy', 'Content-Security-Policy', 'Reporting-Endpoints', 'X-Frame-Options', 'Permissions-Policy', 'Cross-Origin-Opener-Policy']);
 
 // The folders whose files have headers of their own. The consent scripts' may have one: a cache
-// lifetime, public and short. The documents' have those a document must have, each as it must be
-// (DOCUMENT_HEADERS), and may leave one out, but its file is named by the address alone.
+// lifetime, public and short. The documents' have exactly those a document is served with
+// (DOCUMENT_HEADERS), each once and as it is there, its file named by the address alone.
 const CONSENT_SECTION = `${CONSENT_SCRIPTS}*`;
 const CONSENT_CACHE = /^public, max-age=[0-9]{1,5}$/;
 const DOCUMENTS_SECTION = DOCUMENT_HEADERS.path;
 const SECTIONS = new Map([[CONSENT_SECTION, 'consent'], [DOCUMENTS_SECTION, 'documents']]);
-const DOCUMENT_VALUES = new Map([
-  ['Content-Type', [/^application\/pdf$/, 'application/pdf alone']],
-  ['X-Content-Type-Options', [/^nosniff$/, 'nosniff alone']],
-  ['Content-Security-Policy', [/^.+$/, 'a policy']],
-  ['Content-Disposition', [new RegExp(`^(?:inline|attachment); filename="${SPLAT}"$`), `inline or attachment, with the file name ${SPLAT}`]],
-  ['Cache-Control', [/^.+$/, 'a cache\'s rule']],
-]);
+const DOCUMENT_VALUES = new Map(DOCUMENT_HEADERS.headers);
 const LONGEST_HEADER = 65_536;
 const REDIRECTS = new Set(['301', '302', '303', '307', '308']);
 const NOTHING_THERE = new Set(['404', '410']);
@@ -50,7 +44,7 @@ const escapedForPattern = (text) => text.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
 
 // `_headers` as `header` holds it: `/*`, then one indented `Name: value` per header; and then,
 // or not, each once and in any order, the consent scripts' folder, with their Cache-Control alone,
-// and the documents', with those a document has. Returns { every, consent, documents }, each
+// and the documents', with each header a document is served with, once, in any order. Returns { every, consent, documents }, each
 // [name, value] in order, or refuses the file whole.
 export function releaseHeaders(text) {
   const lines = text.split('\n').filter((line) => line !== '');
@@ -77,10 +71,14 @@ export function releaseHeaders(text) {
     if (!PLAIN.test(value) || HIS_OWN.test(value)) refuse('_headers', at + 1, `the value of ${name} holds what the web server would read as its own`);
     if (value.length > LONGEST_HEADER) refuse('_headers', at + 1, `${name} is longer than a host takes`);
     if (section === 'consent' && !CONSENT_CACHE.test(value)) refuse('_headers', at + 1, `${CONSENT_SECTION} takes a public cache lifetime alone, such as public, max-age=300`);
-    if (section === 'documents' && !DOCUMENT_VALUES.get(name)[0].test(value)) refuse('_headers', at + 1, `the ${name} of ${DOCUMENTS_SECTION} is ${DOCUMENT_VALUES.get(name)[1]}`);
+    if (section === 'documents' && value !== DOCUMENT_VALUES.get(name)) refuse('_headers', at + 1, `the ${name} of ${DOCUMENTS_SECTION} is ${DOCUMENT_VALUES.get(name)}`);
     seen.add(name);
     headers[section].push([name, value]);
   });
+  if (sections.has(DOCUMENTS_SECTION)) {
+    const missing = [...DOCUMENT_VALUES.keys()].find((name) => !headers.documents.some(([given]) => given === name));
+    if (missing) refuse('_headers', null, `${DOCUMENTS_SECTION} has no ${missing}`);
+  }
   return headers;
 }
 
@@ -231,6 +229,7 @@ const answering = (name, to, status, keeps) => [
 // source with a query, and the path Caddy has decoded for the others.
 export function webRules({ headers = '', redirects = '', origin = null, documents = [] }) {
   const header = releaseHeaders(headers);
+  if (documents.length > 0 && header.documents.length === 0) refuse('_headers', null, `${DOCUMENTS_SECTION} has no headers, and the release holds documents`);
   const { path, address } = redirectRows(redirects);
   return [
     ...pageAndDocumentRules(header.every, header.documents, documents),

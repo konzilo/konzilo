@@ -321,17 +321,33 @@ describe('a release\'s documents', () => {
     assert.deepEqual(releaseHeaders(headersFile(PAGES, [DOCUMENT_HEADERS])).documents, DOCUMENT_HEADERS.headers);
   });
 
-  test('take their section of `_headers` once, with no header but theirs, each as a document must have it', () => {
-    const refusedSection = (lines, words) => assert.throws(() => releaseHeaders(`/*\n  X-Content-Type-Options: nosniff\n/documents/*\n${lines.map((line) => `  ${line}`).join('\n')}\n`), (error) => error instanceof RefusedRules && words.test(error.message), `${lines}: ${words}`);
-    refusedSection(['Set-Cookie: a=b'], /Set-Cookie is no header a release may set for \/documents\/\*/);
-    refusedSection(['Content-Type: text/html'], /Content-Type of \/documents\/\* is application\/pdf alone/);
-    refusedSection(['Content-Disposition: inline; filename="report.pdf"'], /Content-Disposition of \/documents\/\* is inline or attachment, with the file name :splat/);
-    refusedSection(['X-Content-Type-Options: sniff'], /X-Content-Type-Options of \/documents\/\* is nosniff alone/);
-    refusedSection(['Cache-Control: public, no-cache', 'Cache-Control: no-store'], /Cache-Control comes twice/);
-    assert.throws(() => releaseHeaders(`/*\n  X-Content-Type-Options: nosniff\n/documents/*\n  Cache-Control: no-cache\n/documents/*\n  Cache-Control: no-cache\n`), /once/);
-    // The consent scripts' section and the documents' may come in either order.
-    const both = releaseHeaders('/*\n  X-Content-Type-Options: nosniff\n/documents/*\n  Cache-Control: public, no-cache\n/_konzilo/consent/*\n  Cache-Control: public, max-age=300\n');
-    assert.deepEqual([both.documents, both.consent], [[['Cache-Control', 'public, no-cache']], [['Cache-Control', 'public, max-age=300']]]);
+  // The release is untrusted: a document is served with exactly the headers settled for it, so
+  // that no build can give it a weaker policy, a cache's own rule, or a download in its place.
+  test('take their section of `_headers` once, with each header a document must have, once, as it must have it, and no other', () => {
+    const section = (lines) => `/*\n  X-Content-Type-Options: nosniff\n/documents/*\n${lines.map((line) => `  ${line}`).join('\n')}\n`;
+    const settled = DOCUMENT_HEADERS.headers.map(([name, value]) => `${name}: ${value}`);
+    const refusedSection = (lines, words) => assert.throws(() => releaseHeaders(section(lines)), (error) => error instanceof RefusedRules && words.test(error.message), `${lines}: ${words}`);
+    const replaced = (name, value) => settled.map((line) => (line.startsWith(`${name}:`) ? `${name}: ${value}` : line));
+    refusedSection([...settled, 'Set-Cookie: a=b'], /Set-Cookie is no header a release may set for \/documents\/\*/);
+    refusedSection(replaced('Content-Type', 'text/html'), /Content-Type of \/documents\/\* is application\/pdf/);
+    refusedSection(replaced('Content-Disposition', 'inline; filename="report.pdf"'), /Content-Disposition of \/documents\/\* is inline; filename=":splat"/);
+    refusedSection(replaced('Content-Disposition', 'attachment; filename=":splat"'), /Content-Disposition of \/documents\/\* is inline; filename=":splat"/);
+    refusedSection(replaced('X-Content-Type-Options', 'sniff'), /X-Content-Type-Options of \/documents\/\* is nosniff/);
+    refusedSection(replaced('Content-Security-Policy', "default-src 'self'"), /Content-Security-Policy of \/documents\/\* is sandbox/);
+    refusedSection(replaced('Cache-Control', 'public, max-age=31536000'), /Cache-Control of \/documents\/\* is public, no-cache/);
+    refusedSection([...settled, 'Cache-Control: public, no-cache'], /Cache-Control comes twice/);
+    refusedSection(settled.filter((line) => !line.startsWith('Content-Security-Policy:')), /\/documents\/\* has no Content-Security-Policy/);
+    refusedSection(settled.filter((line) => !line.startsWith('Cache-Control:')), /\/documents\/\* has no Cache-Control/);
+    assert.throws(() => releaseHeaders(`${section(settled)}/documents/*\n${settled.map((line) => `  ${line}`).join('\n')}\n`), /once/);
+    // In any order, and the consent scripts' section and the documents' in either order too.
+    const both = releaseHeaders(`${section([...settled].reverse())}/_konzilo/consent/*\n  Cache-Control: public, max-age=300\n`);
+    assert.deepEqual([both.documents, both.consent], [[...DOCUMENT_HEADERS.headers].reverse(), [['Cache-Control', 'public, max-age=300']]]);
+  });
+
+  test('are refused where the release lists a document and `_headers` holds no headers for one', () => {
+    const documents = releaseDocuments(`/documents/report.pdf ${HASH}\n`, RELEASE);
+    refused({ headers: headersFile(PAGES), documents }, /_headers: \/documents\/\* has no headers, and the release holds documents/);
+    refused({ documents }, /_headers: \/documents\/\* has no headers, and the release holds documents/);
   });
 });
 

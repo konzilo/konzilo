@@ -137,6 +137,25 @@ export function readDocumentEntry(value, locales) {
 // pages, its original's SHA-256, and its cover, a master and its alt text, or null.
 export const factsText = ({ title, size, pages, hash, cover }) => `${JSON.stringify({ title, type: PDF, size, pages, hash, cover }, null, 2)}\n`;
 
+// A document's SHA-256, its original's, as its facts file and a release's list of its documents
+// write it.
+export const DOCUMENT_HASH = /^[0-9a-f]{64}$/;
+
+// A document's facts file, its text or bytes, read as factsText() writes it: { title, type, size,
+// pages, hash, cover }, or null for one that is not, without a type the site takes, a size in
+// whole bytes, or a hash. What reads the facts file raw reads it here; a site's templates read it
+// through its content collection, whose schema holds the same (collections.js).
+export function readFacts(text) {
+  let facts;
+  try {
+    facts = JSON.parse(String(text));
+  } catch {
+    return null;
+  }
+  if (!isObject(facts) || facts.type !== PDF || !(Number.isSafeInteger(facts.size) && facts.size >= 0) || typeof facts.hash !== 'string' || !DOCUMENT_HASH.test(facts.hash)) return null;
+  return { title: facts.title, type: facts.type, size: facts.size, pages: facts.pages ?? null, hash: facts.hash, cover: facts.cover ?? null };
+}
+
 // The units a document's size is said in, each a thousand of the one before, as a download's size
 // is given.
 const SIZE_UNITS = ['B', 'kB', 'MB', 'GB'];

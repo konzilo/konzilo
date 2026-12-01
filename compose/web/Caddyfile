@@ -29,7 +29,7 @@
 # `--watch`, and reloads only when they have changed. There are none before the first build.
 :{$KONZILO_PORT_SITE} {
 	import own_hosts
-	# Where its files are, which its errors read too.
+	# Where its files are, which its errors read too, until the release's rules name its own.
 	root * /srv/site/current/pages
 	# The log of addresses not found (ADR 0040): a line for each 404 the host answers a GET or a
 	# HEAD of a path of at most 300 characters, none below /_konzilo/, with the time and the path as
@@ -63,7 +63,10 @@
 		}
 	}
 	handle {
-		import /srv/site/current/web-rules*.caddy
+		# The release's rules, given the folder its releases are in, from which they name the pages
+		# they go with first (src/build/release.js): the pages and the rules of one release go live
+		# together, as this server takes the rules, never one release's rules with another's pages.
+		import /srv/site/current/web-rules*.caddy /srv/site
 		# Search (ADR 0053): the route to Typesense, with its key, which every build writes outside
 		# the releases, where no visitor reaches it; none before the first build.
 		import /srv/search/search-route*.caddy
