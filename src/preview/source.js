@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { gitEnvironment } from '../forgejo.js';
 import { MEDIA_FOLDER } from '../format/masters.js';
 import { sourceFilesIn, walk } from '../intake/content-folder.js';
-import { checkOutLeavingDocuments, documentsIn, fetchDocuments } from '../intake/document-originals.js';
+import { checkOutLeavingDocuments, documentsIn, fetchDocuments } from '../source-checkout.js';
 
 const run = promisify(execFile);
 

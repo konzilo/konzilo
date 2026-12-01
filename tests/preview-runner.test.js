@@ -833,6 +833,29 @@ describe('a document a draft or a scheduled post names', () => {
     assert.equal(refreshes(), 3 + 1);
   });
 
+  test('an ID asked for in vain is asked for again once a refresh brings commits, as an upload whose commit came late is', async () => {
+    const content = makeFolder();
+    const held = {};
+    const { source, refreshes } = sourceOf(held);
+    let head = 'a-commit';
+    source.head = () => head;
+    const take = (body) => preview.take({ path: 'reports/aaaaaaaaaaaa.md', fields: { title: 'A report', file: 'd0c000000001', body } });
+    const preview = previewRunner({ site: reports, content, source, now: () => new Date('2026-11-03T12:00:00Z') });
+    await take('W');
+    await take('Wo');
+    assert.equal(refreshes(), 2 + 1, 'asked for once at this head');
+    head = 'another-commit';
+    await take('Wor');
+    assert.equal(refreshes(), 3 + 2, 'asked for again once at the new head');
+    await take('Word');
+    assert.equal(refreshes(), 4 + 2, 'and not again while the head stays');
+    held['document-library/d0c000000001.json'] = entry;
+    head = 'the-upload';
+    const shown = await take('Words');
+    assert.deepEqual(shown.refusals, []);
+    assert.equal(refreshes(), 5 + 2, 'what is found is not asked for');
+  });
+
   test('a line in a code block names nothing, and has nothing asked again', async () => {
     const content = makeFolder();
     const { source, refreshes } = sourceOf({});

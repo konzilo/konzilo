@@ -241,7 +241,7 @@ export async function purgePassage({ source, content, passage, by, at, pushedBy,
       return {
         source: rulesWithout(found),
         content: () => rulesWithout(published),
-        outcome: { changed: { files: new Set(found.versions.map(({ path }) => path)).size, revisions: found.versions.length, messages: found.messages.length } },
+        outcome: async () => ({ changed: { files: new Set(found.versions.map(({ path }) => path)).size, revisions: found.versions.length, messages: found.messages.length } }),
       };
     },
   });

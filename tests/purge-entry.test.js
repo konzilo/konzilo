@@ -191,7 +191,7 @@ describe('a purge of a deleted image library entry', () => {
     assert.ok(!paths.has('media/meadow.jpg'), 'its own original goes');
     assert.ok(paths.has('media/named.jpg'), 'a current file names it');
     assert.ok(paths.has('media/shared.jpg'), 'another entry names it, deleted or not');
-    assert.deepEqual(result.originals, [{ oid: oidOf(own), size: own.length }]);
+    assert.deepEqual(result.sourceObjects, [{ oid: oidOf(own), size: own.length }]);
     const freshContent = cloned(content.bare);
     assert.ok(![...everyPath(freshContent)].some((path) => path.startsWith('media/meadow-')), 'the masters made of it go');
     assert.ok(everyPath(freshContent).has(`media/kept-${oidOf(kept).slice(0, 10)}.webp`));
@@ -291,8 +291,8 @@ describe('a purge of a deleted document library entry', () => {
     // Its LFS objects, those no commit of the source names now, and those of the content
     // repository: not the first file, whose bytes another original holds in both.
     const byOid = (list) => [...list].sort((a, b) => (a.oid < b.oid ? -1 : 1));
-    assert.deepEqual(byOid(result.originals), byOid([corrected, firstCover, correctedCover].map((text) => ({ oid: oidOf(text), size: text.length }))));
-    assert.deepEqual(result.published, [{ oid: oidOf(corrected), size: corrected.length }]);
+    assert.deepEqual(byOid(result.sourceObjects), byOid([corrected, firstCover, correctedCover].map((text) => ({ oid: oidOf(text), size: text.length }))));
+    assert.deepEqual(result.contentObjects, [{ oid: oidOf(corrected), size: corrected.length }]);
 
     const freshContent = cloned(content.bare);
     const contentPaths = everyPath(freshContent);
@@ -309,9 +309,60 @@ describe('a purge of a deleted document library entry', () => {
     }
     assert.deepEqual(JSON.parse(fileAt(freshContent, 'main', '.post-ids.json')).documents[ID], { address: null, addresses: ['/documents/annual-report.pdf'] });
     const redirects = freshContent('log', '--format=%H', 'main').split('\n').map((commit) => fileAt(freshContent, commit, 'redirects.json'));
-    assert.ok(redirects.some((text) => text?.includes('"from": "/documents/report.pdf",\n      "status": 410')), 'the rule from its old address to it answers that it is gone');
     assert.ok(redirects.every((text) => !text?.includes('/documents/annual-report.pdf')), 'no rule leads to it');
     assert.ok(result.addresses.includes('/documents/annual-report.pdf'));
+    assert.ok(!result.addresses.includes('/documents/report.pdf'), 'the address it gave up to the document published there later is that one\'s');
+  });
+
+  test('drops rules and counts only at the addresses it was live at, never at a slug it had and never published at, which another document holds', async () => {
+    const source = remote();
+    const content = remote();
+    const rules = (list) => json({ rules: list });
+    const pdf = '%PDF-1.7 the quarter';
+    const other = '%PDF-1.7 the other quarter';
+    const toOther = { from: '/the-quarter/', to: '/documents/q3.pdf', status: 301 };
+
+    // Live at `first`, then at `moved`, by an automatic rule from the first; in between it had the
+    // slug `q3` in a save no build published, which another document holds now, with an Admin's
+    // rule leading to it.
+    const made = source.save({ files: { [ENTRY]: json({ title: 'Quarter', slug: 'first', file: '/documents/q-aaaaaaaaaa.pdf' }), 'documents/q-aaaaaaaaaa.pdf': pointer(pdf) } });
+    content.save({ files: { '.post-ids.json': ledger({ [ID]: { address: '/documents/first.pdf', addresses: ['/documents/first.pdf'] } }), 'documents/first.pdf': pointer(pdf) }, message: `Publish ${made.slice(0, 12)}` });
+    source.save({ files: { [ENTRY]: json({ title: 'Quarter', slug: 'q3', file: '/documents/q-aaaaaaaaaa.pdf' }) } });
+    const moved = source.save({ files: { [ENTRY]: json({ title: 'Quarter', slug: 'moved', file: '/documents/q-aaaaaaaaaa.pdf' }) } });
+    content.save({ files: {
+      '.post-ids.json': ledger({ [ID]: { address: '/documents/moved.pdf', addresses: ['/documents/first.pdf', '/documents/moved.pdf'] } }),
+      'documents/first.pdf': null,
+      'documents/moved.pdf': pointer(pdf),
+      'redirects.json': rules([{ from: '/documents/first.pdf', to: '/documents/moved.pdf', status: 301 }]),
+    }, message: `Publish ${moved.slice(0, 12)}` });
+    const deleted = source.save({ files: { [ENTRY]: null, 'documents/q-aaaaaaaaaa.pdf': null } });
+    content.save({ files: { 'redirects.json': rules([{ from: '/documents/first.pdf', to: '/documents/moved.pdf', status: 301 }]) }, message: `Publish ${deleted.slice(0, 12)}` });
+    const taken = source.save({ files: {
+      'document-library/qqqqqqqqqqqq.json': json({ title: 'Q3', slug: 'q3', file: '/documents/o-bbbbbbbbbb.pdf' }),
+      'documents/o-bbbbbbbbbb.pdf': pointer(other),
+      'redirects.json': rules([toOther]),
+    } });
+    content.save({ files: {
+      '.post-ids.json': ledger({ [ID]: { address: '/documents/moved.pdf', addresses: ['/documents/first.pdf', '/documents/moved.pdf'] }, qqqqqqqqqqqq: { address: '/documents/q3.pdf', addresses: ['/documents/q3.pdf'] } }),
+      'documents/q3.pdf': pointer(other),
+      'redirects.json': rules([{ from: '/documents/first.pdf', to: '/documents/moved.pdf', status: 301 }, toOther]),
+    }, message: `Publish ${taken.slice(0, 12)}` });
+
+    const result = await purgeEntry({
+      source: cloneOf(source.bare),
+      content: cloneOf(content.bare),
+      entry: { path: ENTRY, kind: 'document', collection: 'document-library' },
+      by: ADMIN,
+      at: '2026-11-30T10:00:00Z',
+      pushedBy: async () => ({}),
+    });
+
+    assert.deepEqual([...result.addresses].sort(), ['/documents/first.pdf', '/documents/moved.pdf'], 'the counts forget where it was live, and nothing of q3');
+    const fresh = cloned(source.bare);
+    assert.deepEqual(JSON.parse(fileAt(fresh, 'main', 'redirects.json')).rules, [toOther], 'the Admin\'s rule to the other document stays in the source');
+    const freshContent = cloned(content.bare);
+    assert.deepEqual(JSON.parse(fileAt(freshContent, 'main', 'redirects.json')).rules, [{ from: '/documents/first.pdf', status: 410 }, toOther], 'the rule from its first address answers that it is gone, and the rule to the other document stays');
+    assert.equal(fileAt(freshContent, 'main', 'documents/q3.pdf'), pointer(other).trim());
   });
 });
 

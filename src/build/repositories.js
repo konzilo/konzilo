@@ -13,7 +13,8 @@ import { gitEnvironment } from '../forgejo.js';
 import { DOCUMENTS_FOLDER } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { sourceFilesIn } from '../intake/content-folder.js';
-import { checkOutLeavingDocuments, fetchDocuments, namedDocumentOriginals } from '../intake/document-originals.js';
+import { namedDocumentOriginals } from '../intake/document-originals.js';
+import { checkOutLeavingDocuments, fetchDocuments } from '../source-checkout.js';
 import { BIG } from './command.js';
 
 const run = promisify(execFile);
@@ -43,7 +44,7 @@ export function sourceRepository({ remote, folder, access, command = run }) {
     // Brings the checkout to what stands in the repository, and gives its commit. A document's
     // original is left as its LFS pointer, which says its size and hash, and the objects of the
     // documents a source file names are fetched into the checkout's own store of them, which the
-    // intake reads a published one's bytes from (document-originals.js): never one nothing names.
+    // intake reads a published one's bytes from (source-checkout.js): never one nothing names.
     async refresh() {
       if (!existsSync(join(folder, '.git'))) {
         await asNew(folder, remote, git);

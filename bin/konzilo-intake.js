@@ -42,7 +42,7 @@ import { POST_IDS_FILE } from '../src/format/write.js';
 import { MEDIA_FOLDER } from '../src/format/masters.js';
 import { postFiles, sourceFilesIn, walk, writeContent } from '../src/intake/content-folder.js';
 import { componentChecksOf } from '../src/intake/component-checks.js';
-import { documentsIn } from '../src/intake/document-originals.js';
+import { documentsIn } from '../src/source-checkout.js';
 import { imagesFrom, namedOriginals } from '../src/intake/images.js';
 import { deletion, intake } from '../src/intake/index.js';
 import { postParts } from '../src/intake/source.js';

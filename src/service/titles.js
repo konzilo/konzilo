@@ -76,7 +76,7 @@ function documentIn(text, locales) {
     return { title: null, address: null };
   }
   const slug = entrySlug(entry);
-  return { title: entryTitle(entry?.title, locales), address: slug === null ? null : documentAddress(slug) };
+  return { title: entryTitle(entry?.title, locales)?.text ?? null, address: slug === null ? null : documentAddress(slug) };
 }
 
 // Where a source file stands among the posts, terms and documents of `site` (as checked) that a

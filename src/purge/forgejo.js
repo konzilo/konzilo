@@ -81,7 +81,7 @@ export function forgejoPurge({ forgejo, repository, token, work, control = null,
 
   // `request`: the purge, as the service asked for it. `progress`: its progress, as control.js's
   // progressOf() gives it. Gives what the purge gives once done beside the histories: of an entry,
-  // { paths, originals, published, addresses }, as entry.js does; of a passage, { changed }; and of both,
+  // { paths, sourceObjects, contentObjects, addresses }, as entry.js does; of a passage, { changed }; and of both,
   // `renamed`, each source commit whose identity changed, by its new one, or null where it went.
   return async (request, progress) => {
     if (!isPurgeId(request.id)) throw new Error('the purge has no name the program takes');
@@ -141,10 +141,10 @@ export function forgejoPurge({ forgejo, repository, token, work, control = null,
           ...(after.content !== null && after.content !== before.content ? [[contentRepository, before.content]] : []),
         ];
         await until('git_gc_repos', () => filter(gone, ([of, commit]) => holds(of, commit)));
-        if (outcome.originals?.length > 0 || outcome.published?.length > 0) {
+        if (outcome.sourceObjects?.length > 0 || outcome.contentObjects?.length > 0) {
           await until('gc_lfs', async () => [
-            ...await filter(outcome.originals ?? [], holdsObject(repository)),
-            ...await filter(outcome.published ?? [], holdsObject(contentRepository)),
+            ...await filter(outcome.sourceObjects ?? [], holdsObject(repository)),
+            ...await filter(outcome.contentObjects ?? [], holdsObject(contentRepository)),
           ]);
         }
         await progress.did('collected');

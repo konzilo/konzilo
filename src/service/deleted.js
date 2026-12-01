@@ -11,7 +11,7 @@
 
 import { branchHead, commitsFrom, filesAt } from '../forgejo.js';
 import { DOCUMENT_LIBRARY_FOLDER, documentEntryFiles } from '../format/documents.js';
-import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from '../format/masters.js';
+import { IMAGE_LIBRARY_FOLDER, mediaOriginal } from '../format/masters.js';
 
 // The branch the editor saves to.
 const BRANCH = 'main';
@@ -49,8 +49,8 @@ function filesOf(collection, text) {
   try {
     const value = JSON.parse(text);
     if (collection === DOCUMENT_LIBRARY_FOLDER) return documentEntryFiles(value);
-    const [, name] = /^\/?media\/([^?#]+)$/.exec(typeof value?.src === 'string' ? value.src : '') ?? [];
-    return name === undefined ? [] : [`${MEDIA_FOLDER}/${decodeURI(name)}`];
+    const original = mediaOriginal(value?.src);
+    return original === null ? [] : [original];
   } catch {
     return [];
   }

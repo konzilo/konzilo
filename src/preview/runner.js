@@ -162,24 +162,29 @@ export function previewRunner({ site: described, source, content, adminHost = nu
   };
 
   // The IDs a draft has named that nothing saved had, each of which had the source asked again at
-  // once, as an entry of the document library just uploaded may be: once each, so that a mistyped
-  // ID, or a deleted post's, costs no ask at every keystroke.
-  const askedFor = new Set();
+  // once, as an entry of the document library just uploaded may be, and the head they were asked
+  // at: once each while the head stays, so that a mistyped ID, or a deleted post's, costs no ask at
+  // every keystroke. A refresh that brings commits forgets them all, and an ID that is found is
+  // forgotten, so that an upload whose commit came after the ask, or an entry deleted later, is
+  // asked for again once.
+  let askedFor = { head: null, ids: new Set() };
 
-  // Whether a draft names an original that has not reached this checkout, or, for the first time,
-  // an ID that nothing saved, `saved()`, nor any draft has.
+  // Whether a draft names an original that has not reached this checkout, or, for the first time
+  // at this head, an ID that nothing saved, `saved()`, nor any draft has.
   const namesWhatIsNotHere = (saved) => {
+    if (askedFor.head !== source.head()) askedFor = { head: source.head(), ids: new Set() };
     const here = new Set([...source.originals(), ...[...drafts.values()].flatMap(({ images: own }) => own)].map(({ path }) => path));
     const image = [...drafts.values()].some(({ contents }) => [...contents.matchAll(NAMED_IMAGE)].some(([, name]) => !here.has(`media/${decoded(name)}`)));
-    const named = [...drafts.values()].flatMap(({ named: ids }) => ids).filter((id) => !askedFor.has(id));
-    if (named.length === 0) return image;
+    const named = new Set([...drafts.values()].flatMap(({ named: ids }) => ids));
+    if (named.size === 0 || [...named].every((id) => askedFor.ids.has(id))) return image;
     const ids = new Set([...saved().map(({ path }) => idOfPath(path)), ...[...drafts.keys()].map(idOfPath)]);
-    const unknown = named.filter((id) => !ids.has(id));
-    for (const id of unknown) askedFor.add(id);
+    for (const id of askedFor.ids) if (ids.has(id)) askedFor.ids.delete(id);
+    const unknown = [...named].filter((id) => !ids.has(id) && !askedFor.ids.has(id));
+    for (const id of unknown) askedFor.ids.add(id);
     return image || unknown.length > 0;
   };
 
-  // What a document's original is, by its path in the checkout, as document-originals.js gives
+  // What a document's original is, by its path in the checkout, as source-checkout.js gives
   // it, with the objects of those at `paths` fetched: none where the source gives no documents.
   const documentsFor = async (paths) => (source.documents ? source.documents(paths) : () => null);
 

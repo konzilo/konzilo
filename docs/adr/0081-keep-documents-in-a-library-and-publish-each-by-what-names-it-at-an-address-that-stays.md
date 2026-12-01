@@ -27,7 +27,7 @@
 - **A document public once uploaded,** or with a status of its own. Either puts market-sensitive files out before the post that announces them, or asks an editor to keep two embargoes in step.
 - **The cover drawn at the build,** by a renderer in the builder's image. A native or WebAssembly renderer in a hardened container, a PDF from an editor parsed at every build, and a cover the editor never sees before it is public.
 - **Published PDFs in plain Git.** Every correction would stay in the content repository's history for good, and a clone would carry every version of every report.
-- **A document served from another host, or from the site repository,** as before. Public at once, with no embargo, and a corrected version takes a new address or none.
+- **A document served from another host, or from the site repository.** Public at once, with no embargo, and a corrected version takes a new address or none.
 - **`Content-Disposition: attachment`,** which always downloads. Thomas chose `inline` (2026-11-30): a site that wants a download says so on its link.
 - **`sandbox` left out** for Safari before about 18.4 (WebKit bug 284594), which then shows nothing. Not worth letting script in a PDF run in the site's origin.
 
