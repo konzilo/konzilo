@@ -104,9 +104,10 @@ test('gives a body that takes post lists what a list may name, as the intake che
       list: { label: 'List', options: [{ name: 'date', type: 'boolean', required: false, label: 'Date' }, { name: 'excerpt', type: 'boolean', required: false, label: 'Excerpt' }] },
       cards: { label: 'Cards', options: [{ name: 'columns', type: 'string', options: ['2', '3', '4'], required: false, label: 'Columns' }] },
     },
-    within: 'page',
   });
+  assert.equal(page.within, 'page', 'the type of its post beside the site\'s, for a list ordered as related');
   assert.equal(field(collection('articles').fields, 'body').lists, undefined, 'and one that takes none, nothing');
+  assert.equal(field(collection('articles').fields, 'body').within, undefined);
 
   const swedish = field(cmsConfig(description, { ...place, language: 'sv' }).collections.find((one) => one.name === 'pages').fields, 'body').lists;
   assert.equal(swedish.types.article.plural, 'Artiklar');

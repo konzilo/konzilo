@@ -8,6 +8,7 @@ import { canonicalAddress, madeSlug } from '../format/addresses.js';
 import { embedOf } from '../format/embeds.js';
 import { focalPointOf } from '../format/focal-point.js';
 import { momentOf } from '../format/moment.js';
+import { NOT_FOUND } from '../format/not-found.js';
 import { ownValue } from '../format/frontmatter.js';
 import { formulaReason } from '../format/mathml.js';
 import { readPostList, SECOND_PAGED_LIST } from '../format/post-list.js';
@@ -284,7 +285,7 @@ export function bodyHands(site, post, { reader, adminHost, listTerms, link, imag
         if (read === '') delete given[key];
         else given[key] = read;
       }
-      const { problems, settings } = readPostList(given, lists, { attributes, within: post.type.name });
+      const { problems, settings } = readPostList(given, lists, { attributes, within: post.notFound ? NOT_FOUND : post.type.name });
       if (values.pages === true && (paged += 1) > 1) problems.push(SECOND_PAGED_LIST);
       const options = lists.presentations[values.presentation]?.options ?? [];
       const ordered = {};

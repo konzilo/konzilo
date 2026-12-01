@@ -34,6 +34,7 @@ import { presentations, site } from 'virtual:konzilo/post-lists';
 import { textsIn } from 'virtual:konzilo/texts';
 import { labelIn, textsOf } from '../catalogues.js';
 import { addressTemplate, listPageAddress, routeRest } from '../format/addresses.js';
+import { NOT_FOUND } from '../format/not-found.js';
 import { readPostList, SECOND_PAGED_LIST } from '../format/post-list.js';
 import { british } from '../refusals.js';
 import { relatedPoints } from '../format/built-in-types.js';
@@ -75,7 +76,7 @@ const paged = new WeakSet();
 // first slice. `pager` is null but for a list with pages in a post with an
 // address: the pager's data (pagerOf()).
 export async function postList(given, { post, shown = shownOnPage(), page = 1 } = {}) {
-  const read = settingsOf(given, post, { inBody: true });
+  const read = settingsOf(given, post, { within: withinOf(post) });
   let at = 1;
   let address = null;
   if (read.settings.pages === true) {
@@ -217,7 +218,7 @@ async function pagesOf(entry) {
   if (withPages.length > 1) throw new Error(`a post list in ${entry.collection}/${entry.id}: ${british(SECOND_PAGED_LIST)}`);
   const shown = shownOnPage();
   for (const given of lists) {
-    const { query, settings } = settingsOf(given, entry, { inBody: true });
+    const { query, settings } = settingsOf(given, entry, { within: withinOf(entry) });
     const { pages } = await listed(query, { post: entry, shown, counting: settings.pages === true });
     if (settings.pages === true) return pages;
   }
@@ -342,9 +343,9 @@ async function listedEntry({ entry, typeName }) {
 }
 
 // A list's settings, read and checked as the build checks a content file's:
-// a list `inBody`, written in the body of `post`, as the type of that post
-// holds it, a template's own list as its code asks for it.
-function settingsOf(given, post, { inBody = false } = {}) {
+// a list in a body `within` what holds it (withinOf()), a template's own list,
+// without, as its code asks for it.
+function settingsOf(given, post, { within } = {}) {
   const problems = [];
   for (const [name, value] of Object.entries(given)) {
     const setting = attributes[name];
@@ -353,7 +354,7 @@ function settingsOf(given, post, { inBody = false } = {}) {
     const allowed = fits && (!setting.values || setting.values.includes(value)) && (!setting.pattern || new RegExp(setting.pattern).test(String(value)));
     if (!allowed) problems.push(`the site cannot list by the setting ${JSON.stringify(name)} with the value ${JSON.stringify(value)}`);
   }
-  const read = problems.length > 0 ? { problems } : readPostList(given, site.lists, { attributes, side: 'file', within: inBody && post ? typeOf(post)[0] : undefined });
+  const read = problems.length > 0 ? { problems } : readPostList(given, site.lists, { attributes, side: 'file', within });
   if (read.problems.length > 0) throw new Error(`a post list${post ? ` in ${post.collection}/${post.id}` : ''}: ${read.problems.map(british).join('; ')}`);
   return read;
 }
@@ -463,6 +464,14 @@ async function halfLife() {
 // The type of an entry's collection, as [name, type], or [].
 function typeOf(entry) {
   return Object.entries(site.types).find(([, one]) => one.collection === entry.collection) ?? [];
+}
+
+// What holds a list in the body of `post`, as readPostList() takes `within`:
+// the name of the post's type, or NOT_FOUND in the 404 page, which holds no
+// terms; nothing outside a post.
+function withinOf(post) {
+  if (!post) return undefined;
+  return post.collection === NOT_FOUND ? NOT_FOUND : typeOf(post)[0];
 }
 
 // The public address of the post an entry is, from the site's root, in its

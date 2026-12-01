@@ -5,8 +5,8 @@
 //
 // `lists` is what the generated configuration gives the field: postListModel() of the site,
 // with each type's label and plural, each taxonomy's label and folder, each field's label, and
-// each presentation's label and its options' labels, in the interface language, and `within`,
-// the type of the field's post. Terms are kept by ID, as a source file holds them.
+// each presentation's label and its options' labels, in the interface language. Terms are kept
+// by ID, as a source file holds them.
 
 import { labelInPhrase } from '../../catalogues.js';
 import { attributeList, directiveValue, directiveValueIn } from '../../format/body.js';
