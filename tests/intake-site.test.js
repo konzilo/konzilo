@@ -484,6 +484,9 @@ describe('a term\'s image', () => {
     assert.deepEqual(reasons({ src: portrait.src, alt: 'Ada <b>Lind</b>' }), [['refusal.term-markup', 'authors', true]]);
     assert.deepEqual(reasons({ src: portrait.src, alt: 'Ada', focalPoint: { x: 2, y: 0 } }), [['refusal.term-image', 'authors', true]]);
     assert.deepEqual(reasons({ src: 'https://example.com/ada.jpg', alt: 'Ada' }), [['refusal.term-image', 'authors', true]]);
+    assert.deepEqual(reasons({ src: 5, alt: 'Ada' }), [['refusal.term-image', 'authors', true]], 'a src that is no address, as a featured image\'s is');
+    assert.deepEqual(reasons(42), [['refusal.term-image-alt', 'authors', true]], 'an address alone, which has no alt text, is no image without one');
+    assert.deepEqual(reasons({ src: '', alt: 'Ada' }), [], 'an empty src is none');
     assert.deepEqual(reasons({ src: portrait.src, alt: 'Ada' }, undefined), []);
     const gone = run({
       'authors/adaadaadaada.json': { name: 'Ada Lind', image: { src: '/media/gone.jpg', alt: 'Ada' } },
@@ -492,7 +495,19 @@ describe('a term\'s image', () => {
     assert.deepEqual(gone.refusals.map(({ name, message }) => [name, /Ada Lind/.test(message), /gone\.jpg/.test(message)]), [['refusal.term-image', true, true]]);
   });
 
-  test('keeps its master while the term\'s file names it, a refused post\'s kept one among them, and takes it off once the image is gone', () => {
+    test('narrower than the site usually shows images at is warned of once, naming the term\'s file, as a featured image is', () => {
+    const result = run({
+      'authors/adaadaadaada.json': { name: 'Ada Lind', slug: 'ada-lind', image: portrait },
+      'articles/aaaaaaaaaaaa.md': story({ authors: ['adaadaadaada'] }),
+      'articles/bbbbbbbbbbbb.md': sourcePost({ title: 'Another', slug: 'another', status: 'published', headline: 'Another', authors: ['adaadaadaada'] }, 'Text.'),
+    }, declared, { images: namedImages({ width: 600 }) });
+    assert.deepEqual(result.refusals, []);
+    const narrow = (one) => one.warnings.filter(({ name }) => name === 'warning.image-narrow').map(({ file, values }) => [file, values.name, values.width]);
+    assert.deepEqual(narrow(result), [['authors/adaadaadaada.json', 'ada-portrait-aaaaaaaaaa.jpg', 600]]);
+    assert.deepEqual(narrow(authored(portrait)), [], 'and one as wide is not');
+  });
+
+test('keeps its master while the term\'s file names it, a refused post\'s kept one among them, and takes it off once the image is gone', () => {
     const master = 'media/ada-portrait-aaaaaaaaaa.webp';
     const stays = (result) => [...result.files.map(({ path }) => path), ...result.keep].includes(master);
     const first = authored(portrait);

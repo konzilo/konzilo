@@ -84,16 +84,34 @@ function ownFocalPoint(image) {
   return point.wrong ? { reason: say('refusal.focal-point') } : { focalPoint: point };
 }
 
-function featuredImage(field, value, images) {
-  const given = isObject(value) ? value : value ? { src: value } : {};
-  if (!given.src) return field.required ? { reason: say('refusal.image-required') } : {};
+// What a value gives as an image, as a featured image and a term's image hold one:
+// { src, alt, focalPoint }, or its original's address alone.
+export const imageGiven = (value) => (isObject(value) ? value : value ? { src: value } : {});
+
+// An image a value gives (imageGiven()), its master made by `master(src)`, as masterFor()
+// makes one: null for none, where its `src` is missing or empty; { withoutAlt: true } where
+// it has no alt text; { reason } where its focal point is no such point or its original no
+// image of the site's; else { alt, focalPoint, master }, the focal point where it has one and
+// `master` what master() gave, with any warning.
+export function readImage(value, master) {
+  const given = imageGiven(value);
+  if (!given.src) return null;
   const alt = text(given.alt)?.trim() ?? '';
-  if (alt === '') return { reason: say('refusal.image-alt') };
+  if (alt === '') return { withoutAlt: true };
   const point = ownFocalPoint(given);
   if (point.reason) return point;
-  const master = images(given.src, field.name);
-  if (master.reason) return master;
-  return { yaml: JSON.stringify({ src: master.src, alt, ...point }), warning: master.warning };
+  const made = master(given.src);
+  if (made.reason) return { reason: made.reason };
+  return { alt, ...point, master: made };
+}
+
+function featuredImage(field, value, images) {
+  const image = readImage(value, (src) => images(src, field.name));
+  if (image === null) return field.required ? { reason: say('refusal.image-required') } : {};
+  if (image.withoutAlt) return { reason: say('refusal.image-alt') };
+  if (image.reason) return image;
+  const { master, ...written } = image;
+  return { yaml: JSON.stringify({ src: master.src, ...written }), warning: master.warning };
 }
 
 // The search and sharing fields, from the source's three groups (seoSource()), as the

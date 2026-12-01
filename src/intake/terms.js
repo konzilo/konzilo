@@ -2,10 +2,11 @@
 // post names it, and its published file, written for each term a published post names and
 // each term above it, with the master of its image where it has one.
 
-import { isObject, MARKUP } from '../checks.js';
+import { MARKUP } from '../checks.js';
 import { termChain, termSlug } from '../format/addresses.js';
 import { focalPointOf } from '../format/focal-point.js';
 import { climb, masterFor } from './hands.js';
+import { imageGiven, readImage } from './post-file.js';
 import { groupBy } from './run.js';
 import { named, say } from './words.js';
 
@@ -58,39 +59,30 @@ export function readTerms(run) {
   }
 }
 
-// What a term's source file gives as its image: one with no `src` is none.
-const givenImage = (given) => {
-  const image = isObject(given) ? given : typeof given === 'string' ? { src: given } : null;
-  return image && typeof image.src === 'string' && image.src.trim() !== '' ? image : null;
-};
-
 // A term's image as one language's file gives it, to tell whether two give the same: its
 // original, its alt text and its focal point, or '' for none.
-const imageKey = (given) => {
-  const image = givenImage(given);
-  return image === null ? '' : JSON.stringify([image.src.trim(), typeof image.alt === 'string' ? image.alt.trim() : '', focalPointOf(image.focalPoint)]);
+const imageKey = (value) => {
+  const image = imageGiven(value);
+  return image.src ? JSON.stringify([typeof image.src === 'string' ? image.src.trim() : image.src, typeof image.alt === 'string' ? image.alt.trim() : '', focalPointOf(image.focalPoint)]) : '';
 };
 
-// A term's image, where its taxonomy offers one, as a featured image is: { master, contents,
-// alt, focalPoint }, its master's name and bytes, its alt text and its focal point where it
-// has one; or null for none, or for one with a problem, which refuses the posts that use the
-// term, naming the term.
+// A term's image, where its taxonomy offers one, read as a featured image is (readImage()):
+// { master, contents, alt, focalPoint, warning }, its master's name and bytes, its alt text,
+// its focal point where it has one and any warning of its original; or null for none, or for
+// one with a problem, which refuses the posts that use the term, naming the term.
 function imageOf(run, term, given) {
-  const image = givenImage(given);
-  if (image === null) return null;
+  if (!imageGiven(given).src) return null;
   const problem = (words) => {
     term.problems.push(words);
     return null;
   };
   if (!term.taxonomy.image) return problem(say('refusal.term-image-none', { term: term.label, plural: { label: term.taxonomy.plural } }));
-  const alt = typeof image.alt === 'string' ? image.alt.trim() : '';
-  if (alt === '') return problem(say('refusal.term-image-alt', { term: term.label }));
-  if (MARKUP.test(alt)) return problem(say('refusal.term-markup', { term: term.label }));
-  const point = focalPointOf(image.focalPoint);
-  if (point?.wrong) return problem(say('refusal.term-image', { term: term.label, reason: say('refusal.focal-point') }));
-  const master = masterFor(run, image.src, '');
-  if (master.reason) return problem(say('refusal.term-image', { term: term.label, reason: master.reason }));
-  return { master: master.master, contents: master.contents, alt, ...(point ? { focalPoint: point } : {}) };
+  const image = readImage(given, (src) => masterFor(run, src, ''));
+  if (image.withoutAlt) return problem(say('refusal.term-image-alt', { term: term.label }));
+  if (image.reason) return problem(say('refusal.term-image', { term: term.label, reason: image.reason }));
+  if (MARKUP.test(image.alt)) return problem(say('refusal.term-markup', { term: term.label }));
+  const { master, contents, warning } = image.master;
+  return { master, contents, alt: image.alt, ...(image.focalPoint ? { focalPoint: image.focalPoint } : {}), warning };
 }
 
 // A term's page, where its taxonomy declares one. On a site in several languages the
@@ -141,7 +133,13 @@ export function termFiles(run, files) {
       if (!wanted.has(at)) wanted.set(at, { term: run.terms.get(key), language: post.language, tag: post.tag });
     }
   }
+  const warned = new Set();
   for (const { term, language, tag } of wanted.values()) {
+    // An original narrower than the site usually shows images at is warned of once a term.
+    if (term.image?.warning && !warned.has(term.key)) {
+      warned.add(term.key);
+      run.warnings.push(named({ file: term.file, reason: term.image.warning }));
+    }
     const folder = tag ? `${tag}/` : '';
     const inLanguage = term.byTag.get(tag);
     const own = typeof inLanguage?.name === 'string' && inLanguage.name.trim() !== '' ? inLanguage.name.trim() : null;
