@@ -15,7 +15,7 @@ Rounds repeat within a run until no fork is left to put (at most five). A fork t
 ## Running it
 
 1. **Pick the package:** the next one to triage, as `packages.md` says, or the one Thomas names.
-2. **Start** `Workflow({ name: "proxy-triage", args: { package: <number>, date: "<today, YYYY-MM-DD>" } })`. Add `pilot: true` when Thomas wants to see every answer.
+2. **Start** `Workflow({ name: "proxy-triage", args: { package: <number>, date: "<today, YYYY-MM-DD>" } })`. A session that began before the workflow file existed does not know the name, and passes `scriptPath: ".claude/workflows/proxy-triage.js"` (as an absolute path) instead. Add `pilot: true` when Thomas wants to see every answer.
 3. **When it returns, put `for_thomas` to him one fork at a time**, as `autonomy.md` says: in Swedish, at product level, and self-contained. Where the triager and the stand-in disagree, give both views in a line each and your own recommendation first.
 4. **In a pilot**, also show him `decided` as a short list in Swedish, and take any fork he would decide otherwise as an answer.
 5. **Grow the compass.** For each answer where Thomas went against the stand-in, or settled a fork the stand-in handed over for want of ground (N10), add the principle he went by to `docs/agents/compass.md`, or correct the one that misled.
