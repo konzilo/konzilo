@@ -7,9 +7,10 @@ export const ENGINES = { chromium, firefox, webkit };
 
 const LOCAL = new Set(['localhost', '127.0.0.1']);
 
-export async function openEditor(engine, site, { locale = 'en-GB' } = {}) {
+// `timeZone`: the browser's, by its IANA name, this machine's where none is given.
+export async function openEditor(engine, site, { locale = 'en-GB', timeZone } = {}) {
   const browser = await ENGINES[engine].launch();
-  const context = await browser.newContext({ locale, viewport: { width: 1400, height: 900 } });
+  const context = await browser.newContext({ locale, viewport: { width: 1400, height: 900 }, ...(timeZone ? { timezoneId: timeZone } : {}) });
   const seen = { outside: [], refused: [], errors: [] };
 
   // Nothing may leave this copy of the site: what is asked for outside is noted and
