@@ -54,7 +54,7 @@ export function termsReader(terms) {
 
 // How a list shows in the field: its sentence, a button to its dialog, and a warning for each
 // term it names that is no longer there.
-function postListControls(initial, view, getPos, lists, reader) {
+function postListControls(initial, view, getPos, lists, reader, within) {
   let node = initial;
   const dom = made('div', 'konzilo-post-list-field');
   dom.contentEditable = 'false';
@@ -90,7 +90,7 @@ function postListControls(initial, view, getPos, lists, reader) {
 
   const edit = async () => {
     if (!view.editable) return;
-    const answer = await editPostList({ settings: settingsOf(), lists, terms: (taxonomy) => reader.fresh(taxonomy) });
+    const answer = await editPostList({ settings: settingsOf(), lists, within, terms: (taxonomy) => reader.fresh(taxonomy) });
     if (view.isDestroyed) return;
     answered(view, getPos, node, answer, ({ settings }) => {
       const line = listLine(settings, lists);
@@ -119,7 +119,7 @@ function postListControls(initial, view, getPos, lists, reader) {
   };
 }
 
-export const postListView = (lists, reader) => $view(postListNode.node, () => (node, view, getPos) => postListControls(node, view, getPos, lists, reader));
+export const postListView = (lists, reader, within) => $view(postListNode.node, () => (node, view, getPos) => postListControls(node, view, getPos, lists, reader, within));
 
 // A list from `/post-list`: its dialog, and the list it sets up put in.
-export const addPostList = (lists, reader) => editPostList({ lists, terms: (taxonomy) => reader.fresh(taxonomy) }).then((answer) => (answer?.settings ? listLine(answer.settings, lists) : null));
+export const addPostList = (lists, reader, within) => editPostList({ lists, within, terms: (taxonomy) => reader.fresh(taxonomy) }).then((answer) => (answer?.settings ? listLine(answer.settings, lists) : null));

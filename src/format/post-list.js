@@ -4,6 +4,7 @@
 // intake gives the editor and the build writes in British English.
 
 import { british } from '../refusals.js';
+import { NOT_FOUND } from './not-found.js';
 
 const said = (name, values = {}) => ({ name, values });
 
@@ -28,8 +29,9 @@ export function declaredProblem(attribute, value, declared) {
 // site's lists may name (`lists`, postListModel() in site-description.js).
 // `attributes` are the directive's own, with their defaults; the others are
 // the options of its presentation. `within`: the type of the post the list
-// sits in, by its name, where it is known; a list ordered as related there
-// must be able to share a term with what it lists. Returns { problems,
+// sits in, by its name, where it is known, or NOT_FOUND in the body of the
+// 404 page, which holds no terms; a list ordered as related there must be
+// able to share a term with what it lists. Returns { problems,
 // settings, query }: why the site cannot publish the list; the settings,
 // typed; and the query the evaluator takes (post-lists.js).
 //
@@ -68,7 +70,8 @@ export function readPostList(given, lists, { attributes, within } = {}) {
       else settings[key] = read.text;
     }
     if (values.where !== undefined) query.where = listConditions(values.where, type, problems);
-    const order = listOrder(values, type, problems, lists.types[within]);
+    const holder = within === NOT_FOUND ? NOT_FOUND : typeof within === 'string' && Object.hasOwn(lists.types, within) ? lists.types[within] : null;
+    const order = listOrder(values, type, problems, holder);
     Object.assign(query, order);
   }
   // A list with pages of its own has its later pages, so it is never on the first page alone.
@@ -209,11 +212,13 @@ function conditionText(text) {
 // date or a modified date, newest first. { order, direction, orderType }.
 // A list ordered as related ranks by the terms of its type's `ranks` that its
 // posts share with the post it sits in, of the type `post` where it is known,
-// so in a post whose type takes none of them it would list nothing.
+// so in a post whose type takes none of them it would list nothing, and in
+// the 404 page, `post` NOT_FOUND, which holds no terms, nothing either.
 function listOrder(values, type, problems, post) {
   const order = values.order ?? (Object.hasOwn(type.fields, 'date') ? 'date' : 'title');
   if (order === 'related') {
     if (type.ranks.length === 0) problems.push(said('refusal.list-related', { plural: { label: type.plural } }));
+    else if (post === NOT_FOUND) problems.push(said('refusal.list-related-not-found'));
     else if (post && !post.taxonomies.some(({ name }) => type.ranks.includes(name))) {
       problems.push(said('refusal.list-related-post', { plural: { label: type.plural }, posts: { label: post.plural }, taxonomies: { or: type.ranks.map((name) => JSON.stringify(name)) } }));
     }

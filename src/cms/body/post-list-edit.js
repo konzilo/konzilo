@@ -1,7 +1,8 @@
 // The dialog of a post list, its query builder (ADR 0039): for a new one from `/post-list`, and
 // for one that stands, by a click on its sentence or Enter, where it can also be taken out, which
 // asks first. It offers what the site's lists may name, `lists` (post-list.js), and each setting
-// shows its default. Terms are chosen by name, from `terms(taxonomy)`, which gives a taxonomy's
+// shows its default; `within` is the type of the post the list sits in, which a list ordered as
+// related checks, or null where it is not known. Terms are chosen by name, from `terms(taxonomy)`, which gives a taxonomy's
 // terms, each { id, name }, or null where the source cannot be read, and kept by ID; a term no
 // longer there is left out, with a warning. At Done the list goes through its own check, the one
 // the intake and the build run, and a refusal is shown in the interface language. It gives
@@ -27,7 +28,7 @@ const numberRow = (parent, words, { min, max } = {}) => {
   return input;
 };
 
-export function editPostList({ settings: given = null, lists, terms = () => Promise.resolve(null), root = document.body }) {
+export function editPostList({ settings: given = null, lists, within = null, terms = () => Promise.resolve(null), root = document.body }) {
   return new Promise((resolve) => {
     const adding = given === null;
     const dialog = answeringDialog(say(adding ? 'body.listAdd' : 'body.listEdit'), resolve, 'konzilo-post-list-editing');
@@ -356,7 +357,7 @@ export function editPostList({ settings: given = null, lists, terms = () => Prom
       else if (count === null || count < 1 || count > 100) refused = say('body.listNumberRange');
       else if (skip === null) refused = say('body.listOffsetRange');
       else {
-        const [problem] = readPostList(listGiven(settings, lists), lists, { attributes: ATTRIBUTES, within: lists.within }).problems;
+        const [problem] = readPostList(listGiven(settings, lists), lists, { attributes: ATTRIBUTES, within }).problems;
         if (problem) refused = wordsShown(problem);
       }
       if (refused) {

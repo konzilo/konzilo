@@ -287,22 +287,23 @@ const toolbarOptions = (takes, formulas) => ({
 // - `forms`, the names of its forms, `formLabels` their labels in the interface language, and
 //   `editable` what an editor may change of each;
 // - `countsWithoutStorage`, whether it counts visits without storage before consent;
-// - `lists`, what a post list may name (post-list.js), and `terms(folder)` the terms of a
-//   taxonomy's folder, each { id, name }, or null where the source cannot be read;
+// - `lists`, what a post list may name (post-list.js), `within`, the type of the field's post,
+//   which a list ordered as related checks, and `terms(folder)` the terms of a taxonomy's
+//   folder, each { id, name }, or null where the source cannot be read;
 // - `titles`, the list of titles internal links are chosen from (titles.js), or null; `links`, its
 //   public hosts and what a link's targets are called; and `language`, the tag of the language
 //   being edited on a site in several, else null.
 // `directives: false` for a field whose owner holds the directives itself, the structure field's
 // paragraph (ADR 0065): it offers none and keeps any as source, while the check still takes them.
 export async function makeEditor({ root, value, elements, directives = true, changed, images = null, frames = [], classes = [], site: given = {} }) {
-  const site = { forms: [], formLabels: {}, editable: {}, countsWithoutStorage: false, lists: null, terms: null, titles: null, links: {}, language: null, ...given };
+  const site = { forms: [], formLabels: {}, editable: {}, countsWithoutStorage: false, lists: null, within: null, terms: null, titles: null, links: {}, language: null, ...given };
   const taken = new Set(directives ? elements : elements.filter((element) => !isDirective(element)));
   const takes = (element) => taken.has(element);
   // The site's forms as a form's dialog and node take them.
   const siteForms = { forms: site.forms, labels: site.formLabels, editable: site.editable };
   // A post list where the type takes one and the field knows what a list may name, with its
   // dialog's model and the terms it names; elsewhere a list stays a kept block.
-  const postLists = takes('post-list') && site.lists ? { model: site.lists, reader: termsReader(site.terms) } : null;
+  const postLists = takes('post-list') && site.lists ? { model: site.lists, within: site.within, reader: termsReader(site.terms) } : null;
   // Formulas, and Temml with them, load only for a type that takes them.
   const formulas = takes('inline-math') || takes('block-math') ? await import('./formulas.js') : null;
   const components = componentsTaken(takes);
@@ -345,9 +346,9 @@ export async function makeEditor({ root, value, elements, directives = true, cha
       element: 'post-list',
       holds: postLists !== null,
       topOnly: true,
-      nodes: () => [postListNode, insertPostList, postListKeys, postListView(postLists.model, postLists.reader)],
+      nodes: () => [postListNode, insertPostList, postListKeys, postListView(postLists.model, postLists.reader, postLists.within)],
       // A list needs a type to list and a presentation to show it by, which the site declares.
-      item: Object.keys(site.lists?.types ?? {}).length > 0 && Object.keys(site.lists?.presentations ?? {}).length > 0 && { key: 'postList', label: say('body.postList'), icon: ICONS.postList, ask: () => addPostList(postLists.model, postLists.reader), put: (commands, line) => commands.call(insertPostList.key, line), what: 'post list' },
+      item: Object.keys(site.lists?.types ?? {}).length > 0 && Object.keys(site.lists?.presentations ?? {}).length > 0 && { key: 'postList', label: say('body.postList'), icon: ICONS.postList, ask: () => addPostList(postLists.model, postLists.reader, postLists.within), put: (commands, line) => commands.call(insertPostList.key, line), what: 'post list' },
     },
     {
       element: 'image',

@@ -253,6 +253,23 @@ describe('Astro', () => {
     assert.notEqual(failed.status, 0);
     assert.match(failed.output, /a post list in pages\/related: a related list of articles ranks them by the terms of "section" or "label" they share with this post, and pages take none/);
   });
+
+  test('fails the build of a 404 page with a related list, which it holds no terms to rank by, naming it', () => {
+    const related = '::post-list{type="post" order="related" presentation="list"}\n';
+    const lost = [
+      '---',
+      "import { getEntry, render } from 'astro:content';",
+      `import Body from ${JSON.stringify(join(core, 'src/astro/Body.astro'))};`,
+      "const page = await getEntry('notFound', 'page');",
+      'const { Content } = await render(page);',
+      '---',
+      '<html><body><main><Body post={page}><Content /></Body></main></body></html>',
+      '',
+    ].join('\n');
+    const failed = build({ 'content/not-found.md': `---\ntitle: "Lost"\n---\n\n${related}`, 'src/pages/404.astro': lost }, { presentations });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.output, /a post list in notFound\/page: a related list ranks posts by the terms they share with the post it sits in, and the page for addresses not found holds none/);
+  });
 });
 
 // The recommended reading and a list ordered as related, on a site with the built-in
