@@ -48,9 +48,12 @@ export function readPublishingSets(run) {
 
 // Each whole that must go out together, of two posts or more, as lists of posts: the posts tied
 // by a set an Editor made, language by language, and the translations of a post that is coupled,
-// of the posts that have never gone out.
+// of the posts that have never gone out. A set an Editor made ties no post whose ID has gone out in
+// any language, as the editor's form counts it, so a translation added later holds nothing and is
+// held by nothing.
 function wholes(run) {
   const free = run.source.posts.filter((post) => !post.gone && !wentOut(post.key, run.ledger));
+  const outIds = new Set(run.source.posts.filter((post) => !post.gone && wentOut(post.key, run.ledger)).map((post) => post.id));
   const parent = new Map(free.map((post) => [post.key, post.key]));
   const find = (key) => {
     while (parent.get(key) !== key) key = parent.get(key);
@@ -81,7 +84,7 @@ function wholes(run) {
   for (const ids of run.idSets) {
     const byLanguage = new Map();
     for (const post of free) {
-      if (!ids.includes(post.id)) continue;
+      if (!ids.includes(post.id) || outIds.has(post.id)) continue;
       if (!byLanguage.has(post.tag)) byLanguage.set(post.tag, []);
       byLanguage.get(post.tag).push(post);
     }

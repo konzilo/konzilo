@@ -184,6 +184,15 @@ describe('a publishing set on a site in two languages', () => {
     assert.deepEqual(states(run(files(false, false), inTwo)), ['live', 'held-back', 'live']);
   });
 
+  test('that went out ties no translation added later, which goes by its own post alone', () => {
+    const out = { ...together, [A_SV]: published({ title: 'Rapporten', slug: 'rapporten' }), [B_SV]: published({ title: 'Pressmeddelandet', slug: 'pressmeddelandet' }) };
+    const added = { ...out, [A_EN]: published({ title: 'The report', slug: 'report' }), [B_EN]: draft() };
+    const [went, later] = history(inTwo, [out, '2026-11-10T07:00:00Z'], [added, '2026-11-11T07:00:00Z']);
+    assert.equal(stateOf(went, A_SV).state, 'live');
+    assert.equal(stateOf(later, A_EN).state, 'live');
+    assert.equal(stateOf(later, B_EN).state, 'off');
+  });
+
   test('a translation with no partner in the other post\'s languages goes by its own post\'s coupling', () => {
     const lone = (a) => ({
       ...together,
