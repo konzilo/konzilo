@@ -36,6 +36,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { excludedPaths } from '../ai-visibility.js';
 import { ACCEPT_LENGTH, ACCEPT_RANGES, markdownAddress } from '../markdown-negotiation.js';
+import { dayIn } from '../format/time-zone.js';
 import { MAIN_MARK, pageMarkdown } from './html-to-markdown.js';
 import { chosenStartPage, entryAddress, isStartEntry, startAddress } from './languages.js';
 import { isPublicBuild } from './public-site.js';
@@ -74,7 +75,7 @@ export function aiSettings(settings, site) {
 // The page of a post at its public address, in its language on a site in
 // several, or null for a type without one.
 function postPath(type, entry, site) {
-  return entryAddress(type, entry, site.languages);
+  return entryAddress(type, entry, site.languages, { timeZone: site.timeZone });
 }
 
 // The start pages' addresses: the root, or on a site in several languages
@@ -194,7 +195,7 @@ export async function markdownMark({ entry = null, path: own, page = 1, origin, 
   if (address === null) return '';
   const url = new URL(path, origin).href;
   const named = entry === null ? title || settings?.title || '' : entry.data.title ?? '';
-  const front = await frontMatter({ entry, type, url, title: named }, origin, astro);
+  const front = await frontMatter({ entry, type, url, title: named, timeZone: site.timeZone }, origin, astro);
   const ai = aiSettings(settings, site);
   const row = entry === null || isStartEntry(entry.id) ? ai.home : ai.types?.[type.name];
   const data = { markdown: address, url, title: named, front, llms: row?.llms === true, llmsFull: row?.llmsFull === true };
@@ -202,15 +203,16 @@ export async function markdownMark({ entry = null, path: own, page = 1, origin, 
 }
 
 // The alternate's front matter, between `---` fences, each key left out when it has no value: `title`,
-// `canonical_url`, `date` as YYYY-MM-DD, `featured_image` on the public
-// host, and each taxonomy's terms by name under its collection's name.
-async function frontMatter({ entry, type, url, title }, origin, { getImage, getEntries }) {
+// `canonical_url`, `date` as YYYY-MM-DD, its day in the site's time zone, as the page says it,
+// `featured_image` on the public host, and each taxonomy's terms by name under its collection's
+// name.
+async function frontMatter({ entry, type, url, title, timeZone }, origin, { getImage, getEntries }) {
   const lines = [];
   if (title) lines.push(`title: ${quoted(title)}`);
   lines.push(`canonical_url: ${quoted(url)}`);
   const field = (kind) => (entry === null ? undefined : type.fields.find((found) => found.kind === kind));
   const date = field('date') && entry.data[field('date').name];
-  if (date instanceof Date) lines.push(`date: ${date.toISOString().slice(0, 10)}`);
+  if (date instanceof Date) lines.push(`date: ${dayIn(date, timeZone)}`);
   const image = field('image') && entry.data[field('image').name];
   if (image?.src) lines.push(`featured_image: ${quoted(new URL((await getImage({ src: image.src })).src, origin).href)}`);
   for (const terms of entry === null ? [] : type.fields.filter((found) => found.kind === 'terms' && found.taxonomy)) {

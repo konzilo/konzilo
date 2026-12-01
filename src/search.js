@@ -106,7 +106,7 @@ export function searchDocuments({ site, content }) {
       const { data, html } = readContentFile(readFileSync(join(content, file), 'utf8'), { known: registryOf(described) });
       if (seo && data[seo.name]?.noindex === true) continue;
       // A post's address may hold its date and its term too, which its file gives.
-      const address = start ?? publicAddress(type, contentValues(type, path, data, terms), language);
+      const address = start ?? publicAddress(type, contentValues(type, path, data, terms, described.timeZone), language);
       if (address === null) continue;
       const locale = language?.locale ?? described.language;
       const document = {

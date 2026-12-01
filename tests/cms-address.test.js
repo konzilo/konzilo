@@ -38,6 +38,14 @@ describe('the address a post\'s form shows', () => {
     assert.equal(formAddress(SITE, '/{year}/{slug}/', { slug: 'lanterns' }, { now: new Date('2027-01-02T00:00:00Z') }), 'https://example.com/2027/lanterns/', 'a post with no date yet, from now');
   });
 
+  test('follows its date in the site\'s time zone, as the site gives its address', () => {
+    const data = { slug: 'lanterns', date: '2026-11-04T23:30:00Z' };
+    assert.equal(formAddress(SITE, '/{year}/{month}/{day}/{slug}/', data, { timeZone: 'Europe/Stockholm' }), 'https://example.com/2026/11/05/lanterns/');
+    assert.equal(formAddress(SITE, '/{year}/{month}/{day}/{slug}/', { ...data, date: '2026-11-05T03:00:00Z' }, { timeZone: 'America/New_York' }), 'https://example.com/2026/11/04/lanterns/');
+    const now = new Date('2027-01-02T00:00:00Z');
+    assert.equal(formAddress(SITE, '/{year}/{month}/{day}/{slug}/', { slug: 'lanterns' }, { live: '/2025/03/07/lanterns/', now, timeZone: 'America/New_York' }), 'https://example.com/2025/03/07/lanterns/', 'a live post dated by its live address');
+  });
+
   // The intake dates a post without a date of its own by the moment it first took it, which the
   // form cannot know but by the address the current release has for the post.
   test('dates a live post without a date of its own as its live address does, and follows its slug and term from there', () => {

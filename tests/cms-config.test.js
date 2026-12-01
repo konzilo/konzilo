@@ -823,10 +823,10 @@ test('says where the live preview is, and which collections have pages to show t
   const given = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: 'http://localhost:3' });
   const withPages = Object.values(description.types).filter((type) => type.address).map((type) => type.collection);
   const { groups: _groups, forms: _forms, services: _services, ...konzilo } = given.konzilo;
-  assert.deepEqual(konzilo, { language: 'en', preview: { origin: 'http://localhost:3', collections: withPages }, shares: true });
+  assert.deepEqual(konzilo, { language: 'en', timeZone: 'UTC', preview: { origin: 'http://localhost:3', collections: withPages }, shares: true });
   assert.ok(withPages.length > 0);
   const { groups: _none, forms: _taken, services: _declared, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
-  assert.deepEqual(without, { language: 'en' });
+  assert.deepEqual(without, { language: 'en', timeZone: 'UTC' });
 });
 
 // Share links (ADR 0032) open on the live preview's host: each post's form has their field beside its
@@ -1118,8 +1118,9 @@ describe('the form\'s field groups', () => {
     assert.equal(field(collection('articles').fields, 'date').hiddenWhen, 'scheduledByTriggers');
     assert.deepEqual(triggers.types.map(({ name }) => name), Object.keys(description.types));
     assert.ok(triggers.taxonomies.length > 0 && triggers.taxonomies.every(({ label, folder }) => typeof label === 'string' && typeof folder === 'string'));
-    // Sveltia names the time zone under a date and time it takes in UTC.
-    assert.equal(field(collection('articles').fields, 'date').picker_utc, true);
+    // Sveltia takes a date and time in the browser's zone, which the editor names under it, and
+    // writes it in UTC (cms-time-zone.test.js).
+    assert.deepEqual([field(collection('articles').fields, 'date').input_timezone, field(collection('articles').fields, 'date').output_utc], ['local', true]);
   });
 
   test('give the slug its default from the name in breadcrumbs, and leave the required working name and main headline without one', () => {

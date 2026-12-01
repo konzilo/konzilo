@@ -72,7 +72,7 @@ function postsOf(description, published, now) {
       const language = several ? description.languages.find((one) => one.tag === tag) : description.languages[0] ?? null;
       const place = several ? within.slice(tag.length + 1) : within;
       const { fields, body } = readPost(content);
-      const address = type.address === null ? null : publicAddress(type, contentValues(type, place, fields, termIn), language);
+      const address = type.address === null ? null : publicAddress(type, contentValues(type, place, fields, termIn, description.timeZone), language);
       posts.push({ path, type, tag, language, place, fields, body, id: idOf(type.collection, place), address, status: statusOf(fields) });
     }
   }

@@ -63,13 +63,14 @@
 // start pages with `hreflang`, as a post does its translations.
 //
 // Every value is in the page's language: its settings and templates, its
-// dates, `og:locale` and the structured data's `inLanguage`.
+// dates, in the site's time zone, `og:locale` and the structured data's `inLanguage`.
 
 import { labelIn } from '../catalogues.js';
 import { listPageAddress, searchPages } from '../format/addresses.js';
 import { searchDescriptionOf, searchTitleOf, SHARING_SIZE, socialDescriptionOf, socialTitleOf } from '../format/article-parts.js';
 import { focalPointPosition } from './image-versions.js';
 import { followsParts, isKindOfArticle, structuredDataTypeOf } from '../format/built-in-types.js';
+import { longDateIn, partsOf, UTC } from '../format/time-zone.js';
 import { renderTemplate } from '../metadata-templates.js';
 import { isSiteTitle } from '../settings-groups.js';
 import { articleAuthors } from './authors.js';
@@ -130,7 +131,7 @@ export async function headTags({ entry = null, title, description, path, page: n
   const siteTitle = settings?.title ?? '';
   const type = entry === null ? null : Object.values(site.types).find((declared) => declared?.collection === entry.collection) ?? null;
   const taxonomy = type === null ? taxonomyWithPages(site, entry) : null;
-  const known = { settings: { ...settings, search }, languageTag, now };
+  const known = { settings: { ...settings, search }, languageTag, timeZone: site.timeZone, now };
   const page = type !== null
     ? await postPage({ entry, type, path, number, search, site }, known, getEntries)
     : taxonomy !== null
@@ -254,7 +255,7 @@ async function postPage({ entry, type, path, number, search, site }, known, getE
     ? seo.title || render(home.title) || known.settings?.title || entry.data.title
     : seo.title || shown((data) => searchTitleOf(data, known.settings?.title ?? '', search.separator ?? '')) || render(templates.title) || entry.data.title;
   const metaDescription = start ? seo.description || render(home.description) : seo.description || shown(searchDescriptionOf) || render(templates.description);
-  const address = entryAddress(type, entry, site.languages);
+  const address = entryAddress(type, entry, site.languages, { timeZone: site.timeZone });
   const later = number > 1;
   const schema = structuredDataTypeOf(type, seo.schema, templates.schema);
   return {
@@ -320,20 +321,20 @@ function searchDefaults(site) {
 // settings), and, for a post, `post`, { entry, type, terms }, Astro's entry,
 // its type as the site description declares it and the names of its terms by
 // taxonomy, its own too. A value the post has not got is empty. `languageTag` is the
-// language tag a date is written in, `now` the moment of the build, whose
-// year is the current year.
-export function templateValues({ settings = {}, post = null, languageTag, now = new Date() }) {
+// language tag a date is written in, `timeZone` the site's, which a date and the current year are
+// reckoned in, and `now` the moment of the build, whose year is the current year.
+export function templateValues({ settings = {}, post = null, languageTag, timeZone = UTC, now = new Date() }) {
   const search = settings.search ?? {};
   const values = {
     'site.title': settings.title ?? '',
     'site.description': search.description ?? '',
     sep: search.separator ?? '',
-    'current.year': String(now.getUTCFullYear()),
+    'current.year': partsOf(now, timeZone).year,
   };
   if (post === null) return values;
   const { entry, type, terms = {} } = post;
   const { data } = entry;
-  const day = (date) => (date instanceof Date ? new Intl.DateTimeFormat(languageTag, { dateStyle: 'long', timeZone: 'UTC' }).format(date) : '');
+  const day = (date) => (date instanceof Date ? longDateIn(date, languageTag, timeZone) : '');
   Object.assign(values, {
     'post.title': data.title ?? '',
     'post.auto_description': summary(entry),
@@ -351,7 +352,8 @@ export function templateValues({ settings = {}, post = null, languageTag, now = 
 }
 
 // A field of the site's own in a metadata template: a text as it is, a number as its digits, a yes as 1
-// and a no as nothing, and a day as YYYY-MM-DD.
+// and a no as nothing, and a day as YYYY-MM-DD, the same in UTC as in the site's zone
+// (format/time-zone.js).
 function asKept(value) {
   if (value === undefined || value === null || value === false) return '';
   if (value === true) return '1';

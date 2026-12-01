@@ -10,6 +10,7 @@ import { inCatalogue } from '../catalogues.js';
 import { CATEGORIES, CONSENT_STORAGE, HOST_KINDS, registryRevision } from '../consent/registry.js';
 
 import { isWithoutStorage, tagManagerOf, tagManagerServices, trackerOf } from './tag-manager.js';
+import { dayIn } from './time-zone.js';
 import rules from './rules.json' with { type: 'json' };
 import coreFacts from './services.json' with { type: 'json' };
 
@@ -100,7 +101,7 @@ const FEATURES = [consentStorage, embedServices, tagManagerServices, ({ declared
 // the embed services the site's pages show. `facts`: the core's facts of
 // the embed services, as services.json holds them. `previous`: the registry
 // as the last build wrote it, parsed, or null; it keeps the day the revision
-// last changed. `now`: the moment of the build. `declared`: the services
+// last changed, the day of the site's time zone it changed on. `now`: the moment of the build. `declared`: the services
 // an Admin declares, as declaredServices() gives them.
 //
 // Returns { file, warnings, asksConsent }, each warning { consent, reason },
@@ -143,7 +144,7 @@ export function registryFile({ site, settings, embeds, facts = coreFacts, previo
   const departures = site.consent.departures.map((departure) => ({ ...departure }));
   const revision = registryRevision({ categories, services, departures });
   const kept = previous?.revision === revision && /^\d{4}-\d{2}-\d{2}$/.test(previous.revised ?? '');
-  const revised = kept ? previous.revised : now.toISOString().slice(0, 10);
+  const revised = kept ? previous.revised : dayIn(now, site.timeZone);
   const registry = { revision, revised, categories, services, departures, texts: textsOf(texts) };
   const asksConsent = categories.some((category) => category.id !== 'necessary');
   return { file: { path: CONSENT_FILE, contents: `${JSON.stringify(registry, null, 2)}\n` }, warnings, asksConsent };

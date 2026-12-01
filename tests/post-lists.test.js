@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { evaluate, pageCount, wholeList } from '@kntnt/konzilo/post-lists';
+import { dayOfField } from '../src/format/time-zone.js';
 
 const posts = JSON.parse(readFileSync(new URL('./post-lists/posts.json', import.meta.url), 'utf8'));
 
@@ -56,6 +57,19 @@ describe('the evaluator', () => {
     ];
     assert.deepEqual(ids(evaluate(query({ where, order: 'title', direction: 'ascending' }), posts)), ['golf', 'kilo']);
     assert.deepEqual(ids(evaluate(query({ where: [{ field: 'date', op: '=', value: '2026-06-11', type: 'date' }] }), posts)), ['golf']);
+  });
+
+  test('compares a post\'s date with a condition\'s day as a day in the site\'s time zone, and a field of type date by the day it holds', () => {
+    const dated = [
+      { id: 'late', title: 'Late', terms: {}, fields: { date: '2026-11-04T23:30:00Z' } },
+      { id: 'early', title: 'Early', terms: {}, fields: { date: '2026-11-05T03:00:00Z' } },
+    ];
+    const on = (day) => query({ where: [{ field: 'date', op: '=', value: day, type: 'date' }] });
+    assert.deepEqual(ids(evaluate(on('2026-11-05'), dated, { timeZone: 'Europe/Stockholm' })), ['early', 'late']);
+    assert.deepEqual(ids(evaluate(on('2026-11-05'), dated)), ['early'], 'in UTC where the site declares no zone');
+    assert.deepEqual(ids(evaluate(on('2026-11-04'), dated, { timeZone: 'America/New_York' })), ['early', 'late']);
+    const held = [{ id: 'day', title: 'Day', terms: {}, fields: { opens: dayOfField('2026-11-05', 'America/New_York') } }];
+    assert.deepEqual(ids(evaluate(query({ where: [{ field: 'opens', op: '=', value: '2026-11-05', type: 'date' }] }), held, { timeZone: 'America/New_York' })), ['day']);
   });
 
   test('ranks related posts by the terms they share with this post, then newest first, and keeps only those that share one', () => {

@@ -1,10 +1,12 @@
 // What an Admin's *Consent records* page asks of the service in its role for editors (ADR 0049):
 // the choices of each day of a span, a consent ID's records with what their revision showed the
-// visitor, and the records of a span of days as CSV, every day and moment in UTC. An Admin's
+// visitor, and the records of a span of days as CSV, every day and moment in the site's time zone,
+// named (format/time-zone.js), UTC where it declares none. An Admin's
 // alone, as the *Mail* page is: an Editor is told only that, and whoever may not write nothing.
 
 import { catalogueFor, text } from '../catalogues.js';
 import { CONSENT_ID } from '../consent/consent-id.js';
+import { UTC } from '../format/time-zone.js';
 import { momentIn } from '../submission-values.js';
 import { answerCsv, answerJson, answerMethods, asAdmin } from './answers.js';
 import { consentRecordStore } from './consent-records.js';
@@ -45,21 +47,23 @@ const consentIdOf = (given) => {
 // Records as CSV, a piece at a time: the header row, after the byte-order mark, and then a row for
 // each record, as `each()` gives them, oldest first. `separator`: a name of SEPARATORS.
 // `language`: the reader's interface language, which the column names and the words are in.
+// `timeZone`: the site's, which the moments are in.
 //
-// Columns: the consent ID; when the choice was made, in UTC, as a spreadsheet takes a moment; the
+// Columns: the consent ID; when the choice was made, in the site's zone, named in the column's
+// name, as a spreadsheet takes a moment; the
 // consent revision; the language the visitor was shown; the page's path; the part of the consent
 // the choice was made in and its control; each category, allowed or not, empty where the
 // revision has no such category; and the services allowed and those refused, by their ids.
-export function* consentRecordsCsv({ each, separator, language }) {
+export function* consentRecordsCsv({ each, separator, language, timeZone = UTC }) {
   const by = SEPARATORS[separator];
   const catalogue = catalogueFor(language);
   const words = (name) => text(catalogue, `consentRecords.${name}`);
   yield `${BYTE_ORDER_MARK}${row([
-    words('id'), words('chosen'), words('revision'), words('language'), words('path'), words('how'), words('control'),
+    words('id'), text(catalogue, 'consentRecords.chosen', { timeZone }), words('revision'), words('language'), words('path'), words('how'), words('control'),
     ...CATEGORIES.map((category) => text(catalogue, `site.settings.consent.${category}Name`)),
     words('allowed'), words('refused'),
   ], by)}`;
-  const moment = momentIn('UTC');
+  const moment = momentIn(timeZone);
   const yesOrNo = (state) => (state === undefined ? '' : words(state ? 'yes' : 'no'));
   for (const record of each()) {
     const services = Object.keys(record.services).sort();
@@ -79,11 +83,11 @@ export function* consentRecordsCsv({ each, separator, language }) {
 }
 
 // The page's answers. `store`: as store.js opens it, or null. `adminOf(credential)`: as answers.js's
-// asAdmin() takes it. `warn`: the service's log.
+// asAdmin() takes it. `warn`: the service's log. `timeZone()`: the site's time zone in use.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname, searchParams) }.
-export function consentRecordsPage({ store, adminOf, warn = console.error }) {
-  const records = store ? consentRecordStore(store) : null;
+export function consentRecordsPage({ store, adminOf, warn = console.error, timeZone = () => UTC }) {
+  const records = store ? consentRecordStore(store, { timeZone }) : null;
   return {
     owns: (pathname) => pathname === CONSENT_RECORDS_PAGE_PATH || pathname === `${CONSENT_RECORDS_PAGE_PATH}.csv`,
 
@@ -99,7 +103,7 @@ export function consentRecordsPage({ store, adminOf, warn = console.error }) {
         // The rows from one moment's data, whatever is kept or forgotten while they are written.
         const reading = records.snapshot(span.from, span.to);
         try {
-          return await answerCsv(outgoing, 'consent-records', consentRecordsCsv({ each: () => reading.each(), separator, language: searchParams.get('language') }), warn);
+          return await answerCsv(outgoing, 'consent-records', consentRecordsCsv({ each: () => reading.each(), separator, language: searchParams.get('language'), timeZone: timeZone() }), warn);
         } finally {
           reading.close();
         }

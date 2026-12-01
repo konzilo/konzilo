@@ -15,7 +15,8 @@
 // language's analysis, and asks again at its own address. Its texts are the
 // site's language's, the page's on a site in several, the site's own
 // (site-texts.js) or the core's (SEARCH_TEXTS in search.js), and `texts`
-// gives any of the template's own over them. In a preview or a share's preview, which are built
+// gives any of the template's own over them. A result's date is in the site's time zone, which
+// the page names where the site declares one. In a preview or a share's preview, which are built
 // below a base of their own, it says that search is not
 // in the preview, and its script asks nothing. A site without search shows
 // nothing of it.
@@ -32,7 +33,7 @@ import client from './search-client.js?url&no-inline';
 
 const { texts: given = {} } = Astro.props;
 const page = searchPage(Astro.url);
-const { locale, languageTag } = publicSite(Astro.url);
+const { locale, languageTag, timeZone } = publicSite(Astro.url);
 const texts = page && searchTexts(locale, { ...textsIn(locale).search, ...given });
 const preview = !isPublicBuild(import.meta.env.BASE_URL);
 const action = page && `${import.meta.env.BASE_URL}${page.address.slice(1)}`;
@@ -40,7 +41,7 @@ const terms = page && !preview ? await searchTerms(page, { getCollection }) : {}
 ---
 {page && preview && <p class="konzilo-search-preview">{texts.notInPreview}</p>}
 {page && !preview && (
-  <div class="konzilo-search" data-konzilo-search={SEARCH_ROUTE} data-language-tag={languageTag} data-language={page.language ?? undefined} data-taxonomies={JSON.stringify(terms)} data-texts={JSON.stringify(texts)}>
+  <div class="konzilo-search" data-konzilo-search={SEARCH_ROUTE} data-language-tag={languageTag} data-time-zone={timeZone === 'UTC' ? undefined : timeZone} data-language={page.language ?? undefined} data-taxonomies={JSON.stringify(terms)} data-texts={JSON.stringify(texts)}>
     <form role="search" method="get" action={action}>
       <label for="konzilo-search-query">{texts.label}</label>
       <input id="konzilo-search-query" type="search" name="q" />

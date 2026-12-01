@@ -21,6 +21,7 @@ import { ADMINS_TEAM } from '../build/roles.js';
 import { publishStatus } from '../build/status.js';
 import { accountsControl } from '../accounts/control.js';
 import { accessTo, accountName, CREDENTIAL, mayWrite, organisationTeams } from '../forgejo.js';
+import { UTC } from '../format/time-zone.js';
 import { FORM_NAME } from '../site-description.js';
 import { answerCsv, answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { consentRecordsPage } from './consent-records-admin.js';
@@ -171,7 +172,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   const adminPages = [
     usersPage({ forgejo, organisation, rolesToken, control: accounts, adminOf, learnPushes: () => history.learn(), local, get, warn, ...accountsOptions }),
     mailPage({ store, forms, local, adminOf, now }),
-    consentRecordsPage({ store, adminOf, warn }),
+    consentRecordsPage({ store, adminOf, warn, timeZone: () => site()?.timeZone ?? UTC }),
     notFoundPage({ notFound, adminOf, forgejo, repository, token, get, warn }),
     redirectsPage({ titles, site, adminOf, warn }),
     violationsPage({ store, adminOf }),
@@ -222,7 +223,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // Share links (ADR 0032): made, listed and revoked by whoever may edit the post, and opened on
   // the preview's host by whoever holds one. The *Share links* page names each link's post by its
   // title, as the list of titles has it.
-  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, personOf, isPost, readSource, deliver, postTitles: () => titles.postTitles(), now, warn }) : null;
+  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, timeZone: () => site()?.timeZone ?? UTC, personOf, isPost, readSource, deliver, postTitles: () => titles.postTitles(), now, warn }) : null;
 
   // The forms of the posts made from a feed's item, which only the feed reader changes (ADR 0079):
   // `<collection>/<ID>`, as the lock names a form, a translation's its entry's.

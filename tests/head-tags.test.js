@@ -21,6 +21,7 @@ import { feedSafe, feedTitle, siteFeeds } from '../src/astro/feeds.js';
 import { renderTemplate } from '../src/metadata-templates.js';
 import { focalPointPosition } from '../src/astro/image-versions.js';
 import { ALTERNATES, headTags, templateValues } from '../src/astro/search-and-sharing.js';
+import { dayOfField } from '../src/format/time-zone.js';
 import { siteDescription } from '../src/site-description.js';
 import { astroConfig, astroEnvironment, nodeSync } from './lib/astro.js';
 import { paragraphs, post as sitePost, writeContent } from './lib/content.js';
@@ -108,6 +109,14 @@ test('each variable of the Search and sharing settings renders as its value from
   assert.equal(rendered('A {{ sep }} B'), 'A – B');
   // Written without spaces too.
   assert.equal(rendered('{{post.title}}'), 'Harbour lights');
+});
+
+test('a date and the current year are written in the site\'s time zone, and a field of type date as its day', () => {
+  const late = { ...post, entry: { ...article, data: { ...article.data, date: new Date('2026-11-04T23:30:00Z'), opens: dayOfField('2026-11-05', 'America/New_York') } } };
+  assert.equal(rendered('{{ post.date }}', { post: late, timeZone: 'Europe/Stockholm' }), '5 November 2026');
+  assert.equal(rendered('{{ post.date }}', { post: late }), '4 November 2026', 'in UTC where the site declares no zone');
+  assert.equal(rendered('{{ post.custom_field.opens }}', { post: late, timeZone: 'America/New_York' }), '2026-11-05');
+  assert.equal(rendered('{{ current.year }}', { now: new Date('2026-12-31T23:30:00Z'), timeZone: 'Europe/Stockholm' }), '2027');
 });
 
 test('a date is written in the site\'s language, and the summary is the body\'s start without an excerpt', () => {

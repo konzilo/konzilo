@@ -61,7 +61,7 @@ function settingsReader(config) {
   };
 }
 
-export function registerParts(CMS, config) {
+export function registerParts(CMS, config, { timeZone } = {}) {
   const React = globalThis.__SVELTIA_CMS_REACT__;
   const h = React.createElement;
   const site = config.site_url;
@@ -125,7 +125,7 @@ export function registerParts(CMS, config) {
     socialTitle: (data) => socialTitleOf(data),
     socialDescription: (data) => socialDescriptionOf(data),
     // A post below another has its parents' slugs in its address, which the form does not hold.
-    ownAddress: (data, { template, terms, live }) => formAddress(site, template, data, { terms, live }),
+    ownAddress: (data, { template, terms, live }) => formAddress(site, template, data, { terms, live, timeZone }),
   };
 
   CMS.registerFieldType(TEXT_WIDGET, function KonziloText({ value, onChange, field, forID, entry }) {
@@ -240,7 +240,7 @@ export function registerParts(CMS, config) {
       following.current = true;
       if (proposed) onChange(proposed);
     }, [value]);
-    const page = formAddress(site, address, { ...dataOf(entry), slug: value }, { terms, live });
+    const page = formAddress(site, address, { ...dataOf(entry), slug: value }, { terms, live, timeZone });
     const press = () => {
       if (!editing) {
         setDraft(value ?? '');

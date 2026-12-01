@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 
 import { interfaceLanguageTag, text } from '../catalogues.js';
+import { UTC } from '../format/time-zone.js';
 
 // Each page by what it says, its texts named whole, so that tests/catalogues.test.js finds them.
 export const SHARE_PAGES = Object.freeze({
@@ -46,11 +47,12 @@ export const SHARE_MAILS = Object.freeze({
 });
 
 // The mail `mail` (one of SHARE_MAILS) in `language`, { subject, text }, its placeholders filled
-// from `values`, a moment, `ends`, written in UTC, which a site names no time zone of its own for.
-export function shareMail(mail, language, values = {}) {
+// from `values`, a moment, `ends`, written in `timeZone`, the site's, which it names, since its
+// recipient reads it as a visitor does (format/time-zone.js).
+export function shareMail(mail, language, values = {}, timeZone = UTC) {
   const tag = interfaceLanguageTag(language);
   const filled = { ...values };
-  if (values.ends instanceof Date) filled.ends = `${new Intl.DateTimeFormat(tag, { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }).format(values.ends)} UTC`;
+  if (values.ends instanceof Date) filled.ends = `${new Intl.DateTimeFormat(tag, { dateStyle: 'long', timeStyle: 'short', timeZone }).format(values.ends)} ${timeZone}`;
   return { subject: text(language, mail.subject, filled), text: text(language, mail.says, filled) };
 }
 

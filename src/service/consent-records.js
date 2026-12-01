@@ -21,6 +21,7 @@ import { join } from 'node:path';
 
 import { RELEASE_CONSENT_REVISION } from '../build/release.js';
 import { CONSENT_ID } from '../consent/consent-id.js';
+import { dayAfter, dayIn, startOfDay, UTC } from '../format/time-zone.js';
 import { DAY } from './day.js';
 import { perClient, secondsUntil } from './per-client.js';
 
@@ -29,7 +30,7 @@ export const CONSENT_RECORDS_PATH = '/_konzilo/consent';
 // The service's data for the records (ADR 0044), a numbered step of store.js: each revision's
 // words, a version for each language and each time its pages' words changed, from when the
 // release that showed them went live; each record; and how many were counted, not stored, on
-// each day, in UTC.
+// each day, of the site's time zone when it was counted.
 export const CONSENT_RECORDS_STEP = `CREATE TABLE consent_revision (
      id INTEGER PRIMARY KEY,
      revision TEXT NOT NULL,
@@ -57,7 +58,8 @@ export const CONSENT_RECORDS_STEP = `CREATE TABLE consent_revision (
 
 // The records in the service's data, `store` as store.js opens it, through its connection, as a
 // kind whose storage is a module of its own keeps it, so that what it forgets is overwritten and
-// the log of writes emptied, as a submission is.
+// the log of writes emptied, as a submission is. `timeZone()`: the site's time zone in use, which
+// its days are reckoned in (format/time-zone.js), UTC by default.
 //
 // Gives { keepRevision(published, at), revision(revision), keep(record), notStored(at), of(id),
 // days(from, to), snapshot(from, to), expire(before) }:
@@ -69,12 +71,12 @@ export const CONSENT_RECORDS_STEP = `CREATE TABLE consent_revision (
 // the day of `at`. `of` gives a consent ID's records, oldest first, each with `shown`, what its
 // revision's pages showed in its language at its time, the version live then, or the first one
 // for a record made before any, by a visitor's clock behind the site's, or null where none was
-// kept. `days` gives, for each day from `from` to `to`, `YYYY-MM-DD` in UTC, how many
+// kept. `days` gives, for each day from `from` to `to`, `YYYY-MM-DD` in the site's zone, how many
 // records each control made, and how many were not stored. `snapshot` gives the records of those
 // days, oldest first, from the data as it stood when they were first read: { each(), close() }.
 // `expire` forgets the records made before `before`, a Date, and the counts of the days before
 // its day, and gives how many records.
-export function consentRecordStore(store) {
+export function consentRecordStore(store, { timeZone = () => UTC } = {}) {
   const keepVersion = store.prepare('INSERT INTO consent_revision (revision, categories, language, shown, since) VALUES (?, ?, ?, ?, ?)');
   const latestVersion = store.prepare('SELECT shown FROM consent_revision WHERE revision = ? AND language = ? ORDER BY since DESC, id DESC LIMIT 1');
   const revisionOf = store.prepare('SELECT categories, language FROM consent_revision WHERE revision = ? ORDER BY language');
@@ -87,8 +89,9 @@ export function consentRecordStore(store) {
     FROM consent_record r WHERE r.consent_id = ? ORDER BY r.chosen, r.id`);
   const RECORDS = `SELECT consent_id, chosen, revision, categories, services, how, control, path, language FROM consent_record
     WHERE chosen >= :from AND chosen < :to ORDER BY chosen, id`;
-  const byDay = store.prepare(`SELECT substr(chosen, 1, 10) AS day, control, COUNT(*) AS count FROM consent_record
-    WHERE chosen >= ? AND chosen < ? GROUP BY day, control`);
+  // By the minute, which falls on one day in every zone, whose offsets are whole minutes.
+  const byMinute = store.prepare(`SELECT substr(chosen, 1, 16) AS minute, control, COUNT(*) AS count FROM consent_record
+    WHERE chosen >= ? AND chosen < ? GROUP BY minute, control`);
   const unstored = store.prepare('SELECT day, count FROM consent_unstored WHERE day >= ? AND day <= ?');
   const expireRecords = store.prepare('DELETE FROM consent_record WHERE chosen < ?');
   const expireCounts = store.prepare('DELETE FROM consent_unstored WHERE day < ?');
@@ -104,8 +107,9 @@ export function consentRecordStore(store) {
     path: row.path,
     language: row.language,
   });
-  // The first moment after a day, `YYYY-MM-DD`.
-  const dayAfter = (day) => new Date(Date.parse(`${day}T00:00:00Z`) + DAY).toISOString();
+  // The first moment of a day, `YYYY-MM-DD`, and of the day after it, in the site's zone.
+  const from = (day) => startOfDay(day, timeZone()).toISOString();
+  const after = (day) => startOfDay(dayAfter(day), timeZone()).toISOString();
 
   return {
     keepRevision({ revision, categories, languages }, at) {
@@ -123,22 +127,24 @@ export function consentRecordStore(store) {
       insert.run(id, chosen, revision, JSON.stringify(categories), JSON.stringify(services), how, control, path, language);
     },
     notStored(at) {
-      count.run(at.toISOString().slice(0, 10));
+      count.run(dayIn(at, timeZone()));
     },
     of(id) {
       return byId.all(id).map((row) => ({ ...recordOf(row), shown: row.shown === null ? null : JSON.parse(row.shown) }));
     },
-    days(from, to) {
+    days(first, last) {
       const found = new Map();
-      for (let day = from; day <= to; day = dayAfter(day).slice(0, 10)) found.set(day, { day, ...Object.fromEntries(CONTROLS.map((control) => [control, 0])), notStored: 0 });
-      for (const { day, control, count: made } of byDay.all(`${from}T00:00:00.000Z`, dayAfter(to))) {
-        if (found.has(day) && CONTROLS.includes(control)) found.get(day)[control] = Number(made);
+      for (let day = first; day <= last; day = dayAfter(day)) found.set(day, { day, ...Object.fromEntries(CONTROLS.map((control) => [control, 0])), notStored: 0 });
+      const zone = timeZone();
+      for (const { minute, control, count: made } of byMinute.all(from(first), after(last))) {
+        const day = dayIn(`${minute}:00Z`, zone);
+        if (found.has(day) && CONTROLS.includes(control)) found.get(day)[control] += Number(made);
       }
-      for (const { day, count: made } of unstored.all(from, to)) found.get(day).notStored = Number(made);
+      for (const { day, count: made } of unstored.all(first, last)) found.get(day).notStored = Number(made);
       return [...found.values()];
     },
-    snapshot(from, to) {
-      const reading = store.snapshotOf(RECORDS, { from: `${from}T00:00:00.000Z`, to: dayAfter(to) });
+    snapshot(first, last) {
+      const reading = store.snapshotOf(RECORDS, { from: from(first), to: after(last) });
       return {
         * each() {
           for (const row of reading.each()) yield recordOf(row);
@@ -148,7 +154,7 @@ export function consentRecordStore(store) {
     },
     expire(before) {
       const forgotten = Number(expireRecords.run(before.toISOString()).changes);
-      const counts = Number(expireCounts.run(before.toISOString().slice(0, 10)).changes);
+      const counts = Number(expireCounts.run(dayIn(before, timeZone())).changes);
       store.forgot(forgotten + counts);
       return forgotten;
     },
@@ -300,9 +306,10 @@ const isRevision = (held) => isObject(held)
   && isObject(held.languages) && Object.values(held.languages).every(isObject);
 
 // The kind (ADR 0044) that takes the records. `store`: as store.js opens it. `revisions`: as
-// publishedRevisions() gives them. `now()`: the moment.
-export function consentRecordsKind({ store, revisions, now }) {
-  const records = consentRecordStore(store);
+// publishedRevisions() gives them. `now()`: the moment. `timeZone()`: the site's time zone in use,
+// which a count not stored is counted on its day of.
+export function consentRecordsKind({ store, revisions, now, timeZone }) {
+  const records = consentRecordStore(store, { timeZone });
   // How many records were taken in the clock's hour, and of each client in its window, held in
   // memory alone and forgotten as the hour or the window ends.
   const hour = { at: null, count: 0 };
@@ -340,11 +347,12 @@ export function consentRecordsKind({ store, revisions, now }) {
 }
 
 // The timed duty that forgets each record 13 months after it was made, and each day's count of
-// those not stored, in the role for editors. `store`: as store.js opens it.
+// those not stored, in the role for editors. `store`: as store.js opens it. `timeZone()`: the
+// site's time zone in use.
 //
 // Gives { run() }, which forgets them, and gives how many records.
-export function consentRetention({ store, now = () => new Date() }) {
-  const records = consentRecordStore(store);
+export function consentRetention({ store, now = () => new Date(), timeZone }) {
+  const records = consentRecordStore(store, { timeZone });
   return {
     run() {
       const forgotten = records.expire(monthsBefore(now(), RECORD_MONTHS));

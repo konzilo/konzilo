@@ -39,6 +39,7 @@ import { registerFeeds } from './feeds/register.js';
 import { registerUsers } from './users/register.js';
 import { registerServices } from './services/register.js';
 import { registerShares, registerSharesPage } from './shares/register.js';
+import { notedMoments, zoneNote } from './time-zone.js';
 import { chosenLanguage, followSite, languageChanged, loadedWith, say, useInterfaceLanguage } from './interface-language.js';
 import './form.css';
 // The preview's window hides its pane by these; template.js, which shows it, is read by tests too.
@@ -50,7 +51,7 @@ const chosen = chosenLanguage();
 const answer = await fetch(chosen === null ? './config.json' : `./config.${chosen}.json`, { cache: 'no-store' });
 if (!answer.ok) throw new Error(`no configuration: ${answer.status}`);
 // What is Konzilo's own stays out of what Sveltia is given.
-const { konzilo, ...config } = await answer.json();
+const { konzilo, ...given } = await answer.json();
 
 // Sveltia has loaded in the site's language as the last load found it. Where this load
 // finds it new to the browser, or changed, Sveltia starts again in it, before it shows anything.
@@ -61,6 +62,9 @@ function start() {
   const loaded = loadedWith(chosen);
   // The editor's own texts in the language the configuration is in, before anything is drawn.
   useInterfaceLanguage(konzilo.language);
+  // Each control of a date and time names the browser's zone it takes a moment in, and the site's
+  // where it is another (time-zone.js).
+  const config = notedMoments(given, zoneNote(konzilo.timeZone));
   // The words of the editor's choice of where the preview stands, which the patched menu reads.
   globalThis.__KONZILO_VIEW_WORDS__ = { beside: say('preview.viewBeside'), window: say('preview.viewWindow'), toggle: say('preview.viewToggle'), off: say('preview.viewOff') };
   // What Sveltia's sign-in says to an account that may read the source and not write to it, a
@@ -85,7 +89,7 @@ function start() {
     registerPersonalData(CMS);
   }
   // Every site keeps the records of its visitors' consent (ADR 0049).
-  registerConsentRecords(CMS);
+  registerConsentRecords(CMS, { timeZone: konzilo.timeZone });
   // Every release has a policy, which reports what it blocks (ADR 0051).
   registerViolations(CMS);
   // Every site has its people, whom an Admin adds (ADR 0008).
@@ -94,8 +98,8 @@ function start() {
   registerPrivacyTexts(CMS);
   // Before the parts' check at Save, which reads what the groups hold.
   registerGroups(CMS, config, konzilo.groups);
-  registerParts(CMS, config);
-  registerSchedule(CMS, config);
+  registerParts(CMS, config, { timeZone: konzilo.timeZone });
+  registerSchedule(CMS, config, { timeZone: konzilo.timeZone });
   registerImageField(CMS, config);
   registerDocumentLibrary(CMS, config, { lock });
   registerAuthorsField(CMS, config);

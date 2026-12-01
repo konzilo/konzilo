@@ -5,7 +5,7 @@
 // root that ends in `{slug}/`, such as `/{slug}/`, or, in a hierarchical
 // type, in `{path}/`, such as `/pages/{path}/`. Before it, a step may be a
 // *token* a post's values fill: `{year}`, `{year}/{month}` or
-// `{year}/{month}/{day}`, from the post's date in UTC, the month and the day in
+// `{year}/{month}/{day}`, from the post's date in the site's time zone, the month and the day in
 // two digits, and the term of a field that takes exactly one, by the field's
 // name, `{category}`, its path in a hierarchical taxonomy, its parents' slugs
 // from the top and its own. A post's public address is its type's address
@@ -27,6 +27,7 @@
 // post, by its ID.
 
 import { british } from '../refusals.js';
+import { partsOf, UTC } from './time-zone.js';
 
 // The tokens of the post's date, in the order an address holds them.
 export const DATE_TOKENS = Object.freeze(['year', 'month', 'day']);
@@ -76,11 +77,12 @@ export function addressTermFields(type) {
 // An address with its tokens filled by a post's values, or null where it lacks one the
 // address holds. `values`: { name, date, terms }, `name` the post's slug, or its path in a
 // hierarchical type, which fills `{slug}` and `{path}`; `date`, its date, a moment as text or a
-// Date, whose day in UTC fills the date's tokens; `terms`, by the name of each field whose term
-// the address holds, the term's slug, or in a hierarchical taxonomy its path.
-export function filledAddress(address, { name = null, date = null, terms = {} } = {}) {
-  const moment = date === null || date === undefined || date === '' ? null : new Date(date);
-  const day = moment === null || Number.isNaN(moment.getTime()) ? null : moment.toISOString().slice(0, 10).split('-');
+// Date, whose day in `timeZone`, the site's (format/time-zone.js), fills the date's tokens;
+// `terms`, by the name of each field whose term the address holds, the term's slug, or in a
+// hierarchical taxonomy its path.
+export function filledAddress(address, { name = null, date = null, terms = {}, timeZone = UTC } = {}) {
+  const parts = partsOf(date, timeZone);
+  const day = parts === null ? null : [parts.year, parts.month, parts.day];
   let lacking = false;
   const filled = address.replace(/\{([A-Za-z0-9_]+)\}/g, (token, inside) => {
     const value = inside === 'slug' || inside === 'path' ? name : DATE_TOKENS.includes(inside) ? day?.[DATE_TOKENS.indexOf(inside)] : terms?.[inside];
@@ -96,8 +98,9 @@ export function filledAddress(address, { name = null, date = null, terms = {} } 
 // date as text or a Date, and a term as its file's name in its collection, its slug, or
 // `<tag>/<slug>` on a site in several languages, or as Astro's reference to it, { id };
 // `read(collection, id)`, a term's file by its name, its data with its `parent` named the same
-// way, or null, which only a hierarchical taxonomy's term needs, for its path.
-export function contentValues(type, name, data, read) {
+// way, or null, which only a hierarchical taxonomy's term needs, for its path; `timeZone`, the
+// site's, which its date's day is reckoned in.
+export function contentValues(type, name, data, read, timeZone = UTC) {
   const terms = {};
   for (const field of addressTermFields(type)) {
     const id = termIdOf(data?.[field.name]);
@@ -105,7 +108,7 @@ export function contentValues(type, name, data, read) {
     const path = field.taxonomy?.hierarchical ? publishedTermPath(field.taxonomy.collection, id, read) : id.split('/').at(-1);
     if (path) terms[field.name] = path;
   }
-  return { name, date: data?.date ?? null, terms };
+  return { name, date: data?.date ?? null, terms, timeZone };
 }
 
 // The ID of the one term a field holds, as a form, a source file or a content file holds it: the

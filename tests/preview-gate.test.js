@@ -850,7 +850,7 @@ describe('the preview\'s gate', () => {
     test('says of a post that waits for triggers where it stands, and lists those off the timeline with what they wait for', async () => {
       const held = await as('code-writer');
       timeline = [{ at: '2026-12-24T09:00:00Z', posts: [{ title: 'Jul', file: 'pages/jul.md' }, { title: 'Efter jul', file: 'pages/efter.md', assumed: true }] }];
-      waiting = [{ title: 'Okänd', file: 'pages/okand.md', triggers: [[{ moment: '2026-11-01T09:00:00Z', happened: true }], [{ published: [[{ words: 'invigning' }, { type: 'page', label: { en: 'Page', sv: 'Sida' } }]], since: '2026-11-01T00:00:00Z', happened: false }]] }];
+      waiting = [{ title: 'Okänd', file: 'pages/okand.md', triggers: [[{ moment: '2026-11-01T09:00:00Z', happened: true }], [{ published: [[{ words: 'invigning' }, { type: 'page', label: { en: 'Page', sv: 'Sida' } }]], since: '2026-11-01T00:00:00Z', happened: false }]] }, { title: 'Senare', file: 'pages/senare.md', triggers: [[{ moment: '2026-12-31T23:30:00Z', happened: false }, { published: [[{ words: 'nyår' }]], since: '2026-11-01T00:00:00Z', happened: false }]] }];
       built['/efter/'] = { kind: 'post', file: 'pages/efter.md', title: 'Efter jul', status: 'scheduled', at: '2026-12-24T09:00:00Z', assumed: true, refusals: [] };
       built['/okand/'] = { kind: 'post', file: 'pages/okand.md', title: 'Okänd', status: 'scheduled', at: null, refusals: [] };
       const zone = process.env.TZ;
@@ -862,7 +862,8 @@ describe('the preview\'s gate', () => {
         assert.deepEqual([...region.querySelector('select').options].map((option) => option.textContent), [text('sv', 'previewTab.toolbar.now'), '24 december 2026 kl. 10:00 CET: Jul, Efter jul (om resten sker i tid)']);
         const list = region.querySelector('ul');
         assert.equal(region.getElementById(list.getAttribute('aria-labelledby')).textContent, text('sv', 'previewTab.toolbar.waiting'));
-        assert.deepEqual([...list.querySelectorAll('li')].map((item) => item.textContent), ['”Okänd” publiceras när ett inlägg publiceras som har ”invigning” i sin titel eller är av typen sida']);
+        // A moment it waits for in the reader's own zone, named, as the timeline's are.
+        assert.deepEqual([...list.querySelectorAll('li')].map((item) => item.textContent), ['”Okänd” publiceras när ett inlägg publiceras som har ”invigning” i sin titel eller är av typen sida', '”Senare” publiceras den 1 januari 2027 kl. 00:30 CET eller när ett inlägg publiceras som har ”nyår” i sin titel']);
         const unknown = await toolbarIn(await visit('/okand/', held), '/okand/');
         assert.ok(unknown.says.startsWith(text('sv', 'previewTab.toolbar.waits')), unknown.says);
       } finally {
