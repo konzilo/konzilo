@@ -341,8 +341,10 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
 
   // The dev server's answer to a page at `path`, whole and unpacked: { status, headers, body }; or,
   // for a document, which may be as large as the site takes, { status, headers, stream }, its body
-  // as it comes, given once the answer begins, by which time the dev server has opened its file, so
-  // that a moment shown after it changes nothing of what it gives.
+  // as it comes, given once the answer begins. By then the dev server has opened the file and said
+  // its length (devDocuments()), and the content folder's writer puts a new file in its place rather
+  // than writing into it (writeContent()), so that a moment shown after it changes nothing of what
+  // it gives.
   const drawnBy = (incoming, path) => new Promise((resolve, reject) => {
     const asked = request({ host: '127.0.0.1', port: dev.port, path, method: 'GET', headers: forwarded(incoming, true) }, async (from) => {
       const headers = Object.fromEntries(Object.entries(from.headers).filter(([name]) => !DROPPED.has(name)));

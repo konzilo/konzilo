@@ -169,8 +169,8 @@ describe('a purge of a document in the site\'s Forgejo', () => {
     const shared = purgeControl(join(folder, 'purge-control'));
     const request = { ...REQUEST, path: entry, collection: 'document-library', kind: 'document' };
     const result = await forgejoPurge({ forgejo: one.forgejo, repository: 'org/source', token: 't', work: join(folder, 'work'), control: buildControl(join(folder, 'control')), get: one.get, sleep: async () => {} })(request, progressOf(shared, { id: request.id, request, steps: [] }));
-    assert.deepEqual(result.originals, [{ oid, size: pdf.length }]);
-    assert.deepEqual(result.published, [{ oid, size: pdf.length }]);
+    assert.deepEqual(result.sourceObjects, [{ oid, size: pdf.length }]);
+    assert.deepEqual(result.contentObjects, [{ oid, size: pdf.length }]);
     assert.ok(one.asked.includes('POST /api/v1/admin/cron/gc_lfs'));
     assert.ok(one.asked.includes('POST org/source LFS') && one.asked.includes('POST org/content LFS'), 'it asks both repositories whether they hold the objects');
     assert.equal(one.asked.lastIndexOf('POST org/content LFS') > one.asked.indexOf('POST /api/v1/admin/cron/gc_lfs'), true, 'until the content repository holds them no more');

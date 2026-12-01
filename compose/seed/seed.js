@@ -9,7 +9,8 @@
 // so that a seed stopped half way can run again, and a copy seeded before gains what a later
 // start asks for. What points at one of the site's addresses, the OAuth clients and the webhook,
 // is kept at that address at every start (src/seed-addresses.js), so that a copy whose ports or
-// peers change still signs in and publishes. It finds Forgejo, and the service for editors that
+// peers change still signs in and publishes, and so is the source's `.gitattributes`, which keeps
+// every original in Git LFS (src/source-attributes.js). It finds Forgejo, and the service for editors that
 // Forgejo's webhook reaches, where the arrangement says (src/arrangement.js).
 
 import { execFileSync } from 'node:child_process';
@@ -21,12 +22,13 @@ import { dirname, join } from 'node:path';
 import { arrangement } from '../../src/arrangement.js';
 import { SIGN_IN_PATH } from '../../src/cms/preview/paths.js';
 import { demoContentOf } from '../../src/demo-content.js';
-import { demoSource, GIT_ATTRIBUTES } from '../../src/demo-source.js';
+import { demoSource } from '../../src/demo-source.js';
 import { enrolSecondFactor, must } from '../../src/forgejo.js';
 import { FEED_READER } from '../../src/format/feed-post.js';
 import { ACCOUNT_NAME, CORE_ACCOUNTS, passwordFilesOf, peopleOf, seedPeople } from '../../src/people.js';
 import { keepPurgesProtected } from '../../src/purge/record.js';
 import { keepClient, keepHook } from '../../src/seed-addresses.js';
+import { GIT_ATTRIBUTES, keepLfsAttributes } from '../../src/source-attributes.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../../src/site-description.js';
 import { totp } from '../../src/totp.js';
 
@@ -356,6 +358,8 @@ async function main() {
     const branches = must('listing the branches', await call('GET', `/repos/${site}/${REPOSITORY}/branches`), 200);
     if (branches.length === 0) await pushDemoContent(token);
   }
+  // Every original in LFS, which a source seeded before a folder of them was added lacks.
+  await keepLfsAttributes(call, `${site}/${REPOSITORY}`);
 
   // The teams have write access and never ownership, so that no customer reaches webhooks or
   // settings (ADR 0008), and publishing makes sure of them before anyone is put in one.

@@ -10,7 +10,7 @@ import { optimize } from 'svgo';
 import { DOCUMENT_LIBRARY_FOLDER } from '../format/documents.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { isLosslessWebp, kindOf, LONGEST_SIDE, MOST_BYTES } from '../format/originals.js';
-import { namedEntries } from './document-originals.js';
+import { asText, inFolder, namedEntries } from './document-originals.js';
 import { svgProblem, svgSize } from './svg.js';
 import { say } from './words.js';
 
@@ -74,10 +74,8 @@ export async function originalFacts(bytes, existing = null) {
 // cover is named by its entry in the document library, which counts only where another file names
 // the entry by its ID, as a post that names the document does (namedEntries()).
 export function namedOriginals(originals, files) {
-  const asText = ({ contents }) => (typeof contents === 'string' ? contents : Buffer.from(contents).toString('utf8'));
-  const inLibrary = (path, folder) => path.startsWith(`${folder}/`);
   const named = files
-    .filter(({ path }) => !inLibrary(path, IMAGE_LIBRARY_FOLDER) && !inLibrary(path, DOCUMENT_LIBRARY_FOLDER))
+    .filter(({ path }) => !inFolder(path, IMAGE_LIBRARY_FOLDER) && !inFolder(path, DOCUMENT_LIBRARY_FOLDER))
     .map(asText)
     .join('\n');
   const covers = namedEntries(files).map(asText);

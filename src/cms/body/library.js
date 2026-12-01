@@ -8,9 +8,9 @@
 // original in Git LFS by the repository's `.gitattributes`, as it does for any save.
 
 import { isDisplayWidth } from '../../format/body.js';
-import { isPdf } from '../../format/documents.js';
 import { heldFocalPoint } from '../../format/focal-point.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER, uploadedName } from '../../format/masters.js';
+import { isPdf } from '../../format/originals.js';
 import { base64 } from '../base64.js';
 import { contentsPath, decodedContent } from '../source.js';
 import { uploadSettingsOf } from '../image/upload-settings.js';

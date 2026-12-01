@@ -2,9 +2,10 @@
 // the site owns there that no longer stays. The command and the live preview both write
 // through this, so that a file that has not changed keeps its bytes and its time.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
-import { DOCUMENTS_FOLDER, factsFile, readFacts, slugOfAddress } from '../format/documents.js';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative } from 'node:path';
+import { DOCUMENTS_FOLDER, factsFile, ORIGINAL_FOLDERS, readFacts, slugOfAddress } from '../format/documents.js';
 import { MEDIA_FOLDER } from '../format/masters.js';
 import { startPageFiles } from '../format/start-page.js';
 
@@ -18,7 +19,7 @@ export const walk = (folder) => (existsSync(folder) ? readdirSync(folder, { with
 // but the originals, an image's or a document's, which reach the intake through a seam alone.
 export const sourceFilesIn = (checkout) => walk(checkout)
   .map((path) => relative(checkout, path))
-  .filter((path) => ![MEDIA_FOLDER, DOCUMENTS_FOLDER].some((folder) => path.startsWith(`${folder}/`)))
+  .filter((path) => !ORIGINAL_FOLDERS.some((folder) => path.startsWith(`${folder}/`)))
   .map((path) => ({ path, contents: readFileSync(join(checkout, path), 'utf8') }));
 
 const owned = (content, collection, extension) => walk(join(content, collection)).map((path) => relative(content, path)).filter((path) => path.endsWith(extension));
@@ -41,6 +42,19 @@ function factsHash(content, path) {
   }
 }
 
+// Writes `bytes` to `target` by a sibling of its own, named with a leading dot, renamed over it, so
+// that whatever reads the file reads it whole, as it was or as it is now: a dev server that streams a
+// document from the folder goes on with the file it opened while the next one is written.
+function replaceFile(target, bytes) {
+  const written = join(dirname(target), `.${basename(target)}.${randomBytes(6).toString('hex')}.tmp`);
+  try {
+    writeFileSync(written, bytes);
+    renameSync(written, target);
+  } finally {
+    rmSync(written, { force: true });
+  }
+}
+
 // Writes what `result`, the intake's, holds, and removes what the site owns that it no
 // longer keeps: each post's and term's file in a collection's folder, each master, and each
 // document's file and facts. A name with a leading dot and any other kind of file is left alone.
@@ -48,7 +62,7 @@ function factsHash(content, path) {
 // has, which is never read to see; and a file that has not changed is not touched, so that a
 // content repository's history, and a dev server's reloads, change only where the content does.
 // A file's contents may be a function that reads them, as a document's is, which is called only
-// to write it.
+// to write it. Each file is written whole and then put in place (replaceFile()).
 export function writeContent(content, site, result) {
   const media = join(content, MEDIA_FOLDER);
   const terms = Object.values(site.taxonomies).flatMap((taxonomy) => owned(content, taxonomy.collection, '.json'));
@@ -67,7 +81,7 @@ export function writeContent(content, site, result) {
     const bytes = Buffer.from(typeof contents === 'function' ? contents() : contents);
     if (existsSync(target) && readFileSync(target).equals(bytes)) continue;
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, bytes);
+    replaceFile(target, bytes);
     written.push(path);
   }
   for (const path of removed) {

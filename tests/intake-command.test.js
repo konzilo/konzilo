@@ -142,7 +142,7 @@ describe('konzilo-intake', () => {
   });
 
   // A document as the build's checkout has it: its original a Git LFS pointer, and the object it
-  // names fetched into the checkout's own store (document-originals.js).
+  // names fetched into the checkout's own store (source-checkout.js).
   describe('a document', () => {
     const reports = { ...description, types: { ...description.types, report: { label: 'Report', plural: 'Reports', collection: 'reports', address: '/reports/{slug}/', elements: ['paragraph'], fields: { file: { label: 'File', type: 'document', control: 'document', most: 1 } } } } };
     const pdf = (text) => Buffer.from(`%PDF-1.7\n${text}\n%%EOF\n`);

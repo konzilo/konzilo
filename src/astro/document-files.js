@@ -5,7 +5,7 @@
 // ETag; Astro's dev server serves each from the content folder as it is now, with the same. Each
 // reads a document's facts by factsIn(), as a body's link to it does (document-links.js).
 
-import { constants, copyFileSync, createReadStream, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, createReadStream, fstatSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DOCUMENT_SLUG, DOCUMENTS_FOLDER, documentAddress, documentFile, documentHeaders, documentTag, factsFile, readFacts, slugOfAddress } from '../format/documents.js';
 
@@ -74,9 +74,30 @@ function holdsTag(given, tag) {
   return given.split(',').map((one) => one.trim()).some((one) => one === '*' || one.replace(/^W\//, '') === tag);
 }
 
+// The document of `slug` the content folder `folder` holds, opened: { fd, size, hash }, its size the
+// opened file's, or null where its file or its facts are missing. The file is opened before
+// anything is said of it, so that one put in its place after (content-folder.js) changes nothing of
+// what is sent.
+function openedDocument(folder, slug) {
+  let fd;
+  try {
+    fd = openSync(join(folder, documentFile(slug)), 'r');
+  } catch {
+    return null;
+  }
+  const found = fstatSync(fd);
+  const facts = found.isFile() ? factsIn(folder, slug) : null;
+  if (facts === null) {
+    closeSync(fd);
+    return null;
+  }
+  return { fd, size: found.size, hash: facts.hash };
+}
+
 // Astro's dev server: a GET or a HEAD of a document's address below `base` gets the document of
 // the content folder `folder()` gives, as it is now, with its headers, which replace any set before,
-// and its ETag, or a 304 where the request has that; any other request goes on.
+// and its ETag, or a 304 where the request has that; any other request goes on. The body is the file
+// opened before its length is said, whole, whatever is written to the folder meanwhile.
 export function devDocuments(folder, base = '/') {
   const prefix = base.replace(/\/$/, '');
   return (request, response, next) => {
@@ -84,20 +105,27 @@ export function devDocuments(folder, base = '/') {
     const path = new URL(request.url, 'http://dev').pathname;
     if (!path.startsWith(`${prefix}/`)) return next();
     const slug = slugOfAddress(path.slice(prefix.length));
-    const document = slug === null ? null : contentDocument(folder(), slug);
+    const document = slug === null ? null : openedDocument(folder(), slug);
     if (document === null) return next();
     const tag = documentTag(document.hash);
     for (const [name, value] of documentHeaders(`${slug}.pdf`)) response.setHeader(name, value);
     response.setHeader('ETag', tag);
     if (holdsTag(request.headers['if-none-match'], tag)) {
+      closeSync(document.fd);
       response.removeHeader('Content-Type');
       response.statusCode = 304;
       return response.end();
     }
     response.statusCode = 200;
     response.setHeader('Content-Length', String(document.size));
-    if (request.method === 'HEAD') return response.end();
-    createReadStream(document.file).on('error', (error) => response.destroy(error)).pipe(response);
+    if (request.method === 'HEAD') {
+      closeSync(document.fd);
+      return response.end();
+    }
+    const stream = createReadStream(null, { fd: document.fd });
+    stream.on('error', (error) => response.destroy(error));
+    response.on('close', () => stream.destroy());
+    stream.pipe(response);
     return undefined;
   };
 }

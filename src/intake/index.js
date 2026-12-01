@@ -43,7 +43,7 @@ const STATUSES = new Set(POST_STATUSES);
 // `images(path)`: what an original below `media/` is, as images.js gives it. `documents(path)`: what
 // an original below `documents/` is, as its LFS pointer says, { hash, size, head(), contents() },
 // `head()` reading its first bytes and `contents()` the whole, or null where there is none
-// (document-originals.js). `adminHost`: the host
+// (source-checkout.js). `adminHost`: the host
 // no link may lead to, or null. `publicHosts`: the hosts visitors reach the site on, which no
 // service an Admin declares may name (declared-services.js). `reader`: the Markdown reader, the
 // site's own but in a test of what happens when it breaks. `preview`: the paths of the source files

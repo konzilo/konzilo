@@ -3,7 +3,8 @@
 // has the last word all the same; names its original as an uploaded image's is, so that the same file
 // uploaded twice is one original; and says how large the page its cover is drawn from is drawn.
 
-import { documentSizeText, DOCUMENTS_FOLDER, isPdf, MOST_DOCUMENT_BYTES } from '../../format/documents.js';
+import { documentSizeText, DOCUMENTS_FOLDER, MOST_DOCUMENT_BYTES } from '../../format/documents.js';
+import { isPdf } from '../../format/originals.js';
 import { languageTag, say } from '../interface-language.js';
 
 const HEAD = 8;

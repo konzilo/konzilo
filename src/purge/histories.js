@@ -119,7 +119,7 @@ async function attempt({ source, content, by, at, pushedBy, plan }) {
     contentHead = done.head;
   }
   if (rewritten.head === before.source && (contentHead === null || contentHead === before.content)) throw new PurgeRefusal('not-found');
-  const outcome = planned.settle ? await planned.settle() : planned.outcome ?? {};
+  const outcome = await planned.outcome();
   return { before, source: rewritten, contentHead, noteCommit, record: noted, renamed, planned, outcome };
 }
 
@@ -159,9 +159,8 @@ export async function pushContent({ content, before, after, tries = TRIES, sleep
 // heads the attempt read: { source, content, outcome }, `source` the rules the source's history is
 // rewritten by, as rewriteHistory() takes them, `content({ published })` those of the content
 // repository's, `published(message)` giving the source commit a content commit's message says it
-// publishes, as it was, and `outcome` what the purge gives once done beside the histories, as JSON,
-// or `settle()`, where it gives that once both histories are rewritten in the clones, before they
-// are pushed.
+// publishes, as it was, and `outcome()` what the purge gives once done beside the histories, as
+// JSON, asked once both histories are rewritten in the clones, before they are pushed.
 // `noted(step, more)`: called with `planned` before the source is pushed, `more` { before, after,
 // dropped, renamed, outcome }, the heads each branch had and is to have, `before` and `after`, {
 // source, content, record }, the source commits that held nothing but what went, `dropped`, and

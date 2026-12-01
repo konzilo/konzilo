@@ -4,12 +4,18 @@
 // the intake, the editor and the build all read of one, which reads bytes and values and nothing
 // else, so that each can have it.
 
+import { MEDIA_FOLDER, mediaOriginal } from './masters.js';
+
 // Where the source repository keeps the document library, which no type or taxonomy may take.
 export const DOCUMENT_LIBRARY_FOLDER = 'document-library';
 
 // Where the source repository keeps a document's original, and the content folder its published file
 // and its facts.
 export const DOCUMENTS_FOLDER = 'documents';
+
+// The folders of the source repository that hold originals, an image's and a document's, each in Git
+// LFS, which reach the intake through a seam alone and name nothing.
+export const ORIGINAL_FOLDERS = Object.freeze([MEDIA_FOLDER, DOCUMENTS_FOLDER]);
 
 // The type of a field of the site's own that names documents.
 export const DOCUMENT = 'document';
@@ -70,9 +76,6 @@ export function slugOfAddress(address) {
   return folder === DOCUMENTS_FOLDER && DOCUMENT_SLUG.test(name) ? name : null;
 }
 
-// Whether bytes are a PDF, by its first bytes, whatever its name says.
-export const isPdf = (bytes) => bytes.length >= 5 && String.fromCharCode(...bytes.subarray(0, 5)) === '%PDF-';
-
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const filled = (value) => typeof value === 'string' && value.trim() !== '';
 
@@ -89,26 +92,27 @@ function originalName(address) {
   }
 }
 
+// What an entry of the document library, `value` as JSON holds it, gives its originals by in its
+// `file`: { names, locales }, `names` each original's name below `documents/`, or null for an address
+// no original has, in the entry's order, and `locales` the locales it gives them by, or null where it
+// gives one for every language; or null where it gives none.
+function entryFiles(value) {
+  const given = isObject(value) ? value.file : undefined;
+  if (typeof given === 'string') return { names: [originalName(given)], locales: null };
+  if (isObject(given)) return { names: Object.values(given).map(originalName), locales: Object.keys(given) };
+  return null;
+}
+
 // The originals an entry of the document library, `value` as JSON holds it, names, each its name
 // below `documents/`, once each, in the entry's order: each its `file` gives, one for every language
 // or one by locale, whatever else the entry holds or lacks, and none of an address no original has.
 export function entryOriginals(value) {
-  const given = isObject(value) ? value.file : undefined;
-  const files = typeof given === 'string' ? [given] : isObject(given) ? Object.values(given) : [];
-  return [...new Set(files.map(originalName).filter((name) => name !== null))];
+  return [...new Set((entryFiles(value)?.names ?? []).filter((name) => name !== null))];
 }
 
 // The slug an entry of the document library, `value` as JSON holds it, gives, or null where it gives
 // none a document can have.
 export const entrySlug = (value) => (isObject(value) && typeof value.slug === 'string' && DOCUMENT_SLUG.test(value.slug) ? value.slug : null);
-
-// An entry's title, `title` as it gives it, once for every language or by locale, in the first of
-// `locales` it has one in, else the first it has; or null where it has none.
-export function entryTitle(title, locales) {
-  if (filled(title)) return title.trim();
-  if (!isObject(title)) return null;
-  return [...locales, ...Object.keys(title)].map((locale) => title[locale]).find(filled)?.trim() ?? null;
-}
 
 // The source files an entry of the document library names, as paths in the source, once each, in
 // the entry's order: each original its `file` gives, below `documents/`, one for every language or
@@ -118,50 +122,47 @@ export function entryTitle(title, locales) {
 export function documentEntryFiles(value) {
   if (!isObject(value)) return [];
   const originals = entryOriginals(value).map((name) => `${DOCUMENTS_FOLDER}/${name}`);
-  const [, cover] = /^\/?media\/([^?#]+)$/.exec(isObject(value.cover) && typeof value.cover.src === 'string' ? value.cover.src.trim() : '') ?? [];
-  let coverPath = null;
-  if (cover !== undefined) {
-    try {
-      coverPath = `media/${decodeURI(cover)}`;
-    } catch {
-      coverPath = null;
-    }
-  }
-  return [...new Set([...originals, ...(coverPath === null ? [] : [coverPath])])];
+  const cover = isObject(value.cover) ? mediaOriginal(value.cover.src) : null;
+  return [...new Set([...originals, ...(cover === null ? [] : [cover])])];
 }
 
-// A value given once for every language, or by locale, each of `locales`, the site's: { value }, a
-// text, on a site in one language its own language's, else by locale in the site's order; or null.
-function byLocale(given, locales) {
-  if (filled(given)) return { value: given.trim() };
+// An entry's title, `given` once for every language or by locale, each of `locales`, the site's, as
+// its form writes it: { value, text }, `value` a text, on a site in one language its own language's,
+// else by locale in the site's order, and `text` the title in the first of `locales` it has one in,
+// the site's main language first; or null where it is not as the form writes it.
+export function entryTitle(given, locales) {
+  if (filled(given)) return { value: given.trim(), text: given.trim() };
   if (!isObject(given) || Object.keys(given).length === 0) return null;
   if (!Object.entries(given).every(([locale, value]) => locales.includes(locale) && filled(value))) return null;
-  if (locales.length === 1) return { value: given[locales[0]].trim() };
-  return { value: Object.fromEntries(locales.filter((locale) => Object.hasOwn(given, locale)).map((locale) => [locale, given[locale].trim()])) };
+  const text = given[locales.find((locale) => Object.hasOwn(given, locale))].trim();
+  if (locales.length === 1) return { value: text, text };
+  return { value: Object.fromEntries(locales.filter((locale) => Object.hasOwn(given, locale)).map((locale) => [locale, given[locale].trim()])), text };
 }
 
 // An entry of the document library, `document-library/<ID>.json`, as its form writes it, read for a
-// site whose languages' locales are `locales`: { title, slug, originals, pages, cover }, `title` a
-// text, or by locale on a site in several languages; `originals`, each original's name below
+// site whose languages' locales are `locales`: { title, titleText, slug, originals, pages, cover },
+// `title` a text, or by locale on a site in several languages, and `titleText` the one text of it
+// entryTitle() gives; `originals`, each original's name below
 // `documents/` its `file` gives, once each, one for every language or one by locale; `pages`, a
 // whole number, or null where it gives none; and `cover`, { src, alt, own }, or null. Or { problem },
 // the key that is not as the form writes it.
 export function readDocumentEntry(value, locales) {
   if (!isObject(value)) return { problem: 'entry' };
-  const title = byLocale(value.title, locales);
+  const title = entryTitle(value.title, locales);
   if (title === null) return { problem: 'title' };
   if (entrySlug(value) === null) return { problem: 'slug' };
-  const files = typeof value.file === 'string' ? [value.file] : isObject(value.file) && Object.keys(value.file).length > 0 && Object.keys(value.file).every((locale) => locales.includes(locale)) ? Object.values(value.file) : null;
-  const originals = files?.map(originalName);
-  if (!originals || originals.includes(null)) return { problem: 'file' };
+  const files = entryFiles(value);
+  const byLocales = files?.locales === null || (files?.locales.length > 0 && files.locales.every((locale) => locales.includes(locale)));
+  if (!byLocales || files.names.includes(null)) return { problem: 'file' };
   const pages = value.pages ?? null;
   if (pages !== null && !(Number.isSafeInteger(pages) && pages > 0)) return { problem: 'pages' };
   const cover = value.cover ?? null;
   if (cover !== null && !(isObject(cover) && filled(cover.src) && (cover.alt === undefined || typeof cover.alt === 'string') && (cover.own === undefined || typeof cover.own === 'boolean'))) return { problem: 'cover' };
   return {
     title: title.value,
+    titleText: title.text,
     slug: value.slug,
-    originals: [...new Set(originals)],
+    originals: [...new Set(files.names)],
     pages,
     cover: cover === null ? null : { src: cover.src.trim(), alt: (cover.alt ?? '').trim(), own: cover.own === true },
   };

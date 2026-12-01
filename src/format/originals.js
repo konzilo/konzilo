@@ -25,6 +25,9 @@ export function kindOf(bytes) {
   return 'unknown';
 }
 
+// Whether bytes are a PDF, by its first bytes, whatever its name says.
+export const isPdf = (bytes) => bytes.length >= 5 && startsWith(bytes, '%PDF-');
+
 // Whether a WebP is lossless, the mark of an image an editor uploaded with *Lossless compression*
 // (ADR 0022): its picture is in a `VP8L` chunk, first or after its extended header, where a lossy
 // one's is in `VP8 `. Read from its chunks, so that the original says it and its master, made

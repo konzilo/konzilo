@@ -526,7 +526,7 @@ test('passes an Admin\'s purge to the service for editors, and keeps its credent
 // repository's LFS through there, and nothing else of it (ADR 0078).
 test('lets the content repository\'s LFS objects through at Forgejo\'s origin, and nothing else of it', () => {
   const caddyfile = read('compose/web/Caddyfile');
-  assert.match(caddyfile, /^\t+@contentObjects path_regexp \^\/\{\$KONZILO_CONTENT_REPOSITORY\}\\\.git\/info\/lfs\/$/m);
+  assert.match(caddyfile, /^\t+@contentObjects path \/\{\$KONZILO_CONTENT_REPOSITORY\}\.git\/info\/lfs\/\*$/m);
   assert.equal([...caddyfile.matchAll(/KONZILO_CONTENT_REPOSITORY/g)].length, 1);
   assert.match(compose, /^ {6}KONZILO_CONTENT_REPOSITORY: \$\{KONZILO_SITE\}\/content$/m);
 });

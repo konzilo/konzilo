@@ -1,9 +1,22 @@
-import { isPdf } from './documents.js';
-import { kindOf } from './originals.js';
+import { isPdf, kindOf } from './originals.js';
 
 // The folder of the masters in the content folder, an image as the site shows
 // it; no collection may take its name.
 export const MEDIA_FOLDER = 'media';
+
+// The original an address names below the source's media folder, `/media/<name>` or `media/<name>`,
+// as an image library entry's `src` and a document's cover give it: its path in the source, its name
+// decoded as a URL's path is, else as it is written, which a file's own name may be; or null for
+// an address of no original there.
+export function mediaOriginal(address) {
+  const [, name] = new RegExp(`^/?${MEDIA_FOLDER}/([^?#]+)$`).exec(typeof address === 'string' ? address.trim() : '') ?? [];
+  if (name === undefined) return null;
+  try {
+    return `${MEDIA_FOLDER}/${decodeURI(name)}`;
+  } catch {
+    return `${MEDIA_FOLDER}/${name}`;
+  }
+}
 
 // Where the source repository keeps the image library (ADR 0055), which no content file reads.
 export const IMAGE_LIBRARY_FOLDER = 'image-library';

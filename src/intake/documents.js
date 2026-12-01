@@ -4,7 +4,8 @@
 // original's size and hash through the seam, from its LFS pointer, and asks for its first bytes
 // only for a document a published post names, and for the whole only when the file is written.
 
-import { documentAddress, documentFile, DOCUMENTS_FOLDER, entryTitle, factsFile, factsText, isPdf, MOST_DOCUMENT_BYTES, readDocumentEntry } from '../format/documents.js';
+import { documentAddress, documentFile, DOCUMENTS_FOLDER, factsFile, factsText, MOST_DOCUMENT_BYTES, readDocumentEntry } from '../format/documents.js';
+import { isPdf } from '../format/originals.js';
 import { masterFor } from './hands.js';
 import { fieldValued, say } from './words.js';
 
@@ -25,7 +26,7 @@ function readDocument(run, id) {
   const locales = run.site.languages.map(({ locale }) => locale);
   const entry = readDocumentEntry(source.value, locales);
   if (entry.problem) return { reason: say('refusal.document-entry', { id, key: entry.problem }) };
-  const title = entryTitle(entry.title, locales);
+  const title = entry.titleText;
   // An entry holds one original for every language until a file per language can be published.
   if (entry.originals.length > 1) return { reason: say('refusal.document-files', { title }) };
   if ((run.documentSlugs.get(entry.slug) ?? []).length > 1) return { reason: say('refusal.document-slug', { title, slug: entry.slug }) };

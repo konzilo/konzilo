@@ -1,5 +1,6 @@
-// A document (ADR 0022), in a site in Compose: a document library entry and its PDF, saved in the
-// source, which keeps the PDF in Git LFS, and a published report that names it, which the build
+// A document (ADR 0022), in a site in Compose: a source seeded before documents had a folder, whose
+// `.gitattributes` the seed's next start gives their LFS line; a document library entry and its PDF,
+// saved in the source, which keeps the PDF in Git LFS, and a published report that names it, which the build
 // publishes as `documents/<slug>.pdf` beside its facts in the content repository, the PDF there in
 // Git LFS too, its object pushed with it; and a draft that names another document, of which the
 // build publishes nothing. The public site serves the document at its address with its headers and
@@ -97,6 +98,9 @@ describe('a document', () => {
   };
   const DOCUMENT = (address) => `${site.origin.site}${address}`;
   const pointerTo = (bytes) => new RegExp(`^version https://git-lfs\\.github\\.com/spec/v1\\noid sha256:${sha(bytes)}\\nsize ${bytes.length}\\n$`);
+  // What the source's `.gitattributes` became, and the commits on main, over the seed's starts.
+  const reseeded = {};
+  const headOf = async () => (await (await api(`/repos/${site.name}/source/branches/main`)).json()).commit.id;
 
   before(async () => {
     site = await makeSite({ name: `accept-documents-${process.pid}` });
@@ -108,6 +112,19 @@ describe('a document', () => {
     writeFileSync(described, `${JSON.stringify(description, null, 2)}\n`);
     site.up('--build');
     token = site.state('instance-token');
+    // A source seeded before documents had a folder, whose `.gitattributes` keeps media alone in
+    // LFS, and the seed's next start, and the one after.
+    const MEDIA_ONLY = 'media/** filter=lfs diff=lfs merge=lfs -text\n';
+    await save('As a site seeded before documents', { '.gitattributes': MEDIA_ONLY });
+    reseeded.before = await headOf();
+    site.compose('run', '--rm', 'seed');
+    reseeded.attributes = (await blobOf('source', '.gitattributes')).toString();
+    reseeded.after = await headOf();
+    const kept = await (await api(`/repos/${site.name}/source/git/commits/${reseeded.after}`)).json();
+    reseeded.message = kept.commit?.message;
+    reseeded.parent = kept.parents?.[0]?.sha;
+    site.compose('run', '--rm', 'seed');
+    reseeded.again = await headOf();
     const files = [
       [ENTRY, entry()],
       ['documents/annual-report-0123456789.pdf', PDF],
@@ -125,6 +142,15 @@ describe('a document', () => {
 
   after(() => site?.remove());
 
+  test('a source seeded before documents had a folder gets their LFS line at the next start, in one commit, and none at the one after', () => {
+    assert.equal(reseeded.attributes, 'media/** filter=lfs diff=lfs merge=lfs -text\ndocuments/** filter=lfs diff=lfs merge=lfs -text\n');
+    assert.equal(reseeded.parent, reseeded.before, 'one commit');
+    assert.match(reseeded.message, /^Keep every original in Git LFS/);
+    assert.equal(reseeded.again, reseeded.after, 'and none at the next start');
+  });
+
+  // Uploaded after the start that kept the line, through Forgejo's contents API, as the editor's
+  // upload is.
   test('the source keeps the PDF in Git LFS', async () => {
     assert.match((await blobOf('source', 'documents/annual-report-0123456789.pdf')).toString(), pointerTo(PDF));
   });
