@@ -70,7 +70,20 @@ describe('the download', () => {
   });
 });
 
+test('names a download by the day of the site\'s time zone, which it hands the service', async () => {
+  const stand = service(200, '\uFEFFConsent ID;Made at (Europe/Stockholm)\r\n');
+  const saved = [];
+  await downloadRecords({ credential: () => 'token mine', from: '2026-11-01', to: '2026-11-04', separator: 'comma', timeZone: 'Europe/Stockholm', today: () => new Date('2026-11-04T23:30:00Z'), get: stand.ask, save: (blob, name) => saved.push(name) });
+  assert.equal(stand.asked[0].query.timeZone, 'Europe/Stockholm');
+  assert.deepEqual(saved, ['consent-records-2026-11-05.csv']);
+});
+
 describe('what the page reads', () => {
+  test('the last days, today among them, in the site\'s time zone', () => {
+    assert.deepEqual(lastDays(1, () => new Date('2026-11-04T23:30:00Z'), 'Europe/Stockholm'), { from: '2026-11-05', to: '2026-11-05' });
+    assert.deepEqual(lastDays(30, () => new Date('2026-11-04T23:30:00Z'), 'Europe/Stockholm'), { from: '2026-10-07', to: '2026-11-05' });
+  });
+
   test('the last days, today among them, in UTC', () => {
     assert.deepEqual(lastDays(30, () => new Date('2026-11-11T23:30:00Z')), { from: '2026-10-13', to: '2026-11-11' });
     assert.deepEqual(lastDays(1, () => new Date('2026-03-01T00:00:00Z')), { from: '2026-03-01', to: '2026-03-01' });

@@ -59,7 +59,7 @@ import { termsWithPages } from './term-pages.js';
 // SHOW), in the order of addresses, the warnings for those that do not, and
 // the addresses of the posts whose post list has pages of its own.
 export function siteRules(root, { pages = new Set() } = {}) {
-  const { types, taxonomies, languages, search } = readSiteDescription(join(root, SITE_DESCRIPTION_FILE));
+  const { types, taxonomies, languages, search, timeZone } = readSiteDescription(join(root, SITE_DESCRIPTION_FILE));
   const content = resolve(root, contentFolder());
   // On a site in several languages each language's posts are in its folder
   // of the collection's, at addresses under its prefix.
@@ -74,7 +74,7 @@ export function siteRules(root, { pages = new Set() } = {}) {
       if (!existsSync(folder)) continue;
       for (const name of postFiles(folder, type.hierarchical)) {
         const { data, ...held } = addressesIn(join(folder, name));
-        const address = publicAddress(type, contentValues(type, name.slice(0, -'.md'.length), data, terms), language);
+        const address = publicAddress(type, contentValues(type, name.slice(0, -'.md'.length), data, terms, timeZone), language);
         if (address !== null) posts.push({ address, ...held });
       }
     }

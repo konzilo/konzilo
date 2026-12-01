@@ -59,8 +59,8 @@ export async function openFieldPage({ locale = 'en-GB', engine = chromium, confi
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await engine.launch();
 
-  const newPage = async ({ language = locale, block = () => false, viewport = { width: 1200, height: 900 } } = {}) => {
-    const context = await browser.newContext({ locale: language, viewport });
+  const newPage = async ({ language = locale, timeZone, block = () => false, viewport = { width: 1200, height: 900 } } = {}) => {
+    const context = await browser.newContext({ locale: language, viewport, ...(timeZone ? { timezoneId: timeZone } : {}) });
     const seen = { outside: [], refused: [], errors: [] };
     await context.route('**/*', (route) => {
       const url = new URL(route.request().url());

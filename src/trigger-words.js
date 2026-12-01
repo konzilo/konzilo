@@ -11,9 +11,6 @@ const MOMENT = { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit'
 // which it names, as a moment in a refusal is.
 export const momentInZone = (language) => (at) => new Date(at).toLocaleString(language, MOMENT);
 
-// The same in UTC, where nothing knows the reader's zone.
-export const momentInUtc = (language) => (at) => new Date(at).toLocaleString(language, { ...MOMENT, timeZone: 'UTC' });
-
 /**
  * One trigger in words, as the intake tells of it: a moment, or another post's publishing, its
  * conditions in their rows, a type's with its `label` and a term's with its `name`.

@@ -2,12 +2,14 @@
 // consent, which an Admin alone sees: the choices per day of a span, the last 30 days at first,
 // by the control each was made with, and those counted and not stored; a span's records as CSV by
 // the separator the Admin chooses; and a consent ID's records, each with what its revision showed
-// the visitor. Every day and moment is in UTC, as the records are kept. It is React, since that
+// the visitor. Every day and moment is in the site's time zone, named, as the service reckons
+// them, UTC where the site declares none. It is React, since that
 // is what Sveltia takes, with its styles on the elements, and it writes nothing.
 
 import { CELL, heldBack, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
+import { UTC } from '../../format/time-zone.js';
 import { momentIn } from '../../submission-values.js';
 import { Download } from '../submissions/view.js';
 import { consentIdOf, downloadRecords, findRecords, lastDays, readDays } from './client.js';
@@ -30,8 +32,6 @@ const DAY = 24 * 60 * 60_000;
 
 const react = () => globalThis.__SVELTIA_CMS_REACT__;
 
-const inUtc = momentIn('UTC');
-const momentShown = (at) => `${inUtc(at)} UTC`;
 
 // Whether `from` and `to`, `YYYY-MM-DD`, are a span the service takes.
 const isSpan = ({ from, to }) => /^\d{4}-\d\d-\d\d$/.test(from) && /^\d{4}-\d\d-\d\d$/.test(to) && from <= to && (Date.parse(to) - Date.parse(from)) / DAY + 1 <= SPAN_AT_MOST;
@@ -74,13 +74,13 @@ function Shown({ shown }) {
 }
 
 // A record: when, where and how the choice was made, what it allowed, and what the visitor saw.
-function Record({ record }) {
+function Record({ record, timeZone }) {
   const { createElement: h } = react();
   const names = new Map((record.shown?.categories ?? []).flatMap((category) => [[`category:${category.id}`, category.name], ...category.services.map((service) => [`service:${service.id}`, service.name])]));
   const yesOrNo = (state) => say(state ? 'consentRecords.yes' : 'consentRecords.no');
   const services = (allowed) => Object.keys(record.services).filter((service) => record.services[service] === allowed).map((service) => names.get(`service:${service}`) ?? service).join(', ') || '–';
   return h('li', { style: RECORD },
-    h('p', { style: { ...TEXT, fontWeight: 600, margin: '0 0 6px' } }, `${momentShown(record.chosen)}: ${say(`consentRecords.control.${record.control}`)}`),
+    h('p', { style: { ...TEXT, fontWeight: 600, margin: '0 0 6px' } }, `${momentIn(timeZone)(record.chosen)} ${timeZone}: ${say(`consentRecords.control.${record.control}`)}`),
     h(Facts, { rows: [
       [say('consentRecords.how'), say(`consentRecords.how.${record.how}`)],
       [say('consentRecords.path'), record.path],
@@ -96,7 +96,7 @@ function Record({ record }) {
 }
 
 // The choices per day of a span, newest first, and the span's records as CSV.
-function Days({ credential, answer, span, onSpan }) {
+function Days({ credential, answer, span, onSpan, timeZone }) {
   const { createElement: h, useState } = react();
   const [draft, setDraft] = useState(span);
   const [wrong, setWrong] = useState(false);
@@ -118,7 +118,7 @@ function Days({ credential, answer, span, onSpan }) {
     answer === null ? h('p', { role: 'alert', style: LINE }, say('consentRecords.unknown')) : null,
     answer?.days ? h('div', { style: { overflowX: 'auto' } }, h('table', { style: { borderCollapse: 'collapse', margin: '0 0 8px' } },
       h('thead', null, h('tr', null,
-        h('th', { scope: 'col', style: CELL }, say('consentRecords.day')),
+        h('th', { scope: 'col', style: CELL }, say('consentRecords.day', { timeZone })),
         CONTROLS.map((control) => h('th', { key: control, scope: 'col', style: NUMBER }, say(`consentRecords.control.${control}`))),
         h('th', { scope: 'col', style: NUMBER }, say('consentRecords.notStored')))),
       h('tbody', null, [...answer.days].reverse().map((day) => h('tr', { key: day.day },
@@ -126,11 +126,11 @@ function Days({ credential, answer, span, onSpan }) {
         CONTROLS.map((control) => h('td', { key: control, style: NUMBER }, String(day[control]))),
         h('td', { style: NUMBER }, String(day.notStored))))))) : null,
     h('p', { style: LINE }, say('consentRecords.notStoredHelp')),
-    h(Download, { key: `${span.from}-${span.to}`, download: (separator) => downloadRecords({ credential, from: span.from, to: span.to, separator }) }));
+    h(Download, { key: `${span.from}-${span.to}`, download: (separator) => downloadRecords({ credential, from: span.from, to: span.to, separator, timeZone }) }));
 }
 
 // A consent ID's records, found by the ID a visitor gives.
-function Find({ credential }) {
+function Find({ credential, timeZone }) {
   const { createElement: h, useState } = react();
   const [text, setText] = useState('');
   const [wrong, setWrong] = useState(false);
@@ -161,22 +161,23 @@ function Find({ credential }) {
     answer === null ? h('p', { role: 'alert', style: LINE }, say('consentRecords.unknown')) : null,
     answer?.records ? h('div', null,
       h('p', { role: 'status', style: LINE }, answer.records.length === 0 ? say('consentRecords.none') : say('consentRecords.found', { count: answer.records.length })),
-      h('ol', { style: { listStyle: 'none', margin: 0, padding: 0 } }, answer.records.map((record) => h(Record, { key: `${record.chosen}-${record.control}`, record })))) : null);
+      h('ol', { style: { listStyle: 'none', margin: 0, padding: 0 } }, answer.records.map((record) => h(Record, { key: `${record.chosen}-${record.control}`, record, timeZone })))) : null);
 }
 
-export function consentRecordsPage({ credential = signedInCredential, today = () => new Date() } = {}) {
+// `timeZone`: the site's, which the service reckons days and moments in.
+export function consentRecordsPage({ credential = signedInCredential, today = () => new Date(), timeZone = UTC } = {}) {
   return function KonziloConsentRecordsPage() {
     const { createElement: h, useState } = react();
-    const [span, setSpan] = useState(() => lastDays(30, today));
+    const [span, setSpan] = useState(() => lastDays(30, today, timeZone));
     // What the service answered of the span, as readDays() gives it, which the days show, null
     // among it, as the page goes on offering a span and a consent ID.
     const [answer] = useAnswer(() => readDays({ credential, ...span }), [span.from, span.to]);
     const held = heldBack(answer, { adminOnly: 'consentRecords.adminOnly' });
     if (held !== undefined) return held;
     return pageOf([
-      h('p', { style: LINE }, say('consentRecords.intro')),
-      h(Days, { credential, answer, span, onSpan: setSpan }),
-      h(Find, { credential }),
+      h('p', { style: LINE }, say('consentRecords.intro', { timeZone })),
+      h(Days, { credential, answer, span, onSpan: setSpan, timeZone }),
+      h(Find, { credential, timeZone }),
     ]);
   };
 }

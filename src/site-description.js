@@ -17,6 +17,7 @@ import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
 import { suffixTakenIn } from './format/public-suffixes.js';
 import { readComponents, withComponents } from './format/components.js';
 import rules from './format/rules.json' with { type: 'json' };
+import { isTimeZone, UTC } from './format/time-zone.js';
 import { TRIGGERS } from './format/triggers.js';
 import { FEED_ITEM, ORIGINAL_ADDRESS } from './format/feed-post.js';
 import { coreSettingsGroups, groupsFor, settingsGroups } from './settings-groups.js';
@@ -172,6 +173,7 @@ const results = new WeakSet();
 //   { language: <locale> or null,
 //     languages: [ { locale, tag, prefix, main } ],
 //     interfaceLanguage: <interface language>,
+//     timeZone: <IANA name of a time zone>,
 //     types: { <post type>: { name, builtIn, label, plural, collection, address, feed, hierarchical, search, elements, fields, editor, structuredDataTypes } },
 //     taxonomies: { <taxonomy>: { name, builtIn, label, plural, collection, hierarchical, image, address, feed } },
 //     images: { smallestWidth, displayWidth } or null,
@@ -197,7 +199,9 @@ const results = new WeakSet();
 // as two variants of one language do. A site with one language gives it with
 // no prefix (null), and a site that declares none gives none. The interface
 // language is the one the editor's interface takes where an editor has chosen
-// none (interfaceLanguageOf()). A type named `canvas`, `page` or `article` is the
+// none (interfaceLanguageOf()). The time zone is the one every day and time a visitor reads is
+// reckoned in, and a type's address's date, by its IANA name, `UTC` for a site that declares
+// none (format/time-zone.js). A type named `canvas`, `page` or `article` is the
 // core's own, built in (format/built-in-types.js), and `builtIn` names it, null on a
 // type of the site's own: the site gives it what it gives any type but its fields, its
 // label and plural where it wants its own, and fields of its own, and the type has the
@@ -384,13 +388,14 @@ function description(declared, groups, fromSite, problems) {
     problems.push('the site description must be a JSON object');
     return null;
   }
-  onlyKeys(declared, ['language', 'languages', 'interfaceLanguage', 'images', 'types', 'taxonomies', 'presentations', 'menus', 'settings', 'consent', 'security', 'forms', 'search', 'components', 'componentsFrom', 'componentLabels', 'componentChecks'], '', problems);
+  onlyKeys(declared, ['language', 'languages', 'interfaceLanguage', 'timeZone', 'images', 'types', 'taxonomies', 'presentations', 'menus', 'settings', 'consent', 'security', 'forms', 'search', 'components', 'componentsFrom', 'componentLabels', 'componentChecks'], '', problems);
   const { components, componentsFrom } = componentsOf(declared, fromSite, problems);
   const known = components === null ? null : withComponents(rules, components);
   const componentChecks = componentChecksOf(declared.componentChecks, components, problems);
   const languages = languagesOf(declared, problems);
   const language = languages.length > 0 ? languages[0].locale : null;
   const interfaceLanguage = interfaceLanguageOf(declared.interfaceLanguage, language, problems);
+  const timeZone = timeZoneOf(declared.timeZone, problems);
   const collections = new Map();
   const addresses = { languages, taken: new Map(), told: new Set(), searched: declared.search !== undefined };
   const taxonomies = {};
@@ -433,7 +438,7 @@ function description(declared, groups, fromSite, problems) {
   for (const [name, form] of entries(declared.forms, 'forms', problems, false)) {
     forms[name] = formOf(name, form, `forms.${name}`, languages, problems);
   }
-  return freeze({ language, languages, interfaceLanguage, types, taxonomies, presentations, images, menus, settings, consent, security, forms, search, components, componentsFrom, componentChecks, groups: groupsFor(declared, types, groups, language, forms) });
+  return freeze({ language, languages, interfaceLanguage, timeZone, types, taxonomies, presentations, images, menus, settings, consent, security, forms, search, components, componentsFrom, componentChecks, groups: groupsFor(declared, types, groups, language, forms) });
 }
 
 // The site's components: those it takes from a package or a file of its repository, named by
@@ -920,6 +925,15 @@ function interfaceLanguageOf(declared, language, problems) {
   if (INTERFACE_LANGUAGES.includes(declared)) return declared;
   problems.push(`interfaceLanguage: ${JSON.stringify(declared)} is not a language Konzilo's interface comes in, which are ${interfaceLanguagesNamed()}`);
   return catalogueFor(language);
+}
+
+// The site's time zone (format/time-zone.js): the one it declares by its IANA name, which the
+// runtime's Intl must know, else UTC.
+function timeZoneOf(declared, problems) {
+  if (declared === undefined) return UTC;
+  if (isTimeZone(declared)) return declared;
+  problems.push(`timeZone: ${JSON.stringify(declared)} is not a time zone by its IANA name, such as Europe/Stockholm`);
+  return UTC;
 }
 
 // Several languages, locales in order, the main language first.

@@ -78,3 +78,9 @@ test('Datawrapper\'s transfer has its privacy policy as its source, with a note 
   assert.match(source.note, /https:\/\/www\.datawrapper\.de\/embed-privacy/);
   assert.match(source.note, /says too much is safer than one that says too little/);
 });
+
+test('dates a changed registry by the day of the site\'s time zone, and by UTC\'s on a site that declares none', () => {
+  const revised = (site) => JSON.parse(registryFile({ site: { language: 'en_GB', consent: { departures: [] }, ...site }, settings: { consent: {} }, embeds: [], now: new Date('2026-11-04T23:30:00Z') }).file.contents).revised;
+  assert.equal(revised({ timeZone: 'Europe/Stockholm' }), '2026-11-05');
+  assert.equal(revised({}), '2026-11-04');
+});

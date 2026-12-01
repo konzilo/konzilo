@@ -23,8 +23,8 @@
 // The evaluator itself is ../post-lists.js, a pure function free of Astro.
 // What it needs of the site, the integration gives through its module
 // `virtual:konzilo/post-lists` (index.js): the presentations' components,
-// the types' collections and fields, what a list may name and the site's
-// language. On a site in several languages, a list shows the
+// the types' collections and fields, what a list may name, the site's
+// language and its time zone, which a list's date conditions are reckoned in. On a site in several languages, a list shows the
 // posts in the language of the post it sits in, the main language's
 // outside a post, each at its address in its language, and its text where
 // it matches nothing is in that language (site-texts.js).
@@ -319,11 +319,11 @@ export async function termPages(routePattern, { number = TERM_PAGE_POSTS } = {})
       leaveOutThis: false,
       leaveOutShown: false,
     };
-    const count = pageCount(query, listable, { locale: site.locale });
-    const list = await wholeListOf(query, wholeList(query, listable, { locale: site.locale }), language, taxonomy.types);
+    const count = pageCount(query, listable, { locale: site.locale, timeZone: site.timeZone });
+    const list = await wholeListOf(query, wholeList(query, listable, { locale: site.locale, timeZone: site.timeZone }), language, taxonomy.types);
     const told = { taxonomy: { name, label }, settled: { taxonomy: name, term: entry.id }, list };
     for (let page = 1; page <= count; page += 1) {
-      const posts = await Promise.all(evaluate(query, listable, { locale: site.locale, page }).map(({ id }) => listedEntry(byId.get(id))));
+      const posts = await Promise.all(evaluate(query, listable, { locale: site.locale, timeZone: site.timeZone, page }).map(({ id }) => listedEntry(byId.get(id))));
       paths.push({
         params: { term: page === 1 ? param : `${param}/page/${page}` },
         props: { term: entry, page, posts, pager: count > 1 ? pagerOf(address, page, count) : null, empty, ...told },
@@ -375,7 +375,7 @@ async function listed(query, { post, shown, page = 1, counting = false, whole = 
   const listable = entries.map((entry) => listablePost(entry, type));
   const declared = describedSite().types[query.type];
   const related = query.order === 'related' ? { points: relatedPoints(declared), halfLife: await halfLife() } : {};
-  const options = { current, shown: seen, locale: site.locale, ...related };
+  const options = { current, shown: seen, locale: site.locale, timeZone: site.timeZone, ...related };
   const pages = counting ? pageCount(query, listable, options) : 1;
   const posts = evaluate(query, listable, { ...options, page });
   const list = whole ? await wholeListOf(query, wholeList(query, listable, options), language) : undefined;

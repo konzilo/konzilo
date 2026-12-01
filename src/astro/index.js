@@ -93,6 +93,7 @@ import { declaredProblem, readPostList } from '../format/post-list.js';
 import { british } from '../refusals.js';
 import { CONSENT_STORAGE } from '../format/consent.js';
 import { keyOf } from '../format/redirects.js';
+import { UTC } from '../format/time-zone.js';
 import rules from '../format/rules.json' with { type: 'json' };
 import { declaredNames, languageTag, postListModel, readSiteDescription, SITE_DESCRIPTION_FILE } from '../site-description.js';
 import { bodyStylesOf, pageImports, stylesheetsAt } from './body-styles.js';
@@ -322,6 +323,7 @@ function postListModule(root, components, described) {
     taxonomies,
     lists: described ? postListModel(described) : { types: {}, presentations: {} },
     locale: described?.language ? described.language.replace('_', '-') : undefined,
+    timeZone: described?.timeZone ?? UTC,
   };
   const code = [
     ...names.map((name, i) => `import P${i} from ${JSON.stringify(componentAt(root, components[name]))};`),
@@ -577,7 +579,7 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         const folder = resolve(fileURLToPath(config.root), contentFolder());
         const tagManager = pageTagManager({ command, base: config.base, folder, languages });
         // Or Matomo's own tracker, by the same rules.
-        const tracker = pageTracker({ command, base: config.base, folder, languages, warn: (message) => logger.warn(message) });
+        const tracker = pageTracker({ command, base: config.base, folder, languages, siteTimeZone: described?.timeZone ?? UTC, warn: (message) => logger.warn(message) });
         injectScript('page', `(${consentClient})(${JSON.stringify(client)});\n(${tagManagerClient})(${JSON.stringify(tagManager)});\n(${matomoTracker})(${JSON.stringify(tracker)});\n(${cookieDeclaration})();\n(${embedPanels})();\n(${datawrapperHeights})();\n(${formClient})();\n(${lightboxClient})();`);
         if (config.image.service.entrypoint === ASTROS_IMAGE_SERVICE) {
           updateConfig({ image: { service: { entrypoint: IMAGE_SERVICE, config: config.image.service.config } } });

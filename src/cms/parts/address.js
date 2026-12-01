@@ -9,6 +9,7 @@
 
 import { addressSteps, DATE_TOKENS, filledAddress, stepValues, termChain, termPath, termSlug } from '../../format/addresses.js';
 import { momentOf } from '../../format/moment.js';
+import { dayOfField, UTC } from '../../format/time-zone.js';
 import { sourceReader } from '../source.js';
 
 // How long a term's file, once read, is taken as it is, so that a term renamed meanwhile shows.
@@ -44,22 +45,23 @@ export function termPathReader({ api, repository, branch, credential, get, now =
 // and parent among them; `terms`, the path of each term its address holds, by its field's name;
 // and `live`, the address the current release has for the post, the publish status's, or null.
 // A post without a date of its own is dated as the intake dates it: a live one by the moment it
-// was first taken, which its live address shows, and any other from `now`. Empty while the form
-// lacks a value the address holds, and for a post below another, whose parents' slugs the form
-// does not hold.
-export function formAddress(site, template, data, { terms = {}, live = null, now = new Date() } = {}) {
+// was first taken, which its live address shows, and any other from `now`. The date's day is
+// reckoned in `timeZone`, the site's. Empty while the form lacks a value the address holds, and
+// for a post below another, whose parents' slugs the form does not hold.
+export function formAddress(site, template, data, { terms = {}, live = null, now = new Date(), timeZone = UTC } = {}) {
   if (typeof template !== 'string' || !data?.slug || data.parent) return '';
-  const date = momentOf(data.date ?? '') ?? liveDate(live, template) ?? momentOf(now);
-  const address = filledAddress(template, { name: data.slug, date, terms });
+  const date = momentOf(data.date ?? '') ?? liveDate(live, template, timeZone) ?? momentOf(now);
+  const address = filledAddress(template, { name: data.slug, date, terms, timeZone });
   return address === null ? '' : new URL(address, site).href;
 }
 
 // The day the date's tokens of a live address give, by the type's address `template` the form
-// has, as a moment; null where the template holds no date, or cannot give the address, as after
-// the type's address changed. A term's path, and a post's, may fill several steps.
-function liveDate(live, template) {
+// has, as a moment on that day in `timeZone`; null where the template holds no date, or cannot
+// give the address, as after the type's address changed. A term's path, and a post's, may fill
+// several steps.
+function liveDate(live, template, timeZone) {
   if (typeof live !== 'string' || !/^\/.+\/$/.test(live)) return null;
   const values = stepValues(addressSteps(template), live.slice(1, -1).split('/'), (token) => token !== 'slug' && !DATE_TOKENS.includes(token));
   if (!/^\d{4}$/.test(values?.year ?? '')) return null;
-  return momentOf(`${values.year}-${values.month ?? '01'}-${values.day ?? '01'}`);
+  return dayOfField(`${values.year}-${values.month ?? '01'}-${values.day ?? '01'}`, timeZone);
 }

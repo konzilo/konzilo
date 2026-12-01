@@ -16,7 +16,7 @@
 import { interfaceLanguageTag, text } from '../catalogues.js';
 import { MOMENT_PARAMETER, momentKey, NOW } from '../cms/preview/paths.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from '../format/post-status.js';
-import { momentInUtc, waitedFor } from '../trigger-words.js';
+import { waitedFor } from '../trigger-words.js';
 
 // A post's status as the toolbar says it, by its text's name.
 const STATUSES = Object.freeze({
@@ -29,6 +29,10 @@ const STATUSES = Object.freeze({
 // time zone.
 const MOMENT_PLACE = '{moment}';
 
+// Where a moment a waiting post waits for goes in its words, the moment itself between the marks,
+// which the page fills in its reader's own time zone, as it does a status's.
+const WAITED_MOMENT = (at) => `{at:${at}}`;
+
 // A source file's entry in the editor on the admin host: its collection, the file's first
 // folder, and its ID, the file's name, in whichever language's folder it is.
 const entryOf = (adminOrigin, file) => {
@@ -40,12 +44,14 @@ const entryOf = (adminOrigin, file) => {
 // the page is built from, as the preview's runner gives it, or null; `writes`, whether its person
 // may write to the source, and so edit; `adminOrigin`, where the editor is. A scheduled post's
 // status holds `{moment}` where its moment goes, `moment`, which the page says in its reader's own
-// form and time zone, named, since only the browser knows that zone and the site has none.
+// form and time zone, named, since only the browser knows that zone, as everything in the editing
+// tool is read in its reader's own zone.
 // `timeline`: now and each later moment, as the preview's runner gives it; `moment`: the one the
 // page shows, null for now; `asked`: the one the gate was told, which it took to `moment`; and
 // `cookie`: { name, secure }, the cookie the tab's moment is told by. `waiting`: the posts that wait
 // for triggers nothing known tells the moment of, as the runner gives them, which the toolbar lists
-// apart from the timeline, each with what it waits for, its moments in UTC (ADR 0076).
+// apart from the timeline, each with what it waits for, its moments marked for the page to fill in
+// its reader's own zone, named (ADR 0076).
 export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ at: null, posts: [] }], moment = null, asked = NOW, cookie = null, waiting = [] }) {
   let says;
   let waitsFor = null;
@@ -79,7 +85,7 @@ export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ 
       ? { value: NOW, at: null, label: text(language, 'previewTab.toolbar.now') }
       : { value: at, at, label: text(language, 'previewTab.toolbar.goesOut', { moment: MOMENT_PLACE, posts: posts.map(({ title, assumed }) => (assumed ? text(language, 'previewTab.toolbar.assumed', { post: title }) : title)).join(', ') }) })),
     waitingLabel: text(language, 'previewTab.toolbar.waiting'),
-    waiting: waiting.map(({ title, triggers }) => text(language, 'previewTab.toolbar.waitsFor', { post: title, triggers: waitedFor(triggers, language, momentInUtc(interfaceLanguageTag(language))) })),
+    waiting: waiting.map(({ title, triggers }) => text(language, 'previewTab.toolbar.waitsFor', { post: title, triggers: waitedFor(triggers, language, WAITED_MOMENT) })),
     chosen: momentKey(moment),
     asked,
     momentLabel: text(language, 'previewTab.toolbar.moment'),
@@ -230,11 +236,13 @@ select { max-width: 12rem; margin: 0; padding: 2px 4px; border: 1px solid #64748
     location.reload();
   });
   bar.append(make('span', { class: 'moment' }, make('label', { for: 'moment' }, given.momentLabel), choice, showMoment));
-  // The posts that wait off the timeline, each with what it waits for.
+  // The posts that wait off the timeline, each with what it waits for, each moment in the reader's
+  // own form and time zone, named.
   if (given.waiting.length > 0) {
+    const filled = (words) => words.replace(/\{at:([^}]+)\}/g, (_, at) => new Date(at).toLocaleString(given.language, MOMENT));
     bar.append(make('div', { class: 'waiting' },
       make('span', { id: 'waiting' }, given.waitingLabel),
-      make('ul', { 'aria-labelledby': 'waiting' }, ...given.waiting.map((words) => make('li', {}, words)))));
+      make('ul', { 'aria-labelledby': 'waiting' }, ...given.waiting.map((words) => make('li', {}, filled(words))))));
   }
   const tab = make('button', { type: 'button', class: 'tab', 'aria-label': given.show, hidden: '' },
     icon('<svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1l6 6-6 6"/></svg>'));

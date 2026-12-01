@@ -12,6 +12,7 @@
 
 import { createHmac } from 'node:crypto';
 
+import { UTC } from '../format/time-zone.js';
 import { consentRecordsKind, publishedRevisions } from './consent-records.js';
 import { formsKind } from './forms.js';
 import { bodyOf, refuseTooLarge } from './request-body.js';
@@ -87,7 +88,7 @@ function write(outgoing, { status, json = {}, location = null, retryAfter = null
 export function visitorsService({ site, store, hosts = [], releases = null, now = () => new Date(), warn = console.error }) {
   const revisions = publishedRevisions({ folder: releases, store, warn, now });
   revisions.look();
-  const kinds = [formsKind({ site, store, now }), consentRecordsKind({ store, revisions, now }), violationsKind({ store, now })];
+  const kinds = [formsKind({ site, store, now }), consentRecordsKind({ store, revisions, now, timeZone: () => site()?.timeZone ?? UTC }), violationsKind({ store, now })];
   const clientKey = createHmac('sha256', store.key).update('clients').digest();
 
   // The client a request came from, in the window it came in: its digest and the window's end.

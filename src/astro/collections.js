@@ -45,6 +45,7 @@ import { CATEGORIES, CONSENT_FILE, CONSENT_GROUP, HOST_KINDS, LIFETIME, SAFEGUAR
 import { NOT_FOUND, NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
 import { isSource, OTHER_ANSWERS } from '../format/redirects.js';
 import { START_ENTRY, START_PAGE, startFile } from '../format/start-page.js';
+import { dayOfField, UTC } from '../format/time-zone.js';
 import { isSiteTitle, TYPES } from '../settings-groups.js';
 import { declaredNames, DEPARTURES, IMAGE, INSERT, PRIVACY_SIGNALS, OLD_ADDRESSES, OTHER_ADDRESSES, POST, readSiteDescription, SCHEMA_TYPES, SITE_DESCRIPTION_FILE, siteDescription, TRANSLATION_KEY } from '../site-description.js';
 import { contentFolder, SETTINGS_ENTRY } from './languages.js';
@@ -61,7 +62,7 @@ export function collections(site, { groups } = {}) {
   const read = site === undefined
     ? readSiteDescription(resolve(SITE_DESCRIPTION_FILE), groups)
     : siteDescription(site, groups);
-  const { types, taxonomies, menus, settings, groups: applied, languages } = read;
+  const { types, taxonomies, menus, settings, groups: applied, languages, timeZone } = read;
   // What a body's directives name of the site description, its forms, which
   // the site's reader checks as it renders a body: a body is rendered
   // again when it changes.
@@ -73,7 +74,7 @@ export function collections(site, { groups } = {}) {
   return Object.fromEntries([
     ...Object.values(types).map((type) => [
       type.collection,
-      defineCollection({ loader: loader(postFiles(type, inFolders(type.hierarchical ? '**/*.md' : '*.md'), tags), { type, tags, forms }), schema: ({ image }) => z.strictObject(postSchema(type, image)) }),
+      defineCollection({ loader: loader(postFiles(type, inFolders(type.hierarchical ? '**/*.md' : '*.md'), tags), { type, tags, forms }), schema: ({ image }) => z.strictObject(postSchema(type, image, timeZone)) }),
     ]),
     ...Object.values(taxonomies).map((taxonomy) => [
       taxonomy.collection,
@@ -95,8 +96,8 @@ export function collections(site, { groups } = {}) {
         : { pattern: `${alternatives(tags)}.json`, base: `${contentFolder()}/settings`, generateId: ({ entry }) => entry.replace(/\.json$/, '') }, { settings, groups: applied, tags }),
       schema: ({ image }) => z.strictObject({
         ...identitySchema(image),
-        ...settingsSchema(settings, image, types),
-        ...Object.fromEntries(applied.filter((group) => group.name !== NOT_FOUND && group.name !== START_PAGE).map((group) => [group.name, groupSchema(group, image)])),
+        ...settingsSchema(settings, image, types, timeZone),
+        ...Object.fromEntries(applied.filter((group) => group.name !== NOT_FOUND && group.name !== START_PAGE).map((group) => [group.name, groupSchema(group, image, timeZone)])),
       }),
     })],
     // Every site has a 404 page, the template's own where none is chosen,
@@ -206,8 +207,9 @@ export { contentFolder };
 // addresses, any addresses on the site it was live at, and its other
 // addresses, each with its answer, a redirect's status or `show`,
 // when it has any. `image` is
-// Astro's helper for an image's address.
-function postSchema(type, image) {
+// Astro's helper for an image's address, and `timeZone` the site's, which a field of type `date`
+// keeps its day in.
+function postSchema(type, image, timeZone) {
   const old = z.array(z.string().refine(isSource, 'not an address on the site')).optional();
   const other = z.array(z.strictObject({
     address: z.string().refine(isSource, 'not an address on the site'),
@@ -215,7 +217,7 @@ function postSchema(type, image) {
   })).optional();
   return Object.fromEntries([
     ['title', z.string()],
-    ...type.fields.map((field) => [field.name, fieldSchema(field, image)]),
+    ...type.fields.map((field) => [field.name, fieldSchema(field, image, timeZone)]),
     [TRANSLATION_KEY, z.string().regex(/^[0-9a-f]{16}$/).optional()],
     // The address of the original its text was first published at, as a post made from a feed has
     // its item's link (ADR 0079).
@@ -234,7 +236,7 @@ const focalPoint = () => z.strictObject({ x: z.number().min(0).max(1), y: z.numb
 // A post's image: its master, its alt text and its focal point, where it has one.
 const postImage = (image) => z.strictObject({ src: image(), alt: z.string().min(1), focalPoint: focalPoint().optional() });
 
-function fieldSchema(field, image) {
+function fieldSchema(field, image, timeZone) {
   switch (field.kind) {
     case 'date':
     case 'modified':
@@ -259,7 +261,7 @@ function fieldSchema(field, image) {
     case 'terms':
       return field.most === null ? z.array(reference(field.taxonomy.collection)).min(field.required ? 1 : 0) : z.array(reference(field.taxonomy.collection)).min(field.required ? 1 : 0).max(field.most);
     case 'meta':
-      return field.type === 'boolean' ? z.boolean() : optional(metaSchema(field), field);
+      return field.type === 'boolean' ? z.boolean() : optional(metaSchema(field, timeZone), field);
     case 'document':
       return optional(documentSchema(field), field);
     default:
@@ -298,7 +300,7 @@ function documentSchema({ most }) {
   return most === null ? list : list.max(most);
 }
 
-function metaSchema({ type, options, min }) {
+function metaSchema({ type, options, min }, timeZone) {
   const least = (schema) => (min === undefined ? schema : schema.min(min));
   switch (type) {
     case 'string':
@@ -308,7 +310,7 @@ function metaSchema({ type, options, min }) {
     case 'integer':
       return least(z.number().int());
     case 'date':
-      return z.date();
+      return z.date().transform((date) => dayOfField(date, timeZone));
     default:
       throw new Error(`no schema for a field of the type ${type}`);
   }
@@ -353,19 +355,19 @@ function identitySchema(image) {
 }
 
 // Settings by name, each as JSON holds it; `image` is Astro's helper for an
-// image's address, and `types` the site's post types, whose collections an
-// insert setting's entries are in.
-function settingsSchema(settings, image, types = {}) {
-  return Object.fromEntries(settings.map((setting) => [setting.name, settingSchema(setting, image, types)]));
+// image's address, `types` the site's post types, whose collections an
+// insert setting's entries are in, and `timeZone` the site's, which a day keeps its day in.
+function settingsSchema(settings, image, types = {}, timeZone = UTC) {
+  return Object.fromEntries(settings.map((setting) => [setting.name, settingSchema(setting, image, types, timeZone)]));
 }
 
 // A group of Konzilo's own: its settings, each always there when it has a
 // default but the site's title, which a site may lack, each of its named parts under its name, a
 // group repeated for each form each form's settings by the form's name, and its per-type part as
 // `types`, each post type's settings by the type's name.
-function groupSchema(group, image) {
+function groupSchema(group, image, timeZone) {
   const settings = (declared) => settingsSchema(declared
-    .map((setting) => (setting.default === undefined || isSiteTitle(setting.default) ? setting : { ...setting, required: true })), image);
+    .map((setting) => (setting.default === undefined || isSiteTitle(setting.default) ? setting : { ...setting, required: true })), image, {}, timeZone);
   return z.strictObject({
     ...settings(group.settings),
     ...Object.fromEntries(group.parts.map((part) => [part.name, z.strictObject(settings(part.settings))])),
@@ -398,18 +400,19 @@ function chosenInsert(name, collection) {
 }
 
 // A setting as JSON holds it: a day as its text, `YYYY-MM-DD`, which a
-// template gets as a date at midnight UTC, as a field's; a chosen post as
+// template gets as a date on that day in UTC and in the site's time zone, as a field's
+// (format/time-zone.js); a chosen post as
 // its title and address; a chosen insert as its title and a reference to its
 // entry; a chosen image as an image, as the logo is, with its alt text when
 // the attachment has one.
-function settingSchema(setting, image, types = {}) {
+function settingSchema(setting, image, types, timeZone) {
   if (setting.type === 'boolean') return z.boolean();
   if (setting.type === POST) return chosenPost.optional();
   if (setting.type === INSERT) return chosenInsert(setting.name, types[setting.postType].collection).optional();
   if (setting.type === IMAGE) return optional(z.strictObject({ src: image(), alt: z.string().min(1).optional() }), setting);
   const schema = setting.type === 'date'
-    ? z.string().regex(/^\d{4}-\d{2}-\d{2}$/).transform((day) => new Date(`${day}T00:00:00Z`))
-    : metaSchema(setting);
+    ? z.string().regex(/^\d{4}-\d{2}-\d{2}$/).transform((day) => dayOfField(day, timeZone))
+    : metaSchema(setting, timeZone);
   return optional(schema, setting);
 }
 

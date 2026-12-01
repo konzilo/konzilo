@@ -20,6 +20,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONSENT_FILE } from '../format/consent.js';
 import { BEFORE_CONSENT, CONSENT_EVENT, CONSENT_KEY, isWithoutStorage, tagManagerOf, trackerOf } from '../format/tag-manager.js';
+import { isTimeZone, UTC } from '../format/time-zone.js';
 import { isPublicBuild, origin } from './public-site.js';
 
 // The variable of the build's environment that says the build is for the
@@ -70,14 +71,16 @@ function launchedBuild({ command, base, environment, folder, languages }) {
 // this build, or null when it loads none, taking what pageTagManager()
 // takes, and `warn`, which is told of a cookie domain the build's host is
 // neither at nor below, which the tracker then leaves out, and, where it
-// counts without storage, of a time zone the settings leave out or the
-// build does not know, which then is UTC. Returns the client's options of
+// counts without storage, of a time zone neither the settings nor the site
+// give, which then is UTC, or that the build does not know. The settings'
+// time zone comes first, then `siteTimeZone`, the one the site declares,
+// UTC where it declares none (format/time-zone.js). Returns the client's options of
 // matomoTracker() (src/consent/client.js): { service, script, endpoint,
 // site, cookieDomain, timeZone, withoutStorage, privacySignals }, the last
 // two from the departure statisticsWithoutStorageBeforeConsent, or false
 // and null without it. None while the registry the build reads holds no
 // such service.
-export function pageTracker({ command, base, environment = process.env, folder, languages = [], warn = () => {} }) {
+export function pageTracker({ command, base, environment = process.env, folder, languages = [], siteTimeZone = UTC, warn = () => {} }) {
   const built = launchedBuild({ command, base, environment, folder, languages });
   const chosen = built && trackerOf(built.settings);
   if (!chosen || !built.registry?.services?.some((service) => service.id === chosen.id)) return null;
@@ -88,25 +91,18 @@ export function pageTracker({ command, base, environment = process.env, folder, 
     cookieDomain = null;
   }
   const departure = built.registry.departures?.find(isWithoutStorage);
+  const fallback = siteTimeZone === UTC ? null : siteTimeZone;
   let { timeZone } = chosen;
-  if (timeZone !== null && !knownTimeZone(timeZone)) {
-    warn(`Matomo's time zone is ${timeZone}, which this build does not know, so a visit counted before consent has its time of day in UTC`);
-    timeZone = null;
-  } else if (timeZone === null && departure) {
-    warn('the site counts visits before consent without a time zone for Matomo, so such a visit has its time of day in UTC: set the time zone the site has in Matomo');
+  if (timeZone !== null && !isTimeZone(timeZone)) {
+    warn(`Matomo's time zone is ${timeZone}, which this build does not know, so a visit counted before consent has its time of day in ${fallback ?? UTC}`);
+    timeZone = fallback;
+  } else if (timeZone === null) {
+    timeZone = fallback;
+    if (timeZone === null && departure) warn('the site counts visits before consent without a time zone for Matomo, so such a visit has its time of day in UTC: set the time zone the site has in Matomo, or declare the site\'s own in its site description');
   }
   return { service: chosen.id, script: chosen.script, endpoint: chosen.endpoint, site: chosen.site, cookieDomain, timeZone, withoutStorage: Boolean(departure), privacySignals: departure?.privacySignals ?? null };
 }
 
-// Whether the build's Intl knows the time zone `name`, as a browser's does.
-function knownTimeZone(name) {
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: name });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 // The script of the tag manager, which the integration puts into every
 // page's script file after the consent client's, so that it reads the

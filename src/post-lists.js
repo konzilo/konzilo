@@ -2,7 +2,8 @@
 // query and the listable posts' data, which gives the posts the list shows,
 // in order. The site's build runs it for each post list in a body, in the
 // body's order (astro/post-lists.js), and a site's templates may call it
-// too, for related posts in an article's template. It imports nothing and
+// too, for related posts in an article's template. It imports nothing but
+// the reckoning of a day in the site's time zone (format/time-zone.js), and
 // uses nothing but the language, so a browser can run it later, against a
 // JSON index of the listable posts that a build would write.
 //
@@ -23,12 +24,16 @@
 // A condition's op is `=`, `!=`, `<`, `<=`, `>` or `>=`; its type is the
 // field's, `text`, `choice`, `boolean`, `number`, `integer` or `date`, a
 // date's value a day, `YYYY-MM-DD`, which the post's date is compared with
-// by its day in UTC.
+// by its day in the site's time zone, `timeZone` among the options, UTC by
+// default. A field of type `date` holds a day that is the same in UTC and in
+// the site's zone (format/time-zone.js), and is compared by it.
 //
 // A listable post: { id, title, terms: { <taxonomy>: [<slug>] }, fields: {
 // <name>: value } }, its id its slug, its fields `date` and
 // `modified` among them, a date as a Date, its ISO text or its time in
 // milliseconds.
+
+import { dayIn, UTC } from './format/time-zone.js';
 
 // The posts a list shows, in order: the posts that pass its filter, in its
 // order, with ties falling to the title, then the slug, without this post
@@ -87,12 +92,12 @@ export function wholeList(query, posts, options = {}) {
 }
 
 // Every post a list shows on any page, in order, from its offset.
-function matches(query, posts, { current = null, shown = new Set(), locale, points = null, halfLife = null, now = Date.now() } = {}) {
+function matches(query, posts, { current = null, shown = new Set(), locale, points = null, halfLife = null, now = Date.now(), timeZone = UTC } = {}) {
   const collator = new Intl.Collator(locale, { numeric: true });
   const byTitle = (a, b) => collator.compare(a.post.title, b.post.title) || (a.post.id < b.post.id ? -1 : a.post.id > b.post.id ? 1 : 0);
 
   // 1. Filter.
-  const conditions = query.where.map(condition);
+  const conditions = query.where.map((one) => condition(one, timeZone));
   const matching = [];
   for (const post of posts) {
     if (!termsMatch(post, query) || !conditions.every((holds) => holds(post))) continue;
@@ -146,8 +151,8 @@ function termsMatch(post, { include, exclude }) {
 
 // A condition as a test of a post. A post without a value for the field
 // meets no condition on it but `!=`.
-function condition({ field, op, value, type }) {
-  const key = type === 'date' ? dayOf : type === 'number' || type === 'integer' ? Number : (one) => one;
+function condition({ field, op, value, type }, timeZone) {
+  const key = type === 'date' ? (one) => dayOf(one, timeZone) : type === 'number' || type === 'integer' ? Number : (one) => one;
   const wanted = key(value);
   return (post) => {
     const own = post.fields?.[field];
@@ -165,11 +170,11 @@ function condition({ field, op, value, type }) {
   };
 }
 
-// A date's day in UTC, `YYYY-MM-DD`, which orders as text does.
-function dayOf(value) {
+// A date's day in `timeZone`, `YYYY-MM-DD`, which orders as text does.
+function dayOf(value, timeZone) {
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const time = timeOf(value);
-  return time === null ? null : new Date(time).toISOString().slice(0, 10);
+  return time === null ? null : dayIn(time, timeZone);
 }
 
 // A date's time in milliseconds, or null.
