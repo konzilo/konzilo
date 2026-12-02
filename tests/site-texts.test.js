@@ -45,8 +45,8 @@ test('the plain text of a page not found is the core\'s in each language, and th
 test('the site template\'s frame and its heading of related posts are the core\'s in each language, and the site\'s where it gives its own', () => {
   const given = givenTexts({ en_GB: { frame: { mainMenu: 'Menu' }, recommendedReading: 'More like this' } });
   const { texts } = siteTexts(swedishAndEnglish, given);
-  assert.deepEqual(texts.sv_SE.frame, { mainMenu: 'Huvudmeny', legalPages: 'Juridiska sidor', organisationNumber: 'Organisationsnummer', vatNumber: 'Momsregistreringsnummer', tradeRegister: 'Handelsregister', supervisoryAuthority: 'Tillsynsmyndighet' });
-  assert.deepEqual(texts.en_GB.frame, { mainMenu: 'Menu', legalPages: 'Legal pages', organisationNumber: 'Organisation number', vatNumber: 'VAT number', tradeRegister: 'Trade register', supervisoryAuthority: 'Supervisory authority' });
+  assert.deepEqual(texts.sv_SE.frame, { mainMenu: 'Huvudmeny', legalPages: 'Juridiska sidor', organisationNumber: 'Organisationsnummer', vatNumber: 'Momsregistreringsnummer', tradeRegister: 'Registrerad i', supervisoryAuthority: 'Tillsynsmyndighet' });
+  assert.deepEqual(texts.en_GB.frame, { mainMenu: 'Menu', legalPages: 'Legal pages', organisationNumber: 'Organisation number', vatNumber: 'VAT number', tradeRegister: 'Registered in', supervisoryAuthority: 'Supervisory authority' });
   assert.equal(texts.sv_SE.recommendedReading, 'Rekommenderad läsning');
   assert.equal(texts.en_GB.recommendedReading, 'More like this');
   assert.throws(() => givenTexts({ de_DE: { frame: { menu: 'Menü' } } }), /texts\.de_DE\.frame\.menu is not one of the texts of the site template's frame, which are mainMenu, legalPages, organisationNumber, vatNumber, tradeRegister, supervisoryAuthority/);
