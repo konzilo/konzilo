@@ -69,7 +69,7 @@
   "site.frame.legalPages": "Legal pages",
   "site.frame.organisationNumber": "Organisation number",
   "site.frame.vatNumber": "VAT number",
-  "site.frame.tradeRegister": "Registered in",
+  "site.frame.tradeRegister": "Registered in {register}",
   "site.frame.supervisoryAuthority": "Supervisory authority",
   "site.redirect.title": "Redirecting to {to}",
   "site.redirect.link": "Redirecting from {from} to {to}",

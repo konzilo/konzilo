@@ -45,12 +45,16 @@ test('the plain text of a page not found is the core\'s in each language, and th
 test('the site template\'s frame and its heading of related posts are the core\'s in each language, and the site\'s where it gives its own', () => {
   const given = givenTexts({ en_GB: { frame: { mainMenu: 'Menu' }, recommendedReading: 'More like this' } });
   const { texts } = siteTexts(swedishAndEnglish, given);
-  assert.deepEqual(texts.sv_SE.frame, { mainMenu: 'Huvudmeny', legalPages: 'Juridiska sidor', organisationNumber: 'Organisationsnummer', vatNumber: 'Momsregistreringsnummer', tradeRegister: 'Registrerad i', supervisoryAuthority: 'Tillsynsmyndighet' });
-  assert.deepEqual(texts.en_GB.frame, { mainMenu: 'Menu', legalPages: 'Legal pages', organisationNumber: 'Organisation number', vatNumber: 'VAT number', tradeRegister: 'Registered in', supervisoryAuthority: 'Supervisory authority' });
+  assert.deepEqual(texts.sv_SE.frame, { mainMenu: 'Huvudmeny', legalPages: 'Juridiska sidor', organisationNumber: 'Organisationsnummer', vatNumber: 'Momsregistreringsnummer', tradeRegister: 'Registrerad i {register}', supervisoryAuthority: 'Tillsynsmyndighet' });
+  assert.deepEqual(texts.en_GB.frame, { mainMenu: 'Menu', legalPages: 'Legal pages', organisationNumber: 'Organisation number', vatNumber: 'VAT number', tradeRegister: 'Registered in {register}', supervisoryAuthority: 'Supervisory authority' });
   assert.equal(texts.sv_SE.recommendedReading, 'Rekommenderad läsning');
   assert.equal(texts.en_GB.recommendedReading, 'More like this');
   assert.throws(() => givenTexts({ de_DE: { frame: { menu: 'Menü' } } }), /texts\.de_DE\.frame\.menu is not one of the texts of the site template's frame, which are mainMenu, legalPages, organisationNumber, vatNumber, tradeRegister, supervisoryAuthority/);
   assert.throws(() => givenTexts({ de_DE: { recommendedReading: '' } }), /texts\.de_DE\.recommendedReading must be a text/);
+  // The trade register's text places the register's name, so that a language may put it where its
+  // word order has it, and a site's own text of it must place it too.
+  assert.equal(givenTexts({ de_DE: { frame: { tradeRegister: 'Im {register} eingetragen' } } }).de_DE.frame.tradeRegister, 'Im {register} eingetragen');
+  assert.throws(() => givenTexts({ de_DE: { frame: { tradeRegister: 'Handelsregister' } } }), /texts\.de_DE\.frame\.tradeRegister must place \{register\}, as the core's text does: Registered in \{register\}/);
   const [warning] = siteTexts([language('sv_SE', true), language('de_DE')]).warnings;
   assert.match(warning, /recommendedReading, /);
   assert.match(warning, /frame\.mainMenu, frame\.legalPages, /);
