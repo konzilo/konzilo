@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A key in a source file that nothing declares, such as a misspelt field or one the site description no longer has, gives a warning on the post's publish status, naming the key and saying that its value is kept in the file but not shown; the post is published as before, without it, at every build while the file holds the key, and shows the value again once a field declares it. A term's file, `settings.json`, a menu's file and its entries, `redirects.json` and its rules, and `services.json` warn alike, where each file's warnings show. Saving a post is as before.
+
 ## [0.20.0] – 2026-12-02
 
 ### Added

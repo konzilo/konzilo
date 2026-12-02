@@ -6,7 +6,7 @@
 import { isObject } from '../checks.js';
 import { PATTERN_LENGTH, PATTERNS } from '../format/patterns.js';
 import { isSource, keyOf, onSite, patternProblem, REDIRECT_STATUSES, reservedBy, STATUSES, targetProblem } from '../format/redirects.js';
-import { say } from './words.js';
+import { say, undeclaredIn } from './words.js';
 
 const MOST_PARAMETERS = 10;
 
@@ -136,6 +136,18 @@ function loopsAndChains(exact, problems, warnings) {
     if (seen.size > 2) warnings.push({ entry, reason: say('warning.rule-chain', { source: rule.from }) });
     if (rule.to === '/') warnings.push({ entry, reason: say('warning.rule-start', { source: rule.from }) });
   });
+}
+
+// What redirects.json holds, and each of its rules; any other key is one nothing declares, which
+// the intake leaves out with a warning (ADR 0027), an entry of `released` with another being
+// refused. Each warning is { entry, reason }, the entry the rule's place, none at the file's top.
+const FILE_KEYS = new Set(['rules', RELEASED]);
+const RULE_KEYS = new Set(['from', 'pattern', 'to', 'status', 'post', 'term']);
+
+export function undeclaredRules(given) {
+  if (!isObject(given)) return [];
+  const rules = Array.isArray(given.rules) ? given.rules : [];
+  return [...undeclaredIn(given, FILE_KEYS), ...rules.flatMap((rule, index) => undeclaredIn(rule, RULE_KEYS, { entry: String(index + 1) }))];
 }
 
 // What a rule of the site writes into content/redirects.json.

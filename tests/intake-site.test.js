@@ -293,6 +293,8 @@ describe('a type\'s metadata templates', () => {
     const { types } = settingsOf(result).search;
     for (const name of ['article', 'page', 'canvas', 'story']) assert.deepEqual(Object.keys(types[name]), ['description', 'socialDescription', 'schema'], name);
     assert.deepEqual(Object.keys(types.event), ['title', 'description', 'socialTitle', 'socialDescription', 'schema']);
+    // A setting a type does not take is one nothing declares, which is left out with a warning.
+    assert.deepEqual(result.warnings.filter((one) => one.name === 'warning.key-undeclared').map(({ setting, values }) => [setting, values.key]), [['search.types.page', 'title']]);
   });
 });
 
@@ -322,6 +324,8 @@ describe('the meta line\'s format', () => {
 
   test('is what an Admin sets for a type, in each language on a site in several', () => {
     assert.deepEqual(formats({ metaLine: { types: { article: { format: 'By {authors}' }, event: { format: 'Held {date}' }, canvas: { format: 'Held {date}' } } } }), { article: { format: 'By {authors}' }, page: {}, event: { format: 'Held {date}' } }, 'a canvas\'s left as it is, unread');
+    const canvas = run({ 'settings.json': { metaLine: { types: { canvas: { format: 'Held {date}' } } } } }, builtIn).warnings.filter((one) => one.name === 'warning.key-undeclared');
+    assert.deepEqual(canvas.map(({ setting, values }) => [setting, values.key]), [['metaLine.types', 'canvas']], 'and warned of');
     const { language: _, ...inOne } = builtIn;
     const several = { ...inOne, languages: ['sv_SE', 'en_GB'] };
     const settings = { metaLine: { types: { article: { format: { sv_SE: 'Av {authors}' } } } } };

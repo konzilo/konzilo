@@ -10,10 +10,14 @@ import { START_PAGE } from '../format/start-page.js';
 import { metaLineProblems, metaLineVariables } from '../meta-line.js';
 import { templateProblems, variablesOf } from '../metadata-templates.js';
 import { groupsIn, isSiteTitle, rangeProblem, TYPES } from '../settings-groups.js';
-import { IMAGE, INSERT, POST, SCHEMA_TYPES } from '../site-description.js';
-import { notOffered, say } from './words.js';
+import { IDENTITY, IMAGE, INSERT, POST, SCHEMA_TYPES } from '../site-description.js';
+import { notOffered, say, undeclaredIn } from './words.js';
 
 const NOT_FOUND = 'notFound';
+const LEGAL_PAGES = 'legalPages';
+
+// The groups chosenIn() reads a choice of a post from, on every site.
+const CHOSEN = [LEGAL_PAGES, NOT_FOUND, START_PAGE];
 
 // What a value of a text setting must also hold to. `variables`: those a metadata
 // template and a meta line's format may name where the setting is.
@@ -171,10 +175,34 @@ export function settingsFor(site, source, language, hands) {
   return { values, problems: context.problems, warnings: context.warnings };
 }
 
+// A warning for each key of the settings' source `source` that no setting declares, each
+// { setting, reason }, the setting the path of the group or part it is in, none at the file's top:
+// the site's identity and its own settings, each group of the core's that applies, its settings,
+// its parts, its part per type and the types in it, and its part for each form (ADR 0027), and the
+// groups whose choices of a post chosenIn() reads whether or not they apply, which say so
+// themselves where they do not. A setting's value, such as an image or a translated text by
+// locale, is the setting's to read.
+export function undeclaredSettings(site, source) {
+  const names = (settings) => settings.map((setting) => setting.name);
+  const warnings = [];
+  const check = (given, keys, setting) => warnings.push(...undeclaredIn(given, new Set(keys), setting === undefined ? {} : { setting }));
+  check(source, [...IDENTITY, ...names(site.settings), ...site.groups.map((group) => group.name), ...CHOSEN]);
+  for (const group of site.groups) {
+    const stored = source?.[group.name];
+    const inside = (part) => (isObject(stored) ? stored[part] : undefined);
+    check(stored, [...names(group.settings), ...group.parts.map((part) => part.name), ...(group.types === null ? [] : [TYPES]), ...(group.each ?? []).map((item) => item.name)], group.name);
+    for (const part of [...group.parts, ...(group.each ?? [])]) check(inside(part.name), names(part.settings), `${group.name}.${part.name}`);
+    if (group.types === null) continue;
+    check(inside(TYPES), group.types.map((part) => part.type), `${group.name}.${TYPES}`);
+    for (const part of group.types) check(inside(TYPES)?.[part.type], names(part.settings), `${group.name}.${TYPES}.${part.type}`);
+  }
+  return warnings;
+}
+
 // The IDs a settings file chooses as legal pages, as the page for addresses not found, and
 // as the start page.
 export function chosenIn(source) {
-  const legal = source?.legalPages;
+  const legal = source?.[LEGAL_PAGES];
   const ids = isObject(legal) ? ['privacyPolicy', 'cookiePolicy', 'accessibilityStatement'].map((name) => legal[name]).filter((id) => typeof id === 'string' && id !== '') : [];
   const chosen = (group) => {
     const page = source?.[group]?.page;

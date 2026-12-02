@@ -514,6 +514,7 @@ const cases = {
   'publisher-missing': [() => withFiles({}), { setting: 'search.publisher.name' }, 'warning'],
   'schema-not-offered': [() => withFiles({ 'settings.json': { ...settled, search: { types: { brief: { schema: 'WebPage' } } } } }), { setting: 'search.types.brief.schema' }, 'warning'],
   'legal-missing': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({}, 'https://vimeo.com/76979871') }), { setting: 'legalPages.privacyPolicy' }, 'warning'],
+  'key-undeclared': [() => onePost({ colour: 'red' }), { file: 'articles/aaaaaaaaaaaa.md', values: { key: 'colour' } }, 'warning'],
 };
 
 // What the seam says, which a test of its own holds (intake-images.test.js).
