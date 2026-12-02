@@ -52,7 +52,7 @@ test('numbers a link in a footnote\'s text, but neither the footnote\'s mark nor
 
 test('leaves an embed\'s address as its link\'s words, once', () => {
   const main = '<figure class="konzilo-embed" data-embed="youtube"><p class="konzilo-embed-no-script">The site\'s script has not run.</p><a href="https://www.youtube.com/watch?v=Kz3pQ8vXw1A&amp;t=90s">https://www.youtube.com/watch?v=Kz3pQ8vXw1A&amp;t=90s</a><template><iframe src="https://www.youtube-nocookie.com/embed/Kz3pQ8vXw1A?start=90"></iframe></template></figure>';
-  assert.equal(printed(main), page(main));
+  assert.equal(printed(main), page(main, { head: `<title>A page</title>${STYLE}` }));
 });
 
 test('gives back as it came a page without a main content, with two, or already printed', () => {
@@ -125,4 +125,47 @@ test('reads the page from a pager that marks it without a link, on the first pag
   const own = (current) => `<nav class="konzilo-pager"><ul>${[1, 2, 3].map((n) => (n === current ? `<li><span aria-current="page">${n}</span></li>` : `<li><a href="/news/${n === 1 ? '' : `page/${n}/`}">${n}</a></li>`)).join('')}</ul></nav>`;
   assert.ok(printedPage(page(own(1)), { path: '/news/', origin: ORIGIN }).includes(`</nav>${line('Page 1 of 3 of the list at https://www.example.com/news/')}`));
   assert.ok(printedPage(page(own(3)), { path: '/news/page/3/', origin: ORIGIN }).includes(`</nav>${line('Page 3 of 3 of the list at https://www.example.com/news/')}`));
+});
+
+test('gives no number to a link in an inline SVG or MathML, whose drawing a span would break, but numbers one in HTML within its foreignObject', () => {
+  const main = '<svg viewBox="0 0 10 10"><a href="/x/"><text>t</text></a><circle r="3"/><foreignObject><p><a href="/inside/">Inside</a></p></foreignObject></svg><math><mrow><a href="/m/"><mi>m</mi></a></mrow></math><p>after</p>';
+  assert.equal(printed(main), page(`${main.replace('Inside</a>', `Inside</a>${note(1)}`)}${notes('Links', 'https://www.example.com/inside/')}`, { head: `<title>A page</title>${STYLE}` }));
+});
+
+test('gives no number to a link to the page itself written without its trailing slash or with index.html', () => {
+  const main = '<p><a href="/harbour#comments">comments</a>, <a href="/harbour">the harbour</a> and <a href="/harbour/index.html">its file</a>.</p>';
+  assert.equal(printed(main), page(main));
+  const index = printedPage(page('<p><a href="/harbour/">the harbour</a></p>'), { path: '/harbour/index.html', origin: ORIGIN });
+  assert.equal(index, page('<p><a href="/harbour/">the harbour</a></p>'));
+});
+
+test('gives no number to a link whose words are its own address relative to the page, resolved as the link is', () => {
+  const main = '<p><a href="/about/">/about/</a>, <a href="../about">../about/</a>, <a href="./team/">./team</a> and <a href="/about/">/team/</a>.</p>';
+  assert.equal(printed(main), page(`${main.replace('/team/</a>', `/team/</a>${note(1)}`)}${notes('Links', 'https://www.example.com/about/')}`, { head: `<title>A page</title>${STYLE}` }));
+  const below = page('<p><a href="/share/abc/about/">/about/</a></p>');
+  assert.equal(printedPage(below, { path: '/share/abc/harbour/', origin: ORIGIN, base: '/share/abc/' }), below);
+});
+
+test('finds a pager whose class sits below the nav that holds it, writes its line and hides it on paper, and numbers none of its links', () => {
+  const main = '<p>The list.</p><nav aria-label="Pages"><div class="konzilo-pager"><a href="/blog/">1</a><a aria-current="page" href="/blog/2/">2</a><a href="/blog/3/">3</a></div></nav>';
+  assert.equal(printedPage(page(main), { path: '/blog/2/', origin: ORIGIN }), page(main.replace('</div></nav>', `</div>${line('Page 2 of 3 of the list at https://www.example.com/blog/')}</nav>`), { head: `<title>A page</title>${STYLE}` }));
+});
+
+test('hides on paper a pager outside the main content, or on a page without one, which takes no line', () => {
+  const outside = '<!DOCTYPE html><html lang="en-GB"><head><title>A page</title></head><body><main><p>The list.</p></main><nav class="konzilo-pager"><a href="/blog/">1</a><a aria-current="page" href="/blog/2/">2</a></nav></body></html>';
+  assert.equal(printedPage(outside, { path: '/blog/2/', origin: ORIGIN }), outside.replace('</head>', `${STYLE}</head>`));
+  const bare = '<!DOCTYPE html><html lang="en-GB"><head><title>A page</title></head><body><div class="konzilo-pager"><a href="/blog/">1</a><a aria-current="page" href="/blog/2/">2</a></div></body></html>';
+  assert.equal(printedPage(bare, { path: '/blog/2/', origin: ORIGIN }), bare.replace('</head>', `${STYLE}</head>`));
+  assert.equal(printedPage(printedPage(bare, { path: '/blog/2/', origin: ORIGIN }), { path: '/blog/2/', origin: ORIGIN }), bare.replace('</head>', `${STYLE}</head>`), 'once');
+});
+
+test('gives a page with an embed the core\'s rule, which hides on screen the address a loaded player keeps for paper, the notes on or off', () => {
+  const main = '<figure class="konzilo-embed" data-embed="youtube"><a href="https://www.youtube.com/watch?v=Kz3pQ8vXw1A">https://www.youtube.com/watch?v=Kz3pQ8vXw1A</a><template><iframe src="https://www.youtube-nocookie.com/embed/Kz3pQ8vXw1A"></iframe></template></figure>';
+  for (const notesOn of [true, false]) assert.equal(printed(main, { notes: notesOn }), page(main, { head: `<title>A page</title>${STYLE}` }));
+  assert.match(PRINT_STYLE, /@media not print\{[^}]*\.konzilo-embed-printed-address[,{]/);
+});
+
+test('puts the core\'s rule before the first thing it concerns where the page has no head of its own', () => {
+  const html = '<main><p><a href="/about/">About</a></p></main>';
+  assert.equal(printedPage(html, { path: '/', origin: ORIGIN }), `<main><p>${STYLE}<a href="/about/">About</a>${note(1)}</p>${notes('Links', 'https://www.example.com/about/')}</main>`);
 });

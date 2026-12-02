@@ -9,7 +9,7 @@
    Whatever it looks like, it keeps an element the consent's script has not
    shown hidden, Accept all and Reject optional alike, every target at least
    44 px, motion only for those who have not asked for less, and the banner
-   out of print. */
+   out of print, and an embed's address kept for paper off the screen. */
 
 :where(:root) {
   --konzilo-consent-font: system-ui, sans-serif;
@@ -381,6 +381,14 @@
 .konzilo-embed-allow:focus-visible {
   outline: 3px solid var(--konzilo-consent-focus);
   outline-offset: 2px;
+}
+
+/* An embed's address, which its panel keeps after the player for paper
+   alone once the service is allowed (ADR 0085), stays off the screen. */
+@media not print {
+  .konzilo-embed-printed-address {
+    display: none !important;
+  }
 }
 
 /* The banner, the dialog and the buttons that need a screen stay out of

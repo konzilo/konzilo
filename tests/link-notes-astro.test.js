@@ -4,7 +4,8 @@
 // the live preview's among them, give the links of their main content as
 // notes and a paged list's page as a line, which neither the Markdown
 // alternate nor llms-full.txt holds; and a site that turns the notes off in
-// konzilo({ linkNotes: false }) has none of them, but keeps the line.
+// konzilo({ linkNotes: false }) has none of them in a build, a share link's
+// build or the live preview, but keeps the line.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -82,12 +83,28 @@ const DESIGN = {
     `import Body from ${JSON.stringify(join(core, 'src/astro/Body.astro'))};`,
     "import Page from '../layouts/Page.astro';",
     'export async function getStaticPaths() {',
-    "  return (await postPages(await getCollection('articles'))).map(({ entry, page, param }) => ({ params: { slug: param }, props: { entry, page } }));",
+    "  return (await postPages((await getCollection('articles')).filter(({ id }) => id !== '/'))).map(({ entry, page, param }) => ({ params: { slug: param }, props: { entry, page } }));",
     '}',
     'const { entry, page } = Astro.props;',
     'const { Content } = await render(entry);',
     '---',
     '<Page entry={entry} page={page}><article><h1>{entry.data.title}</h1><Body post={entry} page={page}><Content /></Body></article></Page>',
+    '',
+  ].join('\n'),
+  // The start page an Admin chose, with its list's later pages at /page/2/ and on.
+  'src/pages/[...start].astro': [
+    '---',
+    "import { render } from 'astro:content';",
+    `import { startPages } from ${JSON.stringify(join(core, 'src/astro/site-languages.js'))};`,
+    `import Body from ${JSON.stringify(join(core, 'src/astro/Body.astro'))};`,
+    "import Page from '../layouts/Page.astro';",
+    'export function getStaticPaths() {',
+    "  return startPages('start');",
+    '}',
+    'const { entry, page } = Astro.props;',
+    'const { Content } = await render(entry);',
+    '---',
+    '<Page entry={entry} page={page}><h1>{entry.data.title}</h1><Body post={entry} page={page}><Content /></Body></Page>',
     '',
   ].join('\n'),
   // A page of the site's own without a <main>.
@@ -106,6 +123,7 @@ const files = {
   'content/articles/harbour.md': postFile({ title: 'Harbour lights', date: new Date('2026-10-01T08:00:00Z'), categories: ['news'], body: HARBOUR }),
   'content/articles/about-the-keeper.md': postFile({ title: 'About the keeper', date: new Date('2026-10-02T08:00:00Z'), categories: ['news'], body: 'She keeps the light.' }),
   ...Object.fromEntries(['one', 'two', 'three'].map((slug, at) => [`content/articles/${slug}.md`, postFile({ title: `Quiet ${slug}`, date: new Date(`2026-10-0${at + 3}T08:00:00Z`), categories: ['quiet'], body: 'Quiet.' })])),
+  'content/start.post.md': postFile({ title: 'Welcome', date: new Date('2026-09-01T08:00:00Z'), categories: ['news'], body: 'The quiet ones.\n\n::post-list{type="post" include="category:quiet" order="title" number="1" pages="true" presentation="list"}' }),
   'content/categories/news.json': `${JSON.stringify({ name: 'News' })}\n`,
   'content/categories/quiet.json': `${JSON.stringify({ name: 'Quiet' })}\n`,
   'content/settings.json': settingsFile(site, { identity: { title: 'The Quiet Lantern' }, groups: { ai: { types: { post: { llmsFull: true } } } } }),
@@ -201,6 +219,13 @@ describe('a site built with astro build for https://www.example.com', () => {
     assert.ok(term.includes(`<style>${PRINT_STYLE}</style>`), 'the core\'s rule in the head');
   });
 
+  test('prints the start page\'s later page with a line naming the start page as its list\'s first page', () => {
+    const html = read('page/2/index.html');
+    assert.ok(html.includes(`</nav>${line('Page 2 of 3 of the list at https://www.example.com/')}`), html.slice(html.indexOf('<body')));
+    const first = read('index.html');
+    assert.ok(first.includes(`</nav>${line('Page 1 of 3 of the list at https://www.example.com/')}`), first.slice(first.indexOf('<body')));
+  });
+
   test('builds a page without a <main> as before', () => {
     const html = read('bare/index.html');
     assert.match(html, /<p><a href="\/harbour\/">The harbour<\/a><\/p>/);
@@ -217,12 +242,15 @@ describe('a site built with astro build for https://www.example.com', () => {
 });
 
 describe('a site that turns the notes off', () => {
-  test('has no number or list in any page, but keeps a paged list\'s line', () => {
+  test('has no number or list in any page, a share link\'s among them, but keeps a paged list\'s line', () => {
     const repository = siteRepository({ ...OPTIONS, linkNotes: false });
     build(repository);
-    const pages = readdirSync(join(repository, 'dist'), { recursive: true }).filter((path) => path.endsWith('.html'));
-    for (const path of pages) assert.doesNotMatch(readFileSync(join(repository, 'dist', path), 'utf8'), /class="konzilo-link-note/, path);
-    assert.ok(readFileSync(join(repository, 'dist/harbour/page/2/index.html'), 'utf8').includes(line('Page 2 of 3 of the list at https://www.example.com/harbour/')));
+    build(repository, '--base', '/share/abc/', '--outDir', './share-dist');
+    for (const dist of ['dist', 'share-dist']) {
+      const pages = readdirSync(join(repository, dist), { recursive: true }).filter((path) => path.endsWith('.html'));
+      for (const path of pages) assert.doesNotMatch(readFileSync(join(repository, dist, path), 'utf8'), /class="konzilo-link-note/, `${dist}/${path}`);
+      assert.ok(readFileSync(join(repository, dist, 'harbour/page/2/index.html'), 'utf8').includes(line('Page 2 of 3 of the list at https://www.example.com/harbour/')), dist);
+    }
   });
 
   test('is refused anything but true or false', () => {
@@ -254,14 +282,15 @@ async function until(check, within) {
   }
 }
 
-// Astro's dev server, as a local site and the live preview run it.
-for (const preview of [false, true]) {
-  describe(preview ? 'the live preview\'s dev server' : 'the dev server', () => {
+// Astro's dev server, as a local site and the live preview run it, and the live preview's of a
+// site that turns the notes off.
+for (const { preview, notes } of [{ preview: false, notes: true }, { preview: true, notes: true }, { preview: true, notes: false }]) {
+  describe(`${preview ? 'the live preview\'s dev server' : 'the dev server'}${notes ? '' : ' of a site that turns the notes off'}`, () => {
     let server;
     let origin;
 
     before(async () => {
-      const repository = siteRepository();
+      const repository = siteRepository(notes ? OPTIONS : { ...OPTIONS, linkNotes: false });
       const port = await freePort();
       origin = `http://127.0.0.1:${port}`;
       const env = { ...astroEnvironment, ...(preview ? { KONZILO_PREVIEW: '1' } : {}) };
@@ -277,9 +306,10 @@ for (const preview of [false, true]) {
       }
     });
 
-    test('answers a page with its notes and its paged list\'s line, as a build writes them', async () => {
+    test(notes ? 'answers a page with its notes and its paged list\'s line, as a build writes them' : 'answers a page with no number or list, but its paged list\'s line', async () => {
       const html = await (await fetch(`${origin}/harbour/page/2/`)).text();
-      assertHarbourNotes(html, { first: false });
+      if (notes) assertHarbourNotes(html, { first: false });
+      else assert.doesNotMatch(html, /class="konzilo-link-note/);
       assert.ok(html.includes(`</nav>${line('Page 2 of 3 of the list at https://www.example.com/harbour/')}`), html.slice(html.indexOf('<body')));
     });
 

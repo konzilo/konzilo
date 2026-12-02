@@ -234,7 +234,7 @@ The core's stylesheet makes it work, and it stands inside a body's wrapper, so a
 
 | Class | On | State |
 |---|---|---|
-| `.konzilo-embed` | The panel, a `figure` with `data-embed="<service>"` | Once allowed it holds the player alone |
+| `.konzilo-embed` | The panel, a `figure` with `data-embed="<service>"` | Once allowed it holds the player, and after it its link, `.konzilo-embed-printed-address`, for paper alone (*Printing*, below) |
 | `.konzilo-embed-no-script` | The sentence shown where the script has not run | |
 | `.konzilo-embed-question` | The question asked before consent | |
 | `.konzilo-embed-storage` | What the service may store, where its facts list any, and who receives data about the visit | |
@@ -384,22 +384,29 @@ The core's own rule hides `.konzilo-pager` on paper, whoever drew it (*Printing*
 
 ### Printing
 
-Each page a build writes, and each the dev server answers, the live preview's among them, holds what paper needs and the screen does not ([ADR 0085](adr/0085-give-a-printed-pages-links-as-numbered-notes-and-say-which-page-of-a-list-it-holds.md)). Its main content is found as its Markdown alternate finds it: the one `<main>`, or the one element marked `data-konzilo-main`. A page with neither, or with two, gets nothing.
+Each page a build writes, and each the dev server answers, the live preview's among them, holds what paper needs and the screen does not ([ADR 0085](adr/0085-give-a-printed-pages-links-as-numbered-notes-and-say-which-page-of-a-list-it-holds.md)). Its main content is found as its Markdown alternate finds it: the one `<main>`, or the one element marked `data-konzilo-main`. A page with neither, or with two, gets no notes and no line, but the core's rule all the same where it holds a pager or an embed.
 
-Each link of the main content to another page, another site or a file gets a number after its words, and a list of the whole addresses, a number each, closes the main content, after a body's footnotes. One address has one number however often it is linked, in the order it first appears, and one of the site's own is written on the public host. No number for a link in a `nav`, a `dialog`, a `template`, the consent objection or a figure's whole image, nor in the pager, for a link to a place on the same page, such as a footnote's mark and its way back, for a `mailto:` or `tel:` link, or for one whose words are its address, as an embed's are. A page with no link that takes one has no list. A site turns the notes off with `linkNotes: false`.
+Each link of the main content to another page, another site or a file gets a number right after it, and a list of the whole addresses, a number each, closes the main content, after a body's footnotes. One address has one number however often it is linked, in the order it first appears, and one of the site's own is written on the public host. No number for a link in a `nav`, a `dialog`, a `template`, the consent objection or a figure's whole image, nor in the pager, nor in an inline SVG or MathML; for a link to a place on the same page, such as a footnote's mark and its way back, its path compared without a trailing `index.html` and slash; for a `mailto:` or `tel:` link; or for one whose words are its address, compared once both are resolved, words that start with `/`, `./` or `../` resolved from the page's address, as an embed's are. A page with no link that takes one has no list. A site turns the notes off with `linkNotes: false`.
 
-After each `.konzilo-pager` in the main content, whoever drew it, `Pager.astro` or a presentation's own markup from `pager`, comes the printed line: which page of how many is printed, and the whole address of the list's first page, in the page's language. A pager says its page by the element marked `aria-current="page"`, its count by its highest number and its first page by the link numbered 1, so a presentation's own pager keeps those, as `pager` gives them, the current page a link or not. A list with one page, or without pages, has no line.
+After each `.konzilo-pager` in the main content, whoever drew it, `Pager.astro` or a presentation's own markup from `pager`, comes the printed line: which page of how many is printed, and the whole address of the list's first page, in the page's language. A pager is found by its class alone, at any depth, in a `nav` too. It says its page by the element marked `aria-current="page"`, its count by its highest number and its first page by the link numbered 1, or, on the first page, the page's own address. So a presentation's own pager keeps what `pager` gives it:
+
+- `.konzilo-pager` on its outermost element, which the line follows;
+- each page's element, the current page's a link or not, holds its number alone as its text, `2`, and its accessible name, `Page 2`, goes in `aria-label`, not in words inside it, such as a visually hidden `span`;
+- the first and the last page always shown, with the link to the first on every page but the first.
+
+A pager that does not say its page, or its first page, has no line, and nor does a list with one page, or without pages.
 
 | Class | On | State |
 |---|---|---|
-| `.konzilo-link-note` | The `span` after a link's words that holds its number, `[1]` | |
-| `.konzilo-link-notes` | The `div` of the list of addresses, last in the main content | |
+| `.konzilo-link-note` | The `span` right after the link's `a`, outside it and with no space before it, holding its number, `[1]` | |
+| `.konzilo-link-notes` | The `div` of the list of addresses, last in the main content, holding its heading, then its items in the numbers' order | |
 | `.konzilo-link-notes-heading` | Its heading, a `p`, in the page's language | |
-| `.konzilo-link-notes-item` | One address, a `p` | |
-| `.konzilo-link-notes-number` | Its number, `[1]`, a `span` before the address | |
-| `.konzilo-printed-page` | The paged list's printed line, a `p` right after the pager | |
+| `.konzilo-link-notes-item` | One address, a `p` holding its number's `span`, one space and the whole address as text, not a link, with no break written into it, so a long one needs `overflow-wrap: anywhere` to stay within the sheet | |
+| `.konzilo-link-notes-number` | Its number, `[1]`, a `span`, the item's first child | |
+| `.konzilo-printed-page` | The paged list's printed line, a `p` right after the element with `.konzilo-pager`, its words and the address as text | |
+| `.konzilo-embed-printed-address` | An embed's link, the panel's `a` with its address as its words, which the consent's script keeps right after the player once the service is allowed | |
 
-Each carries `data-konzilo-print`, but for the list's heading, items and numbers inside it, and the Markdown alternate and `llms-full.txt` leave out whatever carries it. The core's own rule, in a `<style>` in the head of each page that holds them, hides the numbers, the list and the line on screen, and so from assistive technology, and the pager on paper, so a site without a design's styles shows none of them on screen and prints no pager. How they look on paper is the design's: without its styles they print in the page's text.
+Each carries `data-konzilo-print`, but for the list's heading, items and numbers inside it, and the Markdown alternate and `llms-full.txt` leave out whatever carries it. The core's own rule hides the numbers, the list, the line and an embed's kept address on screen, and so from assistive technology, and the pager on paper, so a site without a design's styles shows none of them on screen and prints no pager. It is a `<style>` at the end of the head of each page that holds a link's note, a `.konzilo-pager` or an embed's panel, anywhere on the page, or, where the page's source has no `<head>`, right before the first of them. A page Konzilo does not build hides an embed's kept address with the consent's stylesheet, `consent.css`, or one of its own. How they look on paper is the design's: without its styles they print in the page's text.
 
 ### Breadcrumbs
 

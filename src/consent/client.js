@@ -728,7 +728,8 @@ export function cookieDeclaration() {
 // `<figure class="konzilo-embed" data-embed="<service>">` with the
 // service's player in a <template>. A panel of a service the visitor allows
 // loads its player in its place at once, and one the visitor comes to allow
-// the moment the signal says so, without a reload. Any other panel asks for
+// the moment the signal says so, without a reload, keeping the panel's link
+// after the player for paper alone. Any other panel asks for
 // consent to its service: the consent's markup holds a <template> per such
 // service with the question, the sentence on what the service stores and
 // the button, which the script puts before the panel's link. The button
@@ -741,9 +742,17 @@ export function embedPanels() {
     .map((template) => [template.dataset.konziloConsentPlaceholder, template]));
   const waiting = () => [...document.querySelectorAll('figure.konzilo-embed[data-embed]')].filter((panel) => panel.querySelector(':scope > template'));
 
+  // The player in the panel's place, and after it the panel's link, its address, kept for
+  // paper alone: the core's print rule hides it on screen (ADR 0085).
   const load = (panel) => {
     const player = panel.querySelector(':scope > template').content.querySelector('iframe');
-    if (player) panel.replaceChildren(player.cloneNode(true));
+    if (!player) return;
+    const address = panel.querySelector(':scope > a[href]');
+    if (address) {
+      address.className = 'konzilo-embed-printed-address';
+      address.setAttribute('data-konzilo-print', '');
+    }
+    panel.replaceChildren(player.cloneNode(true), ...(address ? [address] : []));
   };
   const ask = (panel) => {
     panel.querySelector(':scope > .konzilo-embed-no-script')?.remove();

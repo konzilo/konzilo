@@ -581,8 +581,11 @@ describe('the consent client on a page of a site whose registry asks for consent
     assert.deepEqual(page.kept().services, { consent: true, vimeo: false, youtube: true });
     assert.deepEqual(page.events.map(({ how }) => how), ['placeholder']);
     const contents = (panel) => [...panel.children].map((child) => (child.tagName === 'IFRAME' ? [child.title, child.getAttribute('src')] : child.className || child.tagName.toLowerCase()));
-    assert.deepEqual(contents(first), [['YouTube', 'https://www.youtube-nocookie.com/embed/Kz3pQ8vXw1A']]);
-    assert.deepEqual(contents(second), [['YouTube', 'https://www.youtube-nocookie.com/embed/Rt5uVw2Xy3Z']]);
+    // The player, and after it the panel's link, its address, kept for paper alone (ADR 0085).
+    assert.deepEqual(contents(first), [['YouTube', 'https://www.youtube-nocookie.com/embed/Kz3pQ8vXw1A'], 'konzilo-embed-printed-address']);
+    assert.deepEqual(contents(second), [['YouTube', 'https://www.youtube-nocookie.com/embed/Rt5uVw2Xy3Z'], 'konzilo-embed-printed-address']);
+    const kept = first.querySelector(':scope > a.konzilo-embed-printed-address');
+    assert.deepEqual([kept.tagName, kept.getAttribute('href'), kept.textContent, kept.hasAttribute('data-konzilo-print')], ['A', 'https://www.youtube.com/watch?v=Kz3pQ8vXw1A', 'https://www.youtube.com/watch?v=Kz3pQ8vXw1A', true]);
     assert.equal(page.document.activeElement, first.querySelector('iframe'));
     assert.deepEqual(contents(vimeo), ['konzilo-embed-question', 'konzilo-embed-storage', 'konzilo-embed-allow', 'a', 'template']);
     assert.equal(page.document.querySelector('.konzilo-consent-banner').hidden, true);
@@ -603,6 +606,8 @@ describe('the consent client on a page of a site whose registry asks for consent
     const next = visit(site, 'videos', { stored: first.kept() });
     const players = (page) => [...page.document.querySelectorAll('figure.konzilo-embed > iframe')].map((player) => player.getAttribute('src'));
     assert.deepEqual(players(next), ['https://www.youtube-nocookie.com/embed/Kz3pQ8vXw1A', 'https://www.youtube-nocookie.com/embed/Rt5uVw2Xy3Z']);
+    const addresses = (page) => [...page.document.querySelectorAll('figure.konzilo-embed > iframe + a.konzilo-embed-printed-address')].map((kept) => kept.getAttribute('href'));
+    assert.deepEqual(addresses(next), ['https://www.youtube.com/watch?v=Kz3pQ8vXw1A', 'https://youtu.be/Rt5uVw2Xy3Z'], 'each loaded panel keeps its address for paper');
     assert.notEqual(next.document.activeElement?.tagName, 'IFRAME');
 
     click(next, 'accept');

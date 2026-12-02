@@ -128,6 +128,9 @@ describe('the consent scripts of a site in one language', () => {
     assert.equal(consentScriptPath('en'), `${CONSENT_SCRIPTS}en.js`);
     assert.match(files.get('/_konzilo/consent/consent.css'), /\.konzilo-consent-banner/);
     assert.doesNotMatch(files.get('/_konzilo/consent/consent.css'), /var\(--body-/);
+    // The address an embed's panel keeps for paper once its player is in, which a page the site
+    // builds hides by the core's print rule (ADR 0085), hidden on screen here too.
+    assert.match(files.get('/_konzilo/consent/consent.css'), /@media not print \{\s*\.konzilo-embed-printed-address \{\s*display: none !important;/);
   });
 
   test('on another system\'s page add the banner, show its buttons, fill its declaration and ask in its embeds, and give the signal at once', async () => {
