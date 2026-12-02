@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
 import { ARRANGEMENT } from '../src/arrangement.js';
+import { policySource } from '../src/local-names.js';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
 
@@ -272,6 +273,32 @@ test('lets what shares the web server\'s network reach it by the local name', ()
     assert.deepEqual(services.web.networks, { default: { aliases: [name] }, search: null, visitors: null });
     for (const service of ['seed', 'builder', 'preview']) assert.equal(services[service].network_mode, 'service:web', service);
   }
+});
+
+// The editor's policy names Forgejo and the live preview as policySource() does, at each request,
+// from the origins Compose hands the web server: one at [::1], which no policy can name, by its
+// scheme (ADR 0002).
+test('names Forgejo and the live preview in the editor\'s policy as a policy can, on an IPv6 address by the scheme', () => {
+  const caddyfile = read('compose/web/Caddyfile');
+  const admin = /^:\{\$KONZILO_PORT_ADMIN\} \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
+  const policy = /^\t{3}Content-Security-Policy "([^"]+)"$/m.exec(admin)[1];
+  assert.doesNotMatch(policy, /\{\$KONZILO_[A-Z]+_ORIGIN\}/, 'no origin as Compose writes it');
+  for (const [name, placeholder] of [['FORGEJO', 'konzilo_forgejo_source'], ['PREVIEW', 'konzilo_preview_source']]) {
+    const [, rules] = new RegExp(`^\\t{2}map \\{env\\.KONZILO_${name}_ORIGIN\\} \\{${placeholder}\\} \\{\\n([\\s\\S]*?)\\n\\t{2}\\}$`, 'm').exec(admin) ?? [];
+    assert.ok(rules, `a map of KONZILO_${name}_ORIGIN`);
+    const [, pattern, replacement] = /^\t{3}~(\S+) "([^"]+)"$/m.exec(rules);
+    assert.match(rules, new RegExp(`^\\t{3}default \\{env\\.KONZILO_${name}_ORIGIN\\}$`, 'm'));
+    // Caddy's map, a regular expression and else the default, as JavaScript reads the same.
+    const mapped = (origin) => (new RegExp(pattern).test(origin) ? origin.replace(new RegExp(`${pattern}.*$`), replacement.replace('${1}', '$1')) : origin);
+    for (const origin of ['http://localhost:4402', 'http://acme.localhost:4402', 'http://127.0.0.1:4402', 'http://[::1]:4402', 'https://www.example.com']) {
+      assert.equal(mapped(origin), policySource(origin), origin);
+    }
+    assert.ok(policy.includes(`{${placeholder}}`), placeholder);
+  }
+  assert.match(policy, /connect-src 'self' blob: data: \{konzilo_forgejo_source\} \{konzilo_preview_source\};/);
+  assert.match(policy, /frame-src \{konzilo_preview_source\};/);
+  assert.match(policy, /img-src 'self' data: blob: \{konzilo_forgejo_source\};/);
+  assert.match(policy, /media-src 'self' blob: \{konzilo_forgejo_source\};/);
 });
 
 // On the loopback's two addresses, so that each host answers at http://[::1]:<port> as at

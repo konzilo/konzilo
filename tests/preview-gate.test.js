@@ -1321,6 +1321,20 @@ describe('the preview\'s gate', () => {
   });
 });
 
+// A local copy at [::1], which no policy can name (local-names.js): the gate lets the editor frame
+// it by the editor's scheme.
+test('lets the editor of a local copy at [::1] frame it', async () => {
+  const gate = previewGate({ origin: 'http://[::1]:7004', adminOrigin: 'http://[::1]:7002', forgejo: 'http://127.0.0.1:1', repository: 'a/source', cookieName: 'a_preview', runner: {}, dev: {} });
+  const server = createServer((incoming, outgoing) => gate.request(incoming, outgoing));
+  const port = await listen(server);
+  try {
+    const answer = await fetch(`http://127.0.0.1:${port}${HEALTH_PATH}`);
+    assert.equal(answer.headers.get('content-security-policy'), 'frame-ancestors http:');
+  } finally {
+    await closed(server);
+  }
+});
+
 describe('a live preview\'s dev server', () => {
   test('is no public site, though it stands at the root of its host', () => {
     assert.equal(isLivePreview({ KONZILO_PREVIEW: '1' }), true);
