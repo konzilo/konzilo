@@ -5,6 +5,9 @@
 // that the two cannot tell different stories, and a local copy's Forgejo starts with it.
 // A post dated after the moment it is read is scheduled for its date, and one whose
 // frontmatter says `status: draft` is a draft, whatever its date (ADR 0025).
+// A document, `documents/<slug>.pdf` with its facts, is what an editor's upload leaves: an entry
+// of the document library, its original and its cover, named by the entry's ID wherever a post
+// names it (ADR 0025).
 // An ID comes from the file's place, so that seeding twice gives the same files.
 
 import { createHash } from 'node:crypto';
@@ -14,8 +17,9 @@ import { isObject } from './checks.js';
 import { isDraft, isScheduled, readPost } from './demo-content.js';
 import { contentValues, publicAddress } from './format/addresses.js';
 import { pageTypeOf } from './format/built-in-types.js';
+import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER, documentAddress, factsFile } from './format/documents.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from './format/post-status.js';
-import { IMAGE_LIBRARY_FOLDER } from './format/masters.js';
+import { hashDigits, IMAGE_LIBRARY_FOLDER, stemOf } from './format/masters.js';
 import { NOT_FOUND_FILE } from './format/not-found.js';
 import { START_ENTRY, START_PAGE, startFile } from './format/start-page.js';
 import { isSiteTitle } from './settings-groups.js';
@@ -40,6 +44,33 @@ const toMedia = (image) => {
 };
 
 const mediaPath = (src) => `/media/${src.split('/').at(-1)}`;
+
+// The demo content's documents, each `documents/<slug>.pdf` with its facts file,
+// `documents/<slug>.json`, beside it, as an editor's upload leaves one in the source (ADR 0025):
+// { address, id, original, content, entry }, its address in the content folder, which a post names
+// it by; the ID of its entry in the document library, from its slug; its original's path, named as
+// an upload names it, `<stem>-<ten hex digits of its SHA-256>.pdf`, and its bytes; and the entry,
+// with its title, its slug, its original, and the page count and the cover its facts give, the
+// cover's master an original in `media/`, as a cover the editor uploads is. A PDF without a facts
+// file beside it is none.
+function documentsOf(published) {
+  const named = new RegExp(`^${DOCUMENTS_FOLDER}/([^/]+)\\.pdf$`);
+  return published.flatMap(({ path, content }) => {
+    const slug = named.exec(path)?.[1];
+    const facts = slug && DOCUMENT_SLUG.test(slug) ? published.find((file) => file.path === factsFile(slug)) : undefined;
+    if (!facts) return [];
+    const { title, pages, cover } = JSON.parse(facts.content);
+    const original = `${DOCUMENTS_FOLDER}/${stemOf(`${slug}.pdf`)}-${hashDigits(createHash('sha256').update(content).digest('hex'))}.pdf`;
+    const entry = {
+      title,
+      slug,
+      file: `/${original}`,
+      ...(pages === null || pages === undefined ? {} : { pages }),
+      ...(isObject(cover) ? { cover: { src: mediaPath(cover.src), alt: cover.alt ?? '' } } : {}),
+    };
+    return [{ address: documentAddress(slug), id: idOf(DOCUMENT_LIBRARY_FOLDER, slug), original, content, entry }];
+  });
+}
 
 // A post's place on a site: { path, type, tag, language, place, fields, body, id, address,
 // status, start }, its path in the published content, its `status` a draft where it says so,
@@ -94,6 +125,19 @@ function bodyAsSource(body, ids) {
     .replace(HTML_LINK, (whole, open, address, fragment = '') => (ids.has(address) ? `${open}konzilo:${ids.get(address)}${fragment}"` : whole));
 }
 
+// A body's links to a document, `[text](/documents/<slug>.pdf)` and its raw HTML form, as references
+// by its entry's ID, `ids` by the document's address, as a link to a post is by the post's. A link
+// with a fragment is left as it is, since a link to a document takes none.
+function documentLinksAsSource(body, ids) {
+  return body
+    .replace(MARKDOWN_LINK, (whole, open, address, fragment) => (!fragment && ids.has(address) ? `${open}konzilo:${ids.get(address)})` : whole))
+    .replace(HTML_LINK, (whole, open, address, fragment) => (!fragment && ids.has(address) ? `${open}konzilo:${ids.get(address)}"` : whole));
+}
+
+// A field of the type `document` as source holds it: each address of a document by its entry's ID,
+// `ids` by address, a list, or the ID alone where the content file holds one address.
+const documentsAsSource = (value, ids) => (Array.isArray(value) ? value.map((address) => ids.get(address) ?? address) : ids.get(value) ?? value);
+
 // Published content as source files. `published`: each { path, content }, as the content
 // folder holds them, or demo content, with its drafts; `now`, the moment after which a post's
 // date makes it scheduled.
@@ -101,6 +145,10 @@ export function sourceFrom(description, published, { now = new Date() } = {}) {
   const files = [];
   const several = description.languages.length > 1;
   const posts = postsOf(description, published, now);
+  const documents = documentsOf(published);
+  // What a post names a document by its entry's ID, by the document's address.
+  const documentIds = new Map(documents.map(({ address, id }) => [address, id]));
+  const documentFields = new Set(Object.values(description.types).flatMap((type) => type.fields.filter((field) => field.kind === DOCUMENT).map((field) => field.name)));
   // What a menu's entry or a body's link may lead to by its ID, by its address: each post's page,
   // and below each term's, with the title an entry's label is told from.
   const ids = new Map(posts.filter((post) => post.address).map((post) => [post.address, post.id]));
@@ -162,13 +210,20 @@ export function sourceFrom(description, published, { now = new Date() } = {}) {
       else if (key === 'image') written.image = toMedia(value);
       else if (key === 'teaser') written.teaser = value.image ? { ...value, image: toMedia(value.image) } : value;
       else if (key === 'seo') Object.assign(written, seoInParts(value));
+      else if (documentFields.has(key)) written[key] = documentsAsSource(value, documentIds);
       else written[key] = value;
     }
-    files.push({ path: `${type.collection}/${tag ? `${tag}/` : ''}${id}.md`, content: writePost(written, bodyAsSource(body, ids)) });
+    files.push({ path: `${type.collection}/${tag ? `${tag}/` : ''}${id}.md`, content: writePost(written, documentLinksAsSource(bodyAsSource(body, ids), documentIds)) });
   }
 
   for (const { path, content } of published) {
     if (path.startsWith('media/')) files.push({ path, content });
+  }
+
+  // Each document, as its upload leaves it: its entry in the document library and its original.
+  for (const { id, original, content, entry } of documents) {
+    files.push({ path: `${DOCUMENT_LIBRARY_FOLDER}/${id}.json`, content: `${JSON.stringify(entry, null, 2)}\n` });
+    files.push({ path: original, content });
   }
 
   // The image library starts with what the posts show, each picture once, with what its first post
@@ -282,11 +337,12 @@ function settingsAsSource(description, published, chosen) {
 }
 
 // The published demo content in the folder `demo`, each file { path, content }, by its path
-// there, an original's content as bytes and every other's as text.
+// there, an image's and a document's content as bytes and every other's as text.
 function publishedIn(demo) {
   return walk(demo).map((path) => {
     const inner = relative(demo, path);
-    return { path: inner, content: inner.startsWith('media/') ? readFileSync(path) : readFileSync(path, 'utf8') };
+    const original = inner.startsWith('media/') || (inner.startsWith(`${DOCUMENTS_FOLDER}/`) && inner.endsWith('.pdf'));
+    return { path: inner, content: original ? readFileSync(path) : readFileSync(path, 'utf8') };
   });
 }
 

@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -451,4 +452,118 @@ test('starts the image library with each picture a post shows, its alt text and 
   } finally {
     rmSync(site, { recursive: true, force: true });
   }
+});
+
+// A document of the demo content, `documents/<slug>.pdf` with its facts, which the seed makes what an
+// editor's upload would leave: an entry of the document library, its original named as an upload
+// names it, and its cover an original in `media/`; and what names it, a `document` field and a link
+// in a body, by the entry's ID.
+describe('a document of the demo content', () => {
+  const reports = siteDescription({
+    language: 'en_GB',
+    images: { smallestWidth: 400, displayWidth: 1280 },
+    types: {
+      article: { collection: 'articles', address: '/{slug}/', elements: ['paragraph'] },
+      report: {
+        label: 'Report',
+        plural: 'Reports',
+        collection: 'reports',
+        address: '/reports/{slug}/',
+        elements: ['paragraph'],
+        fields: {
+          date: {},
+          file: { label: 'File', type: 'document', control: 'document', most: 1 },
+          annexes: { label: 'Annexes', type: 'document', control: 'document' },
+        },
+      },
+    },
+  });
+  const CHARTER = Buffer.from('%PDF-1.7\n% the guild\'s charter\n%%EOF\n');
+  const ROTA = Buffer.from('%PDF-1.7\n% the winter rota\n%%EOF\n');
+  const COVER = 'guild-charter-cover-0123456789.webp';
+  const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+  const facts = (title, bytes, more = {}) => `${JSON.stringify({ title, type: 'pdf', size: bytes.length, pages: 12, hash: sha(bytes), cover: { src: `../media/${COVER}`, alt: '' }, ...more }, null, 2)}\n`;
+  const charterId = idOf('document-library', 'guild-charter');
+  const rotaId = idOf('document-library', 'winter-rota');
+  const charterOriginal = `documents/guild-charter-${sha(CHARTER).slice(0, 10)}.pdf`;
+  const rotaOriginal = `documents/winter-rota-${sha(ROTA).slice(0, 10)}.pdf`;
+  let site;
+  before(() => {
+    site = mkdtempSync(join(tmpdir(), 'konzilo-demo-documents-'));
+    const demo = join(site, 'demo-content');
+    for (const folder of ['articles', 'reports', 'documents', 'media']) mkdirSync(join(demo, folder), { recursive: true });
+    writeFileSync(join(demo, 'media', COVER), 'a master');
+    writeFileSync(join(demo, 'documents/guild-charter.pdf'), CHARTER);
+    writeFileSync(join(demo, 'documents/guild-charter.json'), facts('The guild\'s charter', CHARTER));
+    writeFileSync(join(demo, 'documents/winter-rota.pdf'), ROTA);
+    writeFileSync(join(demo, 'documents/winter-rota.json'), facts('The winter rota', ROTA, { pages: null, cover: null }));
+    writeFileSync(join(demo, 'reports/the-charter.md'), '---\ntitle: "The charter"\ndate: 2026-10-20T08:00:00Z\nmodified: 2026-10-20T08:00:00Z\nfile: "/documents/guild-charter.pdf"\nannexes: ["/documents/guild-charter.pdf"]\n---\n\nThe guild\'s rules.\n');
+    writeFileSync(join(demo, 'reports/the-rota.md'), '---\ntitle: "The rota"\nstatus: "draft"\nfile: "/documents/winter-rota.pdf"\n---\n\nWho lights which lamp.\n');
+    writeFileSync(join(demo, 'articles/lamps.md'), '---\ntitle: "Lamps"\ndate: 2026-10-20T08:00:00Z\nmodified: 2026-10-20T08:00:00Z\nheadline: "Lamps"\n---\n\nRead [the charter](/documents/guild-charter.pdf), <a href="/documents/guild-charter.pdf">again</a>, and [the report](/reports/the-charter/).\n');
+  });
+  after(() => rmSync(site, { recursive: true, force: true }));
+
+  const seeded = () => demoSource(reports, join(site, 'demo-content'), { now: BEFORE });
+  const fileAt = (source, path) => source.find((file) => file.path === path)?.content;
+
+  test('is seeded as an entry of the document library, its original named as an upload names it, and its cover in media/', () => {
+    const source = seeded();
+    assert.deepEqual(JSON.parse(fileAt(source, `document-library/${charterId}.json`)), {
+      title: 'The guild\'s charter',
+      slug: 'guild-charter',
+      file: `/${charterOriginal}`,
+      pages: 12,
+      cover: { src: `/media/${COVER}`, alt: '' },
+    });
+    assert.deepEqual(JSON.parse(fileAt(source, `document-library/${rotaId}.json`)), { title: 'The winter rota', slug: 'winter-rota', file: `/${rotaOriginal}` }, 'with no page count or cover where its facts give none');
+    assert.ok(CHARTER.equals(fileAt(source, charterOriginal)), 'the original as its bytes');
+    assert.ok(ROTA.equals(fileAt(source, rotaOriginal)));
+    assert.equal(fileAt(source, `media/${COVER}`).toString(), 'a master');
+    assert.deepEqual(source.map(({ path }) => path).filter((path) => path.startsWith('documents/')), [charterOriginal, rotaOriginal], 'and nothing of its facts file or its published name');
+  });
+
+  test('is named by its entry\'s ID in a document field and in a body\'s links, as a post is by its own', () => {
+    const source = seeded();
+    const report = fileAt(source, `reports/${idOf('reports', 'the-charter')}.md`);
+    assert.match(report, new RegExp(`^file: "${charterId}"$`, 'm'), 'a field of one document holds the ID alone');
+    assert.match(report, new RegExp(`^annexes: \\["${charterId}"\\]$`, 'm'), 'another a list of IDs');
+    assert.match(fileAt(source, `reports/${idOf('reports', 'the-rota')}.md`), new RegExp(`^file: "${rotaId}"$`, 'm'), 'a draft\'s too');
+    assert.match(fileAt(source, `articles/${idOf('articles', 'lamps')}.md`), new RegExp(`Read \\[the charter\\]\\(konzilo:${charterId}\\), <a href="konzilo:${charterId}">again</a>, and \\[the report\\]\\(konzilo:${idOf('reports', 'the-charter')}\\)\\.`));
+  });
+
+  // What the build's checkout gives the intake of an original in LFS, by its path.
+  const originals = (source) => (path) => {
+    const bytes = fileAt(source, path);
+    return Buffer.isBuffer(bytes) ? { hash: sha(bytes), size: bytes.length, head: () => bytes.subarray(0, 1024), contents: () => bytes } : null;
+  };
+
+  test('is published by the intake while a published post names it, with its facts, and the draft\'s at no address', () => {
+    const source = seeded();
+    const taken = intake({ files: source.map(({ path, content }) => ({ path, contents: content })), site: reports, now: BEFORE, images: namedImages(), documents: originals(source) });
+    assert.deepEqual(taken.refusals, []);
+    const published = taken.files.map(({ path }) => path).filter((path) => path.startsWith('documents/')).sort();
+    assert.deepEqual(published, ['documents/guild-charter.json', 'documents/guild-charter.pdf']);
+    const contents = taken.files.find(({ path }) => path === 'documents/guild-charter.pdf').contents;
+    assert.ok(CHARTER.equals(typeof contents === 'function' ? contents() : contents));
+    const written = JSON.parse(taken.files.find(({ path }) => path === 'documents/guild-charter.json').contents);
+    assert.equal(written.title, 'The guild\'s charter');
+    assert.equal(written.pages, 12);
+    assert.equal(written.hash, sha(CHARTER));
+    assert.match(written.cover.src, /^\.\.\/media\/guild-charter-cover-[0-9a-f]{10}\.webp$/);
+    const article = taken.files.find(({ path }) => path === 'articles/lamps.md').contents;
+    assert.match(article, /\[the charter\]\(\/documents\/guild-charter\.pdf\)/, 'and a body\'s link to it by its address again');
+    assert.match(taken.files.find(({ path }) => path === 'reports/the-charter.md').contents, /^file: "\/documents\/guild-charter\.pdf"$/m);
+  });
+
+  test('is kept by a copy without Compose as the demo content holds it', () => {
+    const content = join(site, 'content');
+    copyDemoContent(site, content, { now: BEFORE });
+    assert.deepEqual(readdirSync(join(content, 'documents')).sort(), ['guild-charter.json', 'guild-charter.pdf', 'winter-rota.json', 'winter-rota.pdf']);
+    assert.ok(CHARTER.equals(readFileSync(join(content, 'documents/guild-charter.pdf'))));
+  });
+});
+
+test('seeds demo content without documents with no document library', () => {
+  const source = demoSource(description, join(fileURLToPath(new URL('../site-template/demo-content', import.meta.url))), { now: BEFORE });
+  assert.deepEqual(source.filter(({ path }) => path.startsWith('document-library/') || path.startsWith('documents/')), []);
 });

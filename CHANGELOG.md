@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A site's own demo content may hold a document, as the content folder does, `documents/<slug>.pdf` with its facts file beside it, named by a post's field of the type `document` or a link in its body. `docker compose up` seeds each as an editor's upload leaves it: an entry of the document library with its title, page count and cover, and its original in Git LFS. A post names it there by the entry, so that the first build publishes the document a published post names at `/documents/<slug>.pdf`, and one only a draft or a scheduled post names once that post is published. `npm run dev` and `npm run build` copy the documents as they are. Demo content without documents is seeded as before.
+
 ### Fixed
 
 - The footer's line for the publisher's trade register reads as one phrase: its label now says where the publisher is registered, "Registered in" ("Registrerad i"), so that the register's name the setting's help asks for reads on from it, as "Registered in Bolagsverket's trade register" ("Registrerad i Bolagsverkets handelsregister"), where it read "Trade register Bolagsverket's trade register". The site template's footer takes the new label, and so does a design package's that takes the core's; a site that gives the frame's label in its own texts keeps its own.
