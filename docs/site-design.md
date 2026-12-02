@@ -15,6 +15,7 @@ A site's design comes from its own stylesheets and components, which the templat
 | `directives` | A component for a directive, in the same way |
 | `searchPage`, `termPage` | A page of the design, in the same way |
 | `images` | The widths, sizes and aspect ratio in which the design draws an image, by context, `body`, `gallery`, `lightbox`, `hero` and `card`, each `{ widths, sizes, ratio }`: its widths whole numbers of pixels up to 2520, its sizes the text of a `sizes` attribute, and its ratio a width and a height with a colon between, `'16:9'`, which the lightbox takes none of; a context, or a part of one, left out keeps the core's, whose ratio is none, each image's own |
+| `linkNotes` | Whether a printed page gives the addresses of its main content's links as numbered notes (*Printing*, below): `true` by default, and `false` turns them off in every page, the live preview and share links alike; a paged list's printed line is written either way |
 
 A site's own templates write the wrapper around a body, with whatever class its styles are scoped to, and render the body through `Body.astro`. Where that class is `bodyClass`, the editor's body field shows a body's text in the body styles too, under that class (ADR 0030). The field takes them built as the site's build takes them and confined to its text: the page's root and body there are the text's own element, so custom properties on `:root` reach it; a rule that holds only on another page, below `html.dark` say, does not apply; the site's cascade layers keep their order; and an address on another host is left out, since the editor loads nothing from one. What the site leaves to the browser is the browser's there too, but for a list's markers and a table's frame, which the field draws with controls of its own. A layout places `ConsentBanner.astro`, or an embed shows only as its address, which the build warns of.
 
@@ -378,6 +379,27 @@ The search page narrows by a type and by terms, as a list's filter sends them: `
 | `.konzilo-pager-gap` | The gap between pages | |
 
 The current page is a link with `[aria-current=page]`, in an `li` with no class.
+
+The core's own rule hides `.konzilo-pager` on paper, whoever drew it (*Printing*, below).
+
+### Printing
+
+Each page a build writes, and each the dev server answers, the live preview's among them, holds what paper needs and the screen does not ([ADR 0085](adr/0085-give-a-printed-pages-links-as-numbered-notes-and-say-which-page-of-a-list-it-holds.md)). Its main content is found as its Markdown alternate finds it: the one `<main>`, or the one element marked `data-konzilo-main`. A page with neither, or with two, gets nothing.
+
+Each link of the main content to another page, another site or a file gets a number after its words, and a list of the whole addresses, a number each, closes the main content, after a body's footnotes. One address has one number however often it is linked, in the order it first appears, and one of the site's own is written on the public host. No number for a link in a `nav`, a `dialog`, a `template`, the consent objection or a figure's whole image, nor in the pager, for a link to a place on the same page, such as a footnote's mark and its way back, for a `mailto:` or `tel:` link, or for one whose words are its address, as an embed's are. A page with no link that takes one has no list. A site turns the notes off with `linkNotes: false`.
+
+After each `.konzilo-pager` in the main content, whoever drew it, `Pager.astro` or a presentation's own markup from `pager`, comes the printed line: which page of how many is printed, and the whole address of the list's first page, in the page's language. A pager says its page by the element marked `aria-current="page"`, its count by its highest number and its first page by the link numbered 1, so a presentation's own pager keeps those, as `pager` gives them, the current page a link or not. A list with one page, or without pages, has no line.
+
+| Class | On | State |
+|---|---|---|
+| `.konzilo-link-note` | The `span` after a link's words that holds its number, `[1]` | |
+| `.konzilo-link-notes` | The `div` of the list of addresses, last in the main content | |
+| `.konzilo-link-notes-heading` | Its heading, a `p`, in the page's language | |
+| `.konzilo-link-notes-item` | One address, a `p` | |
+| `.konzilo-link-notes-number` | Its number, `[1]`, a `span` before the address | |
+| `.konzilo-printed-page` | The paged list's printed line, a `p` right after the pager | |
+
+Each carries `data-konzilo-print`, but for the list's heading, items and numbers inside it, and the Markdown alternate and `llms-full.txt` leave out whatever carries it. The core's own rule, in a `<style>` in the head of each page that holds them, hides the numbers, the list and the line on screen, and so from assistive technology, and the pager on paper, so a site without a design's styles shows none of them on screen and prints no pager. How they look on paper is the design's: without its styles they print in the page's text.
 
 ### Breadcrumbs
 

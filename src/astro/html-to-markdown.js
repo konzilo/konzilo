@@ -3,8 +3,10 @@
 // The page's main content is its one <main>, or the one element its design
 // marks with `data-konzilo-main`. Inside it, dialog, nav, script, style and template
 // are left out, and so are the right to object to counting without storage, the
-// visitor's control and no content, wherever a body or a template places it, and
-// the whole image a figure holds for the lightbox beside one cropped; an
+// visitor's control and no content, wherever a body or a template places it,
+// the whole image a figure holds for the lightbox beside one cropped, and what
+// the core writes for paper alone, a link's note, the list of addresses and a
+// paged list's printed line (link-notes.js); an
 // embed's panel becomes the link to its address that it holds, and a
 // formula its LaTeX, `$…$` in the text and on lines of `$$` as a block.
 // The front matter comes as the build wrote it, then the page's title as a
@@ -18,7 +20,16 @@ import { styleAlignment } from './tables.js';
 // The mark of the element that holds a page's main content.
 export const MAIN_MARK = 'data-konzilo-main';
 
-const LEFT_OUT = new Set(['dialog', 'nav', 'script', 'style', 'template']);
+// The mark of what the core writes into a page for paper alone (link-notes.js).
+export const PRINT_MARK = 'data-konzilo-print';
+
+// The elements the main content leaves out, and the marks of those it leaves
+// out besides, by their attributes' names, for every reader of a page's main
+// content: this converter, and the link notes, which number the links of what
+// it keeps.
+export const LEFT_OUT = new Set(['dialog', 'nav', 'script', 'style', 'template']);
+export const LEFT_OUT_MARKS = ['data-konzilo-consent-objection', 'data-konzilo-whole', PRINT_MARK];
+
 const HEADINGS = { h1: 1, h2: 2, h3: 3, h4: 4, h5: 5, h6: 6 };
 const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'br', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'i', 'img', 'ins', 'kbd', 'mark', 'math', 'q', 's', 'samp', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'time', 'u', 'var', 'wbr']);
 
@@ -29,17 +40,19 @@ const classesOf = (node) => {
   if (Array.isArray(className)) return className;
   return typeof (className ?? text) === 'string' ? (className ?? text).split(/\s+/) : [];
 };
+// An attribute's name as the tree's properties name it, `dataKonziloWhole`.
+const propertyName = (attribute) => attribute.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
 // What the alternate leaves out: an element of LEFT_OUT, the right to object
-// (src/consent/markup.js), `[data-konzilo-consent-objection]`, and the whole image a figure
+// (src/consent/markup.js), `[data-konzilo-consent-objection]`, the whole image a figure
 // holds beside one cropped to its context, the lightbox's, `[data-konzilo-whole]`
-// (image-versions.js).
+// (image-versions.js), and what the core writes for paper, `[data-konzilo-print]`.
 const isLeftOut = (node) => {
   const properties = propertiesOf(node);
-  return LEFT_OUT.has(node.tagName) || Object.hasOwn(properties, 'dataKonziloConsentObjection') || Object.hasOwn(properties, 'dataKonziloWhole');
+  return LEFT_OUT.has(node.tagName) || LEFT_OUT_MARKS.some((mark) => Object.hasOwn(properties, propertyName(mark)) || Object.hasOwn(properties, mark));
 };
 const isMarked = (node) => {
   const properties = propertiesOf(node);
-  return Object.hasOwn(properties, 'dataKonziloMain') || Object.hasOwn(properties, MAIN_MARK);
+  return Object.hasOwn(properties, propertyName(MAIN_MARK)) || Object.hasOwn(properties, MAIN_MARK);
 };
 
 function walk(node, visit) {
@@ -57,6 +70,13 @@ function mainOf(tree) {
     if (isMarked(node)) marked.push(node);
     if (node.tagName === 'main') mains.push(node);
   });
+  return chosenMain(marked, mains);
+}
+
+// The main content among the elements of a page `marked` with MAIN_MARK and
+// its `mains`, the <main> elements, each in the page's order: { node }, the
+// one marked, else the one <main>, or { problem }, why none can be told.
+export function chosenMain(marked, mains) {
   if (marked.length > 1) return { problem: `it has ${marked.length} elements marked ${MAIN_MARK}: mark only the one that holds its main content` };
   if (marked.length === 1) return { node: marked[0] };
   if (mains.length === 0) return { problem: `it has no <main>: put its main content in one, or mark the element that holds it with ${MAIN_MARK}` };

@@ -49,6 +49,8 @@
   "site.pager.page": "Page {n}",
   "site.pager.previous": "Previous page",
   "site.pager.next": "Next page",
+  "site.print.page": "Page {page} of {count} of the list at {address}",
+  "site.print.links": "Links",
   "site.lightbox.open": "Show larger: {alt}",
   "site.lightbox.image": "Image",
   "site.lightbox.images": "Images",

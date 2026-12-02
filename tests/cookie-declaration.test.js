@@ -20,6 +20,7 @@ import { CATALOGUES } from '../src/catalogues.js';
 import { declarationView } from '../src/consent/markup.js';
 import { astroConfig, astroEnvironment, nodeSync, ORIGIN } from './lib/astro.js';
 import { paragraphs, post, siteSettingsArgs, writeContent } from './lib/content.js';
+import { unprinted } from './lib/html.js';
 
 // The npm package, which a site installs beside Astro, and its command.
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -144,7 +145,7 @@ function build({ language = 'en_GB', posts = [videos, privacy, cookies], setting
     rmSync(repository, { recursive: true, force: true });
     throw error;
   }
-  const output = (path) => readFileSync(join(repository, 'dist', path), 'utf8');
+  const output = (path) => unprinted(readFileSync(join(repository, 'dist', path), 'utf8'));
   const registry = () => JSON.parse(readFileSync(join(repository, 'content/consent.json'), 'utf8'));
   return { repository, output, registry, page: (slug) => new JSDOM(output(`${slug}/index.html`)).window.document };
 }

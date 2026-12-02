@@ -49,6 +49,8 @@
   "site.pager.page": "Sida {n}",
   "site.pager.previous": "Föregående sida",
   "site.pager.next": "Nästa sida",
+  "site.print.page": "Sida {page} av {count} i listan på {address}",
+  "site.print.links": "Länkar",
   "site.lightbox.open": "Visa större: {alt}",
   "site.lightbox.image": "Bild",
   "site.lightbox.images": "Bilder",

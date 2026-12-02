@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { FORM_NOT_SENT } from '../src/astro/forms.js';
 import { astroConfig, astroEnvironment, nodeSync, ORIGIN } from './lib/astro.js';
 import { identity, siteSettingsArgs, writeContent } from './lib/content.js';
+import { unprinted } from './lib/html.js';
 
 // The npm package, which a site installs beside Astro, and its command.
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -122,7 +123,7 @@ function build({ language = 'en_GB', languages, declared = forms, siteSettings =
     rmSync(repository, { recursive: true, force: true });
     throw error;
   }
-  const output = (path) => readFileSync(join(repository, 'dist', path), 'utf8');
+  const output = (path) => unprinted(readFileSync(join(repository, 'dist', path), 'utf8'));
   return { repository, output, page: (slug) => new JSDOM(output(`${slug}/index.html`)).window.document };
 }
 
