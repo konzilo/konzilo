@@ -138,15 +138,15 @@ function loopsAndChains(exact, problems, warnings) {
   });
 }
 
-// What redirects.json holds, and each of its rules; any other key is one nothing declares, which
-// the intake leaves out with a warning (ADR 0027), an entry of `released` with another being
-// refused. Each warning is { entry, reason }, the entry the rule's place, none at the file's top.
+// What redirects.json holds, and each of its rules, the file an object or a bare list of rules;
+// any other key is one nothing declares, which the intake leaves out with a warning (ADR 0027), an
+// entry of `released` with another being refused. Each warning is { entry, reason }, the entry the
+// rule's place, none at the file's top.
 const FILE_KEYS = new Set(['rules', RELEASED]);
 const RULE_KEYS = new Set(['from', 'pattern', 'to', 'status', 'post', 'term']);
 
 export function undeclaredRules(given) {
-  if (!isObject(given)) return [];
-  const rules = Array.isArray(given.rules) ? given.rules : [];
+  const rules = Array.isArray(given) ? given : Array.isArray(given?.rules) ? given.rules : [];
   return [...undeclaredIn(given, FILE_KEYS), ...rules.flatMap((rule, index) => undeclaredIn(rule, RULE_KEYS, { entry: String(index + 1) }))];
 }
 

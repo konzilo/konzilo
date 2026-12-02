@@ -97,8 +97,9 @@ export const fieldNamed = (type, name) => ({ name, label: fieldLabel(type, name)
 export const fieldValued = (type, name) => ({ field: fieldLabel(type, name) });
 
 // A warning for each key of a source file's `given` that is not among `keys`, in the file's order,
-// which leaves the key out of what is published and its value in the file (ADR 0027): `entry` and
-// `setting` say where it is, where the key is not at the file's top.
+// saying that the key's value stays in the file but is not published, which the readers see to by
+// reading only the keys they declare (ADR 0027): `entry` and `setting` say where it is, where the
+// key is not at the file's top.
 export function undeclaredIn(given, keys, where = {}) {
   if (!isObject(given)) return [];
   return Object.keys(given).filter((key) => !keys.has(key)).map((key) => ({ ...where, reason: say('warning.key-undeclared', { key }) }));

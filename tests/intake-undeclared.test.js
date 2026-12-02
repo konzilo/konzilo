@@ -125,6 +125,13 @@ test('redirects.json with a key beside its rules and their released addresses, a
   ]);
 });
 
+test('redirects.json given as a bare list of rules warns of a rule\'s key nothing declares, and publishes the rule without it', () => {
+  const result = run({ 'redirects.json': [{ from: '/old/', to: '/new/', status: 301, note: 'moved' }] }, site);
+  assert.deepEqual(result.refusals, []);
+  assert.deepEqual(JSON.parse(written(result)['redirects.json']), { rules: [{ from: '/old/', to: '/new/', status: 301 }] });
+  assert.deepEqual(undeclared(result).map(({ file, entry, values }) => ({ file, entry, values })), [{ file: 'redirects.json', entry: '1', values: { key: 'note' } }]);
+});
+
 test('services.json with a key beside its services publishes as before without it, with a warning naming the file and the key; a service\'s own other key is still refused', () => {
   const service = { id: 'pixel', name: 'Pixel', category: 'marketing', provider: { name: 'P Inc', country: 'IE', privacyPolicy: 'https://p.example.com/privacy' }, purpose: 'Counts visits.', storage: [], hosts: { images: ['https://pixel.example.com'] } };
   const result = run({ 'services.json': { services: [service], owner: 'Kim' } }, site);
