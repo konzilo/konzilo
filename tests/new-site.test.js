@@ -123,6 +123,9 @@ describe('new-site', () => {
     assert.match(settings, /^KONZILO_FORGEJO_MAIL=true$/m);
     assert.match(settings, /^KONZILO_FORGEJO_MAIL_PROTOCOL=dummy$/m);
     assert.match(settings, /^KONZILO_MAIL_TO_LOG=true$/m);
+    // A fresh copy goes by localhost, and its `.env` shows the name it may go by instead (ADR 0002).
+    assert.doesNotMatch(settings, /^KONZILO_LOCAL_HOST=/m);
+    assert.match(settings, /^#KONZILO_LOCAL_HOST=lantern\.localhost$/m);
     assert.ok(readFileSync(join(site, 'compose.yaml'), 'utf8').includes(`path: ${realpathSync(core).replace(/\/$/, '')}/compose/compose.yaml`));
     assert.match(run('git', ['-C', site, 'ls-files'], folder).stdout, /^\.env$/m);
     assert.match(run('git', ['-C', site, 'ls-files'], folder).stdout, /^local-secrets\/account-password$/m);
@@ -195,7 +198,7 @@ describe('new-site', () => {
       assert.match(read('sitemap.xml'), /<loc>https:\/\/www\.example\.com\/quiet-harbours-and-the-lantern\/<\/loc>/);
     });
 
-    test('refuses a host that is not https, but for localhost', () => {
+    test('refuses a host that is not https, but for a local name', () => {
       const built = run('npx', ['astro', 'build'], site, { ...environment, KONZILO_ORIGIN: 'http://www.example.com' });
       assert.notEqual(built.status, 0);
       assert.match(`${built.stdout}${built.stderr}`, /KONZILO_ORIGIN must be the origin of the public host/);

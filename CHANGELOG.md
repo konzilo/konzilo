@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A local copy may go by `127.0.0.1`, `[::1]` or a name under `.localhost`, such as `acme.localhost`, as well as `localhost`. A site's `.env` names it in `KONZILO_LOCAL_HOST`, and the public site, the editor, Forgejo and the live preview all go by it, each on its own port as before, so that two local copies on one machine that go by names of their own no longer share their cookies; with nothing set, everything is on `localhost` as before, and `new-site` sets nothing, showing the setting as a commented line in `.env`. A name deeper than one label under `.localhost`, such as `a.acme.localhost`, needs `*.*.localhost` in `KONZILO_WEB_HOSTS` too. The web server's ports are published on `[::1]` beside `127.0.0.1`, and still on nothing beyond the loopback: a machine with IPv6 turned off needs a file of the site's own that gives them on `127.0.0.1` alone, as the Compose guide says.
+- A site is built for `http://` and any of those names, with a port or without, as for `http://localhost`: `KONZILO_ORIGIN` takes them, and a refused origin names the local names a build takes. A build for any of them with no `content/` copies the demo content, and the editor's internal links know a local copy's public site by the loopback's names at its port, whichever name it goes by.
+
 ## [0.20.0] – 2026-12-02
 
 ### Added

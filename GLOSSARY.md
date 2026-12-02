@@ -108,6 +108,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Local**: The copy of a site a developer runs in Compose. _Avoid_: dev site.
 
+**Local name**: A name a local copy may go by, which no browser lets leave the machine: `localhost`, `127.0.0.1`, `[::1]` or a name of any depth under `.localhost`, such as `acme.localhost`. A copy goes by one, `localhost` until its `.env` names another, every host on its own port. _Avoid_: dev domain, local domain.
+
 **Live**: The online copy of a site. _Avoid_: prod.
 
 ## Editing and publishing

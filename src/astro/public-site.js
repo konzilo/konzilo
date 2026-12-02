@@ -12,14 +12,16 @@
 import { resolve } from 'node:path';
 import { languageTag, SITE_DESCRIPTION_FILE } from '../site-description.js';
 import { describedSite, pageLanguage } from './languages.js';
+import { isLocalOrigin, LOCAL_NAMES } from '../local-names.js';
 
 // The variable of the build's environment that names the public host.
 export const ORIGIN = 'KONZILO_ORIGIN';
 
 // The origin of the public host the build is made for: `https://` and the
-// host, with a port where it is not 443, or `http://localhost` with a port,
-// which browsers treat as secure, for a local copy. Throws, naming what to set,
-// when the environment names none, or names something else.
+// host, with a port where it is not 443, or, for a local copy, `http://` and a
+// local name, with a port or without, which browsers treat as secure
+// (local-names.js). Throws, naming what to set, when the environment names
+// none, or names something else.
 export function origin(environment = process.env) {
   const value = environment[ORIGIN];
   const example = 'such as https://www.example.com';
@@ -32,9 +34,8 @@ export function origin(environment = process.env) {
   } catch {
     // Not an address at all.
   }
-  const local = url !== null && url.protocol === 'http:' && url.hostname === 'localhost';
-  if (url === null || !(url.protocol === 'https:' || local) || url.origin !== value) {
-    throw new Error(`${ORIGIN} must be the origin of the public host the site is built for, https:// and the host in lowercase with no path, ${example}, not ${JSON.stringify(value)}`);
+  if (url === null || !(url.protocol === 'https:' || isLocalOrigin(value)) || url.origin !== value) {
+    throw new Error(`${ORIGIN} must be the origin of the public host the site is built for, https:// and the host in lowercase with no path, ${example}, or for a local copy http:// and ${LOCAL_NAMES}, with a port or without, not ${JSON.stringify(value)}`);
   }
   return value;
 }

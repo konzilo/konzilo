@@ -12,13 +12,15 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { copyDemoContent } from '../src/demo-content.js';
+import { isLocalOrigin } from '../src/local-names.js';
 import { leadsToLeftOut } from '../src/demo-source.js';
 import { readSiteDescriptionWithoutTakenComponents, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
 const content = resolve(process.env.KONZILO_CONTENT ?? 'content');
 
 const origin = process.env.KONZILO_ORIGIN;
-const local = origin === undefined || /^http:\/\/localhost(?::\d+)?$/.test(origin);
+// A local copy's, by any of the names it may go by, or none given.
+const local = origin === undefined || isLocalOrigin(origin);
 
 if (!existsSync(content)) {
   if (!local) {

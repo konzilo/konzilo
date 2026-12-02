@@ -24,7 +24,7 @@ x-forgejo: &forgejo
     - ${KONZILO_CORE}/compose/forgejo/templates:/konzilo/templates:ro
     - ${KONZILO_CORE}/compose/forgejo/init.sh:/konzilo/init.sh:ro
   environment:
-    FORGEJO__server__ROOT_URL: http://localhost:${KONZILO_PORT_GIT}/
+    FORGEJO__server__ROOT_URL: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_GIT}/
     FORGEJO__server__HTTP_PORT: "3000"
     FORGEJO__server__DISABLE_SSH: "true"
     FORGEJO__server__START_SSH_SERVER: "false"
@@ -38,11 +38,13 @@ x-forgejo: &forgejo
     FORGEJO__security__INSTALL_LOCK: "true"
     FORGEJO__security__GLOBAL_TWO_FACTOR_REQUIREMENT: all
     FORGEJO__security__LOGIN_REMEMBER_DAYS: "0"
-    # Cookies are shared across ports on localhost, so each site names its own.
+    # Cookies are shared across ports on a host, and two local copies may go by one local name, so
+    # each site names its own.
     FORGEJO__security__COOKIE_REMEMBER_NAME: ${KONZILO_SITE}_remember
     FORGEJO__security__CSRF_COOKIE_NAME: ${KONZILO_SITE}_csrf
     FORGEJO__session__COOKIE_NAME: ${KONZILO_SITE}_session
-    # WebKit and Safari refuse a Secure cookie on http://localhost (ADR 0002).
+    # WebKit and Safari refuse a Secure cookie on a local copy's http, as on http://localhost
+    # (ADR 0002).
     FORGEJO__session__COOKIE_SECURE: "false"
     FORGEJO__service__DISABLE_REGISTRATION: "true"
     FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
@@ -50,7 +52,7 @@ x-forgejo: &forgejo
     FORGEJO__service.explore__DISABLE_USERS_PAGE: "true"
     FORGEJO__repository__DEFAULT_PRIVATE: private
     FORGEJO__cors__ENABLED: "true"
-    FORGEJO__cors__ALLOW_DOMAIN: http://localhost:${KONZILO_PORT_ADMIN}
+    FORGEJO__cors__ALLOW_DOMAIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_ADMIN}
     FORGEJO__cors__METHODS: GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS
     FORGEJO__cors__HEADERS: Content-Type,User-Agent,Authorization,Accept
     FORGEJO__log__LEVEL: Warn
@@ -121,8 +123,14 @@ services:
         CADDY_DIGEST: ${CADDY_DIGEST}
     image: konzilo-web:${KONZILO_SITE}
     # The site's own network; search's, where it alone, and what shares its network, reaches
-    # Typesense; and the visitors' service's, which it alone reaches.
-    networks: [default, search, visitors]
+    # Typesense; and the visitors' service's, which it alone reaches. In the site's own it goes by
+    # the copy's local name too, so that what shares its network reaches Forgejo by the address an
+    # LFS answer names, whatever the machine's resolver makes of a name under .localhost.
+    networks:
+      default:
+        aliases: ["${KONZILO_LOCAL_HOST:-localhost}"]
+      search:
+      visitors:
     # Takes a new release's headers and redirects, and the route to search, by itself, since
     # nothing else may reach it.
     command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile", "--watch"]
@@ -130,11 +138,17 @@ services:
       forgejo: { condition: service_healthy }
     restart: unless-stopped
     mem_limit: 256m
+    # On the loopback's two addresses and nothing beyond, so that each host answers at
+    # http://[::1]:<port> as at http://127.0.0.1:<port>, whichever local name the copy goes by.
     ports:
       - 127.0.0.1:${KONZILO_PORT_SITE}:${KONZILO_PORT_SITE}
       - 127.0.0.1:${KONZILO_PORT_ADMIN}:${KONZILO_PORT_ADMIN}
       - 127.0.0.1:${KONZILO_PORT_GIT}:${KONZILO_PORT_GIT}
       - 127.0.0.1:${KONZILO_PORT_PREVIEW}:${KONZILO_PORT_PREVIEW}
+      - "[::1]:${KONZILO_PORT_SITE}:${KONZILO_PORT_SITE}"
+      - "[::1]:${KONZILO_PORT_ADMIN}:${KONZILO_PORT_ADMIN}"
+      - "[::1]:${KONZILO_PORT_GIT}:${KONZILO_PORT_GIT}"
+      - "[::1]:${KONZILO_PORT_PREVIEW}:${KONZILO_PORT_PREVIEW}"
     environment:
       KONZILO_PORT_SITE: ${KONZILO_PORT_SITE}
       KONZILO_PORT_ADMIN: ${KONZILO_PORT_ADMIN}
@@ -142,10 +156,10 @@ services:
       KONZILO_PORT_PREVIEW: ${KONZILO_PORT_PREVIEW}
       KONZILO_REPOSITORY: ${KONZILO_SITE}/source
       KONZILO_CONTENT_REPOSITORY: ${KONZILO_SITE}/content
-      KONZILO_FORGEJO_ORIGIN: http://localhost:${KONZILO_PORT_GIT}
-      KONZILO_PREVIEW_ORIGIN: http://localhost:${KONZILO_PORT_PREVIEW}
+      KONZILO_FORGEJO_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_GIT}
+      KONZILO_PREVIEW_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_PREVIEW}
       # Where Forgejo's closed root leads: the editor (ADR 0007).
-      KONZILO_ADMIN_ORIGIN: http://localhost:${KONZILO_PORT_ADMIN}
+      KONZILO_ADMIN_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_ADMIN}
       # The names each host answers for, every other refused: a local copy's the loopback's alone,
       # which a page elsewhere cannot make its own (ADR 0002). A server names its own.
       KONZILO_WEB_HOSTS: ${KONZILO_WEB_HOSTS:-localhost 127.0.0.1 ::1 *.localhost}
@@ -193,9 +207,9 @@ services:
       KONZILO_SITE: ${KONZILO_SITE}
       KONZILO_ACCOUNT: ${KONZILO_ACCOUNT}
       KONZILO_PEOPLE: ${KONZILO_PEOPLE:-}
-      KONZILO_FORGEJO_ORIGIN: http://localhost:${KONZILO_PORT_GIT}
-      KONZILO_ADMIN_ORIGIN: http://localhost:${KONZILO_PORT_ADMIN}
-      KONZILO_PREVIEW_ORIGIN: http://localhost:${KONZILO_PORT_PREVIEW}
+      KONZILO_FORGEJO_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_GIT}
+      KONZILO_ADMIN_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_ADMIN}
+      KONZILO_PREVIEW_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_PREVIEW}
     secrets: [instance-password, account-password]
     volumes:
       - state:/state
@@ -264,11 +278,11 @@ services:
     command: ["node", "/konzilo/bin/konzilo-builder.js"]
     environment:
       KONZILO_SITE: ${KONZILO_SITE}
-      KONZILO_ORIGIN: http://localhost:${KONZILO_PORT_SITE}
-      KONZILO_SITE_ORIGIN: http://localhost:${KONZILO_PORT_SITE}
-      KONZILO_ADMIN_ORIGIN: http://localhost:${KONZILO_PORT_ADMIN}
-      KONZILO_FORGEJO_ORIGIN: http://localhost:${KONZILO_PORT_GIT}
-      KONZILO_PREVIEW_ORIGIN: http://localhost:${KONZILO_PORT_PREVIEW}
+      KONZILO_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_SITE}
+      KONZILO_SITE_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_SITE}
+      KONZILO_ADMIN_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_ADMIN}
+      KONZILO_FORGEJO_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_GIT}
+      KONZILO_PREVIEW_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_PREVIEW}
       KONZILO_REPOSITORY: ${KONZILO_SITE}/source
       # Which share links the server allows, and how long at most, which the editor's configuration
       # offers and holds an Admin's settings to (ADR 0032).
@@ -333,8 +347,8 @@ services:
       KONZILO_FEED_PRIVATE_HOSTS: ${KONZILO_FEED_PRIVATE_HOSTS:-}
       # Where a share link opens, and where one ended by publishing leads, and which share links the
       # server allows, and how long at most (ADR 0032).
-      KONZILO_PREVIEW_ORIGIN: http://localhost:${KONZILO_PORT_PREVIEW}
-      KONZILO_SITE_ORIGIN: http://localhost:${KONZILO_PORT_SITE}
+      KONZILO_PREVIEW_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_PREVIEW}
+      KONZILO_SITE_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_SITE}
       KONZILO_SHARE_LINKS: ${KONZILO_SHARE_LINKS:-both}
       KONZILO_SHARE_DAYS_CEILING: ${KONZILO_SHARE_DAYS_CEILING:-}
       KONZILO_SHARE_RECORD_DAYS_CEILING: ${KONZILO_SHARE_RECORD_DAYS_CEILING:-}
@@ -375,7 +389,7 @@ services:
       retries: 60
     command: ["node", "/konzilo/bin/konzilo-service.js", "visitors"]
     environment:
-      KONZILO_SITE_ORIGIN: http://localhost:${KONZILO_PORT_SITE}
+      KONZILO_SITE_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_SITE}
     volumes:
       - service-data:/service-data
       # The releases the web server serves, whose release in use holds its consent revision.
@@ -408,10 +422,10 @@ services:
     environment:
       KONZILO_SITE: ${KONZILO_SITE}
       KONZILO_REPOSITORY: ${KONZILO_SITE}/source
-      KONZILO_SITE_ORIGIN: http://localhost:${KONZILO_PORT_SITE}
-      KONZILO_ADMIN_ORIGIN: http://localhost:${KONZILO_PORT_ADMIN}
-      KONZILO_FORGEJO_ORIGIN: http://localhost:${KONZILO_PORT_GIT}
-      KONZILO_PREVIEW_ORIGIN: http://localhost:${KONZILO_PORT_PREVIEW}
+      KONZILO_SITE_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_SITE}
+      KONZILO_ADMIN_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_ADMIN}
+      KONZILO_FORGEJO_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_GIT}
+      KONZILO_PREVIEW_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_PREVIEW}
       ASTRO_TELEMETRY_DISABLED: "1"
     volumes:
       - preview-work:/work
