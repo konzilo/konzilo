@@ -21,7 +21,7 @@ A site that shows itself with posts of its own keeps them in `demo-content/`, fi
 
 - `site-description.json` declares the content model: the post types with their addresses and fields, the taxonomies, the presentations of post lists, the menus, the settings, the forms and search. Its types are Konzilo's built-in `article`, `page` and `canvas`, whose fields are the core's; a type of the site's own goes beside them. An article brings the taxonomies `authors`, `category` and `topics`.
 - `src/` is the design: the layout, the pages, the components and the styles. `src/styles/body.css` styles body text; `src/styles/site.css` everything around it.
-- `astro.config.mjs` names the body styles, the presentations' components and the pages of search and terms to Konzilo's integration.
+- `astro.config.mjs` names the body styles, the presentations' components and the pages of search and terms to Konzilo's integration. A printed page gives the addresses of its main content's links as numbered notes, which `linkNotes: false` among its options turns off.
 
 The site's content and its look, which is the description, the templates and the styles, are outside Konzilo's license, the GNU Affero General Public License, and may be kept private or shared on any terms. Whatever changes what Konzilo does stays under that license, however it is done: an integration, a plugin or a script that adds function is no template. Konzilo's `SITE-EXCEPTION.md` says where the line runs.
 
