@@ -14,9 +14,9 @@ import { fileText, writtenBody } from './post-file.js';
 import { insertOf, leadsTo } from './resolve.js';
 import { ruleForFile } from './rules-file.js';
 import { inBody, refuse } from './run.js';
-import { settingsFor } from './settings.js';
+import { settingsFor, undeclaredSettings } from './settings.js';
 import { sha256 } from './source.js';
-import { named, say } from './words.js';
+import { named, say, undeclaredIn } from './words.js';
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
@@ -104,6 +104,7 @@ export function settingsFiles(run, files) {
   for (const { setting, reason } of problems) run.refusals.push(named({ file: 'settings.json', setting, reason }));
   if (problems.length > 0) return { refused: true, masters: new Map(), values: null };
   for (const { warnings } of results) for (const { setting, reason } of warnings) run.warnings.push(named({ file: 'settings.json', setting, reason }));
+  for (const { setting, reason } of undeclaredSettings(site, run.settingsSource)) run.warnings.push(named({ file: 'settings.json', setting, reason }));
   for (const { language, values } of results) files.set(settingsPath(language ?? {}), json(values));
   return { refused: false, masters, values: results[0].values };
 }
@@ -175,6 +176,10 @@ function servicePlace({ id, name, number }, field) {
   return field === null ? { entry: String(number) } : { entry: String(number), setting: field };
 }
 
+// What services.json holds beside the services, whose own keys declaredServices() reads, and
+// refuses another; any other key is one nothing declares, left out with a warning (ADR 0027).
+const SERVICES_KEYS = new Set(['services']);
+
 export function consentFile(run, files, settings, embeds) {
   if (settings.refused || run.gated.has('services.json') || run.source.services?.refused) return;
   const given = run.source.services?.value;
@@ -184,6 +189,7 @@ export function consentFile(run, files, settings, embeds) {
     for (const { service, field, reason } of problems) run.refusals.push(named({ file: 'services.json', ...servicePlace(service, field), reason }));
     return;
   }
+  for (const warning of undeclaredIn(given, SERVICES_KEYS)) run.warnings.push(named({ file: 'services.json', ...warning }));
   const previous = run.ledger.consent;
   const { file, warnings, asksConsent } = registryFile({ site: run.site, settings: settings.values, embeds: [...embeds].sort(), previous, now: run.now, declared: services });
   for (const { consent, reason } of warnings) run.warnings.push(named({ file: 'site-description.json', setting: consent, reason }));

@@ -6,6 +6,7 @@
 // says the whole in British English, as the command line and the build log write them.
 
 import { CATALOGUES, INTERFACE_LANGUAGES, SOURCE_LANGUAGE, text } from '../catalogues.js';
+import { isObject } from '../checks.js';
 import { catalogueLabel } from '../format/built-in-types.js';
 import { british, messageIn } from '../refusals.js';
 
@@ -94,6 +95,14 @@ export const fieldNamed = (type, name) => ({ name, label: fieldLabel(type, name)
 
 // A field as a value of a refusal's or a warning's reason: its label, which names it.
 export const fieldValued = (type, name) => ({ field: fieldLabel(type, name) });
+
+// A warning for each key of a source file's `given` that is not among `keys`, in the file's order,
+// which leaves the key out of what is published and its value in the file (ADR 0027): `entry` and
+// `setting` say where it is, where the key is not at the file's top.
+export function undeclaredIn(given, keys, where = {}) {
+  if (!isObject(given)) return [];
+  return Object.keys(given).filter((key) => !keys.has(key)).map((key) => ({ ...where, reason: say('warning.key-undeclared', { key }) }));
+}
 
 // Why a structured data type a type does not offer, `value`, is left out, for the type's own:
 // its default in the settings, or the one the settings give it for a post (ADR 0046).

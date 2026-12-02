@@ -1763,6 +1763,7 @@
   "warning.scheduled-passed": "the post is scheduled for {moment}, which had already passed when the site first read it, so it is published at once, with that moment as its date",
   "warning.feed-dropped": "the feed's item held {elements}, which this kind of post cannot hold, so they were left out, their text kept as paragraphs where they had any",
   "warning.triggers-passed": "the post's triggers had already happened, on {moment}, when the site first read it, so it is published at once, with that moment as its date",
+  "warning.key-undeclared": "the file holds \"{key}\", which the site does not declare, so it is not shown; nothing is lost, since its value is kept in the file, and the site's developer can declare it or take it out",
   "about.inline.strong": "bold",
   "about.inline.em": "italic",
   "about.inline.a": "a link",

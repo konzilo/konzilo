@@ -8,7 +8,12 @@
 
 import { isLinkAddress, isObject, MARKUP } from '../checks.js';
 import { MENU_DESCRIPTION_LENGTH } from '../format/menus.js';
-import { say } from './words.js';
+import { say, undeclaredIn } from './words.js';
+
+// What a menu's file holds, and each of its entries; any other key is one nothing declares, which
+// is left out with a warning (ADR 0027).
+const MENU_KEYS = new Set(['items']);
+const ENTRY_KEYS = new Set(['title', 'post', 'url', 'description', 'items']);
 
 // The entries of a menu as a file writes them: { items, problems, warnings }.
 // `leadsTo(id)` gives { address, title }, { none, words } or { reason }.
@@ -28,6 +33,7 @@ export function menuItems(given, leadsTo) {
         problems.push({ entry: place, reason: say('refusal.menu-shape') });
         return;
       }
+      warnings.push(...undeclaredIn(entry, ENTRY_KEYS, { entry: place }));
       const label = typeof entry.title === 'string' ? entry.title.trim() : '';
       let url;
       let post;
@@ -70,6 +76,7 @@ export function menuItems(given, leadsTo) {
     });
     return out;
   };
+  warnings.push(...undeclaredIn(given, MENU_KEYS));
   const items = entries(isObject(given) ? given.items : given, '');
   return { items, problems, warnings };
 }

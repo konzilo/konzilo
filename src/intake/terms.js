@@ -8,10 +8,14 @@ import { focalPointOf } from '../format/focal-point.js';
 import { climb, masterFor } from './hands.js';
 import { imageGiven, readImage } from './post-file.js';
 import { groupBy } from './run.js';
-import { named, say } from './words.js';
+import { named, say, undeclaredIn } from './words.js';
 
 const TERM_SLUG = /^[a-z0-9_-]+$/;
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
+// The keys a term's source file holds, `parent` in a hierarchical taxonomy alone; any other is
+// one nothing declares, which is left out with a warning (ADR 0027).
+const termKeys = (taxonomy) => new Set(['name', 'slug', 'description', 'image', ...(taxonomy.hierarchical ? ['parent'] : [])]);
 
 // A term's name, slug, parent and file in each language it has. A term with a problem
 // refuses the posts that use it, naming the term.
@@ -26,7 +30,7 @@ export function readTerms(run) {
     const main = group.find((one) => one.tag === mainTag);
     const value = main?.value;
     const name = typeof value?.name === 'string' ? value.name.trim() : '';
-    const term = { key, id: first.id, file: (main ?? first).path, taxonomy: first.taxonomy, name, value, byTag: new Map(group.map((one) => [one.tag, one.value])), problems: [], parent: null };
+    const term = { key, id: first.id, file: (main ?? first).path, taxonomy: first.taxonomy, name, value, byTag: new Map(group.map((one) => [one.tag, one.value])), files: group, problems: [], parent: null };
     term.label = name || first.id;
     // A term a Reviewer changed holds back the posts that use it (ADR 0008).
     const reviewer = group.find((one) => run.changes?.[one.path]?.reviewer === true);
@@ -135,10 +139,12 @@ export function termFiles(run, files) {
   }
   const warned = new Set();
   for (const { term, language, tag } of wanted.values()) {
-    // An original narrower than the site usually shows images at is warned of once a term.
-    if (term.image?.warning && !warned.has(term.key)) {
+    // An original narrower than the site usually shows images at is warned of once a term, and
+    // a key nothing declares once in each of its files, all of which are read.
+    if (!warned.has(term.key)) {
       warned.add(term.key);
-      run.warnings.push(named({ file: term.file, reason: term.image.warning }));
+      if (term.image?.warning) run.warnings.push(named({ file: term.file, reason: term.image.warning }));
+      for (const one of term.files) for (const warning of undeclaredIn(one.value, termKeys(term.taxonomy))) run.warnings.push(named({ file: one.path, ...warning }));
     }
     const folder = tag ? `${tag}/` : '';
     const inLanguage = term.byTag.get(tag);

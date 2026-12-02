@@ -18,6 +18,7 @@ import { suffixTakenIn } from './format/public-suffixes.js';
 import { readComponents, withComponents } from './format/components.js';
 import rules from './format/rules.json' with { type: 'json' };
 import { resolvedZone, UTC } from './format/time-zone.js';
+import { TRANSLATIONS_TOGETHER } from './format/publishing-sets.js';
 import { TRIGGERS } from './format/triggers.js';
 import { FEED_ITEM, ORIGINAL_ADDRESS } from './format/feed-post.js';
 import { coreSettingsGroups, groupsFor, settingsGroups } from './settings-groups.js';
@@ -134,6 +135,24 @@ export const SEO_PARTS = Object.freeze({
   sharing: Object.freeze({ image: 'socialImage', title: 'socialTitle', description: 'socialDescription' }),
   structured: Object.freeze({ schema: 'schema' }),
 });
+
+// The keys the core reads from a post's source file beside its type's fields, whatever the type
+// declares: what a key nothing declares is told from, which the intake warns of and leaves out
+// (ADR 0027). A key the core comes to read from a post's source file is added here. `parent` is
+// read in a hierarchical type alone, and the search and sharing fields' groups where the type has
+// them (sourceKeysOf()).
+export const SOURCE_KEYS = Object.freeze(['title', 'slug', 'status', 'date', TRIGGERS, OTHER_ADDRESSES, TRANSLATION_KEY, TRANSLATIONS_TOGETHER, ORIGINAL_ADDRESS, FEED_ITEM]);
+
+// Every key a post of `type` may hold in its source file: the core's own, and each of its fields
+// by its name, the search and sharing fields by their three groups and by the single `seo` map
+// these replaced, which the intake refuses.
+export function sourceKeysOf(type) {
+  return new Set([
+    ...SOURCE_KEYS,
+    ...(type.hierarchical ? ['parent'] : []),
+    ...type.fields.flatMap((field) => (field.kind === SEO_FIELD ? [SEO_FIELD, ...Object.keys(SEO_PARTS)] : [field.name])),
+  ]);
+}
 
 // The site's identity: its title, logo and site icon, which settings.json holds
 // before the site's own settings, under these names. No setting of the site's own, and no settings

@@ -15,9 +15,9 @@ import { readPostList, SECOND_PAGED_LIST } from '../format/post-list.js';
 import { isSource, OTHER_ANSWERS, SHOW } from '../format/redirects.js';
 import rules from '../format/rules.json' with { type: 'json' };
 import { isWithoutStorage } from '../format/tag-manager.js';
-import { declaredNames, postListModel, SCHEMA_TYPES, SEO_KEYS, SEO_PARTS, siteRules, TEXT_FIELDS } from '../site-description.js';
+import { declaredNames, postListModel, SCHEMA_TYPES, SEO_KEYS, SEO_PARTS, siteRules, sourceKeysOf, TEXT_FIELDS } from '../site-description.js';
 import { sha256 } from './source.js';
-import { fieldValued, notOffered, say } from './words.js';
+import { fieldValued, notOffered, say, undeclaredIn } from './words.js';
 
 // A slug: its own, or made from the title (madeSlug()), in lowercase letters, digits, hyphens
 // and underscores; anything else given is refused.
@@ -249,6 +249,7 @@ export function fieldsOf(post, context, derived = {}) {
     if (value.warning) warnings.push({ field: field.name, reason: value.warning });
     for (const { part, reason } of value.warnings ?? []) warnings.push({ field: part ?? field.name, reason });
   }
+  warnings.push(...undeclaredIn(post.fields, sourceKeysOf(post.type)));
   return { lines, problems, warnings };
 }
 

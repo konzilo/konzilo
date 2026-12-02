@@ -23,7 +23,7 @@ import { emptyLedger, lapsedOf, ledgerFile, nextLedger, normalLedger, withReleas
 import { bodyProblems, fieldsOf, fileText, momentOf, otherAddressesIn, publishedHash, slugOf, writtenBody } from './post-file.js';
 import { heldByOf, holdSets, readPublishingSets, reckonWholes, refusedInSets, translationSetOf, wentOut } from './publishing-sets.js';
 import { reader as siteReader } from './reader.js';
-import { readRules } from './rules-file.js';
+import { readRules, undeclaredRules } from './rules-file.js';
 import { aboutPost, groupBy, inBody, ofPost, refuse } from './run.js';
 import { chosenIn } from './settings.js';
 import { consentFile, menuFiles, notFoundFiles, redirectsFile, settingsFiles } from './site-files.js';
@@ -196,6 +196,7 @@ function readAdminFiles(run) {
   run.rulesRefused = Boolean(source.redirects?.refused || run.gated.has('redirects.json') || read.problems.length > 0);
   for (const { setting, entry, reason } of read.problems) run.refusals.push(named({ file: REDIRECTS_FILE, setting, entry, reason }));
   for (const { entry, reason } of read.warnings) run.warnings.push(named({ file: REDIRECTS_FILE, entry, reason }));
+  if (!run.rulesRefused) for (const warning of undeclaredRules(source.redirects?.value)) run.warnings.push(named({ file: REDIRECTS_FILE, ...warning }));
   if (run.rulesRefused) run.rules = { exact: [], patterns: [], released: [], problems: [], warnings: [] };
   // The automatic old addresses an Admin removed, while the file lists them; a file not taken says
   // nothing of them, and what the ledger has taken stays.
