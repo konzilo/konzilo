@@ -2303,8 +2303,10 @@ describe('a site with demo content of its own, in Compose', () => {
     assert.ok(Buffer.from(await served.arrayBuffer()).equals(pdfs.charter));
     const page = await (await fetch(`${site.origin.site}${report.address}`)).text();
     const size = documentSizeText(pdfs.charter.length, 'en_GB');
-    assert.match(page, new RegExp(`<a href="/documents/${document.slug}\\.pdf">${document.title.replace(/'/g, '(?:\'|&#39;)')}</a> <span class="kn-content-file">PDF, ${size}</span>`), 'in its field');
-    assert.match(page, new RegExp(`<a href="/documents/${document.slug}\\.pdf"[^>]*>The charter</a>\\s*<span class="kn-content-file">PDF, ${size}</span>`), 'and in its body');
+    // Each link followed by its type and size, after the note a printed page numbers it by.
+    const note = '(?:<span class="konzilo-link-note"[^>]*>[^<]*</span>)?\\s*';
+    assert.match(page, new RegExp(`<a href="/documents/${document.slug}\\.pdf">${document.title.replace(/'/g, '(?:\'|&#39;)')}</a>${note}<span class="kn-content-file">PDF, ${size}</span>`), 'in its field');
+    assert.match(page, new RegExp(`<a href="/documents/${document.slug}\\.pdf"[^>]*>The charter</a>${note}<span class="kn-content-file">PDF, ${size}</span>`), 'and in its body');
     assert.equal((await fetch(`${site.origin.site}/documents/${draft.document.slug}.pdf`)).status, 404);
   });
 
