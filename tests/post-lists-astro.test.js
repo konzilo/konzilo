@@ -18,6 +18,7 @@ import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { astroEnvironment, CACHE_DIR, nodeSync } from './lib/astro.js';
 import { settingsFile } from './lib/content.js';
+import { unprinted } from './lib/html.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const astro = join(core, 'node_modules/astro/bin/astro.mjs');
@@ -171,9 +172,9 @@ function build(files, options, { base = content, env = {} } = {}) {
   for (const [path, contents] of Object.entries({ ...components, ...base, ...files })) write(path, contents);
   const built = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: { ...astroEnvironment, ...env } });
   const file = (path) => join(repository, 'dist', path);
-  const part = (tag) => (path) => new RegExp(`<${tag}>(.*)</${tag}>`, 's').exec(readFileSync(file(join(path, 'index.html')), 'utf8'))?.[1].replaceAll('\n', '');
+  const part = (tag) => (path) => new RegExp(`<${tag}>(.*)</${tag}>`, 's').exec(unprinted(readFileSync(file(join(path, 'index.html')), 'utf8')))?.[1].replaceAll('\n', '');
   const has = (path) => existsSync(file(path));
-  const text = (path) => readFileSync(file(path), 'utf8');
+  const text = (path) => unprinted(readFileSync(file(path), 'utf8'));
   return { status: built.status, output: `${built.stdout}\n${built.stderr}`, main: part('main'), aside: part('aside'), head: part('head'), has, text };
 }
 

@@ -442,8 +442,9 @@ export function devDiscovery({ server, logger, origin, related }) {
 
 // Hold an answer of `res` that is an HTML page with 2xx until it ends, then
 // give it the Link headers and Vary that `headersOf(html)` gives, { links,
-// vary }, and send it whole. Any other answer goes as it comes.
-function holdHtml(res, headersOf) {
+// vary, html }, and send it whole, as `html` where that is given, with its own
+// length. Any other answer goes as it comes.
+export function holdHtml(res, headersOf) {
   const own = { writeHead: res.writeHead, write: res.write, end: res.end };
   let held = null;
   const chunks = [];
@@ -475,9 +476,11 @@ function holdHtml(res, headersOf) {
     if (held === null && !res.headersSent) res.writeHead(res.statusCode);
     if (held === null) return own.end.call(res, data, encoding, done);
     if (data !== undefined && data !== null && typeof data !== 'function') chunks.push(chunk(data, encoding));
-    const body = Buffer.concat(chunks);
-    const { links, vary } = headersOf(body.toString('utf8'));
-    const headers = held.headers.filter(([key]) => !['link', 'vary'].includes(key.toLowerCase()));
+    const answered = Buffer.concat(chunks);
+    const { links = [], vary = false, html } = headersOf(answered.toString('utf8'));
+    const body = html === undefined ? answered : Buffer.from(html);
+    const headers = held.headers.filter(([key]) => !['link', 'vary', ...(html === undefined ? [] : ['content-length'])].includes(key.toLowerCase()));
+    if (html !== undefined && res.hasHeader('content-length')) res.setHeader('Content-Length', body.length);
     const varied = [valueOf(held.headers, 'vary'), vary ? 'Accept' : null].flat().filter(Boolean);
     const before = [valueOf(held.headers, 'link')].flat().filter(Boolean);
     if (before.length + links.length > 0) headers.push(['Link', [...before, ...links]]);

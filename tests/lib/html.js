@@ -48,3 +48,15 @@ export function parse(html) {
   if (stack.length !== 1) throw new Error(`visible.js: <${stack.at(-1).tag}> is never closed`);
   return root.children;
 }
+
+// A built page without what the core writes into it for paper alone
+// (src/astro/link-notes.js): the number after each link, the list of
+// addresses, a paged list's printed line and the core's rule for them, for a
+// test of something else on the page.
+export function unprinted(html) {
+  return html
+    .replace(/<span class="konzilo-link-note" data-konzilo-print>\[\d+\]<\/span>/g, '')
+    .replace(/<div class="konzilo-link-notes" data-konzilo-print>.*?<\/p><\/div>/gs, '')
+    .replace(/<p class="konzilo-printed-page" data-konzilo-print>.*?<\/p>/gs, '')
+    .replace(/<style>@media not print\{\.konzilo-link-note,.*?<\/style>/gs, '');
+}

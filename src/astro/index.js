@@ -113,6 +113,7 @@ import { pageTagManager, pageTracker, tagManagerClient } from './tag-manager.js'
 import { registryOf } from './directives.js';
 import { FORM_NOT_SENT, formClient, siteFormNotSentPage, siteFormTexts } from './forms.js';
 import { devDiscovery, devMarkdown, MARKDOWN_LIST, markdownList, writeMarkdownAlternates } from './markdown-alternates.js';
+import { devPrintedPages, writePrintedPages } from './link-notes.js';
 import { devDocuments, DOCUMENT_LIST, documentList, writeDocuments } from './document-files.js';
 import { DOCUMENT_HEADERS } from '../format/documents.js';
 import { markdownFeatures, markdownHastPluginsIn, markdownMdastPlugins } from './reader.js';
@@ -455,7 +456,12 @@ function checkPresentations(described, components) {
 // version the core makes, and its sizes the text of a sizes attribute
 // (`{ body: { widths: [480, 960], sizes: '(min-width: 40rem) 40rem, 100vw' } }`);
 // a context or a part of one left out has the core's (image-versions.js).
-export default function konzilo({ directives = {}, presentations = {}, emptyList, formTexts = {}, texts = {}, searchPage, termPage, bodyStyles, bodyClass, tokens, images } = {}) {
+// `linkNotes`: whether a printed page gives the addresses of its main
+// content's links as numbered notes (link-notes.js, ADR 0085), in its
+// published pages, the live preview and share links alike; on by default.
+// Off, no page holds them; a paged list's printed line is written either way.
+export default function konzilo({ directives = {}, presentations = {}, emptyList, formTexts = {}, texts = {}, searchPage, termPage, bodyStyles, bodyClass, tokens, images, linkNotes = true } = {}) {
+  if (typeof linkNotes !== 'boolean') throw new Error('Konzilo: linkNotes must be true or false');
   const siteBodyStyles = bodyStylesOf({ bodyStyles, bodyClass });
   const contexts = imageContexts(images);
   const ownFormTexts = siteFormTexts(formTexts);
@@ -647,6 +653,9 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         // public host serves as files below the endpoint's prefix.
         if (isPublicBuild(base)) server.middlewares.use(devConsentScripts(() => ({ folder: resolve(root, contentFolder()), languages, origin: origin(), domain: null })));
         server.middlewares.use(endpointProxy(undefined, { notSent: formNotSent, own: isLivePreview() ? [INSERT_PATH] : [] }));
+        // Each page as it is printed, as a build writes it: the live
+        // preview has no built pages.
+        server.middlewares.use(devPrintedPages({ origin: origin(), base, notes: linkNotes, language }));
         // Each page's Markdown alternate, made from the page as the dev
         // server renders it, at its own address; a preview has none.
         if (isPublicBuild(base)) server.middlewares.use(devMarkdown({ server, logger }));
@@ -675,6 +684,10 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         // built, before anything else rewrites a page.
         const alternates = writeMarkdownAlternates(dir);
         if (alternates.length > 0) logger.info(`made the Markdown alternates of ${alternates.length} pages`);
+        // Each page as it is printed: its links as notes and a paged list's
+        // printed line, once its alternate is made from it as it was.
+        const printed = writePrintedPages(dir, { origin: origin(), base, notes: linkNotes, language });
+        if (printed > 0) logger.info(`made ${printed} pages ready for print`);
         // The list of them for the public host's web server; a preview has
         // none.
         if (isPublicBuild(base)) writeFileSync(new URL(MARKDOWN_LIST, dir), markdownList(alternates, { llms: LLMS, llmsFull: LLMS_FULL }));

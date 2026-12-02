@@ -28,6 +28,7 @@ import { astroEnvironment, nodeSync } from './lib/astro.js';
 import { paragraphs, post, term, writeContent } from './lib/content.js';
 import { drawing, plainImage, sharp, shortHash } from './lib/images.js';
 import { run, sourcePost } from './lib/intake.js';
+import { unprinted } from './lib/html.js';
 
 const template = fileURLToPath(new URL('../site-template/files/', import.meta.url));
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -86,7 +87,7 @@ function build(repository, identity, { given = posts, settings: own = {}, menu =
   }
   const built = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
   assert.equal(built.status, 0, built.stderr + built.stdout);
-  const page = (path) => (existsSync(join(repository, 'dist', path)) ? readFileSync(join(repository, 'dist', path), 'utf8') : null);
+  const page = (path) => (existsSync(join(repository, 'dist', path)) ? unprinted(readFileSync(join(repository, 'dist', path), 'utf8')) : null);
   return page;
 }
 
@@ -796,7 +797,7 @@ describe('the live preview\'s page of an insert', () => {
   test('draws the insert\'s body alone, with its links and lists, in the body class, with its blocks marked for the pane', async () => {
     const answer = await fetch(`${origin}/_konzilo/preview/insert/callouts/join-us/`);
     assert.equal(answer.status, 200);
-    const html = await answer.text();
+    const html = unprinted(await answer.text());
     assert.match(html, /<title>Join us<\/title>/);
     const body = main(html);
     assert.match(body, /<p data-konzilo-block="0">Read <a href="\/pages\/about\/">about us<\/a>\.<\/p>/);

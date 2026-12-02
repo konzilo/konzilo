@@ -17,6 +17,7 @@ import { dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { astroEnvironment, CACHE_DIR, nodeSync } from './lib/astro.js';
+import { unprinted } from './lib/html.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const astro = join(core, 'node_modules/astro/bin/astro.mjs');
@@ -149,8 +150,8 @@ function build(files, given = options) {
   for (const [path, contents] of Object.entries({ ...components, ...content, ...files })) write(path, contents);
   const built = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
   const file = (path) => join(repository, 'dist', path);
-  const part = (tag) => (path) => new RegExp(`<${tag}>(.*)</${tag}>`, 's').exec(readFileSync(file(join(path, 'index.html')), 'utf8'))?.[1].replaceAll('\n', '');
-  return { status: built.status, output: `${built.stdout}\n${built.stderr}`, main: part('main'), head: part('head'), has: (path) => existsSync(file(path)), text: (path) => readFileSync(file(path), 'utf8') };
+  const part = (tag) => (path) => new RegExp(`<${tag}>(.*)</${tag}>`, 's').exec(unprinted(readFileSync(file(join(path, 'index.html')), 'utf8')))?.[1].replaceAll('\n', '');
+  return { status: built.status, output: `${built.stdout}\n${built.stderr}`, main: part('main'), head: part('head'), has: (path) => existsSync(file(path)), text: (path) => unprinted(readFileSync(file(path), 'utf8')) };
 }
 
 describe('a site whose categories have pages', () => {
