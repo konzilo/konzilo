@@ -20,7 +20,8 @@
 // authority, the last, a text of lines, on one line; without a name, none of
 // them. What names the menus and labels the details is in the page's language,
 // Konzilo's texts of the frame, which the site may give its own of in
-// konzilo({ texts }) (astro.config.mjs), as it may the 404 page's.
+// konzilo({ texts }) (astro.config.mjs), as it may the 404 page's; the trade
+// register's is a phrase that places the register's name, at `{register}`.
 // The logo links to the start page below the site's base, so that it stays
 // in a preview, which is served below a base of its own. Each page's head holds
 // Konzilo's Head: the search and sharing tags, the title tag among them, from the
@@ -103,7 +104,7 @@ const { frame } = pageTexts(Astro.url);
             {postalAddress && <p>{postalAddress}</p>}
             {publisher.email && <p><a href={`mailto:${publisher.email}`}>{publisher.email}</a></p>}
             {publisher.vatNumber && <p>{frame.vatNumber} {publisher.vatNumber}</p>}
-            {publisher.tradeRegister && <p>{frame.tradeRegister} {publisher.tradeRegister}</p>}
+            {publisher.tradeRegister && <p>{frame.tradeRegister.replace('{register}', () => publisher.tradeRegister)}</p>}
             {supervisoryAuthority && <p>{frame.supervisoryAuthority} {supervisoryAuthority}</p>}
           </address>
         )}

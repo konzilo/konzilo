@@ -50,8 +50,9 @@ const namesIn = (area) => Object.keys(textsOf(SOURCE_LANGUAGE, AREAS[area].prefi
 // The texts a site gives in `konzilo({ texts })`, checked as konzilo() is
 // called: an object of each language's, by its locale, each an
 // object of texts by the names above, `forms`, `search` and `notFound`
-// objects of their texts by the keys the core gives them. Throws, naming
-// what is wrong.
+// objects of their texts by the keys the core gives them, a text of the 404
+// page's or the frame's placing each value the core's places, such as the
+// trade register's `{register}`. Throws, naming what is wrong.
 export function givenTexts(given = {}) {
   const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!object(given)) throw new Error('Konzilo: texts must be an object of each language\'s texts, by its locale, such as { de_DE: { languageSwitcher: \'Sprachen\' } }');
@@ -77,6 +78,11 @@ export function givenTexts(given = {}) {
       for (const [name, text] of Object.entries(own)) {
         if (!namesIn(area).includes(name)) throw new Error(`Konzilo: texts.${locale}.${area}.${name} is not one of ${called}, which are ${namesIn(area).join(', ')}`);
         if (typeof text !== 'string' || text.trim() === '') throw new Error(`Konzilo: texts.${locale}.${area}.${name} must be a text`);
+        // A value the core's text places, such as the trade register's name, the site's places too.
+        const core = textsOf(SOURCE_LANGUAGE, AREAS[area].prefix)[name];
+        for (const [placeholder] of core.matchAll(/\{\w+\}/g)) {
+          if (!text.includes(placeholder)) throw new Error(`Konzilo: texts.${locale}.${area}.${name} must place ${placeholder}, as the core's text does: ${core}`);
+        }
       }
       areas[area] = { ...own };
     }

@@ -69,7 +69,7 @@
   "site.frame.legalPages": "Juridiska sidor",
   "site.frame.organisationNumber": "Organisationsnummer",
   "site.frame.vatNumber": "Momsregistreringsnummer",
-  "site.frame.tradeRegister": "Registrerad i",
+  "site.frame.tradeRegister": "Registrerad i {register}",
   "site.frame.supervisoryAuthority": "Tillsynsmyndighet",
   "site.redirect.title": "Skickar vidare till {to}",
   "site.redirect.link": "Skickar vidare från {from} till {to}",
