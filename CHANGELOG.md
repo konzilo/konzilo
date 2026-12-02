@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.20.0] – 2026-12-02
+
 ### Added
 
 - A printed page gives the addresses of its links. Each link of a page's main content, the one its Markdown alternate is made from, to another page, another site or a file is followed on paper by a number, `[1]`, and a list of the whole addresses, a number each, under a heading in the page's language, *Links*, in Swedish *Länkar*, closes the main content, after the footnotes. One address has one number, in the order it first appears; one of the site's own is written on the public host, in a share link's pages too. A link to a place on the same page, such as a footnote's mark, a `mailto:` or `tel:` link, a link whose words are its address, as an embed's are, a link in an inline SVG or MathML, and the links of the header, the footer, breadcrumbs, a table of contents and the pager take none, and a page with none has no list. Every page a build writes gets them, and so does every page the dev server answers, the live preview's among them; a page without a `<main>` builds as before. They are on for every site, and a site turns them off with `konzilo({ linkNotes: false })`.
