@@ -5,11 +5,13 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
+import { documentSizeText } from '../src/format/documents.js';
 import { intake } from '../src/intake/index.js';
 import { readSiteDescription } from '../src/site-description.js';
 import { sharp } from '../tests/lib/images.js';
@@ -2223,9 +2225,13 @@ describe('a site in Compose', () => {
 
 // A site repository that keeps demo content of its own in demo-content/ (ADR 0025): the seed fills
 // the source repository with it in place of the core's, and the editor and the public site show it.
+// Its documents too: each an entry of the document library, its original in LFS as an upload's, the
+// one a published report names published at its address by the first build, and the one only a
+// draft names at none.
 describe('a site with demo content of its own, in Compose', () => {
   let site;
   let token;
+  let pdfs;
 
   const api = async (path) => {
     const answer = await fetch(`${site.origin.git}/api/v1${path}`, { headers: { authorization: `token ${token}` } });
@@ -2237,7 +2243,7 @@ describe('a site with demo content of its own, in Compose', () => {
 
   before(async () => {
     site = await makeSite({ name: `accept-own-${process.pid}` });
-    await writeOwnDemoContent(join(site.directory, 'demo-content'));
+    pdfs = await writeOwnDemoContent(join(site.directory, 'demo-content'), { documents: true });
     site.up('--build');
     token = site.state('instance-token');
   }, { timeout: 900_000 });
@@ -2253,8 +2259,9 @@ describe('a site with demo content of its own, in Compose', () => {
     assert.match(article, /^status: "?published"?$/m);
     assert.equal((await api(`${repository()}/contents/pages`)).length, 1);
     const media = await api(`${repository()}/contents/media`);
-    assert.deepEqual(media.map((file) => file.name.replace(/[0-9a-f]{10}\.webp$/, '…')), ['lit-lamps-on-a-quay-…']);
-    const read = (kind) => fetch(`${site.origin.git}/api/v1${repository()}/${kind}/media/${media[0].name}`, { headers: { authorization: `token ${token}` } });
+    assert.deepEqual(media.map((file) => file.name.replace(/[0-9a-f]{10}\.webp$/, '…')).sort(), ['guild-charter-…', 'lit-lamps-on-a-quay-…', 'winter-rota-…']);
+    const picture = media.find((file) => file.name.startsWith('lit-lamps-on-a-quay-'));
+    const read = (kind) => fetch(`${site.origin.git}/api/v1${repository()}/${kind}/media/${picture.name}`, { headers: { authorization: `token ${token}` } });
     assert.match(await (await read('raw')).text(), /^version https:\/\/git-lfs/, 'Git holds a pointer');
     assert.ok((await (await read('media')).arrayBuffer()).byteLength > 1000, 'and LFS the file');
     assert.match(JSON.parse(await text('settings.json')).title, new RegExp(OWN_DEMO.title));
@@ -2267,6 +2274,38 @@ describe('a site with demo content of its own, in Compose', () => {
     assert.match(await (await fetch(`${site.origin.site}${OWN_DEMO.article.address}`)).text(), new RegExp(OWN_DEMO.article.words));
     assert.match(await (await fetch(`${site.origin.site}${OWN_DEMO.page.address}`)).text(), new RegExp(OWN_DEMO.page.words));
     assert.equal((await fetch(`${site.origin.site}/quiet-harbours-and-the-lantern/`)).status, 404);
+  });
+
+  test('holds each of its documents as an entry of the document library, with its title, page count and cover, its original in LFS as an upload\'s', async () => {
+    const entries = await Promise.all((await api(`${repository()}/contents/document-library`)).map(async ({ path }) => JSON.parse(await text(path))));
+    assert.deepEqual(entries.map(({ slug }) => slug).sort(), [OWN_DEMO.document.slug, OWN_DEMO.draft.document.slug]);
+    for (const [{ slug, title, pages }, bytes] of [[OWN_DEMO.document, pdfs.charter], [OWN_DEMO.draft.document, pdfs.rota]]) {
+      const entry = entries.find((one) => one.slug === slug);
+      const name = `${slug}-${createHash('sha256').update(bytes).digest('hex').slice(0, 10)}.pdf`;
+      assert.deepEqual({ title: entry.title, pages: entry.pages, file: entry.file }, { title, pages, file: `/documents/${name}` });
+      assert.match(entry.cover.src, new RegExp(`^/media/${slug}-[0-9a-f]{10}\\.webp$`));
+      assert.equal(entry.cover.alt, '');
+      const read = (kind) => fetch(`${site.origin.git}/api/v1${repository()}/${kind}/documents/${name}`, { headers: { authorization: `token ${token}` } });
+      assert.match(await (await read('raw')).text(), /^version https:\/\/git-lfs/, 'Git holds a pointer');
+      assert.ok(Buffer.from(await (await read('media')).arrayBuffer()).equals(bytes), 'and LFS the PDF');
+    }
+  });
+
+  test('publishes the document a published report names, which its page links to with its type and size, and none only a draft names', async () => {
+    const { report, document, draft } = OWN_DEMO;
+    const served = await fetch(`${site.origin.site}/documents/${document.slug}.pdf`);
+    assert.equal(served.status, 200);
+    assert.equal(served.headers.get('Content-Type'), 'application/pdf');
+    assert.equal(served.headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.match(served.headers.get('Content-Security-Policy'), /^sandbox(;|$)/);
+    assert.equal(served.headers.get('Content-Disposition'), `inline; filename="${document.slug}.pdf"`);
+    assert.equal(served.headers.get('ETag'), `"${createHash('sha256').update(pdfs.charter).digest('hex')}"`);
+    assert.ok(Buffer.from(await served.arrayBuffer()).equals(pdfs.charter));
+    const page = await (await fetch(`${site.origin.site}${report.address}`)).text();
+    const size = documentSizeText(pdfs.charter.length, 'en_GB');
+    assert.match(page, new RegExp(`<a href="/documents/${document.slug}\\.pdf">${document.title.replace(/'/g, '(?:\'|&#39;)')}</a> <span class="kn-content-file">PDF, ${size}</span>`), 'in its field');
+    assert.match(page, new RegExp(`<a href="/documents/${document.slug}\\.pdf"[^>]*>The charter</a>\\s*<span class="kn-content-file">PDF, ${size}</span>`), 'and in its body');
+    assert.equal((await fetch(`${site.origin.site}/documents/${draft.document.slug}.pdf`)).status, 404);
   });
 
   test('shows it in the editor', async () => {
