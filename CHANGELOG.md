@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The numbers, the list and the line are hidden on screen and from assistive technology, and the pager on paper, by a rule of the core's own, so a site without a design's styles shows none of them on screen and prints no pager; their classes, `konzilo-link-note`, `konzilo-link-notes*` and `konzilo-printed-page`, are in `docs/site-design.md`, *Printing*, for a design to draw on paper. The Markdown alternate and `llms-full.txt` hold none of them.
 - The acceptance suite prints a long article, `content-format.md`'s tour page and a post list with three pages from the site template in Chromium, and fails on anything wider than the sheet, a closed `details`, content hidden on paper that is not a control, notes that do not match the page's links, a pager printed, a paged list's line missing or wrong, and a blank sheet.
 
+### Fixed
+
+- A field of the type `date`, a post's or a setting's, keeps the day it holds after the site's time zone changes, at the next build, with no data store to clear: the first build in a new zone reads every post and the settings again, where a build kept the day it had in the old zone, so that a site moved from a zone ahead of UTC to one behind it wrote such a field as the day before. A build in the same zone reuses what Astro has stored, as before.
+
 ## [0.19.0] – 2026-12-02
 
 ### Added
