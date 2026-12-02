@@ -18,8 +18,9 @@ export function previewLink(kind, showKind, readyKind) {
   const BLOCK = '[data-konzilo-block]';
   const ITS_OWN = 'a[href], button, summary, input, select, textarea, label, iframe, dialog';
   // What a page shows that is no text a person wrote: a footnote's marks, words for screen
-  // readers, an embed's panel, and a formula, which the field holds as no text.
-  const NOT_WRITTEN = '[data-footnote-ref], [data-footnote-backref], .sr-only, .konzilo-embed, dialog, math';
+  // readers, an embed's panel, a formula, which the field holds as no text, and what a build
+  // writes for paper, a link's note among it.
+  const NOT_WRITTEN = '[data-footnote-ref], [data-footnote-backref], .sr-only, .konzilo-embed, dialog, math, [data-konzilo-print]';
   const LONGEST = 200;
 
   const textsOf = (block) => {
@@ -64,14 +65,15 @@ export function previewLink(kind, showKind, readyKind) {
   // the first below it; where that lacks the text the field sends, the nearest at the same depth
   // that has it, since the page may be a moment behind.
   const lettersOf = (words) => String(words ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const writtenIn = (block) => lettersOf(textsOf(block).map(({ data }) => data).join(''));
   const found = (path, text) => {
     const at = document.querySelector(`[data-konzilo-block="${path}"]`) ?? document.querySelector(`[data-konzilo-block^="${path}."]`);
     const probe = lettersOf(text).slice(0, 40);
-    if (probe === '' || (at && lettersOf(at.textContent).includes(probe))) return at;
+    if (probe === '' || (at && writtenIn(at).includes(probe))) return at;
     const steps = path.split('.').map(Number);
     const away = (other) => other.split('.').map(Number).reduce((sum, step, index) => sum + Math.abs(step - (steps[index] ?? 0)), 0);
     const holding = [...document.querySelectorAll(BLOCK)]
-      .filter((other) => other.dataset.konziloBlock.split('.').length === steps.length && lettersOf(other.textContent).includes(probe))
+      .filter((other) => other.dataset.konziloBlock.split('.').length === steps.length && writtenIn(other).includes(probe))
       .sort((one, two) => away(one.dataset.konziloBlock) - away(two.dataset.konziloBlock));
     return holding[0] ?? at;
   };

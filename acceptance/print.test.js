@@ -6,8 +6,9 @@
 // sheet, no closed `details`, nothing hidden that is not a control, its links' notes matching its
 // links and a list of their addresses, and no blank sheet; the list's page 2 without its pager,
 // with its line. On screen the notes and the line show nothing and are not in the accessibility
-// tree. A second part plants each fault once, and the check finds it. The engines' differences
-// on paper are the design system's print tests' (konzilo/konzilo-design#46).
+// tree. Once a visitor has allowed an embed's service, paper still holds its address, which the
+// screen does not show. A second part plants each fault once, and the check finds it. The
+// engines' differences on paper are the design system's print tests' (konzilo/konzilo-design#46).
 
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -213,6 +214,28 @@ describe('a printed page of the site template, in Chromium', () => {
       } finally {
         await page.close();
       }
+    }
+  });
+
+  test('prints an embed\'s address once a visitor has allowed its service, and shows it not on screen', async () => {
+    const page = await browser.newPage({ viewport: { width: SHEET_WIDTH, height: 1000 } });
+    try {
+      // The player's service answers nothing of its own.
+      await page.route((url) => url.origin !== origin, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '' }));
+      await page.goto(`${origin}${pages.tour.path}`, { waitUntil: 'load' });
+      await page.locator('.konzilo-consent-banner button[data-konzilo-consent-action="accept"]').click();
+      await page.locator('figure.konzilo-embed > iframe').first().waitFor({ state: 'attached' });
+      const kept = page.locator('figure.konzilo-embed > iframe + a.konzilo-embed-printed-address');
+      assert.ok(await kept.count() > 0, 'a loaded player keeps its address');
+      await page.emulateMedia({ media: 'screen' });
+      for (const one of await kept.all()) assert.equal(await one.isVisible(), false, 'not on screen');
+      assert.doesNotMatch(await page.locator('main').ariaSnapshot(), /youtube\.com\/watch/, 'nor in the accessibility tree');
+      const { faults } = await printFaults(page, { origin: ORIGIN });
+      assert.deepEqual(faults, []);
+      await page.emulateMedia({ media: 'print' });
+      assert.deepEqual(await kept.evaluateAll((all) => all.map((one) => [one.getClientRects().length > 0, one.textContent])), [[true, 'https://www.youtube.com/watch?v=Kz3pQ8vXw1A']]);
+    } finally {
+      await page.close();
     }
   });
 

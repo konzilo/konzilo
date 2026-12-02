@@ -22,6 +22,7 @@ import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { contentSecurityPolicy, policyText, releaseCode } from '../src/astro/content-security-policy.js';
+import { PRINT_STYLE } from '../src/astro/link-notes.js';
 import { astroConfig, astroEnvironment, nodeSync } from './lib/astro.js';
 import { post, identity, siteSettingsArgs, writeContent } from './lib/content.js';
 
@@ -166,7 +167,8 @@ describe('a built site with an inline script, an inline style, aligned tables, a
     assert.deepEqual(policy, [
       ['default-src', ["'self'"]],
       ['script-src', ["'self'", hash(SCRIPT), 'https://pixel.example.net']],
-      ['style-src', ["'self'", hash(STYLE)]],
+      // The page's own style, and the core's print rule, which a page with an embed holds (ADR 0085).
+      ['style-src', ["'self'", ...sorted([hash(STYLE), hash(PRINT_STYLE)])]],
       ['style-src-attr', ["'unsafe-hashes'", ...sorted(attributes.map(hash))]],
       ['img-src', ["'self'", 'data:']],
       ['font-src', ["'self'"]],

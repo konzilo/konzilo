@@ -127,7 +127,7 @@ function intake(body) {
 // Each block of a body as the live preview marks it, with the start of its text as the page's
 // script takes it (src/astro/preview-link.js): those at the top of the body, or, `within`, each
 // block within another too, by its path, `2.1`, on the site `site` describes.
-const NOT_WRITTEN = '[data-footnote-ref], [data-footnote-backref], .sr-only, .konzilo-embed, dialog, math';
+const NOT_WRITTEN = '[data-footnote-ref], [data-footnote-backref], .sr-only, .konzilo-embed, dialog, math, [data-konzilo-print]';
 function previewMarks(body, { within = false, site = null } = {}) {
   const { html } = markdownToHtml(body, { features: markdownFeatures, mdastPlugins: [...formulaPlugins, directiveReader(() => {}, site ? { known: registryOf(site) } : {})], hastPlugins: [...markdownHastPlugins, blockMarks] });
   const { document, NodeFilter } = new JSDOM(`<body>${html}</body>`).window;
