@@ -213,7 +213,7 @@ A link in a body to a document of the document library leads to its address, `/d
 |---|---|---|
 | `.kn-content-file` | The `span` right after a link to a document, holding its type and size, `PDF, 2.4 MB`: the type the core's word, the size in decimal units in the page's language's decimal mark, a no-break space before the unit | |
 
-The words come from the document's facts file, `documents/<slug>.json` (`content-format.md`, *Documents*), as the page is rendered, so a corrected file's new size is drawn with no post rewritten, and no content file holds them. A link to a document whose facts file is not there has none. The Markdown alternate and a feed's item keep the plain link.
+The words come from the document's facts file, `documents/<slug>.json` (`content-format.md`, *Documents*), as the page is rendered, so a corrected file's new size is drawn with no post rewritten, and no content file holds them. A link to a document whose facts file is not there has none. A component's body as a tree, `content`, holds them as well, a text of one space and the `span` after the link, so that a component that draws its items' text from the tree draws them as the body's text has them; a link at the very top of a container's tree, whose blocks' slots are named by their index there, has them only in its slot. The Markdown alternate, a feed's item and a template's `bodyTree(entry)` keep the plain link.
 
 ### The lightbox
 

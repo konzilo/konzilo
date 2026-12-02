@@ -46,7 +46,8 @@
 // which draws an image at the lightbox's sizes (image-versions.js), and but for
 // each link to a document, which is followed by its label, the document's type
 // and size from its facts file (document-links.js), drawn as the page is, so that a
-// corrected file's size is drawn with no post rewritten.
+// corrected file's size is drawn with no post rewritten. A component's tree holds that label too,
+// but for a link at the very top of a container's body, so that its slots keep their names.
 //
 // The right to object to counting without storage, `::consent-objection`, the
 // core draws itself, as ConsentControls.astro draws it with `objection` alone:
@@ -67,7 +68,7 @@ import ConsentControls from './ConsentControls.astro';
 import { BLOCK_ATTRIBUTE } from './block-marks.js';
 import { bareSlots } from './bare-slots.js';
 import { bodyParts } from './directives.js';
-import { withDocumentLabels } from './document-links.js';
+import { treeWithDocumentLabels, withDocumentLabels } from './document-links.js';
 import { withLightboxes } from './lightbox.js';
 import { bodyPostLists } from './post-lists.js';
 import { publicSite } from './public-site.js';
@@ -112,6 +113,8 @@ const documentLinks = { locale: lightboxes.locale, base: import.meta.env.BASE_UR
   if (part.body === null) return marked(<Component {...part.attributes} {...given} />);
   // A component's slots are functions of the place it renders them in, which each body they render
   // is given; a block's slot is written on an element of the core's and handed as its function
-  // alone (bare-slots.js).
-  return marked(<Component {...part.attributes} {...given} content={part.content}>{(place) => <Astro.self parts={part.parts} place={place} />}{bareSlots(part.blocks.map(({ slot, parts }) => <konzilo slot={slot}>{(place) => <Astro.self parts={parts} place={place} />}</konzilo>))}</Component>);
+  // alone (bare-slots.js). Its tree holds each link to a document's label, as its slots do, but
+  // none among the blocks at its top, whose slots are named by their index there.
+  const content = treeWithDocumentLabels(part.content, documentLinks, { top: part.blocks.length === 0 });
+  return marked(<Component {...part.attributes} {...given} content={content}>{(place) => <Astro.self parts={part.parts} place={place} />}{bareSlots(part.blocks.map(({ slot, parts }) => <konzilo slot={slot}>{(place) => <Astro.self parts={parts} place={place} />}</konzilo>))}</Component>);
 })}

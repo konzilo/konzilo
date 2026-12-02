@@ -5,7 +5,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { withDocumentLabels } from '../src/astro/document-links.js';
+import { treeWithDocumentLabels, withDocumentLabels } from '../src/astro/document-links.js';
+import { bodyTree } from '../src/astro/directives.js';
+import { treeHtml } from './lib/tree-html.js';
 import { documentSizeText, factsText, readFacts } from '../src/format/documents.js';
 
 const NBSP = ' ';
@@ -70,5 +72,33 @@ describe('a link to a document in a body', () => {
     for (const html of ['<p><a href="/documents/gone.pdf">gone</a></p>', '<p><a href="/blog/documents/annual-report.pdf">a path</a></p>', '<p><a href="https://example.com/documents/annual-report.pdf">elsewhere</a></p>', '<p><a href="/about/">about</a></p>', '<p>No link.</p>']) {
       assert.equal(drawn(html), html, html);
     }
+  });
+});
+
+// A component's body as a tree (ADR 0068) holds the label as the page draws it, so that a
+// component drawing its items' text from the tree draws it too.
+describe('a link to a document in a component\'s tree', () => {
+  const FACTS = { 'annual-report': { title: 'Annual report', type: 'pdf', size: 2_400_000, pages: 48, hash: 'a'.repeat(64), cover: null } };
+  const options = { locale: 'en_GB', facts: (slug) => FACTS[slug] ?? null, base: '/' };
+
+  test('is followed by the document\'s type and size, as in HTML, in a new tree', () => {
+    const html = '<h2><a href="/documents/annual-report.pdf">Report</a></h2><p>Read <a href="/documents/annual-report.pdf">the <em>report</em></a> or <a href="/about/">about</a>.</p>';
+    const tree = bodyTree(html);
+    const before = treeHtml(tree);
+    assert.equal(treeHtml(treeWithDocumentLabels(tree, options)), withDocumentLabels(html, options));
+    assert.equal(treeHtml(tree), before, 'the tree given stays as it was');
+  });
+
+  test('is none at the top of a container\'s tree, whose slots are named by the index there, but is within its blocks', () => {
+    const tree = bodyTree('<a href="/documents/annual-report.pdf">Loose</a><p><a href="/documents/annual-report.pdf">Within</a></p>');
+    const labelled = treeWithDocumentLabels(tree, options, { top: false });
+    assert.equal(labelled.children.length, tree.children.length);
+    assert.equal(treeHtml(labelled), `<a href="/documents/annual-report.pdf">Loose</a><p><a href="/documents/annual-report.pdf">Within</a> <span class="kn-content-file">PDF, 2.4${NBSP}MB</span></p>`);
+  });
+
+  test('leaves a tree with no link to a document, and none at all, as it was', () => {
+    const tree = bodyTree('<p><a href="/documents/gone.pdf">gone</a> and <a href="/about/">about</a></p>');
+    assert.equal(treeWithDocumentLabels(tree, options), tree);
+    assert.equal(treeWithDocumentLabels(null, options), null);
   });
 });

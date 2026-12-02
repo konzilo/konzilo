@@ -243,6 +243,25 @@ describe("a site's own components", () => {
     ].join(''));
   });
 
+  // A link to a document is followed by its type and size where a component draws it from its
+  // tree, as in the body's own text, a container's block and a leaf's label alike.
+  test("follows a link to a document in a component's tree with its type and size, as in the body's text", () => {
+    const facts = { title: 'Årsredovisning', type: 'pdf', size: 2_400_000, pages: 48, hash: 'a'.repeat(64), cover: null };
+    const link = '[årsredovisningen](/documents/arsredovisning.pdf)';
+    const built = build({
+      'content/articles/hello-world.md': post([`::kicker[${link}]`, ':::panel', `Läs ${link}.`, ':::'].join('\n\n')),
+      'content/documents/arsredovisning.json': `${JSON.stringify(facts)}\n`,
+      ...fromTree,
+    }, treeComponents, { ...withDivider, language: 'sv_SE' });
+    assert.equal(built.status, 0, built.output);
+    assert.equal(built.article('hello-world').replaceAll('\n', ''), [
+      '<p class="site-kicker">element text element</p>',
+      '<section class="site-panel" data-tone="plain" data-headings="0">',
+      '<p>Läs <a href="/documents/arsredovisning.pdf">årsredovisningen</a> <span class="kn-content-file">PDF, 2,4 MB</span>.</p>',
+      '</section>',
+    ].join(''));
+  });
+
   test("in the live preview, the tree's blocks hold their marks, so that a component drawn from it keeps them", () => {
     const built = build({ 'content/articles/hello-world.md': post(treeBody), ...fromTree }, treeComponents, withDivider, { KONZILO_PREVIEW: '1' });
     assert.equal(built.status, 0, built.output);

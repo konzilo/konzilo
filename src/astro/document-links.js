@@ -3,7 +3,9 @@
 // the class the design's document row uses, from the document's facts file in the content folder,
 // `documents/<slug>.json`. The content file keeps a plain link, so a corrected file, whose size
 // changes, rewrites no post: the words are drawn as the page is rendered, as `Body.astro` renders
-// a body's HTML, and are no part of the body's own HTML. Every other byte stays as it was.
+// a body's HTML, and are no part of the body's own HTML. Every other byte stays as it was. A
+// component's body as a tree, `content` (ADR 0068), holds them as well, as the page draws them, so
+// that a component drawing its items' text from the tree draws them as the body's text has them.
 
 import { textsOf } from '../catalogues.js';
 import { documentSizeText, slugOfAddress } from '../format/documents.js';
@@ -29,24 +31,30 @@ function slugOf(href, base) {
   return slugOfAddress(`/${href.slice(root.length)}`);
 }
 
+// The words after a link to `href`, the document's type and size, or null where it leads to no
+// document with facts. `locale`, `facts` and `base` as withDocumentLabels() takes them.
+function labelOf(href, { locale, facts = (slug) => factsIn(contentFolder(), slug), base = '/' }) {
+  const slug = slugOf(href, base);
+  const known = slug === null ? null : facts(slug);
+  if (!known) return null;
+  return textsOf(locale, TEXTS).file.replace('{type}', documentTypeText(known.type, locale)).replace('{size}', documentSizeText(known.size, locale));
+}
+
 // A part of a body's HTML with each link to a document followed by its label, its type and size.
 // `locale`: the page's language; `facts(slug)`: the document's facts, or null, by default those of
 // the content folder the site reads (factsIn()); `base`: the site's base, below which its
 // addresses lie.
-export function withDocumentLabels(html, { locale, facts = (slug) => factsIn(contentFolder(), slug), base = '/' }) {
+export function withDocumentLabels(html, options) {
   if (!html.includes('documents/')) return html;
-  const { file } = textsOf(locale, TEXTS);
   const inserts = [];
   for (let at = 0; ;) {
     const tag = nextTag(html, at);
     if (!tag) break;
     at = tag.end;
     if (tag.name !== 'a' || tag.closing) continue;
-    const slug = slugOf(tag.attributes.href, base);
-    const known = slug === null ? null : facts(slug);
-    if (!known) continue;
+    const words = labelOf(tag.attributes.href, options);
+    if (words === null) continue;
     const close = endOf(html, tag);
-    const words = file.replace('{type}', documentTypeText(known.type, locale)).replace('{size}', documentSizeText(known.size, locale));
     inserts.push([close.end, ` <span class="kn-content-file">${escaped(words)}</span>`]);
     at = close.end;
   }
@@ -58,4 +66,31 @@ export function withDocumentLabels(html, { locale, facts = (slug) => factsIn(con
     from = where;
   }
   return out + html.slice(from);
+}
+
+/**
+ * A component's body as a hast tree, `content` (ADR 0068), with each link to a document followed
+ * by its label, as withDocumentLabels() follows it in HTML: a text of one space and the span. A new
+ * tree where a label is added, the tree given, unchanged, where none is.
+ * @param {object | null} tree The tree, or null for a component without a body.
+ * @param {object} options As withDocumentLabels() takes them.
+ * @param {{ top?: boolean }} [where] `top: false` adds no label among the nodes at the tree's top,
+ *   which a container that has a slot for each block there by its index keeps as they are
+ *   (`block-<index>`); a label after a link within a block is added all the same.
+ */
+export function treeWithDocumentLabels(tree, options, { top = true } = {}) {
+  const label = (node, atTop) => {
+    if (!Array.isArray(node?.children)) return node;
+    let changed = false;
+    const children = node.children.flatMap((child) => {
+      const drawn = label(child, false);
+      if (drawn !== child) changed = true;
+      const words = child.type === 'element' && child.tagName === 'a' && !(atTop && !top) ? labelOf(child.properties?.href, options) : null;
+      if (words === null) return [drawn];
+      changed = true;
+      return [drawn, { type: 'text', value: ' ' }, { type: 'element', tagName: 'span', properties: { className: ['kn-content-file'] }, children: [{ type: 'text', value: words }] }];
+    });
+    return changed ? { ...node, children } : node;
+  };
+  return label(tree, true);
 }

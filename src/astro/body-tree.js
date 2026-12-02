@@ -10,7 +10,9 @@
 // is given and draws its components from, so each heading holds its ID, an image is as the page
 // draws it but for the lightbox, a component and a post list stand as their plain rendering,
 // holding their bodies, and in the live preview each block holds its mark as `dataKonziloBlock`.
-// A component's `content` is the same tree as its part of this one.
+// A component's `content` is the same tree as its part of this one, but for the type and size the
+// page draws after a link to a document (document-links.js), which the page's language gives and
+// only `content` holds.
 //
 // Given HTML, the tree is that HTML's, read as `content` is: a template's own component around
 // `<Body>` reads what Body rendered, `await bodyTree(await Astro.slots.render('default'))`, with
