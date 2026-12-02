@@ -3,11 +3,13 @@
 // files as the core's demo content is, written by the intake's own writer. Nothing in it is the
 // core's, so a page that shows it shows that the core's demo content was not used.
 
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { paragraphs, post, term, writeSite } from './content.js';
 import { plainImage, sharp, shortHash } from './images.js';
+import { pdfOf } from './pdf.js';
 
 const template = fileURLToPath(new URL('../../site-template/files/site-description.json', import.meta.url));
 
@@ -15,10 +17,30 @@ export const OWN_DEMO = Object.freeze({
   title: 'The Northern Lamplighters',
   article: { title: 'Lamps along the northern quay', address: '/lamps-along-the-northern-quay/', words: 'Every lamp on the quay is lit by hand at dusk.' },
   page: { title: 'About the lamplighters', address: '/pages/about-the-lamplighters/', words: 'The guild has kept the lamps since the harbour was dug.' },
+  // With `documents`: a report that names a document, in its field and in a link in its body, and a
+  // draft that names another, which nothing published names.
+  report: { title: 'The guild charter', address: '/reports/the-guild-charter/', words: 'Read the charter before lighting a lamp.' },
+  document: { slug: 'guild-charter', title: 'The charter of the lamplighters\' guild', pages: 3 },
+  draft: { title: 'The winter rota', document: { slug: 'winter-rota', title: 'Who lights which lamp in winter', pages: 1 } },
 });
 
-// Writes it into `folder`, a site repository's demo-content/, with the article's image in media/.
-export async function writeOwnDemoContent(folder) {
+// A document of demo content, `documents/<slug>.pdf` and its facts, its cover a master in media/.
+async function writeDemoDocument(folder, { slug, title, pages }) {
+  const bytes = pdfOf({ pages });
+  const cover = await plainImage(sharp, { width: 420, height: 594, format: 'webp' });
+  const master = `${slug}-${shortHash(cover)}.webp`;
+  writeFileSync(join(folder, 'media', master), cover);
+  mkdirSync(join(folder, 'documents'), { recursive: true });
+  writeFileSync(join(folder, 'documents', `${slug}.pdf`), bytes);
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  writeFileSync(join(folder, 'documents', `${slug}.json`), `${JSON.stringify({ title, type: 'pdf', size: bytes.length, pages, hash, cover: { src: `../media/${master}`, alt: '' } }, null, 2)}\n`);
+  return bytes;
+}
+
+// Writes it into `folder`, a site repository's demo-content/, with the article's image in media/,
+// and with `documents` the report, the draft and their documents: { charter, rota }, the bytes of
+// each document's PDF, or {}.
+export async function writeOwnDemoContent(folder, { documents = false } = {}) {
   const image = await plainImage(sharp, { width: 800, height: 600, format: 'webp' });
   const master = `lit-lamps-on-a-quay-${shortHash(image)}.webp`;
   mkdirSync(join(folder, 'media'), { recursive: true });
@@ -43,6 +65,14 @@ export async function writeOwnDemoContent(folder) {
   ], { identity: { title: OWN_DEMO.title } });
   // What a build keeps of which post each file is, which demo content has no use for.
   rmSync(join(folder, '.post-ids.json'), { force: true });
+  if (!documents) return {};
+  const { report, document, draft } = OWN_DEMO;
+  const charter = await writeDemoDocument(folder, document);
+  const rota = await writeDemoDocument(folder, draft.document);
+  mkdirSync(join(folder, 'reports'), { recursive: true });
+  writeFileSync(join(folder, 'reports', 'the-guild-charter.md'), `---\ntitle: ${JSON.stringify(report.title)}\ndate: 2026-10-01T08:00:00Z\nmodified: 2026-10-01T08:00:00Z\ndocuments: ["/documents/${document.slug}.pdf"]\n---\n\n${report.words} [The charter](/documents/${document.slug}.pdf) says how.\n`);
+  writeFileSync(join(folder, 'reports', 'the-winter-rota.md'), `---\ntitle: ${JSON.stringify(draft.title)}\nstatus: "draft"\ndocuments: ["/documents/${draft.document.slug}.pdf"]\n---\n\nThe rota is not settled yet.\n`);
+  return { charter, rota };
 }
 
 // Two articles of a site's own demo content dated ahead, set to be published with one another, a

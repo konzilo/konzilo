@@ -93,6 +93,9 @@ function build(repository, identity, { given = posts, settings: own = {}, menu =
 
 const header = (html) => /<header>(.*?)<\/header>/s.exec(html)?.[1];
 const main = (html) => /<(?:main|article) class="body-text"[^>]*>(.*?)<\/(?:main|article)>/s.exec(html)?.[1];
+// The publisher the site template's demo content gives, whose details its footer shows.
+const demoPublisher = JSON.parse(readFileSync(new URL('../site-template/demo-content/settings.json', import.meta.url), 'utf8')).search.publisher;
+
 const footer = (html) => /<footer>(.*?)<\/footer>/s.exec(html)?.[1];
 const head = (html) => /<head>(.*?)<\/head>/s.exec(html)?.[1];
 const title = (html) => /<title>(.*?)<\/title>/s.exec(html)?.[1];
@@ -118,7 +121,7 @@ function menuPage(repository, path) {
 const menuOf = (html) => JSON.parse(/<pre id="menu"[^>]*>(.*?)<\/pre>/s.exec(html)[1]);
 
 // The publisher's details in a footer, each line as a visitor reads it.
-const details = (html) => /<address\b[^>]*>(.*?)<\/address>/s.exec(html)?.[1].match(/<p\b[^>]*>.*?<\/p>/gs).map((line) => line.replace(/<[^>]+>/g, '').trim());
+const details = (html) => /<address\b[^>]*>(.*?)<\/address>/s.exec(html)?.[1].match(/<p\b[^>]*>.*?<\/p>/gs).map((line) => line.replace(/<[^>]+>/g, '').replaceAll('&#39;', "'").trim());
 
 // A privacy policy is a page, which may place the right to object beside what it says of the
 // counting (ADR 0049); an article and a canvas have no need of it.
@@ -310,7 +313,7 @@ describe('the site template, built by Astro', () => {
   // from the publisher of the search and sharing settings.
   test('shows the publisher\'s name, organisation number, postal address, email, VAT number, trade register and supervisory authority in every page\'s footer, after the footer text', () => {
     const publisher = {
-      name: 'Lantern Bay AB', organisationNumber: '556677-8899', vatNumber: 'SE556677889901', tradeRegister: 'Bolagsverket',
+      name: 'Lantern Bay AB', organisationNumber: '556677-8899', vatNumber: 'SE556677889901', tradeRegister: demoPublisher.tradeRegister,
       supervisoryAuthority: 'Finansinspektionen\nBox 7821\n103 97 Stockholm', street: 'Harbour Road 1', postalCode: '123 45', locality: 'Lantern Bay', country: 'Sweden',
       email: 'hello@example.com', telephone: '+46 8 123 456',
     };
@@ -323,7 +326,7 @@ describe('the site template, built by Astro', () => {
         'Harbour Road 1, 123 45 Lantern Bay, Sweden',
         'hello@example.com',
         'VAT number SE556677889901',
-        'Trade register Bolagsverket',
+        'Registered in Bolagsverket\'s trade register',
         'Supervisory authority Finansinspektionen, Box 7821, 103 97 Stockholm',
       ], path);
       assert.match(shown, /<a href="mailto:hello@example\.com">hello@example\.com<\/a>/);
@@ -339,12 +342,13 @@ describe('the site template, built by Astro', () => {
   test('labels the publisher\'s details and names the menus in the site\'s language', () => {
     const description = join(repository, 'site-description.json');
     const declared = readFileSync(description, 'utf8');
-    const publisher = { name: 'Lantern Bay AB', organisationNumber: '556677-8899', vatNumber: 'SE556677889901', tradeRegister: 'Bolagsverket', supervisoryAuthority: 'Finansinspektionen' };
+    // The register's name in Swedish, as the setting's help gives it.
+    const publisher = { name: 'Lantern Bay AB', organisationNumber: '556677-8899', vatNumber: 'SE556677889901', tradeRegister: 'Bolagsverkets handelsregister', supervisoryAuthority: 'Finansinspektionen' };
     try {
       writeFileSync(description, JSON.stringify({ ...JSON.parse(declared), language: 'sv_SE' }));
       const page = build(repository, { title: 'Lantern', logo: null, icon: null }, { settings: { search: { publisher }, legalPages: { privacyPolicy: '2' } }, menu: [{ ID: 11, type: 'custom', url: '/pages/about/', title: 'Om oss', menu_item_parent: '0', menu_order: '1' }] });
       const shown = page('index.html');
-      assert.deepEqual(details(footer(shown)), ['Lantern Bay AB', 'Organisationsnummer 556677-8899', 'Momsregistreringsnummer SE556677889901', 'Handelsregister Bolagsverket', 'Tillsynsmyndighet Finansinspektionen']);
+      assert.deepEqual(details(footer(shown)), ['Lantern Bay AB', 'Organisationsnummer 556677-8899', 'Momsregistreringsnummer SE556677889901', 'Registrerad i Bolagsverkets handelsregister', 'Tillsynsmyndighet Finansinspektionen']);
       assert.match(header(shown), /<nav aria-label="Huvudmeny"/);
       assert.match(footer(shown), /<nav aria-label="Juridiska sidor"/);
     } finally {
