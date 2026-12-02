@@ -21,6 +21,7 @@ import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER, doc
 import { DRAFT, PUBLISHED, SCHEDULED } from './format/post-status.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER, stemOf } from './format/masters.js';
 import { NOT_FOUND_FILE } from './format/not-found.js';
+import { joined, PUBLISHED_WITH, PUBLISHING_SETS_FILE, setsFile } from './format/publishing-sets.js';
 import { START_ENTRY, START_PAGE, startFile } from './format/start-page.js';
 import { isSiteTitle } from './settings-groups.js';
 import { SEO_PARTS } from './site-description.js';
@@ -125,6 +126,32 @@ function bodyAsSource(body, ids) {
     .replace(HTML_LINK, (whole, open, address, fragment = '') => (ids.has(address) ? `${open}konzilo:${ids.get(address)}${fragment}"` : whole));
 }
 
+// The publishing sets demo content says (ADR 0025, ADR 0084): each post's `publishedWith`, the
+// others it is set to be published with, by their paths in the demo content, a key only demo content
+// carries, as the lists of IDs the file of sets holds. A published post is free of every set, so a
+// mark on one, and a path to one, is read as none, as a path to no post is, each said by `warn`.
+function setsOf(posts, warn) {
+  const byPath = new Map(posts.map((post) => [post.path, post]));
+  const lists = [];
+  for (const post of posts) {
+    const publishedWith = post.fields[PUBLISHED_WITH];
+    if (publishedWith === undefined) continue;
+    if (post.status === PUBLISHED) {
+      warn(`${post.path}: publishedWith is read as none, since the post is seeded published, and a published post is free of every publishing set`);
+      continue;
+    }
+    const list = [post.id];
+    for (const path of [publishedWith].flat()) {
+      const other = byPath.get(path);
+      if (!other) warn(`${post.path}: publishedWith names ${JSON.stringify(path)}, which is no post of the demo content, so it is left out of the publishing set`);
+      else if (other.status === PUBLISHED) warn(`${post.path}: publishedWith names ${path}, which is seeded published, and so free of every publishing set, so it is left out of it`);
+      else list.push(other.id);
+    }
+    lists.push(list);
+  }
+  return joined(lists);
+}
+
 // A body's links to a document, `[text](/documents/<slug>.pdf)` and its raw HTML form, as references
 // by its entry's ID, `ids` by the document's address, as a link to a post is by the post's. A link
 // with a fragment is left as it is, since a link to a document takes none.
@@ -139,9 +166,9 @@ function documentLinksAsSource(body, ids) {
 const documentsAsSource = (value, ids) => (Array.isArray(value) ? value.map((address) => ids.get(address) ?? address) : ids.get(value) ?? value);
 
 // Published content as source files. `published`: each { path, content }, as the content
-// folder holds them, or demo content, with its drafts; `now`, the moment after which a post's
-// date makes it scheduled.
-export function sourceFrom(description, published, { now = new Date() } = {}) {
+// folder holds them, or demo content, with its drafts and its publishing sets; `now`, the moment
+// after which a post's date makes it scheduled; `warn`, told each mark of a set read as none.
+export function sourceFrom(description, published, { now = new Date(), warn = () => {} } = {}) {
   const files = [];
   const several = description.languages.length > 1;
   const posts = postsOf(description, published, now);
@@ -198,8 +225,9 @@ export function sourceFrom(description, published, { now = new Date() } = {}) {
 
   for (const post of posts) {
     const { type, tag, place, fields, body, id, status } = post;
-    // The status is the seed's to write, by what the post says and its date, as a copy asks.
-    const { modified: _modified, oldAddresses: _old, status: _status, ...kept } = fields;
+    // The status is the seed's to write, by what the post says and its date, as a copy asks, and
+    // a publishing set its file of sets.
+    const { modified: _modified, oldAddresses: _old, status: _status, [PUBLISHED_WITH]: _with, ...kept } = fields;
     // A start page whose file holds no place has its slug made from its title, as a new post's is.
     const segments = place === null ? [] : place.split('/');
     const written = place === null ? { title: kept.title, status } : { title: kept.title, slug: segments.at(-1), status };
@@ -219,6 +247,9 @@ export function sourceFrom(description, published, { now = new Date() } = {}) {
   for (const { path, content } of published) {
     if (path.startsWith('media/')) files.push({ path, content });
   }
+
+  const sets = setsOf(posts, warn);
+  if (sets.length > 0) files.push({ path: PUBLISHING_SETS_FILE, content: setsFile(sets) });
 
   // Each document, as its upload leaves it: its entry in the document library and its original.
   for (const { id, original, content, entry } of documents) {
@@ -349,11 +380,11 @@ function publishedIn(demo) {
 /**
  * @param {object} description the form siteDescription() returns
  * @param {string} demo the folder of published demo content
- * @param {{ now?: Date }} [options] `now`, the moment of seeding, after which a post's date makes it scheduled
- * @returns {{ path: string, content: string|Buffer }[]} every source file, a draft's among them, sorted by path
+ * @param {{ now?: Date, warn?: (line: string) => void }} [options] `now`, the moment of seeding, after which a post's date makes it scheduled; `warn`, told each mark of a publishing set read as none
+ * @returns {{ path: string, content: string|Buffer }[]} every source file, a draft's and the file of publishing sets among them, sorted by path
  */
-export function demoSource(description, demo, { now = new Date() } = {}) {
-  return sourceFrom(description, publishedIn(demo), { now });
+export function demoSource(description, demo, { now = new Date(), warn = () => {} } = {}) {
+  return sourceFrom(description, publishedIn(demo), { now, warn });
 }
 
 /**

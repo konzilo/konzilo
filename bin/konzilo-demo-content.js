@@ -5,7 +5,8 @@
 // A post dated ahead is left out: it is scheduled, and only Compose has a clock
 // that publishes it (ADR 0025). So is a draft, which only Compose's live preview
 // shows. Each link and menu entry that leads to either is named, since it leads to
-// no page here. A site that has a content folder keeps it as it is. Builds run this
+// no page here. A post's publishing set, which only Compose's seed writes, is left
+// out of each post copied, and named. A site that has a content folder keeps it as it is. Builds run this
 // too, so a public host with no content is refused: no live site may show fictional
 // posts, the site's own as little as the core's.
 
@@ -27,10 +28,11 @@ if (!existsSync(content)) {
     console.error(`konzilo: no content in ${content}, and demo content is not for a public host: ${origin}`);
     process.exit(1);
   }
-  const { from, scheduled, drafts } = copyDemoContent(process.cwd(), content);
+  const { from, scheduled, drafts, unmarked } = copyDemoContent(process.cwd(), content);
   console.log(`konzilo: copied the demo content in ${from} into ${content}`);
   for (const path of scheduled) console.log(`konzilo: left out ${path}, a post dated ahead, which only Compose schedules`);
   for (const path of drafts) console.log(`konzilo: left out ${path}, a draft, which only the live preview in Compose shows`);
+  for (const path of unmarked) console.log(`konzilo: left publishedWith out of ${path}, copied published, and so free of every publishing set`);
   const left = [...scheduled, ...drafts];
   // A site description that cannot be read is Astro's to report, at its start.
   let description = null;

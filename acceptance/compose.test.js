@@ -16,7 +16,7 @@ import { intake } from '../src/intake/index.js';
 import { readSiteDescription } from '../src/site-description.js';
 import { sharp } from '../tests/lib/images.js';
 import { readCsv } from '../tests/lib/csv.js';
-import { OWN_DEMO, writeOwnDemoContent } from '../tests/lib/demo-content.js';
+import { DEMO_SET, OWN_DEMO, writeDemoSet, writeOwnDemoContent } from '../tests/lib/demo-content.js';
 import { namedImages, NOW, sourcePost } from '../tests/lib/intake.js';
 import { ENGINES, freshCode, openEditor, seeded, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
@@ -2321,4 +2321,108 @@ describe('a site with demo content of its own, in Compose', () => {
       await session.browser.close();
     }
   });
+});
+
+// Demo content that holds a publishing set (ADR 0025, ADR 0084): two articles dated ahead, the
+// release listing the report under `publishedWith`. The seed writes the set into the source
+// repository, each member's form names the other under *Published with*, the *Publishing* page
+// shows them waiting as one set, and both go out in one build at the report's moment. The images
+// are built first, so that the moments, a few minutes after the demo content is written, lie after
+// the first build.
+describe('a site whose demo content holds a publishing set, in Compose', () => {
+  let site;
+  let token;
+  let moments;
+  const ids = {};
+
+  const api = async (path) => {
+    const answer = await fetch(`${site.origin.git}/api/v1${path}`, { headers: { authorization: `token ${token}` } });
+    assert.equal(answer.status, 200, path);
+    return answer.json();
+  };
+  const text = async (repository, path) => Buffer.from((await api(`/repos/${site.name}/${repository}/contents/${path}`)).content, 'base64').toString();
+  const posts = async () => (await (await fetch(`${site.origin.admin}/_konzilo/status`, { headers: { authorization: `token ${token}` } })).json()).posts;
+  const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+  const at = (minutes) => new Date(Math.ceil((Date.now() + minutes * 60_000) / 60_000) * 60_000).toISOString().replace('.000', '');
+
+  before(async () => {
+    site = await makeSite({ name: `accept-set-${process.pid}` });
+    site.compose('build');
+    const folder = join(site.directory, 'demo-content');
+    await writeOwnDemoContent(folder);
+    moments = { earlier: at(3), later: at(4) };
+    writeDemoSet(folder, moments);
+    site.up();
+    token = site.state('instance-token');
+    for (const { path: place } of await api(`/repos/${site.name}/source/contents/articles`)) {
+      const held = await text('source', place);
+      for (const [name, { title }] of Object.entries(DEMO_SET)) if (held.includes(`title: "${title}"`)) ids[name] = /([0-9a-f]{12})\.md$/.exec(place)[1];
+    }
+    assert.ok(Date.now() < new Date(moments.later).getTime() - 60_000, `the start took until ${new Date().toISOString()}, too close to the set's moment, ${moments.later}`);
+  }, { timeout: 900_000 });
+
+  after(() => site?.remove());
+
+  test('holds the set in the source repository, each member by its ID, and the mark in no source file', async () => {
+    assert.deepEqual(Object.keys(ids).sort(), ['release', 'report']);
+    assert.deepEqual(JSON.parse(await text('source', 'publishing-sets.json')), { sets: [{ members: [ids.release, ids.report].sort().map((post) => ({ post })) }] });
+    for (const id of Object.values(ids)) {
+      const held = await text('source', `articles/${id}.md`);
+      assert.match(held, /^status: "scheduled"$/m);
+      assert.doesNotMatch(held, /publishedWith/);
+    }
+  });
+
+  test('names the other member under Published with on each form, and shows both waiting as one set on the Publishing page', async () => {
+    const session = await openEditor('chromium', site);
+    try {
+      await signIn(session, site);
+      const { page } = session;
+      await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+      for (const [name, other] of [['release', 'report'], ['report', 'release']]) {
+        await page.evaluate((id) => {
+          window.location.hash = `#/collections/articles/entries/${id}`;
+        }, ids[name]);
+        const field = page.locator('[data-key-path="group-status.publishedWith"]');
+        await field.scrollIntoViewIfNeeded();
+        const link = field.getByRole('link', { name: DEMO_SET[other].title });
+        await link.waitFor({ timeout: 30_000 });
+        assert.match(await link.getAttribute('href'), new RegExp(`#/collections/articles/entries/${ids[other]}$`));
+      }
+      await page.evaluate(() => {
+        window.location.hash = '#/collections/articles';
+      });
+      await page.getByRole('radio', { name: 'Publishing' }).click();
+      await page.getByRole('row', { name: new RegExp(DEMO_SET.release.title) }).getByText(new RegExp(`^Held back: goes live .+ with its publishing set, when .${DEMO_SET.report.title}. is due\\.$`)).waitFor({ timeout: 30_000 });
+      await page.getByRole('row', { name: new RegExp(DEMO_SET.report.title) }).getByText(/^Scheduled: goes live .+\.$/).waitFor();
+      assert.deepEqual(session.seen.refused, []);
+      assert.deepEqual(session.seen.outside, []);
+    } finally {
+      await session.browser.close();
+    }
+    const waiting = await posts();
+    const held = waiting.find(({ file }) => file === `articles/${ids.release}.md`);
+    assert.equal(held.status, 'held-back');
+    assert.equal(held.heldBy.id, ids.report);
+    assert.equal(waiting.find(({ file }) => file === `articles/${ids.report}.md`).status, 'scheduled');
+  });
+
+  test('goes out in one build at the moment the later member is due, the earlier one held until then', async () => {
+    const address = ({ slug }) => `${site.origin.site}/${slug}/`;
+    // A minute after the earlier moment, which the clock looks at each minute, the release still waits.
+    await wait(Math.max(0, new Date(moments.earlier).getTime() + 70_000 - Date.now()));
+    if (Date.now() < new Date(moments.later).getTime()) assert.equal((await fetch(address(DEMO_SET.release))).status, 404, 'held until the report is due');
+    const deadline = new Date(moments.later).getTime() + 150_000;
+    let out = false;
+    while (!out && Date.now() < deadline) {
+      out = (await Promise.all(Object.values(DEMO_SET).map(async (one) => (await fetch(address(one))).status === 200))).every(Boolean);
+      if (!out) await wait(2000);
+    }
+    assert.ok(out, 'both are on the site');
+    for (const one of Object.values(DEMO_SET)) assert.match(await (await fetch(address(one))).text(), new RegExp(one.words));
+    // One build is one commit of the content repository, which brought both.
+    const first = async (slug) => (await api(`/repos/${site.name}/content/commits?path=articles/${slug}.md&limit=50`)).at(-1).sha;
+    assert.equal(await first(DEMO_SET.release.slug), await first(DEMO_SET.report.slug));
+    for (const one of Object.values(DEMO_SET)) assert.match(await text('content', `articles/${one.slug}.md`), new RegExp(`^date: ${moments.later}$`, 'm'));
+  }, { timeout: 900_000 });
 });
