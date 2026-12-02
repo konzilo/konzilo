@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -171,6 +171,42 @@ test('leaves the mark out of the content folder a copy fills, before and after t
     assert.deepEqual([later.scheduled, later.unmarked], [[], [QUAY, RELEASE]]);
     for (const path of [QUAY, RELEASE, REPORT]) assert.doesNotMatch(readFileSync(join(site, 'content-after', path), 'utf8'), /publishedWith|the-lamp-report\.md/, path);
     assert.equal(readFileSync(join(site, 'content-after', RELEASE), 'utf8'), post('The lamp release', { date: EARLIER }));
+  } finally {
+    rmSync(site, { recursive: true, force: true });
+  }
+});
+
+// The mark is taken out of the text, so the rest of the file stays as the demo content wrote it,
+// and the content folder holds what YAML reads there: no key that YAML reads as the mark, and
+// frontmatter that YAML still reads.
+test('leaves the mark out of a copied post however YAML may write it, a blank line in its list or its key quoted', () => {
+  const site = demoWith({
+    [QUAY]: '---\ntitle: "Lamps along the quay"\npublishedWith:\n  - articles/a.md\n\n  - articles/b.md\ndate: 2026-10-20T08:00:00Z\n---\n\nThe lamps are lit.\n',
+    [REPORT]: '---\ntitle: "The lamp report"\n"publishedWith" : [articles/x.md]\ndate: 2026-10-20T08:00:00Z\n---\n\nThe lamps are lit.\n',
+    [RELEASE]: '---\ntitle: "The lamp release"\n\'publishedWith\': articles/y.md\ndate: 2026-10-20T08:00:00Z\n---\n\nThe lamps are lit.\n',
+  });
+  try {
+    const { unmarked } = copyDemoContent(site, join(site, 'content'), { now: AFTER });
+    assert.deepEqual(unmarked, [QUAY, RELEASE, REPORT]);
+    assert.equal(readFileSync(join(site, 'content', RELEASE), 'utf8'), '---\ntitle: "The lamp release"\ndate: 2026-10-20T08:00:00Z\n---\n\nThe lamps are lit.\n');
+    assert.equal(readFileSync(join(site, 'content', QUAY), 'utf8'), '---\ntitle: "Lamps along the quay"\ndate: 2026-10-20T08:00:00Z\n---\n\nThe lamps are lit.\n');
+    assert.equal(readFileSync(join(site, 'content', REPORT), 'utf8'), '---\ntitle: "The lamp report"\ndate: 2026-10-20T08:00:00Z\n---\n\nThe lamps are lit.\n');
+  } finally {
+    rmSync(site, { recursive: true, force: true });
+  }
+});
+
+// Where the mark is written in a way the copy cannot take out line by line, such as inside
+// frontmatter written as one flow mapping, the copy stops, naming the post, and leaves no content
+// folder behind, so that the next run copies the demo content again once the post is mended.
+test('stops a copy, naming the post, and leaves no content folder, where it cannot take the mark out', () => {
+  const site = demoWith({
+    [QUAY]: post('Lamps along the quay', { date: '2026-10-20T08:00:00Z' }),
+    [REPORT]: '---\n{ title: "The lamp report", publishedWith: [articles/x.md], date: 2026-10-20T08:00:00Z }\n---\n\nThe lamps are lit.\n',
+  });
+  try {
+    assert.throws(() => copyDemoContent(site, join(site, 'content'), { now: AFTER }), /articles\/the-lamp-report\.md.*publishedWith/);
+    assert.equal(existsSync(join(site, 'content')), false);
   } finally {
     rmSync(site, { recursive: true, force: true });
   }

@@ -18,7 +18,7 @@
 // out, each a scheduled post or a draft, and the key out of any post it copies, so that the content
 // folder never holds it.
 
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
@@ -74,10 +74,13 @@ export function isDraft(fields) {
   return fields.status === DRAFT;
 }
 
+// The key at the start of a line of frontmatter, bare or quoted, as YAML may write it.
+const PUBLISHED_WITH_KEY = new RegExp(`^(["']?)${PUBLISHED_WITH}\\1[ \\t]*:`);
+
 /**
  * A post's content file without the publishing set demo content may say in its frontmatter: the
- * key `publishedWith` and its value, the lines below it that go on with it, the rest of the file
- * as it is, Windows line endings as the others.
+ * key `publishedWith`, bare or quoted, and its value, the lines below it that go on with it, blank
+ * ones among them, the rest of the file as it is, Windows line endings as the others.
  * @param {string} text a post's content file
  * @returns {string}
  */
@@ -91,17 +94,37 @@ export function withoutPublishedWith(text) {
   let within = false;
   for (const [at, line] of lines.entries()) {
     if (at > 0 && at < end) {
-      if (line.startsWith(`${PUBLISHED_WITH}:`)) {
+      if (PUBLISHED_WITH_KEY.test(line)) {
         within = true;
         continue;
       }
-      // A line that goes on with the value, indented or an item of a list.
-      if (within && /^(?:[ \t]|-(?:[ \t]|\r?$))/.test(line)) continue;
+      // A line that goes on with the value: blank, indented or an item of a list.
+      if (within && /^(?:\s*$|[ \t]|-(?:[ \t]|\r?$))/.test(line)) continue;
     }
     within = false;
     kept.push(line);
   }
   return kept.join('\n');
+}
+
+/**
+ * A post's content file without its publishing set, as withoutPublishedWith() gives it, checked
+ * by reading its frontmatter as YAML again.
+ * @param {string} text a post's content file
+ * @param {string} path the post's path in the demo content, which an error names
+ * @returns {string}
+ * @throws {Error} where the frontmatter left still holds the key, or is no longer YAML
+ */
+function unmarked(text, path) {
+  const left = withoutPublishedWith(text);
+  let fields;
+  try {
+    ({ fields } = readPost(left));
+  } catch (error) {
+    throw new Error(`${path}: its frontmatter is no YAML once ${PUBLISHED_WITH} is taken out of it: ${error.message}`);
+  }
+  if (Object.hasOwn(fields, PUBLISHED_WITH)) throw new Error(`${path}: ${PUBLISHED_WITH} is written where a copy cannot take it out, so write it as a key on a line of its own`);
+  return left;
 }
 
 /**
@@ -115,9 +138,21 @@ export function withoutPublishedWith(text) {
  */
 export function copyDemoContent(site, content, { now = new Date() } = {}) {
   const from = demoContentOf(site);
+  const fresh = !existsSync(content);
+  try {
+    return copied(from, content, now);
+  } catch (error) {
+    // A content folder only partly filled would be kept as it is by the next run.
+    if (fresh) rmSync(content, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+function copied(from, content, now) {
   const scheduled = [];
   const drafts = [];
-  const unmarked = [];
+  const marked = [];
+  const texts = new Map();
   cpSync(from, content, {
     recursive: true,
     filter: (path) => {
@@ -129,13 +164,14 @@ export function copyDemoContent(site, content, { now = new Date() } = {}) {
       left?.push(inner);
       if (left !== null) return false;
       // Written below without it.
-      if (Object.hasOwn(fields, PUBLISHED_WITH)) unmarked.push(inner);
+      if (Object.hasOwn(fields, PUBLISHED_WITH)) marked.push(inner);
       return !Object.hasOwn(fields, PUBLISHED_WITH);
     },
   });
-  for (const inner of unmarked) {
+  for (const inner of marked) texts.set(inner, unmarked(readFileSync(join(from, inner), 'utf8'), inner));
+  for (const [inner, text] of texts) {
     mkdirSync(dirname(join(content, inner)), { recursive: true });
-    writeFileSync(join(content, inner), withoutPublishedWith(readFileSync(join(from, inner), 'utf8')));
+    writeFileSync(join(content, inner), text);
   }
-  return { from, scheduled: scheduled.sort(), drafts: drafts.sort(), unmarked: unmarked.sort() };
+  return { from, scheduled: scheduled.sort(), drafts: drafts.sort(), unmarked: marked.sort() };
 }
