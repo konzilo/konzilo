@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The site template's README says how a site that `new-site` has just made is wired to Konzilo Design, a design package, by that package's own command, `konzilo-design wire`, from its release 0.23.0, and links its guide.
+
 ## [0.21.0] – 2026-12-02
 
 ### Added
