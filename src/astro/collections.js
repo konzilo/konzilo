@@ -74,7 +74,7 @@ export function collections(site, { groups } = {}) {
   return Object.fromEntries([
     ...Object.values(types).map((type) => [
       type.collection,
-      defineCollection({ loader: loader(postFiles(type, inFolders(type.hierarchical ? '**/*.md' : '*.md'), tags), { type, tags, forms }), schema: ({ image }) => z.strictObject(postSchema(type, image, timeZone)) }),
+      defineCollection({ loader: loader(postFiles(type, inFolders(type.hierarchical ? '**/*.md' : '*.md'), tags), { type, tags, forms, timeZone }), schema: ({ image }) => z.strictObject(postSchema(type, image, timeZone)) }),
     ]),
     ...Object.values(taxonomies).map((taxonomy) => [
       taxonomy.collection,
@@ -93,7 +93,7 @@ export function collections(site, { groups } = {}) {
     ['settings', defineCollection({
       loader: loader(tags === null
         ? { pattern: 'settings.json', base: contentFolder(), generateId: () => SETTINGS_ENTRY }
-        : { pattern: `${alternatives(tags)}.json`, base: `${contentFolder()}/settings`, generateId: ({ entry }) => entry.replace(/\.json$/, '') }, { settings, groups: applied, tags }),
+        : { pattern: `${alternatives(tags)}.json`, base: `${contentFolder()}/settings`, generateId: ({ entry }) => entry.replace(/\.json$/, '') }, { settings, groups: applied, tags, timeZone }),
       schema: ({ image }) => z.strictObject({
         ...identitySchema(image),
         ...settingsSchema(settings, image, types, timeZone),
@@ -439,7 +439,10 @@ function postFiles(type, pattern, tags) {
 
 // The files of a collection, as `glob` finds them. Astro keeps what it has
 // read between runs and reads again only the files that change, so when the
-// description of the collection changes, it forgets what it read.
+// description of the collection changes, it forgets what it read. A post
+// type's and the settings' description has the site's time zone, which
+// a field of type `date` is stored as a Date by (dayOfField()), so a changed
+// zone reads every post and the settings again (ADR 0083).
 function loader(found, declared) {
   const files = glob(found);
   const described = createHash('sha256').update(JSON.stringify(declared)).digest('hex');

@@ -1,7 +1,8 @@
 // A site's time zone in its static build: a post's page is at the address its date's day in the
 // site's zone gives, and says that day, while a field of type `date` says the day it holds, behind
-// UTC as well as ahead of it; a template is handed the zone beside the language tag; the sitemap
-// keeps the moment with its offset.
+// UTC as well as ahead of it, and still after the zone changes with Astro's data store kept between
+// builds; a template is handed the zone beside the language tag; the sitemap keeps the moment with
+// its offset.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -9,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { astroConfig, astroEnvironment, nodeSync } from './lib/astro.js';
+import { astroConfig, astroEnvironment, CACHE_DIR, nodeSync } from './lib/astro.js';
 import { post, siteSettingsArgs, writeContent } from './lib/content.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -36,27 +37,43 @@ const sources = {
     '}',
     'const { entry } = Astro.props;',
     '---',
+    '<p class="title">{entry.data.title}</p>',
     '<p class="date">{longDate(entry.data.date, Astro.url)}</p>',
     '{entry.data.opens && <p class="opens">{longDate(entry.data.opens, Astro.url)}</p>}',
+    '{entry.data.opens && <p class="opens-moment">{entry.data.opens.toISOString()}</p>}',
     '',
   ].join('\n'),
   'src/pages/public-site.json.js': `import { publicSite } from ${integration};\n\nexport const GET = () => new Response(JSON.stringify(publicSite()));\n`,
 };
 
 // A site repository in `timeZone`, its posts written as the intake writes them, built by Astro.
+// Its `rebuild(timeZone)` declares the zone and builds the same files again, keeping Astro's data
+// store from the build before, as the builder and a site's own builds keep it.
 function build(timeZone, posts) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-time-zone-'));
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
-  for (const [path, contents] of Object.entries({ ...sources, 'site-description.json': JSON.stringify({ language: 'en_GB', timeZone, types }) })) {
+  for (const [path, contents] of Object.entries(sources)) {
     mkdirSync(dirname(join(repository, path)), { recursive: true });
     writeFileSync(join(repository, path), contents);
   }
+  const declare = (zone) => writeFileSync(join(repository, 'site-description.json'), JSON.stringify({ language: 'en_GB', timeZone: zone, types }));
+  declare(timeZone);
   siteSettingsArgs(repository);
   const exported = writeContent(repository, posts);
   assert.equal(exported.status, 0, exported.stderr);
-  const built = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
-  const output = (path) => readFileSync(join(repository, 'dist', path), 'utf8');
-  return { repository, built, output, has: (path) => existsSync(join(repository, 'dist', path)) };
+  const run = () => nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
+  const site = {
+    repository,
+    built: run(),
+    output: (path) => readFileSync(join(repository, 'dist', path), 'utf8'),
+    has: (path) => existsSync(join(repository, 'dist', path)),
+    store: join(repository, CACHE_DIR, 'data-store.json'),
+    rebuild: (zone) => {
+      declare(zone);
+      site.built = run();
+    },
+  };
+  return site;
 }
 
 const story = (slug, date, opens) => post({ ID: slug.length, type: 'story', slug, title: slug, date, meta: { field_opens: [new Date(`${opens}T00:00:00Z`)] } });
@@ -94,5 +111,40 @@ describe('a build of a site in America/New_York', () => {
     const page = site.output('2026/11/04/early/index.html');
     assert.equal(shown(page, 'date'), '4 November 2026');
     assert.equal(shown(page, 'opens'), '5 November 2026');
+  });
+});
+
+describe('a build of the same files after the site\'s zone changes, its data store kept', () => {
+  let site;
+  before(() => {
+    site = build('Europe/Stockholm', [{ ...story('noon', '2026-11-05 12:00:00', '2026-11-05'), title: 'Read from the file' }]);
+  });
+  after(() => rmSync(site.repository, { recursive: true, force: true }));
+
+  test('writes a field of type date the day it holds in Europe/Stockholm, at midnight UTC', () => {
+    assert.equal(site.built.status, 0, `${site.built.stdout}\n${site.built.stderr}`);
+    const page = site.output('2026/11/05/noon/index.html');
+    assert.equal(shown(page, 'opens'), '5 November 2026');
+    assert.equal(shown(page, 'opens-moment'), '2026-11-05T00:00:00.000Z');
+  });
+
+  test('reuses the stored entries when the zone has not changed', () => {
+    // A title only the data store holds, never the post's file: a page that says it was made from
+    // the stored entry, not from the file read again.
+    const stored = readFileSync(site.store, 'utf8');
+    assert.ok(stored.includes('"Read from the file"'), 'the data store holds the post\'s title');
+    writeFileSync(site.store, stored.replaceAll('"Read from the file"', '"Kept in the store"'));
+    site.rebuild('Europe/Stockholm');
+    assert.equal(site.built.status, 0, `${site.built.stdout}\n${site.built.stderr}`);
+    assert.equal(shown(site.output('2026/11/05/noon/index.html'), 'title'), 'Kept in the store');
+  });
+
+  test('writes the same day in America/New_York, its Date at noon UTC, with no store to clear', () => {
+    site.rebuild('America/New_York');
+    assert.equal(site.built.status, 0, `${site.built.stdout}\n${site.built.stderr}`);
+    const page = site.output('2026/11/05/noon/index.html');
+    assert.equal(shown(page, 'opens'), '5 November 2026');
+    assert.equal(shown(page, 'opens-moment'), '2026-11-05T12:00:00.000Z');
+    assert.equal(shown(page, 'title'), 'Read from the file');
   });
 });
