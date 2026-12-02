@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A field of the type `date`, a post's or a setting's, keeps the day it holds after the site's time zone changes, at the next build, with no data store to clear: the first build in a new zone reads every post and the settings again, where a build kept the day it had in the old zone, so that a site moved from a zone ahead of UTC to one behind it wrote such a field as the day before. A build in the same zone reuses what Astro has stored, as before.
+
 ## [0.19.0] – 2026-12-02
 
 ### Added
