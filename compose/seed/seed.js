@@ -153,7 +153,8 @@ async function pushDemoContent(token) {
   writeFileSync(join(folder, '.gitattributes'), GIT_ATTRIBUTES);
   // The demo content's bodies are copied as they are, so the seed reads none.
   const description = readSiteDescriptionWithoutTakenComponents(`${SITE}/site-description.json`);
-  for (const { path, content } of demoSource(description, demoContentOf(SITE))) {
+  // A mark of a publishing set the seed reads as none it says, naming the post (ADR 0025).
+  for (const { path, content } of demoSource(description, demoContentOf(SITE), { warn: (line) => console.log(`seed: ${line}`) })) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), content);
   }

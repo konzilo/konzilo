@@ -11,14 +11,21 @@
 // without Compose, which has no live preview, leaves it out, whatever its date. Both ask here
 // too, so that they cannot disagree on which post that is. The page for addresses not found is
 // neither, whatever its date and status, since it has no address at which it could wait.
+//
+// A post whose frontmatter lists others under `publishedWith`, by their paths in the demo content,
+// a key that only demo content carries too, is set to be published with them, a publishing set
+// (ADR 0084), which the seed writes into the file of sets. A copy without Compose leaves the members
+// out, each a scheduled post or a draft, and the key out of any post it copies, so that the content
+// folder never holds it.
 
-import { cpSync, existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { isObject } from './checks.js';
 import { DRAFT } from './format/post-status.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from './format/not-found.js';
+import { PUBLISHED_WITH } from './format/publishing-sets.js';
 
 // The folder, in a site repository, that holds its own demo content.
 const SITE_DEMO_CONTENT = 'demo-content';
@@ -68,27 +75,67 @@ export function isDraft(fields) {
 }
 
 /**
+ * A post's content file without the publishing set demo content may say in its frontmatter: the
+ * key `publishedWith` and its value, the lines below it that go on with it, the rest of the file
+ * as it is, Windows line endings as the others.
+ * @param {string} text a post's content file
+ * @returns {string}
+ */
+export function withoutPublishedWith(text) {
+  const lines = text.split('\n');
+  const fence = (line) => /^---\r?$/.test(line);
+  if (!fence(lines[0] ?? '')) return text;
+  const end = lines.findIndex((line, at) => at > 0 && fence(line));
+  if (end === -1) return text;
+  const kept = [];
+  let within = false;
+  for (const [at, line] of lines.entries()) {
+    if (at > 0 && at < end) {
+      if (line.startsWith(`${PUBLISHED_WITH}:`)) {
+        within = true;
+        continue;
+      }
+      // A line that goes on with the value, indented or an item of a list.
+      if (within && /^(?:[ \t]|-(?:[ \t]|\r?$))/.test(line)) continue;
+    }
+    within = false;
+    kept.push(line);
+  }
+  return kept.join('\n');
+}
+
+/**
  * Copy a site repository's demo content into a content folder, all but each post that is a
- * draft or scheduled at `now`, the page for addresses not found never among them.
+ * draft or scheduled at `now`, the page for addresses not found never among them, and a post's
+ * publishing set out of each post it copies.
  * @param {string} site the site repository's folder
  * @param {string} content the content folder to fill
  * @param {{ now?: Date }} [options] `now`, the moment of copying, after which a post's date makes it scheduled
- * @returns {{ from: string, scheduled: string[], drafts: string[] }} the folder copied, and each post left out, scheduled or a draft, by its path in it
+ * @returns {{ from: string, scheduled: string[], drafts: string[], unmarked: string[] }} the folder copied; each post left out, scheduled or a draft; and each post copied without the publishing set it said, by its path in it
  */
 export function copyDemoContent(site, content, { now = new Date() } = {}) {
   const from = demoContentOf(site);
   const scheduled = [];
   const drafts = [];
+  const unmarked = [];
   cpSync(from, content, {
     recursive: true,
     filter: (path) => {
       const inner = path.slice(from.length + 1);
-      if (!path.endsWith('.md') || inner === NOT_FOUND_FILE || inner.startsWith(`${NOT_FOUND_FOLDER}/`)) return true;
+      if (!path.endsWith('.md')) return true;
       const { fields } = readPost(readFileSync(path, 'utf8'));
-      const left = isDraft(fields) ? drafts : isScheduled(fields, now) ? scheduled : null;
+      const always = inner === NOT_FOUND_FILE || inner.startsWith(`${NOT_FOUND_FOLDER}/`);
+      const left = always ? null : isDraft(fields) ? drafts : isScheduled(fields, now) ? scheduled : null;
       left?.push(inner);
-      return left === null;
+      if (left !== null) return false;
+      // Written below without it.
+      if (Object.hasOwn(fields, PUBLISHED_WITH)) unmarked.push(inner);
+      return !Object.hasOwn(fields, PUBLISHED_WITH);
     },
   });
-  return { from, scheduled: scheduled.sort(), drafts: drafts.sort() };
+  for (const inner of unmarked) {
+    mkdirSync(dirname(join(content, inner)), { recursive: true });
+    writeFileSync(join(content, inner), withoutPublishedWith(readFileSync(join(from, inner), 'utf8')));
+  }
+  return { from, scheduled: scheduled.sort(), drafts: drafts.sort(), unmarked: unmarked.sort() };
 }

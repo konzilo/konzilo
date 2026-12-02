@@ -44,3 +44,24 @@ export async function writeOwnDemoContent(folder) {
   // What a build keeps of which post each file is, which demo content has no use for.
   rmSync(join(folder, '.post-ids.json'), { force: true });
 }
+
+// Two articles of a site's own demo content dated ahead, set to be published with one another, a
+// publishing set (ADR 0084), which the release says under `publishedWith`, as demo content does
+// (ADR 0025): the release due first, at `earlier`, and the report at `later`.
+export const DEMO_SET = Object.freeze({
+  release: { title: 'The lamp release', slug: 'the-lamp-release', words: 'The guild releases its report on the lamps.' },
+  report: { title: 'The lamp report', slug: 'the-lamp-report', words: 'Every lamp on the quay was counted this winter.' },
+});
+
+// Writes them into `folder`, which writeOwnDemoContent() has filled, each from its article.
+export function writeDemoSet(folder, { earlier, later }) {
+  const article = readFileSync(join(folder, 'articles', `${OWN_DEMO.article.address.slice(1, -1)}.md`), 'utf8');
+  const write = ({ title, slug, words }, date, publishedWith) => writeFileSync(join(folder, 'articles', `${slug}.md`), article
+    .replaceAll(OWN_DEMO.article.title, title)
+    .replace(OWN_DEMO.article.words, words)
+    .replace(/^date: .*$/m, `date: ${date}`)
+    .replace(/^modified: .*\n/m, '')
+    .replace(/^topics: .*$/m, (line) => (publishedWith ? `${line}\npublishedWith: [${publishedWith}]` : line)));
+  write(DEMO_SET.release, earlier, `articles/${DEMO_SET.report.slug}.md`);
+  write(DEMO_SET.report, later);
+}

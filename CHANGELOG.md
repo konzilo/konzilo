@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Demo content may hold a publishing set: posts dated ahead or drafts whose frontmatter lists the others under `publishedWith`, by their files' paths in the demo content. A new local copy in Compose starts with the set in its source repository, so each member's form names the others under *Published with*, the *Publishing* page shows them waiting together, and they go out in one build when the last is due. A mark on a post the seed makes published is read as none, and the seed's log names the post. `npm run dev` and `npm run build` leave the key out of the content folder, and say of each post they copied without it.
+
 ## [0.21.1] – 2026-12-02
 
 ### Changed
