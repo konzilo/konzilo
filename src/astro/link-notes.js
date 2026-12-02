@@ -24,9 +24,10 @@
 // markup from the pager's data, comes a line that says which page of how
 // many is printed and gives the address of the list's first page, whole, on
 // the public origin, in the page's language. A pager says its page by the
-// link marked `aria-current="page"`, its count by its highest number, and
-// its first page by the link numbered 1, which every pager holds. A pager
-// that does not say all three gets no line. The line is written whether the
+// element marked `aria-current="page"`, its count by its highest number, and
+// its first page by the link numbered 1, which every pager holds but on the
+// first page, where the current page may be no link. A pager that does not
+// say all three gets no line. The line is written whether the
 // notes are on or off.
 //
 // What it writes carries PRINT_MARK, which the Markdown alternate leaves out,
@@ -51,7 +52,8 @@ import { holdHtml } from './markdown-alternates.js';
 
 export { PRINT_MARK };
 
-// The classes of what is written, which docs/site-design.md names for a design to draw.
+// The classes of what is written, which docs/site-design.md names for a design to draw, and
+// which the markup below writes out in full, as tests/site-design.test.js reads them.
 const NOTE = 'konzilo-link-note';
 const NOTES = 'konzilo-link-notes';
 const LINE = 'konzilo-printed-page';
@@ -122,23 +124,26 @@ function shown(url) {
   }
 }
 
-// What a pager says: { page, count, first }, the page printed, the number of
-// pages and the address of the first page's link, or null where it does not
-// say all three.
-function pagerSays(pager) {
+// What a pager says: { page, count, first }, the page printed, by the element
+// marked `aria-current="page"`, a link or not; the number of pages, its
+// highest number; and the address of the first page, its link numbered 1, or
+// `own`, the page's own address, on the first page where that is no link. Null
+// where it does not say all three.
+function pagerSays(pager, own) {
   const numbered = [];
   let page = null;
   walk(pager, (node) => {
-    if (node.tagName !== 'a') return true;
     const words = wordsOf(node).trim();
-    if (/^\d+$/.test(words)) {
+    if (!/^\d+$/.test(words)) return true;
+    if (attributeOf(node, 'aria-current') === 'page') page = Number(words);
+    if (node.tagName === 'a') {
       numbered.push({ number: Number(words), href: attributeOf(node, 'href') });
-      if (attributeOf(node, 'aria-current') === 'page') page = Number(words);
+      return false;
     }
-    return false;
+    return true;
   });
-  const first = numbered.find(({ number }) => number === 1)?.href;
-  const count = Math.max(0, ...numbered.map(({ number }) => number));
+  const first = numbered.find(({ number }) => number === 1)?.href ?? (page === 1 ? own : undefined);
+  const count = Math.max(page ?? 0, ...numbered.map(({ number }) => number));
   return page === null || first === undefined || count < 2 ? null : { page, count, first };
 }
 
@@ -177,9 +182,9 @@ export function printedPage(html, { path, origin, base = '/', notes = true, lang
   walk(main, (node) => {
     if (classesOf(node).includes(PAGER)) {
       pagers += 1;
-      const says = pagerSays(node);
+      const says = pagerSays(node, path);
       const first = says && publicAddress(says.first, pageUrl, origin, base);
-      if (first) insertions.push({ at: node.sourceCodeLocation.endOffset, html: `<p class="${LINE}" ${PRINT_MARK}>${escaped(text(lang, 'site.print.page', { page: says.page, count: says.count, address: shown(first) }))}</p>` });
+      if (first) insertions.push({ at: node.sourceCodeLocation.endOffset, html: `<p class="konzilo-printed-page" ${PRINT_MARK}>${escaped(text(lang, 'site.print.page', { page: says.page, count: says.count, address: shown(first) }))}</p>` });
       // A pager does not print, so its links take no note, whatever element holds them.
       return false;
     }
@@ -191,14 +196,14 @@ export function printedPage(html, { path, origin, base = '/', notes = true, lang
     if (samePage || wordsAreAddress(wordsOf(node), url)) return true;
     const address = shown(url);
     if (!numbers.has(address)) numbers.set(address, numbers.size + 1);
-    insertions.push({ at: node.sourceCodeLocation.endOffset, html: `<span class="${NOTE}" ${PRINT_MARK}>[${numbers.get(address)}]</span>` });
+    insertions.push({ at: node.sourceCodeLocation.endOffset, html: `<span class="konzilo-link-note" ${PRINT_MARK}>[${numbers.get(address)}]</span>` });
     return true;
   });
   if (insertions.length === 0 && pagers === 0) return html;
 
   if (numbers.size > 0) {
-    const items = [...numbers].map(([address, number]) => `<p class="${NOTES}-item"><span class="${NOTES}-number">[${number}]</span> ${escaped(address)}</p>`).join('');
-    insertions.push({ at: main.sourceCodeLocation.endTag.startOffset, html: `<div class="${NOTES}" ${PRINT_MARK}><p class="${NOTES}-heading">${escaped(text(lang, 'site.print.links'))}</p>${items}</div>` });
+    const items = [...numbers].map(([address, number]) => `<p class="konzilo-link-notes-item"><span class="konzilo-link-notes-number">[${number}]</span> ${escaped(address)}</p>`).join('');
+    insertions.push({ at: main.sourceCodeLocation.endTag.startOffset, html: `<div class="konzilo-link-notes" ${PRINT_MARK}><p class="konzilo-link-notes-heading">${escaped(text(lang, 'site.print.links'))}</p>${items}</div>` });
   }
   const style = `<style>${PRINT_STYLE}</style>`;
   const headEnd = head?.sourceCodeLocation?.endTag?.startOffset;

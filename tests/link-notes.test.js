@@ -120,3 +120,9 @@ test('gives no number to the links of a pager drawn without a nav, which does no
   const main = '<div class="konzilo-pager"><a href="/news/">1</a><a href="/news/page/2/" aria-current="page">2</a></div>';
   assert.equal(printedPage(page(main), { path: '/news/page/2/', origin: ORIGIN }), page(`${main}${line('Page 2 of 2 of the list at https://www.example.com/news/')}`, { head: `<title>A page</title>${STYLE}` }));
 });
+
+test('reads the page from a pager that marks it without a link, on the first page and a later one', () => {
+  const own = (current) => `<nav class="konzilo-pager"><ul>${[1, 2, 3].map((n) => (n === current ? `<li><span aria-current="page">${n}</span></li>` : `<li><a href="/news/${n === 1 ? '' : `page/${n}/`}">${n}</a></li>`)).join('')}</ul></nav>`;
+  assert.ok(printedPage(page(own(1)), { path: '/news/', origin: ORIGIN }).includes(`</nav>${line('Page 1 of 3 of the list at https://www.example.com/news/')}`));
+  assert.ok(printedPage(page(own(3)), { path: '/news/page/3/', origin: ORIGIN }).includes(`</nav>${line('Page 3 of 3 of the list at https://www.example.com/news/')}`));
+});
