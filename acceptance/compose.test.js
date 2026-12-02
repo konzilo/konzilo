@@ -247,14 +247,16 @@ describe('a site in Compose', () => {
     }
   });
 
+  // Each of the four on the loopback's two addresses, and on nothing beyond (ADR 0002).
   test('has ports on the web server alone, on this machine alone', () => {
     const services = site.compose('ps', '--format', 'json').trim().split('\n').map((line) => JSON.parse(line));
     const published = services.flatMap((service) => service.Publishers.filter((one) => one.PublishedPort > 0).map((one) => ({ ...one, service: service.Service })));
-    assert.equal(published.length, 4);
+    assert.equal(published.length, 8);
     for (const one of published) {
       assert.equal(one.service, 'web');
-      assert.equal(one.URL, '127.0.0.1');
+      assert.ok(['127.0.0.1', '::1'].includes(one.URL), one.URL);
     }
+    assert.deepEqual(published.filter((one) => one.URL === '::1').map((one) => one.PublishedPort).sort(), published.filter((one) => one.URL === '127.0.0.1').map((one) => one.PublishedPort).sort());
   });
 
   test('runs every container locked down, with no one holding Docker\'s socket', () => {

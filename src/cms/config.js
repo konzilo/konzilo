@@ -35,6 +35,7 @@ import { BUILT_IN_FORMAT, GROUP_PREFIX, GROUP_WIDGET, OWN_FORMAT } from './group
 import { SETTING_WIDGET } from './settings/widget.js';
 import { SERVICE_ID_WIDGET, SERVICES_FILE } from './services/widget.js';
 import { HOST_KINDS, SAFEGUARDS, STORAGE_KINDS } from '../consent/lists.js';
+import { isLocalName, LOOPBACK } from '../local-names.js';
 
 // How deep a menu's entries go in the form. Sveltia has no recursive field.
 const MENU_DEPTH = 3;
@@ -49,15 +50,13 @@ const POST_TITLE = `${GROUP_PREFIX}name.title`;
 const TRANSLATED = { i18n: true };
 const SAME_IN_EACH = { i18n: 'duplicate' };
 
-// The loopback's names, each of which a local copy answers on as on any other (ADR 0002).
-const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
-
 // Every public host the site at the origin `site` answers on, each with its port where it has one:
-// its own, and on the loopback each of the loopback's names at its port, as a local copy answers
-// on them all; a server's site answers on its one host.
+// its own, and for a local copy, by whichever local name it goes by, each of the loopback's names
+// at its port, as a local copy answers on them all (ADR 0002); a server's site answers on its one
+// host.
 function publicHosts(site) {
   const { host, hostname, port } = new URL(site);
-  if (!LOOPBACK.includes(hostname)) return [host];
+  if (!isLocalName(hostname)) return [host];
   return [host, ...LOOPBACK.filter((name) => name !== hostname).map((name) => (port ? `${name}:${port}` : name))];
 }
 

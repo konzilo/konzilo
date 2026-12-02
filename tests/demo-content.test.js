@@ -316,7 +316,8 @@ describe('konzilo-demo-content', () => {
 
   after(() => rmSync(folder, { recursive: true, force: true }));
 
-  for (const origin of [undefined, 'http://localhost:4321']) {
+  // A local copy goes by any local name (ADR 0002).
+  for (const origin of [undefined, 'http://localhost:4321', 'http://127.0.0.1:4321', 'http://[::1]:4321', 'http://acme.localhost:4321']) {
     test(`fills a local copy with no content, ${origin ?? 'with no origin given'}`, () => {
       const { status, content, stderr } = run(origin);
       assert.equal(status, 0, stderr);

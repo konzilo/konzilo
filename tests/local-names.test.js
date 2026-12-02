@@ -1,0 +1,56 @@
+// The names a local copy may go by (ADR 0002, ADR 0041): `localhost`, the loopback's two
+// addresses and a name of any depth under `.localhost`, each over `http`, which no browser lets
+// leave the machine, and which the build takes as a local copy's origin.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { origin } from '../src/astro/public-site.js';
+import { policySource } from '../src/local-names.js';
+
+const built = (value) => origin({ KONZILO_ORIGIN: value });
+
+test('builds a local copy for any local name, with a port or without, as for a public host', () => {
+  for (const value of [
+    'http://localhost:8080',
+    'http://localhost',
+    'http://127.0.0.1:8080',
+    'http://[::1]:8080',
+    'http://acme.localhost:8080',
+    'http://a.acme.localhost:8080',
+    'https://www.example.com',
+  ]) {
+    assert.equal(built(value), value, value);
+  }
+});
+
+test('refuses any other host over http, and a local name written otherwise than as its origin, naming the local names', () => {
+  for (const value of [
+    'http://example.com:8080',
+    'http://192.168.1.2:8080',
+    'http://localhost.example.com:8080',
+    'http://ACME.localhost:8080',
+    'http://acme.localhost:8080/path',
+    'http://.localhost:8080',
+    'http://127.1:8080',
+  ]) {
+    assert.throws(() => built(value), (error) => {
+      assert.match(error.message, /KONZILO_ORIGIN must be the origin of the public host/, value);
+      assert.match(error.message, /http:\/\/ and localhost, 127\.0\.0\.1, \[::1\] or a name under \.localhost/, value);
+      assert.ok(error.message.includes(JSON.stringify(value)), value);
+      return true;
+    });
+  }
+});
+
+// No browser takes an IPv6 address in a Content Security Policy, and each drops it, so that a policy
+// that names a local copy at [::1] would let nothing of it in (Chromium, Firefox and WebKit,
+// 2026-12-02): such a copy's hosts are named by their scheme, which lets in every host over it.
+test('names an origin in a policy as it is, and one on an IPv6 address by its scheme', () => {
+  assert.equal(policySource('http://localhost:4402'), 'http://localhost:4402');
+  assert.equal(policySource('http://acme.localhost:4402'), 'http://acme.localhost:4402');
+  assert.equal(policySource('http://127.0.0.1:4402'), 'http://127.0.0.1:4402');
+  assert.equal(policySource('https://www.example.com'), 'https://www.example.com');
+  assert.equal(policySource('http://[::1]:4402'), 'http:');
+  assert.equal(policySource('https://[2001:db8::1]'), 'https:');
+});

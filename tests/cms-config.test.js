@@ -146,6 +146,10 @@ test('tells a body\'s field every public host the site answers on, and what each
   });
   const swedish = field(cmsConfig(siteDescription(declared), { ...place, site: 'https://www.example.com', language: 'sv' }).collections.find((one) => one.name === 'articles').fields, 'body');
   assert.deepEqual(swedish.links, { hosts: ['www.example.com'], types: { article: 'Artikel', page: 'Sida', canvas: 'Arbetsyta', report: 'Rapport' }, taxonomies: { topics: 'Ämne' } });
+  // A local copy by any of its names answers on the loopback's too (ADR 0002).
+  const hostsFor = (site) => field(cmsConfig(siteDescription(declared), { ...place, site }).collections.find((one) => one.name === 'articles').fields, 'body').links.hosts;
+  assert.deepEqual(hostsFor('http://acme.localhost:4401'), ['acme.localhost:4401', 'localhost:4401', '127.0.0.1:4401', '[::1]:4401']);
+  assert.deepEqual(hostsFor('http://[::1]:4401'), ['[::1]:4401', 'localhost:4401', '127.0.0.1:4401']);
 });
 
 test('refers to a term and a parent by ID', () => {

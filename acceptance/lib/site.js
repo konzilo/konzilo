@@ -21,13 +21,17 @@ const freePort = () => new Promise((resolve, reject) => {
 
 // `name`: the site's, which names its Compose project and its images, one per site at once.
 // `people`: the site's people, as its `.env` lists them in `KONZILO_PEOPLE`, else the one Admin.
-export async function makeSite({ name = `accept-${process.pid}`, people } = {}) {
+// `localHost`: the local name the copy goes by, as its `.env` sets it in `KONZILO_LOCAL_HOST`,
+// else none, and `localhost` (ADR 0002).
+export async function makeSite({ name = `accept-${process.pid}`, people, localHost } = {}) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-acceptance-')));
   execFileSync(join(core, 'bin/new-site'), [name], { cwd: folder, stdio: 'pipe' });
   const directory = join(folder, name);
   // A setting in the site's `.env`, as a developer writes one, which the next start takes.
   const set = (setting, value) => appendFileSync(join(directory, '.env'), `${setting}=${value}\n`);
   if (people) set('KONZILO_PEOPLE', people);
+  if (localHost) set('KONZILO_LOCAL_HOST', localHost);
+  const host = localHost ?? 'localhost';
   const ports = { site: await freePort(), admin: await freePort(), git: await freePort(), preview: await freePort() };
   const env = {
     ...process.env,
@@ -39,6 +43,7 @@ export async function makeSite({ name = `accept-${process.pid}`, people } = {}) 
   // The shell's would go before the site's own.
   delete env.KONZILO_PEOPLE;
   delete env.KONZILO_ACCOUNT;
+  delete env.KONZILO_LOCAL_HOST;
 
   const compose = (...args) => {
     const run = spawnSync('docker', ['compose', ...args], { cwd: directory, env, encoding: 'utf8' });
@@ -47,10 +52,10 @@ export async function makeSite({ name = `accept-${process.pid}`, people } = {}) 
   };
 
   const origin = {
-    site: `http://localhost:${ports.site}`,
-    admin: `http://localhost:${ports.admin}`,
-    git: `http://localhost:${ports.git}`,
-    preview: `http://localhost:${ports.preview}`,
+    site: `http://${host}:${ports.site}`,
+    admin: `http://${host}:${ports.admin}`,
+    git: `http://${host}:${ports.git}`,
+    preview: `http://${host}:${ports.preview}`,
   };
   const state = (file) => compose('run', '--rm', '--entrypoint', 'cat', 'code', `/state/${file}`).trim();
 
@@ -66,10 +71,10 @@ export async function makeSite({ name = `accept-${process.pid}`, people } = {}) 
     set,
     // Gives a host, `site`, `admin`, `git` or `preview`, a port of its own, free just now, which
     // the next start takes, as a developer's copy does whose port was taken.
-    async move(host) {
-      ports[host] = await freePort();
-      env[`KONZILO_PORT_${host.toUpperCase()}`] = String(ports[host]);
-      origin[host] = `http://localhost:${ports[host]}`;
+    async move(which) {
+      ports[which] = await freePort();
+      env[`KONZILO_PORT_${which.toUpperCase()}`] = String(ports[which]);
+      origin[which] = `http://${host}:${ports[which]}`;
     },
     remove() {
       spawnSync('docker', ['compose', 'down', '--volumes', '--remove-orphans', '--timeout', '2'], { cwd: directory, env });

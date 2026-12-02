@@ -3,9 +3,9 @@
 
 import { chromium, firefox, webkit } from 'playwright-core';
 
-export const ENGINES = { chromium, firefox, webkit };
+import { isLocalName } from '../../src/local-names.js';
 
-const LOCAL = new Set(['localhost', '127.0.0.1']);
+export const ENGINES = { chromium, firefox, webkit };
 
 // `timeZone`: the browser's, by its IANA name, this machine's where none is given.
 export async function openEditor(engine, site, { locale = 'en-GB', timeZone } = {}) {
@@ -17,7 +17,7 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone } = 
   // stopped, as a strict policy would.
   await context.route('**/*', (route) => {
     const url = new URL(route.request().url());
-    if (LOCAL.has(url.hostname) || !url.protocol.startsWith('http')) return route.continue();
+    if (isLocalName(url.hostname) || !url.protocol.startsWith('http')) return route.continue();
     seen.outside.push(url.href);
     return route.abort();
   });

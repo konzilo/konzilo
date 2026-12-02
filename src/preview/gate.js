@@ -20,6 +20,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { request } from 'node:http';
 import { connect } from 'node:net';
 
+import { policySource } from '../local-names.js';
 import { DRAFT_PATH, HEALTH_PATH, MOMENT_PARAMETER, momentKey, NOW, SESSION_PATH, SIGN_IN_PATH, WHERE_PATH } from '../cms/preview/paths.js';
 import { cookieIn } from '../cookies.js';
 import { slugOfAddress } from '../format/documents.js';
@@ -121,16 +122,18 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
   const sessions = new Map();
   // When the dev server last failed to start, while a page waiting for it may tell of it.
   let failedAt = null;
+  // The editor, as this host's policy names what may frame it (local-names.js).
+  const framedBy = policySource(adminOrigin);
   const own = {
     'X-Robots-Tag': 'noindex, nofollow',
     'Cache-Control': 'private, no-cache',
     'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': `frame-ancestors ${adminOrigin}`,
+    'Content-Security-Policy': `frame-ancestors ${framedBy}`,
   };
   // A document keeps what the dev server gives it, its type, its name and its ETag, as the public
   // site serves it (ADR 0051), under the gate's own headers, its policy a bare sandbox, so that
   // script in it never runs in this host's origin, framed for the editor alone.
-  const ownFor = (path, status, headers) => (isDocument(path, status, headers) ? { ...own, 'Content-Security-Policy': `sandbox; frame-ancestors ${adminOrigin}` } : own);
+  const ownFor = (path, status, headers) => (isDocument(path, status, headers) ? { ...own, 'Content-Security-Policy': `sandbox; frame-ancestors ${framedBy}` } : own);
   const forTheEditor = { 'Access-Control-Allow-Origin': adminOrigin, 'Access-Control-Allow-Credentials': 'true', Vary: 'Origin' };
 
   const answer = (outgoing, status, value, headers = {}) => {
@@ -145,7 +148,7 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     const scripts = script === null ? '' : ` script-src 'sha256-${createHash('sha256').update(script).digest('base64')}';`;
     outgoing.writeHead(status, {
       ...own,
-      'Content-Security-Policy': `default-src 'none';${scripts} style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors ${adminOrigin}`,
+      'Content-Security-Policy': `default-src 'none';${scripts} style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors ${framedBy}`,
       'Content-Type': 'text/html; charset=utf-8',
       ...headers,
     });

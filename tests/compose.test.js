@@ -9,7 +9,10 @@ import { dirname, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { parse } from 'yaml';
+
 import { ARRANGEMENT } from '../src/arrangement.js';
+import { policySource } from '../src/local-names.js';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
 
@@ -184,14 +187,132 @@ test('tells the seed its people, and lets the code command, alone with their key
   }
 });
 
+// Compose's file as Compose reads it with `environment` as the site's `.env` and the shell give it:
+// read, with each `<<:` merged, and in each value each `${NAME}`, `${NAME:-default}` and
+// `${NAME-default}` put in, a default within a default too, and `$$` as one `$`.
+const resolved = (environment) => {
+  const put = (text) => {
+    let out = '';
+    for (let at = 0; at < text.length;) {
+      if (text.startsWith('$$', at)) {
+        out += '$';
+        at += 2;
+      } else if (text.startsWith('${', at)) {
+        let depth = 0;
+        let end = at;
+        for (; end < text.length; end += 1) {
+          if (text.startsWith('${', end)) depth += 1;
+          else if (text[end] === '}' && (depth -= 1) === 0) break;
+        }
+        const [, name, colon, sign, fallback] = /^([A-Za-z_][A-Za-z0-9_]*)(?:(:?)([-?])([\s\S]*))?$/.exec(text.slice(at + 2, end));
+        const value = environment[name];
+        const missing = value === undefined || (colon === ':' && value === '');
+        out += sign === '-' && missing ? put(fallback) : value ?? '';
+        at = end + 1;
+      } else {
+        out += text[at];
+        at += 1;
+      }
+    }
+    return out;
+  };
+  const each = (value) => {
+    if (typeof value === 'string') return put(value);
+    if (Array.isArray(value)) return value.map(each);
+    if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, each(one)]));
+    return value;
+  };
+  return each(parse(compose, { merge: true }));
+};
+
+// Where a browser reaches each of the copy's four hosts, as each service is told it, by the host it
+// names: every origin Compose writes, so that one left out of the local name shows here.
+const ORIGINS = {
+  forgejo: { FORGEJO__server__ROOT_URL: 'git', FORGEJO__cors__ALLOW_DOMAIN: 'admin' },
+  'forgejo-init': { FORGEJO__server__ROOT_URL: 'git', FORGEJO__cors__ALLOW_DOMAIN: 'admin' },
+  web: { KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview', KONZILO_ADMIN_ORIGIN: 'admin' },
+  seed: { KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_PREVIEW_ORIGIN: 'preview' },
+  builder: { KONZILO_ORIGIN: 'site', KONZILO_SITE_ORIGIN: 'site', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview' },
+  editors: { KONZILO_PREVIEW_ORIGIN: 'preview', KONZILO_SITE_ORIGIN: 'site' },
+  visitors: { KONZILO_SITE_ORIGIN: 'site' },
+  preview: { KONZILO_SITE_ORIGIN: 'site', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview' },
+};
+const PORTS = { site: '4401', admin: '4402', git: '4403', preview: '4404' };
+const aSite = { KONZILO_SITE: 'acme', ...Object.fromEntries(Object.entries(PORTS).map(([host, port]) => [`KONZILO_PORT_${host.toUpperCase()}`, port])) };
+
+// A local copy goes by one local name, `localhost` where its `.env` sets none (ADR 0002): each of its
+// four hosts at its own port on that name, an IPv6 address in brackets.
+test('writes every origin on the local name the site sets, on localhost where it sets none, each host on its own port', () => {
+  for (const [name, setting] of [['localhost', {}], ['localhost', { KONZILO_LOCAL_HOST: '' }], ['acme.localhost', { KONZILO_LOCAL_HOST: 'acme.localhost' }], ['[::1]', { KONZILO_LOCAL_HOST: '[::1]' }], ['127.0.0.1', { KONZILO_LOCAL_HOST: '127.0.0.1' }]]) {
+    const { services } = resolved({ ...aSite, ...setting });
+    for (const [service, origins] of Object.entries(ORIGINS)) {
+      for (const [variable, host] of Object.entries(origins)) {
+        const written = `http://${name}:${PORTS[host]}${variable === 'FORGEJO__server__ROOT_URL' ? '/' : ''}`;
+        assert.equal(services[service].environment[variable], written, `${service} ${variable} on ${name}`);
+      }
+      // And no other origin that names a host of the copy.
+      for (const [variable, value] of Object.entries(services[service].environment)) {
+        if (/^https?:\/\//.test(value)) assert.ok(Object.hasOwn(origins, variable), `${service} ${variable} is listed`);
+      }
+    }
+    for (const [service, { environment }] of Object.entries(services)) {
+      if (!Object.hasOwn(ORIGINS, service)) for (const value of Object.values(environment ?? {})) assert.doesNotMatch(String(value), /^https?:\/\//, service);
+    }
+    // Nothing left on localhost where the copy goes by another name: what within the copy reaches the
+    // web server goes by 127.0.0.1, and a mail's sender is no host.
+    if (name !== 'localhost') assert.doesNotMatch(JSON.stringify(services), /\/\/localhost\b/, name);
+  }
+});
+
+// The web server's own network names it by the local name too, so that what shares its network, the
+// seed, `builder` and `preview`, reaches Forgejo by the address an LFS answer names, whatever the
+// machine's resolver makes of a name under .localhost.
+test('lets what shares the web server\'s network reach it by the local name', () => {
+  for (const [name, setting] of [['localhost', {}], ['acme.localhost', { KONZILO_LOCAL_HOST: 'acme.localhost' }]]) {
+    const { services } = resolved({ ...aSite, ...setting });
+    assert.deepEqual(services.web.networks, { default: { aliases: [name] }, search: null, visitors: null });
+    for (const service of ['seed', 'builder', 'preview']) assert.equal(services[service].network_mode, 'service:web', service);
+  }
+});
+
+// The editor's policy names Forgejo and the live preview as policySource() does, at each request,
+// from the origins Compose hands the web server: one at [::1], which no policy can name, by its
+// scheme (ADR 0002).
+test('names Forgejo and the live preview in the editor\'s policy as a policy can, on an IPv6 address by the scheme', () => {
+  const caddyfile = read('compose/web/Caddyfile');
+  const admin = /^:\{\$KONZILO_PORT_ADMIN\} \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
+  const policy = /^\t{3}Content-Security-Policy "([^"]+)"$/m.exec(admin)[1];
+  assert.doesNotMatch(policy, /\{\$KONZILO_[A-Z]+_ORIGIN\}/, 'no origin as Compose writes it');
+  for (const [name, placeholder] of [['FORGEJO', 'konzilo_forgejo_source'], ['PREVIEW', 'konzilo_preview_source']]) {
+    const [, rules] = new RegExp(`^\\t{2}map \\{env\\.KONZILO_${name}_ORIGIN\\} \\{${placeholder}\\} \\{\\n([\\s\\S]*?)\\n\\t{2}\\}$`, 'm').exec(admin) ?? [];
+    assert.ok(rules, `a map of KONZILO_${name}_ORIGIN`);
+    const [, pattern, replacement] = /^\t{3}~(\S+) "([^"]+)"$/m.exec(rules);
+    assert.match(rules, new RegExp(`^\\t{3}default \\{env\\.KONZILO_${name}_ORIGIN\\}$`, 'm'));
+    // Caddy's map, a regular expression and else the default, as JavaScript reads the same.
+    const mapped = (origin) => (new RegExp(pattern).test(origin) ? origin.replace(new RegExp(`${pattern}.*$`), replacement.replace('${1}', '$1')) : origin);
+    for (const origin of ['http://localhost:4402', 'http://acme.localhost:4402', 'http://127.0.0.1:4402', 'http://[::1]:4402', 'https://www.example.com']) {
+      assert.equal(mapped(origin), policySource(origin), origin);
+    }
+    assert.ok(policy.includes(`{${placeholder}}`), placeholder);
+  }
+  assert.match(policy, /connect-src 'self' blob: data: \{konzilo_forgejo_source\} \{konzilo_preview_source\};/);
+  assert.match(policy, /frame-src \{konzilo_preview_source\};/);
+  assert.match(policy, /img-src 'self' data: blob: \{konzilo_forgejo_source\};/);
+  assert.match(policy, /media-src 'self' blob: \{konzilo_forgejo_source\};/);
+});
+
+// On the loopback's two addresses, so that each host answers at http://[::1]:<port> as at
+// http://127.0.0.1:<port>, whichever local name the copy goes by, and on nothing beyond.
 test('publishes ports on the web server alone, and on this machine alone', () => {
   const blocks = compose.split(/^ {2}(?=[a-z-]+:\n)/m);
   const withPorts = blocks.filter((block) => /^ {4}ports:/m.test(block));
   assert.equal(withPorts.length, 1);
   assert.match(withPorts[0], /^web:/);
-  const ports = /^ {4}ports:\n((?: {6}- .*\n)+)/m.exec(withPorts[0])[1].trim().split('\n');
-  assert.equal(ports.length, 4);
-  for (const port of ports) assert.match(port, /- 127\.0\.0\.1:/);
+  for (const setting of [{}, { KONZILO_LOCAL_HOST: '[::1]' }, { KONZILO_LOCAL_HOST: 'acme.localhost' }]) {
+    const { ports } = resolved({ ...aSite, ...setting }).services.web;
+    const wanted = Object.values(PORTS).flatMap((port) => [`127.0.0.1:${port}:${port}`, `[::1]:${port}:${port}`]);
+    assert.deepEqual([...ports].sort(), wanted.sort());
+  }
 });
 
 // What the web server answers for (ADR 0002): its own names alone, a local copy's the loopback's,
@@ -266,7 +387,7 @@ test('refuses making tokens and keys before anything else reaches Forgejo', () =
   // The root, closed, where a colleague's account recovery ends, leads on to the editor, whose
   // sign-in has them set up a second factor first.
   assert.match(host, /^\t\t@root path \/\n\t\thandle @root \{\n\t\t\tredir \{\$KONZILO_ADMIN_ORIGIN\}\/ 303\n\t\t\}$/m);
-  assert.match(servicesOf(compose).web, /^ {6}KONZILO_ADMIN_ORIGIN: http:\/\/localhost:\$\{KONZILO_PORT_ADMIN\}$/m);
+  assert.match(servicesOf(compose).web, /^ {6}KONZILO_ADMIN_ORIGIN: http:\/\/\$\{KONZILO_LOCAL_HOST:-localhost\}:\$\{KONZILO_PORT_ADMIN\}$/m);
   assert.match(host, /@refused path_regexp \(\?i\)\^\/api\/v1\/\(users\/\[\^\/\]\+\/tokens\|user\/applications\|user\/keys\|user\/gpg_keys\)/);
   assert.match(host, /header_up -X-Real-IP/);
   assert.equal((host.match(/reverse_proxy/g) ?? []).length, (host.match(/header_up -X-Real-IP/g) ?? []).length);
@@ -306,7 +427,7 @@ test('runs Typesense in a network of its own, with no port and its key in a file
   assert.doesNotMatch(typesense, /^ {4}ports:/m);
   assert.match(typesense, /"--config", "\/secret\/typesense\.ini"/);
   assert.doesNotMatch(typesense, /TYPESENSE_API_KEY|--api-key/);
-  assert.match(blocks.web, /^ {4}networks: \[default, search, visitors\]$/m);
+  assert.deepEqual(Object.keys(resolved(aSite).services.web.networks), ['default', 'search', 'visitors']);
   assert.match(compose, /^ {2}search:\n {4}internal: true$/m);
   for (const [name, block] of Object.entries(blocks)) {
     if (!['web', 'typesense'].includes(name)) assert.doesNotMatch(block, /^ {4}networks:.*search/m, name);
@@ -362,7 +483,7 @@ test('runs the service for visitors in a container of its own, which the web ser
     assert.match(blocks[role], /^ {6}- \$\{KONZILO_SITE_DIR:-\.\}:\/site:ro$/m, role);
   }
   assert.doesNotMatch(compose, /site-description\.json:\/site\//, 'no file of the site\'s mounted alone');
-  assert.match(visitors, /KONZILO_SITE_ORIGIN: http:\/\/localhost:\$\{KONZILO_PORT_SITE\}/);
+  assert.match(visitors, /KONZILO_SITE_ORIGIN: http:\/\/\$\{KONZILO_LOCAL_HOST:-localhost\}:\$\{KONZILO_PORT_SITE\}/);
   assert.match(blocks.editors, /^ {4}command: \["node", "\/konzilo\/bin\/konzilo-service\.js", "editors"\]$/m);
   assert.match(compose, /^ {2}visitors:\n {4}internal: true$/m);
   for (const [name, block] of Object.entries(blocks)) {
