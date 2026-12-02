@@ -11,14 +11,22 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 import { buildEditor } from '../../scripts/build-editor.js';
+import { policySource } from '../../src/local-names.js';
 
 const core = fileURLToPath(new URL('../../', import.meta.url));
 const pageFile = fileURLToPath(new URL('./field-page/index.html', import.meta.url));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.woff2': 'font/woff2' };
 
+// The editor's policy, its placeholders filled as the web server fills them, each origin as the
+// policy names it (local-names.js); one left unfilled would be dropped by the browser, so it stops
+// here instead.
 const adminPolicy = (forgejo) => {
   const caddyfile = readFileSync(join(core, 'compose/web/Caddyfile'), 'utf8');
-  return /Content-Security-Policy "([^"]+)"/.exec(caddyfile)[1].replaceAll('{$KONZILO_FORGEJO_ORIGIN}', forgejo).replaceAll('{$KONZILO_PREVIEW_ORIGIN}', 'http://localhost:3');
+  const policy = /Content-Security-Policy "([^"]+)"/.exec(caddyfile)[1]
+    .replaceAll('{konzilo_forgejo_source}', policySource(forgejo))
+    .replaceAll('{konzilo_preview_source}', policySource('http://localhost:3'));
+  if (policy.includes('{')) throw new Error(`The editor's policy in the Caddyfile holds a placeholder this page does not fill: ${policy}`);
+  return policy;
 };
 
 async function serve(folder, configs, forgejo) {

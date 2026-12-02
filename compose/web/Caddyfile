@@ -174,15 +174,16 @@
 	import own_hosts
 	handle {
 		encode zstd gzip
-		# Forgejo and the live preview as the policy names them: each by its origin, but one on an
-		# IPv6 address, which no browser takes in a policy, by its scheme, as a local copy at [::1]
-		# goes by (ADR 0002).
+		# Forgejo and the live preview as the policy names them: each by its origin, but a local
+		# copy's at [::1], an IPv6 address, which no browser takes in a policy, by the scheme http:,
+		# which lets in every web host (ADR 0002). Any other origin on an IPv6 address stays as it
+		# is, which a browser drops, so that the policy lets nothing of it in.
 		map {env.KONZILO_FORGEJO_ORIGIN} {konzilo_forgejo_source} {
-			~^(https?:)//\[ "${1}"
+			~^http://\[::1\](:[0-9]+)?$ "http:"
 			default {env.KONZILO_FORGEJO_ORIGIN}
 		}
 		map {env.KONZILO_PREVIEW_ORIGIN} {konzilo_preview_source} {
-			~^(https?:)//\[ "${1}"
+			~^http://\[::1\](:[0-9]+)?$ "http:"
 			default {env.KONZILO_PREVIEW_ORIGIN}
 		}
 		header {

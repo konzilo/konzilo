@@ -3,8 +3,9 @@
 // goes by a name under `.localhost` is signed in to and saved in by each engine, with an image,
 // which the builder reaches through Forgejo's LFS answer by that name, and the public site shows
 // the post there, its canonical link naming that origin. A copy that goes by `[::1]` answers on
-// each of its four hosts there, is signed in to there, and shows a saved post. Neither leaves an
-// address of the copy on `localhost`.
+// each of its four hosts there, is signed in to there, and shows a post saved with an image, which
+// the builder reaches through Forgejo's LFS answer at `[::1]`. Neither leaves an address of the
+// copy on `localhost`.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -107,6 +108,16 @@ const shownThere = async (site, file, words) => {
   return page;
 };
 
+// That the master of the image `title`'s post shows on `page`, which the builder made from its
+// original in LFS, reached by the address Forgejo's answer names, on the copy's name, is served.
+const masterServed = async (site, page, title) => {
+  const [, image] = new RegExp(`<img[^>]*src="([^"]+)"[^>]*alt="An image for ${title}"|<img[^>]*alt="An image for ${title}"[^>]*src="([^"]+)"`).exec(page)?.filter(Boolean) ?? [];
+  assert.ok(image, 'the image on the page');
+  const served = await fetch(new URL(image, site.origin.site));
+  assert.equal(served.status, 200, image);
+  assert.match(served.headers.get('content-type'), /^image\//);
+};
+
 describe('a local copy that goes by a name under .localhost', () => {
   const NAME = 'acme.localhost';
   let site;
@@ -142,13 +153,7 @@ describe('a local copy that goes by a name under .localhost', () => {
         const file = await savedFile(site, token, title, (text) => text.includes(`An image for ${title}`));
         assert.ok(file, 'the post and its image reached the repository');
         const page = await shownThere(site, file, `The caption of ${title}`);
-        // The image's master, which the builder made from its original in LFS, reached by the
-        // address Forgejo's answer names, on the copy's name.
-        const [, image] = new RegExp(`<img[^>]*src="([^"]+)"[^>]*alt="An image for ${title}"|<img[^>]*alt="An image for ${title}"[^>]*src="([^"]+)"`).exec(page)?.filter(Boolean) ?? [];
-        assert.ok(image, 'the image on the page');
-        const served = await fetch(new URL(image, site.origin.site));
-        assert.equal(served.status, 200, image);
-        assert.match(served.headers.get('content-type'), /^image\//);
+        await masterServed(site, page, title);
         assert.deepEqual([...hosts], [NAME], 'the browser asked the copy by its name alone');
         assert.deepEqual(session.seen, { outside: [], refused: [], errors: [] });
       } finally {
@@ -189,17 +194,18 @@ describe('a local copy that goes by [::1]', () => {
     }
   });
 
-  test('is signed in to at the admin host there, and a post saved there shows on the public site there', async () => {
+  test('is signed in to at the admin host there, and a post saved there with an image shows on the public site there', async () => {
     const session = await openEditor('chromium', site);
     const hosts = watchHosts(session.context);
     try {
       await signIn(session, site);
       await session.page.getByText('Articles').first().waitFor();
       const title = 'Saved on the loopback in IPv6';
-      await savePost(session.page, POST_OF.chromium, title);
-      const file = await savedFile(site, token, title);
-      assert.ok(file, 'the post reached the repository');
-      await shownThere(site, file, title);
+      await savePost(session.page, POST_OF.chromium, title, COLOUR_OF.chromium);
+      const file = await savedFile(site, token, title, (text) => text.includes(`An image for ${title}`));
+      assert.ok(file, 'the post and its image reached the repository');
+      const page = await shownThere(site, file, `The caption of ${title}`);
+      await masterServed(site, page, title);
       assert.deepEqual([...hosts], [NAME], 'the browser asked the copy by its name alone');
       assert.deepEqual(session.seen, { outside: [], refused: [], errors: [] });
     } finally {

@@ -268,7 +268,7 @@ test('writes every origin on the local name the site sets, on localhost where it
 // seed, `builder` and `preview`, reaches Forgejo by the address an LFS answer names, whatever the
 // machine's resolver makes of a name under .localhost.
 test('lets what shares the web server\'s network reach it by the local name', () => {
-  for (const [name, setting] of [['localhost', {}], ['acme.localhost', { KONZILO_LOCAL_HOST: 'acme.localhost' }]]) {
+  for (const [name, setting] of [['localhost', {}], ['acme.localhost', { KONZILO_LOCAL_HOST: 'acme.localhost' }], ['[::1]', { KONZILO_LOCAL_HOST: '[::1]' }]]) {
     const { services } = resolved({ ...aSite, ...setting });
     assert.deepEqual(services.web.networks, { default: { aliases: [name] }, search: null, visitors: null });
     for (const service of ['seed', 'builder', 'preview']) assert.equal(services[service].network_mode, 'service:web', service);
@@ -276,9 +276,9 @@ test('lets what shares the web server\'s network reach it by the local name', ()
 });
 
 // The editor's policy names Forgejo and the live preview as policySource() does, at each request,
-// from the origins Compose hands the web server: one at [::1], which no policy can name, by its
-// scheme (ADR 0002).
-test('names Forgejo and the live preview in the editor\'s policy as a policy can, on an IPv6 address by the scheme', () => {
+// from the origins Compose hands the web server: a local copy's at [::1], which no policy can name,
+// by the scheme http:, and any other as it is (ADR 0002).
+test('names Forgejo and the live preview in the editor\'s policy as a policy can, a local copy\'s at [::1] by the scheme', () => {
   const caddyfile = read('compose/web/Caddyfile');
   const admin = /^:\{\$KONZILO_PORT_ADMIN\} \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
   const policy = /^\t{3}Content-Security-Policy "([^"]+)"$/m.exec(admin)[1];
@@ -290,7 +290,7 @@ test('names Forgejo and the live preview in the editor\'s policy as a policy can
     assert.match(rules, new RegExp(`^\\t{3}default \\{env\\.KONZILO_${name}_ORIGIN\\}$`, 'm'));
     // Caddy's map, a regular expression and else the default, as JavaScript reads the same.
     const mapped = (origin) => (new RegExp(pattern).test(origin) ? origin.replace(new RegExp(`${pattern}.*$`), replacement.replace('${1}', '$1')) : origin);
-    for (const origin of ['http://localhost:4402', 'http://acme.localhost:4402', 'http://127.0.0.1:4402', 'http://[::1]:4402', 'https://www.example.com']) {
+    for (const origin of ['http://localhost:4402', 'http://acme.localhost:4402', 'http://127.0.0.1:4402', 'http://[::1]:4402', 'http://[::1]', 'https://www.example.com', 'https://[2001:db8::1]:8443', 'http://[2001:db8::1]:4402', 'https://[::1]:4402']) {
       assert.equal(mapped(origin), policySource(origin), origin);
     }
     assert.ok(policy.includes(`{${placeholder}}`), placeholder);

@@ -45,12 +45,17 @@ test('refuses any other host over http, and a local name written otherwise than 
 
 // No browser takes an IPv6 address in a Content Security Policy, and each drops it, so that a policy
 // that names a local copy at [::1] would let nothing of it in (Chromium, Firefox and WebKit,
-// 2026-12-02): such a copy's hosts are named by their scheme, which lets in every host over it.
-test('names an origin in a policy as it is, and one on an IPv6 address by its scheme', () => {
+// 2026-12-02): such a copy's hosts are named by the scheme `http:`, which lets in every web host.
+// Any other origin on an IPv6 address is named as it is, which a browser drops, so that the policy
+// lets nothing of it in rather than every host.
+test('names an origin in a policy as it is, and a local copy\'s at [::1] alone by its scheme', () => {
   assert.equal(policySource('http://localhost:4402'), 'http://localhost:4402');
   assert.equal(policySource('http://acme.localhost:4402'), 'http://acme.localhost:4402');
   assert.equal(policySource('http://127.0.0.1:4402'), 'http://127.0.0.1:4402');
   assert.equal(policySource('https://www.example.com'), 'https://www.example.com');
   assert.equal(policySource('http://[::1]:4402'), 'http:');
-  assert.equal(policySource('https://[2001:db8::1]'), 'https:');
+  assert.equal(policySource('http://[::1]'), 'http:');
+  for (const value of ['https://[2001:db8::1]', 'https://[2001:db8::1]:8443', 'http://[2001:db8::1]:4402', 'https://[::1]:4402']) {
+    assert.equal(policySource(value), value, value);
+  }
 });

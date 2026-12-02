@@ -27,11 +27,11 @@ export function isLocalOrigin(value) {
   return url.protocol === 'http:' && isLocalName(url.hostname) && url.origin === value;
 }
 
-// How a Content Security Policy names the origin `value`: as it is, but where its host is an IPv6
-// address, which no browser takes in a policy, and each drops, by its scheme, which lets in every
-// host over it. Only a local copy at `[::1]` goes by one, and its policies are the wider for it
-// (ADR 0002).
+// How a Content Security Policy names the origin `value`: as it is, but a local copy's at `[::1]`,
+// an IPv6 address, which no browser takes in a policy, and each drops, by the scheme `http:`, which
+// lets in every web host, over `http` or `https`. That copy's policies are the wider for it
+// (ADR 0002). Any other origin on an IPv6 address is named as it is, which a browser drops, so
+// that the policy lets nothing of it in, failing closed.
 export function policySource(value) {
-  const { protocol, hostname } = new URL(value);
-  return hostname.startsWith('[') ? protocol : value;
+  return isLocalOrigin(value) && new URL(value).hostname === '[::1]' ? 'http:' : value;
 }
