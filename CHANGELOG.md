@@ -6,9 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.22.1] – 2026-12-02
+
 ### Fixed
 
-- A link to a document in a component's body is followed by the document's type and size, `<span class="kn-content-file">PDF, 356 kB</span>`, where the component draws its items' text from its body's tree, `content`, as a card's text in a design's `:::cards` is drawn, as it is in the body's own text. The tree now holds the words as the page draws them, a text of one space and the `span` after the link, so a design gets them with no change of its own. A link standing at the very top of a container's body, which only raw HTML writes, gets none in the tree, so that each block's slot keeps its name by its index there, and has them in its slot. A template's `bodyTree(entry)` keeps the plain link. Technical choices Thomas may veto: the words in the tree rather than a design asking for each paragraph's slot; and none at the top of a container's tree.
+- A link to a document in a directive component's body is followed by the document's type and size, `<span class="kn-content-file">PDF, 356 kB</span>`, as it is in the body's own text, also where the component draws its items' text from its body's tree, `content`, as a design's cards may draw each card's text. The tree now holds the words as the page draws them, a text of one space and the `span` after the link, so a design gets them with no change of its own. A link standing at the very top of a container's body, which only raw HTML writes, gets none in the tree, so that each block's slot keeps its name by its index there, and has them in its slot. A template's `bodyTree(entry)` keeps the plain link. Technical choices Thomas may veto: the words in the tree rather than a design asking for each paragraph's slot; and none at the top of a container's tree.
 
 ## [0.22.0] – 2026-12-02
 
