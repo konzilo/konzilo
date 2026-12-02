@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The footer's line for the publisher's trade register reads as one phrase: its label now says where the publisher is registered, "Registered in" ("Registrerad i"), so that the register's name the setting's help asks for reads on from it, as "Registered in Bolagsverket's trade register" ("Registrerad i Bolagsverkets handelsregister"), where it read "Trade register Bolagsverket's trade register". The site template's footer takes the new label, and so does a design package's that takes the core's; a site that gives the frame's label in its own texts keeps its own.
+
 ## [0.21.1] – 2026-12-02
 
 ### Changed
