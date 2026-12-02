@@ -74,7 +74,22 @@ describe('incoming feeds', () => {
     const { content, sha } = await api(`${repository()}/contents/${path}`);
     return { text: Buffer.from(content, 'base64').toString(), sha };
   };
-  const filesIn = async (folder) => (await api(`${repository()}/contents/${folder}`)).filter(({ name }) => name.endsWith('.md')).map(({ path }) => path);
+  // A folder's listing is asked for again once, after a pause, where Forgejo answers 404 for it as
+  // a commit lands; a folder that is gone answers 404 again.
+  const filesIn = async (folder) => {
+    const path = `${repository()}/contents/${folder}`;
+    const asked = await get(`${site.origin.git}/api/v1${path}`, { headers: { authorization: `token ${token}` } });
+    let listed;
+    if (asked.status === 404) {
+      await asked.arrayBuffer();
+      await new Promise((go) => setTimeout(go, 2000));
+      listed = await api(path);
+    } else {
+      assert.ok(asked.ok, `${path}: ${asked.status}`);
+      listed = await asked.json();
+    }
+    return listed.filter(({ name }) => name.endsWith('.md')).map(({ path: one }) => one);
+  };
   // The source file of the post made from an item, by its ID, or null.
   const postOf = async (item, folder = 'articles') => {
     for (const path of await filesIn(folder)) {
