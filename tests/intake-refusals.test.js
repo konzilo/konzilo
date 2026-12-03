@@ -168,6 +168,8 @@ const cases = {
   'table-align': [() => inArticle(table('<caption>C</caption>\n<thead>\n<tr><th style="text-align: left">A</th></tr>\n</thead>\n<tbody>\n<tr><td style="text-align: right">1</td></tr>\n</tbody>')), inBlock('table')],
   'table-shape': [() => inArticle(table('<thead>\n<tr><th><span>A</span></th></tr>\n</thead>')), inBlock('table')],
   'table-cell-attribute': [() => inArticle(table('<thead>\n<tr><th class="x">A</th></tr>\n</thead>')), inBlock('table')],
+  'table-figure': [() => inArticle(`<figure>\n${table('<thead>\n<tr><th>A</th></tr>\n</thead>')}\n<p>More</p>\n<figcaption>Source</figcaption>\n</figure>`), inBlock('table')],
+  'table-note': [() => inArticle(`<figure>\n${table('<thead>\n<tr><th>A</th></tr>\n</thead>')}\n<figcaption>Source:\nus</figcaption>\n</figure>`), inBlock('table')],
   'link-title': [() => inArticle('A [link](https://example.com/ "with a title")'), inBlock('paragraph')],
   'link-address': [() => inArticle('A [link](ftp://example.com/)'), inBlock('paragraph')],
   'link-fragment': [() => inArticle('A [link](#the-start)'), inBlock('paragraph')],
