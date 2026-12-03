@@ -176,11 +176,11 @@ describe('where the markup names each stored item\'s domain', () => {
       'own: cookie, 1 day, on www.example.com',
       'shared: cookie, 1 day, on example.com and the sites below it',
       'theirs: cookie, 1 day, on count.example.com',
-      'unnamed: cookie, 1 day, on its provider\'s domain',
+      'unnamed: cookie, 1 day, on its provider’s domain',
     ]);
     const declaration = parse(cookieDeclarationMarkup(given));
     const rows = [...declaration.querySelectorAll('#konzilo-declaration-service-counter tbody tr')].map((row) => text(row.lastElementChild));
-    assert.deepEqual(rows, ['www.example.com', 'example.com and the sites below it', 'count.example.com', 'Its provider\'s domain']);
+    assert.deepEqual(rows, ['www.example.com', 'example.com and the sites below it', 'count.example.com', 'Its provider’s domain']);
   });
 
   test('without a host, the page\'s own is named by the client from the page\'s address, and the words for this site until it runs', () => {
@@ -194,13 +194,13 @@ describe('where the markup names each stored item\'s domain', () => {
 
   test('a registry with no domain on an item names the page\'s host for one of its own, and its provider\'s domain in words for a third party\'s', () => {
     const page = parse(cookieDeclarationMarkup({ ...input, registry: stored(items.map(({ domain, ...item }) => item)), host: 'www.example.com' }));
-    assert.deepEqual([...page.querySelectorAll('#konzilo-declaration-service-counter tbody tr')].map((row) => text(row.lastElementChild)), ['www.example.com', 'www.example.com', 'Its provider\'s domain', 'Its provider\'s domain']);
+    assert.deepEqual([...page.querySelectorAll('#konzilo-declaration-service-counter tbody tr')].map((row) => text(row.lastElementChild)), ['www.example.com', 'www.example.com', 'Its provider’s domain', 'Its provider’s domain']);
   });
 });
 
 test('the declaration says in plain words that the statistics count without storage before consent, and what Global Privacy Control and Do Not Track do', () => {
   const counting = (privacySignals, language = 'en-GB') => declarationView({ ...input, registry: { ...registry, departures: [{ departure: 'statisticsWithoutStorageBeforeConsent', reason: 'Every visit counts.', privacySignals }] }, language }).departures;
-  assert.deepEqual(counting('stop'), [{ text: 'The site\'s statistics count each visit from the first page you see, before you make a choice, without storing anything in your browser and without reading your device\'s properties. They store in your browser only once you allow statistics. A browser that sends Global Privacy Control or Do Not Track is not counted at all.', reason: 'Every visit counts.' }]);
+  assert.deepEqual(counting('stop'), [{ text: 'The site’s statistics count each visit from the first page you see, before you make a choice, without storing anything in your browser and without reading your device’s properties. They store in your browser only once you allow statistics. A browser that sends Global Privacy Control or Do Not Track is not counted at all.', reason: 'Every visit counts.' }]);
   assert.match(counting('ignore')[0].text, /A browser that sends Global Privacy Control or Do Not Track is counted too, without storage until you allow statistics\.$/);
   assert.match(counting('stop', 'sv-SE')[0].text, /^Webbplatsens statistik räknar varje besök .* räknas inte alls\.$/);
 });
@@ -261,7 +261,7 @@ describe('where the statistics count visits without storage before consent', () 
     const page = parse(consentMarkup(offered));
     const place = page.querySelector('#konzilo-consent-category-statistics').closest('.konzilo-consent-category').querySelector('details > .konzilo-consent-objection');
     const [explanation, objected] = place.querySelectorAll('p');
-    assert.match(text(explanation), /^We can't see who you are, .* and when in the day\. .* If you disagree, you have the right to object\.$/);
+    assert.match(text(explanation), /^We can’t see who you are, .* and when in the day\. .* If you disagree, you have the right to object\.$/);
     assert.equal(explanation.innerHTML.endsWith('the right to <a href="#konzilo-consent-objection" class="konzilo-consent-objection-link" data-konzilo-consent-action="objection">object</a>.'), true);
     assert.equal(objected.innerHTML, 'You have objected to the counting, so your visits are not counted. <a href="#konzilo-consent-objection" class="konzilo-consent-objection-link" data-konzilo-consent-action="resume">Undo your objection</a>');
     assert.equal(JSON.parse(page.querySelector('[data-konzilo-consent]').dataset.konziloConsent).objection, true);

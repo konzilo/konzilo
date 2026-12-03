@@ -99,7 +99,7 @@ describe('each problem', () => {
     const given = { forms: { contact: { recipients: ['anna@example.com', 'bo@'] } } };
     const problems = { 'smtp.host': 'not-host', 'smtp.port': 'not-port', 'smtp.username': 'needs-encryption', 'smtp.sender': 'missing', 'forms.contact.recipients.1': 'not-email', 'forms.note.recipients': 'too-many', 'forms.note.retention': 'not-days', adapter: 'unknown' };
     assert.deepEqual(problemsShown(problems, given), {
-      host: 'Give the mail server\'s name, such as smtp.example.com.',
+      host: 'Give the mail server’s name, such as smtp.example.com.',
       port: 'Give a port from 1 to 65535.',
       username: 'A username and a password are sent only encrypted: choose STARTTLS or TLS.',
       sender: 'Fill in this field.',

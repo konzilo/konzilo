@@ -331,7 +331,7 @@ describe('a related list in a post that can share no term with what it lists', (
   test('refuses a page without topics that holds a related list of articles, and names what the page must take', () => {
     const result = run(post(pagePath, {}, articles), site());
     assert.deepEqual(refusals(result), refused);
-    assert.equal(result.refusals[0].reason, 'a related list of articles ranks them by the terms of category or topics they share with this post, and pages take none, so it would list nothing; give pages a field of terms of category or topics in the site description');
+    assert.equal(result.refusals[0].reason, 'a related list of articles ranks them by the terms of ‘category’ or ‘topics’ they share with this post, and pages take none, so it would list nothing; give pages a field of terms of ‘category’ or ‘topics’ in the site description');
   });
 
   test('publishes the same page given topics by the site description, its topics chosen or not', () => {

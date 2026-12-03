@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chosenLanguage, followSite, languageChanged, loadedWith, startLanguage } from '../src/cms/interface-language.js';
+import { chosenLanguage, followSite, languageChanged, languageName, loadedWith, startLanguage, useInterfaceLanguage } from '../src/cms/interface-language.js';
 
 const storage = (items = {}) => ({
   items,
@@ -111,4 +111,19 @@ test('before Sveltia loads, sets its preference to the site\'s language as the l
   choose(held, 'en-US');
   startLanguage(held);
   assert.equal(preferences(held).locale, 'en-US', 'the editor\'s choice stays');
+});
+
+// A language is named one way wherever an editor meets it, as Sveltia's switcher of a pane names
+// it: the language and its region, which tells two variants of one language apart, by a tag or a
+// locale; standing alone, as an option or a cell, with a capital, as the switcher has it.
+test('names a language by the language and its region, in the interface language, by a tag or a locale', () => {
+  try {
+    assert.deepEqual(['en-GB', 'en_US', 'sv-SE', 'sv'].map((tag) => languageName(tag)), ['English (UK)', 'English (US)', 'Swedish (Sweden)', 'Swedish']);
+    useInterfaceLanguage('sv');
+    assert.deepEqual(['en-GB', 'en_US', 'sv_SE'].map((tag) => languageName(tag)), ['engelska (Storbritannien)', 'engelska (USA)', 'svenska (Sverige)']);
+    assert.equal(languageName('en-GB', { alone: true }), 'Engelska (Storbritannien)');
+    assert.equal(languageName('not a tag'), 'not a tag', 'what names no language, as it is');
+  } finally {
+    useInterfaceLanguage('en');
+  }
 });

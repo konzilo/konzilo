@@ -63,6 +63,10 @@ const inlineLabel = (inline) => said(`about.inline.${inline}`);
 // publish; any other is named by its Markdown name.
 const CONSTRUCTS = ['thematicBreak', 'linkReference', 'imageReference', 'definition'];
 
+// A value of a list of allowed values, quoted in its language's marks, as refusals.js's quoted()
+// gives it, since this module imports nothing of the refusals.
+const quoted = (value) => said('about.quoted', { value });
+
 // An attribute's refusal of a value: the site's own words for its component, with
 // `{value}`, or the core's by its name.
 const refusalOf = (refusal, values) => (typeof refusal === 'string' ? refusal.replaceAll('{value}', values.value) : said(refusal.name, values));
@@ -369,7 +373,7 @@ function rawLink(attributes, node, scope, element) {
   if (rel !== null) {
     const words = rel.split(' ');
     if (words.some((word) => !values.rel.words.includes(word)) || new Set(words).size !== words.length) {
-      problems.push(said(values.rel.refusal.name, { value: rel, words: { and: values.rel.words } }));
+      problems.push(said(values.rel.refusal.name, { value: rel, words: { and: values.rel.words.map(quoted) } }));
     }
   }
   for (const problem of problems) scope.problems.push({ path: scope.path, name: element, line: lineOf(node), reason: problem });
@@ -446,7 +450,7 @@ function linkProblem(href, scope) {
   const { schemes, paths } = scope.rules.links;
   if (paths && href.startsWith('/') && !href.startsWith('//')) return null;
   const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(href)?.[1]?.toLowerCase();
-  if (!scheme || !schemes.includes(scheme)) return { key: 'link-address', values: { address: href, schemes: { and: schemes.map((one) => `${one}:`) } } };
+  if (!scheme || !schemes.includes(scheme)) return { key: 'link-address', values: { address: href, schemes: { and: schemes.map((one) => quoted(`${one}:`)) } } };
   if (scope.adminHost && (scheme === 'http' || scheme === 'https')) {
     const host = /^[a-zA-Z]+:\/\/([^/?#:]*)/.exec(href)?.[1]?.toLowerCase();
     if (host === scope.adminHost.toLowerCase()) return { key: 'link-admin', values: { address: href } };
@@ -1246,7 +1250,7 @@ function attributesFrom(node, directive, element, scope) {
     }
     if (setting.declared && !(scope.declared?.[setting.declared] ?? []).includes(typed)) {
       const names = scope.declared?.[setting.declared] ?? [];
-      scope.problems.push({ path: scope.path, name: element, line: lineOf(node), reason: said(setting.refusal.name, { value, declared: names.length === 0 ? said('about.none') : { and: names } }) });
+      scope.problems.push({ path: scope.path, name: element, line: lineOf(node), reason: said(setting.refusal.name, { value, declared: names.length === 0 ? said('about.none') : { and: names.map(quoted) } }) });
       wrong = true;
       continue;
     }

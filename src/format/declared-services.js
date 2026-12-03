@@ -12,6 +12,7 @@
 
 import { isObject, SERVICE_ID } from '../checks.js';
 import { CATEGORIES, HOST_KINDS, LIFETIME, SAFEGUARDS, STORAGE_KINDS } from '../consent/lists.js';
+import { quoted, valueShown } from '../refusals.js';
 import { coreServiceIds } from './core-services.js';
 import { suffixTakenIn } from './public-suffixes.js';
 
@@ -79,8 +80,8 @@ export function hostOf(text, { adminHost = null, publicHosts = [] } = {}) {
 const FIELDS = ['id', 'name', 'category', 'provider', 'purpose', 'storage', 'hosts', 'transfers'];
 const DECLARED_CATEGORIES = CATEGORIES.filter((category) => category !== 'necessary');
 const COUNTRY = /^[A-Z]{2}$/;
-// A value as the file gives it, a text as it is, for the words to quote in their language's marks.
-const shown = (value) => (typeof value === 'string' ? value : JSON.stringify(value ?? null));
+// A value not given, which a refusal names as missing rather than quote as a value.
+const isMissing = (value) => value === undefined || value === null || value === '';
 
 // The problems of a declared service, each { field, reason }, the
 // field named by its path in the service, such as `provider.country` or
@@ -89,17 +90,19 @@ const shown = (value) => (typeof value === 'string' ? value : JSON.stringify(val
 function problemsOf(kept, { adminHost, publicHosts, found }) {
   const problems = [];
   const add = (field, why, values) => problems.push({ field, ...refused(why, values) });
+  // A value refused as it is given, quoted by the words, or as missing where none is given.
+  const wrong = (field, why, key, value, values = {}) => (isMissing(value) ? add(field, 'missing') : add(field, why, { [key]: valueShown(value), ...values }));
   if (typeof kept.id !== 'string' || !SERVICE_ID.test(kept.id)) add('id', 'id');
   if (!isText(kept.name)) add('name', 'name');
   if (kept.category === 'necessary') add('category', 'necessary');
-  else if (!DECLARED_CATEGORIES.includes(kept.category)) add('category', 'category', { category: shown(kept.category) });
+  else if (!DECLARED_CATEGORIES.includes(kept.category)) wrong('category', 'category', 'category', kept.category);
   if (!isObject(kept.provider)) {
     add('provider', 'provider');
   } else {
     const { name, country, privacyPolicy } = kept.provider;
     if (!isText(name)) add('provider.name', 'provider-name');
-    if (typeof country !== 'string' || !COUNTRY.test(country)) add('provider.country', 'country', { country: shown(country), example: 'IE' });
-    if (!isAddress(privacyPolicy)) add('provider.privacyPolicy', 'privacy-policy', { address: shown(privacyPolicy) });
+    if (typeof country !== 'string' || !COUNTRY.test(country)) wrong('provider.country', 'country', 'country', country, { example: 'IE' });
+    if (!isAddress(privacyPolicy)) wrong('provider.privacyPolicy', 'privacy-policy', 'address', privacyPolicy);
     for (const key of Object.keys(kept.provider)) if (!['name', 'country', 'privacyPolicy'].includes(key)) add(`provider.${key}`, 'provider-part');
   }
   if (!isText(kept.purpose)) add('purpose', 'purpose');
@@ -110,9 +113,9 @@ function problemsOf(kept, { adminHost, publicHosts, found }) {
       return;
     }
     if (!isText(item.name)) add(`${at}.name`, 'storage-name');
-    if (!STORAGE_KINDS.includes(item.kind)) add(`${at}.kind`, 'storage-kind', { kind: shown(item.kind), kinds: { and: STORAGE_KINDS } });
-    if (typeof item.lifetime !== 'string' || !LIFETIME.test(item.lifetime)) add(`${at}.lifetime`, 'storage-lifetime', { lifetime: shown(item.lifetime) });
-    if (!['first', 'third'].includes(item.party)) add(`${at}.party`, 'storage-party', { party: shown(item.party) });
+    if (!STORAGE_KINDS.includes(item.kind)) wrong(`${at}.kind`, 'storage-kind', 'kind', item.kind, { kinds: { and: STORAGE_KINDS.map(quoted) } });
+    if (typeof item.lifetime !== 'string' || !LIFETIME.test(item.lifetime)) wrong(`${at}.lifetime`, 'storage-lifetime', 'lifetime', item.lifetime);
+    if (!['first', 'third'].includes(item.party)) wrong(`${at}.party`, 'storage-party', 'party', item.party);
     for (const key of Object.keys(item)) if (!['name', 'kind', 'lifetime', 'party'].includes(key)) add(`${at}.${key}`, 'storage-part');
   });
   hostsOf(kept.hosts, { adminHost, publicHosts, found }, problems);
@@ -123,12 +126,12 @@ function problemsOf(kept, { adminHost, publicHosts, found }) {
       return;
     }
     if (transfer.country !== null && (typeof transfer.country !== 'string' || !COUNTRY.test(transfer.country))) {
-      add(`${at}.country`, 'country', { country: shown(transfer.country), example: 'US' });
+      wrong(`${at}.country`, 'country', 'country', transfer.country, { example: 'US' });
     }
     // None given is none, as for the lists of a service, since a provider may document none.
     const safeguards = transfer.safeguards ?? [];
-    const wrong = Array.isArray(safeguards) ? safeguards.find((safeguard) => !SAFEGUARDS.includes(safeguard)) : safeguards;
-    if (!Array.isArray(safeguards) || wrong !== undefined) add(`${at}.safeguards`, 'safeguards', { safeguard: shown(wrong), safeguards: { and: SAFEGUARDS } });
+    const unknown = Array.isArray(safeguards) ? safeguards.find((safeguard) => !SAFEGUARDS.includes(safeguard)) : safeguards;
+    if (!Array.isArray(safeguards) || unknown !== undefined) wrong(`${at}.safeguards`, 'safeguards', 'safeguard', unknown, { safeguards: { and: SAFEGUARDS.map(quoted) } });
     for (const key of Object.keys(transfer)) if (!['country', 'safeguards'].includes(key)) add(`${at}.${key}`, 'transfer-part');
   });
   for (const key of Object.keys(kept)) if (!FIELDS.includes(key)) add(key, 'part');
@@ -163,7 +166,7 @@ function hostsOf(given, { adminHost, publicHosts, found }, problems) {
   }
   for (const [kind, origins] of Object.entries(given)) {
     if (!HOST_KINDS.includes(kind)) {
-      problems.push({ field: `hosts.${kind}`, ...refused('hosts-kind', { kinds: { and: HOST_KINDS } }) });
+      problems.push({ field: `hosts.${kind}`, ...refused('hosts-kind', { kinds: { and: HOST_KINDS.map(quoted) } }) });
       continue;
     }
     if (!Array.isArray(origins)) {

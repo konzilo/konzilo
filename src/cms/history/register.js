@@ -21,7 +21,7 @@ import { signedInCredential } from '../credential.js';
 import { made, madeButton } from '../elements.js';
 import { loadReader } from '../body/check.js';
 import { imageLibrary } from '../body/library.js';
-import { languageTag, say } from '../interface-language.js';
+import { languageName, languageTag, say } from '../interface-language.js';
 import { onReadOnly, readOnlyNow } from '../lock/read-only.js';
 import { PUBLISHING_WIDGET } from '../publishing/widget.js';
 import { PUBLISHED_WITH_WIDGET } from '../publishing-sets/widget.js';
@@ -47,15 +47,6 @@ const isEmpty = (value) => value === undefined || value === null || value === ''
 
 // What Sveltia hands the core, once it has loaded.
 const sveltia = () => globalThis.konziloSveltia;
-
-// A language by its name in the interface language, as Sveltia's switcher of a pane names it.
-const languageName = (locale) => {
-  try {
-    return new Intl.DisplayNames([languageTag()], { type: 'language', languageDisplay: 'standard', style: 'short' }).of(locale) ?? locale;
-  } catch {
-    return locale;
-  }
-};
 
 // A form as its draft holds it in the language its History follows, that of the pane beside the
 // panel (`panes`, Sveltia's two): its fields, that language's file, null while it has none, and its

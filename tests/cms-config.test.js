@@ -105,7 +105,7 @@ test('gives a body that takes post lists what a list may name, as the intake che
       cards: { label: 'Cards', options: [{ name: 'columns', type: 'string', options: ['2', '3', '4'], required: false, label: 'Columns' }] },
     },
   });
-  assert.equal(page.within, 'page', 'the type of its post beside the site\'s, for a list ordered as related');
+  assert.equal(page.within, 'page', 'the type of its post beside the site’s, for a list ordered as related');
   assert.equal(field(collection('articles').fields, 'body').lists, undefined, 'and one that takes none, nothing');
   assert.equal(field(collection('articles').fields, 'body').within, undefined);
 
@@ -505,7 +505,7 @@ describe('the interface language', () => {
 
   test('shows the banner\'s text with no default, since the banner writes it from the services\' facts where it is empty, and says so in the interface language', () => {
     const consentOf = (made) => field(made.collections.find((one) => one.name === 'settings').files[0].fields, 'consent').fields;
-    for (const [language, hint] of [['sv', /^Lämnas den tom skrivs bannerns text utifrån fakta om de tjänster som ber om samtycke/], ['en', /^Left empty, the banner's text is written from the facts of the services that ask for consent/]]) {
+    for (const [language, hint] of [['sv', /^Lämnas den tom skrivs bannerns text utifrån fakta om de tjänster som ber om samtycke/], ['en', /^Left empty, the banner’s text is written from the facts of the services that ask for consent/]]) {
       const text = field(consentOf(cmsConfig(siteDescription({ ...declared(), language: 'sv_SE', interfaceLanguage: 'en' }), { ...place, language })), 'bannerText');
       assert.equal(text.widget, 'text', language);
       assert.equal('default' in text, false, language);
@@ -529,9 +529,9 @@ describe('the interface language', () => {
     });
     assert.deepEqual(breadcrumbs('en'), {
       heading: 'Breadcrumbs',
-      description: 'Whether a page\'s breadcrumbs end with the page itself, by type. The structured data always holds the page itself; a page right under the start page has no breadcrumbs without it.',
+      description: 'Whether a page’s breadcrumbs end with the page itself, by type. The structured data always holds the page itself; a page right under the start page has no breadcrumbs without it.',
       label: 'The page itself last',
-      help: 'Off, the breadcrumbs end at the level above the page, unless the page\'s field Breadcrumb is filled in.',
+      help: 'Off, the breadcrumbs end at the level above the page, unless the page’s field Breadcrumb is filled in.',
     });
   });
 
@@ -783,7 +783,7 @@ describe('the canonical address', () => {
     assert.equal(canonical.fallback, 'ownAddress');
     assert.equal(canonical.address, '/{slug}/');
     assert.equal(canonicalOf(config, 'pages').address, '/pages/{path}/');
-    assert.equal(canonical.placeholder, 'The post\'s own address');
+    assert.equal(canonical.placeholder, 'The post’s own address');
     assert.match(canonical.hint, /published elsewhere first/);
   });
 
@@ -885,7 +885,7 @@ test('shows how long share links last among the settings groups, held under the 
   assert.deepEqual(shown(cmsConfig(description, place)), {
     heading: 'Share links',
     days: { label: 'Days a link lasts', hint: 'A new link of either kind ends after this many days, unless it is revoked or its post is published first. A change holds for links made after it. This server allows at most 30.', widget: 'number', default: 3, min: 1, max: 30 },
-    recordDays: { label: 'Days a personal link\'s record is kept', hint: 'How long a personal link\'s recipient\'s e-mail address, and when each of their browsers opened it, are kept after the link ends; 0 removes them as it ends. The Privacy texts page states it.', widget: 'number', default: 30, min: 0, max: undefined },
+    recordDays: { label: 'Days a personal link’s record is kept', hint: 'How long a personal link’s recipient’s e-mail address, and when each of their browsers opened it, are kept after the link ends; 0 removes them as it ends. The Privacy texts page states it.', widget: 'number', default: 30, min: 0, max: undefined },
   });
   const limited = shown(cmsConfig(description, { ...place, language: 'sv', shareLinks: { kinds: ['open', 'personal'], ceilings: { days: 7, recordDays: 10 } } }));
   assert.equal(limited.heading, 'Delningslänkar');
@@ -927,7 +927,7 @@ describe('the image library', () => {
     assert.equal(library.folder, 'image-library');
     assert.equal(library.format, 'json');
     assert.equal(library.create, true);
-    assert.equal(library.i18n, undefined, 'in one language, since what a post holds of it is the post\'s');
+    assert.equal(library.i18n, undefined, 'in one language, since what a post holds of it is the post’s');
     // Lossless compression, which the file's own field draws, and a field of its own writes,
     // and the display width, a field of its own after the file.
     assert.deepEqual(library.fields.map(({ name, widget, required }) => [name, widget, required]), [['src', 'konzilo-image', true], ['lossless', 'konzilo-lossless', false], ['displayWidth', 'konzilo-display-width', false], ['focalPoint', 'konzilo-focal-point', false], ['alt', 'string', true], ['caption', 'string', false]]);

@@ -96,7 +96,7 @@ describe('the Services form at Save', () => {
     assert.equal(refused([service({ provider: { ...PROVIDER, country: 'Ireland' } })]), 'Pixel, Leverantör › Land: ”Ireland” är ingen landskod med två bokstäver, till exempel IE.');
     assert.equal(refused([service({ name: '', storage: [{ ...STORED, kind: 'flash' }] })]), [
       'Tjänst 1, Namn: webbplatsen kan inte publicera en tjänst utan dess namn.',
-      'Tjänst 1, Lagrad uppgift 1 › Typ: ”flash” är ingen typ av lagring; typerna är cookie, localStorage, sessionStorage och other.',
+      'Tjänst 1, Lagrad uppgift 1 › Typ: ”flash” är ingen typ av lagring; typerna är ”cookie”, ”localStorage”, ”sessionStorage” och ”other”.',
     ].join(' '));
   });
 });
@@ -110,6 +110,7 @@ const cases = {
   'service-name': [[service({ name: '' })], 'Service 1, Name: '],
   'service-necessary': [[service({ category: 'necessary' })], 'Pixel, Category: '],
   'service-category': [[service({ category: 'advertising' })], 'Pixel, Category: '],
+  'service-missing': [[service({ category: undefined })], 'Pixel, Category: '],
   'service-provider': [[service({ provider: 'P Inc' })], 'Pixel, Provider: '],
   'service-provider-name': [[service({ provider: { ...PROVIDER, name: ' ' } })], 'Pixel, Provider › Legal name: '],
   'service-country': [[service({ provider: { ...PROVIDER, country: 'ie' } })], 'Pixel, Provider › Country: '],

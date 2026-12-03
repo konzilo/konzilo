@@ -44,13 +44,17 @@ export function isPattern(text) {
   return typeof text === 'string' && text.startsWith('^');
 }
 
+// A character as JSON escapes it, without JSON's marks round it: a control character as its
+// escape, such as `\t`, which the words quote in their language's marks.
+const escaped = (character) => JSON.stringify(character).slice(1, -1);
+
 // Why text cannot be a pattern, as { problem }, a refusal by its name, or
 // { groups }, the number of its groups, when it can.
 export function readPattern(text) {
   if (!isPattern(text)) return { problem: said('refusal.pattern-start', { pattern: String(text) }) };
   if (text.length > PATTERN_LENGTH) return { problem: said('refusal.rule-pattern-long', { most: PATTERN_LENGTH }) };
   const outside = [...text].find((c) => c < '!' || c > '~');
-  if (outside !== undefined) return { problem: said('refusal.pattern-encoded', { pattern: text, character: JSON.stringify(outside).slice(1, -1) }) };
+  if (outside !== undefined) return { problem: said('refusal.pattern-encoded', { pattern: text, character: escaped(outside) }) };
   try {
     return { groups: parse(text) };
   } catch (error) {

@@ -284,7 +284,7 @@ describe('konzilo-intake', () => {
     const stopped = intake(site);
     assert.equal(stopped.status, 3);
     assert.equal(stopped.report.stopped.count, 3);
-    assert.match(stopped.report.stopped.reason, /would take most of the site's posts off it/);
+    assert.match(stopped.report.stopped.reason, /would take most of the site’s posts off it/);
     assert.match(stopped.report.stopped.code, /^[0-9a-f]{8}$/);
     assert.deepEqual(listing(site.content), before);
     assert.equal(readFileSync(join(site.content, '.post-ids.json'), 'utf8'), ledger);

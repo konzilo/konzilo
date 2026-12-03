@@ -292,7 +292,7 @@ test('where the site counts visits without storage before consent, a page of its
   const page = await otherPage(script, { body, jar, head: '<meta name="konzilo-consent" content="legal-page">' });
   const place = page.document.querySelector('section [data-konzilo-consent-objection]');
   assert.equal(place.hidden, false);
-  assert.match(text(place.querySelector('.konzilo-consent-objection-text')), /^We can't see who you are, .* you have the right to object\.$/);
+  assert.match(text(place.querySelector('.konzilo-consent-objection-text')), /^We can’t see who you are, .* you have the right to object\.$/);
   place.querySelector('a[data-konzilo-consent-action="objection"]').click();
   const confirmation = page.document.querySelector('dialog#konzilo-consent-objection');
   assert.equal(confirmation.open, true);

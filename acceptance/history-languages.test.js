@@ -1,7 +1,7 @@
 // A translation's revisions (ADR 0074), on a site in two languages of this test's own, in Compose:
 // a form's History follows the language of the pane beside it, lists and compares that language's
 // revisions, and restores into that language alone, leaving the other language's unsaved changes as
-// they are. That a site in one language's History is as it was is held in history.test.js.
+// they are. That a site in one language's History follows its one file is held in history.test.js.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

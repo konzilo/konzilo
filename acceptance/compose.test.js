@@ -912,7 +912,7 @@ describe('a site in Compose', () => {
         await pixels.fill('0');
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         const refused = page.getByRole('alertdialog');
-        await refused.getByText('The display width\'s ‘At most’ needs a whole number of pixels from 1 to 16383. Give one, or choose ‘Fill the column’.').waitFor();
+        await refused.getByText('The display width’s ‘At most’ needs a whole number of pixels from 1 to 16383. Give one, or choose ‘Fill the column’.').waitFor();
         await refused.getByRole('button', { name: 'OK' }).click();
         assert.equal(await width.getByRole('alert').textContent(), 'Give a whole number of pixels from 1 to 16383.');
         assert.match(await page.evaluate(() => window.location.hash), /\/new$/, 'nothing is saved');
@@ -1345,7 +1345,7 @@ describe('a site in Compose', () => {
         await page.getByLabel('Port', { exact: true }).fill('587');
         await page.getByLabel('Username', { exact: true }).fill('site@example.com');
         await page.getByLabel('Password', { exact: true }).fill('a secret');
-        await page.getByLabel('Sender\'s address', { exact: true }).fill('site@example.com');
+        await page.getByLabel('Sender’s address', { exact: true }).fill('site@example.com');
         const recipients = () => page.getByRole('group', { name: 'Contact us', exact: true }).getByLabel('Recipients', { exact: true });
         await recipients().fill(RECIPIENTS.join('\n'));
         await page.getByRole('button', { name: 'Save' }).click();
@@ -2181,7 +2181,7 @@ describe('a site in Compose', () => {
       try {
         await signIn(session, site, seeded(site, 'ebba'));
         await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
-        assert.equal(await session.page.getByText(/reads the site's live preview only/).count(), 0);
+        assert.equal(await session.page.getByText(/reads the site’s live preview only/).count(), 0);
         // And finds the Asset Library's address leading to the list of entries, as an Admin does.
         await session.page.evaluate(() => {
           window.location.hash = '#/assets';

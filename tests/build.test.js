@@ -717,7 +717,7 @@ describe('a build', () => {
     const held = statusOf(site, 'articles/bbbbbbbbbbbb.md');
     assert.equal(held.status, 'failed');
     assert.deepEqual(held.reason, STOPPED);
-    assert.equal(wordsIn('en', held.reason), 'the build would take most of the site\'s posts off it, so it waits until the deletion is confirmed');
+    assert.equal(wordsIn('en', held.reason), 'the build would take most of the site’s posts off it, so it waits until the deletion is confirmed');
     assert.equal(held.stillShown, true);
     assert.equal(site.logged().at(-1).outcome, 'failed');
     site.control.confirm('00000000');

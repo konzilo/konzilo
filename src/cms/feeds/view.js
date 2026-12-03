@@ -9,7 +9,7 @@
 import { labelIn } from '../../catalogues.js';
 import { heldBack, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
-import { interfaceLanguage, say } from '../interface-language.js';
+import { interfaceLanguage, languageName, say } from '../interface-language.js';
 import { momentShown } from '../submissions/client.js';
 import { addFeed, changeFeed, failureShown, feedProblemsShown, readFeeds, removeFeed } from './client.js';
 
@@ -20,15 +20,6 @@ const PROBLEM = { ...TEXT, margin: 0, color: '#b3261e' };
 const WAYS = { display: 'flex', gap: 8, flexWrap: 'wrap' };
 
 const react = () => globalThis.__SVELTIA_CMS_REACT__;
-
-// A language's name in the interface language, by its tag.
-const languageName = (tag) => {
-  try {
-    return new Intl.DisplayNames([interfaceLanguage()], { type: 'language' }).of(tag) ?? tag;
-  } catch {
-    return tag;
-  }
-};
 
 // A field with its label, and its problem beside it, of an input or a select, `control`.
 function Field({ id, label, problem, control, ...rest }) {
@@ -62,7 +53,7 @@ function Choices({ prefix, draft, shown, problems, onChange }) {
       control: 'select',
       value: draft.language,
       onChange: set('language'),
-    }, h('option', { value: '' }, say('feeds.chooseLanguage')), shown.languages.map((tag) => h('option', { key: tag, value: tag }, languageName(tag)))) : null,
+    }, h('option', { value: '' }, say('feeds.chooseLanguage')), shown.languages.map((tag) => h('option', { key: tag, value: tag }, languageName(tag, { alone: true })))) : null,
     h(Field, { key: 'every', id: `${prefix}-every`, label: say('feeds.every'), problem: problems.every, control: 'input', value: draft.every, onChange: set('every'), inputMode: 'numeric', autoComplete: 'off', style: { maxWidth: '8em' } }),
   ];
 }

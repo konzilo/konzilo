@@ -395,7 +395,7 @@ describe('the live preview', () => {
         await page.goto(`${site.origin.preview}${ARTICLE}`, { waitUntil: 'commit' });
         assert.equal((await back).status(), 403);
         await page.getByRole('heading', { level: 1, name: 'This account may not see the preview' }).waitFor({ timeout: ON_THE_PAGE });
-        assert.match(await page.locator('body').textContent(), /The site's Admins can give it access\./);
+        assert.match(await page.locator('body').textContent(), /The site’s Admins can give it access\./);
         assert.equal(await page.getByText(ARTICLE_TITLE).count(), 0);
         assert.equal((await context.cookies(site.origin.preview)).some(({ name }) => name === `${site.name}_preview`), false, 'no session');
       } finally {
@@ -474,7 +474,7 @@ describe('the live preview', () => {
       // Signed in to Forgejo by the tab, the sign-in passes without a word.
       const [popup] = await Promise.all([context.waitForEvent('page'), button.click()]);
       await popup.waitForEvent('close', { timeout: 120_000 });
-      await editor.getByText(`This account reads the site's live preview only, and can save nothing here. The preview is at ${site.origin.preview}.`).waitFor({ timeout: 60_000 });
+      await editor.getByText(`This account reads the site’s live preview only, and can save nothing here. The preview is at ${site.origin.preview}.`).waitFor({ timeout: 60_000 });
       assert.equal(await editor.locator('.konzilo-body-visual').count(), 0);
       const held = await editor.evaluate(() => {
         try {

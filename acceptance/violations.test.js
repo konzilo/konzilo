@@ -153,7 +153,7 @@ describe('the policy\'s violations', () => {
   test('shows what each engine reported to an Admin on the Policy violations page', async () => {
     const anna = await pageOf('anna');
     try {
-      const table = anna.page.getByRole('table', { name: 'Blocked on the site\'s pages, the most recent first' });
+      const table = anna.page.getByRole('table', { name: 'Blocked on the site’s pages, the most recent first' });
       await table.waitFor({ timeout: 30_000 });
       for (const engine of Object.keys(ENGINES)) {
         const row = table.getByRole('row').filter({ hasText: blockedIn(engine) });
@@ -174,7 +174,7 @@ describe('the policy\'s violations', () => {
   test('tells an Editor that the page is an Admin\'s, and answers no one signed out', async () => {
     const ebba = await pageOf('ebba');
     try {
-      await ebba.page.getByText('Only an Admin may see what the site\'s Content Security Policy has blocked.').waitFor({ timeout: 30_000 });
+      await ebba.page.getByText('Only an Admin may see what the site’s Content Security Policy has blocked.').waitFor({ timeout: 30_000 });
       assert.equal(await ebba.page.getByRole('table').count(), 0);
       assert.deepEqual(ebba.seen.outside, []);
       assert.deepEqual(ebba.seen.refused, []);

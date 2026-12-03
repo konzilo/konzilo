@@ -17,7 +17,7 @@
 // This module holds the forms of sources and targets, the order, and the
 // matching of a request.
 
-import { british } from '../refusals.js';
+import { british, quoted } from '../refusals.js';
 import { feedAt, feedName } from './addresses.js';
 import { patternTargetProblem, readPattern } from './patterns.js';
 import rules from './rules.json' with { type: 'json' };
@@ -216,7 +216,7 @@ export function location(rule, query) {
 export function patternProblem({ from, to, status }) {
   const { problem, groups } = readPattern(from);
   if (problem) return problem;
-  if (!STATUSES.includes(status)) return said('refusal.rule-status', { source: from, status: String(status), statuses: STATUSES.join(', ') });
+  if (!STATUSES.includes(status)) return said('refusal.rule-status', { source: from, status: String(status), statuses: { or: STATUSES.map(quoted) } });
   const unanswered = (reason) => said('refusal.rule-target', { source: from, reason });
   if (!REDIRECT_STATUSES.includes(status)) return to === undefined ? null : unanswered(said('about.no-target', { status }));
   const target = typeof to !== 'string' || to === '' ? said('about.target-missing') : patternTargetProblem(from, to, groups, { targetProblem, onSite });

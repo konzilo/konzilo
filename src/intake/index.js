@@ -16,6 +16,7 @@ import { START_PAGE, startFile } from '../format/start-page.js';
 import { TRIGGERS, triggersGiven } from '../format/triggers.js';
 import { documentFile, entrySlug, factsFile } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
+import { valueShown } from '../refusals.js';
 import { siteDescription } from '../site-description.js';
 import { addressWanted, allOthers, earlier, holdAddresses, oldAddressesOf } from './addresses.js';
 import { climb, contextFor, handsFor } from './hands.js';
@@ -452,7 +453,7 @@ function originalAddressOf(post) {
   const given = post.fields[ORIGINAL_ADDRESS];
   if (given === undefined || given === null || given === '') return null;
   const address = typeof given === 'string' ? canonicalAddress(given.trim()) : null;
-  return address === null ? { reason: say('refusal.original-address', { address: typeof given === 'string' ? given : JSON.stringify(given) }) } : { address };
+  return address === null ? { reason: say('refusal.original-address', { address: valueShown(given) }) } : { address };
 }
 
 // The body elements a feed's item held that its post's type does not take, which the feed reader

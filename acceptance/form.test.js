@@ -204,7 +204,7 @@ describe('field groups in Sveltia', () => {
     assert.deepEqual(await sections(), ['group-name', 'group-status', 'image', 'group-terms', 'group-headline', 'standfirst', 'body', 'teaser', 'search', 'sharing', 'structured', 'otherAddresses']);
     await holds('group-name', ['Working name', 'Breadcrumb', 'Slug']);
     await holds('group-status', ['Status']);
-    await group('group-status').getByText(/^In your browser's time zone, \S+(?:, which is not the site's, \S+)?\.$/).waitFor();
+    await group('group-status').getByText(/^In your browser’s time zone, \S+(?:, which is not the site’s, \S+)?\.$/).waitFor();
     await holds('group-terms', ['Authors', 'Category', 'Topics']);
     await holds('group-headline', ['+ Add an eyebrow', 'Main headline', '+ Add a subheadline']);
     await group('search').scrollIntoViewIfNeeded();
@@ -223,7 +223,7 @@ describe('field groups in Sveltia', () => {
       assert.deepEqual(await sections(), order, collection);
       await holds('group-name', ['Title', 'Breadcrumb', 'Slug']);
       await holds('group-status', ['Status']);
-      await group('group-status').getByText(/^In your browser's time zone, \S+(?:, which is not the site's, \S+)?\.$/).waitFor();
+      await group('group-status').getByText(/^In your browser’s time zone, \S+(?:, which is not the site’s, \S+)?\.$/).waitFor();
       assert.equal(await group('group-status').getByLabel('Date', { exact: true }).getAttribute('type'), 'datetime-local');
       await group('teaser').scrollIntoViewIfNeeded();
       await page.locator('button[aria-expanded]', { hasText: 'Teaser' }).first().waitFor();
@@ -565,7 +565,7 @@ describe('the interface language in Sveltia', () => {
     await page.getByRole('textbox', { name: 'Working name', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
     assert.equal(await page.getByRole('textbox', { name: 'Arbetsnamn', exact: true }).count(), 0);
-    await breadcrumbs({ heading: 'Breadcrumbs', description: 'Whether a page\'s breadcrumbs end with the page itself', perType: 'By type of post', articles: 'Articles', label: 'The page itself last', help: 'Off, the breadcrumbs end at the level above the page, unless the page\'s field Breadcrumb is filled in.' });
+    await breadcrumbs({ heading: 'Breadcrumbs', description: 'Whether a page’s breadcrumbs end with the page itself', perType: 'By type of post', articles: 'Articles', label: 'The page itself last', help: 'Off, the breadcrumbs end at the level above the page, unless the page’s field Breadcrumb is filled in.' });
     assert.equal(await bar('Brödsmulor').count(), 0);
   });
 
@@ -592,7 +592,7 @@ describe('the interface language in Sveltia', () => {
         refusals: [
           named({ file: 'menus/main.json', entry: '1', reason: say('refusal.menu-title') }),
           named({ file: 'redirects.json', entry: '2', reason: say('refusal.rule-target', { source: '/old/', reason: say('about.target-form', { target: 'old' }) }) }),
-          named({ file: 'services.json', setting: 'pixel.storage.1.kind', reason: say('refusal.service-storage-kind', { kind: '"flash"', kinds: { and: ['cookie', 'localStorage', 'sessionStorage', 'other'] } }) }),
+          named({ file: 'services.json', setting: 'pixel.storage.1.kind', reason: say('refusal.service-storage-kind', { kind: 'flash', kinds: { and: ['cookie', 'localStorage', 'sessionStorage', 'other'].map((kind) => say('about.quoted', { value: kind })) } }) }),
         ],
         warnings: [],
       },
@@ -607,17 +607,17 @@ describe('the interface language in Sveltia', () => {
         files: [
           'Filen menus/main.json, post 1: posten har ingen etikett; ge den en, eller välj ett inlägg',
           'Filen redirects.json, post 2: regeln från /old/ kan inte svara så: "old" är varken en adress på webbplatsen, med ett snedstreck först, eller en https://-adress',
-          'Filen services.json, inställningen pixel.storage.1.kind: ”flash” är ingen typ av lagring; typerna är cookie, localStorage, sessionStorage och other',
+          'Filen services.json, inställningen pixel.storage.1.kind: ”flash” är ingen typ av lagring; typerna är ”cookie”, ”localStorage”, ”sessionStorage” och ”other”',
         ],
       },
       {
         locale: 'en-GB', start: 'Work with Test Repository', title: 'Title', save: 'Save',
-        refusal: 'Block 1: the site cannot publish a heading at level 1: the post\'s title is its level 1; use a level from 2 to 6',
+        refusal: 'Block 1: the site cannot publish a heading at level 1: the post’s title is its level 1; use a level from 2 to 6',
         post: 'the field Title: the site cannot publish a post without a title; give it one',
         files: [
           'The file menus/main.json, entry 1: the entry has no label; give it one, or choose a post',
           'The file redirects.json, entry 2: the rule from /old/ cannot answer so: ‘old’ is neither an address on the site, starting with a slash, nor an https:// address',
-          'The file services.json, the setting pixel.storage.1.kind: ‘flash’ is no kind of storage; the kinds are cookie, localStorage, sessionStorage and other',
+          'The file services.json, the setting pixel.storage.1.kind: ‘flash’ is no kind of storage; the kinds are ‘cookie’, ‘localStorage’, ‘sessionStorage’ and ‘other’',
         ],
       },
     ];

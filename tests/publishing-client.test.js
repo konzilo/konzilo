@@ -46,7 +46,7 @@ describe('what a status says', () => {
   test('each refusal and warning in the interface language, by what it names in the post', () => {
     const refusals = [
       { field: 'title', name: 'refusal.title-empty', values: {}, reason: 'the site cannot publish a post without a title; give it one' },
-      { block: { path: '2', name: 'heading' }, line: 9, name: 'refusal.heading-level', values: { level: 1, levels: { name: 'about.range', values: { from: 2, to: 6 } } }, reason: 'the site cannot publish a heading at level 1: the post\'s title is its level 1; use a level from 2 to 6' },
+      { block: { path: '2', name: 'heading' }, line: 9, name: 'refusal.heading-level', values: { level: 1, levels: { name: 'about.range', values: { from: 2, to: 6 } } }, reason: 'the site cannot publish a heading at level 1: the post’s title is its level 1; use a level from 2 to 6' },
     ];
     const warnings = [{ field: 'image', name: 'warning.image-narrow', values: { name: 'a.png', width: 800, display: 1280 }, reason: 'the image a.png is 800 pixels wide, narrower than the 1280 the site usually shows images at, so it may look soft' }];
     try {
@@ -59,7 +59,7 @@ describe('what a status says', () => {
       useInterfaceLanguage('en');
       assert.deepEqual(statusWords({ status: 'failed', refusals, stillShown: true }).details, [
         'the field title: the site cannot publish a post without a title; give it one',
-        'block 2 (heading): the site cannot publish a heading at level 1: the post\'s title is its level 1; use a level from 2 to 6',
+        'block 2 (heading): the site cannot publish a heading at level 1: the post’s title is its level 1; use a level from 2 to 6',
       ]);
     } finally {
       useInterfaceLanguage('en');
@@ -112,11 +112,11 @@ describe('what a status says', () => {
 
   test('a scheduled post that will be refused at its moment, or would be as the site stands now, with each refusal', () => {
     const moment = (at) => `<${at.slice(0, 10)}>`;
-    const foreseen = (at) => [{ field: 'slug', name: 'refusal.address-held', values: { address: '/news/', holder: 'Another' }, reason: 'the address /news/ belongs to ‘Another’; change this post\'s slug or parent', foreseen: true, at }];
+    const foreseen = (at) => [{ field: 'slug', name: 'refusal.address-held', values: { address: '/news/', holder: 'Another' }, reason: 'the address /news/ belongs to ‘Another’; change this post’s slug or parent', foreseen: true, at }];
     const later = statusWords({ status: 'scheduled', at: '2026-12-24T15:00:00Z', foreseen: foreseen('2026-12-24T15:00:00Z') }, moment);
     assert.equal(later.tone, 'bad');
     assert.equal(later.words, 'Scheduled: goes live <2026-12-24>. It will be refused at <2026-12-24>:');
-    assert.deepEqual(later.details, ['the field slug: the address /news/ belongs to ‘Another’; change this post\'s slug or parent']);
+    assert.deepEqual(later.details, ['the field slug: the address /news/ belongs to ‘Another’; change this post’s slug or parent']);
     const triggers = [[{ published: [[{ words: 'launch' }]], since: '2026-11-20T10:00:00Z', happened: false }]];
     const now = statusWords({ status: 'scheduled', at: null, triggers, foreseen: foreseen(null) }, moment, moment);
     assert.equal(now.words, 'Scheduled: goes live once a trigger on each row has happened. It would be refused as the site stands now:');

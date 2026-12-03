@@ -327,7 +327,7 @@ describe('a release built for the launched customer\'s domain, with Matomo\'s ow
     const registry = JSON.parse(readFileSync(join(site.repository, 'content/consent.json'), 'utf8'));
     const matomo = registry.services.find((service) => service.id === 'matomo');
     assert.equal(matomo.category, 'statistics');
-    assert.match(matomo.purpose, /^Measures how visitors use the site, with the site's own Matomo\.$/);
+    assert.match(matomo.purpose, /^Measures how visitors use the site, with the site’s own Matomo\.$/);
     assert.deepEqual(matomo.storage.find((item) => item.name === '_pk_id.*'), { name: '_pk_id.*', kind: 'cookie', lifetime: 'P13M', party: 'first', domain: 'example.com' });
     assert.equal(matomo.storage.find((item) => item.name === 'MatomoAbTesting').domain, null);
     const policy = /Content-Security-Policy: (.*)/.exec(site.output('_headers'))[1];
@@ -401,7 +401,7 @@ const unfold = (page) => {
   objection(page).closest('details').open = true;
   return page;
 };
-const EXPLANATION = 'We can\'t see who you are, we don\'t follow you from one visit to the next, and we don\'t profile you. All we do is count the visits: how many there are, which pages are read and for how long, from which country, in which language and with which browser, and when in the day. We do so on our legitimate interest in knowing this. If you disagree, you have the right to object.';
+const EXPLANATION = 'We can’t see who you are, we don’t follow you from one visit to the next, and we don’t profile you. All we do is count the visits: how many there are, which pages are read and for how long, from which country, in which language and with which browser, and when in the day. We do so on our legitimate interest in knowing this. If you disagree, you have the right to object.';
 const OBJECTED = 'You have objected to the counting, so your visits are not counted. Undo your objection';
 
 describe('a release whose tracker counts without storage before consent', () => {
@@ -456,7 +456,7 @@ describe('a release whose tracker counts without storage before consent', () => 
   test('the statistics category and the cookie declaration say what is counted without storage', () => {
     const page = new JSDOM(site.output('hello/index.html')).window.document;
     const statistics = page.querySelector('#konzilo-consent-category-statistics').closest('.konzilo-consent-category');
-    assert.match(statistics.querySelector('.konzilo-consent-description').textContent, /Each visit is counted from the first page, without storing anything in your browser or reading your device's properties\./);
+    assert.match(statistics.querySelector('.konzilo-consent-description').textContent, /Each visit is counted from the first page, without storing anything in your browser or reading your device’s properties\./);
     const registry = JSON.parse(readFileSync(join(site.repository, 'content/consent.json'), 'utf8'));
     assert.deepEqual(registry.departures, [{ departure: 'statisticsWithoutStorageBeforeConsent', reason: 'We count every visit, and store nothing before consent.', privacySignals: 'stop' }]);
   });
@@ -475,11 +475,11 @@ describe('a release whose tracker counts without storage before consent', () => 
     assert.equal(built.querySelectorAll('.konzilo-consent-objection').length, 1, 'in statistics alone');
     const confirmation = built.querySelector('dialog#konzilo-consent-objection');
     assert.equal(confirmation.className, 'konzilo-consent-confirmation');
-    assert.equal(text(built.getElementById(confirmation.getAttribute('aria-labelledby'))), 'Don\'t count my visits');
-    assert.deepEqual([...confirmation.querySelectorAll('p')].map(text), ['Do you really want us to stop counting your visits? We can\'t see who you are, and we don\'t follow you from one visit to the next. The figures help us understand what is valuable on the site and what we need to do better.']);
+    assert.equal(text(built.getElementById(confirmation.getAttribute('aria-labelledby'))), 'Don’t count my visits');
+    assert.deepEqual([...confirmation.querySelectorAll('p')].map(text), ['Do you really want us to stop counting your visits? We can’t see who you are, and we don’t follow you from one visit to the next. The figures help us understand what is valuable on the site and what we need to do better.']);
     assert.equal(confirmation.getAttribute('aria-describedby'), confirmation.querySelector('p').id);
     assert.deepEqual([...confirmation.querySelectorAll('button')].map((button) => [button.className, button.dataset.konziloConsentAction, text(button)]), [
-      ['konzilo-consent-choice', 'object', 'Don\'t count my visits'],
+      ['konzilo-consent-choice', 'object', 'Don’t count my visits'],
       ['konzilo-consent-choice', 'cancel', 'Cancel'],
     ]);
     assert.doesNotMatch(site.output('hello/index.html'), /anonym/i);
