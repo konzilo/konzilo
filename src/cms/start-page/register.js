@@ -22,7 +22,7 @@ export function registerStartPage(CMS, config) {
       if (entry.get('path') !== 'settings.json') return;
       const id = plain(entry.get('data'))?.startPage?.page;
       if (typeof id !== 'string' || id === '') return;
-      const lacking = await lackingTranslations(id, choice, (path) => reader.exists(path));
+      const lacking = await lackingTranslations(id, choice, (folder) => reader.names(folder));
       if (lacking.length === 0) return;
       const languages = new Intl.ListFormat(languageTag(), { type: 'conjunction' }).format(lacking.map((tag) => languageNamed(tag, choice.locales, languageTag())));
       refuseAtSave(say('startPage.lacking', { languages }), say('startPage.refused'));

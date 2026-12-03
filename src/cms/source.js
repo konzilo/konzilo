@@ -15,7 +15,8 @@ export const contentsPath = (path, branch) => `/contents/${path.split('/').map(e
 
 /**
  * The source as sourceOf() names it, read with `credential()`, the signed-in editor's: `text(path)`,
- * a file as text, and `exists(path)`, each null or false where the branch holds no file there, and
+ * a file as text, `exists(path)`, and `names(path)`, what a folder holds, each null or false where
+ * the branch holds nothing there, and
  * thrown where Forgejo fails or nobody is signed in.
  */
 export function sourceReader({ api, repository, branch, credential, get = (...args) => globalThis.fetch(...args) }) {
@@ -34,6 +35,11 @@ export function sourceReader({ api, repository, branch, credential, get = (...ar
     },
     async exists(path) {
       return (await contents(path)) !== null;
+    },
+    // The names of what a folder holds, or null where the branch holds no folder there.
+    async names(path) {
+      const listed = await contents(path);
+      return Array.isArray(listed) ? listed.map(({ name }) => name) : null;
     },
   };
 }

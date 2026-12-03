@@ -244,13 +244,21 @@ describe('a site in two languages, in Compose', () => {
     const bar = (page, name) => page.locator('button[aria-expanded]', { hasText: name }).first();
     const choose = async (title) => {
       const { page } = session;
-      await page.evaluate(() => {
+      const left = await page.evaluate((hash) => {
+        if (window.location.hash === hash) return false;
         for (const one of document.querySelectorAll('section.field')) one.dataset.left = '';
-        window.location.hash = '#/collections/settings/entries/settings';
-      });
-      await page.locator('section.field[data-left]').first().waitFor({ state: 'detached' });
+        window.location.hash = hash;
+        return true;
+      }, '#/collections/settings/entries/settings');
+      if (left) await page.locator('section.field[data-left]').first().waitFor({ state: 'detached' });
+      await page.locator('section.field[data-key-path="title"]').waitFor();
+      // Sveltia draws a long form's fields as they come into view.
       const group = bar(page, 'Start page');
-      try { await group.waitFor({ timeout: 15000 }); } catch (error) { console.log('DEBUG', page.url(), JSON.stringify(await page.locator('button[aria-expanded]').allTextContents()), JSON.stringify(await page.locator('section.field').evaluateAll((all) => all.map((one) => one.dataset.keyPath)))); await page.screenshot({ path: '/private/tmp/claude-501/s/294900879186/scratchpad/compose-settings.png', fullPage: true }); throw error; }
+      for (let tries = 0; tries < 50 && await group.count() === 0; tries += 1) {
+        await page.locator('section.field').last().scrollIntoViewIfNeeded();
+        await page.waitForTimeout(200);
+      }
+      await group.scrollIntoViewIfNeeded();
       if (await group.getAttribute('aria-expanded') === 'false') await group.click();
       const choice = page.locator('section.field[data-key-path="startPage.page"]').getByRole('radio', { name: title });
       await choice.scrollIntoViewIfNeeded();

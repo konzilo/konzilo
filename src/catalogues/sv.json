@@ -1225,7 +1225,7 @@
   "settings.forms.description": "Vad besökarna ser när de har skickat varje formulär. Vem som får varje formulärs inskick per e-post, och hur många dagar webbplatsen sparar dem, ställer en Admin in på sidan E-post.",
   "settings.forms.confirmation.label": "Bekräftelsetext",
   "settings.startPage.label": "Startsida",
-  "settings.startPage.description": "Sidan som besökarna möter först, på webbplatsens egen adress, som en redaktör skriver som vilken sida som helst. Den visas där och på ingen annan adress: dess adress från förut leder dit, och det gör varje länk och menypost som leder till den. Utan en sådan visar webbplatsen startsidan i sin egen design.",
+  "settings.startPage.description": "Sidan som besökarna möter först, på webbplatsens egen adress, som en redaktör skriver som vilken sida som helst. På en webbplats på flera språk är varje språks startsida sidans översättning till det, så sidan måste ha en på varje språk. Den visas där och på ingen annan adress: dess adress från förut leder dit, och det gör varje länk och menypost som leder till den. Utan en sådan visar webbplatsen startsidan i sin egen design.",
   "settings.startPage.page.label": "Startsida",
   "settings.notFound.label": "Adresser som inte finns",
   "settings.notFound.description": "Sidan som besökarna ser på en adress där webbplatsen inte har något, och där en omdirigeringsregel svarar 404 eller 410. Den valda sidan har ingen egen adress, och ingen lista, meny eller webbplatskarta har med den; utan en sådan visar webbplatsen en kort text av sin egen.",

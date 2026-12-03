@@ -26,11 +26,12 @@ test('checks nothing on a site in one language', () => {
 
 test('names each language in which the chosen page has no source file, and none where it has one in each', async () => {
   const choice = { folder: 'pages', locales: ['en-GB', 'sv-SE'] };
-  const held = new Set(['pages/en-GB/b04b12f03adf.md', 'pages/sv-SE/b04b12f03adf.md', 'pages/en-GB/aaaaaaaaaaaa.md']);
-  const exists = async (path) => held.has(path);
-  assert.deepEqual(await lackingTranslations('b04b12f03adf', choice, exists), []);
-  assert.deepEqual(await lackingTranslations('aaaaaaaaaaaa', choice, exists), ['sv-SE']);
-  assert.deepEqual(await lackingTranslations('none00000000', choice, exists), ['en-GB', 'sv-SE']);
+  const folders = { 'pages/en-GB': ['b04b12f03adf.md', 'aaaaaaaaaaaa.md'], 'pages/sv-SE': ['b04b12f03adf.md'] };
+  const namesIn = async (folder) => folders[folder] ?? null;
+  assert.deepEqual(await lackingTranslations('b04b12f03adf', choice, namesIn), []);
+  assert.deepEqual(await lackingTranslations('aaaaaaaaaaaa', choice, namesIn), ['sv-SE']);
+  assert.deepEqual(await lackingTranslations('none00000000', choice, namesIn), ['en-GB', 'sv-SE']);
+  assert.deepEqual(await lackingTranslations('b04b12f03adf', choice, async (folder) => (folder === 'pages/sv-SE' ? null : folders[folder])), ['sv-SE'], 'a language with no folder at all');
 });
 
 test('names a language as a reader of the editor\'s language knows it, by its whole tag only where another of the site\'s shares its language', () => {

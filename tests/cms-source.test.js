@@ -54,3 +54,11 @@ test('decodes what Forgejo gives as base64, in lines or not', () => {
   assert.equal(decodedContent(encoded('Smörgås')), 'Smörgås');
   assert.equal(decodedContent(`${encoded('a'.repeat(50))}`.replace(/(.{20})/g, '$1\n')), 'a'.repeat(50));
 });
+
+test('reads the names of what a folder holds, and none where the branch holds no folder there', async () => {
+  const answer = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+  const get = async (url) => (new URL(url).pathname.endsWith('/contents/pages/sv-SE') ? answer([{ type: 'file', name: 'b04b12f03adf.md' }, { type: 'file', name: 'aaaaaaaaaaaa.md' }]) : answer({ message: 'not found' }, 404));
+  const source = sourceReader({ ...sourceOf(config), credential: () => 'token mine', get });
+  assert.deepEqual(await source.names('pages/sv-SE'), ['b04b12f03adf.md', 'aaaaaaaaaaaa.md']);
+  assert.equal(await source.names('pages/de-DE'), null);
+});

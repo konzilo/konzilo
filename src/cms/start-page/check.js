@@ -21,9 +21,11 @@ export function startPageChoice(config) {
 }
 
 // The languages, by tag, in which the post `id` has no source file, of `choice` (startPageChoice()),
-// `exists(path)` telling whether the source holds a file at a path: none where it has one in each.
-export async function lackingTranslations(id, choice, exists) {
-  const held = await Promise.all(choice.locales.map((locale) => exists(`${choice.folder}/${locale}/${id}.md`)));
+// `namesIn(folder)` giving the names of the files a folder of the source holds, or null for none,
+// which a folder is read by rather than a file asked for, since a file asked for and not there
+// is an error in the browser's console: none where it has one in each.
+export async function lackingTranslations(id, choice, namesIn) {
+  const held = await Promise.all(choice.locales.map(async (locale) => (await namesIn(`${choice.folder}/${locale}`) ?? []).includes(`${id}.md`)));
   return choice.locales.filter((_, index) => !held[index]);
 }
 

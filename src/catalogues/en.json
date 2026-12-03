@@ -1225,7 +1225,7 @@
   "settings.forms.description": "What visitors see once they have sent each form. Who gets each form's submissions by mail, and how many days the site keeps them, an Admin sets on the Mail page.",
   "settings.forms.confirmation.label": "Confirmation text",
   "settings.startPage.label": "Start page",
-  "settings.startPage.description": "The page visitors meet first, at the site's own address, which an editor writes as any page. It is shown there and at no other address: its address before leads there, and so does every link and menu entry that leads to it. Without one, the site shows the start page of its own design.",
+  "settings.startPage.description": "The page visitors meet first, at the site's own address, which an editor writes as any page. On a site in several languages each language's start page is the page's translation in it, so the page must have one in every language. It is shown there and at no other address: its address before leads there, and so does every link and menu entry that leads to it. Without one, the site shows the start page of its own design.",
   "settings.startPage.page.label": "Start page",
   "settings.notFound.label": "Addresses not found",
   "settings.notFound.description": "The page visitors see at an address the site has nothing at, and where a redirect rule answers 404 or 410. The chosen page has no address of its own, and no list, menu or sitemap holds it; without one, the site shows a short text of its own.",
