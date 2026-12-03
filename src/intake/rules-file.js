@@ -6,6 +6,7 @@
 import { isObject } from '../checks.js';
 import { PATTERN_LENGTH, PATTERNS } from '../format/patterns.js';
 import { isSource, keyOf, onSite, patternProblem, REDIRECT_STATUSES, reservedBy, STATUSES, targetProblem } from '../format/redirects.js';
+import { quoted } from '../refusals.js';
 import { say, undeclaredIn } from './words.js';
 
 const MOST_PARAMETERS = 10;
@@ -93,7 +94,7 @@ function readRule(rule, { exact, patterns, seen }) {
   if (!isSource(from)) return say('refusal.rule-source', { source: String(from) });
   if (reservedBy(from) !== null) return say('refusal.rule-reserved', { source: from });
   if (from.includes('?') && from.slice(from.indexOf('?') + 1).split('&').length > MOST_PARAMETERS) return say('refusal.rule-parameters', { source: from, most: MOST_PARAMETERS });
-  if (!STATUSES.includes(status)) return say('refusal.rule-status', { source: from, status: String(status), statuses: STATUSES.join(', ') });
+  if (!STATUSES.includes(status)) return say('refusal.rule-status', { source: from, status: String(status), statuses: { or: STATUSES.map(quoted) } });
   const key = keyOf(from);
   if (seen.has(key)) return say('refusal.rule-twice', { source: from });
   seen.add(key);

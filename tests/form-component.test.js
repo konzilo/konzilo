@@ -236,7 +236,7 @@ describe('a declared form placed on a page', () => {
     assert.equal(text(document.querySelector('h1')), 'Your message was not sent');
     assert.deepEqual([...document.querySelectorAll('p')].map(text), [
       'Your message could not be sent just now. Try again later, or write to us at hello@example.com.',
-      'Go back with your browser\'s back button: what you wrote is usually still there.',
+      'Go back with your browser’s back button: what you wrote is usually still there.',
       'Go to the start page',
     ]);
     assert.deepEqual([...document.querySelectorAll('a')].map((link) => link.getAttribute('href')), ['mailto:hello@example.com', '/']);

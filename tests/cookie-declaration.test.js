@@ -195,17 +195,17 @@ describe('the cookie policy page of a site whose registry asks for consent', () 
     const [consent, vimeo, counted, , youtube] = [...page.querySelectorAll('.konzilo-declaration-service')].map(serviceOf);
     assert.deepEqual(Object.keys(counted.facts), ['Provider', 'Purpose', 'Addresses your browser contacts', 'Transfers outside the EU and EEA']);
     assert.deepEqual(counted.facts, {
-      Provider: 'Example Counting Inc., United States. Example Counting Inc.\'s privacy policy',
+      Provider: 'Example Counting Inc., United States. Example Counting Inc.’s privacy policy',
       Purpose: 'Counts the visits to each page.',
       'Addresses your browser contacts': ['cdn.counting.example.net', 'collect.counting.example.net'],
       'Transfers outside the EU and EEA': ['United States, on the basis of an adequacy decision or standard contractual clauses'],
     });
     const link = [...page.querySelectorAll('.konzilo-declaration-service')][2].querySelector('dd a');
     assert.equal(link.getAttribute('href'), 'https://counting.example.net/privacy');
-    assert.equal(youtube.facts.Provider, 'Google Ireland Limited, Ireland. Google Ireland Limited\'s privacy policy');
+    assert.equal(youtube.facts.Provider, 'Google Ireland Limited, Ireland. Google Ireland Limited’s privacy policy');
     assert.deepEqual(youtube.facts['Addresses your browser contacts'], ['www.youtube-nocookie.com']);
     assert.equal(consent.facts.Provider, 'This site. Privacy policy');
-    assert.equal(consent.facts['Addresses your browser contacts'], 'None but this site\'s own');
+    assert.equal(consent.facts['Addresses your browser contacts'], 'None but this site’s own');
     assert.equal(consent.facts['Transfers outside the EU and EEA'], 'None');
     assert.deepEqual(vimeo.facts['Transfers outside the EU and EEA'], ['United States, on the basis of an adequacy decision or standard contractual clauses']);
   });
@@ -471,7 +471,7 @@ test('a transfer names its country, or says that its provider names none, and ea
     ['Indien, med stöd av bindande företagsbestämmelser', 'Schweiz, med stöd av ett beslut om adekvat skyddsnivå'],
   ]);
   const english = declarationView({ registry, language: 'en-GB', catalogues: CATALOGUES });
-  assert.deepEqual(english.departures, [{ text: 'The site\'s tag manager loads before you make a choice, and the tags it loads follow your choice.', reason: 'Its tags wait for consent themselves.' }]);
+  assert.deepEqual(english.departures, [{ text: 'The site’s tag manager loads before you make a choice, and the tags it loads follow your choice.', reason: 'Its tags wait for consent themselves.' }]);
   assert.deepEqual(english.revised, { before: 'The list was last changed on ', date: '5 January 2026', datetime: '2026-01-05', after: '.' });
 });
 

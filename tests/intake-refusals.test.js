@@ -472,6 +472,7 @@ const cases = {
   'service-name': [() => declaring(service({ name: ' ' })), { setting: 'pixel.name' }],
   'service-necessary': [() => declaring(service({ category: 'necessary' })), { setting: 'pixel.category' }],
   'service-category': [() => declaring(service({ category: 'advertising' })), { setting: 'pixel.category' }],
+  'service-missing': [() => declaring(service({ category: undefined })), { setting: 'pixel.category' }],
   'service-provider': [() => declaring(service({ provider: 'P Inc' })), { setting: 'pixel.provider' }],
   'service-provider-name': [() => declaring(service({ provider: { ...PROVIDER, name: '' } })), { setting: 'pixel.provider.name' }],
   'service-country': [() => declaring(service({ provider: { ...PROVIDER, country: 'Ireland' } })), { setting: 'pixel.provider.country' }],
@@ -597,7 +598,7 @@ for (const [key, rule] of Object.entries(targets)) {
 test('a pattern\'s answer is refused in the words of an exact rule\'s', () => {
   const status = withRule({ pattern: '^/a/(.*)$', to: '/x/$1', status: 200 }).refusals[0];
   assert.equal(status.name, 'refusal.rule-status');
-  assert.equal(status.reason, 'the rule from ^/a/(.*)$ cannot answer ‘200’: it answers 301, 302, 307, 308, 404, 410');
+  assert.equal(status.reason, 'the rule from ^/a/(.*)$ cannot answer ‘200’: it answers ‘301’, ‘302’, ‘307’, ‘308’, ‘404’ or ‘410’');
   const gone = withRule({ pattern: '^/a/(.*)$', to: '/x/$1', status: 410 }).refusals[0];
   assert.equal(gone.reason, 'the rule from ^/a/(.*)$ cannot answer so: a 410 answers without a target');
   assert.equal(reasonIn('sv', gone), 'regeln från ^/a/(.*)$ kan inte svara så: en 410 svarar utan mål');
@@ -609,9 +610,9 @@ test('a pattern\'s grammar and a declared service\'s problem are named in each i
   assert.equal(reasonIn('sv', lookaround), 'mönstret ^/(?=a)(.*)$ innehåller lookaround, som RE2 saknar');
   assert.equal(messageIn('en', lookaround), 'The file redirects.json, entry 1: the pattern ^/(?=a)(.*)$ holds lookaround, which RE2 has not');
   const [kind] = declaring(service({ storage: [{ ...STORED, kind: 'flash' }] })).refusals;
-  assert.equal(kind.reason, '‘flash’ is no kind of storage; the kinds are cookie, localStorage, sessionStorage and other');
-  assert.equal(reasonIn('sv', kind), '”flash” är ingen typ av lagring; typerna är cookie, localStorage, sessionStorage och other');
-  assert.equal(messageIn('sv', kind), 'Filen services.json, inställningen pixel.storage.1.kind: ”flash” är ingen typ av lagring; typerna är cookie, localStorage, sessionStorage och other');
+  assert.equal(kind.reason, '‘flash’ is no kind of storage; the kinds are ‘cookie’, ‘localStorage’, ‘sessionStorage’ and ‘other’');
+  assert.equal(reasonIn('sv', kind), '”flash” är ingen typ av lagring; typerna är ”cookie”, ”localStorage”, ”sessionStorage” och ”other”');
+  assert.equal(messageIn('sv', kind), 'Filen services.json, inställningen pixel.storage.1.kind: ”flash” är ingen typ av lagring; typerna är ”cookie”, ”localStorage”, ”sessionStorage” och ”other”');
 });
 
 test('names a site\'s own label given by language in the language a refusal is shown in, British English on the command line', () => {
@@ -668,14 +669,14 @@ test('names a field by its label, the core\'s or the site\'s own, in each interf
 
 test('a feed a refusal names is named in each interface language', () => {
   const feed = onePost({ slug: 'feed' }).refusals.find((one) => one.name === 'refusal.address-feed');
-  assert.equal(feed.reason, 'the address /feed/ is the feed of articles; change this post\'s slug');
+  assert.equal(feed.reason, 'the address /feed/ is the feed of articles; change this post’s slug');
   assert.equal(reasonIn('sv', feed), 'adressen /feed/ är flödet för articles; ändra det här inläggets slug');
 });
 
 test('a refusal in the body names its block in each interface language', () => {
   const [heading] = inArticle('# A title').refusals;
   assert.equal(heading.name, 'refusal.heading-level');
-  assert.equal(heading.reason, 'the site cannot publish a heading at level 1: the post\'s title is its level 1; use a level from 2 to 6');
+  assert.equal(heading.reason, 'the site cannot publish a heading at level 1: the post’s title is its level 1; use a level from 2 to 6');
   assert.equal(reasonIn('sv', heading), 'webbplatsen kan inte publicera en rubrik på nivå 1: inläggets titel är dess nivå 1; använd en nivå från 2 till 6');
   assert.equal(messageIn('sv', heading), `Inlägget "An article" (story, aaaaaaaaaaaa), block 1 (heading), rad ${heading.line}: ${reasonIn('sv', heading)}`);
 });
@@ -685,14 +686,32 @@ const body = (text) => inArticle(text).refusals.map((one) => one.reason);
 
 test('a link\'s target and rel are refused in their own words', () => {
   assert.deepEqual(body('<a href="/x/" target="_self">A link</a> here'), ['the site cannot publish a link that opens anywhere but a new tab (target ‘_self’)']);
-  assert.deepEqual(body('<a href="/x/" rel="me">A link</a> here'), ['the site cannot publish a link with the rel value ‘me’; a link\'s rel may hold noreferrer, noopener, nofollow, sponsored and ugc, each once']);
-  assert.deepEqual(body('<a href="/x/" rel="ugc ugc">A link</a> here'), ['the site cannot publish a link with the rel value ‘ugc ugc’; a link\'s rel may hold noreferrer, noopener, nofollow, sponsored and ugc, each once']);
+  assert.deepEqual(body('<a href="/x/" rel="me">A link</a> here'), ['the site cannot publish a link with the rel value ‘me’; a link’s rel may hold ‘noreferrer’, ‘noopener’, ‘nofollow’, ‘sponsored’ and ‘ugc’, each once']);
+  assert.deepEqual(body('<a href="/x/" rel="ugc ugc">A link</a> here'), ['the site cannot publish a link with the rel value ‘ugc ugc’; a link’s rel may hold ‘noreferrer’, ‘noopener’, ‘nofollow’, ‘sponsored’ and ‘ugc’, each once']);
   const [rel] = inArticle('<a href="/x/" rel="me">A link</a> here').refusals;
-  assert.equal(reasonIn('sv', rel), 'webbplatsen kan inte publicera en länk med rel-värdet "me"; en länks rel får innehålla noreferrer, noopener, nofollow, sponsored och ugc, vart och ett en gång');
+  assert.equal(reasonIn('sv', rel), 'webbplatsen kan inte publicera en länk med rel-värdet "me"; en länks rel får innehålla ”noreferrer”, ”noopener”, ”nofollow”, ”sponsored” och ”ugc”, vart och ett en gång');
+});
+
+// Each value a list of allowed values names is quoted as a value, in each language's marks.
+test('a list of allowed values quotes each value in the language\'s marks', () => {
+  const [choice] = inArticle('::post-list{type="story" presentation="cards" size="huge" heading="H"}').refusals;
+  assert.equal(choice.reason, 'the option ‘size’ is one of ‘small’ or ‘large’, not ‘huge’');
+  assert.equal(reasonIn('sv', choice), 'alternativet ”size” är ett av ”small” eller ”large”, inte ”huge”');
+  const [where] = inArticle('::post-list{type="story" presentation="list" where="tone=quiet"}').refusals;
+  assert.equal(where.reason, 'the field ‘tone’ is one of ‘calm’ or ‘loud’, not ‘quiet’');
+  const [kind] = declaring(service({ storage: [{ ...STORED, kind: 'flash' }] })).refusals;
+  assert.equal(kind.reason, '‘flash’ is no kind of storage; the kinds are ‘cookie’, ‘localStorage’, ‘sessionStorage’ and ‘other’');
+  assert.equal(reasonIn('sv', kind), '”flash” är ingen typ av lagring; typerna är ”cookie”, ”localStorage”, ”sessionStorage” och ”other”');
+});
+
+test('a declared service\'s missing value is named as missing, not quoted as a value', () => {
+  const [category, kind] = declaring(service({ category: null, storage: [{ ...STORED, kind: undefined }] })).refusals;
+  assert.equal(category.message, 'The file services.json, the setting pixel.category: is missing; fill it in');
+  assert.equal(messageIn('sv', kind), 'Filen services.json, inställningen pixel.storage.1.kind: saknas; fyll i det');
 });
 
 test('a form the site no longer offers, and a second list with pages', () => {
-  assert.deepEqual(body('::form{name="order"}'), ['the site declares no form ‘order’; it declares contact and booking']);
+  assert.deepEqual(body('::form{name="order"}'), ['the site declares no form ‘order’; it declares ‘contact’ and ‘booking’']);
   assert.deepEqual(body('::post-list{type="story" pages="true" presentation="list"}\n\n::post-list{type="story" pages="true" presentation="list"}'), ['the site cannot publish a second list with pages of its own; turn off Pages in one of them']);
 });
 
@@ -712,7 +731,7 @@ test('a form\'s button text is an editor\'s where the form allows it, and refuse
   assert.equal(reasonIn('sv', refused), 'formuläret "contact" behåller sin egen knapptext, som en redaktör inte får ändra; ta bort inställningen "button"');
   assert.deepEqual(body('::form{name="booking" button=" "}'), ['the site cannot publish the setting ‘button’ with the value ‘ ’; choose another']);
   // A form the site does not declare is refused for that alone.
-  assert.deepEqual(body('::form{name="order" button="Order"}'), ['the site declares no form ‘order’; it declares contact and booking']);
+  assert.deepEqual(body('::form{name="order" button="Order"}'), ['the site declares no form ‘order’; it declares ‘contact’ and ‘booking’']);
 });
 
 test('an embed the rule data does not take is refused in its words', () => {

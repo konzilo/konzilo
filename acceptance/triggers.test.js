@@ -93,7 +93,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await moment.scrollIntoViewIfNeeded();
       await moment.fill('2999-01-01T09:00');
       // The browser's zone, named under the date, with no warning, since it is the site's.
-      await status().getByText('In your browser\'s time zone, Europe/Stockholm.', { exact: true }).waitFor();
+      await status().getByText('In your browser’s time zone, Europe/Stockholm.', { exact: true }).waitFor();
 
       // An alternative beside the date's moment, on its row: the date goes into the row with it.
       await press(status(), '+ Or another trigger');
@@ -103,7 +103,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const second = row.getByRole('group', { name: 'Trigger 2 on row 1' });
       assert.equal(await first.getByRole('combobox', { name: 'Trigger', exact: true }).inputValue(), 'moment');
       assert.equal(await first.getByLabel('Date and time', { exact: true }).inputValue(), '2999-01-01T09:00');
-      await status().getByText(/In your browser's time zone, Europe\/Stockholm\.$/).waitFor();
+      await status().getByText(/In your browser’s time zone, Europe\/Stockholm\.$/).waitFor();
       assert.equal(await second.getByRole('combobox', { name: 'Trigger', exact: true }).inputValue(), 'published');
 
       // Its conditions: an article, or words in its title.
@@ -157,7 +157,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
         await openNew(own.page, 'articles');
         await own.page.getByRole('radio', { name: 'Scheduled' }).click();
         const ownStatus = own.page.locator('section.field[data-key-path="group-status"]');
-        const warning = 'In your browser\'s time zone, Europe/London, which is not the site\'s, Europe/Stockholm.';
+        const warning = 'In your browser’s time zone, Europe/London, which is not the site’s, Europe/Stockholm.';
         await ownStatus.getByText(warning, { exact: true }).waitFor();
         await ownStatus.getByRole('button', { name: '+ And another row', exact: true }).click();
         await ownStatus.getByText(new RegExp(`${warning.replace(/[.()/]/g, '\\$&')}$`)).waitFor();
@@ -174,7 +174,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const conditions = trigger.getByRole('group', { name: 'Conditions, row 1' });
       await conditions.getByRole('combobox', { name: 'Condition', exact: true }).selectOption('window');
       await conditions.getByLabel('To', { exact: true }).fill('2020-01-01T09:00');
-      await refusedWith('A trigger\'s window has passed: its end needs to lie ahead. Change it, remove it, or choose another status.');
+      await refusedWith('A trigger’s window has passed: its end needs to lie ahead. Change it, remove it, or choose another status.');
       assert.match(await page.evaluate(() => window.location.hash), /\/new$/, 'nothing is saved');
 
       // Another post waits for this one, as the last build read it, and this one for it.
@@ -224,7 +224,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const answer = {
         posts: [{
           file: 'articles/dddddddddddd.md', version: 'v1', status: 'scheduled', at, stillShown: false, id: 'dddddddddddd', type: 'article', title: 'The harbour opens',
-          foreseen: [{ file: 'articles/dddddddddddd.md', field: { name: 'slug', label: { en: 'Slug', sv: 'Slug' } }, name: 'refusal.address-held', values: { address: '/the-harbour-opens/', holder: 'Another post' }, reason: 'the address /the-harbour-opens/ belongs to ‘Another post’; change this post\'s slug or parent', foreseen: true, at }],
+          foreseen: [{ file: 'articles/dddddddddddd.md', field: { name: 'slug', label: { en: 'Slug', sv: 'Slug' } }, name: 'refusal.address-held', values: { address: '/the-harbour-opens/', holder: 'Another post' }, reason: 'the address /the-harbour-opens/ belongs to ‘Another post’; change this post’s slug or parent', foreseen: true, at }],
         }],
         others: { refusals: [], warnings: [] },
         reason: null,
@@ -239,7 +239,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await section.getByRole('link', { name: 'The harbour opens' }).waitFor();
       const said = await section.textContent();
       assert.match(said, /Scheduled: goes live .*2999.*\. It will be refused at .*2999.*:/);
-      assert.match(said, /the address \/the-harbour-opens\/ belongs to ‘Another post’; change this post's slug or parent/);
+      assert.match(said, /the address \/the-harbour-opens\/ belongs to ‘Another post’; change this post’s slug or parent/);
       await page.getByRole('row', { name: /The harbour opens/ }).getByText(/It will be refused at/).waitFor();
       await page.context().unroute('**/_konzilo/status');
     });
@@ -249,7 +249,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.deepEqual(seen.refused, []);
       // Sveltia logs each refusal it showed, and nothing else, in the words, or not, that the engine
       // logs an error with.
-      const refusals = ['A trigger\'s window has passed: its end needs to lie ahead. Change it, remove it, or choose another status.', 'This post waits for ‘The programme’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.'];
+      const refusals = ['A trigger’s window has passed: its end needs to lie ahead. Change it, remove it, or choose another status.', 'This post waits for ‘The programme’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.'];
       assert.deepEqual(seen.errors.map((one) => one.split('\n')[0]).map((one, at) => one.replace(`: ${refusals[at]}`, '')), ['Error', 'Error']);
     });
   });

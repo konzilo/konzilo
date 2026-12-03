@@ -1187,7 +1187,7 @@ describe('the site template in Swedish and English, built by Astro', () => {
     assert.equal(button(page('en/harbour-lights/index.html')), 'Allow and play');
     const noScript = (html) => /<p class="konzilo-embed-no-script">([^<]*)<\/p>/.exec(html)?.[1];
     assert.match(noScript(page('sv/hamnljus/index.html')), /^Webbplatsens skript/);
-    assert.match(noScript(page('en/harbour-lights/index.html')), /^The site&#39;s script|^The site's script/);
+    assert.match(noScript(page('en/harbour-lights/index.html')), /^The site&#39;s script|^The site’s script/);
   });
 
   test('writes the logo and the icon in every language, their masters named from the language\'s settings file, and the manifest with the main language\'s title', () => {

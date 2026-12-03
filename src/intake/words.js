@@ -8,7 +8,7 @@
 import { CATALOGUES, INTERFACE_LANGUAGES, SOURCE_LANGUAGE, text } from '../catalogues.js';
 import { isObject } from '../checks.js';
 import { catalogueLabel } from '../format/built-in-types.js';
-import { british, messageIn } from '../refusals.js';
+import { british, messageIn, quoted } from '../refusals.js';
 
 // A reason by its name in the catalogues, `refusal.…` or `warning.…`, and the values
 // that fill it (refusals.js). A name the catalogues lack is a fault in the core, so it
@@ -107,4 +107,4 @@ export function undeclaredIn(given, keys, where = {}) {
 
 // Why a structured data type a type does not offer, `value`, is left out, for the type's own:
 // its default in the settings, or the one the settings give it for a post (ADR 0046).
-export const notOffered = (value, type) => say('warning.schema-not-offered', { value, plural: { label: type.plural }, types: { or: [...type.structuredDataTypes] } });
+export const notOffered = (value, type) => say('warning.schema-not-offered', { value, plural: { label: type.plural }, types: { or: [...type.structuredDataTypes].map(quoted) } });

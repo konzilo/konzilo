@@ -261,8 +261,8 @@ describe('a type\'s structured data type', () => {
     const { types } = settingsOf(result).search;
     assert.deepEqual([types.article.schema, types.page.schema, types.event.schema], ['Article', 'NewsArticle', 'BlogPosting']);
     assert.deepEqual(result.warnings.filter(({ setting }) => setting?.endsWith('.schema')).map(({ setting, reason }) => [setting, reason]), [
-      ['search.types.article.schema', 'articles cannot have ‘WebPage’ as their structured data type, so it is left out and their default applies; choose one of Article, BlogPosting or NewsArticle'],
-      ['search.types.event.schema', 'events cannot have ‘ContactPage’ as their structured data type, so it is left out and their default applies; choose one of BlogPosting or Article'],
+      ['search.types.article.schema', 'articles cannot have ‘WebPage’ as their structured data type, so it is left out and their default applies; choose one of ‘Article’, ‘BlogPosting’ or ‘NewsArticle’'],
+      ['search.types.event.schema', 'events cannot have ‘ContactPage’ as their structured data type, so it is left out and their default applies; choose one of ‘BlogPosting’ or ‘Article’'],
     ]);
   });
 
@@ -891,6 +891,21 @@ describe('the service registry', () => {
     assert.equal(settingsOf(changed).consent.bannerText, `${former[0]} Thank you.`);
   });
 
+  // The texts of the right to object, and statistics without storage, whose defaults took the
+  // apostrophe ’ for the straight one, as British typography writes it.
+  test('takes a text of the right to object an Admin saved that is its default with a straight apostrophe as its default now', () => {
+    const former = {
+      objectionTitle: 'Don\'t count my visits',
+      objectionConfirm: 'Don\'t count my visits',
+      objectionText: 'We can\'t see who you are, we don\'t follow you from one visit to the next, and we don\'t profile you. All we do is count the visits: how many there are, which pages are read and for how long, from which country, in which language and with which browser, and when in the day. We do so on our legitimate interest in knowing this. If you disagree, you have the right to [object].',
+      objectionAppeal: 'Do you really want us to stop counting your visits? We can\'t see who you are, and we don\'t follow you from one visit to the next. The figures help us understand what is valuable on the site and what we need to do better.',
+      statisticsWithoutStorageDescription: 'Measuring how visitors use the site, so that it can be made better. Each visit is counted from the first page, without storing anything in your browser or reading your device\'s properties. With your consent, the statistics also store an ID in your browser, so that a visitor who comes back is counted once.',
+    };
+    const result = run({ 'settings.json': { consent: former } }, site);
+    assert.deepEqual(result.refusals, []);
+    for (const [name, text] of Object.entries(former)) assert.equal(settingsOf(result).consent[name], text.replaceAll('\'', '’'), name);
+  });
+
   test('on a site that keeps the choice on a domain, declares the consent\'s cookie on it, and the local storage item the records wait in', () => {
     const shared = { ...site, consent: { domain: 'example.com' } };
     const registry = JSON.parse(written(run({}, shared))['consent.json']);
@@ -910,7 +925,7 @@ describe('the service registry', () => {
     const departures = (one) => one.warnings.filter((warning) => warning.file === 'site-description.json').map(({ setting }) => setting);
     assert.deepEqual(departures(result), []);
     const registry = JSON.parse(written(result)['consent.json']);
-    assert.match(registry.categories.find((category) => category.id === 'statistics').description, /Each visit is counted from the first page, without storing anything in your browser or reading your device's properties\./);
+    assert.match(registry.categories.find((category) => category.id === 'statistics').description, /Each visit is counted from the first page, without storing anything in your browser or reading your device’s properties\./);
     assert.deepEqual(registry.departures, [{ departure: 'statisticsWithoutStorageBeforeConsent', reason: 'Every visit counts.', privacySignals: 'ignore' }]);
     const without = run({}, counting);
     assert.deepEqual(departures(without), ['consent.departures.1']);

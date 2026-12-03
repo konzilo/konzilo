@@ -133,7 +133,7 @@ describe('share links', () => {
     await kind.waitFor({ timeout: 60_000 });
     await editor.page.waitForFunction(() => !document.querySelector('input[type="radio"][value="personal"]')?.disabled, null, { timeout: 30_000 });
     await kind.check();
-    await editor.page.getByRole('textbox', { name: 'The recipient\'s e-mail address' }).fill('adviser@example.org');
+    await editor.page.getByRole('textbox', { name: 'The recipient’s e-mail address' }).fill('adviser@example.org');
     await editor.page.getByRole('button', { name: 'Mail a personal link' }).click();
     await editor.page.getByText(/^The link was mailed to adviser@example\.org\./).waitFor({ timeout: 30_000 });
     await editor.page.getByText(/^For adviser@example\.org: Open until/).waitFor();

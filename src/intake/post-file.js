@@ -15,6 +15,7 @@ import { readPostList, SECOND_PAGED_LIST } from '../format/post-list.js';
 import { isSource, OTHER_ANSWERS, SHOW } from '../format/redirects.js';
 import rules from '../format/rules.json' with { type: 'json' };
 import { isWithoutStorage } from '../format/tag-manager.js';
+import { quoted, valueShown } from '../refusals.js';
 import { declaredNames, postListModel, SCHEMA_TYPES, SEO_KEYS, SEO_PARTS, siteRules, sourceKeysOf, TEXT_FIELDS } from '../site-description.js';
 import { sha256 } from './source.js';
 import { fieldValued, notOffered, say, undeclaredIn } from './words.js';
@@ -151,12 +152,12 @@ function seoValue(value, images, type) {
       } else if (as === 'canonical') {
         const given = typeof one === 'string' ? one.trim() : one;
         const address = canonicalAddress(given);
-        if (address === null) return { reason: say('refusal.seo-canonical', { address: typeof given === 'string' ? given : JSON.stringify(given) }), part: place };
+        if (address === null) return { reason: say('refusal.seo-canonical', { address: valueShown(given) }), part: place };
         written.canonical = address;
       } else {
         const trimmed = text(one)?.trim();
         if (!trimmed) return { reason: say('refusal.seo-text', { key: as }), part: place };
-        if (as === 'schema' && !SCHEMA_TYPES.includes(trimmed)) return { reason: say('refusal.seo-schema', { value: trimmed, types: SCHEMA_TYPES.join(', ') }), part: place };
+        if (as === 'schema' && !SCHEMA_TYPES.includes(trimmed)) return { reason: say('refusal.seo-schema', { value: trimmed, types: { or: SCHEMA_TYPES.map(quoted) } }), part: place };
         if (as === 'schema' && !type.structuredDataTypes.includes(trimmed)) {
           warnings.push({ part: place, reason: notOffered(trimmed, type) });
           continue;

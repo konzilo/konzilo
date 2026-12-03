@@ -153,15 +153,27 @@ test('the source is written in British English, not American', () => {
   for (const [name, value] of Object.entries(source)) assert.doesNotMatch(value, american, name);
 });
 
+// Code a text shows, which keeps the straight marks its language has: a JSON fragment,
+// { "post", "address" }, and a call, setSiteId('3').
+const withoutCode = (value) => value.replace(/\{ "[^{}]*\}/g, '').replace(/\w+\('[^']*'\)/g, '');
+
 // British English quotes a value in single quotation marks, and a quotation inside a quotation in
-// double ones. An apostrophe is the straight one, so a closing single mark is never one. A JSON
-// fragment the text shows as code, { "post", "address" }, keeps the straight marks JSON has.
-test('the source quotes a value in single quotation marks, with double ones only inside them', () => {
+// double ones. An apostrophe is ’, the glyph of the closing single mark, as British typography has
+// it: between letters, the site’s, {provider}’s, or after an s, the visitors’ choices.
+test('the source quotes a value in single quotation marks, with double ones only inside them, and its apostrophe is ’', () => {
   for (const [name, value] of Object.entries(source)) {
-    const outside = value.replace(/\{ "[^{}]*\}/g, '').replace(/‘[^‘’]*’/g, '');
+    const prose = withoutCode(value);
+    assert.doesNotMatch(prose, /'/, `${name}: an apostrophe is ’`);
+    const outside = prose.replace(/(?<=[\p{L}}])’(?=\p{L})/gu, '').replace(/‘[^‘’]*’/g, '').replace(/(?<=s)’(?=[\s,.;:)]|$)/g, '');
     assert.doesNotMatch(outside, /[‘’“”"]/, name);
   }
   assert.equal(text('en', 'site.search.results', { count: 3, query: 'linearity' }), '3 results for ‘linearity’');
+});
+
+test('every catalogue\'s prose has no straight apostrophe', () => {
+  for (const file of files) {
+    for (const [name, value] of Object.entries(read(file))) assert.doesNotMatch(withoutCode(value), /'/, `${file} ${name}`);
+  }
 });
 
 test('the defaults of the core\'s settings groups that visitors read are texts of the catalogues, by name', () => {
