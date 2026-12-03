@@ -223,6 +223,7 @@ test('gives a term an image after its description, as a featured image is chosen
   several.languages = ['sv_SE', 'en_GB'];
   const inLanguages = cmsConfig(siteDescription(several), place).collections.find((one) => one.name === 'authors').fields;
   assert.equal(field(inLanguages, 'image').i18n, 'duplicate', 'the same in every language, with its alt text');
+  assert.deepEqual(['name', 'slug', 'parent'].map((name) => field(cmsConfig(siteDescription(several), place).collections.find((one) => one.name === 'categories').fields, name).i18n), [true, true, 'duplicate'], 'a name and a slug in each language');
 });
 
 test('shows the site\'s settings and groups in one file, and a menu in its own', () => {
