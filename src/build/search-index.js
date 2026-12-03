@@ -11,9 +11,8 @@
 import { renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { ensureSearchKey, indexSearch, scopedSearchKey } from '../typesense.js';
+import { ensureSearchKey, indexSearch, SEARCH_FILE, scopedSearchKey } from '../typesense.js';
 import { commandWithin } from './command.js';
-import { SEARCH_FILE } from '../service/searches-without-results.js';
 import { searchRoute } from './web-server.js';
 
 // The site's search documents, its collection's schema and the search every query runs, as the
@@ -42,7 +41,8 @@ export function searchDocumentsCommand({ program, site, content, environment, li
 // key is made from. `collection`: the site's alias, named as the site. `site`: its site
 // description, as read. `documents()`: as searchDocumentsCommand() gives it. `route`: the file
 // the web server reads the route from, which the search the route runs goes beside, in
-// `search.json`. Gives a function that makes the index and writes the route, and throws, saying why, when the documents cannot be made or Typesense does not answer
+// `search.json`. Gives a function that makes the index and writes the route, and throws, saying
+// why, when the documents cannot be made or Typesense does not answer
 // or refuses one, which leaves the site's collection and the route as they were.
 export function siteSearch({ typesense, key, searchKey, collection, site, documents, route }) {
   const write = (file, text) => {

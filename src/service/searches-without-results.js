@@ -24,12 +24,11 @@ import { dirname } from 'node:path';
 
 import { unreadLines } from './log-lines.js';
 
+export { SEARCH_FILE } from '../typesense.js';
+
 /** The web server's log, in the folder it writes it in; a roll leaves the older one beside it. */
 export const SEARCHES_LOG = 'searches.log';
 const ROLLED = /^searches-.*\.log$/;
-
-/** The file the builder writes beside the route to search, for the service: the search it runs. */
-export const SEARCH_FILE = 'search.json';
 
 /** Seconds an entry is kept after its words were last searched. */
 export const KEPT = 30 * 86400;
