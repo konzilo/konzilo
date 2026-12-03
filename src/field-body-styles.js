@@ -13,7 +13,11 @@
 // first rule takes the editor's own styles off the elements of a body's text, but for what the
 // field draws on them, so that what the site leaves to the browser is the browser's here too.
 // A table's caption, which the field holds as a paragraph above its table, takes the site's rules
-// for a caption and no other; where the site has none, it keeps the field's own caption style.
+// for a caption and no other; where the site has none, it keeps the field's own caption style. A
+// table's note, which the field holds as a figcaption under its table, outside any figure, takes
+// the site's rules for the figcaption of a table's figure, `.konzilo-table-figure > figcaption`,
+// and those for every figcaption, as on the page; where the site has none of the first, it keeps
+// the field's own note style.
 // Anything on another host is left out, since the admin host loads nothing from one, and a file
 // of the site's public folder is held as a data address.
 
@@ -23,11 +27,12 @@ import { extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { fileFinder, pageImports, stylesheetsAt } from './astro/body-styles.js';
-import { TABLE_CAPTION_ATTRIBUTE, TEXT_ROOT } from './cms/body/text-root.js';
+import { TABLE_CAPTION_ATTRIBUTE, TABLE_NOTE_ATTRIBUTE, TEXT_ROOT } from './cms/body/text-root.js';
 
 // The class on the field's text, where the site's selectors match, and a table's caption in it.
 const ROOT = `.${TEXT_ROOT}`;
 const CAPTION = `[${TABLE_CAPTION_ATTRIBUTE}]`;
+const NOTE = `[${TABLE_NOTE_ATTRIBUTE}]`;
 const WITHIN = `:is(${ROOT}, ${ROOT} *)`;
 const NO_CONTROL = ':not([contenteditable=false], [contenteditable=false] *)';
 // What no rule but one for a caption styles: a control, and a table's caption, which on a page is
@@ -42,6 +47,7 @@ const UNSTYLED = `${ROOT} :is(${TEXT_ELEMENTS})${NO_CONTROL_NOR_CAPTION}:not([da
 // A caption the site styles starts from the browser's look for one, which has no paragraph's
 // margins.
 const CAPTION_UNSTYLED = `${ROOT} ${CAPTION}${lift(1)} { all: revert; margin: 0; }`;
+const NOTE_UNSTYLED = `${ROOT} ${NOTE}${lift(1)} { all: revert; margin: 0; }`;
 
 // The at-rules whose style rules are a stylesheet's own; the rest, a font's, a keyframe's, hold
 // none or none to confine.
@@ -112,6 +118,7 @@ function simplesOf(compound) {
 const isRootSimple = (simple) => ROOT_TYPES.has(simple.toLowerCase()) || simple.toLowerCase() === ':root';
 const isType = (name) => (simple) => simple.toLowerCase() === name;
 const TABLE_BOX = '.konzilo-table';
+const TABLE_FIGURE = '.konzilo-table-figure';
 
 // Whether a selector styles a table's caption itself.
 function stylesCaption(selector) {
@@ -119,16 +126,31 @@ function stylesCaption(selector) {
   return simples.some(isType('caption')) && !simples.some((simple) => PSEUDO_ELEMENT.test(simple));
 }
 
+// Whether a selector styles a table's note itself, by the figure of a table it stands in.
+function stylesNote(selector) {
+  const simples = simplesOf(captionsPlaced(partsOf(selector))?.at(-1)?.compound ?? '');
+  return simples.includes(NOTE) && !simples.some((simple) => PSEUDO_ELEMENT.test(simple));
+}
+
 // A selector's parts with each caption as the field holds one, a paragraph before its table
 // rather than in it: the table it stands in left out, where it is a table alone, and the box the
-// core writes round the table (astro/tables.js), which the field has none of; null where it names
-// the table by more, which the field cannot tell.
+// core writes round the table (astro/tables.js), which the field has none of; and each figcaption
+// of a table's figure as the field holds a table's note, a figcaption under its table, outside any
+// figure: the figure left out. Null where it names the table or its figure by more, which the
+// field cannot tell.
 function captionsPlaced(parts) {
   const placed = [];
   // The compound the part to place next stands in, or right in, or null.
   const holder = () => (placed.length >= 2 && [' ', '>'].includes(placed.at(-1).combinator) ? placed.at(-2).compound : null);
   for (const part of parts) {
     const simples = part.compound === undefined ? [] : simplesOf(part.compound);
+    const figure = holder();
+    if (simples.some(isType('figcaption')) && figure !== null && simplesOf(figure).includes(TABLE_FIGURE)) {
+      if (simplesOf(figure).some((simple) => simple !== TABLE_FIGURE && !isType('figure')(simple))) return null;
+      placed.splice(-2);
+      placed.push({ compound: withBefore(part.compound, NOTE) });
+      continue;
+    }
     if (!simples.some(isType('caption'))) {
       placed.push(part);
       continue;
@@ -280,10 +302,12 @@ export function fieldStyles(css, { postcss, publicFile = () => null }) {
   const step = mostIds(root) + 1;
   const { rules, layers } = layered(root);
   let captionStyled = false;
+  let noteStyled = false;
   for (const [rule, layer] of rules) {
     const ids = 1 + step * (layer.rank + 1);
     const kept = splitList(rule.selector).map((one) => [one, confine(one, ids)]).filter(([, confined]) => confined !== null);
     if (kept.some(([one]) => stylesCaption(one))) captionStyled = true;
+    if (kept.some(([one]) => stylesNote(one))) noteStyled = true;
     if (kept.length === 0) rule.remove();
     else rule.selector = kept.map(([, confined]) => confined).join(', ');
   }
@@ -292,7 +316,7 @@ export function fieldStyles(css, { postcss, publicFile = () => null }) {
     if (layer.nodes === undefined) layer.remove();
     else layer.replaceWith(layer.nodes.slice());
   }
-  return `${UNSTYLED}${captionStyled ? ` ${CAPTION_UNSTYLED}` : ''}\n${root.toString()}`;
+  return `${UNSTYLED}${captionStyled ? ` ${CAPTION_UNSTYLED}` : ''}${noteStyled ? ` ${NOTE_UNSTYLED}` : ''}\n${root.toString()}`;
 }
 
 // The module Vite's build is given, which imports each stylesheet.

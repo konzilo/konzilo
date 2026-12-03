@@ -11,14 +11,18 @@ const solid = (words) => words.replace(/\s+/g, '');
 const ENOUGH = 40;
 
 // The blocks `parent` holds, its content starting at `start`, as the page has them: a table's
-// caption is the table's, as it is on the page, so a caption and its table are one block, which
-// goes by the table and holds the caption's text.
+// caption and its note are the table's, as they are on the page, so a caption, its table and its
+// note are one block, which goes by the table and holds the caption's text and the note's.
 function blocksIn(parent, start) {
   const blocks = [];
   let caption = null;
   parent.forEach((node, offset, index) => {
     if (node.type.name === 'table_caption' && parent.maybeChild(index + 1)?.type.name === 'table') {
       caption = node;
+      return;
+    }
+    if (node.type.name === 'table_note' && index > 0 && parent.child(index - 1).type.name === 'table') {
+      blocks.at(-1).text += node.textContent;
       return;
     }
     blocks.push({ node, pos: start + offset, text: `${caption?.textContent ?? ''}${node.textContent}` });

@@ -123,10 +123,14 @@ import {
   subscript,
   superscript,
   addTableCaption,
+  addTableNote,
   inTableCaption,
+  inTableNote,
   tableCaption,
-  tableCaptions,
   tableCaptionView,
+  tableLines,
+  tableNote,
+  tableNoteView,
   toggleCitation,
   toggleSubscript,
   toggleSuperscript,
@@ -364,8 +368,8 @@ export async function makeEditor({ root, value, elements, directives = true, cha
       nodes: () => [galleryCaption, galleryNode, insertGallery, galleriesHoldTwo, galleryView(images, frames), galleryCaptionView],
       item: images !== null && { key: 'gallery', label: say('body.gallery'), icon: ICONS.gallery, ask: () => images.chooseSeveral(), put: (commands, chosen) => commands.call(insertGallery.key, chosen), what: 'gallery' },
     },
-    // Its caption; the table itself is Crepe's, as is its item in the menu.
-    { element: 'table', holds: takes('table'), topOnly: true, nodes: () => [tableCaption, addTableCaption, tableCaptions, tableCaptionView], item: null },
+    // Its caption and its note; the table itself is Crepe's, as is its item in the menu.
+    { element: 'table', holds: takes('table'), topOnly: true, nodes: () => [tableCaption, tableNote, addTableCaption, addTableNote, tableLines, tableCaptionView, tableNoteView], item: null },
     // The site's own components, whose items are in a group of their own.
     { element: null, holds: components.length > 0, topOnly: false, nodes: () => [leafNode, labelledLeafNode, leafView, labelledLeafView, insertComponent, componentKeys], item: null },
     { element: null, holds: containers, topOnly: true, nodes: () => [containerNode, containerView, containerKeys], item: null },
@@ -382,7 +386,7 @@ export async function makeEditor({ root, value, elements, directives = true, cha
   editor.config((ctx) => {
     ctx.update(remarkStringifyOptionsCtx, writerOptions);
     ctx.set(remarkGFMPlugin.options.key, { tablePipeAlign: false });
-    ctx.set(hardbreakFilterNodes.key, ['table', 'table_caption', 'code_block', 'heading', 'konzilo_citation', 'konzilo_image', 'konzilo_gallery_caption', LABELLED_LEAF]);
+    ctx.set(hardbreakFilterNodes.key, ['table', 'table_caption', 'table_note', 'code_block', 'heading', 'konzilo_citation', 'konzilo_image', 'konzilo_gallery_caption', LABELLED_LEAF]);
     if (takes('heading')) {
       ctx.update(headingKeymap.key, (keys) => ({
         ...keys,
@@ -410,7 +414,7 @@ export async function makeEditor({ root, value, elements, directives = true, cha
           return true;
         }
         const cell = inCell(view.state) || inLabel(view.state);
-        const caption = inImageCaption(view.state) || inTableCaption(view.state);
+        const caption = inImageCaption(view.state) || inTableCaption(view.state) || inTableNote(view.state);
         const put = (slice) => view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView());
         const line = (slice) => (caption ? captionLine(slice, view.state) : oneLine(slice, view.state.schema));
         if (clipboardData.getData('text/html').length > 0 || clipboardData.getData('vscode-editor-data')) {
