@@ -24,7 +24,7 @@ import { NOT_FOUND_FILE } from './format/not-found.js';
 import { joined, PUBLISHED_WITH, PUBLISHING_SETS_FILE, setsFile } from './format/publishing-sets.js';
 import { START_ENTRY, START_PAGE, startFile } from './format/start-page.js';
 import { isSiteTitle } from './settings-groups.js';
-import { SEO_PARTS } from './site-description.js';
+import { SEO_PARTS, TRANSLATION_KEY } from './site-description.js';
 
 // Twelve hexadecimal digits, the shape of Sveltia's {{uuid_short}}.
 export const idOf = (collection, place) => createHash('sha256').update(`${collection}/${place}`).digest('hex').slice(0, 12);
@@ -105,10 +105,19 @@ function postsOf(description, published, now) {
       const place = several ? within.slice(tag.length + 1) : within;
       const { fields, body } = readPost(content);
       const address = type.address === null ? null : publicAddress(type, contentValues(type, place, fields, termIn, description.timeZone), language);
-      posts.push({ path, type, tag, language, place, fields, body, id: idOf(type.collection, place), address, status: statusOf(fields) });
+      posts.push({ path, type, tag, language, place, fields, body, id: several ? translatedId(type.collection, tag, place, fields) : idOf(type.collection, place), address, status: statusOf(fields) });
     }
   }
   return posts;
+}
+
+// A post's ID on a site in several languages, which its translations share, as an editor's save
+// of a post in several languages leaves one file in each language's folder under one ID: from the
+// translation key its content file holds, else from its language and its place, so that two posts
+// that are no translations of each other never share one, whatever their slugs.
+function translatedId(collection, tag, place, fields) {
+  const key = fields[TRANSLATION_KEY];
+  return idOf(collection, typeof key === 'string' && key !== '' ? key : `${tag}/${place}`);
 }
 
 // A body's links to an address on the site, written in Markdown and as raw HTML, each match its
@@ -183,6 +192,13 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
   const named = new Map(posts.filter((post) => post.address).map((post) => [post.address, post.fields.title]));
   // What an insert setting chooses by its ID, by the post's content file.
   const filed = new Map(posts.map((post) => [post.path, post]));
+  // A hierarchical post's parent, by its ID: the post of its type at the place above its own, in its
+  // language.
+  const placed = new Map(posts.map((post) => [`${post.type.collection}/${post.tag}/${post.place}`, post.id]));
+  const parentOf = ({ type, tag, place }) => {
+    const above = place.split('/').slice(0, -1).join('/');
+    return placed.get(`${type.collection}/${tag}/${above}`) ?? idOf(type.collection, above);
+  };
   const fieldsTaking = new Map();
   for (const type of Object.values(description.types)) {
     for (const field of type.fields) {
@@ -231,7 +247,7 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
     // A start page whose file holds no place has its slug made from its title, as a new post's is.
     const segments = place === null ? [] : place.split('/');
     const written = place === null ? { title: kept.title, status } : { title: kept.title, slug: segments.at(-1), status };
-    if (segments.length > 1) written.parent = idOf(type.collection, segments.slice(0, -1).join('/'));
+    if (segments.length > 1) written.parent = parentOf(post);
     for (const [key, value] of Object.entries(kept)) {
       if (key === 'title') continue;
       if (fieldsTaking.has(key)) written[key] = value.map((term) => idOf(fieldsTaking.get(key), term.split('/').at(-1)));
@@ -278,9 +294,10 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
 
   // What an Admin sets: a choice of a post by its ID, an image by its place in the media
   // folder, and only what differs from a default.
-  const settings = published.find(({ path }) => path === 'settings.json');
+  const settings = published.find(({ path }) => path === settingsPath(description));
   if (settings || notFoundId || startId) {
     const source = settingsAsSource(description, settings ? JSON.parse(settings.content) : {}, { titled, filed });
+    if (several) Object.assign(source, translatedSettings(description, published));
     if (startId) source[START_PAGE] = { page: startId };
     if (notFoundId) source.notFound = { page: notFoundId };
     files.push({ path: 'settings.json', content: `${JSON.stringify(source, null, 2)}\n` });
@@ -302,6 +319,28 @@ function notFoundPost(description, { content }, ids, files) {
   const id = idOf(type.collection, 'not-found');
   files.push({ path: `${type.collection}/${id}.md`, content: writePost({ title: fields.title, slug: 'not-found', status: PUBLISHED }, bodyAsSource(body, ids)) });
   return id;
+}
+
+// The settings file the seed reads the site's settings from: on a site in several languages the
+// main language's, which holds every setting, and the others' only what is translated.
+function settingsPath(description) {
+  if (description.languages.length < 2) return 'settings.json';
+  return `settings/${description.languages.find((language) => language.main).tag}.json`;
+}
+
+// On a site in several languages, the site's title and each of its own translated settings, by
+// locale, from each language's settings file, as the editor holds a translated setting; a language
+// without a file, or without the value, is left out.
+function translatedSettings(description, published) {
+  const files = description.languages.flatMap((language) => {
+    const file = published.find(({ path }) => path === `settings/${language.tag}.json`);
+    return file ? [[language.locale, JSON.parse(file.content)]] : [];
+  });
+  const byLocale = (name) => {
+    const values = Object.fromEntries(files.filter(([, values]) => values[name] !== undefined).map(([locale, values]) => [locale, values[name]]));
+    return Object.keys(values).length === 0 ? {} : { [name]: values };
+  };
+  return Object.assign(byLocale('title'), ...description.settings.filter((setting) => setting.translated).map((setting) => byLocale(setting.name)));
 }
 
 // A menu's entries by the IDs of the posts and terms they lead to, with a label only where

@@ -1,0 +1,187 @@
+// The site in two languages the suites share (tests/lib/two-languages.js), as ADR 0014's *Every
+// collection saves and builds* takes the demo content in one: its content as source files, as an
+// editor's saves in two languages leave them, one file in each language's folder under one ID; through
+// the intake, which gives back every file, each language's with the translation key it shares; and
+// built by Astro in the site template, each page under its language's prefix with the other as its
+// `hreflang` alternate and in the sitemap. acceptance/languages.test.js saves in Sveltia through
+// Forgejo and builds in Compose.
+
+import assert from 'node:assert/strict';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { demoSource, sourceFrom } from '../src/demo-source.js';
+import { imagesFrom } from '../src/intake/images.js';
+import { intake } from '../src/intake/index.js';
+import { astroEnvironment, nodeSync, ORIGIN } from './lib/astro.js';
+import { unprinted } from './lib/html.js';
+import { namedImages, NOW } from './lib/intake.js';
+import { POSTS, TITLE, translated, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
+
+const core = fileURLToPath(new URL('../', import.meta.url));
+const template = join(core, 'site-template/files');
+const astro = join(core, 'node_modules/astro/bin/astro.mjs');
+const LEDGER = '.post-ids.json';
+
+const walk = (folder) => readdirSync(folder).flatMap((name) => {
+  const path = join(folder, name);
+  return statSync(path).isDirectory() ? walk(path) : [path];
+});
+const published = new Map(walk(TWO_LANGUAGES_DEMO).map((path) => [relative(TWO_LANGUAGES_DEMO, path), readFileSync(path)]));
+const site = twoLanguages();
+const source = demoSource(site, TWO_LANGUAGES_DEMO).map(({ path, content }) => ({ path, contents: content }));
+const sourceText = (path) => source.find((file) => file.path === path)?.contents;
+const field = (text, key) => new RegExp(`^${key}: "?([^"\\n]*)"?$`, 'm').exec(text)?.[1];
+// The source file of a post, by its title, in its collection's folder for its language.
+const sourceOf = (title) => source.find(({ path, contents }) => path.endsWith('.md') && field(contents, 'title') === title);
+
+const throughIntake = async () => intake({
+  files: source,
+  site,
+  // The day the fixture's consent revision says it was written.
+  now: NOW,
+  images: await imagesFrom(source.filter(({ path }) => path.startsWith('media/'))),
+});
+
+describe('the site in two languages the suites share', () => {
+  test('is seeded as an editor\'s saves leave it: each post\'s translations in their languages\' folders under one ID, a post without one under its own', () => {
+    for (const [type, { en_GB: english, sv_SE: swedish }] of translated()) {
+      const one = sourceOf(english.title);
+      const other = sourceOf(swedish.title);
+      const [, collection, id] = /^([a-z]+)\/en-GB\/([0-9a-f]{12})\.md$/.exec(one?.path ?? '') ?? [];
+      assert.ok(id, `${type}: ${one?.path}`);
+      assert.equal(other?.path, `${collection}/sv-SE/${id}.md`, type);
+    }
+    const alone = sourceOf(POSTS.alone.en_GB.title);
+    assert.match(alone.path, /^articles\/en-GB\/[0-9a-f]{12}\.md$/);
+    assert.equal(source.filter(({ path }) => path.endsWith(alone.path.slice('articles/en-GB/'.length))).length, 1, 'and no file in another language shares its ID');
+  });
+
+  test('is seeded with a child page\'s parent as its parent\'s ID, which both languages share', () => {
+    const parent = sourceOf(POSTS.page.en_GB.title).path.split('/').at(-1).slice(0, -'.md'.length);
+    for (const { title } of Object.values(POSTS.child)) assert.equal(field(sourceOf(title).contents, 'parent'), parent, title);
+  });
+
+  test('is seeded with each term in each language\'s folder under one ID, by its name there', () => {
+    const categories = source.filter(({ path }) => path.startsWith('categories/'));
+    assert.deepEqual(categories.map(({ path }) => path.replace(/[0-9a-f]{12}/, 'ID')), ['categories/en-GB/ID.json', 'categories/sv-SE/ID.json']);
+    assert.equal(categories[0].path.split('/').at(-1), categories[1].path.split('/').at(-1));
+    assert.deepEqual(categories.map(({ contents }) => JSON.parse(contents).name), ['Harbours', 'Hamnar']);
+  });
+
+  test('is seeded with its title and each translated setting by locale in its one settings file', () => {
+    const settings = JSON.parse(sourceText('settings.json'));
+    assert.deepEqual(settings.title, TITLE);
+    assert.deepEqual(settings.footerText, { en_GB: 'The lamps are lit at dusk, every day of the year.', sv_SE: 'Lyktorna tänds i skymningen, varje dag året om.' });
+    assert.equal(source.some(({ path }) => path.startsWith('settings/')), false);
+  });
+
+  test('goes through the intake and gives back every file, byte for byte where the format decides the bytes, each translation with the key it shares', async () => {
+    const result = await throughIntake();
+    assert.deepEqual(result.refusals, []);
+    assert.deepEqual(result.warnings, []);
+    const got = new Map(result.files.map(({ path, contents }) => [path, Buffer.from(contents)]));
+    got.delete(LEDGER);
+    assert.deepEqual([...got.keys()].sort(), [...published.keys()].sort());
+    // A raster is re-encoded from its original, which demo content holds as its master.
+    for (const [path, bytes] of published) if (!path.endsWith('.webp')) assert.equal(got.get(path).toString(), bytes.toString(), path);
+    for (const [type, languages] of translated()) {
+      const keys = Object.values(languages).map(({ file }) => field(got.get(file).toString(), 'translationKey'));
+      assert.match(keys[0], /^[0-9a-f]{16}$/, type);
+      assert.equal(keys[1], keys[0], type);
+    }
+    assert.equal(field(got.get(POSTS.alone.en_GB.file).toString(), 'translationKey'), undefined);
+  });
+
+  test('is a fixed point: what the intake writes, as source files again, gives the same', () => {
+    const images = namedImages();
+    const first = intake({ files: source, site, now: NOW, images });
+    const again = sourceFrom(site, first.files.filter(({ path }) => path !== LEDGER && path !== 'consent.json').map(({ path, contents }) => ({ path, content: contents })));
+    const second = intake({ files: again.map(({ path, content }) => ({ path, contents: content })), site, now: NOW, images });
+    assert.deepEqual(second.refusals, []);
+    const text = (result) => result.files.filter(({ path }) => path !== LEDGER && !path.startsWith('media/')).map(({ path, contents }) => [path, contents]);
+    assert.deepEqual(text(second), text(first));
+  });
+
+  describe('built by Astro in the site template', () => {
+    let repository;
+    let page;
+
+    before(async () => {
+      repository = mkdtempSync(join(tmpdir(), 'konzilo-two-languages-'));
+      cpSync(join(template, 'astro.config.mjs'), join(repository, 'astro.config.mjs'));
+      cpSync(join(TWO_LANGUAGES_DEMO, '..', 'site-description.json'), join(repository, 'site-description.json'));
+      cpSync(join(template, 'src'), join(repository, 'src'), { recursive: true });
+      for (const file of readdirSync(join(repository, 'src'), { recursive: true })) {
+        const path = join(repository, 'src', file);
+        if (path.endsWith('.astro') || path.endsWith('.mjs')) writeFileSync(path, readFileSync(path, 'utf8').replaceAll('@NAME@', 'lantern'));
+      }
+      const modules = join(repository, 'node_modules');
+      mkdirSync(join(modules, '@kntnt'), { recursive: true });
+      for (const name of readdirSync(join(core, 'node_modules'))) symlinkSync(join(core, 'node_modules', name), join(modules, name));
+      symlinkSync(core, join(modules, '@kntnt/konzilo'));
+      const result = await throughIntake();
+      assert.deepEqual(result.refusals, []);
+      for (const { path, contents } of result.files) {
+        const file = join(repository, 'content', path);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, contents);
+      }
+      const built = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
+      assert.equal(built.status, 0, built.stderr + built.stdout);
+      page = (path) => {
+        try {
+          return unprinted(readFileSync(join(repository, 'dist', path), 'utf8'));
+        } catch {
+          return null;
+        }
+      };
+    });
+
+    after(() => rmSync(repository, { recursive: true, force: true }));
+
+    const alternates = (html) => [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map(([, tag, href]) => [tag, href]).sort();
+    const at = (address) => page(`${address.slice(1)}index.html`);
+
+    test('builds every post under its language\'s prefix, in its language, with each translation as its hreflang alternate and the English as x-default', () => {
+      for (const [type, { en_GB: english, sv_SE: swedish }] of translated()) {
+        const pair = [['en-GB', `${ORIGIN}${english.address}`], ['sv-SE', `${ORIGIN}${swedish.address}`], ['x-default', `${ORIGIN}${english.address}`]];
+        for (const [one, lang] of [[english, 'en-GB'], [swedish, 'sv-SE']]) {
+          const html = at(one.address);
+          assert.ok(html, `${type}: ${one.address}`);
+          assert.match(html, new RegExp(`<html lang="${lang}"`), one.address);
+          assert.match(html, new RegExp(one.title), one.address);
+          assert.deepEqual(alternates(html), pair.sort(), one.address);
+        }
+      }
+    });
+
+    test('builds a post without a translation in its language alone, with no alternates', () => {
+      const html = at(POSTS.alone.en_GB.address);
+      assert.match(html, /The winter ferry/);
+      assert.deepEqual(alternates(html), []);
+      assert.equal(page('sv/artiklar/the-winter-ferry/index.html'), null);
+    });
+
+    test('shows each language\'s title and menu in its own pages', () => {
+      assert.match(at(POSTS.page.en_GB.address), new RegExp(TITLE.en_GB));
+      assert.match(at(POSTS.page.sv_SE.address), new RegExp(TITLE.sv_SE));
+      assert.match(at(POSTS.child.sv_SE.address), /href="\/sv\/sidor\/om-oss\/"/);
+    });
+
+    test('lists each page in the sitemap with its translation as its alternate', () => {
+      const sitemap = readFileSync(join(repository, 'dist/sitemap.xml'), 'utf8');
+      for (const [type, { en_GB: english, sv_SE: swedish }] of translated()) {
+        for (const one of [english, swedish]) {
+          const entry = new RegExp(`<url>\\s*<loc>${ORIGIN}${one.address}</loc>.*?</url>`, 's').exec(sitemap)?.[0];
+          assert.ok(entry, `${type}: ${one.address}`);
+          for (const [tag, other] of [['en-GB', english], ['sv-SE', swedish]]) assert.match(entry, new RegExp(`hreflang="${tag}" href="${ORIGIN}${other.address}"`), `${one.address} ${tag}`);
+        }
+      }
+      assert.match(sitemap, new RegExp(`<loc>${ORIGIN}${POSTS.alone.en_GB.address}</loc>`));
+    });
+  });
+});

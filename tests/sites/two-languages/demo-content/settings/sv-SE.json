@@ -1,0 +1,158 @@
+{
+  "title": "Kajens lykttändare",
+  "footerText": "Lyktorna tänds i skymningen, varje dag året om.",
+  "search": {
+    "separator": "–",
+    "publisher": {
+      "kind": "Organization",
+      "name": "The Quay Lamplighters' Guild"
+    },
+    "home": {
+      "title": "{{ site.title }}",
+      "description": "{{ site.description }}",
+      "socialTitle": "{{ site.title }}",
+      "socialDescription": "{{ site.description }}"
+    },
+    "types": {
+      "article": {
+        "description": "{{ post.auto_description }}",
+        "socialDescription": "{{ post.auto_description }}",
+        "schema": "Article"
+      },
+      "page": {
+        "description": "{{ post.auto_description }}",
+        "socialDescription": "{{ post.auto_description }}",
+        "schema": "WebPage"
+      },
+      "canvas": {
+        "description": "{{ post.auto_description }}",
+        "socialDescription": "{{ post.auto_description }}",
+        "schema": "WebPage"
+      },
+      "report": {
+        "title": "{{ post.title }} {{ sep }} {{ site.title }}",
+        "description": "{{ post.auto_description }}",
+        "socialTitle": "{{ post.title }}",
+        "socialDescription": "{{ post.auto_description }}",
+        "schema": "WebPage"
+      }
+    }
+  },
+  "metaLine": {
+    "types": {
+      "article": {
+        "format": "Av {authors}, publicerad den {date} under {category}"
+      },
+      "page": {},
+      "report": {}
+    }
+  },
+  "breadcrumbs": {
+    "types": {
+      "article": {
+        "current": false
+      },
+      "page": {
+        "current": true
+      },
+      "canvas": {
+        "current": false
+      },
+      "report": {
+        "current": false
+      }
+    }
+  },
+  "ai": {
+    "home": {
+      "markdown": true,
+      "llms": true,
+      "llmsFull": true
+    },
+    "signals": {
+      "search": "defer",
+      "aiInput": "grant",
+      "aiTrain": "defer"
+    },
+    "types": {
+      "article": {
+        "markdown": true,
+        "llms": true,
+        "llmsFull": false
+      },
+      "page": {
+        "markdown": true,
+        "llms": true,
+        "llmsFull": true
+      },
+      "canvas": {
+        "markdown": true,
+        "llms": true,
+        "llmsFull": false
+      },
+      "report": {
+        "markdown": true,
+        "llms": true,
+        "llmsFull": false
+      }
+    }
+  },
+  "consent": {
+    "bannerTitle": "Din integritet",
+    "bannerAccept": "Acceptera alla",
+    "bannerReject": "Neka valfria",
+    "bannerCustomise": "Anpassa",
+    "dialogTitle": "Integritetsinställningar",
+    "dialogIntroduction": "Välj vad webbplatsen får ladda och lagra utöver det den behöver för att fungera. Varje kategori visar sina tjänster, vem som tillhandahåller dem, vad de lagrar och hur länge. Ditt val gäller i 12 månader. Du kan när som helst ändra eller återkalla det i sidfoten på varje sida.",
+    "dialogAccept": "Acceptera alla",
+    "dialogReject": "Neka valfria",
+    "dialogSave": "Spara mina val",
+    "dialogClose": "Stäng",
+    "footerChange": "Ändra integritetsinställningar",
+    "footerWithdraw": "Återkalla samtycke",
+    "noticeWithdrawn": "Dina samtycken har återkallats. Sidan laddas om.",
+    "placeholderQuestion": "Vill du låta {service} spela upp det här innehållet?",
+    "placeholderButton": "Tillåt och spela upp",
+    "objectionText": "Vi kan inte se vem du är, vi följer dig inte mellan besök och vi gör ingen profilering. Det enda vi gör är att räkna besöken: hur många de är, vilka sidor som läses och hur länge, från vilket land, med vilket språk och vilken webbläsare, och när på dygnet. Det gör vi med stöd av vårt berättigade intresse av att veta det. Håller du inte med har du rätt att [invända].",
+    "objectionObjected": "Du har invänt mot räkningen, så dina besök räknas inte. [Ångra din invändning]",
+    "objectionTitle": "Räkna inte mina besök",
+    "objectionAppeal": "Vill du verkligen att vi slutar räkna dina besök? Vi ser inte vem du är och följer dig inte mellan besök. Siffrorna hjälper oss att förstå vad som är värdefullt på webbplatsen och vad vi behöver göra bättre.",
+    "objectionConfirm": "Räkna inte mina besök",
+    "objectionCancel": "Avbryt",
+    "necessaryName": "Nödvändiga",
+    "necessaryDescription": "Det webbplatsen behöver för att fungera och för att komma ihåg ditt val. Alltid på.",
+    "functionalName": "Funktionella",
+    "functionalDescription": "Innehåll och funktioner från andra tjänster, till exempel videor och diagram, vars leverantörer inte använder det de får veta för egen annonsering eller profilering.",
+    "statisticsName": "Statistik",
+    "statisticsDescription": "Mätning av hur besökare använder webbplatsen, så att den kan bli bättre.",
+    "statisticsWithoutStorageDescription": "Mätning av hur besökare använder webbplatsen, så att den kan bli bättre. Varje besök räknas från första sidan, utan att något lagras i din webbläsare och utan att din enhets egenskaper läses av. Med ditt samtycke lagrar statistiken också ett ID i din webbläsare, så att en besökare som kommer tillbaka räknas en gång.",
+    "marketingName": "Marknadsföring",
+    "marketingDescription": "Innehåll och funktioner från tjänster vars leverantörer kan använda det de får veta om dig för egen annonsering eller profilering."
+  },
+  "tagManager": {
+    "manager": "None",
+    "provider": {}
+  },
+  "legalPages": {},
+  "forms": {
+    "contact": {
+      "confirmation": "Tack! Ditt meddelande är skickat."
+    }
+  },
+  "feeds": {
+    "item": "The summary",
+    "posts": 10
+  },
+  "related": {
+    "freshness": true,
+    "halfLife": 90
+  },
+  "imageUpload": {
+    "longestSide": 3840,
+    "quality": 90
+  },
+  "shareLinks": {
+    "days": 3,
+    "recordDays": 30
+  }
+}

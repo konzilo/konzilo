@@ -1,0 +1,75 @@
+{
+  "languages": ["en_GB", "sv_SE"],
+  "search": { "address": "/search/" },
+  "types": {
+    "article": {
+      "collection": "articles",
+      "address": { "en_GB": "/articles/{slug}/", "sv_SE": "/artiklar/{slug}/" },
+      "feed": "/feed/",
+      "elements": ["paragraph", "heading", "list", "quote", "code", "table", "footnotes", "embed", "image", "gallery"]
+    },
+    "page": {
+      "collection": "pages",
+      "hierarchical": true,
+      "address": { "en_GB": "/pages/{path}/", "sv_SE": "/sidor/{path}/" },
+      "elements": ["paragraph", "heading", "list", "code", "table", "embed", "image", "gallery", "post-list", "form", "consent-objection"]
+    },
+    "canvas": {
+      "collection": "canvases",
+      "address": { "en_GB": "/landing/{slug}/", "sv_SE": "/landning/{slug}/" },
+      "elements": ["paragraph", "heading", "list", "embed", "image", "gallery", "post-list", "form"]
+    },
+    "report": {
+      "label": { "en": "Report", "sv": "Rapport" },
+      "plural": { "en": "Reports", "sv": "Rapporter" },
+      "collection": "reports",
+      "address": { "en_GB": "/reports/{slug}/", "sv_SE": "/rapporter/{slug}/" },
+      "elements": ["paragraph", "heading", "list", "table", "image"],
+      "fields": {
+        "date": {},
+        "excerpt": {},
+        "documents": { "label": { "en": "Documents", "sv": "Dokument" }, "type": "document", "control": "document" }
+      }
+    }
+  },
+  "taxonomies": {
+    "category": { "feed": "/category/{slug}/feed/" },
+    "topics": { "feed": "/topic/{slug}/feed/" }
+  },
+  "presentations": {
+    "list": {
+      "label": "List",
+      "options": {
+        "date": { "label": "Date", "type": "boolean", "control": "toggle" },
+        "excerpt": { "label": "Excerpt", "type": "boolean", "control": "toggle" }
+      }
+    },
+    "cards": {
+      "label": "Cards",
+      "options": {
+        "columns": { "label": "Columns", "type": "string", "control": "select", "options": ["2", "3", "4"] }
+      }
+    }
+  },
+  "images": {
+    "smallestWidth": 400,
+    "displayWidth": 1280
+  },
+  "menus": {
+    "main": { "label": "Main menu" }
+  },
+  "settings": {
+    "footerText": { "label": "Footer text", "type": "string", "control": "textarea", "translated": true }
+  },
+  "forms": {
+    "contact": {
+      "label": "Contact us",
+      "fields": [
+        { "name": "name", "label": "Name", "kind": "text", "required": true },
+        { "name": "email", "label": "Email", "kind": "email", "required": true },
+        { "name": "message", "label": "Message", "kind": "textarea", "required": true },
+        { "name": "privacy", "label": "I have read the privacy policy", "kind": "acceptance" }
+      ]
+    }
+  }
+}

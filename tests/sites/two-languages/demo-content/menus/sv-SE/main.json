@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "title": "Om oss",
+      "post": "b04b12f03adf",
+      "url": "/sv/sidor/om-oss/",
+      "items": [
+        {
+          "title": "Gillet",
+          "post": "e055ae5c03be",
+          "url": "/sv/sidor/om-oss/gillet/"
+        }
+      ]
+    },
+    {
+      "title": "Lyktorna på kajen",
+      "post": "105bb1ae46c1",
+      "url": "/sv/artiklar/lyktorna-pa-kajen/"
+    }
+  ]
+}
