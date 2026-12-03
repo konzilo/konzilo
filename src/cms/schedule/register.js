@@ -13,8 +13,11 @@
 //
 // The field's settings in the configuration (config.js):
 //   types: [{ name, label }]           the site's types, which a condition may name
-//   taxonomies: [{ label, folder }]    the site's taxonomies, whose terms a condition may name, each
-//                                      by its folder of terms in the source repository
+//   taxonomies: [{ label, folder, folders }]  the site's taxonomies, whose terms a condition may
+//                                      name, each by its folder of terms in the source repository,
+//                                      the main language's on a site in several, and `folders`, each
+//                                      language's by its tag there, whose names the form in that
+//                                      language offers the terms by
 //   termFields: [...]                  the post's fields that name its terms
 //   type: <name>                       the post's own type
 
@@ -27,7 +30,7 @@ import { readStatus } from '../publishing/status.js';
 import { refuseAtSave } from '../refusals.js';
 import { sourceOf } from '../source.js';
 import { authorsIn } from '../authors/terms.js';
-import { addCondition, addTrigger, changeCondition, changeTrigger, cycleThrough, problemAtSave, removeCondition, removeTrigger, rowsIn, stampedAtSave, writtenFrom } from './model.js';
+import { addCondition, addTrigger, changeCondition, changeTrigger, cycleThrough, othersAtSave, problemAtSave, removeCondition, removeTrigger, rowsIn, stampedAtSave, termsInLanguage, writtenFrom } from './model.js';
 import { kindOf } from '../../format/triggers.js';
 import { shownMoment, takenMoment, zoneNote } from '../time-zone.js';
 import { TRIGGERS_WIDGET } from './widget.js';
@@ -152,19 +155,30 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
     const taxonomies = plain(field.get('taxonomies')) ?? [];
     const readOnly = useReadOnly(React);
     const [terms, setTerms] = React.useState([]);
+    // The language of the form's pane, on a site in several, whose terms it offers by their names
+    // there (ADR 0076).
+    const host = React.useRef(null);
+    const [locale, setLocale] = React.useState(undefined);
+    React.useEffect(() => {
+      setLocale(host.current?.closest('[data-locale]')?.dataset.locale ?? null);
+    });
     const values = group?.values ?? { status: 'scheduled', date: '', triggers: plain(value) };
     const rows = rowsIn({ date: values.date, triggers: plain(values.triggers) });
     const wantsTerms = rows.flat().some((trigger) => trigger.published?.flat().some((condition) => kindOf(condition) === 'term'));
     React.useEffect(() => {
-      if (!wantsTerms || terms.length > 0) return undefined;
+      if (!wantsTerms || locale === undefined) return undefined;
       let gone = false;
-      void Promise.all(taxonomies.map(({ label, folder }) => termsOf(folder).then((list) => list.map(({ id, name }) => ({ id, label: say('schedule.termOption', { term: name, taxonomy: label }) }))))).then((lists) => {
+      const named = ({ folder, folders }) => {
+        const own = folders?.[locale];
+        return own && own !== folder ? Promise.all([termsOf(folder), termsOf(own)]).then(([main, there]) => termsInLanguage(main, there)) : termsOf(folder);
+      };
+      void Promise.all(taxonomies.map((taxonomy) => named(taxonomy).then((list) => list.map(({ id, name }) => ({ id, label: say('schedule.termOption', { term: name, taxonomy: taxonomy.label }) }))))).then((lists) => {
         if (!gone) setTerms(lists.flat());
       });
       return () => {
         gone = true;
       };
-    }, [wantsTerms]);
+    }, [wantsTerms, locale]);
     const write = (next) => {
       const made = writtenFrom(next);
       if (group) group.change(made);
@@ -188,8 +202,8 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
     const adding = (row) => h('button', { type: 'button', className: 'konzilo-part-add', onClick: () => write(addTrigger(rows, row, fresh())) }, say(row === null ? 'schedule.addRow' : 'schedule.addAlternative'));
     const heldInDate = !(Array.isArray(plain(values.triggers)) && plain(values.triggers).length > 0);
     // A moment alone, or none yet: the date holds it, and two buttons add others.
-    if (heldInDate) return readOnly ? null : h('div', { className: 'konzilo-schedule konzilo-schedule-adding' }, adding(0), adding(null));
-    return h('div', { className: 'konzilo-schedule', 'aria-describedby': `${forID}-about` },
+    if (heldInDate) return readOnly ? null : h('div', { ref: host, className: 'konzilo-schedule konzilo-schedule-adding' }, adding(0), adding(null));
+    return h('div', { ref: host, className: 'konzilo-schedule', 'aria-describedby': `${forID}-about` },
       h('p', { className: 'konzilo-schedule-note', id: `${forID}-about` }, say('schedule.about'), ' ', zoneNote(timeZone)),
       rows.map((row, r) => h(React.Fragment, { key: r },
         r > 0 ? h('p', { className: 'konzilo-schedule-joint' }, say('schedule.and')) : null,
@@ -215,33 +229,46 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
   // At Save, a scheduled post waits for something still to come: each moment among its triggers
   // ahead, a window not wholly passed, nothing left empty, and no cycle of posts that wait for each
   // other, as the last build read the others, the terms above the post's own counted among its
-  // terms. A moment alone keeps the words it always had.
+  // terms. A moment alone keeps the words it always had. On a site in several languages each
+  // translation is checked by itself, as its status is its own, against the posts in its language,
+  // and a refusal of a language other than the main one's names it (ADR 0076).
   const collections = Object.fromEntries((config.collections ?? []).filter((one) => one.fields).map((one) => [one.name, one]));
   const triggersField = (made) => made?.fields?.flatMap((one) => one.fields ?? [one]).find((one) => one.widget === TRIGGERS_WIDGET) ?? null;
+  const several = Boolean(config.i18n);
+  const mainLocale = config.i18n?.default_locale ?? null;
+  // The language of a source file, by its folder, on a site in several languages.
+  const languageAt = (path) => (several && typeof path === 'string' && path.split('/').length > 2 ? path.split('/').at(-2) : null);
   CMS.registerEventListener({
     name: 'preSave',
     handler: async ({ entry }) => {
-      const data = postValues(entry.get('data'));
-      if (data.status !== 'scheduled') return;
-      const rows = rowsIn({ date: data.date, triggers: data.triggers });
-      const alone = rows.length === 0 || (rows.length === 1 && rows[0].length === 1 && kindOf(rows[0][0]) === 'moment');
-      const problem = problemAtSave(rows, nowMoment());
-      if (problem) refuseAtSave(say(alone && problem === 'momentAhead' ? 'parts.scheduledAhead' : PROBLEMS[problem]));
-      if (!rows.flat().some((trigger) => trigger.published)) return;
+      // The form in each language: the one Sveltia gives as the entry's own, the main language's
+      // unless it has no file, and each other's.
+      const forms = [
+        { language: several ? languageAt(entry.get('path')) ?? mainLocale : null, data: entry.get('data') },
+        ...[...(entry.get('i18n')?.entries() ?? [])].map(([language, held]) => ({ language, data: held?.get?.('data') })),
+      ];
       const collection = collections[entry.get('collection')];
       const own = triggersField(collection);
-      const status = await readStatus({ credential: signedInCredential });
-      if (!status || !own) return;
-      // The post's own saved versions, in any language, are the form's.
-      const id = entry.get('slug');
-      const isOwn = (file) => Boolean(id) && file.startsWith(`${collection.folder}/`) && file.endsWith(`/${id}.md`);
-      const terms = (own.termFields ?? []).flatMap((name) => (Array.isArray(data[name]) ? data[name] : data[name] ? [data[name]] : [])).map(String);
-      const others = status.posts.filter((one) => one.status === 'scheduled' && one.triggers && !isOwn(one.file));
-      // Each term's parent, so that the terms above the post's own count, as the intake counts them.
-      const listed = await Promise.all((own.taxonomies ?? []).map(({ folder }) => termsOf(folder)));
-      const parents = new Map(listed.flat().filter((one) => one.parent).map((one) => [one.id, one.parent]));
-      const through = cycleThrough({ file: null, type: own.type, title: data.title ?? '', terms, rows }, others, parents);
-      if (through) refuseAtSave(say('schedule.cycle', { post: through }));
+      let status;
+      for (const { language, data: held } of forms) {
+        const data = postValues(held);
+        if (data?.status !== 'scheduled') continue;
+        const named = (words) => (language && language !== mainLocale ? `${language}: ${words}` : words);
+        const rows = rowsIn({ date: data.date, triggers: data.triggers });
+        const alone = rows.length === 0 || (rows.length === 1 && rows[0].length === 1 && kindOf(rows[0][0]) === 'moment');
+        const problem = problemAtSave(rows, nowMoment());
+        if (problem) refuseAtSave(named(say(alone && problem === 'momentAhead' ? 'parts.scheduledAhead' : PROBLEMS[problem])));
+        if (!rows.flat().some((trigger) => trigger.published) || !own) continue;
+        status ??= await readStatus({ credential: signedInCredential });
+        if (!status) return;
+        const terms = (own.termFields ?? []).flatMap((name) => (Array.isArray(data[name]) ? data[name] : data[name] ? [data[name]] : [])).map(String);
+        const others = othersAtSave(status.posts, { folder: collection.folder, id: entry.get('slug'), language });
+        // Each term's parent, so that the terms above the post's own count, as the intake counts them.
+        const listed = await Promise.all((own.taxonomies ?? []).map(({ folder }) => termsOf(folder)));
+        const parents = new Map(listed.flat().filter((one) => one.parent).map((one) => [one.id, one.parent]));
+        const through = cycleThrough({ file: null, type: own.type, title: data.title ?? '', terms, rows }, others, parents);
+        if (through) refuseAtSave(named(say('schedule.cycle', { post: through })));
+      }
     },
   });
 }

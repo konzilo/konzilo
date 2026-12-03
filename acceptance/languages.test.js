@@ -5,8 +5,10 @@
 // `<collection>/<tag>/<ID>.md`, or `.json` for a term, under one ID; the intake writes each language's
 // content file with the translation key they share, each at its own slug, made from its own title,
 // and the build each page under its language's prefix at that slug, with the other as its
-// `hreflang` alternate, the English as `x-default`, and both in the sitemap (ADR 0042).
-// tests/two-languages.test.js holds the same content to the intake and Astro.
+// `hreflang` alternate, the English as `x-default`, and both in the sitemap (ADR 0042). Each
+// translation's status is its own: an uncoupled post saved with its Swedish a draft has its English
+// page live and its Swedish absent. tests/two-languages.test.js holds the same content to the
+// intake and Astro.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -39,6 +41,8 @@ const ADDRESS = Object.freeze({
   reports: { en_GB: '/en/reports/', sv_SE: '/sv/rapporter/' },
 });
 const TAG = Object.freeze({ en_GB: 'en-GB', sv_SE: 'sv-SE' });
+// A language's pane of the form, once the second language is shown beside the first.
+const paneOf = (page, locale) => page.locator(`.pane[data-locale="${TAG[locale]}"]`);
 
 describe('a site in two languages, in Compose', () => {
   let site;
@@ -131,7 +135,7 @@ describe('a site in two languages, in Compose', () => {
     await signIn(session, site);
     const { page } = session;
     await page.getByText('Articles').first().waitFor();
-    const pane = (locale) => page.locator(`.pane[data-locale="${TAG[locale]}"]`);
+    const pane = (locale) => paneOf(page, locale);
     for (const [collection, titles] of Object.entries(NEW)) {
       const term = collection === 'categories';
       await openNew(page, collection, term ? 'section.field[data-key-path="name"] input' : undefined);
@@ -154,15 +158,18 @@ describe('a site in two languages, in Compose', () => {
         await page.keyboard.type(`${title}.`);
       }
       if (!term) {
-        // A post's terms and its status are the same in every language, chosen in the main one's pane.
+        // A post's terms are the same in every language, chosen in the main one's pane, and its
+        // status each translation's own.
         if (collection === 'articles') {
           const category = pane('en_GB').locator('section.field[data-key-path="group-terms.category"]').getByRole('radio', { name: NEW.categories.en_GB });
           await category.scrollIntoViewIfNeeded();
           await category.click();
         }
-        const published = pane('en_GB').getByRole('radio', { name: 'Published' });
-        await published.scrollIntoViewIfNeeded();
-        await published.click();
+        for (const locale of Object.keys(titles)) {
+          const published = pane(locale).getByRole('radio', { name: 'Published' });
+          await published.scrollIntoViewIfNeeded();
+          await published.click();
+        }
       }
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await page.waitForFunction(() => /\/entries\/[0-9a-f]{12}/.test(window.location.hash));
@@ -206,5 +213,39 @@ describe('a site in two languages, in Compose', () => {
     const [, term] = /^category: \["sv-SE\/([^"]+)"\]$/m.exec(article) ?? [];
     assert.ok(term, article);
     for (const [locale, name] of Object.entries(NEW.categories)) assert.equal(JSON.parse(await contentFile(`categories/${TAG[locale]}/${term}.json`)).name, name);
+  });
+
+  // Each translation's status is its own (ADR 0042): with its translations uncoupled, a post whose
+  // Swedish translation is still a draft has its English page live, and its Swedish absent.
+  test('publishes an uncoupled post\'s English translation while its Swedish is a draft, the Swedish absent', async () => {
+    const { page } = session;
+    const titles = { en_GB: 'The night watch', sv_SE: 'Nattvakten' };
+    await openNew(page, 'articles');
+    await page.getByRole('radio', { name: /Swedish/ }).last().click();
+    for (const [locale, title] of Object.entries(titles)) {
+      await paneOf(page, locale).waitFor();
+      await paneOf(page, locale).getByRole('textbox', { name: 'Working name', exact: true }).fill(title);
+      await paneOf(page, locale).getByRole('textbox', { name: 'Main headline', exact: true }).fill(title);
+    }
+    const published = paneOf(page, 'en_GB').getByRole('radio', { name: 'Published' });
+    await published.scrollIntoViewIfNeeded();
+    await published.click();
+    await paneOf(page, 'en_GB').getByRole('checkbox', { name: 'Publish the translations together' }).uncheck();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.waitForFunction(() => /\/entries\/[0-9a-f]{12}/.test(window.location.hash));
+    const id = /\/entries\/([0-9a-f]{12})/.exec(await page.evaluate(() => window.location.hash))[1];
+    const english = await sourceFile(`articles/en-GB/${id}.md`);
+    const swedish = await sourceFile(`articles/sv-SE/${id}.md`);
+    assert.equal(field(english, 'status'), 'published');
+    assert.equal(field(swedish, 'status'), 'draft');
+    const at = { en_GB: `${ADDRESS.articles.en_GB}${field(english, 'slug')}/`, sv_SE: `${ADDRESS.articles.sv_SE}${field(swedish, 'slug')}/` };
+    const html = await onTheSite(at.en_GB, titles.en_GB);
+    assert.match(html, new RegExp(titles.en_GB), at.en_GB);
+    assert.deepEqual(alternates(html), [], 'no alternate in a language it is absent in');
+    assert.equal((await get(`${site.origin.site}${at.sv_SE}`)).status, 404, at.sv_SE);
+    const sitemap = await (await get(`${site.origin.site}/sitemap.xml`)).text();
+    assert.ok(sitemap.includes(at.en_GB) && !sitemap.includes(at.sv_SE), 'the sitemap lists the English alone');
+    assert.deepEqual(session.seen.errors, []);
+    assert.deepEqual(session.seen.refused, []);
   });
 });

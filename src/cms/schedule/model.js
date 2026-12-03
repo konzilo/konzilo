@@ -119,3 +119,29 @@ export function cycleThrough(own, others, parents = new Map()) {
   };
   return waitsFor(own.rows, posts, own.file).find((first) => first !== posts[0] && leadsBack(first))?.title ?? null;
 }
+
+/**
+ * The posts the check at Save reads for a cycle, of the service's status: those scheduled to wait
+ * for triggers, but the post's own saved versions, in any language, which are the form's; on a site
+ * in several languages those in the form's language alone, since a translation's triggers count
+ * posts in its own language (ADR 0076).
+ * @param {{ file: string, status: string, triggers?: object[][] }[]} posts
+ * @param {{ folder: string, id: string | null, language: string | null }} form its collection's
+ *   folder, the post's ID, and the language tag of the form, or null on a site in one language
+ */
+export function othersAtSave(posts, { folder, id, language }) {
+  const isOwn = (file) => Boolean(id) && file.startsWith(`${folder}/`) && file.endsWith(`/${id}.md`);
+  const languageOf = (file) => (file.split('/').length > 2 ? file.split('/').at(-2) : null);
+  return posts.filter((one) => one.status === 'scheduled' && one.triggers && !isOwn(one.file) && (language === null || languageOf(one.file) === language));
+}
+
+/**
+ * A taxonomy's terms as a trigger offers them in a form's language: every term of the main
+ * language's, each by its name in the form's language where its file there gives one.
+ * @param {{ id: string, name: string }[]} main the terms in the main language
+ * @param {{ id: string, name: string }[]} own the terms in the form's language
+ */
+export function termsInLanguage(main, own) {
+  const names = new Map(own.filter((one) => typeof one.name === 'string' && one.name.trim() !== '').map((one) => [one.id, one.name]));
+  return main.map((one) => (names.has(one.id) ? { ...one, name: names.get(one.id) } : one));
+}

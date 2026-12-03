@@ -416,8 +416,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   const postField = (field, type) => {
     switch (field.kind) {
       case 'date':
-        // Taken in the browser's zone, which the editor names under it, and written in UTC (ADR 0071).
-        return { name: 'date', label: say('date'), widget: 'datetime', required: false, input_timezone: 'local', output_utc: true, ...within(SAME_IN_EACH) };
+        // Taken in the browser's zone, which the editor names under it, and written in UTC (ADR 0071);
+        // each translation's own, as part of its status (ADR 0042).
+        return { name: 'date', label: say('date'), widget: 'datetime', required: false, input_timezone: 'local', output_utc: true, ...within(TRANSLATED) };
       case 'modified':
         return null;
       case 'excerpt':
@@ -578,12 +579,12 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       default: DRAFT,
       required: true,
       options: POST_STATUSES.map((value) => ({ value, label: say(value) })),
-      ...within(SAME_IN_EACH),
+      ...within(TRANSLATED),
     };
     const date = fieldOf('date');
     // What a scheduled post waits for besides a moment alone, which the date holds, and in place of
     // it (ADR 0076): shown while the post is scheduled. It is offered the site's types and its
-    // taxonomies' terms, and knows which of the post's fields name its terms, which another post's
+    // taxonomies' terms, in the form's language on a site in several, and knows which of the post's fields name its terms, which another post's
     // trigger may wait for.
     const triggers = {
       name: 'triggers',
@@ -593,13 +594,19 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       labelled: false,
       hiddenWhen: 'notScheduled',
       types: Object.values(description.types).map((one) => ({ name: one.name, label: own(one.label) })),
-      taxonomies: Object.values(description.taxonomies).map((one) => ({ label: own(one.plural), folder: several ? `${one.collection}/${description.languages.find((language) => language.main).tag}` : one.collection })),
+      taxonomies: Object.values(description.taxonomies).map((one) => ({
+        label: own(one.plural),
+        folder: several ? `${one.collection}/${description.languages.find((language) => language.main).tag}` : one.collection,
+        // Each language's terms by its tag, which the form in that language offers by their names there.
+        ...(several ? { folders: Object.fromEntries(description.languages.map(({ tag }) => [tag, `${one.collection}/${tag}`])) } : {}),
+      })),
       termFields: type.fields.filter((one) => one.kind === 'terms').map((one) => one.name),
       type: type.name,
-      ...within(SAME_IN_EACH),
+      ...within(TRANSLATED),
     };
     // The other posts it is published with, in a publishing set, and on a site in several languages
-    // whether its translations go out together, last in the status group (ADR 0084). The set is
+    // whether its translations go out together, last in the status group, or there in a group of
+    // their own under it, alike in every language (ADR 0084). The set is
     // kept in a file of its own, so the first is never written to the post's file; the second is
     // written only while it is off.
     const publishedWith = {
@@ -636,7 +643,16 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       name: () => coreGroup('name', say('groupName'), [title, fieldOf('breadcrumb'), slug].filter(Boolean)),
       // The date and time under the status's choices, with no label of its own, and the time zone,
       // which Sveltia names, under them.
-      status: () => coreGroup('status', date ? say('groupStatus') : say('status'), [status, date && { ...date, labelled: false, hiddenWhen: 'scheduledByTriggers' }, triggers, publishedWith, translationsTogether].filter(Boolean)),
+      // On a site in several languages the status, the date and the triggers are each
+      // translation's own, and the publishing set alike in each, which Sveltia keeps of a field as a
+      // whole, so the set is a group of its own there, under the status.
+      status: () => {
+        const own = [status, date && { ...date, labelled: false, hiddenWhen: 'scheduledByTriggers' }, triggers].filter(Boolean);
+        const label = date ? say('groupStatus') : say('status');
+        return several
+          ? [coreGroup('status', label, own), coreGroup('set', say('groupSet'), [publishedWith, translationsTogether])]
+          : coreGroup('status', label, [...own, publishedWith]);
+      },
       // How it stands on the site, which is nothing the file holds (ADR 0031). A built-in type's
       // status says whether it is published, and its page opens from beside the slug, so only a
       // type of the site's own has it.
