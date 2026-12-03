@@ -103,13 +103,13 @@
 		# which is logged by nothing. Its first page, however the number is written, as Typesense
 		# reads it; words of at most 400 characters, which bounds the log, the service counting those
 		# of at most 100 once trimmed and their spaces made one; and the locale of the filter's
-		# `language:=<locale>`, as the search page writes it, or none.
+		# `language:=<locale>`, as the search page writes it, or none. The variables' patterns
+		# (vars_regexp) hold this one alone, since a request matches them when it matches any one,
+		# and it matches every request, taking the locale where there is one.
 		@konzilo_searched {
 			method GET
 			path /_konzilo/search
-			expression `{query.q} != "*"`
-			vars_regexp {query.q} `(?s)^.{1,400}$`
-			vars_regexp {query.page} `^(?:0*1)?$`
+			expression `{query.q} != "*" && {query.q}.matches("(?s)^.{1,400}$") && {query.page}.matches("^(?:0*1)?$")`
 			vars_regexp konzilo_language {query.filter_by} `^(?:.*?(?:^|&& )language:=([a-z]{2,3}(?:_[A-Z]{2}(?:_[A-Za-z0-9]+)?)?)(?: &&|$))?`
 		}
 		vars @konzilo_searched log_skip false

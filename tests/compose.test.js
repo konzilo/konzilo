@@ -394,13 +394,14 @@ test('logs each first page of a search with words, with the time, the words and 
   // one that has.
   const handle = /^\thandle \{\n([\s\S]*?)\n\t\}$/m.exec(host)[1];
   const matcher = /^\t\t@konzilo_searched \{\n([\s\S]*?)\n\t\t\}$/m.exec(handle)[1].split('\n').map((line) => line.trim());
-  assert.deepEqual(matcher.slice(0, 4), ['method GET', 'path /_konzilo/search', 'expression `{query.q} != "*"`', 'vars_regexp {query.q} `(?s)^.{1,400}$`']);
+  assert.deepEqual(matcher.slice(0, 3), ['method GET', 'path /_konzilo/search', 'expression `{query.q} != "*" && {query.q}.matches("(?s)^.{1,400}$") && {query.page}.matches("^(?:0*1)?$")`']);
   // The first page, however its number is written; and the language of the search page's filter,
-  // `language:=<locale>`, or none.
-  const [, page] = /^vars_regexp \{query\.page\} `(.*)`$/.exec(matcher[4]);
+  // `language:=<locale>`, or none, by the one pattern of the variables, which a request matches
+  // when it matches any of them.
+  const [, page] = /\{query\.page\}\.matches\("(.*?)"\)/.exec(matcher[2]);
   for (const [given, first] of [['', true], ['1', true], ['01', true], ['001', true], ['0', false], ['2', false], ['10', false], ['1 ', false]]) assert.equal(new RegExp(page).test(given), first, given);
-  const [, language] = /^vars_regexp konzilo_language \{query\.filter_by\} `(.*)`$/.exec(matcher[5]);
-  assert.equal(matcher.length, 6);
+  const [, language] = /^vars_regexp konzilo_language \{query\.filter_by\} `(.*)`$/.exec(matcher[3]);
+  assert.equal(matcher.length, 4);
   for (const [filter, locale] of [
     ['', undefined],
     ['language:=sv_SE', 'sv_SE'],
