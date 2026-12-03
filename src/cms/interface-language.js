@@ -41,6 +41,23 @@ export const interfaceLanguage = () => language;
 // a moment.
 export const languageTag = () => interfaceLanguageTag(language);
 
+// A language as Sveltia's switcher of a pane names it, one way wherever an editor meets it: the
+// language and its region, `English (UK)`, in Swedish `engelska (Storbritannien)`, which tells two
+// variants of one language apart alike for every language, in the interface language, by a tag
+// or a locale, `en-GB` or `en_GB`. Standing alone, `alone`, as an option or a cell, it starts with
+// a capital, as the switcher has it. What names no language is given as it is.
+const NAMED = { type: 'language', languageDisplay: 'standard', style: 'short' };
+export function languageName(tag, { alone = false } = {}) {
+  let name;
+  try {
+    name = new Intl.DisplayNames([languageTag()], NAMED).of(tag.replaceAll('_', '-'));
+  } catch {
+    return tag;
+  }
+  if (!name) return tag;
+  return alone ? `${name[0].toLocaleUpperCase(languageTag())}${name.slice(1)}` : name;
+}
+
 const PREFERENCES = 'sveltia-cms.prefs';
 const SET = 'konzilo.interface-language';
 const AUTOMATIC = 'auto';

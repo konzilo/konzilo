@@ -208,7 +208,7 @@ function languageOf(described, asked) {
   const languages = described?.languages ?? [];
   if (languages.length === 0) return asked === null ? { locale: null, tag: null, main: true, key: '' } : null;
   const found = asked === null ? languages[0] : languages.find(({ tag }) => tag === asked);
-  return found === undefined ? null : { locale: found.locale, tag: found.tag, main: found === languages[0], key: found.tag };
+  return found === undefined ? null : { locale: found.locale, tag: found.tag, main: found.main === true, key: found.tag };
 }
 
 export const digestOf = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
@@ -250,10 +250,10 @@ export function privacyTextsPage({ store, site, forms, releases, notFound, perso
 
   // What the page is shown, in the interface language `interfaceLanguage`, for the site's language
   // `chosen`, as languageOf() gives it: { language, untranslated, sections }, and on a site in
-  // several languages `languages`, their tags, the main one first, and `content`, the chosen one's;
-  // each section with its digest and how it stands in that language, `new` where no Admin has
-  // copied it, `copied` where its text is as last copied, with when, and `changed` where it is not;
-  // or { unpublished } where the release in use holds no registry.
+  // several languages `languages`, their tags, the main one first, and `contentLanguage`, the chosen
+  // one's; each section with its digest and how it stands in that language, `new` where no Admin
+  // has copied it, `copied` where its text is as last copied, with when, and `changed` where it is
+  // not; or { unpublished } where the release in use holds no registry.
   const shown = (interfaceLanguage, shareFigures, chosen) => {
     const held = revision();
     if (held === null) return { unpublished: true };
@@ -283,7 +283,7 @@ export function privacyTextsPage({ store, site, forms, releases, notFound, perso
     return {
       language,
       untranslated,
-      ...(languages.length > 1 ? { languages: languages.map(({ tag }) => tag), content: chosen.tag } : {}),
+      ...(languages.length > 1 ? { languages: languages.map(({ tag }) => tag), contentLanguage: chosen.tag } : {}),
       sections: sections.map((section) => {
         const digest = digestOf(section.text);
         const last = copied.get(section.id);
@@ -316,7 +316,7 @@ export function privacyTextsPage({ store, site, forms, releases, notFound, perso
       try {
         // The site's language asked for, or as the page opens, its main one; a copy only in one
         // of its languages.
-        chosen = languageOf(site(), searchParams.get('content'));
+        chosen = languageOf(site(), searchParams.get('contentLanguage'));
         if (chosen === null && given === null) chosen = languageOf(site(), null);
         if (chosen === null) return answerJson(outgoing, 404, {});
         shareFigures = personalShares === null ? null : await personalShares();

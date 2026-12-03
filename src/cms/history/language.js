@@ -5,7 +5,7 @@
 // where it holds a form, else the first. Sveltia keeps the main language in the first pane, so two
 // forms side by side give the translation's History, and the swap button or the preview the other's.
 // The panel lists and compares that language's file, and restores into that language alone. A site in
-// one language holds one, `_default`, and its History is as it was.
+// one language holds one, `_default`, and its History lists, compares and restores that one file.
 
 // The one language of a site in one language, as Sveltia names it.
 export const ONE_LANGUAGE = '_default';

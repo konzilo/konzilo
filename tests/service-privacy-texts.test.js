@@ -156,8 +156,8 @@ describe('the Privacy texts page, for Admins', () => {
     origin = `http://127.0.0.1:${server.address().port}`;
   };
 
-  const read = async (authorization, { language = 'en', content, method = 'GET', body } = {}) => {
-    const answer = await fetch(`${origin}/_konzilo/privacy-texts?${new URLSearchParams({ language, ...(content === undefined ? {} : { content }) })}`, {
+  const read = async (authorization, { language = 'en', contentLanguage, method = 'GET', body } = {}) => {
+    const answer = await fetch(`${origin}/_konzilo/privacy-texts?${new URLSearchParams({ language, ...(contentLanguage === undefined ? {} : { contentLanguage }) })}`, {
       method,
       headers: { ...(authorization ? { authorization } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
@@ -167,7 +167,7 @@ describe('the Privacy texts page, for Admins', () => {
   };
   const sectionsOf = async (authorization = 'token anna', options = {}) => (await read(authorization, options)).body.sections;
   const section = (sections, id) => sections.find((one) => one.id === id);
-  const copy = (authorization, { id, digest }, content = undefined) => read(authorization, { method: 'POST', content, body: { section: id, digest } });
+  const copy = (authorization, { id, digest }, contentLanguage = undefined) => read(authorization, { method: 'POST', contentLanguage, body: { section: id, digest } });
 
   before(() => {
     folder = mkdtempSync(join(tmpdir(), 'konzilo-service-privacy-'));
@@ -424,7 +424,7 @@ describe('the Privacy texts page, for Admins', () => {
     await twoLanguages();
     const { body } = await read('token anna');
     assert.deepEqual(body.languages, ['en-GB', 'sv-SE']);
-    assert.equal(body.content, 'en-GB');
+    assert.equal(body.contentLanguage, 'en-GB');
     assert.equal(body.language, 'en');
     assert.equal(body.untranslated, false);
     assert.match(section(body.sections, 'hosting').text, /Harbour Books AB is the controller/);
@@ -433,8 +433,8 @@ describe('the Privacy texts page, for Admins', () => {
   test('gives each section in the language chosen, with the same sections and figures, and its explanation in the interface language', async () => {
     await twoLanguages();
     const english = (await read('token anna')).body;
-    const swedish = (await read('token anna', { content: 'sv-SE' })).body;
-    assert.equal(swedish.content, 'sv-SE');
+    const swedish = (await read('token anna', { contentLanguage: 'sv-SE' })).body;
+    assert.equal(swedish.contentLanguage, 'sv-SE');
     assert.equal(swedish.language, 'sv');
     assert.equal(swedish.untranslated, false);
     assert.deepEqual(swedish.sections.map(({ id }) => id), english.sections.map(({ id }) => id));
@@ -449,10 +449,10 @@ describe('the Privacy texts page, for Admins', () => {
   test('gives a language the core has no catalogue for British English, saying that it needs translating', async () => {
     await twoLanguages([CONSENT], ['sv_SE', 'fi_FI']);
     const main = (await read('token anna')).body;
-    assert.equal(main.content, 'sv-SE');
+    assert.equal(main.contentLanguage, 'sv-SE');
     assert.equal(main.untranslated, false);
-    const finnish = (await read('token anna', { content: 'fi-FI' })).body;
-    assert.equal(finnish.content, 'fi-FI');
+    const finnish = (await read('token anna', { contentLanguage: 'fi-FI' })).body;
+    assert.equal(finnish.contentLanguage, 'fi-FI');
     assert.equal(finnish.language, 'en');
     assert.equal(finnish.untranslated, true);
     assert.match(section(finnish.sections, 'hosting').text, /is the controller/);
@@ -460,28 +460,28 @@ describe('the Privacy texts page, for Admins', () => {
 
   test('opens on the main language where the language asked for is none of the site\'s', async () => {
     await twoLanguages();
-    assert.equal((await read('token anna', { content: 'de-DE' })).body.content, 'en-GB');
+    assert.equal((await read('token anna', { contentLanguage: 'de-DE' })).body.contentLanguage, 'en-GB');
   });
 
   test('marks each section as copied, not copied yet or changed for the language chosen alone', async () => {
     await twoLanguages();
-    const swedish = section((await read('token anna', { content: 'sv-SE' })).body.sections, 'hosting');
+    const swedish = section((await read('token anna', { contentLanguage: 'sv-SE' })).body.sections, 'hosting');
     const copied = await copy('token anna', swedish, 'sv-SE');
     assert.equal(copied.status, 200);
-    assert.equal(copied.body.content, 'sv-SE', 'the page is given again in the language copied');
+    assert.equal(copied.body.contentLanguage, 'sv-SE', 'the page is given again in the language copied');
     assert.equal(section(copied.body.sections, 'hosting').state, 'copied');
     assert.equal(section(await sectionsOf(), 'hosting').state, 'new', 'the main language\'s is not copied yet');
     const english = section(await sectionsOf(), 'hosting');
     assert.equal((await copy('token anna', english, 'sv-SE')).status, 409, 'a copy of one language\'s text is not kept as another\'s');
     await copy('token anna', english);
     assert.equal(section(await sectionsOf(), 'hosting').state, 'copied');
-    assert.equal(section((await read('token anna', { content: 'sv-SE' })).body.sections, 'hosting').state, 'copied');
+    assert.equal(section((await read('token anna', { contentLanguage: 'sv-SE' })).body.sections, 'hosting').state, 'copied');
     store.setFormSettings('contact', { recipients: [], retention: 60 });
     const forms = section(await sectionsOf(), 'forms');
     await copy('token anna', forms);
     store.setFormSettings('contact', { recipients: [], retention: 90 });
     assert.equal(section(await sectionsOf(), 'forms').state, 'changed');
-    assert.equal(section((await read('token anna', { content: 'sv-SE' })).body.sections, 'forms').state, 'new', 'changed in its language alone');
+    assert.equal(section((await read('token anna', { contentLanguage: 'sv-SE' })).body.sections, 'forms').state, 'new', 'changed in its language alone');
     assert.equal((await copy('token anna', english, 'de-DE')).status, 404, 'nor kept for a language the site does not have');
   });
 
@@ -503,13 +503,13 @@ describe('the Privacy texts page, for Admins', () => {
     const main = section(await sectionsOf(), 'hosting');
     assert.equal(main.state, 'copied');
     assert.equal(main.copiedAt, '2026-11-30T10:00:00.000Z');
-    assert.equal(section((await read('token anna', { content: 'sv-SE' })).body.sections, 'hosting').state, 'new');
+    assert.equal(section((await read('token anna', { contentLanguage: 'sv-SE' })).body.sections, 'hosting').state, 'new');
     await twoLanguages(undefined, ['sv_SE', 'en_GB']);
     assert.equal(section(await sectionsOf(), 'hosting').state, 'changed', 'the main language\'s, Swedish now, whose text it is not');
-    assert.equal(section((await read('token anna', { content: 'en-GB' })).body.sections, 'hosting').state, 'new');
+    assert.equal(section((await read('token anna', { contentLanguage: 'en-GB' })).body.sections, 'hosting').state, 'new');
   });
 
-  test('on a site in one language, gives no choice and the page as it was', async () => {
+  test('on a site in one language, gives no choice and the page in its one language', async () => {
     await start();
     const { body } = await read('token anna');
     assert.deepEqual(Object.keys(body).sort(), ['language', 'sections', 'untranslated']);

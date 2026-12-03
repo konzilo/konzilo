@@ -34,7 +34,7 @@ test('takes the first language the form holds where no pane names one it holds',
   assert.equal(paneLanguage({ panes: [form('de-DE'), form('en-GB')], values: VALUES }), 'en-GB');
 });
 
-test('takes the one language of a site in one language, as before', () => {
+test('takes the one language of a site in one language', () => {
   const values = { _default: { title: 'Lanterns' } };
   assert.equal(paneLanguage({ panes: [form('_default'), preview('_default')], values }), '_default');
   assert.equal(paneLanguage({ panes: [], values }), '_default');
