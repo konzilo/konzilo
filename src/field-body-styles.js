@@ -16,8 +16,8 @@
 // for a caption and no other; where the site has none, it keeps the field's own caption style. A
 // table's note, which the field holds as a figcaption under its table, outside any figure, takes
 // the site's rules for the figcaption of a table's figure, `.konzilo-table-figure > figcaption`,
-// and those for every figcaption, as on the page; where the site has neither, it keeps the field's
-// own note style.
+// those for the figcaption of every figure, `figure > figcaption`, and those for every figcaption,
+// as on the page; where the site has none of them, it keeps the field's own note style.
 // Anything on another host is left out, since the admin host loads nothing from one, and a file
 // of the site's public folder is held as a data address.
 
@@ -44,10 +44,9 @@ const lift = (ids) => `:not(${'#konzilo-lift'.repeat(ids)})`;
 // aside, which Crepe draws with controls of its own.
 const TEXT_ELEMENTS = 'p, h1, h2, h3, h4, h5, h6, blockquote, pre, code, a, hr, strong, em, del, s, sub, sup, cite';
 const UNSTYLED = `${ROOT} :is(${TEXT_ELEMENTS})${NO_CONTROL_NOR_CAPTION}:not([data-type], .ProseMirror-selectednode)${lift(1)} { all: revert; }`;
-// A caption the site styles starts from the browser's look for one, which has no paragraph's
-// margins.
-const CAPTION_UNSTYLED = `${ROOT} ${CAPTION}${lift(1)} { all: revert; margin: 0; }`;
-const NOTE_UNSTYLED = `${ROOT} ${NOTE}${lift(1)} { all: revert; margin: 0; }`;
+// A table's caption or note the site styles starts from the browser's look for one, which has no
+// paragraph's margins.
+const unstyled = (line) => `${ROOT} ${line}${lift(1)} { all: revert; margin: 0; }`;
 
 // The at-rules whose style rules are a stylesheet's own; the rest, a font's, a keyframe's, hold
 // none or none to confine.
@@ -120,51 +119,51 @@ const isType = (name) => (simple) => simple.toLowerCase() === name;
 const TABLE_BOX = '.konzilo-table';
 const TABLE_FIGURE = '.konzilo-table-figure';
 
-// Whether a selector styles a table's caption itself.
-function stylesCaption(selector) {
-  const simples = simplesOf(partsOf(selector).at(-1)?.compound ?? '');
-  return simples.some(isType('caption')) && !simples.some((simple) => PSEUDO_ELEMENT.test(simple));
+// Whether a selector styles a table's line itself, its caption or its note, as the field holds
+// it: the element of `type`, or the line `line` named, in no figure, since the field's lines stand
+// in none.
+function stylesLine(selector, type, line) {
+  const isFigure = (simple) => isType('figure')(simple) || simple === TABLE_FIGURE;
+  return linesPlaced(partsOf(selector)).some((placed) => {
+    const simples = simplesOf(placed.at(-1)?.compound ?? '');
+    const inFigure = placed.slice(0, -1).some(({ compound }) => compound !== undefined && simplesOf(compound).some(isFigure));
+    return simples.some((simple) => isType(type)(simple) || simple === line) && !inFigure && !simples.some((simple) => PSEUDO_ELEMENT.test(simple));
+  });
 }
 
-// Whether a selector styles a table's note itself: a figcaption, as the figure of a table holds
-// one, or as any figure does.
-function stylesNote(selector) {
-  const simples = simplesOf(captionsPlaced(partsOf(selector))?.at(-1)?.compound ?? '');
-  return simples.some(isType('figcaption')) && !simples.some((simple) => PSEUDO_ELEMENT.test(simple));
-}
+// The compound the part to place next stands in, or right in, or null.
+const holderOf = (placed) => (placed.length >= 2 && [' ', '>'].includes(placed.at(-1).combinator) ? placed.at(-2).compound : null);
 
-// A selector's parts with each caption as the field holds one, a paragraph before its table
-// rather than in it: the table it stands in left out, where it is a table alone, and the box the
-// core writes round the table (astro/tables.js), which the field has none of; and each figcaption
-// of a table's figure as the field holds a table's note, a figcaption under its table, outside any
-// figure: the figure left out. Null where it names the table or its figure by more, which the
-// field cannot tell.
-function captionsPlaced(parts) {
-  const placed = [];
-  // The compound the part to place next stands in, or right in, or null.
-  const holder = () => (placed.length >= 2 && [' ', '>'].includes(placed.at(-1).combinator) ? placed.at(-2).compound : null);
-  for (const part of parts) {
-    const simples = part.compound === undefined ? [] : simplesOf(part.compound);
-    const figure = holder();
-    if (simples.some(isType('figcaption')) && figure !== null && simplesOf(figure).includes(TABLE_FIGURE)) {
-      if (simplesOf(figure).some((simple) => simple !== TABLE_FIGURE && !isType('figure')(simple))) return null;
-      placed.splice(-2);
-      placed.push({ compound: withBefore(part.compound, NOTE) });
-      continue;
-    }
-    if (!simples.some(isType('caption'))) {
-      placed.push(part);
-      continue;
-    }
-    const table = holder();
-    if (table !== null && simplesOf(table).some(isType('table'))) {
-      if (table.toLowerCase() !== 'table') return null;
-      placed.splice(-2);
-      if (holder()?.toLowerCase() === TABLE_BOX) placed.splice(-2);
-    }
-    placed.push({ compound: simples.map((simple) => (isType('caption')(simple) ? CAPTION : simple)).join('') });
+// The ways `part` may stand after `placed`, a table's lines as the field holds them: a caption as
+// a paragraph before its table rather than in it, the table it stands in left out, where it is a
+// table alone, and the box the core writes round the table (astro/tables.js), which the field has
+// none of; and a table's note as a figcaption under its table, outside any figure. A figcaption of
+// a table's figure is the note alone, the figure left out; one of every figure is that figure's
+// and the note too. None where it names the table or its figure by more, which the field cannot
+// tell.
+function placedWith(placed, part) {
+  const simples = part.compound === undefined ? [] : simplesOf(part.compound);
+  const figure = holderOf(placed);
+  if (simples.some(isType('figcaption')) && figure !== null) {
+    const tableFigure = simplesOf(figure).includes(TABLE_FIGURE);
+    const note = [...placed.slice(0, -2), { compound: withBefore(part.compound, NOTE) }];
+    if (tableFigure) return simplesOf(figure).some((simple) => simple !== TABLE_FIGURE && !isType('figure')(simple)) ? [] : [note];
+    if (figure.toLowerCase() === 'figure') return [[...placed, part], note];
   }
-  return placed;
+  if (!simples.some(isType('caption'))) return [[...placed, part]];
+  let held = placed;
+  const table = holderOf(held);
+  if (table !== null && simplesOf(table).some(isType('table'))) {
+    if (table.toLowerCase() !== 'table') return [];
+    held = held.slice(0, -2);
+    if (holderOf(held)?.toLowerCase() === TABLE_BOX) held = held.slice(0, -2);
+  }
+  return [[...held, { compound: simples.map((simple) => (isType('caption')(simple) ? CAPTION : simple)).join('') }]];
+}
+
+// A selector's parts, each way the field holds what it styles (placedWith).
+function linesPlaced(parts) {
+  return parts.reduce((placings, part) => placings.flatMap((placed) => placedWith(placed, part)), [[]]);
 }
 
 // A compound with `inserted` added before its pseudo-element, if it has one.
@@ -185,13 +184,15 @@ function confine(selector, ids) {
   if (rooted.length === 0) {
     // Its first compound within the text, and the element it styles no control, and a table's
     // caption only where it names one.
-    const placed = captionsPlaced(parts);
-    if (placed === null) return null;
-    const confined = placed.map((part, index) => (index === 0 ? { compound: withBefore(part.compound, `${WITHIN}${lift(ids)}`) } : part));
-    const last = confined.length - 1;
-    const caption = simplesOf(placed[last].compound).includes(CAPTION);
-    confined[last] = { compound: withBefore(confined[last].compound, caption ? NO_CONTROL : NO_CONTROL_NOR_CAPTION) };
-    return write(confined);
+    const placings = linesPlaced(parts);
+    if (placings.length === 0) return null;
+    return placings.map((placed) => {
+      const confined = placed.map((part, index) => (index === 0 ? { compound: withBefore(part.compound, `${WITHIN}${lift(ids)}`) } : part));
+      const last = confined.length - 1;
+      const caption = simplesOf(placed[last].compound).includes(CAPTION);
+      confined[last] = { compound: withBefore(confined[last].compound, caption ? NO_CONTROL : NO_CONTROL_NOR_CAPTION) };
+      return write(confined);
+    }).join(', ');
   }
   const [last, lastAt] = rooted.at(-1);
   // Whatever stands before the last of them is the page's root or body too.
@@ -307,8 +308,8 @@ export function fieldStyles(css, { postcss, publicFile = () => null }) {
   for (const [rule, layer] of rules) {
     const ids = 1 + step * (layer.rank + 1);
     const kept = splitList(rule.selector).map((one) => [one, confine(one, ids)]).filter(([, confined]) => confined !== null);
-    if (kept.some(([one]) => stylesCaption(one))) captionStyled = true;
-    if (kept.some(([one]) => stylesNote(one))) noteStyled = true;
+    if (kept.some(([one]) => stylesLine(one, 'caption', CAPTION))) captionStyled = true;
+    if (kept.some(([one]) => stylesLine(one, 'figcaption', NOTE))) noteStyled = true;
     if (kept.length === 0) rule.remove();
     else rule.selector = kept.map(([, confined]) => confined).join(', ');
   }
@@ -317,7 +318,7 @@ export function fieldStyles(css, { postcss, publicFile = () => null }) {
     if (layer.nodes === undefined) layer.remove();
     else layer.replaceWith(layer.nodes.slice());
   }
-  return `${UNSTYLED}${captionStyled ? ` ${CAPTION_UNSTYLED}` : ''}${noteStyled ? ` ${NOTE_UNSTYLED}` : ''}\n${root.toString()}`;
+  return `${UNSTYLED}${captionStyled ? ` ${unstyled(CAPTION)}` : ''}${noteStyled ? ` ${unstyled(NOTE)}` : ''}\n${root.toString()}`;
 }
 
 // The module Vite's build is given, which imports each stylesheet.

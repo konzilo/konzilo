@@ -79,14 +79,22 @@ describe('the site\'s body styles as the field takes them', () => {
     same(confined('.konzilo-table-figure.wide > figcaption, p { color: grey; }'), `${alone('p', 2)} { color: grey; }`);
     // A rule for every figcaption reaches the note as it is, a figcaption in the field too.
     same(confined('.body-text figcaption { color: grey; }'), `.body-text${WITHIN}${lift(2)} figcaption${NO_CONTROL} { color: grey; }`);
+    // A rule for the figcaption of every figure reaches the note too, as it does the note on the
+    // page, though the field's note stands in no figure; and still reaches every other figure's.
+    same(confined('.body-text figure > figcaption { color: grey; }'), `.body-text${WITHIN}${lift(2)} figure > figcaption${NO_CONTROL}, .body-text${WITHIN}${lift(2)} ${NOTE}${NO_CONTROL} { color: grey; }`);
+    same(confined('figure figcaption a { color: grey; }'), `figure${WITHIN}${lift(2)} figcaption a${NO_CONTROL}, ${NOTE}${WITHIN}${lift(2)} a${NO_CONTROL} { color: grey; }`);
     // A note the site styles, as a table's figcaption or as any, starts from the browser's look
     // for one; one it leaves alone keeps the field's own note style.
-    for (const css of ['.konzilo-table-figure > figcaption { color: grey; }', '.body-text figcaption { color: grey; }']) {
+    for (const css of ['.konzilo-table-figure > figcaption { color: grey; }', '.body-text figcaption { color: grey; }', '.body-text figure > figcaption { color: grey; }']) {
       const [styled] = fieldStyles(css, { postcss }).split('\n');
       assert.match(styled, / \.konzilo-site-body \[data-konzilo-table-note\]:not\(#konzilo-lift\) \{ all: revert; margin: 0; \}$/, css);
     }
-    const [unstyled] = fieldStyles('.body-text p { color: grey; } figcaption::before { content: "x"; }', { postcss }).split('\n');
-    assert.doesNotMatch(unstyled, /all: revert; margin: 0/);
+    // A rule for the figcaption of a figure named by more, which the note in the field is not in,
+    // leaves it the field's own note style.
+    for (const css of ['.body-text p { color: grey; } figcaption::before { content: "x"; }', 'figure.gallery > figcaption { color: grey; }']) {
+      const [unstyled] = fieldStyles(css, { postcss }).split('\n');
+      assert.doesNotMatch(unstyled, /all: revert; margin: 0/, css);
+    }
   });
 
   test('reach the field\'s text alone, never one of its controls, above the editor\'s own styles', () => {
