@@ -296,7 +296,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Token**: A step of a type's address in braces that each post's values fill: `{slug}` or `{path}`, `{year}`, `{month}` and `{day}` from its date, and a field's name, such as `{category}`, for the one term the field takes. A *step* is the text between two slashes of an address. _Avoid_: placeholder, variable.
 
-**Term page**: A page the site builds for each term of a taxonomy that declares an address. _Avoid_: archive.
+**Term page**: A page the site builds for each term of a taxonomy that declares an address; on a site in several languages, one under each language's prefix where a published post in that language holds the term or one below it. _Avoid_: archive.
 
 **Live address**: The public address at which the current release shows a post, which the ledger records. It becomes an old address when the post goes live at another. _Avoid_: last URL.
 
