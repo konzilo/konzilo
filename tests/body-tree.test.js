@@ -30,7 +30,7 @@ const site = {
     panel: { label: 'Panel', form: 'container', body: 'blocks' },
   },
   types: {
-    post: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph', 'heading', 'image', 'post-list', 'aside', 'panel'], fields: {} },
+    post: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph', 'heading', 'image', 'post-list', 'aside', 'panel', 'table'], fields: {} },
   },
   presentations: { list: { label: 'List' } },
 };
@@ -82,7 +82,7 @@ const content = {
   'content/articles/alpha.md': post('Alpha', 'A.'),
   'content/articles/bravo.md': post('Bravo', 'B.'),
   // A lede, two crossheads, one with an anchor of its own, a fact box with an anchor, a panel
-  // holding a heading and an image, and a list of two posts.
+  // holding a heading and an image, a list of two posts, and a table with a note.
   'content/articles/hello.md': post('Hello', [
     'Lede',
     '## <a id="start"></a>The start',
@@ -96,6 +96,7 @@ const content = {
     '![A barn](../media/barn.webp)',
     ':::',
     '::post-list{type="post" order="title" number="2" presentation="list"}',
+    '<figure>\n<table>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td></tr>\n</tbody>\n</table>\n<figcaption>Source: the price list</figcaption>\n</figure>',
   ].join('\n\n')),
 };
 
@@ -165,9 +166,21 @@ describe("a post's body as a tree, from its entry", () => {
       'div[dataDirective=aside][dataAnchor=in-short]',
       'div[dataDirective=panel]',
       'div[dataDirective=post-list]',
+      'figure.konzilo-table-figure',
     ]);
     const aside = elements(tree)[3];
     assert.deepEqual(elements(aside).map(named), ['h3#facts', 'p']);
+  });
+
+  test('holds a table with a note as the page does, its figure holding the table\'s box and then its note', () => {
+    assert.equal(published.status, 0, published.output);
+    for (const tree of [published.json('tree'), published.json('rendered')]) {
+      const figure = elements(tree).at(-1);
+      assert.equal(named(figure), 'figure.konzilo-table-figure');
+      assert.deepEqual(elements(figure).map(named), ['div.konzilo-table', 'figcaption']);
+      assert.deepEqual(elements(elements(figure)[0]).map(named), ['table']);
+      assert.equal(words(elements(figure)[1]), 'Source: the price list');
+    }
   });
 
   test("is, for a component's part, the tree the component is given as its `content`", () => {
@@ -194,6 +207,7 @@ describe("a post's body as a tree, from its entry", () => {
       'div[dataDirective=aside][dataAnchor=in-short][dataKonziloBlock=3]',
       'div[dataDirective=panel][dataKonziloBlock=4]',
       'div[dataDirective=post-list][dataKonziloBlock=5]',
+      'figure.konzilo-table-figure[dataKonziloBlock=6]',
     ]);
     const panel = elements(tree)[4];
     const [content] = previewed.contents();
@@ -207,7 +221,7 @@ describe('the tree of the HTML a template rendered through Body', () => {
     assert.equal(published.status, 0, published.output);
     const tree = published.json('rendered');
     assert.equal(tree.type, 'root');
-    assert.deepEqual(elements(tree).map(named), ['p', 'h2#start', 'h3#getting-there', 'aside#in-short.fact', 'section.panel', 'ul.list']);
+    assert.deepEqual(elements(tree).map(named), ['p', 'h2#start', 'h3#getting-there', 'aside#in-short.fact', 'section.panel', 'ul.list', 'figure.konzilo-table-figure']);
     assert.deepEqual(elements(elements(tree)[5]).map(words), ['Alpha', 'Bravo']);
     assert.equal(marked(tree), 0);
   });
@@ -260,6 +274,7 @@ describe("the live preview's dev server", () => {
       'div[dataDirective=aside][dataAnchor=in-short][dataKonziloBlock=3]',
       'div[dataDirective=panel][dataKonziloBlock=4]',
       'div[dataDirective=post-list][dataKonziloBlock=5]',
+      'figure.konzilo-table-figure[dataKonziloBlock=6]',
     ]);
     const [content] = contentsOf(html);
     assert.deepEqual(elements(tree)[4].children, content.children);
