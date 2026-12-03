@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A site's own demo content in several languages is seeded into Compose's Forgejo with each post's translations under one ID, so that the editor shows them as one post in each language, and with the title and each translated setting of every language's settings file.
+
 ## [0.23.0] – 2026-12-03
 
 ### Added

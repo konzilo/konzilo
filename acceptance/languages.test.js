@@ -1,0 +1,199 @@
+// A site in two languages in Compose, the suites' own in British English and Swedish
+// (tests/lib/two-languages.js), as its own demo content (ADR 0025): the seed takes it into Forgejo,
+// and the first build publishes it in both languages. In Chromium, an editor then saves a new entry of
+// every collection in both languages through Forgejo, and each language's source file is
+// `<collection>/<tag>/<ID>.md`, or `.json` for a term, under one ID; the intake writes each language's
+// content file with the translation key they share, and the build each page under its language's
+// prefix, with the other as its `hreflang` alternate, the English as `x-default`, and both in the
+// sitemap (ADR 0042). tests/two-languages.test.js holds the same content to the intake and Astro.
+
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+
+import { POSTS, TITLE, translated, writeTwoLanguages } from '../tests/lib/two-languages.js';
+import { openEditor, openNew, signIn } from './lib/editor.js';
+import { makeSite } from './lib/site.js';
+
+// What an editor writes in each language, by collection: a category, and a post of every type, the
+// article in that category.
+const NEW = Object.freeze({
+  categories: { en_GB: 'Ferries', sv_SE: 'Färjor' },
+  articles: { en_GB: 'Lamps in the snow', sv_SE: 'Lyktor i snön' },
+  pages: { en_GB: 'Opening hours', sv_SE: 'Öppettider' },
+  canvases: { en_GB: 'Winter on the quay', sv_SE: 'Vinter på kajen' },
+  reports: { en_GB: 'The oil count', sv_SE: 'Oljeräkningen' },
+});
+// Each type's address in each language, from its slug, as the fixture declares it.
+const ADDRESS = Object.freeze({
+  articles: { en_GB: '/en/articles/', sv_SE: '/sv/artiklar/' },
+  pages: { en_GB: '/en/pages/', sv_SE: '/sv/sidor/' },
+  canvases: { en_GB: '/en/landing/', sv_SE: '/sv/landning/' },
+  reports: { en_GB: '/en/reports/', sv_SE: '/sv/rapporter/' },
+});
+const TAG = Object.freeze({ en_GB: 'en-GB', sv_SE: 'sv-SE' });
+
+describe('a site in two languages, in Compose', () => {
+  let site;
+  let token;
+  let session;
+  // Each new entry's ID, by collection, as the editor's address shows it once saved.
+  const saved = {};
+
+  const get = async (url, init) => {
+    try {
+      return await fetch(url, init);
+    } catch (error) {
+      if (!['ECONNRESET', 'UND_ERR_SOCKET'].includes(error.cause?.code)) throw error;
+      return fetch(url, init);
+    }
+  };
+  // The instance's credential, read as an operator could, to look at what was saved and published.
+  const api = async (path) => {
+    const answer = await get(`${site.origin.git}/api/v1${path}`, { headers: { authorization: `token ${token}` } });
+    assert.equal(answer.status, 200, path);
+    return answer.json();
+  };
+  const names = async (repository, folder) => (await api(`/repos/${site.name}/${repository}/contents/${folder}`)).map(({ name }) => name).sort();
+  const text = async (repository, path) => Buffer.from((await api(`/repos/${site.name}/${repository}/contents/${path}`)).content, 'base64').toString();
+  // A source file once it is there, or null when the time is up.
+  const sourceFile = async (path, within = 30_000) => {
+    const deadline = Date.now() + within;
+    for (;;) {
+      const answer = await get(`${site.origin.git}/api/v1/repos/${site.name}/source/contents/${path}`, { headers: { authorization: `token ${token}` } });
+      if (answer.status === 200) return Buffer.from((await answer.json()).content, 'base64').toString();
+      if (Date.now() > deadline) return null;
+      await new Promise((go) => setTimeout(go, 500));
+    }
+  };
+  // What a visitor meets at an address once it holds `words`, or what it held when the time was up.
+  const onTheSite = async (address, words, within = 120_000) => {
+    const deadline = Date.now() + within;
+    for (;;) {
+      const answer = await get(`${site.origin.site}${address}`);
+      const body = await answer.text();
+      if (answer.status === 200 && body.includes(words)) return body;
+      if (Date.now() > deadline) return `${answer.status} ${body}`;
+      await new Promise((go) => setTimeout(go, 500));
+    }
+  };
+  const alternates = (html) => [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map(([, tag, href]) => [tag, new URL(href).pathname]).sort();
+  const field = (body, key) => new RegExp(`^${key}: "?([^"\\n]*)"?$`, 'm').exec(body)?.[1];
+
+  before(async () => {
+    site = await makeSite({ name: `accept-languages-${process.pid}` });
+    writeTwoLanguages(site.directory);
+    site.up('--build');
+    token = site.state('instance-token');
+  }, { timeout: 900_000 });
+
+  after(async () => {
+    await session?.browser.close();
+    site?.remove();
+  });
+
+  test('holds the site\'s content as source files, each post\'s translations under one ID in their languages\' folders', async () => {
+    for (const collection of ['articles', 'pages', 'canvases', 'reports']) {
+      const english = await names('source', `${collection}/en-GB`);
+      const swedish = await names('source', `${collection}/sv-SE`);
+      for (const name of swedish) assert.match(name, /^[0-9a-f]{12}\.md$/);
+      assert.ok(swedish.length > 0 && swedish.every((name) => english.includes(name)), `${collection}: ${english} ${swedish}`);
+    }
+    assert.deepEqual(JSON.parse(await text('source', 'settings.json')).title, TITLE);
+  });
+
+  test('publishes it in both languages, each page the other\'s alternate, and sends the root to the main language\'s start', async () => {
+    for (const [type, { en_GB: english, sv_SE: swedish }] of translated()) {
+      for (const one of [english, swedish]) {
+        const html = await onTheSite(one.address, one.title);
+        assert.match(html, new RegExp(one.title), `${type}: ${one.address}`);
+        assert.deepEqual(alternates(html), [['en-GB', english.address], ['sv-SE', swedish.address], ['x-default', english.address]], one.address);
+      }
+    }
+    assert.deepEqual(alternates(await onTheSite(POSTS.alone.en_GB.address, POSTS.alone.en_GB.title)), []);
+    const root = await get(`${site.origin.site}/`, { redirect: 'manual' });
+    assert.equal(root.status, 301);
+    assert.equal(new URL(root.headers.get('location'), site.origin.site).pathname, '/en/');
+  });
+
+  test('saves a new entry of every collection in both languages through Forgejo, each language\'s file in its folder under one ID', async () => {
+    session = await openEditor('chromium', site, { timeZone: 'Europe/Stockholm' });
+    await signIn(session, site);
+    const { page } = session;
+    await page.getByText('Articles').first().waitFor();
+    const pane = (locale) => page.locator(`.pane[data-locale="${TAG[locale]}"]`);
+    for (const [collection, titles] of Object.entries(NEW)) {
+      const term = collection === 'categories';
+      await openNew(page, collection, term ? 'section.field[data-key-path="name"] input' : undefined);
+      // The form shows the second language beside the first once it is chosen.
+      await page.getByRole('radio', { name: /Swedish/ }).last().click();
+      for (const [locale, title] of Object.entries(titles)) {
+        const own = pane(locale);
+        await own.waitFor();
+        if (term) {
+          await own.locator('section.field[data-key-path="name"] input').fill(title);
+          continue;
+        }
+        if (collection === 'articles') {
+          await own.getByRole('textbox', { name: 'Working name', exact: true }).fill(title);
+          await own.getByRole('textbox', { name: 'Main headline', exact: true }).fill(title);
+        } else {
+          await own.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
+        }
+        await own.locator('.konzilo-body-visual .ProseMirror').click();
+        await page.keyboard.type(`${title}.`);
+      }
+      if (!term) {
+        // A post's terms and its status are the same in every language, chosen in the main one's pane.
+        if (collection === 'articles') {
+          const category = pane('en_GB').locator('section.field[data-key-path="group-terms.category"]').getByRole('radio', { name: NEW.categories.en_GB });
+          await category.scrollIntoViewIfNeeded();
+          await category.click();
+        }
+        const published = pane('en_GB').getByRole('radio', { name: 'Published' });
+        await published.scrollIntoViewIfNeeded();
+        await published.click();
+      }
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.waitForFunction(() => /\/entries\/[0-9a-f]{12}/.test(window.location.hash));
+      saved[collection] = /\/entries\/([0-9a-f]{12})/.exec(await page.evaluate(() => window.location.hash))[1];
+
+      const extension = term ? 'json' : 'md';
+      for (const [locale, title] of Object.entries(titles)) {
+        const body = await sourceFile(`${collection}/${TAG[locale]}/${saved[collection]}.${extension}`);
+        assert.ok(body, `${collection} in ${locale}`);
+        assert.ok(term ? JSON.parse(body).name === title : field(body, 'title') === title, `${collection} in ${locale}: ${body}`);
+      }
+    }
+    assert.deepEqual(session.seen.errors, []);
+    assert.deepEqual(session.seen.refused, []);
+    assert.deepEqual(session.seen.outside, []);
+  });
+
+  test('publishes each in both languages, each content file with the translation key it shares, and each page the other\'s alternate and in the sitemap', async () => {
+    assert.equal(Object.keys(saved).length, Object.keys(NEW).length, 'every entry was saved');
+    for (const [collection, prefixes] of Object.entries(ADDRESS)) {
+      const slug = field(await sourceFile(`${collection}/en-GB/${saved[collection]}.md`), 'slug');
+      const at = Object.fromEntries(Object.entries(prefixes).map(([locale, prefix]) => [locale, `${prefix}${slug}/`]));
+      for (const [locale, title] of Object.entries(NEW[collection])) {
+        const html = await onTheSite(at[locale], title);
+        assert.match(html, new RegExp(`<html lang="${TAG[locale]}"`), `${collection}: ${at[locale]}: ${html.slice(0, 200)}`);
+        assert.deepEqual(alternates(html), [['en-GB', at.en_GB], ['sv-SE', at.sv_SE], ['x-default', at.en_GB]], at[locale]);
+      }
+      const keys = [];
+      for (const locale of Object.keys(prefixes)) keys.push(field(await text('content', `${collection}/${TAG[locale]}/${slug}.md`), 'translationKey'));
+      assert.match(keys[0], /^[0-9a-f]{16}$/, collection);
+      assert.equal(keys[1], keys[0], collection);
+      const sitemap = await (await get(`${site.origin.site}/sitemap.xml`)).text();
+      for (const address of Object.values(at)) {
+        const entry = new RegExp(`<url>\\s*<loc>[^<]*${address}</loc>.*?</url>`, 's').exec(sitemap)?.[0];
+        assert.ok(entry, `${address} in the sitemap`);
+        for (const [locale, other] of Object.entries(at)) assert.match(entry, new RegExp(`hreflang="${TAG[locale]}" href="[^"]*${other}"`), address);
+      }
+    }
+    // The category the article holds has a content file in each language, by its name there.
+    const article = await text('content', `articles/sv-SE/${field(await sourceFile(`articles/en-GB/${saved.articles}.md`), 'slug')}.md`);
+    const [, term] = /^category: \["sv-SE\/([^"]+)"\]$/m.exec(article) ?? [];
+    assert.ok(term, article);
+    for (const [locale, name] of Object.entries(NEW.categories)) assert.equal(JSON.parse(await text('content', `categories/${TAG[locale]}/${term}.json`)).name, name);
+  });
+});
