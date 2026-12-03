@@ -352,6 +352,14 @@ const cases = {
     'articles/en-GB/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }),
     'categories/sv-SE/tttttttttttt.json': { name: 'Nyheter' },
   }, { languages: ['sv_SE', 'en_GB'], taxonomies: { category: { label: 'C', plural: 'Cs', collection: 'categories' } }, types: { story: { label: 'A', plural: 'As', collection: 'articles', address: '/{slug}/', elements: ['paragraph'], fields: { categories: { taxonomy: 'category' } } } } }), { file: true }, 'warning'],
+  'alike-differs': [() => run({
+    'articles/sv-SE/aaaaaaaaaaaa.md': article({ edition: 'first' }),
+    'articles/en-GB/aaaaaaaaaaaa.md': article({ edition: 'second' }),
+  }, { languages: ['sv_SE', 'en_GB'], types: { story: { label: 'A', plural: 'As', collection: 'articles', address: '/{slug}/', elements: ['paragraph'], fields: { edition: { label: 'Edition', type: 'string', control: 'select', options: ['first', 'second'] } } } } }), { file: 'articles/en-GB/aaaaaaaaaaaa.md', field: 'edition' }, 'warning'],
+  'translation-lacks': [() => run({
+    'articles/sv-SE/aaaaaaaaaaaa.md': article({ note: 'En not' }),
+    'articles/en-GB/aaaaaaaaaaaa.md': article(),
+  }, { languages: ['sv_SE', 'en_GB'], types: { story: { label: 'A', plural: 'As', collection: 'articles', address: '/{slug}/', elements: ['paragraph'], fields: { note: { label: 'Note', type: 'string', control: 'text', required: true } } } } }), { file: 'articles/en-GB/aaaaaaaaaaaa.md', field: 'note' }, 'warning'],
   'list-term-gone': [() => inArticle('::post-list{type="story" include="category:gone00000000" presentation="list"}'), inBlock('post-list'), 'warning'],
   'reference-no-address': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({}, 'A [note](konzilo:nnnnnnnnnnnn).'), 'notes/nnnnnnnnnnnn.md': sourcePost({ title: 'N', slug: 'n', status: 'published' }) }), inBlock('paragraph')],
   'reference-term': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({}, 'A [tag](konzilo:tttttttttttt).'), 'tags/tttttttttttt.json': { name: 'A tag' } }), inBlock('paragraph')],

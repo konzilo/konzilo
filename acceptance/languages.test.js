@@ -6,13 +6,15 @@
 // content file with the translation key they share, and the build each page under its language's
 // prefix, with the other as its `hreflang` alternate, the English as `x-default`, and both in the
 // sitemap (ADR 0042). Each translation's status is its own: an uncoupled post saved with its Swedish
-// a draft has its English page live and its Swedish absent. tests/two-languages.test.js holds the
-// same content to the intake and Astro.
+// a draft has its English page live and its Swedish absent. A field of the site's own is written per
+// language or held the same in each: the site is given some on its report and its article, and one
+// held the same in each is written in the English pane, read-only in the Swedish, and saved into both
+// files. tests/two-languages.test.js holds the same content to the intake and Astro.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
-import { POSTS, TITLE, translated, writeTwoLanguages } from '../tests/lib/two-languages.js';
+import { declared, POSTS, TITLE, translated, writeTwoLanguages } from '../tests/lib/two-languages.js';
 import { openEditor, openNew, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
 
@@ -35,6 +37,30 @@ const ADDRESS = Object.freeze({
 const TAG = Object.freeze({ en_GB: 'en-GB', sv_SE: 'sv-SE' });
 // A language's pane of the form, once the second language is shown beside the first.
 const paneOf = (page, locale) => page.locator(`.pane[data-locale="${TAG[locale]}"]`);
+// Fields of the site's own on the report and the article, none saying how it is held, so each is
+// held as its kind is: a text per language, every other kind the same in each (ADR 0042).
+const OWN_FIELDS = Object.freeze({
+  report: {
+    subtitle: { label: 'Subtitle', type: 'string', control: 'text' },
+    edition: { label: 'Edition', type: 'string', control: 'select', options: ['first', 'second'] },
+    lamps: { label: 'Lamps', type: 'integer', control: 'number' },
+    lit: { label: 'Lit', type: 'boolean', control: 'toggle' },
+    counted: { label: 'Counted', type: 'date', control: 'date' },
+  },
+  article: {
+    mood: { label: 'Mood', type: 'string', control: 'text' },
+    rating: { label: 'Rating', type: 'integer', control: 'number' },
+  },
+});
+// The fixture's description with them.
+const withOwnFields = () => {
+  const given = declared();
+  for (const [type, fields] of Object.entries(OWN_FIELDS)) given.types[type].fields = { ...given.types[type].fields, ...fields };
+  return given;
+};
+// The controls in a field's section that an editor could change.
+const changeable = (section) => section.evaluate((root) => [...root.querySelectorAll('input:not([type="hidden"]), textarea, select, [role="radio"], [role="switch"], [role="checkbox"], [role="combobox"], [role="spinbutton"], [role="textbox"], [contenteditable="true"]')]
+  .filter((one) => !(one.disabled || one.readOnly || one.getAttribute('aria-disabled') === 'true' || one.getAttribute('aria-readonly') === 'true' || one.closest('[aria-disabled="true"], [aria-readonly="true"], [inert]'))).length);
 
 describe('a site in two languages, in Compose', () => {
   let site;
@@ -85,7 +111,7 @@ describe('a site in two languages, in Compose', () => {
 
   before(async () => {
     site = await makeSite({ name: `accept-languages-${process.pid}` });
-    writeTwoLanguages(site.directory);
+    writeTwoLanguages(site.directory, { description: withOwnFields() });
     site.up('--build');
     token = site.state('instance-token');
   }, { timeout: 900_000 });
@@ -236,5 +262,69 @@ describe('a site in two languages, in Compose', () => {
     assert.ok(sitemap.includes(at.en_GB) && !sitemap.includes(at.sv_SE), 'the sitemap lists the English alone');
     assert.deepEqual(session.seen.errors, []);
     assert.deepEqual(session.seen.refused, []);
+  });
+
+  // A field of the site's own is written per language or held the same in each (ADR 0042): a text
+  // is the Swedish pane's own, and a select, a number, a yes or no and a date are written in the
+  // English pane, read-only in the Swedish, and saved into both languages' files.
+  test('writes a text of the site\'s own per language, and holds a select, a number, a yes or no and a date the same in each, read-only in the second language', async () => {
+    const { page } = session;
+    const titles = { en_GB: 'The wick count', sv_SE: 'Veckräkningen' };
+    const subtitles = { en_GB: 'Every wick, counted', sv_SE: 'Varje veke, räknad' };
+    await openNew(page, 'reports');
+    await page.getByRole('radio', { name: /Swedish/ }).last().click();
+    const section = (locale, name) => paneOf(page, locale).locator(`section.field[data-key-path="${name}"]`);
+    for (const [locale, title] of Object.entries(titles)) {
+      await paneOf(page, locale).waitFor();
+      await paneOf(page, locale).getByRole('textbox', { name: 'Title', exact: true }).fill(title);
+      await section(locale, 'subtitle').getByRole('textbox').fill(subtitles[locale]);
+    }
+    const english = (name) => section('en_GB', name);
+    await english('edition').getByRole('radio', { name: 'second' }).click();
+    await english('lamps').getByRole('spinbutton').fill('12');
+    await english('lit').getByRole('switch').click();
+    await english('counted').locator('input').first().fill('2026-10-01');
+    for (const name of ['edition', 'lamps', 'lit', 'counted', 'documents']) {
+      await section('sv_SE', name).scrollIntoViewIfNeeded();
+      assert.equal(await changeable(section('sv_SE', name)), 0, `${name} is read-only in Swedish`);
+      assert.ok(await changeable(english(name)) > 0, `${name} is written in English`);
+    }
+    assert.ok(await changeable(section('sv_SE', 'subtitle')) > 0, 'the subtitle is Swedish\'s own');
+    for (const locale of Object.keys(titles)) {
+      const published = paneOf(page, locale).getByRole('radio', { name: 'Published' });
+      await published.scrollIntoViewIfNeeded();
+      await published.click();
+    }
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.waitForFunction(() => /\/entries\/[0-9a-f]{12}/.test(window.location.hash));
+    const id = /\/entries\/([0-9a-f]{12})/.exec(await page.evaluate(() => window.location.hash))[1];
+    const files = { en_GB: await sourceFile(`reports/en-GB/${id}.md`), sv_SE: await sourceFile(`reports/sv-SE/${id}.md`) };
+    for (const [locale, body] of Object.entries(files)) {
+      assert.equal(field(body, 'subtitle'), subtitles[locale], `${locale}: ${body}`);
+      assert.deepEqual(['edition', 'lamps', 'lit', 'counted'].map((name) => field(body, name)), ['second', '12', 'true', '2026-10-01'], `${locale}: ${body}`);
+    }
+    const at = `${ADDRESS.reports.sv_SE}${field(files.sv_SE, 'slug')}/`;
+    await onTheSite(at, titles.sv_SE);
+    const content = await text('content', `reports/sv-SE/${field(files.sv_SE, 'slug')}.md`);
+    assert.deepEqual(['subtitle', 'edition', 'lamps'].map((name) => field(content, name)), [subtitles.sv_SE, 'second', '12'], content);
+    assert.deepEqual(session.seen.errors, []);
+    assert.deepEqual(session.seen.refused, []);
+  });
+
+  // A built-in type's own fields that differ in their way stand in two groups, the one the same in
+  // each read-only in the second language's pane, saying where it is written.
+  test('shows an article\'s own fields per language in one group, and those the same in each in a group under it, read-only in Swedish, saying it is written in English', async () => {
+    const { page } = session;
+    await openNew(page, 'articles');
+    await page.getByRole('radio', { name: /Swedish/ }).last().click();
+    const group = (locale, name) => paneOf(page, locale).locator(`section.field[data-key-path="${name}"]`);
+    await paneOf(page, 'sv_SE').waitFor();
+    await group('sv_SE', 'group-ownAlike').scrollIntoViewIfNeeded();
+    assert.match(await group('sv_SE', 'group-ownAlike').innerText(), /The same in every language, written in British English\./);
+    assert.equal(await changeable(group('sv_SE', 'group-ownAlike')), 0, 'the rating is read-only in Swedish');
+    assert.ok(await changeable(group('sv_SE', 'group-own')) > 0, 'the mood is Swedish\'s own');
+    assert.ok(await changeable(group('en_GB', 'group-ownAlike')) > 0, 'the rating is written in English');
+    assert.equal(await group('en_GB', 'group-ownAlike').getByText('The same in every language').count(), 0);
+    assert.deepEqual(session.seen.errors, []);
   });
 });
