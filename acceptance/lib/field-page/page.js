@@ -482,6 +482,19 @@ globalThis.fieldPage = {
     const { node, pos } = textblocks(view).filter((one) => one.node.type.name === 'table_caption')[index];
     selectAt(view, TextSelection.create(view.state.doc, pos + 1 + node.content.size));
   },
+  // Each table's note, by its text.
+  tableNotes() {
+    const found = [];
+    viewOf().state.doc.forEach((node) => {
+      if (node.type.name === 'table_note') found.push(node.textContent);
+    });
+    return found;
+  },
+  focusTableNote(index = 0) {
+    const view = viewOf();
+    const { node, pos } = textblocks(view).filter((one) => one.node.type.name === 'table_note')[index];
+    selectAt(view, TextSelection.create(view.state.doc, pos + 1 + node.content.size));
+  },
   // The top-level block at `index` taken out, as a selection of it and Backspace would.
   removeBlock(index) {
     const view = viewOf();

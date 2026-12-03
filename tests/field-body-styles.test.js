@@ -68,6 +68,24 @@ describe('the site\'s body styles as the field takes them', () => {
     const [styled] = fieldStyles('.body-text caption { color: grey; }', { postcss }).split('\n');
     assert.match(styled, / \.konzilo-site-body \[data-konzilo-table-caption\]:not\(#konzilo-lift\) \{ all: revert; margin: 0; \}$/);
     const [unstyled] = fieldStyles('.body-text p { color: grey; } .body-text figcaption { color: grey; }', { postcss }).split('\n');
+    assert.doesNotMatch(unstyled, /\[data-konzilo-table-caption\]:not\(#konzilo-lift\) \{ all: revert; margin: 0; \}/);
+  });
+
+  test('style a table\'s note by the site\'s rules for a table\'s figcaption, and by those for every figcaption, as the page does', () => {
+    const NOTE = 'figcaption[data-konzilo-table-note]';
+    same(confined('.body-text .konzilo-table-figure > figcaption, figure.konzilo-table-figure figcaption a { color: grey; }'), `.body-text${WITHIN}${lift(2)} ${NOTE}${NO_CONTROL}, ${NOTE}${WITHIN}${lift(2)} a${NO_CONTROL} { color: grey; }`);
+    same(confined('.konzilo-table-figure > figcaption::before { content: "x"; }'), `${NOTE}${WITHIN}${lift(2)}${NO_CONTROL}::before { content: "x"; }`);
+    // A figure named by more than the core's class is one the field cannot tell.
+    same(confined('.konzilo-table-figure.wide > figcaption, p { color: grey; }'), `${alone('p', 2)} { color: grey; }`);
+    // A rule for every figcaption reaches the note as it is, a figcaption in the field too.
+    same(confined('.body-text figcaption { color: grey; }'), `.body-text${WITHIN}${lift(2)} figcaption${NO_CONTROL} { color: grey; }`);
+    // A note the site styles, as a table's figcaption or as any, starts from the browser's look
+    // for one; one it leaves alone keeps the field's own note style.
+    for (const css of ['.konzilo-table-figure > figcaption { color: grey; }', '.body-text figcaption { color: grey; }']) {
+      const [styled] = fieldStyles(css, { postcss }).split('\n');
+      assert.match(styled, / \.konzilo-site-body \[data-konzilo-table-note\]:not\(#konzilo-lift\) \{ all: revert; margin: 0; \}$/, css);
+    }
+    const [unstyled] = fieldStyles('.body-text p { color: grey; } figcaption::before { content: "x"; }', { postcss }).split('\n');
     assert.doesNotMatch(unstyled, /all: revert; margin: 0/);
   });
 

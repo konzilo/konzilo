@@ -2687,7 +2687,7 @@ describe('the body field, alone', () => {
       await call('flush');
       assert.equal(intake(await call('value')), pageFile(SIMPLE));
       assert.match(await call('value'), /^\| Item \| Price \|\n/);
-      assert.equal(await page.locator('.konzilo-table-caption.is-empty').getAttribute('data-hint'), 'A caption, such as the source of its figures');
+      assert.equal(await page.locator('.konzilo-table-caption.is-empty').getAttribute('data-hint'), 'A caption, the table\'s title');
       await page.keyboard.type('  ', { delay: KEY_DELAY });
       await call('flush');
       assert.equal(intake(await call('value')), pageFile(SIMPLE), 'a caption of spaces is none');
@@ -2802,6 +2802,147 @@ describe('the body field, alone', () => {
       await page.waitForTimeout(100);
       assert.equal(await page.getByRole('button', { name: 'Add a caption' }).count(), 0);
       assert.equal(await call('runCommand', 'KonziloAddTableCaption'), false);
+    });
+  });
+
+  describe('a table\'s note', () => {
+    const SIMPLE = '| Item | Price |\n| --- | ---: |\n| Tent | 120 |';
+    const TABLE = (caption = null, cell = 'Tent') => ['<table>', ...(caption === null ? [] : [`<caption>${caption}</caption>`]), '<thead>', '<tr><th>Item</th><th style="text-align: right">Price</th></tr>', '</thead>', '<tbody>', `<tr><td>${cell}</td><td style="text-align: right">120</td></tr>`, '</tbody>', '</table>'].join('\n');
+    const noted = (note, caption = null, cell = 'Tent') => `<figure>\n${TABLE(caption, cell)}\n<figcaption>${note}</figcaption>\n</figure>`;
+    const NOTED = noted('Source: the packing list');
+    const takenAsWritten = async (value) => {
+      assert.deepEqual((await call('check', value, FORMS)).reasons, [], value);
+      assert.equal(intake(value), pageFile(value), value);
+    };
+
+    test('opens as a note under an editable table, with a caption above it or not, and changes nothing', async () => {
+      for (const body of [NOTED, noted('Source: <a href="https://example.com/list">the <em>list</em></a>', 'What we packed')]) {
+        assert.equal(await call('open', body), 'editor', (await call('notes')).join(' '));
+        assert.deepEqual(await call('topBlocks'), body.includes('<caption>') ? ['table_caption', 'table', 'table_note'] : ['table', 'table_note']);
+        assert.equal(await page.locator('.konzilo-kept').count(), 0);
+        await call('poke');
+        assert.deepEqual(await call('changes'), [], body);
+        assert.equal(await call('value'), body);
+      }
+      assert.deepEqual(await call('tableNotes'), ['Source: the list']);
+    });
+
+    test('is added by the table\'s own control under it, typed, formatted, and undone to the byte', async () => {
+      await call('open', `Before\n\n${SIMPLE}`);
+      assert.equal(await page.getByRole('button', { name: 'Add a note' }).count(), 0, 'no control until the cursor is in a table');
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      await page.getByRole('button', { name: 'Add a note' }).click();
+      assert.equal(await call('blockName'), 'table_note');
+      assert.equal(await page.getByRole('button', { name: 'Add a note' }).count(), 0, 'none for a table with a note');
+      await page.keyboard.type('Source: us & <them>', { delay: KEY_DELAY });
+      await call('selectText', 'us');
+      await call('runMark', 'emphasis');
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, `Before\n\n${noted('Source: <em>us</em> &amp; &lt;them>')}`);
+      await takenAsWritten(value);
+      assert.deepEqual(await call('tableNotes'), ['Source: us & <them>']);
+      await call('undoAll');
+      assert.equal(await call('value'), `Before\n\n${SIMPLE}`, 'an undo gives the bytes back');
+    });
+
+    test('stands with a caption, each written in its place', async () => {
+      await call('open', SIMPLE);
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      await page.getByRole('button', { name: 'Add a caption' }).click();
+      await page.keyboard.type('What we packed', { delay: KEY_DELAY });
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      await page.getByRole('button', { name: 'Add a note' }).click();
+      await page.keyboard.type('Source: us', { delay: KEY_DELAY });
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, noted('Source: us', 'What we packed'));
+      await takenAsWritten(value);
+      assert.deepEqual((await call('topBlocks')).slice(0, 3), ['table_caption', 'table', 'table_note']);
+    });
+
+    test('cleared, takes its figure with it, and gives a pipe table back where nothing else holds the table structured', async () => {
+      await call('open', NOTED);
+      await call('focusTableNote');
+      for (let left = 'Source: the packing list'.length; left > 0; left -= 1) await page.keyboard.press('Backspace');
+      await call('flush');
+      assert.equal(intake(await call('value')), pageFile(SIMPLE));
+      assert.match(await call('value'), /^\| Item \| Price \|\n/);
+      assert.equal(await page.locator('.konzilo-table-note.is-empty').getAttribute('data-hint'), 'A note, such as the source of its figures');
+      await page.keyboard.type('  ', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(intake(await call('value')), pageFile(SIMPLE), 'a note of spaces is none');
+      await call('undoAll');
+      assert.equal(await call('value'), NOTED);
+      const captioned = noted('Source: us', 'What we packed');
+      await call('open', captioned);
+      await call('focusTableNote');
+      for (let left = 'Source: us'.length; left > 0; left -= 1) await page.keyboard.press('Backspace');
+      await call('flush');
+      assert.equal(await call('value'), TABLE('What we packed'), 'a caption keeps it structured');
+    });
+
+    test('is one line, stays a note whatever is typed in it, and Enter leaves it for a paragraph under it', async () => {
+      for (const typed of ['# not a heading', '- not an item', '> not a quote', ':::note', '<b>x</b>', '| a |']) {
+        await call('open', noted('x'));
+        await call('focusTableNote');
+        await page.keyboard.press('Backspace');
+        await page.keyboard.type(typed, { delay: 5 });
+        await page.keyboard.press('Shift+Enter');
+        await call('flush');
+        const value = await call('value');
+        assert.deepEqual(await call('tableNotes'), [typed], value);
+        assert.deepEqual((await call('check', value, FORMS)).reasons, [], `${typed}: ${value}`);
+        assert.equal(await call('open', value), 'editor', `${typed}: ${value}`);
+        assert.deepEqual(await call('tableNotes'), [typed], value);
+      }
+      await call('open', NOTED);
+      await call('focusTableNote');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('After', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(await call('value'), `${NOTED}\n\nAfter`);
+      assert.deepEqual((await call('topBlocks')).slice(0, 3), ['table', 'table_note', 'paragraph']);
+    });
+
+    test('left without a table above it, is a paragraph', async () => {
+      await call('open', `Before\n\n${NOTED}\n\nAfter`);
+      await call('removeBlock', 1);
+      assert.deepEqual(await call('topBlocks'), ['paragraph', 'paragraph', 'paragraph']);
+      assert.equal(await call('value'), 'Before\n\nSource: the packing list\n\nAfter');
+    });
+
+    test('takes the click of the note in the preview to its table, and the next block\'s to that block', async () => {
+      await call('open', `One\n\n${noted('Source: us', 'What we packed')}\n\nTwo`);
+      assert.match((await call('place', { block: 1, path: '1', text: 'WhatwepackedItemPriceTent120Source:us' }))?.text ?? '', /Item.*Price.*Tent/);
+      assert.equal((await call('place', { block: 2, path: '2', text: 'Two' }))?.text, 'Two');
+    });
+
+    test('is not offered for a table with a footer section, which stays source to the byte with its note', async () => {
+      const { body } = fixtures.find((one) => one.name === 'structured-table/note-and-footer');
+      assert.equal(await call('open', `${body}\n\nAfter`), 'editor');
+      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      assert.deepEqual(await call('tableNotes'), []);
+      await typeAtTheEnd(' zq');
+      assert.equal(await call('value'), `${body}\n\nAfter zq`);
+    });
+
+    test('takes no formula in its table, and is not offered where a table holds one', async () => {
+      await call('open', NOTED);
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      await page.keyboard.press('End');
+      await page.keyboard.type(' $x$', { delay: KEY_DELAY });
+      await call('flush');
+      assert.equal(await call('value'), noted('Source: the packing list', null, 'Tent $x$'), 'typed, it stays text');
+      await call('open', '| A |\n| --- |\n| $x$ |');
+      await page.locator('.ProseMirror td').first().click();
+      await page.waitForTimeout(100);
+      assert.equal(await page.getByRole('button', { name: 'Add a note' }).count(), 0);
+      assert.equal(await call('runCommand', 'KonziloAddTableNote'), false);
     });
   });
 
@@ -4060,6 +4201,45 @@ describe('a table\'s caption, in every engine', () => {
         assert.equal(intake(value), pageFile(value));
         await call('undoAll');
         assert.equal(await call('value'), '| Item |\n| --- |\n| Tent |');
+        assert.deepEqual(seen.errors, []);
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
+// A note is added, typed, formatted, cleared and undone by each engine's own keys and clicks.
+describe('a table\'s note, in every engine', () => {
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`is added by the table's control under it, typed, formatted, cleared and undone, and a table opened changes no byte, in ${name}`, async () => {
+      const site = await openFieldPage({ engine });
+      try {
+        const { page, seen } = await site.newPage();
+        const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
+        const SIMPLE = '| Item |\n| --- |\n| Tent |';
+        const NOTED = '<figure>\n<table>\n<caption>Kit</caption>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td></tr>\n</tbody>\n</table>\n<figcaption>Source: <strong>us</strong></figcaption>\n</figure>';
+        assert.equal(await call('open', NOTED), 'editor');
+        await call('poke');
+        assert.deepEqual(await call('changes'), []);
+        assert.equal(await call('value'), NOTED);
+        await call('open', SIMPLE);
+        await page.locator('.ProseMirror td').first().click();
+        await page.waitForTimeout(100);
+        await page.getByRole('button', { name: 'Add a note' }).click();
+        await page.keyboard.type('Ours & <yours>', { delay: KEY_DELAY });
+        await call('selectText', 'Ours');
+        await call('runMark', 'strong');
+        await call('flush');
+        const value = '<figure>\n<table>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td></tr>\n</tbody>\n</table>\n<figcaption><strong>Ours</strong> &amp; &lt;yours></figcaption>\n</figure>';
+        assert.equal(await call('value'), value);
+        assert.equal(intake(value), pageFile(value));
+        await call('focusTableNote');
+        for (let left = 'Ours & <yours>'.length; left > 0; left -= 1) await page.keyboard.press('Backspace');
+        await call('flush');
+        assert.equal(intake(await call('value')), pageFile(SIMPLE), 'cleared, it gives the pipe table back');
+        await call('undoAll');
+        assert.equal(await call('value'), SIMPLE);
         assert.deepEqual(seen.errors, []);
       } finally {
         await site.close();

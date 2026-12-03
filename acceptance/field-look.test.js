@@ -1,7 +1,7 @@
 // The site's body styles in the body field (ADR 0030, The look), in a site made from the site
 // template in Compose, in each browser engine: the field loads the body.css konzilo-cms built
-// beside the editor's configuration, and the headings, a paragraph and a table's caption of the
-// demo content's article have the font, size, weight and colour in the field that they have on the
+// beside the editor's configuration, and the headings, a paragraph and a table's caption and note
+// of the demo content's article have the font, size, weight and colour in the field that they have on the
 // public page, each heading the size the template gives its level, while the field's frame, its
 // menus and a kept block keep their own look, and the editor loads nothing it should not.
 
@@ -56,6 +56,7 @@ describe('the site\'s body styles in the body field', () => {
         const onTheSite = {
           paragraph: await lookOf(visitor.locator('.body-text > p').first()),
           caption: await lookOf(visitor.locator('.body-text caption').first()),
+          note: await lookOf(visitor.locator('.body-text .konzilo-table-figure > figcaption').first()),
         };
         for (const heading of HEADINGS) onTheSite[heading] = await lookOf(visitor.locator(`.body-text ${heading}`).first());
         await visitor.close();
@@ -87,6 +88,13 @@ describe('the site\'s body styles in the body field', () => {
         // Undone, so that the form is left as it opened, with nothing to ask about.
         for (let presses = 0; presses < 40 && await text.locator('.konzilo-table-caption').count() > 0; presses += 1) await page.keyboard.press('ControlOrMeta+z');
         assert.equal(await text.locator('.konzilo-table-caption').count(), 0, 'the caption undone');
+        // A note under it, which the site's rules for a figcaption style.
+        await text.locator('td').first().click();
+        await page.getByRole('button', { name: 'Add a note' }).click();
+        await page.keyboard.type('Source: us', { delay: 30 });
+        assert.deepEqual(await lookOf(text.locator('.konzilo-table-note')), onTheSite.note, 'a table\'s note');
+        for (let presses = 0; presses < 40 && await text.locator('.konzilo-table-note').count() > 0; presses += 1) await page.keyboard.press('ControlOrMeta+z');
+        assert.equal(await text.locator('.konzilo-table-note').count(), 0, 'the note undone');
 
         // The frame keeps the room for the block handle, and a kept block its own look.
         assert.equal(await text.evaluate((element) => getComputedStyle(element).paddingLeft), '80px');

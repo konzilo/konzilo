@@ -18,7 +18,7 @@ import { formulaText } from '../../format/formula-reading.js';
 import { mathML } from '../../format/mathml.js';
 import { made } from './dialog.js';
 import { editFormula } from './formula-edit.js';
-import { answered, inCaptionedTable, penOn, putAtCursor, TOP_ONLY } from './nodes.js';
+import { answered, inStructuredTable, penOn, putAtCursor, TOP_ONLY } from './nodes.js';
 import { say } from '../interface-language.js';
 
 export { editFormula };
@@ -152,9 +152,9 @@ export const blockFormulaView = $view(blockFormula.node, () => (initial, view, g
 });
 
 // An inline formula in place of the selection, its LaTeX from the dialog, which starts from the
-// text selected; none in a table with a caption, which has no place for one.
+// text selected; none in a table with a caption or a note, which has no place for one.
 export const insertFormula = $command('KonziloInsertFormula', (ctx) => () => (state) => {
-  if (inCaptionedTable(state)) return false;
+  if (inStructuredTable(state)) return false;
   const view = ctx.get(editorViewCtx);
   const { from, to } = state.selection;
   const selected = state.doc.textBetween(from, to, ' ').trim();
@@ -174,5 +174,5 @@ export const insertBlockFormula = $command('KonziloInsertBlockFormula', () => (l
 
 // `$…$` typed by Pandoc's rule is an inline formula as its last `$` is typed: the LaTeX neither
 // starts nor ends with a space, and holds no `$`. A `$` right after a backslash opens none, and in
-// a table with a caption it stays text.
-export const formulaInputRule = $inputRule((ctx) => new InputRule(/(?<![\\$])\$([^\s$](?:[^$]*[^\s$])?)\$$/, (state, [, latex], start, end) => (inCaptionedTable(state) ? null : state.tr.replaceWith(start, end, inlineFormula.type(ctx).create({ latex })))));
+// a table with a caption or a note it stays text.
+export const formulaInputRule = $inputRule((ctx) => new InputRule(/(?<![\\$])\$([^\s$](?:[^$]*[^\s$])?)\$$/, (state, [, latex], start, end) => (inStructuredTable(state) ? null : state.tr.replaceWith(start, end, inlineFormula.type(ctx).create({ latex })))));

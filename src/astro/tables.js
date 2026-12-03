@@ -6,10 +6,16 @@
 // layout. A content file holds the table alone; the box is the rendering's, as a figure
 // is round an image (figures.js).
 //
-// The box is the block: in the live preview the block's mark stands on it
-// (block-marks.js), so a click anywhere in the table leads to it, and a component's tree
-// holds it, as the rendered body does. The Markdown alternate writes the table inside it
-// and nothing of it (html-to-markdown.js).
+// A table with a note, a line under it such as the source of its figures, stands in the
+// `figure` the content file holds round it and its note, its `figcaption`; that figure takes
+// the core's class `konzilo-table-figure`, and holds the box and the note, the note after the
+// box, so that a wide table scrolls in its box without it.
+//
+// The box is the block, or the figure where the table has a note: in the live preview the
+// block's mark stands on it (block-marks.js), so a click anywhere in the table leads to it,
+// and a component's tree holds it, as the rendered body does. The Markdown alternate writes
+// the table inside it and nothing of it, and a note as a paragraph after the table
+// (html-to-markdown.js).
 //
 // An aligned cell, `th` or `td`, says its alignment as the core's `data-align`, `start`,
 // `center` or `end`, in place of the `style` a content file holds it in, `text-align: left`,
@@ -33,11 +39,25 @@ export function styleAlignment(style) {
   return { align: LOGICAL[ALIGNED.exec(declarations[at])[1]], rest: declarations.filter((_, i) => i !== at).join('; ') };
 }
 
-// Sätteri's HTML tree plugin that puts each table in its box, and writes each aligned
-// cell's alignment as `data-align`.
+const isElement = (node, tagName) => node?.type === 'element' && node.tagName === tagName;
+
+// Sätteri's HTML tree plugin that puts each table in its box, gives the figure of a table and
+// its note the core's class, with nothing between the two, and writes each aligned cell's
+// alignment as `data-align`.
 export const tables = {
   name: 'konzilo-tables',
   element: [
+    {
+      filter: ['figure'],
+      visit(node, ctx) {
+        const held = node.children.filter((child) => child.type !== 'text' || child.value.trim() !== '');
+        if (held.length !== 2 || !isElement(held[0], 'table') || !isElement(held[1], 'figcaption') || node.properties.className !== undefined) return;
+        ctx.setProperty(node, 'className', ['konzilo-table-figure']);
+        node.children.forEach((child, index) => {
+          if (!held.includes(child)) ctx.removeChildAt(node, index);
+        });
+      },
+    },
     {
       filter: ['table'],
       visit(node, ctx) {
