@@ -171,6 +171,9 @@ services:
       # The log of addresses not found, with the time and the path alone, which `editors` folds
       # (ADR 0040).
       - not-found-log:/srv/not-found
+      # The log of searches without results, with the time and the words alone, which `editors`
+      # folds (ADR 0053).
+      - searches-log:/srv/searches
     healthcheck:
       test:
         - CMD-SHELL
@@ -312,7 +315,10 @@ services:
   # an Admin the consent records, and forgets each after 13 months (ADR 0049). It folds the web
   # server's log of addresses not found into its counts every five minutes, in a volume of their
   # own that no archive holds, and lets go an address the release now answers, which it reads
-  # (ADR 0040). It reads the incoming feeds an Admin adds on the Feeds page, and none while there
+  # (ADR 0040). It folds the web server's log of searches without results into its counts in the
+  # same way, in a volume of their own, asking the site's index, in search's network, by the search
+  # the route runs, which the builder writes, whether a search's words find anything (ADR 0053).
+  # It reads the incoming feeds an Admin adds on the Feeds page, and none while there
   # are none (ADR 0079). It keeps the share links an editor makes in a post's form, and answers a
   # share link's address on the preview's host, which the web server passes on, from the share's
   # build, which the builder writes, read-only (ADR 0032). It lists the people with a role on the
@@ -336,6 +342,9 @@ services:
       timeout: 3s
       retries: 60
     command: ["node", "/konzilo/bin/konzilo-service.js", "editors"]
+    # The site's own network, with its way out; and search's, where it searches the site's index as
+    # the web server's route does, for the log of searches without results (ADR 0053).
+    networks: [default, search]
     environment:
       KONZILO_REPOSITORY: ${KONZILO_SITE}/source
       # Off unless a local copy's `.env` turns it on, so that a server never takes a mail written to
@@ -361,6 +370,11 @@ services:
       - service-data:/service-data
       - not-found-log:/not-found-log:ro
       - not-found:/not-found
+      # The log of searches without results, which it folds into counts in a volume of their own,
+      # with the search the route runs, which the builder writes beside it (ADR 0053).
+      - searches-log:/searches-log:ro
+      - searches:/searches
+      - search-route:/search-route:ro
       - site-public:/public:ro
       - share-releases:/share-releases:ro
       # The site's folder, for its site description: a mount of the file alone would hold on to the
@@ -536,6 +550,8 @@ volumes:
   service-data:
   not-found-log:
   not-found:
+  searches-log:
+  searches:
   purge-secret:
   purge-work:
   purge-control:

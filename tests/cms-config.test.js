@@ -431,6 +431,15 @@ test('tells the editor whether the site takes forms, so that it shows the Submis
   assert.equal(Object.hasOwn(cmsConfig(siteDescription(declared), place).konzilo, 'forms'), false);
 });
 
+// The *Searches without results* page (ADR 0053) is the editor's on a site with search, and on no
+// other, which has no search to count.
+test('tells the editor whether the site has search, so that it shows the Searches without results page', () => {
+  assert.equal(config.konzilo.search, true);
+  const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
+  delete declared.search;
+  assert.equal(Object.hasOwn(cmsConfig(siteDescription(declared), place).konzilo, 'search'), false);
+});
+
 describe('the interface language', () => {
   const declared = () => JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
   const swedish = siteDescription({ ...declared(), language: 'sv_SE' });
@@ -826,10 +835,10 @@ describe('the canonical address', () => {
 test('says where the live preview is, and which collections have pages to show there', () => {
   const given = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: 'http://localhost:3' });
   const withPages = Object.values(description.types).filter((type) => type.address).map((type) => type.collection);
-  const { groups: _groups, forms: _forms, services: _services, ...konzilo } = given.konzilo;
+  const { groups: _groups, forms: _forms, search: _search, services: _services, ...konzilo } = given.konzilo;
   assert.deepEqual(konzilo, { language: 'en', timeZone: 'UTC', preview: { origin: 'http://localhost:3', collections: withPages }, shares: true });
   assert.ok(withPages.length > 0);
-  const { groups: _none, forms: _taken, services: _declared, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
+  const { groups: _none, forms: _taken, search: _searched, services: _declared, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
   assert.deepEqual(without, { language: 'en', timeZone: 'UTC' });
 });
 

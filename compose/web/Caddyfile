@@ -35,10 +35,11 @@
 	# HEAD of a path of at most 300 characters, none below /_konzilo/, with the time and the path as
 	# the browser sent it, its query cut off, and nothing else: its filter deletes the request and
 	# the answer before the line is written, so that no address, browser or referrer of a
-	# visitor's is ever written. Every other answer is logged by nothing. It rolls over to one
-	# older file beside it at 10 MiB, which the service folds into its counts every five minutes.
+	# visitor's is ever written. Every other answer is logged by nothing, but a search's, below. It
+	# rolls over to one older file beside it at 10 MiB, which the service folds into its counts
+	# every five minutes.
 	log_skip
-	log {
+	log not_found {
 		output file /srv/not-found/not-found.log {
 			roll_size 10MiB
 			roll_keep 1
@@ -62,11 +63,52 @@
 			}
 		}
 	}
+	# The log of searches without results (ADR 0053): a line for each GET of the route to search
+	# that asks for its first page with words, not every post, of at most 100 characters, whatever
+	# its type and terms, with the time and the words as the visitor sent them, and nothing else, as
+	# the log of addresses not found keeps nothing of the visitor. It rolls over to one older file
+	# beside it at 10 MiB, which the service folds into its counts every five minutes, counting only
+	# the words that find nothing.
+	log searches {
+		output file /srv/searches/searches.log {
+			roll_size 10MiB
+			roll_keep 1
+			roll_uncompressed
+		}
+		format filter {
+			wrap json {
+				message_key ""
+				level_key ""
+				name_key ""
+			}
+			fields {
+				request delete
+				resp_headers delete
+				bytes_read delete
+				user_id delete
+				duration delete
+				size delete
+				status delete
+			}
+		}
+	}
 	handle {
 		# The release's rules, given the folder its releases are in, from which they name the pages
 		# they go with first (src/build/release.js): the pages and the rules of one release go live
 		# together, as this server takes the rules, never one release's rules with another's pages.
 		import /srv/site/current/web-rules*.caddy /srv/site
+		# A search the log of searches without results takes, before the route answers it, which
+		# writes its words alone; a search Typesense does not answer is an error, which is logged by
+		# nothing.
+		@konzilo_searched {
+			method GET
+			path /_konzilo/search
+			expression `{query.q} != "*" && ({query.page} == "" || {query.page} == "1")`
+			vars_regexp {query.q} `(?s)^.{1,100}$`
+		}
+		vars @konzilo_searched log_skip false
+		log_name @konzilo_searched searches
+		log_append @konzilo_searched q {query.q}
 		# Search (ADR 0053): the route to Typesense, with its key, which every build writes outside
 		# the releases, where no visitor reaches it; none before the first build.
 		import /srv/search/search-route*.caddy
@@ -129,6 +171,7 @@
 		}
 		vars log_skip true
 		vars @konzilo_not_found log_skip false
+		log_name @konzilo_not_found not_found
 		log_append @konzilo_not_found path {http.request.orig_uri}
 		# An error before any route, such as Caddy's own for an empty host.
 		handle @foreign {
@@ -208,14 +251,16 @@
 		# at /_konzilo/purge/search (ADR 0078), the share links of a post, at /_konzilo/shares
 		# (ADR 0032), the consent records, an Admin's, at
 		# /_konzilo/consent-records (ADR 0049), the addresses visitors asked for in vain, at
-		# /_konzilo/not-found (ADR 0040), the counts of what the site's policy blocked, at
+		# /_konzilo/not-found (ADR 0040), the words visitors searched for in vain, to Admins and
+		# Editors, at /_konzilo/searches-without-results (ADR 0053), the counts of what the site's
+		# policy blocked, at
 		# /_konzilo/violations (ADR 0051), the incoming feeds, at /_konzilo/feeds (ADR 0079), the
 		# people with a role, an Admin's, at /_konzilo/users (ADR 0008), the suggested privacy
 		# texts, an Admin's, at /_konzilo/privacy-texts (ADR 0052), the list of titles internal
 		# links are chosen from, at /_konzilo/titles (ADR 0035), what the document library shows
 		# of each entry, at /_konzilo/documents (ADR 0063), and what the Redirects page lists, at
 		# /_konzilo/redirects (ADR 0036), from the service, which asks Forgejo who is asking.
-		@service path /_konzilo/status /_konzilo/thumbnail /_konzilo/submissions /_konzilo/submissions/* /_konzilo/mail /_konzilo/personal-data /_konzilo/personal-data.csv /_konzilo/locks /_konzilo/locks/* /_konzilo/revisions /_konzilo/deleted /_konzilo/purge /_konzilo/purge/search /_konzilo/consent-records /_konzilo/consent-records.csv /_konzilo/not-found /_konzilo/not-found/* /_konzilo/violations /_konzilo/feeds /_konzilo/feeds/* /_konzilo/users /_konzilo/users/* /_konzilo/privacy-texts /_konzilo/titles /_konzilo/documents /_konzilo/shares /_konzilo/shares/* /_konzilo/redirects
+		@service path /_konzilo/status /_konzilo/thumbnail /_konzilo/submissions /_konzilo/submissions/* /_konzilo/mail /_konzilo/personal-data /_konzilo/personal-data.csv /_konzilo/locks /_konzilo/locks/* /_konzilo/revisions /_konzilo/deleted /_konzilo/purge /_konzilo/purge/search /_konzilo/consent-records /_konzilo/consent-records.csv /_konzilo/not-found /_konzilo/not-found/* /_konzilo/searches-without-results /_konzilo/searches-without-results.csv /_konzilo/searches-without-results/* /_konzilo/violations /_konzilo/feeds /_konzilo/feeds/* /_konzilo/users /_konzilo/users/* /_konzilo/privacy-texts /_konzilo/titles /_konzilo/documents /_konzilo/shares /_konzilo/shares/* /_konzilo/redirects
 		handle @service {
 			reverse_proxy {$KONZILO_PEER_EDITORS:http://editors:4100} {
 				header_up -X-Real-IP

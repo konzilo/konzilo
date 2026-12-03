@@ -337,13 +337,14 @@ test('answers for its own names alone, on each of its four hosts, and refuses ev
   for (const [, name, block] of hosts) {
     const directives = level(block, 1);
     assert.equal(directives[0], 'import own_hosts', name);
-    // `root` only sets where the files are, which the public site's errors read too, and the log
-    // of addresses not found only what is written of an answer, which nothing is of a refusal.
-    const own = name === 'SITE' ? ['log_skip', 'log {', 'handle {', 'handle_errors {'] : ['handle {'];
+    // `root` only sets where the files are, which the public site's errors read too, and the logs
+    // of addresses not found and of searches only what is written of an answer, which nothing is
+    // of a refusal.
+    const own = name === 'SITE' ? ['log_skip', 'log not_found {', 'log searches {', 'handle {', 'handle_errors {'] : ['handle {'];
     assert.deepEqual(directives.slice(1).filter((line) => !line.startsWith('root ')), own, name);
   }
   const errors = hosts.find(([, name]) => name === 'SITE')[2].split('\n\thandle_errors {\n')[1];
-  assert.deepEqual(level(errors, 2).filter((line) => !/^(@konzilo_not_found \{|vars |log_append )/.test(line)), ['handle @foreign {', 'handle {']);
+  assert.deepEqual(level(errors, 2).filter((line) => !/^(@konzilo_not_found \{|vars |log_name |log_append )/.test(line)), ['handle @foreign {', 'handle {']);
   assert.match(errors, /^\t\thandle @foreign \{\n\t\t\trespond 421\n\t\t\}$/m);
   // The names, a local copy's by default, which a server sets to its own; the web server alone reads them.
   const blocks = servicesOf(compose);
@@ -356,9 +357,9 @@ test('answers for its own names alone, on each of its four hosts, and refuses ev
 test('logs the public host\'s addresses not found with the time and the path alone, and nothing of any other answer or host', () => {
   const caddyfile = read('compose/web/Caddyfile');
   const host = /^:\{\$KONZILO_PORT_SITE\} \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
-  assert.equal((caddyfile.match(/^\t+log \{$/gm) ?? []).length, 1, 'one log, the public host\'s');
+  assert.deepEqual(caddyfile.match(/^\t+log\b.*\{$/gm), ['\tlog not_found {', '\tlog searches {'], 'two logs, the public host\'s');
   assert.match(host, /^\tlog_skip$/m);
-  const log = /^\tlog \{\n([\s\S]*?)\n\t\}$/m.exec(host)[1];
+  const log = /^\tlog not_found \{\n([\s\S]*?)\n\t\}$/m.exec(host)[1];
   assert.match(log, /^\t\toutput file \/srv\/not-found\/not-found\.log \{$/m);
   const deleted = [...log.matchAll(/^\t{4}([a-z_]+) delete$/gm)].map(([, field]) => field).sort();
   assert.deepEqual(deleted, ['bytes_read', 'duration', 'request', 'resp_headers', 'size', 'status', 'user_id']);
@@ -366,7 +367,7 @@ test('logs the public host\'s addresses not found with the time and the path alo
   const errors = host.split('\n\thandle_errors {\n')[1];
   const matcher = /^\t\t@konzilo_not_found \{\n([\s\S]*?)\n\t\t\}$/m.exec(errors)[1].split('\n').map((line) => line.trim());
   assert.deepEqual(matcher, ['expression `{err.status_code} == 404`', 'method GET HEAD', 'not path /_konzilo /_konzilo/*', 'vars_regexp {http.request.orig_uri} ^/[^?]{0,299}(?:\\?|$)']);
-  assert.match(errors, /^\t\tvars log_skip true\n\t\tvars @konzilo_not_found log_skip false\n\t\tlog_append @konzilo_not_found path \{http\.request\.orig_uri\}$/m);
+  assert.match(errors, /^\t\tvars log_skip true\n\t\tvars @konzilo_not_found log_skip false\n\t\tlog_name @konzilo_not_found not_found\n\t\tlog_append @konzilo_not_found path \{http\.request\.orig_uri\}$/m);
   // Where the web server writes it, and the service reads it, each in a volume of its own.
   const blocks = servicesOf(compose);
   assert.match(blocks.web, /^ {6}- not-found-log:\/srv\/not-found$/m);
@@ -374,6 +375,45 @@ test('logs the public host\'s addresses not found with the time and the path alo
   assert.match(blocks.editors, /^ {6}- not-found:\/not-found$/m);
   assert.match(blocks.editors, /^ {6}- site-public:\/public:ro$/m);
   for (const [name, block] of Object.entries(blocks)) if (!['web', 'editors'].includes(name)) assert.doesNotMatch(block, /not-found/, name);
+});
+
+// The log of searches without results (ADR 0053): a line for each GET of the route to search that
+// asks for its first page with words, not every post, of at most 100 characters, with the time and
+// the words alone, in a log of its own, which the service folds. Real Caddy writes it in the
+// acceptance suite, which reads every line it writes.
+test('logs each first page of a search with words, with the time and the words alone, in a log of its own that the service folds', () => {
+  const caddyfile = read('compose/web/Caddyfile');
+  const host = /^:\{\$KONZILO_PORT_SITE\} \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
+  const log = /^\tlog searches \{\n([\s\S]*?)\n\t\}$/m.exec(host)[1];
+  assert.match(log, /^\t\toutput file \/srv\/searches\/searches\.log \{\n\t\t\troll_size 10MiB\n\t\t\troll_keep 1\n\t\t\troll_uncompressed\n\t\t\}$/m);
+  const deleted = [...log.matchAll(/^\t{4}([a-z_]+) delete$/gm)].map(([, field]) => field).sort();
+  assert.deepEqual(deleted, ['bytes_read', 'duration', 'request', 'resp_headers', 'size', 'status', 'user_id']);
+  assert.match(log, /^\t{4}message_key ""\n\t{4}level_key ""\n\t{4}name_key ""$/m);
+  // Before the route to search, which the build writes, so that a site that has none yet logs as
+  // one that has.
+  const handle = /^\thandle \{\n([\s\S]*?)\n\t\}$/m.exec(host)[1];
+  const matcher = /^\t\t@konzilo_searched \{\n([\s\S]*?)\n\t\t\}$/m.exec(handle)[1].split('\n').map((line) => line.trim());
+  assert.deepEqual(matcher, ['method GET', 'path /_konzilo/search', 'expression `{query.q} != "*" && ({query.page} == "" || {query.page} == "1")`', 'vars_regexp {query.q} `(?s)^.{1,100}$`']);
+  assert.match(handle, /^\t\tvars @konzilo_searched log_skip false\n\t\tlog_name @konzilo_searched searches\n\t\tlog_append @konzilo_searched q \{query\.q\}$/m);
+  assert.ok(handle.indexOf('@konzilo_searched {') < handle.indexOf('import /srv/search/search-route'));
+  // The web server writes it in a volume of its own, which the service reads, and the service keeps
+  // its counts in another, reading the search the route runs from where the build writes it, and
+  // reaching Typesense in search's network.
+  const blocks = servicesOf(compose);
+  assert.match(blocks.web, /^ {6}- searches-log:\/srv\/searches$/m);
+  assert.match(blocks.editors, /^ {6}- searches-log:\/searches-log:ro$/m);
+  assert.match(blocks.editors, /^ {6}- searches:\/searches$/m);
+  assert.match(blocks.editors, /^ {6}- search-route:\/search-route:ro$/m);
+  for (const [name, block] of Object.entries(blocks)) if (!['web', 'editors'].includes(name)) assert.doesNotMatch(block, /- searches/, name);
+  assert.match(read('compose/web/Dockerfile'), /mkdir -p \/srv\/not-found \/srv\/searches && chown 1000:1000 \/srv\/not-found \/srv\/searches/);
+  assert.match(read('compose/builder/Dockerfile'), / \/searches \/searches-log /);
+  // The page is the service's, in its role for editors, on the admin host alone.
+  const admin = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_ADMIN}'), caddyfile.indexOf(':{$KONZILO_PORT_PREVIEW}'));
+  const paths = /@service path (.*)$/m.exec(admin)[1].split(' ');
+  for (const path of ['/_konzilo/searches-without-results', '/_konzilo/searches-without-results.csv', '/_konzilo/searches-without-results/*']) assert.ok(paths.includes(path), path);
+  const readme = read('compose/README.md');
+  assert.match(readme, /^\| `searches-log` \| Transient \|/m);
+  assert.match(readme, /^\| `searches` \| Transient \|/m);
 });
 
 test('mounts Docker\'s socket nowhere', () => {
@@ -428,9 +468,12 @@ test('runs Typesense in a network of its own, with no port and its key in a file
   assert.match(typesense, /"--config", "\/secret\/typesense\.ini"/);
   assert.doesNotMatch(typesense, /TYPESENSE_API_KEY|--api-key/);
   assert.deepEqual(Object.keys(resolved(aSite).services.web.networks), ['default', 'search', 'visitors']);
+  // The service in its role for editors searches it too, as the route does, for the log of
+  // searches without results, from the site's own network, which has a way out.
+  assert.deepEqual(resolved(aSite).services.editors.networks, ['default', 'search']);
   assert.match(compose, /^ {2}search:\n {4}internal: true$/m);
   for (const [name, block] of Object.entries(blocks)) {
-    if (!['web', 'typesense'].includes(name)) assert.doesNotMatch(block, /^ {4}networks:.*search/m, name);
+    if (!['web', 'typesense', 'editors'].includes(name)) assert.doesNotMatch(block, /^ {4}networks:.*search/m, name);
   }
   assert.match(read('compose/typesense/Dockerfile'), /^USER 1000:1000$/m);
 });
@@ -500,7 +543,7 @@ test('runs the service for visitors in a container of its own, which the web ser
 test('lets the service for editors read the forms\' submissions, on the admin host alone', () => {
   const blocks = servicesOf(compose);
   assert.match(blocks.editors, /^ {6}- service-data:\/service-data$/m);
-  assert.doesNotMatch(blocks.editors, /^ {4}networks:/m, 'in the site\'s own network, which reaches Forgejo');
+  assert.match(blocks.editors, /^ {4}networks: \[default, search\]$/m, 'in the site\'s own network, which reaches Forgejo, and search\'s');
   const caddyfile = read('compose/web/Caddyfile');
   const admin = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_ADMIN}'), caddyfile.indexOf(':{$KONZILO_PORT_PREVIEW}'));
   const matcher = /@service path (.*)$/m.exec(admin)?.[1].split(' ');

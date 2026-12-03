@@ -11,7 +11,10 @@
 //   one, or of a passage, until the purge's own program has made it. It shows an Admin the
 //   consent records, and forgets each 13 months after it was made (ADR 0049). It folds the web
 //   server's log of addresses not found into the counts it keeps every five minutes, and shows
-//   Admins the addresses visitors asked for in vain (ADR 0040). It shows an Admin the counts of
+//   Admins the addresses visitors asked for in vain (ADR 0040). It folds the web server's log of
+//   searches without results into the counts it keeps in the same way, asking the site's index
+//   whether a search's words find anything, and shows Admins and Editors the words visitors
+//   searched for in vain (ADR 0053). It shows an Admin the counts of
 //   what the site's policy blocked, and forgets each 30 days after it was last seen (ADR 0051).
 //   It reads the incoming feeds an Admin adds, making a post of each new item (ADR 0079). It
 //   lists the titles of the posts and terms an internal link may lead to (ADR 0035). It keeps the
@@ -50,6 +53,7 @@ import { mailDuty } from '../src/service/mail.js';
 import { mailDelivery } from '../src/service/mail-delivery.js';
 import { notFoundLog } from '../src/service/not-found.js';
 import { retentionDuty } from '../src/service/retention.js';
+import { SEARCH_FILE, searchesWithoutResults } from '../src/service/searches-without-results.js';
 import { openStore, STORE_FILE } from '../src/service/store.js';
 import { thumbnails } from '../src/service/thumbnails.js';
 import { violationsDuty } from '../src/service/violations.js';
@@ -81,12 +85,21 @@ const NOT_FOUND_COUNTS = '/not-found/counts.json';
 const RELEASE = '/public/current';
 const FOLD_EVERY = 5 * 60_000;
 
+// The log of searches without results (ADR 0053): the web server's log, which it writes in a
+// volume of its own that this role reads; the counts, in a volume of this role's own that no
+// archive holds; and the search the route runs, which the builder writes beside the route, by
+// which the fold asks the site's index whether a search's words find anything. It is folded
+// every five minutes, as the log of addresses not found is.
+const SEARCHES_LOG = '/searches-log';
+const SEARCHES_COUNTS = '/searches/counts.json';
+const SEARCH = join('/search-route', SEARCH_FILE);
+
 // Share links (ADR 0032): the builds the builder writes, read-only, and the file in the folder they
 // share that names the open links for it.
 const SHARE_RELEASES = '/share-releases';
 const SHARE_REQUESTS_FILE = join('/control', SHARE_REQUESTS);
 
-const { forgejo: FORGEJO, secrets, listen } = arrangement();
+const { forgejo: FORGEJO, typesense: TYPESENSE, secrets, listen } = arrangement();
 
 // A request answered, or 500 where the service broke, which it says in its own log, with nothing
 // of the request.
@@ -167,6 +180,10 @@ function editors(store) {
   };
   fold();
   setInterval(fold, FOLD_EVERY).unref();
+  const searches = searchesWithoutResults({ log: SEARCHES_LOG, counts: SEARCHES_COUNTS, search: SEARCH, typesense: TYPESENSE, language: () => described()?.language ?? null });
+  const foldSearches = () => searches.fold().catch((error) => console.error(`The log of searches without results could not be folded: ${error.message}`));
+  foldSearches();
+  setInterval(foldSearches, FOLD_EVERY).unref();
 
   // What hands each mail to the adapter an Admin chose, the forms' submissions and a personal share
   // link alike, or, in a local copy, writes it to the log.
@@ -189,6 +206,7 @@ function editors(store) {
     isPost: (file) => file.endsWith('.md') && collections.includes(file.split('/')[0]),
     deletable: () => deletableIn(described()),
     notFound,
+    searches,
     site: described,
     feeds,
     releases: RELEASES,

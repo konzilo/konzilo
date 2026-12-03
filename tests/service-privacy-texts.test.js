@@ -14,6 +14,7 @@ import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
 import { buildControl } from '../src/build/record.js';
 import { editorsService } from '../src/service/editors.js';
 import { MAIL_SETTING } from '../src/service/mail.js';
+import { KEPT as KEPT_SEARCHES } from '../src/service/searches-without-results.js';
 import { openStore } from '../src/service/store.js';
 import { siteDescription } from '../src/site-description.js';
 
@@ -225,6 +226,11 @@ describe('the Privacy texts page, for Admins', () => {
     assert.match(section(sections, 'consent').text, /13 months/);
     assert.match(section(sections, 'not-found').text, /30 days/);
     assert.match(section(sections, 'violations').text, /30 days/);
+    // The log of searches without results (ADR 0053), by the core's constant.
+    const search = section(sections, 'search');
+    assert.equal(search.paragraphs.length, 2);
+    assert.match(search.text, /search finds nothing, the site counts the words searched for, with nothing about who searched\. The words are forgotten 30 days after/);
+    assert.equal(KEPT_SEARCHES, 30 * 86400);
   });
 
   test('says of each service what the registry says: its provider, what it stores and where its data may go', async () => {

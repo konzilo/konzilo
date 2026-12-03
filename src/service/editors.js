@@ -4,7 +4,8 @@
 // a person's submissions, which an Admin finds, downloads and erases on the *Personal data*
 // page, the consent records (ADR 0049), which an Admin reads on the *Consent records* page, the
 // addresses visitors asked for in vain, which an Admin reads and hides on the *Addresses not
-// found* page (ADR 0040), what the *Redirects* page lists beside the site's rules (ADR 0036), the
+// found* page (ADR 0040), the words visitors searched for in vain, which Admins and Editors read,
+// export and delete on the *Searches without results* page (ADR 0053), what the *Redirects* page lists beside the site's rules (ADR 0036), the
 // counts of what the site's policy blocked, which an Admin reads on *Policy violations*
 // (ADR 0051), the incoming feeds an Admin adds, changes and removes on the *Feeds* page
 // (ADR 0079), whose posts no form saves, the people with a role, whom an Admin adds on the *Users*
@@ -37,6 +38,7 @@ import { passageOf } from '../purge/passage.js';
 import { purgeControl } from '../purge/control.js';
 import { purgeKeeper } from './purge.js';
 import { privacyTextsPage } from './privacy-texts.js';
+import { searchesPage } from './searches-without-results-admin.js';
 import { redirectsPage } from './redirects-admin.js';
 import { isSourcePath, sourceHistory } from './revisions.js';
 import { SEPARATORS, submissionsCsv, timeZoneOf } from './submissions-csv.js';
@@ -84,7 +86,8 @@ const PICTURE_HOLDS = 3600;
 // perPage }, as revisions.js has it. `deletable()`: whether a file in the source is a post, a term
 // or a library entry, by the site description in use, as deleted.js's deletableIn() tells
 // it. `notFound`: the log of addresses not found, as not-found.js gives it, or null where there is
-// none. `site()`: the site description in use, as checked, which the *Feeds* page chooses a feed's
+// none. `searches`: the log of searches without results, as searches-without-results.js gives it,
+// or null where there is none. `site()`: the site description in use, as checked, which the *Feeds* page chooses a feed's
 // type and language from. `feeds`: the feed reader, as feeds.js gives it, or null. `purge`: how an
 // Admin's purge waits, as purge.js has it. `shares`: where share links open and are built (ADR
 // 0032), { previewOrigin, siteOrigin, releases, requests }, and the server's { kinds, ceilings },
@@ -95,7 +98,7 @@ const PICTURE_HOLDS = 3600;
 // lookEvery }, as users-admin.js has them. `releases`: the folder of the releases the web server
 // serves, read-only, whose release in use the *Privacy texts* page reads the registry from, or
 // null.
-export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, site = () => null, feeds = null, releases = null, shares: sharing = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
+export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, releases = null, shares: sharing = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // What Forgejo answers `ask(credential)` for the one holding a credential, which an answer holds
   // a moment, by its credential.
   const heldLately = (ask) => {
@@ -166,7 +169,8 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     site,
   });
   // The Admin's pages that are modules of their own, each owning its paths: *Mail* (ADR 0003),
-  // *Consent records* (ADR 0049), *Addresses not found* (ADR 0040), *Redirects* (ADR 0036),
+  // *Consent records* (ADR 0049), *Addresses not found* (ADR 0040), *Searches without results*
+  // (ADR 0053), which an Editor uses too, *Redirects* (ADR 0036),
   // *Policy violations* (ADR 0051), *Feeds* (ADR 0079), *Users* (ADR 0008) and *Privacy texts*
   // (ADR 0052).
   const adminPages = [
@@ -174,6 +178,8 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     mailPage({ store, forms, local, adminOf, now }),
     consentRecordsPage({ store, adminOf, warn, timeZone: () => site()?.timeZone ?? UTC }),
     notFoundPage({ notFound, adminOf, forgejo, repository, token, get, warn }),
+    // Admins' and Editors', who may write, as the forms' submissions are.
+    searchesPage({ searches, mayWrite: mayWriteLately, warn }),
     redirectsPage({ titles, site, adminOf, warn }),
     violationsPage({ store, adminOf }),
     feedsPage({ store, feeds, site, record: () => control.record(), adminOf, now, warn }),

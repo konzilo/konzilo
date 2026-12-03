@@ -4,8 +4,8 @@
 // browser sent it without its query, and nothing else, `{"ts":<seconds>,"path":"<path>"}`; it
 // rolls the file over to one older file beside it once it is large. The service folds those
 // lines into its counts (src/not-found-counts.js), in a file of its own that no backup or
-// archive holds, every five minutes and as an Admin opens the page: each line once, by where it
-// last stopped reading, its file known by its inode, which a roll keeps.
+// archive holds, every five minutes and as an Admin opens the page: each line once, as
+// log-lines.js reads them.
 //
 // At each fold an address goes 30 days after it was last asked for, and once the release answers
 // it otherwise: a file of the release holds it, or a rule of the release answers it with anything
@@ -14,23 +14,18 @@
 // what a rule holds, the release's or one in the source's `redirects.json`, which the Admin's
 // save of a rule writes, so that the address leaves the page at once.
 
-import { closeSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 
 import { RELEASE_PAGES, RELEASE_REDIRECTS } from '../build/release.js';
 import { compilePattern, isPattern } from '../format/patterns.js';
 import { isSource, matcher, STATUSES } from '../format/redirects.js';
 import { countedPath, forgetAddresses, kept, readCountsFile, writeCounts } from '../not-found-counts.js';
+import { unreadLines } from './log-lines.js';
 
 /** The web server's log, in the folder it writes it in; a roll leaves the older one beside it. */
 export const LOG_FILE = 'not-found.log';
 const ROLLED = /^not-found-.*\.log$/;
-
-// The most of one file a fold reads, which is more than the web server writes before a roll.
-const READ_AT_MOST = 64 * 1024 * 1024;
-
-// A file's identity, which a roll keeps and a new file has another of.
-const identityOf = (status) => `${status.dev}:${status.ino}`;
 
 const statOf = (path) => {
   try {
@@ -39,27 +34,6 @@ const statOf = (path) => {
     return null;
   }
 };
-
-// The bytes of `path` from `from`, to the end of its last whole line: { text, next }, `next`
-// where the next read starts.
-function linesOf(path, from) {
-  let descriptor;
-  try {
-    descriptor = openSync(path, 'r');
-  } catch {
-    return { text: '', next: from };
-  }
-  try {
-    const size = Math.min(fstatSync(descriptor).size - from, READ_AT_MOST);
-    if (size <= 0) return { text: '', next: from };
-    const bytes = Buffer.alloc(size);
-    const read = readSync(descriptor, bytes, 0, size, from);
-    const end = bytes.subarray(0, read).lastIndexOf(0x0a) + 1;
-    return { text: bytes.subarray(0, end).toString('utf8'), next: from + end };
-  } finally {
-    closeSync(descriptor);
-  }
-}
 
 // What a line of the log says: { path, at }, or null for one that says nothing counted.
 function lineOf(line) {
@@ -143,28 +117,8 @@ function fileHolding(pages, path) {
  * `now`: the clock, in seconds.
  */
 export function notFoundLog({ log, counts, release, now = () => Math.floor(Date.now() / 1000) }) {
-  // The lines written since the last fold, from where it stopped, in the file it stopped in, which
-  // a roll may have moved beside the one written now: { lines, position }.
-  const unread = (position) => {
-    const current = join(log, LOG_FILE);
-    const status = statOf(current);
-    if (status === null) return { lines: [], position };
-    const here = identityOf(status);
-    const texts = [];
-    let from = 0;
-    if (position?.file === here) {
-      from = status.size < position.at ? 0 : position.at;
-    } else if (position) {
-      const rolled = readdirSync(log).filter((name) => ROLLED.test(name)).find((name) => {
-        const other = statOf(join(log, name));
-        return other !== null && identityOf(other) === position.file;
-      });
-      if (rolled) texts.push(linesOf(join(log, rolled), position.at).text);
-    }
-    const read = linesOf(current, from);
-    texts.push(read.text);
-    return { lines: texts.join('').split('\n').filter((line) => line !== ''), position: { file: here, at: read.next } };
-  };
+  // The lines written since the last fold, from where it stopped: { lines, position }.
+  const unread = (position) => unreadLines({ folder: log, file: LOG_FILE, rolled: ROLLED }, position);
 
   // The rules of the release, from its `_redirects`, which the build keeps beside its pages.
   const releaseRules = () => {

@@ -48,13 +48,18 @@ test('puts the posts in use into the site\'s collection, and writes the route wi
     assert.match(written, /rewrite \* \/collections\/a-site\/documents\/search\?/);
     assert.ok(written.includes(`\treverse_proxy ${typesense.url} {\n`), 'to the Typesense it indexed in');
     assert.doesNotMatch(written, /the-search-key|the-admin-key/, 'neither key it is made from');
+    // Beside it, the search the route runs, for the service's log of searches without results:
+    // the collection, the scoped key and the index the alias now leads to.
+    const given = JSON.parse(readFileSync(join(root, 'search/search.json'), 'utf8'));
+    assert.deepEqual(given, { collection: 'a-site', key: scopedSearchKey('the-search-key', searchParameters(searching)), index: [...typesense.collections.keys()][0] });
 
     writeFileSync(join(content, 'articles/later.md'), '---\ntitle: "Later"\ndate: 2026-10-02T08:00:00Z\n---\n\nAnother word.\n');
     await search();
     assert.deepEqual(Object.keys(typesense.documentsOf('a-site')).sort(), ['articles/hello', 'articles/later']);
     assert.equal(typesense.collections.size, 1, 'the collection before goes');
     assert.equal(typesense.keys.length, 1, 'the search key is kept');
-    assert.deepEqual(readdirSync(join(root, 'search')), ['search-route.caddy'], 'and nothing half written beside it');
+    assert.notEqual(JSON.parse(readFileSync(join(root, 'search/search.json'), 'utf8')).index, given.index, 'the index made anew');
+    assert.deepEqual(readdirSync(join(root, 'search')).sort(), ['search-route.caddy', 'search.json'], 'and nothing half written beside them');
   } finally {
     await typesense.close();
     rmSync(root, { recursive: true, force: true });
@@ -85,6 +90,7 @@ test('asks Typesense nothing on a site without search, and writes a route that s
     const written = readFileSync(route, 'utf8');
     assert.match(written, /This site has no search\./);
     assert.doesNotMatch(written, /reverse_proxy|unused/);
+    assert.deepEqual(JSON.parse(readFileSync(join(root, 'search/search.json'), 'utf8')), { collection: 'a-site', key: null, index: null });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
