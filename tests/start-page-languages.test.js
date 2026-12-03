@@ -10,13 +10,13 @@ import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { demoSource } from '../src/demo-source.js';
+import { demoSource, sourceFrom } from '../src/demo-source.js';
 import { imagesFrom } from '../src/intake/images.js';
 import { intake } from '../src/intake/index.js';
 import { searchDocuments } from '../src/search.js';
 import { astroEnvironment, nodeSync, ORIGIN } from './lib/astro.js';
 import { unprinted } from './lib/html.js';
-import { NOW, run, sourcePost, written } from './lib/intake.js';
+import { namedImages, NOW, run, sourcePost, written } from './lib/intake.js';
 import { declared, POSTS, TWO_LANGUAGES, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -175,6 +175,23 @@ describe('the start page an Admin chooses on the site in two languages the suite
   };
   const alternates = (html) => [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map(([, tag, href]) => [tag, href]).sort();
   const starts = [['en-GB', `${ORIGIN}/en/`], ['sv-SE', `${ORIGIN}/sv/`], ['x-default', `${ORIGIN}/en/`]].sort();
+
+  // Compose's seed reads published content back as source files (ADR 0025), each language's start
+  // page as the chosen post's translation there, under the ID its translations share.
+  test('is read back as source files that give the same content files, the choice in the settings', () => {
+    const images = namedImages();
+    const first = intake({ files: sourceWith(), site: shared, now: NOW, images });
+    assert.deepEqual(first.refusals, []);
+    const content = first.files.filter(({ path }) => path !== '.post-ids.json' && path !== 'consent.json').map(({ path, contents }) => ({ path, content: contents }));
+    assert.ok(content.some(({ path }) => path === 'start/sv-SE.page.md'));
+    const again = sourceFrom(shared, content);
+    assert.equal(JSON.parse(again.find(({ path }) => path === 'settings.json').content).startPage.page, chosen);
+    assert.ok(again.some(({ path }) => path === `pages/sv-SE/${chosen}.md`));
+    const second = intake({ files: again.map(({ path, content: contents }) => ({ path, contents })), site: shared, now: NOW, images });
+    assert.deepEqual(second.refusals, []);
+    const text = (result) => result.files.filter(({ path }) => path !== '.post-ids.json' && !path.startsWith('media/')).map(({ path, contents }) => [path, contents]);
+    assert.deepEqual(text(second), text(first));
+  });
 
   describe('with a translation in each language', () => {
     let repository;

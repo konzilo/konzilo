@@ -100,7 +100,9 @@ function postsOf(description, published, now) {
       const { fields: { slug, parent, ...fields }, body } = readPost(start.content);
       const place = typeof slug === 'string' && slug !== '' ? [parent, slug].filter((part) => typeof part === 'string' && part !== '').join('/') : null;
       const id = several ? translatedId(type.collection, tag, place ?? startEntryId(tag), fields) : idOf(type.collection, place ?? START_ENTRY);
-      posts.push({ path: start.path, type, tag, language, place, fields, body, id, address: null, start: true, status: statusOf(fields) });
+      // On a site in several languages a menu entry or a link that leads to its language's start
+      // page leads to it, as the intake wrote it.
+      posts.push({ path: start.path, type, tag, language, place, fields, body, id, address: several ? `/${language.prefix}/` : null, start: true, status: statusOf(fields) });
     }
     for (const { path, content } of published) {
       if (!path.startsWith(`${type.collection}/`) || !path.endsWith('.md')) continue;
