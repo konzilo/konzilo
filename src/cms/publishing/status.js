@@ -29,6 +29,10 @@ export const filesOf = (posts, collection, id) => posts.filter(({ file }) => fil
 // A language's folder, on a site with one for each.
 export const languageOf = ({ file }) => (file.split('/').length > 2 ? file.split('/').at(-2) : null);
 
+// A post's files a form's pane shows, by the pane's language tag: those in it, since each
+// translation's status is its own, or every one where the pane has no language.
+export const inPane = (files, locale) => (locale ? files.filter((one) => languageOf(one) === locale) : files);
+
 // Keeps `changed` told of how publishing stands, for as long as it is not closed. A page in a tab
 // nobody looks at asks nothing, and catches up when it is looked at again.
 export function watchStatus({ read, changed, hidden = () => globalThis.document?.hidden === true, soon = SOON, later = LATER, wait = globalThis.setTimeout.bind(globalThis), stopWaiting = globalThis.clearTimeout.bind(globalThis) }) {

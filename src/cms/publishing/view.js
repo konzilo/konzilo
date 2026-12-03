@@ -8,7 +8,7 @@ import { signedInCredential } from '../credential.js';
 import { fileRefusalShown, wordsShown } from '../refusals.js';
 import { failureShown } from '../feeds/client.js';
 import { momentShown } from '../submissions/client.js';
-import { filesOf, languageOf, readStatus, statusWords, watchedStatus } from './status.js';
+import { filesOf, inPane, languageOf, readStatus, statusWords, watchedStatus } from './status.js';
 
 const TONES = { good: '#1a7f37', busy: '#9a6700', bad: '#cf222e', quiet: '#6e7781' };
 const LINE = { display: 'flex', gap: 8, alignItems: 'baseline', margin: '4px 0', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
@@ -62,16 +62,24 @@ function PostStatus({ post, site, withLanguage }) {
 
 export function publishingField({ site, credential = signedInCredential }) {
   return function KonziloPublishing({ entry }) {
-    const { createElement: h } = react();
+    const { createElement: h, useEffect, useRef, useState } = react();
     const status = useStatus(credential);
+    // The language of the form's pane on a site in several, whose translation's status it shows,
+    // since each is its own (ADR 0042).
+    const host = useRef(null);
+    const [locale, setLocale] = useState(null);
+    useEffect(() => {
+      setLocale(host.current?.closest('[data-locale]')?.dataset.locale ?? null);
+    });
     const id = entry?.get('slug');
-    if (!id) return h('p', { style: LINE }, say('publishing.notSaved'));
-    if (status === undefined) return null;
-    if (status === null) return h('p', { style: LINE }, say('publishing.unknown'));
-    const posts = filesOf(status.posts, entry.get('collection'), id);
-    // A save the service has not seen yet, of a post it has never heard of.
-    if (posts.length === 0) return h(PostStatus, { post: { status: 'being-published', stillShown: false }, site });
-    return h('div', null, posts.map((post) => h(PostStatus, { key: post.file, post, site, withLanguage: posts.length > 1 })));
+    const shown = (made) => h('div', { ref: host }, made);
+    if (!id) return shown(h('p', { style: LINE }, say('publishing.notSaved')));
+    if (status === undefined) return shown(null);
+    if (status === null) return shown(h('p', { style: LINE }, say('publishing.unknown')));
+    const posts = inPane(filesOf(status.posts, entry.get('collection'), id), locale);
+    // A save the service has not seen yet, of a post, or a translation, it has never heard of.
+    if (posts.length === 0) return shown(h(PostStatus, { post: { status: 'being-published', stillShown: false }, site }));
+    return shown(posts.map((post) => h(PostStatus, { key: post.file, post, site, withLanguage: posts.length > 1 })));
   };
 }
 
