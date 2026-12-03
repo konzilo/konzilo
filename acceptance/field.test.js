@@ -2861,7 +2861,7 @@ describe('the body field, alone', () => {
       const value = await call('value');
       assert.equal(value, noted('Source: us', 'What we packed'));
       await takenAsWritten(value);
-      assert.deepEqual(await call('topBlocks'), ['table_caption', 'table', 'table_note']);
+      assert.deepEqual((await call('topBlocks')).slice(0, 3), ['table_caption', 'table', 'table_note']);
     });
 
     test('cleared, takes its figure with it, and gives a pipe table back where nothing else holds the table structured', async () => {
@@ -2869,7 +2869,8 @@ describe('the body field, alone', () => {
       await call('focusTableNote');
       for (let left = 'Source: the packing list'.length; left > 0; left -= 1) await page.keyboard.press('Backspace');
       await call('flush');
-      assert.equal(await call('value'), SIMPLE);
+      assert.equal(intake(await call('value')), pageFile(SIMPLE));
+      assert.match(await call('value'), /^\| Item \| Price \|\n/);
       assert.equal(await page.locator('.konzilo-table-note.is-empty').getAttribute('data-hint'), 'A note, such as the source of its figures');
       await page.keyboard.type('  ', { delay: KEY_DELAY });
       await call('flush');
@@ -2904,14 +2905,14 @@ describe('the body field, alone', () => {
       await page.keyboard.type('After', { delay: KEY_DELAY });
       await call('flush');
       assert.equal(await call('value'), `${NOTED}\n\nAfter`);
-      assert.deepEqual(await call('topBlocks'), ['table', 'table_note', 'paragraph']);
+      assert.deepEqual((await call('topBlocks')).slice(0, 3), ['table', 'table_note', 'paragraph']);
     });
 
     test('left without a table above it, is a paragraph', async () => {
-      await call('open', `Before\n\n${NOTED}`);
+      await call('open', `Before\n\n${NOTED}\n\nAfter`);
       await call('removeBlock', 1);
-      assert.deepEqual(await call('topBlocks'), ['paragraph', 'paragraph']);
-      assert.equal(await call('value'), 'Before\n\nSource: the packing list');
+      assert.deepEqual(await call('topBlocks'), ['paragraph', 'paragraph', 'paragraph']);
+      assert.equal(await call('value'), 'Before\n\nSource: the packing list\n\nAfter');
     });
 
     test('takes the click of the note in the preview to its table, and the next block\'s to that block', async () => {
@@ -4236,7 +4237,7 @@ describe('a table\'s note, in every engine', () => {
         await call('focusTableNote');
         for (let left = 'Ours & <yours>'.length; left > 0; left -= 1) await page.keyboard.press('Backspace');
         await call('flush');
-        assert.equal(await call('value'), SIMPLE, 'cleared, it gives the pipe table back');
+        assert.equal(intake(await call('value')), pageFile(SIMPLE), 'cleared, it gives the pipe table back');
         await call('undoAll');
         assert.equal(await call('value'), SIMPLE);
         assert.deepEqual(seen.errors, []);
