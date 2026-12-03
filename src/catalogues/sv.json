@@ -1891,6 +1891,8 @@
   "lock.refusedRestore": "{name} har posten öppen, så den återställdes inte.",
   "lock.refusedRestoreYours": "Du har posten öppen i en annan flik, så den återställdes inte.",
   "lock.notSaved": "Inget har sparats. Dina ändringar finns kvar i formuläret.",
+  "startPage.refused": "Startsidan har inte valts, så inget har sparats. Dina ändringar finns kvar i formuläret.",
+  "startPage.lacking": "Den valda sidan har ingen översättning på {languages}, och varje språk behöver en för att sidan ska bli dess startsida. Skriv översättningen först, eller välj en annan sida.",
   "lock.shutTitle": "En rensning pågår",
   "lock.shut": "En Admin rensar bort något ur historiken för gott. Formulären går att öppna igen när det är klart.",
   "lock.refusedPurge": "En Admin rensar bort något ur historiken för gott, så ingenting kan ändras förrän det är klart.",

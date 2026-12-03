@@ -1891,6 +1891,8 @@
   "lock.refusedRestore": "{name} has this entry open, so it was not restored.",
   "lock.refusedRestoreYours": "You have this entry open in another tab, so it was not restored.",
   "lock.notSaved": "Nothing has been saved. Your changes are still in the form.",
+  "startPage.refused": "The start page has not been chosen, so nothing has been saved. Your changes are still in the form.",
+  "startPage.lacking": "The chosen page has no translation in {languages}, and every language needs one for the page to be its start page. Write the translation first, or choose another page.",
   "lock.shutTitle": "A purge is under way",
   "lock.shut": "An Admin is purging something from the history for good. Forms open again once it is done.",
   "lock.refusedPurge": "An Admin is purging something from the history for good, so nothing can be changed until it is done.",

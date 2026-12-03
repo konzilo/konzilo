@@ -1,0 +1,34 @@
+// The check at Save of the start page an Admin chooses on a site in several languages (ADR 0033,
+// ADR 0042): refused until the chosen page has a source file in every language, whatever its
+// status, naming the languages it lacks.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { cmsConfig } from '../src/cms/config.js';
+import { lackingTranslations, startPageChoice } from '../src/cms/start-page/check.js';
+import { siteDescription } from '../src/site-description.js';
+import { declared, twoLanguages } from './lib/two-languages.js';
+
+const place = { forgejo: 'http://localhost:4403', repository: 'lantern/source', clientId: 'the-client', site: 'http://localhost:4401' };
+
+test('looks for a translation of the chosen page in each language\'s folder of the pages, the main language\'s first', () => {
+  assert.deepEqual(startPageChoice(cmsConfig(twoLanguages(), place)), { folder: 'pages', locales: ['en-GB', 'sv-SE'] });
+});
+
+test('checks nothing on a site in one language', () => {
+  const one = declared();
+  delete one.languages;
+  one.language = 'en_GB';
+  for (const type of Object.values(one.types)) if (type.address && typeof type.address === 'object') type.address = type.address.en_GB;
+  assert.equal(startPageChoice(cmsConfig(siteDescription(one), place)), null);
+});
+
+test('names each language in which the chosen page has no source file, and none where it has one in each', async () => {
+  const choice = { folder: 'pages', locales: ['en-GB', 'sv-SE'] };
+  const held = new Set(['pages/en-GB/b04b12f03adf.md', 'pages/sv-SE/b04b12f03adf.md', 'pages/en-GB/aaaaaaaaaaaa.md']);
+  const exists = async (path) => held.has(path);
+  assert.deepEqual(await lackingTranslations('b04b12f03adf', choice, exists), []);
+  assert.deepEqual(await lackingTranslations('aaaaaaaaaaaa', choice, exists), ['sv-SE']);
+  assert.deepEqual(await lackingTranslations('none00000000', choice, exists), ['en-GB', 'sv-SE']);
+});
