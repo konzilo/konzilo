@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { addCondition, addTrigger, changeCondition, changeTrigger, cycleThrough, problemAtSave, removeCondition, removeTrigger, rowsIn, stampedAtSave, writtenFrom } from '../src/cms/schedule/model.js';
+import { addCondition, addTrigger, changeCondition, changeTrigger, cycleThrough, othersAtSave, problemAtSave, termsInLanguage, removeCondition, removeTrigger, rowsIn, stampedAtSave, writtenFrom } from '../src/cms/schedule/model.js';
 
 const NOW = '2026-11-25T10:00:00Z';
 const LATER = '2026-12-01T09:00:00Z';
@@ -91,6 +91,40 @@ describe('the check at Save', () => {
     assert.equal(cycleThrough(own, [programme], parents), 'The programme');
     assert.equal(cycleThrough(own, [programme]), null, 'with no term above physics known');
     assert.equal(cycleThrough(own, [programme], new Map([['physics', 'science'], ['science', 'physics']])), 'The programme', 'and ends where terms loop');
+  });
+
+  // On a site in several languages each translation's triggers count posts in its own language
+  // alone, so the check reads the posts of the form's language (ADR 0076).
+  test('reads the waiting posts of the form\'s language alone, but the post\'s own, so that a cycle across languages is not stopped and one within a language is', () => {
+    const waits = (file, title, words, status = 'scheduled') => ({ file, status, type: 'story', title, terms: [], triggers: [[{ published: [[{ words }]], since: NOW }]] });
+    const posts = [
+      waits('articles/en-GB/bbbbbbbbbbbb.md', 'The programme', 'opening'),
+      waits('articles/sv-SE/bbbbbbbbbbbb.md', 'Programmet', 'premiären'),
+      waits('articles/sv-SE/aaaaaaaaaaaa.md', 'Premiären', 'programmet'),
+      waits('articles/sv-SE/cccccccccccc.md', 'Programmet, igen', 'premiären', 'live'),
+      { file: 'articles/sv-SE/dddddddddddd.md', status: 'scheduled', type: 'story', title: 'Programmet, sedan', terms: [] },
+    ];
+    const form = { folder: 'articles', id: 'aaaaaaaaaaaa' };
+    assert.deepEqual(othersAtSave(posts, { ...form, language: 'sv-SE' }).map(({ file }) => file), ['articles/sv-SE/bbbbbbbbbbbb.md']);
+    assert.deepEqual(othersAtSave(posts, { ...form, language: 'en-GB' }).map(({ file }) => file), ['articles/en-GB/bbbbbbbbbbbb.md']);
+    assert.deepEqual(othersAtSave(posts, { ...form, language: null }).map(({ file }) => file), ['articles/en-GB/bbbbbbbbbbbb.md', 'articles/sv-SE/bbbbbbbbbbbb.md'], 'on a site in one language, every post');
+    const english = { file: null, type: 'story', title: 'Opening night', terms: [], rows: [[{ published: [[{ words: 'programme' }]], since: NOW }]] };
+    const swedish = { file: null, type: 'story', title: 'Premiären', terms: [], rows: [[{ published: [[{ words: 'programmet' }]], since: NOW }]] };
+    assert.equal(cycleThrough(swedish, othersAtSave(posts, { ...form, language: 'sv-SE' })), 'Programmet');
+    assert.equal(cycleThrough(english, othersAtSave(posts, { ...form, language: 'en-GB' })), 'The programme');
+    // A Swedish post that waits for an English programme, which waits for the Swedish post: no
+    // cycle, since each counts posts in its own language.
+    const across = { ...swedish, rows: english.rows };
+    assert.equal(cycleThrough(across, othersAtSave(posts, { ...form, language: 'sv-SE' })), null);
+  });
+});
+
+describe('the terms a trigger is offered', () => {
+  test('in the form\'s language, by their names there, and by the main language\'s where a term has none', () => {
+    const main = [{ id: 'harbours', name: 'Harbours' }, { id: 'quays', name: 'Quays', parent: 'harbours' }];
+    const own = [{ id: 'harbours', name: 'Hamnar' }];
+    assert.deepEqual(termsInLanguage(main, own), [{ id: 'harbours', name: 'Hamnar' }, { id: 'quays', name: 'Quays', parent: 'harbours' }]);
+    assert.deepEqual(termsInLanguage(main, []), main);
   });
 });
 

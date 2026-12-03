@@ -232,7 +232,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
 
     after(() => site?.close());
 
-    test('shows on a site in several languages, last in the status group, on by default, and is written to the post\'s file only while it is off', async () => {
+    test('shows on a site in several languages, last in the publishing set\'s group under the status, on by default, and is written to the post\'s file only while it is off', async () => {
       await openNew(page, 'articles');
       // Each language's pane, with the name and main headline each requires.
       await page.getByRole('radio', { name: 'English (UK)' }).last().click();
@@ -241,13 +241,17 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
         await page.getByRole('textbox', { name: 'Working name', exact: true }).nth(at).fill(words);
         await page.getByRole('textbox', { name: 'Main headline', exact: true }).nth(at).fill(words);
       }
-      const status = page.locator('section.field[data-key-path="group-status"]').first();
-      const together = status.getByRole('checkbox', { name: 'Publish the translations together' });
+      // The status is each translation's own, and the publishing set, alike in each, a group of its
+      // own under it.
+      const set = page.locator('section.field[data-key-path="group-set"]').first();
+      const together = set.getByRole('checkbox', { name: 'Publish the translations together' });
       await page.getByRole('radio', { name: 'Scheduled' }).first().click();
       await together.scrollIntoViewIfNeeded();
       assert.equal(await together.isChecked(), true);
-      const order = await status.locator('[data-key-path^="group-status."]').evaluateAll((all) => all.map((one) => one.dataset.keyPath));
-      assert.deepEqual(order.slice(-3), ['group-status.triggers', 'group-status.publishedWith', 'group-status.translationsTogether']);
+      const order = await set.locator('[data-key-path^="group-set."]').evaluateAll((all) => all.map((one) => one.dataset.keyPath));
+      assert.deepEqual(order, ['group-set.publishedWith', 'group-set.translationsTogether']);
+      const sections = await page.locator('.pane').first().locator('section.field').evaluateAll((all) => all.map((one) => one.dataset.keyPath));
+      assert.equal(sections[sections.indexOf('group-status') + 1], 'group-set');
       await page.getByRole('radio', { name: 'Draft' }).first().click();
       await together.uncheck();
       assert.equal(await together.isChecked(), false);

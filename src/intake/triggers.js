@@ -7,6 +7,10 @@
 // matching post published, and not something a build must have been running to see. A post that
 // went out stays out, by the ledger's `released`, whatever becomes of what released it later.
 //
+// On a site in several languages, a translation's post-published trigger is met only by a post
+// published in its own language, its words matched against that language's titles and its terms
+// against the terms its translations there hold (ADR 0076). A site in one language has one.
+//
 // A member of a publishing set is published at the set's moment, the latest of its members', and
 // not at all while one of them has none (ADR 0084), as every post outside the set sees it. Inside
 // the set, a member waits for another's own moment, since the set goes out whole in one build, a
@@ -116,7 +120,7 @@ export function reckonTriggers(run) {
     if (typeof trigger.moment === 'string') return { at: trigger.moment };
     let first = null;
     for (const { post: other, terms } of candidates) {
-      if (other.id === post.id) continue;
+      if (other.id === post.id || other.tag !== post.tag) continue;
       const at = publishedAt(other, post);
       if (at === null || at < trigger.since) continue;
       if (!meets(trigger.published, { type: other.type.name, title: other.title ?? '', terms, at }, trigger.since)) continue;
@@ -150,10 +154,17 @@ export function reckonTriggers(run) {
   }
 }
 
+// A term's name in a post's language, where its file there gives one, else in the main language's.
+function termName(term, post) {
+  if (!term) return null;
+  const own = term.byTag.get(post.tag)?.name;
+  return typeof own === 'string' && own.trim() !== '' ? own.trim() : term.label;
+}
+
 /**
  * A post's triggers as its publish status shows them, in their rows: a moment, { moment,
  * happened }, or another post's publishing, { published, since, happened, by }, its conditions in
- * their rows, a type's with its `label` and a term's with its `name`, and `by` the title of the post whose publishing made it
+ * their rows, a type's with its `label` and a term's with its `name` in the post's language, and `by` the title of the post whose publishing made it
  * happen; `happened` whether it has, as the site stands at `run.now`.
  */
 export function shownTriggers(post, run) {
@@ -164,7 +175,7 @@ export function shownTriggers(post, run) {
     if (kindOf(trigger) === 'moment') return { moment: trigger.moment, happened };
     const published = trigger.published.map((conditions) => conditions.map((condition) => {
       const kind = kindOf(condition);
-      if (kind === 'term') return { ...condition, name: run.termsById.get(condition.term)?.label ?? condition.term };
+      if (kind === 'term') return { ...condition, name: termName(run.termsById.get(condition.term), post) ?? condition.term };
       if (kind === 'type') return { ...condition, label: run.site.types[condition.type]?.label ?? condition.type };
       return condition;
     }));
