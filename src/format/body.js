@@ -919,23 +919,23 @@ function htmlBlockOf(node, scope) {
 }
 
 // Whether a block is a part of a figure round a table that blank lines split into blocks: a
-// table with a figure's tag after it or a part of a figure beside it, or a part of a figure
-// beside a table.
+// table, or a figure that holds one, with a part of a figure beside it, a table with a figure's
+// tag after it, or a part of a figure beside a table.
 function inSplitFigure(node, value, table, beside) {
-  if (!table) return isFigurePart(node) && nextTo(beside, holdsTable);
+  if (!TABLE_TAG.test(value)) return isFigurePart(node) && nextTo(beside, holdsTable);
   const after = value.slice(Math.max(0, value.search(/<\/table\s*>/i)));
-  return FIGURE_TAG.test(after) || nextTo(beside, isFigurePart);
+  return (table && FIGURE_TAG.test(after)) || nextTo(beside, isFigurePart);
 }
 
 const TABLE_TAG = /<table[\s>]/i;
 // A figure's tag, or its figcaption's.
 const FIGURE_TAG = /<\/?fig(?:ure|caption)[\s>]/i;
 // A block of raw HTML that is a part of a figure and holds no table: one that opens a figure it
-// does not close, one that closes a figure, or one that holds a figcaption first.
+// does not close, one that closes a figure, or one that opens or closes a figcaption first.
 const isFigurePart = (node) => {
   const value = node?.type === 'html' ? node.value.trim() : '';
   if (TABLE_TAG.test(value)) return false;
-  return (/^<figure[\s>]/i.test(value) && !/<\/figure\s*>/i.test(value)) || /^<\/figure\s*>/i.test(value) || /^<figcaption[\s>]/i.test(value);
+  return (/^<figure[\s>]/i.test(value) && !/<\/figure\s*>/i.test(value)) || /^<\/figure\s*>/i.test(value) || /^<\/?figcaption[\s>]/i.test(value);
 };
 // A pipe table, or a block of raw HTML that holds a table.
 const holdsTable = (node) => node?.type === 'table' || (node?.type === 'html' && TABLE_TAG.test(node.value));
@@ -1103,7 +1103,10 @@ function structuredOf(node, html, scope, inFigure = false) {
   if (inFigure) {
     if (!bare('figcaption')) return bad('table-figure');
     const end = tokens.findIndex((token, at) => at > i && token.name === 'figcaption');
-    if (end !== -1 && tokens.slice(i + 1, end).some((token) => token.text?.includes('\n'))) return bad('table-note');
+    const between = end === -1 ? [] : tokens.slice(i + 1, end);
+    // A note of white space alone goes, its figure with it, over however many lines.
+    const blank = between.every((token) => token.text !== undefined && token.text.trim() === '');
+    if (!blank && between.some((token) => token.text?.includes('\n'))) return bad('table-note');
     const read = inlineUntil('figcaption', i + 1);
     if (read.problem !== undefined) return bad('table-shape', { tag: read.problem });
     i = read.next;
