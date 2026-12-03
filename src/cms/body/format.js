@@ -608,7 +608,7 @@ const LINES = new Set(['tableCaption', 'tableNote']);
 // pipe table when neither does. A caption or a note with no table beside it, or beside a table that
 // holds what the structured form cannot, is the paragraph it reads as, so that none of its text is
 // lost.
-function withCaptions(children) {
+function withTableLines(children) {
   const out = [];
   const asParagraph = (line) => {
     if (holdsText(line)) out.push({ type: 'paragraph', children: line.children });
@@ -673,12 +673,12 @@ export const writerOptions = (options) => ({
     [RAW_LINK]: rawLink,
     // A container's blocks, a table's caption with its table as at the top, inside its fences.
     [CONTAINER_TYPE](node, _, state, info) {
-      node.children = withCaptions(node.children);
+      node.children = withTableLines(node.children);
       return containerText(node.head, state.containerFlow(node, info));
     },
     root(node, _, state, info) {
       tidy(node);
-      node.children = withCaptions(node.children);
+      node.children = withTableLines(node.children);
       return state.containerFlow(node, info);
     },
     // A caption anywhere but above its table, or a note anywhere but under it, which the field
