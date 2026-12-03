@@ -30,13 +30,14 @@ export function termRoute(address) {
 // address }, the term's path, its slugs from the top, and its page's
 // address; a term whose parent the collection has not got has none. On a
 // site in one language, or without `language`, the terms at the
-// collection's root.
+// collection's root. A taxonomy without an address has none.
 export function termsWithPages(taxonomy, entries, language = null) {
   const folder = language?.prefix ? `${language.tag}/` : '';
   const own = entries.filter((entry) => entry.id.startsWith(folder) && !entry.id.slice(folder.length).includes('/'));
   const byId = new Map(own.map((entry) => [entry.id, entry]));
   const slugOf = (entry) => entry.id.slice(folder.length);
-  const template = addressTemplate(taxonomy, folder ? language : null);
+  const template = taxonomy?.address == null ? null : addressTemplate(taxonomy, folder ? language : null);
+  if (template === null) return [];
   const pathOf = (entry) => {
     const slugs = [slugOf(entry)];
     for (let next = entry; next.data.parent && slugs.length < 100;) {

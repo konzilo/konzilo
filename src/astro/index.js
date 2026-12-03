@@ -543,7 +543,7 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         // prefix, at the taxonomy's address in it.
         for (const taxonomy of Object.values(described?.taxonomies ?? {}).filter((one) => one?.address != null)) {
           if (typeof termPage !== 'string') {
-            throw new Error(`Konzilo: the site description gives the terms of ${taxonomy.name} pages at ${JSON.stringify(taxonomy.address)}, which the site's design does not give in konzilo({ termPage })`);
+            throw new Error(`Konzilo: the site description gives the terms of ${taxonomy.name} pages at ${typeof taxonomy.address === 'string' ? taxonomy.address : JSON.stringify(taxonomy.address)}, which the site's design does not give in konzilo({ termPage })`);
           }
           for (const language of termLanguages(languages)) {
             injectRoute({ pattern: termRoute(addressTemplate(taxonomy, language)), entrypoint: componentAt(fileURLToPath(config.root), termPage), prerender: true });
