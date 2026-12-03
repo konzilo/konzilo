@@ -50,7 +50,7 @@ export function readPattern(text) {
   if (!isPattern(text)) return { problem: said('refusal.pattern-start', { pattern: String(text) }) };
   if (text.length > PATTERN_LENGTH) return { problem: said('refusal.rule-pattern-long', { most: PATTERN_LENGTH }) };
   const outside = [...text].find((c) => c < '!' || c > '~');
-  if (outside !== undefined) return { problem: said('refusal.pattern-encoded', { pattern: text, character: JSON.stringify(outside) }) };
+  if (outside !== undefined) return { problem: said('refusal.pattern-encoded', { pattern: text, character: JSON.stringify(outside).slice(1, -1) }) };
   try {
     return { groups: parse(text) };
   } catch (error) {

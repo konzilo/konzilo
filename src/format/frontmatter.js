@@ -6,7 +6,7 @@ export function ownValue(stored, field) {
 }
 
 // A value as text, to the field's type.
-const not = (name, given) => ({ reason: { name: `refusal.${name}`, values: { value: JSON.stringify(given) } } });
+const not = (name, given) => ({ reason: { name: `refusal.${name}`, values: { value: given } } });
 
 const metaReaders = {
   string: (stored, { options }) => {

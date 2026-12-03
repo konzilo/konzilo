@@ -222,7 +222,7 @@ describe('an Admin\'s purge of a passage', () => {
           assert.match(await current.getByRole('alert').textContent(), /It cannot be purged while the current version of a file holds it/);
           assert.equal(await current.locator(`li[data-path="${saved.post}"] mark`).first().textContent(), passage);
           assert.match(await current.locator(`li[data-path="${saved.post}"]`).textContent(), /\(the current version\)/);
-          const link = current.getByRole('link', { name: `Open Articles “${saved.title}, changed”` });
+          const link = current.getByRole('link', { name: `Open Articles ‘${saved.title}, changed’` });
           assert.equal(await link.getAttribute('href'), `#/collections/articles/entries/${saved.id}`);
           assert.equal(await anna.page.getByRole('button', { name: 'Purge from every old revision…' }).count(), 0, 'no purge while a current version holds it');
 

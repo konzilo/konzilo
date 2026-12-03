@@ -59,7 +59,7 @@ const ANNEX = { id: 'd0c000000002', title: 'Annex', size: null, names: [] };
 describe('the document library\'s list', () => {
   test('says beside each entry its file\'s size, in thousands as the site says it, and the published and scheduled posts that name it', () => {
     useInterfaceLanguage('en');
-    assert.equal(aboutWords(ANNUAL), '2.5\u00a0MB · Named by “The annual report” and “Next year” (scheduled)');
+    assert.equal(aboutWords(ANNUAL), '2.5\u00a0MB · Named by ‘The annual report’ and ‘Next year’ (scheduled)');
     assert.equal(aboutWords(ANNEX), 'Named by no published or scheduled post');
     assert.deepEqual(aboutMarks([ANNUAL, ANNEX]), { 'document-library/d0c000000001': aboutWords(ANNUAL), 'document-library/d0c000000002': aboutWords(ANNEX) });
     useInterfaceLanguage('sv');
@@ -83,14 +83,14 @@ describe('the document library\'s list', () => {
 describe('deleting a document library entry', () => {
   test('is refused while a published or scheduled post names the document, naming those posts', () => {
     useInterfaceLanguage('en');
-    assert.equal(deletionRefusal({ documents: [ANNUAL, ANNEX], unread: [] }, ['document-library/d0c000000001']), '“Annual report” was not deleted, since a published or scheduled post names it: “The annual report” and “Next year” (scheduled). Take the document out of them first.');
-    assert.match(deletionRefusal({ documents: [ANNUAL, ANNEX], unread: [] }, ['document-library/d0c000000002', 'document-library/d0c000000001']), /^“Annual report” was not deleted/);
+    assert.equal(deletionRefusal({ documents: [ANNUAL, ANNEX], unread: [] }, ['document-library/d0c000000001']), '‘Annual report’ was not deleted, since a published or scheduled post names it: ‘The annual report’ and ‘Next year’ (scheduled). Take the document out of them first.');
+    assert.match(deletionRefusal({ documents: [ANNUAL, ANNEX], unread: [] }, ['document-library/d0c000000002', 'document-library/d0c000000001']), /^‘Annual report’ was not deleted/);
   });
 
   test('is refused while a post cannot be read, which may name it, naming that post', () => {
     useInterfaceLanguage('en');
     const unread = ['reports/ffffffffffff.md', 'articles/sv-SE/eeeeeeeeeeee.md'];
-    assert.equal(deletionRefusal({ documents: [ANNUAL, ANNEX], unread }, ['document-library/d0c000000002']), '“Annex” was not deleted, since whether a post names it cannot be told while these files cannot be read: reports/ffffffffffff.md and articles/sv-SE/eeeeeeeeeeee.md. Correct them first.');
+    assert.equal(deletionRefusal({ documents: [ANNUAL, ANNEX], unread }, ['document-library/d0c000000002']), '‘Annex’ was not deleted, since whether a post names it cannot be told while these files cannot be read: reports/ffffffffffff.md and articles/sv-SE/eeeeeeeeeeee.md. Correct them first.');
     useInterfaceLanguage('sv');
     assert.equal(deletionRefusal({ documents: [ANNEX], unread: unread.slice(0, 1) }, ['document-library/d0c000000002']), '”Annex” raderades inte, eftersom det inte går att se om ett inlägg nämner det så länge de här filerna inte kan läsas: reports/ffffffffffff.md. Rätta dem först.');
   });

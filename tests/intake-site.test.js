@@ -135,7 +135,7 @@ describe('the site settings', () => {
     const refused = run({ 'settings.json': { seats: 'many', search: { types: { story: { title: '{{ post.nope }}' } } }, tagManager: { container: 'nope' } } }, site);
     assert.deepEqual(refused.refusals.map((one) => one.setting), ['seats', 'search.types.story.title', 'tagManager.container']);
     assert.equal(refused.refusals[0].file, 'settings.json');
-    assert.equal(refused.refusals[0].reason, 'the site cannot publish "many" as a whole number');
+    assert.equal(refused.refusals[0].reason, 'the site cannot publish ‘many’ as a whole number');
     assert.equal(written(refused)['settings.json'], undefined);
     assert.equal(written(refused)['consent.json'], undefined, 'and with it the registry, which takes its texts from it');
   });
@@ -143,7 +143,7 @@ describe('the site settings', () => {
   test('a post with no page now is left out, with a warning', () => {
     const none = run({ 'settings.json': { contact: 'contactpage0' }, 'pages/contactpage0.md': page('contact', { status: 'draft' }) }, site);
     assert.equal(settingsOf(none).contact, undefined);
-    assert.match(none.warnings[0].reason, /"The contact", which has no page now/);
+    assert.match(none.warnings[0].reason, /‘The contact’, which has no page now/);
   });
 
   test('a choice of what no page can show is refused', () => {
@@ -166,8 +166,8 @@ describe('a setting of the type insert', () => {
 
   test('a post not published, or gone, is left out with a warning, and the rest is published', () => {
     for (const [files, words] of [
-      [{ 'notes/notenotenote.md': note({ status: 'draft' }) }, /the setting callout chooses "Join us", which is not published now, so it is left out until it is/],
-      [{}, /the setting callout chooses "notenotenote", which is not published now, so it is left out until it is/],
+      [{ 'notes/notenotenote.md': note({ status: 'draft' }) }, /the setting callout chooses ‘Join us’, which is not published now, so it is left out until it is/],
+      [{}, /the setting callout chooses ‘notenotenote’, which is not published now, so it is left out until it is/],
     ]) {
       const left = run({ 'settings.json': { callout: 'notenotenote', footerText: 'Open.' }, ...files }, site);
       assert.deepEqual(left.refusals, []);
@@ -186,7 +186,7 @@ describe('a setting of the type insert', () => {
     assert.equal(settingsOf(other).callout, undefined);
     assert.equal(settingsOf(other).footerText, 'Open.');
     assert.equal(other.warnings[0].setting, 'callout');
-    assert.equal(other.warnings[0].reason, 'the setting callout chooses "The contact", which is not one of the notes, so it is left out; choose one of them');
+    assert.equal(other.warnings[0].reason, 'the setting callout chooses ‘The contact’, which is not one of the notes, so it is left out; choose one of them');
   });
 
   // The file a refused post was last published with is chosen only where it is in the type's
@@ -200,7 +200,7 @@ describe('a setting of the type insert', () => {
     assert.ok(!kept.refusals.some((one) => one.setting), 'the settings are not');
     assert.equal(settingsOf(kept).callout, undefined);
     assert.equal(settingsOf(kept).footerText, 'Open.');
-    assert.match(kept.warnings.find((one) => one.setting === 'callout').reason, /the setting callout chooses "Join us", which is not published now/);
+    assert.match(kept.warnings.find((one) => one.setting === 'callout').reason, /the setting callout chooses ‘Join us’, which is not published now/);
   });
 
   test('comes back from what the intake writes as the chosen post\'s ID', () => {
@@ -231,7 +231,7 @@ describe('a setting of the type insert', () => {
     assert.deepEqual(settingsOf(both, 'settings/en-GB.json').callout, { title: 'Join us', file: 'notes/en-GB/join-us.md' });
     const one = run({ 'settings.json': { callout: 'notenotenote' }, 'notes/sv-SE/notenotenote.md': note({ title: 'Kom', slug: 'kom' }) }, several);
     assert.deepEqual(settingsOf(one, 'settings/en-GB.json').callout, { title: 'Kom', file: 'notes/sv-SE/kom.md' });
-    assert.match(one.warnings.find((warning) => warning.setting === 'callout').reason, /"Kom", which has no translation in en-GB/);
+    assert.match(one.warnings.find((warning) => warning.setting === 'callout').reason, /‘Kom’, which has no translation in en-GB/);
   });
 });
 
@@ -261,8 +261,8 @@ describe('a type\'s structured data type', () => {
     const { types } = settingsOf(result).search;
     assert.deepEqual([types.article.schema, types.page.schema, types.event.schema], ['Article', 'NewsArticle', 'BlogPosting']);
     assert.deepEqual(result.warnings.filter(({ setting }) => setting?.endsWith('.schema')).map(({ setting, reason }) => [setting, reason]), [
-      ['search.types.article.schema', 'articles cannot have "WebPage" as their structured data type, so it is left out and their default applies; choose one of Article, BlogPosting or NewsArticle'],
-      ['search.types.event.schema', 'events cannot have "ContactPage" as their structured data type, so it is left out and their default applies; choose one of BlogPosting or Article'],
+      ['search.types.article.schema', 'articles cannot have ‘WebPage’ as their structured data type, so it is left out and their default applies; choose one of Article, BlogPosting or NewsArticle'],
+      ['search.types.event.schema', 'events cannot have ‘ContactPage’ as their structured data type, so it is left out and their default applies; choose one of BlogPosting or Article'],
     ]);
   });
 
@@ -640,8 +640,8 @@ Text.
   test('a wrong value says so, naming the field', () => {
     const { refusals } = run({ 'articles/aaaaaaaaaaaa.md': article({ rating: 'high', eventDay: '2026-13-45' }) }, site);
     assert.deepEqual(refusals.map(({ field, reason }) => [field.name, reason]), [
-      ['eventDay', 'the site cannot publish "2026-13-45" as a date'],
-      ['rating', 'the site cannot publish "high" as a number'],
+      ['eventDay', 'the site cannot publish ‘2026-13-45’ as a date'],
+      ['rating', 'the site cannot publish ‘high’ as a number'],
     ]);
   });
 });

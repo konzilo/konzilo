@@ -343,7 +343,7 @@ describe('the live preview', () => {
       await page.goto(`${site.origin.preview}/pages/a-refused-page/`);
       await page.getByRole('heading', { level: 1, name: 'This page cannot be published yet' }).waitFor({ timeout: ON_THE_PAGE });
       const said = await page.locator('main').textContent();
-      assert.match(said, /what is saved of “A <b>bold<\/b> page”/);
+      assert.match(said, /what is saved of ‘A <b>bold<\/b> page’/);
       assert.match(said, /the field Title: the site cannot publish a title holding HTML/);
 
       // Each page's toolbar says its status, and leads an Admin to its form, or, where the page is
