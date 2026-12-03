@@ -805,6 +805,21 @@ describe('the canonical address', () => {
     assert.deepEqual(canonicalOf(made, 'pages').address, { 'sv-SE': '/sv/sidor/{path}/', 'en-GB': '/en/pages/{path}/' });
   });
 
+  test('on a site in several languages gives the slug\'s link the address in the language of the pane, as the canonical address has it', () => {
+    const given = declared();
+    delete given.language;
+    given.languages = ['sv_SE', 'en_GB'];
+    given.types.page.address = { sv_SE: '/sidor/{path}/', en_GB: '/pages/{path}/' };
+    const made = cmsConfig(siteDescription(given), place);
+    const slugOf = (name) => field(made.collections.find((one) => one.name === name).fields, 'slug');
+    assert.deepEqual(slugOf('articles').address, { 'sv-SE': '/sv/{slug}/', 'en-GB': '/en/{slug}/' });
+    assert.deepEqual(slugOf('pages').address, { 'sv-SE': '/sv/sidor/{path}/', 'en-GB': '/en/pages/{path}/' });
+    // A site in one language keeps its slug as it was: its type's address, and no language.
+    const alone = field(collection('pages').fields, 'slug');
+    assert.equal(alone.address, '/pages/{path}/');
+    assert.equal(alone.i18n, undefined);
+  });
+
   test('of a type whose address holds a term names the field and the term files the form reads it from, as the slug\'s link does', () => {
     const given = declared();
     given.types.article.address = '/{category}/{year}/{slug}/';
@@ -1208,11 +1223,12 @@ describe('the form\'s field groups', () => {
       if (typeof type.address === 'string') type.address = { sv_SE: type.address, en_GB: type.address.replace(/^\/(?=[a-z]+\/)/, '/en-') };
     }
     const { fields } = cmsConfig(siteDescription(declared), place).collections[0];
-    // Sveltia keeps a field's language as a whole, so the slug, alike in each, is a group apart.
-    assert.deepEqual(fields.slice(0, 3).map((one) => one.name), ['group-name', 'group-slug', 'group-status']);
+    // A translation's slug is its own (ADR 0042), so it stands in the name's group, as on a site
+    // in one language.
+    assert.deepEqual(fields.slice(0, 2).map((one) => one.name), ['group-name', 'group-status']);
+    assert.equal(field(fields, 'group-slug'), undefined);
     assert.equal(field(fields, 'group-name').i18n, true);
-    assert.deepEqual(field(fields, 'group-name').fields.map((one) => [one.name, one.i18n]), [['title', true], ['breadcrumb', true]]);
-    assert.equal(field(fields, 'group-slug').i18n, 'duplicate');
+    assert.deepEqual(field(fields, 'group-name').fields.map((one) => [one.name, one.i18n]), [['title', true], ['breadcrumb', true], ['slug', true]]);
     assert.equal(field(fields, 'group-status').i18n, 'duplicate');
     assert.equal(field(fields, 'group-terms').i18n, 'duplicate');
     assert.equal(field(fields, 'group-headline').i18n, true);

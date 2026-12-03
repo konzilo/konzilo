@@ -568,8 +568,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       ? { name: 'title', label: say('workingName'), hint: say('workingNameHint'), widget: 'string', required: true, ...within(TRANSLATED) }
       : { name: 'title', label: say('title'), widget: 'string', required: true, ...within(TRANSLATED) };
     // Shown, and changed on purpose; a new post's follows its name in breadcrumbs, which is its
-    // default too.
-    const slug = { name: 'slug', label: say('slug'), widget: SLUG_WIDGET, address: typeof type.address === 'string' ? type.address : null, ...addressTerms(type), computed: 'slug', required: false, ...within(SAME_IN_EACH) };
+    // default too. On a site in several languages each translation's is its own, made from its own
+    // name, and links to the address in its pane's language (ADR 0042).
+    const slug = { name: 'slug', label: say('slug'), widget: SLUG_WIDGET, address: ownAddress(type), ...addressTerms(type), computed: 'slug', required: false, ...within(TRANSLATED) };
     const status = {
       name: 'status',
       label: say('status'),
@@ -632,11 +633,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       });
     };
     const parts = {
-      // On a site in several languages the name is each language's and the slug alike in each,
-      // which Sveltia keeps of a field as a whole, so the slug is a group of its own there.
-      name: () => (several
-        ? [coreGroup('name', say('groupName'), [title, fieldOf('breadcrumb')].filter(Boolean)), coreGroup('slug', say('slug'), [slug])]
-        : coreGroup('name', say('groupName'), [title, fieldOf('breadcrumb'), slug].filter(Boolean))),
+      name: () => coreGroup('name', say('groupName'), [title, fieldOf('breadcrumb'), slug].filter(Boolean)),
       // The date and time under the status's choices, with no label of its own, and the time zone,
       // which Sveltia names, under them.
       status: () => coreGroup('status', date ? say('groupStatus') : say('status'), [status, date && { ...date, labelled: false, hiddenWhen: 'scheduledByTriggers' }, triggers, publishedWith, translationsTogether].filter(Boolean)),
