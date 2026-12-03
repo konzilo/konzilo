@@ -102,7 +102,8 @@ export function notFoundPage({ config, credential = signedInCredential, lock = n
     if (shown.adminOnly) return page(h('p', { className: 'konzilo-not-found-note' }, say('notFound.adminOnly')));
     return page(
       h('p', { className: 'konzilo-not-found-note' }, say('notFound.intro')),
-      h('p', { className: 'konzilo-not-found-told', role: told?.alert ? 'alert' : 'status' }, told?.words ?? ''),
+      h('p', { className: 'konzilo-not-found-told', role: 'status' }, told && !told.alert ? told.words : ''),
+      h('p', { className: 'konzilo-not-found-told', role: 'alert' }, told?.alert ? told.words : ''),
       shown.addresses.length === 0
         ? h('p', { className: 'konzilo-not-found-note', role: 'status' }, say('notFound.none'))
         : h('table', { className: 'konzilo-not-found-table' },
