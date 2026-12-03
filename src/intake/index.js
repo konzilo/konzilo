@@ -17,7 +17,7 @@ import { TRIGGERS, triggersGiven } from '../format/triggers.js';
 import { documentFile, entrySlug, factsFile } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { siteDescription } from '../site-description.js';
-import { addressWanted, allOthers, earlier, holdAddresses, oldAddressesOf } from './addresses.js';
+import { addressWanted, allOthers, copiedOthers, earlier, holdAddresses, oldAddressesOf } from './addresses.js';
 import { climb, contextFor, handsFor } from './hands.js';
 import { emptyLedger, lapsedOf, ledgerFile, nextLedger, normalLedger, withReleased } from './ledger.js';
 import { bodyProblems, fieldsOf, fileText, momentOf, otherAddressesIn, publishedHash, slugOf, writtenBody } from './post-file.js';
@@ -76,19 +76,22 @@ const STATUSES = new Set(POST_STATUSES);
 // A post a trigger counted as published that is refused, or held back by its publishing set, in the
 // end published nothing: the run is made again without it, until every post that went out by its
 // triggers went out by posts that did. A member of a publishing set refused once the sets were
-// reckoned holds back the others: the run is made again with it holding them (ADR 0084).
+// reckoned holds back the others: the run is made again with it holding them, and refused as it
+// was, since what refused it, such as an address another member gives too, would no longer stand
+// once the member it stood against is held, and the set goes out together or not at all (ADR 0084).
 export function intake(options) {
   const site = siteDescription(options.site);
   const clock = typeof options.now === 'function' ? options.now() : options.now;
   const excluded = new Set();
-  const refusedBefore = new Set();
+  // Each member refused once the sets were reckoned, by its key, with its refusals.
+  const refusedBefore = new Map();
   for (;;) {
     const run = intakeOnce({ ...options, site, now: clock }, excluded, refusedBefore);
     const unpublished = [...run.counted].filter((key) => (run.refused.has(key) || run.posts.get(key)?.heldBack) && !excluded.has(key));
     const holding = refusedInSets(run).filter((key) => !refusedBefore.has(key));
     if (unpublished.length === 0 && holding.length === 0) return assemble(run);
     for (const key of unpublished) excluded.add(key);
-    for (const key of holding) refusedBefore.add(key);
+    for (const key of holding) refusedBefore.set(key, run.refused.get(key));
   }
 }
 
@@ -125,12 +128,14 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
   run.posts = new Map(run.source.posts.map((post) => [post.key, post]));
   run.postsById = groupBy(run.source.posts, (post) => post.id);
   for (const post of run.source.posts) ownStateOf(post, run);
+  for (const post of run.source.posts) keepRefusedBefore(post, run);
   reckonWholes(run);
   releaseByTriggers(run);
   holdSets(run);
   for (const post of run.source.posts) previewStateOf(post, run);
   chooseStartPage(run);
   for (const post of run.source.posts) if (post.on) checkPost(post, run);
+  copiedOthers(run);
   settle(run);
   // The posts whose publishing released another, which must be published themselves.
   run.counted = new Set(run.source.posts.filter((post) => post.triggers && post.on && !post.out).flatMap((post) => post.happened.flat().filter(({ by, at }) => by && at <= post.dated).map(({ by }) => by.key)));
@@ -428,6 +433,16 @@ function chooseStartPage(run) {
   post.startPage = true;
 }
 
+// A member of a publishing set refused in an earlier run of this one, which holds the others back,
+// is refused as it was, and holds what its kept file held, as a Reviewer's change is.
+function keepRefusedBefore(post, run) {
+  const before = run.refusedBefore.get(post.key);
+  if (!before || run.refused.has(post.key)) return;
+  post.on = true;
+  post.held = true;
+  run.refused.set(post.key, before);
+}
+
 // A post's own problems, what no other post can change.
 function checkPost(post, run) {
   if (post.unreadable || post.keepsNothing || post.gone || post.held) return;
@@ -517,6 +532,7 @@ function writePost(post, run) {
       ...(post.passed && !post.setDated ? [{ field: post.momentField ?? 'date', reason: say('warning.scheduled-passed', { moment: { moment: post.passed } }) }] : []),
       ...(post.passedTriggers && !post.setDated ? [{ field: TRIGGERS, reason: say('warning.triggers-passed', { moment: { moment: post.passedTriggers } }) }] : []),
       ...droppedWarnings(post),
+      ...(post.copyWarnings ?? []),
       ...warnings.map((warning) => inBody(warning, post)),
       ...fields.warnings,
     ],

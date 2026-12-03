@@ -7,6 +7,7 @@ import { momentOf } from '../format/moment.js';
 import { keyOf, REDIRECTS_FILE, reservedBy, SHOW } from '../format/redirects.js';
 import { START_ADDRESS, startFile } from '../format/start-page.js';
 import { otherAddressesIn, slugOf } from './post-file.js';
+import { translationSetOf } from './publishing-sets.js';
 import { releasedOf } from './ledger.js';
 import { refuse } from './run.js';
 import { termPagesOf } from './terms.js';
@@ -210,10 +211,42 @@ const targetKey = (to) => {
 
 const pagedList = (post) => /^::post-list\{[^}]*\bpages="true"/m.test(post.body);
 
+// A post's other addresses, its own and the rules that lead to it, but the copies of another
+// translation's that it holds as files written before do (copiedOthers()).
 export function allOthers(post) {
-  const own = otherAddressesIn(post).list ?? [];
+  const own = (otherAddressesIn(post).list ?? []).filter(({ address }) => !post.copiedOthers?.has(address));
   const known = new Set(own.map(({ address }) => keyOf(address)));
   return [...own, ...(post.ruleOthers ?? []).filter(({ address }) => !known.has(keyOf(address)))];
+}
+
+// On a site in several languages, translations of one post whose other addresses are the same,
+// address for address and answer for answer, as every file written while the list was alike in
+// every language holds them, are read as written then: the translation in the first of the site's
+// languages among them, the main language's where it is one, holds each address, and each other's
+// copies are left out, `post.copiedOthers`, with a warning naming the address, `post.copyWarnings`,
+// until an editor takes them out (ADR 0036). Whatever else two translations share is refused as any
+// address two holders give is. Which translation holds the addresses goes by the source alone, so
+// that it stays the same whatever each translation's status.
+export function copiedOthers(run) {
+  if (!run.several) return;
+  const order = (post) => run.site.languages.indexOf(post.language);
+  const listed = run.source.posts.filter((post) => !post.gone && !post.unreadable && (otherAddressesIn(post).list ?? []).length > 0);
+  const sameList = (post) => JSON.stringify(otherAddressesIn(post).list.map(({ address, answer }) => [address, String(answer)]).sort());
+  const groups = new Map();
+  for (const post of listed) {
+    const key = `${translationSetOf(post)}\n${post.type.name}\n${sameList(post)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(post);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const [holder, ...copies] = [...group].sort((a, b) => order(a) - order(b));
+    for (const post of copies) {
+      const { list } = otherAddressesIn(post);
+      post.copiedOthers = new Set(list.map(({ address }) => address));
+      post.copyWarnings = list.map(({ address }) => address).sort().map((address) => ({ field: 'otherAddresses', reason: say('warning.other-copy', { address, language: holder.language?.tag ?? holder.tag }) }));
+    }
+  }
 }
 
 // What of the site's own holds an address, in words, or null.

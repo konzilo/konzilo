@@ -172,6 +172,17 @@ describe('the site in two languages the suites share', () => {
       assert.match(at(POSTS.child.sv_SE.address), /href="\/sv\/sidor\/om-oss\/"/);
     });
 
+    test('answers each translation\'s other address with its own page: a redirect to it, or the page shown there', () => {
+      const { en_GB: english, sv_SE: swedish } = POSTS.article;
+      const rules = readFileSync(join(repository, 'dist/_redirects'), 'utf8');
+      assert.match(rules, new RegExp(`^${english.other.address} ${english.address} ${english.other.answer}$`, 'm'));
+      assert.doesNotMatch(rules, new RegExp(`^${swedish.other.address} `, 'm'), 'a page shown there is no rule');
+      const shown = at(swedish.other.address);
+      assert.match(shown, /<html lang="sv-SE"/);
+      assert.match(shown, new RegExp(swedish.title));
+      assert.match(shown, new RegExp(`<link rel="canonical" href="${ORIGIN}${swedish.address}"`));
+    });
+
     test('lists each page in the sitemap with its translation as its alternate', () => {
       const sitemap = readFileSync(join(repository, 'dist/sitemap.xml'), 'utf8');
       for (const [type, { en_GB: english, sv_SE: swedish }] of translated()) {

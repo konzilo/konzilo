@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { readSiteRules, saveChange } from '../src/cms/redirects/client.js';
-import { AT_ONCE, changedOld, pageOf, ruleOf, rowsFound, rowsOf, withoutRule, withPatternOrder, withRelease, withRule } from '../src/cms/redirects/rules.js';
+import { AT_ONCE, changedOld, formOf, pageOf, ruleOf, rowsFound, rowsOf, withoutRule, withPatternOrder, withRelease, withRule } from '../src/cms/redirects/rules.js';
 import { pause, rulesForgejo, SIGNED_IN, SOURCE } from './lib/rules-forgejo.js';
 
 const HARBOUR = { id: 'aaaaaaaaaaaa', type: 'article', collection: 'articles', title: 'The harbour', status: 'published', published: true, address: '/the-harbour/', others: [{ address: '/campaign/', answer: 302 }, { address: '/harbour-sale/', answer: 'show' }], old: ['/harbour/', '/gone-elsewhere/'] };
@@ -79,6 +79,19 @@ describe('the list', () => {
     assert.equal(draft.find((row) => row.source === '/beacon/').waiting, true);
     assert.equal(draft.find((row) => row.source === '/to-lighthouse/').waiting, true);
     assert.equal(draft.find((row) => row.source === '/campaign/').waiting, false);
+  });
+
+  // Each translation is a post of its own in the service's list, with its language (ADR 0042).
+  test('lists each translation\'s other addresses on a site in several languages, each leading to that translation\'s form', () => {
+    const english = { ...HARBOUR, language: 'en-GB', others: [{ address: '/harbour-sale/', answer: 301 }] };
+    const swedish = { ...HARBOUR, language: 'sv-SE', title: 'Hamnen', address: '/sv/hamnen/', others: [{ address: '/hamnrea/', answer: 'show' }] };
+    const translated = rowsOf({ rules: [], posts: [english, swedish], terms: [] }).filter((row) => row.kind === 'other');
+    assert.deepEqual(translated.map((row) => [row.source, row.answer, row.target.post.title, formOf(row.target.post)]), [
+      ['/hamnrea/', 'show', 'Hamnen', '#/collections/articles/entries/aaaaaaaaaaaa?_locale=sv-SE'],
+      ['/harbour-sale/', 301, 'The harbour', '#/collections/articles/entries/aaaaaaaaaaaa?_locale=en-GB'],
+    ]);
+    assert.equal(formOf(HARBOUR), '#/collections/articles/entries/aaaaaaaaaaaa', 'and on a site in one language, the post\'s form');
+    assert.equal(formOf(PORTS), '#/collections/topics/entries/tttttttttttt');
   });
 
   test('marks a rule of the file the intake refuses, with the intake\'s reason, and keeps the rest', () => {

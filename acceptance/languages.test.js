@@ -237,4 +237,52 @@ describe('a site in two languages, in Compose', () => {
     assert.deepEqual(session.seen.errors, []);
     assert.deepEqual(session.seen.refused, []);
   });
+
+  // Each translation has its own other addresses (ADR 0036): the article's, in the fixture, lead to
+  // its English page and show its Swedish one.
+  test('answers each translation\'s other address with its own page, a redirect to it or the page shown there', async () => {
+    const { en_GB: english, sv_SE: swedish } = POSTS.article;
+    const moved = await get(`${site.origin.site}${english.other.address}`, { redirect: 'manual' });
+    assert.equal(moved.status, english.other.answer);
+    assert.equal(new URL(moved.headers.get('location'), site.origin.site).pathname, english.address);
+    const shown = await onTheSite(swedish.other.address, swedish.title);
+    assert.match(shown, /<html lang="sv-SE"/, shown.slice(0, 200));
+  });
+
+  test('lists each translation\'s other address on the Redirects page, each leading to that translation\'s form, where a list that repeats the other\'s address is refused at Save', async () => {
+    const { page } = session;
+    const { en_GB: english, sv_SE: swedish } = POSTS.article;
+    await page.evaluate(() => {
+      window.location.hash = '#/pages/redirects';
+    });
+    const table = page.getByRole('table', { name: 'The rules the site answers with, in the order it answers an address' });
+    const row = (one) => table.locator(`tr[data-source="${one.other.address}"][data-kind="other"]`);
+    for (const one of [english, swedish]) await row(one).waitFor({ timeout: 60_000 });
+    const open = row(swedish).getByRole('link', { name: 'Open the post' });
+    assert.match(await open.getAttribute('href'), /\/entries\/[0-9a-f]{12}\?_locale=sv-SE$/);
+    assert.match(await row(english).getByRole('link', { name: 'Open the post' }).getAttribute('href'), /\?_locale=en-GB$/);
+    await open.click();
+    const pane = page.locator(`.pane[data-mode="edit"][data-locale="${TAG.sv_SE}"]`);
+    await pane.waitFor({ timeout: 60_000 });
+    assert.equal(await page.locator('.pane[data-mode="edit"]').first().getAttribute('data-locale'), TAG.sv_SE, 'the Swedish translation\'s form first');
+
+    // The Swedish list holds its own address alone; one more, the English one's, is refused at Save.
+    const others = pane.locator('section.field[data-key-path="otherAddresses"]');
+    // Sveltia draws a long form's last fields as it is scrolled to them.
+    for (let tries = 0; tries < 20 && (await others.count()) === 0; tries += 1) {
+      await pane.locator('section.field').last().scrollIntoViewIfNeeded();
+      await page.waitForTimeout(250);
+    }
+    await others.scrollIntoViewIfNeeded();
+    await others.getByRole('button', { name: /^Add .?other address.?$/ }).click();
+    const added = pane.locator('[data-key-path="otherAddresses.1.address"] input');
+    await added.fill(english.other.address);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const dialog = page.getByRole('alertdialog');
+    await dialog.getByText(`${english.other.address} is already an other address of the English (United Kingdom) translation, and an address leads to one translation alone. Take it out of the Swedish (Sweden) list or out of the English (United Kingdom) one.`).waitFor();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    const [, id] = /\/entries\/([0-9a-f]{12})/.exec(await page.evaluate(() => window.location.hash));
+    const saved = await sourceFile(`articles/${TAG.sv_SE}/${id}.md`);
+    assert.ok(saved.includes(swedish.other.address) && !saved.includes(english.other.address), `nothing is saved: ${saved}`);
+  });
 });

@@ -15,6 +15,7 @@ import { siteAstroConfig } from '../src/astro/site-config.js';
 import { designRatios } from '../src/design-ratios.js';
 import { demoSource } from '../src/demo-source.js';
 import { SCHEMA_TYPES, SEO_KEYS, siteDescription } from '../src/site-description.js';
+import { twoLanguages } from './lib/two-languages.js';
 
 const file = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const place = { forgejo: 'http://localhost:4403', repository: 'lantern/source', clientId: 'the-client', site: 'http://localhost:4401' };
@@ -1230,6 +1231,21 @@ describe('the form\'s field groups', () => {
     assert.equal(field(fields, 'group-set').i18n, 'duplicate');
     assert.equal(field(fields, 'group-terms').i18n, 'duplicate');
     assert.equal(field(fields, 'group-headline').i18n, true);
+  });
+
+  // Each translation has its own other addresses, written in its own pane, and a new translation's
+  // list starts empty, as a field per language does in Sveltia (ADR 0036, ADR 0042).
+  test('give each translation its own other addresses on a site in several, and nothing of a language on a site in one', () => {
+    const several = cmsConfig(twoLanguages(), place);
+    for (const collection of several.collections.filter((one) => one.fields?.some((each) => each.name === 'otherAddresses'))) {
+      const other = field(collection.fields, 'otherAddresses');
+      assert.equal(other.i18n, true, collection.name);
+      assert.deepEqual(other.fields.map((one) => [one.name, one.i18n]), [['address', true], ['answer', true]], collection.name);
+      assert.equal(Object.hasOwn(other, 'default'), false, `${collection.name}: a new translation's list starts empty`);
+    }
+    const one = field(config.collections[0].fields, 'otherAddresses');
+    assert.equal(Object.hasOwn(one, 'i18n'), false);
+    assert.deepEqual(one.fields.map((each) => Object.hasOwn(each, 'i18n')), [false, false]);
   });
 
   test('group the core\'s fields of a site\'s own type as the built-in types group them, so that a field is in the same group in every form', () => {
