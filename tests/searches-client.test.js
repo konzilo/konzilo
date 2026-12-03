@@ -9,7 +9,7 @@ import { describe, test } from 'node:test';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { deleteSearch, downloadSearches, readSearches } from '../src/cms/searches-without-results/client.js';
 
-const LISTED = { searches: [{ words: 'quetzal', count: 2, last: '2026-12-01T10:00:00.000Z' }] };
+const LISTED = { searches: [{ words: 'quetzal', language: null, count: 2, last: '2026-12-01T10:00:00.000Z' }], keptDays: 30 };
 
 // A service that answers as it is told to, and notes what it was asked.
 function service(status, body = {}) {
@@ -29,10 +29,14 @@ describe('the searches without results, from the service', () => {
     assert.deepEqual(stand.asked.map(({ path, method, authorization }) => [path, method, authorization]), [['/_konzilo/searches-without-results', 'GET', 'token mine']]);
   });
 
-  test('delete an entry by its words, and give the entries left, or say that it was gone already', async () => {
-    const stand = service(200, { searches: [] });
-    assert.deepEqual(await deleteSearch({ credential: () => 'token mine', words: 'a name', ask: stand.ask }), { searches: [] });
-    assert.deepEqual(stand.asked.map(({ path, method, type, body }) => [path, method, type, body]), [['/_konzilo/searches-without-results/deleted', 'POST', 'application/json', '{"words":"a name"}']]);
+  test('delete an entry by its words and its language, and give the entries left, or say that it was gone already', async () => {
+    const stand = service(200, { searches: [], keptDays: 30 });
+    assert.deepEqual(await deleteSearch({ credential: () => 'token mine', words: 'a name', ask: stand.ask }), { searches: [], keptDays: 30 });
+    await deleteSearch({ credential: () => 'token mine', words: 'a name', language: 'sv_SE', ask: stand.ask });
+    assert.deepEqual(stand.asked.map(({ path, method, type, body }) => [path, method, type, body]), [
+      ['/_konzilo/searches-without-results/deleted', 'POST', 'application/json', '{"words":"a name","language":null}'],
+      ['/_konzilo/searches-without-results/deleted', 'POST', 'application/json', '{"words":"a name","language":"sv_SE"}'],
+    ]);
     assert.deepEqual(await deleteSearch({ credential: () => 'token mine', words: 'a name', ask: service(404).ask }), { gone: true });
   });
 

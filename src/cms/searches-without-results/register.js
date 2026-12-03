@@ -1,6 +1,6 @@
 // The *Searches without results* page in Sveltia (ADR 0053), on a site with search: the words
-// visitors searched for and found nothing by, for Admins and Editors, which the service decides,
-// exported as CSV and deleted one by one.
+// visitors searched the site for without finding anything, for Admins and Editors, which the
+// service decides, exported as CSV and deleted one by one.
 
 import { say } from '../interface-language.js';
 import { searchesPage } from './view.js';

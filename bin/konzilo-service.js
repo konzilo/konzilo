@@ -53,13 +53,14 @@ import { mailDuty } from '../src/service/mail.js';
 import { mailDelivery } from '../src/service/mail-delivery.js';
 import { notFoundLog } from '../src/service/not-found.js';
 import { retentionDuty } from '../src/service/retention.js';
-import { SEARCH_FILE, searchesWithoutResults } from '../src/service/searches-without-results.js';
+import { searchesWithoutResults } from '../src/service/searches-without-results.js';
 import { openStore, STORE_FILE } from '../src/service/store.js';
 import { thumbnails } from '../src/service/thumbnails.js';
 import { violationsDuty } from '../src/service/violations.js';
 import { visitorsService } from '../src/service/visitors.js';
 import { shareServerSettings } from '../src/share-settings.js';
 import { readSiteDescriptionWithoutTakenComponents, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
+import { SEARCH_FILE } from '../src/typesense.js';
 
 // In the site's folder, which Compose mounts whole, so that a description replaced is seen.
 const DESCRIPTION = `/site/${SITE_DESCRIPTION_FILE}`;
@@ -180,7 +181,7 @@ function editors(store) {
   };
   fold();
   setInterval(fold, FOLD_EVERY).unref();
-  const searches = searchesWithoutResults({ log: SEARCHES_LOG, counts: SEARCHES_COUNTS, search: SEARCH, typesense: TYPESENSE, language: () => described()?.language ?? null });
+  const searches = searchesWithoutResults({ log: SEARCHES_LOG, counts: SEARCHES_COUNTS, search: SEARCH, typesense: TYPESENSE, language: () => described()?.language ?? null, languages: () => (described()?.languages ?? []).map(({ locale }) => locale) });
   const foldSearches = () => searches.fold().catch((error) => console.error(`The log of searches without results could not be folded: ${error.message}`));
   foldSearches();
   setInterval(foldSearches, FOLD_EVERY).unref();

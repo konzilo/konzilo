@@ -1,12 +1,15 @@
 // The log of searches without results (ADR 0053), in a site in Compose, with an Admin, an Editor
 // and a Reviewer: real Caddy writes a line for each first page of a search with words, with the
-// time and the words alone, and the service folds the lines into its counts, asking real
-// Typesense, by the search the route runs, whether the words find anything. Words that find
-// something, a second page, a search by every post, words over 100 characters and a POST are not
-// counted, two searches whose words differ only in case and spaces are one entry, and nothing of
-// the visitor is in any file. On the *Searches without results* page, in each browser engine, an
-// Admin or an Editor finds the words, downloads them as CSV and deletes an entry after a
-// confirmation. A Reviewer, and anyone signed out, is told nothing.
+// time, the words and the language of the search's filter alone, and the service folds the lines
+// into its counts, asking real Typesense, by the search the route runs, whether the words find
+// anything. Words that find something, a second page, a search by every post, words over 100
+// characters and a POST are not counted, two searches whose words differ only in case and spaces
+// are one entry, the first page is one however its number is written, the site being in one
+// language a search's language changes nothing, and nothing of the visitor is in any file. On the
+// *Searches without results* page, in each browser engine, an Admin or an Editor finds the words,
+// downloads them as CSV and deletes an entry after a confirmation, focus going to *Cancel* as it
+// opens, back to *Delete* as it is cancelled, and to the message once the entry is deleted. A
+// Reviewer, and anyone signed out, is told nothing.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -93,21 +96,26 @@ describe('the log of searches without results', () => {
     const longest = 'q'.repeat(100);
     for (const q of ['Quetzalcoatl nowhere', '  QUETZALCOATL   nowhere ']) assert.equal((await search({ q, page: '1' })).body.found, 0);
     assert.equal((await search({ q: 'quetzalcoatl nowhere', filter_by: 'type:=nothing' })).body.found, 0, 'whatever its type and terms');
+    assert.equal((await search({ q: 'quetzalcoatl nowhere', page: '01', filter_by: 'language:=en_GB && type:=nothing' })).body.found, 0, 'whatever its language, on a site in one');
+    // Words over 100 characters as sent, which are not once trimmed.
+    await search({ q: `${' '.repeat(150)}padded   nowhere ` });
     assert.ok((await search({ q: 'harbour' })).body.found > 0);
     await search({ q: 'secondpagenowhere', page: '2' });
     await search({ q: '*', filter_by: '' });
     await search({ q: longest });
     await search({ q: `${longest}q` });
+    await search({ q: 'q'.repeat(401) });
     assert.equal((await search({ q: 'postednowhere' }, { method: 'POST' })).status, 405);
-    assert.deepEqual(await countsOf(), { 'quetzalcoatl nowhere': 3, [longest]: 1 });
+    assert.deepEqual(await countsOf(), { 'quetzalcoatl nowhere': 4, 'padded nowhere': 1, [longest]: 1 });
 
-    // The log holds the time and the words alone, and neither it nor the counts anything of the
-    // visitor: no address, browser or referrer.
+    // The log holds the time, the words and the language of the filter alone, and neither it nor
+    // the counts anything of the visitor: no address, browser or referrer.
     const log = fileIn('web', '/srv/searches/searches.log');
     const lines = log.split('\n').filter(Boolean).map((line) => JSON.parse(line));
-    assert.ok(lines.length >= 6, log);
-    for (const line of lines) assert.deepEqual(Object.keys(line).sort(), ['q', 'ts'], JSON.stringify(line));
-    assert.ok(!lines.some(({ q }) => ['secondpagenowhere', '*', 'postednowhere', `${longest}q`].includes(q)));
+    assert.ok(lines.length >= 8, log);
+    for (const line of lines) assert.deepEqual(Object.keys(line).sort(), ['language', 'q', 'ts'], JSON.stringify(line));
+    assert.deepEqual(lines.map(({ language }) => language).filter(Boolean), ['en_GB']);
+    assert.ok(!lines.some(({ q }) => ['secondpagenowhere', '*', 'postednowhere', 'q'.repeat(401)].includes(q)), 'nor words over 400 characters as sent');
     const counts = fileIn('editors', '/searches/counts.json');
     for (const text of [log, counts]) {
       for (const secret of ['the-visitors-browser', 'referrer.example', '127.0.0.1', 'remote_ip', 'client_ip', 'postednowhere']) assert.ok(!text.includes(secret), secret);
@@ -161,13 +169,20 @@ describe('the log of searches without results', () => {
         assert.match(text, /^\uFEFFWords[,;]Times searched[,;]Last searched \(UTC\)\r\n/);
         assert.match(text, new RegExp(`\\r\\n${kept}[,;]2[,;]\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\r\\n`));
 
-        // Delete…: asked first, and a cancel keeps it.
+        // The messages are there before they say anything, so that a screen reader hears them.
+        assert.deepEqual(await page.evaluate(() => ['status', 'alert'].map((role) => [...document.querySelectorAll(`p[role="${role}"]`)].some((one) => one.textContent === ''))), [true, true]);
+
+        // Delete…: asked first, and a cancel keeps it; focus never falls to the page.
+        const focused = (check, ...given) => page.waitForFunction(check, given, { timeout: 10_000 });
         await row(gone).getByRole('button', { name: `Delete “${gone}”` }).click();
         await page.getByText(`Delete “${gone}”? Its count goes for good.`, { exact: false }).waitFor();
+        await focused(() => document.activeElement?.textContent === 'Cancel');
         await page.getByRole('button', { name: 'Cancel' }).click();
+        await focused(([name]) => document.activeElement?.getAttribute('aria-label') === name, `Delete “${gone}”`);
         await row(gone).getByRole('button', { name: `Delete “${gone}”` }).click();
         await page.getByRole('group', { name: `Delete “${gone}”` }).getByRole('button', { name: `Delete “${gone}”` }).click();
         await page.getByRole('status').filter({ hasText: `“${gone}” is deleted.` }).waitFor({ timeout: 30_000 });
+        await focused(() => document.activeElement?.getAttribute('role') === 'status');
         await row(gone).waitFor({ state: 'detached' });
         await row(kept).waitFor();
         const counts = await countsOf();

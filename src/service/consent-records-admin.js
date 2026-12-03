@@ -11,7 +11,7 @@ import { momentIn } from '../submission-values.js';
 import { answerCsv, answerJson, answerMethods, asAdmin } from './answers.js';
 import { consentRecordStore } from './consent-records.js';
 import { DAY } from './day.js';
-import { row, SEPARATORS } from './submissions-csv.js';
+import { BYTE_ORDER_MARK, row, SEPARATORS } from './submissions-csv.js';
 
 export const CONSENT_RECORDS_PAGE_PATH = '/_konzilo/consent-records';
 
@@ -20,8 +20,6 @@ const SPAN_AT_MOST = 400;
 
 // The categories, in the order the CSV's columns take them.
 const CATEGORIES = ['necessary', 'functional', 'statistics', 'marketing'];
-
-const BYTE_ORDER_MARK = '\uFEFF';
 
 // A day as `YYYY-MM-DD`, where it is one, or null.
 const dayOf = (given) => {
