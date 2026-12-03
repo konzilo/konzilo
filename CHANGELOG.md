@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- On a site in several languages each translation has its own status, date and triggers in the form (ADR 0042, ADR 0076): a translation can be a draft, scheduled or published by itself, and while the post's translations are uncoupled, or once they have gone out, a draft translation is absent while its original is live, its address answering `404` and the language switcher, `hreflang` and the sitemap leaving it out. An uncoupled translation goes out at its own moment, dated by it, and a type whose address holds the date gives it an address with its own date; coupled translations still go out together at the moment the last of them is due, each dated by it (ADR 0084). A translation's trigger that waits for a post's publishing counts only posts published in its own language, its words and terms matched against that language's titles and terms, in the build, the live preview and the check at Save, which checks each language's triggers by itself and names a language other than the main one in its refusal; a trigger offers terms by their names in the form's language, and the publish status in each language's pane of a form shows that language's translation, its triggers ticked. *Published with* and *Publish the translations together* stay alike in every language, in a group of their own under the status group, *Publishing set* (*Publiceringsgrupp*). A site in one language is unchanged.
+
 ### Fixed
 
 - A site's own demo content in several languages is seeded into Compose's Forgejo with each post's translations under one ID, so that the editor shows them as one post in each language, and with the title and each translated setting of every language's settings file.

@@ -5,7 +5,10 @@
 // where the browser's zone is not the site's; a window wholly passed and a cycle stopped at Save, in
 // words of the catalogues; each trigger ticked on the Publishing page where it has happened; and a
 // waiting post that will be refused at its moment listed there, with its moment and each refusal
-// (ADR 0031).
+// (ADR 0031). On the site in two languages the suites share, in Chromium alone, as the save in two
+// languages is proved (ADR 0042): each translation's status, date and triggers its own, the check at
+// Save reading the posts of each language by itself, and each language's form ticking its own
+// translation's triggers.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { cmsConfig } from '../src/cms/config.js';
 import { frontMatterOf } from '../src/cms/groups/source.js';
 import { siteDescription } from '../src/site-description.js';
+import { twoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES, openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
 
@@ -254,3 +258,149 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
     });
   });
 }
+
+describe('each translation\'s own status, date and triggers in Sveltia, on a site in two languages, in chromium', () => {
+  let site;
+  let page;
+  let seen;
+  const TAG = { en_GB: 'en-GB', sv_SE: 'sv-SE' };
+  const pane = (locale) => page.locator(`.pane[data-locale="${TAG[locale]}"]`);
+  const status = (locale) => pane(locale).locator('section.field[data-key-path="group-status"]');
+  const fileAt = (path) => page.evaluate(async (parts) => {
+    let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('sveltia-cms-test');
+    for (const name of parts.slice(0, -1)) folder = await folder.getDirectoryHandle(name);
+    return (await (await folder.getFileHandle(parts.at(-1))).getFile()).text();
+  }, path.split('/'));
+  const idShown = async () => /\/entries\/([^/?#]+)/.exec(await page.evaluate(() => window.location.hash))[1];
+  // A new post of the collection with both languages' panes, each with its names.
+  const opened = async (collection, titles) => {
+    await openNew(page, collection);
+    await page.getByRole('radio', { name: /Swedish/ }).last().click();
+    for (const [locale, title] of Object.entries(titles)) {
+      await pane(locale).waitFor();
+      if (collection === 'articles') {
+        await pane(locale).getByRole('textbox', { name: 'Working name', exact: true }).fill(title);
+        await pane(locale).getByRole('textbox', { name: 'Main headline', exact: true }).fill(title);
+      } else {
+        await pane(locale).getByRole('textbox', { name: 'Title', exact: true }).fill(title);
+      }
+    }
+  };
+  const statusIs = async (locale, words) => {
+    const choice = pane(locale).getByRole('radio', { name: words, exact: true });
+    await choice.scrollIntoViewIfNeeded();
+    await choice.click();
+  };
+  // A post-published trigger, in a language's pane, that waits for a post with the words in its title.
+  const waitsFor = async (locale, words) => {
+    await statusIs(locale, 'Scheduled');
+    await status(locale).getByRole('button', { name: '+ And another row', exact: true }).click();
+    const conditions = status(locale).getByRole('group', { name: 'Trigger 1 on row 1' }).getByRole('group', { name: 'Conditions, row 1' });
+    await conditions.getByRole('combobox', { name: 'Condition', exact: true }).selectOption('words');
+    await conditions.getByRole('textbox', { name: 'Words', exact: true }).fill(words);
+  };
+  const answer = (posts) => ({ posts, others: { refusals: [], warnings: [] }, reason: null, at: '2026-11-25T12:00:00Z' });
+  const signedIn = () => page.evaluate(() => localStorage.setItem('sveltia-cms.user', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.user') ?? '{}'), token: 'a-token' })));
+
+  before(async () => {
+    const config = cmsConfig(twoLanguages(), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
+    site = await openFieldPage({ config: { ...config, backend: { name: 'test-repo' } } });
+    ({ page, seen } = await site.newPage({ timeZone: 'Europe/Stockholm', viewport: { width: 1600, height: 1200 } }));
+    await page.getByRole('button', { name: 'Work with Test Repository' }).click();
+    await page.getByText('Articles', { exact: true }).first().waitFor();
+  }, { timeout: 120_000 });
+
+  after(() => site?.close());
+
+  test('gives each language\'s pane its own status and date, and writes each to its own file, with the publishing set alike in each', async () => {
+    await opened('articles', { en_GB: 'The lamp count', sv_SE: 'Lykträkningen' });
+    await statusIs('en_GB', 'Published');
+    await statusIs('sv_SE', 'Scheduled');
+    const moment = status('sv_SE').locator('[data-key-path="group-status.date"] input[type="datetime-local"]');
+    await moment.fill('2999-01-01T09:00');
+    assert.equal(await status('en_GB').getByRole('radio', { name: 'Published', exact: true }).isChecked(), true);
+    assert.equal(await status('en_GB').getByRole('radio', { name: 'Scheduled', exact: true }).isChecked(), false);
+    // The publishing set under the status, chosen in the main language's pane and shown in the other's.
+    const set = (locale) => pane(locale).locator('section.field[data-key-path="group-set"]');
+    await set('en_GB').getByRole('checkbox', { name: 'Publish the translations together' }).uncheck();
+    assert.equal(await set('sv_SE').getByRole('checkbox').count(), 0, 'read-only in the other language');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByText('Entry saved.').first().waitFor();
+    const id = await idShown();
+    const english = frontMatterOf(await fileAt(`articles/en-GB/${id}.md`));
+    const swedish = frontMatterOf(await fileAt(`articles/sv-SE/${id}.md`));
+    assert.equal(english.status, 'published');
+    assert.equal(english.date, undefined);
+    assert.equal(swedish.status, 'scheduled');
+    // 09:00 in Stockholm in winter is 08:00 in UTC.
+    assert.match(String(swedish.date), /^2999-01-01T08:00:00(?:\.000)?Z$/);
+    assert.deepEqual([english.translationsTogether, swedish.translationsTogether], [false, false]);
+  });
+
+  test('stops at Save a cycle within a language, naming the language, and not one across languages', async () => {
+    // As the last build read them: an English programme that waits for an English opening night, and
+    // a Swedish one that waits for a Swedish premiere.
+    const waiting = (file, title, words) => ({ file, version: 'v1', status: 'scheduled', at: null, stillShown: false, id: file.split('/').at(-1).slice(0, -3), type: 'article', title, terms: [], triggers: [[{ published: [[{ words }]], since: '2026-11-20T00:00:00Z', happened: false }]] });
+    await page.context().route('**/_konzilo/status', (route) => route.fulfill({ json: answer([
+      waiting('articles/en-GB/bbbbbbbbbbbb.md', 'The programme', 'opening'),
+      waiting('articles/sv-SE/bbbbbbbbbbbb.md', 'Programmet', 'premiären'),
+    ]) }));
+    await signedIn();
+    try {
+      await opened('articles', { en_GB: 'Opening night', sv_SE: 'Premiären' });
+      // The Swedish waits for the English programme, which waits for the English opening night: no
+      // cycle, since each counts posts in its own language.
+      await waitsFor('sv_SE', 'programme');
+      await statusIs('en_GB', 'Published');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByText('Entry saved.').first().waitFor();
+      // The English waits for the English programme: a cycle, in English.
+      await page.getByText('Entry saved.').first().waitFor({ state: 'detached' });
+      await waitsFor('en_GB', 'programme');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      const dialog = page.getByRole('alertdialog');
+      await dialog.getByText('This post waits for “The programme”, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.').waitFor();
+      await dialog.getByRole('button', { name: 'OK' }).click();
+      // And the Swedish waits for the Swedish programme: a cycle in Swedish, named by its language.
+      await statusIs('en_GB', 'Draft');
+      const words = status('sv_SE').getByRole('textbox', { name: 'Words', exact: true });
+      await words.fill('programmet');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await dialog.getByText('sv-SE: This post waits for “Programmet”, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.').waitFor();
+      await dialog.getByRole('button', { name: 'OK' }).click();
+    } finally {
+      await page.context().unroute('**/_konzilo/status');
+    }
+  });
+
+  test('ticks in each language\'s form its own translation\'s triggers', async () => {
+    let id = null;
+    const scheduled = (tag, title, happened) => ({
+      file: `reports/${tag}/${id}.md`, version: 'v1', status: 'scheduled', at: null, stillShown: false, id, type: 'report', title, terms: [],
+      triggers: [[{ published: [[{ type: 'article', label: 'Article' }]], since: '2026-11-20T00:00:00Z', happened }]],
+    });
+    await page.context().route('**/_konzilo/status', (route) => route.fulfill({ json: answer(id ? [scheduled('en-GB', 'The lamp count', true), scheduled('sv-SE', 'Lykträkningen', false)] : []) }));
+    await signedIn();
+    try {
+      await opened('reports', { en_GB: 'The lamp count', sv_SE: 'Lykträkningen' });
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByText('Entry saved.').first().waitFor();
+      id = await idShown();
+      const ticks = (locale) => pane(locale).locator('[data-triggers] [data-happened]');
+      await ticks('en_GB').first().waitFor({ timeout: 30_000 });
+      await ticks('sv_SE').first().waitFor({ timeout: 30_000 });
+      assert.deepEqual(await ticks('en_GB').evaluateAll((all) => all.map((one) => one.dataset.happened)), ['true']);
+      assert.deepEqual(await ticks('sv_SE').evaluateAll((all) => all.map((one) => one.dataset.happened)), ['false']);
+      assert.equal(await pane('en_GB').getByText(/^sv-SE: /).count(), 0, 'and nothing of the other language');
+    } finally {
+      await page.context().unroute('**/_konzilo/status');
+    }
+  });
+
+  test('has asked nothing outside, and broken no policy', () => {
+    assert.deepEqual(seen.outside, []);
+    assert.deepEqual(seen.refused, []);
+    const refusals = ['This post waits for “The programme”, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.', 'sv-SE: This post waits for “Programmet”, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.'];
+    assert.deepEqual(seen.errors.map((one) => one.split('\n')[0]).map((one, at) => one.replace(`: ${refusals[at]}`, '')), ['Error', 'Error']);
+  });
+});
