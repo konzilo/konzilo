@@ -2,7 +2,8 @@
 // into the body elements of the content format that the post's type takes, as Markdown the intake
 // reads back as the item's text. What the type does not take is left out and named, so that the
 // build warns of it: a heading, a list, a quote or a code block becomes paragraphs of its text, and
-// a table, or a table that is no simple table, goes whole. An item's images and media, which come
+// a table, or a table that is no simple table, goes whole. A simple table in a figure with a
+// figcaption under it is a table with a note (ADR 0021). An item's images and media, which come
 // without alt text (ADR 0022), its frames, scripts and forms are never taken, and never named.
 //
 // The body is checked as the intake checks it; one that the intake would refuse all the same is
@@ -11,7 +12,7 @@
 import { parseFragment } from 'parse5';
 
 import { canonicalAddress } from '../format/addresses.js';
-import { checkBody } from '../format/body.js';
+import { checkBody, readBody, writeBody } from '../format/body.js';
 import { reader } from '../intake/reader.js';
 import { bodyHands } from '../intake/post-file.js';
 
@@ -220,6 +221,10 @@ function block(node, context, previous) {
     const fence = '`'.repeat(Math.max(3, longest + 1));
     return [{ text: `${fence}\n${code}\n${fence}` }];
   }
+  if (name === 'figure') {
+    const noted = notedTable(node, context);
+    if (noted !== null) return [{ text: noted }];
+  }
   if (name === 'table') {
     const table = context.allowed.has('table') && !context.within ? simpleTable(node, context) : null;
     if (table === null) {
@@ -289,14 +294,35 @@ function simpleTable(node, context) {
   return [row(cells[0]), `| ${Array.from({ length: width }, () => '---').join(' | ')} |`, ...cells.slice(1).map(row)].join('\n');
 }
 
+// A figure of a simple table and a figcaption under it as the table with its note, as the format
+// writes it, or null for any other figure, whose blocks are its own. The note is one line, written
+// as the format writes the table's own text, read from the Markdown of the table and of the note.
+function notedTable(figure, context) {
+  const held = childrenOf(figure).filter((child) => !(isText(child) && child.value.trim() === '') && child.nodeName !== '#comment');
+  if (held.length !== 2 || held[0].nodeName !== 'table' || held[1].nodeName !== 'figcaption' || context.within || !context.allowed.has('table')) return null;
+  const table = simpleTable(held[0], context);
+  const note = textOf(childrenOf(held[1]), context, { breaks: false });
+  if (table === null || note === '') return null;
+  const hands = handsOf(context);
+  const { blocks: read, problems } = readBody(`${table}\n\n${note}`, hands);
+  if (problems.length > 0 || read.length !== 2 || read[0].name !== 'table' || read[1].name !== 'paragraph') return null;
+  read[0].node.note = read[1].node.children;
+  try {
+    return writeBody({ blocks: [read[0]] }, hands).body;
+  } catch {
+    // A note with what the table's line has no form for stays a paragraph under it.
+    return null;
+  }
+}
+
 // A plain text's paragraphs, by its blank lines, with a line break for each line within one.
 const plainBody = (plain) => plain.split(/\n\s*\n/).map((paragraph) => paragraph.split('\n').map((line) => lineStart(escaped(line.replace(/\s+/g, ' ').trim()))).filter((line) => line !== '').join('\\\n')).filter((paragraph) => paragraph !== '').join('\n\n');
 
+// What the body check is handed for a post of `type`.
+const handsOf = ({ site, type }) => bodyHands(site, { type }, { reader, adminHost: null, listTerms: (value) => value, link: () => ({ reason: 'none' }), image: () => ({ reason: 'none' }) });
+
 // Whether the intake publishes `body` in a post of `type`.
-function publishes(body, { site, type }) {
-  const hands = bodyHands(site, { type }, { reader, adminHost: null, listTerms: (value) => value, link: () => ({ reason: 'none' }), image: () => ({ reason: 'none' }) });
-  return checkBody(body, hands).problems.length === 0;
-}
+const publishes = (body, { site, type }) => checkBody(body, handsOf({ site, type })).problems.length === 0;
 
 // `text`: an item's, { html } or { plain }. `site`: the site description, as checked. `type`: the
 // post's, as the site description reads it. `base`: the address its relative links lead from.
@@ -305,7 +331,7 @@ function publishes(body, { site, type }) {
 export function feedBody(text, { site, type, base }) {
   const allowed = new Set(type.elements);
   if (text.plain !== undefined) return { body: plainBody(text.plain), dropped: [] };
-  const context = { allowed, dropped: new Set(), base, within: false };
+  const context = { allowed, dropped: new Set(), base, within: false, site, type };
   const body = blocks(childrenOf(parseFragment(text.html ?? '')), context).map(({ text: one }) => one).join('\n\n');
   if (body === '' || publishes(body, { site, type })) return { body, dropped: [...context.dropped] };
   // What the intake would refuse all the same is the text's paragraphs alone.
