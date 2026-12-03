@@ -169,7 +169,8 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     site,
   });
   // The Admin's pages that are modules of their own, each owning its paths: *Mail* (ADR 0003),
-  // *Consent records* (ADR 0049), *Addresses not found* (ADR 0040), *Redirects* (ADR 0036),
+  // *Consent records* (ADR 0049), *Addresses not found* (ADR 0040), *Searches without results*
+  // (ADR 0053), which an Editor uses too, *Redirects* (ADR 0036),
   // *Policy violations* (ADR 0051), *Feeds* (ADR 0079), *Users* (ADR 0008) and *Privacy texts*
   // (ADR 0052).
   const adminPages = [
