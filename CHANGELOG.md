@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- On a site in several languages, a form's *History* lists, compares and restores the revisions of the language of the pane beside it, in Swedish *Historik*: a translation's own, from its own file, rather than the main language's (ADR 0074). It follows the second pane where that holds a form, else the first, so two forms side by side give the translation's History, since Sveltia keeps the main language in the first pane, and the swap button or the preview gives the other's; the panel names its language at its top, *Revisions in English (UK)*, in Swedish *Revisioner på engelska (Storbritannien)*. A restore fills that language alone, asks first only where that language holds unsaved changes, and leaves another language's unsaved changes as they are. A translation with no file yet has no revisions. A site in one language's History is as it was. Technical choices Thomas may veto: the pane beside the panel, rather than the pane last worked in; and the language named as Sveltia's switcher names it.
+
 ## [0.23.0] – 2026-12-03
 
 ### Added
