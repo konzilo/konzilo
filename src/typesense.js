@@ -5,6 +5,11 @@
 
 import { createHmac } from 'node:crypto';
 
+// The file the builder writes beside the web server's route to search, for the service's log of
+// searches without results: the search the route runs, { collection, key, index }, the alias, the
+// scoped key and the collection the alias leads to, or a key of null on a site without search.
+export const SEARCH_FILE = 'search.json';
+
 // A scoped search key (Typesense's own term): a key that runs the search
 // `parameters` hold and nothing else, made from `searchKey`, a key that may
 // search the site's collection alone, with no call to Typesense. Typesense
