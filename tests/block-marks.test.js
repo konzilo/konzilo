@@ -33,6 +33,13 @@ test("marks a table's box, which is the block, simple or structured, at the top 
   assert.doesNotMatch(html, /<table [^>]*data-konzilo-block/);
 });
 
+test("marks the figure of a table with a note, which is then the block, at the top of a body and within a directive's", () => {
+  const noted = '<figure>\n<table>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n</table>\n<figcaption>Source: us</figcaption>\n</figure>';
+  const html = marked(`${noted}\n\n:::section\n\n${noted}\n\n:::\n\nAfter`);
+  assert.deepEqual(marks(html), ['figure 0', 'div 1', 'figure 1.0', 'p 2']);
+  assert.equal((html.match(/<figure (?=[^>]*\bclass="konzilo-table-figure")(?=[^>]*\bdata-konzilo-block=)[^>]*><div class="konzilo-table"><table>/g) ?? []).length, 2, html);
+});
+
 test("a directive's mark is no attribute of its own, nor an option of a post list's presentation", async () => {
   const { bodyParts, registry } = await import('../src/astro/directives.js');
   const html = '<div data-directive="post-list" data-type="article" data-presentation="cards" data-konzilo-block="1.2"></div>';

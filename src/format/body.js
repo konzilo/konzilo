@@ -895,15 +895,17 @@ function tableOf(node, scope) {
     return cells;
   });
   if (!scope.written && rows[0].every((cell) => cell.children.length === 0)) refuse(scope, node, element, 'table-no-header');
-  return [{ type: 'table', caption: null, align: node.align.map((one) => one ?? null), head: rows[0], body: rows.slice(1), foot: [] }];
+  return [{ type: 'table', caption: null, note: null, align: node.align.map((one) => one ?? null), head: rows[0], body: rows.slice(1), foot: [] }];
 }
 
-// Raw HTML as a block: a structured table of its one fixed shape, an empty comment
-// that shows nothing, and nothing else: an editor's own raw HTML never reaches the site.
+// Raw HTML as a block: a structured table of its one fixed shape, alone or in the figure
+// that holds it and its note, an empty comment that shows nothing, and nothing else: an
+// editor's own raw HTML never reaches the site.
 function htmlBlockOf(node, scope) {
   const value = node.value.trim();
   if (value === '<!-- -->' || value === '<!---->') return [];
   if (/^<table[\s>]/i.test(value)) return structuredOf(node, value, scope);
+  if (/^<figure[\s>]/i.test(value) && /<table[\s>]/i.test(value)) return structuredOf(node, value, scope, true);
   if (scope.written) return [{ type: 'unreadable' }];
   refuse(scope, node, 'paragraph', 'raw-html', { tag: firstTag(value) });
   return [];
@@ -938,8 +940,9 @@ function htmlTokens(html, scope) {
 const CELL_MARKS = { strong: 'strong', em: 'em', del: 's', sup: 'sup', sub: 'sub' };
 
 // A structured table: the one fixed shape, read whatever its spacing, and held to
-// the format's rules. A table that needs none of its forms is written as a pipe table.
-function structuredOf(node, html, scope) {
+// the format's rules, `inFigure` in the figure that holds it and its note, a line under
+// it. A table that needs none of its forms is written as a pipe table.
+function structuredOf(node, html, scope, inFigure = false) {
   const element = 'table';
   if (!scope.written && !taken(scope, node, element)) return [];
   const bad = (key, values) => {
@@ -948,7 +951,7 @@ function structuredOf(node, html, scope) {
     return [];
   };
   const allowed = scope.rules.elements[element].inline;
-  const table = { caption: null, sections: { thead: [], tbody: [], tfoot: [] } };
+  const table = { caption: null, note: null, sections: { thead: [], tbody: [], tfoot: [] } };
   const tokens = htmlTokens(html, scope);
   let i = 0;
   // The tokens of a cell or a caption, up to its end tag, as the model's inline nodes.
@@ -995,6 +998,13 @@ function structuredOf(node, html, scope) {
     const token = tokens[i];
     return token?.name === name && token.close === close;
   };
+  // The figure's own tag, with nothing in it, and its table first within it.
+  const bare = (name, close = false) => frame(name, close) && Object.keys(tokens[i].attributes).length === 0;
+  if (inFigure) {
+    if (!bare('figure')) return bad('table-figure');
+    i += 1;
+    if (!frame('table')) return bad('table-figure');
+  }
   if (!frame('table')) return bad('table-shape');
   i += 1;
   if (frame('caption')) {
@@ -1049,11 +1059,24 @@ function structuredOf(node, html, scope) {
       table.sections[section].push(row);
     }
   }
+  if (inFigure) {
+    if (!bare('figcaption')) return bad('table-figure');
+    const end = tokens.findIndex((token, at) => at > i && token.name === 'figcaption');
+    if (end !== -1 && tokens.slice(i + 1, end).some((token) => token.text?.includes('\n'))) return bad('table-note');
+    const read = inlineUntil('figcaption', i + 1);
+    if (read.problem !== undefined) return bad('table-shape', { tag: read.problem });
+    i = read.next;
+    const note = trimmed(tidy(read.nodes));
+    table.note = note.length === 0 ? null : note;
+    if (!bare('figure', true)) return bad('table-figure');
+    i += 1;
+    if (skip(i) !== tokens.length) return bad('table-figure');
+  }
   if (skip(i) !== tokens.length) return bad('table-shape');
   const shaped = tableShape(table);
   if (shaped.key) return bad(shaped.key, shaped.values);
   const clean = (row) => row.map(({ children, colspan, rowspan }) => ({ children, ...(colspan > 1 ? { colspan } : {}), ...(rowspan > 1 ? { rowspan } : {}) }));
-  return [{ type: 'table', caption: table.caption, align: shaped.align, head: clean(table.sections.thead[0]), body: table.sections.tbody.map(clean), foot: table.sections.tfoot.map(clean) }];
+  return [{ type: 'table', caption: table.caption, note: table.note, align: shaped.align, head: clean(table.sections.thead[0]), body: table.sections.tbody.map(clean), foot: table.sections.tfoot.map(clean) }];
 }
 
 // Counts a table by its spans: one header row of header cells, a plain cell
@@ -1332,6 +1355,7 @@ function resolveBlock(node, scope, path) {
       break;
     case 'table':
       if (node.caption) node.caption = resolved(node.caption, scope);
+      if (node.note) node.note = resolved(node.note, scope);
       for (const row of [node.head, ...node.body, ...node.foot]) for (const cell of row) cell.children = resolved(cell.children, scope);
       break;
     case 'image':
@@ -1610,7 +1634,7 @@ function codeText(value) {
 const DELIMITERS = { left: ':---', center: ':---:', right: '---:' };
 
 function tableText(node, level, scope) {
-  const structured = node.caption !== null || node.foot.length > 0 || [node.head, ...node.body].some((row) => row.some((cell) => cell.colspan > 1 || cell.rowspan > 1));
+  const structured = node.caption !== null || node.note !== null || node.foot.length > 0 || [node.head, ...node.body].some((row) => row.some((cell) => cell.colspan > 1 || cell.rowspan > 1));
   return structured ? structuredText(node) : pipeText(node, level, scope);
 }
 
@@ -1644,16 +1668,18 @@ function htmlInline(nodes) {
   }).join('');
 }
 
+// A structured table, in the figure that holds it and its note where it has one.
 function structuredText(node) {
   const section = (name, rows, tag) => (rows.length === 0 ? [] : [`<${name}>`, ...spannedRows(rows, node.align, tag), `</${name}>`]);
-  return [
+  const table = [
     '<table>',
     ...(node.caption ? [`<caption>${htmlInline(node.caption)}</caption>`] : []),
     ...section('thead', [node.head], 'th'),
     ...section('tbody', node.body, 'td'),
     ...section('tfoot', node.foot, 'td'),
     '</table>',
-  ].join('\n');
+  ];
+  return (node.note ? ['<figure>', ...table, `<figcaption>${htmlInline(node.note)}</figcaption>`, '</figure>'] : table).join('\n');
 }
 
 // A section's rows. A column taken by a cell from the row above starts no cell of

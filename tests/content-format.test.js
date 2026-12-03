@@ -51,7 +51,7 @@ const shown = {
     list: /<ul>.*<ol>/s,
     quote: /<blockquote>.*<cite>Someone, <em>somewhere<\/em><\/cite>.*<\/blockquote>/s,
     code: /<pre class="astro-code[^"]*"[^>]*><code>.*npm test.*<\/code><\/pre>/s,
-    table: /<th>Item<\/th>.*<caption>What we packed<\/caption>.*<tfoot>/s,
+    table: /<th>Item<\/th>.*<figure class="konzilo-table-figure"><div class="konzilo-table"><table>\s*<caption>What we packed<\/caption>.*<tfoot>.*<\/table><\/div><figcaption>Source: the packing list<\/figcaption><\/figure>/s,
     footnotes: /<section[^>]*data-footnotes[^>]*>.*A footnote's text\./s,
     embed: /<figure class="konzilo-embed" data-embed="youtube"/,
     image: /<figure><img[^>]*src="\/_astro\/quay-3f9a1c2b7d\.[^"]*\.webp"[^>]*><figcaption>/,

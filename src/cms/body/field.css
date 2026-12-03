@@ -225,7 +225,8 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
   pointer-events: none;
 }
 
-/* A table's caption, in place above its table, and the table's control that adds one. */
+/* A table's caption, in place above its table, its note, in place under it, and the table's
+   controls that add them. */
 .milkdown .ProseMirror .konzilo-table-caption {
   margin: 12px 0 -4px;
   font-size: 14px;
@@ -233,8 +234,17 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
   color: var(--crepe-color-on-surface-variant);
 }
 
+.milkdown .ProseMirror .konzilo-table-note {
+  margin: -4px 0 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--crepe-color-on-surface-variant);
+}
+
 .milkdown .ProseMirror .konzilo-table-caption.is-empty::before,
-.milkdown .ProseMirror .konzilo-table-caption.is-empty.crepe-placeholder::before {
+.milkdown .ProseMirror .konzilo-table-caption.is-empty.crepe-placeholder::before,
+.milkdown .ProseMirror .konzilo-table-note.is-empty::before,
+.milkdown .ProseMirror .konzilo-table-note.is-empty.crepe-placeholder::before {
   position: static;
   content: attr(data-hint);
   float: left;
@@ -247,7 +257,12 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
   margin: 8px 0 -8px;
 }
 
-.milkdown .ProseMirror .konzilo-table-caption-add button {
+.milkdown .ProseMirror .konzilo-table-note-add {
+  margin: -8px 0 8px;
+}
+
+.milkdown .ProseMirror .konzilo-table-caption-add button,
+.milkdown .ProseMirror .konzilo-table-note-add button {
   padding: 2px 8px;
   border: 1px solid var(--crepe-color-outline);
   border-radius: 4px;

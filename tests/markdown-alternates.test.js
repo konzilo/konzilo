@@ -618,6 +618,26 @@ What we **packed**
 `);
 });
 
+test("writes a table's note as a paragraph after the table, and nothing of the figure that holds them", async () => {
+  const { readContentFile } = await import('../src/astro/reader.js');
+  const body = '<figure>\n<table>\n<caption>What we packed</caption>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td></tr>\n</tbody>\n</table>\n<figcaption>Source: the <em>packing</em> list</figcaption>\n</figure>\n\nAfter.';
+  const { html } = readContentFile(`---\ntitle: "Tables"\n---\n\n${body}\n`);
+  assert.match(html, /^<figure class="konzilo-table-figure"><div class="konzilo-table"><table>/);
+  assert.equal(pageMarkdown({ html: `<main>${html}</main>`, url: 'https://example.com/a/', title: 'Tables' }).markdown, `
+# Tables
+
+What we packed
+
+| Item |
+|------|
+| Tent |
+
+Source: the *packing* list
+
+After.
+`);
+});
+
 test("writes a table of a page of the site's own, aligned by its cells' style, aligned as the style says", () => {
   const html = '<main><table><tr><th style="text-align: left">Item</th><th style="text-align:center">Size</th><th style="text-align: right">Price</th></tr><tr><td>Oil</td><td>S</td><td>12</td></tr></table></main>';
   assert.match(pageMarkdown({ html, url: 'https://example.com/a/', title: 'Prices' }).markdown, /^\| Item \| Size \| Price \|\n\|:-----\|:----:\|------:\|\n\| Oil  \| S    \| 12    \|$/m);

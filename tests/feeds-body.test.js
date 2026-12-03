@@ -71,6 +71,13 @@ describe('an item\'s HTML, in a type that takes it', () => {
     });
   });
 
+  test('makes a simple table in a figure, with a figcaption under it, a table with a note', () => {
+    assert.deepEqual(article('<figure>\n<table><thead><tr><th>Item</th></tr></thead><tbody><tr><td>Tent &amp; <b>pegs</b></td></tr></tbody></table>\n<figcaption>Source: <a href="/list">the <i>list</i></a><br>2026</figcaption></figure>'), {
+      body: '<figure>\n<table>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent &amp; <strong>pegs</strong></td></tr>\n</tbody>\n</table>\n<figcaption>Source: <a href="https://news.example.com/list">the <em>list</em></a> 2026</figcaption>\n</figure>',
+      dropped: [],
+    });
+  });
+
   test('escapes what Markdown would read as more than text', () => {
     assert.deepEqual(article('<p>2*3*4, [brackets], snake_case, `ticks`, &lt;b&gt;, a $5 and $10 fee, at 10:30, ~tilde~ and a back\\slash.</p><p># Not a heading</p><p>2024. A year</p><p>- not a list</p><p>+ nor this</p>'), {
       body: '2\\*3\\*4, \\[brackets\\], snake\\_case, \\`ticks\\`, \\<b>, a \\$5 and \\$10 fee, at 10\\:30, \\~tilde\\~ and a back\\\\slash.\n\n\\# Not a heading\n\n2024\\. A year\n\n\\- not a list\n\n\\+ nor this',
@@ -101,6 +108,10 @@ describe('an item\'s HTML, in a type that takes paragraphs alone', () => {
       body: 'Title\n\nOne\n\nTwo\n\nDeep\n\nSaid.\n\na\\\nb',
       dropped: ['heading', 'list', 'quote', 'code'],
     });
+  });
+
+  test('leaves a table with a note out, keeps the note as a paragraph, and names the table', () => {
+    assert.deepEqual(note('<figure><table><tr><td>Tent</td></tr></table><figcaption>Source: <i>us</i></figcaption></figure>'), { body: 'Source: _us_', dropped: ['table'] });
   });
 
   test('leaves a table out, and names it', () => {

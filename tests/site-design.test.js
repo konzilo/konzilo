@@ -19,6 +19,7 @@ const classesIn = (source) => {
     ...source.matchAll(/class=\{`([^`]*)`\}/g),
     ...source.matchAll(/className = '([^']*)'/g),
     ...source.matchAll(/className: \['([^']*)'\]/g),
+    ...source.matchAll(/'className', \['([^']*)'\]/g),
   ];
   for (const [, list] of lists) {
     for (const name of list.replace(/\$\{[^}]*\}/g, '<>').split(/\s+/)) {

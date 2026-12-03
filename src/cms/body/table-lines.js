@@ -1,12 +1,13 @@
-// A table's caption in the body field (ADR 0021, ADR 0030). The field holds a caption as a block
-// of its own above its table, since a table's children are rows to the table editor. This module
-// is the part with no editor in it: a structured table the field can hold, read as a caption and a
-// table as remark's tree has them, and the two written back in the format's one fixed shape
+// A table's caption and its note in the body field (ADR 0021, ADR 0030). The field holds a caption
+// as a block of its own above its table, and a note as one under it, since a table's children are
+// rows to the table editor. This module is the part with no editor in it: a structured table the
+// field can hold, read as its caption, the table and its note as remark's tree has them, and these
+// written back in the format's one fixed shape, the note's figure round the table where it has one
 // (content-format.md, *Structured tables*).
 //
-// The field holds a structured table that has a caption, one header row, rows below it, no footer
-// section and no merged cell, and whose form is the one the field writes: a table it would write
-// otherwise, by a byte, stays source, so that opening one never changes it.
+// The field holds a structured table that has a caption or a note or both, one header row, rows
+// below it, no footer section and no merged cell, and whose form is the one the field writes: a
+// table it would write otherwise, by a byte, stays source, so that opening one never changes it.
 
 import { attributeList, decodedReferences, htmlAttributeValue, htmlEscaped } from '../../format/body.js';
 // Only read when a table is written, after either module has loaded.
@@ -37,7 +38,7 @@ function linkOf(attributes) {
   return read.href === undefined ? null : { url: read.href, target: read.target ?? null, rel: read.rel ?? null };
 }
 
-// The inline HTML of a caption or a cell as remark's inline nodes, or null where it holds what
+// The inline HTML of a caption, a note or a cell as remark's inline nodes, or null where it holds what
 // the field has no mark for.
 function inlineOf(html) {
   const root = { children: [] };
@@ -105,17 +106,21 @@ function htmlOf(nodes) {
   return out;
 }
 
-// Whether a caption holds more than spaces, which the format takes for no caption.
-export function hasCaption(caption) {
+// Whether a caption or a note holds more than spaces, which the format takes for none.
+export function holdsText(line) {
   const holds = (nodes) => (nodes ?? []).some((node) => (node.type === 'text' ? /[^ \t]/.test(node.value) : node.children ? holds(node.children) : true));
-  return holds(caption.children);
+  return holds(line.children);
 }
 
-// A caption and the table below it in the structured form, or null where the table holds what
-// that form cannot. A column's alignment is said on each of its cells.
-export function structuredTable(caption, table) {
-  const said = htmlOf(caption.children);
-  if (said === null) return null;
+// A table with its caption above it and its note under it, each where it has one, as remark's
+// nodes in that order, in the structured form, or null where neither holds more than spaces, or
+// the table holds what that form cannot. A column's alignment is said on each of its cells.
+export function structuredTable(nodes) {
+  const table = nodes.find(({ type }) => type === 'table');
+  const [caption, note] = ['tableCaption', 'tableNote'].map((type) => nodes.find((node) => node.type === type && holdsText(node)) ?? null);
+  if (caption === null && note === null) return null;
+  const [said, noted] = [caption, note].map((line) => (line === null ? '' : htmlOf(line.children)));
+  if (said === null || noted === null) return null;
   const align = table.align ?? [];
   const rowOf = (row, tag) => {
     let out = '';
@@ -127,13 +132,14 @@ export function structuredTable(caption, table) {
     return `<tr>${out}</tr>`;
   };
   const [head, ...rows] = table.children;
-  const written = [rowOf(head, 'th'), ...rows.map((row) => rowOf(row, 'td'))];
-  if (written.includes(null)) return null;
-  const [headRow, ...bodyRows] = written;
-  return ['<table>', `<caption>${said}</caption>`, '<thead>', headRow, '</thead>', ...(bodyRows.length > 0 ? ['<tbody>', ...bodyRows, '</tbody>'] : []), '</table>'].join('\n');
+  const lines = [rowOf(head, 'th'), ...rows.map((row) => rowOf(row, 'td'))];
+  if (lines.includes(null)) return null;
+  const [headRow, ...bodyRows] = lines;
+  const written = ['<table>', ...(caption ? [`<caption>${said}</caption>`] : []), '<thead>', headRow, '</thead>', ...(bodyRows.length > 0 ? ['<tbody>', ...bodyRows, '</tbody>'] : []), '</table>'];
+  return (note ? ['<figure>', ...written, `<figcaption>${noted}</figcaption>`, '</figure>'] : written).join('\n');
 }
 
-const SHAPE = /^<table>\n<caption>(.*)<\/caption>\n<thead>\n(<tr>.*<\/tr>)\n<\/thead>\n<tbody>\n((?:<tr>.*<\/tr>\n)+)<\/tbody>\n<\/table>$/;
+const SHAPE = /^(<figure>\n)?<table>\n(?:<caption>(.*)<\/caption>\n)?<thead>\n(<tr>.*<\/tr>)\n<\/thead>\n<tbody>\n((?:<tr>.*<\/tr>\n)+)<\/tbody>\n<\/table>(?:\n<figcaption>(.*)<\/figcaption>\n<\/figure>)?$/;
 const CELL = /<(th|td)((?: [a-z]+="[^"]*")*)>(.*?)<\/\1>/gy;
 
 // A row's cells: [{ align, children }], or null.
@@ -153,20 +159,22 @@ function cellsOf(line, tag) {
   return end === inner.length && cells.length > 0 ? cells : null;
 }
 
-// A structured table the field holds, as [caption, table] in remark's tree, or null where it
-// stays source: one with a footer section, a merged cell, no caption or no row below its
-// header, or one the field would write otherwise.
-export function captionedTable(html) {
+// A structured table the field holds, as [caption, table, note] in remark's tree, each line where
+// it has one, or null where it stays source: one with a footer section, a merged cell, neither a
+// caption nor a note, or no row below its header, or one the field would write otherwise.
+export function heldTable(html) {
   const shape = SHAPE.exec(html);
   if (shape === null) return null;
-  const [, captionHtml, headLine, bodyLines] = shape;
-  const caption = inlineOf(captionHtml);
+  const [, figure, captionHtml, headLine, bodyLines, noteHtml] = shape;
+  if (Boolean(figure) !== (noteHtml !== undefined)) return null;
+  const [caption, note] = [captionHtml, noteHtml].map((line) => (line === undefined ? undefined : inlineOf(line)));
   const head = cellsOf(headLine, 'th');
   const body = bodyLines.trimEnd().split('\n').map((line) => cellsOf(line, 'td'));
-  if (caption === null || head === null || body.some((cells) => cells?.length !== head.length)) return null;
+  if (caption === null || note === null || head === null || body.some((cells) => cells?.length !== head.length)) return null;
   const read = [
-    { type: 'tableCaption', children: caption },
+    ...(caption ? [{ type: 'tableCaption', children: caption }] : []),
     { type: 'table', align: head.map(({ align }) => align), children: [head, ...body].map((cells) => ({ type: 'tableRow', children: cells.map(({ children }) => ({ type: 'tableCell', children })) })) },
+    ...(note ? [{ type: 'tableNote', children: note }] : []),
   ];
-  return hasCaption(read[0]) && structuredTable(...read) === html ? read : null;
+  return structuredTable(read) === html ? read : null;
 }

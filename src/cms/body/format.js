@@ -8,7 +8,7 @@ import { embedOf } from '../../format/embeds.js';
 import rules from '../../format/rules.json' with { type: 'json' };
 import { colonsAt, componentIn } from './component-attributes.js';
 import { siteComponents } from './components.js';
-import { captionedTable, hasCaption, structuredTable } from './table-caption.js';
+import { heldTable, holdsText, structuredTable } from './table-lines.js';
 import { formOf, isObjection } from './forms.js';
 import { listSettings } from './post-list.js';
 
@@ -206,8 +206,9 @@ const asObjection = (node, source) => (isObjection(sliceOf(node, source)) ? { ty
 // A paragraph as a leaf of the site's own, where it opens one.
 const asLeafOpened = (node, source, policy) => (directiveStart(node, source) === 'leaf' ? asLeaf(node, source, policy) : null);
 
-// A structured table with a caption, as the caption and the table the field holds, or null.
-const asCaptionedTable = (node, source) => captionedTable(sliceOf(node, source) ?? '');
+// A structured table with a caption or a note, as the caption, the table and the note the field
+// holds, or null.
+const asHeldTable = (node, source) => heldTable(sliceOf(node, source) ?? '');
 
 // The readers of what keptAs() keeps as source, by why it keeps it, which the field may hold as
 // its own instead: each by the element it reads, tried in turn where the field holds that element,
@@ -216,7 +217,7 @@ const READERS = {
   image: [['image', asImage], ['gallery', asGallery]],
   embed: [['embed', asEmbed]],
   directive: [['form', asForm], ['consent-objection', asObjection], ['post-list', asPostList], [null, asLeafOpened]],
-  html: [['table', asCaptionedTable]],
+  html: [['table', asHeldTable]],
 };
 
 // What the field holds of a node kept as `kind`: a node of its own, or several, or null.
@@ -599,26 +600,40 @@ export const RAW_LINK_NODE = RAW_LINK;
 // The mdast type a leaf's label is written under, inside the brackets its node writes.
 export const LABEL_NODE = LABEL;
 
-const HOLD_TEXT = new Set(['paragraph', 'heading', 'tableCell', 'tableCaption']);
+const HOLD_TEXT = new Set(['paragraph', 'heading', 'tableCell', 'tableCaption', 'tableNote']);
+const LINES = new Set(['tableCaption', 'tableNote']);
 
-// A table's caption and its table, as the format has them: the structured form while the caption
-// holds more than spaces, and a pipe table when it does not. A caption with no table under it, or
-// above a table that holds what the structured form cannot, is the paragraph it reads as, so that
-// none of its text is lost.
+// A table with its caption above it and its note under it, as the format has them: the structured
+// form while either holds more than spaces, the note's figure round it where the note does, and a
+// pipe table when neither does. A caption or a note with no table beside it, or beside a table that
+// holds what the structured form cannot, is the paragraph it reads as, so that none of its text is
+// lost.
 function withCaptions(children) {
   const out = [];
+  const asParagraph = (line) => {
+    if (holdsText(line)) out.push({ type: 'paragraph', children: line.children });
+  };
   for (let index = 0; index < children.length; index += 1) {
     const node = children[index];
-    if (node.type !== 'tableCaption') {
-      out.push(node);
+    const captioned = node.type === 'tableCaption' && children[index + 1]?.type === 'table';
+    if (node.type !== 'table' && !captioned) {
+      if (LINES.has(node.type)) asParagraph(node);
+      else out.push(node);
       continue;
     }
-    const table = children[index + 1]?.type === 'table' ? children[index + 1] : null;
-    const written = table && hasCaption(node) ? structuredTable(node, table) : null;
-    if (written !== null) {
-      out.push({ type: 'html', value: written });
-      index += 1;
-    } else if (hasCaption(node)) out.push({ type: 'paragraph', children: node.children });
+    const caption = captioned ? node : null;
+    const table = captioned ? children[index + 1] : node;
+    const after = children[index + (captioned ? 2 : 1)];
+    const note = after?.type === 'tableNote' ? after : null;
+    const lines = [caption, table, note].filter(Boolean);
+    const written = structuredTable(lines);
+    index += lines.length - 1;
+    if (written !== null) out.push({ type: 'html', value: written });
+    else {
+      if (caption) asParagraph(caption);
+      out.push(table);
+      if (note) asParagraph(note);
+    }
   }
   return out;
 }
@@ -666,8 +681,10 @@ export const writerOptions = (options) => ({
       node.children = withCaptions(node.children);
       return state.containerFlow(node, info);
     },
-    // A caption anywhere but above its table, which the field turns into a paragraph.
+    // A caption anywhere but above its table, or a note anywhere but under it, which the field
+    // turns into a paragraph.
     tableCaption: (node, _, state, info) => state.containerPhrasing(node, info),
+    tableNote: (node, _, state, info) => state.containerPhrasing(node, info),
     strong: run('strong', 'strong', () => '**'),
     emphasis: run('em', 'emphasis', (before, after) => (ALNUM.test(before ?? '') || ALNUM.test(after ?? '') ? '*' : '_')),
     delete: run('del', 'delete', () => '~~'),
