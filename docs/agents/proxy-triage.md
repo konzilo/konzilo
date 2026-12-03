@@ -41,6 +41,7 @@ He may veto any decision afterwards, in a later message or session.
 - **Building the state file.** The first round builds it from the package issue, its sub-issues and their comments, the ADRs, the glossary, the code (for the redundancy check) and `.out-of-scope/`. What Thomas has recorded on an issue is settled and never put again.
 - **A spec still to write** is drafted into the state file, and its forks are drawn from the draft.
 - **Its forks** are a spec's "To settle" questions, and its implementation decisions where a person would meet the difference.
+- **A release's claim** is proved as `packages.md`, *Triaging a package*, says. The state file holds each claim under its issue, with its proof or the issue to file, and recording files that issue.
 - **A pure "how"** is no fork. It is the agent's choice, which Thomas may veto, written into the state file.
 - **What the stand-in is told** about settled forks names nothing of what the triager recommends for the open ones.
 - **It writes only the state file:** never GitHub, never a commit.
