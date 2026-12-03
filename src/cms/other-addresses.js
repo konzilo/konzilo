@@ -48,10 +48,11 @@ export function sharedOther(lists) {
   return null;
 }
 
-// A language's name in the interface language, by its tag.
+// A language's name in the interface language, by its tag, with its region, as Sveltia names each
+// language's pane.
 const languageName = (tag) => {
   try {
-    return new Intl.DisplayNames([interfaceLanguage()], { type: 'language' }).of(tag) ?? tag;
+    return new Intl.DisplayNames([interfaceLanguage()], { type: 'language', languageDisplay: 'standard' }).of(tag) ?? tag;
   } catch {
     return tag;
   }
