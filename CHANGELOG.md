@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- On a site in several languages, each translation of a post has its own slug, made from its own title, or its name in breadcrumbs, until an editor changes it, so that `/sv/rapporter/lyktrakningen/` stands beside `/en/reports/the-lamp-count/` (ADR 0042). The slug stands with the title and the name in breadcrumbs again, in each language's pane, and its link, like the canonical address's placeholder, shows the address in that pane's language. A slug is unique within its language, and a changed one leaves its old address in its own language. A post saved before holds its slug in each language's file already, and a site in one language is unchanged.
+
 ### Fixed
 
 - A site's own demo content in several languages is seeded into Compose's Forgejo with each post's translations under one ID, so that the editor shows them as one post in each language, and with the title and each translated setting of every language's settings file.

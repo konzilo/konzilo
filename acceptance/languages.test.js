@@ -3,9 +3,10 @@
 // and the first build publishes it in both languages. In Chromium, an editor then saves a new entry of
 // every collection in both languages through Forgejo, and each language's source file is
 // `<collection>/<tag>/<ID>.md`, or `.json` for a term, under one ID; the intake writes each language's
-// content file with the translation key they share, and the build each page under its language's
-// prefix, with the other as its `hreflang` alternate, the English as `x-default`, and both in the
-// sitemap (ADR 0042). tests/two-languages.test.js holds the same content to the intake and Astro.
+// content file with the translation key they share, each at its own slug, made from its own title,
+// and the build each page under its language's prefix at that slug, with the other as its
+// `hreflang` alternate, the English as `x-default`, and both in the sitemap (ADR 0042).
+// tests/two-languages.test.js holds the same content to the intake and Astro.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -23,7 +24,14 @@ const NEW = Object.freeze({
   canvases: { en_GB: 'Winter on the quay', sv_SE: 'Vinter på kajen' },
   reports: { en_GB: 'The oil count', sv_SE: 'Oljeräkningen' },
 });
-// Each type's address in each language, from its slug, as the fixture declares it.
+// Each post's slug in each language, made from its own title there (ADR 0042).
+const SLUG = Object.freeze({
+  articles: { en_GB: 'lamps-in-the-snow', sv_SE: 'lyktor-i-snon' },
+  pages: { en_GB: 'opening-hours', sv_SE: 'oppettider' },
+  canvases: { en_GB: 'winter-on-the-quay', sv_SE: 'vinter-pa-kajen' },
+  reports: { en_GB: 'the-oil-count', sv_SE: 'oljerakningen' },
+});
+// Each type's address in each language, before its slug, as the fixture declares it.
 const ADDRESS = Object.freeze({
   articles: { en_GB: '/en/articles/', sv_SE: '/sv/artiklar/' },
   pages: { en_GB: '/en/pages/', sv_SE: '/sv/sidor/' },
@@ -55,16 +63,19 @@ describe('a site in two languages, in Compose', () => {
   };
   const names = async (repository, folder) => (await api(`/repos/${site.name}/${repository}/contents/${folder}`)).map(({ name }) => name).sort();
   const text = async (repository, path) => Buffer.from((await api(`/repos/${site.name}/${repository}/contents/${path}`)).content, 'base64').toString();
-  // A source file once it is there, or null when the time is up.
-  const sourceFile = async (path, within = 30_000) => {
+  // A file of a repository once it is there, or null when the time is up: a source file once saved,
+  // and a content file once the build has pushed it, which it does after the release is live.
+  const fileOf = async (repository, path, within = 30_000) => {
     const deadline = Date.now() + within;
     for (;;) {
-      const answer = await get(`${site.origin.git}/api/v1/repos/${site.name}/source/contents/${path}`, { headers: { authorization: `token ${token}` } });
+      const answer = await get(`${site.origin.git}/api/v1/repos/${site.name}/${repository}/contents/${path}`, { headers: { authorization: `token ${token}` } });
       if (answer.status === 200) return Buffer.from((await answer.json()).content, 'base64').toString();
       if (Date.now() > deadline) return null;
       await new Promise((go) => setTimeout(go, 500));
     }
   };
+  const sourceFile = (path) => fileOf('source', path);
+  const contentFile = (path) => fileOf('content', path);
   // What a visitor meets at an address once it holds `words`, or what it held when the time was up.
   const onTheSite = async (address, words, within = 120_000) => {
     const deadline = Date.now() + within;
@@ -162,6 +173,7 @@ describe('a site in two languages, in Compose', () => {
         const body = await sourceFile(`${collection}/${TAG[locale]}/${saved[collection]}.${extension}`);
         assert.ok(body, `${collection} in ${locale}`);
         assert.ok(term ? JSON.parse(body).name === title : field(body, 'title') === title, `${collection} in ${locale}: ${body}`);
+        if (!term) assert.equal(field(body, 'slug'), SLUG[collection][locale], `${collection} in ${locale}`);
       }
     }
     assert.deepEqual(session.seen.errors, []);
@@ -169,18 +181,17 @@ describe('a site in two languages, in Compose', () => {
     assert.deepEqual(session.seen.outside, []);
   });
 
-  test('publishes each in both languages, each content file with the translation key it shares, and each page the other\'s alternate and in the sitemap', async () => {
+  test('publishes each in both languages, at each language\'s own slug, each content file with the translation key it shares, and each page the other\'s alternate and in the sitemap', async () => {
     assert.equal(Object.keys(saved).length, Object.keys(NEW).length, 'every entry was saved');
     for (const [collection, prefixes] of Object.entries(ADDRESS)) {
-      const slug = field(await sourceFile(`${collection}/en-GB/${saved[collection]}.md`), 'slug');
-      const at = Object.fromEntries(Object.entries(prefixes).map(([locale, prefix]) => [locale, `${prefix}${slug}/`]));
+      const at = Object.fromEntries(Object.entries(prefixes).map(([locale, prefix]) => [locale, `${prefix}${SLUG[collection][locale]}/`]));
       for (const [locale, title] of Object.entries(NEW[collection])) {
         const html = await onTheSite(at[locale], title);
         assert.match(html, new RegExp(`<html lang="${TAG[locale]}"`), `${collection}: ${at[locale]}: ${html.slice(0, 200)}`);
         assert.deepEqual(alternates(html), [['en-GB', at.en_GB], ['sv-SE', at.sv_SE], ['x-default', at.en_GB]], at[locale]);
       }
       const keys = [];
-      for (const locale of Object.keys(prefixes)) keys.push(field(await text('content', `${collection}/${TAG[locale]}/${slug}.md`), 'translationKey'));
+      for (const locale of Object.keys(prefixes)) keys.push(field(await contentFile(`${collection}/${TAG[locale]}/${SLUG[collection][locale]}.md`), 'translationKey'));
       assert.match(keys[0], /^[0-9a-f]{16}$/, collection);
       assert.equal(keys[1], keys[0], collection);
       const sitemap = await (await get(`${site.origin.site}/sitemap.xml`)).text();
@@ -191,9 +202,9 @@ describe('a site in two languages, in Compose', () => {
       }
     }
     // The category the article holds has a content file in each language, by its name there.
-    const article = await text('content', `articles/sv-SE/${field(await sourceFile(`articles/en-GB/${saved.articles}.md`), 'slug')}.md`);
+    const article = await contentFile(`articles/sv-SE/${SLUG.articles.sv_SE}.md`);
     const [, term] = /^category: \["sv-SE\/([^"]+)"\]$/m.exec(article) ?? [];
     assert.ok(term, article);
-    for (const [locale, name] of Object.entries(NEW.categories)) assert.equal(JSON.parse(await text('content', `categories/${TAG[locale]}/${term}.json`)).name, name);
+    for (const [locale, name] of Object.entries(NEW.categories)) assert.equal(JSON.parse(await contentFile(`categories/${TAG[locale]}/${term}.json`)).name, name);
   });
 });
