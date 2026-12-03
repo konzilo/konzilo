@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A site's body styles reach the body field with the colours a design writes with `light-dark()`, as Konzilo Design's are: `konzilo-cms` builds them for the same target as Astro builds the page, `esnext`, where Vite's own target rewrote `light-dark()` and the field's text came out black and a quotation lost its rule. A site needs no `vite.build.target` of its own for it, and one it sets for its pages leaves the field's styles as they are. Technical choice Thomas may veto: the field's styles keep the newest CSS whatever target a site names, since the editor runs in a current browser.
+
 ## [0.22.1] – 2026-12-02
 
 ### Fixed
