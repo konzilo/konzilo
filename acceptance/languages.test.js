@@ -58,9 +58,9 @@ const withOwnFields = () => {
   for (const [type, fields] of Object.entries(OWN_FIELDS)) given.types[type].fields = { ...given.types[type].fields, ...fields };
   return given;
 };
-// The controls in a field's section that an editor could change.
-const changeable = (section) => section.evaluate((root) => [...root.querySelectorAll('input:not([type="hidden"]), textarea, select, [role="radio"], [role="switch"], [role="checkbox"], [role="combobox"], [role="spinbutton"], [role="textbox"], [contenteditable="true"]')]
-  .filter((one) => !(one.disabled || one.readOnly || one.getAttribute('aria-disabled') === 'true' || one.getAttribute('aria-readonly') === 'true' || one.closest('[aria-disabled="true"], [aria-readonly="true"], [inert]'))).length);
+// The controls in a field's section, below its label and menu, that an editor could change.
+const changeable = (section) => section.evaluate((root) => [...root.querySelectorAll('.field-wrapper :is(input:not([type="hidden"]), textarea, select, button, [role="radio"], [role="switch"], [role="checkbox"], [role="combobox"], [role="spinbutton"], [role="textbox"], [contenteditable="true"])')]
+  .filter((one) => !(one.hidden || one.type === 'file' || one.disabled || one.readOnly || one.getAttribute('aria-disabled') === 'true' || one.getAttribute('aria-readonly') === 'true' || one.closest('[aria-disabled="true"], [aria-readonly="true"], [inert]'))).length);
 
 describe('a site in two languages, in Compose', () => {
   let site;
@@ -274,18 +274,33 @@ describe('a site in two languages, in Compose', () => {
     await openNew(page, 'reports');
     await page.getByRole('radio', { name: /Swedish/ }).last().click();
     const section = (locale, name) => paneOf(page, locale).locator(`section.field[data-key-path="${name}"]`);
+    // Sveltia mounts a field further down only as it comes into view, so the pane is scrolled down
+    // until it is there.
+    const reach = async (locale, name) => {
+      for (let tries = 0; tries < 40 && await section(locale, name).count() === 0; tries += 1) {
+        await paneOf(page, locale).locator('section.field').last().scrollIntoViewIfNeeded();
+        await page.waitForTimeout(250);
+      }
+      await section(locale, name).scrollIntoViewIfNeeded();
+      return section(locale, name);
+    };
     for (const [locale, title] of Object.entries(titles)) {
       await paneOf(page, locale).waitFor();
       await paneOf(page, locale).getByRole('textbox', { name: 'Title', exact: true }).fill(title);
-      await section(locale, 'subtitle').getByRole('textbox').fill(subtitles[locale]);
+      await (await reach(locale, 'subtitle')).getByRole('textbox').fill(subtitles[locale]);
     }
     const english = (name) => section('en_GB', name);
+    for (const name of ['edition', 'lamps', 'lit', 'counted']) await reach('en_GB', name);
     await english('edition').getByRole('radio', { name: 'second' }).click();
     await english('lamps').getByRole('spinbutton').fill('12');
     await english('lit').getByRole('switch').click();
+    await english('counted').scrollIntoViewIfNeeded();
     await english('counted').locator('input').first().fill('2026-10-01');
-    for (const name of ['edition', 'lamps', 'lit', 'counted', 'documents']) {
-      await section('sv_SE', name).scrollIntoViewIfNeeded();
+    // The fixture's document library is empty, so a choice of documents offers nothing to choose in
+    // either pane; tests/own-field-languages.test.js holds it the same in each.
+    for (const name of ['edition', 'lamps', 'lit', 'counted']) {
+      await reach('sv_SE', name);
+      await english(name).scrollIntoViewIfNeeded();
       assert.equal(await changeable(section('sv_SE', name)), 0, `${name} is read-only in Swedish`);
       assert.ok(await changeable(english(name)) > 0, `${name} is written in English`);
     }
@@ -324,7 +339,7 @@ describe('a site in two languages, in Compose', () => {
     assert.equal(await changeable(group('sv_SE', 'group-ownAlike')), 0, 'the rating is read-only in Swedish');
     assert.ok(await changeable(group('sv_SE', 'group-own')) > 0, 'the mood is Swedish\'s own');
     assert.ok(await changeable(group('en_GB', 'group-ownAlike')) > 0, 'the rating is written in English');
-    assert.equal(await group('en_GB', 'group-ownAlike').getByText('The same in every language').count(), 0);
+    assert.equal(await group('en_GB', 'group-ownAlike').locator('.konzilo-group-alike').count(), 0, 'nothing to say where it is written');
     assert.deepEqual(session.seen.errors, []);
   });
 });
