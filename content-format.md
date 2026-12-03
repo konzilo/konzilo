@@ -645,7 +645,7 @@ A table with a caption, a note, a footer section or merged cells is an HTML tabl
 </table>
 ```
 
-A note under a table, such as the source of its figures, is the `figcaption` of a `figure` that holds the table, each on a line of its own: `<figure>`, the table in the structured form, `<figcaption>` with the note on one line, and `</figure>`, with nothing else in the figure and no attribute on either tag. The note takes what the caption takes, and no line break; a note and a source are written in that one line. A table with a note has a caption or not, as it has a footer section or not. A note of nothing but spaces goes, and its figure with it, and a table that then needs nothing of the structured form is a simple table again. Any other figure round a table is refused, by name, as is a note over more than one line.
+A note under a table, such as the source of its figures, is the `figcaption` of a `figure` that holds the table, each on a line of its own: `<figure>`, the table in the structured form, `<figcaption>` with the note on one line, and `</figure>`, with nothing else in the figure and no attribute on either tag. The note takes what the caption takes, and no line break; a note and a source are written in that one line. A table with a note has a caption or not, as it has a footer section or not. A note of nothing but spaces goes, and its figure with it, and a table that then needs nothing of the structured form is a simple table again. Any other figure round a table is refused, by name, one that a blank line splits among them, as is a note over more than one line.
 
 ```markdown body
 <figure>

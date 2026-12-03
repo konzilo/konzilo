@@ -101,6 +101,26 @@ test('refuses a figure round a table that holds anything but the table and its n
   }
 });
 
+test('refuses a figure round a table that blank lines split into blocks by name, each of its parts', () => {
+  const TABLE = '<table>\n<thead>\n<tr><th>A</th></tr>\n</thead>\n</table>';
+  const NOTE = '<figcaption>Source</figcaption>';
+  for (const figure of [
+    `<figure>\n${TABLE}\n\n${NOTE}\n</figure>`,
+    `<figure>\n${TABLE}\n\n${NOTE}\n\n</figure>`,
+    `<figure>\n\n${TABLE}\n${NOTE}\n</figure>`,
+    `<figure>\n\n| A |\n| --- |\n| 1 |\n\n${NOTE}\n</figure>`,
+  ]) {
+    const result = run({ [pagePath]: pageSource(figure) }, everyElement);
+    assert.ok(result.refusals.length > 0, figure);
+    assert.deepEqual([...new Set(result.refusals.map((one) => one.name))], ['refusal.table-figure'], figure);
+  }
+});
+
+test('leaves a figure that holds no table to the refusal of raw HTML, though blank lines split it', () => {
+  const result = run({ [pagePath]: pageSource('<figure>\n<img src="/a.png" alt="A">\n\n<figcaption>Source</figcaption>\n</figure>') }, everyElement);
+  assert.deepEqual([...new Set(result.refusals.map((one) => one.name))], ['refusal.raw-html']);
+});
+
 test('takes a level per block, and only where the reader needs it', () => {
   assert.equal(out('A [link](https://example.com/).\n\nAt www<!-- -->.example.com.\n\nA \\[link\\]: /x\n\n<strong>"Bold"</strong>s').text, pageFile('A [link](https://example.com/).\n\nAt www<!-- -->.example.com.\n\nA [link]: /x\n\n<strong>"Bold"</strong>s'));
 });
