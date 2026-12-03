@@ -9,27 +9,28 @@
 // what is known of each one's items (ADR 0079); who pushed each save of the source repository
 // (ADR 0074), which pushes.js keeps the same way; the share links, each with its secret's
 // SHA-256 and never the secret (ADR 0032), which shares.js keeps; and the digest of each suggested
-// privacy text as an Admin last copied it (ADR 0052), which privacy-texts.js keeps. Nothing in it
-// holds a visitor's address, browser or referrer, and nothing it forgets stays in it: a submission,
-// a record, a count or a link forgotten is overwritten where it stood, and the log of writes
-// emptied.
+// privacy text as an Admin last copied it in each language (ADR 0052), which privacy-texts.js
+// keeps. Nothing in it holds a visitor's address, browser or referrer, and nothing it forgets stays
+// in it: a submission, a record, a count or a link forgotten is overwritten where it stood, and the
+// log of writes emptied.
 //
 // Each change to what it holds is one step in STEPS, taken once, in order, and counted in the
 // database's own `user_version`, so that a later duty adds a step of its own, such as a column of
-// the form's, and a database made before it is brought up to it at the next start.
+// the form's, and a database made before it is brought up to it at the next start. A suite builds
+// such a database from the steps before its own.
 
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 import { CONSENT_RECORDS_STEP } from './consent-records.js';
-import { PRIVACY_COPIES_STEP } from './privacy-texts.js';
+import { PRIVACY_COPIES_BY_LANGUAGE_STEP, PRIVACY_COPIES_STEP } from './privacy-texts.js';
 import { PUSHES_STEP } from './pushes.js';
 import { PERSONAL_SHARES_STEP, SHARES_STEP } from './shares.js';
 
 // The file in the service's data folder.
 export const STORE_FILE = 'service.sqlite';
 
-const STEPS = [
+export const STEPS = [
   `CREATE TABLE secret (name TEXT PRIMARY KEY, value BLOB NOT NULL) STRICT;
    CREATE TABLE submission (
      id INTEGER PRIMARY KEY,
@@ -106,6 +107,8 @@ const STEPS = [
   // Personal share links (ADR 0032): each one's address, the one-time codes asked for, and when
   // each browser opened it (shares.js).
   PERSONAL_SHARES_STEP,
+  // Each privacy text's copy kept by the language it was copied in (ADR 0052, privacy-texts.js).
+  PRIVACY_COPIES_BY_LANGUAGE_STEP,
 ];
 
 // The store in `file`, made where there is none, and brought up to the last step. Two programs may

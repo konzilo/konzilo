@@ -1,6 +1,6 @@
 // What the *Privacy texts* page asks of the service (ADR 0052), and what it makes of the answers:
-// the suggested texts, a section per feature the site uses, their explanations in the interface
-// language, an Admin's alone; a copy kept by the digest of the text the Admin was shown; and a
+// the suggested texts, a section per feature the site uses, on a site in several languages in the
+// one chosen, their explanations in the interface language, an Admin's alone; a copy kept by the digest of the text the Admin was shown; and a
 // section as the clipboard takes it, without its explanation. It holds no React.
 
 import { interfaceLanguage } from '../interface-language.js';
@@ -8,12 +8,16 @@ import { askAsAdmin, fetching } from '../service.js';
 
 const PRIVACY_TEXTS_PATH = '/_konzilo/privacy-texts';
 
-const address = () => `${PRIVACY_TEXTS_PATH}?${new URLSearchParams({ language: interfaceLanguage() })}`;
+// The page's address, in the interface language, and for `content`, the tag of the site's language
+// chosen, where one is.
+const address = (content) => `${PRIVACY_TEXTS_PATH}?${new URLSearchParams({ language: interfaceLanguage(), ...(content ? { content } : {}) })}`;
 
 // What the service answers, as the page takes it: { page }, { stale, page } for a copy of a text
 // that changed before it was kept, { adminOnly } for one who may write and is no Admin, or null
-// where it cannot be told. A page is { language, untranslated, sections }, or { unpublished }.
-const answered = (init, { credential, ask }) => askAsAdmin(address(), init, {
+// where it cannot be told. A page is { language, untranslated, sections }, on a site in several
+// languages with `languages`, their tags, the main one first, and `content`, the chosen one's; or
+// { unpublished }.
+const answered = (init, { credential, content, ask }) => askAsAdmin(address(content), init, {
   credential,
   ask,
   read: async (answer) => {
@@ -22,15 +26,17 @@ const answered = (init, { credential, ask }) => askAsAdmin(address(), init, {
   },
 });
 
-// The sections, each { id, heading, paragraphs, explanation, text, digest, state, copiedAt }.
-export const readPrivacyTexts = ({ credential, ask = fetching() }) => answered({ method: 'GET' }, { credential, ask });
+// The sections, each { id, heading, paragraphs, explanation, text, digest, state, copiedAt }, in
+// the site's language `content`, a tag, or as the page opens, its main one.
+export const readPrivacyTexts = ({ credential, content = null, ask = fetching() }) => answered({ method: 'GET' }, { credential, content, ask });
 
-// A section the Admin copied, kept by its ID and the digest of its text as the page showed it.
-export const copyPrivacyText = ({ credential, section, ask = fetching() }) => answered({
+// A section the Admin copied, kept by its ID, the digest of its text as the page showed it, and the
+// site's language it was shown in, `content`.
+export const copyPrivacyText = ({ credential, section, content = null, ask = fetching() }) => answered({
   method: 'POST',
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({ section: section.id, digest: section.digest }),
-}, { credential, ask });
+}, { credential, content, ask });
 
 const escaped = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const partText = (part) => (typeof part === 'string' ? part : `[${part.gap}]`);

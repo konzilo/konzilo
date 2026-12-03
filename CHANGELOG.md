@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- On a site in several languages, the *Privacy texts* page has a choice of language at its top, *Language of the texts* (*Texternas språk*), the main language first and chosen as the page opens, and gives every section in the chosen language: its suggestion in that language where Konzilo has texts in it, else in British English with a note naming the language and saying that they need translating, its explanation still in the interface language (ADR 0052). Each section is marked as copied, not copied yet or changed for that language alone, and *Copy* gives its text in that language. A copy made before counts as the main language's. A site in one language sees no choice, and its page is as before.
+
 ### Changed
 
 - The core's English quotes a value in single quotation marks, with double ones for a quotation inside a quotation, as British English does, on every English site, for visitors and editors alike: the search page's result line reads "3 results for ‘linearity’", and the editor's texts, refusals and warnings quote a title, a setting or a value the same way, as does a refusal's reason in the intake's command line and the build log (ADR 0066). The *Redirects* page quotes the post or term a rule leads to in the interface language's marks, by a text of the catalogues, `redirects.leadsToTitle`. A value a refusal quotes, a field's or a setting's name or what an editor wrote, such as a post list's settings, a field's value, a canonical address or a declared service's, is quoted by the words, no longer by the code: ‘many’ in English, and ”many” in Swedish, which keeps its own marks, where the code gave "many" in both; a list a refusal names, such as a field's choices, stands without marks, as the other lists do. A refusal that shows a piece of JSON as code, `{ "post", "address" }`, keeps JSON's straight ones. Technical choices Thomas may veto are in ADR 0066's status.
