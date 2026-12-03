@@ -471,7 +471,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
 
   // What else answers with a post: a redirect to it, or the post shown there too. Rules
   // the site keeps are the Redirects page's (ADR 0036). Sveltia counts a list and adds to it in
-  // phrases of its own, so its labels are as they stand there.
+  // phrases of its own, so its labels are as they stand there. On a site in several languages each
+  // translation has its own list, leading to, or showing, its own page, and a new translation's
+  // starts empty.
   const otherAddressesField = () => ({
     name: 'otherAddresses',
     label: say('inPhrase.otherAddresses'),
@@ -479,15 +481,16 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     widget: 'list',
     required: false,
     collapsed: true,
-    ...within(SAME_IN_EACH),
+    ...within(TRANSLATED),
     fields: [
-      { name: 'address', label: say('otherPath'), widget: 'string', hint: say('otherPathHint'), pattern: ['^/(?!/)\\S*$', say('otherPathPattern')] },
+      { name: 'address', label: say('otherPath'), widget: 'string', hint: say('otherPathHint'), pattern: ['^/(?!/)\\S*$', say('otherPathPattern')], ...within(TRANSLATED) },
       {
         name: 'answer',
         label: say('answer'),
         widget: 'select',
         default: '301',
         options: ['301', '302', '307', '308'].map((value) => ({ value, label: value })).concat({ value: 'show', label: say('otherShow') }),
+        ...within(TRANSLATED),
       },
     ],
   });

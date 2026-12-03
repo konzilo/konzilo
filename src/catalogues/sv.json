@@ -1766,6 +1766,7 @@
   "warning.schema-not-offered": "{plural} kan inte ha \"{value}\" som typ av strukturerad data, så den utelämnas och deras förval gäller; välj en av {types}",
   "warning.scheduled-passed": "inlägget är schemalagt till {moment}, en tidpunkt som redan hade passerat när webbplatsen först läste det, så det publiceras direkt, med den tidpunkten som datum",
   "warning.feed-dropped": "flödets post innehöll {elements}, som den här sortens inlägg inte kan innehålla, så de utelämnades, och deras text behölls som stycken där de hade någon",
+  "warning.other-copy": "den andra adressen {address} hör också till översättningen på {language}, som har den, så den utelämnas här; ta bort den ur den här översättningens lista",
   "warning.triggers-passed": "inläggets utlösare hade redan inträffat, den {moment}, när webbplatsen först läste det, så det publiceras direkt, med den tidpunkten som datum",
   "warning.key-undeclared": "filen innehåller \"{key}\", som webbplatsen inte anger, så det visas inte; inget går förlorat, eftersom värdet finns kvar i filen, och webbplatsens utvecklare kan ange det eller ta bort det",
   "about.inline.strong": "fetstil",
