@@ -1,9 +1,10 @@
 // The *Searches without results* page's part of the service in its role for editors (ADR 0053):
-// the words visitors searched for and found nothing by, as the log of searches without results
-// counts them, folded as the page asks, most searched first; as CSV, the words, the count and the
-// last time in UTC; and an entry deleted. Admins' and Editors', as Forgejo says who is asking each
-// time: whoever may not write, a Reviewer among them, is told nothing. Against stand-ins for
-// Forgejo and Typesense.
+// the words visitors searched the site for without finding anything, as the log of searches
+// without results counts them, folded as the page asks, most searched first; as CSV, the words,
+// the count and the last time in UTC; and an entry deleted. On a site in several languages each
+// entry has its language, the CSV a column for it, and an entry is deleted by its words and its
+// language. Admins' and Editors', as Forgejo says who is asking each time: whoever may not write,
+// a Reviewer among them, is told nothing. Against stand-ins for Forgejo and Typesense.
 
 import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -37,6 +38,8 @@ describe('the searches without results, for Admins and Editors', () => {
   let origin;
   let log;
   let typesenseDown;
+  // The locales of the site's languages.
+  let siteLanguages;
 
   const answerOf = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
   const reach = async (url, { headers }) => {
@@ -54,13 +57,13 @@ describe('the searches without results, for Admins and Editors', () => {
     throw new Error(`nothing to say of ${pathname}`);
   };
 
-  const searched = (q, at = NOW) => appendFileSync(join(log, SEARCHES_LOG), `${JSON.stringify({ ts: at, q })}\n`);
+  const searched = (q, at = NOW, language = '') => appendFileSync(join(log, SEARCHES_LOG), `${JSON.stringify({ ts: at, q, language })}\n`);
   const read = async (headers = ADMIN) => {
     const answer = await fetch(`${origin}${PAGE}`, { headers });
     return { status: answer.status, body: await answer.json() };
   };
-  const remove = async (words, headers = ADMIN) => {
-    const answer = await fetch(`${origin}${PAGE}/deleted`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ words }) });
+  const remove = async (words, headers = ADMIN, language = undefined) => {
+    const answer = await fetch(`${origin}${PAGE}/deleted`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ words, language }) });
     return { status: answer.status, body: await answer.json() };
   };
   const entries = (body) => body.searches.map(({ words, count }) => [words, count]);
@@ -72,7 +75,8 @@ describe('the searches without results, for Admins and Editors', () => {
     mkdirSync(join(folder, 'search'));
     writeFileSync(join(folder, 'search/search.json'), JSON.stringify({ collection: 'a-site', key: 'the-key', index: 'a-site-1' }));
     typesenseDown = false;
-    const searches = searchesWithoutResults({ log, counts: join(folder, 'counts/counts.json'), search: join(folder, 'search/search.json'), typesense: 'http://typesense:8108', now: () => NOW, get: reach });
+    siteLanguages = ['en_GB'];
+    const searches = searchesWithoutResults({ log, counts: join(folder, 'counts/counts.json'), search: join(folder, 'search/search.json'), typesense: 'http://typesense:8108', language: () => siteLanguages[0], languages: () => siteLanguages, now: () => NOW, get: reach });
     const service = editorsService({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', rolesToken: 'roles', control: buildControl(join(folder, 'control')), searches, get: reach });
     server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
     await new Promise((go) => server.listen(0, '127.0.0.1', go));
@@ -85,17 +89,18 @@ describe('the searches without results, for Admins and Editors', () => {
     rmSync(folder, { recursive: true, force: true });
   });
 
-  test('shows an Admin and an Editor the words searched for in vain, most searched first, with when each was last searched', async () => {
+  test('shows an Admin and an Editor the words searched for in vain, most searched first, with when each was last searched, and how many days an entry is kept', async () => {
     for (const [words, times] of [['once', 1], ['most', 3], ['some', 2]]) for (let n = 0; n < times; n++) searched(words, NOW - 60);
     for (const headers of [ADMIN, EDITOR, { authorization: 'token instance' }]) {
       const { status, body } = await read(headers);
       assert.equal(status, 200);
       assert.deepEqual(body, {
         searches: [
-          { words: 'most', count: 3, last: new Date((NOW - 60) * 1000).toISOString() },
-          { words: 'some', count: 2, last: new Date((NOW - 60) * 1000).toISOString() },
-          { words: 'once', count: 1, last: new Date((NOW - 60) * 1000).toISOString() },
+          { words: 'most', language: null, count: 3, last: new Date((NOW - 60) * 1000).toISOString() },
+          { words: 'some', language: null, count: 2, last: new Date((NOW - 60) * 1000).toISOString() },
+          { words: 'once', language: null, count: 1, last: new Date((NOW - 60) * 1000).toISOString() },
         ],
+        keptDays: 30,
       });
     }
   });
@@ -121,7 +126,7 @@ describe('the searches without results, for Admins and Editors', () => {
   });
 
   test('takes nothing it cannot read as words to delete', async () => {
-    for (const body of ['not json', '{"words":12}', '{}', '[]']) {
+    for (const body of ['not json', '{"words":12}', '{}', '[]', '{"words":"x","language":12}']) {
       const answer = await fetch(`${origin}${PAGE}/deleted`, { method: 'POST', headers: { ...ADMIN, 'content-type': 'application/json' }, body });
       assert.equal(answer.status, 400, body);
     }
@@ -145,6 +150,19 @@ describe('the searches without results, for Admins and Editors', () => {
       assert.equal(new TextDecoder('utf-8', { ignoreBOM: true }).decode(await answer.arrayBuffer()), `\uFEFF${heading}\r\n${lantern}${by}2${by}2026-10-30 12:00:00\r\n'=cmd()${by}1${by}2026-10-30 11:00:00\r\n`);
     }
     assert.equal((await fetch(`${origin}${PAGE}.csv?separator=tab`, { headers: ADMIN })).status, 400);
+  });
+
+  test('on a site in several languages, gives each entry its language, exports it, and deletes an entry by its words and its language', async () => {
+    siteLanguages = ['en_GB', 'sv_SE'];
+    searched('lantern', NOW - 60, 'sv_SE');
+    searched('lantern', NOW - 60, 'sv_SE');
+    searched('lantern', NOW - 120, 'en_GB');
+    assert.deepEqual((await read()).body.searches.map(({ words, language, count }) => [words, language, count]), [['lantern', 'sv_SE', 2], ['lantern', 'en_GB', 1]]);
+    const answer = await fetch(`${origin}${PAGE}.csv?separator=comma&language=sv`, { headers: ADMIN });
+    assert.equal(new TextDecoder('utf-8', { ignoreBOM: true }).decode(await answer.arrayBuffer()), '\uFEFFOrd,Språk,Antal sökningar,Senast sökt (UTC)\r\nlantern,sv-SE,2,2026-10-30 11:59:00\r\nlantern,en-GB,1,2026-10-30 11:58:00\r\n');
+    assert.equal((await remove('lantern')).status, 404, 'the words in no language');
+    assert.deepEqual(entries((await remove('lantern', ADMIN, 'sv_SE')).body), [['lantern', 1]]);
+    assert.equal((await read()).body.searches[0].language, 'en_GB');
   });
 
   test('tells a Reviewer, and whoever may not write, nothing', async () => {

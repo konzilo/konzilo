@@ -1,5 +1,6 @@
-// The counts of the log of addresses not found (ADR 0040), as one file holds them, whoever keeps
-// them: the service online, from the web server's log, and Astro's dev server on a local site:
+// The counts of the log of addresses not found (ADR 0040), as one file holds them
+// (src/counts-file.js), whoever keeps them: the service online, from the web server's log, and
+// Astro's dev server on a local site:
 //
 //   {"addresses": {"<path>": {"count": <requests>, "last": <unix time>}}}
 //
@@ -8,8 +9,7 @@
 // characters and never below /_konzilo/; it is kept 30 days after it was last asked for, and of
 // more than 5,000 the least recently asked go first. Nothing else of a request is ever kept.
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { countsFile } from './counts-file.js';
 
 /** Seconds an address is kept after it was last asked for. */
 export const KEPT = 30 * 86400;
@@ -29,45 +29,25 @@ export function countedPath(target) {
   return path;
 }
 
+// An address an Admin hid keeps its mark.
+const addressCounts = countsFile({
+  name: 'addresses',
+  extra: (path, entry) => (countedPath(path) !== path ? null : entry.hidden === true ? { hidden: true } : {}),
+  keptFor: KEPT,
+  atMost: ADDRESSES,
+});
+
 /** What a file holds: { addresses, ...the rest }, its counts without what is no entry. */
-export function readCountsFile(file) {
-  let given;
-  try {
-    given = JSON.parse(readFileSync(file, 'utf8'));
-  } catch {
-    return { addresses: {} };
-  }
-  if (given === null || typeof given !== 'object' || Array.isArray(given)) return { addresses: {} };
-  const { addresses, ...rest } = given;
-  const counts = {};
-  if (addresses !== null && typeof addresses === 'object' && !Array.isArray(addresses)) {
-    for (const [path, entry] of Object.entries(addresses)) {
-      if (countedPath(path) !== path || entry === null || typeof entry !== 'object') continue;
-      const { count, last } = entry;
-      if (!Number.isInteger(count) || count < 1 || !Number.isInteger(last)) continue;
-      counts[path] = { count, last, ...(entry.hidden === true ? { hidden: true } : {}) };
-    }
-  }
-  return { ...rest, addresses: counts };
-}
+export const readCountsFile = (file) => addressCounts.read(file);
 
 /** The counts a file holds, without what is no entry. */
 export const readCounts = (file) => readCountsFile(file).addresses;
 
 /** The counts without the addresses last asked for over 30 days ago, and the least recent of more than 5,000. */
-export function kept(counts, now) {
-  const left = Object.entries(counts).filter(([, entry]) => now - entry.last <= KEPT);
-  left.sort(([a, x], [b, y]) => x.last - y.last || (a < b ? -1 : a > b ? 1 : 0));
-  return Object.fromEntries(left.slice(Math.max(0, left.length - ADDRESSES)));
-}
+export const kept = (held, now) => addressCounts.kept(held, now);
 
 /** The counts, and what else `rest` holds, written whole in place of the file's, so that no reader ever reads half of them. */
-export function writeCounts(file, counts, rest = {}) {
-  mkdirSync(dirname(file), { recursive: true });
-  const next = `${file}.konzilo-new`;
-  writeFileSync(next, `${JSON.stringify({ ...rest, addresses: counts })}\n`, { mode: 0o600 });
-  renameSync(next, file);
-}
+export const writeCounts = (file, held, rest = {}) => addressCounts.write(file, held, rest);
 
 // An address with and without its last slash is one, as a rule's source is, and so is one with
 // its characters percent-encoded and as they are.

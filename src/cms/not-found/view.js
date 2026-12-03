@@ -102,7 +102,8 @@ export function notFoundPage({ config, credential = signedInCredential, lock = n
     if (shown.adminOnly) return page(h('p', { className: 'konzilo-not-found-note' }, say('notFound.adminOnly')));
     return page(
       h('p', { className: 'konzilo-not-found-note' }, say('notFound.intro')),
-      h('p', { className: 'konzilo-not-found-told', role: told?.alert ? 'alert' : 'status' }, told?.words ?? ''),
+      h('p', { className: 'konzilo-not-found-told', role: 'status' }, told && !told.alert ? told.words : ''),
+      h('p', { className: 'konzilo-not-found-told', role: 'alert' }, told?.alert ? told.words : ''),
       shown.addresses.length === 0
         ? h('p', { className: 'konzilo-not-found-note', role: 'status' }, say('notFound.none'))
         : h('table', { className: 'konzilo-not-found-table' },
@@ -114,7 +115,7 @@ export function notFoundPage({ config, credential = signedInCredential, lock = n
             h('th', { scope: 'col' }, say('notFound.actions')))),
           h('tbody', null, shown.addresses.map(({ address, count, last }) => h('tr', { key: address, 'data-address': address },
             h('th', { scope: 'row' }, h('code', null, address)),
-            h('td', null, String(count)),
+            h('td', null, count.toLocaleString(languageTag())),
             h('td', null, h('time', { dateTime: last }, momentShown(last))),
             h('td', null, redirecting === address
               ? h(RedirectForm, { address, busy, onSave: (to) => makeRule(address, to), onCancel: () => setRedirecting(null) })

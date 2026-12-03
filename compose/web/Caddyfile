@@ -64,11 +64,12 @@
 		}
 	}
 	# The log of searches without results (ADR 0053): a line for each GET of the route to search
-	# that asks for its first page with words, not every post, of at most 100 characters, whatever
-	# its type and terms, with the time and the words as the visitor sent them, and nothing else, as
-	# the log of addresses not found keeps nothing of the visitor. It rolls over to one older file
-	# beside it at 10 MiB, which the service folds into its counts every five minutes, counting only
-	# the words that find nothing.
+	# that asks for its first page with words, not every post, whatever its type and terms, with the
+	# time, the words as the visitor sent them and the language the search is filtered by, the
+	# search page's on a site in several languages, and nothing else, as the log of addresses not
+	# found keeps nothing of the visitor. It rolls over to one older file beside it at 10 MiB, which
+	# the service folds into its counts every five minutes, counting only the words that find
+	# nothing in their language.
 	log searches {
 		output file /srv/searches/searches.log {
 			roll_size 10MiB
@@ -98,17 +99,23 @@
 		# together, as this server takes the rules, never one release's rules with another's pages.
 		import /srv/site/current/web-rules*.caddy /srv/site
 		# A search the log of searches without results takes, before the route answers it, which
-		# writes its words alone; a search Typesense does not answer is an error, which is logged by
-		# nothing.
+		# writes its words and its language alone; a search Typesense does not answer is an error,
+		# which is logged by nothing. Its first page, however the number is written, as Typesense
+		# reads it; words of at most 400 characters, which bounds the log, the service counting those
+		# of at most 100 once trimmed and their spaces made one; and the locale of the filter's
+		# `language:=<locale>`, as the search page writes it, or none. The variables' patterns
+		# (vars_regexp) hold this one alone, since a request matches them when it matches any one,
+		# and it matches every request, taking the locale where there is one.
 		@konzilo_searched {
 			method GET
 			path /_konzilo/search
-			expression `{query.q} != "*" && ({query.page} == "" || {query.page} == "1")`
-			vars_regexp {query.q} `(?s)^.{1,100}$`
+			expression `{query.q} != "*" && {query.q}.matches("(?s)^.{1,400}$") && {query.page}.matches("^(?:0*1)?$")`
+			vars_regexp konzilo_language {query.filter_by} `^(?:.*?(?:^|&& )language:=([a-z]{2,3}(?:_[A-Z]{2}(?:_[A-Za-z0-9]+)?)?)(?: &&|$))?`
 		}
 		vars @konzilo_searched log_skip false
 		log_name @konzilo_searched searches
 		log_append @konzilo_searched q {query.q}
+		log_append @konzilo_searched language {re.konzilo_language.1}
 		# Search (ADR 0053): the route to Typesense, with its key, which every build writes outside
 		# the releases, where no visitor reaches it; none before the first build.
 		import /srv/search/search-route*.caddy
