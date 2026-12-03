@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { cmsConfig } from '../src/cms/config.js';
-import { lackingTranslations, startPageChoice } from '../src/cms/start-page/check.js';
+import { lackingTranslations, languageNamed, startPageChoice } from '../src/cms/start-page/check.js';
 import { siteDescription } from '../src/site-description.js';
 import { declared, twoLanguages } from './lib/two-languages.js';
 
@@ -31,4 +31,10 @@ test('names each language in which the chosen page has no source file, and none 
   assert.deepEqual(await lackingTranslations('b04b12f03adf', choice, exists), []);
   assert.deepEqual(await lackingTranslations('aaaaaaaaaaaa', choice, exists), ['sv-SE']);
   assert.deepEqual(await lackingTranslations('none00000000', choice, exists), ['en-GB', 'sv-SE']);
+});
+
+test('names a language as a reader of the editor\'s language knows it, by its whole tag only where another of the site\'s shares its language', () => {
+  assert.equal(languageNamed('sv-SE', ['en-GB', 'sv-SE'], 'en-GB'), 'Swedish');
+  assert.equal(languageNamed('sv-SE', ['en-GB', 'sv-SE'], 'sv-SE'), 'svenska');
+  assert.equal(languageNamed('en-US', ['en-GB', 'en-US'], 'en-GB'), 'American English');
 });

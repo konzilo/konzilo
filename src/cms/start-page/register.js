@@ -9,16 +9,7 @@ import { languageTag, say } from '../interface-language.js';
 import { plain } from '../plain.js';
 import { refuseAtSave } from '../refusals.js';
 import { sourceOf, sourceReader } from '../source.js';
-import { lackingTranslations, startPageChoice } from './check.js';
-
-// A language's name in the interface language, by its tag.
-const nameOf = (tag) => {
-  try {
-    return new Intl.DisplayNames([languageTag()], { type: 'language' }).of(tag) ?? tag;
-  } catch {
-    return tag;
-  }
-};
+import { lackingTranslations, languageNamed, startPageChoice } from './check.js';
 
 export function registerStartPage(CMS, config) {
   const choice = startPageChoice(config);
@@ -33,7 +24,7 @@ export function registerStartPage(CMS, config) {
       if (typeof id !== 'string' || id === '') return;
       const lacking = await lackingTranslations(id, choice, (path) => reader.exists(path));
       if (lacking.length === 0) return;
-      const languages = new Intl.ListFormat(languageTag(), { type: 'conjunction' }).format(lacking.map(nameOf));
+      const languages = new Intl.ListFormat(languageTag(), { type: 'conjunction' }).format(lacking.map((tag) => languageNamed(tag, choice.locales, languageTag())));
       refuseAtSave(say('startPage.lacking', { languages }), say('startPage.refused'));
     },
   });
