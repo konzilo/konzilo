@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "title": "About us",
+      "post": "b04b12f03adf",
+      "url": "/en/pages/about-us/",
+      "items": [
+        {
+          "title": "The guild",
+          "post": "e055ae5c03be",
+          "url": "/en/pages/about-us/the-guild/"
+        }
+      ]
+    },
+    {
+      "title": "Lamps on the quay",
+      "post": "105bb1ae46c1",
+      "url": "/en/articles/lamps-on-the-quay/"
+    }
+  ]
+}

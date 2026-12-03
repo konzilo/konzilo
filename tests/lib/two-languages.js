@@ -1,0 +1,67 @@
+// The site in two languages the suites share (spec #119): British English, `en_GB`, the main
+// language, and Swedish, `sv_SE`, each type with an address in each language, and content in both,
+// in tests/sites/two-languages/. Its site description is `site-description.json`, and its content
+// `demo-content/`, published content files as a site repository's own demo content holds them
+// (ADR 0025), which Compose's seed takes into the source repository as an editor's saves leave
+// them, and which the intake gives back byte for byte (tests/two-languages.test.js).
+//
+// To extend it, add a file to `demo-content/` as the intake writes it, and its facts to POSTS below
+// where a test reads them; tests/two-languages.test.js holds every file to the intake. A third
+// language is added within the one test that needs it, to the copy declared() gives, never here.
+
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { siteDescription } from '../../src/site-description.js';
+
+export const TWO_LANGUAGES = fileURLToPath(new URL('../sites/two-languages/', import.meta.url));
+export const TWO_LANGUAGES_DEMO = join(TWO_LANGUAGES, 'demo-content');
+
+// The site description as declared, a copy of its own each time, which a test may change.
+export const declared = () => JSON.parse(readFileSync(join(TWO_LANGUAGES, 'site-description.json'), 'utf8'));
+
+// The site description as siteDescription() reads it.
+export const twoLanguages = () => siteDescription(declared());
+
+// Its title in each language, by locale.
+export const TITLE = Object.freeze({ en_GB: 'The Quay Lamplighters', sv_SE: 'Kajens lykttändare' });
+
+// Its posts, each by its type, `alone` the one with no translation: in each language it is in, by
+// locale, its title, its address and its content file. A post's translations share their ID in
+// the source, which comes from the translation key their content files hold.
+export const POSTS = Object.freeze({
+  article: {
+    en_GB: { title: 'Lamps on the quay', address: '/en/articles/lamps-on-the-quay/', file: 'articles/en-GB/lamps-on-the-quay.md' },
+    sv_SE: { title: 'Lyktorna på kajen', address: '/sv/artiklar/lyktorna-pa-kajen/', file: 'articles/sv-SE/lyktorna-pa-kajen.md' },
+  },
+  page: {
+    en_GB: { title: 'About us', address: '/en/pages/about-us/', file: 'pages/en-GB/about-us.md' },
+    sv_SE: { title: 'Om oss', address: '/sv/sidor/om-oss/', file: 'pages/sv-SE/om-oss.md' },
+  },
+  child: {
+    en_GB: { title: 'The guild', address: '/en/pages/about-us/the-guild/', file: 'pages/en-GB/about-us/the-guild.md' },
+    sv_SE: { title: 'Gillet', address: '/sv/sidor/om-oss/gillet/', file: 'pages/sv-SE/om-oss/gillet.md' },
+  },
+  canvas: {
+    en_GB: { title: 'Evening on the quay', address: '/en/landing/evening-on-the-quay/', file: 'canvases/en-GB/evening-on-the-quay.md' },
+    sv_SE: { title: 'Kväll på kajen', address: '/sv/landning/kvall-pa-kajen/', file: 'canvases/sv-SE/kvall-pa-kajen.md' },
+  },
+  report: {
+    en_GB: { title: 'The lamp count', address: '/en/reports/the-lamp-count/', file: 'reports/en-GB/the-lamp-count.md' },
+    sv_SE: { title: 'Lykträkningen', address: '/sv/rapporter/lyktrakningen/', file: 'reports/sv-SE/lyktrakningen.md' },
+  },
+  alone: {
+    en_GB: { title: 'The winter ferry', address: '/en/articles/the-winter-ferry/', file: 'articles/en-GB/the-winter-ferry.md' },
+  },
+});
+
+// Each translated post, as [type, { en_GB, sv_SE }].
+export const translated = () => Object.entries(POSTS).filter(([, languages]) => Object.keys(languages).length === 2);
+
+// Writes the site into a site repository made by `new-site`, at `directory`: its site description,
+// `declared` where given, and its content as the repository's own demo content.
+export function writeTwoLanguages(directory, { description = declared() } = {}) {
+  writeFileSync(join(directory, 'site-description.json'), `${JSON.stringify(description, null, 2)}\n`);
+  cpSync(TWO_LANGUAGES_DEMO, join(directory, 'demo-content'), { recursive: true });
+}
