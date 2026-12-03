@@ -1902,6 +1902,7 @@
   "lock.purgeTitle": "This page loads again",
   "lock.purgeReload": "An Admin is purging something from the history for good. This page loads again in a moment, and the changes in this form that have not been saved are lost.",
   "lock.reloadNow": "Load again now",
+  "history.language": "Revisions in {language}",
   "history.loading": "Reading the revisions…",
   "history.failed": "The revisions could not be read. Try again in a moment.",
   "history.retry": "Try again",

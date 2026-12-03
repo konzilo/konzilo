@@ -1902,6 +1902,7 @@
   "lock.purgeTitle": "Sidan laddas om",
   "lock.purgeReload": "En Admin rensar bort något ur historiken för gott. Sidan laddas om strax, och ändringarna i det här formuläret som inte har sparats går förlorade.",
   "lock.reloadNow": "Ladda om nu",
+  "history.language": "Revisioner på {language}",
   "history.loading": "Läser revisionerna…",
   "history.failed": "Revisionerna kunde inte läsas. Försök igen om en stund.",
   "history.retry": "Försök igen",
