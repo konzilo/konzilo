@@ -48,7 +48,7 @@ import { contentFolder } from './collections.js';
 import { contentDocuments } from './document-files.js';
 import { pageLanguage, startAddress, termFilesIn } from './languages.js';
 import { postListsIn } from './reader.js';
-import { termsWithPages } from './term-pages.js';
+import { termLanguages, termsWithPages } from './term-pages.js';
 
 // The rules of the site in `root`, the site repository, from its site
 // description and its content folder, the one the collections read (a
@@ -139,7 +139,7 @@ export function siteRules(root, { pages = new Set() } = {}) {
     }
   }
   const termPages = Object.values(taxonomies).filter((taxonomy) => taxonomy?.address != null)
-    .flatMap((taxonomy) => termsWithPages(taxonomy, termEntries(join(content, taxonomy.collection))).map(({ address }) => address));
+    .flatMap((taxonomy) => termLanguages(languages).flatMap((language) => termsWithPages(taxonomy, termEntries(join(content, taxonomy.collection), language), language).map(({ address }) => address)));
   const firstPages = [...new Set([...withPages, ...termPages])].sort().map((address) => ({ from: `${address}page/1/`, to: address, status: 301 }));
   return {
     answering: [...toStart, ...firstPages, ...answering.map(({ from, to, status }) => (to === undefined ? { from, status } : { from, to, status }))],
@@ -156,16 +156,19 @@ const ROOT = '/';
 
 // The terms of a taxonomy's collection in `folder`, as termsWithPages()
 // takes the entries of Astro's collection: each file at its root, by its
-// slug, with its parent's. A file the site cannot read has none here;
-// Astro's own reading of it says what is wrong.
-function termEntries(folder) {
+// slug, with its parent's, or on a site in several languages each in the
+// folder of `language`, by `<tag>/<slug>`. A file the site cannot read has
+// none here; Astro's own reading of it says what is wrong.
+function termEntries(collection, language = null) {
+  const prefix = language ? `${language.tag}/` : '';
+  const folder = language ? join(collection, language.tag) : collection;
   if (!existsSync(folder)) return [];
   return readdirSync(folder, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith('.json') && !entry.name.startsWith('.'))
     .flatMap((entry) => {
       try {
         const { parent } = JSON.parse(readFileSync(join(folder, entry.name), 'utf8'));
-        return [{ id: entry.name.slice(0, -'.json'.length), data: typeof parent === 'string' ? { parent } : {} }];
+        return [{ id: `${prefix}${entry.name.slice(0, -'.json'.length)}`, data: typeof parent === 'string' ? { parent } : {} }];
       } catch {
         return [];
       }

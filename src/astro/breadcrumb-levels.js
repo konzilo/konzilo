@@ -40,7 +40,7 @@ import { breadcrumbOf } from '../format/article-parts.js';
 import { nameIn, takesSteps } from '../format/addresses.js';
 import { firstEntry, labelOf } from '../format/menus.js';
 import { chosenStartPage, entryAddress as addressIn, menuEntry, pageLanguage, startAddress, typeAddress } from './languages.js';
-import { taxonomyWithPages } from './term-pages.js';
+import { taxonomyWithPages, termAddress } from './term-pages.js';
 
 // What a visitor reads of breadcrumbs, in the catalogues (ADR 0066) under
 // `site.breadcrumbs.`: the start page's name, `home`, and the label of the
@@ -133,12 +133,12 @@ async function entryAddress(entry, type, site, getEntry) {
   if (type !== null) return addressIn(type, entry, site.languages ?? []);
   const taxonomy = taxonomyWithPages(site, entry);
   if (taxonomy === null) return null;
-  const slugs = [entry.id];
-  for (let next = entry; taxonomy.address.includes('{path}') && next?.data.parent && slugs.length < 100;) {
+  const ids = [entry.id];
+  for (let next = entry; next?.data.parent && ids.length < 100;) {
     next = await getEntry(taxonomy.collection, next.data.parent.id ?? next.data.parent);
-    if (next) slugs.unshift(next.id);
+    if (next) ids.unshift(next.id);
   }
-  return taxonomy.address.replace('{slug}', entry.id).replace('{path}', slugs.join('/'));
+  return termAddress(taxonomy, ids, site.languages ?? []);
 }
 
 // The entry of the post that answers at `address`, of the first type, in the

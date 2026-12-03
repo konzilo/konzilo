@@ -5,8 +5,8 @@
 // (ADR 0025), which Compose's seed takes into the source repository as an editor's saves leave
 // them, and which the intake gives back byte for byte (tests/two-languages.test.js).
 //
-// To extend it, add a file to `demo-content/` as the intake writes it, and its facts to POSTS below
-// where a test reads them; tests/two-languages.test.js holds every file to the intake. A third
+// To extend it, add a file to `demo-content/` as the intake writes it, and its facts to POSTS or
+// TERMS below where a test reads them; tests/two-languages.test.js holds every file to the intake. A third
 // language is added within the one test that needs it, to the copy declared() gives, never here.
 
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
@@ -53,6 +53,28 @@ export const POSTS = Object.freeze({
   },
   alone: {
     en_GB: { title: 'The winter ferry', address: '/en/articles/the-winter-ferry/', file: 'articles/en-GB/the-winter-ferry.md' },
+  },
+});
+
+// Its terms with pages, each by its taxonomy, `alone` the one held in English alone: in each
+// language it has a page in, by locale, its name, its page's address and its content file. The
+// category has an address in each language, the topics and the authors one in both, below their
+// prefixes; a term's files share their translation key, from which the seed gives them one ID.
+export const TERMS = Object.freeze({
+  category: {
+    en_GB: { name: 'Harbours', address: '/en/category/harbours/', file: 'categories/en-GB/harbours.json' },
+    sv_SE: { name: 'Hamnar', address: '/sv/kategori/hamnar/', file: 'categories/sv-SE/hamnar.json' },
+  },
+  topic: {
+    en_GB: { name: 'Lamps', address: '/en/topic/lamps/', file: 'topics/en-GB/lamps.json' },
+    sv_SE: { name: 'Lyktor', address: '/sv/topic/lyktor/', file: 'topics/sv-SE/lyktor.json' },
+  },
+  author: {
+    en_GB: { name: 'Mira Lund', address: '/en/author/mira-lund/', file: 'authors/en-GB/mira-lund.json' },
+    sv_SE: { name: 'Mira Lund', address: '/sv/author/mira-lund/', file: 'authors/sv-SE/mira-lund.json' },
+  },
+  alone: {
+    en_GB: { name: 'Ferries', address: '/en/topic/ferries/', file: 'topics/en-GB/ferries.json' },
   },
 });
 

@@ -176,15 +176,18 @@ const registrySchema = z.strictObject({
 });
 
 // A term: its name, its description when it has one, its image, as a post's
-// featured image is, where its taxonomy offers one and it has one, and, in a
-// hierarchical taxonomy, its parent, a term of the same collection. `image` is
-// Astro's helper for an image's address.
+// featured image is, where its taxonomy offers one and it has one, in a
+// hierarchical taxonomy its parent, a term of the same collection, and, on a
+// site in several languages, the translation key that ties its files in the
+// languages, as a post's ties its translations. `image` is Astro's helper for
+// an image's address.
 function termSchema({ collection, hierarchical, image: offered }) {
   return ({ image }) => z.strictObject({
     name: z.string(),
     description: z.string().min(1).optional(),
     ...(offered ? { image: postImage(image).optional() } : {}),
     ...(hierarchical ? { parent: reference(collection).optional() } : {}),
+    [TRANSLATION_KEY]: z.string().regex(/^[0-9a-f]{16}$/).optional(),
   });
 }
 

@@ -29,6 +29,7 @@ import {
   alternatesAmong, chosenStartPage, describedSite, entryAddress as addressOf, entryLanguage as languageOfId, isStartEntry, languageName, pageLanguage as languageAt, siteLanguages, startAddress, translationsAmong,
 } from './languages.js';
 import { postPages } from './post-lists.js';
+import { termLanguages, termsWithPages } from './term-pages.js';
 import { origin } from './public-site.js';
 
 // The site's languages, each { locale, tag, prefix, main }, the main
@@ -137,9 +138,13 @@ export async function entryPages(collection, param = 'path') {
 // alone.
 export async function translations(entry) {
   const all = siteLanguages();
-  const members = translationsAmong(entry, all.length > 1 ? await getCollection(entry.collection) : [entry], all);
+  const taxonomy = taxonomyOf(entry.collection);
+  const entries = all.length > 1 || taxonomy ? await getCollection(entry.collection) : [entry];
+  const members = translationsAmong(entry, all.length > 1 ? entries : [entry], all);
+  // A term's page in each language it has one in (term-pages.js).
+  const termPages = taxonomy ? new Map(termLanguages(all).flatMap((language) => termsWithPages(taxonomy, entries, language).map(({ entry: one, address }) => [one.id, address]))) : null;
   return members.map((member) => {
-    const address = entryAddress(member);
+    const address = termPages ? termPages.get(member.id) ?? null : entryAddress(member);
     return { language: languageOfId(member.id, all), entry: member, address, url: address === null ? null : based(address) };
   });
 }
@@ -188,6 +193,12 @@ export async function alternates(url, entry = null) {
     const path = url.pathname.endsWith('/') ? url.pathname : `${url.pathname}/`;
     return searchPages(describedSite()).some((address) => based(address) === path) ? [] : counterparts(url);
   }
+  // A term's page has no search and sharing fields of its own, so each of its pages in the
+  // languages is its alternate.
+  if (taxonomyOf(entry.collection) !== null) {
+    const members = (await translations(entry)).filter((member) => member.address !== null);
+    return members.length <= 1 || !members.some((member) => member.entry.id === entry.id) ? [] : members.map(({ language, address, url: link, entry: member }) => ({ language, address, url: link, current: member.id === entry.id }));
+  }
   const type = typeOf(entry.collection);
   if (type === null) return [];
   const members = alternatesAmong(entry, await getCollection(entry.collection), type, all, origin());
@@ -221,6 +232,12 @@ export async function languageSwitcher(url, entry = null) {
     label: textsIn(language?.locale ?? null).languageSwitcher,
     links: links.map(({ language: one, url: link, current }) => ({ language: one, name: languageName(one), url: link, current })),
   };
+}
+
+// The site description's taxonomy with an address whose collection is
+// `collection`, whose terms have pages, or null.
+function taxonomyOf(collection) {
+  return Object.values(describedSite().taxonomies ?? {}).find((taxonomy) => taxonomy?.address != null && taxonomy.collection === collection) ?? null;
 }
 
 // The site description's type whose collection is `collection`, or null.

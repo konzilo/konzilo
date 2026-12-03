@@ -38,7 +38,7 @@ import { listPageOwners } from '../format/addresses.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE, TRANSLATION_KEY } from '../site-description.js';
 import { alternatesAmong, entryAddress, indexed, isStartEntry, startAddress } from './languages.js';
 import { postListsIn } from './reader.js';
-import { termsWithPages } from './term-pages.js';
+import { termLanguages, termsWithPages } from './term-pages.js';
 
 // The address of the sitemap, or of its index.
 export const SITEMAP = '/sitemap.xml';
@@ -78,9 +78,21 @@ export async function sitemapAddresses(types, entries, taxonomies = {}, language
   // The start page, at the root: the site's own, or the page an Admin chose, with its last
   // change, unless it is kept from search engines.
   let home = { path: '/' };
-  // Each term's page, its first page alone.
+  // Each term's page, its first page alone, and on a site in several languages its pages in the
+  // others as its alternates: the pages of its entries in the other languages' folders that share
+  // its translation key.
   for (const taxonomy of Object.values(taxonomies).filter((one) => one?.address != null)) {
-    for (const { address } of termsWithPages(taxonomy, await entries(taxonomy.collection))) posts.push({ path: address });
+    const all = await entries(taxonomy.collection);
+    const pages = termLanguages(languages).flatMap((language) => termsWithPages(taxonomy, all, language).map((page) => ({ ...page, language })));
+    const sets = Map.groupBy(pages.filter(({ entry }) => entry.data?.[TRANSLATION_KEY]), ({ entry }) => entry.data[TRANSLATION_KEY]);
+    for (const { entry, address, language } of pages) {
+      if (!several) {
+        posts.push({ path: address });
+        continue;
+      }
+      const members = sets.get(entry.data?.[TRANSLATION_KEY]) ?? [{ language, address }];
+      posts.push({ path: address, alternates: languages.flatMap((one) => members.filter((member) => member.language === one).slice(0, 1)).map((member) => ({ language: member.language, path: member.address })) });
+    }
   }
   for (const type of Object.values(types)) {
     if (type.address === null) continue;
