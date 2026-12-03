@@ -10,6 +10,7 @@ category: ["en-GB/harbours"]
 topics: ["en-GB/lamps"]
 translationKey: "5f0c2e9a7b13d468"
 oldAddresses: ["/articles/lamps-on-the-quay/"]
+otherAddresses: [{"address":"/lamps/","answer":301}]
 ---
 
 Every lamp on the quay is lit by hand at dusk.

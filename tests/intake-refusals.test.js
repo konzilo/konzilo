@@ -324,6 +324,10 @@ const cases = {
     'articles/bbbbbbbbbbbb.md': article({ title: 'Another', slug: 'another' }),
   }), { field: 'otherAddresses' }],
   'other-rule': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({ otherAddresses: [{ address: '/x/' }] }), 'redirects.json': { rules: [{ from: '/x/', to: '/y/', status: 301 }] } }), { field: 'otherAddresses' }],
+  'other-copy': [() => run({
+    'articles/sv-SE/aaaaaaaaaaaa.md': article({ slug: 'ett', otherAddresses: [{ address: '/campaign/' }] }),
+    'articles/en-GB/aaaaaaaaaaaa.md': article({ slug: 'one', otherAddresses: [{ address: '/campaign/' }] }),
+  }, { languages: ['sv_SE', 'en_GB'], types: { story: { label: 'A', plural: 'As', collection: 'articles', address: { sv_SE: '/a/{slug}/', en_GB: '/b/{slug}/' }, elements: ['paragraph'] } } }), { post: true, field: 'otherAddresses' }, 'warning'],
   'other-start': [() => withFiles({ 'settings.json': { ...settled, startPage: { page: 'aaaaaaaaaaaa' } }, 'articles/aaaaaaaaaaaa.md': article({ otherAddresses: [{ address: '/x/', answer: 'show' }] }) }), { field: 'otherAddresses' }],
   'term-main': [() => run({
     'articles/sv-SE/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }),

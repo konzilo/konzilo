@@ -23,8 +23,8 @@
 //   multiline: true       a text of several lines
 //   placeholder: <words>  the placeholder of a field without a fallback, or while its
 //                         fallback gives nothing
-// The slug's: `address`, the type's address with its tokens, with `addressTerms` and
-// `termFolder` as above, to open the post's page.
+// The slug's: `address`, the type's address with its tokens, or one by the language tag of
+// each pane, with `addressTerms` and `termFolder` as above, to open the post's page.
 // The structured data type's: `options`, `type` and `typeLabel`, the post's type and its plural as
 // it stands in a phrase, and `preset`, its type's structured data type until the site's settings
 // say another.
@@ -222,12 +222,20 @@ export function registerParts(CMS, config, { timeZone } = {}) {
 
   // The slug: shown, and changed only on purpose, with a button that makes it editable and then
   // saves it, and a link to the post's page. A new post's follows its name in breadcrumbs, its
-  // title by default, until it is changed, and an emptied slug is that proposal again.
+  // title by default, until it is changed, and an emptied slug is that proposal again. On a site
+  // in several languages each pane's is its translation's own, made from that pane's values, and
+  // links to the page in that pane's language (ADR 0042).
   CMS.registerFieldType(SLUG_WIDGET, function KonziloSlug({ value, onChange, field, forID, entry }) {
+    const host = React.useRef(null);
+    const [locale, setLocale] = React.useState(null);
+    React.useEffect(() => {
+      setLocale(host.current?.closest('[data-locale]')?.dataset.locale ?? null);
+    }, []);
     const address = plain(field.get('address'));
+    const template = typeof address === 'string' ? address : address?.[locale];
     const proposed = computedDefault('slug', dataOf(entry));
     const terms = useAddressTerms(field, dataOf(entry));
-    const live = useLiveAddress(entry, address);
+    const live = useLiveAddress(entry, template, locale);
     const following = React.useRef(!value);
     const [editing, setEditing] = React.useState(false);
     const [draft, setDraft] = React.useState(value ?? '');
@@ -240,7 +248,7 @@ export function registerParts(CMS, config, { timeZone } = {}) {
       following.current = true;
       if (proposed) onChange(proposed);
     }, [value]);
-    const page = formAddress(site, address, { ...dataOf(entry), slug: value }, { terms, live, timeZone });
+    const page = formAddress(site, template, { ...dataOf(entry), slug: value }, { terms, live, timeZone });
     const press = () => {
       if (!editing) {
         setDraft(value ?? '');
@@ -252,7 +260,7 @@ export function registerParts(CMS, config, { timeZone } = {}) {
       setEditing(false);
       if (made && made !== value) onChange(made);
     };
-    return h('div', { className: 'konzilo-part-slug' },
+    return h('div', { ref: host, className: 'konzilo-part-slug' },
       h('input', {
         id: forID,
         'aria-label': plain(field.get('label')),
