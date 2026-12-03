@@ -693,7 +693,10 @@ test('writes each language in a folder of its own on a site in several', () => {
   assert.equal(several.i18n.canonical_slug.key, 'translationKey');
   const { fields } = several.collections[0];
   assert.equal(field(fields, 'title').i18n, true);
-  assert.equal(field(fields, 'status').i18n, 'duplicate');
+  assert.equal(field(fields, 'status').i18n, true);
+  // Each language's form offers its own language's terms to a trigger.
+  const inEach = (collection) => [`${collection}/sv-SE`, { 'sv-SE': `${collection}/sv-SE`, 'en-GB': `${collection}/en-GB` }];
+  assert.deepEqual(field(fields, 'triggers').taxonomies.map(({ folder, folders }) => [folder, folders]), [inEach('authors'), inEach('categories'), inEach('topics')]);
 });
 
 test('every file of the demo source fits the collections, by ID', () => {
@@ -1149,10 +1152,18 @@ describe('the form\'s field groups', () => {
     assert.deepEqual(one.at(-1).types.map(({ name }) => name), Object.keys(description.types));
     const { language: _one, ...declared } = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
     const inTwo = cmsConfig(siteDescription({ ...declared, languages: ['sv_SE', 'en_GB'] }), { ...place, language: 'en' });
-    const two = members(inTwo, 'articles');
-    assert.deepEqual(two.map(({ name }) => name), ['status', 'date', 'triggers', 'publishedWith', 'translationsTogether']);
+    // On a site in several, a status per language, and the set, alike in each, in a group of its
+    // own under it, since Sveltia keeps one way per field.
+    const fields = inTwo.collections.find((one) => one.name === 'articles').fields;
+    assert.deepEqual(members(inTwo, 'articles').map(({ name }) => name), ['status', 'date', 'triggers']);
+    assert.equal(fields[fields.findIndex((one) => one.name === 'group-status') + 1].name, 'group-set');
+    const set = field(fields, 'group-set');
+    assert.deepEqual([set.label, set.i18n], ['Publishing set', 'duplicate']);
+    const two = set.fields;
+    assert.deepEqual(two.map(({ name }) => name), ['publishedWith', 'translationsTogether']);
     assert.deepEqual({ widget: two.at(-1).widget, label: two.at(-1).label, labelled: two.at(-1).labelled, i18n: two.at(-1).i18n }, { widget: 'konzilo-translations-together', label: 'Publish the translations together', labelled: false, i18n: 'duplicate' });
-    assert.deepEqual(inTwo.konzilo.groups['yaml-frontmatter']['group-status'], ['status', 'date', 'triggers', 'publishedWith', 'translationsTogether']);
+    assert.deepEqual(inTwo.konzilo.groups['yaml-frontmatter']['group-status'], ['status', 'date', 'triggers']);
+    assert.deepEqual(inTwo.konzilo.groups['yaml-frontmatter']['group-set'], ['publishedWith', 'translationsTogether']);
   });
 
   test('give the slug its default from the name in breadcrumbs, and leave the required working name and main headline without one', () => {
@@ -1209,11 +1220,14 @@ describe('the form\'s field groups', () => {
     }
     const { fields } = cmsConfig(siteDescription(declared), place).collections[0];
     // Sveltia keeps a field's language as a whole, so the slug, alike in each, is a group apart.
-    assert.deepEqual(fields.slice(0, 3).map((one) => one.name), ['group-name', 'group-slug', 'group-status']);
+    assert.deepEqual(fields.slice(0, 4).map((one) => one.name), ['group-name', 'group-slug', 'group-status', 'group-set']);
     assert.equal(field(fields, 'group-name').i18n, true);
     assert.deepEqual(field(fields, 'group-name').fields.map((one) => [one.name, one.i18n]), [['title', true], ['breadcrumb', true]]);
     assert.equal(field(fields, 'group-slug').i18n, 'duplicate');
-    assert.equal(field(fields, 'group-status').i18n, 'duplicate');
+    // A status, a date and triggers per language, each translation's own.
+    assert.equal(field(fields, 'group-status').i18n, true);
+    assert.deepEqual(field(fields, 'group-status').fields.map((one) => [one.name, one.i18n]), [['status', true], ['date', true], ['triggers', true]]);
+    assert.equal(field(fields, 'group-set').i18n, 'duplicate');
     assert.equal(field(fields, 'group-terms').i18n, 'duplicate');
     assert.equal(field(fields, 'group-headline').i18n, true);
   });

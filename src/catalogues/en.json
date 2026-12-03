@@ -1841,6 +1841,7 @@
   "failure.stopped": "the build would take most of the site's posts off it, so it waits until the deletion is confirmed",
   "form.groupName": "Name and address",
   "form.groupStatus": "Status and date",
+  "form.groupSet": "Publishing set",
   "form.groupTerms": "Authors, category and topics",
   "form.groupHeadline": "Headline",
   "groups.options": "Show Field Options",
