@@ -320,7 +320,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Log of addresses not found**: The counts of the addresses visitors asked for in vain: each address, how often, and when last, kept 30 days, which an Admin reads on the *Addresses not found* page, in Swedish *Adresser som inte hittades*, and makes a rule from. _Avoid_: access log.
 
-**Fold**: Turning the lines the web server wrote to the log of addresses not found since the last time into its counts, every five minutes. _Avoid_: rotation, aggregation.
+**Fold**: Turning the lines the web server wrote to the log of addresses not found, or to the log of searches without results, since the last time into its counts, every five minutes. _Avoid_: rotation, aggregation.
 
 **Log of searches without results**: The counts of the words visitors searched for and found nothing: each search's words, how often, and when last, kept 30 days after they were last searched, which Admins and Editors read on the *Searches without results* page, in Swedish *Sökningar utan träff*. _Avoid_: search log, zero-result log.
 

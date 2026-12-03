@@ -1,0 +1,199 @@
+// The log of searches without results (ADR 0053): the web server writes a line for each first page
+// of a search with words, with the time and the words alone, and the service folds those lines
+// into the counts it keeps, in a file of its own, asking the site's index, by the search the route
+// runs, whether the words find anything: only those that find nothing are counted. The words are
+// trimmed, their runs of spaces made one and lower-cased in the site's language. An entry goes 30
+// days after its words were last searched, and once they find something; of more than 5,000 the
+// least recently searched go first; and one an Admin or an Editor deletes goes at once.
+//
+// - The fold, over a log folder, a counts file and the file the builder writes the search in,
+//   against a stand-in for Typesense.
+
+import assert from 'node:assert/strict';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, beforeEach, describe, test } from 'node:test';
+
+import { KEPT, SEARCHES, SEARCHES_LOG, searchesWithoutResults, WORDS_AT_MOST } from '../src/service/searches-without-results.js';
+
+const NOW = 1793361600;
+const DAY = 86400;
+const TYPESENSE = 'http://typesense:8108';
+
+describe('the log of searches without results', () => {
+  const made = [];
+  let folder;
+  let log;
+  let file;
+  let search;
+  let clock;
+  // What the stand-in for Typesense finds, by the words searched; and what it was asked.
+  let index;
+  let asked;
+  let down;
+
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'konzilo-searches-fold-'));
+    made.push(folder);
+    log = join(folder, 'log');
+    mkdirSync(log);
+    file = join(folder, 'counts/counts.json');
+    search = join(folder, 'search/search.json');
+    mkdirSync(join(folder, 'search'));
+    writeFileSync(search, JSON.stringify({ collection: 'a-site', key: 'the-scoped-key', index: 'a-site-1' }));
+    clock = NOW;
+    index = {};
+    asked = [];
+    down = false;
+  });
+
+  after(() => {
+    for (const one of made) rmSync(one, { recursive: true, force: true });
+  });
+
+  const typesense = async (url, { headers }) => {
+    asked.push({ url, key: headers['x-typesense-api-key'] });
+    if (down) throw new TypeError('fetch failed');
+    const { pathname, searchParams } = new URL(url);
+    assert.equal(pathname, '/collections/a-site/documents/search');
+    return { ok: true, status: 200, json: async () => ({ found: index[searchParams.get('q')] ?? 0, hits: [] }) };
+  };
+  const keeper = (language = 'en-GB') => searchesWithoutResults({ log, counts: file, search, typesense: TYPESENSE, language: () => language, now: () => clock, get: typesense });
+  // A line as the web server writes it, its time in seconds with a fraction.
+  const searched = (q, at = clock) => appendFileSync(join(log, SEARCHES_LOG), `${JSON.stringify({ ts: at + 0.25, q })}\n`);
+  const counts = () => JSON.parse(readFileSync(file, 'utf8')).searches;
+  const countsOf = () => Object.fromEntries(Object.entries(counts()).map(([words, { count }]) => [words, count]));
+
+  test('counts the words of each search that finds nothing, with the last time they were searched, and none that find something', async () => {
+    index = { lantern: 3 };
+    searched('quetzal', NOW - 10);
+    searched('quetzal', NOW - 8);
+    searched('lantern', NOW - 7);
+    searched('heron', NOW - 5);
+    await keeper().fold();
+    assert.deepEqual(counts(), {
+      quetzal: { count: 2, last: NOW - 8 },
+      heron: { count: 1, last: NOW - 5 },
+    });
+    assert.ok(asked.length > 0 && asked.every(({ url, key }) => key === 'the-scoped-key' && url.startsWith(`${TYPESENSE}/collections/a-site/documents/search?`)));
+    const query = new URL(asked[0].url).searchParams;
+    assert.deepEqual([...query.keys()].sort(), ['filter_by', 'page', 'q']);
+    assert.equal(query.get('page'), '1');
+    assert.equal(query.get('filter_by'), '');
+  });
+
+  test('counts words that differ only in case or spaces as one, lower-cased in the site\'s language', async () => {
+    searched('Solar ');
+    searched('  solar');
+    searched('SOLAR');
+    searched('Solar \t  Panel');
+    await keeper().fold();
+    assert.deepEqual(countsOf(), { solar: 3, 'solar panel': 1 });
+    searched('İstanbul');
+    await keeper('tr-TR').fold();
+    assert.ok(Object.hasOwn(counts(), 'istanbul'), 'a dotted capital I is a dotted small one in Turkish');
+  });
+
+  test('counts no search without words, by every post (*), or of words over 100 characters', async () => {
+    const longest = 'å'.repeat(WORDS_AT_MOST);
+    searched('');
+    searched('   ');
+    searched('*');
+    searched(' * ');
+    searched(longest);
+    searched(`${longest}b`);
+    searched(42);
+    appendFileSync(join(log, SEARCHES_LOG), `not json\n${JSON.stringify({ q: 'no time' })}\n`);
+    await keeper().fold();
+    assert.equal(WORDS_AT_MOST, 100);
+    assert.deepEqual(countsOf(), { [longest]: 1 });
+  });
+
+  test('asks the index once for words searched many times, and not again for words it found nothing for until the index is made anew', async () => {
+    for (let n = 0; n < 5; n++) searched('quetzal');
+    await keeper().fold();
+    assert.equal(asked.length, 1);
+    searched('quetzal');
+    await keeper().fold();
+    assert.equal(asked.length, 1, 'the same index finds nothing still');
+    assert.deepEqual(countsOf(), { quetzal: 6 });
+    // A build makes the index anew, after which every entry is asked again, and one whose words
+    // now find something goes.
+    index = { quetzal: 1 };
+    writeFileSync(search, JSON.stringify({ collection: 'a-site', key: 'the-scoped-key', index: 'a-site-2' }));
+    await keeper().fold();
+    assert.equal(asked.length, 2);
+    assert.deepEqual(counts(), {});
+  });
+
+  test('lets an entry go 30 days after its words were last searched, and of more than 5,000 the least recently searched first', async () => {
+    searched('old', NOW - KEPT - 1);
+    searched('kept', NOW - KEPT);
+    await keeper().fold();
+    assert.deepEqual(countsOf(), { kept: 1 });
+    assert.equal(KEPT, 30 * DAY);
+    assert.equal(SEARCHES, 5000);
+    const lines = [];
+    for (let n = 0; n <= SEARCHES; n++) lines.push(JSON.stringify({ ts: NOW - SEARCHES + n, q: `w${n}` }));
+    appendFileSync(join(log, SEARCHES_LOG), `${lines.join('\n')}\n`);
+    await keeper().fold();
+    const left = counts();
+    assert.equal(Object.keys(left).length, SEARCHES);
+    assert.ok(!Object.hasOwn(left, 'kept') && !Object.hasOwn(left, 'w0') && Object.hasOwn(left, 'w1') && Object.hasOwn(left, `w${SEARCHES}`));
+  });
+
+  test('counts each line once, across the log\'s rolls', async () => {
+    searched('before');
+    await keeper().fold();
+    searched('rolled');
+    renameSync(join(log, SEARCHES_LOG), join(log, 'searches-2026-12-01T12-00-00.000.log'));
+    searched('after');
+    await keeper().fold();
+    await keeper().fold();
+    assert.deepEqual(countsOf(), { before: 1, rolled: 1, after: 1 });
+  });
+
+  test('keeps the lines for the next fold while the index does not answer, and counts nothing where the site has no search', async () => {
+    searched('quetzal');
+    down = true;
+    await assert.rejects(keeper().fold());
+    down = false;
+    await keeper().fold();
+    assert.deepEqual(countsOf(), { quetzal: 1 });
+    writeFileSync(search, JSON.stringify({ collection: 'a-site', key: null, index: null }));
+    searched('heron');
+    await keeper().fold();
+    rmSync(search);
+    searched('egret');
+    await keeper().fold();
+    assert.deepEqual(countsOf(), { quetzal: 1 });
+  });
+
+  test('lists the entries, most searched first, and deletes one at once', async () => {
+    searched('heron', NOW - 3);
+    searched('quetzal', NOW - 2);
+    searched('quetzal', NOW - 1);
+    searched('egret', NOW);
+    const searches = keeper();
+    assert.deepEqual(await searches.listed(), [
+      { words: 'quetzal', count: 2, last: new Date((NOW - 1) * 1000).toISOString() },
+      { words: 'egret', count: 1, last: new Date(NOW * 1000).toISOString() },
+      { words: 'heron', count: 1, last: new Date((NOW - 3) * 1000).toISOString() },
+    ]);
+    assert.equal(await searches.forget('quetzal'), true);
+    assert.equal(await searches.forget('quetzal'), false);
+    assert.deepEqual((await searches.listed()).map(({ words }) => words), ['egret', 'heron']);
+    assert.ok(!readFileSync(file, 'utf8').includes('quetzal'));
+    // Searched again, the words are counted anew.
+    searched('quetzal');
+    assert.deepEqual((await searches.listed()).map(({ words, count }) => [words, count]), [['egret', 1], ['quetzal', 1], ['heron', 1]]);
+  });
+
+  test('folds one at a time, however often it is asked meanwhile', async () => {
+    for (let n = 0; n < 3; n++) searched('quetzal');
+    const searches = keeper();
+    await Promise.all([searches.fold(), searches.fold(), searches.listed()]);
+    assert.deepEqual(countsOf(), { quetzal: 3 });
+  });
+});

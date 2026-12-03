@@ -29,6 +29,7 @@ import { answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { RECORD_MONTHS } from './consent-records.js';
 import { MAIL_OFF, MAIL_SETTING } from './mail.js';
 import { RETENTION_DAYS, SPAM_DAYS } from './retention.js';
+import { KEPT as SEARCHES_KEPT } from './searches-without-results.js';
 import { VIOLATION_DAYS } from './violations.js';
 
 export const PRIVACY_TEXTS_PATH = '/_konzilo/privacy-texts';
@@ -177,7 +178,8 @@ export function privacySections({ revision, site, forms, retention, mailed, pers
   // Every release has a policy, which reports what it blocks (ADR 0051).
   add('violations', text(language, 'privacy.violations.heading'), [say('privacy.violations.text', { period: days(VIOLATION_DAYS) })], explain('privacy.violations.explanation'));
 
-  if (site?.search) add('search', text(language, 'privacy.search.heading'), [say('privacy.search.text')], explain('privacy.search.explanation'));
+  // Search, and the log of searches without results, which every site with search keeps (ADR 0053).
+  if (site?.search) add('search', text(language, 'privacy.search.heading'), [say('privacy.search.text'), say('privacy.search.unfound', { period: days(SEARCHES_KEPT / 86400) })], explain('privacy.search.explanation'));
 
   return sections;
 }

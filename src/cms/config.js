@@ -894,7 +894,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     // of the preview's own (ADR 0082), the site's own components, which
     // its bodies may hold beside the core's elements, the fields of each field group, by the
     // format a post's files are read in, whether the site declares a form, whose submissions
-    // the Submissions page shows (ADR 0045), the site's body styles, which the body field
+    // the Submissions page shows (ADR 0045), whether it has search (ADR 0053), the site's body styles, which the body field
     // loads (ADR 0030), and the Services form's file, with every public host the site answers on,
     // which its check at Save refuses a service (ADR 0049), and whether there are share links,
     // which the *Share links* page lists (ADR 0032).
@@ -904,6 +904,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).map((type) => type.collection) } }),
       ...(Object.keys(components).length === 0 ? {} : { components }),
       ...(Object.keys(description.forms ?? {}).length === 0 ? {} : { forms: true }),
+      // Whether the site has search, whose searches without results the page of that name shows
+      // (ADR 0053).
+      ...(description.search ? { search: true } : {}),
       // The *Share links* page is wherever links open, even where the server now allows none,
       // since a personal link's record outlives the setting, which the service lists.
       ...(preview === null ? {} : { shares: true }),

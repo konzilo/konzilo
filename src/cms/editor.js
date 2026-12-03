@@ -35,6 +35,7 @@ import { registerHistory } from './history/register.js';
 import { registerDeleted } from './deleted/register.js';
 import { registerPassage } from './passage/register.js';
 import { registerNotFound } from './not-found/register.js';
+import { registerSearchesWithoutResults } from './searches-without-results/register.js';
 import { registerRedirects } from './redirects/register.js';
 import { registerFeeds } from './feeds/register.js';
 import { registerUsers } from './users/register.js';
@@ -82,6 +83,8 @@ function start() {
   registerDeleted(CMS, config, { history, lock });
   registerPassage(CMS, config);
   registerNotFound(CMS, config, { lock });
+  // A site with search counts the searches that find nothing (ADR 0053).
+  if (konzilo.search) registerSearchesWithoutResults(CMS, { timeZone: konzilo.timeZone });
   registerRedirects(CMS, config, { lock });
   registerFeeds(CMS);
   if (konzilo.forms) {

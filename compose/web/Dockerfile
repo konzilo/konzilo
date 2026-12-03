@@ -27,7 +27,7 @@ RUN node scripts/build-editor.js /editor
 FROM caddy:${CADDY}-alpine@sha256:${CADDY_DIGEST}
 RUN setcap -r /usr/bin/caddy
 # The log of addresses not found, in a volume of its own, which takes its first owner from here.
-RUN mkdir -p /srv/not-found && chown 1000:1000 /srv/not-found
+RUN mkdir -p /srv/not-found /srv/searches && chown 1000:1000 /srv/not-found /srv/searches
 COPY compose/web/Caddyfile /etc/caddy/Caddyfile
 COPY --from=editor /editor /srv/admin
 USER 1000:1000
