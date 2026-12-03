@@ -273,7 +273,7 @@ describe('the search page\'s script', () => {
 
     assert.deepEqual(asked, ['/_konzilo/search?q=quetzal+bird&page=1']);
     assert.equal(document.querySelector('[data-konzilo-search] input[name="q"]').value, 'quetzal bird');
-    assert.equal(status, '2 results for “quetzal bird”');
+    assert.equal(status, '2 results for ‘quetzal bird’');
     const links = [...document.querySelectorAll('.konzilo-search-results li a')];
     assert.deepEqual(links.map((link) => [link.textContent, link.getAttribute('href')]), [['Hello', '/hello/'], ['About <us>', '/pages/about/']]);
     assert.deepEqual(texts('.konzilo-search-results .konzilo-search-type'), ['Article', 'Page']);
@@ -298,7 +298,7 @@ describe('the search page\'s script', () => {
     const { asked, document, status } = await searched(page, '?q=p&page=2&type=post', () => found(hits, { found: 25, page: 2 }));
 
     assert.deepEqual(asked, ['/_konzilo/search?q=p&page=2&filter_by=type%3A%3Dpost']);
-    assert.equal(status, '25 results for “p”, page 2 of 3');
+    assert.equal(status, '25 results for ‘p’, page 2 of 3');
     const pages = document.querySelector('.konzilo-search-pages');
     assert.equal(pages.hidden, false);
     assert.equal(pages.getAttribute('aria-label'), 'Pages of results');
@@ -375,21 +375,21 @@ describe('the search page\'s script, narrowing by terms as a filtered list sends
     const { asked, status } = await searched(page, '?q=lantern&topics=rivers', () => found(hits(2)));
 
     assert.deepEqual(asked, ['/_konzilo/search?q=lantern&page=1&filter_by=slugs_topics%3A%3D%5B%60rivers%60%5D']);
-    assert.equal(status, '2 results for “lantern” in Rivers');
+    assert.equal(status, '2 results for ‘lantern’ in Rivers');
   });
 
   test('joins the terms of one taxonomy by or, once each, and leaves out an empty one', async () => {
     const { asked, status } = await searched(page, '?q=lantern&topics=rivers&topics=&topics=lights&topics=rivers', () => found(hits(1)));
 
     assert.equal(filterOf(asked[0]), 'slugs_topics:=[`rivers`,`lights`]');
-    assert.equal(status, '1 result for “lantern” in Rivers or Lights');
+    assert.equal(status, '1 result for ‘lantern’ in Rivers or Lights');
   });
 
   test('joins two taxonomies by and, beside the type, in the order the page names them, a site\'s own taxonomy among them', async () => {
     const { asked, status } = await searched(page, '?q=lantern&topics=rivers&topics=lights&regions=north&type=article&category=harbour-news', () => found(hits(3)));
 
     assert.equal(filterOf(asked[0]), 'type:=article && slugs_category:=[`harbour-news`] && slugs_topics:=[`rivers`,`lights`] && slugs_regions:=[`north`]');
-    assert.equal(status, '3 results for “lantern” in Harbour news, in Rivers or Lights and in The North');
+    assert.equal(status, '3 results for ‘lantern’ in Harbour news, in Rivers or Lights and in The North');
   });
 
   test('lists every match when only terms are given, and names a term the page does not know by its slug', async () => {

@@ -79,7 +79,8 @@ export function hostOf(text, { adminHost = null, publicHosts = [] } = {}) {
 const FIELDS = ['id', 'name', 'category', 'provider', 'purpose', 'storage', 'hosts', 'transfers'];
 const DECLARED_CATEGORIES = CATEGORIES.filter((category) => category !== 'necessary');
 const COUNTRY = /^[A-Z]{2}$/;
-const shown = (value) => JSON.stringify(value ?? null);
+// A value as the file gives it, a text as it is, for the words to quote in their language's marks.
+const shown = (value) => (typeof value === 'string' ? value : JSON.stringify(value ?? null));
 
 // The problems of a declared service, each { field, reason }, the
 // field named by its path in the service, such as `provider.country` or

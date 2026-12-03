@@ -607,7 +607,7 @@ describe('the interface language in Sveltia', () => {
         files: [
           'Filen menus/main.json, post 1: posten har ingen etikett; ge den en, eller välj ett inlägg',
           'Filen redirects.json, post 2: regeln från /old/ kan inte svara så: "old" är varken en adress på webbplatsen, med ett snedstreck först, eller en https://-adress',
-          'Filen services.json, inställningen pixel.storage.1.kind: "flash" är ingen typ av lagring; typerna är cookie, localStorage, sessionStorage och other',
+          'Filen services.json, inställningen pixel.storage.1.kind: ”flash” är ingen typ av lagring; typerna är cookie, localStorage, sessionStorage och other',
         ],
       },
       {
@@ -616,8 +616,8 @@ describe('the interface language in Sveltia', () => {
         post: 'the field Title: the site cannot publish a post without a title; give it one',
         files: [
           'The file menus/main.json, entry 1: the entry has no label; give it one, or choose a post',
-          'The file redirects.json, entry 2: the rule from /old/ cannot answer so: "old" is neither an address on the site, starting with a slash, nor an https:// address',
-          'The file services.json, the setting pixel.storage.1.kind: "flash" is no kind of storage; the kinds are cookie, localStorage, sessionStorage and other',
+          'The file redirects.json, entry 2: the rule from /old/ cannot answer so: ‘old’ is neither an address on the site, starting with a slash, nor an https:// address',
+          'The file services.json, the setting pixel.storage.1.kind: ‘flash’ is no kind of storage; the kinds are cookie, localStorage, sessionStorage and other',
         ],
       },
     ];

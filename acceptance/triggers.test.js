@@ -189,7 +189,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await page.context().route('**/_konzilo/status', (route) => route.fulfill({ json: answer }));
       // The service asks Forgejo who is asking, so the page sends what Sveltia signed in with.
       await page.evaluate(() => localStorage.setItem('sveltia-cms.user', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.user') ?? '{}'), token: 'a-token' })));
-      await refusedWith('This post waits for “The programme”, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.');
+      await refusedWith('This post waits for ‘The programme’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.');
       await page.context().unroute('**/_konzilo/status');
     });
 
@@ -215,7 +215,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const rows = await row.locator('[data-triggers] > li').evaluateAll((items) => items.map((item) => item.textContent));
       assert.equal(rows.length, 2);
       assert.match(rows[0], /^✓Has happened: on 1 November 2026/);
-      assert.match(rows[1], /^and ○Has not happened yet: once a post is published that is of the type article, and has “launch” in its title or ○Has not happened yet: on 1 January 2999/);
+      assert.match(rows[1], /^and ○Has not happened yet: once a post is published that is of the type article, and has ‘launch’ in its title or ○Has not happened yet: on 1 January 2999/);
       await page.context().unroute('**/_konzilo/status');
     });
 
@@ -224,7 +224,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const answer = {
         posts: [{
           file: 'articles/dddddddddddd.md', version: 'v1', status: 'scheduled', at, stillShown: false, id: 'dddddddddddd', type: 'article', title: 'The harbour opens',
-          foreseen: [{ file: 'articles/dddddddddddd.md', field: { name: 'slug', label: { en: 'Slug', sv: 'Slug' } }, name: 'refusal.address-held', values: { address: '/the-harbour-opens/', holder: 'Another post' }, reason: 'the address /the-harbour-opens/ belongs to "Another post"; change this post\'s slug or parent', foreseen: true, at }],
+          foreseen: [{ file: 'articles/dddddddddddd.md', field: { name: 'slug', label: { en: 'Slug', sv: 'Slug' } }, name: 'refusal.address-held', values: { address: '/the-harbour-opens/', holder: 'Another post' }, reason: 'the address /the-harbour-opens/ belongs to ‘Another post’; change this post\'s slug or parent', foreseen: true, at }],
         }],
         others: { refusals: [], warnings: [] },
         reason: null,
@@ -239,7 +239,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await section.getByRole('link', { name: 'The harbour opens' }).waitFor();
       const said = await section.textContent();
       assert.match(said, /Scheduled: goes live .*2999.*\. It will be refused at .*2999.*:/);
-      assert.match(said, /the address \/the-harbour-opens\/ belongs to "Another post"; change this post's slug or parent/);
+      assert.match(said, /the address \/the-harbour-opens\/ belongs to ‘Another post’; change this post's slug or parent/);
       await page.getByRole('row', { name: /The harbour opens/ }).getByText(/It will be refused at/).waitFor();
       await page.context().unroute('**/_konzilo/status');
     });
@@ -249,7 +249,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.deepEqual(seen.refused, []);
       // Sveltia logs each refusal it showed, and nothing else, in the words, or not, that the engine
       // logs an error with.
-      const refusals = ['A trigger\'s window has passed: its end needs to lie ahead. Change it, remove it, or choose another status.', 'This post waits for “The programme”, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.'];
+      const refusals = ['A trigger\'s window has passed: its end needs to lie ahead. Change it, remove it, or choose another status.', 'This post waits for ‘The programme’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.'];
       assert.deepEqual(seen.errors.map((one) => one.split('\n')[0]).map((one, at) => one.replace(`: ${refusals[at]}`, '')), ['Error', 'Error']);
     });
   });

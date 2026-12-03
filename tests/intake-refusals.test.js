@@ -532,6 +532,9 @@ test('every refusal and warning of the catalogues has its case', () => {
   assert.deepEqual(covered.filter((name) => !named.includes(name)), []);
 });
 
+// The values a reason is given in quotation marks of their own, as JSON writes a text.
+const codeQuoted = (value) => (typeof value === 'string' ? (/^".*"$/s.test(value) ? [value] : []) : value && typeof value === 'object' ? Object.values(value).flatMap(codeQuoted) : []);
+
 const asPattern = (words) => new RegExp(`^${words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '[\\s\\S]*')}$`);
 
 for (const [key, [make, about, kind = 'refusal']] of Object.entries(cases)) {
@@ -543,6 +546,8 @@ for (const [key, [make, about, kind = 'refusal']] of Object.entries(cases)) {
     assert.ok(found, `no such ${kind} in ${JSON.stringify([...(result.refusals ?? []), ...(result.warnings ?? [])].map((one) => one.name ?? one.reason ?? one))}`);
     // The command line's words are British English, and each interface language has its own.
     assert.match(found.reason, asPattern(CATALOGUES.en[name]));
+    // A value is quoted by the words, in each language's own marks, never by the code.
+    assert.deepEqual(codeQuoted(found.values), [], JSON.stringify(found.values));
     assert.equal(reasonIn('en', found), found.reason);
     assert.match(reasonIn('sv', found), asPattern(CATALOGUES.sv[name]));
     assert.equal(messageIn('en', found), found.message);
@@ -592,7 +597,7 @@ for (const [key, rule] of Object.entries(targets)) {
 test('a pattern\'s answer is refused in the words of an exact rule\'s', () => {
   const status = withRule({ pattern: '^/a/(.*)$', to: '/x/$1', status: 200 }).refusals[0];
   assert.equal(status.name, 'refusal.rule-status');
-  assert.equal(status.reason, 'the rule from ^/a/(.*)$ cannot answer "200": it answers 301, 302, 307, 308, 404, 410');
+  assert.equal(status.reason, 'the rule from ^/a/(.*)$ cannot answer ‘200’: it answers 301, 302, 307, 308, 404, 410');
   const gone = withRule({ pattern: '^/a/(.*)$', to: '/x/$1', status: 410 }).refusals[0];
   assert.equal(gone.reason, 'the rule from ^/a/(.*)$ cannot answer so: a 410 answers without a target');
   assert.equal(reasonIn('sv', gone), 'regeln från ^/a/(.*)$ kan inte svara så: en 410 svarar utan mål');
@@ -604,9 +609,9 @@ test('a pattern\'s grammar and a declared service\'s problem are named in each i
   assert.equal(reasonIn('sv', lookaround), 'mönstret ^/(?=a)(.*)$ innehåller lookaround, som RE2 saknar');
   assert.equal(messageIn('en', lookaround), 'The file redirects.json, entry 1: the pattern ^/(?=a)(.*)$ holds lookaround, which RE2 has not');
   const [kind] = declaring(service({ storage: [{ ...STORED, kind: 'flash' }] })).refusals;
-  assert.equal(kind.reason, '"flash" is no kind of storage; the kinds are cookie, localStorage, sessionStorage and other');
-  assert.equal(reasonIn('sv', kind), '"flash" är ingen typ av lagring; typerna är cookie, localStorage, sessionStorage och other');
-  assert.equal(messageIn('sv', kind), 'Filen services.json, inställningen pixel.storage.1.kind: "flash" är ingen typ av lagring; typerna är cookie, localStorage, sessionStorage och other');
+  assert.equal(kind.reason, '‘flash’ is no kind of storage; the kinds are cookie, localStorage, sessionStorage and other');
+  assert.equal(reasonIn('sv', kind), '”flash” är ingen typ av lagring; typerna är cookie, localStorage, sessionStorage och other');
+  assert.equal(messageIn('sv', kind), 'Filen services.json, inställningen pixel.storage.1.kind: ”flash” är ingen typ av lagring; typerna är cookie, localStorage, sessionStorage och other');
 });
 
 test('names a site\'s own label given by language in the language a refusal is shown in, British English on the command line', () => {
@@ -631,7 +636,7 @@ test('names a site\'s own label given by language in the language a refusal is s
   assert.deepEqual(most.values, { most: 2, plural: { label: { en: 'Categories', sv: 'Kategorier' } } });
   assert.equal(reasonIn('sv', most), 'ett inlägg tar högst 2 av sina kategorier; välj färre');
   assert.equal(messageIn('sv', most), 'Inlägget "An article" (story, aaaaaaaaaaaa), fältet Kategorier: ett inlägg tar högst 2 av sina kategorier; välj färre');
-  assert.equal(messageIn('en', most), 'The story "An article" (aaaaaaaaaaaa), the field Categories: a post takes at most 2 of its categories; choose fewer');
+  assert.equal(messageIn('en', most), 'The story ‘An article’ (aaaaaaaaaaaa), the field Categories: a post takes at most 2 of its categories; choose fewer');
   const note = refusals.find((one) => one.name === 'refusal.reference-no-address');
   assert.match(reasonIn('sv', note), /och anteckningar har ingen egen sida/);
 });
@@ -646,7 +651,7 @@ test('names a field by its label, the core\'s or the site\'s own, in each interf
   assert.match(title.message, /, the field Title: /);
   const moment = onePost({ date: 'soon' }).refusals.find((one) => one.name === 'refusal.field-moment');
   assert.deepEqual(shown(moment), ['the field Date', 'fältet Datum', 'webbplatsen kan inte publicera "soon" som datum och tid i fältet Datum; välj en']);
-  assert.equal(moment.reason, 'the site cannot publish "soon" as a date and time in the field Date; choose one');
+  assert.equal(moment.reason, 'the site cannot publish ‘soon’ as a date and time in the field Date; choose one');
   const canonical = onePost({ search: { canonical: 'the-original/' } }).refusals[0];
   assert.deepEqual(shown(canonical).slice(0, 2), ['the field Search: Canonical address', 'fältet Sök: Kanonisk adress']);
   const excerpt = onePost({ excerpt: 'An <em>excerpt</em>' }).refusals.find((one) => one.name === 'refusal.field-markup');
@@ -679,20 +684,20 @@ test('a refusal in the body names its block in each interface language', () => {
 const body = (text) => inArticle(text).refusals.map((one) => one.reason);
 
 test('a link\'s target and rel are refused in their own words', () => {
-  assert.deepEqual(body('<a href="/x/" target="_self">A link</a> here'), ['the site cannot publish a link that opens anywhere but a new tab (target "_self")']);
-  assert.deepEqual(body('<a href="/x/" rel="me">A link</a> here'), ['the site cannot publish a link with the rel value "me"; a link\'s rel may hold noreferrer, noopener, nofollow, sponsored and ugc, each once']);
-  assert.deepEqual(body('<a href="/x/" rel="ugc ugc">A link</a> here'), ['the site cannot publish a link with the rel value "ugc ugc"; a link\'s rel may hold noreferrer, noopener, nofollow, sponsored and ugc, each once']);
+  assert.deepEqual(body('<a href="/x/" target="_self">A link</a> here'), ['the site cannot publish a link that opens anywhere but a new tab (target ‘_self’)']);
+  assert.deepEqual(body('<a href="/x/" rel="me">A link</a> here'), ['the site cannot publish a link with the rel value ‘me’; a link\'s rel may hold noreferrer, noopener, nofollow, sponsored and ugc, each once']);
+  assert.deepEqual(body('<a href="/x/" rel="ugc ugc">A link</a> here'), ['the site cannot publish a link with the rel value ‘ugc ugc’; a link\'s rel may hold noreferrer, noopener, nofollow, sponsored and ugc, each once']);
   const [rel] = inArticle('<a href="/x/" rel="me">A link</a> here').refusals;
   assert.equal(reasonIn('sv', rel), 'webbplatsen kan inte publicera en länk med rel-värdet "me"; en länks rel får innehålla noreferrer, noopener, nofollow, sponsored och ugc, vart och ett en gång');
 });
 
 test('a form the site no longer offers, and a second list with pages', () => {
-  assert.deepEqual(body('::form{name="order"}'), ['the site declares no form "order"; it declares contact and booking']);
+  assert.deepEqual(body('::form{name="order"}'), ['the site declares no form ‘order’; it declares contact and booking']);
   assert.deepEqual(body('::post-list{type="story" pages="true" presentation="list"}\n\n::post-list{type="story" pages="true" presentation="list"}'), ['the site cannot publish a second list with pages of its own; turn off Pages in one of them']);
 });
 
 test('a list with pages of its own shown on its first page alone is refused, naming the setting', () => {
-  assert.deepEqual(body('::post-list{type="story" pages="true" firstPage="true" presentation="list"}'), ['a list with pages of its own has later pages, so it cannot be shown on the first page alone; take out the setting "firstPage"']);
+  assert.deepEqual(body('::post-list{type="story" pages="true" firstPage="true" presentation="list"}'), ['a list with pages of its own has later pages, so it cannot be shown on the first page alone; take out the setting ‘firstPage’']);
   const [refused] = inArticle('::post-list{type="story" pages="true" firstPage="true" presentation="list"}').refusals;
   assert.equal(reasonIn('sv', refused), 'en lista med egna sidor har senare sidor, så den kan inte visas enbart på första sidan; ta bort inställningen "firstPage"');
   assert.deepEqual(body('::post-list{type="story" firstPage="true" presentation="list"}\n\n::post-list{type="story" pages="true" presentation="list"}'), []);
@@ -702,12 +707,12 @@ test('a form\'s button text is an editor\'s where the form allows it, and refuse
   assert.deepEqual(body('::form{name="booking" button="Book the assessment"}'), []);
   const { files } = inArticle('::form{name="booking" button="Book the assessment"}');
   assert.match(files.find(({ path }) => path === 'articles/an-article.md').contents, /^::form\{name="booking" button="Book the assessment"\}$/m);
-  assert.deepEqual(body('::form{button="Write to us" name="contact"}'), ['the form "contact" keeps its own button text, which an editor may not change; take out the setting "button"']);
+  assert.deepEqual(body('::form{button="Write to us" name="contact"}'), ['the form ‘contact’ keeps its own button text, which an editor may not change; take out the setting ‘button’']);
   const [refused] = inArticle('::form{name="contact" button="Write to us"}').refusals;
   assert.equal(reasonIn('sv', refused), 'formuläret "contact" behåller sin egen knapptext, som en redaktör inte får ändra; ta bort inställningen "button"');
-  assert.deepEqual(body('::form{name="booking" button=" "}'), ['the site cannot publish the setting "button" with the value " "; choose another']);
+  assert.deepEqual(body('::form{name="booking" button=" "}'), ['the site cannot publish the setting ‘button’ with the value ‘ ’; choose another']);
   // A form the site does not declare is refused for that alone.
-  assert.deepEqual(body('::form{name="order" button="Order"}'), ['the site declares no form "order"; it declares contact and booking']);
+  assert.deepEqual(body('::form{name="order" button="Order"}'), ['the site declares no form ‘order’; it declares contact and booking']);
 });
 
 test('an embed the rule data does not take is refused in its words', () => {
@@ -725,7 +730,7 @@ test('names every problem in a post, in the order of its blocks', () => {
   ]);
   for (const refusal of refusals) {
     assert.deepEqual(refusal.post, { id: 'aaaaaaaaaaaa', type: 'story', title: 'An article' });
-    assert.match(refusal.message, /^The story "An article" \(aaaaaaaaaaaa\), block /);
+    assert.match(refusal.message, /^The story ‘An article’ \(aaaaaaaaaaaa\), block /);
   }
 });
 
@@ -758,7 +763,7 @@ test('a non-Admin may change a post, and an Admin what is an Admin\'s', () => {
 test('a canonical address is a whole http:// or https:// address, and anything else is refused, naming the field', () => {
   for (const given of ['the-original/', '/the-original/', '//elsewhere.example.org/the-original/', 'ftp://elsewhere.example.org/the-original/', 'mailto:keeper@example.org', 'https://', 'https://elsewhere.example.org/the original/', 'https://keeper@elsewhere.example.org/']) {
     const { refusals } = onePost({ search: { canonical: given } });
-    assert.deepEqual(refusals.map(({ field, reason }) => [field.name, reason]), [['search.canonical', `the canonical address ${JSON.stringify(given)} is not a whole web address; write one starting with https:// or http://, or leave it out`]], given);
+    assert.deepEqual(refusals.map(({ field, reason }) => [field.name, reason]), [['search.canonical', `the canonical address ‘${given}’ is not a whole web address; write one starting with https:// or http://, or leave it out`]], given);
   }
   for (const given of ['https://elsewhere.example.org/the-original/', 'http://elsewhere.example.org', 'https://elsewhere.example.org:8443/a/b?c=d#e']) {
     assert.deepEqual(onePost({ search: { canonical: given } }).refusals, [], given);
