@@ -84,13 +84,14 @@ export function readBody(source, hands) {
   const scope = { ...hands, source, written: false, problems: [], warnings: [], anchors: new Map(), marks: [], definitions: [] };
   const blocks = [];
   let path = 0;
-  for (const child of hands.reader.tree(source, { math: formulasIn(hands.elements) }).children ?? []) {
+  const children = hands.reader.tree(source, { math: formulasIn(hands.elements) }).children ?? [];
+  for (const [at, child] of children.entries()) {
     if (child.type === 'footnoteDefinition') {
       scope.definitions.push(child);
       continue;
     }
     path += 1;
-    const read = blockOf(child, { ...scope, path: String(path), top: true });
+    const read = blockOf(child, { ...scope, path: String(path), top: true, beside: { children, at } });
     for (const block of read) blocks.push({ node: block, path: String(path), name: nameOf(block), line: lineOf(child) });
   }
   blocks.push(...footnotesOf(scope, rules));
@@ -900,15 +901,55 @@ function tableOf(node, scope) {
 
 // Raw HTML as a block: a structured table of its one fixed shape, alone or in the figure
 // that holds it and its note, an empty comment that shows nothing, and nothing else: an
-// editor's own raw HTML never reaches the site.
+// editor's own raw HTML never reaches the site. A figure round a table that blank lines split
+// into blocks is refused as such a figure, each of its parts and the table in it.
 function htmlBlockOf(node, scope) {
   const value = node.value.trim();
   if (value === '<!-- -->' || value === '<!---->') return [];
-  if (/^<table[\s>]/i.test(value)) return structuredOf(node, value, scope);
-  if (/^<figure[\s>]/i.test(value) && /<table[\s>]/i.test(value)) return structuredOf(node, value, scope, true);
+  const table = /^<table[\s>]/i.test(value);
+  if (!scope.written && inSplitFigure(node, value, table, scope.beside)) {
+    refuse(scope, node, 'table', 'table-figure');
+    return [];
+  }
+  if (table) return structuredOf(node, value, scope);
+  if (/^<figure[\s>]/i.test(value) && TABLE_TAG.test(value)) return structuredOf(node, value, scope, true);
   if (scope.written) return [{ type: 'unreadable' }];
   refuse(scope, node, 'paragraph', 'raw-html', { tag: firstTag(value) });
   return [];
+}
+
+// Whether a block is a part of a figure round a table that blank lines split into blocks: a
+// table, or a figure that holds one, with a part of a figure beside it, a table with a figure's
+// tag after it, or a part of a figure beside a table.
+function inSplitFigure(node, value, table, beside) {
+  if (!TABLE_TAG.test(value)) return isFigurePart(node) && nextTo(beside, holdsTable);
+  const after = value.slice(Math.max(0, value.search(/<\/table\s*>/i)));
+  return (table && FIGURE_TAG.test(after)) || nextTo(beside, isFigurePart);
+}
+
+const TABLE_TAG = /<table[\s>]/i;
+// A figure's tag, or its figcaption's.
+const FIGURE_TAG = /<\/?fig(?:ure|caption)[\s>]/i;
+// A block of raw HTML that is a part of a figure and holds no table: one that opens a figure it
+// does not close, one that closes a figure, or one that opens or closes a figcaption first.
+const isFigurePart = (node) => {
+  const value = node?.type === 'html' ? node.value.trim() : '';
+  if (TABLE_TAG.test(value)) return false;
+  return (/^<figure[\s>]/i.test(value) && !/<\/figure\s*>/i.test(value)) || /^<\/figure\s*>/i.test(value) || /^<\/?figcaption[\s>]/i.test(value);
+};
+// A pipe table, or a block of raw HTML that holds a table.
+const holdsTable = (node) => node?.type === 'table' || (node?.type === 'html' && TABLE_TAG.test(node.value));
+
+// Whether the block `beside` places, at `at` of `children`, stands next to one that `wanted`
+// holds, past the parts of a figure between them.
+function nextTo(beside, wanted) {
+  if (beside === undefined) return false;
+  const { children, at } = beside;
+  return [-1, 1].some((step) => {
+    let near = at + step;
+    while (!wanted(children[near]) && isFigurePart(children[near])) near += step;
+    return wanted(children[near]);
+  });
 }
 
 const firstTag = (value) => /^<[^>\n]*>?/.exec(value)?.[0] ?? value.split('\n')[0];
@@ -1062,7 +1103,10 @@ function structuredOf(node, html, scope, inFigure = false) {
   if (inFigure) {
     if (!bare('figcaption')) return bad('table-figure');
     const end = tokens.findIndex((token, at) => at > i && token.name === 'figcaption');
-    if (end !== -1 && tokens.slice(i + 1, end).some((token) => token.text?.includes('\n'))) return bad('table-note');
+    const between = end === -1 ? [] : tokens.slice(i + 1, end);
+    // A note of white space alone goes, its figure with it, over however many lines.
+    const blank = between.every((token) => token.text !== undefined && token.text.trim() === '');
+    if (!blank && between.some((token) => token.text?.includes('\n'))) return bad('table-note');
     const read = inlineUntil('figcaption', i + 1);
     if (read.problem !== undefined) return bad('table-shape', { tag: read.problem });
     i = read.next;
@@ -1160,10 +1204,10 @@ function contentOf(node, directive, element, scope) {
   if (directive.body === 'blocks') {
     const children = [];
     let index = 0;
-    for (const child of node.children ?? []) {
+    for (const [at, child] of (node.children ?? []).entries()) {
       if (child.data?.directiveLabel) continue;
       index += 1;
-      children.push(...blockOf(child, { ...scope, path: `${scope.path}.${index}`, top: true }));
+      children.push(...blockOf(child, { ...scope, path: `${scope.path}.${index}`, top: true, beside: { children: node.children, at } }));
     }
     return { children };
   }

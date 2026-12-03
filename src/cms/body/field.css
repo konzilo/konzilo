@@ -236,7 +236,7 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
 
 .milkdown .ProseMirror .konzilo-table-note {
   margin: -4px 0 12px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
   color: var(--crepe-color-on-surface-variant);
 }

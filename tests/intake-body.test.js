@@ -63,6 +63,7 @@ const evened = [
   ['a table in other spacing', '<table><thead><tr>\n  <th>A</th></tr></thead><tfoot><tr><td> 1 </td></tr></tfoot></table>', '<table>\n<thead>\n<tr><th>A</th></tr>\n</thead>\n<tfoot>\n<tr><td>1</td></tr>\n</tfoot>\n</table>'],
   ['a cell\'s attributes in another order', '<table>\n<thead>\n<tr><th style="text-align:right" colspan="2">A</th></tr>\n</thead>\n<tbody>\n<tr><td style="text-align: right">1</td><td>2</td></tr>\n</tbody>\n</table>', '<table>\n<thead>\n<tr><th colspan="2" style="text-align: right">A</th></tr>\n</thead>\n<tbody>\n<tr><td style="text-align: right">1</td><td>2</td></tr>\n</tbody>\n</table>'],
   ['a note of spaces, which takes its figure with it', '<figure>\n<table>\n<caption>C</caption>\n<thead>\n<tr><th>A</th></tr>\n</thead>\n<tbody>\n<tr><td>1</td></tr>\n</tbody>\n</table>\n<figcaption>  </figcaption>\n</figure>', '<table>\n<caption>C</caption>\n<thead>\n<tr><th>A</th></tr>\n</thead>\n<tbody>\n<tr><td>1</td></tr>\n</tbody>\n</table>'],
+  ['a note of a line break, which takes its figure with it', '<figure>\n<table>\n<thead>\n<tr><th>A</th></tr>\n</thead>\n<tbody>\n<tr><td>1</td></tr>\n</tbody>\n</table>\n<figcaption>\n</figcaption>\n</figure>', '| A |\n| --- |\n| 1 |'],
   ['a simple table\'s note of spaces', '<figure>\n<table>\n<thead>\n<tr><th>A</th></tr>\n</thead>\n<tbody>\n<tr><td>1</td></tr>\n</tbody>\n</table>\n<figcaption></figcaption>\n</figure>', '| A |\n| --- |\n| 1 |'],
   ['a table\'s figure in other spacing', '<figure><table><thead><tr><th>A</th></tr></thead></table>\n  <figcaption> Source: <em>us</em> </figcaption></figure>', '<figure>\n<table>\n<thead>\n<tr><th>A</th></tr>\n</thead>\n</table>\n<figcaption>Source: <em>us</em></figcaption>\n</figure>'],
   ['an empty paragraph', 'One\n\n&#32;\n\nTwo', 'One\n\nTwo'],
@@ -99,6 +100,27 @@ test('refuses a figure round a table that holds anything but the table and its n
     const result = run({ [pagePath]: pageSource(figure) }, everyElement);
     assert.deepEqual(result.refusals.map((one) => [one.name, one.block]), [[`refusal.${name}`, { path: '1', name: 'table' }]], figure);
   }
+});
+
+test('refuses a figure round a table that blank lines split into blocks by name, each of its parts', () => {
+  const TABLE = '<table>\n<thead>\n<tr><th>A</th></tr>\n</thead>\n</table>';
+  const NOTE = '<figcaption>Source</figcaption>';
+  for (const figure of [
+    `<figure>\n${TABLE}\n\n${NOTE}\n</figure>`,
+    `<figure>\n${TABLE}\n\n${NOTE}\n\n</figure>`,
+    `<figure>\n\n${TABLE}\n${NOTE}\n</figure>`,
+    `<figure>\n\n| A |\n| --- |\n| 1 |\n\n${NOTE}\n</figure>`,
+    `<figure>\n${TABLE}\n<figcaption>\n\n</figcaption>\n</figure>`,
+  ]) {
+    const result = run({ [pagePath]: pageSource(figure) }, everyElement);
+    assert.ok(result.refusals.length > 0, figure);
+    assert.deepEqual([...new Set(result.refusals.map((one) => one.name))], ['refusal.table-figure'], figure);
+  }
+});
+
+test('leaves a figure that holds no table to the refusal of raw HTML, though blank lines split it', () => {
+  const result = run({ [pagePath]: pageSource('<figure>\n<img src="/a.png" alt="A">\n\n<figcaption>Source</figcaption>\n</figure>') }, everyElement);
+  assert.deepEqual([...new Set(result.refusals.map((one) => one.name))], ['refusal.raw-html']);
 });
 
 test('takes a level per block, and only where the reader needs it', () => {
