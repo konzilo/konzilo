@@ -172,7 +172,9 @@
   padding-block-end: 0.5em;
 }
 
-/* Images, with their captions, and galleries. */
+/* Images, with their captions, and galleries. A table's note, the figcaption
+   of the figure the core writes round its box, stands under the table in the
+   smaller type of a caption. */
 .body-text figure {
   margin-inline: 0;
 }

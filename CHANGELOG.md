@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A table carries a note under it, such as the source of its figures, beside its caption, which is always its title and stands above it (ADR 0021). In the body field, *Add a note* (*Lägg till en not*) under the table the cursor is in adds one, edited in place there with the formats a caption takes, on one line; Enter leaves it for a paragraph under it. A table with a note is saved as a structured table in a `figure` with the note as its `figcaption`, `<figure>`, the table, `<figcaption>…</figcaption>`, `</figure>`, each on a line of its own; a note cleared, or of spaces alone, takes its figure with it, and gives a simple table back where nothing else keeps it structured. Such a table opens as itself and changes no byte; one with a footer section or merged cells stays source with its note, as before. The intake and the build refuse any other figure round a table, `refusal.table-figure`, and a note over more than one line, `refusal.table-note`. The page draws the figure with the core's class `konzilo-table-figure`, holding the table's box and the note after it, so that a wide table scrolls without its note, and that figure is the block in the live preview and in a component's tree; the Markdown alternate writes the note as a paragraph after the table, the search index holds its text, and a feed item's simple table in a `figure` with a `figcaption` under it becomes a table with a note. The site's rules for `.konzilo-table-figure > figcaption`, and for every `figcaption`, style the note in the field as on the page. The site template draws the note in the smaller type of a caption, and its demo content's article has a table with a title and a source.
+
+### Changed
+
+- A table's caption is its title: its hint in the field says so, *A caption, the table's title* (*En tabelltext, tabellens rubrik*), and a design no longer chooses its side, so a line such as a table's source belongs in its note.
+
 ## [0.22.1] – 2026-12-02
 
 ### Fixed

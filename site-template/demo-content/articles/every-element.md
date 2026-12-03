@@ -41,6 +41,7 @@ npm run dev
 | --- | ---: |
 | Tent | 120 |
 
+<figure>
 <table>
 <caption>What we packed</caption>
 <thead>
@@ -53,6 +54,8 @@ npm run dev
 <tr><td>Total</td><td style="text-align: right">120</td></tr>
 </tfoot>
 </table>
+<figcaption>Source: the packing list, 2026</figcaption>
+</figure>
 
 https://www.youtube.com/watch?v=Kz3pQ8vXw1A
 

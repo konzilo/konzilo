@@ -16,8 +16,8 @@
 // for a caption and no other; where the site has none, it keeps the field's own caption style. A
 // table's note, which the field holds as a figcaption under its table, outside any figure, takes
 // the site's rules for the figcaption of a table's figure, `.konzilo-table-figure > figcaption`,
-// and those for every figcaption, as on the page; where the site has none of the first, it keeps
-// the field's own note style.
+// and those for every figcaption, as on the page; where the site has neither, it keeps the field's
+// own note style.
 // Anything on another host is left out, since the admin host loads nothing from one, and a file
 // of the site's public folder is held as a data address.
 
@@ -126,10 +126,11 @@ function stylesCaption(selector) {
   return simples.some(isType('caption')) && !simples.some((simple) => PSEUDO_ELEMENT.test(simple));
 }
 
-// Whether a selector styles a table's note itself, by the figure of a table it stands in.
+// Whether a selector styles a table's note itself: a figcaption, as the figure of a table holds
+// one, or as any figure does.
 function stylesNote(selector) {
   const simples = simplesOf(captionsPlaced(partsOf(selector))?.at(-1)?.compound ?? '');
-  return simples.includes(NOTE) && !simples.some((simple) => PSEUDO_ELEMENT.test(simple));
+  return simples.some(isType('figcaption')) && !simples.some((simple) => PSEUDO_ELEMENT.test(simple));
 }
 
 // A selector's parts with each caption as the field holds one, a paragraph before its table

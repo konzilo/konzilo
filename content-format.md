@@ -589,7 +589,7 @@ Write \$x$ for a formula, and $x$ for $x$.
 
 ### Simple tables
 
-A table with one header row, no caption, no footer and no merged cells is a GFM pipe table: a pipe at both ends of each row and one space either side of each cell's text, not padded to its column's width, an empty cell `|  |`. The delimiter row gives each column's alignment, `---`, `:---`, `:---:` or `---:`: none, the start of the line, its centre or its end, so that on a site read from right to left a column aligned to the right stands on the left. A cell takes the inline elements a heading takes, and `\|` for a pipe in its text, a link's text or a link's address.
+A table with one header row, no caption, no note, no footer and no merged cells is a GFM pipe table: a pipe at both ends of each row and one space either side of each cell's text, not padded to its column's width, an empty cell `|  |`. The delimiter row gives each column's alignment, `---`, `:---`, `:---:` or `---:`: none, the start of the line, its centre or its end, so that on a site read from right to left a column aligned to the right stands on the left. A cell takes the inline elements a heading takes, and `\|` for a pipe in its text, a link's text or a link's address.
 
 ```markdown body
 | Item | Note | Price |
@@ -627,7 +627,7 @@ The site writes an aligned cell with `data-align`, `start`, `center` or `end`, a
 
 ### Structured tables
 
-A table with a caption, a footer section or merged cells is an HTML table of one fixed shape: a line for each tag that opens or closes the table and its sections, a line for the caption and one for each row, and no blank line. The caption comes first, then `thead` with its one row of `th` cells, `tbody` and `tfoot`, each only when it has rows, every cell outside the header row a `td`. A cell's attributes are `colspan` and `rowspan`, each only when 2 or more, then `style="text-align: left"`, `center` or `right` when its column is aligned, which say the start of the line, its centre and its end, as a simple table's alignments do. A cell and the caption take the inline elements a heading takes, as HTML: `<strong>`, `<em>`, `<a href>`, `<sup>`, `<sub>`, `<code>` and `<del>`; a link's tag is a raw link's ([Inline elements](#inline-elements)), with `target` and `rel` where it has them. Their characters are written as typed, but `&` as `&amp;` and `<` as `&lt;`, and in an address `"` as `&quot;` too. Nothing in it is read as Markdown, so it takes no Markdown escapes.
+A table with a caption, a note, a footer section or merged cells is an HTML table of one fixed shape: a line for each tag that opens or closes the table and its sections, a line for the caption and one for each row, and no blank line. The caption is the table's title, and stands above it. The caption comes first, then `thead` with its one row of `th` cells, `tbody` and `tfoot`, each only when it has rows, every cell outside the header row a `td`. A cell's attributes are `colspan` and `rowspan`, each only when 2 or more, then `style="text-align: left"`, `center` or `right` when its column is aligned, which say the start of the line, its centre and its end, as a simple table's alignments do. A cell and the caption take the inline elements a heading takes, as HTML: `<strong>`, `<em>`, `<a href>`, `<sup>`, `<sub>`, `<code>` and `<del>`; a link's tag is a raw link's ([Inline elements](#inline-elements)), with `target` and `rel` where it has them. Their characters are written as typed, but `&` as `&amp;` and `<` as `&lt;`, and in an address `"` as `&quot;` too. Nothing in it is read as Markdown, so it takes no Markdown escapes.
 
 ```markdown body
 <table>
@@ -643,6 +643,50 @@ A table with a caption, a footer section or merged cells is an HTML table of one
 <tr><td colspan="2">Total</td><td style="text-align: right">125</td></tr>
 </tfoot>
 </table>
+```
+
+A note under a table, such as the source of its figures, is the `figcaption` of a `figure` that holds the table, each on a line of its own: `<figure>`, the table in the structured form, `<figcaption>` with the note on one line, and `</figure>`, with nothing else in the figure and no attribute on either tag. The note takes what the caption takes, and no line break; a note and a source are written in that one line. A table with a note has a caption or not, as it has a footer section or not. A note of nothing but spaces goes, and its figure with it, and a table that then needs nothing of the structured form is a simple table again. Any other figure round a table is refused, by name, as is a note over more than one line.
+
+```markdown body
+<figure>
+<table>
+<caption>Prices</caption>
+<thead>
+<tr><th>Item</th><th style="text-align: right">Price</th></tr>
+</thead>
+<tbody>
+<tr><td>Tent</td><td style="text-align: right">120</td></tr>
+</tbody>
+</table>
+<figcaption>Source: <a href="https://example.com/prices">the price list</a>, 2026</figcaption>
+</figure>
+```
+
+The site writes the figure with the class `konzilo-table-figure`, holding the table's box and the note after it, so that a wide table scrolls in its box without its note:
+
+```markdown body read
+<figure>
+<table>
+<thead>
+<tr><th>Item</th></tr>
+</thead>
+<tbody>
+<tr><td>Tent</td></tr>
+</tbody>
+</table>
+<figcaption>Source: the price list</figcaption>
+</figure>
+```
+
+```html rendered
+<figure class="konzilo-table-figure"><div class="konzilo-table"><table>
+<thead>
+<tr><th>Item</th></tr>
+</thead>
+<tbody>
+<tr><td>Tent</td></tr>
+</tbody>
+</table></div><figcaption>Source: the price list</figcaption></figure>
 ```
 
 ### Footnotes
@@ -2010,6 +2054,7 @@ $$
 | --- | ---: |
 | Tent | 120 |
 
+<figure>
 <table>
 <caption>What we packed</caption>
 <thead>
@@ -2022,6 +2067,8 @@ $$
 <tr><td>Total</td><td style="text-align: right">120</td></tr>
 </tfoot>
 </table>
+<figcaption>Source: the packing list</figcaption>
+</figure>
 
 https://www.youtube.com/watch?v=Kz3pQ8vXw1A
 
