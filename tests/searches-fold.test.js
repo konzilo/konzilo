@@ -4,7 +4,9 @@
 // runs, whether the words find anything: only those that find nothing are counted. The words are
 // trimmed, their runs of spaces made one and lower-cased in the site's language. An entry goes 30
 // days after its words were last searched, and once they find something; of more than 5,000 the
-// least recently searched go first; and one an Admin or an Editor deletes goes at once.
+// least recently searched go first; and one an Admin or an Editor deletes goes at once. On a site in
+// several languages an entry is the words in the language of the search page they were searched
+// on, asked of the index in that language alone, as the search page asks.
 //
 // - The fold, over a log folder, a counts file and the file the builder writes the search in,
 //   against a stand-in for Typesense.
@@ -15,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, beforeEach, describe, test } from 'node:test';
 
-import { KEPT, SEARCHES, SEARCHES_LOG, searchesWithoutResults, WORDS_AT_MOST } from '../src/service/searches-without-results.js';
+import { ENTRIES_AT_MOST, SEARCHES_KEPT, SEARCHES_LOG, searchesWithoutResults, WORDS_AT_MOST } from '../src/service/searches-without-results.js';
 
 const NOW = 1793361600;
 const DAY = 86400;
@@ -28,7 +30,8 @@ describe('the log of searches without results', () => {
   let file;
   let search;
   let clock;
-  // What the stand-in for Typesense finds, by the words searched; and what it was asked.
+  // What the stand-in for Typesense finds, by the words searched, followed by ` in <locale>` where
+  // the search is filtered by a language; and what it was asked.
   let index;
   let asked;
   let down;
@@ -57,11 +60,14 @@ describe('the log of searches without results', () => {
     if (down) throw new TypeError('fetch failed');
     const { pathname, searchParams } = new URL(url);
     assert.equal(pathname, '/collections/a-site/documents/search');
-    return { ok: true, status: 200, json: async () => ({ found: index[searchParams.get('q')] ?? 0, hits: [] }) };
+    const filter = searchParams.get('filter_by');
+    const by = filter === '' ? '' : ` in ${/^language:=(\S+)$/.exec(filter)[1]}`;
+    return { ok: true, status: 200, json: async () => ({ found: index[`${searchParams.get('q')}${by}`] ?? 0, hits: [] }) };
   };
-  const keeper = (language = 'en-GB') => searchesWithoutResults({ log, counts: file, search, typesense: TYPESENSE, language: () => language, now: () => clock, get: typesense });
-  // A line as the web server writes it, its time in seconds with a fraction.
-  const searched = (q, at = clock) => appendFileSync(join(log, SEARCHES_LOG), `${JSON.stringify({ ts: at + 0.25, q })}\n`);
+  const keeper = (language = 'en_GB', languages = [language]) => searchesWithoutResults({ log, counts: file, search, typesense: TYPESENSE, language: () => language, languages: () => languages, now: () => clock, get: typesense });
+  // A line as the web server writes it, its time in seconds with a fraction, and the language of the
+  // search page's filter, empty where it has none.
+  const searched = (q, at = clock, language = '') => appendFileSync(join(log, SEARCHES_LOG), `${JSON.stringify({ ts: at + 0.25, q, language })}\n`);
   const counts = () => JSON.parse(readFileSync(file, 'utf8')).searches;
   const countsOf = () => Object.fromEntries(Object.entries(counts()).map(([words, { count }]) => [words, count]));
 
@@ -91,7 +97,7 @@ describe('the log of searches without results', () => {
     await keeper().fold();
     assert.deepEqual(countsOf(), { solar: 3, 'solar panel': 1 });
     searched('İstanbul');
-    await keeper('tr-TR').fold();
+    await keeper('tr_TR').fold();
     assert.ok(Object.hasOwn(counts(), 'istanbul'), 'a dotted capital I is a dotted small one in Turkish');
   });
 
@@ -128,19 +134,19 @@ describe('the log of searches without results', () => {
   });
 
   test('lets an entry go 30 days after its words were last searched, and of more than 5,000 the least recently searched first', async () => {
-    searched('old', NOW - KEPT - 1);
-    searched('kept', NOW - KEPT);
+    searched('old', NOW - SEARCHES_KEPT - 1);
+    searched('kept', NOW - SEARCHES_KEPT);
     await keeper().fold();
     assert.deepEqual(countsOf(), { kept: 1 });
-    assert.equal(KEPT, 30 * DAY);
-    assert.equal(SEARCHES, 5000);
+    assert.equal(SEARCHES_KEPT, 30 * DAY);
+    assert.equal(ENTRIES_AT_MOST, 5000);
     const lines = [];
-    for (let n = 0; n <= SEARCHES; n++) lines.push(JSON.stringify({ ts: NOW - SEARCHES + n, q: `w${n}` }));
+    for (let n = 0; n <= ENTRIES_AT_MOST; n++) lines.push(JSON.stringify({ ts: NOW - ENTRIES_AT_MOST + n, q: `w${n}` }));
     appendFileSync(join(log, SEARCHES_LOG), `${lines.join('\n')}\n`);
     await keeper().fold();
     const left = counts();
-    assert.equal(Object.keys(left).length, SEARCHES);
-    assert.ok(!Object.hasOwn(left, 'kept') && !Object.hasOwn(left, 'w0') && Object.hasOwn(left, 'w1') && Object.hasOwn(left, `w${SEARCHES}`));
+    assert.equal(Object.keys(left).length, ENTRIES_AT_MOST);
+    assert.ok(!Object.hasOwn(left, 'kept') && !Object.hasOwn(left, 'w0') && Object.hasOwn(left, 'w1') && Object.hasOwn(left, `w${ENTRIES_AT_MOST}`));
   });
 
   test('counts each line once, across the log\'s rolls', async () => {
@@ -177,9 +183,9 @@ describe('the log of searches without results', () => {
     searched('egret', NOW);
     const searches = keeper();
     assert.deepEqual(await searches.listed(), [
-      { words: 'quetzal', count: 2, last: new Date((NOW - 1) * 1000).toISOString() },
-      { words: 'egret', count: 1, last: new Date(NOW * 1000).toISOString() },
-      { words: 'heron', count: 1, last: new Date((NOW - 3) * 1000).toISOString() },
+      { words: 'quetzal', language: null, count: 2, last: new Date((NOW - 1) * 1000).toISOString() },
+      { words: 'egret', language: null, count: 1, last: new Date(NOW * 1000).toISOString() },
+      { words: 'heron', language: null, count: 1, last: new Date((NOW - 3) * 1000).toISOString() },
     ]);
     assert.equal(await searches.forget('quetzal'), true);
     assert.equal(await searches.forget('quetzal'), false);
@@ -188,6 +194,41 @@ describe('the log of searches without results', () => {
     // Searched again, the words are counted anew.
     searched('quetzal');
     assert.deepEqual((await searches.listed()).map(({ words, count }) => [words, count]), [['egret', 1], ['quetzal', 1], ['heron', 1]]);
+  });
+
+  test('on a site in one language, counts the words alone, whatever language a hand-made search names', async () => {
+    searched('quetzal', NOW, 'en_GB');
+    searched('quetzal', NOW, 'xx_YY');
+    await keeper().fold();
+    assert.deepEqual(countsOf(), { quetzal: 2 });
+    assert.equal(new URL(asked[0].url).searchParams.get('filter_by'), '');
+  });
+
+  test('on a site in several languages, counts the words in the language of the search page, asking the index in it alone', async () => {
+    const several = () => keeper('en_GB', ['en_GB', 'tr_TR']);
+    index = { 'solar in en_GB': 2 };
+    searched('Solar', NOW - 4, 'en_GB');
+    searched('Solar', NOW - 3, 'tr_TR');
+    searched('İstanbul', NOW - 2, 'tr_TR');
+    searched('İstanbul', NOW - 1, 'en_GB');
+    // Not a language of the site, and none: no search page's.
+    searched('heron', NOW, 'de_DE');
+    searched('heron', NOW);
+    const searches = several();
+    assert.deepEqual((await searches.listed()).map(({ words, language, count }) => [words, language, count]), [
+      ['i̇stanbul', 'en_GB', 1],
+      ['istanbul', 'tr_TR', 1],
+      ['solar', 'tr_TR', 1],
+    ]);
+    assert.deepEqual(asked.map(({ url }) => new URL(url).searchParams.get('filter_by')).sort(), ['language:=en_GB', 'language:=en_GB', 'language:=tr_TR', 'language:=tr_TR']);
+    // An entry is deleted by its words and its language.
+    assert.equal(await searches.forget('solar', 'en_GB'), false);
+    assert.equal(await searches.forget('solar', 'tr_TR'), true);
+    assert.deepEqual((await searches.listed()).map(({ words, language }) => [words, language]), [['i̇stanbul', 'en_GB'], ['istanbul', 'tr_TR']]);
+    // Once the index is made anew, each entry is asked again in its own language.
+    index = { 'istanbul in tr_TR': 1 };
+    writeFileSync(search, JSON.stringify({ collection: 'a-site', key: 'the-scoped-key', index: 'a-site-2' }));
+    assert.deepEqual((await searches.listed()).map(({ words, language }) => [words, language]), [['i̇stanbul', 'en_GB']]);
   });
 
   test('folds one at a time, however often it is asked meanwhile', async () => {

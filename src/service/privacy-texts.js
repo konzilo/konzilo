@@ -29,7 +29,7 @@ import { answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { RECORD_MONTHS } from './consent-records.js';
 import { MAIL_OFF, MAIL_SETTING } from './mail.js';
 import { RETENTION_DAYS, SPAM_DAYS } from './retention.js';
-import { KEPT as SEARCHES_KEPT } from './searches-without-results.js';
+import { SEARCHES_KEPT } from './searches-without-results.js';
 import { VIOLATION_DAYS } from './violations.js';
 
 export const PRIVACY_TEXTS_PATH = '/_konzilo/privacy-texts';

@@ -19,15 +19,17 @@
   color: var(--sui-secondary-foreground-color, #555);
 }
 
-.konzilo-not-found-told:empty {
-  display: none;
-}
-
-.konzilo-not-found-told {
+/* A message is a live region that is always there, so that a screen reader hears what comes into
+   it, taking no room while it is empty. */
+.konzilo-not-found-told:not(:empty) {
   padding: 6px 8px;
   border-radius: 4px;
   background: var(--sui-info-background-color, #e8f0fe);
   color: #222;
+}
+
+.konzilo-not-found-told:empty {
+  margin: 0;
 }
 
 .konzilo-not-found-table {

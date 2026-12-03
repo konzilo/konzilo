@@ -378,10 +378,11 @@ test('logs the public host\'s addresses not found with the time and the path alo
 });
 
 // The log of searches without results (ADR 0053): a line for each GET of the route to search that
-// asks for its first page with words, not every post, of at most 100 characters, with the time and
-// the words alone, in a log of its own, which the service folds. Real Caddy writes it in the
-// acceptance suite, which reads every line it writes.
-test('logs each first page of a search with words, with the time and the words alone, in a log of its own that the service folds', () => {
+// asks for its first page with words, not every post, with the time, the words and the language
+// the search is filtered by alone, in a log of its own, which the service folds. The words are
+// bounded loosely, the service counting those of at most 100 characters once trimmed. Real Caddy
+// writes it in the acceptance suite, which reads every line it writes.
+test('logs each first page of a search with words, with the time, the words and their language alone, in a log of its own that the service folds', () => {
   const caddyfile = read('compose/web/Caddyfile');
   const host = /^:\{\$KONZILO_PORT_SITE\} \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
   const log = /^\tlog searches \{\n([\s\S]*?)\n\t\}$/m.exec(host)[1];
@@ -393,8 +394,30 @@ test('logs each first page of a search with words, with the time and the words a
   // one that has.
   const handle = /^\thandle \{\n([\s\S]*?)\n\t\}$/m.exec(host)[1];
   const matcher = /^\t\t@konzilo_searched \{\n([\s\S]*?)\n\t\t\}$/m.exec(handle)[1].split('\n').map((line) => line.trim());
-  assert.deepEqual(matcher, ['method GET', 'path /_konzilo/search', 'expression `{query.q} != "*" && ({query.page} == "" || {query.page} == "1")`', 'vars_regexp {query.q} `(?s)^.{1,100}$`']);
-  assert.match(handle, /^\t\tvars @konzilo_searched log_skip false\n\t\tlog_name @konzilo_searched searches\n\t\tlog_append @konzilo_searched q \{query\.q\}$/m);
+  assert.deepEqual(matcher.slice(0, 3), ['method GET', 'path /_konzilo/search', 'expression `{query.q} != "*" && {query.q}.matches("(?s)^.{1,400}$") && {query.page}.matches("^(?:0*1)?$")`']);
+  // The first page, however its number is written; and the language of the search page's filter,
+  // `language:=<locale>`, or none, by the one pattern of the variables, which a request matches
+  // when it matches any of them.
+  const [, page] = /\{query\.page\}\.matches\("(.*?)"\)/.exec(matcher[2]);
+  for (const [given, first] of [['', true], ['1', true], ['01', true], ['001', true], ['0', false], ['2', false], ['10', false], ['1 ', false]]) assert.equal(new RegExp(page).test(given), first, given);
+  const [, language] = /^vars_regexp konzilo_language \{query\.filter_by\} `(.*)`$/.exec(matcher[3]);
+  assert.equal(matcher.length, 4);
+  for (const [filter, locale] of [
+    ['', undefined],
+    ['language:=sv_SE', 'sv_SE'],
+    ['language:=de_DE_formal && type:=post && slugs_topics:=[`rivers`]', 'de_DE_formal'],
+    ['type:=post && language:=en_GB', 'en_GB'],
+    ['type:=post', undefined],
+    ['language:=sv_SE_', undefined],
+    ['language:=sv_SE}', undefined],
+    ['xlanguage:=sv_SE', undefined],
+    ['language:="sv_SE"', undefined],
+  ]) {
+    const found = new RegExp(language).exec(filter);
+    assert.ok(found !== null, filter);
+    assert.equal(found[1], locale, filter);
+  }
+  assert.match(handle, /^\t\tvars @konzilo_searched log_skip false\n\t\tlog_name @konzilo_searched searches\n\t\tlog_append @konzilo_searched q \{query\.q\}\n\t\tlog_append @konzilo_searched language \{re\.konzilo_language\.1\}$/m);
   assert.ok(handle.indexOf('@konzilo_searched {') < handle.indexOf('import /srv/search/search-route'));
   // The web server writes it in a volume of its own, which the service reads, and the service keeps
   // its counts in another, reading the search the route runs from where the build writes it, and

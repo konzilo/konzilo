@@ -20,8 +20,9 @@ import { join, relative, resolve, sep } from 'node:path';
 import { RELEASE_PAGES, RELEASE_REDIRECTS } from '../build/release.js';
 import { compilePattern, isPattern } from '../format/patterns.js';
 import { isSource, matcher, STATUSES } from '../format/redirects.js';
+import { mostFirst } from '../counts-file.js';
 import { countedPath, forgetAddresses, kept, readCountsFile, writeCounts } from '../not-found-counts.js';
-import { unreadLines } from './log-lines.js';
+import { lineOf, unreadLines } from './log-lines.js';
 
 /** The web server's log, in the folder it writes it in; a roll leaves the older one beside it. */
 export const LOG_FILE = 'not-found.log';
@@ -36,17 +37,10 @@ const statOf = (path) => {
 };
 
 // What a line of the log says: { path, at }, or null for one that says nothing counted.
-function lineOf(line) {
-  let given;
-  try {
-    given = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  if (given === null || typeof given !== 'object') return null;
-  const path = countedPath(given.path);
-  if (path === null || path !== given.path || typeof given.ts !== 'number' || !Number.isFinite(given.ts)) return null;
-  return { path, at: Math.floor(given.ts) };
+function addressOf(line) {
+  const given = lineOf(line);
+  const path = given && countedPath(given.path);
+  return path && path === given.path ? { path, at: given.at } : null;
 }
 
 // A rule's status as a number, from a source file, which may hold it as text, or 301 where it
@@ -135,7 +129,7 @@ export function notFoundLog({ log, counts, release, now = () => Math.floor(Date.
     const { addresses, log: position, ...rest } = readCountsFile(counts);
     const { lines, position: next } = unread(position);
     for (const line of lines) {
-      const asked = lineOf(line);
+      const asked = addressOf(line);
       if (asked === null) continue;
       const known = addresses[asked.path] ?? { count: 0, last: 0 };
       addresses[asked.path] = { ...known, count: known.count + 1, last: Math.max(known.last, asked.at) };
@@ -163,9 +157,7 @@ export function notFoundLog({ log, counts, release, now = () => Math.floor(Date.
       const left = fold();
       const byRelease = rulesHolding(releaseRules());
       const bySource = rulesHolding(sourceRules);
-      return Object.entries(left)
-        .filter(([path, entry]) => !entry.hidden && !byRelease(path) && !bySource(path))
-        .sort(([a, x], [b, y]) => y.count - x.count || y.last - x.last || (a < b ? -1 : a > b ? 1 : 0))
+      return mostFirst(Object.entries(left).filter(([path, entry]) => !entry.hidden && !byRelease(path) && !bySource(path)))
         .map(([address, { count, last }]) => ({ address, count, last: new Date(last * 1000).toISOString() }));
     },
 

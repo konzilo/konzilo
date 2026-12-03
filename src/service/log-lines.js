@@ -2,6 +2,7 @@
 // log of addresses not found (ADR 0040) and the log of searches without results (ADR 0053): each
 // line once, by where the last fold stopped reading, its file known by its inode, which a roll
 // keeps; a roll leaves the older file beside the one written now, which is read to its end first.
+// Each line is an object of JSON, its time in seconds, with a fraction, in `ts`.
 
 import { closeSync, fstatSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -66,4 +67,19 @@ export function unreadLines({ folder, file, rolled }, position) {
   const read = linesOf(current, from);
   texts.push(read.text);
   return { lines: texts.join('').split('\n').filter((line) => line !== ''), position: { file: here, at: read.next } };
+}
+
+/**
+ * What a line of such a log says: what it holds, with its time in whole seconds in `at`, or null
+ * for a line that is no object with a time.
+ */
+export function lineOf(line) {
+  let given;
+  try {
+    given = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (given === null || typeof given !== 'object' || Array.isArray(given) || typeof given.ts !== 'number' || !Number.isFinite(given.ts)) return null;
+  return { ...given, at: Math.floor(given.ts) };
 }
