@@ -15,7 +15,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { isObject } from './checks.js';
 import { isDraft, isScheduled, readPost } from './demo-content.js';
-import { contentValues, publicAddress } from './format/addresses.js';
+import { addressTemplate, contentValues, publicAddress, publishedTermPath } from './format/addresses.js';
 import { pageTypeOf } from './format/built-in-types.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER, documentAddress, factsFile } from './format/documents.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from './format/post-status.js';
@@ -206,6 +206,24 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
     }
   }
 
+  // Each term's ID, by its collection and its file's name there, `<tag>/<slug>` on a site in
+  // several languages: from the key its files in the languages share, which ties them where their
+  // slugs differ, else from its slug, which its files share.
+  const termIds = new Map();
+  for (const taxonomy of Object.values(description.taxonomies)) {
+    for (const { path, content } of published) {
+      if (!path.startsWith(`${taxonomy.collection}/`) || !path.endsWith('.json')) continue;
+      const within = path.slice(taxonomy.collection.length + 1, -'.json'.length);
+      const key = JSON.parse(content)[TRANSLATION_KEY];
+      termIds.set(`${taxonomy.collection}/${within}`, idOf(taxonomy.collection, typeof key === 'string' && key !== '' ? key : within.split('/').at(-1)));
+    }
+  }
+  const termIn = (collection, name) => {
+    const found = published.find(({ path }) => path === `${collection}/${name}.json`);
+    return found ? JSON.parse(found.content) : null;
+  };
+  const termIdOf = (collection, name) => termIds.get(`${collection}/${name}`) ?? idOf(collection, name.split('/').at(-1));
+
   for (const taxonomy of Object.values(description.taxonomies)) {
     for (const { path, content } of published) {
       if (!path.startsWith(`${taxonomy.collection}/`) || !path.endsWith('.json')) continue;
@@ -214,17 +232,21 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
       const slug = several ? within.slice(tag.length + 1) : within;
       const term = JSON.parse(content);
       const { parent, ...rest } = term;
-      const id = idOf(taxonomy.collection, slug);
+      const id = termIdOf(taxonomy.collection, within);
       const written = {
         ...rest,
         slug,
-        ...(parent ? { parent: idOf(taxonomy.collection, parent.split('/').at(-1)) } : {}),
+        ...(parent ? { parent: termIdOf(taxonomy.collection, parent) } : {}),
       };
       files.push({ path: `${taxonomy.collection}/${tag ? `${tag}/` : ''}${id}.json`, content: `${JSON.stringify(written, null, 2)}\n` });
-      // A term has a page only on a site in one language, at its taxonomy's address with its
-      // slug, or its path of slugs from the top, as the intake makes it (intake/terms.js).
-      if (several || !taxonomy.address) continue;
-      const address = taxonomy.address.replace('{slug}', slug).replace('{path}', parent ? `${parent}/${slug}` : slug);
+      // A term's page, at its taxonomy's address in its language, after the language's prefix
+      // on a site in several, with its slug, or its path of slugs from the top, as the intake
+      // makes it (intake/terms.js).
+      if (!taxonomy.address) continue;
+      const language = several ? description.languages.find((one) => one.tag === tag) : null;
+      if (several && !language) continue;
+      const slugs = publishedTermPath(taxonomy.collection, within, termIn) ?? slug;
+      const address = addressTemplate(taxonomy, language).replace('{slug}', slug).replace('{path}', slugs);
       if (ids.has(address)) continue;
       ids.set(address, id);
       named.set(address, term.name);
@@ -250,7 +272,7 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
     if (segments.length > 1) written.parent = parentOf(post);
     for (const [key, value] of Object.entries(kept)) {
       if (key === 'title') continue;
-      if (fieldsTaking.has(key)) written[key] = value.map((term) => idOf(fieldsTaking.get(key), term.split('/').at(-1)));
+      if (fieldsTaking.has(key)) written[key] = value.map((term) => termIdOf(fieldsTaking.get(key), term));
       else if (key === 'image') written.image = toMedia(value);
       else if (key === 'teaser') written.teaser = value.image ? { ...value, image: toMedia(value.image) } : value;
       else if (key === 'seo') Object.assign(written, seoInParts(value));

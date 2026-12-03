@@ -479,3 +479,27 @@ describe('a setting of the type insert', () => {
     assert.throws(() => read({ label: 'C', type: 'post', control: 'post', postType: 'callout' }), /settings\.cta\.postType: only a setting of the type insert names a type/);
   });
 });
+
+describe('a taxonomy\'s address in each language', () => {
+  const types = { post: { label: 'Post', plural: 'Posts', collection: 'posts', address: '/{slug}/', elements: ['paragraph'], fields: { regions: { taxonomy: 'region' } } } };
+  const taxonomy = (address) => ({ region: { label: 'Region', plural: 'Regions', collection: 'regions', address } });
+  const several = (address) => siteDescription({ languages: ['sv_SE', 'en_GB'], types, taxonomies: taxonomy(address) }).taxonomies.region.address;
+
+  test('is one address in every language, or one in each by locale, as a type\'s is', () => {
+    assert.equal(several('/region/{slug}/'), '/region/{slug}/');
+    assert.deepEqual(several({ sv_SE: '/region/{slug}/', en_GB: '/area/{slug}/' }), { sv_SE: '/region/{slug}/', en_GB: '/area/{slug}/' });
+  });
+
+  test('names each problem of one by locale', () => {
+    for (const [address, problem] of [
+      [{ sv_SE: '/region/{slug}/' }, /taxonomies\.region\.address: must give an address in each of the site's languages, and gives none in en_GB/],
+      [{ sv_SE: '/region/{slug}/', en_GB: '/area/{slug}/', de_DE: '/gebiet/{slug}/' }, /taxonomies\.region\.address\.de_DE: is not one of the site's languages/],
+      [{ sv_SE: '/region/{slug}/', en_GB: '/area/' }, /taxonomies\.region\.address\.en_GB: must be a path from the site's root that ends in \/\{slug\}\//],
+      [{ sv_SE: '/{slug}/', en_GB: '/area/{slug}/' }, /types\.post\.address: \/\{slug\}\/ is also the address of taxonomies\.region in sv_SE/],
+    ]) assert.throws(() => several(address), problem, JSON.stringify(address));
+  });
+
+  test('is one address alone on a site in one language', () => {
+    assert.throws(() => siteDescription({ language: 'sv_SE', types, taxonomies: taxonomy({ sv_SE: '/region/{slug}/' }) }), /taxonomies\.region\.address: only a site with several languages gives a taxonomy an address in each language; give it one address/);
+  });
+});

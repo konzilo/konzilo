@@ -33,8 +33,9 @@
     }
   },
   "taxonomies": {
-    "category": { "feed": "/category/{slug}/feed/" },
-    "topics": { "feed": "/topic/{slug}/feed/" }
+    "authors": { "address": "/author/{slug}/" },
+    "category": { "address": { "en_GB": "/category/{slug}/", "sv_SE": "/kategori/{slug}/" }, "feed": "/category/{slug}/feed/" },
+    "topics": { "address": "/topic/{slug}/", "feed": "/topic/{slug}/feed/" }
   },
   "presentations": {
     "list": {

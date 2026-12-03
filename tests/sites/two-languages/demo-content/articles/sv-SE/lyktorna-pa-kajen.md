@@ -6,11 +6,11 @@ image: {"src":"../../media/lamps-on-the-quay-737b017c8a.webp","alt":"En rad lykt
 headline: "Lyktorna på kajen"
 standfirst: "Varje lykta på kajen tänds för hand i skymningen."
 authors: ["sv-SE/mira-lund"]
-category: ["sv-SE/harbours"]
-topics: ["sv-SE/lamps"]
+category: ["sv-SE/hamnar"]
+topics: ["sv-SE/lyktor"]
 translationKey: "5f0c2e9a7b13d468"
 ---
 
 Varje lykta på kajen tänds för hand i skymningen.
 
-Väktarna går från fyren till fisktorget.
+Väktarna går från fyren till fisktorget, längs [hamnarna](/sv/kategori/hamnar/).

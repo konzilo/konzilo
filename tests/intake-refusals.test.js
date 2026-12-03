@@ -335,6 +335,11 @@ const cases = {
   'term-image-alt': [() => run({ 'articles/aaaaaaaaaaaa.md': article({ headline: 'A', authors: ['tttttttttttt'] }), 'authors/tttttttttttt.json': { name: 'Ada', image: { src: '/media/ada-aaaaaaaaaa.jpg' } } }, withAuthors), { field: 'authors' }],
   'term-image': [() => run({ 'articles/aaaaaaaaaaaa.md': article({ headline: 'A', authors: ['tttttttttttt'] }), 'authors/tttttttttttt.json': { name: 'Ada', image: { src: '/media/gone.jpg', alt: 'Ada' } } }, withAuthors, { images: () => null }), { field: 'authors' }],
   'term-slug': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }), 'categories/tttttttttttt.json': { name: 'News', slug: 'Bad Slug' } }), { field: 'categories' }],
+  'term-slug-twice': [() => withFiles({
+    'articles/aaaaaaaaaaaa.md': article({ categories: ['uuuuuuuuuuuu'] }),
+    'categories/tttttttttttt.json': { name: 'News' },
+    'categories/uuuuuuuuuuuu.json': { name: 'News' },
+  }), { field: 'categories' }],
   'term-language': [() => run({
     'articles/sv-SE/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }),
     'categories/sv-SE/tttttttttttt.json': { name: 'Nyheter' },

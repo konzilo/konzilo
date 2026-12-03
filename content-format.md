@@ -1766,7 +1766,7 @@ date: 2026-10-20T08:00:00Z
 modified: 2026-10-20T08:00:00Z
 headline: "About the lanterns"
 authors: []
-category: ["en-GB/nyheter"]
+category: ["en-GB/news"]
 topics: []
 translationKey: "3a1dace55ce438b2"
 ---
@@ -1776,13 +1776,15 @@ The lantern keeps the harbour.
 
 ```json file=categories/sv-SE/nyheter.json site=languages
 {
-  "name": "Nyheter"
+  "name": "Nyheter",
+  "translationKey": "7c1e0a5f93b2d846"
 }
 ```
 
-```json file=categories/en-GB/nyheter.json site=languages
+```json file=categories/en-GB/news.json site=languages
 {
-  "name": "News"
+  "name": "News",
+  "translationKey": "7c1e0a5f93b2d846"
 }
 ```
 

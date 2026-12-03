@@ -14,4 +14,4 @@ oldAddresses: ["/articles/lamps-on-the-quay/"]
 
 Every lamp on the quay is lit by hand at dusk.
 
-The keepers walk from the lighthouse to the fish market.
+The keepers walk from the lighthouse to the fish market, along [the harbours](/en/category/harbours/).

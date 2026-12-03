@@ -6,6 +6,7 @@
 
 import { referenceParts } from '../format/internal-link.js';
 import { entryDocument, nameDocument } from './documents.js';
+import { nameIn, termPageKey } from './terms.js';
 import { say } from './words.js';
 
 // The page a post has now: where it is live this build, or, for a refused post that
@@ -48,8 +49,10 @@ export function leadsTo(run, reference, language, { documents = false } = {}) {
   const term = run.termsById.get(id);
   if (term) {
     if (term.taxonomy.address === null) return { reason: say('refusal.reference-term', { term: term.label, plural: { label: term.taxonomy.plural } }) };
-    const page = run.termPages?.get(term.key);
-    return page ? { address: page, title: term.name } : { none: term.label };
+    // In the language asked for, a term's page there; else its text, as a term's without a page.
+    const wanted = run.several ? tag ?? language?.tag ?? null : null;
+    const page = run.termPages?.get(termPageKey(term, wanted));
+    return page ? { address: page.address, title: nameIn(term, wanted) } : { none: nameIn(term, wanted) || term.label };
   }
   return { none: null };
 }

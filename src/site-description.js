@@ -1356,19 +1356,42 @@ function builtInTaxonomyOf(name, taxonomy, path, { collections, addresses }, pro
   };
 }
 
-// The address of each term's page of a taxonomy, or null for a taxonomy
-// whose terms have none, which is every taxonomy that declares none: one path from the site's root, ending in `{slug}`, the term's slug,
-// or in a hierarchical taxonomy `{slug}` or `{path}`, the slugs of its
-// parents and its own, held to a type's rules. No type or other taxonomy has it in any of
-// the site's languages, and a site in several languages gives its terms'
-// pages one address, in its main language.
+// The address of each term's page of a taxonomy, or null for a taxonomy whose terms have none,
+// which is every taxonomy that declares none: one path from the site's root, ending in `{slug}`,
+// the term's slug, or in a hierarchical taxonomy `{slug}` or `{path}`, the slugs of its parents and
+// its own, held to a type's rules. On a site in several languages one may be given for each
+// language, as an object of the address by locale, as a type's may (addressOf()); a term's page
+// stands under each language's prefix at its address in that language. No type or other taxonomy
+// has it in any of the site's languages.
 function termAddressOf(name, address, hierarchical, path, addresses, problems) {
   if (address === undefined) return null;
-  if (!termPath(address, { name, hierarchical }, path, problems)) return null;
   const { languages } = addresses;
-  const shape = shapeOf(address, (token) => token === 'path');
-  for (const { locale } of languages.length > 0 ? languages : [{ locale: null }]) claim(address, shape, locale, path.replace(/\.address$/, ''), path, addresses, problems, `"/${name}${address}"`);
-  return address;
+  const owner = path.replace(/\.address$/, '');
+  const shape = (one) => shapeOf(one, (token) => token === 'path');
+  if (!isObject(address)) {
+    if (!termPath(address, { name, hierarchical }, path, problems)) return null;
+    for (const { locale } of languages.length > 0 ? languages : [{ locale: null }]) claim(address, shape(address), locale, owner, path, addresses, problems, `"/${name}${address}"`);
+    return address;
+  }
+  if (languages.length < 2) {
+    problems.push(`${path}: only a site with several languages gives a taxonomy an address in each language; give it one address`);
+    return null;
+  }
+  for (const locale of Object.keys(address)) {
+    if (!languages.some((language) => language.locale === locale)) problems.push(`${path}.${locale}: is not one of the site's languages`);
+  }
+  const read = {};
+  let whole = true;
+  for (const { locale } of languages) {
+    if (!Object.hasOwn(address, locale)) {
+      problems.push(`${path}: must give an address in each of the site's languages, and gives none in ${locale}`);
+      whole = false;
+    } else if (termPath(address[locale], { name, hierarchical }, `${path}.${locale}`, problems)) {
+      read[locale] = address[locale];
+      claim(address[locale], shape(address[locale]), locale, owner, `${path}.${locale}`, addresses, problems, `"/${name}${address[locale]}"`);
+    } else whole = false;
+  }
+  return whole ? read : null;
 }
 
 // Whether a type (as read) declares a date among its fields.
@@ -1642,10 +1665,12 @@ function searchOf(search, { types, taxonomies, languages }, problems) {
   // A term's page is the same.
   for (const taxonomy of Object.values(taxonomies)) {
     if (!taxonomy || taxonomy.address === null) continue;
-    const folder = taxonomy.address.slice(0, taxonomy.address.indexOf('{'));
-    if (folder === '/') continue;
-    if (stepsGive(addressSteps(taxonomy.address), address.slice(1, -1).split('/'), (token) => token === 'path')) {
-      problems.push(`taxonomies.${taxonomy.name}.address: ${taxonomy.address} can give a term the search page's address, ${address}; give the search page an address outside ${folder}`);
+    for (const one of new Set(typeof taxonomy.address === 'string' ? [taxonomy.address] : Object.values(taxonomy.address))) {
+      const folder = one.slice(0, one.indexOf('{'));
+      if (folder === '/') continue;
+      if (stepsGive(addressSteps(one), address.slice(1, -1).split('/'), (token) => token === 'path')) {
+        problems.push(`taxonomies.${taxonomy.name}.address: ${one} can give a term the search page's address, ${address}; give the search page an address outside ${folder}`);
+      }
     }
   }
   return { address };
