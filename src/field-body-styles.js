@@ -327,6 +327,10 @@ export async function fieldBodyStyles(site, astro, warn = (message) => console.w
         write: false,
         emptyOutDir: false,
         cssCodeSplit: false,
+        // For the browser the editor runs in, as Astro builds a page's styles, so that nothing a
+        // current browser draws, `light-dark()` say, is rewritten into what the field cannot.
+        target: 'esnext',
+        cssTarget: 'esnext',
         // Every file a stylesheet names is held in it, since the admin host serves no file of a site's.
         assetsInlineLimit: () => true,
         rollupOptions: { input: ENTRY },

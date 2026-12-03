@@ -183,6 +183,21 @@ describe('the build of a site\'s body styles for the field', () => {
     assert.doesNotMatch(built.css, /example\.com/);
   });
 
+  test('keeps light-dark(), as the page does, for the editor\'s browser, whatever older one the site builds its pages for', async () => {
+    const files = { 'src/styles/body.css': '.body-text blockquote { border-inline-start: 2px solid light-dark(#1a1a2e, #e0e0f0); }\n' };
+    const config = (vite) => `export default { ${vite}integrations: [konzilo({ bodyStyles: ['./src/styles/body.css'], bodyClass: 'body-text' })] };\n`;
+    const plain = siteWith(config(''), files);
+    const older = siteWith(config("vite: { build: { target: 'chrome100', cssTarget: 'chrome100' } }, "), files);
+    try {
+      for (const site of [plain, older]) {
+        const { css } = await fieldBodyStyles(site, (message) => assert.fail(message));
+        assert.match(css, /blockquote:not\(\[contenteditable=false\][^{]*\{\s*border-inline-start:\s*2px solid light-dark\(#1a1a2e,\s*#e0e0f0\)/);
+      }
+    } finally {
+      for (const one of [plain, older]) rmSync(one, { recursive: true, force: true });
+    }
+  });
+
   test('is none for a site that names no body styles, or whose configuration or styles cannot be read, which is said', async () => {
     const none = siteWith('export default { integrations: [konzilo()] };\n', {});
     const broken = siteWith("throw new Error('no design');\n", {});
