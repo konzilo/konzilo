@@ -20,7 +20,7 @@ The ADRs are the record. A decision whose ADR status says Thomas settled it stan
 
 **G2.** Among answers that clear the bars, his criteria decide, in his order: low cost per customer, simple administration, easy moves between live and local, good performance in the editor and on the public site, because each cost and chore is multiplied by every customer.
 
-**G3.** The order: first complete sites in one language, built locally; then running them (the archive, a site on its own server, the acceptance suite); then several languages and data from outside; the hosting layer last. Defer what a complete local site does not need, because finishing beats widening.
+**G3.** The order: first complete sites built locally, in one language and then in several; then running them (the archive, a site on its own server, the acceptance suite); then data from outside; the hosting layer last. Defer what a complete local site does not need, because finishing beats widening.
 
 **G4.** Build when a site asks, and build the first version narrow, for the case in hand. A want no site has yet is answered "not now", never "never", with the format left able to hold it, because a real case shapes a feature better than a guess. Narrow means few choices, never a special case: where the case in hand is one instance of a class Thomas has described, the first version is that class's mechanism, with the case as its first use (X1).
 
