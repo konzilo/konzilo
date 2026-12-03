@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { filesOf, languageOf, readStatus, statusWords, watchStatus } from '../src/cms/publishing/status.js';
+import { filesOf, inPane, languageOf, readStatus, statusWords, watchStatus } from '../src/cms/publishing/status.js';
 
 describe('what a status says', () => {
   test('live, with what to look at', () => {
@@ -174,6 +174,14 @@ describe('a post\'s files', () => {
   test('say which language they are in', () => {
     assert.equal(languageOf({ file: 'articles/sv-SE/bbb.md' }), 'sv-SE');
     assert.equal(languageOf({ file: 'articles/aaa.md' }), null);
+  });
+
+  // Each translation's status is its own, so the form in a language shows that language's (ADR 0042).
+  test('are those in the language of the form\'s pane, or every one where the pane has none', () => {
+    const files = filesOf(posts, 'articles', 'bbb');
+    assert.deepEqual(inPane(files, 'en-GB').map(({ file }) => file), ['articles/en-GB/bbb.md']);
+    assert.deepEqual(inPane(files, 'de-DE'), [], 'a translation not saved yet');
+    assert.deepEqual(inPane(files, null), files);
   });
 });
 

@@ -1842,6 +1842,7 @@
   "failure.stopped": "bygget skulle ta bort de flesta av webbplatsens inlägg, så det väntar tills borttagningen har bekräftats",
   "form.groupName": "Namn och adress",
   "form.groupStatus": "Status och datum",
+  "form.groupSet": "Publiceringsgrupp",
   "form.groupTerms": "Författare, kategori och ämnen",
   "form.groupHeadline": "Rubrik",
   "groups.options": "Visa fältalternativ",
