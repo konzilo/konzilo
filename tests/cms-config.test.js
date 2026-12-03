@@ -15,6 +15,7 @@ import { siteAstroConfig } from '../src/astro/site-config.js';
 import { designRatios } from '../src/design-ratios.js';
 import { demoSource } from '../src/demo-source.js';
 import { SCHEMA_TYPES, SEO_KEYS, siteDescription } from '../src/site-description.js';
+import { twoLanguages } from './lib/two-languages.js';
 
 const file = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const place = { forgejo: 'http://localhost:4403', repository: 'lantern/source', clientId: 'the-client', site: 'http://localhost:4401' };
@@ -808,6 +809,21 @@ describe('the canonical address', () => {
     assert.deepEqual(canonicalOf(made, 'pages').address, { 'sv-SE': '/sv/sidor/{path}/', 'en-GB': '/en/pages/{path}/' });
   });
 
+  test('on a site in several languages gives the slug\'s link the address in the language of the pane, as the canonical address has it', () => {
+    const given = declared();
+    delete given.language;
+    given.languages = ['sv_SE', 'en_GB'];
+    given.types.page.address = { sv_SE: '/sidor/{path}/', en_GB: '/pages/{path}/' };
+    const made = cmsConfig(siteDescription(given), place);
+    const slugOf = (name) => field(made.collections.find((one) => one.name === name).fields, 'slug');
+    assert.deepEqual(slugOf('articles').address, { 'sv-SE': '/sv/{slug}/', 'en-GB': '/en/{slug}/' });
+    assert.deepEqual(slugOf('pages').address, { 'sv-SE': '/sv/sidor/{path}/', 'en-GB': '/en/pages/{path}/' });
+    // A site in one language keeps its slug as it was: its type's address, and no language.
+    const alone = field(collection('pages').fields, 'slug');
+    assert.equal(alone.address, '/pages/{path}/');
+    assert.equal(alone.i18n, undefined);
+  });
+
   test('of a type whose address holds a term names the field and the term files the form reads it from, as the slug\'s link does', () => {
     const given = declared();
     given.types.article.address = '/{category}/{year}/{slug}/';
@@ -1219,17 +1235,33 @@ describe('the form\'s field groups', () => {
       if (typeof type.address === 'string') type.address = { sv_SE: type.address, en_GB: type.address.replace(/^\/(?=[a-z]+\/)/, '/en-') };
     }
     const { fields } = cmsConfig(siteDescription(declared), place).collections[0];
-    // Sveltia keeps a field's language as a whole, so the slug, alike in each, is a group apart.
-    assert.deepEqual(fields.slice(0, 4).map((one) => one.name), ['group-name', 'group-slug', 'group-status', 'group-set']);
+    // A translation's slug is its own (ADR 0042), so it stands in the name's group, as on a site
+    // in one language.
+    assert.deepEqual(fields.slice(0, 3).map((one) => one.name), ['group-name', 'group-status', 'group-set']);
+    assert.equal(field(fields, 'group-slug'), undefined);
     assert.equal(field(fields, 'group-name').i18n, true);
-    assert.deepEqual(field(fields, 'group-name').fields.map((one) => [one.name, one.i18n]), [['title', true], ['breadcrumb', true]]);
-    assert.equal(field(fields, 'group-slug').i18n, 'duplicate');
+    assert.deepEqual(field(fields, 'group-name').fields.map((one) => [one.name, one.i18n]), [['title', true], ['breadcrumb', true], ['slug', true]]);
     // A status, a date and triggers per language, each translation's own.
     assert.equal(field(fields, 'group-status').i18n, true);
     assert.deepEqual(field(fields, 'group-status').fields.map((one) => [one.name, one.i18n]), [['status', true], ['date', true], ['triggers', true]]);
     assert.equal(field(fields, 'group-set').i18n, 'duplicate');
     assert.equal(field(fields, 'group-terms').i18n, 'duplicate');
     assert.equal(field(fields, 'group-headline').i18n, true);
+  });
+
+  // Each translation has its own other addresses, written in its own pane, and a new translation's
+  // list starts empty, as a field per language does in Sveltia (ADR 0036, ADR 0042).
+  test('give each translation its own other addresses on a site in several, and nothing of a language on a site in one', () => {
+    const several = cmsConfig(twoLanguages(), place);
+    for (const collection of several.collections.filter((one) => one.fields?.some((each) => each.name === 'otherAddresses'))) {
+      const other = field(collection.fields, 'otherAddresses');
+      assert.equal(other.i18n, true, collection.name);
+      assert.deepEqual(other.fields.map((one) => [one.name, one.i18n]), [['address', true], ['answer', true]], collection.name);
+      assert.equal(Object.hasOwn(other, 'default'), false, `${collection.name}: a new translation's list starts empty`);
+    }
+    const one = field(config.collections[0].fields, 'otherAddresses');
+    assert.equal(Object.hasOwn(one, 'i18n'), false);
+    assert.deepEqual(one.fields.map((each) => Object.hasOwn(each, 'i18n')), [false, false]);
   });
 
   test('group the core\'s fields of a site\'s own type as the built-in types group them, so that a field is in the same group in every form', () => {

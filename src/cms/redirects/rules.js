@@ -41,6 +41,10 @@ export const siteKey = (address) => {
   return site === null ? null : keyOf(`${site.path}${site.query === null ? '' : `?${site.query}`}`);
 };
 
+// Where a post's or a term's form is in Sveltia, opened in its language on a site in several, as
+// the service names each translation by it (ADR 0042), which Sveltia's `_locale` shows first.
+export const formOf = (one) => `#/collections/${encodeURIComponent(one.collection)}/entries/${encodeURIComponent(one.id)}${one.language ? `?_locale=${encodeURIComponent(one.language)}` : ''}`;
+
 // Whether `post`, as the service gives it, is the one an entry of `released` names: by its ID,
 // which is each translation's, or by its key on a site in several languages, `<tag>/<ID>`.
 const names = (name, post) => name === post.id || (post.language ? name === `${post.language}/${post.id}` : false);

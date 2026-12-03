@@ -18,6 +18,7 @@ import { registerOpenInTab } from './preview/open-in-tab.js';
 import { registerImageField } from './image/register.js';
 import { registerDocumentLibrary } from './document/register.js';
 import { registerGroups } from './groups/register.js';
+import { registerOtherAddresses } from './other-addresses.js';
 import { registerAuthorsField } from './authors/register.js';
 import { registerParts } from './parts/register.js';
 import { registerSchedule } from './schedule/register.js';
@@ -104,6 +105,7 @@ function start() {
   // Before the parts' check at Save, which reads what the groups hold.
   registerGroups(CMS, config, konzilo.groups);
   registerAlike(CMS, config, konzilo.alike);
+  registerOtherAddresses(CMS, config);
   registerParts(CMS, config, { timeZone: konzilo.timeZone });
   registerSchedule(CMS, config, { timeZone: konzilo.timeZone });
   registerPublishingSets(CMS, config);

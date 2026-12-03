@@ -106,6 +106,35 @@ describe('the site in two languages the suites share', () => {
     assert.deepEqual(text(second), text(first));
   });
 
+  // A slug is each translation's own, unique within its language (ADR 0042).
+  describe('with a translation\'s slug changed in one language', () => {
+    const swedish = sourceOf(POSTS.article.sv_SE.title);
+    const english = sourceOf(POSTS.article.en_GB.title);
+    const withSlug = (slug, more = []) => [...source.map((file) => (file === swedish ? { ...file, contents: file.contents.replace(/^slug: .*$/m, `slug: "${slug}"`) } : file)), ...more];
+    const run = (files, ledger = null) => intake({ files, site, now: NOW, images: namedImages(), ledger });
+    const written = (result) => Object.fromEntries(result.files.map(({ path, contents }) => [path, String(contents)]));
+
+    test('leaves an old address in that language alone, and the other language as it was', () => {
+      const first = run(source);
+      const second = run(withSlug('kajens-lyktor'), first.ledger);
+      assert.deepEqual(second.refusals, []);
+      const files = written(second);
+      assert.equal(files[POSTS.article.sv_SE.file], undefined);
+      assert.match(files['articles/sv-SE/kajens-lyktor.md'], new RegExp(`\\noldAddresses: \\["${POSTS.article.sv_SE.address}"\\]\\n`));
+      assert.equal(files[POSTS.article.en_GB.file], written(first)[POSTS.article.en_GB.file]);
+    });
+
+    test('may share its slug with a translation in another language, though not with another post in its own', () => {
+      const shared = run(withSlug('lamps-on-the-quay'));
+      assert.deepEqual(shared.refusals, []);
+      assert.match(written(shared)['articles/sv-SE/lamps-on-the-quay.md'], /^title: "Lyktorna på kajen"$/m);
+      const other = { path: swedish.path.replace(/[0-9a-f]{12}(?=\.md$)/, 'abcdefabcdef'), contents: english.contents.replace(/^translationKey: .*\n/m, '').replace(/^title: .*$/m, 'title: "Andra lyktor"') };
+      // The post taken first keeps the address.
+      const clash = run(withSlug('lamps-on-the-quay', [other]), run(source).ledger);
+      assert.deepEqual(clash.refusals.map((refusal) => [refusal.post?.id, refusal.field?.name, refusal.name]), [['abcdefabcdef', 'slug', 'refusal.address-held']]);
+    });
+  });
+
   describe('built by Astro in the site template', () => {
     let repository;
     let page;
@@ -170,6 +199,17 @@ describe('the site in two languages the suites share', () => {
       assert.match(at(POSTS.page.en_GB.address), new RegExp(TITLE.en_GB));
       assert.match(at(POSTS.page.sv_SE.address), new RegExp(TITLE.sv_SE));
       assert.match(at(POSTS.child.sv_SE.address), /href="\/sv\/sidor\/om-oss\/"/);
+    });
+
+    test('answers each translation\'s other address with its own page: a redirect to it, or the page shown there', () => {
+      const { en_GB: english, sv_SE: swedish } = POSTS.article;
+      const rules = readFileSync(join(repository, 'dist/_redirects'), 'utf8');
+      assert.match(rules, new RegExp(`^${english.other.address} ${english.address} ${english.other.answer}$`, 'm'));
+      assert.doesNotMatch(rules, new RegExp(`^${swedish.other.address} `, 'm'), 'a page shown there is no rule');
+      const shown = at(swedish.other.address);
+      assert.match(shown, /<html lang="sv-SE"/);
+      assert.match(shown, new RegExp(swedish.title));
+      assert.match(shown, new RegExp(`<link rel="canonical" href="${ORIGIN}${swedish.address}"`));
     });
 
     test('lists each page in the sitemap with its translation as its alternate', () => {

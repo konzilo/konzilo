@@ -9,6 +9,7 @@ authors: ["sv-SE/mira-lund"]
 category: ["sv-SE/harbours"]
 topics: ["sv-SE/lamps"]
 translationKey: "5f0c2e9a7b13d468"
+otherAddresses: [{"address":"/lyktor/","answer":"show"}]
 ---
 
 Varje lykta på kajen tänds för hand i skymningen.

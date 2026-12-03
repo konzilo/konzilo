@@ -19,7 +19,7 @@ import { sourceOf as sourceIn } from '../source.js';
 import { offeredSeparator, saveInBrowser } from '../submissions/client.js';
 import { readHolders, readSiteRules, saveChange } from './client.js';
 import { csvOf, importOf, readCsv } from './csv.js';
-import { AT_ONCE, changedOld, pageOf, ruleOf, rowsFound, rowsOf, sourceOf, withPatternOrder } from './rules.js';
+import { AT_ONCE, changedOld, formOf, pageOf, ruleOf, rowsFound, rowsOf, sourceOf, withPatternOrder } from './rules.js';
 import './redirects.css';
 
 const react = () => globalThis.__SVELTIA_CMS_REACT__;
@@ -37,9 +37,6 @@ const answerWords = (answer) => (answer === 'show' ? say('redirects.answerShow')
 const REDIRECTS = [301, 302, 307, 308];
 
 const KINDS = { other: 'redirects.kindOther', site: 'redirects.kindSite', old: 'redirects.kindOld', pattern: 'redirects.kindPattern' };
-
-// Where a post's or a term's form is in Sveltia.
-const formOf = (one) => `#/collections/${encodeURIComponent(one.collection)}/entries/${encodeURIComponent(one.id)}`;
 
 // What a row's form holds for a rule of the file, or for a new one.
 const formFor = (rule) => {

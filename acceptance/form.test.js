@@ -886,18 +886,34 @@ describe('the canonical address in Sveltia, on a site in two languages', () => {
     await page.locator('.pane[data-locale="sv-SE"] button[aria-expanded]', { hasText: 'Search' }).first().click();
     for (const pane of ['sv-SE', 'en-GB']) {
       const inPane = page.locator(`.pane[data-locale="${pane}"]`);
+      // Sveltia mounts a field as it comes into view.
+      await inPane.locator('.field[data-key-path="search"] .item-list').scrollIntoViewIfNeeded();
       await inPane.getByRole('textbox', { name: 'Title tag' }).waitFor();
       // Sveltia mounts a field as it comes into view, the one before it first.
       await inPane.locator('.field[data-key-path="search.description"]').scrollIntoViewIfNeeded();
       await inPane.locator('.field[data-key-path="search.canonical"]').scrollIntoViewIfNeeded();
       await inPane.getByRole('textbox', { name: 'Canonical address' }).waitFor();
     }
-    // The slug is one in both languages, and the address each language's, after its prefix.
-    const slug = await page.locator('.pane[data-locale="sv-SE"] input[aria-label="Slug"]').inputValue();
-    assert.match(slug, /^(farjetider|ferry-times)$/);
-    for (const [pane, address] of [['sv-SE', `http://localhost:2/sv/sidor/${slug}/`], ['en-GB', `http://localhost:2/en/pages/${slug}/`]]) {
+    // Each language has its own slug, made from its own title, and its own address, after its
+    // prefix, which the slug links to and the canonical address shows.
+    for (const [pane, slug, address] of [['sv-SE', 'farjetider', 'http://localhost:2/sv/sidor/farjetider/'], ['en-GB', 'ferry-times', 'http://localhost:2/en/pages/ferry-times/']]) {
+      assert.equal(await page.locator(`.pane[data-locale="${pane}"] input[aria-label="Slug"]`).inputValue(), slug, pane);
       await page.waitForFunction(([locale, shown]) => document.querySelector(`.pane[data-locale="${locale}"] input[aria-label="Canonical address"]`)?.placeholder === shown, [pane, address]);
+      await page.waitForFunction(([locale, shown]) => document.querySelector(`.pane[data-locale="${locale}"] [data-key-path="group-name.slug"] a`)?.href === shown, [pane, address]);
     }
+  });
+
+  test('changes a slug in its own language alone', async () => {
+    const swedish = page.locator('.pane[data-locale="sv-SE"] [data-key-path="group-name.slug"]');
+    await swedish.getByRole('button', { name: 'Change', exact: true }).click();
+    await swedish.getByRole('textbox', { name: 'Slug' }).fill('farjornas-tider');
+    await swedish.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('.pane[data-locale="sv-SE"] [data-key-path="group-name.slug"] a')?.href === 'http://localhost:2/sv/sidor/farjornas-tider/');
+    // A changed slug follows its title no more, and the other language's still does.
+    await page.locator('.pane[data-locale="sv-SE"]').getByRole('textbox', { name: 'Title', exact: true }).fill('Färjetider i vinter');
+    await page.locator('.pane[data-locale="en-GB"]').getByRole('textbox', { name: 'Title', exact: true }).fill('Ferry times in winter');
+    await page.waitForFunction(() => document.querySelector('.pane[data-locale="en-GB"] input[aria-label="Slug"]')?.value === 'ferry-times-in-winter');
+    assert.equal(await page.locator('.pane[data-locale="sv-SE"] input[aria-label="Slug"]').inputValue(), 'farjornas-tider');
   });
 
   test('has asked nothing outside, and broken no policy', () => {

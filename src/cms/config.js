@@ -474,7 +474,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
 
   // What else answers with a post: a redirect to it, or the post shown there too. Rules
   // the site keeps are the Redirects page's (ADR 0036). Sveltia counts a list and adds to it in
-  // phrases of its own, so its labels are as they stand there.
+  // phrases of its own, so its labels are as they stand there. On a site in several languages each
+  // translation has its own list, leading to, or showing, its own page, and a new translation's
+  // starts empty.
   const otherAddressesField = () => ({
     name: 'otherAddresses',
     label: say('inPhrase.otherAddresses'),
@@ -482,15 +484,16 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     widget: 'list',
     required: false,
     collapsed: true,
-    ...within(SAME_IN_EACH),
+    ...within(TRANSLATED),
     fields: [
-      { name: 'address', label: say('otherPath'), widget: 'string', hint: say('otherPathHint'), pattern: ['^/(?!/)\\S*$', say('otherPathPattern')] },
+      { name: 'address', label: say('otherPath'), widget: 'string', hint: say('otherPathHint'), pattern: ['^/(?!/)\\S*$', say('otherPathPattern')], ...within(TRANSLATED) },
       {
         name: 'answer',
         label: say('answer'),
         widget: 'select',
         default: '301',
         options: ['301', '302', '307', '308'].map((value) => ({ value, label: value })).concat({ value: 'show', label: say('otherShow') }),
+        ...within(TRANSLATED),
       },
     ],
   });
@@ -570,8 +573,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       ? { name: 'title', label: say('workingName'), hint: say('workingNameHint'), widget: 'string', required: true, ...within(TRANSLATED) }
       : { name: 'title', label: say('title'), widget: 'string', required: true, ...within(TRANSLATED) };
     // Shown, and changed on purpose; a new post's follows its name in breadcrumbs, which is its
-    // default too.
-    const slug = { name: 'slug', label: say('slug'), widget: SLUG_WIDGET, address: typeof type.address === 'string' ? type.address : null, ...addressTerms(type), computed: 'slug', required: false, ...within(SAME_IN_EACH) };
+    // default too. On a site in several languages each translation's is its own, made from its own
+    // name, and links to the address in its pane's language (ADR 0042).
+    const slug = { name: 'slug', label: say('slug'), widget: SLUG_WIDGET, address: ownAddress(type), ...addressTerms(type), computed: 'slug', required: false, ...within(TRANSLATED) };
     const status = {
       name: 'status',
       label: say('status'),
@@ -653,11 +657,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       });
     };
     const parts = {
-      // On a site in several languages the name is each language's and the slug alike in each,
-      // which Sveltia keeps of a field as a whole, so the slug is a group of its own there.
-      name: () => (several
-        ? [coreGroup('name', say('groupName'), [title, fieldOf('breadcrumb')].filter(Boolean)), coreGroup('slug', say('slug'), [slug])]
-        : coreGroup('name', say('groupName'), [title, fieldOf('breadcrumb'), slug].filter(Boolean))),
+      name: () => coreGroup('name', say('groupName'), [title, fieldOf('breadcrumb'), slug].filter(Boolean)),
       // The date and time under the status's choices, with no label of its own, and the time zone,
       // which Sveltia names, under them.
       // On a site in several languages the status, the date and the triggers are each
