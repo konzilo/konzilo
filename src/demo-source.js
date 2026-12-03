@@ -22,7 +22,7 @@ import { DRAFT, PUBLISHED, SCHEDULED } from './format/post-status.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER, stemOf } from './format/masters.js';
 import { NOT_FOUND_FILE } from './format/not-found.js';
 import { joined, PUBLISHED_WITH, PUBLISHING_SETS_FILE, setsFile } from './format/publishing-sets.js';
-import { START_ENTRY, START_PAGE, startFile } from './format/start-page.js';
+import { START_ENTRY, START_PAGE, startEntryId, startFile } from './format/start-page.js';
 import { isSiteTitle } from './settings-groups.js';
 import { SEO_PARTS, TRANSLATION_KEY } from './site-description.js';
 
@@ -76,7 +76,8 @@ function documentsOf(published) {
 // A post's place on a site: { path, type, tag, language, place, fields, body, id, address,
 // status, start }, its path in the published content, its `status` a draft where it says so,
 // else scheduled where it is dated after `now`, else published. The start page an Admin
-// chose, at the content folder's root, `start` true, has no address of its own, and its place
+// chose, at the content folder's root, or its translation in each language in the folder
+// `start` on a site in several, `start` true, has no address of its own, and its place
 // is the one its file holds, its `slug` after its `parent`'s path, so that its ID is the one
 // its children's parent has, and it has its own address again once it is no longer chosen; a
 // file that holds none gives it no place, and an ID no other post's can be.
@@ -91,11 +92,15 @@ function postsOf(description, published, now) {
     return found ? JSON.parse(found.content) : null;
   };
   for (const type of Object.values(description.types)) {
-    const start = several || type.address === null ? undefined : published.find(({ path }) => path === startFile(type));
-    if (start) {
+    // On a site in several languages, the chosen post's translation in each language.
+    for (const language of type.address === null ? [] : several ? description.languages : [description.languages[0] ?? null]) {
+      const tag = several ? language.tag : null;
+      const start = published.find(({ path }) => path === startFile(type, tag));
+      if (!start) continue;
       const { fields: { slug, parent, ...fields }, body } = readPost(start.content);
       const place = typeof slug === 'string' && slug !== '' ? [parent, slug].filter((part) => typeof part === 'string' && part !== '').join('/') : null;
-      posts.push({ path: start.path, type, tag: null, language: description.languages[0] ?? null, place, fields, body, id: idOf(type.collection, place ?? START_ENTRY), address: null, start: true, status: statusOf(fields) });
+      const id = several ? translatedId(type.collection, tag, place ?? startEntryId(tag), fields) : idOf(type.collection, place ?? START_ENTRY);
+      posts.push({ path: start.path, type, tag, language, place, fields, body, id, address: null, start: true, status: statusOf(fields) });
     }
     for (const { path, content } of published) {
       if (!path.startsWith(`${type.collection}/`) || !path.endsWith('.md')) continue;

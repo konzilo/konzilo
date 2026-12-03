@@ -4,8 +4,24 @@
 // whose translation cannot serve has the site's own start page, and the settings page says so.
 
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
-import { run, sourcePost, written } from './lib/intake.js';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { demoSource } from '../src/demo-source.js';
+import { imagesFrom } from '../src/intake/images.js';
+import { intake } from '../src/intake/index.js';
+import { searchDocuments } from '../src/search.js';
+import { astroEnvironment, nodeSync, ORIGIN } from './lib/astro.js';
+import { unprinted } from './lib/html.js';
+import { NOW, run, sourcePost, written } from './lib/intake.js';
+import { declared, POSTS, TWO_LANGUAGES, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
+
+const core = fileURLToPath(new URL('../', import.meta.url));
+const template = join(core, 'site-template/files');
+const astro = join(core, 'node_modules/astro/bin/astro.mjs');
 
 const site = {
   languages: ['en_GB', 'sv_SE'],
@@ -102,5 +118,131 @@ describe('the start page an Admin chooses on a site in several languages', () =>
     assert.equal(Object.keys(written(again)).some((path) => path.startsWith('start/')), false);
     assert.match(written(again)['pages/sv-SE/valkommen.md'], /title: "Välkommen"/);
     assert.equal(again.ledger.posts[`sv-SE/${ID}`].address, '/sv/sidor/valkommen/');
+  });
+});
+
+// The site in two languages the suites share (tests/lib/two-languages.js), its page "About us",
+// "Om oss" in Swedish, chosen as the start page, through the intake and built by Astro in the site
+// template.
+describe('the start page an Admin chooses on the site in two languages the suites share', () => {
+  const shared = twoLanguages();
+  const fixture = demoSource(shared, TWO_LANGUAGES_DEMO).map(({ path, content }) => ({ path, contents: content }));
+  const field = (text, key) => new RegExp(`^${key}: "?([^"\\n]*)"?$`, 'm').exec(text)?.[1];
+  const about = (title) => fixture.find(({ path, contents }) => path.startsWith('pages/') && field(contents, 'title') === title);
+  const chosen = about(POSTS.page.en_GB.title).path.split('/').at(-1).slice(0, -'.md'.length);
+  // The source with the page chosen, each file as `change` leaves it.
+  const sourceWith = (change = (file) => file) => fixture.map((file) => {
+    if (file.path !== 'settings.json') return change(file);
+    return { path: file.path, contents: `${JSON.stringify({ ...JSON.parse(file.contents), startPage: { page: chosen } }, null, 2)}\n` };
+  });
+  // Its Swedish translation a draft, uncoupled from the English, which so goes out alone.
+  const swedishDraft = (file) => {
+    if (!file.path.startsWith('pages/') || !file.path.endsWith(`/${chosen}.md`)) return file;
+    const status = file.path.startsWith('pages/sv-SE/') ? 'draft' : 'published';
+    return { ...file, contents: file.contents.replace('status: "published"\n', `status: "${status}"\ntranslationsTogether: false\n`) };
+  };
+
+  // The site repository at `repository`, its content what the intake makes of `source`, built.
+  async function built(repository, source) {
+    cpSync(join(template, 'astro.config.mjs'), join(repository, 'astro.config.mjs'));
+    cpSync(join(TWO_LANGUAGES, 'site-description.json'), join(repository, 'site-description.json'));
+    cpSync(join(template, 'src'), join(repository, 'src'), { recursive: true });
+    for (const file of readdirSync(join(repository, 'src'), { recursive: true })) {
+      const path = join(repository, 'src', file);
+      if (path.endsWith('.astro') || path.endsWith('.mjs')) writeFileSync(path, readFileSync(path, 'utf8').replaceAll('@NAME@', 'lantern'));
+    }
+    const modules = join(repository, 'node_modules');
+    mkdirSync(join(modules, '@kntnt'), { recursive: true });
+    for (const name of readdirSync(join(core, 'node_modules'))) symlinkSync(join(core, 'node_modules', name), join(modules, name));
+    symlinkSync(core, join(modules, '@kntnt/konzilo'));
+    const result = intake({ files: source, site: shared, now: NOW, images: await imagesFrom(source.filter(({ path }) => path.startsWith('media/'))) });
+    for (const { path, contents } of result.files) {
+      const file = join(repository, 'content', path);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, contents);
+    }
+    const done = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
+    assert.equal(done.status, 0, done.stderr + done.stdout);
+    return result;
+  }
+
+  const page = (repository, address) => {
+    try {
+      return unprinted(readFileSync(join(repository, 'dist', address.slice(1), 'index.html'), 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  const alternates = (html) => [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map(([, tag, href]) => [tag, href]).sort();
+  const starts = [['en-GB', `${ORIGIN}/en/`], ['sv-SE', `${ORIGIN}/sv/`], ['x-default', `${ORIGIN}/en/`]].sort();
+
+  describe('with a translation in each language', () => {
+    let repository;
+    let result;
+
+    before(async () => {
+      repository = mkdtempSync(join(tmpdir(), 'konzilo-start-languages-'));
+      result = await built(repository, sourceWith());
+    });
+
+    after(() => rmSync(repository, { recursive: true, force: true }));
+
+    test('is published with nothing refused or warned of', () => {
+      assert.deepEqual(result.refusals, []);
+      assert.deepEqual(result.warnings.filter(({ setting }) => setting === 'startPage.page'), []);
+    });
+
+    test('shows each language\'s translation at its prefix, each the other\'s hreflang alternate and the English x-default', () => {
+      for (const [address, title, lang] of [['/en/', POSTS.page.en_GB.title, 'en-GB'], ['/sv/', POSTS.page.sv_SE.title, 'sv-SE']]) {
+        const html = page(repository, address);
+        assert.match(html, new RegExp(`<html lang="${lang}"`), address);
+        assert.match(html, new RegExp(`<h1>${title}</h1>`), address);
+        assert.deepEqual(alternates(html), starts, address);
+      }
+      assert.equal(page(repository, POSTS.page.sv_SE.address), null);
+      assert.match(page(repository, POSTS.child.sv_SE.address), /Gillet/);
+    });
+
+    test('lists each language\'s start page in the sitemap, with the other as its alternate', () => {
+      const sitemap = readFileSync(join(repository, 'dist/sitemap.xml'), 'utf8');
+      for (const address of ['/en/', '/sv/']) {
+        const entry = new RegExp(`<url>\\s*<loc>${ORIGIN}${address}</loc>.*?</url>`, 's').exec(sitemap)?.[0];
+        assert.ok(entry, address);
+        assert.match(entry, /<lastmod>/, address);
+        for (const [tag, href] of starts) assert.match(entry, new RegExp(`hreflang="${tag}" href="${href}"`), `${address} ${tag}`);
+      }
+      assert.doesNotMatch(sitemap, new RegExp(`<loc>${ORIGIN}${POSTS.page.sv_SE.address}</loc>`));
+    });
+
+    test('is found by search in each language, in its own', () => {
+      const { documents } = searchDocuments({ site: declared(), content: join(repository, 'content') });
+      const found = documents.filter(({ address }) => address === '/en/' || address === '/sv/').map(({ address, title, language }) => [address, title, language]);
+      assert.deepEqual(found, [['/en/', POSTS.page.en_GB.title, 'en_GB'], ['/sv/', POSTS.page.sv_SE.title, 'sv_SE']]);
+    });
+  });
+
+  describe('with its Swedish translation a draft', () => {
+    let repository;
+    let result;
+
+    before(async () => {
+      repository = mkdtempSync(join(tmpdir(), 'konzilo-start-languages-draft-'));
+      result = await built(repository, sourceWith(swedishDraft));
+    });
+
+    after(() => rmSync(repository, { recursive: true, force: true }));
+
+    test('is accepted, and the settings page says Swedish has the site\'s own start page', () => {
+      assert.deepEqual(result.refusals, []);
+      assert.deepEqual(result.warnings.filter(({ setting }) => setting === 'startPage.page').map(({ reason }) => reason), ['the post chosen as the start page has no translation in sv-SE that can serve, so the site shows its own start page in sv-SE; publish the translation, or choose another']);
+    });
+
+    test('shows the English at /en/ and the site\'s own start page at /sv/, still each other\'s alternates', () => {
+      assert.match(page(repository, '/en/'), new RegExp(`<h1>${POSTS.page.en_GB.title}</h1>`));
+      const swedish = page(repository, '/sv/');
+      assert.doesNotMatch(swedish, new RegExp(POSTS.page.sv_SE.title));
+      assert.match(swedish, new RegExp(POSTS.article.sv_SE.title));
+      for (const address of ['/en/', '/sv/']) assert.deepEqual(alternates(page(repository, address)), starts, address);
+    });
   });
 });

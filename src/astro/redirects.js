@@ -79,8 +79,12 @@ export function siteRules(root, { pages = new Set() } = {}) {
       }
     }
   }
-  // The start page an Admin chose, on a site in one language, at the root.
-  for (const { file } of several ? [] : startPageFiles(content, { types })) posts.push({ address: ROOT, ...addressesIn(join(content, file)) });
+  // The start page an Admin chose, at the root on a site in one language, and its translation in
+  // each language at that language's prefix on a site in several.
+  for (const { file, tag } of startPageFiles(content, { types, languages })) {
+    const language = languages.find((one) => one.tag === tag) ?? null;
+    posts.push({ address: tag === null ? ROOT : startAddress(language, languages), ...addressesIn(join(content, file)) });
+  }
   // Each language's start page is a page of the site's design.
   const starts = several ? languages.map((language) => keyOf(startAddress(language, languages))) : [];
   const shown = new Set(posts.map(({ address }) => keyOf(address)));
