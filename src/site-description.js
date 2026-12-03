@@ -261,8 +261,10 @@ const results = new WeakSet();
 // takes. `componentChecks` is the module that checks what they hold, a
 // package's or the site's own. Each field is { name, kind, required } and what its
 // kind needs: `date`, `modified`, `excerpt` and `image`, the core's own; `seo`
-// ({ keys }, SEO_KEYS), Konzilo's own; `terms` ({ taxonomy }) or `meta`
-// ({ label, type, control, options }). `images`
+// ({ keys }, SEO_KEYS), Konzilo's own; `terms` ({ taxonomy }), `meta`
+// ({ label, type, control, options, translated }) or `document` ({ label, type, control,
+// most, translated }), a field of the site's own, `translated` whether it is written per
+// language or holds the same value in every language (fieldTranslated()). `images`
 // gives the widths uploads are checked against: an image narrower than the
 // smallest is refused, one narrower than the display width the site usually
 // shows images at is warned about. A menu is a place in the site's design,
@@ -434,7 +436,7 @@ function description(declared, groups, fromSite, problems) {
     types[name] = typeOf(name, type, `types.${name}`, { collections, taxonomies, addresses, rules: known }, problems);
   }
   feedsOf(types, taxonomies, problems);
-  ownFieldsOf(types, problems);
+  ownFieldsOf(types, languages, problems);
   const presentations = {};
   const optionTypes = new Map();
   for (const [name, presentation] of entries(declared.presentations, 'presentations', problems, false)) {
@@ -1291,15 +1293,26 @@ function structuredDataTypesOf(name, declared, builtIn, path, problems) {
 // since it is told nothing of a file's type (cms/config.js, ADR 0071). A term is a relation, which
 // that group cannot hold, so no term on a built-in type has such a name. A type of the site's own
 // has its files read in a format of their own, which holds no such group.
-function ownFieldsOf(types, problems) {
+//
+// For the same reason a field of one name is held alike in every language on every built-in type,
+// on a site in several languages: the editor keeps the site's own fields written per language in
+// one group and those the same in each in another (cms/config.js).
+function ownFieldsOf(types, languages, problems) {
   const builtIn = Object.values(types).filter((one) => one?.builtIn);
   const owners = new Map();
   for (const type of builtIn) {
-    for (const field of type.fields.filter((one) => one.kind === 'meta')) if (!owners.has(field.name)) owners.set(field.name, type.name);
+    for (const field of type.fields.filter((one) => one.kind === 'meta')) {
+      const first = owners.get(field.name);
+      if (!first) {
+        owners.set(field.name, { type: type.name, translated: field.translated });
+      } else if (languages.length > 1 && first.translated !== field.translated) {
+        problems.push(`types.${type.name}.fields.${field.name}.translated: the built-in ${first.type} has a field of the site's own by this name ${first.translated ? 'written per language' : 'held the same in every language'}, and the editor holds a field of one name alike on every built-in type; give it the same translated, or another name`);
+      }
+    }
   }
   for (const type of builtIn) {
     for (const field of type.fields.filter((one) => one.kind === 'terms' && owners.has(one.name))) {
-      problems.push(`types.${type.name}.fields.${field.name}: the built-in ${owners.get(field.name)} has a field of the site's own by this name, which the editor keeps among the site's own fields on every built-in type; give this term another name`);
+      problems.push(`types.${type.name}.fields.${field.name}: the built-in ${owners.get(field.name).type} has a field of the site's own by this name, which the editor keeps among the site's own fields on every built-in type; give this term another name`);
     }
   }
 }
@@ -1522,17 +1535,32 @@ function metaField(name, field, path, problems) {
     problems.push(`${path}.type: only a site setting can be an image; a post's field cannot`);
     return null;
   }
-  if (field.type === DOCUMENT) return documentField(name, field, path, problems);
-  return { kind: 'meta', ...ownField(name, field, path, problems, undefined, FIELD_TYPES) };
+  const { translated, ...rest } = field;
+  if (field.type === DOCUMENT) return documentField(name, rest, path, problems, translated);
+  const read = ownField(name, rest, path, problems, undefined, FIELD_TYPES);
+  return { kind: 'meta', ...read, translated: fieldTranslated(translated, read, path, problems) };
 }
 
 // A field that names documents of the document library, by their entries' IDs in source and their
 // addresses in a content file: a list of them, or as many as its `most`, one where it is 1.
-function documentField(name, field, path, problems) {
+function documentField(name, field, path, problems, translated) {
   const { most: given, ...rest } = field;
   const most = given === undefined ? null : Number.isSafeInteger(given) && given > 0 ? given : undefined;
   if (most === undefined) problems.push(`${path}.most: must be a whole number from 1, the most documents a post takes`);
-  return { kind: DOCUMENT, ...ownField(name, rest, path, problems, undefined, FIELD_TYPES), most: most ?? null };
+  const read = ownField(name, rest, path, problems, undefined, FIELD_TYPES);
+  return { kind: DOCUMENT, ...read, most: most ?? null, translated: fieldTranslated(translated, read, path, problems) };
+}
+
+// Whether a field of the site's own, as read, is written per language, true, or holds the same
+// value in every language, false, on a site in several languages (ADR 0042): as its `translated`
+// says, of any kind, else as its kind is held, a text shown as text or a text area per language
+// and every other kind, a select, a number, a yes or no, a date and a choice of documents, the
+// same in each. A site in one language reads it too, where it changes nothing, so that a site
+// that adds a language later edits nothing.
+function fieldTranslated(translated, read, path, problems) {
+  if (translated === undefined) return read.type === 'string' && ['text', 'textarea'].includes(read.control);
+  if (typeof translated !== 'boolean') problems.push(`${path}.translated: must be true or false`);
+  return translated === true;
 }
 
 // A value of the site's own: its label, its type, the control that shows it,

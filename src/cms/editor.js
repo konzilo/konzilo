@@ -9,6 +9,7 @@ import './set-preferences.js';
 import './start-language.js';
 import CMS from '@sveltia/cms';
 
+import { registerAlike } from './alike.js';
 import { useBodyStyles } from './body/body-styles.js';
 import { useComponents } from './body/components.js';
 import { registerBodyField } from './body/register.js';
@@ -102,6 +103,7 @@ function start() {
   registerPrivacyTexts(CMS);
   // Before the parts' check at Save, which reads what the groups hold.
   registerGroups(CMS, config, konzilo.groups);
+  registerAlike(CMS, config, konzilo.alike);
   registerParts(CMS, config, { timeZone: konzilo.timeZone });
   registerSchedule(CMS, config, { timeZone: konzilo.timeZone });
   registerPublishingSets(CMS, config);

@@ -18,6 +18,7 @@ import { documentFile, entrySlug, factsFile } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { siteDescription } from '../site-description.js';
 import { addressWanted, allOthers, earlier, holdAddresses, oldAddressesOf } from './addresses.js';
+import { alignTranslations } from './alike.js';
 import { climb, contextFor, handsFor } from './hands.js';
 import { emptyLedger, lapsedOf, ledgerFile, nextLedger, normalLedger, withReleased } from './ledger.js';
 import { bodyProblems, fieldsOf, fileText, momentOf, otherAddressesIn, publishedHash, slugOf, writtenBody } from './post-file.js';
@@ -122,6 +123,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
   readAdminFiles(run);
   holdPostsTaken(run);
   readPublishingSets(run);
+  alignTranslations(run);
   run.posts = new Map(run.source.posts.map((post) => [post.key, post]));
   run.postsById = groupBy(run.source.posts, (post) => post.id);
   for (const post of run.source.posts) ownStateOf(post, run);
@@ -517,6 +519,7 @@ function writePost(post, run) {
       ...(post.passed && !post.setDated ? [{ field: post.momentField ?? 'date', reason: say('warning.scheduled-passed', { moment: { moment: post.passed } }) }] : []),
       ...(post.passedTriggers && !post.setDated ? [{ field: TRIGGERS, reason: say('warning.triggers-passed', { moment: { moment: post.passedTriggers } }) }] : []),
       ...droppedWarnings(post),
+      ...(post.alikeWarnings ?? []),
       ...warnings.map((warning) => inBody(warning, post)),
       ...fields.warnings,
     ],

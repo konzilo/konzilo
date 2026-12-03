@@ -7,6 +7,7 @@ section.field[data-field-type='konzilo-group'] > header { display: none; }
 .konzilo-group-label { display: flex; align-items: center; min-height: var(--sui-button-small-height, 24px); margin-block-end: 8px; padding-inline-end: 32px; font-size: var(--sui-font-size-small); font-weight: var(--sui-font-weight-bold); color: var(--sui-secondary-foreground-color); }
 .konzilo-group-required { margin-inline-start: 2px; color: var(--sui-error-foreground-color); font-size: var(--sui-font-size-large); }
 .konzilo-group-hint { margin: 4px 0 0; font-size: var(--sui-font-size-small); line-height: var(--sui-line-height-compact); color: var(--sui-tertiary-foreground-color); }
+.konzilo-group-alike { margin: 0 0 8px; }
 .konzilo-group-field :is(input[type='text'], textarea) { width: 100%; }
 /* A field with no label of its own first in its group leaves the label's line to the menu. */
 .konzilo-group-menu + .konzilo-group-unlabelled { padding-inline-end: 32px; }

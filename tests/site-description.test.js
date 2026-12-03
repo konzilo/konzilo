@@ -420,8 +420,8 @@ describe('a field of kind document', () => {
 
   test('is a type\'s own field, holding a list of documents, or as many as its most', () => {
     const fields = read({ file: { label: 'File', type: 'document', control: 'document', most: 1, required: true }, annexes: { label: 'Annexes', type: 'document', control: 'document' } }).types.report.fields;
-    assert.deepEqual(fields.find((field) => field.name === 'file'), { name: 'file', kind: 'document', label: 'File', type: 'document', control: 'document', required: true, most: 1 });
-    assert.deepEqual(fields.find((field) => field.name === 'annexes'), { name: 'annexes', kind: 'document', label: 'Annexes', type: 'document', control: 'document', required: false, most: null });
+    assert.deepEqual(fields.find((field) => field.name === 'file'), { name: 'file', kind: 'document', label: 'File', type: 'document', control: 'document', required: true, most: 1, translated: false });
+    assert.deepEqual(fields.find((field) => field.name === 'annexes'), { name: 'annexes', kind: 'document', label: 'Annexes', type: 'document', control: 'document', required: false, most: null, translated: false });
   });
 
   test('is refused another control, a most that is no whole number from 1, options, and a built-in type', () => {
