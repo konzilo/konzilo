@@ -38,6 +38,7 @@ Use the `mattpocock-skills:triage` skill on each sub-issue, in the order the pac
   - It is drafted from what the body names, then grilled with Thomas.
   - It is filed as a `Spec:` issue in the repository the work is in, and made a sub-issue of the package.
   - Then it is triaged as any spec. An issue the body says it may fold in is folded in, with a comment, and closed, or kept apart, as Thomas decides.
+- **A release's claim is proved.** An item that says a release of Konzilo, Konzilo Design or the demo already gives something names the release (the latest, where it names none) and the thing. The triager proves it against that released package: by its `CHANGELOG.md`, by its spec, or, where neither says it plainly, by building that release and looking. A claim it cannot prove becomes an issue in that repository for the missing thing, a sub-issue of the package and a blocker of the item that needs it (`autonomy.md`).
 - **Order and splits.** The order inside a package is recorded as GitHub's blockers, across repositories too, such as a design issue blocked by the core issue that writes what it draws. An issue split in triage becomes several issues in the same repository and the same package.
 - **Settle and record.** A decision Thomas makes goes into the ADR it changes, or into a comment on the issue. Its first line is the skill's disclaimer, and its second opens "Settled by Thomas on <date>:", as on #121 and #124.
 - **What he leaves to the agent** is recorded in the same comment as a choice he may veto.
@@ -45,7 +46,7 @@ Use the `mattpocock-skills:triage` skill on each sub-issue, in the order the pac
 
 ## Building a package
 
-Use the `mattpocock-skills:implement-spec` skill on the package issue. It is built as `docs/agents/waves.md` builds a run, where the package is the run. No pull request is opened: an issue is closed with a comment, as `waves.md` says.
+Use the `mattpocock-skills:implement-spec` skill on the package issue. It is built as `docs/agents/waves.md` builds a run, where the package is the run. No pull request is opened: an issue is closed with a comment, as `waves.md` says. Its craft check at the code review (step 5) and its veto list (step 8) hold for a package, in every repository it builds in.
 
 **Several packages** named at once ("paket 05–09") are built one after another in their order, each through its releases, the demo's lockstep and its closing before the next begins, without stopping between them or asking Thomas. A package that cannot finish leaves what waits open and named in `docs/agents/status.md`, and the next one begins.
 

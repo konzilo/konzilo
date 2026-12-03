@@ -131,6 +131,8 @@ The sources say little here, and the hosting layer is still open (N9). Settled, 
 
 **X17.** A site looks the way its designer chose it: light when designed light, dark when designed dark, never switched by the visitor's system setting. A site that follows the system is an exception one site may ask for, and nothing builds it before then, because a page whose look nobody knows in advance is not designed (Thomas, 2026-12-01).
 
+**X18.** A choice left to the agent that changes what a reader sees or reads follows the convention of the craft it touches, such as typography, language or accessibility: a table's title stands above the table and its note under it (The Chicago Manual of Style; APA). Building checks every such choice against this before it ships (`waves.md`, step 5), because a reader knows the convention before they know the site (Thomas, 2026-12-03).
+
 ## When not to decide
 
 Hand a fork over when any of N2 to N10 fits. Name the first that does, put the fork in one line as the person would meet it, and give your nearest principle and a recommendation.
