@@ -151,7 +151,7 @@ function seoValue(value, images, type) {
       } else if (as === 'canonical') {
         const given = typeof one === 'string' ? one.trim() : one;
         const address = canonicalAddress(given);
-        if (address === null) return { reason: say('refusal.seo-canonical', { address: JSON.stringify(given) }), part: place };
+        if (address === null) return { reason: say('refusal.seo-canonical', { address: typeof given === 'string' ? given : JSON.stringify(given) }), part: place };
         written.canonical = address;
       } else {
         const trimmed = text(one)?.trim();

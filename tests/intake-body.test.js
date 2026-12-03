@@ -130,7 +130,7 @@ test('takes a level per block, and only where the reader needs it', () => {
 test('a code block drops its language, and says so', () => {
   const { text, warnings } = out('```js\nlet x;\n```');
   assert.equal(text, pageFile('```\nlet x;\n```'));
-  assert.match(warnings[0].reason, /"js" is left out/);
+  assert.match(warnings[0].reason, /‘js’ is left out/);
   assert.deepEqual(warnings[0].block, { path: '1', name: 'code' });
 });
 
@@ -145,7 +145,7 @@ test('writes a link to what has no page as its text alone, with a warning, and b
   const body = 'Read [the **guide**](konzilo:targettarget) first.';
   const { text, warnings } = out(body, everyElement, linkSite('draft'));
   assert.equal(text, pageFile('Read the **guide** first.'));
-  assert.equal(warnings[0].reason, 'the site shows "the guide" without its link until "The guide" is published');
+  assert.equal(warnings[0].reason, 'the site shows ‘the guide’ without its link until ‘The guide’ is published');
   assert.deepEqual(warnings[0].block, { path: '1', name: 'paragraph' });
   assert.equal(out(body, everyElement, linkSite('published')).text, pageFile('Read [the **guide**](/a-guide/) first.'));
 });
@@ -331,7 +331,7 @@ describe('a related list in a post that can share no term with what it lists', (
   test('refuses a page without topics that holds a related list of articles, and names what the page must take', () => {
     const result = run(post(pagePath, {}, articles), site());
     assert.deepEqual(refusals(result), refused);
-    assert.equal(result.refusals[0].reason, 'a related list of articles ranks them by the terms of "category" or "topics" they share with this post, and pages take none, so it would list nothing; give pages a field of terms of "category" or "topics" in the site description');
+    assert.equal(result.refusals[0].reason, 'a related list of articles ranks them by the terms of category or topics they share with this post, and pages take none, so it would list nothing; give pages a field of terms of category or topics in the site description');
   });
 
   test('publishes the same page given topics by the site description, its topics chosen or not', () => {

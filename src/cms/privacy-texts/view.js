@@ -1,12 +1,13 @@
 // The *Privacy texts* page (ADR 0052): Konzilo's suggested texts for the site's privacy policy, a
 // section per feature the site uses, each with its text, in the content's language, its gaps marked
 // for the Admin to fill in, its explanation, in the interface language, how it stands since an
-// Admin last copied it, and a button that copies its text without the explanation. An Admin alone
-// sees it. It is React, since that is what Sveltia takes, with its styles on the elements.
+// Admin last copied it, and a button that copies its text without the explanation. On a site in
+// several languages a choice at its top gives every section in one of them, the main one as the page
+// opens, each marked for that language alone. An Admin alone sees it. It is React, since that is what Sveltia takes, with its styles on the elements.
 
 import { heldBack, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
-import { say } from '../interface-language.js';
+import { interfaceLanguage, say } from '../interface-language.js';
 import { momentShown } from '../submissions/client.js';
 import { copyPrivacyText, readPrivacyTexts, toClipboard } from './client.js';
 
@@ -18,8 +19,28 @@ const EXPLANATION = { ...LINE, opacity: 0.75, fontStyle: 'italic', margin: '8px 
 const STATE = { ...TEXT, fontSize: 13 };
 const CHANGED = { ...STATE, fontWeight: 600 };
 const GAP = { padding: '0 2px' };
+const CHOICE = { ...TEXT, display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 8, margin: '0 0 12px' };
 
 const react = () => globalThis.__SVELTIA_CMS_REACT__;
+
+// A language's name in the interface language, by its tag.
+const languageName = (tag) => {
+  try {
+    return new Intl.DisplayNames([interfaceLanguage()], { type: 'language' }).of(tag) ?? tag;
+  } catch {
+    return tag;
+  }
+};
+
+// The choice of the site's language the texts are in, on a site in several: its languages, the main
+// one first, `content` the one shown.
+function LanguageChoice({ languages, content, onChoose }) {
+  const { createElement: h } = react();
+  return h('div', { style: CHOICE },
+    h('label', { htmlFor: 'konzilo-privacy-language' }, say('privacyTexts.language')),
+    h('select', { id: 'konzilo-privacy-language', className: 'konzilo-privacy-language', value: content, onChange: (event) => onChoose(event.target.value) },
+      languages.map((tag) => h('option', { key: tag, value: tag }, languageName(tag)))));
+}
 
 // How a section stands since an Admin last copied it, in words.
 const stateShown = ({ state, copiedAt }) => {
@@ -44,7 +65,9 @@ function Section({ section, onCopy, told }) {
 export function privacyTextsPage({ credential = signedInCredential, clipboard = undefined } = {}) {
   return function KonziloPrivacyTextsPage() {
     const { createElement: h, useState } = react();
-    const [answer, setAnswer] = useAnswer(() => readPrivacyTexts({ credential }));
+    // The site's language chosen, by its tag, or null for its main one, as the page opens.
+    const [content, setContent] = useState(null);
+    const [answer, setAnswer] = useAnswer(() => readPrivacyTexts({ credential, content }), [content]);
     // What was last said of a section's copy, by its ID: { id, said }.
     const [told, setTold] = useState(null);
     const held = heldBack(answer, { unknown: 'privacyTexts.unknown', adminOnly: 'privacyTexts.adminOnly', className: 'konzilo-privacy-texts' });
@@ -59,16 +82,22 @@ export function privacyTextsPage({ credential = signedInCredential, clipboard = 
         setTold({ id: section.id, said: 'privacyTexts.copyFailed' });
         return;
       }
-      const kept = await copyPrivacyText({ credential, section });
+      const kept = await copyPrivacyText({ credential, section, content: page.content ?? null });
       if (kept === null) return setTold({ id: section.id, said: 'privacyTexts.unknown' });
       setAnswer({ page: kept.page });
       return setTold(kept.stale ? { id: section.id, said: 'privacyTexts.stale' } : null);
     };
 
+    const choose = (tag) => {
+      setTold(null);
+      setContent(tag);
+    };
+
     return pageOf([
+      page.languages ? h(LanguageChoice, { languages: page.languages, content: page.content, onChoose: choose }) : null,
       h('p', { style: LINE }, say('privacyTexts.intro')),
-      page.untranslated ? h('p', { role: 'note', className: 'konzilo-privacy-untranslated', style: { ...LINE, fontWeight: 600 } }, say('privacyTexts.untranslated')) : null,
-      h('div', { lang: page.language }, page.sections.map((section) => h(Section, { key: section.id, section, onCopy: copy, told: told?.id === section.id ? told.said : null }))),
+      page.untranslated ? h('p', { role: 'note', className: 'konzilo-privacy-untranslated', style: { ...LINE, fontWeight: 600 } }, page.content ? say('privacyTexts.untranslatedIn', { language: languageName(page.content.split('-')[0]) }) : say('privacyTexts.untranslated')) : null,
+      h('div', { lang: page.untranslated || !page.content ? page.language : page.content }, page.sections.map((section) => h(Section, { key: section.id, section, onCopy: copy, told: told?.id === section.id ? told.said : null }))),
     ], 'konzilo-privacy-texts');
   };
 }

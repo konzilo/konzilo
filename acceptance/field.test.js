@@ -2436,7 +2436,7 @@ describe('the body field, alone', () => {
       const panels = page.locator('.konzilo-form-field');
       assert.match(await panels.nth(0).textContent(), /Contact us.*Fish & chips, "now"/s);
       assert.match(await panels.nth(1).textContent(), /The newsletter/);
-      assert.doesNotMatch(await panels.nth(1).textContent(), /“/, 'and no text of its own for a button that has none');
+      assert.doesNotMatch(await panels.nth(1).textContent(), /‘/, 'and no text of its own for a button that has none');
       await call('poke');
       assert.deepEqual(await call('changes'), []);
       assert.equal(await call('value'), body);
@@ -3001,7 +3001,7 @@ describe('the body field, alone', () => {
       assert.equal(await latex(editing).inputValue(), 'x');
       await latex(editing).fill('\\foo');
       await editing.getByRole('button', { name: 'Done' }).click();
-      assert.match(await editing.getByRole('alert').textContent(), /cannot read "\\foo" in it; correct its LaTeX \(Temml says: Unsupported function name: \\foo\)/);
+      assert.match(await editing.getByRole('alert').textContent(), /cannot read ‘\\foo’ in it; correct its LaTeX \(Temml says: Unsupported function name: \\foo\)/);
       await latex(editing).fill('y^2');
       assert.equal(await editing.locator('.konzilo-formula-preview math annotation').textContent(), 'y^2');
       await latex(editing).fill('a $ b');
@@ -3048,7 +3048,7 @@ describe('the body field, alone', () => {
     test('the early check refuses what the intake refuses', async () => {
       const body = 'A $\\foo$ b';
       assert.equal(await call('open', body), 'editor');
-      assert.match((await call('check', body, FORMS)).reasons.join(), /cannot read "\\foo" in it; correct its LaTeX \(Temml says: Unsupported function name: \\foo\)/);
+      assert.match((await call('check', body, FORMS)).reasons.join(), /cannot read ‘\\foo’ in it; correct its LaTeX \(Temml says: Unsupported function name: \\foo\)/);
     });
   });
 

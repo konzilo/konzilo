@@ -38,7 +38,7 @@ test('a post whose file holds a key nothing declares is published live without i
   assert.equal(warning.file, FILE);
   assert.equal(warning.post.id, 'aaaaaaaaaaaa');
   assert.deepEqual(warning.values, { key: 'colour' });
-  assert.match(warning.reason, /"colour"/);
+  assert.match(warning.reason, /‘colour’/);
   assert.match(warning.reason, /kept in the file/);
 });
 

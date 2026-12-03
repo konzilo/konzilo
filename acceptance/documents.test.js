@@ -292,10 +292,10 @@ describe('a document', () => {
       const row = (title) => page().locator(`[role=row][aria-label^="${title}"]`).first();
       const about = (title) => row(title).locator('[data-konzilo-about]');
       await about('Annual report').waitFor({ timeout: 30_000 });
-      assert.equal(await about('Annual report').getAttribute('data-konzilo-about'), `${PDF.length}\u00a0B · Named by “The annual report”`);
+      assert.equal(await about('Annual report').getAttribute('data-konzilo-about'), `${PDF.length}\u00a0B · Named by ‘The annual report’`);
       assert.equal(await about('Drafted').getAttribute('data-konzilo-about'), `${DRAFTED.length}\u00a0B · Named by no published or scheduled post`, 'a draft names nothing');
       assert.match(await about('Quarterly report').getAttribute('data-konzilo-about'), /^\d+\u00a0B · Named by no published or scheduled post$/);
-      assert.equal(await row('Annual report').getAttribute('aria-label'), `Annual report, ${PDF.length}\u00a0B · Named by “The annual report”`, 'and the row is named by them');
+      assert.equal(await row('Annual report').getAttribute('aria-label'), `Annual report, ${PDF.length}\u00a0B · Named by ‘The annual report’`, 'and the row is named by them');
       // Drawn in the row, for a sighted editor too, wide enough to be read.
       for (const title of ['Annual report', 'Drafted', 'Quarterly report']) {
         const drawn = await about(title).evaluate((cell) => {
@@ -341,7 +341,7 @@ describe('a document', () => {
       await go(`#/collections/document-library/entries/${id}`);
       await fileField().getByRole('button', { name: 'Choose a corrected file…' }).waitFor({ timeout: 30_000 });
       await deleteOpen();
-      await page().getByText('“Quarterly report” was not deleted, since a published or scheduled post names it: “The quarterly report” (scheduled). Take the document out of them first.').waitFor({ timeout: 30_000 });
+      await page().getByText('‘Quarterly report’ was not deleted, since a published or scheduled post names it: ‘The quarterly report’ (scheduled). Take the document out of them first.').waitFor({ timeout: 30_000 });
       assert.ok((await entries()).some(({ path }) => path === made.path), 'the entry stands');
       assert.ok(Date.now() < at, 'the report was still scheduled');
       assert.equal((await get(DOCUMENT(ADDRESS))).status, 404, 'still not before the report goes out');
@@ -365,7 +365,7 @@ describe('a document', () => {
       await go('#/collections/document-library/entries/d0c000000001');
       await fileField().getByRole('button', { name: 'Choose a corrected file…' }).waitFor({ timeout: 30_000 });
       await deleteOpen();
-      await page().getByText('“Annual report” was not deleted, since a published or scheduled post names it: “The annual report”. Take the document out of them first.').waitFor({ timeout: 30_000 });
+      await page().getByText('‘Annual report’ was not deleted, since a published or scheduled post names it: ‘The annual report’. Take the document out of them first.').waitFor({ timeout: 30_000 });
       assert.ok((await entries()).some(({ path }) => path === 'document-library/d0c000000001.json'), 'the entry stands');
 
       await go('#/collections/document-library/entries/d0c000000002');

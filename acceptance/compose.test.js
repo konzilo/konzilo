@@ -912,7 +912,7 @@ describe('a site in Compose', () => {
         await pixels.fill('0');
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         const refused = page.getByRole('alertdialog');
-        await refused.getByText('The display width\'s “At most” needs a whole number of pixels from 1 to 16383. Give one, or choose “Fill the column”.').waitFor();
+        await refused.getByText('The display width\'s ‘At most’ needs a whole number of pixels from 1 to 16383. Give one, or choose ‘Fill the column’.').waitFor();
         await refused.getByRole('button', { name: 'OK' }).click();
         assert.equal(await width.getByRole('alert').textContent(), 'Give a whole number of pixels from 1 to 16383.');
         assert.match(await page.evaluate(() => window.location.hash), /\/new$/, 'nothing is saved');
@@ -1953,7 +1953,7 @@ describe('a site in Compose', () => {
         const { page } = session;
         await page.goto(`${site.origin.site}/search/?q=landscape`);
         await page.locator('.konzilo-search-results li a').first().waitFor();
-        assert.match(await page.getByRole('status').textContent(), /results? for “landscape”/);
+        assert.match(await page.getByRole('status').textContent(), /results? for ‘landscape’/);
         site.compose('stop', 'typesense');
         try {
           const down = await get(`${site.origin.site}/_konzilo/search?q=landscape&page=1`);
