@@ -200,7 +200,11 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Simple table**: A table published as a Markdown pipe table. _Avoid_: basic table.
 
-**Structured table**: A table with a caption, a footer section or a merged cell, published as an HTML table of one fixed shape. _Avoid_: advanced table.
+**Structured table**: A table with a caption, a note, a footer section or a merged cell, published as an HTML table of one fixed shape, in a `figure` where it has a note. _Avoid_: advanced table.
+
+**Table caption**: A table's title, the table's own `caption`, which stands above it and names it for assistive technology. _Avoid_: table heading.
+
+**Table note**: The line under a table, such as the source of its figures, the `figcaption` of a `figure` that holds the table. _Avoid_: table footer, which is a footer section's rows.
 
 **Merged cell**: A table cell that spans more than one column or row of its section. _Avoid_: joined cell.
 
