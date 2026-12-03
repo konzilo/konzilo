@@ -2687,7 +2687,7 @@ describe('the body field, alone', () => {
       await call('flush');
       assert.equal(intake(await call('value')), pageFile(SIMPLE));
       assert.match(await call('value'), /^\| Item \| Price \|\n/);
-      assert.equal(await page.locator('.konzilo-table-caption.is-empty').getAttribute('data-hint'), 'A caption, the table\'s title');
+      assert.equal(await page.locator('.konzilo-table-caption.is-empty').getAttribute('data-hint'), 'The table\'s title');
       await page.keyboard.type('  ', { delay: KEY_DELAY });
       await call('flush');
       assert.equal(intake(await call('value')), pageFile(SIMPLE), 'a caption of spaces is none');
