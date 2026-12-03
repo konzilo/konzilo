@@ -6,7 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- On a site in several languages each translation has its own other addresses, written in its own language's form and leading to, or showing, that translation's page, and a new translation's list starts empty. An address is one translation's alone: a save whose languages give one address is refused, saying so, and the Redirects page opens each translation's form in its language. A post saved before, whose translations hold the same list, publishes with the main language's translation holding each address and a warning for the others' copies, until an editor takes them out.
+
 ### Fixed
+
+- A translation refused for something its coupled translation also holds, such as an other address, no longer goes out alone once it holds the other back: it stays refused, and neither goes out.
 
 - A site's own demo content in several languages is seeded into Compose's Forgejo with each post's translations under one ID, so that the editor shows them as one post in each language, and with the title and each translated setting of every language's settings file.
 

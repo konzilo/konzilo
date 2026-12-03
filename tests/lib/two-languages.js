@@ -28,12 +28,13 @@ export const twoLanguages = () => siteDescription(declared());
 export const TITLE = Object.freeze({ en_GB: 'The Quay Lamplighters', sv_SE: 'Kajens lykttändare' });
 
 // Its posts, each by its type, `alone` the one with no translation: in each language it is in, by
-// locale, its title, its address and its content file. A post's translations share their ID in
-// the source, which comes from the translation key their content files hold.
+// locale, its title, its address and its content file, and the article's other address, `other`,
+// each translation's own. A post's translations share their ID in the source, which comes from the
+// translation key their content files hold.
 export const POSTS = Object.freeze({
   article: {
-    en_GB: { title: 'Lamps on the quay', address: '/en/articles/lamps-on-the-quay/', file: 'articles/en-GB/lamps-on-the-quay.md' },
-    sv_SE: { title: 'Lyktorna på kajen', address: '/sv/artiklar/lyktorna-pa-kajen/', file: 'articles/sv-SE/lyktorna-pa-kajen.md' },
+    en_GB: { title: 'Lamps on the quay', address: '/en/articles/lamps-on-the-quay/', file: 'articles/en-GB/lamps-on-the-quay.md', other: { address: '/lamps/', answer: 301 } },
+    sv_SE: { title: 'Lyktorna på kajen', address: '/sv/artiklar/lyktorna-pa-kajen/', file: 'articles/sv-SE/lyktorna-pa-kajen.md', other: { address: '/lyktor/', answer: 'show' } },
   },
   page: {
     en_GB: { title: 'About us', address: '/en/pages/about-us/', file: 'pages/en-GB/about-us.md' },
