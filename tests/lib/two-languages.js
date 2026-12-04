@@ -81,6 +81,14 @@ export const TERMS = Object.freeze({
   },
 });
 
+// Its publisher, in each language's settings, by locale: its name and street the same in each, and
+// its place, country and register in each language's words; its supervisory authority is given in
+// English alone, so the Swedish pages have none (ADR 0052).
+export const PUBLISHER = Object.freeze({
+  en_GB: { name: 'The Quay Lamplighters\' Guild', street: 'Kajen 1', postalCode: '411 04', locality: 'Gothenburg', country: 'Sweden', tradeRegister: 'the Swedish Companies Registration Office’s trade register', supervisoryAuthority: 'The Harbour Authority of Gothenburg' },
+  sv_SE: { name: 'The Quay Lamplighters\' Guild', street: 'Kajen 1', postalCode: '411 04', locality: 'Göteborg', country: 'Sverige', tradeRegister: 'Bolagsverkets handelsregister' },
+});
+
 // Each translated post, as [type, { en_GB, sv_SE }].
 export const translated = () => Object.entries(POSTS).filter(([, languages]) => Object.keys(languages).length === 2);
 

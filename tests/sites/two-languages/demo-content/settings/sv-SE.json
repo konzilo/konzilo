@@ -5,7 +5,12 @@
     "separator": "–",
     "publisher": {
       "kind": "Organization",
-      "name": "The Quay Lamplighters' Guild"
+      "name": "The Quay Lamplighters' Guild",
+      "tradeRegister": "Bolagsverkets handelsregister",
+      "street": "Kajen 1",
+      "postalCode": "411 04",
+      "locality": "Göteborg",
+      "country": "Sverige"
     },
     "home": {
       "title": "{{ site.title }}",

@@ -1550,3 +1550,29 @@ describe('the aspect ratios of a site\'s design, as the editor\'s configuration 
     }
   });
 });
+
+// The publisher's place, country, register and supervisory authority are written in each
+// language, and its name and other details once, in the site settings (ADR 0052).
+describe('the publisher on the settings page', () => {
+  const publisherOf = (made) => {
+    const search = field(made.collections.find((one) => one.name === 'settings').files[0].fields, 'search');
+    return field(search.fields, 'publisher').fields;
+  };
+  const PER_LANGUAGE = ['tradeRegister', 'supervisoryAuthority', 'locality', 'country'];
+
+  test('offers the place, country, register and supervisory authority in each language, and the other details once, on a site in several languages', () => {
+    const fields = publisherOf(cmsConfig(twoLanguages(), place));
+    for (const name of PER_LANGUAGE) {
+      const one = field(fields, name);
+      assert.equal(one.widget, 'object', name);
+      assert.deepEqual(one.fields.map(({ name: locale, label }) => [locale, label]), [['en_GB', 'en-GB'], ['sv_SE', 'sv-SE']], name);
+    }
+    assert.equal(field(field(fields, 'supervisoryAuthority').fields, 'sv_SE').widget, 'text', 'a text area in each language');
+    for (const name of ['name', 'organisationNumber', 'vatNumber', 'street', 'postalCode', 'email', 'telephone', 'profiles']) assert.notEqual(field(fields, name).widget, 'object', name);
+  });
+
+  test('offers each detail once on a site in one language', () => {
+    const fields = publisherOf(config);
+    for (const name of PER_LANGUAGE) assert.notEqual(field(fields, name).widget, 'object', name);
+  });
+});

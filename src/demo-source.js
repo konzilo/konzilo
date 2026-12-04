@@ -13,6 +13,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { inCatalogue } from './catalogues.js';
 import { isObject } from './checks.js';
 import { isDraft, isScheduled, readPost } from './demo-content.js';
 import { addressTemplate, contentValues, publicAddress, publishedTermPath } from './format/addresses.js';
@@ -326,7 +327,7 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
   // folder, and only what differs from a default.
   const settings = published.find(({ path }) => path === settingsPath(description));
   if (settings || notFoundId || startId) {
-    const source = settingsAsSource(description, settings ? JSON.parse(settings.content) : {}, { titled, filed });
+    const source = settingsAsSource(description, settings ? JSON.parse(settings.content) : {}, { titled, filed }, several ? languageFiles(description, published) : []);
     if (several) Object.assign(source, translatedSettings(description, published));
     if (startId) source[START_PAGE] = { page: startId };
     if (notFoundId) source.notFound = { page: notFoundId };
@@ -358,14 +359,20 @@ function settingsPath(description) {
   return `settings/${description.languages.find((language) => language.main).tag}.json`;
 }
 
+// Each language's settings file on a site in several languages, as [locale, values], in the
+// order the site declares its languages; a language without a file is left out.
+function languageFiles(description, published) {
+  return description.languages.flatMap((language) => {
+    const file = published.find(({ path }) => path === `settings/${language.tag}.json`);
+    return file ? [[language.locale, JSON.parse(file.content)]] : [];
+  });
+}
+
 // On a site in several languages, the site's title and each of its own translated settings, by
 // locale, from each language's settings file, as the editor holds a translated setting; a language
 // without a file, or without the value, is left out.
 function translatedSettings(description, published) {
-  const files = description.languages.flatMap((language) => {
-    const file = published.find(({ path }) => path === `settings/${language.tag}.json`);
-    return file ? [[language.locale, JSON.parse(file.content)]] : [];
-  });
+  const files = languageFiles(description, published);
   const byLocale = (name) => {
     const values = Object.fromEntries(files.filter(([, values]) => values[name] !== undefined).map(([locale, values]) => [locale, values[name]]));
     return Object.keys(values).length === 0 ? {} : { [name]: values };
@@ -399,17 +406,34 @@ function settingAsSource(setting, value, title, { titled, filed }) {
   return differs(setting, value, title) ? value : undefined;
 }
 
+// A translated setting of a group whose languages' files hold it differently, as source holds
+// it on a site in several languages: by locale, each language's value that differs from its own
+// default, or undefined where none does. `at` gives the object a file holds the setting in.
+function byLocale(setting, files, at) {
+  const values = files.map(([locale, file]) => [locale, at(file)?.[setting.name]]);
+  const own = (locale) => (setting.defaults ? inCatalogue(setting.defaults, locale) : setting.default);
+  const kept = values.filter(([locale, value]) => value !== undefined && JSON.stringify(value) !== JSON.stringify(own(locale)));
+  return kept.length === 0 ? undefined : Object.fromEntries(kept);
+}
+
+// Whether the languages' files, [locale, values], hold a setting differently.
+const differsByLanguage = (setting, files, at) => new Set(files.map(([, file]) => JSON.stringify(at(file)?.[setting.name]))).size > 1;
+
 // Settings as source holds them: what differs from a default, each part kept only when
-// anything in it does.
-function settingsAsSource(description, published, chosen) {
+// anything in it does. `files`: on a site in several languages each language's settings file, as
+// [locale, values], from which a translated setting of a group the languages hold differently is
+// held by locale, as the editor holds it.
+function settingsAsSource(description, published, chosen, files = []) {
   const out = {};
   const { title, logo, icon } = published;
   if (title !== undefined) out.title = title;
   if (logo) out.logo = toMedia(logo);
   if (icon) out.icon = toMedia(icon);
-  const copy = (settings, values, into) => {
+  const copy = (settings, values, into, at) => {
     for (const setting of settings) {
-      const kept = settingAsSource(setting, values?.[setting.name], title, chosen);
+      const kept = setting.translated && at && differsByLanguage(setting, files, at)
+        ? byLocale(setting, files, at)
+        : settingAsSource(setting, values?.[setting.name], title, chosen);
       if (kept !== undefined) into[setting.name] = kept;
     }
   };
@@ -418,17 +442,17 @@ function settingsAsSource(description, published, chosen) {
     const values = published[group.name];
     if (!isObject(values)) continue;
     const into = {};
-    copy(group.settings, values, into);
-    const part = (name, settings, source, target) => {
+    copy(group.settings, values, into, (file) => file[group.name]);
+    const part = (name, settings, source, target, at) => {
       const inner = {};
-      copy(settings, source, inner);
+      copy(settings, source, inner, at);
       if (Object.keys(inner).length > 0) target[name] = inner;
     };
-    for (const one of group.parts) part(one.name, one.settings, values[one.name], into);
-    for (const one of group.each ?? []) part(one.name, one.settings, values[one.name], into);
+    for (const one of group.parts) part(one.name, one.settings, values[one.name], into, (file) => file[group.name]?.[one.name]);
+    for (const one of group.each ?? []) part(one.name, one.settings, values[one.name], into, (file) => file[group.name]?.[one.name]);
     if (group.types !== null) {
       const types = {};
-      for (const one of group.types) part(one.type, one.settings, values.types?.[one.type], types);
+      for (const one of group.types) part(one.type, one.settings, values.types?.[one.type], types, (file) => file[group.name]?.types?.[one.type]);
       if (Object.keys(types).length > 0) into.types = types;
     }
     if (Object.keys(into).length > 0) out[group.name] = into;
