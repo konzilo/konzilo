@@ -202,7 +202,7 @@ describe('the intake', () => {
       assert.equal(one.post.title, POSTS.report.sv_SE.title);
       assert.match(one.reason, /the same in every language/);
     }
-    assert.match(warned[0].reason, /en-GB/);
+    assert.match(warned[0].reason, /so it is published with the value in en-GB$/);
   });
 
   test('takes a translation\'s none of such a field where the main language holds none, and warns of a value it holds', () => {
@@ -218,6 +218,7 @@ describe('the intake', () => {
     const warned = warningsOf(result, 'sv_SE');
     assert.deepEqual(warned.map((one) => one.field.label), ['Subtitle']);
     assert.equal(warned[0].post.title, POSTS.report.sv_SE.title);
+    assert.match(warned[0].reason, /so it is published with the value in en-GB until it is saved with its own$/);
   });
 
   test('keeps a translation\'s own value of a field written per language', () => {
