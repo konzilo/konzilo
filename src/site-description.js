@@ -8,7 +8,7 @@
 
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { catalogueFor, INTERFACE_LANGUAGES, labelIn, SOURCE_LANGUAGE } from './catalogues.js';
+import { catalogueFor, INTERFACE_LANGUAGES, labelIn, localeTextIn, SOURCE_LANGUAGE } from './catalogues.js';
 import { freeze, interfaceLanguagesNamed, isLinkAddress, isObject, label, onlyKeys as checkedKeys, SERVICE_ID, text } from './checks.js';
 import { addressSteps, DATE_TOKENS, stepsGive, takesSteps } from './format/addresses.js';
 import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STRUCTURED_DATA_TYPE, fieldsWith, relatedPoints } from './format/built-in-types.js';
@@ -685,9 +685,11 @@ const FORM_FIELD_NAME = /^[a-z][a-z0-9_]*$/;
 export const EDITABLE_FORM_TEXTS = Object.freeze(['button']);
 
 // A form: its label, which names it to editors, in a notification's subject
-// and on the Site settings page; its button's text, null for the site's word
-// for sending; the texts an editor may change where the form is placed, of
-// EDITABLE_FORM_TEXTS; and its fields in order.
+// and on the Site settings page, and to visitors as the form's name; its button's text, null for
+// the site's word for sending; the texts an editor may change where the form is placed, of
+// EDITABLE_FORM_TEXTS; and its fields in order. Its label, its button's text and its fields'
+// labels, help texts and options are each one text, or on a site in several languages one by
+// locale (textsOf()), which formIn() gives in one language.
 function formOf(name, form, path, languages, problems) {
   if (!FORM_NAME.test(name)) {
     problems.push(`${path}: a form's name must be lowercase letters and digits, with single hyphens inside, starting with a letter`);
@@ -699,8 +701,8 @@ function formOf(name, form, path, languages, problems) {
   onlyKeys(form, ['label', 'button', 'editable', 'fields'], path, problems);
   const result = {
     name,
-    label: text(form.label, `${path}.label`, problems),
-    button: buttonOf(form.button, `${path}.button`, languages, problems),
+    label: textsOf(form.label, `${path}.label`, "a form's label", languages, problems),
+    button: form.button === undefined ? null : textsOf(form.button, `${path}.button`, "a form's button", languages, problems),
     editable: editableOf(form.editable, `${path}.editable`, problems),
     fields: [],
   };
@@ -710,7 +712,7 @@ function formOf(name, form, path, languages, problems) {
   }
   const names = new Map();
   form.fields.forEach((field, index) => {
-    const read = formFieldOf(field, `${path}.fields.${index + 1}`, names, problems);
+    const read = formFieldOf(field, `${path}.fields.${index + 1}`, names, languages, problems);
     if (read) result.fields.push(read);
   });
   const characters = result.fields.reduce((sum, field) => sum + (field.maxLength ?? 0), 0);
@@ -720,24 +722,44 @@ function formOf(name, form, path, languages, problems) {
   return result;
 }
 
-// A form's button text, as declared: one text, or on a site in several languages one by locale,
-// one for each language, as a type's address may be; null where it declares none.
-function buttonOf(button, path, languages, problems) {
-  if (button === undefined) return null;
-  if (!isObject(button)) return text(button, path, problems);
+// A text of a form, `what`, as declared: one text, or on a site in several languages one by
+// locale, one for each language, as a type's address may be, in the site's order, the main
+// language's first. `read(given, path)` reads each one text, a plain text by default.
+function textsOf(given, path, what, languages, problems, read = (one, at) => text(one, at, problems)) {
+  if (!isObject(given)) return read(given, path);
   if (languages.length < 2) {
-    problems.push(`${path}: only a site with several languages gives a form's button a text in each language; give it one text`);
+    problems.push(`${path}: only a site with several languages gives ${what} a text in each language; give it one text`);
     return null;
   }
-  for (const locale of Object.keys(button)) {
+  for (const locale of Object.keys(given)) {
     if (!languages.some((language) => language.locale === locale)) problems.push(`${path}.${locale}: is not one of the site's languages`);
   }
-  const read = {};
+  const texts = {};
   for (const { locale } of languages) {
-    if (Object.hasOwn(button, locale)) read[locale] = text(button[locale], `${path}.${locale}`, problems);
+    if (Object.hasOwn(given, locale)) texts[locale] = read(given[locale], `${path}.${locale}`);
     else problems.push(`${path}: must give a text in each of the site's languages, and gives none in ${locale}`);
   }
-  return read;
+  return texts;
+}
+
+// A form as a page in `locale` draws it, and as a submission sent from that page keeps it: its
+// label, its button's text and each field's label, its parts, its help text and its options in
+// that language (localeTextIn()), the main language's where it has none; a form of plain texts as
+// it is.
+export function formIn(form, locale) {
+  const one = (given) => localeTextIn(given, locale);
+  return {
+    ...form,
+    label: one(form.label),
+    button: one(form.button),
+    fields: form.fields.map((field) => ({
+      ...field,
+      label: one(field.label),
+      labelParts: one(field.labelParts),
+      help: one(field.help),
+      ...(field.options ? { options: field.options.map(one) } : {}),
+    })),
+  };
 }
 
 // The texts of a form an editor may change where it is placed, as declared, none by default.
@@ -754,7 +776,7 @@ function editableOf(editable, path, problems) {
   return editable.filter((one) => EDITABLE_FORM_TEXTS.includes(one));
 }
 
-function formFieldOf(field, path, names, problems) {
+function formFieldOf(field, path, names, languages, problems) {
   onlyKeys(field, ['name', 'label', 'kind', 'required', 'maxLength', 'options', 'help'], path, problems);
   const { name, kind } = field;
   if (typeof name !== 'string' || !FORM_FIELD_NAME.test(name)) {
@@ -764,7 +786,11 @@ function formFieldOf(field, path, names, problems) {
   } else {
     names.set(name, path);
   }
-  const { label, labelParts } = linkedLabel(text(field.label, `${path}.label`, problems), `${path}.label`, problems);
+  // A label by locale is one linked label in each language, each language's links its own.
+  const linked = textsOf(field.label, `${path}.label`, "a field's label", languages, problems, (one, at) => linkedLabel(text(one, at, problems), at, problems)) ?? linkedLabel(null);
+  const eachOf = (key) => (isObject(field.label) && languages.length > 1 ? Object.fromEntries(Object.entries(linked).map(([locale, read]) => [locale, read[key]])) : linked[key]);
+  const label = eachOf('label');
+  const labelParts = eachOf('labelParts');
   if (typeof kind !== 'string' || !Object.hasOwn(FIELD_KINDS, kind)) {
     const known = Object.keys(FIELD_KINDS);
     problems.push(`${path}.kind: ${JSON.stringify(kind)} is not one of ${known.slice(0, -1).join(', ')} and ${known.at(-1)}`);
@@ -787,17 +813,40 @@ function formFieldOf(field, path, names, problems) {
     }
     read.maxLength = given;
   }
-  if (rules.rules.includes('options')) {
-    const { options } = field;
-    if (!Array.isArray(options) || options.length === 0 || !options.every((option) => typeof option === 'string' && option.trim() !== '')
-      || new Set(options).size !== options.length) {
-      problems.push(`${path}.options: must list the choices, each a different, non-empty string`);
-      read.options = [];
-    } else {
-      read.options = [...options];
+  if (rules.rules.includes('options')) read.options = optionsOf(field.options, `${path}.options`, languages, problems);
+  read.help = field.help === undefined ? null : textsOf(field.help, `${path}.help`, "a field's help text", languages, problems);
+  return read;
+}
+
+// A choice field's options, as declared: each one text, or on a site in several languages one by
+// locale, as a form's other texts are, the options different from each other in each language,
+// since an option's words are the value a submission keeps.
+function optionsOf(options, path, languages, problems) {
+  const plain = (option) => typeof option === 'string' && option.trim() !== '';
+  const several = languages.length > 1;
+  if (!Array.isArray(options) || options.length === 0
+    || !options.every((option) => plain(option) || (isObject(option) && Object.values(option).every(plain)))) {
+    problems.push(`${path}: must list the choices, each a different, non-empty string${several ? ', or one by locale' : ''}`);
+    return [];
+  }
+  const before = problems.length;
+  const read = options.map((option, index) => textsOf(option, `${path}.${index + 1}`, 'an option', languages, problems));
+  if (problems.length > before) return [];
+  if (!several || read.every((option) => typeof option === 'string')) {
+    if (new Set(read).size === read.length) return read;
+    problems.push(`${path}: must list the choices, each a different, non-empty string${several ? ', or one by locale' : ''}`);
+    return [];
+  }
+  for (const { locale } of languages) {
+    const seen = new Set();
+    for (const option of read.map((one) => localeTextIn(one, locale))) {
+      if (seen.has(option)) {
+        problems.push(`${path}: lists ${JSON.stringify(option)} twice in ${locale}; the choices must differ in each language`);
+        return [];
+      }
+      seen.add(option);
     }
   }
-  read.help = field.help === undefined ? null : text(field.help, `${path}.help`, problems);
   return read;
 }
 
