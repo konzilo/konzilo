@@ -440,7 +440,7 @@ function chooseStartPage(run) {
   for (const language of run.site.languages) {
     const post = usable.find((one) => one.tag === language.tag);
     if (post) post.startPage = true;
-    else warn('warning.start-page-language', { language: language.tag });
+    else warn('warning.start-page-language', { language: { language: language.tag } });
   }
   return undefined;
 }

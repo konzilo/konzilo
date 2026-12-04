@@ -6,12 +6,13 @@
 // own route does: its title as its heading and its body through Konzilo's
 // Body, which renders each post list in it with its presentation and a form
 // with the site's form component; a canvas, its body alone, which the layout
-// gives neither header nor footer. The chosen page is at the root alone: its
-// own address leads here, and a post list with pages of its own has its later
-// pages at /page/2/ and on, which startPages() gives too. Its head is the
-// start page's, which Konzilo's Head writes from the entry. On a site in
-// several languages each language's start page is the chosen page's
-// translation in it, at its prefix.
+// gives neither header nor footer. The chosen page is at the start page's
+// address alone, the root, or on a site in several languages each language's
+// prefix, where its translation in that language is: its own address leads
+// here, and a post list with pages of its own has its later pages at
+// <start>page/2/ and on, /page/2/ or /sv/page/2/, which startPages() gives
+// too. Its head is the start page's, which Konzilo's Head writes from the
+// entry.
 //
 // Where none is chosen, or a language's translation of the chosen page
 // cannot serve, the start page is the site's own: its articles, newest first, each by

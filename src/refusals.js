@@ -11,12 +11,14 @@
 // type's plural or a taxonomy's label, which describes and so starts with a small letter
 // in the middle of a phrase, but in an abbreviation (ADR 0066); or as a moment,
 // `{ moment }`, in the language's own form of a day and a time, in the time zone of
-// whatever shows it; or as a list, `{ and: [...] }` or `{ or: [...] }`, of such values.
+// whatever shows it; or as a language, `{ language }`, by its tag, named in the language as
+// an editor meets it, `Swedish (Sweden)` (languageNameIn()); or as a list, `{ and: [...] }`
+// or `{ or: [...] }`, of such values.
 //
 // This module imports nothing but the catalogues, so that the editor's code in the
 // browser shows a refusal as the intake and the build write it.
 
-import { interfaceLanguageTag, labelIn, labelInPhrase, SOURCE_LANGUAGE, text } from './catalogues.js';
+import { interfaceLanguageTag, labelIn, labelInPhrase, languageNameIn, SOURCE_LANGUAGE, text } from './catalogues.js';
 
 // A moment, `1 January 2026 at 09:00 CET`, named with its time zone, since the command line
 // is read on a server and the editor in a browser.
@@ -28,6 +30,7 @@ function valueIn(language, value) {
   if (Object.hasOwn(value, 'field')) return labelIn(value.field, language);
   if (Object.hasOwn(value, 'label')) return labelInPhrase(value.label, language);
   if (Object.hasOwn(value, 'moment')) return new Date(value.moment).toLocaleString(interfaceLanguageTag(language), MOMENT);
+  if (Object.hasOwn(value, 'language')) return languageNameIn(language, value.language);
   const joint = Object.hasOwn(value, 'and') ? 'and' : Object.hasOwn(value, 'or') ? 'or' : null;
   if (joint === null) return String(value);
   const items = value[joint].map((one) => String(valueIn(language, one)));

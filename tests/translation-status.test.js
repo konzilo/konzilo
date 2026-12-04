@@ -1,9 +1,10 @@
-// Each translation's own status, date and triggers (spec #119; ADR 0042, ADR 0076, ADR 0084), on the
+// Each translation's own status, date and triggers (ADR 0042, ADR 0076, ADR 0084), on the
 // site in two languages the suites share (tests/lib/two-languages.js), through the intake: a
 // translation still a draft is absent while its original is live, where the post's translations are
 // uncoupled; coupled translations go out together at the moment the last of them is due, each dated
 // by it; an uncoupled one goes out at its own moment, dated by it, at an address with its own date
-// where its type's address holds one; and a translation that waits for a post's publishing counts
+// where its type's address holds one, which a date moved later leaves as an old address (ADR 0036);
+// and a translation that waits for a post's publishing counts
 // only posts published in its own language, in a build and in a live preview alike.
 
 import assert from 'node:assert/strict';
@@ -43,6 +44,7 @@ const run = (files, now, options = {}) => intake({ files, site: options.site ?? 
 const stateOf = (result, file) => result.posts.find((one) => one.file === file);
 const contentFile = (result, path) => result.files.find((one) => one.path === path)?.contents.toString();
 const dateIn = (result, path) => field(contentFile(result, path), 'date') ?? null;
+const oldIn = (result, path) => /\noldAddresses: (.*)\n/.exec(contentFile(result, path) ?? '')?.[1] ?? null;
 
 describe('a translation\'s own status', () => {
   test('a draft while its original is published, the translations uncoupled: the original live, the translation absent', () => {
@@ -106,6 +108,23 @@ describe('a translation\'s own moment', () => {
       const result = run(scheduled('2026-10-30T08:00:00Z', '2026-11-02T08:00:00Z', false), '2026-11-03T12:00:00Z', { site: onSite });
       assert.equal(addressOf(result, REPORT.en_GB), '/en/reports/2026/10/the-lamp-count/');
       assert.equal(addressOf(result, REPORT.sv_SE), '/sv/rapporter/2026/11/lyktrakningen/');
+    });
+
+    test('an uncoupled translation\'s date moved later leaves its address before, in its language, as an old address, and the other translation keeps its own', () => {
+      const published = (english, swedish) => sourceWith({
+        [REPORT.en_GB]: { status: 'published', date: english, translationsTogether: false },
+        [REPORT.sv_SE]: { status: 'published', date: swedish, translationsTogether: false },
+      });
+      const before = run(published('2026-10-29T08:00:00Z', '2026-10-30T08:00:00Z'), '2026-11-03T12:00:00Z', { site: onSite });
+      assert.equal(addressOf(before, REPORT.sv_SE), '/sv/rapporter/2026/10/lyktrakningen/');
+      const later = run(published('2026-10-29T08:00:00Z', '2026-11-02T08:00:00Z'), '2026-11-03T12:00:00Z', { site: onSite, ledger: before.ledger });
+      assert.deepEqual(later.refusals, []);
+      assert.equal(addressOf(later, REPORT.sv_SE), '/sv/rapporter/2026/11/lyktrakningen/');
+      assert.equal(oldIn(later, POSTS.report.sv_SE.file), '["/sv/rapporter/2026/10/lyktrakningen/"]');
+      assert.equal(addressOf(later, REPORT.en_GB), '/en/reports/2026/10/the-lamp-count/');
+      // The English keeps what it held, the main language's address without its prefix (ADR 0042).
+      assert.equal(oldIn(later, POSTS.report.en_GB.file), oldIn(before, POSTS.report.en_GB.file));
+      assert.equal(oldIn(later, POSTS.report.en_GB.file), '["/reports/2026/10/the-lamp-count/"]');
     });
 
     test('coupled translations share the set\'s moment, and so its date', () => {

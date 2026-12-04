@@ -2,6 +2,7 @@
 // someone looks, and what a status means in words. It holds no React.
 
 import { momentInZone, triggerWords } from '../../trigger-words.js';
+import { languageOf } from '../form-language.js';
 import { interfaceLanguage, languageTag, say } from '../interface-language.js';
 import { refusalShown, wordsShown } from '../refusals.js';
 
@@ -26,8 +27,8 @@ export async function readStatus({ credential, get = globalThis.fetch.bind(globa
 // A post's files: one, or one for each language, by the ID they share.
 export const filesOf = (posts, collection, id) => posts.filter(({ file }) => file === `${collection}/${id}.md` || (file.startsWith(`${collection}/`) && file.endsWith(`/${id}.md`)));
 
-// A language's folder, on a site with one for each.
-export const languageOf = ({ file }) => (file.split('/').length > 2 ? file.split('/').at(-2) : null);
+// A post's file's language, by its folder, for what reads a post's status.
+export { languageOf };
 
 // A post's files a form's pane shows, by the pane's language tag: those in it, since each
 // translation's status is its own, or every one where the pane has no language.

@@ -1,11 +1,12 @@
 // The check before a save: the body as the draft holds it, through the intake's own check in
-// the browser. A thrown error stops the save, with each reason in the interface language, and
-// the draft stays in the form. The intake remains the check that counts, so a check that
+// the browser. A thrown error stops the save, with each reason in the interface language, a
+// translation's named by its language as the switcher of a pane names it, and the draft stays
+// in the form. The intake remains the check that counts, so a check that
 // could not run lets the save through, and the field has told the editor it is off.
 
 import { handsFor, loadFormulas, loadReader, refusalsOf, takesFormulas } from './check.js';
 import { wordsShown } from '../refusals.js';
-import { say } from '../interface-language.js';
+import { languageName, say } from '../interface-language.js';
 
 const bodiesOf = (entry) => {
   const bodies = [{ locale: null, body: entry.getIn(['data', 'body']) }];
@@ -23,7 +24,7 @@ export async function refusalOf(entry, body) {
   const refused = [];
   try {
     for (const { locale, body: value } of bodiesOf(entry)) {
-      for (const problem of refusalsOf(value, handsFor(reader, { ...body, formula }))) refused.push(locale ? `${locale}: ${words(problem)}` : words(problem));
+      for (const problem of refusalsOf(value, handsFor(reader, { ...body, formula }))) refused.push(locale ? `${languageName(locale, { alone: true })}: ${words(problem)}` : words(problem));
     }
   } catch (error) {
     console.warn(`The early check could not run: ${error.message}`);

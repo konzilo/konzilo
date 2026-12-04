@@ -3976,7 +3976,7 @@ describe('the body field in Sveltia, on a site in two languages', () => {
     await save().click();
     const dialog = page.getByRole('alertdialog');
     await dialog.getByText('The site cannot publish this, so nothing has been saved').waitFor();
-    await dialog.getByText('en-GB: Block 1: the site cannot publish a heading at level 1').waitFor();
+    await dialog.getByText('English (UK): Block 1: the site cannot publish a heading at level 1').waitFor();
     assert.equal(await dialog.getByText('Please try again later').count(), 0);
     await dialog.getByRole('button', { name: 'OK' }).click();
     assert.equal(await source.inputValue(), '# A title in the body\n\nEnglish text');

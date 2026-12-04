@@ -20,6 +20,7 @@ import { holdsAt, kindOf, latestMoment, meets, momentAlone, readTriggers, TRIGGE
 import { momentOf } from '../format/moment.js';
 import { refuse } from './run.js';
 import { sha256 } from './source.js';
+import { nameIn } from './terms.js';
 import { say } from './words.js';
 
 const PROBLEMS = Object.freeze({
@@ -155,11 +156,7 @@ export function reckonTriggers(run) {
 }
 
 // A term's name in a post's language, where its file there gives one, else in the main language's.
-function termName(term, post) {
-  if (!term) return null;
-  const own = term.byTag.get(post.tag)?.name;
-  return typeof own === 'string' && own.trim() !== '' ? own.trim() : term.label;
-}
+const termName = (term, post) => (term ? nameIn(term, post.tag) || term.label : null);
 
 /**
  * A post's triggers as its publish status shows them, in their rows: a moment, { moment,

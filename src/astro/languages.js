@@ -20,7 +20,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { contentValues, publicAddress } from '../format/addresses.js';
-import { isStartEntryId, START_ENTRY, startEntryId } from '../format/start-page.js';
+import { isStartEntryId as isStartEntry, START_ENTRY, startAddressIn as startAddress, startEntryId } from '../format/start-page.js';
 import { UTC } from '../format/time-zone.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE, TRANSLATION_KEY } from '../site-description.js';
 
@@ -156,10 +156,9 @@ export function entryAddress(type, entry, languages, { read = termFilesIn(), tim
 }
 
 // Whether an entry, by its id, is the start page an Admin chose, in a language, which its type's
-// collection holds beside its posts (collections.js).
-export function isStartEntry(id) {
-  return isStartEntryId(id);
-}
+// collection holds beside its posts (collections.js); and the address of a language's start page,
+// its prefix on a site in several languages, and the root on any other.
+export { isStartEntry, startAddress };
 
 // The page an Admin chose as the start page (ADR 0033), as { entry, type }, in `language`, one of
 // the site's languages, the main language's by default, its translation in that language on a site
@@ -177,11 +176,6 @@ export async function chosenStartPage(site, getCollection, language = site.langu
   return null;
 }
 
-// The address of a language's start page, a path from the site's root: its
-// prefix on a site in several languages, and the root on any other.
-export function startAddress(language, languages) {
-  return languages.length > 1 && language ? `/${language.prefix}/` : '/';
-}
 
 // The members of an entry's translation set among `entries`, the entries of
 // its collection the build has, in the order of the site's `languages`, the

@@ -75,14 +75,14 @@ describe('the start page an Admin chooses on a site in several languages', () =>
   test('a translation that is a draft leaves its language the site\'s own start page, and the settings page says so', () => {
     const draft = run({ ...files, [`pages/en-GB/${ID}.md`]: english({ translationsTogether: false }), [`pages/sv-SE/${ID}.md`]: swedish({ status: 'draft', translationsTogether: false }) }, site);
     assert.deepEqual(draft.refusals, []);
-    assert.deepEqual(said(draft), ['the post chosen as the start page has no translation in sv-SE that can serve, so the site shows its own start page in sv-SE; publish the translation, or choose another']);
+    assert.deepEqual(said(draft), ['the post chosen as the start page has no translation in Swedish (Sweden) that can serve, so the site shows its own start page in Swedish (Sweden); publish the translation, or choose another']);
     assert.match(written(draft)['start/en-GB.page.md'], /title: "Welcome"/);
     assert.equal(written(draft)['start/sv-SE.page.md'], undefined);
   });
 
   test('a translation taken to a draft after it served leaves its language the site\'s own start page, and the post\'s address before leads nowhere new', () => {
     const draft = run({ ...files, [`pages/sv-SE/${ID}.md`]: swedish({ status: 'draft' }) }, site, { ledger: result.ledger });
-    assert.deepEqual(said(draft), ['the post chosen as the start page has no translation in sv-SE that can serve, so the site shows its own start page in sv-SE; publish the translation, or choose another']);
+    assert.deepEqual(said(draft), ['the post chosen as the start page has no translation in Swedish (Sweden) that can serve, so the site shows its own start page in Swedish (Sweden); publish the translation, or choose another']);
     assert.equal(written(draft)['start/sv-SE.page.md'], undefined);
     assert.match(written(draft)['start/en-GB.page.md'], /title: "Welcome"/);
   });
@@ -90,7 +90,7 @@ describe('the start page an Admin chooses on a site in several languages', () =>
   test('a translation deleted leaves its language the site\'s own start page, and the settings page says so', () => {
     const { [`pages/sv-SE/${ID}.md`]: _gone, ...rest } = files;
     const deleted = run(rest, site, { ledger: result.ledger });
-    assert.deepEqual(said(deleted), ['the post chosen as the start page has no translation in sv-SE that can serve, so the site shows its own start page in sv-SE; publish the translation, or choose another']);
+    assert.deepEqual(said(deleted), ['the post chosen as the start page has no translation in Swedish (Sweden) that can serve, so the site shows its own start page in Swedish (Sweden); publish the translation, or choose another']);
     assert.equal(written(deleted)['start/sv-SE.page.md'], undefined);
   });
 
@@ -251,7 +251,7 @@ describe('the start page an Admin chooses on the site in two languages the suite
 
     test('is accepted, and the settings page says Swedish has the site\'s own start page', () => {
       assert.deepEqual(result.refusals, []);
-      assert.deepEqual(result.warnings.filter(({ setting }) => setting === 'startPage.page').map(({ reason }) => reason), ['the post chosen as the start page has no translation in sv-SE that can serve, so the site shows its own start page in sv-SE; publish the translation, or choose another']);
+      assert.deepEqual(result.warnings.filter(({ setting }) => setting === 'startPage.page').map(({ reason }) => reason), ['the post chosen as the start page has no translation in Swedish (Sweden) that can serve, so the site shows its own start page in Swedish (Sweden); publish the translation, or choose another']);
     });
 
     test('shows the English at /en/ and the site\'s own start page at /sv/, still each other\'s alternates', () => {

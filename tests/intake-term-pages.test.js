@@ -114,7 +114,7 @@ describe('a term\'s page in each language', () => {
     assert.deepEqual(lacking.refusals, []);
     assert.equal(pages(lacking)['topics/en-GB/lampslampsla.json'].address, '/en/topic/lyktor/');
     assert.equal(JSON.parse(written(lacking)['topics/en-GB/lyktor.json']).name, 'Lyktor');
-    assert.deepEqual(lacking.warnings.map(({ name }) => name), ['warning.term-translation']);
+    assert.deepEqual(lacking.warnings.map(({ name, reason }) => [name, reason]), [['warning.term-translation', 'the term ‘Lyktor’ has no name in English (UK), so it shows the main language’s']]);
   });
 
   test('has a slug of its own within its language, and two terms with one there refuse the posts that hold the later', () => {

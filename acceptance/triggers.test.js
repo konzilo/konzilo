@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { text } from '../src/catalogues.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { frontMatterOf } from '../src/cms/groups/source.js';
 import { siteDescription } from '../src/site-description.js';
@@ -23,6 +24,8 @@ import { ENGINES, openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
+// The refusal at Save of a moment alone that has passed.
+const SCHEDULED_AHEAD = text('en', 'parts.scheduledAhead');
 
 for (const [engineName, engine] of Object.entries(ENGINES)) {
   describe(`a scheduled post's triggers in Sveltia, in ${engineName}`, () => {
@@ -366,7 +369,7 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
       const words = status('sv_SE').getByRole('textbox', { name: 'Words', exact: true });
       await words.fill('programmet');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await dialog.getByText('sv-SE: This post waits for ‘Programmet’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.').waitFor();
+      await dialog.getByText('Swedish (Sweden): This post waits for ‘Programmet’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.').waitFor();
       await dialog.getByRole('button', { name: 'OK' }).click();
     } finally {
       await page.context().unroute('**/_konzilo/status');
@@ -391,7 +394,25 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
       await ticks('sv_SE').first().waitFor({ timeout: 30_000 });
       assert.deepEqual(await ticks('en_GB').evaluateAll((all) => all.map((one) => one.dataset.happened)), ['true']);
       assert.deepEqual(await ticks('sv_SE').evaluateAll((all) => all.map((one) => one.dataset.happened)), ['false']);
-      assert.equal(await pane('en_GB').getByText(/^sv-SE: /).count(), 0, 'and nothing of the other language');
+      assert.equal(await pane('en_GB').getByText(/^Swedish \(Sweden\): /).count(), 0, 'and nothing of the other language');
+    } finally {
+      await page.context().unroute('**/_konzilo/status');
+    }
+  });
+
+  test('checks each language\'s moment at Save where the status of the others cannot be read', async () => {
+    await page.context().route('**/_konzilo/status', (route) => route.fulfill({ status: 503, body: '' }));
+    await signedIn();
+    try {
+      await opened('articles', { en_GB: 'The interval', sv_SE: 'Pausen' });
+      // The English waits for a post, which needs the status read; the Swedish for a moment passed.
+      await waitsFor('en_GB', 'programme');
+      await statusIs('sv_SE', 'Scheduled');
+      await status('sv_SE').locator('[data-key-path="group-status.date"] input[type="datetime-local"]').fill('2001-01-01T09:00');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      const dialog = page.getByRole('alertdialog');
+      await dialog.getByText(`Swedish (Sweden): ${SCHEDULED_AHEAD}`).waitFor();
+      await dialog.getByRole('button', { name: 'OK' }).click();
     } finally {
       await page.context().unroute('**/_konzilo/status');
     }
@@ -400,7 +421,7 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
   test('has asked nothing outside, and broken no policy', () => {
     assert.deepEqual(seen.outside, []);
     assert.deepEqual(seen.refused, []);
-    const refusals = ['This post waits for ‘The programme’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.', 'sv-SE: This post waits for ‘Programmet’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.'];
-    assert.deepEqual(seen.errors.map((one) => one.split('\n')[0]).map((one, at) => one.replace(`: ${refusals[at]}`, '')), ['Error', 'Error']);
+    const refusals = ['This post waits for ‘The programme’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.', 'Swedish (Sweden): This post waits for ‘Programmet’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.', `Swedish (Sweden): ${SCHEDULED_AHEAD}`];
+    assert.deepEqual(seen.errors.map((one) => one.split('\n')[0]).map((one, at) => one.replace(`: ${refusals[at]}`, '')), ['Error', 'Error', 'Error']);
   });
 });
