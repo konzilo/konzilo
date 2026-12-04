@@ -42,6 +42,24 @@ export function interfaceLanguageTag(language) {
   return language === SOURCE_LANGUAGE ? 'en-GB' : language;
 }
 
+// A language, by a tag or a locale, `en-GB` or `en_GB`, named in an interface language as Sveltia's
+// switcher of a pane names it, one way wherever an editor meets it: the language and its region,
+// `English (UK)`, in Swedish `engelska (Storbritannien)`, which tells two variants of one language
+// apart alike for every language. Standing alone, `alone`, as an option or a cell, it starts with
+// a capital, as the switcher has it. What names no language is given as it is.
+const NAMED = { type: 'language', languageDisplay: 'standard', style: 'short' };
+export function languageNameIn(language, tag, { alone = false } = {}) {
+  const locale = interfaceLanguageTag(language);
+  let name;
+  try {
+    name = new Intl.DisplayNames([locale], NAMED).of(tag.replaceAll('_', '-'));
+  } catch {
+    return tag;
+  }
+  if (!name) return tag;
+  return alone ? `${name[0].toLocaleUpperCase(locale)}${name.slice(1)}` : name;
+}
+
 // A text by its name in a catalogue, by the catalogue's name, as written: the
 // catalogue's own, else British English's. A name the source does not have is a
 // fault in the core, so it throws.

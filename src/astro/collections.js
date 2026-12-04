@@ -44,7 +44,7 @@ import { ORIGINAL_ADDRESS } from '../format/feed-post.js';
 import { CATEGORIES, CONSENT_FILE, CONSENT_GROUP, HOST_KINDS, LIFETIME, SAFEGUARDS, STORAGE_KINDS } from '../format/consent.js';
 import { NOT_FOUND, NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
 import { isSource, OTHER_ANSWERS } from '../format/redirects.js';
-import { START_PAGE, startEntryId, startFile, startFileAt } from '../format/start-page.js';
+import { START_PAGE, startEntryId, startFileAt, startPattern } from '../format/start-page.js';
 import { dayOfField, UTC } from '../format/time-zone.js';
 import { isSiteTitle, TYPES } from '../settings-groups.js';
 import { declaredNames, DEPARTURES, IMAGE, INSERT, PRIVACY_SIGNALS, OLD_ADDRESSES, OTHER_ADDRESSES, POST, readSiteDescription, SCHEMA_TYPES, SITE_DESCRIPTION_FILE, siteDescription, TRANSLATION_KEY } from '../site-description.js';
@@ -433,7 +433,7 @@ function optional(schema, { required }) {
 // in its language (languages.js).
 function postFiles(type, pattern, tags) {
   const within = `${type.collection}/`;
-  const start = tags === null ? startFile(type) : startFile(type, alternatives(tags));
+  const start = startPattern(type, tags);
   // The site as startFileAt() reads it, the type alone in its languages.
   const site = { types: { [type.name]: type }, languages: (tags ?? []).map((tag) => ({ tag })) };
   return {

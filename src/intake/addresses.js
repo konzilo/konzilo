@@ -5,7 +5,7 @@
 import { addressTermFields, feedAt, feedWords, listPageOwners, publicAddress, searchPages, termIdOf, unprefixedAddress } from '../format/addresses.js';
 import { momentOf } from '../format/moment.js';
 import { keyOf, REDIRECTS_FILE, reservedBy, SHOW } from '../format/redirects.js';
-import { START_ADDRESS, startFile } from '../format/start-page.js';
+import { startAddressIn, startFile } from '../format/start-page.js';
 import { otherAddressesIn, slugOf } from './post-file.js';
 import { translationSetOf } from './publishing-sets.js';
 import { releasedOf } from './ledger.js';
@@ -193,7 +193,7 @@ export function holdAddresses(run) {
 
 // The start page's address in a post's language: its prefix on a site in several languages, else
 // the root.
-const startAddressOf = (post, run) => (run.several ? `/${post.language.prefix}/` : START_ADDRESS);
+const startAddressOf = (post, run) => startAddressIn(post.language, run.site.languages);
 
 // Where a refused post's page would be were it not refused: its public address, by its slug
 // and its parents', or null where it can have none, or another holds it.
@@ -251,7 +251,7 @@ export function copiedOthers(run) {
     for (const post of copies) {
       const { list } = otherAddressesIn(post);
       post.copiedOthers = new Set(list.map(({ address }) => address));
-      post.copyWarnings = list.map(({ address }) => address).sort().map((address) => ({ field: 'otherAddresses', reason: say('warning.other-copy', { address, language: holder.language?.tag ?? holder.tag }) }));
+      post.copyWarnings = list.map(({ address }) => address).sort().map((address) => ({ field: 'otherAddresses', reason: say('warning.other-copy', { address, language: { language: holder.language?.tag ?? holder.tag } }) }));
     }
   }
 }

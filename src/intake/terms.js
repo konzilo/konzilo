@@ -238,7 +238,7 @@ export function termFiles(run, files) {
     const folder = tag ? `${tag}/` : '';
     const inLanguage = term.byTag.get(tag);
     const own = typeof inLanguage?.name === 'string' && inLanguage.name.trim() !== '' ? inLanguage.name.trim() : null;
-    if (tag && own === null) run.warnings.push(named({ file: `${term.taxonomy.collection}/${term.id}.json`, reason: say('warning.term-translation', { term: term.label, language: language?.tag ?? tag }) }));
+    if (tag && own === null) run.warnings.push(named({ file: `${term.taxonomy.collection}/${term.id}.json`, reason: say('warning.term-translation', { term: term.label, language: { language: language?.tag ?? tag } }) }));
     const parent = term.chain.length > 1 ? term.chain.at(-2) : null;
     const path = termFilePath(term, tag);
     const { image } = term;

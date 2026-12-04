@@ -22,8 +22,9 @@
 //   type: <name>                       the post's own type
 
 import { signedInCredential } from '../credential.js';
+import { languageOf, usePaneLocale } from '../form-language.js';
 import { postValues } from '../groups/values.js';
-import { say } from '../interface-language.js';
+import { languageName, say } from '../interface-language.js';
 import { useReadOnly } from '../lock/read-only.js';
 import { plain } from '../plain.js';
 import { readStatus } from '../publishing/status.js';
@@ -157,11 +158,7 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
     const [terms, setTerms] = React.useState([]);
     // The language of the form's pane, on a site in several, whose terms it offers by their names
     // there (ADR 0076).
-    const host = React.useRef(null);
-    const [locale, setLocale] = React.useState(undefined);
-    React.useEffect(() => {
-      setLocale(host.current?.closest('[data-locale]')?.dataset.locale ?? null);
-    });
+    const [host, locale] = usePaneLocale(React);
     const values = group?.values ?? { status: 'scheduled', date: '', triggers: plain(value) };
     const rows = rowsIn({ date: values.date, triggers: plain(values.triggers) });
     const wantsTerms = rows.flat().some((trigger) => trigger.published?.flat().some((condition) => kindOf(condition) === 'term'));
@@ -231,20 +228,20 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
   // other, as the last build read the others, the terms above the post's own counted among its
   // terms. A moment alone keeps the words it always had. On a site in several languages each
   // translation is checked by itself, as its status is its own, against the posts in its language,
-  // and a refusal of a language other than the main one's names it (ADR 0076).
+  // and a refusal of a language other than the main one's names it, as the switcher of a pane
+  // does; a status that cannot be read leaves the cycle unchecked, and every language's other
+  // checks run (ADR 0076).
   const collections = Object.fromEntries((config.collections ?? []).filter((one) => one.fields).map((one) => [one.name, one]));
   const triggersField = (made) => made?.fields?.flatMap((one) => one.fields ?? [one]).find((one) => one.widget === TRIGGERS_WIDGET) ?? null;
   const several = Boolean(config.i18n);
   const mainLocale = config.i18n?.default_locale ?? null;
-  // The language of a source file, by its folder, on a site in several languages.
-  const languageAt = (path) => (several && typeof path === 'string' && path.split('/').length > 2 ? path.split('/').at(-2) : null);
   CMS.registerEventListener({
     name: 'preSave',
     handler: async ({ entry }) => {
       // The form in each language: the one Sveltia gives as the entry's own, the main language's
       // unless it has no file, and each other's.
       const forms = [
-        { language: several ? languageAt(entry.get('path')) ?? mainLocale : null, data: entry.get('data') },
+        { language: several ? languageOf({ file: entry.get('path') ?? '' }) ?? mainLocale : null, data: entry.get('data') },
         ...[...(entry.get('i18n')?.entries() ?? [])].map(([language, held]) => ({ language, data: held?.get?.('data') })),
       ];
       const collection = collections[entry.get('collection')];
@@ -253,14 +250,14 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
       for (const { language, data: held } of forms) {
         const data = postValues(held);
         if (data?.status !== 'scheduled') continue;
-        const named = (words) => (language && language !== mainLocale ? `${language}: ${words}` : words);
+        const named = (words) => (language && language !== mainLocale ? `${languageName(language, { alone: true })}: ${words}` : words);
         const rows = rowsIn({ date: data.date, triggers: data.triggers });
         const alone = rows.length === 0 || (rows.length === 1 && rows[0].length === 1 && kindOf(rows[0][0]) === 'moment');
         const problem = problemAtSave(rows, nowMoment());
         if (problem) refuseAtSave(named(say(alone && problem === 'momentAhead' ? 'parts.scheduledAhead' : PROBLEMS[problem])));
         if (!rows.flat().some((trigger) => trigger.published) || !own) continue;
         status ??= await readStatus({ credential: signedInCredential });
-        if (!status) return;
+        if (!status) continue;
         const terms = (own.termFields ?? []).flatMap((name) => (Array.isArray(data[name]) ? data[name] : data[name] ? [data[name]] : [])).map(String);
         const others = othersAtSave(status.posts, { folder: collection.folder, id: entry.get('slug'), language });
         // Each term's parent, so that the terms above the post's own count, as the intake counts them.
