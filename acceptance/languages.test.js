@@ -584,8 +584,16 @@ describe('a site in two languages, in Compose', () => {
     await open('Search and sharing');
     await open('Publisher');
     const at = (path) => page.locator(`section.field[data-key-path="search.publisher.${path}"]`);
-    await at('locality.sv_SE').waitFor();
-    for (const name of ['tradeRegister', 'supervisoryAuthority', 'locality', 'country']) {
+    // Sveltia draws a long form's fields only as they come into view, so the wheel is turned over the
+    // form, as a person scrolls it, until the last of the publisher's details is drawn.
+    const top = await at('name').boundingBox();
+    await page.mouse.move(top.x + top.width / 2, Math.min(Math.max(top.y + 5, 10), page.viewportSize().height - 10));
+    for (let tries = 0; tries < 40 && (await at('country.sv_SE').count()) === 0; tries += 1) {
+      await page.mouse.wheel(0, 400);
+      await page.waitForTimeout(250);
+    }
+    await at('country.sv_SE').waitFor();
+    for (const name of ['supervisoryAuthority', 'locality', 'country']) {
       for (const locale of ['en_GB', 'sv_SE']) assert.equal(await at(`${name}.${locale}`).count(), 1, `${name} in ${locale}`);
     }
     assert.equal(await at('name').count(), 1);

@@ -11,9 +11,14 @@
 // A setting nobody touches keeps no value, so a save leaves it out of the file, and a closed bar
 // with nothing else in it stays closed.
 
+import { signedInCredential } from '../credential.js';
 import { plain } from '../plain.js';
+import { sourceOf, sourceReader } from '../source.js';
+import { keptGivenOnce, translatedPaths } from './given-once.js';
 import { keptValue, sameValue, shownValue } from './value.js';
 import { SETTING_WIDGET } from './widget.js';
+
+const SETTINGS_FILE = 'settings.json';
 
 export function registerSettings(CMS) {
   const React = globalThis.__SVELTIA_CMS_REACT__;
@@ -50,5 +55,33 @@ export function registerSettings(CMS) {
         onChange(written.current);
       },
     });
+  });
+}
+
+// At Save of the site settings, a translated setting the source's file gives once, as a plain
+// value, is kept, which Sveltia's form has dropped (given-once.js): read through Forgejo, as the
+// editor reads what a field of Sveltia's cannot (source.js). A configuration that names no Forgejo,
+// as a test repository's, or that has no translated setting, leaves the settings as the form holds
+// them.
+export function registerGivenOnce(CMS, config) {
+  const settings = (config.collections ?? []).find((one) => one.name === 'settings')?.files?.find((one) => one.file === SETTINGS_FILE);
+  const paths = translatedPaths(settings?.fields);
+  const source = sourceOf(config);
+  if (paths.length === 0 || !source.api) return;
+  const reader = sourceReader({ ...source, credential: signedInCredential });
+  CMS.registerEventListener({
+    name: 'preSave',
+    handler: async ({ entry }) => {
+      if (entry.get('path') !== SETTINGS_FILE) return undefined;
+      const text = await reader.text(SETTINGS_FILE);
+      let stored = null;
+      try {
+        stored = text === null ? null : JSON.parse(text);
+      } catch {
+        return undefined;
+      }
+      const kept = keptGivenOnce(plain(entry.get('data')), stored, paths);
+      return kept.reduce((saved, [path, value]) => saved.setIn(['data', ...path], value), entry);
+    },
   });
 }

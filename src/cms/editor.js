@@ -32,7 +32,7 @@ import { registerPersonalData } from './personal-data/register.js';
 import { registerConsentRecords } from './consent-records/register.js';
 import { registerViolations } from './violations/register.js';
 import { registerPrivacyTexts } from './privacy-texts/register.js';
-import { registerSettings } from './settings/register.js';
+import { registerGivenOnce, registerSettings } from './settings/register.js';
 import { registerStartPage } from './start-page/register.js';
 import { registerLock } from './lock/register.js';
 import { registerHistory } from './history/register.js';
@@ -118,6 +118,7 @@ function start() {
   registerAuthorsField(CMS, config);
   registerStructureField(CMS, config);
   registerSettings(CMS);
+  registerGivenOnce(CMS, config);
   registerStartPage(CMS, config);
   registerServices(CMS, config, konzilo.services);
   if (konzilo.preview) {

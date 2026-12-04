@@ -24,6 +24,7 @@ import { framesOf } from './image/frames.js';
 import { STRUCTURE_WIDGET } from './structure/widget.js';
 import { AUTHORS_WIDGET } from './authors/widget.js';
 import { SCHEMA_WIDGET, SLUG_WIDGET, TEXT_WIDGET } from './parts/widgets.js';
+import { TRANSLATED_SETTING } from './settings/given-once.js';
 import { inCatalogue, labelIn, labelInPhrase, text } from '../catalogues.js';
 import { BODY_WIDGET } from './body/widget.js';
 import { PUBLISHING_WIDGET } from './publishing/widget.js';
@@ -237,7 +238,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   };
 
   // A setting that is translated holds a text per language on a site in several, which Sveltia
-  // offers as "Lägg till {label}", so its label is as it stands there.
+  // offers as "Lägg till {label}", so its label is as it stands there. It is marked, so that a
+  // save keeps a value a file gives once (settings/given-once.js).
   const settingField = (setting) => {
     if (!setting.translated || !several) return withDefault(valueField(setting));
     return {
@@ -245,6 +247,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       label: inPhrase(setting.label),
       widget: 'object',
       required: false,
+      [TRANSLATED_SETTING]: true,
       fields: description.languages.map((language) => withDefault(valueField({
         ...setting,
         name: language.locale,
