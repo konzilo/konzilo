@@ -13,6 +13,7 @@ import { dirname, join, relative } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { authorsOf } from '../src/astro/helpers.js';
 import { demoSource, sourceFrom } from '../src/demo-source.js';
 import { imagesFrom } from '../src/intake/images.js';
 import { intake } from '../src/intake/index.js';
@@ -103,6 +104,20 @@ describe('the site in two languages the suites share', () => {
       assert.equal(keys[1], keys[0], type);
     }
     assert.equal(field(got.get(POSTS.alone.en_GB.file).toString(), 'translationKey'), undefined);
+  });
+
+  // An article's byline is told its authors by authorsOf(), each the term's file its post names,
+  // the one in the post's language.
+  test('gives each translation of the article its author\'s biography and portrait\'s alt text in its own language', async () => {
+    const result = await throughIntake();
+    const got = new Map(result.files.map(({ path, contents }) => [path, contents.toString()]));
+    const getEntries = async (references) => references.map(({ collection, id }) => ({ id, collection, data: JSON.parse(got.get(`${collection}/${id}.json`)) }));
+    for (const [locale, { file }] of Object.entries(POSTS.article)) {
+      const named = JSON.parse(/^authors: (.*)$/m.exec(got.get(file))[1]);
+      const [author] = await authorsOf({ id: file, collection: 'articles', data: { authors: named.map((id) => ({ collection: 'authors', id })) } }, { site, getEntries });
+      assert.equal(author.entry.data.description, TERMS.author[locale].description, locale);
+      assert.equal(author.entry.data.image.alt, TERMS.author[locale].alt, locale);
+    }
   });
 
   test('is a fixed point: what the intake writes, as source files again, gives the same', () => {
@@ -236,6 +251,20 @@ describe('the site in two languages the suites share', () => {
       assert.match(at(TERMS.category.sv_SE.address), new RegExp(POSTS.article.sv_SE.title));
       assert.doesNotMatch(at(TERMS.category.sv_SE.address), new RegExp(POSTS.alone.en_GB.title));
       assert.match(at(TERMS.category.en_GB.address), new RegExp(POSTS.alone.en_GB.title));
+    });
+
+    test('shows each language\'s description and alt text on a term\'s page there, and none where the term has no description in its language', () => {
+      for (const [taxonomy, languages] of Object.entries(TERMS)) {
+        for (const [locale, one] of Object.entries(languages)) {
+          const html = at(one.address);
+          if (one.description) assert.match(html, new RegExp(`<p class="term-description">${one.description}</p>`), `${taxonomy}: ${one.address}`);
+          else assert.doesNotMatch(html, /class="term-description"/, `${taxonomy}: ${one.address}`);
+          if (one.alt) assert.match(html, new RegExp(`<meta property="og:image:alt" content="${one.alt}"`), `${taxonomy}: ${one.address}`);
+          for (const [other, them] of Object.entries(languages)) {
+            if (other !== locale && them.description) assert.doesNotMatch(html, new RegExp(them.description), `${taxonomy}: ${one.address} shows no other language's`);
+          }
+        }
+      }
     });
 
     test('builds no page for a term in a language no post holds it in, and gives its page in the other no alternate', () => {

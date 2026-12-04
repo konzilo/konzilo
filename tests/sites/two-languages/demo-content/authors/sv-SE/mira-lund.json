@@ -1,4 +1,13 @@
 {
   "name": "Mira Lund",
+  "description": "Tänder lyktorna på kajen varje vinterkväll och skriver ner vad hon ser.",
+  "image": {
+    "src": "../../media/lamps-on-the-quay-737b017c8a.webp",
+    "alt": "Mira Lunds lyktor längs kajen i skymningen",
+    "focalPoint": {
+      "x": 0.4,
+      "y": 0.6
+    }
+  },
   "translationKey": "51c08e6a2f9d7b34"
 }
