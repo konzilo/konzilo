@@ -269,7 +269,23 @@ describe('a site in two languages, in Compose', () => {
       const [header, ...rows] = readCsv(csv.replace(/^﻿/, ''), ',');
       assert.deepEqual(header, ['Skickat (UTC)', 'Formulär', 'Språk', ...FORM.en_GB.fields]);
       assert.deepEqual(rows.map((row) => [row[1], row[2], row[5], row[6]]), [...sent].reverse().map(({ words, locale }) => [FORM.sv_SE.label, TAG[locale], FORM[locale].options[1], words]));
-    });
+
+      // The Submissions page names the form in the interface language and each submission's
+      // language under its moment.
+      const reader = await openEditor('chromium', site);
+      try {
+        await signIn(reader, site);
+        await reader.page.getByRole('radio', { name: 'Submissions', exact: true }).click();
+        await reader.page.getByRole('combobox', { name: 'Form' }).waitFor();
+        assert.equal(await reader.page.getByRole('option', { name: `${FORM.en_GB.label} (${submissions.length})` }).count(), 1);
+        for (const { words } of sent) await reader.page.getByText(words, { exact: true }).waitFor();
+        const languages = await reader.page.locator('dt:text-is("Language") + dd').allTextContents();
+        assert.deepEqual(languages, [...sent].reverse().map(({ locale }) => (locale === 'sv_SE' ? 'Swedish (Sweden)' : 'English (UK)')));
+        assert.deepEqual(reader.seen.errors, []);
+      } finally {
+        await reader.browser.close();
+      }
+    }, { timeout: 300_000 });
   });
 
   test('saves a new entry of every collection in both languages through Forgejo, each language\'s file in its folder under one ID', async () => {
