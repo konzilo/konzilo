@@ -371,7 +371,7 @@ describe('a site in two languages, in Compose', () => {
     const group = (locale, name) => paneOf(page, locale).locator(`section.field[data-key-path="${name}"]`);
     await paneOf(page, 'sv_SE').waitFor();
     await group('sv_SE', 'group-ownAlike').scrollIntoViewIfNeeded();
-    assert.match(await group('sv_SE', 'group-ownAlike').innerText(), /The same in every language, written in British English\./);
+    assert.match(await group('sv_SE', 'group-ownAlike').innerText(), /The same in every language, written in English \(UK\)\./);
     assert.equal(await changeable(group('sv_SE', 'group-ownAlike')), 0, 'the rating is read-only in Swedish');
     assert.ok(await changeable(group('sv_SE', 'group-own')) > 0, 'the mood is Swedish\'s own');
     assert.ok(await changeable(group('en_GB', 'group-ownAlike')) > 0, 'the rating is written in English');
@@ -431,7 +431,7 @@ describe('a site in two languages, in Compose', () => {
       const before = await sourceText('settings.json');
       await choose('Lamp rules');
       const dialog = page.getByRole('alertdialog');
-      await dialog.getByText('The chosen page has no translation in Swedish, and every language needs one for the page to be its start page. Write the translation first, or choose another page.').waitFor();
+      await dialog.getByText('The chosen page has no translation in Swedish (Sweden), and every language needs one for the page to be its start page. Write the translation first, or choose another page.').waitFor();
       await dialog.getByRole('button', { name: 'OK' }).click();
       assert.equal(await sourceText('settings.json'), before, 'nothing is saved');
     });
@@ -497,7 +497,7 @@ describe('a site in two languages, in Compose', () => {
     await added.fill(english.other.address);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     const dialog = page.getByRole('alertdialog');
-    await dialog.getByText(`${english.other.address} is already an other address of the English (United Kingdom) translation, and an address leads to one translation alone. Take it out of the Swedish (Sweden) list or out of the English (United Kingdom) one.`).waitFor();
+    await dialog.getByText(`${english.other.address} is already an other address of the English (UK) translation, and an address leads to one translation alone. Take it out of the Swedish (Sweden) list or out of the English (UK) one.`).waitFor();
     await dialog.getByRole('button', { name: 'OK' }).click();
     const [, id] = /\/entries\/([0-9a-f]{12})/.exec(await page.evaluate(() => window.location.hash));
     const saved = await sourceFile(`articles/${TAG.sv_SE}/${id}.md`);

@@ -29,24 +29,24 @@ describe('what a status says', () => {
     const heldBy = (why, fields = {}) => ({ file: 'articles/bbbbbbbbbbbb.md', id: 'bbbbbbbbbbbb', type: 'story', title: 'The press release', why, at: null, ...fields });
     const draft = statusWords({ status: 'held-back', at: null, heldBy: heldBy('draft'), stillShown: false }, moment);
     assert.equal(draft.tone, 'quiet');
-    assert.equal(draft.words, 'Held back: waits for its publishing set, since "The press release" is still a draft.');
+    assert.equal(draft.words, 'Held back: waits for its publishing set, since ‘The press release’ is still a draft.');
     assert.deepEqual(draft.details, []);
-    assert.equal(statusWords({ status: 'held-back', at: '2026-11-10T09:00:00Z', heldBy: heldBy('moment', { at: '2026-11-10T09:00:00Z' }) }, moment).words, 'Held back: goes live <2026-11-10T09:00:00Z> with its publishing set, when "The press release" is due.');
-    assert.equal(statusWords({ status: 'held-back', at: null, heldBy: heldBy('refused') }, moment).words, 'Held back: waits for its publishing set, since "The press release" cannot be published.');
-    assert.equal(statusWords({ status: 'held-back', at: null, heldBy: heldBy('triggers') }, moment).words, 'Held back: waits for its publishing set, since "The press release" waits for its triggers.');
+    assert.equal(statusWords({ status: 'held-back', at: '2026-11-10T09:00:00Z', heldBy: heldBy('moment', { at: '2026-11-10T09:00:00Z' }) }, moment).words, 'Held back: goes live <2026-11-10T09:00:00Z> with its publishing set, when ‘The press release’ is due.');
+    assert.equal(statusWords({ status: 'held-back', at: null, heldBy: heldBy('refused') }, moment).words, 'Held back: waits for its publishing set, since ‘The press release’ cannot be published.');
+    assert.equal(statusWords({ status: 'held-back', at: null, heldBy: heldBy('triggers') }, moment).words, 'Held back: waits for its publishing set, since ‘The press release’ waits for its triggers.');
     const translation = statusWords({ status: 'held-back', at: null, heldBy: heldBy('draft', { translation: true, title: 'Pressmeddelandet' }) }, moment);
-    assert.equal(translation.words, 'Held back: waits for its publishing set, since its translation "Pressmeddelandet" is still a draft. To let it go out alone, turn off "Publish the translations together" on the post.');
+    assert.equal(translation.words, 'Held back: waits for its publishing set, since its translation ‘Pressmeddelandet’ is still a draft. To let it go out alone, turn off ‘Publish the translations together’ on the post.');
     for (const one of [draft, translation]) assert.doesNotMatch(one.words, /Being published|Live|Could not be published/);
     const foreseen = statusWords({ status: 'held-back', at: '2026-11-10T09:00:00Z', heldBy: heldBy('moment', { at: '2026-11-10T09:00:00Z' }), foreseen: [{ hold: true, foreseen: true, at: '2026-11-10T09:00:00Z', holder: { file: 'articles/bbbbbbbbbbbb.md', title: 'The press release' }, refusals: [{ field: 'title', reason: 'give it a title' }] }] }, moment);
     assert.equal(foreseen.tone, 'bad');
-    assert.match(foreseen.words, /It will be held back at <2026-11-10T09:00:00Z>, since "The press release" will be refused:$/);
+    assert.match(foreseen.words, /It will be held back at <2026-11-10T09:00:00Z>, since ‘The press release’ will be refused:$/);
     assert.deepEqual(foreseen.details, ['the field title: give it a title']);
   });
 
   test('each refusal and warning in the interface language, by what it names in the post', () => {
     const refusals = [
       { field: 'title', name: 'refusal.title-empty', values: {}, reason: 'the site cannot publish a post without a title; give it one' },
-      { block: { path: '2', name: 'heading' }, line: 9, name: 'refusal.heading-level', values: { level: 1, levels: { name: 'about.range', values: { from: 2, to: 6 } } }, reason: 'the site cannot publish a heading at level 1: the post\'s title is its level 1; use a level from 2 to 6' },
+      { block: { path: '2', name: 'heading' }, line: 9, name: 'refusal.heading-level', values: { level: 1, levels: { name: 'about.range', values: { from: 2, to: 6 } } }, reason: 'the site cannot publish a heading at level 1: the post’s title is its level 1; use a level from 2 to 6' },
     ];
     const warnings = [{ field: 'image', name: 'warning.image-narrow', values: { name: 'a.png', width: 800, display: 1280 }, reason: 'the image a.png is 800 pixels wide, narrower than the 1280 the site usually shows images at, so it may look soft' }];
     try {
@@ -59,7 +59,7 @@ describe('what a status says', () => {
       useInterfaceLanguage('en');
       assert.deepEqual(statusWords({ status: 'failed', refusals, stillShown: true }).details, [
         'the field title: the site cannot publish a post without a title; give it one',
-        'block 2 (heading): the site cannot publish a heading at level 1: the post\'s title is its level 1; use a level from 2 to 6',
+        'block 2 (heading): the site cannot publish a heading at level 1: the post’s title is its level 1; use a level from 2 to 6',
       ]);
     } finally {
       useInterfaceLanguage('en');
@@ -96,7 +96,7 @@ describe('what a status says', () => {
       assert.equal(said.tone, 'quiet');
       assert.equal(said.words, 'Scheduled: goes live once a trigger on each row has happened.');
       assert.deepEqual(said.rows, [
-        [{ words: 'on <2026-12-01>', happened: false }, { words: 'once a post is published that is of the type article or has “launch” in its title, and has the term Harbours', happened: true }],
+        [{ words: 'on <2026-12-01>', happened: false }, { words: 'once a post is published that is of the type article or has ‘launch’ in its title, and has the term Harbours', happened: true }],
         [{ words: 'once a post is published that is published between <2026-11-21> and <2026-12-31>', happened: false }],
       ]);
       assert.equal(statusWords({ status: 'scheduled', at: '2026-12-01T09:00:00Z', triggers }, moment, moment).words, 'Scheduled: goes live <2026-12-01>, once a trigger on each row has happened.');
@@ -112,11 +112,11 @@ describe('what a status says', () => {
 
   test('a scheduled post that will be refused at its moment, or would be as the site stands now, with each refusal', () => {
     const moment = (at) => `<${at.slice(0, 10)}>`;
-    const foreseen = (at) => [{ field: 'slug', name: 'refusal.address-held', values: { address: '/news/', holder: 'Another' }, reason: 'the address /news/ belongs to "Another"; change this post\'s slug or parent', foreseen: true, at }];
+    const foreseen = (at) => [{ field: 'slug', name: 'refusal.address-held', values: { address: '/news/', holder: 'Another' }, reason: 'the address /news/ belongs to ‘Another’; change this post’s slug or parent', foreseen: true, at }];
     const later = statusWords({ status: 'scheduled', at: '2026-12-24T15:00:00Z', foreseen: foreseen('2026-12-24T15:00:00Z') }, moment);
     assert.equal(later.tone, 'bad');
     assert.equal(later.words, 'Scheduled: goes live <2026-12-24>. It will be refused at <2026-12-24>:');
-    assert.deepEqual(later.details, ['the field slug: the address /news/ belongs to "Another"; change this post\'s slug or parent']);
+    assert.deepEqual(later.details, ['the field slug: the address /news/ belongs to ‘Another’; change this post’s slug or parent']);
     const triggers = [[{ published: [[{ words: 'launch' }]], since: '2026-11-20T10:00:00Z', happened: false }]];
     const now = statusWords({ status: 'scheduled', at: null, triggers, foreseen: foreseen(null) }, moment, moment);
     assert.equal(now.words, 'Scheduled: goes live once a trigger on each row has happened. It would be refused as the site stands now:');

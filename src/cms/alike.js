@@ -6,7 +6,7 @@
 
 import { sameValue } from '../format/alike.js';
 import { postValues } from './groups/values.js';
-import { languageTag, say } from './interface-language.js';
+import { languageName, languageTag, say } from './interface-language.js';
 import { refuseAtSave } from './refusals.js';
 
 /**
@@ -19,9 +19,6 @@ export function differingAlike(forms, fields, main) {
   const others = forms.filter((one) => one.language !== main);
   return fields.filter((field) => others.some(({ data }) => !sameValue(field.type, first[field.name], data?.[field.name]))).map((field) => field.label);
 }
-
-// A language, by its tag, as the interface language names it.
-export const languageName = (tag) => new Intl.DisplayNames([languageTag()], { type: 'language' }).of(tag) ?? tag;
 
 export function registerAlike(CMS, config, alike = {}) {
   const main = config.i18n?.default_locale ?? null;

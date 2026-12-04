@@ -12,7 +12,7 @@
 
 import { CELL, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
-import { languageTag, say } from '../interface-language.js';
+import { languageName, languageTag, say } from '../interface-language.js';
 import { UTC } from '../../format/time-zone.js';
 import { momentShown } from '../submissions/client.js';
 import { Download } from '../submissions/view.js';
@@ -26,15 +26,6 @@ const TOLD = { ...LINE, padding: '6px 8px', borderRadius: 4, background: 'var(--
 const SILENT = { margin: 0 };
 
 const react = () => globalThis.__SVELTIA_CMS_REACT__;
-
-// A language's name in the interface language, by a locale, whose first two parts are its tag.
-const languageName = (locale) => {
-  try {
-    return new Intl.DisplayNames([languageTag()], { type: 'language' }).of(locale.split('_').slice(0, 2).join('-')) ?? locale;
-  } catch {
-    return locale;
-  }
-};
 
 // The words of an entry for one who deletes it, with its language where it has one.
 const deleteLabel = ({ words, language }) => (language === null ? say('searchesWithoutResults.deleteOne', { words }) : say('searchesWithoutResults.deleteOneIn', { words, language: languageName(language) }));
@@ -126,7 +117,7 @@ export function searchesPage({ credential = signedInCredential, timeZone = UTC }
             h('th', { scope: 'col', style: CELL }, say('searchesWithoutResults.actions')))),
           h('tbody', null, shown.searches.map((entry) => h('tr', { key: `${entry.language ?? ''}\t${entry.words}`, 'data-words': entry.words, 'data-language': entry.language ?? undefined },
             h('th', { scope: 'row', style: ROW_HEAD }, entry.words),
-            languages ? h('td', { style: CELL }, entry.language === null ? '' : languageName(entry.language)) : null,
+            languages ? h('td', { style: CELL }, entry.language === null ? '' : languageName(entry.language, { alone: true })) : null,
             h('td', { style: NUMBER }, entry.count.toLocaleString(languageTag())),
             h('td', { style: CELL }, h('time', { dateTime: entry.last }, momentShown(entry.last, timeZone))),
             h('td', { style: CELL }, h(Delete, { entry, busy, onDelete: () => remove(entry) }))))))),

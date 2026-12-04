@@ -6,7 +6,7 @@
 // else the intake refuses of an address is its own.
 
 import { isSource, keyOf } from '../format/redirects.js';
-import { interfaceLanguage, say } from './interface-language.js';
+import { languageName, say } from './interface-language.js';
 import { plain } from './plain.js';
 import { refuseAtSave } from './refusals.js';
 
@@ -47,16 +47,6 @@ export function sharedOther(lists) {
   }
   return null;
 }
-
-// A language's name in the interface language, by its tag, with its region, as Sveltia names each
-// language's pane.
-const languageName = (tag) => {
-  try {
-    return new Intl.DisplayNames([interfaceLanguage()], { type: 'language', languageDisplay: 'standard' }).of(tag) ?? tag;
-  } catch {
-    return tag;
-  }
-};
 
 // On a site in several languages, a save whose translations share an other address stops,
 // naming it.

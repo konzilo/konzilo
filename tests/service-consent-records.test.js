@@ -488,7 +488,7 @@ describe('the consent records, for Admins', () => {
       `${ADA};2026-11-10 08:00:00;${REVISION};en-GB;/about/;Privacy settings;Save my choices;Yes;No;Yes;Yes;konzilo matomo;youtube`,
       `${ADA};2026-11-10 09:00:00;${REVISION};en-GB;/about/;Withdrawal;Withdraw consent;Yes;No;No;Yes;konzilo;matomo youtube`,
       `${BEA};2026-11-10 10:00:00;${REVISION};sv-SE;/sv/om-oss/;Banner;Reject optional;Yes;No;No;Yes;konzilo;matomo youtube`,
-      `${BEA};2026-11-10 10:05:00;${REVISION};sv-SE;/sv/om-oss/;An embed's panel;Allow one service;Yes;Yes;No;Yes;konzilo youtube;matomo`,
+      `${BEA};2026-11-10 10:05:00;${REVISION};sv-SE;/sv/om-oss/;An embed’s panel;Allow one service;Yes;Yes;No;Yes;konzilo youtube;matomo`,
       '',
     ].join('\r\n'));
     const swedish = await (await ask('/_konzilo/consent-records.csv?from=2026-11-09&to=2026-11-09&separator=comma&language=sv')).text();

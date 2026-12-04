@@ -395,7 +395,10 @@
         "type": "string",
         "control": "textarea",
         "translated": true,
-        "default": { "text": "site.settings.consent.objectionText" }
+        "default": { "text": "site.settings.consent.objectionText" },
+        "formerDefaults": [
+          "We can't see who you are, we don't follow you from one visit to the next, and we don't profile you. All we do is count the visits: how many there are, which pages are read and for how long, from which country, in which language and with which browser, and when in the day. We do so on our legitimate interest in knowing this. If you disagree, you have the right to [object]."
+        ]
       },
       "objectionObjected": {
         "type": "string",
@@ -407,19 +410,28 @@
         "type": "string",
         "control": "text",
         "translated": true,
-        "default": { "text": "site.settings.consent.objectionTitle" }
+        "default": { "text": "site.settings.consent.objectionTitle" },
+        "formerDefaults": [
+          "Don't count my visits"
+        ]
       },
       "objectionAppeal": {
         "type": "string",
         "control": "textarea",
         "translated": true,
-        "default": { "text": "site.settings.consent.objectionAppeal" }
+        "default": { "text": "site.settings.consent.objectionAppeal" },
+        "formerDefaults": [
+          "Do you really want us to stop counting your visits? We can't see who you are, and we don't follow you from one visit to the next. The figures help us understand what is valuable on the site and what we need to do better."
+        ]
       },
       "objectionConfirm": {
         "type": "string",
         "control": "text",
         "translated": true,
-        "default": { "text": "site.settings.consent.objectionConfirm" }
+        "default": { "text": "site.settings.consent.objectionConfirm" },
+        "formerDefaults": [
+          "Don't count my visits"
+        ]
       },
       "objectionCancel": {
         "type": "string",
@@ -467,7 +479,10 @@
         "type": "string",
         "control": "textarea",
         "translated": true,
-        "default": { "text": "site.settings.consent.statisticsWithoutStorageDescription" }
+        "default": { "text": "site.settings.consent.statisticsWithoutStorageDescription" },
+        "formerDefaults": [
+          "Measuring how visitors use the site, so that it can be made better. Each visit is counted from the first page, without storing anything in your browser or reading your device's properties. With your consent, the statistics also store an ID in your browser, so that a visitor who comes back is counted once."
+        ]
       },
       "marketingName": {
         "type": "string",

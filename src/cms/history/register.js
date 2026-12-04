@@ -7,17 +7,21 @@
 // The refusal of a save older than the latest offers the same dialog, with the latest save and the
 // form's changes.
 //
+// On a site in several languages the panel follows the language of the pane beside it, that
+// language's file, its values and its unsaved changes, and restores into that language alone
+// (language.js).
+//
 // The patched Sveltia asks the globals set here: the panel, `konziloHistory`, which it hands the
-// form's draft and tells of each new draft by `konziloFollow`; the refusal's button,
+// form's draft and tells of each new draft, and of its panes, by `konziloFollow`; the refusal's button,
 // `konziloCompareButton`, and what it opens, `konziloCompareLatest`; and the account and moment of a
 // file's latest save, which the refusal names, `konziloLatestSave`. It hands the core its own ways
-// of reading a file as a form does and of restoring a draft, `konziloSveltia`.
+// of reading a file as a form does, of restoring a draft and its panes, `konziloSveltia`.
 
 import { signedInCredential } from '../credential.js';
 import { made, madeButton } from '../elements.js';
 import { loadReader } from '../body/check.js';
 import { imageLibrary } from '../body/library.js';
-import { languageTag, say } from '../interface-language.js';
+import { languageName, languageTag, say } from '../interface-language.js';
 import { onReadOnly, readOnlyNow } from '../lock/read-only.js';
 import { PUBLISHING_WIDGET } from '../publishing/widget.js';
 import { PUBLISHED_WITH_WIDGET } from '../publishing-sets/widget.js';
@@ -25,6 +29,7 @@ import { sourceOf } from '../source.js';
 import { latestSaveOf, revisionsOf } from './client.js';
 import { compareForms, restoredValues } from './compare.js';
 import { bodiesBetween, wordsBetween } from './differences.js';
+import { draftIn, fileIn, ONE_LANGUAGE, paneLanguage } from './language.js';
 import { accountWords, choiceWords, latestWords, savedWords, withMoment } from './words.js';
 import './history.css';
 
@@ -43,22 +48,23 @@ const isEmpty = (value) => value === undefined || value === null || value === ''
 // What Sveltia hands the core, once it has loaded.
 const sveltia = () => globalThis.konziloSveltia;
 
-// A form as its draft holds it: its fields, its file and its values, in the one language Sveltia
-// holds them in, since each translation is a form of its own.
-function formOf(entryDraft) {
+// A form as its draft holds it in the language its History follows, that of the pane beside the
+// panel (`panes`, Sveltia's two): its fields, that language's file, null while it has none, and its
+// values in that language, since each translation has revisions of its own.
+function formOf(entryDraft, panes = sveltia()?.panes?.() ?? []) {
   const draft = entryDraft.current;
   if (!draft?.originalEntry) return null;
-  const locale = Object.keys(draft.currentValues ?? {})[0] ?? '_default';
+  const locale = paneLanguage({ panes, values: draft.currentValues ?? {} });
   return {
     draft,
     entryDraft,
     fields: draft.fields ?? [],
     collectionName: draft.collectionName,
     fileName: draft.fileName,
-    path: sveltia()?.pathOf(draft.originalEntry),
+    path: locale === ONE_LANGUAGE ? sveltia()?.pathOf(draft.originalEntry) : fileIn(draft.originalEntry, locale),
     locale,
     values: () => plain(entryDraft.current?.currentValues?.[locale] ?? {}),
-    key: `${draft.collectionName}/${draft.fileName ?? draft.originalEntry.id}`,
+    key: `${draft.collectionName}/${draft.fileName ?? draft.originalEntry.id}${locale === ONE_LANGUAGE ? '' : `/${locale}`}`,
   };
 }
 
@@ -311,14 +317,15 @@ export function registerHistory(CMS, config) {
     questionActions.firstElementChild.focus();
   });
 
-  // Fills the form with `values`, a revision's or replaced changes, as unsaved changes: the form's
-  // own unsaved changes, where it has any, after asking, kept as a draft backup and in the list.
+  // Fills the form with `values`, a revision's or replaced changes, as unsaved changes in its
+  // language alone: its own unsaved changes in that language, where it has any, after asking, kept
+  // as a draft backup and in the list; another language's are left as they are.
   const restore = async (form, values, said) => {
     const hands = sveltia();
     const draft = form.entryDraft.current;
     if (!hands || !draft || !mayRestore()) return;
     const current = form.values();
-    if (hands.modified(draft)) {
+    if (hands.modified(draftIn(draft, form.locale))) {
       if (!await askToReplace()) return;
       const kept = replaced.get(form.key) ?? [];
       kept.unshift({ at: new Date().toISOString(), values: current });
@@ -361,12 +368,16 @@ export function registerHistory(CMS, config) {
   // The panel of a form's revisions.
   globalThis.konziloHistory = (entryDraft) => {
     const panel = made('div', 'konzilo-history');
+    // On a site in several languages, the language whose revisions the panel lists.
+    const language = made('p', 'konzilo-history-language', panel);
+    language.hidden = true;
     const status = made('p', 'konzilo-history-state', panel);
     status.setAttribute('role', 'status');
     const told = made('p', 'konzilo-history-told', panel);
     told.setAttribute('role', 'status');
     const body = made('div', '', panel);
     let followed = null;
+    let followedPanes = [];
     let form = null;
     let revisions = [];
     let more = false;
@@ -375,6 +386,8 @@ export function registerHistory(CMS, config) {
 
     const draw = () => {
       body.replaceChildren();
+      language.hidden = !form || form.locale === ONE_LANGUAGE;
+      language.textContent = language.hidden ? '' : say('history.language', { language: languageName(form.locale) });
       status.textContent = state === 'loading' ? say('history.loading') : state === 'failed' ? say('history.failed') : '';
       if (state === 'failed') button(say('history.retry'), body, () => load(true));
       if (!form || state !== 'shown') return;
@@ -425,6 +438,12 @@ export function registerHistory(CMS, config) {
       }
       state = anew ? 'loading' : state;
       draw();
+      // A language with no file yet has no revisions.
+      if (!asked.path) {
+        state = 'shown';
+        draw();
+        return;
+      }
       try {
         const hands = sveltia();
         const next = await revisionsOf({
@@ -447,18 +466,21 @@ export function registerHistory(CMS, config) {
       draw();
     };
 
-    // Each new draft of the form: a save, a reload, another form shown beside the panel.
-    panel.konziloFollow = (draft) => {
+    // Each new draft of the form: a save, a reload, another form shown beside the panel; and each
+    // change of the panes, which may give the panel another language to follow.
+    panel.konziloFollow = (draft, panes = sveltia()?.panes?.() ?? []) => {
       const entry = draft?.originalEntry;
-      const key = entry ? JSON.stringify([draft.collectionName, draft.fileName, entry.id, entry.sha ?? null, sveltia()?.pathOf(entry)]) : null;
+      followedPanes = panes;
+      const locale = entry ? paneLanguage({ panes, values: draft.currentValues ?? {} }) : null;
+      const key = entry ? JSON.stringify([draft.collectionName, draft.fileName, entry.id, entry.sha ?? null, sveltia()?.pathOf(entry), locale]) : null;
       if (key === followed) return;
       followed = key;
-      form = entry ? formOf(entryDraft) : null;
+      form = entry ? formOf(entryDraft, panes) : null;
       queueMicrotask(() => load(true));
     };
     panel.konziloDraw = draw;
     panel.konziloReload = () => {
-      form = formOf(entryDraft) ?? form;
+      form = formOf(entryDraft, followedPanes) ?? form;
       void load(true);
     };
     panel.konziloSay = (key, words) => {

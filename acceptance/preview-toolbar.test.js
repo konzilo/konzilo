@@ -330,7 +330,7 @@ describe('the toolbar in the preview\'s tab', () => {
           const snapshot = await toolbar(page).ariaSnapshot();
           assert.match(snapshot, /option "1 June 2099 at \d\d:00 [^"]+: Three \(if the rest happens in time\)"/);
           assert.match(snapshot, /list "Waiting, not on the timeline:"/);
-          assert.match(snapshot, /listitem: “Four” goes live once a post is published that has “launch” in its title/);
+          assert.match(snapshot, /listitem: ‘Four’ goes live once a post is published that has ‘launch’ in its title/);
         } finally {
           WAITING.length = 0;
           await context.close();

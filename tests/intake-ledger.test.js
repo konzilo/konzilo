@@ -250,7 +250,7 @@ describe('two posts at one address', () => {
     assert.equal(second.refusals.length, 1);
     assert.equal(second.refusals[0].post.id, 'bbbbbbbbbbbb');
     assert.equal(second.refusals[0].field.name, 'slug');
-    assert.equal(second.refusals[0].reason, 'the address /first/ belongs to "A post"; change this post\'s slug or parent');
+    assert.equal(second.refusals[0].reason, 'the address /first/ belongs to ‘A post’; change this post’s slug or parent');
   });
 
   test('otherwise the one the ledger took first', () => {
@@ -270,7 +270,7 @@ describe('two posts at one address', () => {
       { [OTHER_POST]: post({ title: 'Other', slug: 'wanted' }), [THE_POST]: post({ slug: 'wanted', title: 'Early' }) },
     );
     assert.equal(second.refusals[0].post.id, 'bbbbbbbbbbbb');
-    assert.match(second.refusals[0].reason, /belongs to "Early"/);
+    assert.match(second.refusals[0].reason, /belongs to ‘Early’/);
   });
 
   test('a refused post\'s kept file holds its address', () => {
@@ -415,7 +415,7 @@ describe('the deletion guard', () => {
     assert.equal(report.total, 3);
     assert.deepEqual(report.paths, present.slice(0, 2));
     assert.equal(report.code, createHash('sha256').update(present.slice(0, 2).join('\n')).digest('hex').slice(0, 8));
-    assert.match(report.reason, /would take most of the site's posts off it/);
+    assert.match(report.reason, /would take most of the site’s posts off it/);
   });
 
   test('a code confirms exactly that deletion, and no other', () => {

@@ -86,7 +86,7 @@ describe('the Redirects page', () => {
     assert.ok(body.posts.length > 0, 'the posts a rule may lead to are listed');
     const ebba = await pageOf('ebba');
     try {
-      await ebba.page.getByText('Only an Admin may see and change the site\'s redirect rules.').waitFor({ timeout: 30_000 });
+      await ebba.page.getByText('Only an Admin may see and change the site’s redirect rules.').waitFor({ timeout: 30_000 });
       assert.equal(await ebba.page.locator('.konzilo-redirects table').count(), 0);
     } finally {
       await ebba.browser.close();

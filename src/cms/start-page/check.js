@@ -28,16 +28,3 @@ export async function lackingTranslations(id, choice, namesIn) {
   const held = await Promise.all(choice.locales.map(async (locale) => (await namesIn(`${choice.folder}/${locale}`) ?? []).includes(`${id}.md`)));
   return choice.locales.filter((_, index) => !held[index]);
 }
-
-// A language's name, by its tag among the site's `locales`, in the language of the tag `reader`:
-// the name of its language subtag (`Swedish`), or of its whole tag where another of the site's
-// languages shares the subtag (`British English`), as a language switcher names it.
-export function languageNamed(tag, locales, reader) {
-  const subtag = tag.split('-')[0];
-  const code = locales.filter((one) => one.split('-')[0] === subtag).length > 1 ? tag : subtag;
-  try {
-    return new Intl.DisplayNames([reader], { type: 'language' }).of(code) ?? tag;
-  } catch {
-    return tag;
-  }
-}

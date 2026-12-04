@@ -74,3 +74,11 @@ export function messageIn(language, about) {
 
 // Words in British English, as the command line and the build log write them.
 export const british = (words) => wordsIn(SOURCE_LANGUAGE, words);
+
+// A value as a text gives it, which places the marks round it in its language: a text as it is,
+// anything else as JSON writes it.
+export const valueShown = (value) => (typeof value === 'string' ? value : JSON.stringify(value));
+
+// A value quoted in its language's marks, `‘small’`, in Swedish `”small”`, as each item of a list
+// of allowed values is, by a text of its own, since an item of a list has no text round it.
+export const quoted = (value) => ({ name: 'about.quoted', values: { value: valueShown(value) } });

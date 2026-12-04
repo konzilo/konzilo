@@ -174,14 +174,14 @@ describe('the log of searches without results', () => {
 
         // Delete…: asked first, and a cancel keeps it; focus never falls to the page.
         const focused = (check, ...given) => page.waitForFunction(check, given, { timeout: 10_000 });
-        await row(gone).getByRole('button', { name: `Delete “${gone}”` }).click();
-        await page.getByText(`Delete “${gone}”? Its count goes for good.`, { exact: false }).waitFor();
+        await row(gone).getByRole('button', { name: `Delete ‘${gone}’` }).click();
+        await page.getByText(`Delete ‘${gone}’? Its count goes for good.`, { exact: false }).waitFor();
         await focused(() => document.activeElement?.textContent === 'Cancel');
         await page.getByRole('button', { name: 'Cancel' }).click();
-        await focused(([name]) => document.activeElement?.getAttribute('aria-label') === name, `Delete “${gone}”`);
-        await row(gone).getByRole('button', { name: `Delete “${gone}”` }).click();
-        await page.getByRole('group', { name: `Delete “${gone}”` }).getByRole('button', { name: `Delete “${gone}”` }).click();
-        await page.getByRole('status').filter({ hasText: `“${gone}” is deleted.` }).waitFor({ timeout: 30_000 });
+        await focused(([name]) => document.activeElement?.getAttribute('aria-label') === name, `Delete ‘${gone}’`);
+        await row(gone).getByRole('button', { name: `Delete ‘${gone}’` }).click();
+        await page.getByRole('group', { name: `Delete ‘${gone}’` }).getByRole('button', { name: `Delete ‘${gone}’` }).click();
+        await page.getByRole('status').filter({ hasText: `‘${gone}’ is deleted.` }).waitFor({ timeout: 30_000 });
         await focused(() => document.activeElement?.getAttribute('role') === 'status');
         await row(gone).waitFor({ state: 'detached' });
         await row(kept).waitFor();

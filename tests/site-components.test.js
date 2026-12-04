@@ -122,7 +122,7 @@ describe('a body', () => {
   });
 
   for (const [what, body, reason] of [
-    ['a value a component does not take', ':::section{surface="dark"}\nText\n:::', /the site cannot publish the setting "surface" with the value "dark"/],
+    ['a value a component does not take', ':::section{surface="dark"}\nText\n:::', /the site cannot publish the setting ‘surface’ with the value ‘dark’/],
     ['a value against its pattern, in the site\'s words', ':::section{anchor="Hours"}\nText\n:::', /"Hours" is no anchor; write lowercase letters and hyphens/],
     ['a label on a component with no text', '::breadcrumbs[Home]', /the site cannot publish the directive breadcrumbs with a label/],
     ['a leaf written as a container', ':::eyebrow\nText\n:::', /the site writes the directive eyebrow as ::eyebrow, on a line of its own/],

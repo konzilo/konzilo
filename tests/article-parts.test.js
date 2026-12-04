@@ -146,7 +146,7 @@ describe('the intake', () => {
     assert.match(fileOf(result), /^seo: \{"title":"Egen titel"\}$/m);
     const posts = (one) => one.warnings.filter(({ post }) => post);
     assert.deepEqual(posts(result).map(({ field, reason }) => [field.name, reason]), [
-      ['structured.schema', 'artiklar cannot have "AboutPage" as their structured data type, so it is left out and their default applies; choose one of Article, BlogPosting or NewsArticle'],
+      ['structured.schema', 'artiklar cannot have ‘AboutPage’ as their structured data type, so it is left out and their default applies; choose one of ‘Article’, ‘BlogPosting’ or ‘NewsArticle’'],
     ]);
     const alone = article({ structured: { schema: 'WebPage' } });
     assert.equal(/^seo:/m.test(fileOf(alone)), false);

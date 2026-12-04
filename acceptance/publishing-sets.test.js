@@ -133,7 +133,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.deepEqual(JSON.parse(forgejo.held.text), { sets: [{ members: [report, 'pressrelease'].sort().map((post) => ({ post })) }] });
 
       // Taken out, and saved: the set is no more.
-      await field().getByRole('button', { name: 'Take “The press release” out of the publishing set' }).click();
+      await field().getByRole('button', { name: 'Take ‘The press release’ out of the publishing set' }).click();
       await field().getByText('This post is published alone.').waitFor();
       await save();
       await committed(2);
@@ -180,7 +180,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       posts = posts.map((one) => (one.id === 'pressrelease' ? { ...one, status: 'live', wentOut: true } : one));
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       const dialog = page.getByRole('alertdialog');
-      await dialog.getByText('“The press release” has gone out already, so it cannot be published with this post. Take it out of the publishing set.').waitFor();
+      await dialog.getByText('‘The press release’ has gone out already, so it cannot be published with this post. Take it out of the publishing set.').waitFor();
       await dialog.getByRole('button', { name: 'OK' }).click();
       assert.match(await page.evaluate(() => window.location.hash), /\/new$/, 'nothing is saved');
 
@@ -200,14 +200,14 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       posts = [{ file: 'articles/pressrelease.md', version: 'v1', status: 'held-back', at: null, stillShown: false, id: 'pressrelease', type: 'article', title: 'The press release', heldBy: { file: 'articles/reportreport.md', id: 'reportreport', type: 'article', title: 'The report', why: 'draft', at: null } }];
       await page.goto(`${new URL(page.url()).origin}/#/collections/articles`);
       await page.getByRole('radio', { name: 'Publishing' }).click();
-      await page.getByRole('row', { name: /The press release/ }).getByText('Held back: waits for its publishing set, since "The report" is still a draft.').waitFor();
+      await page.getByRole('row', { name: /The press release/ }).getByText('Held back: waits for its publishing set, since ‘The report’ is still a draft.').waitFor();
     });
 
     test('has asked nothing outside, and broken no policy', () => {
       assert.deepEqual(seen.outside, []);
       assert.deepEqual(seen.refused, []);
       // Sveltia logs each refusal it showed, and nothing else.
-      assert.deepEqual(seen.errors.map((one) => one.split('\n')[0]).map((one) => one.replace(/: “The press release” has gone out already.*$/, '')), ['Error']);
+      assert.deepEqual(seen.errors.map((one) => one.split('\n')[0]).map((one) => one.replace(/: ‘The press release’ has gone out already.*$/, '')), ['Error']);
     });
   });
 

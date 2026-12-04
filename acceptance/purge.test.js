@@ -140,14 +140,14 @@ describe('an Admin\'s purge', () => {
     await page.reload();
     const row = page.locator(`.konzilo-deleted tr[data-path="${path}"]`);
     await row.waitFor({ timeout: 60_000 });
-    await press(page, row.getByRole('button', { name: `Purge “${title}” for good…` }));
-    const dialog = page.getByRole('dialog', { name: `Purge “${title}” for good?` });
+    await press(page, row.getByRole('button', { name: `Purge ‘${title}’ for good…` }));
+    const dialog = page.getByRole('dialog', { name: `Purge ‘${title}’ for good?` });
     await dialog.waitFor();
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'konzilo-purge-heading', 'the heading has the focus');
     assert.match(await dialog.textContent(), /There is no way back/);
     assert.match(await dialog.textContent(), /The backups keep it until they expire, and are the last way back until then\./);
     await press(page, dialog.getByRole('button', { name: 'I mean it: go on' }));
-    const box = dialog.getByRole('textbox', { name: `To purge it for good, write its name, “${title}”:` });
+    const box = dialog.getByRole('textbox', { name: `To purge it for good, write its name, ‘${title}’:` });
     await box.waitFor();
     assert.match(await dialog.textContent(), /There is no way back/, 'said again at the next step');
     assert.equal(await dialog.getByRole('button', { name: 'Purge for good', exact: true }).isDisabled(), true, 'not before the name is written');
@@ -159,7 +159,7 @@ describe('an Admin\'s purge', () => {
     await chosen.waitFor({ timeout: 30_000 });
     return { dialog, choose: () => press(page, chosen) };
   };
-  const purgedOnPage = (page, title) => page.getByText(`“${title}” was purged for good.`).waitFor({ timeout: PURGED_WITHIN });
+  const purgedOnPage = (page, title) => page.getByText(`‘${title}’ was purged for good.`).waitFor({ timeout: PURGED_WITHIN });
 
   before(async () => {
     site = await makeSite({ name: `accept-purge-${process.pid}`, people: 'anna:admin,ebba:editor' });
@@ -346,7 +346,7 @@ describe('an Admin\'s purge', () => {
           await ebba.page.getByRole('textbox', { name: 'Working name' }).waitFor({ timeout: 60_000 });
 
           const { dialog, choose } = await purgeBySteps(anna.page, { ...post, course: 'Run anyway' });
-          assert.match(await dialog.textContent(), /ebba has had Articles “.*” open since/);
+          assert.match(await dialog.textContent(), /ebba has had Articles ‘.*’ open since/);
           const loaded = ebba.page.waitForEvent('load', { timeout: 120_000 });
           await choose();
           const warned = ebba.page.getByRole('dialog', { name: 'This page loads again' });

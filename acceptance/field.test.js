@@ -852,7 +852,7 @@ describe('the body field, alone', () => {
       await editLink('the guide');
       await address().fill('lighthouse');
       await editing().getByRole('option', { name: /The lighthouse/ }).click();
-      assert.match(await about().textContent(), /The lighthouse.*Until it is published, the site shows the link's text without the link\./);
+      assert.match(await about().textContent(), /The lighthouse.*Until it is published, the site shows the link’s text without the link\./);
       await editing().locator('.confirm').click();
       await editing().waitFor({ state: 'hidden' });
       await call('flush');
@@ -936,7 +936,7 @@ describe('the body field, alone', () => {
         return shown.locator('.konzilo-link-about').textContent();
       };
       assert.match(await told('guide', 'konzilo:aaaaaaaaaaaa#the-quay'), /^The harbour guideArticle · published$/);
-      assert.match(await told('draft', 'konzilo:bbbbbbbbbbbb'), /^The lighthouseArticle · draftUntil it is published, the site shows the link's text without the link\.$/);
+      assert.match(await told('draft', 'konzilo:bbbbbbbbbbbb'), /^The lighthouseArticle · draftUntil it is published, the site shows the link’s text without the link\.$/);
       assert.match(await told('ghost', 'konzilo:999999999999'), /999999999999, which is no longer there/);
       await editLink('ghost');
       assert.match(await about().textContent(), /999999999999, which is no longer there/);
@@ -2401,7 +2401,7 @@ describe('the body field, alone', () => {
     const editing = () => page.getByRole('dialog', { name: 'Edit the form' });
     const adding = () => page.getByRole('dialog', { name: 'Add a form' });
     const which = (dialog) => dialog.getByRole('combobox', { name: 'The form' });
-    const buttonText = (dialog) => dialog.getByRole('textbox', { name: 'The button\'s text' });
+    const buttonText = (dialog) => dialog.getByRole('textbox', { name: 'The button’s text' });
     const startEditing = async (index = 0) => {
       await page.getByRole('button', { name: 'Edit the form' }).nth(index).click();
       await editing().waitFor();
@@ -2436,7 +2436,7 @@ describe('the body field, alone', () => {
       const panels = page.locator('.konzilo-form-field');
       assert.match(await panels.nth(0).textContent(), /Contact us.*Fish & chips, "now"/s);
       assert.match(await panels.nth(1).textContent(), /The newsletter/);
-      assert.doesNotMatch(await panels.nth(1).textContent(), /“/, 'and no text of its own for a button that has none');
+      assert.doesNotMatch(await panels.nth(1).textContent(), /‘/, 'and no text of its own for a button that has none');
       await call('poke');
       assert.deepEqual(await call('changes'), []);
       assert.equal(await call('value'), body);
@@ -2687,7 +2687,7 @@ describe('the body field, alone', () => {
       await call('flush');
       assert.equal(intake(await call('value')), pageFile(SIMPLE));
       assert.match(await call('value'), /^\| Item \| Price \|\n/);
-      assert.equal(await page.locator('.konzilo-table-caption.is-empty').getAttribute('data-hint'), 'The table\'s title');
+      assert.equal(await page.locator('.konzilo-table-caption.is-empty').getAttribute('data-hint'), 'The table’s title');
       await page.keyboard.type('  ', { delay: KEY_DELAY });
       await call('flush');
       assert.equal(intake(await call('value')), pageFile(SIMPLE), 'a caption of spaces is none');
@@ -3001,7 +3001,7 @@ describe('the body field, alone', () => {
       assert.equal(await latex(editing).inputValue(), 'x');
       await latex(editing).fill('\\foo');
       await editing.getByRole('button', { name: 'Done' }).click();
-      assert.match(await editing.getByRole('alert').textContent(), /cannot read "\\foo" in it; correct its LaTeX \(Temml says: Unsupported function name: \\foo\)/);
+      assert.match(await editing.getByRole('alert').textContent(), /cannot read ‘\\foo’ in it; correct its LaTeX \(Temml says: Unsupported function name: \\foo\)/);
       await latex(editing).fill('y^2');
       assert.equal(await editing.locator('.konzilo-formula-preview math annotation').textContent(), 'y^2');
       await latex(editing).fill('a $ b');
@@ -3048,7 +3048,7 @@ describe('the body field, alone', () => {
     test('the early check refuses what the intake refuses', async () => {
       const body = 'A $\\foo$ b';
       assert.equal(await call('open', body), 'editor');
-      assert.match((await call('check', body, FORMS)).reasons.join(), /cannot read "\\foo" in it; correct its LaTeX \(Temml says: Unsupported function name: \\foo\)/);
+      assert.match((await call('check', body, FORMS)).reasons.join(), /cannot read ‘\\foo’ in it; correct its LaTeX \(Temml says: Unsupported function name: \\foo\)/);
     });
   });
 
@@ -4165,7 +4165,7 @@ describe('a form from the block menu', () => {
         const adding = page.getByRole('dialog', { name: 'Add a form' });
         await adding.waitFor();
         await adding.getByRole('combobox', { name: 'The form' }).selectOption({ label: 'Contact us' });
-        await adding.getByRole('textbox', { name: 'The button\'s text' }).fill('Book the call');
+        await adding.getByRole('textbox', { name: 'The button’s text' }).fill('Book the call');
         await page.keyboard.press('Enter');
         await adding.waitFor({ state: 'detached' });
         await page.keyboard.type('After', { delay: 20 });

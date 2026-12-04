@@ -7,12 +7,13 @@
 // site runs with: the registry the site shows now and the publisher, from the consent revision of
 // the release in use, which the build writes beside its pages; each form's retention, from the
 // service's data; and the core's constants. A suggestion is what visitors will read, so it is in
-// the content's language, the site's main language, else British English, which the page says needs
-// translating; its explanation is the Admin's, in the interface language the page names (ADR 0066).
-// When an Admin copies a section, the service keeps the SHA-256 of its text, by a numbered schema
-// step of the service's data, so that a section whose text no longer has it is marked as changed,
-// for every Admin alike. An Admin's alone, an Editor told only that, and whoever may not write
-// nothing.
+// the content's language: the site's language, or on a site in several languages the one the Admin
+// chooses at the page's top, the main language as the page opens; else British English, which the
+// page says needs translating. Its explanation is the Admin's, in the interface language the page
+// names (ADR 0066). When an Admin copies a section, the service keeps the SHA-256 of its text in the
+// language copied, by a numbered schema step of the service's data, so that a section whose text in
+// that language no longer has it is marked as changed there alone, for every Admin alike. An Admin's
+// alone, an Editor told only that, and whoever may not write nothing.
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -41,6 +42,20 @@ export const PRIVACY_COPIES_STEP = `CREATE TABLE privacy_copy (
      digest TEXT NOT NULL,
      copied_at TEXT NOT NULL
    ) STRICT;`;
+
+// A later step: each copy kept by its section and its language, the tag of the site's language it
+// was copied in, or '' for a site that declares none. A copy kept before names no language, '',
+// and counts as the main language's.
+export const PRIVACY_COPIES_BY_LANGUAGE_STEP = `CREATE TABLE privacy_copy_in (
+     section TEXT NOT NULL,
+     language TEXT NOT NULL,
+     digest TEXT NOT NULL,
+     copied_at TEXT NOT NULL,
+     PRIMARY KEY (section, language)
+   ) STRICT;
+   INSERT INTO privacy_copy_in (section, language, digest, copied_at) SELECT section, '', digest, copied_at FROM privacy_copy;
+   DROP TABLE privacy_copy;
+   ALTER TABLE privacy_copy_in RENAME TO privacy_copy;`;
 
 // The most a copy takes, as JSON, and the longest ID of a section.
 const COPY_LIMIT = 4096;
@@ -83,7 +98,9 @@ const plain = (paragraph) => paragraph.map((part) => (typeof part === 'string' ?
 // the most days a link lasts and the days that record is kept after it ends, { days, recordDays },
 // as shares.js's privacyFigures() gives them; else null. `notFound`: whether the site counts the
 // addresses not found. `language`: the suggestions', and `interfaceLanguage` the explanations'.
-export function privacySections({ revision, site, forms, retention, mailed, personalShares = null, notFound, language, interfaceLanguage }) {
+// `tag`: the site's language they are for, whose names of the categories they use, else the
+// first language's.
+export function privacySections({ revision, site, forms, retention, mailed, personalShares = null, notFound, language, interfaceLanguage, tag = null }) {
   const say = (name, values) => joined(textParts(language, name, values));
   const explain = (name, values) => text(interfaceLanguage, name, values);
   const facts = factWords(language, CATALOGUES);
@@ -94,7 +111,7 @@ export function privacySections({ revision, site, forms, retention, mailed, pers
   const { services = [], departures = [] } = revision.registry;
   const publisherName = typeof revision.publisher?.name === 'string' ? revision.publisher.name.trim() : '';
   const publisher = publisherName === '' ? { gap: text(language, 'privacy.gap.publisher') } : publisherName;
-  const categories = Object.values(revision.languages ?? {})[0]?.categories ?? [];
+  const categories = (revision.languages?.[tag] ?? Object.values(revision.languages ?? {})[0])?.categories ?? [];
   const categoryName = (id) => categories.find((category) => category.id === id)?.name ?? id;
 
   const sections = [];
@@ -184,6 +201,16 @@ export function privacySections({ revision, site, forms, retention, mailed, pers
   return sections;
 }
 
+// The site's language whose texts are asked for, by its tag, `asked`, or where that is null its main
+// one: { locale, tag, main, key }, `key` what its copies are kept by, its tag, or '' on a site
+// that declares no language; null for a tag that is none of the site's languages.
+function languageOf(described, asked) {
+  const languages = described?.languages ?? [];
+  if (languages.length === 0) return asked === null ? { locale: null, tag: null, main: true, key: '' } : null;
+  const found = asked === null ? languages[0] : languages.find(({ tag }) => tag === asked);
+  return found === undefined ? null : { locale: found.locale, tag: found.tag, main: found.main === true, key: found.tag };
+}
+
 export const digestOf = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 
 // Whether a release's file holds what the page reads: a consent revision with the registry's
@@ -203,8 +230,8 @@ const holdsRegistry = (held) => isObject(held) && isObject(held.registry) && Arr
 // Gives { owns(pathname), answer(incoming, outgoing, pathname, searchParams) }.
 export function privacyTextsPage({ store, site, forms, releases, notFound, personalShares = null, adminOf, now = () => new Date(), warn = console.error }) {
   const copies = store && {
-    all: store.prepare('SELECT section, digest, copied_at FROM privacy_copy'),
-    keep: store.prepare('INSERT INTO privacy_copy (section, digest, copied_at) VALUES (?, ?, ?) ON CONFLICT (section) DO UPDATE SET digest = excluded.digest, copied_at = excluded.copied_at'),
+    all: store.prepare('SELECT section, language, digest, copied_at FROM privacy_copy'),
+    keep: store.prepare('INSERT INTO privacy_copy (section, language, digest, copied_at) VALUES (?, ?, ?, ?) ON CONFLICT (section, language) DO UPDATE SET digest = excluded.digest, copied_at = excluded.copied_at'),
   };
 
   // The consent revision of the release in use, or null where there is none to read the page
@@ -221,15 +248,17 @@ export function privacyTextsPage({ store, site, forms, releases, notFound, perso
     return holdsRegistry(held) ? held : null;
   };
 
-  // What the page is shown, in the interface language `interfaceLanguage`: { language,
-  // untranslated, sections }, each section with its digest and how it stands, `new` where no Admin
+  // What the page is shown, in the interface language `interfaceLanguage`, for the site's language
+  // `chosen`, as languageOf() gives it: { language, untranslated, sections }, and on a site in
+  // several languages `languages`, their tags, the main one first, and `contentLanguage`, the chosen
+  // one's; each section with its digest and how it stands in that language, `new` where no Admin
   // has copied it, `copied` where its text is as last copied, with when, and `changed` where it is
   // not; or { unpublished } where the release in use holds no registry.
-  const shown = (interfaceLanguage, shareFigures) => {
+  const shown = (interfaceLanguage, shareFigures, chosen) => {
     const held = revision();
     if (held === null) return { unpublished: true };
     const described = site();
-    const { language, untranslated } = suggestionLanguage(described?.language ?? null);
+    const { language, untranslated } = suggestionLanguage(chosen.locale);
     const kept = store.formSettings();
     const sections = privacySections({
       revision: held,
@@ -241,11 +270,20 @@ export function privacyTextsPage({ store, site, forms, releases, notFound, perso
       notFound,
       language,
       interfaceLanguage,
+      tag: chosen.tag,
     });
-    const copied = new Map(copies.all.all().map((row) => [row.section, row]));
+    // The copies in the chosen language, and where it is the main one, those kept before copies
+    // named their language, which count as its own.
+    const rows = copies.all.all();
+    const copied = new Map([
+      ...(chosen.main ? rows.filter((row) => row.language === '') : []),
+      ...rows.filter((row) => row.language === chosen.key),
+    ].map((row) => [row.section, row]));
+    const languages = described?.languages ?? [];
     return {
       language,
       untranslated,
+      ...(languages.length > 1 ? { languages: languages.map(({ tag }) => tag), contentLanguage: chosen.tag } : {}),
       sections: sections.map((section) => {
         const digest = digestOf(section.text);
         const last = copied.get(section.id);
@@ -274,9 +312,15 @@ export function privacyTextsPage({ store, site, forms, releases, notFound, perso
       }
       let page;
       let shareFigures;
+      let chosen;
       try {
+        // The site's language asked for, or as the page opens, its main one; a copy only in one
+        // of its languages.
+        chosen = languageOf(site(), searchParams.get('contentLanguage'));
+        if (chosen === null && given === null) chosen = languageOf(site(), null);
+        if (chosen === null) return answerJson(outgoing, 404, {});
         shareFigures = personalShares === null ? null : await personalShares();
-        page = shown(interfaceLanguage, shareFigures);
+        page = shown(interfaceLanguage, shareFigures, chosen);
       } catch (error) {
         warn(`The privacy texts could not be made: ${error.message}`);
         return answerJson(outgoing, 502, {});
@@ -287,8 +331,8 @@ export function privacyTextsPage({ store, site, forms, releases, notFound, perso
       if (section === undefined) return answerJson(outgoing, 404, {});
       // A copy of a text the Admin was not shown keeps nothing: the page is given as it stands.
       if (section.digest !== given.digest) return answerJson(outgoing, 409, page);
-      copies.keep.run(section.id, section.digest, now().toISOString());
-      return answerJson(outgoing, 200, shown(interfaceLanguage, shareFigures));
+      copies.keep.run(section.id, chosen.key, section.digest, now().toISOString());
+      return answerJson(outgoing, 200, shown(interfaceLanguage, shareFigures, chosen));
     },
   };
 }

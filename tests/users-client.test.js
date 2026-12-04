@@ -109,7 +109,7 @@ describe('the words', () => {
     });
     assert.equal(colleagueProblemsShown({ email: 'taken' }).email, 'Another account has this e-mail address already.');
     assert.equal(colleagueProblemsShown({ email: 'refused' }).email, 'Forgejo does not take this e-mail address; write another.');
-    assert.equal(refusalShown('noMail'), 'No colleague can be added until the site\'s Forgejo can send mail, since the link to choose a password comes by mail.');
+    assert.equal(refusalShown('noMail'), 'No colleague can be added until the site’s Forgejo can send mail, since the link to choose a password comes by mail.');
     assert.equal(refusalShown('something new'), 'Could not do that just now.');
     assert.equal(refusalShown('lastAdmin'), 'The site must keep at least one Admin, so this Admin keeps their role until someone else is an Admin.');
     assert.match(refusalShown('holds'), /^Forgejo deletes this account only together with what it owns/);

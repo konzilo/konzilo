@@ -232,7 +232,7 @@ describe('a page of a site whose registry asks for consent', () => {
 
   test('each embed\'s panel says, until the script runs, that it has not run, before the link to the address, and holds its player in its template alone', () => {
     const panels = [...page.querySelectorAll('figure.konzilo-embed')].map((panel) => [...panel.children].map((child) => (child.tagName === 'P' ? [child.className, child.textContent] : child.tagName.toLowerCase())));
-    const notice = ['konzilo-embed-no-script', 'The site\'s script has not run, so this content can neither ask for your consent nor load.'];
+    const notice = ['konzilo-embed-no-script', 'The site’s script has not run, so this content can neither ask for your consent nor load.'];
     assert.deepEqual(panels, [[notice, 'a', 'template'], [notice, 'a', 'template'], [notice, 'a', 'template']]);
     assert.equal(page.querySelectorAll('iframe').length, 0);
   });
@@ -1030,7 +1030,7 @@ test('a site that changes its language shows each embed\'s sentence in the new o
   const site = build();
   try {
     const notice = () => site.page('videos').querySelector('.konzilo-embed-no-script').textContent;
-    assert.equal(notice(), 'The site\'s script has not run, so this content can neither ask for your consent nor load.');
+    assert.equal(notice(), 'The site’s script has not run, so this content can neither ask for your consent nor load.');
     writeFileSync(join(site.repository, 'site-description.json'), JSON.stringify({ language: 'sv_SE', types }));
     buildAstro(site.repository);
     assert.equal(notice(), 'Webbplatsens skript har inte körts, så innehållet kan varken be om ditt samtycke eller laddas.');

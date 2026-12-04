@@ -83,7 +83,7 @@ describe('the Services form at Save', () => {
     assert.equal(refusal, [
       'Pixel, Hosts › Images 1: is a host visitors reach the site on, whose own pages need no service.',
       'Service 2, Name: the site cannot publish a service without its name.',
-      'Service 2, Stored item 1 › Lifetime: "forever" is no lifetime: session, persistent, or a duration of one unit, such as P3M or PT30M.',
+      'Service 2, Stored item 1 › Lifetime: ‘forever’ is no lifetime: session, persistent, or a duration of one unit, such as P3M or PT30M.',
     ].join(' '));
   });
 
@@ -93,10 +93,10 @@ describe('the Services form at Save', () => {
     const swedish = cmsConfig(description, { forgejo: 'https://git.example.com', repository: 'a/b', clientId: 'c', site: 'https://www.example.com', language: 'sv' });
     const own = swedish.collections.find((one) => one.name === 'settings').files.find((one) => one.name === 'services').fields[0].fields;
     const refused = (services) => check(services, { fields: own }).refusal;
-    assert.equal(refused([service({ provider: { ...PROVIDER, country: 'Ireland' } })]), 'Pixel, Leverantör › Land: "Ireland" är ingen landskod med två bokstäver, till exempel IE.');
+    assert.equal(refused([service({ provider: { ...PROVIDER, country: 'Ireland' } })]), 'Pixel, Leverantör › Land: ”Ireland” är ingen landskod med två bokstäver, till exempel IE.');
     assert.equal(refused([service({ name: '', storage: [{ ...STORED, kind: 'flash' }] })]), [
       'Tjänst 1, Namn: webbplatsen kan inte publicera en tjänst utan dess namn.',
-      'Tjänst 1, Lagrad uppgift 1 › Typ: "flash" är ingen typ av lagring; typerna är cookie, localStorage, sessionStorage och other.',
+      'Tjänst 1, Lagrad uppgift 1 › Typ: ”flash” är ingen typ av lagring; typerna är ”cookie”, ”localStorage”, ”sessionStorage” och ”other”.',
     ].join(' '));
   });
 });
@@ -110,6 +110,7 @@ const cases = {
   'service-name': [[service({ name: '' })], 'Service 1, Name: '],
   'service-necessary': [[service({ category: 'necessary' })], 'Pixel, Category: '],
   'service-category': [[service({ category: 'advertising' })], 'Pixel, Category: '],
+  'service-missing': [[service({ category: undefined })], 'Pixel, Category: '],
   'service-provider': [[service({ provider: 'P Inc' })], 'Pixel, Provider: '],
   'service-provider-name': [[service({ provider: { ...PROVIDER, name: ' ' } })], 'Pixel, Provider › Legal name: '],
   'service-country': [[service({ provider: { ...PROVIDER, country: 'ie' } })], 'Pixel, Provider › Country: '],

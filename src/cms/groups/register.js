@@ -20,8 +20,7 @@
 // Sveltia's own heading and menu of the field are left out (group.css), since the group's are
 // the core's: Revert Changes, Restore Default and Clear, over every field it covers (menu.js).
 
-import { languageName } from '../alike.js';
-import { say } from '../interface-language.js';
+import { languageName, say } from '../interface-language.js';
 import { useReadOnly } from '../lock/read-only.js';
 import { plain } from '../plain.js';
 import { refuseAtSave } from '../refusals.js';

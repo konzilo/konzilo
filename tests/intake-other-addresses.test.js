@@ -60,7 +60,7 @@ describe('a post\'s other addresses on a site in several languages', () => {
       [EN]: english({ otherAddresses: [{ address: '/lamps/' }, { address: '/both/' }] }),
       [SV]: swedish({ otherAddresses: [{ address: '/both/' }] }),
     }, inTwo);
-    assert.deepEqual(told(result.refusals), [['Lyktor', 'otherAddresses', 'the address /both/ belongs to "Lamps"; choose another']]);
+    assert.deepEqual(told(result.refusals), [['Lyktor', 'otherAddresses', 'the address /both/ belongs to ‘Lamps’; choose another']]);
     assert.deepEqual(result.refusals[0].file, SV);
     // Coupled, as translations are by default, the refused one holds the other back, and stays
     // refused, though nothing then holds the address it gave (ADR 0084).
@@ -74,7 +74,7 @@ describe('a post\'s other addresses on a site in several languages', () => {
       [EN]: english({ translationsTogether: false, otherAddresses: [{ address: '/lamps/' }, { address: '/both/' }] }),
       [SV]: swedish({ translationsTogether: false, otherAddresses: [{ address: '/both/' }] }),
     }, inTwo);
-    assert.deepEqual(told(result.refusals), [['Lyktor', 'otherAddresses', 'the address /both/ belongs to "Lamps"; choose another']]);
+    assert.deepEqual(told(result.refusals), [['Lyktor', 'otherAddresses', 'the address /both/ belongs to ‘Lamps’; choose another']]);
     assert.deepEqual(othersIn(result, 'articles/en-GB/lamps.md'), [{ address: '/both/', answer: 301 }, { address: '/lamps/', answer: 301 }]);
   });
 
@@ -83,7 +83,7 @@ describe('a post\'s other addresses on a site in several languages', () => {
       [EN]: english({ otherAddresses: [{ address: '/both/', answer: '301' }] }),
       [SV]: swedish({ otherAddresses: [{ address: '/both/', answer: '302' }] }),
     }, inTwo);
-    assert.deepEqual(told(result.refusals), [['Lyktor', 'otherAddresses', 'the address /both/ belongs to "Lamps"; choose another']]);
+    assert.deepEqual(told(result.refusals), [['Lyktor', 'otherAddresses', 'the address /both/ belongs to ‘Lamps’; choose another']]);
   });
 
   test('read lists the same in each translation as written before: the main language\'s holds each address, and the others\' copies are left out with a warning naming the post and the address', () => {
@@ -93,8 +93,8 @@ describe('a post\'s other addresses on a site in several languages', () => {
     assert.deepEqual(othersIn(result, 'articles/en-GB/lamps.md'), [{ address: '/campaign/', answer: 302 }, { address: '/lamps/', answer: 301 }]);
     assert.deepEqual(othersIn(result, 'articles/sv-SE/lyktor.md'), []);
     assert.deepEqual(told(ofPosts(result)), [
-      ['Lyktor', 'otherAddresses', 'the other address /campaign/ is the en-GB translation\'s too, which holds it, so it is left out here; take it out of this translation\'s list'],
-      ['Lyktor', 'otherAddresses', 'the other address /lamps/ is the en-GB translation\'s too, which holds it, so it is left out here; take it out of this translation\'s list'],
+      ['Lyktor', 'otherAddresses', 'the other address /campaign/ is the en-GB translation’s too, which holds it, so it is left out here; take it out of this translation’s list'],
+      ['Lyktor', 'otherAddresses', 'the other address /lamps/ is the en-GB translation’s too, which holds it, so it is left out here; take it out of this translation’s list'],
     ]);
   });
 
@@ -104,7 +104,7 @@ describe('a post\'s other addresses on a site in several languages', () => {
     const first = run({ [EN]: english({ ...apart, otherAddresses: list }), [SV]: swedish({ ...apart, otherAddresses: list }) }, inThree);
     // The German translation, added later, is refused, since the address is the English one's first.
     const result = run({ [EN]: english({ ...apart, otherAddresses: list }), [SV]: swedish({ ...apart, otherAddresses: list }), [DE]: german({ ...apart, otherAddresses: [...list, { address: '/laternen/' }] }) }, inThree, { ledger: first.ledger });
-    assert.deepEqual(told(result.refusals), [['Laternen', 'otherAddresses', 'the address /lamps/ belongs to "Lamps"; choose another']]);
+    assert.deepEqual(told(result.refusals), [['Laternen', 'otherAddresses', 'the address /lamps/ belongs to ‘Lamps’; choose another']]);
     assert.deepEqual(othersIn(result, 'articles/en-GB/lamps.md'), [{ address: '/lamps/', answer: 301 }]);
     assert.deepEqual(othersIn(result, 'articles/sv-SE/lyktor.md'), []);
     assert.equal(ofPosts(result).length, 1);
@@ -116,7 +116,7 @@ describe('a post\'s other addresses on a site in several languages', () => {
     assert.deepEqual(result.refusals, []);
     assert.deepEqual(othersIn(result, 'articles/sv-SE/lyktor.md'), [{ address: '/lamps/', answer: 301 }]);
     assert.deepEqual(othersIn(result, 'articles/de-DE/laternen.md'), []);
-    assert.deepEqual(told(ofPosts(result)), [['Laternen', 'otherAddresses', 'the other address /lamps/ is the sv-SE translation\'s too, which holds it, so it is left out here; take it out of this translation\'s list']]);
+    assert.deepEqual(told(ofPosts(result)), [['Laternen', 'otherAddresses', 'the other address /lamps/ is the sv-SE translation’s too, which holds it, so it is left out here; take it out of this translation’s list']]);
   });
 
   test('answer as a gone post\'s do where their translation is absent, a draft of a post whose translations are uncoupled', () => {

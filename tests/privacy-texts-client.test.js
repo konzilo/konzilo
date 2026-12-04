@@ -25,7 +25,7 @@ function service(status, body) {
   const asked = [];
   const ask = async (address, { method = 'GET', headers, body: sent }) => {
     const url = new URL(address, 'http://admin');
-    asked.push({ path: url.pathname, language: url.searchParams.get('language'), method, authorization: headers.authorization, type: headers['content-type'] ?? null, body: sent === undefined ? null : JSON.parse(sent) });
+    asked.push({ path: url.pathname, language: url.searchParams.get('language'), ...(url.searchParams.has('contentLanguage') ? { contentLanguage: url.searchParams.get('contentLanguage') } : {}), method, authorization: headers.authorization, type: headers['content-type'] ?? null, body: sent === undefined ? null : JSON.parse(sent) });
     return { ok: status < 400, status, json: async () => body };
   };
   return { asked, ask };
@@ -48,6 +48,14 @@ describe('asking the service', () => {
     const stand = service(200, copied);
     assert.deepEqual(await copyPrivacyText({ credential: () => 'token mine', section: SECTION, ask: stand.ask }), { page: copied });
     assert.deepEqual(stand.asked, [{ path: '/_konzilo/privacy-texts', language: 'en', method: 'POST', authorization: 'token mine', type: 'application/json', body: { section: 'hosting', digest: SECTION.digest } }]);
+  });
+
+  test('on a site in several languages, reads and keeps the sections in the language chosen', async () => {
+    const swedish = { ...PAGE, language: 'sv', languages: ['en-GB', 'sv-SE'], contentLanguage: 'sv-SE' };
+    const stand = service(200, swedish);
+    assert.deepEqual(await readPrivacyTexts({ credential: () => 'token mine', contentLanguage: 'sv-SE', ask: stand.ask }), { page: swedish });
+    await copyPrivacyText({ credential: () => 'token mine', section: SECTION, contentLanguage: 'sv-SE', ask: stand.ask });
+    assert.deepEqual(stand.asked.map(({ method, contentLanguage }) => ({ method, contentLanguage })), [{ method: 'GET', contentLanguage: 'sv-SE' }, { method: 'POST', contentLanguage: 'sv-SE' }]);
   });
 
   test('says a text changed before it was copied, with the page as it stands', async () => {

@@ -5,11 +5,11 @@
 // test repository's, leaves the check to the build.
 
 import { signedInCredential } from '../credential.js';
-import { languageTag, say } from '../interface-language.js';
+import { languageName, languageTag, say } from '../interface-language.js';
 import { plain } from '../plain.js';
 import { refuseAtSave } from '../refusals.js';
 import { sourceOf, sourceReader } from '../source.js';
-import { lackingTranslations, languageNamed, startPageChoice } from './check.js';
+import { lackingTranslations, startPageChoice } from './check.js';
 
 export function registerStartPage(CMS, config) {
   const choice = startPageChoice(config);
@@ -24,7 +24,7 @@ export function registerStartPage(CMS, config) {
       if (typeof id !== 'string' || id === '') return;
       const lacking = await lackingTranslations(id, choice, (folder) => reader.names(folder));
       if (lacking.length === 0) return;
-      const languages = new Intl.ListFormat(languageTag(), { type: 'conjunction' }).format(lacking.map((tag) => languageNamed(tag, choice.locales, languageTag())));
+      const languages = new Intl.ListFormat(languageTag(), { type: 'conjunction' }).format(lacking.map((tag) => languageName(tag)));
       refuseAtSave(say('startPage.lacking', { languages }), say('startPage.refused'));
     },
   });

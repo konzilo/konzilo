@@ -313,15 +313,15 @@
   },
   {
     "module": "@sveltia/cms/npm/index.js",
-    "why": "Every form's History shows its revisions from the source repository's history, with the account that pushed each as Forgejo recorded it, and compares and restores them (ADR 0074): the core's own panel in place of Sveltia's list of commits, which names each commit's author as the commit says, and offers neither. It follows the form the panel is shown beside.",
+    "why": "Every form's History shows its revisions from the source repository's history, with the account that pushed each as Forgejo recorded it, and compares and restores them (ADR 0074): the core's own panel in place of Sveltia's list of commits, which names each commit's author as the commit says, and offers neither. It follows the form the panel is shown beside, and the panes, whose languages tell it which language's revisions to list on a site in several.",
     "find": "A(()=>{if(!B(s))return;let e=B(s);wn(()=>c(e))});{let t=k(()=>J(`entry_sidebar.history.title`));Of(e,{get title(){return B(t)},children:(e,t)=>{var n=q(),s=H(n),",
-    "replace": "A(()=>{if(globalThis.konziloHistory||!B(s))return;let e=B(s);wn(()=>c(e))});{let t=k(()=>J(`entry_sidebar.history.title`)),konziloDraft=n;Of(e,{get title(){return B(t)},children:(e,t)=>{if(globalThis.konziloHistory){let n=globalThis.konziloHistory(konziloDraft);L(()=>{n.konziloFollow(konziloDraft.current)}),U(e,n);return}var n=q(),s=H(n),"
+    "replace": "A(()=>{if(globalThis.konziloHistory||!B(s))return;let e=B(s);wn(()=>c(e))});{let t=k(()=>J(`entry_sidebar.history.title`)),konziloDraft=n;Of(e,{get title(){return B(t)},children:(e,t)=>{if(globalThis.konziloHistory){let n=globalThis.konziloHistory(konziloDraft);L(()=>{n.konziloFollow(konziloDraft.current,[Xl.current,su.current])}),U(e,n);return}var n=q(),s=H(n),"
   },
   {
     "module": "@sveltia/cms/npm/index.js",
-    "why": "A revision is read through the same format the form's file is read with, the core's own among them, into the values Sveltia holds a form's in, and restoring one fills the form as unsaved changes, as Sveltia restores a draft backup, with the changes it replaces kept as one first (ADR 0074). The core is handed Sveltia's own ways of doing each. A deleted entry restored outside a form is fetched into Sveltia by its own check for changes, before its form opens (ADR 0077).",
+    "why": "A revision is read through the same format the form's file is read with, the core's own among them, into the values Sveltia holds a form's in, and restoring one fills the form as unsaved changes, as Sveltia restores a draft backup, with the changes it replaces kept as one first (ADR 0074). The core is handed Sveltia's own ways of doing each, and the two panes, whose languages tell it which language's revisions a form's History follows. A deleted entry restored outside a form is fetched into Sveltia by its own check for changes, before its form opens (ADR 0077).",
     "find": "dje=e=>{_6.delete(e)},",
-    "replace": "dje=e=>{_6.delete(e)},konziloHands=(globalThis.konziloSveltia={parse:async({text:e,path:t,collectionName:n,fileName:r})=>Ri(await globalThis.konziloParseEntryFile({text:e,path:`${t}#konzilo-revision`,folder:{collectionName:n,fileName:r}})??{}),pathOf:e=>vt(e)[0],modified:e=>ll(e),saveBackup:e=>fxe(e),restore:(e,t)=>V1({backup:t,draft:e}),entries:()=>Te.current,refresh:()=>Nm()}),"
+    "replace": "dje=e=>{_6.delete(e)},konziloHands=(globalThis.konziloSveltia={parse:async({text:e,path:t,collectionName:n,fileName:r})=>Ri(await globalThis.konziloParseEntryFile({text:e,path:`${t}#konzilo-revision`,folder:{collectionName:n,fileName:r}})??{}),pathOf:e=>vt(e)[0],modified:e=>ll(e),saveBackup:e=>fxe(e),restore:(e,t)=>V1({backup:t,draft:e}),panes:()=>[Xl.current,su.current],entries:()=>Te.current,refresh:()=>Nm()}),"
   },
   {
     "module": "@sveltia/cms/npm/chunks/init-BNH7Gwj6.js",

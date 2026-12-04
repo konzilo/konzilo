@@ -103,8 +103,8 @@ function RuleForm({ initial, held, busy, onSave, onCancel }) {
 // What a row says of where it leads.
 function targetCell(h, target) {
   if (target === null) return h('span', { className: 'konzilo-redirects-note' }, say('redirects.noTarget'));
-  if (target.post) return h('span', null, `“${target.post.title}”`, target.post.address ? [' ', h('code', { key: 'a' }, target.post.address)] : null);
-  if (target.term) return h('span', null, `“${target.term.title}”`, target.term.address ? [' ', h('code', { key: 'a' }, target.term.address)] : null);
+  if (target.post) return h('span', null, say('redirects.leadsToTitle', { title: target.post.title }), target.post.address ? [' ', h('code', { key: 'a' }, target.post.address)] : null);
+  if (target.term) return h('span', null, say('redirects.leadsToTitle', { title: target.term.title }), target.term.address ? [' ', h('code', { key: 'a' }, target.term.address)] : null);
   return h('code', null, target.to);
 }
 
