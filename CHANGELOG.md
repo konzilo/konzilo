@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.26.0] – 2026-12-04
+
 ### Added
 
 - On a site in several languages each language's pane of a post's form says in its header, beside the choice of language, how that language stands: its publish status in a word or two, *Live*, *Being published*, *Publishing failed*, *Scheduled*, *Held back*, *Draft* or *Not saved yet*, from that language's own file, so that a translation still a draft shows as such beside a live original, and a warning in words where the publish status warns, *Scheduled, will be refused* or *Held back, will stay held*; or that the language is *Disabled for this post*, with *Enable* there, in the words Sveltia's own switcher and its notice in the pane use (ADR 0064). Who holds the form is still said once, in the line above it. A pane that holds the preview, and a site in one language, show nothing new.
