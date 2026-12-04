@@ -351,9 +351,21 @@ const cases = {
   }, { languages: ['sv_SE', 'en_GB'], taxonomies: { category: { label: 'C', plural: 'Cs', collection: 'categories' } }, types: { story: { label: 'A', plural: 'As', collection: 'articles', address: '/{slug}/', elements: ['paragraph'], fields: { categories: { taxonomy: 'category' } } } } }), { field: 'categories' }],
   'term-differs': [() => run({
     'articles/sv-SE/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }),
-    'categories/sv-SE/tttttttttttt.json': { name: 'Nyheter', description: 'Det nya' },
+    'categories/sv-SE/pppppppppppp.json': { name: 'Allt' },
+    'categories/en-GB/pppppppppppp.json': { name: 'All' },
+    'categories/sv-SE/tttttttttttt.json': { name: 'Nyheter', description: 'Det nya', parent: 'pppppppppppp' },
     'categories/en-GB/tttttttttttt.json': { name: 'News', description: 'What is new' },
-  }, { languages: ['sv_SE', 'en_GB'], taxonomies: { category: { label: 'C', plural: 'Cs', collection: 'categories' } }, types: { story: { label: 'A', plural: 'As', collection: 'articles', address: '/{slug}/', elements: ['paragraph'], fields: { categories: { taxonomy: 'category' } } } } }), { field: 'categories' }],
+  }, { languages: ['sv_SE', 'en_GB'], taxonomies: { category: { label: 'C', plural: 'Cs', collection: 'categories', hierarchical: true } }, types: { story: { label: 'A', plural: 'As', collection: 'articles', address: '/{slug}/', elements: ['paragraph'], fields: { categories: { taxonomy: 'category' } } } } }), { field: 'categories' }],
+  'term-alt-translation': [() => run({
+    'articles/en-GB/aaaaaaaaaaaa.md': article({ headline: 'A', authors: ['tttttttttttt'] }),
+    'authors/sv-SE/tttttttttttt.json': { name: 'Ada', image: { src: '/media/ada-aaaaaaaaaa.jpg', alt: 'Ada på kajen' } },
+    'authors/en-GB/tttttttttttt.json': { name: 'Ada', image: { src: '/media/ada-aaaaaaaaaa.jpg' } },
+  }, { ...withAuthors, language: undefined, languages: ['sv_SE', 'en_GB'] }), { file: 'authors/en-GB/tttttttttttt.json' }, 'warning'],
+  'term-image-differs': [() => run({
+    'articles/en-GB/aaaaaaaaaaaa.md': article({ headline: 'A', authors: ['tttttttttttt'] }),
+    'authors/sv-SE/tttttttttttt.json': { name: 'Ada', image: { src: '/media/ada-aaaaaaaaaa.jpg', alt: 'Ada på kajen' } },
+    'authors/en-GB/tttttttttttt.json': { name: 'Ada', image: { src: '/media/other-bbbbbbbbbb.jpg', alt: 'Ada on the quay' } },
+  }, { ...withAuthors, language: undefined, languages: ['sv_SE', 'en_GB'] }), { file: 'authors/en-GB/tttttttttttt.json' }, 'warning'],
   'term-parent': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }), 'categories/tttttttttttt.json': { name: 'News', parent: 'gone00000000' } }), { field: 'categories' }],
   'term-loop': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }), 'categories/tttttttttttt.json': { name: 'News', parent: 'tttttttttttt' } }), { field: 'categories' }],
   'term-gone': [() => onePost({ categories: ['gone00000000'] }), { field: 'categories' }],
@@ -582,7 +594,7 @@ for (const [key, [make, about, kind = 'refusal']] of Object.entries(cases)) {
 // A refusal or a warning that names a language names it as an editor meets it, in each interface
 // language, never by its tag.
 test('a term\'s, a field\'s and a setting\'s refusals and warnings name a language by its name, never its tag', () => {
-  for (const [key, kind] of [['term-main', 'refusal'], ['term-differs', 'refusal'], ['alike-differs', 'warning'], ['translation-lacks', 'warning'], ['setting-translation', 'warning'], ['setting-insert-translation', 'warning']]) {
+  for (const [key, kind] of [['term-main', 'refusal'], ['term-differs', 'refusal'], ['term-alt-translation', 'warning'], ['term-image-differs', 'warning'], ['alike-differs', 'warning'], ['translation-lacks', 'warning'], ['setting-translation', 'warning'], ['setting-insert-translation', 'warning']]) {
     const result = cases[key][0]();
     const found = (kind === 'warning' ? result.warnings : result.refusals).find((one) => one.name === nameOf(key, kind));
     assert.doesNotMatch(found.reason, /\b[a-z]{2}[-_][A-Z]{2}\b/, key);
