@@ -604,6 +604,13 @@ describe('the search page\'s and a feed\'s address in each language', () => {
     assert.equal(several({ address, search: { sv_SE: '/sok/', en_GB: '/nyheter/sok/' } }).search.address.en_GB, '/nyheter/sok/');
   });
 
+  test('refuses a search page at a feed\'s address in a language, and lets it take another language\'s feed\'s word', () => {
+    assert.throws(() => several({ search: { sv_SE: '/sok/', en_GB: '/search/' }, feed: { sv_SE: '/sok/', en_GB: '/feed/' } }), /search\.address\.sv_SE: \/sok\/ could be the address of the feed of types\.post too, at \/sok\/, in sv_SE/);
+    assert.throws(() => several({ search: '/region/x/feed/' }), /search\.address: \/region\/x\/feed\/ could be the address of the feed of taxonomies\.region too, at \/region\/\{slug\}\/feed\//);
+    assert.throws(() => siteDescription({ language: 'sv_SE', search: { address: '/sok/' }, types: types('/sok/') }), /search\.address: \/sok\/ could be the address of the feed of types\.post too, at \/sok\//, 'and on a site in one language');
+    assert.equal(several({ search: { sv_SE: '/feed/', en_GB: '/search/' }, feed: { sv_SE: '/flode/', en_GB: '/feed/' } }).search.address.sv_SE, '/feed/');
+  });
+
   test('is one path alone on a site in one language', () => {
     const one = (given) => siteDescription({ language: 'sv_SE', types: types('/flode/'), taxonomies: taxonomy('/region/{slug}/flode/'), ...given });
     assert.throws(() => one({ search: { address: { sv_SE: '/sok/' } } }), /search\.address: only a site with several languages gives the search page an address in each language; give it one address/);

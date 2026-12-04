@@ -1558,15 +1558,11 @@ function feedsOf(types, taxonomies, languages, problems) {
     ...Object.values(types).filter((type) => type?.feed != null).map((type) => [`types.${type.name}`, type.feed]),
     ...Object.values(taxonomies).filter((taxonomy) => taxonomy?.feed != null).map((taxonomy) => [`taxonomies.${taxonomy.name}`, taxonomy.feed]),
   ];
-  const meet = (a, b) => {
-    const [x, y] = [a.slice(1, -1).split('/'), b.slice(1, -1).split('/')];
-    return x.length === y.length && x.every((segment, i) => segment === y[i] || segment === '{slug}' || y[i] === '{slug}');
-  };
   const told = new Set();
   for (const { locale } of languages.length > 1 ? languages : [{ locale: null }]) {
     feeds.forEach(([path, given], index) => {
       const feed = inLocale(given, locale);
-      const other = feeds.slice(0, index).find(([, earlier]) => meet(inLocale(earlier, locale), feed));
+      const other = feeds.slice(0, index).find(([, earlier]) => feedsMeet(inLocale(earlier, locale), feed));
       if (!other) return;
       const own = typeof given === 'string' && typeof other[1] === 'string';
       const problem = `${path}.feed${typeof given === 'string' ? '' : `.${locale}`}: ${feed} could be the address of the feed of ${other[0]} too, at ${inLocale(other[1], locale)}${own ? '' : `, in ${locale}`}`;
@@ -1574,6 +1570,13 @@ function feedsOf(types, taxonomies, languages, problems) {
       told.add(problem);
     });
   }
+}
+
+// Whether two feeds' addresses, or a feed's and the search page's, could be
+// one: where every segment of one is the other's or `{slug}`.
+function feedsMeet(a, b) {
+  const [x, y] = [a.slice(1, -1).split('/'), b.slice(1, -1).split('/')];
+  return x.length === y.length && x.every((segment, i) => segment === y[i] || segment === '{slug}' || y[i] === '{slug}');
 }
 
 // A template reads a field or a setting as `entry.data.<name>`.
@@ -1757,7 +1760,9 @@ function takesPart(declared, address, searched, path, problems) {
 // /news/search/, is refused, since its posts are what that folder is for; a
 // type at the root, as /{slug}/ and /{path}/ are, could give any address, and
 // the intake refuses the one post that would take the search page's (two
-// types' addresses are left to their posts the same way).
+// types' addresses are left to their posts the same way). A feed, a type's or
+// a term's, that could have the search page's address in a language is
+// refused as well.
 function searchOf(search, { types, taxonomies, languages }, problems) {
   if (search === undefined) return null;
   if (!isObject(search)) {
@@ -1792,6 +1797,17 @@ function searchOf(search, { types, taxonomies, languages }, problems) {
       if (stepsGive(addressSteps(one), page.slice(1, -1).split('/'), (token) => token === 'path')) {
         tell(`taxonomies.${taxonomy.name}.address: ${one} can give a term the search page's address, ${page}; give the search page an address outside ${folder}`);
       }
+    }
+    // And so is a feed's, a type's or a term's, in the same language.
+    const feeds = [
+      ...Object.values(types).filter((type) => type?.feed != null).map((type) => [`types.${type.name}`, type.feed]),
+      ...Object.values(taxonomies).filter((taxonomy) => taxonomy?.feed != null).map((taxonomy) => [`taxonomies.${taxonomy.name}`, taxonomy.feed]),
+    ];
+    for (const [path, given] of feeds) {
+      const feed = inLocale(given, locale);
+      if (!feedsMeet(page, feed)) continue;
+      const own = typeof address === 'string' && typeof given === 'string';
+      tell(`search.address${typeof address === 'string' ? '' : `.${locale}`}: ${page} could be the address of the feed of ${path} too, at ${feed}${own ? '' : `, in ${locale}`}`);
     }
   }
   return { address };
