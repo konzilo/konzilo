@@ -287,7 +287,7 @@ Every package that `package-lock.json` names, on every platform, with the versio
 | [`dom-serializer`](https://www.npmjs.com/package/dom-serializer) | 2.0.0 | MIT |
 | [`domelementtype`](https://www.npmjs.com/package/domelementtype) | 2.3.0 | BSD-2-Clause |
 | [`domhandler`](https://www.npmjs.com/package/domhandler) | 5.0.3 | BSD-2-Clause |
-| [`dompurify`](https://www.npmjs.com/package/dompurify) | 3.4.17 | (MPL-2.0 OR Apache-2.0) |
+| [`dompurify`](https://www.npmjs.com/package/dompurify) | 3.5.1 | (MPL-2.0 OR Apache-2.0) |
 | [`domutils`](https://www.npmjs.com/package/domutils) | 3.2.2 | BSD-2-Clause |
 | [`dset`](https://www.npmjs.com/package/dset) | 3.1.4 | MIT |
 | [`entities`](https://www.npmjs.com/package/entities) | 4.5.0 | BSD-2-Clause |
