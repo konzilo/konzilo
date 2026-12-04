@@ -8,6 +8,8 @@
 
 import { forPaneOf, paneLocaleOf } from '../form-language.js';
 import { PLACE_EVENT } from '../preview/paths.js';
+import { holdParts, showAlongside } from '../scroll-together.js';
+import { blockByPath, bodyBlocks } from './place.js';
 import { tellPreview } from './tell.js';
 
 const RING_FOR = 1600;
@@ -67,7 +69,7 @@ const element = (tag, className, parent) => {
 const sameBytes = (one, other) => one.replace(/\r\n?/g, '\n').trimEnd() === other.replace(/\r\n?/g, '\n').trimEnd();
 
 // `withPreview: false` for a field within another, the structure field's, which answers the
-// preview's clicks and tells it of its own.
+// preview's clicks and tells it of its own, and stands beside another language's form by its rows.
 // `frames`: those an image's focal point is moved by in its dialog, the site's aspect ratios
 // (image/frames.js). `site`: what the field knows of the site, its forms, its post lists and its
 // internal links, as makeEditor() takes it (crepe.js), and `directives` as it takes it.
@@ -304,15 +306,31 @@ export function mountBodyField(host, { value: given, changed, elements, directiv
     ring(frame, block);
   };
   // A click in the field, or the arrows moving to another block, shows that block in the preview
-  // of the field's language.
+  // of the field's language, and in another language's form beside it (scroll-together.js).
   const told = (event) => {
     const view = editor?.view;
-    if (mode === 'editor' && view?.dom.contains(event.target)) tellPreview(view, event, paneLocaleOf(frame));
+    if (mode !== 'editor' || !view?.dom.contains(event.target)) return;
+    const block = tellPreview(view, event, paneLocaleOf(frame));
+    if (block) showAlongside(frame, block.path);
+  };
+  // The element ProseMirror draws a block in, where it is one.
+  const drawn = (pos) => {
+    const shown = editor.view.nodeDOM(pos);
+    return shown?.nodeType === Node.ELEMENT_NODE ? shown : null;
   };
   if (withPreview) {
     globalThis.addEventListener(PLACE_EVENT, placed);
     visual.addEventListener('click', told);
     visual.addEventListener('keyup', told);
+    // Its blocks, by their place among the body's blocks, which another language's form beside
+    // it scrolls together with; none while it shows the Markdown.
+    holdParts(frame, {
+      parts: () => (mode === 'editor' && editor ? bodyBlocks(editor.view.state.doc).map(({ from }, at) => ({ key: String(at), element: drawn(from) })) : []),
+      find: (path) => {
+        const found = mode === 'editor' && editor ? blockByPath(editor.view.state.doc, path) : null;
+        return found && drawn(found.pos);
+      },
+    });
   }
   fieldOpened(field);
   // The latest opening, which a value from outside and the toggle start anew.

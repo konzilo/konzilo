@@ -219,7 +219,9 @@ export function registerGroups(CMS, config, groups = {}) {
         // A field with no label of its own keeps it, hidden, for the controls that name themselves
         // by it, which a screen reader still reads.
         const unlabelled = member.labelled === false;
-        return h('div', { key: member.name, className: `konzilo-group-field${unlabelled ? ' konzilo-group-unlabelled' : ''}`, 'data-key-path': one ? name : `${name}.${member.name}`, 'data-field-type': member.widget ?? 'string' },
+        // Marked as a part of the group, by which another language's form beside it scrolls
+        // together with it, field by field (scroll-together.js).
+        return h('div', { key: member.name, className: `konzilo-group-field${unlabelled ? ' konzilo-group-unlabelled' : ''}`, 'data-key-path': one ? name : `${name}.${member.name}`, 'data-konzilo-part': member.name, 'data-field-type': member.widget ?? 'string' },
           unlabelled ? h('span', { id: `${id}-label`, hidden: true }, member.label) : h('div', { className: 'konzilo-group-label' },
             h('span', { id: `${id}-label` }, member.label),
             member.required === true && !followed ? h('span', { className: 'konzilo-group-required', 'aria-hidden': true }, '*') : null),

@@ -1,0 +1,247 @@
+// Two languages' forms side by side in real Sveltia, on the suites' site in two languages
+// (tests/lib/two-languages.js): scrolled with the wheel, they line up field by field inside the
+// core's field groups, their bodies block by block and their structure fields row by row; a click
+// in one body brings the same block into sight in the other form; and with sync scrolling off,
+// nothing moves (ADR 0064).
+
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+
+import { cmsConfig } from '../src/cms/config.js';
+import { siteDescription } from '../src/site-description.js';
+import { declared as twoLanguages } from '../tests/lib/two-languages.js';
+import { openNew } from './lib/editor.js';
+import { openFieldPage } from './lib/field-page.js';
+
+// Each body's blocks: the English short where the Swedish is long and the other way round, so that
+// two bodies of about one height hold their paragraphs at quite different heights, and the English
+// two more, which have none to stand beside.
+const LONG = 'and the lamps along the quay were lit one by one as the evening came in from the sea, ';
+const paragraphs = (words, count, longWhen) => Array.from({ length: count }, (_, at) => `${words} ${at}. ${longWhen(at) ? LONG.repeat(6) : ''}`.trim());
+const BODY = Object.freeze({
+  'en-GB': paragraphs('Paragraph', 26, (at) => at % 2 === 1),
+  'sv-SE': paragraphs('Stycke', 24, (at) => at % 2 === 0),
+});
+// Each structure field's rows, more of them in Swedish.
+const ROWS = Object.freeze({ 'en-GB': paragraphs('Row', 40, () => false), 'sv-SE': paragraphs('Rad', 60, () => false) });
+
+describe('two languages\' forms side by side', () => {
+  let site;
+  let page;
+  let seen;
+
+  const formOf = (locale) => page.locator(`.pane[data-mode="edit"][data-locale="${locale}"]`);
+  // What a pane scrolls, by the language of its form.
+  const AREA = (locale) => `.pane[data-mode="edit"][data-locale="${locale}"] [id$="-pane-body"] > div`;
+  const scrollTopOf = (locale) => page.locator(AREA(locale)).evaluate((area) => area.scrollTop);
+  const setSyncScrolling = (on) => page.evaluate((value) => {
+    const view = globalThis.konziloEditorView;
+    view.current = { ...view.current, syncScrolling: value };
+  }, on);
+  // A form scrolled to its top, as its own scrollbar would, which nothing follows.
+  const toTop = (locale) => page.locator(AREA(locale)).evaluate((area) => {
+    area.scrollTop = 0;
+  });
+  // Until neither pane has moved for a while, the wheel's own scrolling and what follows it done.
+  const settled = async () => {
+    let last = '';
+    for (let still = 0, waited = 0; still < 4 && waited < 5000; waited += 100) {
+      await page.waitForTimeout(100);
+      const now = `${await scrollTopOf('en-GB')}/${await scrollTopOf('sv-SE')}`;
+      still = now === last ? still + 1 : 0;
+      last = now;
+    }
+  };
+  // The wheel over the English form, scrolling it by `by` pixels.
+  const wheel = async (by) => {
+    const box = await page.locator(AREA('en-GB')).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, by);
+    await settled();
+  };
+  // How far the English form must scroll for its top edge to stand `fraction` down the element
+  // `selector` finds, the `index`th of them.
+  const distanceTo = (selector, index, fraction) => page.locator(AREA('en-GB')).evaluate((area, [one, at, part]) => {
+    const target = area.querySelectorAll(one)[at].getBoundingClientRect();
+    return Math.round(target.top + target.height * part - area.getBoundingClientRect().top);
+  }, [selector, index, fraction]);
+  // Which of the elements `selector` finds in a form stands at its top edge, and how far down it
+  // that edge is, each reaching down to the next one's top.
+  const atTop = (locale, selector) => page.locator(AREA(locale)).evaluate((area, one) => {
+    const edge = area.getBoundingClientRect().top;
+    const all = [...area.querySelectorAll(one)].map((each) => each.getBoundingClientRect());
+    const index = all.findIndex(({ top, bottom }, at) => top <= edge && edge < (all[at + 1]?.top ?? bottom));
+    if (index === -1) return { index, fraction: null };
+    const end = all[index + 1]?.top ?? all[index].bottom;
+    return { index, fraction: (edge - all[index].top) / (end - all[index].top) };
+  }, selector);
+  // Whether a form shows the `index`th element `selector` finds, all of it.
+  const inSight = (locale, selector, index) => page.locator(AREA(locale)).evaluate((area, [one, at]) => {
+    const view = area.getBoundingClientRect();
+    const { top, bottom } = area.querySelectorAll(one)[at].getBoundingClientRect();
+    return top >= view.top && bottom <= view.top + area.clientHeight;
+  }, [selector, index]);
+
+  // A new post of `collection` in both languages, side by side, English on the left, its body
+  // written through the field's Markdown.
+  const writeInBoth = async ({ collection, ready, host, name, toSource, toVisual, bodies, more = async () => {} }) => {
+    await openNew(page, collection, ready);
+    await page.getByRole('radio', { name: /Swedish/ }).last().click();
+    for (const locale of ['en-GB', 'sv-SE']) {
+      const form = formOf(locale);
+      await form.locator(ready).first().waitFor();
+      await form.getByRole('textbox', { name, exact: true }).fill(`The quay, ${locale}`);
+      await more(form, locale);
+      const field = form.locator(host).first();
+      await toSource(field);
+      await field.locator('textarea').first().fill(bodies[locale].join('\n\n'));
+      await toVisual(field);
+    }
+    await setSyncScrolling(true);
+    await toTop('en-GB');
+    await toTop('sv-SE');
+  };
+
+  before(async () => {
+    const declared = twoLanguages();
+    // Its editors work in English, which is what these words are in (ADR 0066).
+    declared.interfaceLanguage = 'en';
+    declared.types.landing = { label: 'Landing', plural: 'Landings', collection: 'landings', address: { en_GB: '/landings/{slug}/', sv_SE: '/landningar/{slug}/' }, elements: ['paragraph', 'heading', 'list', 'image'], editor: 'structure', fields: {} };
+    const config = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
+    site = await openFieldPage({ config: { ...config, backend: { name: 'test-repo' } } });
+    ({ page, seen } = await site.newPage({ viewport: { width: 1600, height: 900 } }));
+    await page.getByRole('button', { name: 'Work with Test Repository' }).click();
+    await page.getByText('Articles', { exact: true }).first().waitFor();
+  }, { timeout: 120_000 });
+
+  after(() => site?.close());
+
+  describe('an article', () => {
+    const BLOCK = '.konzilo-body .ProseMirror > p';
+
+    before(async () => {
+      await writeInBoth({
+        collection: 'articles',
+        ready: '.konzilo-body-visual .ProseMirror',
+        host: '.konzilo-body',
+        name: 'Working name',
+        toSource: (field) => field.locator('.konzilo-body-toggle').click(),
+        toVisual: (field) => field.locator('.konzilo-body-toggle').click(),
+        bodies: BODY,
+        // The English headline has an eyebrow and a subheadline, which the Swedish has not yet.
+        more: async (form, locale) => {
+          if (locale !== 'en-GB') return;
+          await form.getByRole('button', { name: 'Add an eyebrow' }).click();
+          await form.getByRole('textbox', { name: 'Eyebrow' }).fill('On the quay');
+          await form.getByRole('button', { name: 'Add a subheadline' }).click();
+          await form.getByRole('textbox', { name: 'Subheadline' }).fill('Lamps, one by one');
+        },
+      });
+      await formOf('sv-SE').locator(BLOCK).nth(BODY['sv-SE'].length - 1).waitFor();
+    }, { timeout: 60_000 });
+
+    test('lines up a field group field by field, the headline beside the headline', async () => {
+      const HEADLINE = '[data-key-path="group-headline.headline"]';
+      await wheel(await distanceTo(HEADLINE, 0, 0.5));
+      const english = await atTop('en-GB', '[data-key-path^="group-headline."]');
+      const swedish = await atTop('sv-SE', '[data-key-path^="group-headline."]');
+      assert.equal(english.index, 1, 'the English headline stands at the top');
+      assert.equal(swedish.index, 1, 'and so does the Swedish');
+      assert.ok(Math.abs(english.fraction - swedish.fraction) < 0.15, `as far down each: ${english.fraction}, ${swedish.fraction}`);
+    });
+
+    test('lines up two bodies block by block, paragraph eight beside paragraph eight', async () => {
+      for (const index of [8, 15]) {
+        await wheel(await distanceTo(BLOCK, index, 0.3));
+        const english = await atTop('en-GB', BLOCK);
+        const swedish = await atTop('sv-SE', BLOCK);
+        assert.equal(english.index, index, `the English paragraph ${index} stands at the top`);
+        assert.equal(swedish.index, index, `and the Swedish paragraph ${index} beside it`);
+        assert.ok(Math.abs(english.fraction - swedish.fraction) < 0.15, `as far down each: ${english.fraction}, ${swedish.fraction}`);
+      }
+    });
+
+    test('leaves the other form where it is at a block with no counterpart', async () => {
+      await wheel(await distanceTo(BLOCK, 24, 0.1));
+      const before = await scrollTopOf('sv-SE');
+      await wheel(await distanceTo(BLOCK, 25, 0.5));
+      assert.equal((await atTop('en-GB', BLOCK)).index, 25);
+      assert.ok(Math.abs(await scrollTopOf('sv-SE') - before) < 2, 'the Swedish form has not moved');
+    });
+
+    test('brings a block clicked in one form into sight in the other, and moves nothing for one in sight', async () => {
+      await setSyncScrolling(false);
+      await wheel(await distanceTo(BLOCK, 18, 0.2));
+      await toTop('sv-SE');
+      await setSyncScrolling(true);
+      assert.equal(await inSight('sv-SE', BLOCK, 18), false, 'the Swedish paragraph 18 is out of sight');
+      const english = await scrollTopOf('en-GB');
+      await formOf('en-GB').locator(BLOCK).nth(18).click();
+      for (let waited = 0; waited < 5000 && !(await inSight('sv-SE', BLOCK, 18)); waited += 100) await page.waitForTimeout(100);
+      await settled();
+      assert.equal(await inSight('sv-SE', BLOCK, 18), true, 'the Swedish paragraph 18 has come into sight');
+      assert.equal(await scrollTopOf('en-GB'), english, 'the English form, clicked in, has not moved');
+
+      assert.equal(await inSight('sv-SE', BLOCK, 19), true);
+      const swedish = await scrollTopOf('sv-SE');
+      await formOf('en-GB').locator(BLOCK).nth(19).click();
+      await page.waitForTimeout(500);
+      await settled();
+      assert.equal(await scrollTopOf('sv-SE'), swedish, 'a paragraph in sight already moves nothing');
+      assert.equal(await scrollTopOf('en-GB'), english);
+    });
+
+    test('moves nothing with sync scrolling off', async () => {
+      await setSyncScrolling(false);
+      const swedish = await scrollTopOf('sv-SE');
+      await wheel(await distanceTo(BLOCK, 6, 0.3));
+      assert.equal((await atTop('en-GB', BLOCK)).index, 6);
+      await formOf('en-GB').locator(BLOCK).nth(6).click();
+      await page.waitForTimeout(500);
+      await settled();
+      assert.equal(await scrollTopOf('sv-SE'), swedish, 'neither the wheel nor the click moved the Swedish form');
+      await setSyncScrolling(true);
+    });
+  });
+
+  describe('a landing, in the structure field', () => {
+    const ROW = '.konzilo-tree-tree > li';
+
+    before(async () => {
+      await writeInBoth({
+        collection: 'landings',
+        ready: '.konzilo-tree-host',
+        host: '.konzilo-tree-host',
+        name: 'Title',
+        toSource: (field) => field.locator('.konzilo-tree-modes button').nth(1).click(),
+        toVisual: (field) => field.locator('.konzilo-tree-modes button').nth(0).click(),
+        bodies: ROWS,
+      });
+      await formOf('sv-SE').locator(ROW).nth(ROWS['sv-SE'].length - 1).waitFor();
+    }, { timeout: 60_000 });
+
+    test('lines up two structure fields row by row', async () => {
+      await wheel(await distanceTo(ROW, 25, 0.5));
+      const english = await atTop('en-GB', ROW);
+      const swedish = await atTop('sv-SE', ROW);
+      assert.equal(english.index, 25, 'the English row 25 stands at the top');
+      assert.equal(swedish.index, 25, 'and the Swedish row 25 beside it');
+    });
+
+    test('brings a row chosen in one form into sight in the other', async () => {
+      await setSyncScrolling(false);
+      await wheel(await distanceTo(ROW, 2, 0.5));
+      await toTop('sv-SE');
+      await setSyncScrolling(true);
+      assert.equal(await inSight('sv-SE', ROW, 30), false);
+      await formOf('en-GB').locator(ROW).nth(30).locator('.konzilo-tree-name').click();
+      for (let waited = 0; waited < 5000 && !(await inSight('sv-SE', ROW, 30)); waited += 100) await page.waitForTimeout(100);
+      assert.equal(await inSight('sv-SE', ROW, 30), true, 'the Swedish row 30 has come into sight');
+      assert.equal(await formOf('sv-SE').locator(`${ROW}[data-selected="true"]`).count(), 0, 'and nothing is chosen there');
+    });
+  });
+
+  test('breaks no policy', () => {
+    assert.deepEqual(seen.refused, []);
+  });
+});
