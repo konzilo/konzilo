@@ -1,8 +1,8 @@
 // How each pane's language stands, in the pane's header, on the site in two languages the suites
 // share (tests/lib/two-languages.js), in Sveltia on its test repository, with the publish status
 // given as the service would answer it (ADR 0064): each pane's header shows its own language's
-// status, a translation still a draft beside a live original; a language turned off for the post
-// says so there, and is turned on there; a refusal at Save names the language it is about; and a
+// status, a translation still a draft beside a live original; a language disabled for the post
+// says so there, in Sveltia's word, and is enabled there; a refusal at Save names the language it is about; and a
 // site in one language keeps its header as it is.
 
 import assert from 'node:assert/strict';
@@ -111,7 +111,7 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
     await dialog.getByRole('button', { name: 'OK' }).click();
   });
 
-  test('says in a pane\'s header that its language is turned off for the post, and turns it on there', async () => {
+  test('says in a pane\'s header that its language is disabled for the post, and enables it there', async () => {
     // A post in English alone, as a file saved before its Swedish was written leaves it.
     const id = 'f0e1d2c3b4a5';
     await page.evaluate(async ([path, contents]) => {
@@ -138,9 +138,12 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
     await reopened('articles', id);
     await besideSwedish();
     const off = state('sv_SE');
-    await off.getByText('Turned off for this post').waitFor();
-    assert.equal(await off.getByRole('status').textContent(), 'Swedish (Sweden): Turned off for this post');
-    await off.getByRole('button', { name: 'Turn on Swedish (Sweden)', exact: true }).click();
+    await off.getByText('Disabled for this post').waitFor();
+    assert.equal(await off.getByRole('status').textContent(), 'Swedish (Sweden): Disabled for this post');
+    // One act has one word in the pane: the header's button and Sveltia's own in the pane's body
+    // both enable the language.
+    await pane('sv_SE').locator('button:not(.konzilo-pane-state-enable)').filter({ hasText: /^\s*Enable \W?Swedish \(Sweden\)\W?\s*$/ }).first().waitFor();
+    await off.getByRole('button', { name: 'Enable Swedish (Sweden)', exact: true }).click();
     await pane('sv_SE').getByRole('textbox', { name: 'Working name', exact: true }).waitFor();
     await state('sv_SE').getByText('Not saved yet', { exact: true }).waitFor();
     assert.equal(await state('sv_SE').getByRole('button').count(), 0);

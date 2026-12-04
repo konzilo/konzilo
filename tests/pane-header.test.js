@@ -1,7 +1,7 @@
 // What a pane's header says of how its language stands, on a site in several languages (ADR 0064):
-// its language's publish status, from that language's file, or that the language is turned off
-// for the post, with a way to turn it on where the form may be changed; and nothing on a site in
-// one language, nor over the preview.
+// its language's publish status, from that language's file, a warning in words, or that the
+// language is disabled for the post, with a way to enable it where the form may be changed; and
+// nothing on a site in one language, nor over the preview.
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
@@ -30,13 +30,21 @@ describe('what a pane\'s header says of its language', () => {
     assert.deepEqual(one('live', { warnings: [{ reason: 'narrow' }] }), { tone: 'good', words: 'Live' });
   });
 
+  // A warning is said in words, never by the dot's colour alone (WCAG 1.4.1).
+  test('says in words a scheduled post that will be refused, and one held back that will stay held', () => {
+    const one = (state, more) => paneState(pane(), status(file('sv-SE', state, more)));
+    const refused = [{ reason: 'narrow' }];
+    assert.deepEqual(one('scheduled', { at: '2999-01-01T08:00:00Z', foreseen: [{ at: '2999-01-01T08:00:00Z', reason: 'narrow' }] }), { tone: 'bad', words: 'Scheduled, will be refused' });
+    assert.deepEqual(one('held-back', { at: '2999-01-01T08:00:00Z', heldBy: { why: 'moment', title: 'Lamps' }, foreseen: [{ hold: true, at: '2999-01-01T08:00:00Z', holder: { title: 'Lamps' }, refusals: refused }] }), { tone: 'bad', words: 'Held back, will stay held' });
+  });
+
   test('says a save the service has not seen yet is being published, and a language never saved is not saved yet', () => {
     assert.deepEqual(paneState(pane(), status(file('en-GB', 'live', { warnings: [] }))), { tone: 'busy', words: 'Being published' });
     assert.deepEqual(paneState(pane({ saved: false }), status()), { tone: 'quiet', words: 'Not saved yet' });
     assert.deepEqual(paneState(pane({ id: undefined }), status()), { tone: 'quiet', words: 'Not saved yet' });
   });
 
-  test('says a language turned off for the post is off, offering to turn it on where the form may be changed', () => {
+  test('says a language disabled for the post is disabled, offering to enable it where the form may be changed', () => {
     assert.deepEqual(paneState(pane({ on: false }), status()), { off: true, turnOn: true });
     assert.deepEqual(paneState(pane({ on: false, readonly: true }), status()), { off: true, turnOn: false });
   });
