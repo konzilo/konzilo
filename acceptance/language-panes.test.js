@@ -205,7 +205,8 @@ describe('the panes with a third language added', () => {
     await opened('articles');
     await shows(['edit:en-GB', 'preview:en-GB']);
     const tags = Object.keys(NAME);
-    const panesNow = async () => (await layout()).map((one) => one.split(':')[1]);
+    // The language each pane's form edits, none where it holds the preview.
+    const panesNow = async () => (await layout()).map((one) => (one.startsWith('edit:') ? one.split(':')[1] : null));
     for (const left of tags) {
       for (const right of tags.filter((one) => one !== left)) {
         // As an editor gets there: the swap where the two stand the other way round, else a pane's
