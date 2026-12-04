@@ -251,7 +251,7 @@ export function copiedOthers(run) {
     for (const post of copies) {
       const { list } = otherAddressesIn(post);
       post.copiedOthers = new Set(list.map(({ address }) => address));
-      post.copyWarnings = list.map(({ address }) => address).sort().map((address) => ({ field: 'otherAddresses', reason: say('warning.other-copy', { address, language: holder.language?.tag ?? holder.tag }) }));
+      post.copyWarnings = list.map(({ address }) => address).sort().map((address) => ({ field: 'otherAddresses', reason: say('warning.other-copy', { address, language: { language: holder.language?.tag ?? holder.tag } }) }));
     }
   }
 }

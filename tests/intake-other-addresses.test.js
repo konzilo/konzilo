@@ -7,6 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { reasonIn } from '../src/refusals.js';
 import { run, sourcePost, written } from './lib/intake.js';
 
 const inTwo = {
@@ -93,8 +94,8 @@ describe('a post\'s other addresses on a site in several languages', () => {
     assert.deepEqual(othersIn(result, 'articles/en-GB/lamps.md'), [{ address: '/campaign/', answer: 302 }, { address: '/lamps/', answer: 301 }]);
     assert.deepEqual(othersIn(result, 'articles/sv-SE/lyktor.md'), []);
     assert.deepEqual(told(ofPosts(result)), [
-      ['Lyktor', 'otherAddresses', 'the other address /campaign/ is the en-GB translation’s too, which holds it, so it is left out here; take it out of this translation’s list'],
-      ['Lyktor', 'otherAddresses', 'the other address /lamps/ is the en-GB translation’s too, which holds it, so it is left out here; take it out of this translation’s list'],
+      ['Lyktor', 'otherAddresses', 'the other address /campaign/ is the English (UK) translation’s too, which holds it, so it is left out here; take it out of this translation’s list'],
+      ['Lyktor', 'otherAddresses', 'the other address /lamps/ is the English (UK) translation’s too, which holds it, so it is left out here; take it out of this translation’s list'],
     ]);
   });
 
@@ -116,7 +117,8 @@ describe('a post\'s other addresses on a site in several languages', () => {
     assert.deepEqual(result.refusals, []);
     assert.deepEqual(othersIn(result, 'articles/sv-SE/lyktor.md'), [{ address: '/lamps/', answer: 301 }]);
     assert.deepEqual(othersIn(result, 'articles/de-DE/laternen.md'), []);
-    assert.deepEqual(told(ofPosts(result)), [['Laternen', 'otherAddresses', 'the other address /lamps/ is the sv-SE translation’s too, which holds it, so it is left out here; take it out of this translation’s list']]);
+    assert.deepEqual(told(ofPosts(result)), [['Laternen', 'otherAddresses', 'the other address /lamps/ is the Swedish (Sweden) translation’s too, which holds it, so it is left out here; take it out of this translation’s list']]);
+    assert.equal(reasonIn('sv', ofPosts(result)[0]), 'den andra adressen /lamps/ hör också till översättningen på svenska (Sverige), som har den, så den utelämnas här; ta bort den ur den här översättningens lista', 'in the language an editor reads it in');
   });
 
   test('answer as a gone post\'s do where their translation is absent, a draft of a post whose translations are uncoupled', () => {
