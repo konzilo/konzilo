@@ -73,7 +73,8 @@ export function registerParts(CMS, config, { timeZone } = {}) {
   // them, `addressTerms` and `termFolder`, by the field's name, from the form's values as they
   // stand, read again as a term is chosen. On a site in several languages a term has a slug in
   // each, so the term files are read in the language of the field's pane, its tag `locale`,
-  // where it is known, and else in `termFolder`'s, the main language's.
+  // where it is known, and else in `termFolder`'s, the main language's, which also gives a step
+  // the pane's file gives no slug for.
   const useAddressTerms = (field, data, locale = null) => {
     const wanted = plain(field.get('addressTerms')) ?? [];
     const main = plain(field.get('termFolder')) ?? null;
@@ -83,7 +84,7 @@ export function registerParts(CMS, config, { timeZone } = {}) {
     React.useEffect(() => {
       if (wanted.length === 0) return undefined;
       let gone = false;
-      void Promise.all(wanted.map(({ collection }, at) => termPathOf(collection, ids[at], folder))).then((paths) => {
+      void Promise.all(wanted.map(({ collection }, at) => termPathOf(collection, ids[at], folder, main))).then((paths) => {
         if (!gone) setTerms(Object.fromEntries(wanted.map(({ name }, at) => [name, paths[at]]).filter(([, path]) => path)));
       });
       return () => {
