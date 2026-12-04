@@ -497,6 +497,11 @@ describe('the site in two languages the suites share', () => {
       assert.ok(redirects().includes(`${MOVED_FEED.from} ${MOVED_FEED.to} 301`), redirects().join('\n'));
     });
 
+    test('holds, for the Privacy texts page, the facts of the core\'s services the registry names as texts of the catalogues', () => {
+      const held = JSON.parse(page('_consent.json'));
+      assert.deepEqual(held.registry.serviceTexts.consent.name, { text: 'site.service.consent.name' });
+    });
+
     test('gives a term\'s list the search page in the term\'s language', () => {
       assert.match(at(TERMS.category.sv_SE.address), new RegExp(`<a class="list-search" href="${SEARCH.sv_SE}"`));
       assert.match(at(TERMS.category.en_GB.address), new RegExp(`<a class="list-search" href="${SEARCH.en_GB}"`));

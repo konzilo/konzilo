@@ -193,7 +193,8 @@ export function consentShown(input) {
 // publisher }, each category's services by its id, and what the pages
 // showed in each language of the site, by its language tag, as
 // consentShown() gives it; and, for the *Privacy texts* page (ADR 0052),
-// the registry's services and departures as the site shows them, and the
+// the registry's services and departures as the site shows them, with the
+// facts of the core's services it names as texts of the catalogues, and the
 // publisher of the Search and sharing settings, the main language's; null
 // while the content folder holds no registry. `folder` is the content folder the build
 // reads, `languages` the site's, `base` the build's and `origin` the public
@@ -219,7 +220,7 @@ export function consentRevision({ folder, languages = [], base = '/', origin: ho
     revision: registry.revision,
     categories: Object.fromEntries(registry.categories.map((category) => [category.id, category.services])),
     languages: shown,
-    registry: { services: registry.services, departures: registry.departures },
+    registry: { services: registry.services, departures: registry.departures, ...(registry.serviceTexts ? { serviceTexts: registry.serviceTexts } : {}) },
     publisher,
   };
 }

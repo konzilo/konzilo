@@ -92,19 +92,20 @@ const CHAT = {
 
 // A release's consent revision, as the build writes it, with the registry's services and the
 // publisher.
-// On a site in several languages, `tags`, the categories' names in each language.
+// On a site in several languages, `tags`, the categories' names in each language, and
+// `serviceTexts`, the services' facts the registry names as texts of the catalogues.
 const NAMES = {
   en: { necessary: 'Necessary', functional: 'Functional', statistics: 'Statistics', marketing: 'Marketing' },
   sv: { necessary: 'Nödvändiga', functional: 'Funktionella', statistics: 'Statistik', marketing: 'Marknadsföring' },
 };
-const revisionOf = (services, { tag = 'en-GB', tags = [tag], publisher = { name: 'Harbour Books AB' }, departures = [] } = {}) => {
+const revisionOf = (services, { tag = 'en-GB', tags = [tag], publisher = { name: 'Harbour Books AB' }, departures = [], serviceTexts } = {}) => {
   const categories = ['necessary', 'functional', 'statistics', 'marketing'].filter((id) => services.some((service) => service.category === id));
   const namesIn = (one) => NAMES[one.split('-')[0]] ?? NAMES.en;
   return {
     revision: 'r1',
     categories: Object.fromEntries(categories.map((id) => [id, services.filter((service) => service.category === id).map((service) => service.id)])),
     languages: Object.fromEntries(tags.map((one) => [one, { categories: categories.map((id) => ({ id, name: namesIn(one)[id], description: '', services: [] })) }])),
-    registry: { services, departures },
+    registry: { services, departures, ...(serviceTexts ? { serviceTexts } : {}) },
     publisher,
   };
 };
@@ -445,6 +446,20 @@ describe('the Privacy texts page, for Admins', () => {
     assert.match(section(swedish.sections, 'search').text, /räknar webbplatsen orden som söktes, utan något om vem som sökte\. Orden glöms 30 dygn/, 'the sentence on searches without results in that language too');
     assert.equal(section(swedish.sections, 'hosting').explanation, section(english.sections, 'hosting').explanation);
     assert.match(section(swedish.sections, 'hosting').explanation, /controller/);
+  });
+
+  test('describes the core\'s services in the language chosen, and a service the site declares in its own words', async () => {
+    const serviceTexts = { youtube: { purpose: { text: 'site.service.youtube.purpose' } } };
+    await start({
+      description: site(['en_GB', 'sv_SE'], { search: { address: '/search/' } }),
+      revision: revisionOf([CONSENT, YOUTUBE, CHAT], { tags: ['en-GB', 'sv-SE'], serviceTexts }),
+    });
+    const english = (await read('token anna')).body.sections;
+    const swedish = (await read('token anna', { contentLanguage: 'sv-SE' })).body.sections;
+    assert.match(section(english, 'embed:youtube').text, /Plays videos from YouTube in the page\./);
+    assert.match(section(swedish, 'embed:youtube').text, /Spelar upp videor från YouTube på sidan\./);
+    assert.doesNotMatch(section(swedish, 'embed:youtube').text, /Plays videos/);
+    assert.match(section(swedish, 'service:chat').text, /Lets you ask us questions\./);
   });
 
   test('names each form by its label in the language chosen', async () => {

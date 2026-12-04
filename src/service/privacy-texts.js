@@ -23,6 +23,7 @@ import { RELEASE_CONSENT_REVISION } from '../build/release.js';
 import { CATALOGUES, catalogueFor, languageSubtag, localeTextIn, SOURCE_LANGUAGE, text, textParts } from '../catalogues.js';
 import { CONSENT_STORAGE } from '../consent/registry.js';
 import { factWords, formatLocale } from '../consent/words.js';
+import { servicesIn } from '../format/consent.js';
 import rules from '../format/rules.json' with { type: 'json' };
 import { BEFORE_CONSENT, tagManagerIds, WITHOUT_STORAGE } from '../format/tag-manager.js';
 import { KEPT as NOT_FOUND_KEPT } from '../not-found-counts.js';
@@ -108,7 +109,9 @@ export function privacySections({ revision, site, forms, retention, mailed, pers
   const list = (items) => new Intl.ListFormat(formatLocale(language, CATALOGUES), { type: 'conjunction' }).format(items);
   const days = (count) => facts.lifetime(`P${count}D`);
   const months = (count) => facts.lifetime(`P${count}M`);
-  const { services = [], departures = [] } = revision.registry;
+  // The core's services in the suggestions' language, a site's own in its words (ADR 0066).
+  const services = servicesIn({ services: [], ...revision.registry }, language);
+  const { departures = [] } = revision.registry;
   const publisherName = typeof revision.publisher?.name === 'string' ? revision.publisher.name.trim() : '';
   const publisher = publisherName === '' ? { gap: text(language, 'privacy.gap.publisher') } : publisherName;
   const categories = (revision.languages?.[tag] ?? Object.values(revision.languages ?? {})[0])?.categories ?? [];
