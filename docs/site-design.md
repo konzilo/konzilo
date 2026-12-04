@@ -94,7 +94,7 @@ A post list is drawn by the component the site gives for its presentation throug
   number,                                              // how many posts a page of the list shows
   total,                                               // every post the list matches, over all its pages
   terms: { <taxonomy>: [{ id, name, count, url }] },   // of every post the list matches, most posts first, then by name
-  search,                                              // the search page's address, or null
+  search,                                              // the search page's address in the page's language, or null
 }
 ```
 

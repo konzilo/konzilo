@@ -1,6 +1,6 @@
 # ADR 0048: Declare each feed, and build it as RSS with the featured image first
 
-**Date:** 2026-10-29, amended 2026-11-12 and 2026-11-13 · **Status:** Accepted. Settled by Thomas on 2026-10-29: summary or whole text, the number of posts, and the image first. The rest is a technical choice; Thomas may veto.
+**Date:** 2026-10-29, amended 2026-11-12, 2026-11-13 and 2026-12-04 · **Status:** Accepted. Settled by Thomas on 2026-10-29: summary or whole text, the number of posts, and the image first. Settled for Thomas on 2026-12-04 by a consultant, from `docs/agents/compass.md` (#217), each a choice he may veto, as [ADR 0042](0042-publish-a-site-in-several-languages-with-a-prefix-per-language.md)'s status says: on a site in several languages a feed's address may be one for each language, by locale; and a site that changes a feed's address adds a rule on the *Redirects* page from the old to the new, the build making none by itself. The rest is a technical choice; Thomas may veto.
 
 ## Decision
 
@@ -11,7 +11,8 @@
 - **The featured image** is a JPEG on white, 1200 pixels wide or the master's width, and opens both `description` and `content:encoded`.
 - **The body** is Astro's own rendering, made feed-safe: every `href`, `src`, `srcset`, `cite` and `poster` absolute from the post's address; an embed's panel a paragraph with its link; a directive's plain rendering its body alone, a post list nothing; no `script`, `style`, `template`, `iframe`, `style` attribute or event handler.
 - **Discovery:** every page's head links its type's feed. **Served** as `application/rss+xml; charset=utf-8`, with and without the last slash: Compose's web server answers an address whose folder holds `index.rss` with that file, since its file server takes `index.html` and `index.txt` alone as a folder's index.
-- **Per language,** each language has every feed after its prefix, holding that language's posts alone, and each address without a prefix is a `301` to the main language's.
+- **Per language,** each language has every feed after its prefix, holding that language's posts alone, at its address in that language where the site gives `feed` by locale, `{ "en_GB": "/feed/", "sv_SE": "/flode/" }`, every language's, as a type's address (2026-12-04); no two feeds share an address in a language. The main language's address without a prefix is a `301` to the main language's feed, and another language's answers nothing.
+- **A moved feed.** A site that changes a feed's address leaves nothing at the old one by itself; whoever changes it adds a rule on the *Redirects* page from the old address to the new, which answers once no feed holds the old one, under a language's prefix too (2026-12-04).
 
 ## Why
 
