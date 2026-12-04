@@ -140,10 +140,9 @@ describe('copying from the other pane\'s language, in chromium', () => {
     await body('sv-SE').locator('img').waitFor({ state: 'attached' });
     // The Swedish slug follows the copied working name, as a slug that is not written follows it.
     assert.equal(await pane('sv-SE').locator('[data-key-path="group-name.slug"] input').inputValue(), 'lamps-at-dusk');
-    // A copy is unsaved changes, which Revert All Changes takes back.
-    await (await headerMenu('sv-SE')).getByRole('menuitem', { name: /Revert All Changes/ }).click();
-    const confirm = page.getByRole('alertdialog').or(page.getByRole('dialog').filter({ hasText: /Revert/ }));
-    if (await confirm.count() > 0) await confirm.getByRole('button', { name: /Revert/ }).last().click();
+    // A copy is unsaved changes, which the pane's Revert Changes takes back, once confirmed.
+    await (await headerMenu('sv-SE')).getByRole('menuitem', { name: 'Revert Changes', exact: true }).click();
+    await page.locator('[role="dialog"], [role="alertdialog"]').filter({ hasText: 'Are you sure' }).getByRole('button', { name: 'Revert Changes', exact: true }).click();
     await body('sv-SE').getByText(SWEDISH_BODY).waitFor();
     assert.equal(await text('sv-SE', 'Main headline').inputValue(), 'Lyktor i skymningen');
   });
