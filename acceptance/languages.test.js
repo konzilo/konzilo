@@ -489,9 +489,13 @@ describe('a site in two languages, in Compose', () => {
 
     // The Swedish list holds its own address alone; one more, the English one's, is refused at Save.
     const others = pane.locator('section.field[data-key-path="otherAddresses"]');
-    // Sveltia draws a long form's last fields as it is scrolled to them.
-    for (let tries = 0; tries < 20 && (await others.count()) === 0; tries += 1) {
-      await pane.locator('section.field').last().scrollIntoViewIfNeeded();
+    // Sveltia draws a long form's fields only as they come into view, so the wheel is turned over the
+    // pane, as a person scrolls it, until the list is drawn. Bringing the last drawn field into view
+    // may leave the next one just below the pane's edge, never drawn.
+    const top = await pane.locator('section.field').first().boundingBox();
+    await page.mouse.move(top.x + top.width / 2, Math.min(Math.max(top.y + 5, 10), page.viewportSize().height - 10));
+    for (let tries = 0; tries < 40 && (await others.count()) === 0; tries += 1) {
+      await page.mouse.wheel(0, 600);
       await page.waitForTimeout(250);
     }
     await others.scrollIntoViewIfNeeded();
