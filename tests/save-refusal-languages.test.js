@@ -59,6 +59,12 @@ describe('a refusal at Save names its language', () => {
     assert.equal(emptyAtSave(named({ path: 'articles/en-GB/a1b2c3d4e5f6.md', title: 'Lamps', others: { 'sv-SE': 'Lyktor' } }), PARTS, I18N), null);
   });
 
+  // Sveltia reads `translate` as it reads `true`, and so does every check of the core's.
+  test('checks a group written in each language in each, whether its i18n says true or translate', () => {
+    const translate = [{ ...PARTS[0], i18n: 'translate' }];
+    assert.equal(emptyAtSave(named({ path: 'articles/en-GB/a1b2c3d4e5f6.md', title: 'Lamps', others: { 'sv-SE': '' } }), translate, I18N), 'Swedish (Sweden): Title needs to be filled in.');
+  });
+
   test('names no language for a group\'s required field on a site in one, nor for an entry held in no language', () => {
     assert.equal(emptyAtSave(named({ path: 'articles/a1b2c3d4e5f6.md', title: '' }), PARTS, null), 'Title needs to be filled in.');
     assert.equal(emptyAtSave(named({ path: 'images/a1b2c3d4e5f6.json', title: '' }), PARTS, I18N), 'Title needs to be filled in.');

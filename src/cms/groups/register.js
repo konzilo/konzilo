@@ -23,6 +23,7 @@
 // (copy/register.js), as Sveltia's menu of a field offers it.
 
 import { copiesInto } from '../copy/register.js';
+import { writtenInEach } from '../form-language.js';
 import { languageName, say } from '../interface-language.js';
 import { useReadOnly } from '../lock/read-only.js';
 import { plain } from '../plain.js';
@@ -201,7 +202,7 @@ export function registerGroups(CMS, config, groups = {}) {
     }, [slug]);
     const read = slug ? firstSeen.get(seenAs(locale)) ?? null : null;
     // On a site in several languages, a group written in each copies from the others.
-    const translated = [true, 'translate'].includes(plain(field.get('i18n')));
+    const translated = writtenInEach(plain(field.get('i18n')));
     const copiesNow = () => (translated ? copiesInto(host.current, name, locale) : []);
     const actionsNow = () => actionsOf({ fields, value: latest.current, read: read ?? (slug ? latest.current : null), data: postValues(entry?.get?.('data')) });
 

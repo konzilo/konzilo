@@ -5,6 +5,11 @@
 // null for a file of a site in one language, which has none.
 export const languageOf = ({ file }) => (file.split('/').length > 2 ? file.split('/').at(-2) : null);
 
+// Whether a field, or a group of the core's, is written in each language, by its own `i18n` as
+// Sveltia reads it: `true`, or `translate`, which Sveltia reads alike; not one the same in each,
+// `duplicate`, nor one with none.
+export const writtenInEach = (i18n) => i18n === true || i18n === 'translate';
+
 // The language of the data Sveltia hands as an entry's own at Save, on a site in several, `i18n`
 // its languages as the editor's configuration has them: its file's, which is the main language's
 // unless it has no file; null on a site in one, `i18n` null, and for an entry of a collection held

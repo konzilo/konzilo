@@ -12,6 +12,7 @@
 // by itself, as the group's own fields are, and so is a field within an object of Sveltia's.
 
 import { BODY_WIDGET } from '../body/widget.js';
+import { writtenInEach } from '../form-language.js';
 import { GROUP_WIDGET } from '../groups/widget.js';
 import { IMAGE_WIDGET } from '../image/widget.js';
 import { TEXT_WIDGET } from '../parts/widgets.js';
@@ -19,8 +20,6 @@ import { STRUCTURE_WIDGET } from '../structure/widget.js';
 
 const COPIED = new Set(['string', 'text', 'markdown', 'richtext', 'list', TEXT_WIDGET, BODY_WIDGET, STRUCTURE_WIDGET, IMAGE_WIDGET]);
 
-// Whether a field is written in each language, by its own `i18n`, as Sveltia reads it.
-const translated = (field) => field.i18n === true || field.i18n === 'translate';
 
 // Whether a field of its own holds what copying takes: never an address, nor a slug, a term's
 // among them, which is a plain text that names no address.
@@ -36,7 +35,7 @@ function unitsOf(fields, prefix = '', within = null) {
   return fields.flatMap((field) => {
     const key = prefix ? `${prefix}.${field.name}` : field.name;
     const label = within ? `${within}: ${field.label}` : field.label;
-    if (!translated(field)) return [];
+    if (!writtenInEach(field.i18n)) return [];
     if (field.widget === GROUP_WIDGET) {
       if (field.field) return copied(field.field) ? [{ key, label: field.label, field: field.field }] : [];
       return (field.fields ?? []).filter(copied).map((member) => ({ key: `${key}.${member.name}`, label: member.label, field: member }));
