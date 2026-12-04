@@ -1,4 +1,4 @@
-// Each translation's own status, date and triggers (spec #119; ADR 0042, ADR 0076, ADR 0084), on the
+// Each translation's own status, date and triggers (ADR 0042, ADR 0076, ADR 0084), on the
 // site in two languages the suites share (tests/lib/two-languages.js), through the intake: a
 // translation still a draft is absent while its original is live, where the post's translations are
 // uncoupled; coupled translations go out together at the moment the last of them is due, each dated

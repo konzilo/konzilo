@@ -1,4 +1,4 @@
-// The site in two languages the suites share (spec #119): British English, `en_GB`, the main
+// The site in two languages the suites share: British English, `en_GB`, the main
 // language, and Swedish, `sv_SE`, each type with an address in each language, and content in both,
 // in tests/sites/two-languages/. Its site description is `site-description.json`, and its content
 // `demo-content/`, published content files as a site repository's own demo content holds them
