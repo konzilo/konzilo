@@ -20,7 +20,7 @@ import { intake } from '../src/intake/index.js';
 import { astroEnvironment, nodeSync, ORIGIN } from './lib/astro.js';
 import { unprinted } from './lib/html.js';
 import { namedImages, NOW } from './lib/intake.js';
-import { FEEDS, FORM, MOVED_FEED, POSTS, PUBLISHER, SEARCH, TERMS, TITLE, translated, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
+import { FEEDS, FORM, MOVED_FEED, NOT_FOUND, POSTS, PUBLISHER, SEARCH, TERMS, TITLE, translated, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const template = join(core, 'site-template/files');
@@ -80,6 +80,20 @@ describe('the site in two languages the suites share', () => {
     assert.deepEqual(lamps.map(({ contents }) => JSON.parse(contents).slug), ['lamps', 'lyktor']);
     const id = lamps[0].path.split('/').at(-1).slice(0, -'.json'.length);
     assert.match(sourceOf(POSTS.article.sv_SE.title).contents, new RegExp(`\ntopics: \\["${id}"\\]\n`));
+  });
+
+  test('is seeded with the page for addresses not found in each language\'s folder under one ID, which the settings choose, each with its links by ID', () => {
+    const files = Object.values(NOT_FOUND).map(({ title }) => sourceOf(title));
+    const [, id] = /^pages\/en-GB\/([0-9a-f]{12})\.md$/.exec(files[0]?.path ?? '') ?? [];
+    assert.ok(id, files[0]?.path);
+    assert.equal(files[1]?.path, `pages/sv-SE/${id}.md`);
+    assert.equal(source.some(({ path }) => /^pages\/[0-9a-f]{12}\.md$/.test(path)), false, 'and none outside a language\'s folder');
+    assert.deepEqual(JSON.parse(sourceText('settings.json')).notFound, { page: id });
+    const about = sourceOf(POSTS.page.en_GB.title).path.split('/').at(-1).slice(0, -'.md'.length);
+    for (const { contents } of files) {
+      assert.equal(field(contents, 'status'), 'published');
+      assert.match(contents, new RegExp(`\\]\\(konzilo:${about}\\)`));
+    }
   });
 
   test('is seeded with its title and each translated setting by locale in its one settings file, the core\'s too', () => {

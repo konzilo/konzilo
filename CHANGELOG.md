@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- On a site in several languages Compose's seed writes the page for addresses not found in each language's folder that has it, under one ID, from the demo content's `not-found.md` and each `not-found/<tag>.md`, and the settings choose that ID (ADR 0025, ADR 0040). Before, it wrote the main language's page alone, outside every language's folder, which the intake refused, so a local copy showed the plain text at an address not found in every language. Each translation's slug is made from its own title, as a new post's is. A site in one language is seeded as before. A technical choice Thomas may veto is in ADR 0025's status.
+
 ## [0.27.0] – 2026-12-04
 
 ### Added
