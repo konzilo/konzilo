@@ -60,13 +60,20 @@ async function editorFor(description) {
   const offers = (position) => header(position).getByRole('radio').evaluateAll((all) => all.map((one) => one.textContent.trim()));
   const choose = (position, name) => header(position).getByRole('radio', { name, exact: false }).click();
   const swap = () => page.getByRole('button', { name: 'Swap Panes' }).click();
-  // A new post of the collection, opened from its list, as an editor opens one.
+  // A new post of the collection, opened from its list, as an editor opens one. What an earlier
+  // new post held is kept by Sveltia as a draft backup, which it offers, the form read-only until
+  // the editor answers; this one starts afresh.
   const opened = async (collection) => {
     await page.evaluate((to) => {
       window.location.hash = to;
     }, `#/collections/${collection}`);
     await page.getByRole('button', { name: 'Create New Entry' }).first().waitFor();
     await openNew(page, collection);
+    const offered = page.getByRole('dialog', { name: 'Restore Draft' });
+    if (await offered.waitFor({ timeout: 3_000 }).then(() => true, () => false)) {
+      await offered.getByRole('button', { name: 'Discard' }).click();
+      await offered.waitFor({ state: 'hidden' });
+    }
   };
   const view = async (words) => {
     await page.getByRole('button', { name: 'Show Editor Options' }).click();
