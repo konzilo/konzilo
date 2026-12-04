@@ -18,9 +18,10 @@ export function registerBodyField(CMS, config) {
   const here = globalThis.location.hostname;
   const adminHost = new URL(config.site_url).hostname === here ? null : here;
   const bodies = new Map();
+  const i18n = config.i18n ?? null;
   for (const collection of config.collections) {
     const field = collection.fields?.find((one) => one.widget === BODY_WIDGET || one.widget === STRUCTURE_WIDGET);
-    if (field) bodies.set(collection.name, { elements: field.elements, forms: field.forms, editable: field.editable, adminHost });
+    if (field) bodies.set(collection.name, { elements: field.elements, forms: field.forms, editable: field.editable, adminHost, i18n });
   }
 
   const { api, repository, branch } = sourceOf(config);

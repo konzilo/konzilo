@@ -15,7 +15,7 @@ import { siteAstroConfig } from '../src/astro/site-config.js';
 import { designRatios } from '../src/design-ratios.js';
 import { demoSource } from '../src/demo-source.js';
 import { SCHEMA_TYPES, SEO_KEYS, siteDescription } from '../src/site-description.js';
-import { twoLanguages } from './lib/two-languages.js';
+import { declared as twoLanguagesDeclared, twoLanguages } from './lib/two-languages.js';
 
 const file = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const place = { forgejo: 'http://localhost:4403', repository: 'lantern/source', clientId: 'the-client', site: 'http://localhost:4401' };
@@ -699,6 +699,22 @@ test('writes each language in a folder of its own on a site in several', () => {
   // Each language's form offers its own language's terms to a trigger.
   const inEach = (collection) => [`${collection}/sv-SE`, { 'sv-SE': `${collection}/sv-SE`, 'en-GB': `${collection}/en-GB` }];
   assert.deepEqual(field(fields, 'triggers').taxonomies.map(({ folder, folders }) => [folder, folders]), [inEach('authors'), inEach('categories'), inEach('topics')]);
+});
+
+// Sveltia draws a post's languages in two panes, each a language's form or the preview, and opens
+// the main language's on the left, as the configuration's first and default language (ADR 0064).
+test('keeps the main language first on a site in three, and gives a site in one no languages at all', () => {
+  const inThree = twoLanguagesDeclared();
+  inThree.languages = [...inThree.languages, 'de_DE'];
+  for (const kind of [...Object.values(inThree.types), ...Object.values(inThree.taxonomies)]) {
+    if (typeof kind.address === 'object' && kind.address !== null) kind.address = { ...kind.address, de_DE: `/de${kind.address.en_GB}` };
+  }
+  const three = cmsConfig(siteDescription(inThree), place);
+  assert.deepEqual(three.i18n.locales, ['en-GB', 'sv-SE', 'de-DE']);
+  assert.equal(three.i18n.default_locale, 'en-GB');
+  // Nothing of the panes is the configuration's: a site in one language has no i18n, which leaves
+  // Sveltia's panes and the core's menu of the preview as a site in one language has them.
+  assert.ok(!JSON.stringify(config).includes('"i18n"'));
 });
 
 test('every file of the demo source fits the collections, by ID', () => {
