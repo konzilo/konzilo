@@ -1,6 +1,6 @@
 /* How a pane's language stands, beside its switcher in the pane's header (ADR 0064): a dot of the
-   publish status's tone and its words, or that the language is turned off, with a button to turn
-   it on. Hidden where it says nothing, so that a site in one language keeps its header as it is. */
+   publish status's tone and its words, or that the language is disabled, with a button to enable
+   it. Hidden where it says nothing, so that a site in one language keeps its header as it is. */
 
 .konzilo-pane-state {
   display: inline-flex;
@@ -28,19 +28,19 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #6e7781;
+  background: var(--konzilo-tone-quiet);
 }
 
 [data-tone="good"] > .konzilo-pane-state-dot {
-  background: #1a7f37;
+  background: var(--konzilo-tone-good);
 }
 
 [data-tone="busy"] > .konzilo-pane-state-dot {
-  background: #9a6700;
+  background: var(--konzilo-tone-busy);
 }
 
 [data-tone="bad"] > .konzilo-pane-state-dot {
-  background: #cf222e;
+  background: var(--konzilo-tone-bad);
 }
 
 .konzilo-pane-state-unseen {
@@ -55,7 +55,7 @@
   border: 0;
 }
 
-.konzilo-pane-state-turn-on {
+.konzilo-pane-state-enable {
   padding: 2px 10px;
   border: 1px solid currentcolor;
   border-radius: 4px;
@@ -66,11 +66,11 @@
   cursor: pointer;
 }
 
-.konzilo-pane-state-turn-on:hover {
+.konzilo-pane-state-enable:hover {
   background: var(--sui-hover-background-color, rgb(0 0 0 / 6%));
 }
 
-.konzilo-pane-state-turn-on:focus-visible {
+.konzilo-pane-state-enable:focus-visible {
   outline: 2px solid var(--sui-primary-accent-color, currentcolor);
   outline-offset: 2px;
 }

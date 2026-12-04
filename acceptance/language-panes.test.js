@@ -20,10 +20,12 @@ import { openFieldPage } from './lib/field-page.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const PREVIEW = 'http://localhost:3';
+const WINDOW_TITLE = 'Lamps in the window';
 const NAME = Object.freeze({ 'en-GB': 'English (UK)', 'sv-SE': 'Swedish (Sweden)', 'de-DE': 'German (Germany)' });
 
 // The editor on its test repository, for the site `description`, with a preview that answers every
-// draft with one page and remembers each draft's path.
+// draft with one page and remembers each draft's path; a draft that holds the working name *Lamps
+// in the window* with a page of its own, which names it.
 async function editorFor(description) {
   const config = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: PREVIEW });
   const site = await openFieldPage({ config: { ...config, backend: { name: 'test-repo' } } });
@@ -37,9 +39,11 @@ async function editorFor(description) {
     if (asked.url().endsWith('/session')) return route.fulfill({ status: 200, headers, json: {} });
     if (asked.url().endsWith('/draft')) {
       drafts.push(asked.postDataJSON().path);
-      return route.fulfill({ status: 200, headers, json: { address: '/a-page/', refusals: [] } });
+      const address = JSON.stringify(asked.postDataJSON()).includes(WINDOW_TITLE) ? '/lamps-in-the-window/' : '/a-page/';
+      return route.fulfill({ status: 200, headers, json: { address, refusals: [] } });
     }
-    return route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>The page</h1>', headers: { 'content-security-policy': `frame-ancestors ${origin}` } });
+    const heading = new URL(asked.url()).pathname.startsWith('/lamps-in-the-window/') ? WINDOW_TITLE : 'The page';
+    return route.fulfill({ status: 200, contentType: 'text/html', body: `<h1>${heading}</h1>`, headers: { 'content-security-policy': `frame-ancestors ${origin}` } });
   });
   await page.getByRole('button', { name: 'Work with Test Repository' }).click();
   await page.locator('.main-sidebar, nav').getByText(/^(Articles|Pages)$/).first().waitFor();
@@ -153,8 +157,9 @@ describe('the panes on the site in two languages', () => {
       // A post opened while the window is chosen, its collection last edited as two forms.
       await opened('articles');
       await shows(['edit:en-GB', 'preview:en-GB']);
-      await page.locator('.content-editor .pane[data-mode="edit"]').getByRole('textbox', { name: 'Working name', exact: true }).fill('Lamps in the window');
-      await popup.frameLocator('iframe').getByRole('heading', { name: 'The page' }).waitFor({ timeout: 15_000 });
+      // The window shows the new post's preview, which names its working name.
+      await page.locator('.content-editor .pane[data-mode="edit"]').getByRole('textbox', { name: 'Working name', exact: true }).fill(WINDOW_TITLE);
+      await popup.frameLocator('iframe').getByRole('heading', { name: WINDOW_TITLE }).waitFor({ timeout: 15_000 });
     } finally {
       await view('Preview: beside');
       if (!popup.isClosed()) await popup.waitForEvent('close');

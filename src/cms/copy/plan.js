@@ -6,11 +6,13 @@
 // Sveltia reads a field's), never one the same in every language, and one that holds a post's
 // words and pictures: Sveltia's text fields and its lists of them, and the core's text, body,
 // structure and image, the main image with its alt text among them. A field that holds an address,
-// the slug, which follows the title, or the canonical address, is each translation's own and is not
-// copied; nor is a status, a moment, a term or a choice. A field of a group of the core's is copied
+// the slug, a post's, which follows the title, or a term's, which follows its name, or the canonical
+// address, is each translation's own and is not copied; nor is a status, a moment, a term or a
+// choice. A field of a group of the core's is copied
 // by itself, as the group's own fields are, and so is a field within an object of Sveltia's.
 
 import { BODY_WIDGET } from '../body/widget.js';
+import { writtenInEach } from '../form-language.js';
 import { GROUP_WIDGET } from '../groups/widget.js';
 import { IMAGE_WIDGET } from '../image/widget.js';
 import { TEXT_WIDGET } from '../parts/widgets.js';
@@ -18,13 +20,12 @@ import { STRUCTURE_WIDGET } from '../structure/widget.js';
 
 const COPIED = new Set(['string', 'text', 'markdown', 'richtext', 'list', TEXT_WIDGET, BODY_WIDGET, STRUCTURE_WIDGET, IMAGE_WIDGET]);
 
-// Whether a field is written in each language, by its own `i18n`, as Sveltia reads it.
-const translated = (field) => field.i18n === true || field.i18n === 'translate';
 
-// Whether a field of its own holds what copying takes.
+// Whether a field of its own holds what copying takes: never an address, nor a slug, a term's
+// among them, which is a plain text that names no address.
 const copied = (field) => {
   const widget = field.widget ?? 'string';
-  if (!COPIED.has(widget) || field.address) return false;
+  if (!COPIED.has(widget) || field.address || field.name === 'slug') return false;
   return widget !== 'list' || !(field.fields || field.field || field.types);
 };
 
@@ -34,7 +35,7 @@ function unitsOf(fields, prefix = '', within = null) {
   return fields.flatMap((field) => {
     const key = prefix ? `${prefix}.${field.name}` : field.name;
     const label = within ? `${within}: ${field.label}` : field.label;
-    if (!translated(field)) return [];
+    if (!writtenInEach(field.i18n)) return [];
     if (field.widget === GROUP_WIDGET) {
       if (field.field) return copied(field.field) ? [{ key, label: field.label, field: field.field }] : [];
       return (field.fields ?? []).filter(copied).map((member) => ({ key: `${key}.${member.name}`, label: member.label, field: member }));

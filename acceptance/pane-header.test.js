@@ -1,8 +1,8 @@
 // How each pane's language stands, in the pane's header, on the site in two languages the suites
 // share (tests/lib/two-languages.js), in Sveltia on its test repository, with the publish status
 // given as the service would answer it (ADR 0064): each pane's header shows its own language's
-// status, a translation still a draft beside a live original; a language turned off for the post
-// says so there, and is turned on there; a refusal at Save names the language it is about; and a
+// status, a translation still a draft beside a live original; a language disabled for the post
+// says so there, in Sveltia's word, and is enabled there; a refusal at Save names the language it is about; and a
 // site in one language keeps its header as it is.
 
 import assert from 'node:assert/strict';
@@ -88,6 +88,17 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
       await state('sv_SE').getByText('Draft', { exact: true }).waitFor({ timeout: 30_000 });
       assert.equal(await state('en_GB').locator('[data-tone]').getAttribute('data-tone'), 'good');
       assert.equal(await state('sv_SE').locator('[data-tone]').getAttribute('data-tone'), 'quiet');
+      // The dot takes its tone's colour in Sveltia's theme, light or dark, as the publishing field does.
+      const themed = (name) => page.evaluate((property) => {
+        const probe = document.body.appendChild(document.createElement('span'));
+        probe.style.color = `var(${property})`;
+        const colour = getComputedStyle(probe).color;
+        probe.remove();
+        return colour;
+      }, name);
+      const dot = (locale) => state(locale).locator('.konzilo-pane-state-dot').evaluate((element) => getComputedStyle(element).backgroundColor);
+      assert.equal(await dot('en_GB'), await themed('--sui-success-foreground-color'));
+      assert.equal(await dot('sv_SE'), await themed('--sui-tertiary-foreground-color'));
       // Each named by its language for a screen reader.
       assert.equal(await state('sv_SE').getByRole('status').textContent(), 'Swedish (Sweden): Draft');
       assert.equal(await state('en_GB').getByText('Draft').count(), 0, 'and nothing of the other language');
@@ -111,7 +122,7 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
     await dialog.getByRole('button', { name: 'OK' }).click();
   });
 
-  test('says in a pane\'s header that its language is turned off for the post, and turns it on there', async () => {
+  test('says in a pane\'s header that its language is disabled for the post, and enables it there', async () => {
     // A post in English alone, as a file saved before its Swedish was written leaves it.
     const id = 'f0e1d2c3b4a5';
     await page.evaluate(async ([path, contents]) => {
@@ -138,9 +149,12 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
     await reopened('articles', id);
     await besideSwedish();
     const off = state('sv_SE');
-    await off.getByText('Turned off for this post').waitFor();
-    assert.equal(await off.getByRole('status').textContent(), 'Swedish (Sweden): Turned off for this post');
-    await off.getByRole('button', { name: 'Turn on Swedish (Sweden)', exact: true }).click();
+    await off.getByText('Disabled for this post').waitFor();
+    assert.equal(await off.getByRole('status').textContent(), 'Swedish (Sweden): Disabled for this post');
+    // One act has one word in the pane: the header's button and Sveltia's own in the pane's body
+    // both enable the language.
+    await pane('sv_SE').locator('button:not(.konzilo-pane-state-enable)').filter({ hasText: /^\s*Enable \W?Swedish \(Sweden\)\W?\s*$/ }).first().waitFor();
+    await off.getByRole('button', { name: 'Enable Swedish (Sweden)', exact: true }).click();
     await pane('sv_SE').getByRole('textbox', { name: 'Working name', exact: true }).waitFor();
     await state('sv_SE').getByText('Not saved yet', { exact: true }).waitFor();
     assert.equal(await state('sv_SE').getByRole('button').count(), 0);

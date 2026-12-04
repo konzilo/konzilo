@@ -22,7 +22,7 @@
 //   type: <name>                       the post's own type
 
 import { signedInCredential } from '../credential.js';
-import { languageOf, usePaneLocale } from '../form-language.js';
+import { ownLanguage, usePaneLocale } from '../form-language.js';
 import { postValues } from '../groups/values.js';
 import { say } from '../interface-language.js';
 import { useReadOnly } from '../lock/read-only.js';
@@ -232,15 +232,13 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
   // that cannot be read leaves the cycle unchecked, and every language's other checks run (ADR 0076).
   const collections = Object.fromEntries((config.collections ?? []).filter((one) => one.fields).map((one) => [one.name, one]));
   const triggersField = (made) => made?.fields?.flatMap((one) => one.fields ?? [one]).find((one) => one.widget === TRIGGERS_WIDGET) ?? null;
-  const several = Boolean(config.i18n);
-  const mainLocale = config.i18n?.default_locale ?? null;
   CMS.registerEventListener({
     name: 'preSave',
     handler: async ({ entry }) => {
       // The form in each language: the one Sveltia gives as the entry's own, the main language's
       // unless it has no file, and each other's.
       const forms = [
-        { language: several ? languageOf({ file: entry.get('path') ?? '' }) ?? mainLocale : null, data: entry.get('data') },
+        { language: ownLanguage(entry, config.i18n ?? null), data: entry.get('data') },
         ...[...(entry.get('i18n')?.entries() ?? [])].map(([language, held]) => ({ language, data: held?.get?.('data') })),
       ];
       const collection = collections[entry.get('collection')];

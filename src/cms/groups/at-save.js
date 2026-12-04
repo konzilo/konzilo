@@ -3,7 +3,7 @@
 // several languages each language's refusal is named by it, the main language's too, as the
 // editor's switcher names it, so that an editor with two forms side by side knows which to change.
 
-import { ownLanguage } from '../form-language.js';
+import { ownLanguage, writtenInEach } from '../form-language.js';
 import { plain } from '../plain.js';
 import { aboutLanguage } from '../refusals.js';
 import { say } from '../interface-language.js';
@@ -22,7 +22,7 @@ export function emptyAtSave(entry, coreGroups, i18n) {
   ];
   const lines = places.map(({ language, place, own }) => {
     const empty = coreGroups
-      .filter((group) => own || group.i18n === true)
+      .filter((group) => own || writtenInEach(group.i18n))
       .flatMap((group) => {
         const held = plain(entry.getIn([...place, group.name]));
         return group.field ? missing([group.field], { [group.field.name]: held }) : missing(group.fields, held);

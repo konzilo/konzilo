@@ -7,6 +7,7 @@ import { registerPaneHeader } from './pane-header.js';
 import { lookNow } from './status.js';
 import { publishingField, publishingPage } from './view.js';
 import { PUBLISHING_WIDGET } from './widget.js';
+import './tones.css';
 import './pane-header.css';
 
 export function registerPublishing(CMS, config) {

@@ -30,6 +30,8 @@ const ENGLISH = Object.freeze({
   'group-headline.subheadline': '',
   standfirst: 'Every lamp on the quay is lit by hand at dusk.',
   body: 'Every lamp on the quay is lit by hand at dusk.\n\n![A lamp](/media/lamp.webp)\n\nAlong [the harbours](/en/category/harbours/).',
+  'teaser.headline': 'Lit by hand',
+  'teaser.text': 'Every lamp on the quay, at dusk.',
   'search.canonical': '/en/lamps/',
   'search.noindex': true,
   'otherAddresses.0.address': '/lamps/',
@@ -44,7 +46,7 @@ const keys = (plan) => plan.map((unit) => unit.key);
 describe('copying from another language', () => {
   test('copies a whole post\'s words and pictures, the core\'s own fields among them, into an empty translation', () => {
     const plan = copyPlan({ fields, source: ENGLISH, target: fresh() });
-    assert.deepEqual(keys(plan), ['group-name.title', 'image', 'group-headline.headline', 'standfirst', 'body']);
+    assert.deepEqual(keys(plan), ['group-name.title', 'image', 'group-headline.headline', 'standfirst', 'body', 'teaser.headline', 'teaser.text']);
     assert.equal(plan.some((unit) => unit.over), false);
   });
 
@@ -53,6 +55,13 @@ describe('copying from another language', () => {
     for (const left of ['group-name.slug', 'group-status.status', 'group-status.date', 'search.canonical', 'search.noindex', 'otherAddresses']) {
       assert.equal(keys(plan).includes(left), false, left);
     }
+  });
+
+  // A term's slug is its own in each language, made from its name there (ADR 0042).
+  test('copies a term\'s name and description, and leaves its slug, which follows its name', () => {
+    const terms = config.collections.find((one) => one.name === 'categories').fields;
+    const plan = copyPlan({ fields: terms, source: { name: 'Harbours', slug: 'harbours', description: 'Where the boats rest.' }, target: { name: '', slug: '' } });
+    assert.deepEqual(keys(plan), ['name', 'description']);
   });
 
   test('never offers a field the same in every language', () => {

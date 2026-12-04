@@ -3,12 +3,14 @@
 // other language with its blocks, images and links as they were, undone by Revert Changes; a field
 // group from its one menu; the whole post from the pane header's menu, filling only the empty
 // fields and asking before it writes over one; and never a field the same in every language, nor
-// the slug.
+// the slug. The teaser is each language's own: the Swedish pane shows its headline and text, and a
+// save writes each language's into its own file.
 
 import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, test } from 'node:test';
 
 import { cmsConfig } from '../src/cms/config.js';
+import { frontMatterOf } from '../src/cms/groups/source.js';
 import { twoLanguages } from '../tests/lib/two-languages.js';
 import { openFieldPage } from './lib/field-page.js';
 
@@ -88,6 +90,18 @@ describe('copying from the other pane\'s language, in chromium', () => {
     await menu.getByRole('menuitem', { name: FROM_ENGLISH }).click();
     // The Swedish body holds its own text, which the copy asks before it replaces.
     await question().getByText('Body already has content of its own in Swedish (Sweden).', { exact: false }).waitFor();
+    // The choice that writes over what a field holds stands apart from the safe ones, in Sveltia's
+    // colour of an error, light or dark.
+    const colourOf = (button) => button.evaluate((element) => getComputedStyle(element).color);
+    const danger = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('span'));
+      probe.style.color = 'var(--sui-error-foreground-color)';
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    });
+    assert.equal(await colourOf(question().getByRole('button', { name: 'Replace', exact: true })), danger);
+    assert.notEqual(await colourOf(question().getByRole('button', { name: 'Cancel', exact: true })), danger);
     await question().getByRole('button', { name: 'Replace', exact: true }).click();
     await body('sv-SE').locator('img').waitFor({ state: 'attached' });
     assert.equal(await body('sv-SE').locator('p').first().textContent(), 'The keepers light every lamp at dusk.');
@@ -145,6 +159,36 @@ describe('copying from the other pane\'s language, in chromium', () => {
     await page.locator('[role="dialog"], [role="alertdialog"]').filter({ hasText: 'Are you sure' }).getByRole('button', { name: 'Revert Changes', exact: true }).click();
     await body('sv-SE').getByText(SWEDISH_BODY).waitFor();
     assert.equal(await text('sv-SE', 'Main headline').inputValue(), 'Lyktor i skymningen');
+  });
+
+  test('shows the teaser\'s headline and text in the Swedish pane, and saves each language\'s teaser in its own file', async () => {
+    // Sveltia draws a field as it comes near the pane's view, so the pane is scrolled down until
+    // the teaser is there, and its bar is opened.
+    const teaser = async (tag) => {
+      for (let tries = 0; tries < 40 && await field(tag, 'teaser').count() === 0; tries += 1) {
+        await pane(tag).locator('section.field').last().scrollIntoViewIfNeeded();
+        await page.waitForTimeout(150);
+      }
+      const bar = field(tag, 'teaser').locator('button[aria-controls$="-item-list"]');
+      await bar.scrollIntoViewIfNeeded();
+      if (await bar.getAttribute('aria-expanded') === 'false') await bar.click();
+      return field(tag, 'teaser');
+    };
+    const written = { 'en-GB': { headline: 'Lit by hand', text: 'Every lamp, at dusk.' }, 'sv-SE': { headline: 'Tända för hand', text: 'Varje lykta, i skymningen.' } };
+    for (const [tag, { headline, text: words }] of Object.entries(written)) {
+      const group = await teaser(tag);
+      await group.getByRole('textbox', { name: 'Headline', exact: true }).fill(headline);
+      await group.getByRole('textbox', { name: 'Text', exact: true }).fill(words);
+    }
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByText('Entry saved.').first().waitFor();
+    const saved = await page.evaluate(async (id) => {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('sveltia-cms-test');
+      const articles = await root.getDirectoryHandle('articles');
+      const read = async (tag) => (await (await (await articles.getDirectoryHandle(tag)).getFileHandle(`${id}.md`)).getFile()).text();
+      return { 'en-GB': await read('en-GB'), 'sv-SE': await read('sv-SE') };
+    }, ID);
+    for (const [tag, teaserOf] of Object.entries(written)) assert.deepEqual(frontMatterOf(saved[tag]).teaser, teaserOf, `${tag}: ${saved[tag]}`);
   });
 
   test('has asked nothing outside, and broken no policy', () => {

@@ -1,6 +1,7 @@
 // How a pane's language stands, in the pane's header, on a site in several languages (ADR 0064):
 // the publish status of that language's file, in a word or two beside the pane's switcher, or that
-// the language is turned off for the post, with Sveltia's own action to turn it on. The patched
+// the language is disabled for the post, with Sveltia's own action to enable it, in Sveltia's words
+// for both, which its switcher and its notice in the pane's body use, so that one act has one word. The patched
 // Sveltia hands each pane header's place for it, and the pane's facts each time they change,
 // `konziloPaneHeader` (patches.json). Who holds the lock is said once, in the line above the form,
 // never here. A site in one language, and a pane that holds the preview, show nothing.
@@ -11,6 +12,9 @@ import { signedInCredential } from '../credential.js';
 import { filesOf, inPane, readStatus, statusWords, watchedStatus } from './status.js';
 
 const SHORT = { live: 'paneState.live', 'being-published': 'paneState.being', failed: 'paneState.failed', scheduled: 'paneState.scheduled', 'held-back': 'paneState.heldBack', draft: 'paneState.draft' };
+// A status whose tone warns, a scheduled post the check foresees refused and one held back that
+// will stay held at its moment, says so in words too, never by the dot's colour alone.
+const WARNED = { scheduled: 'paneState.scheduledWarned', 'held-back': 'paneState.heldBackWarned' };
 
 /**
  * What a pane's header says, from the pane's facts, { several, mode, locale, on, saved, readonly,
@@ -28,7 +32,9 @@ export function paneState({ several, mode, locale, on, saved, readonly, collecti
   const [post] = inPane(filesOf(status.posts, collection, id), locale);
   // A save the service has not seen yet.
   const shown = post ?? { status: 'being-published', stillShown: false };
-  return { tone: statusWords(shown).tone, words: say(SHORT[shown.status] ?? SHORT['being-published']) };
+  const { tone } = statusWords(shown);
+  const words = (tone === 'bad' && WARNED[shown.status]) || SHORT[shown.status] || SHORT['being-published'];
+  return { tone, words: say(words) };
 }
 
 // The publish status every pane header shows, read while one is drawn and kept for the next.
@@ -54,7 +60,7 @@ const follow = (header) => {
 };
 
 // What the header shows in its place, `holder`: the status, its dot and its words, the language
-// named for a screen reader; or that the language is off, with a button to turn it on. Drawn only
+// named for a screen reader; or that the language is disabled, with a button to enable it. Drawn only
 // where it changes, in a line that stays, so that a screen reader is told of a change once, and a
 // focused button keeps the focus while the status is read again.
 const drawn = new WeakMap();
@@ -67,7 +73,7 @@ function draw(holder, facts, state) {
     holder.replaceChildren();
     return;
   }
-  holder.querySelector('.konzilo-pane-state-turn-on')?.remove();
+  holder.querySelector('.konzilo-pane-state-enable')?.remove();
   let line = holder.querySelector('.konzilo-pane-state-line');
   if (!line) {
     line = made('span', 'konzilo-pane-state-line', holder);
@@ -82,8 +88,8 @@ function draw(holder, facts, state) {
     made('span', 'konzilo-pane-state-dot', line).setAttribute('aria-hidden', 'true');
   } else line.dataset.state = 'off';
   made('span', 'konzilo-pane-state-unseen', line, `${languageName(facts.locale, { alone: true })}: `);
-  made('span', null, line, state.off ? say('paneState.off') : state.words);
-  if (state.off && state.turnOn) madeButton('konzilo-pane-state-turn-on', say('paneState.turnOn'), holder, facts.turnOn, say('paneState.turnOnLanguage', { language }));
+  made('span', null, line, state.off ? say('paneState.disabled') : state.words);
+  if (state.off && state.turnOn) madeButton('konzilo-pane-state-enable', say('paneState.enable'), holder, facts.turnOn, say('paneState.enableLanguage', { language }));
 }
 
 // Each pane header's place, `holder`, as the patched Sveltia hands it with the pane's facts, again
