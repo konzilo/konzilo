@@ -163,15 +163,33 @@
   },
   {
     "module": "@sveltia/cms/npm/index.js",
-    "why": "One choice of where the preview stands, beside, in a window of its own, switched or off, in place of three checkboxes whose states a site in one language cannot tell apart; each turns sync scrolling back on, so that no one is left with it off, and the window's choice opens it while the click lasts (ADR 0064). The words are the editor's (__KONZILO_VIEW_WORDS__).",
+    "why": "One choice of where the preview stands, beside, in a window of its own, switched or off, in place of three checkboxes whose states a site in one language cannot tell apart; each turns sync scrolling back on, so that no one is left with it off, and the window's choice opens it while the click lasts (ADR 0064). On a site in several languages (__KONZILO_SEVERAL_LANGUAGES__) off keeps the second pane, which Sveltia then gives another language's form, so that turning the preview off does not take a translation away; on a site in one language it takes the second pane away, as before. The words are the editor's (__KONZILO_VIEW_WORDS__).",
     "find": "var m=I(p,2);{let e=k(()=>J(`show_second_pane`)),t=k(()=>!B(l));hh(m,{get label(){return B(e)},get checked(){return B(c)},get disabled(){return B(t)},onChange:()=>{p0(`showSecondPane`,!0)}})}var h=I(m,2);{let e=k(()=>J(`show_preview`)),t=k(()=>f0.current?.showPreview),n=k(()=>!B(o));hh(h,{get label(){return B(e)},get checked(){return B(t)},get disabled(){return B(n)},onChange:()=>{p0(`showPreview`)}})}var g=I(h,2);{let e=k(()=>J(`sync_scrolling`)),t=k(()=>f0.current?.syncScrolling),n=k(()=>!B(c)||!B(u)&&B(d));hh(g,{get label(){return B(e)},get checked(){return B(t)},get disabled(){return B(n)},onChange:()=>{p0(`syncScrolling`)}})}",
-    "replace": "var m=I(p,2);{let e=k(()=>B(c)&&B(u)&&!f0.current?.previewWindow),t=k(()=>!B(l)||!B(o));gh(m,{label:globalThis.__KONZILO_VIEW_WORDS__.beside,get checked(){return B(e)},get disabled(){return B(t)},onChange:e=>{e.detail.checked&&(f0.current={...f0.current,showSecondPane:!0,showPreview:!0,previewWindow:!1,syncScrolling:!0},globalThis.dispatchEvent(new CustomEvent(`konzilo-view`)))}})}var kw=I(m,2);{let e=k(()=>B(u)&&!!f0.current?.previewWindow),t=k(()=>!B(l)||!B(o));gh(kw,{label:globalThis.__KONZILO_VIEW_WORDS__.window,get checked(){return B(e)},get disabled(){return B(t)},onChange:e=>{e.detail.checked&&(f0.current={...f0.current,showSecondPane:!0,showPreview:!0,previewWindow:!0,syncScrolling:!0},globalThis.dispatchEvent(new CustomEvent(`konzilo-view`)))}})}var h=I(kw,2);{let e=k(()=>!B(c)&&B(u)&&!f0.current?.previewWindow),t=k(()=>!B(o));gh(h,{label:globalThis.__KONZILO_VIEW_WORDS__.toggle,get checked(){return B(e)},get disabled(){return B(t)},onChange:e=>{e.detail.checked&&(f0.current={...f0.current,showSecondPane:!1,showPreview:!0,previewWindow:!1,syncScrolling:!0},globalThis.dispatchEvent(new CustomEvent(`konzilo-view`)))}})}var g=I(h,2);{let e=k(()=>!B(u));gh(g,{label:globalThis.__KONZILO_VIEW_WORDS__.off,get checked(){return B(e)},onChange:e=>{e.detail.checked&&(f0.current={...f0.current,showSecondPane:!1,showPreview:!1,previewWindow:!1,syncScrolling:!0},globalThis.dispatchEvent(new CustomEvent(`konzilo-view`)))}})}"
+    "replace": "var m=I(p,2);{let e=k(()=>B(c)&&B(u)&&!f0.current?.previewWindow),t=k(()=>!B(l)||!B(o));gh(m,{label:globalThis.__KONZILO_VIEW_WORDS__.beside,get checked(){return B(e)},get disabled(){return B(t)},onChange:e=>{e.detail.checked&&(f0.current={...f0.current,showSecondPane:!0,showPreview:!0,previewWindow:!1,syncScrolling:!0},globalThis.dispatchEvent(new CustomEvent(`konzilo-view`)))}})}var kw=I(m,2);{let e=k(()=>B(u)&&!!f0.current?.previewWindow),t=k(()=>!B(l)||!B(o));gh(kw,{label:globalThis.__KONZILO_VIEW_WORDS__.window,get checked(){return B(e)},get disabled(){return B(t)},onChange:e=>{e.detail.checked&&(f0.current={...f0.current,showSecondPane:!0,showPreview:!0,previewWindow:!0,syncScrolling:!0},globalThis.dispatchEvent(new CustomEvent(`konzilo-view`)))}})}var h=I(kw,2);{let e=k(()=>!B(c)&&B(u)&&!f0.current?.previewWindow),t=k(()=>!B(o));gh(h,{label:globalThis.__KONZILO_VIEW_WORDS__.toggle,get checked(){return B(e)},get disabled(){return B(t)},onChange:e=>{e.detail.checked&&(f0.current={...f0.current,showSecondPane:!1,showPreview:!0,previewWindow:!1,syncScrolling:!0},globalThis.dispatchEvent(new CustomEvent(`konzilo-view`)))}})}var g=I(h,2);{let e=k(()=>!B(u));gh(g,{label:globalThis.__KONZILO_VIEW_WORDS__.off,get checked(){return B(e)},onChange:e=>{e.detail.checked&&(f0.current={...f0.current,showSecondPane:!!globalThis.__KONZILO_SEVERAL_LANGUAGES__,showPreview:!1,previewWindow:!1,syncScrolling:!0},globalThis.dispatchEvent(new CustomEvent(`konzilo-view`)))}})}"
   },
   {
     "module": "@sveltia/cms/npm/index.js",
     "why": "The editor's view settings within reach of the preview's window, which needs to know whether it is chosen.",
     "find": "f0=se(),p0=(e,t=!1)=>",
     "replace": "f0=globalThis.konziloEditorView=se(),p0=(e,t=!1)=>"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "A window of its own always holds the preview (ADR 0064), drawn by the preview mounted in the pane it hides; but Sveltia restores the panes saved for a collection, so one last edited as two forms would open as two forms, nothing hidden and nothing to draw the window. On a site in several languages, while the window is chosen, a saved layout without the preview is not restored, and Sveltia's default, the form and its preview, is taken instead.",
+    "find": "return e?(o=!0,await lo(),[Xl.current,su.current]=e,",
+    "replace": "return e&&!(B(ae)&&B(v)&&f0.current?.previewWindow&&e.every(e=>e?.mode!==`preview`))?(o=!0,await lo(),[Xl.current,su.current]=e,"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "As above: the form and its preview, set for the window, are not saved over the layout the window stands over, so that choosing beside again gives that layout back.",
+    "find": "De=()=>{let e=Xl.current,t=su.current;B(b)&&!o&&e&&t&&B(ce)&&zAe(B(ce),[e,t])}",
+    "replace": "De=()=>{let e=Xl.current,t=su.current;B(b)&&!o&&e&&t&&B(ce)&&!wn(()=>B(ae)&&B(v)&&!!f0.current?.previewWindow)&&zAe(B(ce),[e,t])}"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "As above: the panes are set anew when the window is chosen and when it is left, where Sveltia sets them only when the second pane or the preview is turned on or off, which the window leaves on.",
+    "find": "va(()=>[B(ce),B(b),B(ne),B(ee),B(v),_d.isSmallScreen,_d.isMediumScreen],()=>{Ee()})",
+    "replace": "(konziloAway=>va(()=>[B(ce),B(b),B(ne),B(ee),B(v),_d.isSmallScreen,_d.isMediumScreen,B(konziloAway)],()=>{Ee()}))(k(()=>B(ae)&&!!f0.current?.previewWindow))"
   },
   {
     "module": "@sveltia/cms/npm/chunks/init-BNH7Gwj6.js",
