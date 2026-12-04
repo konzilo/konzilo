@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.24.0] – 2026-12-04
+
 ### Added
 
 - On a site in several languages, the *Privacy texts* page has a choice of language at its top, *Language of the texts* (*Texternas språk*), the main language first and chosen as the page opens, and gives every section in the chosen language: its suggestion in that language where Konzilo has texts in it, else in British English with a note naming the language and saying that they need translating, its explanation still in the interface language (ADR 0052). Each section is marked as copied, not copied yet or changed for that language alone, and *Copy* gives its text in that language. A copy made before counts as the main language's. A site in one language sees no choice, and its page is as before.
