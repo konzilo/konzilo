@@ -51,7 +51,7 @@ export function leadsTo(run, reference, language, { documents = false } = {}) {
     if (term.taxonomy.address === null) return { reason: say('refusal.reference-term', { term: term.label, plural: { label: term.taxonomy.plural } }) };
     // In the language asked for, a term's page there; else its text, as a term's without a page.
     const wanted = run.several ? tag ?? language?.tag ?? null : null;
-    const page = run.termPages?.get(termPageKey(term, wanted));
+    const page = run.termPages?.get(termPageKey(term.key, wanted));
     return page ? { address: page.address, title: nameIn(term, wanted) } : { none: nameIn(term, wanted) || term.label };
   }
   return { none: null };
