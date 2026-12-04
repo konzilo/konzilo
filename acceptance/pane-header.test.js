@@ -28,7 +28,7 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
   let page;
   let seen;
   const pane = (locale) => page.locator(`.pane[data-mode="edit"][data-locale="${TAG[locale]}"]`);
-  const header = (locale) => pane(locale).locator('.header');
+  const header = (locale) => pane(locale).locator(':scope > .header');
   const state = (locale) => header(locale).locator('.konzilo-pane-state');
   const idShown = async () => /\/entries\/([^/?#]+)/.exec(await page.evaluate(() => window.location.hash))[1];
   const signedIn = () => page.evaluate(() => localStorage.setItem('sveltia-cms.user', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.user') ?? '{}'), token: 'a-token' })));
@@ -77,15 +77,15 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
         await pane(locale).getByRole('textbox', { name: 'Main headline', exact: true }).fill(title);
       }
       // Not saved yet, in either language.
-      for (const locale of ['en_GB', 'sv_SE']) assert.equal((await state(locale).innerText()).trim(), 'Not saved yet', locale);
+      for (const locale of ['en_GB', 'sv_SE']) await state(locale).getByText('Not saved yet', { exact: true }).waitFor();
       await statusIs('en_GB', 'Published');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await page.getByText('Entry saved.').first().waitFor();
       id = await idShown();
       await reopened('articles', id);
       await besideSwedish();
-      await state('en_GB').getByText('Live').waitFor({ timeout: 30_000 });
-      await state('sv_SE').getByText('Draft').waitFor({ timeout: 30_000 });
+      await state('en_GB').getByText('Live', { exact: true }).waitFor({ timeout: 30_000 });
+      await state('sv_SE').getByText('Draft', { exact: true }).waitFor({ timeout: 30_000 });
       assert.equal(await state('en_GB').locator('[data-tone]').getAttribute('data-tone'), 'good');
       assert.equal(await state('sv_SE').locator('[data-tone]').getAttribute('data-tone'), 'quiet');
       // Each named by its language for a screen reader.
@@ -122,6 +122,9 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
       await writable.close();
     }, [['articles', 'en-GB', `${id}.md`], '---\ntitle: "The winter ferry"\nheadline: "The winter ferry"\nstatus: "published"\ntranslationKey: "7c1e0b9a2d4f6385"\n---\n\nThe ferry runs all winter.\n']);
     await page.reload();
+    const start = page.getByRole('button', { name: 'Work with Test Repository' });
+    await start.or(page.getByText('Articles', { exact: true })).first().waitFor();
+    if (await start.isVisible()) await start.click();
     await page.getByText('Articles', { exact: true }).first().waitFor();
     await reopened('articles', id);
     await besideSwedish();
@@ -130,7 +133,8 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
     assert.equal(await off.getByRole('status').textContent(), 'Swedish (Sweden): Turned off for this post');
     await off.getByRole('button', { name: 'Turn on Swedish (Sweden)', exact: true }).click();
     await pane('sv_SE').getByRole('textbox', { name: 'Working name', exact: true }).waitFor();
-    assert.equal((await state('sv_SE').innerText()).trim(), 'Not saved yet');
+    await state('sv_SE').getByText('Not saved yet', { exact: true }).waitFor();
+    assert.equal(await state('sv_SE').getByRole('button').count(), 0);
   });
 
   test('has asked nothing outside, and broken no policy', () => {
@@ -157,7 +161,7 @@ describe('the pane\'s header on a site in one language, in chromium', () => {
 
   test('keeps its header as it is, with nothing of how the language stands', async () => {
     await openNew(page, 'articles');
-    const header = page.locator('.pane[data-mode="edit"] .header');
+    const header = page.locator('.pane[data-mode="edit"] > .header');
     await header.waitFor();
     const held = header.locator('.konzilo-pane-state');
     assert.equal(await held.count(), 1);
