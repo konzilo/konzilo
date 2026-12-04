@@ -4,6 +4,7 @@
 // source file's (format/triggers.js), each moment to the second in UTC.
 
 import { momentOf } from '../../format/moment.js';
+import { languageOf } from '../form-language.js';
 import { kindOf, meets, momentAlone } from '../../format/triggers.js';
 
 const isEmpty = (value) => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
@@ -131,8 +132,7 @@ export function cycleThrough(own, others, parents = new Map()) {
  */
 export function othersAtSave(posts, { folder, id, language }) {
   const isOwn = (file) => Boolean(id) && file.startsWith(`${folder}/`) && file.endsWith(`/${id}.md`);
-  const languageOf = (file) => (file.split('/').length > 2 ? file.split('/').at(-2) : null);
-  return posts.filter((one) => one.status === 'scheduled' && one.triggers && !isOwn(one.file) && (language === null || languageOf(one.file) === language));
+  return posts.filter((one) => one.status === 'scheduled' && one.triggers && !isOwn(one.file) && (language === null || languageOf(one) === language));
 }
 
 /**

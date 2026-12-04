@@ -1,0 +1,18 @@
+// The language a source file or a form's pane is in, on a site in several languages, where each
+// language has its folder of files and Sveltia shows each language's form in a pane of its own.
+
+// A file's language, by its folder: the tag of the folder it is in, `articles/sv-SE/<id>.md`, or
+// null for a file of a site in one language, which has none.
+export const languageOf = ({ file }) => (file.split('/').length > 2 ? file.split('/').at(-2) : null);
+
+// The language of the pane a field is drawn in, by the tag Sveltia gives the pane, as `[ref,
+// locale]`: the ref goes on the field's outermost element, and the locale is undefined until the
+// field is drawn, then the pane's tag, or null where the pane has no language.
+export function usePaneLocale(React) {
+  const host = React.useRef(null);
+  const [locale, setLocale] = React.useState(undefined);
+  React.useEffect(() => {
+    setLocale(host.current?.closest('[data-locale]')?.dataset.locale ?? null);
+  });
+  return [host, locale];
+}

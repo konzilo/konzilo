@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { filesOf, inPane, languageOf, readStatus, statusWords, watchStatus } from '../src/cms/publishing/status.js';
+import { languageOf } from '../src/cms/form-language.js';
+import { filesOf, inPane, readStatus, statusWords, watchStatus } from '../src/cms/publishing/status.js';
 
 describe('what a status says', () => {
   test('live, with what to look at', () => {

@@ -3,12 +3,13 @@
 // elements, and both write nothing: the field never calls its owner's `onChange`, so it leaves
 // nothing in a post's file.
 
-import { say, sayParts } from '../interface-language.js';
+import { languageName, say, sayParts } from '../interface-language.js';
 import { signedInCredential } from '../credential.js';
 import { fileRefusalShown, wordsShown } from '../refusals.js';
 import { failureShown } from '../feeds/client.js';
 import { momentShown } from '../submissions/client.js';
-import { filesOf, inPane, languageOf, readStatus, statusWords, watchedStatus } from './status.js';
+import { languageOf, usePaneLocale } from '../form-language.js';
+import { filesOf, inPane, readStatus, statusWords, watchedStatus } from './status.js';
 
 const TONES = { good: '#1a7f37', busy: '#9a6700', bad: '#cf222e', quiet: '#6e7781' };
 const LINE = { display: 'flex', gap: 8, alignItems: 'baseline', margin: '4px 0', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
@@ -54,7 +55,7 @@ function PostStatus({ post, site, withLanguage }) {
   return h('div', { role: 'status' },
     h('p', { style: LINE },
       h('span', { 'aria-hidden': true, style: DOT(tone) }),
-      h('span', null, language ? `${language}: ${words}` : words, post.status === 'live' && post.address ? ' ' : null,
+      h('span', null, language ? `${languageName(language, { alone: true })}: ${words}` : words, post.status === 'live' && post.address ? ' ' : null,
         post.status === 'live' && post.address ? h('a', { href: new URL(post.address, site).href, target: '_blank', rel: 'noopener' }, say('publishing.showPage')) : null)),
     rows ? h(TriggerRows, { rows }) : null,
     details.length > 0 ? h('ul', { style: LIST }, details.map((detail) => h('li', { key: detail }, detail))) : null);
@@ -62,15 +63,11 @@ function PostStatus({ post, site, withLanguage }) {
 
 export function publishingField({ site, credential = signedInCredential }) {
   return function KonziloPublishing({ entry }) {
-    const { createElement: h, useEffect, useRef, useState } = react();
+    const { createElement: h } = react();
     const status = useStatus(credential);
     // The language of the form's pane on a site in several, whose translation's status it shows,
     // since each is its own (ADR 0042).
-    const host = useRef(null);
-    const [locale, setLocale] = useState(null);
-    useEffect(() => {
-      setLocale(host.current?.closest('[data-locale]')?.dataset.locale ?? null);
-    });
+    const [host, locale] = usePaneLocale(react());
     const id = entry?.get('slug');
     const shown = (made) => h('div', { ref: host }, made);
     if (!id) return shown(h('p', { style: LINE }, say('publishing.notSaved')));
