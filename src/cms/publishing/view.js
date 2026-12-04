@@ -11,7 +11,8 @@ import { momentShown } from '../submissions/client.js';
 import { languageOf, usePaneLocale } from '../form-language.js';
 import { filesOf, inPane, readStatus, statusWords, watchedStatus } from './status.js';
 
-const TONES = { good: '#1a7f37', busy: '#9a6700', bad: '#cf222e', quiet: '#6e7781' };
+// Each tone's colour, defined once in tones.css, in Sveltia's theme.
+const TONES = { good: 'var(--konzilo-tone-good)', busy: 'var(--konzilo-tone-busy)', bad: 'var(--konzilo-tone-bad)', quiet: 'var(--konzilo-tone-quiet)' };
 const LINE = { display: 'flex', gap: 8, alignItems: 'baseline', margin: '4px 0', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
 const DOT = (tone) => ({ flex: 'none', width: 10, height: 10, borderRadius: '50%', background: TONES[tone] });
 const LIST = { margin: '4px 0 8px 18px', padding: 0, font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };

@@ -34,10 +34,14 @@ const MOMENT_PLACE = '{moment}';
 const WAITED_MOMENT = (at) => `{at:${at}}`;
 
 // A source file's entry in the editor on the admin host: its collection, the file's first
-// folder, and its ID, the file's name, in whichever language's folder it is.
+// folder, and its ID, the file's name. On a site in several languages the file is in its
+// language's folder, between the two, `<collection>/<tag>/<ID>.md`, and the form opens with that
+// language's form on the left (Sveltia's `_locale`, ADR 0064); on a site in one language there is
+// no folder between.
 const entryOf = (adminOrigin, file) => {
   const parts = file.split('/');
-  return `${adminOrigin}/#/collections/${encodeURIComponent(parts[0])}/entries/${encodeURIComponent(parts.at(-1).replace(/\.[^.]+$/, ''))}`;
+  const language = parts.length === 3 ? `?_locale=${encodeURIComponent(parts[1])}` : '';
+  return `${adminOrigin}/#/collections/${encodeURIComponent(parts[0])}/entries/${encodeURIComponent(parts.at(-1).replace(/\.[^.]+$/, ''))}${language}`;
 };
 
 // What the toolbar shows on a page, all of it in the interface language `language`: `about`, what

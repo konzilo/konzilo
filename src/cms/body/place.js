@@ -12,21 +12,25 @@ const ENOUGH = 40;
 
 // The blocks `parent` holds, its content starting at `start`, as the page has them: a table's
 // caption and its note are the table's, as they are on the page, so a caption, its table and its
-// note are one block, which goes by the table and holds the caption's text and the note's.
+// note are one block, which goes by the table and holds the caption's text and the note's;
+// `from` is where the block starts on the page, at its caption.
 function blocksIn(parent, start) {
   const blocks = [];
   let caption = null;
+  let captionAt = null;
   parent.forEach((node, offset, index) => {
     if (node.type.name === 'table_caption' && parent.maybeChild(index + 1)?.type.name === 'table') {
       caption = node;
+      captionAt = start + offset;
       return;
     }
     if (node.type.name === 'table_note' && index > 0 && parent.child(index - 1).type.name === 'table') {
       blocks.at(-1).text += node.textContent;
       return;
     }
-    blocks.push({ node, pos: start + offset, text: `${caption?.textContent ?? ''}${node.textContent}` });
+    blocks.push({ node, pos: start + offset, from: captionAt ?? start + offset, text: `${caption?.textContent ?? ''}${node.textContent}` });
     caption = null;
+    captionAt = null;
   });
   return blocks;
 }
@@ -57,6 +61,16 @@ function below(top, steps) {
     at = { node, pos: inner, text: node.textContent };
   }
   return at;
+}
+
+// The block at `path` by its place alone, whatever its text, as far down as the field holds it:
+// the same block of another language's body. Null where the body has no block at that place.
+export function blockByPath(doc, path) {
+  const [index, ...steps] = String(path).split('.').map(Number);
+  const blocks = bodyBlocks(doc);
+  if (!(index < blocks.length)) return null;
+  const { node, pos } = below(blocks[index], steps);
+  return { node, pos };
 }
 
 export function blockAt(doc, { block, path, text }) {

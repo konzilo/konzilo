@@ -1,0 +1,10 @@
+/* The publish status's four tones, defined once for the publishing field, its page and each pane's
+   header (ADR 0031, ADR 0064), in the colours Sveltia gives success, a warning, an error and quiet
+   text in its theme, light or dark, and a colour of its own where a page has none of Sveltia's. */
+
+:root {
+  --konzilo-tone-good: var(--sui-success-foreground-color, #1a7f37);
+  --konzilo-tone-busy: var(--sui-warning-foreground-color, #9a6700);
+  --konzilo-tone-bad: var(--sui-error-foreground-color, #cf222e);
+  --konzilo-tone-quiet: var(--sui-tertiary-foreground-color, #6e7781);
+}
