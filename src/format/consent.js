@@ -6,7 +6,7 @@
 // the embeds, the tag manager, the cookie declaration and the security policy
 // all read this one file.
 
-import { inCatalogue } from '../catalogues.js';
+import { inCatalogue, isCatalogueText } from '../catalogues.js';
 import { CATEGORIES, CONSENT_STORAGE, HOST_KINDS, registryRevision } from '../consent/registry.js';
 
 import { isWithoutStorage, tagManagerOf, tagManagerServices, trackerOf } from './tag-manager.js';
@@ -111,7 +111,8 @@ const FEATURES = [consentStorage, embedServices, tagManagerServices, ({ declared
 export function registryFile({ site, settings, embeds, facts = coreFacts, previous = null, now, declared = [] }) {
   const texts = settings[CONSENT_GROUP];
   const warnings = [];
-  const services = FEATURES.flatMap((feature) => feature({ site, settings, embeds, facts, declared })).map((service) => serviceOf(service, site.language));
+  const given = FEATURES.flatMap((feature) => feature({ site, settings, embeds, facts, declared }));
+  const services = given.map((service) => serviceOf(service, site.language));
   const ids = new Set();
   for (const service of services) {
     if (ids.has(service.id)) throw new Error(`two services of the registry have the id ${service.id}`);
@@ -145,7 +146,11 @@ export function registryFile({ site, settings, embeds, facts = coreFacts, previo
   const revision = registryRevision({ categories, services, departures });
   const kept = previous?.revision === revision && /^\d{4}-\d{2}-\d{2}$/.test(previous.revised ?? '');
   const revised = kept ? previous.revised : dayIn(now, site.timeZone);
-  const registry = { revision, revised, categories, services, departures, texts: textsOf(texts) };
+  const byId = new Map(given.map((service) => [service.id, service]));
+  const serviceTexts = Object.fromEntries(services
+    .map((service) => [service.id, cataloguedFacts(byId.get(service.id), service, site.language)])
+    .filter(([, named]) => Object.keys(named).length > 0));
+  const registry = { revision, revised, categories, services, departures, texts: textsOf(texts), serviceTexts };
   const asksConsent = categories.some((category) => category.id !== 'necessary');
   return { file: { path: CONSENT_FILE, contents: `${JSON.stringify(registry, null, 2)}\n` }, warnings, asksConsent };
 }
@@ -164,6 +169,32 @@ function serviceOf(service, language) {
     transfers: (service.transfers ?? []).map((transfer) => ({ country: transfer.country, safeguards: [...transfer.safeguards] })),
     necessity: service.category === 'necessary' ? inCatalogue(service.necessity, language) : null,
   };
+}
+
+// The facts of a service a visitor reads in words, which may be texts of the catalogues.
+export const SERVICE_TEXTS = ['name', 'purpose', 'necessity'];
+
+// The facts a visitor reads of a service, its name, its purpose and why it is necessary, that
+// are texts of the catalogues, as the registry names them in `serviceTexts`: each fact a
+// feature gave by its name in the catalogues, `{ text, values }`, which the registry holds in
+// the site's language, and not one a departure gave in the site's words instead. A page in
+// another language reads them in its own (servicesIn(), ADR 0066).
+function cataloguedFacts(given, service, language) {
+  return Object.fromEntries(SERVICE_TEXTS
+    .filter((fact) => isCatalogueText(given[fact]) && service[fact] === inCatalogue(given[fact], language))
+    .map((fact) => [fact, given[fact].values ? { text: given[fact].text, values: { ...given[fact].values } } : { text: given[fact].text }]));
+}
+
+// The registry's services in a language, a locale or a language tag: each fact that
+// `serviceTexts` names as a text of the catalogues in that language's catalogue, else
+// British English's (inCatalogue()), and every other fact as the registry holds it, so that
+// a site's own services keep the words the site gives. A registry an older core wrote, with
+// no `serviceTexts`, gives its services as they are.
+export function servicesIn(registry, language) {
+  const named = registry.serviceTexts ?? {};
+  return registry.services.map((service) => (Object.hasOwn(named, service.id)
+    ? { ...service, ...Object.fromEntries(Object.entries(named[service.id]).map(([fact, value]) => [fact, inCatalogue(value, language)])) }
+    : service));
 }
 
 // A category's description from the consent texts: statistics' own where
