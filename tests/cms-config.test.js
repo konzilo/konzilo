@@ -223,7 +223,10 @@ test('gives a term an image after its description, as a featured image is chosen
   const { language: _one, ...several } = declared;
   several.languages = ['sv_SE', 'en_GB'];
   const inLanguages = cmsConfig(siteDescription(several), place).collections.find((one) => one.name === 'authors').fields;
-  assert.equal(field(inLanguages, 'image').i18n, 'duplicate', 'the same in every language, with its alt text');
+  assert.equal(field(inLanguages, 'image').i18n, true, 'its alt text written in each language');
+  assert.equal(field(inLanguages, 'image').chosenIn, 'sv-SE', 'the image itself chosen in the main language\'s form');
+  assert.equal(field(inLanguages, 'description').i18n, true, 'and its description');
+  assert.equal(image.chosenIn, undefined, 'on a site in one language, chosen where it is written');
   assert.deepEqual(['name', 'slug', 'parent'].map((name) => field(cmsConfig(siteDescription(several), place).collections.find((one) => one.name === 'categories').fields, name).i18n), [true, true, 'duplicate'], 'a name and a slug in each language');
 });
 

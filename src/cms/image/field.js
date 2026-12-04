@@ -10,6 +10,10 @@
 // shows it so, around its focal point, with the part every service shows (`safe`) marked in the
 // middle.
 //
+// A term's image on a site in several languages is chosen in the main language's form alone. In
+// another's, the field follows the main language's image and focal point (setFollowed()), offers
+// no choice of image and says where it is chosen, and its alt text alone is written there.
+//
 // A post's image (`frames`) holds its focal point too, `focalPoint`, which choosing an image copies
 // from the library with its alt text, and *Focal point…* moves in a dialog, by the frames of the
 // site's aspect ratios (focal-point.js), leaving the library as it is.
@@ -88,6 +92,10 @@ export function mountImageField(host, { value, changed, addFile, library, exists
     input.hidden = true;
   }
   const lossless = upload ? losslessBox(side, 'konzilo-pick-check') : null;
+  // Where the image is chosen, while the field follows another language's.
+  const chosenElsewhere = made('p', 'konzilo-pick-followed', side);
+  chosenElsewhere.hidden = true;
+  let followed = null;
   const status = made('p', 'konzilo-pick-status', side);
   status.setAttribute('role', 'status');
   const note = made('p', 'konzilo-pick-note', side);
@@ -134,8 +142,11 @@ export function mountImageField(host, { value, changed, addFile, library, exists
     name.hidden = !shown && !standing;
     frame.classList.toggle('konzilo-pick-standin', standing);
     if (choose) choose.textContent = say(shown ? 'image.change' : 'image.choose');
-    if (remove) remove.hidden = !shown;
-    if (move) move.hidden = !shown;
+    if (choose) choose.hidden = followed !== null;
+    if (remove) remove.hidden = !shown || followed !== null;
+    if (move) move.hidden = !shown || followed !== null;
+    chosenElsewhere.hidden = followed === null;
+    chosenElsewhere.textContent = followed?.words ?? '';
     placeCrop();
     // A saved entry's file is the entry. Before it is saved, another may be chosen.
     if (pick) {
@@ -283,8 +294,22 @@ export function mountImageField(host, { value, changed, addFile, library, exists
       standInPoint = givenPoint;
       if (src === '') render();
     },
+    // The main language's image, { value, words }, which the field follows, saying `words`, or
+    // null where the field is chosen in its own form.
+    setFollowed(next) {
+      if (next === null && followed === null) return;
+      followed = next === null ? null : { words: next.words };
+      if (next !== null) ({ src, point } = read(next.value));
+      render();
+    },
     setValue(next) {
       const given = read(next);
+      if (followed !== null) {
+        if (given.alt === altText) return;
+        altText = given.alt;
+        render();
+        return;
+      }
       if (given.src === src && given.alt === altText && samePoint(given.point, point)) return;
       ({ src, alt: altText, point } = given);
       render();

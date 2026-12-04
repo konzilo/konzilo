@@ -31,6 +31,9 @@
 .konzilo-pick-check .konzilo-dialog-hint { margin: 4px 0 0; font-size: 13px; color: var(--sui-tertiary-foreground-color, var(--sui-secondary-foreground-color)); }
 .konzilo-pick-status { margin: 0; color: var(--sui-secondary-foreground-color); }
 .konzilo-pick-status:empty { display: none; }
+/* Where a term's image is chosen, in another language's form, said as a field held the same in
+   each says it (groups/group.css). */
+.konzilo-pick-followed { margin: 0; font-size: var(--sui-font-size-small); line-height: var(--sui-line-height-compact); color: var(--sui-tertiary-foreground-color); }
 /* An image's focal point: the picture, with the point on it and a frame for each aspect ratio
    (focal-point.js), the hint under it and the button that clears the point. */
 .konzilo-focal { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font: 14px/1.4 var(--sui-font-family-default, system-ui, sans-serif); color: var(--sui-primary-foreground-color, inherit); }

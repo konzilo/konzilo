@@ -89,6 +89,12 @@ describe('the site in two languages the suites share', () => {
     assert.equal(source.some(({ path }) => path.startsWith('settings/')), false);
   });
 
+  test('is seeded with a term\'s image by its place in the media folder, as the editor writes it, each language\'s file with its own alt text', () => {
+    const authors = source.filter(({ path }) => path.startsWith('authors/')).map(({ contents }) => JSON.parse(contents));
+    assert.deepEqual(authors.map(({ image }) => image.src), ['/media/lamps-on-the-quay-737b017c8a.webp', '/media/lamps-on-the-quay-737b017c8a.webp']);
+    assert.deepEqual(authors.map(({ image }) => image.alt), [TERMS.author.en_GB.alt, TERMS.author.sv_SE.alt]);
+  });
+
   test('goes through the intake and gives back every file, byte for byte where the format decides the bytes, each translation with the key it shares', async () => {
     const result = await throughIntake();
     assert.deepEqual(result.refusals, []);

@@ -747,9 +747,11 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // An author's description is the biography an author page shows.
       { name: 'description', label: text(interfaceLanguage, descriptionLabel(taxonomy)), widget: 'text', required: false, ...within(TRANSLATED) },
       // Its image, such as an author's portrait, where its taxonomy offers one: chosen as a
-      // featured image is, and the same in every language, with its alt text, which the intake
-      // holds a term's files to, as it holds their description.
-      ...(taxonomy.image ? [{ ...imageField('image', text(interfaceLanguage, imageLabel(taxonomy)), { required: false, frames }), ...within(SAME_IN_EACH) }] : []),
+      // featured image is. On a site in several languages it is one image for every language,
+      // chosen in the main language's form, `chosenIn`, and shown in the others, where its alt
+      // text alone is written, each language's own (image/register.js, term-image.js); the
+      // intake reads its original and its focal point from the main language's file.
+      ...(taxonomy.image ? [imageField('image', text(interfaceLanguage, imageLabel(taxonomy)), { required: false, frames, ...(several ? { chosenIn: description.languages.find((language) => language.main).tag } : {}) })] : []),
     ],
   });
 
