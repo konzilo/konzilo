@@ -2,10 +2,15 @@
 // every language (ADR 0042): Sveltia writes the main language's into every language's file, and
 // a save whose languages hold different values, as a file written otherwise may, is refused,
 // naming each such field, so that the editor changes it in the main language, where it is written.
-// The configuration's `konzilo.alike` names the fields, by collection (config.js).
+// The configuration's `konzilo.alike` names the fields, by collection (config.js). In another
+// language's pane, each field held the same in each that Sveltia draws says where it is written,
+// as the core's groups do.
 
 import { sameValue } from '../format/alike.js';
+import { GROUP_WIDGET } from './groups/widget.js';
 import { postValues } from './groups/values.js';
+import { PUBLISHING_WIDGET } from './publishing/widget.js';
+import { SHARES_WIDGET } from './shares/widget.js';
 import { languageName, languageTag, say } from './interface-language.js';
 import { refuseAtSave } from './refusals.js';
 
@@ -18,6 +23,32 @@ export function differingAlike(forms, fields, main) {
   const first = forms.find((one) => one.language === main)?.data ?? {};
   const others = forms.filter((one) => one.language !== main);
   return fields.filter((field) => others.some(({ data }) => !sameValue(field.type, first[field.name], data?.[field.name]))).map((field) => field.label);
+}
+
+// What holds nothing in a post's file, how it stands on the site and its share links, which is
+// written nowhere; and the core's group, which says where it is written itself (groups/register.js).
+const SAYS_NOTHING = new Set([GROUP_WIDGET, PUBLISHING_WIDGET, SHARES_WIDGET]);
+
+/**
+ * `config`, Sveltia's configuration, with each field held the same in every language that Sveltia
+ * draws on its own, outside a group of the core's, saying in another language's pane where it is
+ * written, in the words the core's group says it in: its hint per language, `hint_localized`, its
+ * own in the main language's pane, and in each other's that it is written in the main language,
+ * which a patch of Sveltia's shows there, where a field drawn read-only shows no hint (ADR 0029,
+ * ADR 0042). Unchanged on a site in one language.
+ */
+export function notedAlike(config) {
+  const main = config.i18n?.default_locale ?? null;
+  if (main === null) return config;
+  const note = say('groups.alike', { language: languageName(main) });
+  const noted = (fields) => fields.map((field) => (field.i18n !== 'duplicate' || SAYS_NOTHING.has(field.widget) ? field : {
+    ...field,
+    hint_localized: Object.fromEntries(config.i18n.locales.map((locale) => [locale, locale === main ? field.hint ?? '' : note])),
+  }));
+  return {
+    ...config,
+    collections: (config.collections ?? []).map((collection) => (Array.isArray(collection.fields) && collection.i18n ? { ...collection, fields: noted(collection.fields) } : collection)),
+  };
 }
 
 export function registerAlike(CMS, config, alike = {}) {

@@ -9,7 +9,7 @@ import './set-preferences.js';
 import './start-language.js';
 import CMS from '@sveltia/cms';
 
-import { registerAlike } from './alike.js';
+import { notedAlike, registerAlike } from './alike.js';
 import { useBodyStyles } from './body/body-styles.js';
 import { useComponents } from './body/components.js';
 import { registerBodyField } from './body/register.js';
@@ -68,8 +68,9 @@ function start() {
   // The editor's own texts in the language the configuration is in, before anything is drawn.
   useInterfaceLanguage(konzilo.language);
   // Each control of a date and time names the browser's zone it takes a moment in, and the site's
-  // where it is another (time-zone.js).
-  const config = notedMoments(given, zoneNote(konzilo.timeZone));
+  // where it is another (time-zone.js); and each field held the same in every language that
+  // Sveltia draws says in another language's pane where it is written (alike.js).
+  const config = notedAlike(notedMoments(given, zoneNote(konzilo.timeZone)));
   // The words of the editor's choice of where the preview stands, which the patched menu reads.
   globalThis.__KONZILO_VIEW_WORDS__ = { beside: say('preview.viewBeside'), window: say('preview.viewWindow'), toggle: say('preview.viewToggle'), off: say('preview.viewOff') };
   // What Sveltia's sign-in says to an account that may read the source and not write to it, a

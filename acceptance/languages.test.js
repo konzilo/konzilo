@@ -302,8 +302,9 @@ describe('a site in two languages, in Compose', () => {
 
   // A field of the site's own is written per language or held the same in each (ADR 0042): a text
   // is the Swedish pane's own, and a select, a number, a yes or no and a date are written in the
-  // English pane, read-only in the Swedish, and saved into both languages' files.
-  test('writes a text of the site\'s own per language, and holds a select, a number, a yes or no and a date the same in each, read-only in the second language', async () => {
+  // English pane, read-only in the Swedish, which says where each is written, and saved into both
+  // languages' files.
+  test('writes a text of the site\'s own per language, and holds a select, a number, a yes or no and a date the same in each, read-only in the second language, saying where it is written', async () => {
     const { page } = session;
     const titles = { en_GB: 'The wick count', sv_SE: 'Veckräkningen' };
     const subtitles = { en_GB: 'Every wick, counted', sv_SE: 'Varje veke, räknad' };
@@ -338,7 +339,9 @@ describe('a site in two languages, in Compose', () => {
       await reach('sv_SE', name);
       await english(name).scrollIntoViewIfNeeded();
       assert.equal(await changeable(section('sv_SE', name)), 0, `${name} is read-only in Swedish`);
+      assert.match(await section('sv_SE', name).innerText(), /The same in every language, written in English \(UK\)\./, `${name} says in Swedish where it is written`);
       assert.ok(await changeable(english(name)) > 0, `${name} is written in English`);
+      assert.doesNotMatch(await english(name).innerText(), /The same in every language/, `${name} says nothing of it in English`);
     }
     assert.ok(await changeable(section('sv_SE', 'subtitle')) > 0, 'the subtitle is Swedish\'s own');
     for (const locale of Object.keys(titles)) {
