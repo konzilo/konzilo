@@ -231,25 +231,48 @@ export function unprefixedAddress(type, values, language = null) {
   return template === null ? null : filledAddress(template, values);
 }
 
+// The address of the feed of `owner`, a type or a taxonomy (the site
+// description's, as checked), in `language`, as the site description gives
+// it, without the language's prefix: its one address, or on a site in
+// several languages that gives one by locale, the one in that language;
+// null for one without a feed.
+export function unprefixedFeed(owner, language = null) {
+  return owner?.feed == null ? null : inLanguage(owner.feed, language);
+}
+
+// The search page's address in `language`, from the site description's
+// `search` (as checked), without the language's prefix, as unprefixedFeed()
+// gives a feed's; null for a site without search.
+export function unprefixedSearch(search, language = null) {
+  return search == null ? null : inLanguage(search.address, language);
+}
+
+const inLanguage = (address, language) => (typeof address === 'string' ? address : address[language.locale]);
+
 // The feed whose address an address on the site is, among the
 // feeds of `types` and `taxonomies` (the site description's, as checked):
 // { type }, the type whose feed it is, or { taxonomy, slug }, the taxonomy
 // of whose term `slug` it is the feed, `{slug}` standing for any one
 // segment; null for none. A last slash makes no difference. On a site in
 // several `languages` (the site description's), each language has each feed
-// after its prefix, and an address without a prefix leads to the
-// main language's, so it is held too.
+// after its prefix, at its address in that language, and an address without
+// a prefix leads to the main language's, so it is held too; another
+// language's address without its prefix is no feed's.
 export function feedAt(address, { types = {}, taxonomies = {}, languages = [] }) {
   const segments = (path) => path.replace(/^\//, '').replace(/\/$/, '').split('/');
   const first = segments(address);
-  const prefixed = languages.length > 1 && languages.some(({ prefix }) => prefix === first[0]);
+  const several = languages.length > 1;
+  const prefixed = several ? languages.find(({ prefix }) => prefix === first[0]) : undefined;
+  const language = prefixed ?? languages[0] ?? null;
   const given = prefixed ? first.slice(1) : first;
   for (const type of Object.values(types)) {
-    if (type?.feed && segments(type.feed).join('/') === given.join('/')) return { type };
+    const feed = unprefixedFeed(type, language);
+    if (feed && segments(feed).join('/') === given.join('/')) return { type };
   }
   for (const taxonomy of Object.values(taxonomies)) {
-    if (!taxonomy?.feed) continue;
-    const feed = segments(taxonomy.feed);
+    const own = unprefixedFeed(taxonomy, language);
+    if (!own) continue;
+    const feed = segments(own);
     if (feed.length === given.length && feed.every((segment, i) => segment === '{slug}' || segment === given[i])) {
       return { taxonomy, slug: given[feed.indexOf('{slug}')] };
     }
@@ -259,12 +282,12 @@ export function feedAt(address, { types = {}, taxonomies = {}, languages = [] })
 
 // The addresses of a site's search pages, from its site
 // description as checked, `search` and `languages`: on a site in several
-// languages each language's, its prefix followed by the declared address,
-// in the languages' order, and on any other the declared address;
-// none for a site without search.
+// languages each language's, its prefix followed by the search page's
+// address in it, in the languages' order, and on any other the declared
+// address; none for a site without search.
 export function searchPages({ search = null, languages = [] }) {
   if (search === null) return [];
-  return languages.length > 1 ? languages.map(({ prefix }) => `/${prefix}${search.address}`) : [search.address];
+  return languages.length > 1 ? languages.map((language) => `/${language.prefix}${unprefixedSearch(search, language)}`) : [search.address];
 }
 
 // A feed as feedAt() gives it, as a refusal names it, by name in the catalogues

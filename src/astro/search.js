@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join, resolve } from 'node:path';
 import { SOURCE_LANGUAGE, textsOf } from '../catalogues.js';
+import { unprefixedSearch } from '../format/addresses.js';
 import { scopedSearchKey, SEARCH_ROUTE, searchParameters, searchTaxonomies } from '../search.js';
 import { languageTag, readSiteDescription, SITE_DESCRIPTION_FILE } from '../site-description.js';
 import { describedSite, entryLanguage, entryName, pageLanguage } from './languages.js';
@@ -64,7 +65,7 @@ export function searchPage(url = null) {
   const locale = language?.locale ?? site.language;
   const several = languages.length > 1;
   return Object.freeze({
-    address: several ? `/${language.prefix}${site.search.address}` : site.search.address,
+    address: several ? `/${language.prefix}${unprefixedSearch(site.search, language)}` : site.search.address,
     locale,
     languageTag: languageTag(locale),
     language: several ? locale : null,

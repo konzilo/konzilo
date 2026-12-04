@@ -20,7 +20,7 @@ import { intake } from '../src/intake/index.js';
 import { astroEnvironment, nodeSync, ORIGIN } from './lib/astro.js';
 import { unprinted } from './lib/html.js';
 import { namedImages, NOW } from './lib/intake.js';
-import { FORM, POSTS, PUBLISHER, TERMS, TITLE, translated, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
+import { FEEDS, FORM, MOVED_FEED, POSTS, PUBLISHER, SEARCH, TERMS, TITLE, translated, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const template = join(core, 'site-template/files');
@@ -188,6 +188,9 @@ describe('the site in two languages the suites share', () => {
         const path = join(repository, 'src', file);
         if (path.endsWith('.astro') || path.endsWith('.mjs')) writeFileSync(path, readFileSync(path, 'utf8').replaceAll('@NAME@', 'lantern'));
       }
+      // A term's page links the search page its list gives, as a presentation that filters would.
+      const termPage = join(repository, 'src/components/TermPage.astro');
+      writeFileSync(termPage, readFileSync(termPage, 'utf8').replace('<h1>{term.data.name}</h1>', '<h1>{term.data.name}</h1>\n    <a class="list-search" href={Astro.props.list.search}>Search</a>'));
       const modules = join(repository, 'node_modules');
       mkdirSync(join(modules, '@kntnt'), { recursive: true });
       for (const name of readdirSync(join(core, 'node_modules'))) symlinkSync(join(core, 'node_modules', name), join(modules, name));
@@ -354,6 +357,58 @@ describe('the site in two languages the suites share', () => {
         }
       }
       assert.match(sitemap, new RegExp(`<loc>${ORIGIN}${POSTS.alone.en_GB.address}</loc>`));
+    });
+
+    // The search page's and a feed's address may be given in each language, as a type's may.
+    const switcher = (html) => [...(/<nav class="language-switcher"[^>]*>(.*?)<\/nav>/s.exec(html)?.[1] ?? '').matchAll(/<li[^>]*>(.*?)<\/li>/gs)].map(([, item]) => item.replace(/ data-astro-[^=]+="[^"]*"/g, '').trim());
+    const redirects = () => readFileSync(join(repository, 'dist/_redirects'), 'utf8').split('\n');
+    const rss = (address) => page(`${address.slice(1)}index.rss`);
+    const feedLinks = (html) => [...html.matchAll(/<link rel="alternate" type="application\/rss\+xml" href="([^"]*)"/g)].map(([, href]) => href);
+
+    test('builds each language\'s search page at its own words after its prefix, and switches between them', () => {
+      assert.match(at(SEARCH.en_GB), /<html lang="en-GB"/);
+      assert.match(at(SEARCH.sv_SE), /<html lang="sv-SE"/);
+      assert.equal(page('sv/search/index.html'), null);
+      assert.match(at(SEARCH.sv_SE), /<form role="search" method="get" action="\/sv\/sok\/">/);
+      assert.match(at(POSTS.article.sv_SE.address), /<form class="konzilo-search-box" role="search" method="get" action="\/sv\/sok\/">/);
+      assert.deepEqual(switcher(at(SEARCH.en_GB)), [
+        '<span aria-current="page" lang="en-GB">English</span>',
+        `<a href="${SEARCH.sv_SE}" hreflang="sv-SE" lang="sv-SE">Svenska</a>`,
+      ]);
+    });
+
+    test('leads the main language\'s search page\'s address without a prefix to it, and nothing from another language\'s', () => {
+      assert.ok(redirects().includes(`/search/ ${SEARCH.en_GB} 301`), redirects().join('\n'));
+      assert.equal(redirects().some((line) => line.startsWith('/sok/ ')), false);
+      assert.equal(page('sok/index.html'), null);
+    });
+
+    test('builds each language\'s feeds at its own words after its prefix, a term\'s beside its page, and links them in that language\'s pages', () => {
+      for (const [owner, addresses] of Object.entries(FEEDS)) {
+        for (const [locale, address] of Object.entries(addresses)) {
+          assert.match(rss(address) ?? '', new RegExp(`<atom:link href="${ORIGIN}${address}"`), `${owner} ${locale}`);
+        }
+      }
+      assert.equal(rss('/sv/category/hamnar/feed/'), null);
+      assert.ok(FEEDS.category.sv_SE.startsWith(TERMS.category.sv_SE.address));
+      assert.deepEqual(feedLinks(at(POSTS.article.sv_SE.address)), [`${ORIGIN}${FEEDS.article.sv_SE}`]);
+      assert.deepEqual(feedLinks(at(POSTS.article.en_GB.address)), [`${ORIGIN}${FEEDS.article.en_GB}`]);
+      assert.deepEqual(feedLinks(at(TERMS.category.sv_SE.address)), [`${ORIGIN}${FEEDS.category.sv_SE}`, `${ORIGIN}${FEEDS.article.sv_SE}`]);
+    });
+
+    test('leads the main language\'s feeds\' addresses without a prefix to them, and nothing from another language\'s', () => {
+      assert.ok(redirects().includes(`/feed/ ${FEEDS.article.en_GB} 301`), redirects().join('\n'));
+      assert.ok(redirects().includes(`/category/harbours/feed/ ${FEEDS.category.en_GB} 301`), redirects().join('\n'));
+      assert.equal(redirects().some((line) => line.startsWith('/flode/ ') || line.startsWith('/kategori/')), false);
+    });
+
+    test('answers the site\'s own rule from a feed\'s old address under a language\'s prefix, now free, to its new one', () => {
+      assert.ok(redirects().includes(`${MOVED_FEED.from} ${MOVED_FEED.to} 301`), redirects().join('\n'));
+    });
+
+    test('gives a term\'s list the search page in the term\'s language', () => {
+      assert.match(at(TERMS.category.sv_SE.address), new RegExp(`<a class="list-search" href="${SEARCH.sv_SE}"`));
+      assert.match(at(TERMS.category.en_GB.address), new RegExp(`<a class="list-search" href="${SEARCH.en_GB}"`));
     });
   });
 });

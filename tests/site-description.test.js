@@ -567,3 +567,46 @@ describe('a taxonomy\'s address in each language', () => {
     assert.throws(() => siteDescription({ language: 'sv_SE', types, taxonomies: taxonomy({ sv_SE: '/region/{slug}/' }) }), /taxonomies\.region\.address: only a site with several languages gives a taxonomy an address in each language; give it one address/);
   });
 });
+
+describe('the search page\'s and a feed\'s address in each language', () => {
+  const types = (feed, address = '/{slug}/') => ({ post: { label: 'Post', plural: 'Posts', collection: 'posts', address, feed, elements: ['paragraph'], fields: { date: {}, regions: { taxonomy: 'region' } } } });
+  const taxonomy = (feed) => ({ region: { label: 'Region', plural: 'Regions', collection: 'regions', address: '/region/{slug}/', feed } });
+  const several = ({ search = '/search/', feed = '/feed/', termFeed = '/region/{slug}/feed/', address } = {}) => siteDescription({ languages: ['sv_SE', 'en_GB'], search: { address: search }, types: types(feed, address), taxonomies: taxonomy(termFeed) });
+
+  test('is one path in every language, or one in each by locale, as a type\'s address is', () => {
+    const one = several();
+    assert.deepEqual([one.search.address, one.types.post.feed, one.taxonomies.region.feed], ['/search/', '/feed/', '/region/{slug}/feed/']);
+    const read = several({ search: { sv_SE: '/sok/', en_GB: '/search/' }, feed: { sv_SE: '/flode/', en_GB: '/feed/' }, termFeed: { sv_SE: '/region/{slug}/flode/', en_GB: '/region/{slug}/feed/' } });
+    assert.deepEqual(read.search.address, { sv_SE: '/sok/', en_GB: '/search/' });
+    assert.deepEqual(read.types.post.feed, { sv_SE: '/flode/', en_GB: '/feed/' });
+    assert.deepEqual(read.taxonomies.region.feed, { sv_SE: '/region/{slug}/flode/', en_GB: '/region/{slug}/feed/' });
+  });
+
+  test('names each problem of one by locale', () => {
+    for (const [given, problem] of [
+      [{ search: { sv_SE: '/sok/' } }, /search\.address: must give an address in each of the site's languages, and gives none in en_GB/],
+      [{ search: { sv_SE: '/sok/', en_GB: '/search/', de_DE: '/suche/' } }, /search\.address\.de_DE: is not one of the site's languages/],
+      [{ search: { sv_SE: '/sok', en_GB: '/search/' } }, /search\.address\.sv_SE: "\/sok" must be a path from the site's root that ends in \//],
+      [{ search: { sv_SE: '/_konzilo/sok/', en_GB: '/search/' } }, /search\.address\.sv_SE: \/_konzilo\/sok\/ lies below \/_konzilo\//],
+      [{ feed: { sv_SE: '/flode/' } }, /types\.post\.feed: must give an address in each of the site's languages, and gives none in en_GB/],
+      [{ feed: { sv_SE: '/flode/', en_GB: '/feed/', de_DE: '/feed/' } }, /types\.post\.feed\.de_DE: is not one of the site's languages/],
+      [{ feed: { sv_SE: '/{slug}/flode/', en_GB: '/feed/' } }, /types\.post\.feed\.sv_SE: a type has one feed, so its address holds no \{slug\}/],
+      [{ termFeed: { sv_SE: '/region/flode/', en_GB: '/region/{slug}/feed/' } }, /taxonomies\.region\.feed\.sv_SE: a taxonomy has a feed for each term, so its address holds \{slug\}/],
+    ]) assert.throws(() => several(given), problem, JSON.stringify(given));
+  });
+
+  test('refuses one that collides with another in its language, and lets one language\'s take another\'s word', () => {
+    assert.throws(() => several({ feed: { sv_SE: '/region/x/flode/', en_GB: '/feed/' }, termFeed: { sv_SE: '/region/{slug}/flode/', en_GB: '/region/{slug}/feed/' } }), /taxonomies\.region\.feed\.sv_SE: \/region\/\{slug\}\/flode\/ could be the address of the feed of types\.post too, at \/region\/x\/flode\/, in sv_SE/);
+    assert.throws(() => several({ feed: '/region/x/feed/', termFeed: { sv_SE: '/region/{slug}/flode/', en_GB: '/region/{slug}/feed/' } }), /taxonomies\.region\.feed\.en_GB: \/region\/\{slug\}\/feed\/ could be the address of the feed of types\.post too, at \/region\/x\/feed\/, in en_GB/);
+    assert.deepEqual(several({ feed: { sv_SE: '/region/x/feed/', en_GB: '/feed/' }, termFeed: { sv_SE: '/region/{slug}/flode/', en_GB: '/region/{slug}/feed/' } }).types.post.feed, { sv_SE: '/region/x/feed/', en_GB: '/feed/' });
+    const address = { sv_SE: '/nyheter/{slug}/', en_GB: '/news/{slug}/' };
+    assert.throws(() => several({ address, search: { sv_SE: '/nyheter/sok/', en_GB: '/search/' } }), /types\.post\.address\.sv_SE: \/nyheter\/\{slug\}\/ can give a post the search page's address, \/nyheter\/sok\//);
+    assert.equal(several({ address, search: { sv_SE: '/sok/', en_GB: '/nyheter/sok/' } }).search.address.en_GB, '/nyheter/sok/');
+  });
+
+  test('is one path alone on a site in one language', () => {
+    const one = (given) => siteDescription({ language: 'sv_SE', types: types('/flode/'), taxonomies: taxonomy('/region/{slug}/flode/'), ...given });
+    assert.throws(() => one({ search: { address: { sv_SE: '/sok/' } } }), /search\.address: only a site with several languages gives the search page an address in each language; give it one address/);
+    assert.throws(() => one({ types: types({ sv_SE: '/flode/' }) }), /types\.post\.feed: only a site with several languages gives a feed an address in each language; give it one address/);
+  });
+});

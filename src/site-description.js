@@ -439,7 +439,7 @@ function description(declared, groups, fromSite, problems) {
   for (const [name, type] of entries(declared.types, 'types', problems, true)) {
     types[name] = typeOf(name, type, `types.${name}`, { collections, taxonomies, addresses, rules: known }, problems);
   }
-  feedsOf(types, taxonomies, problems);
+  feedsOf(types, taxonomies, languages, problems);
   ownFieldsOf(types, languages, problems);
   const presentations = {};
   const optionTypes = new Map();
@@ -1267,7 +1267,7 @@ function typeOf(name, type, path, site, problems) {
     plural: labelOf('plural'),
     collection: collectionOf(type.collection, `${path}.collection`, site.collections, problems),
     address: null,
-    feed: feedAddressOf(type.feed, `${path}.feed`, false, problems),
+    feed: feedAddressOf(type.feed, `${path}.feed`, false, site.addresses.languages, problems),
     hierarchical,
     search: false,
     elements: elementsOf(type.elements, `${path}.elements`, site.rules, problems),
@@ -1391,7 +1391,7 @@ function taxonomyOf(name, taxonomy, path, { collections, addresses }, problems) 
     hierarchical,
     image,
     address: termAddressOf(name, taxonomy.address, hierarchical, `${path}.address`, addresses, problems),
-    feed: feedAddressOf(taxonomy.feed, `${path}.feed`, true, problems),
+    feed: feedAddressOf(taxonomy.feed, `${path}.feed`, true, addresses.languages, problems),
   };
 }
 
@@ -1418,7 +1418,7 @@ function builtInTaxonomyOf(name, taxonomy, path, { collections, addresses }, pro
     hierarchical: builtIn.hierarchical,
     image: builtIn.image !== null,
     address: termAddressOf(name, taxonomy.address, builtIn.hierarchical, `${path}.address`, addresses, problems),
-    feed: feedAddressOf(taxonomy.feed, `${path}.feed`, true, problems),
+    feed: feedAddressOf(taxonomy.feed, `${path}.feed`, true, addresses.languages, problems),
   };
 }
 
@@ -1465,14 +1465,52 @@ function hasDate(type) {
   return type.fields.some((field) => field.kind === 'date');
 }
 
+// One path, or on a site in several `languages` one may be given for each
+// language, as an object of the path by locale, every language's, as a type's
+// address may (addressOf()): `readOne(one, path)` reads each, giving it or null.
+// Null for one with a problem. `what` names the owner of the address in a
+// problem, `the search page`.
+function byLocale(given, path, languages, what, readOne, problems) {
+  if (!isObject(given)) return readOne(given, path);
+  if (languages.length < 2) {
+    problems.push(`${path}: only a site with several languages gives ${what} an address in each language; give it one address`);
+    return null;
+  }
+  for (const locale of Object.keys(given)) {
+    if (!languages.some((language) => language.locale === locale)) problems.push(`${path}.${locale}: is not one of the site's languages`);
+  }
+  const read = {};
+  let whole = true;
+  for (const { locale } of languages) {
+    if (!Object.hasOwn(given, locale)) {
+      problems.push(`${path}: must give an address in each of the site's languages, and gives none in ${locale}`);
+      whole = false;
+      continue;
+    }
+    const one = readOne(given[locale], `${path}.${locale}`);
+    if (one === null) whole = false;
+    else read[locale] = one;
+  }
+  return whole ? read : null;
+}
+
+// What a path given by byLocale() is in `locale`, null for a site in one
+// language: each language's the one path, or its own.
+const inLocale = (given, locale) => (typeof given === 'string' ? given : given[locale]);
+
 // The address of a type's feed, or of the feed of each term of a taxonomy
 // (`term`), as declared: a path from the site's root, ending in
 // `/`, whose segments are lowercase letters, digits, hyphens and
 // underscores, and in a taxonomy's one of them `{slug}`, the term's slug,
-// never the last, which is the form of a post's or a term's own page. Null
-// for none, and for one with a problem.
-function feedAddressOf(feed, path, term, problems) {
+// never the last, which is the form of a post's or a term's own page. On a
+// site in several `languages` it may be one for each language, by locale
+// (byLocale()). Null for none, and for one with a problem.
+function feedAddressOf(feed, path, term, languages, problems) {
   if (feed === undefined) return null;
+  return byLocale(feed, path, languages, 'a feed', (one, at) => feedPath(one, at, term, problems), problems);
+}
+
+function feedPath(feed, path, term, problems) {
   const example = term ? '"/category/{slug}/feed/"' : '"/feed/"';
   if (typeof feed !== 'string' || !/^(\/([a-z0-9_][a-z0-9_-]*|\{slug\}))+\/$/.test(feed)) {
     problems.push(`${path}: must be a path from the site's root that ends in /, such as ${example}, in lowercase letters, digits, hyphens and underscores${term ? ', with {slug} for the term\'s slug' : ''}`);
@@ -1504,9 +1542,10 @@ function feedAddressOf(feed, path, term, problems) {
 // The feeds of a site against each other and against what they list: a
 // taxonomy's feeds hold the posts of the types that take it and have a date
 // and an address, so one such type must; and no two feeds may have one
-// address, which they could where every segment of one is the other's or
-// `{slug}`. Each pair is told once, at the later.
-function feedsOf(types, taxonomies, problems) {
+// address in a language, which they could where every segment of one is the
+// other's or `{slug}`. Each pair is told once, at the later, and where either
+// is given by locale, in each language they meet in.
+function feedsOf(types, taxonomies, languages, problems) {
   for (const taxonomy of Object.values(taxonomies)) {
     if (taxonomy?.feed == null) continue;
     const listed = Object.values(types).some((type) => type !== null && type.address !== null && hasDate(type)
@@ -1523,10 +1562,18 @@ function feedsOf(types, taxonomies, problems) {
     const [x, y] = [a.slice(1, -1).split('/'), b.slice(1, -1).split('/')];
     return x.length === y.length && x.every((segment, i) => segment === y[i] || segment === '{slug}' || y[i] === '{slug}');
   };
-  feeds.forEach(([path, feed], index) => {
-    const other = feeds.slice(0, index).find(([, earlier]) => meet(earlier, feed));
-    if (other) problems.push(`${path}.feed: ${feed} could be the address of the feed of ${other[0]} too, at ${other[1]}`);
-  });
+  const told = new Set();
+  for (const { locale } of languages.length > 1 ? languages : [{ locale: null }]) {
+    feeds.forEach(([path, given], index) => {
+      const feed = inLocale(given, locale);
+      const other = feeds.slice(0, index).find(([, earlier]) => meet(inLocale(earlier, locale), feed));
+      if (!other) return;
+      const own = typeof given === 'string' && typeof other[1] === 'string';
+      const problem = `${path}.feed${typeof given === 'string' ? '' : `.${locale}`}: ${feed} could be the address of the feed of ${other[0]} too, at ${inLocale(other[1], locale)}${own ? '' : `, in ${locale}`}`;
+      if (!told.has(problem)) problems.push(problem);
+      told.add(problem);
+    });
+  }
 }
 
 // A template reads a field or a setting as `entry.data.<name>`.
@@ -1701,14 +1748,16 @@ function takesPart(declared, address, searched, path, problems) {
 }
 
 // The site's search: the public address of its search page, a
-// path from the site's root that ends in `/`, or null for a site without
-// search. No page of the site's services' is a search page (RESERVED_PREFIX),
-// nor any language's start page. A type whose own folder holds the address,
-// as /news/{slug}/ holds /news/search/, is refused, since its posts are what
-// that folder is for; a type at the root, as /{slug}/ and /{path}/ are,
-// could give any address, and the intake refuses the one post that would
-// take the search page's (two types' addresses are left to their posts
-// the same way).
+// path from the site's root that ends in `/`, or on a site in several
+// languages one may be given for each language, by locale (byLocale()), each
+// language's search page standing at its own after the language's prefix;
+// null for a site without search. No page of the site's services' is a
+// search page (RESERVED_PREFIX), nor any language's start page. A type whose
+// own folder holds the address in a language, as /news/{slug}/ holds
+// /news/search/, is refused, since its posts are what that folder is for; a
+// type at the root, as /{slug}/ and /{path}/ are, could give any address, and
+// the intake refuses the one post that would take the search page's (two
+// types' addresses are left to their posts the same way).
 function searchOf(search, { types, taxonomies, languages }, problems) {
   if (search === undefined) return null;
   if (!isObject(search)) {
@@ -1716,45 +1765,56 @@ function searchOf(search, { types, taxonomies, languages }, problems) {
     return null;
   }
   onlyKeys(search, ['address'], 'search', problems);
-  const { address } = search;
-  if (typeof address !== 'string' || !/^(\/[a-z0-9_][a-z0-9_-]*)+\/$/.test(address)) {
-    const given = address === undefined ? '' : `${JSON.stringify(address)} `;
-    problems.push(`search.address: ${given}must be a path from the site's root that ends in /, such as "/search/", in lowercase letters, digits, hyphens and underscores`);
-    return null;
-  }
-  if (address.startsWith(RESERVED_PREFIX)) {
-    problems.push(`search.address: ${address} lies below ${RESERVED_PREFIX}, where the site's services answer; give the search page another address`);
-    return null;
-  }
-  const start = languages.length > 1 ? languages.find(({ prefix }) => address === `/${prefix}/`) : undefined;
-  if (start) {
-    problems.push(`search.address: ${address} is the start page of ${start.locale}; give the search page another address`);
-    return null;
-  }
-  for (const type of Object.values(types)) {
-    if (!type || type.address === null) continue;
-    const given = typeof type.address === 'string' ? [[type.address, `types.${type.name}.address`]]
-      : Object.entries(type.address).map(([locale, one]) => [one, `types.${type.name}.address.${locale}`]);
-    for (const [pattern, path] of given) {
+  const address = byLocale(search.address, 'search.address', languages, 'the search page', (one, path) => searchPath(one, path, languages, problems), problems);
+  if (address === null) return null;
+  const told = new Set();
+  const tell = (problem) => {
+    if (!told.has(problem)) problems.push(problem);
+    told.add(problem);
+  };
+  for (const { locale } of languages.length > 1 ? languages : [{ locale: null }]) {
+    const page = inLocale(address, locale);
+    for (const type of Object.values(types)) {
+      if (!type || type.address === null) continue;
+      const [pattern, path] = typeof type.address === 'string' ? [type.address, `types.${type.name}.address`] : [type.address[locale], `types.${type.name}.address.${locale}`];
       const folder = pattern.slice(0, pattern.indexOf('{'));
       if (folder === '/') continue;
-      if (stepsGive(addressSteps(pattern), address.slice(1, -1).split('/'), (token) => takesSteps(token, type.fields))) {
-        problems.push(`${path}: ${pattern} can give a post the search page's address, ${address}; give the search page an address outside ${folder}`);
+      if (stepsGive(addressSteps(pattern), page.slice(1, -1).split('/'), (token) => takesSteps(token, type.fields))) {
+        tell(`${path}: ${pattern} can give a post the search page's address, ${page}; give the search page an address outside ${folder}`);
       }
     }
-  }
-  // A term's page is the same.
-  for (const taxonomy of Object.values(taxonomies)) {
-    if (!taxonomy || taxonomy.address === null) continue;
-    for (const one of new Set(typeof taxonomy.address === 'string' ? [taxonomy.address] : Object.values(taxonomy.address))) {
+    // A term's page is the same.
+    for (const taxonomy of Object.values(taxonomies)) {
+      if (!taxonomy || taxonomy.address === null) continue;
+      const one = inLocale(taxonomy.address, locale);
       const folder = one.slice(0, one.indexOf('{'));
       if (folder === '/') continue;
-      if (stepsGive(addressSteps(one), address.slice(1, -1).split('/'), (token) => token === 'path')) {
-        problems.push(`taxonomies.${taxonomy.name}.address: ${one} can give a term the search page's address, ${address}; give the search page an address outside ${folder}`);
+      if (stepsGive(addressSteps(one), page.slice(1, -1).split('/'), (token) => token === 'path')) {
+        tell(`taxonomies.${taxonomy.name}.address: ${one} can give a term the search page's address, ${page}; give the search page an address outside ${folder}`);
       }
     }
   }
   return { address };
+}
+
+// The search page's address in one language, or in every one, as searchOf()
+// takes it, or null.
+function searchPath(address, path, languages, problems) {
+  if (typeof address !== 'string' || !/^(\/[a-z0-9_][a-z0-9_-]*)+\/$/.test(address)) {
+    const given = address === undefined ? '' : `${JSON.stringify(address)} `;
+    problems.push(`${path}: ${given}must be a path from the site's root that ends in /, such as "/search/", in lowercase letters, digits, hyphens and underscores`);
+    return null;
+  }
+  if (address.startsWith(RESERVED_PREFIX)) {
+    problems.push(`${path}: ${address} lies below ${RESERVED_PREFIX}, where the site's services answer; give the search page another address`);
+    return null;
+  }
+  const start = languages.length > 1 ? languages.find(({ prefix }) => address === `/${prefix}/`) : undefined;
+  if (start) {
+    problems.push(`${path}: ${address} is the start page of ${start.locale}; give the search page another address`);
+    return null;
+  }
+  return address;
 }
 
 
