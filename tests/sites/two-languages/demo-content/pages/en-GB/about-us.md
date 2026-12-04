@@ -7,3 +7,5 @@ oldAddresses: ["/pages/about-us/"]
 ---
 
 The guild has kept the lamps since the harbour was dug.
+
+::form{name="contact"}
