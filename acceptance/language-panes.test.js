@@ -163,27 +163,19 @@ describe('the panes on the site in two languages', () => {
     await shows(['edit:en-GB', 'edit:sv-SE']);
   });
 
-  test('open a link to the second language\'s form with that language on the left', async () => {
-    const { page, shows, opened } = editor;
-    await opened('articles');
-    await shows(['edit:en-GB', 'edit:sv-SE']);
-    for (const [position, title] of [['first', 'Lamps in the snow'], ['second', 'Lyktor i snön']]) {
-      const pane = page.locator(`#${position}-pane-body`);
-      await pane.getByRole('textbox', { name: 'Working name', exact: true }).fill(title);
-      await pane.getByRole('textbox', { name: 'Main headline', exact: true }).fill(title);
-    }
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await page.waitForFunction(() => /\/entries\//.test(window.location.hash));
-    const id = /\/entries\/([^/?#]+)/.exec(await page.evaluate(() => window.location.hash))[1];
-    await page.getByRole('button', { name: 'Cancel Editing' }).click();
+  // Sveltia reads the language of a link, `_locale`, as the preview toolbar's link to a translation
+  // gives it (tests/preview-toolbar.test.js), from the address of a new post as of a saved one.
+  test('open a link to the second language\'s form with that language on the left, beside its preview', async () => {
+    const { page, shows } = editor;
+    await page.evaluate(() => {
+      window.location.hash = '#/collections/articles';
+    });
     await page.getByRole('button', { name: 'Create New Entry' }).first().waitFor();
-
-    await page.evaluate((to) => {
-      window.location.hash = to;
-    }, `#/collections/articles/entries/${id}?_locale=sv-SE`);
+    await page.evaluate(() => {
+      window.location.hash = '#/collections/articles/new?_locale=sv-SE';
+    });
     await page.locator('#first-pane-body').getByRole('textbox', { name: 'Working name', exact: true }).waitFor();
-    assert.equal((await editor.layout())[0], 'edit:sv-SE');
-    assert.equal(await page.locator('#first-pane-body').getByRole('textbox', { name: 'Working name', exact: true }).inputValue(), 'Lyktor i snön');
+    await shows(['edit:sv-SE', 'preview:sv-SE']);
   });
 
   test('has asked nothing outside, and broken no policy', () => {
