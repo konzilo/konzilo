@@ -143,7 +143,8 @@ describe('the editor\'s configuration', () => {
     assert.deepEqual(hints('articles'), { 'group-terms': each });
     assert.deepEqual(hints('pages'), { parent: each });
     assert.deepEqual(hints('categories'), { parent: each });
-    assert.deepEqual(hints('authors'), { image: each });
+    // A term's image is written per language, and says itself where it is chosen (image/field.js).
+    assert.deepEqual(hints('authors'), {});
     // A field written per language, the core's own groups, which say it themselves, and what holds
     // nothing in the file say nothing.
     for (const name of ['subtitle', 'group-set', 'publishing']) assert.equal(fieldsOf(noted, 'reports').find((one) => one.name === name)?.hint_localized, undefined, name);

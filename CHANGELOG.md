@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- On a site in several languages a term's description, such as an author's biography, and its image's alt text are each language's own (ADR 0042, ADR 0038): written in that language's form, they show on the term's page in that language and wherever a template reads the term there, such as an article's byline, and a language without a description has none. Before, a description or an alt text that differed between languages, an empty one included, held back every post that named the term, in every language, with nothing said at Save. A term's image is still one for every language: chosen in the main language's form, it shows in the other languages' forms with no choice of its own, saying where it is chosen, beside that language's alt text, and a save where a language's image has no alt text is refused, naming the field and the language. A file whose image or focal point differs from the main language's, or that lacks the alt text, is published with the main language's, with a warning naming the term and the language. Markup in one language's description or alt text holds back that language's posts alone, and a parent that differs between languages is still refused. Compose's seed writes a term's image by its place in the media folder, as the editor does. Settled for Thomas by a consultant, which he may veto and should look at first: per language rather than the same in each; vetoed, the description and the alt text are held the same in each, read-only in the other languages, and a difference is refused again. Technical choices he may veto are in ADR 0042's status.
+
 ## [0.25.0] – 2026-12-04
 
 ### Added

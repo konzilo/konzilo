@@ -10,14 +10,16 @@
 // own: an uncoupled post saved with its Swedish a draft has its English page live and its Swedish
 // absent. A field of the site's own is written per language or held the same in each: the site is
 // given some on its report and its article, and one held the same in each is written in the English
-// pane, read-only in the Swedish, and saved into both files. tests/two-languages.test.js holds the
+// pane, read-only in the Swedish, and saved into both files. A term's description and its image's
+// alt text are each language's own, read on the author's pages in each engine, and its image is
+// chosen in the English pane, its alt text written in each. tests/two-languages.test.js holds the
 // same content to the intake and Astro.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
-import { declared, POSTS, TITLE, translated, writeTwoLanguages } from '../tests/lib/two-languages.js';
-import { openEditor, openNew, signIn } from './lib/editor.js';
+import { declared, POSTS, TERMS, TITLE, translated, writeTwoLanguages } from '../tests/lib/two-languages.js';
+import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
 
 // What an editor writes in each language, by collection: a category, and a post of every type, the
@@ -168,6 +170,30 @@ describe('a site in two languages, in Compose', () => {
     assert.equal(root.status, 301);
     assert.equal(new URL(root.headers.get('location'), site.origin.site).pathname, '/en/');
   });
+
+  // A term's description and its image's alt text are each language's own (ADR 0042): the author's
+  // page in each language shows its biography there, and shares its portrait with its alt text
+  // there, read in each engine as a visitor reads it; the category's Swedish page, whose term has
+  // a description in English alone, shows none.
+  for (const [engine, browserType] of Object.entries(ENGINES)) {
+    test(`shows each language's biography and portrait's alt text on the author's page there, in ${engine}`, async () => {
+      const browser = await browserType.launch();
+      try {
+        const page = await browser.newPage();
+        for (const one of [...Object.values(TERMS.author), ...Object.values(TERMS.category)]) {
+          await onTheSite(one.address, `<h1>${one.name}</h1>`);
+          await page.goto(`${site.origin.site}${one.address}`);
+          assert.equal(await page.locator('h1').textContent(), one.name, one.address);
+          const description = page.locator('.term-description');
+          if (one.description) assert.equal(await description.textContent(), one.description, one.address);
+          else assert.equal(await description.count(), 0, `${one.address} shows no other language's description`);
+          if (one.alt) assert.equal(await page.locator('meta[property="og:image:alt"]').getAttribute('content'), one.alt, one.address);
+        }
+      } finally {
+        await browser.close();
+      }
+    });
+  }
 
   test('saves a new entry of every collection in both languages through Forgejo, each language\'s file in its folder under one ID', async () => {
     session = await openEditor('chromium', site, { timeZone: 'Europe/Stockholm' });
@@ -388,6 +414,61 @@ describe('a site in two languages, in Compose', () => {
     await page.waitForFunction(() => /\/entries\/[0-9a-f]{12}/.test(window.location.hash));
     assert.deepEqual(session.seen.errors, []);
     assert.deepEqual(session.seen.refused, []);
+  });
+
+  // A term's image is chosen in the main language's form, and its alt text written in each (ADR
+  // 0038): the Swedish form shows the English portrait with no choice of its own, says where it is
+  // chosen and holds the Swedish alt text, which a save without refuses, naming the field and the
+  // language; once written, the Swedish file holds it beside the English image and focal point.
+  test('shows a term\'s image in the Swedish form as chosen in English, with its Swedish alt text, refused at Save where it has none', async () => {
+    const { page } = session;
+    const [name] = await sourceNames('authors/en-GB');
+    const id = name.slice(0, -'.json'.length);
+    const english = JSON.parse(await sourceText(`authors/en-GB/${name}`));
+    await page.evaluate((hash) => {
+      window.location.hash = hash;
+    }, `#/collections/authors/entries/${id}`);
+    await paneOf(page, 'en_GB').waitFor();
+    await page.getByRole('radio', { name: /Swedish/ }).last().click();
+    await paneOf(page, 'sv_SE').waitFor();
+    const portrait = (locale) => paneOf(page, locale).locator('section.field[data-key-path="image"]');
+    await portrait('sv_SE').scrollIntoViewIfNeeded();
+    const alt = portrait('sv_SE').locator('.konzilo-pick-alt input');
+    await alt.waitFor();
+    assert.equal(await alt.inputValue(), TERMS.author.sv_SE.alt);
+    assert.equal(await portrait('sv_SE').locator('.konzilo-pick-followed').textContent(), 'The image is the same in every language, chosen in English (UK). Its alt text is written in each language.');
+    assert.equal(await portrait('sv_SE').locator('.konzilo-pick-choose:visible, .konzilo-pick-remove:visible, .konzilo-pick-focal:visible').count(), 0, 'no choice of image in Swedish');
+    await portrait('sv_SE').locator('.konzilo-pick-picture img:not([hidden])').waitFor();
+    assert.ok(await portrait('en_GB').locator('.konzilo-pick-choose:visible').count() > 0, 'the image is chosen in English');
+    assert.equal(await portrait('en_GB').locator('.konzilo-pick-followed:visible').count(), 0);
+
+    await alt.fill('');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const refused = 'Portrait has no alt text in Swedish (Sweden). Describe the image in that language’s form.';
+    const dialog = page.getByRole('alertdialog');
+    await dialog.getByText(refused).waitFor();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    assert.deepEqual(JSON.parse(await sourceText(`authors/sv-SE/${name}`)).image.alt, TERMS.author.sv_SE.alt, 'nothing is saved');
+    // Sveltia logs the one refusal it showed, and nothing else.
+    assert.deepEqual(session.seen.errors.map((one) => one.split('\n')[0]), [`Error: ${refused}`]);
+    session.seen.errors.splice(0);
+
+    const written = 'Mira Lunds lyktor på kajen en vinterkväll';
+    await alt.fill(written);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByText('Entry saved.').first().waitFor();
+    for (let tries = 0; tries < 60 && JSON.parse(await sourceText(`authors/sv-SE/${name}`)).image.alt !== written; tries += 1) await page.waitForTimeout(500);
+    assert.deepEqual(JSON.parse(await sourceText(`authors/sv-SE/${name}`)).image, { ...english.image, alt: written });
+    assert.deepEqual(JSON.parse(await sourceText(`authors/en-GB/${name}`)).image, english.image, 'the English as it was');
+    const html = await onTheSite(TERMS.author.sv_SE.address, written);
+    assert.match(html, new RegExp(`<meta property="og:image:alt" content="${written}"`));
+    assert.deepEqual(session.seen.errors, []);
+    assert.deepEqual(session.seen.refused, []);
+    // Back to the articles, where the next test starts.
+    await page.evaluate(() => {
+      window.location.hash = '#/collections/articles';
+    });
+    await page.getByText('Articles').first().waitFor();
   });
 
   // The start page an Admin chooses is one choice, in the main language's settings, refused at Save
