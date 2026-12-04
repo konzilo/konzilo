@@ -144,6 +144,10 @@ test('tells a body\'s field each form\'s label in the interface language where t
   const formLabels = (language) => field(cmsConfig(siteDescription(structuredClone(declared)), { ...place, language }).collections.find((one) => one.name === 'pages').fields, 'body').formLabels;
   assert.deepEqual(formLabels('en'), { contact: 'Contact us', booking: 'Book a call' });
   assert.deepEqual(formLabels('sv'), { contact: 'Kontakta oss', booking: 'Book a call' });
+  // And the Site settings page each form's part by the same.
+  const parts = (language) => field(cmsConfig(siteDescription(structuredClone(declared)), { ...place, language }).collections.find((one) => one.name === 'settings').files[0].fields, 'forms').fields.map(({ name, label }) => [name, label]);
+  assert.deepEqual(parts('en'), [['contact', 'Contact us'], ['booking', 'Book a call']]);
+  assert.deepEqual(parts('sv'), [['contact', 'Kontakta oss'], ['booking', 'Book a call']]);
   declared.languages = ['sv_SE', 'fi_FI'];
   declared.forms.contact.label = { sv_SE: 'Kontakta oss', fi_FI: 'Ota yhteyttä' };
   assert.deepEqual(formLabels('en'), { contact: 'Kontakta oss', booking: 'Book a call' });

@@ -278,7 +278,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       ...settingFields(zoned(group)),
       ...group.parts.map((one) => part(one.name, one.label, one.description, settingFields(one.settings))),
       ...(group.types === null ? [] : [part('types', say('perType'), null, group.types.map((one) => part(one.type, one.label, null, settingFields(one.settings))))]),
-      ...(group.each ?? []).map((one) => part(one.name, one.label, null, settingFields(one.settings))),
+      // A form's part by its label, one by locale in the interface language where the site has it.
+      ...(group.each ?? []).map((one) => part(one.name, localeTextIn(one.label, interfaceLanguage), null, settingFields(one.settings))),
     ];
     return part(group.name, group.label, group.description, parts);
   };
