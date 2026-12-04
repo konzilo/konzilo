@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A template imports `searchPage()` from `@kntnt/konzilo/astro/search`, which gives the search page's address and language in the page's language, after its prefix on a site in several languages, so that a layout's own link to the search page follows the core's rule for the address rather than reading `search.address` from the site description and adding the prefix itself (`docs/site-design.md`, *Search*).
+
 ### Fixed
 
 - On a site in several languages a post list that names terms, in `include` or `exclude`, finds the posts that hold them (ADR 0042): each term is named by its slug in the language of the post the list sits in, `include="topics:lamps"` on the English page and `include="topics:lyktor"` on the Swedish. Before, a list matched a post's terms by their files in their language's folder, `en-GB/lamps`, which no list can name, so that such a list showed nothing, and one that excluded a term left nothing out. The recommended reading and a list ordered as related were not touched. A site in one language is unchanged.

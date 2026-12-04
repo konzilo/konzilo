@@ -371,6 +371,8 @@ The default stylesheet reads these custom properties, each with a default: `--ko
 
 The search page narrows by a type and by terms, as a list's filter sends them: `type`, and each taxonomy by its name, `category`, `topics`, `authors` or a site's own, with each of its terms by its slug, `?type=article&topics=rivers&topics=lakes`. What it narrows by has no class or element of its own: the form holds it in hidden fields, the links to its pages in their addresses, and `.konzilo-search-status` says it in words, "3 results for ‘lantern’ in Rivers or Lakes and in News", whose texts a site may give its own of as the others' ([ADR 0053](adr/0053-search-with-typesense-indexed-from-the-published-files.md)). A search within a term finds the posts filed under it and under the terms below it, as the term's page lists them.
 
+A template that leads to the search page itself, beside the search box, reaches it through `searchPage(Astro.url)` from `@kntnt/konzilo/astro/search`: `{ address, locale, languageTag, language }`, the search page's address and language in the page's language, after that language's prefix on a site in several languages, where `language` is the locale whose documents it searches and is null on a site in one; or null on a site without search. It never reads `search.address` from the site description, which is an object once a site gives it by locale, so that a template follows the core's rule for the address when that rule changes: `{page && <a href={page.address}>Search</a>}`, with `const page = searchPage(Astro.url)`.
+
 ### The pager
 
 | Class | On | State |

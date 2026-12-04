@@ -47,7 +47,8 @@ export function searchTexts(locale, given = {}) {
 const described = new Map();
 
 // The site's search page in the language of the page at `url`, Astro.url,
-// as its components need it: { address, locale, languageTag, language }, its
+// as its components and a site's templates need it, which import it from
+// `@kntnt/konzilo/astro/search`: { address, locale, languageTag, language }, its
 // public address and its language as its locale and its language
 // tag, and, on a site in several languages, `language`, the locale whose
 // documents it searches alone, at its address after that

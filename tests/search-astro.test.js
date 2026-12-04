@@ -212,6 +212,29 @@ test('a site in Swedish says it in Swedish, and a site gives texts of its own to
   assert.equal(JSON.parse(document.querySelector('[data-konzilo-search]').dataset.texts).nothingFound, 'Inget matchade din sökning.');
 });
 
+test('a template reaches the search page in its page\'s language through searchPage(), which the package exports', () => {
+  const site = { ...searching, language: undefined, languages: ['sv_SE', 'en_GB'], search: { address: { sv_SE: '/sok/', en_GB: '/search/' } } };
+  const built = build(site, searchPage, undefined, {
+    // The posts' own pages are not what this asks.
+    'src/pages/[slug].astro': '---\nexport function getStaticPaths() {\n  return [];\n}\n---\n',
+    'src/components/SearchPage.astro': [
+      '---',
+      "import { searchPage } from '@kntnt/konzilo/astro/search';",
+      'const page = searchPage(Astro.url);',
+      '---',
+      '<p><a href={page.address} hreflang={page.languageTag}>Search</a></p>',
+      '',
+    ].join('\n'),
+  });
+
+  assert.equal(built.status, 0, built.log);
+  const link = (path) => built.page(path).window.document.querySelector('a');
+  assert.equal(link('/sv/sok/').getAttribute('href'), '/sv/sok/');
+  assert.equal(link('/sv/sok/').getAttribute('hreflang'), 'sv-SE');
+  assert.equal(link('/en/search/').getAttribute('href'), '/en/search/');
+  assert.equal(link('/en/search/').getAttribute('hreflang'), 'en-GB');
+});
+
 test('a site that declares search and gives its design no search page fails the build, naming what to give', () => {
   const built = build(searching, {});
 
