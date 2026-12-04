@@ -280,6 +280,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Translated setting**: A site setting with a value in each of a site's languages.
 
+**Translated field**: A field of a site's own written per language, by `"translated": true` or, left out, by being a text; every other field of the site's own holds the same value in every language, written in the main language's form and read from its file. _Avoid_: localized field, synced field.
+
 **Language switcher**: The links on a page to its translations, and to nothing else. _Avoid_: flags.
 
 **Interface language**: The language the editor's interface takes, chosen apart from the site's: the editor's own choice, else the site's default, else the site language where the core has a catalogue for it, else British English. What visitors read follows the content's language instead. _Avoid_: UI language, admin language.

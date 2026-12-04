@@ -1392,17 +1392,19 @@ describe('a site\'s own fields in a group of their own', () => {
     assert.equal(config.konzilo.groups['yaml-frontmatter']['group-own'], undefined, 'and no group where the site has no fields of its own');
   });
 
-  // A site's own field declares no language, and is in the first language alone (Sveltia's
-  // default), and so is its group.
-  test('keep the group in the first language alone on a site in several, as each of its fields is', () => {
+  // A site's own field that says nothing is held as its kind is, a number and a select the same in
+  // each language, and so is its group, which takes the first group's label where it is alone.
+  test('hold the group the same in each language on a site in several, as each of its fields is', () => {
     const { language: _one, ...given } = withOwn();
     given.languages = ['sv_SE', 'en_GB'];
     for (const type of Object.values(given.types)) {
       if (typeof type.address === 'string') type.address = { sv_SE: type.address, en_GB: type.address.replace(/^\/(?=[a-z]+\/)/, '/en-') };
     }
-    const own = field(cmsConfig(siteDescription(given), place).collections[0].fields, 'group-own');
-    assert.equal(Object.hasOwn(own, 'i18n'), false);
-    assert.deepEqual(own.fields.map((one) => one.i18n), [undefined, undefined]);
+    const { fields } = cmsConfig(siteDescription(given), place).collections[0];
+    assert.equal(field(fields, 'group-own'), undefined);
+    const own = field(fields, 'group-ownAlike');
+    assert.deepEqual([own.label, own.i18n], ['Övriga fält', 'duplicate'], 'in the interface language, the main language\'s');
+    assert.deepEqual(own.fields.map((one) => one.i18n), ['duplicate', 'duplicate']);
   });
 
   // A term is Sveltia's relation, which only Sveltia's own field draws, with its dialog that adds
@@ -1486,7 +1488,9 @@ describe('a required field that stands alone', () => {
       if (typeof type.address === 'string') type.address = { sv_SE: type.address, en_GB: type.address.replace(/^\/(?=[a-z]+\/)/, '/en-') };
     }
     const fields = reviews(cmsConfig(siteDescription(given), place));
-    assert.deepEqual(['excerpt', 'image', 'verdict'].map((name) => fields.find((one) => one.name === name).i18n), [true, true, undefined]);
+    assert.deepEqual(['excerpt', 'image', 'verdict'].map((name) => fields.find((one) => one.name === name).i18n), [true, true, true]);
+    assert.equal(fields.find((one) => one.name === 'verdict').field.i18n, true, 'a text per language');
+    assert.equal(fields.find((one) => one.name === 'stars').field.i18n, 'duplicate', 'a number the same in each');
   });
 
   test('is in no group a source file is read into, since it holds its field under the field\'s own name', () => {

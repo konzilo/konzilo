@@ -20,6 +20,7 @@
 // Sveltia's own heading and menu of the field are left out (group.css), since the group's are
 // the core's: Revert Changes, Restore Default and Clear, over every field it covers (menu.js).
 
+import { languageName } from '../alike.js';
 import { say } from '../interface-language.js';
 import { useReadOnly } from '../lock/read-only.js';
 import { plain } from '../plain.js';
@@ -179,7 +180,7 @@ export function registerGroups(CMS, config, groups = {}) {
     const actionsNow = () => actionsOf({ fields, value: latest.current, read: read ?? (slug ? latest.current : null), data: postValues(entry?.get?.('data')) });
 
     // A group alike in each language is changed in the site's first language alone, and shows
-    // what that holds in the others, as Sveltia's own fields do.
+    // what that holds in the others, as Sveltia's own fields do, and says so.
     const followed = plain(field.get('i18n')) === 'duplicate' && defaultLocale !== null && locale && locale !== defaultLocale;
 
     React.useImperativeHandle(ref, () => ({
@@ -192,6 +193,8 @@ export function registerGroups(CMS, config, groups = {}) {
     return h('div', { ref: host, className: 'konzilo-group', 'data-group': name },
       followed || readOnly ? null : h(GroupMenu, { id: forID, label, actionsNow, act: write }),
       plain(field.get('heading')) === true ? h('h3', { className: 'konzilo-group-heading' }, label) : null,
+      // Where it is written, which the read-only fields alone do not say (ADR 0042).
+      followed ? h('p', { className: 'konzilo-group-hint konzilo-group-alike' }, say('groups.alike', { language: languageName(defaultLocale) })) : null,
       fields.map((member, index) => {
         if (member.hiddenWhen && hiddenBy(member.hiddenWhen, now)) return null;
         const id = `${forID}-${member.name}`;

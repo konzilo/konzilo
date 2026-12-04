@@ -49,6 +49,8 @@ const POST_TITLE = `${GROUP_PREFIX}name.title`;
 // A field on a site in several languages: written per language, or kept alike.
 const TRANSLATED = { i18n: true };
 const SAME_IN_EACH = { i18n: 'duplicate' };
+// A field of the site's own, as its `translated` says (site-description.js).
+const wayOf = (field) => (field.translated ? TRANSLATED : SAME_IN_EACH);
 
 // Every public host the site at the origin `site` answers on, each with its port where it has one:
 // its own, and for a local copy, by whichever local name it goes by, each of the loopback's names
@@ -464,10 +466,10 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
           multiple: field.most !== 1,
           ...(field.most > 1 ? { max: field.most } : {}),
           ...required(field.required),
-          ...within(SAME_IN_EACH),
+          ...within(wayOf(field)),
         };
       default:
-        return valueField({ ...field, type: field.type, control: field.control });
+        return { ...valueField({ ...field, type: field.type, control: field.control }), ...within(wayOf(field)) };
     }
   };
 
@@ -503,9 +505,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // is a field of Sveltia's whose value holds its fields', and the editor keeps a source file
   // flat, by the fields each group holds in the format the file is read in (`konzilo.groups`).
   // On a site in several languages, a group's fields are all alike in each language, and so is
-  // the group, or all per language.
-  // A group of fields that declare no language, as a site's own fields do, is in the first language
-  // alone, as each of them is.
+  // the group, or all per language: Sveltia keeps a field's language as a whole, so fields that
+  // differ in theirs stand in groups apart.
   const languageOf = (fields) => {
     if (!several || fields.every((one) => one.i18n === undefined)) return {};
     return fields.every((one) => one.i18n === 'duplicate') ? SAME_IN_EACH : TRANSLATED;
@@ -630,6 +631,19 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     // own, which holds no such group, so its fields stand as declared.
     const isOwn = (one) => built !== null && one.kind === 'meta';
     const mine = type.fields.filter(isOwn).map((one) => postField(one, type));
+    // On a site in several languages, those written per language in the group, and those the same
+    // in each in a group of their own under it, each named by its way whatever the other holds, so
+    // that a field is in the same group in every form (site-description.js, ownFieldsOf()).
+    const ownGroups = () => {
+      if (mine.length === 0) return null;
+      if (!several) return coreGroup('own', say('groupOwn'), mine);
+      const apart = mine.filter((one) => one.i18n === true);
+      const alike = mine.filter((one) => one.i18n !== true);
+      return [
+        apart.length === 0 ? null : coreGroup('own', say('groupOwn'), apart),
+        alike.length === 0 ? null : coreGroup('ownAlike', apart.length === 0 ? say('groupOwn') : say('groupOwnAlike'), alike),
+      ].filter(Boolean);
+    };
     // Fields in the order declared, with the core's in their groups, each where its first field
     // is: a type of the site's own, and the site's own fields on a built-in type.
     const inOrder = (fields) => {
@@ -669,7 +683,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, links, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists, within: type.name } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
       headline: () => (headline.length === 0 ? null : coreGroup('headline', say('groupHeadline'), headline)),
       terms: () => (terms.length === 0 ? null : termsGroup(terms)),
-      own: () => (mine.length === 0 ? null : coreGroup('own', say('groupOwn'), mine)),
+      own: ownGroups,
       declared: () => inOrder(built ? type.fields.filter((one) => !Object.hasOwn(BUILT_IN_TYPES[built].fields, one.name)) : type.fields),
       otherAddresses: () => (type.address === null ? null : otherAddressesField()),
     };
@@ -706,6 +720,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     return groups;
   };
   const postCollections = Object.values(description.types).map(typeCollection);
+  const alikeFields = !several ? {} : Object.fromEntries(Object.values(description.types)
+    .map((type) => [type.collection, type.fields.filter((one) => (one.kind === 'meta' || one.kind === DOCUMENT) && !one.translated).map((one) => ({ name: one.name, label: own(one.label), type: one.type }))])
+    .filter(([, fields]) => fields.length > 0));
 
   const taxonomyCollection = (taxonomy) => ({
     name: taxonomy.collection,
@@ -930,6 +947,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // since a personal link's record outlives the setting, which the service lists.
       ...(preview === null ? {} : { shares: true }),
       groups: groupsOf(postCollections),
+      // On a site in several languages, the fields of the site's own held the same in every
+      // language, by the collection of their type, which the check at Save holds alike (alike.js).
+      ...(Object.keys(alikeFields).length === 0 ? {} : { alike: alikeFields }),
       services: { file: SERVICES_FILE, publicHosts: publicHosts(site) },
       ...(bodyStyles === null ? {} : { bodyStyles }),
     },
