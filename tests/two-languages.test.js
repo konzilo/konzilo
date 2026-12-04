@@ -44,8 +44,8 @@ const field = (text, key) => new RegExp(`^${key}: "?([^"\\n]*)"?$`, 'm').exec(te
 // The source file of a post, by its title, in its collection's folder for its language.
 const sourceOf = (title) => source.find(({ path, contents }) => path.endsWith('.md') && field(contents, 'title') === title);
 
-const throughIntake = async () => intake({
-  files: source,
+const throughIntake = async (files = source) => intake({
+  files,
   site,
   // The day the fixture's consent revision says it was written.
   now: NOW,
@@ -275,7 +275,9 @@ describe('the site in two languages the suites share', () => {
       mkdirSync(join(modules, '@kntnt'), { recursive: true });
       for (const name of readdirSync(join(core, 'node_modules'))) symlinkSync(join(core, 'node_modules', name), join(modules, name));
       symlinkSync(core, join(modules, '@kntnt/konzilo'));
-      const result = await throughIntake();
+      // A YouTube video in the Swedish article, for which the banner asks consent.
+      const swedish = sourceOf(POSTS.article.sv_SE.title);
+      const result = await throughIntake(source.map((file) => (file === swedish ? { ...file, contents: `${file.contents}\nhttps://www.youtube.com/watch?v=Kz3pQ8vXw1A\n` } : file)));
       assert.deepEqual(result.refusals, []);
       for (const { path, contents } of result.files) {
         const file = join(repository, 'content', path);
@@ -495,6 +497,16 @@ describe('the site in two languages the suites share', () => {
 
     test('answers the site\'s own rule from a feed\'s old address under a language\'s prefix, now free, to its new one', () => {
       assert.ok(redirects().includes(`${MOVED_FEED.from} ${MOVED_FEED.to} 301`), redirects().join('\n'));
+    });
+
+    // The core's own services are named in each page's language (ADR 0066), through the consent
+    // collection's schema the banner reads.
+    test('names the core\'s services in the banner of each language\'s pages in that language', () => {
+      const names = (html) => [...html.matchAll(/<[^>]*class="konzilo-consent-service-name"[^>]*>([^<]*)</g)].map(([, name]) => name.trim());
+      assert.deepEqual(names(at(POSTS.page.sv_SE.address)), ['Samtycke', 'YouTube']);
+      assert.deepEqual(names(at(POSTS.page.en_GB.address)), ['Consent', 'YouTube']);
+      assert.match(at(POSTS.page.sv_SE.address), /Spelar upp videor från YouTube på sidan\./);
+      assert.match(at(POSTS.page.en_GB.address), /Plays videos from YouTube in the page\./);
     });
 
     test('holds, for the Privacy texts page, the facts of the core\'s services the registry names as texts of the catalogues', () => {
