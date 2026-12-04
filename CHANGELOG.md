@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- A template imports `searchPage()` from `@kntnt/konzilo/astro/search`, which gives the search page's address and language in the page's language, after its prefix on a site in several languages, so that a layout's own link to the search page follows the core's rule for the address rather than reading `search.address` from the site description and adding the prefix itself (`docs/site-design.md`, *Search*).
+- A template imports `searchPage()` from `@kntnt/konzilo/astro/search`, which gives the search page's address and language in the page's language, after its prefix on a site in several languages, the address a path from the site's root to which a link adds the site's base, as the search box does, so that a layout's own link to the search page follows the core's rule for the address rather than reading `search.address` from the site description and adding the prefix itself (`docs/site-design.md`, *Search*).
 
 ### Fixed
 
