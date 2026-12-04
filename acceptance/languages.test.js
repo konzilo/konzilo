@@ -13,8 +13,8 @@
 // pane, read-only in the Swedish, and saved into both files. A term's description and its image's
 // alt text are each language's own, read on the author's pages in each engine, and its image is
 // chosen in the English pane, its alt text written in each. The publisher's place, country,
-// register and supervisory authority are written in each language on the settings page, and each
-// language's footer shows its own. tests/two-languages.test.js holds the same content to the intake
+// register and supervisory authority are written in each language on the settings page, one given
+// once becoming each language's at a save, and each language's footer shows its own. tests/two-languages.test.js holds the same content to the intake
 // and Astro.
 
 import assert from 'node:assert/strict';
@@ -637,8 +637,9 @@ describe('a site in two languages, in Compose', () => {
 
   // The publisher's place, country, register and supervisory authority are written in each language
   // on the settings page, and its other details once; each language's footer shows its own, and one
-  // given once, as settings saved before hold it, stays every language's through a save (ADR 0052).
-  test('offers the publisher\'s place, country, register and supervisory authority in each language, keeps one given once through a save, and shows each language\'s in its footer', async () => {
+  // given once, as settings saved before hold it, becomes each language's at a save, which the page
+  // then draws in each (ADR 0052).
+  test('offers the publisher\'s place, country, register and supervisory authority in each language, makes one given once each language\'s at a save, and shows each language\'s in its footer', async () => {
     const { page } = session;
     const footer = async (address, words) => {
       const html = await onTheSite(address, words);
@@ -659,33 +660,37 @@ describe('a site in two languages, in Compose', () => {
       body: JSON.stringify({ content: Buffer.from(`${JSON.stringify(given, null, 2)}\n`).toString('base64'), sha, message: 'A register given once' }),
     });
     assert.equal(put.status, 200);
-    await page.evaluate((hash) => {
-      for (const one of document.querySelectorAll('section.field')) one.dataset.left = '';
-      window.location.hash = hash;
-    }, '#/collections/settings/entries/settings');
-    await page.reload();
-    await page.locator('section.field[data-key-path="title"]').waitFor({ timeout: 60_000 });
-    const bar = (name) => page.locator('button[aria-expanded]', { hasText: name }).first();
-    const open = async (name) => {
-      for (let tries = 0; tries < 50 && await bar(name).count() === 0; tries += 1) {
-        await page.locator('section.field').last().scrollIntoViewIfNeeded();
-        await page.waitForTimeout(200);
-      }
-      await bar(name).scrollIntoViewIfNeeded();
-      if (await bar(name).getAttribute('aria-expanded') === 'false') await bar(name).click();
-    };
-    await open('Search and sharing');
-    await open('Publisher');
     const at = (path) => page.locator(`section.field[data-key-path="search.publisher.${path}"]`);
-    // Sveltia draws a long form's fields only as they come into view, so the wheel is turned over the
-    // form, as a person scrolls it, until the last of the publisher's details is drawn.
-    const top = await at('name').boundingBox();
-    await page.mouse.move(top.x + top.width / 2, Math.min(Math.max(top.y + 5, 10), page.viewportSize().height - 10));
-    for (let tries = 0; tries < 40 && (await at('country.sv_SE').count()) === 0; tries += 1) {
-      await page.mouse.wheel(0, 400);
-      await page.waitForTimeout(250);
-    }
-    await at('country.sv_SE').waitFor();
+    // The settings page reloaded from the source, opened at the publisher's details.
+    const settingsPage = async () => {
+      await page.evaluate((hash) => {
+        for (const one of document.querySelectorAll('section.field')) one.dataset.left = '';
+        window.location.hash = hash;
+      }, '#/collections/settings/entries/settings');
+      await page.reload();
+      await page.locator('section.field[data-key-path="title"]').waitFor({ timeout: 60_000 });
+      const bar = (name) => page.locator('button[aria-expanded]', { hasText: name }).first();
+      const open = async (name) => {
+        for (let tries = 0; tries < 50 && await bar(name).count() === 0; tries += 1) {
+          await page.locator('section.field').last().scrollIntoViewIfNeeded();
+          await page.waitForTimeout(200);
+        }
+        await bar(name).scrollIntoViewIfNeeded();
+        if (await bar(name).getAttribute('aria-expanded') === 'false') await bar(name).click();
+      };
+      await open('Search and sharing');
+      await open('Publisher');
+      // Sveltia draws a long form's fields only as they come into view, so the wheel is turned over
+      // the form, as a person scrolls it, until the last of the publisher's details is drawn.
+      const top = await at('name').boundingBox();
+      await page.mouse.move(top.x + top.width / 2, Math.min(Math.max(top.y + 5, 10), page.viewportSize().height - 10));
+      for (let tries = 0; tries < 40 && (await at('country.sv_SE').count()) === 0; tries += 1) {
+        await page.mouse.wheel(0, 400);
+        await page.waitForTimeout(250);
+      }
+      await at('country.sv_SE').waitFor();
+    };
+    await settingsPage();
     for (const name of ['supervisoryAuthority', 'locality', 'country']) {
       for (const locale of ['en_GB', 'sv_SE']) assert.equal(await at(`${name}.${locale}`).count(), 1, `${name} in ${locale}`);
     }
@@ -697,12 +702,18 @@ describe('a site in two languages, in Compose', () => {
     await page.getByText('Entry saved.').first().waitFor();
     const after = JSON.parse(await sourceText('settings.json')).search.publisher;
     assert.deepEqual(after.supervisoryAuthority, { en_GB: PUBLISHER.en_GB.supervisoryAuthority, sv_SE: swedishAuthority });
-    assert.equal(after.tradeRegister, 'Bolagsverket', 'a register given once stays as it was');
+    assert.deepEqual(after.tradeRegister, { en_GB: 'Bolagsverket', sv_SE: 'Bolagsverket' }, 'a register given once becomes each language\'s');
     assert.deepEqual(after.country, { en_GB: PUBLISHER.en_GB.country, sv_SE: PUBLISHER.sv_SE.country });
     const swedish = await footer(POSTS.page.sv_SE.address, swedishAuthority);
     assert.match(swedish, new RegExp(`<p>Tillsynsmyndighet ${swedishAuthority}</p>`));
     assert.match(swedish, /<p>Registrerad i Bolagsverket<\/p>/);
     assert.match(await footer(POSTS.page.en_GB.address, 'Registered in Bolagsverket'), /<p>Registered in Bolagsverket<\/p>/);
+    // Reloaded, the page draws the register in each language, where the Admin can read it.
+    await settingsPage();
+    for (const locale of ['en_GB', 'sv_SE']) {
+      assert.equal(await at(`tradeRegister.${locale}`).count(), 1, `tradeRegister in ${locale}`);
+      assert.equal(await at(`tradeRegister.${locale}`).locator('input, textarea').first().inputValue(), 'Bolagsverket', locale);
+    }
   });
 
   // Each translation has its own other addresses (ADR 0036): the article's, in the fixture, lead to

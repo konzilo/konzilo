@@ -59,7 +59,8 @@ export function registerSettings(CMS) {
 }
 
 // At Save of the site settings, a translated setting the source's file gives once, as a plain
-// value, is kept, which Sveltia's form has dropped (given-once.js): read through Forgejo, as the
+// value, which Sveltia's form has dropped, is kept as each language's the form leaves empty
+// (given-once.js): read through Forgejo, as the
 // editor reads what a field of Sveltia's cannot (source.js). A configuration that names no Forgejo,
 // as a test repository's, or that has no translated setting, leaves the settings as the form holds
 // them.
@@ -81,7 +82,14 @@ export function registerGivenOnce(CMS, config) {
         return undefined;
       }
       const kept = keptGivenOnce(plain(entry.get('data')), stored, paths);
-      return kept.reduce((saved, [path, value]) => saved.setIn(['data', ...path], value), entry);
+      // Each language's value goes into the setting's object, made where the form holds none, or
+      // holds a value that is no object.
+      return kept.reduce((saved, [path, value]) => {
+        const setting = ['data', ...path.slice(0, -1)];
+        const held = saved.getIn(setting);
+        const room = held === undefined || typeof held?.setIn === 'function' ? saved : saved.deleteIn(setting);
+        return room.setIn(['data', ...path], value);
+      }, entry);
     },
   });
 }

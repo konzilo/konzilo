@@ -1,7 +1,7 @@
 // A setting with a default in the editor (ADR 0033): its field shows the default while the
 // settings file holds no value, and choosing the default again leaves the file with none, so that
 // a default the core changes reaches the site. A translated setting given once keeps its value
-// through a save.
+// through a save, as each language's.
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
@@ -35,7 +35,8 @@ test('leaves the setting with no value when its default is chosen again, or when
 
 // A translated setting a settings file gives once, as a plain value, is every language's (the
 // intake's), as files saved before it was written per language hold it; Sveltia drops such a value
-// from its form, so a save keeps it from the source as it stands (given-once.js).
+// from its form, so a save keeps it from the source as it stands, as each language's, which the
+// page then draws in each (given-once.js).
 describe('a translated setting given once', () => {
   const declared = cmsConfig(twoLanguages(), { forgejo: 'http://localhost:4403', repository: 'lantern/source', clientId: 'the-client', site: 'http://localhost:4401' });
   const fields = declared.collections.find((one) => one.name === 'settings').files[0].fields;
@@ -47,12 +48,13 @@ describe('a translated setting given once', () => {
     for (const name of ['title', 'search.publisher.name', 'search.publisher.street']) assert.equal(names.includes(name), false, name);
   });
 
-  test('is kept as it was where the form gives the setting nothing, and as each language\'s the form leaves empty', () => {
+  test('is kept as each language\'s the form leaves empty, every language\'s where it gives the setting nothing', () => {
     const stored = { search: { publisher: { name: 'Lyktgillet', locality: 'Göteborg', country: 'Sverige', tradeRegister: 'Bolagsverket', supervisoryAuthority: { en_GB: 'The Harbour Authority' } } } };
     const data = { search: { publisher: { name: 'Lyktgillet', country: { sv_SE: 'Sverige', en_GB: '' }, tradeRegister: { sv_SE: 'Bolagsverkets handelsregister' }, supervisoryAuthority: { en_GB: 'The Harbour Authority' } } } };
     assert.deepEqual(keptGivenOnce(data, stored, paths), [
       [['search', 'publisher', 'tradeRegister', 'en_GB'], 'Bolagsverket'],
-      [['search', 'publisher', 'locality'], 'Göteborg'],
+      [['search', 'publisher', 'locality', 'en_GB'], 'Göteborg'],
+      [['search', 'publisher', 'locality', 'sv_SE'], 'Göteborg'],
       [['search', 'publisher', 'country', 'en_GB'], 'Sverige'],
     ]);
   });
