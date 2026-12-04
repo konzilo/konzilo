@@ -200,7 +200,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       posts = [{ file: 'articles/pressrelease.md', version: 'v1', status: 'held-back', at: null, stillShown: false, id: 'pressrelease', type: 'article', title: 'The press release', heldBy: { file: 'articles/reportreport.md', id: 'reportreport', type: 'article', title: 'The report', why: 'draft', at: null } }];
       await page.goto(`${new URL(page.url()).origin}/#/collections/articles`);
       await page.getByRole('radio', { name: 'Publishing' }).click();
-      await page.getByRole('row', { name: /The press release/ }).getByText('Held back: waits for its publishing set, since "The report" is still a draft.').waitFor();
+      await page.getByRole('row', { name: /The press release/ }).getByText('Held back: waits for its publishing set, since ‘The report’ is still a draft.').waitFor();
     });
 
     test('has asked nothing outside, and broken no policy', () => {
