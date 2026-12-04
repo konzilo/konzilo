@@ -15,11 +15,11 @@ import { openFieldPage } from './lib/field-page.js';
 
 // Each body's blocks: the English short where the Swedish is long and the other way round, so that
 // two bodies of about one height hold their paragraphs at quite different heights, and the English
-// two more, which have none to stand beside.
+// ten more, which have none to stand beside.
 const LONG = 'and the lamps along the quay were lit one by one as the evening came in from the sea, ';
 const paragraphs = (words, count, longWhen) => Array.from({ length: count }, (_, at) => `${words} ${at}. ${longWhen(at) ? LONG.repeat(6) : ''}`.trim());
 const BODY = Object.freeze({
-  'en-GB': paragraphs('Paragraph', 26, (at) => at % 2 === 1),
+  'en-GB': paragraphs('Paragraph', 34, (at) => at % 2 === 1),
   'sv-SE': paragraphs('Stycke', 24, (at) => at % 2 === 0),
 });
 // Each structure field's rows, more of them in Swedish.
@@ -52,9 +52,9 @@ describe('two languages\' forms side by side', () => {
       last = now;
     }
   };
-  // The wheel over the English form, scrolling it by `by` pixels.
-  const wheel = async (by) => {
-    const box = await page.locator(AREA('en-GB')).boundingBox();
+  // The wheel over a form, the English where none is named, scrolling it by `by` pixels.
+  const wheel = async (by, locale = 'en-GB') => {
+    const box = await page.locator(AREA(locale)).boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.wheel(0, by);
     await settled();
@@ -106,6 +106,9 @@ describe('two languages\' forms side by side', () => {
     const declared = twoLanguages();
     // Its editors work in English, which is what these words are in (ADR 0066).
     declared.interfaceLanguage = 'en';
+    // Fields of the site's own on an article, the same in every language, in a group of their own
+    // under the body, which in the Swedish form says first where it is written.
+    declared.types.article.fields = Object.fromEntries(['shelf', 'code', 'room', 'floor', 'wing', 'hall', 'case', 'box'].map((name) => [name, { label: name, type: 'string', control: 'text', translated: false }]));
     declared.types.landing = { label: 'Landing', plural: 'Landings', collection: 'landings', address: { en_GB: '/landings/{slug}/', sv_SE: '/landningar/{slug}/' }, elements: ['paragraph', 'heading', 'list', 'image'], editor: 'structure', fields: {} };
     const config = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
     site = await openFieldPage({ config: { ...config, backend: { name: 'test-repo' } } });
@@ -128,24 +131,16 @@ describe('two languages\' forms side by side', () => {
         toSource: (field) => field.locator('.konzilo-body-toggle').click(),
         toVisual: (field) => field.locator('.konzilo-body-toggle').click(),
         bodies: BODY,
-        // The English headline has an eyebrow and a subheadline, which the Swedish has not yet.
-        more: async (form, locale) => {
-          if (locale !== 'en-GB') return;
-          await form.getByRole('button', { name: 'Add an eyebrow' }).click();
-          await form.getByRole('textbox', { name: 'Eyebrow' }).fill('On the quay');
-          await form.getByRole('button', { name: 'Add a subheadline' }).click();
-          await form.getByRole('textbox', { name: 'Subheadline' }).fill('Lamps, one by one');
-        },
       });
       await formOf('sv-SE').locator(BLOCK).nth(BODY['sv-SE'].length - 1).waitFor();
     }, { timeout: 60_000 });
 
-    test('lines up a field group field by field, the headline beside the headline', async () => {
-      const HEADLINE = '[data-key-path="group-headline.headline"]';
-      await wheel(await distanceTo(HEADLINE, 0, 0.5));
-      const english = await atTop('en-GB', '[data-key-path^="group-headline."]');
-      const swedish = await atTop('sv-SE', '[data-key-path^="group-headline."]');
-      assert.equal(english.index, 1, 'the English headline stands at the top');
+    test('lines up a field group field by field, the code beside the code', async () => {
+      const FIELDS = '[data-key-path^="group-ownAlike."]';
+      await wheel(await distanceTo(FIELDS, 1, 0.5));
+      const english = await atTop('en-GB', FIELDS);
+      const swedish = await atTop('sv-SE', FIELDS);
+      assert.equal(english.index, 1, 'the English code stands at the top');
       assert.equal(swedish.index, 1, 'and so does the Swedish');
       assert.ok(Math.abs(english.fraction - swedish.fraction) < 0.15, `as far down each: ${english.fraction}, ${swedish.fraction}`);
     });
@@ -162,16 +157,17 @@ describe('two languages\' forms side by side', () => {
     });
 
     test('leaves the other form where it is at a block with no counterpart', async () => {
-      await wheel(await distanceTo(BLOCK, 24, 0.1));
+      await wheel(await distanceTo(BLOCK, 25, 0.1));
       const before = await scrollTopOf('sv-SE');
-      await wheel(await distanceTo(BLOCK, 25, 0.5));
-      assert.equal((await atTop('en-GB', BLOCK)).index, 25);
+      await wheel(await distanceTo(BLOCK, 26, 0.5));
+      assert.equal((await atTop('en-GB', BLOCK)).index, 26);
       assert.ok(Math.abs(await scrollTopOf('sv-SE') - before) < 2, 'the Swedish form has not moved');
     });
 
     test('brings a block clicked in one form into sight in the other, and moves nothing for one in sight', async () => {
       await setSyncScrolling(false);
-      await wheel(await distanceTo(BLOCK, 18, 0.2));
+      // The English paragraph 18 a little below the top, all of it in sight.
+      await wheel(await distanceTo(BLOCK, 18, 0) - 100);
       await toTop('sv-SE');
       await setSyncScrolling(true);
       assert.equal(await inSight('sv-SE', BLOCK, 18), false, 'the Swedish paragraph 18 is out of sight');
@@ -221,17 +217,18 @@ describe('two languages\' forms side by side', () => {
     }, { timeout: 60_000 });
 
     test('lines up two structure fields row by row', async () => {
-      await wheel(await distanceTo(ROW, 25, 0.5));
+      await wheel(await distanceTo(ROW, 15, 0.5));
       const english = await atTop('en-GB', ROW);
       const swedish = await atTop('sv-SE', ROW);
-      assert.equal(english.index, 25, 'the English row 25 stands at the top');
-      assert.equal(swedish.index, 25, 'and the Swedish row 25 beside it');
+      assert.equal(english.index, 15, 'the English row 15 stands at the top');
+      assert.equal(swedish.index, 15, 'and the Swedish row 15 beside it');
     });
 
     test('brings a row chosen in one form into sight in the other', async () => {
+      // The Swedish form scrolled last, with the wheel, to its top, so that the English form's
+      // own scrolling to the row chosen is not followed.
       await setSyncScrolling(false);
-      await wheel(await distanceTo(ROW, 2, 0.5));
-      await toTop('sv-SE');
+      await wheel(-100_000, 'sv-SE');
       await setSyncScrolling(true);
       assert.equal(await inSight('sv-SE', ROW, 30), false);
       await formOf('en-GB').locator(ROW).nth(30).locator('.konzilo-tree-name').click();
