@@ -320,7 +320,7 @@ export async function termPages(routePattern, { number = TERM_PAGE_POSTS } = {})
     const param = template.includes('{slug}') ? slug : path;
     const query = {
       type: null,
-      include: { [name]: [entry.id, ...termsBelow(entry, entries)] },
+      include: { [name]: [entry.id, ...termsBelow(entry, entries)].map((id) => entryName(id, languages)) },
       exclude: {},
       where: [],
       ...(dated ? { order: 'date', direction: 'descending', orderType: 'date' } : { order: 'title', direction: 'ascending', orderType: undefined }),
@@ -434,15 +434,17 @@ async function wholeListOf(query, counted, language, types = [query.type]) {
   const locale = language?.locale ?? described.language;
   const collator = new Intl.Collator(language?.tag ?? site.locale, { numeric: true });
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+  const shownIn = language ?? languages[0] ?? null;
   const terms = {};
   for (const name of new Set(types.flatMap((one) => site.types[one].terms.map(({ taxonomy }) => taxonomy)))) {
     const taxonomy = described.taxonomies[name];
-    const entries = await getCollection(taxonomy.collection);
-    const byId = new Map(entries.map((entry) => [entry.id, entry]));
-    const pages = new Map(termsWithPages(taxonomy, entries, languages.length > 1 ? language ?? languages[0] : null).map(({ entry, address }) => [entry.id, `${base}${address}`]));
+    // The terms in the language, by their slugs, as the posts hold them (listablePost()).
+    const entries = (await getCollection(taxonomy.collection)).filter((entry) => languages.length <= 1 || entryLanguage(entry.id, languages) === shownIn);
+    const bySlug = new Map(entries.map((entry) => [entryName(entry.id, languages), entry]));
+    const pages = new Map(termsWithPages(taxonomy, entries, languages.length > 1 ? shownIn : null).map(({ entry, address }) => [entryName(entry.id, languages), `${base}${address}`]));
     terms[name] = (counted.terms[name] ?? [])
-      .filter(({ id }) => byId.has(id))
-      .map(({ id, count }) => ({ id: entryName(id, languages), name: byId.get(id).data.name, count, url: pages.get(id) ?? null }))
+      .filter(({ id }) => bySlug.has(id))
+      .map(({ id, count }) => ({ id, name: bySlug.get(id).data.name, count, url: pages.get(id) ?? null }))
       .sort((a, b) => b.count - a.count || collator.compare(a.name, b.name));
   }
   const searched = described.search !== null && types.some((one) => described.types[one].search);
@@ -505,12 +507,15 @@ function currentPost(entry) {
 }
 
 // An entry as the evaluator takes a listable post: its slug, its title, its
-// terms by taxonomy and the fields a list filters on and orders by.
+// terms by taxonomy and the fields a list filters on and orders by. A term
+// is its slug, within its language's folder on a site in several languages,
+// as a list in a post in that language names it.
 function listablePost(entry, type) {
+  const languages = siteLanguages();
   return {
     id: entry.id,
     title: entry.data.title,
-    terms: Object.fromEntries(type.terms.map(({ field, taxonomy }) => [taxonomy, (entry.data[field] ?? []).map((reference) => reference.id)])),
+    terms: Object.fromEntries(type.terms.map(({ field, taxonomy }) => [taxonomy, (entry.data[field] ?? []).map((reference) => entryName(reference.id, languages))])),
     fields: Object.fromEntries(type.fields.map((field) => [field, entry.data[field]])),
   };
 }
