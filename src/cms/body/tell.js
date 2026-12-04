@@ -1,7 +1,8 @@
 // The other way from place.js: a click in the body field, or the arrows moving the cursor to
 // another block, shows that block in the preview, by its path as the page marks it, its place
 // among the body's blocks, within a container its place there, and in a list its item, with its
-// text, so that the page finds it though the path has moved a moment ahead of it (block-marks.js).
+// text, so that the page finds it though the path has moved a moment ahead of it (block-marks.js),
+// and with the language of the field's pane, so that only the preview of that language shows it.
 
 import { SHOW_EVENT } from '../preview/paths.js';
 import { blocksWithin, bodyBlocks } from './place.js';
@@ -42,10 +43,11 @@ function blockAt(doc, at) {
   }
 }
 
-// `view`: the field's ProseMirror view. `event`: a click or a key in the field. A key tells only
+// `view`: the field's ProseMirror view. `event`: a click or a key in the field. `locale`: the
+// language of the field's pane, or null where it has none. A key tells only
 // when the cursor has gone to another block; a click always does, so that a block scrolled away
 // in the preview comes back.
-export function tellPreview(view, event) {
+export function tellPreview(view, event, locale = null) {
   let at = view.state.selection.from;
   if (event.type === 'click') {
     // Where the click was, in a kept block too, which takes no cursor.
@@ -56,5 +58,5 @@ export function tellPreview(view, event) {
   if (!block) return;
   if (event.type !== 'click' && told.get(view) === block.path) return;
   told.set(view, block.path);
-  globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: block.path, text: block.text.slice(0, TEXT) } }));
+  globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: block.path, text: block.text.slice(0, TEXT), locale } }));
 }
