@@ -328,6 +328,17 @@ describe('the site in two languages the suites share', () => {
       for (const slug of ['ferries', 'farjor']) assert.equal(page(`sv/topic/${slug}/index.html`), null);
     });
 
+    // The canvas in each language holds two lists of articles, each naming the topic by its slug in
+    // the canvas's language: the first includes it, the second excludes it and shows what the first
+    // showed all the same.
+    test('lists, in a list naming a term, the posts that hold it in the list\'s language, and leaves them out of one excluding it', () => {
+      const lists = (html) => [...html.matchAll(/<ul class="post-list">(.*?)<\/ul>|<p class="post-list-empty">(.*?)<\/p>/gs)]
+        .map(([, items, empty]) => (items === undefined ? empty : [...items.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, title]) => [title, href])));
+      const article = (one) => [one.title, one.address];
+      assert.deepEqual(lists(at(POSTS.canvas.en_GB.address)), [[article(POSTS.article.en_GB)], [article(POSTS.alone.en_GB)]]);
+      assert.deepEqual(lists(at(POSTS.canvas.sv_SE.address)), [[article(POSTS.article.sv_SE)], 'Inget att visa ännu.']);
+    });
+
     test('leads a link and the meta line to a term to its page in the post\'s language', () => {
       assert.match(at(POSTS.article.sv_SE.address), new RegExp(`<a href="${TERMS.category.sv_SE.address}">hamnarna</a>`));
       assert.match(at(POSTS.article.en_GB.address), new RegExp(`<a href="${TERMS.category.en_GB.address}">the harbours</a>`));

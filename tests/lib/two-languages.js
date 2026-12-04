@@ -46,7 +46,8 @@ export const TITLE = Object.freeze({ en_GB: 'The Quay Lamplighters', sv_SE: 'Kaj
 // Its posts, each by its type, `alone` the one with no translation: in each language it is in, by
 // locale, its title, its address and its content file, and the article's other address, `other`,
 // each translation's own. A post's translations share their ID in the source, which comes from the
-// translation key their content files hold.
+// translation key their content files hold. The canvas in each language holds two lists of articles
+// naming the topic by its slug in that language, one including it and one excluding it.
 export const POSTS = Object.freeze({
   article: {
     en_GB: { title: 'Lamps on the quay', address: '/en/articles/lamps-on-the-quay/', file: 'articles/en-GB/lamps-on-the-quay.md', other: { address: '/lamps/', answer: 301 } },
