@@ -579,6 +579,18 @@ for (const [key, [make, about, kind = 'refusal']] of Object.entries(cases)) {
   });
 }
 
+// A refusal or a warning that names a language names it as an editor meets it, in each interface
+// language, never by its tag.
+test('a term\'s, a field\'s and a setting\'s refusals and warnings name a language by its name, never its tag', () => {
+  for (const [key, kind] of [['term-main', 'refusal'], ['term-differs', 'refusal'], ['alike-differs', 'warning'], ['translation-lacks', 'warning'], ['setting-translation', 'warning'], ['setting-insert-translation', 'warning']]) {
+    const result = cases[key][0]();
+    const found = (kind === 'warning' ? result.warnings : result.refusals).find((one) => one.name === nameOf(key, kind));
+    assert.doesNotMatch(found.reason, /\b[a-z]{2}[-_][A-Z]{2}\b/, key);
+    assert.match(found.reason, /English \(UK\)|Swedish \(Sweden\)/, key);
+    assert.match(reasonIn('sv', found), /engelska \(Storbritannien\)|svenska \(Sverige\)/, key);
+  }
+});
+
 // Why a rule cannot answer with its target, which `refusal.rule-target` gives by a name of its
 // own, `about.target-…`: an exact rule's target, and a pattern's.
 const targets = {

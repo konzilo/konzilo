@@ -1,4 +1,4 @@
-// A field of the site's own written per language or held the same in each (spec #119; ADR 0042),
+// A field of the site's own written per language or held the same in each (ADR 0042),
 // by its `translated`, on the site in two languages the suites share (tests/lib/two-languages.js),
 // with fields of the site's own added to its report and its article: the checker reads it, the
 // editor's configuration holds it as Sveltia's `true` or `duplicate`, the check at Save refuses
@@ -232,7 +232,7 @@ describe('the intake', () => {
       assert.equal(one.post.title, POSTS.report.sv_SE.title);
       assert.match(one.reason, /the same in every language/);
     }
-    assert.match(warned[0].reason, /so it is published with the value in en-GB$/);
+    assert.match(warned[0].reason, /so it is published with the value in English \(UK\)$/);
   });
 
   test('takes a translation\'s none of such a field where the main language holds none, and warns of a value it holds', () => {
@@ -248,7 +248,7 @@ describe('the intake', () => {
     const warned = warningsOf(result, 'sv_SE');
     assert.deepEqual(warned.map((one) => one.field.label), ['Subtitle']);
     assert.equal(warned[0].post.title, POSTS.report.sv_SE.title);
-    assert.match(warned[0].reason, /so it is published with the value in en-GB until it is saved with its own$/);
+    assert.match(warned[0].reason, /so it is published with the value in English \(UK\) until it is saved with its own$/);
   });
 
   test('keeps a translation\'s own value of a field written per language', () => {

@@ -59,7 +59,7 @@ export function readTerms(run) {
     const reviewer = group.find((one) => run.changes?.[one.path]?.reviewer === true);
     if (reviewer) term.problems.push(say('refusal.reviewer', { by: run.changes[reviewer.path].by ?? say('about.someone'), file: reviewer.path }));
     if (group.some((one) => one.refusal)) term.problems.push(group.find((one) => one.refusal).refusal.reason);
-    else if (!main && run.several) term.problems.push(say('refusal.term-main', { term: term.label, language: mainTag }));
+    else if (!main && run.several) term.problems.push(say('refusal.term-main', { term: term.label, language: { language: mainTag } }));
     else if (name === '') term.problems.push(say('refusal.term-name', { term: first.id }));
     const description = typeof value?.description === 'string' ? value.description.trim() : '';
     term.description = description;
@@ -74,7 +74,7 @@ export function readTerms(run) {
       if (!run.several || one === main || !one.value) continue;
       const differs = (field) => (typeof one.value[field] === 'string' ? one.value[field].trim() : '') !== (typeof value?.[field] === 'string' ? value[field].trim() : '');
       if (one.language === null) term.problems.push(say('refusal.term-language', { term: term.label, folder: one.tag ?? '' }));
-      else if (differs('description') || differs('parent') || imageKey(one.value.image) !== imageKey(value?.image)) term.problems.push(say('refusal.term-differs', { term: term.label, language: one.tag }));
+      else if (differs('description') || differs('parent') || imageKey(one.value.image) !== imageKey(value?.image)) term.problems.push(say('refusal.term-differs', { term: term.label, language: { language: one.tag } }));
     }
     run.terms.set(key, term);
     run.termsById.set(first.id, term);
