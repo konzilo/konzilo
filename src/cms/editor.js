@@ -18,6 +18,7 @@ import { registerOpenInTab } from './preview/open-in-tab.js';
 import { registerImageField } from './image/register.js';
 import { registerTermImage } from './term-image.js';
 import { registerDocumentLibrary } from './document/register.js';
+import { registerCopy } from './copy/register.js';
 import { registerGroups } from './groups/register.js';
 import { registerOtherAddresses } from './other-addresses.js';
 import { registerAuthorsField } from './authors/register.js';
@@ -74,6 +75,9 @@ function start() {
   const config = notedAlike(notedMoments(given, zoneNote(konzilo.timeZone)));
   // The words of the editor's choice of where the preview stands, which the patched menu reads.
   globalThis.__KONZILO_VIEW_WORDS__ = { beside: say('preview.viewBeside'), window: say('preview.viewWindow'), toggle: say('preview.viewToggle'), off: say('preview.viewOff') };
+  // Whether the site is in several languages, where the menu's *off* leaves the second pane to
+  // another language's form instead of taking it away (ADR 0064).
+  globalThis.__KONZILO_SEVERAL_LANGUAGES__ = Boolean(config.i18n);
   // What Sveltia's sign-in says to an account that may read the source and not write to it, a
   // Reviewer's, which it signs out: what the account is for, and where (patches.json, ADR 0008).
   globalThis.__KONZILO_READS_ONLY__ = konzilo.preview ? say('preview.readsOnlyAt', { address: konzilo.preview.origin }) : say('preview.readsOnly');
@@ -107,6 +111,8 @@ function start() {
   registerPrivacyTexts(CMS);
   // Before the parts' check at Save, which reads what the groups hold.
   registerGroups(CMS, config, konzilo.groups);
+  // Copying from another language's form, the core's fields and Sveltia's alike (ADR 0064).
+  registerCopy();
   registerAlike(CMS, config, konzilo.alike);
   registerTermImage(CMS, config);
   registerOtherAddresses(CMS, config);

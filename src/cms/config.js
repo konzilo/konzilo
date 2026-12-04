@@ -384,6 +384,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
 
   // The teaser: what shows the post elsewhere, closed until an editor wants it otherwise. Its
   // image falls back to the main image, where the type has one; a page's and a canvas's to none.
+  // On a site in several languages each field of it is each language's own, as Sveltia gives a
+  // field within an object written in each language only the `i18n` of its own.
   const teaserField = (field, type) => ({
     name: field.name,
     label: say('teaser'),
@@ -394,8 +396,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     ...within(TRANSLATED),
     fields: [
       imageField('image', say('file'), { required: false, frames, ...(type.fields.some((one) => one.kind === 'image') ? { fallback: true } : {}) }),
-      { name: 'headline', label: say('teaserHeadline'), widget: TEXT_WIDGET, fallback: 'teaserHeadline', required: false },
-      { name: 'text', label: say('teaserText'), widget: TEXT_WIDGET, multiline: true, fallback: 'teaserText', required: false },
+      { name: 'headline', label: say('teaserHeadline'), widget: TEXT_WIDGET, fallback: 'teaserHeadline', required: false, ...within(TRANSLATED) },
+      { name: 'text', label: say('teaserText'), widget: TEXT_WIDGET, multiline: true, fallback: 'teaserText', required: false, ...within(TRANSLATED) },
     ],
   });
 

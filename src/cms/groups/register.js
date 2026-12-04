@@ -18,12 +18,17 @@
 // Each field's control is given `group` too, { values, change(patch) }, what the group's fields
 // hold now and a change of several of them at once, which a control of the core's may use.
 // Sveltia's own heading and menu of the field are left out (group.css), since the group's are
-// the core's: Revert Changes, Restore Default and Clear, over every field it covers (menu.js).
+// the core's: Revert Changes, Restore Default and Clear, over every field it covers (menu.js), and
+// on a site in several languages, for a group written in each, Copy from each other language
+// (copy/register.js), as Sveltia's menu of a field offers it.
 
+import { copiesInto } from '../copy/register.js';
+import { paneLocaleOf, writtenInEach } from '../form-language.js';
 import { languageName, say } from '../interface-language.js';
 import { useReadOnly } from '../lock/read-only.js';
 import { plain } from '../plain.js';
 import { refuseAtSave } from '../refusals.js';
+import { emptyAtSave } from './at-save.js';
 import { actionsOf, hiddenBy, holding, missing } from './menu.js';
 import { sourceFormat } from './source.js';
 import { postValues, useGroups } from './values.js';
@@ -53,10 +58,16 @@ export function registerGroups(CMS, config, groups = {}) {
   }, { capture: true });
 
   // A group's menu: a button, and the actions it offers, each greyed where it would change
-  // nothing, worked out as the menu opens.
-  function GroupMenu({ id, label, actionsNow, act }) {
+  // nothing, worked out as the menu opens: first the copies from other languages, where it has
+  // any, then the group's own actions.
+  function GroupMenu({ id, label, actionsNow, copiesNow, act }) {
     const [open, setOpen] = React.useState(false);
     const [actions, setActions] = React.useState(null);
+    const [copies, setCopies] = React.useState([]);
+    const opened = () => {
+      setActions(actionsNow());
+      setCopies(copiesNow());
+    };
     const button = React.useRef(null);
     const menu = React.useRef(null);
     const items = () => [...(menu.current?.querySelectorAll('[role="menuitem"]') ?? [])];
@@ -102,18 +113,32 @@ export function registerGroups(CMS, config, groups = {}) {
         'aria-expanded': open,
         'aria-controls': open ? `${id}-menu` : undefined,
         onClick: () => {
-          if (!open) setActions(actionsNow());
+          if (!open) opened();
           setOpen(!open);
         },
         onKeyDown: (event) => {
           if (event.key === 'ArrowDown' && !open) {
             event.preventDefault();
-            setActions(actionsNow());
+            opened();
             setOpen(true);
           }
         },
       }, h('span', { 'aria-hidden': true }, '⋮')),
       open && actions ? h('div', { ref: menu, id: `${id}-menu`, role: 'menu', className: 'konzilo-group-popup', 'aria-label': `${say('groups.menu')}: ${label}`, onKeyDown: move },
+        copies.map((copy) => h('button', {
+          key: `copy-${copy.locale}`,
+          type: 'button',
+          role: 'menuitem',
+          tabIndex: -1,
+          className: 'konzilo-group-action',
+          'aria-disabled': !copy.copies,
+          onClick: () => {
+            if (!copy.copies) return;
+            close();
+            void copy.copy();
+          },
+        }, copy.label)),
+        copies.length > 0 ? h('div', { role: 'separator', className: 'konzilo-group-separator' }) : null,
         ACTIONS.map(([action, words]) => h('button', {
           key: action,
           type: 'button',
@@ -171,11 +196,14 @@ export function registerGroups(CMS, config, groups = {}) {
     const slug = entry?.get?.('slug') ?? '';
     const seenAs = (pane) => `${entry?.get?.('collection')}/${slug}/${pane ?? ''}/${name}`;
     React.useEffect(() => {
-      const pane = host.current?.closest('[data-locale]')?.dataset.locale ?? null;
+      const pane = paneLocaleOf(host.current);
       setLocale(pane);
       if (slug && !firstSeen.has(seenAs(pane))) firstSeen.set(seenAs(pane), latest.current);
     }, [slug]);
     const read = slug ? firstSeen.get(seenAs(locale)) ?? null : null;
+    // On a site in several languages, a group written in each copies from the others.
+    const translated = writtenInEach(plain(field.get('i18n')));
+    const copiesNow = () => (translated ? copiesInto(host.current, name, locale) : []);
     const actionsNow = () => actionsOf({ fields, value: latest.current, read: read ?? (slug ? latest.current : null), data: postValues(entry?.get?.('data')) });
 
     // A group alike in each language is changed in the site's first language alone, and shows
@@ -190,7 +218,7 @@ export function registerGroups(CMS, config, groups = {}) {
     }));
 
     return h('div', { ref: host, className: 'konzilo-group', 'data-group': name },
-      followed || readOnly ? null : h(GroupMenu, { id: forID, label, actionsNow, act: write }),
+      followed || readOnly ? null : h(GroupMenu, { id: forID, label, actionsNow, copiesNow, act: write }),
       plain(field.get('heading')) === true ? h('h3', { className: 'konzilo-group-heading' }, label) : null,
       // Where it is written, which the read-only fields alone do not say (ADR 0042).
       followed ? h('p', { className: 'konzilo-group-hint konzilo-group-alike' }, say('groups.alike', { language: languageName(defaultLocale) })) : null,
@@ -219,7 +247,9 @@ export function registerGroups(CMS, config, groups = {}) {
         // A field with no label of its own keeps it, hidden, for the controls that name themselves
         // by it, which a screen reader still reads.
         const unlabelled = member.labelled === false;
-        return h('div', { key: member.name, className: `konzilo-group-field${unlabelled ? ' konzilo-group-unlabelled' : ''}`, 'data-key-path': one ? name : `${name}.${member.name}`, 'data-field-type': member.widget ?? 'string' },
+        // Marked by its name within the group, by which another language's form beside it scrolls
+        // together with it, field by field (scroll-together.js).
+        return h('div', { key: member.name, className: `konzilo-group-field${unlabelled ? ' konzilo-group-unlabelled' : ''}`, 'data-key-path': one ? name : `${name}.${member.name}`, 'data-konzilo-line-up': member.name, 'data-field-type': member.widget ?? 'string' },
           unlabelled ? h('span', { id: `${id}-label`, hidden: true }, member.label) : h('div', { className: 'konzilo-group-label' },
             h('span', { id: `${id}-label` }, member.label),
             member.required === true && !followed ? h('span', { className: 'konzilo-group-required', 'aria-hidden': true }, '*') : null),
@@ -229,23 +259,15 @@ export function registerGroups(CMS, config, groups = {}) {
   }));
 
   // At Save, a required field left empty in a group stops the save, naming it, in every language,
-  // where the group's own check did not run because the form never showed the group. It changes
-  // nothing: an entry given back from here is written as Sveltia reads it back, which loses what
-  // a closed bar holds.
+  // each named by its language on a site in several, where the group's own check did not run
+  // because the form never showed the group (at-save.js). It changes nothing: an entry given back
+  // from here is written as Sveltia reads it back, which loses what a closed bar holds.
   const collections = Object.fromEntries((config.collections ?? []).filter((one) => one.fields).map((one) => [one.name, one.fields.filter((made) => made.widget === GROUP_WIDGET)]));
   CMS.registerEventListener({
     name: 'preSave',
     handler: ({ entry }) => {
-      const coreGroups = collections[entry.get('collection')] ?? [];
-      const places = [['data'], ...[...(entry.get('i18n')?.keys() ?? [])].map((language) => ['i18n', language, 'data'])];
-      const empty = places.flatMap((place, index) => coreGroups
-        .filter((group) => index === 0 || group.i18n === true)
-        .flatMap((group) => {
-          const held = plain(entry.getIn([...place, group.name]));
-          return group.field ? missing([group.field], { [group.field.name]: held }) : missing(group.fields, held);
-        }));
-      if (empty.length === 0) return;
-      refuseAtSave([...new Set(empty.map((one) => say('groups.required', { field: one.label })))].join(' '));
+      const refusal = emptyAtSave(entry, collections[entry.get('collection')] ?? [], config.i18n ?? null);
+      if (refusal !== null) refuseAtSave(refusal);
     },
   });
 }

@@ -6,7 +6,10 @@
 // field opens it as Markdown and says why. If the reader did not load, nothing can prove a
 // rewrite safe, so only a value the editor writes back to the byte opens in the editor.
 
+import { forPaneOf, paneLocaleOf } from '../form-language.js';
 import { PLACE_EVENT } from '../preview/paths.js';
+import { holdPieces, showAlongside } from '../scroll-together.js';
+import { blockByPath, bodyBlocks } from './place.js';
 import { tellPreview } from './tell.js';
 
 const RING_FOR = 1600;
@@ -66,7 +69,7 @@ const element = (tag, className, parent) => {
 const sameBytes = (one, other) => one.replace(/\r\n?/g, '\n').trimEnd() === other.replace(/\r\n?/g, '\n').trimEnd();
 
 // `withPreview: false` for a field within another, the structure field's, which answers the
-// preview's clicks and tells it of its own.
+// preview's clicks and tells it of its own, and stands beside another language's form by its rows.
 // `frames`: those an image's focal point is moved by in its dialog, the site's aspect ratios
 // (image/frames.js). `site`: what the field knows of the site, its forms, its post lists and its
 // internal links, as makeEditor() takes it (crepe.js), and `directives` as it takes it.
@@ -291,26 +294,43 @@ export function mountBodyField(host, { value: given, changed, elements, directiv
       frame.remove();
     },
   };
-  // A click on the preview's page, for whichever field holds that block: on a site in several
-  // languages, the one whose text it is. The field scrolls to the block and frames it for a
+  // A click on the preview's page, for the field that holds that block: on a site in several
+  // languages, the field of the language the preview shows, and no other. The field scrolls to the block and frames it for a
   // moment, outside the editor's own document, and leaves the focus and the cursor where they
   // were, so that a key pressed while looking around the page never lands in the text.
   const placed = ({ detail }) => {
-    if (!frame.isConnected || mode !== 'editor' || editor === null) return;
+    if (!frame.isConnected || mode !== 'editor' || editor === null || !forPaneOf(frame, detail.locale)) return;
     const block = editor.blockElement(detail);
     if (!block) return;
     block.scrollIntoView({ block: 'center' });
     ring(frame, block);
   };
-  // A click in the field, or the arrows moving to another block, shows that block in the preview.
+  // A click in the field, or the arrows moving to another block, shows that block in the preview
+  // of the field's language, and in another language's form beside it (scroll-together.js).
   const told = (event) => {
     const view = editor?.view;
-    if (mode === 'editor' && view?.dom.contains(event.target)) tellPreview(view, event);
+    if (mode !== 'editor' || !view?.dom.contains(event.target)) return;
+    const block = tellPreview(view, event, paneLocaleOf(frame));
+    if (block) showAlongside(frame, block.path);
+  };
+  // The element ProseMirror draws a block in, where it is one.
+  const drawn = (pos) => {
+    const shown = editor.view.nodeDOM(pos);
+    return shown?.nodeType === Node.ELEMENT_NODE ? shown : null;
   };
   if (withPreview) {
     globalThis.addEventListener(PLACE_EVENT, placed);
     visual.addEventListener('click', told);
     visual.addEventListener('keyup', told);
+    // Its blocks, by their place among the body's blocks, which another language's form beside
+    // it scrolls together with; none while it shows the Markdown.
+    holdPieces(frame, {
+      pieces: () => (mode === 'editor' && editor ? bodyBlocks(editor.view.state.doc).map(({ from }, at) => ({ key: String(at), element: drawn(from) })) : []),
+      find: (path) => {
+        const found = mode === 'editor' && editor ? blockByPath(editor.view.state.doc, path) : null;
+        return found && drawn(found.pos);
+      },
+    });
   }
   fieldOpened(field);
   // The latest opening, which a value from outside and the toggle start anew.

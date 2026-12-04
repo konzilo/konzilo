@@ -15,7 +15,7 @@ import { siteAstroConfig } from '../src/astro/site-config.js';
 import { designRatios } from '../src/design-ratios.js';
 import { demoSource } from '../src/demo-source.js';
 import { SCHEMA_TYPES, SEO_KEYS, siteDescription } from '../src/site-description.js';
-import { twoLanguages } from './lib/two-languages.js';
+import { declared as twoLanguagesDeclared, twoLanguages } from './lib/two-languages.js';
 
 const file = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const place = { forgejo: 'http://localhost:4403', repository: 'lantern/source', clientId: 'the-client', site: 'http://localhost:4401' };
@@ -721,6 +721,30 @@ test('writes each language in a folder of its own on a site in several', () => {
   assert.deepEqual(field(fields, 'triggers').taxonomies.map(({ folder, folders }) => [folder, folders]), [inEach('authors'), inEach('categories'), inEach('topics')]);
 });
 
+// Sveltia draws a post's languages in two panes, each a language's form or the preview, and opens
+// the main language's on the left, as the configuration's first and default language (ADR 0064).
+test('keeps the main language first on a site in three, and gives a site in one no languages at all', () => {
+  const inThree = twoLanguagesDeclared();
+  inThree.languages = [...inThree.languages, 'de_DE'];
+  for (const kind of [...Object.values(inThree.types), ...Object.values(inThree.taxonomies)]) {
+    if (typeof kind.address === 'object' && kind.address !== null) kind.address = { ...kind.address, de_DE: `/de${kind.address.en_GB}` };
+  }
+  // A form's text given by locale gives one in every language (ADR 0045), the German its English.
+  const inGerman = (value) => {
+    if (Array.isArray(value)) return value.map(inGerman);
+    if (typeof value !== 'object' || value === null) return value;
+    if (typeof value.en_GB === 'string' && typeof value.sv_SE === 'string') return { ...value, de_DE: value.en_GB };
+    return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, inGerman(one)]));
+  };
+  if (inThree.forms) inThree.forms = inGerman(inThree.forms);
+  const three = cmsConfig(siteDescription(inThree), place);
+  assert.deepEqual(three.i18n.locales, ['en-GB', 'sv-SE', 'de-DE']);
+  assert.equal(three.i18n.default_locale, 'en-GB');
+  // Nothing of the panes is the configuration's: a site in one language has no i18n, which leaves
+  // Sveltia's panes and the core's menu of the preview as a site in one language has them.
+  assert.ok(!JSON.stringify(config).includes('"i18n"'));
+});
+
 test('every file of the demo source fits the collections, by ID', () => {
   const files = demoSource(description, file('site-template/demo-content'));
   const paths = files.map((one) => one.path);
@@ -951,6 +975,18 @@ test('holds search and sharing per language on a site in several', () => {
     assert.equal(group.i18n, true);
     for (const one of group.fields) assert.equal(one.i18n, true);
   }
+});
+
+// The teaser is each language's own: its image with its alt text, its headline and its text, so
+// that each pane shows them and a save writes them in that language's file.
+test('holds the teaser per language on a site in several, every field of it', () => {
+  for (const collection of cmsConfig(twoLanguages(), place).collections.filter((one) => one.fields?.some((each) => each.name === 'teaser'))) {
+    const teaser = field(collection.fields, 'teaser');
+    assert.equal(teaser.i18n, true, collection.name);
+    assert.deepEqual(teaser.fields.map((one) => [one.name, one.i18n]), [['image', true], ['headline', true], ['text', true]], collection.name);
+  }
+  const one = field(config.collections[0].fields, 'teaser');
+  assert.deepEqual(one.fields.map((each) => Object.hasOwn(each, 'i18n')), [false, false, false], 'nothing of a language on a site in one');
 });
 
 describe('the image library', () => {

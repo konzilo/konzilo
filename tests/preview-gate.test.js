@@ -787,7 +787,7 @@ describe('the preview\'s gate', () => {
       built['/ahead/'] = { ...A_POST, status: 'scheduled', at: '2026-12-24T09:00:00Z' };
       const live = await toolbarIn(await visit('/live/', held), '/live/');
       assert.ok(live.says.startsWith(text('sv', 'previewTab.toolbar.published')), live.says);
-      assert.equal(live.links[0].href, `${ADMIN}/#/collections/articles/entries/aaaaaaaaaaaa`, 'a translation\'s entry is its ID\'s');
+      assert.equal(live.links[0].href, `${ADMIN}/#/collections/articles/entries/aaaaaaaaaaaa?_locale=sv`, 'a translation\'s entry is its ID\'s, its language on the left');
       const zone = process.env.TZ;
       try {
         for (const [reader, moment] of [['America/New_York', '24 december 2026 kl. 04:00 GMT−5'], ['Europe/Stockholm', '24 december 2026 kl. 10:00 CET']]) {
