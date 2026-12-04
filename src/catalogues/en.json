@@ -467,7 +467,7 @@
   "image.pickOther": "Choose another file…",
   "image.alt": "Alt text",
   "image.chosenIn": "The image is the same in every language, chosen in {language}. Its alt text is written in each language.",
-  "image.altLacking": "{field} has no alt text in {languages}. Describe the image in that language’s form.",
+  "image.altLacking": "{field} has no alt text in {languages}. Describe the image in each such language’s form.",
   "image.altRefused": "An image has no alt text in a language, so nothing has been saved. What you wrote is still here. What to change:",
   "image.main": "The main image is used, unless you choose another.",
   "image.loading": "Fetching the image…",

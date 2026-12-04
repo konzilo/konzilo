@@ -539,7 +539,7 @@ describe('a site in two languages, in Compose', () => {
 
     await alt.fill('');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    const refused = 'Portrait has no alt text in Swedish (Sweden). Describe the image in that language’s form.';
+    const refused = 'Portrait has no alt text in Swedish (Sweden). Describe the image in each such language’s form.';
     const dialog = page.getByRole('alertdialog');
     await dialog.getByText(refused).waitFor();
     await dialog.getByRole('button', { name: 'OK' }).click();
