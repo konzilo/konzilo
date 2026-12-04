@@ -613,16 +613,19 @@ describe('a term in several languages', () => {
     }
   });
 
-  test('publishes a language whose file holds another master or focal point with the main language\'s, and warns, naming the term and the language', () => {
+  // An alt text written for another picture does not describe the main language's, so it goes
+  // with the image; one written for the same picture at another focal point does.
+  test('publishes a language whose file holds another master with the main language\'s image and alt text, and one with another focal point with its own alt text, and warns, naming the term and the language', () => {
     const others = [
-      { image: { ...portrait, src: '/media/ada-elsewhere-bbbbbbbbbb.jpg', alt: 'Ada på kajen' } },
-      { image: { ...portrait, focalPoint: { x: 0.9, y: 0.1 }, alt: 'Ada på kajen' } },
+      [{ image: { ...portrait, src: '/media/ada-elsewhere-bbbbbbbbbb.jpg', alt: 'Ada på kajen' } }, 'Ada on the quay', ['warning.term-image-differs']],
+      [{ image: { ...portrait, focalPoint: { x: 0.9, y: 0.1 }, alt: 'Ada på kajen' } }, 'Ada på kajen', ['warning.term-focal-point-differs']],
+      [{ image: { src: portrait.src, focalPoint: { x: 0.9, y: 0.1 } } }, 'Ada on the quay', ['warning.term-focal-point-differs', 'warning.term-alt-translation']],
     ];
-    for (const swedish of others) {
+    for (const [swedish, alt, warnings] of others) {
       const result = ada({ image: portrait }, swedish);
       assert.deepEqual(result.refusals, [], JSON.stringify(swedish));
-      assert.deepEqual(fileIn(result, 'sv-SE').image, { src: '../../media/ada-portrait-aaaaaaaaaa.webp', alt: 'Ada på kajen', focalPoint: { x: 0.25, y: 0.5 } });
-      assert.deepEqual(warned(result), [['warning.term-image-differs', 'authors/sv-SE/adaadaadaada.json', 'Ada Lind', 'sv-SE']], JSON.stringify(swedish));
+      assert.deepEqual(fileIn(result, 'sv-SE').image, { src: '../../media/ada-portrait-aaaaaaaaaa.webp', alt, focalPoint: { x: 0.25, y: 0.5 } });
+      assert.deepEqual(warned(result), warnings.map((key) => [key, 'authors/sv-SE/adaadaadaada.json', 'Ada Lind', 'sv-SE']), JSON.stringify(swedish));
       assert.deepEqual(Object.keys(written(result)).filter((path) => path.startsWith('media/')), ['media/ada-portrait-aaaaaaaaaa.webp'], 'and no other master');
     }
     const none = ada({}, { image: { ...portrait, alt: 'Ada på kajen' } });

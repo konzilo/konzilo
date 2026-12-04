@@ -139,10 +139,12 @@ export const problemsIn = (term, tag) => [
 // several, `term.languages` by tag, each { description, alt, problems, warnings }: each language's
 // own, which a page in that language shows. A description is optional, and a language without one
 // has none, with nothing said (ADR 0042, *No fallback*). The image is one for every language,
-// chosen in the main language's form: its master and its focal point are the main language's,
-// and another language's file that holds another, or an image where the main language's holds
-// none, is published with the main language's, with a warning; one that lacks the alt text, or
-// the image, takes the main language's alt text, with a warning. Markup in a language's
+// chosen in the main language's form: its master and its focal point are the main language's.
+// Another language's file that holds another master, or an image where the main language's holds
+// none, is published with the main language's image and alt text, since its own alt text was
+// written for another picture, with a warning; one that holds another focal point is published
+// with the main language's, with a warning; and one that lacks the alt text, or the image, takes
+// the main language's alt text, with a warning. Markup in a language's
 // description or alt text refuses the posts in that language that use the term, naming the term,
 // and in the main language's alt text those in a language the term has no file in too, which
 // takes it, `term.withoutFile`.
@@ -155,14 +157,19 @@ function languagesOf(term, main) {
     const description = textOf(one.value.description);
     const own = imageGiven(one.value.image);
     const ownAlt = one === main ? term.image?.alt ?? '' : textOf(own.alt);
-    const alt = term.image ? ownAlt || term.image.alt : '';
+    // An alt text written for another picture does not describe the main language's.
+    const another = Boolean(own.src) && sourceKey(own) !== sourceKey(first);
+    const alt = term.image ? (another ? term.image.alt : ownAlt || term.image.alt) : '';
     const problems = [];
     const warnings = [];
     if (MARKUP.test(description) || MARKUP.test(alt)) problems.push(say('refusal.term-markup', { term: term.label }));
     if (one !== main) {
       const language = { language: one.tag };
-      if (own.src && imageKey(own) !== imageKey(first)) warnings.push(say('warning.term-image-differs', { term: term.label, language }));
-      else if (term.image && ownAlt === '') warnings.push(say('warning.term-alt-translation', { term: term.label, language }));
+      if (another) warnings.push(say('warning.term-image-differs', { term: term.label, language }));
+      else {
+        if (own.src && imageKey(own) !== imageKey(first)) warnings.push(say('warning.term-focal-point-differs', { term: term.label, language }));
+        if (term.image && ownAlt === '') warnings.push(say('warning.term-alt-translation', { term: term.label, language }));
+      }
     }
     term.languages.set(one.tag, { description, alt, problems, warnings, file: one.path });
   }
@@ -175,8 +182,9 @@ const textOf = (value) => (typeof value === 'string' ? value.trim() : '');
 const knownTerm = (run, term) => [null, ...(run.several ? run.site.languages.map(({ tag }) => tag) : [])].some((tag) => Object.hasOwn(run.ledger.terms ?? {}, termLedgerKey(term, tag)));
 
 // A term's image as one language's file gives it, to tell whether two choose the same: its
-// original and its focal point, or '' for none.
+// original and its focal point, or '' for none; and its original alone.
 const imageKey = (image) => (image.src ? JSON.stringify([typeof image.src === 'string' ? image.src.trim() : image.src, focalPointOf(image.focalPoint)]) : '');
+const sourceKey = (image) => (image.src ? JSON.stringify(typeof image.src === 'string' ? image.src.trim() : image.src) : '');
 
 // A term's image, where its taxonomy offers one, read as a featured image is (readImage()):
 // { master, contents, alt, focalPoint, warning }, its master's name and bytes, its alt text,
