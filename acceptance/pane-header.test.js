@@ -28,8 +28,8 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
   let page;
   let seen;
   const pane = (locale) => page.locator(`.pane[data-mode="edit"][data-locale="${TAG[locale]}"]`);
-  const header = (locale) => pane(locale).locator(':scope > .header');
-  const state = (locale) => header(locale).locator('.konzilo-pane-state');
+  // A pane's place in its header for how its language stands, the one the pane holds.
+  const state = (locale) => pane(locale).locator('.konzilo-pane-state');
   const idShown = async () => /\/entries\/([^/?#]+)/.exec(await page.evaluate(() => window.location.hash))[1];
   const signedIn = () => page.evaluate(() => localStorage.setItem('sveltia-cms.user', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.user') ?? '{}'), token: 'a-token' })));
   // The form of a saved entry opened anew, from the collection's list, which reads how publishing
@@ -90,7 +90,7 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
       assert.equal(await state('sv_SE').locator('[data-tone]').getAttribute('data-tone'), 'quiet');
       // Each named by its language for a screen reader.
       assert.equal(await state('sv_SE').getByRole('status').textContent(), 'Swedish (Sweden): Draft');
-      assert.equal(await header('en_GB').getByText('Draft').count(), 0, 'and nothing of the other language');
+      assert.equal(await state('en_GB').getByText('Draft').count(), 0, 'and nothing of the other language');
     } finally {
       await page.context().unroute('**/_konzilo/status');
     }
@@ -121,10 +121,19 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
       await writable.write(contents);
       await writable.close();
     }, [['articles', 'en-GB', `${id}.md`], '---\ntitle: "The winter ferry"\nheadline: "The winter ferry"\nstatus: "published"\ntranslationKey: "7c1e0b9a2d4f6385"\n---\n\nThe ferry runs all winter.\n']);
-    await page.reload();
-    const start = page.getByRole('button', { name: 'Work with Test Repository' });
-    await start.or(page.getByText('Articles', { exact: true })).first().waitFor();
-    if (await start.isVisible()) await start.click();
+    // Sveltia reads the test repository anew as the page loads, here from the list, and a page that
+    // asks before it goes is let go.
+    await page.evaluate(() => {
+      window.location.hash = '#/collections/articles';
+    });
+    await page.locator('.pane').first().waitFor({ state: 'detached' });
+    const leave = (dialog) => dialog.accept();
+    page.on('dialog', leave);
+    try {
+      await page.reload();
+    } finally {
+      page.off('dialog', leave);
+    }
     await page.getByText('Articles', { exact: true }).first().waitFor();
     await reopened('articles', id);
     await besideSwedish();
@@ -161,9 +170,8 @@ describe('the pane\'s header on a site in one language, in chromium', () => {
 
   test('keeps its header as it is, with nothing of how the language stands', async () => {
     await openNew(page, 'articles');
-    const header = page.locator('.pane[data-mode="edit"] > .header');
-    await header.waitFor();
-    const held = header.locator('.konzilo-pane-state');
+    await page.locator('.pane[data-mode="edit"]').first().waitFor();
+    const held = page.locator('.pane[data-mode="edit"] .konzilo-pane-state');
     assert.equal(await held.count(), 1);
     assert.equal(await held.isVisible(), false);
     assert.equal(await held.innerHTML(), '');
