@@ -777,7 +777,6 @@
   "paneState.off": "Turned off for this post",
   "paneState.turnOn": "Turn on",
   "paneState.turnOnLanguage": "Turn on {language}",
-  "paneState.of": "{language}: {state}",
   "publishing.feeds": "Feeds",
   "publishing.feedFailed": "The feed {address} could not be read at {at}: {reason}",
   "publishing.feedRefused": "The feed {address}: the build refused the post of the item ‘{title}’.",
