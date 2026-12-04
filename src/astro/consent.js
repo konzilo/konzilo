@@ -19,7 +19,7 @@ import { CATALOGUES } from '../catalogues.js';
 import { CONSENT_SCRIPT_LIFETIME, CONSENT_SCRIPTS, CONSENT_STYLESHEET, consentScriptPath } from '../consent/registry.js';
 import { consentView } from '../consent/markup.js';
 import { consentScript } from '../consent/script.js';
-import { CATEGORIES, categoryDescription, CONSENT_FILE, CONSENT_GROUP, textsOf } from '../format/consent.js';
+import { CATEGORIES, categoryDescription, CONSENT_FILE, CONSENT_GROUP, servicesIn, textsOf } from '../format/consent.js';
 import { RESERVED_PREFIX } from '../site-description.js';
 import { isPublicBuild, origin } from './public-site.js';
 import { LAUNCHED } from './tag-manager.js';
@@ -53,8 +53,11 @@ export function consentDomain({ command, base, domain, environment = process.env
 // { languageTag, base, origin }, the page's language tag, the base its
 // pages are below and the origin of the public host the build is for,
 // whose host an item stored on it is named by. The core's own words come
-// from its catalogues, in the page's language (ADR 0066).
-export function consentInput(registry, settings, { languageTag, base = '/', origin = null }) {
+// from its catalogues, in the page's language (ADR 0066), and so do the
+// facts of its own services that the registry names as texts of them; a
+// site's own services keep the words the site gives.
+export function consentInput(given, settings, { languageTag, base = '/', origin = null }) {
+  const registry = { ...given, services: servicesIn(given, languageTag) };
   const own = settings?.[CONSENT_GROUP];
   const texts = own
     ? { ...textsOf(own), categories: Object.fromEntries(CATEGORIES.map((id) => [id, { name: own[`${id}Name`], description: categoryDescription(id, own, registry.departures) }])) }

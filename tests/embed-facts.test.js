@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CATALOGUES } from '../src/catalogues.js';
 import { consentView, declarationView } from '../src/consent/markup.js';
-import { registryFile } from '../src/format/consent.js';
+import { registryFile, servicesIn } from '../src/format/consent.js';
 import facts from '../src/format/services.json' with { type: 'json' };
 
 // The registry of a site whose posts show every embed service the core
@@ -83,4 +83,20 @@ test('dates a changed registry by the day of the site\'s time zone, and by UTC\'
   const revised = (site) => JSON.parse(registryFile({ site: { language: 'en_GB', consent: { departures: [] }, ...site }, settings: { consent: {} }, embeds: [], now: new Date('2026-11-04T23:30:00Z') }).file.contents).revised;
   assert.equal(revised({ timeZone: 'Europe/Stockholm' }), '2026-11-05');
   assert.equal(revised({}), '2026-11-04');
+});
+
+test('a page reads the core\'s own services\' words in its language, else British English, and a departure\'s reason as the site gives it', () => {
+  const site = { language: 'en_GB', consent: { domain: 'example.com', departures: [{ departure: 'necessaryService', service: 'consent', reason: 'The site keeps your choice.' }, { departure: 'necessaryService', service: 'youtube', reason: 'The videos are the site.' }] } };
+  const registry = JSON.parse(registryFile({ site, settings: { consent: {} }, embeds: ['youtube'], now: new Date('2026-11-12T12:00:00Z') }).file.contents);
+  const words = (language) => Object.fromEntries(servicesIn(registry, language).map(({ id, name, purpose, necessity }) => [id, { name, purpose, necessity }]));
+  assert.deepEqual(words('sv-SE'), {
+    consent: {
+      name: 'Samtycke',
+      purpose: 'Kommer ihåg vilka kategorier och tjänster du har tillåtit, och när, så att den här webbplatsen och varje annan webbplats under example.com respekterar ditt val.',
+      necessity: 'The site keeps your choice.',
+    },
+    youtube: { name: 'YouTube', purpose: 'Spelar upp videor från YouTube på sidan.', necessity: 'The videos are the site.' },
+  });
+  const english = Object.fromEntries(registry.services.map(({ id, name, purpose, necessity }) => [id, { name, purpose, necessity }]));
+  assert.deepEqual(words('de-DE'), english, 'a language without a catalogue takes British English, as the registry holds it');
 });

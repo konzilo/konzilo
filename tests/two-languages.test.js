@@ -13,7 +13,12 @@ import { dirname, join, relative } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { JSDOM } from 'jsdom';
+
+import { consentInput } from '../src/astro/consent.js';
 import { authorsOf } from '../src/astro/helpers.js';
+import { catalogueFor, text } from '../src/catalogues.js';
+import { consentMarkup, cookieDeclarationMarkup } from '../src/consent/markup.js';
 import { demoSource, sourceFrom } from '../src/demo-source.js';
 import { imagesFrom } from '../src/intake/images.js';
 import { intake } from '../src/intake/index.js';
@@ -172,6 +177,67 @@ describe('the site in two languages the suites share', () => {
       // The post taken first keeps the address.
       const clash = run(withSlug('lamps-on-the-quay', [other]), run(source).ledger);
       assert.deepEqual(clash.refusals.map((refusal) => [refusal.post?.id, refusal.field?.name, refusal.name]), [['abcdefabcdef', 'slug', 'refusal.address-held']]);
+    });
+  });
+
+  // The core's own services are described in each page's language, from its catalogue (ADR 0066);
+  // a site's own keep what the site gives.
+  describe('with a YouTube video in the Swedish article and a service the site declares', () => {
+    const swedish = sourceOf(POSTS.article.sv_SE.title);
+    const pixel = { id: 'pixel', name: 'Pixel', category: 'marketing', provider: { name: 'Pixel AB', country: 'SE', privacyPolicy: 'https://pixel.example.com/privacy' }, purpose: 'Counts the visits of an advertisement.', storage: [], hosts: { images: ['https://pixel.example.com'] }, transfers: [] };
+    const files = [
+      ...source.map((file) => (file === swedish ? { ...file, contents: `${file.contents}\nhttps://www.youtube.com/watch?v=Kz3pQ8vXw1A\n` } : file)),
+      { path: 'services.json', contents: JSON.stringify({ services: [pixel] }) },
+    ];
+    const result = intake({ files, site, now: NOW, images: namedImages() });
+    const written = (path) => JSON.parse(String(result.files.find((file) => file.path === path).contents));
+    const say = (element) => element?.textContent.replace(/\s+/g, ' ').trim();
+    // Each service's name, purpose and why it is necessary, as the banner's dialog and the cookie
+    // declaration of a page in `tag` show them.
+    const shown = (tag) => {
+      const input = consentInput(written('consent.json'), written(`settings/${tag}.json`), { languageTag: tag });
+      const dialog = new JSDOM(consentMarkup(input)).window.document;
+      const declaration = new JSDOM(cookieDeclarationMarkup(input)).window.document;
+      const facts = (list) => Object.fromEntries([...list.querySelectorAll('dt')].map((term) => [say(term), say(term.nextElementSibling)]));
+      return {
+        dialog: Object.fromEntries([...dialog.querySelectorAll('.konzilo-consent-service')].map((service) => {
+          const { [text(catalogueFor(tag), 'site.consent.purpose')]: purpose, [text(catalogueFor(tag), 'site.consent.necessity')]: necessity } = facts(service.querySelector('dl'));
+          return [say(service.querySelector('.konzilo-consent-service-name')), { purpose, necessity }];
+        })),
+        declaration: Object.fromEntries([...declaration.querySelectorAll('.konzilo-declaration-service')].map((service) => {
+          const { [text(catalogueFor(tag), 'site.consent.declaration.purpose')]: purpose, [text(catalogueFor(tag), 'site.consent.declaration.necessity')]: necessity } = facts(service.querySelector('dl'));
+          return [say(service.querySelector('[id$="-name"]')), { purpose, necessity }];
+        })),
+      };
+    };
+
+    test('describes the core\'s services on a Swedish page in Swedish, and the site\'s own in its words', () => {
+      assert.deepEqual(result.refusals, []);
+      const expected = {
+        Samtycke: {
+          purpose: 'Kommer ihåg vilka kategorier och tjänster du har tillåtit, och när, så att webbplatsen respekterar ditt val.',
+          necessity: 'Utan den kunde webbplatsen inte hålla sig till ditt val, och skulle fråga dig på varje sida.',
+        },
+        YouTube: { purpose: 'Spelar upp videor från YouTube på sidan.', necessity: undefined },
+        Pixel: { purpose: 'Counts the visits of an advertisement.', necessity: undefined },
+      };
+      const { dialog, declaration } = shown('sv-SE');
+      assert.deepEqual(dialog, expected);
+      assert.deepEqual(declaration, expected);
+    });
+
+    test('describes them on an English page in English, as the registry holds them', () => {
+      const expected = {
+        Consent: {
+          purpose: 'Remembers which categories and services you allowed, and when, so that the site respects your choice.',
+          necessity: 'Without it the site could not keep to your choice, and would ask you on every page.',
+        },
+        YouTube: { purpose: 'Plays videos from YouTube in the page.', necessity: undefined },
+        Pixel: { purpose: 'Counts the visits of an advertisement.', necessity: undefined },
+      };
+      const { dialog, declaration } = shown('en-GB');
+      assert.deepEqual(dialog, expected);
+      assert.deepEqual(declaration, expected);
     });
   });
 

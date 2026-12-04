@@ -41,7 +41,7 @@ import { z } from 'astro/zod';
 import { canonicalAddress } from '../format/addresses.js';
 import { DOCUMENT_HASH, DOCUMENTS_COLLECTION, DOCUMENTS_FOLDER, namesDocuments, PDF, slugOfAddress } from '../format/documents.js';
 import { ORIGINAL_ADDRESS } from '../format/feed-post.js';
-import { CATEGORIES, CONSENT_FILE, CONSENT_GROUP, HOST_KINDS, LIFETIME, SAFEGUARDS, STORAGE_KINDS } from '../format/consent.js';
+import { CATEGORIES, CONSENT_FILE, CONSENT_GROUP, HOST_KINDS, LIFETIME, SAFEGUARDS, SERVICE_TEXTS, STORAGE_KINDS } from '../format/consent.js';
 import { NOT_FOUND, NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
 import { isSource, OTHER_ANSWERS } from '../format/redirects.js';
 import { START_PAGE, startEntryId, startFileAt, startPattern } from '../format/start-page.js';
@@ -145,6 +145,7 @@ const factsSchema = (image) => z.strictObject({
 const text = z.string().min(1);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).transform((value) => new Date(`${value}T00:00:00Z`));
 const country = z.string().regex(/^[A-Z]{2}$/);
+const catalogueText = z.strictObject({ text, values: z.record(z.string(), z.string()).optional() });
 const registrySchema = z.strictObject({
   revision: z.string().regex(/^[0-9a-f]{16}$/),
   revised: day,
@@ -173,6 +174,10 @@ const registrySchema = z.strictObject({
     // texts; the markup then takes the core's defaults.
     objection: z.strictObject({ text, objected: text, title: text, appeal: text, confirm: text, cancel: text }).optional(),
   }),
+  // The facts of the core's own services that are texts of the
+  // catalogues, by service and fact, which a page reads in its language; a
+  // registry an older core wrote has none.
+  serviceTexts: z.record(z.string(), z.strictObject(Object.fromEntries(SERVICE_TEXTS.map((fact) => [fact, catalogueText.optional()])))).optional(),
 });
 
 // A term: its name, its description when it has one, its image, as a post's

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- On a site in several languages the consent banner's dialog and the cookie declaration name and describe the core's own services, Consent, the embed services such as YouTube and the tag manager, in the page's language, from the core's catalogue for it, as the rest of the banner's own words are (ADR 0049, ADR 0066): a Swedish page says *Samtycke* and *Spelar upp videor från YouTube på sidan.*, where before every page said them in the main language. The consent script for pages Konzilo does not build, and what a consent revision keeps of what each language's pages showed, follow. A language the core has no catalogue for takes British English, as its other words do. A service the site declares, and a reason a departure gives, keep the site's words. The service registry, `consent.json`, names those facts in `serviceTexts`, which every build writes; its revision is unchanged, so no visitor is asked again. Technical choices Thomas may veto are in ADR 0049's status.
+
 ## [0.27.0] – 2026-12-04
 
 ### Added
