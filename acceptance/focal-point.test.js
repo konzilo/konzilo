@@ -2,7 +2,8 @@
 // no Sveltia and no Compose: placed, moved and cleared by pointer and by keyboard, as the image
 // library entry's own field draws it, with the frames following it and a screen reader told where
 // it stands; and copied into a post with the image, the body's and an image field's, where the
-// post moves its own copy and the library stays as it was.
+// post moves its own copy and the library stays as it was; and followed, with the image, from the
+// main language's in a term's field in another language.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -149,6 +150,20 @@ for (const [name, engine] of Object.entries(ENGINES)) {
         await page.locator('.the-image-field').getByRole('button', { name: 'Focal point…' }).click();
         await moving().getByRole('button', { name: 'Cancel' }).click();
         assert.equal((await imageField('record')).values.length, values.length, 'and nothing at Cancel');
+      });
+
+      // A term's image in another language than the main one follows the main language's, its
+      // alt text that language's own; one written for another picture does not describe the new.
+      test('is followed from the main language\'s image in another language\'s field, whose alt text is emptied when the image is another', async () => {
+        const words = 'The image is the same in every language, chosen in English (UK).';
+        await imageField('openChosen', { value: { ...ENTRY, alt: 'Hamnen' }, entries: [ENTRY], frames: FRAMES });
+        await imageField('follow', { value: { ...ENTRY, focalPoint: { x: 0.6, y: 0.4 } }, words });
+        assert.equal(await imageField('alt'), 'Hamnen', 'another focal point keeps the alt text');
+        assert.deepEqual((await imageField('record')).values, []);
+        await imageField('follow', { value: { src: '/media/wide-quay.webp', alt: 'The quay', focalPoint: { x: 0.5, y: 0.3 } }, words });
+        assert.equal(await imageField('alt'), '');
+        assert.deepEqual((await imageField('record')).values, [{ src: '/media/wide-quay.webp', focalPoint: { x: 0.5, y: 0.3 } }]);
+        assert.equal(await page.locator('.the-image-field .konzilo-pick-followed').textContent(), words);
       });
     });
   });

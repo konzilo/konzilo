@@ -643,6 +643,10 @@ globalThis.imagePage = {
     });
     imageField = { field, host, record };
   },
+  // The main language's image, { value, words }, for the field to follow, as a term's other
+  // languages' fields do (image/register.js), or null.
+  follow: (next) => imageField.field.setFollowed(next),
+  alt: () => imageField.host.querySelector('.konzilo-pick-alt input').value,
 };
 
 // An image's focal point alone, as the image library entry's own field draws it (ADR 0055), on a

@@ -12,7 +12,8 @@
 //
 // A term's image on a site in several languages is chosen in the main language's form alone. In
 // another's, the field follows the main language's image and focal point (setFollowed()), offers
-// no choice of image and says where it is chosen, and its alt text alone is written there.
+// no choice of image and says where it is chosen, and its alt text alone is written there, emptied
+// when the image followed is another than the one it was written for.
 //
 // A post's image (`frames`) holds its focal point too, `focalPoint`, which choosing an image copies
 // from the library with its alt text, and *Focal point…* moves in a dialog, by the frames of the
@@ -295,11 +296,19 @@ export function mountImageField(host, { value, changed, addFile, library, exists
       if (src === '') render();
     },
     // The main language's image, { value, words }, which the field follows, saying `words`, or
-    // null where the field is chosen in its own form.
+    // null where the field is chosen in its own form. An alt text written for another image than
+    // the one followed does not describe it, so it is emptied, and the field says so in its value.
     setFollowed(next) {
       if (next === null && followed === null) return;
       followed = next === null ? null : { words: next.words };
-      if (next !== null) ({ src, point } = read(next.value));
+      if (next !== null) {
+        const held = src;
+        ({ src, point } = read(next.value));
+        if (held !== '' && src !== held) {
+          altText = '';
+          emit();
+        }
+      }
       render();
     },
     setValue(next) {
