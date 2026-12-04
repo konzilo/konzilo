@@ -729,7 +729,8 @@ test('keeps the main language first on a site in three, and gives a site in one 
   for (const kind of [...Object.values(inThree.types), ...Object.values(inThree.taxonomies)]) {
     if (typeof kind.address === 'object' && kind.address !== null) kind.address = { ...kind.address, de_DE: `/de${kind.address.en_GB}` };
   }
-  // A form's text given by locale gives one in every language (ADR 0045), the German its English.
+  // A form's text given by locale gives one in every language (ADR 0045), and so does the search
+  // page's and a feed's address (ADR 0042), the German its English.
   const inGerman = (value) => {
     if (Array.isArray(value)) return value.map(inGerman);
     if (typeof value !== 'object' || value === null) return value;
@@ -737,6 +738,10 @@ test('keeps the main language first on a site in three, and gives a site in one 
     return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, inGerman(one)]));
   };
   if (inThree.forms) inThree.forms = inGerman(inThree.forms);
+  if (inThree.search) inThree.search = inGerman(inThree.search);
+  for (const kind of [...Object.values(inThree.types), ...Object.values(inThree.taxonomies)]) {
+    if (kind.feed) kind.feed = inGerman(kind.feed);
+  }
   const three = cmsConfig(siteDescription(inThree), place);
   assert.deepEqual(three.i18n.locales, ['en-GB', 'sv-SE', 'de-DE']);
   assert.equal(three.i18n.default_locale, 'en-GB');
