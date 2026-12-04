@@ -16,6 +16,15 @@ export function ownLanguage(entry, i18n) {
   return entry.get('i18n')?.size > 0 ? i18n.default_locale : null;
 }
 
+// The language of the pane `element` is drawn in, by the tag Sveltia gives the pane, or null where
+// it is drawn in none.
+export const paneLocaleOf = (element) => element?.closest('[data-locale]')?.dataset.locale ?? null;
+
+// Whether a click in the preview of `locale`, the language it shows, is for the field drawn at
+// `element`: only where the field's pane is in that language. Null, the preview of a site in one
+// language, is for every field.
+export const forPaneOf = (element, locale) => locale === null || locale === undefined || paneLocaleOf(element) === locale;
+
 // The language of the pane a field is drawn in, by the tag Sveltia gives the pane, as `[ref,
 // locale]`: the ref goes on the field's outermost element, and the locale is undefined until the
 // field is drawn, then the pane's tag, or null where the pane has no language.
@@ -23,7 +32,7 @@ export function usePaneLocale(React) {
   const host = React.useRef(null);
   const [locale, setLocale] = React.useState(undefined);
   React.useEffect(() => {
-    setLocale(host.current?.closest('[data-locale]')?.dataset.locale ?? null);
+    setLocale(paneLocaleOf(host.current));
   });
   return [host, locale];
 }
