@@ -24,6 +24,7 @@ import { languageName, say } from '../interface-language.js';
 import { useReadOnly } from '../lock/read-only.js';
 import { plain } from '../plain.js';
 import { refuseAtSave } from '../refusals.js';
+import { emptyAtSave } from './at-save.js';
 import { actionsOf, hiddenBy, holding, missing } from './menu.js';
 import { sourceFormat } from './source.js';
 import { postValues, useGroups } from './values.js';
@@ -229,23 +230,15 @@ export function registerGroups(CMS, config, groups = {}) {
   }));
 
   // At Save, a required field left empty in a group stops the save, naming it, in every language,
-  // where the group's own check did not run because the form never showed the group. It changes
-  // nothing: an entry given back from here is written as Sveltia reads it back, which loses what
-  // a closed bar holds.
+  // each named by its language on a site in several, where the group's own check did not run
+  // because the form never showed the group (at-save.js). It changes nothing: an entry given back
+  // from here is written as Sveltia reads it back, which loses what a closed bar holds.
   const collections = Object.fromEntries((config.collections ?? []).filter((one) => one.fields).map((one) => [one.name, one.fields.filter((made) => made.widget === GROUP_WIDGET)]));
   CMS.registerEventListener({
     name: 'preSave',
     handler: ({ entry }) => {
-      const coreGroups = collections[entry.get('collection')] ?? [];
-      const places = [['data'], ...[...(entry.get('i18n')?.keys() ?? [])].map((language) => ['i18n', language, 'data'])];
-      const empty = places.flatMap((place, index) => coreGroups
-        .filter((group) => index === 0 || group.i18n === true)
-        .flatMap((group) => {
-          const held = plain(entry.getIn([...place, group.name]));
-          return group.field ? missing([group.field], { [group.field.name]: held }) : missing(group.fields, held);
-        }));
-      if (empty.length === 0) return;
-      refuseAtSave([...new Set(empty.map((one) => say('groups.required', { field: one.label })))].join(' '));
+      const refusal = emptyAtSave(entry, collections[entry.get('collection')] ?? [], config.i18n ?? null);
+      if (refusal !== null) refuseAtSave(refusal);
     },
   });
 }

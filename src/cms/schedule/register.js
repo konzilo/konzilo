@@ -24,11 +24,11 @@
 import { signedInCredential } from '../credential.js';
 import { languageOf, usePaneLocale } from '../form-language.js';
 import { postValues } from '../groups/values.js';
-import { languageName, say } from '../interface-language.js';
+import { say } from '../interface-language.js';
 import { useReadOnly } from '../lock/read-only.js';
 import { plain } from '../plain.js';
 import { readStatus } from '../publishing/status.js';
-import { refuseAtSave } from '../refusals.js';
+import { aboutLanguage, refuseAtSave } from '../refusals.js';
 import { sourceOf } from '../source.js';
 import { authorsIn } from '../authors/terms.js';
 import { addCondition, addTrigger, changeCondition, changeTrigger, cycleThrough, othersAtSave, problemAtSave, removeCondition, removeTrigger, rowsIn, stampedAtSave, termsInLanguage, writtenFrom } from './model.js';
@@ -228,9 +228,8 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
   // other, as the last build read the others, the terms above the post's own counted among its
   // terms. A moment alone keeps the words it always had. On a site in several languages each
   // translation is checked by itself, as its status is its own, against the posts in its language,
-  // and a refusal of a language other than the main one's names it, as the switcher of a pane
-  // does; a status that cannot be read leaves the cycle unchecked, and every language's other
-  // checks run (ADR 0076).
+  // and a refusal names its language, the main one's too, as the switcher of a pane does; a status
+  // that cannot be read leaves the cycle unchecked, and every language's other checks run (ADR 0076).
   const collections = Object.fromEntries((config.collections ?? []).filter((one) => one.fields).map((one) => [one.name, one]));
   const triggersField = (made) => made?.fields?.flatMap((one) => one.fields ?? [one]).find((one) => one.widget === TRIGGERS_WIDGET) ?? null;
   const several = Boolean(config.i18n);
@@ -250,7 +249,7 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
       for (const { language, data: held } of forms) {
         const data = postValues(held);
         if (data?.status !== 'scheduled') continue;
-        const named = (words) => (language && language !== mainLocale ? `${languageName(language, { alone: true })}: ${words}` : words);
+        const named = (words) => aboutLanguage(language, words);
         const rows = rowsIn({ date: data.date, triggers: data.triggers });
         const alone = rows.length === 0 || (rows.length === 1 && rows[0].length === 1 && kindOf(rows[0][0]) === 'moment');
         const problem = problemAtSave(rows, nowMoment());
