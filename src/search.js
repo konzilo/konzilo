@@ -19,7 +19,7 @@ import { readContentFile } from './astro/reader.js';
 import { ownSummary } from './astro/summary.js';
 import { labelIn } from './catalogues.js';
 import { contentValues, publicAddress } from './format/addresses.js';
-import { START_ADDRESS, startPageFiles } from './format/start-page.js';
+import { startAddressIn, startPageFiles } from './format/start-page.js';
 import { siteDescription } from './site-description.js';
 
 export { ensureSearchKey, indexSearch, scopedSearchKey } from './typesense.js';
@@ -96,7 +96,7 @@ export function searchDocuments({ site, content }) {
   // translation in each language at that language's prefix on a site in several.
   const starts = startPageFiles(content, described).map((start) => {
     const language = start.tag === null ? null : described.languages.find((one) => one.tag === start.tag);
-    return { ...start, language, address: language ? `/${language.prefix}/` : START_ADDRESS };
+    return { ...start, language, address: startAddressIn(language, described.languages) };
   });
   for (const type of Object.values(described.types)) {
     if (!type.search) continue;

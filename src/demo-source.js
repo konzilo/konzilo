@@ -22,7 +22,7 @@ import { DRAFT, PUBLISHED, SCHEDULED } from './format/post-status.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER, stemOf } from './format/masters.js';
 import { NOT_FOUND_FILE } from './format/not-found.js';
 import { joined, PUBLISHED_WITH, PUBLISHING_SETS_FILE, setsFile } from './format/publishing-sets.js';
-import { START_ENTRY, START_PAGE, startEntryId, startFile } from './format/start-page.js';
+import { START_ENTRY, START_PAGE, startAddressIn, startEntryId, startFile } from './format/start-page.js';
 import { isSiteTitle } from './settings-groups.js';
 import { SEO_PARTS, TRANSLATION_KEY } from './site-description.js';
 
@@ -102,7 +102,7 @@ function postsOf(description, published, now) {
       const id = several ? translatedId(type.collection, tag, place ?? startEntryId(tag), fields) : idOf(type.collection, place ?? START_ENTRY);
       // On a site in several languages a menu entry or a link that leads to its language's start
       // page leads to it, as the intake wrote it.
-      posts.push({ path: start.path, type, tag, language, place, fields, body, id, address: several ? `/${language.prefix}/` : null, start: true, status: statusOf(fields) });
+      posts.push({ path: start.path, type, tag, language, place, fields, body, id, address: several ? startAddressIn(language, description.languages) : null, start: true, status: statusOf(fields) });
     }
     for (const { path, content } of published) {
       if (!path.startsWith(`${type.collection}/`) || !path.endsWith('.md')) continue;

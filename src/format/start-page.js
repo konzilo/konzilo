@@ -27,20 +27,30 @@ export function startFile(type, tag = null) {
   return tag === null ? `start.${type.name}.md` : `${START_FOLDER}/${tag}.${type.name}.md`;
 }
 
+// The glob of the start page's content files, for a post of the type `type`, by its name: its one
+// file on a site in one language, where `tags` is null, and on a site in several each language's
+// in the folder `start`, `start/{en-GB,sv-SE}.<type>.md`, by the languages' tags `tags`.
+export function startPattern(type, tags = null) {
+  if (tags === null) return startFile(type);
+  return `${START_FOLDER}/${tags.length === 1 ? tags[0] : `{${tags.join(',')}}`}.${type.name}.md`;
+}
+
+// The tags of the languages of the site description `site` (as checked) on a site in several, or
+// [null] on a site in one language, whose start page's file names none.
+const tagsOf = (site) => ((site.languages ?? []).length > 1 ? site.languages.map((language) => language.tag) : [null]);
+
 // The start page's content files in the content folder at `content`, each { type, file, tag },
 // the type of the site description `site` (as checked) it is a post of, its file's name and the
 // tag of its language on a site in several, else null: the ones the intake writes where an Admin
 // chose a start page that can serve.
 export function startPageFiles(content, site) {
-  const tags = (site.languages ?? []).length > 1 ? site.languages.map((language) => language.tag) : [null];
-  return Object.values(site.types).flatMap((type) => tags.flatMap((tag) => (existsSync(join(content, startFile(type, tag))) ? [{ type, file: startFile(type, tag), tag }] : [])));
+  return Object.values(site.types).flatMap((type) => tagsOf(site).flatMap((tag) => (existsSync(join(content, startFile(type, tag))) ? [{ type, file: startFile(type, tag), tag }] : [])));
 }
 
 // The type of the site description `site` (as checked) whose start page's file is at `path` in
 // the content folder, and its language's tag, { type, tag }, or null for any other path.
 export function startFileAt(path, site) {
-  const tags = (site.languages ?? []).length > 1 ? site.languages.map((language) => language.tag) : [null];
-  for (const type of Object.values(site.types)) for (const tag of tags) if (startFile(type, tag) === path) return { type, tag };
+  for (const type of Object.values(site.types)) for (const tag of tagsOf(site)) if (startFile(type, tag) === path) return { type, tag };
   return null;
 }
 
@@ -61,4 +71,11 @@ export function isStartEntryId(id) {
 }
 
 // The start page's address, on a site in one language.
-export const START_ADDRESS = '/';
+const START_ADDRESS = '/';
+
+// The address of a language's start page, a path from the site's root, `language` one of the
+// site's `languages`, as the site description gives them: its prefix on a site in several
+// languages, `/sv/`, and the root on any other.
+export function startAddressIn(language, languages) {
+  return languages.length > 1 && language ? `/${language.prefix}/` : START_ADDRESS;
+}
