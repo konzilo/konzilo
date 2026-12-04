@@ -2,24 +2,25 @@
 //
 // Sveltia's own sync scrolling lines up the field at the top of one pane with the same field in the
 // other, by its `data-key-path`, and goes no deeper than its own fields: a field group, a body and
-// a structure field are each one of them. Within those the core lines up the parts it draws
-// itself, each within the part it stands in: a field group's fields, a body's blocks by their place
-// among the body's blocks, the count the preview goes by too, and a structure field's rows. The
-// part at the top edge of the form scrolled is brought to the other form's top edge, as far down
-// it as the edge is down its own; a part with no counterpart in the other form moves nothing.
+// a structure field are each one of them. Within those the core lines up the pieces it draws
+// itself, each within the piece it stands in: a field group's fields, a body's blocks by their
+// place among the body's blocks, the count the preview goes by too, and a structure field's rows.
+// The piece at the top edge of the form scrolled is brought to the other form's top edge, as far
+// down it as the edge is down its own; a piece with no counterpart in the other form moves
+// nothing.
 //
 // A click in one form's body, or the arrows moving to another block, and a row chosen in a
 // structure field, bring the block or the row of the same path into sight in the other form,
 // where it is not in sight already, as they show it in the preview. The form clicked in never
 // moves.
 //
-// A part is an element marked `data-konzilo-part` with its key among the parts beside it, and a
-// field that draws parts the marks cannot reach, the body's blocks, which ProseMirror draws, holds
-// them itself (holdParts()).
+// A piece is an element marked `data-konzilo-line-up` with its key among the pieces beside it,
+// and a field that draws pieces the marks cannot reach, the body's blocks, which ProseMirror draws,
+// holds them itself (holdPieces()). A field that holds pieces is marked `data-konzilo-lines-up`.
 
-const PART = 'data-konzilo-part';
-const HOLDER = 'data-konzilo-parts';
-const MARKED = `[${PART}], [${HOLDER}]`;
+const PIECE = 'data-konzilo-line-up';
+const HOLDER = 'data-konzilo-lines-up';
+const MARKED = `[${PIECE}], [${HOLDER}]`;
 // What each pane scrolls, Sveltia's own: the content area in each pane's body.
 const AREAS = '#first-pane-body > *, #second-pane-body > *';
 // Where Sveltia looks for the field at the top of a pane, a little in from its left edge.
@@ -27,12 +28,13 @@ const IN_FROM_LEFT = 80;
 
 const holders = new WeakMap();
 
-// `frame`: the element a field of the core's draws its parts in. `parts()`, where the marks cannot
-// reach them: the parts in their order, each `{ key, element }`. `find(path)`: the element of the
-// block at `path`, a body's block's place and within it, `2.1`, or null where the field has none.
-export function holdParts(frame, { parts = null, find = null } = {}) {
+// `frame`: the element a field of the core's draws its pieces in. `pieces()`, where the marks
+// cannot reach them: the pieces in their order, each `{ key, element }`. `find(path)`: the element
+// of the block at `path`, a body's block's place and within it, `2.1`, or null where the field has
+// none.
+export function holdPieces(frame, { pieces = null, find = null } = {}) {
   frame.setAttribute(HOLDER, '');
-  holders.set(frame, { parts, find });
+  holders.set(frame, { pieces, find });
 }
 
 // Sveltia's own setting, which the view menu turns back on with each choice.
@@ -53,26 +55,26 @@ const shown = (element) => element?.nodeType === Node.ELEMENT_NODE && element.ge
 // The field of Sveltia's in `area` with the key path `keyPath`, shown.
 const fieldIn = (area, keyPath) => [...area.querySelectorAll(`[data-key-path="${CSS.escape(keyPath)}"]`)].find(shown) ?? null;
 
-// The parts right below `here`: a holder's own, or the marked elements nearest it, through a
+// The pieces right below `here`: a holder's own, or the marked elements nearest it, through a
 // holder that stands between.
-function partsBelow(here) {
+function piecesBelow(here) {
   const holder = holders.get(here);
-  if (holder?.parts) return holder.parts();
+  if (holder?.pieces) return holder.pieces();
   const nearest = [...here.querySelectorAll(MARKED)].filter((one) => {
     const up = one.parentElement.closest(MARKED);
     return up === null || up === here || !here.contains(up);
   });
   const inner = nearest.find((one) => one.hasAttribute(HOLDER));
-  if (inner) return partsBelow(inner);
-  return nearest.map((element) => ({ key: element.getAttribute(PART), element }));
+  if (inner) return piecesBelow(inner);
+  return nearest.map((element) => ({ key: element.getAttribute(PIECE), element }));
 }
 
-// Each part shown, from its top to the next one's, the last's to its bottom, so that what stands
-// between two parts goes with the one above; parts of one key in a row, a table and its caption,
+// Each piece shown, from its top to the next one's, the last's to its bottom, so that what stands
+// between two pieces goes with the one above; pieces of one key in a row, a table and its caption,
 // are one.
-function spansOf(parts) {
+function spansOf(pieces) {
   const spans = [];
-  for (const { key, element } of parts) {
+  for (const { key, element } of pieces) {
     if (!shown(element)) continue;
     const { top, bottom } = element.getBoundingClientRect();
     const last = spans.at(-1);
@@ -85,8 +87,8 @@ function spansOf(parts) {
   return spans;
 }
 
-// Where `to` scrolls to stand beside `from`: undefined where none of the core's parts is at the
-// top of `from`, which leaves it to Sveltia; null where the part at the top has no counterpart in
+// Where `to` scrolls to stand beside `from`: undefined where none of the core's pieces is at the
+// top of `from`, which leaves it to Sveltia; null where the piece at the top has no counterpart in
 // `to`, which leaves `to` where it was.
 export function alignedTop(from, to) {
   if (from.scrollTop <= 0) return undefined;
@@ -98,10 +100,10 @@ export function alignedTop(from, to) {
   let here = field;
   let aligned;
   for (;;) {
-    const at = spansOf(partsBelow(here)).find(({ top, end }) => top <= edge && edge < end);
+    const at = spansOf(piecesBelow(here)).find(({ top, end }) => top <= edge && edge < end);
     if (!at) return aligned;
-    const theirs = spansOf(partsBelow(there));
-    // A field that draws none of its parts yet, a body shown as Markdown, is lined up as a whole.
+    const theirs = spansOf(piecesBelow(there));
+    // A field that draws none of its pieces yet, a body shown as Markdown, is lined up as a whole.
     if (theirs.length === 0) return aligned;
     const match = theirs.find(({ key }) => key === at.key);
     if (!match) return null;
@@ -128,28 +130,28 @@ function revealingTop(area, element, always = false) {
 }
 
 // The field in `other` that stands where `frame` stands in its own form: the field of Sveltia's of
-// the same key path, and in it the parts of the same keys, down to the holder.
+// the same key path, and in it the pieces of the same keys, down to the holder.
 function counterpartOf(frame, area, other) {
   const keys = [];
   let field = null;
   for (let at = frame.parentElement; at && at !== area; at = at.parentElement) {
-    if (at.hasAttribute(PART)) keys.unshift(at.getAttribute(PART));
+    if (at.hasAttribute(PIECE)) keys.unshift(at.getAttribute(PIECE));
     if (at.matches('[data-key-path]')) field = at;
   }
   let there = field && fieldIn(other, field.dataset.keyPath);
-  for (const key of keys) there = there && (partsBelow(there).find((one) => one.key === key)?.element ?? null);
+  for (const key of keys) there = there && (piecesBelow(there).find((one) => one.key === key)?.element ?? null);
   if (!there) return null;
   return there.hasAttribute(HOLDER) ? there : there.querySelector(`[${HOLDER}]`);
 }
 
 // The element of the block or row at `path` in the field `holder`: its own way, or down its marked
-// parts, as far down as it draws them.
+// pieces, as far down as it draws them.
 function blockIn(holder, path) {
   const { find } = holders.get(holder) ?? {};
   if (find) return find(path);
   let at = holder;
   for (const key of String(path).split('.')) {
-    const below = partsBelow(at).find((one) => one.key === key)?.element;
+    const below = piecesBelow(at).find((one) => one.key === key)?.element;
     if (!below) break;
     at = below;
   }
@@ -161,7 +163,7 @@ function blockIn(holder, path) {
 let source = null;
 let queued = false;
 
-// The other form, once Sveltia has lined up its field, lined up by the core's parts, in the same
+// The other form, once Sveltia has lined up its field, lined up by the core's pieces, in the same
 // frame, so that it is never seen where Sveltia put it.
 function scrolled({ currentTarget: area }) {
   if (area !== source || queued || !syncing()) return;
