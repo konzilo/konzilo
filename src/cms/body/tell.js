@@ -46,17 +46,18 @@ function blockAt(doc, at) {
 // `view`: the field's ProseMirror view. `event`: a click or a key in the field. `locale`: the
 // language of the field's pane, or null where it has none. A key tells only
 // when the cursor has gone to another block; a click always does, so that a block scrolled away
-// in the preview comes back.
+// in the preview comes back. Gives the block told of, `{ path, text }`, or null.
 export function tellPreview(view, event, locale = null) {
   let at = view.state.selection.from;
   if (event.type === 'click') {
     // Where the click was, in a kept block too, which takes no cursor.
     const found = view.posAtCoords({ left: event.clientX, top: event.clientY });
     if (found) at = found.inside >= 0 ? found.inside : found.pos;
-  } else if (!KEYS.has(event.key)) return;
+  } else if (!KEYS.has(event.key)) return null;
   const block = blockAt(view.state.doc, at);
-  if (!block) return;
-  if (event.type !== 'click' && told.get(view) === block.path) return;
+  if (!block) return null;
+  if (event.type !== 'click' && told.get(view) === block.path) return null;
   told.set(view, block.path);
   globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: block.path, text: block.text.slice(0, TEXT), locale } }));
+  return block;
 }

@@ -254,6 +254,7 @@ describe('the panes on a site in one language', () => {
     await shows(['edit:_default', 'preview:_default']);
     await page.getByRole('button', { name: 'Show Editor Options' }).click();
     for (const words of ['Preview: beside', 'Preview: own window', 'Preview: switch', 'Preview: off']) await page.getByRole('menuitemradio', { name: words }).waitFor();
+    assert.equal(await page.getByRole('menuitemcheckbox', { name: 'Sync Scrolling' }).count(), 0, 'and no box for sync scrolling, which a site in several languages has');
     await page.keyboard.press('Escape');
     await view('Preview: off');
     await shows(['edit:_default']);
