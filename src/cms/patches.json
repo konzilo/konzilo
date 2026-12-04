@@ -337,6 +337,18 @@
   },
   {
     "module": "@sveltia/cms/npm/index.js",
+    "why": "Sveltia's Copy from, in a field's menu and in a pane header's, copies only its own text fields and lists, and writes over whatever the field holds. A post's title, its article parts, its main image and its body are the core's own fields, and a copy fills only the empty fields and asks before it writes over one that holds something (ADR 0064): the core works out what a copy changes, whether the menu offers it and what it writes, for the core's fields and Sveltia's alike, in the values Sveltia's copy writes. The core is handed the draft of the form an element is drawn in, by Sveltia's own lookup, and Sveltia's notice of a copy, so that a field group's menu copies too. Translate from is left as it is.",
+    "find": "h$=({draft:e,options:t})=>{let{currentValues:n}=e,",
+    "replace": "konziloCopyHands=globalThis.konziloCopyHands={draftAt:e=>Qne(e)?.current,told:(e,t,n,r)=>g$(e,t,{count:n,sourceLanguage:r})},h$=({draft:e,options:t})=>{if(!t.translate&&globalThis.konziloCopying)return globalThis.konziloCopying({draft:e,options:t});let{currentValues:n}=e,"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "As above: the copy itself is the core's.",
+    "find": "_$=async({draft:e,options:t,entryDraft:n})=>{let{sourceLanguage:r,",
+    "replace": "_$=async({draft:e,options:t,entryDraft:n})=>{if(!t.translate&&globalThis.konziloCopyFrom)return globalThis.konziloCopyFrom({draft:e,options:t});let{sourceLanguage:r,"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
     "why": "Every form's History shows its revisions from the source repository's history, with the account that pushed each as Forgejo recorded it, and compares and restores them (ADR 0074): the core's own panel in place of Sveltia's list of commits, which names each commit's author as the commit says, and offers neither. It follows the form the panel is shown beside, and the panes, whose languages tell it which language's revisions to list on a site in several.",
     "find": "A(()=>{if(!B(s))return;let e=B(s);wn(()=>c(e))});{let t=k(()=>J(`entry_sidebar.history.title`));Of(e,{get title(){return B(t)},children:(e,t)=>{var n=q(),s=H(n),",
     "replace": "A(()=>{if(globalThis.konziloHistory||!B(s))return;let e=B(s);wn(()=>c(e))});{let t=k(()=>J(`entry_sidebar.history.title`)),konziloDraft=n;Of(e,{get title(){return B(t)},children:(e,t)=>{if(globalThis.konziloHistory){let n=globalThis.konziloHistory(konziloDraft);L(()=>{n.konziloFollow(konziloDraft.current,[Xl.current,su.current])}),U(e,n);return}var n=q(),s=H(n),"
