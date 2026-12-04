@@ -30,6 +30,8 @@ const ENGLISH = Object.freeze({
   'group-headline.subheadline': '',
   standfirst: 'Every lamp on the quay is lit by hand at dusk.',
   body: 'Every lamp on the quay is lit by hand at dusk.\n\n![A lamp](/media/lamp.webp)\n\nAlong [the harbours](/en/category/harbours/).',
+  'teaser.headline': 'Lit by hand',
+  'teaser.text': 'Every lamp on the quay, at dusk.',
   'search.canonical': '/en/lamps/',
   'search.noindex': true,
   'otherAddresses.0.address': '/lamps/',
@@ -44,7 +46,7 @@ const keys = (plan) => plan.map((unit) => unit.key);
 describe('copying from another language', () => {
   test('copies a whole post\'s words and pictures, the core\'s own fields among them, into an empty translation', () => {
     const plan = copyPlan({ fields, source: ENGLISH, target: fresh() });
-    assert.deepEqual(keys(plan), ['group-name.title', 'image', 'group-headline.headline', 'standfirst', 'body']);
+    assert.deepEqual(keys(plan), ['group-name.title', 'image', 'group-headline.headline', 'standfirst', 'body', 'teaser.headline', 'teaser.text']);
     assert.equal(plan.some((unit) => unit.over), false);
   });
 

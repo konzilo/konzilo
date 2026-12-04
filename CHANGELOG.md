@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On a site in several languages a post's teaser headline and text are each language's own, as the teaser's image is: they show in every language's pane and are saved in that language's file, where before they showed in the main language's pane alone and were saved in its file only, and a copy from the other language takes them. A teaser saved before is left as its files hold it.
 - On a site in several languages, a click on a block in the live preview, in its pane or its window, frames the block in the body field, or opens its row in the structure field, of the language the preview shows, and in no other language's form, an image, an embed, a formula and a kept block among them; a block shown from a field is asked only of the preview of the field's language (ADR 0064). A site in one language is unchanged.
 
 ## [0.25.0] – 2026-12-04

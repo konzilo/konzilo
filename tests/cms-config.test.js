@@ -949,6 +949,18 @@ test('holds search and sharing per language on a site in several', () => {
   }
 });
 
+// The teaser is each language's own: its image with its alt text, its headline and its text, so
+// that each pane shows them and a save writes them in that language's file.
+test('holds the teaser per language on a site in several, every field of it', () => {
+  for (const collection of cmsConfig(twoLanguages(), place).collections.filter((one) => one.fields?.some((each) => each.name === 'teaser'))) {
+    const teaser = field(collection.fields, 'teaser');
+    assert.equal(teaser.i18n, true, collection.name);
+    assert.deepEqual(teaser.fields.map((one) => [one.name, one.i18n]), [['image', true], ['headline', true], ['text', true]], collection.name);
+  }
+  const one = field(config.collections[0].fields, 'teaser');
+  assert.deepEqual(one.fields.map((each) => Object.hasOwn(each, 'i18n')), [false, false, false], 'nothing of a language on a site in one');
+});
+
 describe('the image library', () => {
   const describedWith = (elements) => siteDescription({
     language: 'en_GB',
