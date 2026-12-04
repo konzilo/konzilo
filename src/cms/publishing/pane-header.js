@@ -54,25 +54,36 @@ const follow = (header) => {
 };
 
 // What the header shows in its place, `holder`: the status, its dot and its words, the language
-// named for a screen reader; or that the language is off, with a button to turn it on.
+// named for a screen reader; or that the language is off, with a button to turn it on. Drawn only
+// where it changes, in a line that stays, so that a screen reader is told of a change once, and a
+// focused button keeps the focus while the status is read again.
+const drawn = new WeakMap();
 function draw(holder, facts, state) {
-  holder.replaceChildren();
+  const key = JSON.stringify([facts.locale, state]);
+  if (drawn.get(holder) === key) return;
+  drawn.set(holder, key);
   holder.hidden = state === null;
-  if (state === null) return;
-  const language = languageName(facts.locale);
-  const line = made('span', 'konzilo-pane-state-line', holder);
-  line.setAttribute('role', 'status');
-  if (state.off) {
-    line.dataset.state = 'off';
-    made('span', 'konzilo-pane-state-unseen', line, `${languageName(facts.locale, { alone: true })}: `);
-    made('span', null, line, say('paneState.off'));
-    if (state.turnOn) madeButton('konzilo-pane-state-turn-on', say('paneState.turnOn'), holder, facts.turnOn, say('paneState.turnOnLanguage', { language }));
+  if (state === null) {
+    holder.replaceChildren();
     return;
   }
-  line.dataset.tone = state.tone;
-  made('span', 'konzilo-pane-state-dot', line).setAttribute('aria-hidden', 'true');
+  holder.querySelector('.konzilo-pane-state-turn-on')?.remove();
+  let line = holder.querySelector('.konzilo-pane-state-line');
+  if (!line) {
+    line = made('span', 'konzilo-pane-state-line', holder);
+    line.setAttribute('role', 'status');
+  }
+  line.replaceChildren();
+  delete line.dataset.tone;
+  delete line.dataset.state;
+  const language = languageName(facts.locale);
+  if (!state.off) {
+    line.dataset.tone = state.tone;
+    made('span', 'konzilo-pane-state-dot', line).setAttribute('aria-hidden', 'true');
+  } else line.dataset.state = 'off';
   made('span', 'konzilo-pane-state-unseen', line, `${languageName(facts.locale, { alone: true })}: `);
-  made('span', null, line, state.words);
+  made('span', null, line, state.off ? say('paneState.off') : state.words);
+  if (state.off && state.turnOn) madeButton('konzilo-pane-state-turn-on', say('paneState.turnOn'), holder, facts.turnOn, say('paneState.turnOnLanguage', { language }));
 }
 
 // Each pane header's place, `holder`, as the patched Sveltia hands it with the pane's facts, again
