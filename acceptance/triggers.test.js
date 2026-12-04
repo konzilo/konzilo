@@ -357,12 +357,12 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
       await statusIs('en_GB', 'Published');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await page.getByText('Entry saved.').first().waitFor();
-      // The English waits for the English programme: a cycle, in English.
+      // The English waits for the English programme: a cycle in English, named by its language.
       await page.getByText('Entry saved.').first().waitFor({ state: 'detached' });
       await waitsFor('en_GB', 'programme');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       const dialog = page.getByRole('alertdialog');
-      await dialog.getByText('This post waits for ‘The programme’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.').waitFor();
+      await dialog.getByText('English (UK): This post waits for ‘The programme’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.').waitFor();
       await dialog.getByRole('button', { name: 'OK' }).click();
       // And the Swedish waits for the Swedish programme: a cycle in Swedish, named by its language.
       await statusIs('en_GB', 'Draft');
@@ -421,7 +421,7 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
   test('has asked nothing outside, and broken no policy', () => {
     assert.deepEqual(seen.outside, []);
     assert.deepEqual(seen.refused, []);
-    const refusals = ['This post waits for ‘The programme’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.', 'Swedish (Sweden): This post waits for ‘Programmet’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.', `Swedish (Sweden): ${SCHEDULED_AHEAD}`];
+    const refusals = ['English (UK): This post waits for ‘The programme’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.', 'Swedish (Sweden): This post waits for ‘Programmet’, which in turn waits for this one, so neither would ever go out. Change a trigger of one of them.', `Swedish (Sweden): ${SCHEDULED_AHEAD}`];
     assert.deepEqual(seen.errors.map((one) => one.split('\n')[0]).map((one, at) => one.replace(`: ${refusals[at]}`, '')), ['Error', 'Error', 'Error']);
   });
 });

@@ -4,7 +4,7 @@
 // whose names these catalogues lack; such a reason is shown in the British English it carries.
 
 import { messageIn, placeIn, reasonIn, wordsIn } from '../refusals.js';
-import { interfaceLanguage, say } from './interface-language.js';
+import { interfaceLanguage, languageName, say } from './interface-language.js';
 
 const known = (show, about) => {
   try {
@@ -31,6 +31,11 @@ export function refusalShown(refusal) {
 
 // A refusal or a warning of a file, which nothing else names: the file too.
 export const fileRefusalShown = (refusal) => known(() => messageIn(interfaceLanguage(), { ...refusal, line: undefined }), { reason: refusal?.message ?? refusal?.reason });
+
+// A refusal at Save about one language of a post, on a site in several, named by it first as the
+// editor's switcher names it, `Swedish (Sweden): …`, the main language's too, so that an editor with
+// two forms side by side knows which to change; as it is where `language` is null, on a site in one.
+export const aboutLanguage = (language, words) => (language ? `${languageName(language, { alone: true })}: ${words}` : words);
 
 // A refusal at Save, from a check before Sveltia saves, a `preSave` handler: thrown, so that the
 // save stops, and shown in Sveltia's dialog under the editor's own words, since nothing failed.

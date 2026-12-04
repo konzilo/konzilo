@@ -319,6 +319,24 @@
   },
   {
     "module": "@sveltia/cms/npm/index.js",
+    "why": "On a site in several languages a pane's header says how its language stands, beside its switcher: the publish status of that language's file, or that the language is turned off for the post, with Sveltia's own action to turn it on (ADR 0064). Who holds the lock is said once, in the line above the form. The place for it is an element of its own in the header's toolbar, hidden until the core fills it, so that a site in one language keeps its header as it is.",
+    "find": "u6=V(`<!> <!> <!>`,1),WAe=",
+    "replace": "u6=V(`<!> <!> <!>`,1),konziloPaneHeader=V(`<!> <div role=\"none\" class=\"konzilo-pane-state\" hidden></div> <!> <!>`,1),WAe="
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "As above: the header's toolbar holds the place after the switcher.",
+    "find": "children:(e,s)=>{var c=u6(),T=H(c),E=e=>{var n=l6(),i=H(n);h0(i,",
+    "replace": "children:(e,s)=>{var c=konziloPaneHeader(),T=H(c),E=e=>{var n=l6(),i=H(n);h0(i,"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "As above: the core is handed the place, and the pane's facts each time they change, its mode and language, whether the language is turned on for the post and has a file, whether the form is read-only, the post, and Sveltia's own toggleLocale() to turn the language on; what it gives back lets go before the next and as the header goes.",
+    "find": "var re=I(T,2);Qp(re,{flex:!0});var ie=I(re,2),D=e=>{let r=k(()=>t.thisPane.current.locale)",
+    "replace": "var konziloPaneState=I(T,2);A(()=>{let konziloPane=t.thisPane.current,konziloLocale=konziloPane?.locale;return globalThis.konziloPaneHeader?.(konziloPaneState,{several:B(l)&&B(d).length>1,mode:konziloPane?.mode,locale:konziloLocale,on:!!(konziloLocale&&n.current?.currentLocales[konziloLocale]),saved:!!(konziloLocale&&n.current?.originalLocales?.[konziloLocale]),readonly:B(v),collection:B(i)?.name,id:B(o)?.slug,turnOn:()=>{n.current&&konziloLocale&&bQ({draft:n.current,locale:konziloLocale})}})});var re=I(konziloPaneState,2);Qp(re,{flex:!0});var ie=I(re,2),D=e=>{let r=k(()=>t.thisPane.current.locale)"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
     "why": "Every form's History shows its revisions from the source repository's history, with the account that pushed each as Forgejo recorded it, and compares and restores them (ADR 0074): the core's own panel in place of Sveltia's list of commits, which names each commit's author as the commit says, and offers neither. It follows the form the panel is shown beside, and the panes, whose languages tell it which language's revisions to list on a site in several.",
     "find": "A(()=>{if(!B(s))return;let e=B(s);wn(()=>c(e))});{let t=k(()=>J(`entry_sidebar.history.title`));Of(e,{get title(){return B(t)},children:(e,t)=>{var n=q(),s=H(n),",
     "replace": "A(()=>{if(globalThis.konziloHistory||!B(s))return;let e=B(s);wn(()=>c(e))});{let t=k(()=>J(`entry_sidebar.history.title`)),konziloDraft=n;Of(e,{get title(){return B(t)},children:(e,t)=>{if(globalThis.konziloHistory){let n=globalThis.konziloHistory(konziloDraft);L(()=>{n.konziloFollow(konziloDraft.current,[Xl.current,su.current])}),U(e,n);return}var n=q(),s=H(n),"
