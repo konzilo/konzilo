@@ -207,7 +207,8 @@ export function consentRevision({ folder, languages = [], base = '/', origin: ho
   let publisher = null;
   for (const language of languages.length > 0 ? languages : [{ tag: 'en' }]) {
     const settings = read(several ? `settings/${language.tag}.json` : 'settings.json');
-    // The publisher is not translated, so the main language's, which comes first.
+    // The publisher's name, which the privacy texts read, is not translated, so the main
+    // language's, which comes first.
     publisher ??= settings?.search?.publisher ?? {};
     shown[language.tag] = consentShown(consentInput(registry, settings, { languageTag: language.tag, base, origin: host }));
   }

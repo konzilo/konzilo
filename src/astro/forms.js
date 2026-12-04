@@ -435,7 +435,9 @@ export function formNotSentPage({ locale, languageTag, texts: own = {}, email = 
 // the publisher's email address from content/settings.json, or, in a
 // preview build, the preview's own (`folder`); on a site in several
 // `languages`, from the main language's settings file,
-// content/settings/<tag>.json, since the publisher is not translated.
+// content/settings/<tag>.json: only the email address is read here, and it
+// is one in every language, though some of the publisher's details are
+// translated.
 export function siteFormNotSentPage(root, { locale, languageTag, texts, folder = './content', languages = [] }) {
   const file = languages.length > 1 ? `settings/${languages[0].tag}.json` : 'settings.json';
   let email = null;

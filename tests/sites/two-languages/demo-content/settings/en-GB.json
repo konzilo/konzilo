@@ -5,7 +5,13 @@
     "separator": "–",
     "publisher": {
       "kind": "Organization",
-      "name": "The Quay Lamplighters' Guild"
+      "name": "The Quay Lamplighters' Guild",
+      "tradeRegister": "the Swedish Companies Registration Office’s trade register",
+      "supervisoryAuthority": "The Harbour Authority of Gothenburg",
+      "street": "Kajen 1",
+      "postalCode": "411 04",
+      "locality": "Gothenburg",
+      "country": "Sweden"
     },
     "home": {
       "title": "{{ site.title }}",

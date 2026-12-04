@@ -45,11 +45,13 @@
           },
           "tradeRegister": {
             "type": "string",
-            "control": "text"
+            "control": "text",
+            "translated": true
           },
           "supervisoryAuthority": {
             "type": "string",
-            "control": "textarea"
+            "control": "textarea",
+            "translated": true
           },
           "street": {
             "type": "string",
@@ -61,11 +63,13 @@
           },
           "locality": {
             "type": "string",
-            "control": "text"
+            "control": "text",
+            "translated": true
           },
           "country": {
             "type": "string",
-            "control": "text"
+            "control": "text",
+            "translated": true
           },
           "email": {
             "type": "string",

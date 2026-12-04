@@ -20,7 +20,7 @@ import { intake } from '../src/intake/index.js';
 import { astroEnvironment, nodeSync, ORIGIN } from './lib/astro.js';
 import { unprinted } from './lib/html.js';
 import { namedImages, NOW } from './lib/intake.js';
-import { FORM, POSTS, TERMS, TITLE, translated, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
+import { FORM, POSTS, PUBLISHER, TERMS, TITLE, translated, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const template = join(core, 'site-template/files');
@@ -82,10 +82,20 @@ describe('the site in two languages the suites share', () => {
     assert.match(sourceOf(POSTS.article.sv_SE.title).contents, new RegExp(`\ntopics: \\["${id}"\\]\n`));
   });
 
-  test('is seeded with its title and each translated setting by locale in its one settings file', () => {
+  test('is seeded with its title and each translated setting by locale in its one settings file, the core\'s too', () => {
     const settings = JSON.parse(sourceText('settings.json'));
     assert.deepEqual(settings.title, TITLE);
     assert.deepEqual(settings.footerText, { en_GB: 'The lamps are lit at dusk, every day of the year.', sv_SE: 'Lyktorna tänds i skymningen, varje dag året om.' });
+    const { en_GB: english, sv_SE: swedish } = PUBLISHER;
+    assert.deepEqual(settings.search.publisher, {
+      name: english.name,
+      tradeRegister: { en_GB: english.tradeRegister, sv_SE: swedish.tradeRegister },
+      supervisoryAuthority: { en_GB: english.supervisoryAuthority },
+      street: english.street,
+      postalCode: english.postalCode,
+      locality: { en_GB: english.locality, sv_SE: swedish.locality },
+      country: { en_GB: english.country, sv_SE: swedish.country },
+    }, 'and the publisher\'s details written in each language by locale, the others once');
     assert.equal(source.some(({ path }) => path.startsWith('settings/')), false);
   });
 
@@ -229,6 +239,24 @@ describe('the site in two languages the suites share', () => {
       assert.match(at(POSTS.page.en_GB.address), new RegExp(TITLE.en_GB));
       assert.match(at(POSTS.page.sv_SE.address), new RegExp(TITLE.sv_SE));
       assert.match(at(POSTS.child.sv_SE.address), /href="\/sv\/sidor\/om-oss\/"/);
+    });
+
+    // The publisher's place, country, register and supervisory authority are each language's own,
+    // in the footer and in the structured data's postal address, and one missing in a language is
+    // absent there (ADR 0052).
+    test('shows the publisher\'s place, country, register and supervisory authority in each language\'s footer and structured data, and none where the language has none', () => {
+      const footer = (html) => /<address class="publisher">([\s\S]*?)<\/address>/.exec(html)?.[1] ?? '';
+      const address = (html) => JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1])['@graph'].find((node) => node['@id']?.endsWith('#publisher')).address;
+      const english = at(POSTS.page.en_GB.address);
+      const swedish = at(POSTS.page.sv_SE.address);
+      assert.match(footer(english), /<p>Kajen 1, 411 04 Gothenburg, Sweden<\/p>/);
+      assert.match(footer(english), /<p>Registered in the Swedish Companies Registration Office’s trade register<\/p>/);
+      assert.match(footer(english), /<p>Supervisory authority The Harbour Authority of Gothenburg<\/p>/);
+      assert.match(footer(swedish), /<p>Kajen 1, 411 04 Göteborg, Sverige<\/p>/);
+      assert.match(footer(swedish), /<p>Registrerad i Bolagsverkets handelsregister<\/p>/);
+      assert.doesNotMatch(footer(swedish), /Tillsynsmyndighet|Harbour Authority/, 'no other language\'s supervisory authority');
+      assert.deepEqual(address(english), { '@type': 'PostalAddress', streetAddress: 'Kajen 1', postalCode: '411 04', addressLocality: 'Gothenburg', addressCountry: 'Sweden' });
+      assert.deepEqual(address(swedish), { '@type': 'PostalAddress', streetAddress: 'Kajen 1', postalCode: '411 04', addressLocality: 'Göteborg', addressCountry: 'Sverige' });
     });
 
     test('draws the contact form on each language\'s page in that language: its name, its fields\' labels, help texts and options, and a label\'s link to a page in that language', () => {
