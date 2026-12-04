@@ -187,35 +187,70 @@ describe('two languages\' forms side by side', () => {
       assert.equal(await scrollTopOf('en-GB'), english);
     });
 
-    test('turns sync scrolling off and on by its own box in the view menu, which a view chosen leaves as it is', async () => {
-      const menu = () => page.getByRole('button', { name: 'Show Editor Options' }).click();
-      const box = () => page.getByRole('menuitemcheckbox', { name: 'Sync Scrolling' });
-      // Closed, where a click in it has not closed it already: Escape with no menu open closes the form.
-      const closed = async () => {
-        if (await box().isVisible()) await page.keyboard.press('Escape');
-      };
-      const moves = async (to) => {
-        const swedish = await scrollTopOf('sv-SE');
-        await wheel(await distanceTo(BLOCK, to, 0.3));
-        return Math.abs(await scrollTopOf('sv-SE') - swedish) >= 2;
-      };
+    test('brings a block into sight at once for a reader who asks for less motion', async () => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      try {
+        await setSyncScrolling(false);
+        await wheel(await distanceTo(BLOCK, 22, 0) - 100);
+        await toTop('sv-SE');
+        await setSyncScrolling(true);
+        assert.equal(await inSight('sv-SE', BLOCK, 22), false, 'the Swedish paragraph 22 is out of sight');
+        // The Swedish form's place in each frame from now on, for two seconds.
+        await page.locator(AREA('sv-SE')).evaluate((area) => {
+          const tops = [];
+          globalThis.konziloTestTops = tops;
+          const each = () => {
+            tops.push(area.scrollTop);
+            if (tops.length < 120) requestAnimationFrame(each);
+          };
+          requestAnimationFrame(each);
+        });
+        await formOf('en-GB').locator(BLOCK).nth(22).click();
+        await page.waitForFunction(() => globalThis.konziloTestTops.length >= 120, null, { timeout: 10_000 });
+        assert.equal(await inSight('sv-SE', BLOCK, 22), true, 'the Swedish paragraph 22 has come into sight');
+        const places = [...new Set(await page.evaluate(() => globalThis.konziloTestTops))];
+        assert.equal(places.length, 2, `from where it was to the block in one step: ${places.join(', ')}`);
+      } finally {
+        await page.emulateMedia({ reducedMotion: null });
+      }
+    });
+
+    // Sync scrolling's own box in the view menu, as an editor turns it off and on.
+    const menu = () => page.getByRole('button', { name: 'Show Editor Options' }).click();
+    const box = () => page.getByRole('menuitemcheckbox', { name: 'Sync Scrolling' });
+    // Closed, where a click in it has not closed it already: Escape with no menu open closes the form.
+    const closed = async () => {
+      if (await box().isVisible()) await page.keyboard.press('Escape');
+    };
+    const syncScrollingBy = async (on) => {
+      await menu();
+      if ((await box().getAttribute('aria-checked')) !== String(on)) await box().click();
+      await closed();
+    };
+    // Whether the Swedish form follows the English, scrolled with the wheel to paragraph `to`.
+    const follows = async (to) => {
+      const swedish = await scrollTopOf('sv-SE');
+      await wheel(await distanceTo(BLOCK, to, 0.3));
+      return Math.abs(await scrollTopOf('sv-SE') - swedish) >= 2;
+    };
+
+    test('turns sync scrolling off by its own box in the view menu, and back on when a view is chosen', async () => {
       await menu();
       assert.equal(await box().getAttribute('aria-checked'), 'true');
       await box().click();
       await closed();
-      assert.equal(await moves(4), false, 'off by the box, the Swedish form stays where it is');
+      assert.equal(await follows(4), false, 'off by the box, the Swedish form stays where it is');
       await menu();
       await page.getByRole('menuitemradio', { name: 'Preview: off' }).click();
-      assert.equal(await moves(12), false, 'and stays so once a view is chosen');
-      await menu();
-      assert.equal(await box().getAttribute('aria-checked'), 'false');
-      await box().click();
       await closed();
-      assert.equal(await moves(6), true, 'on again, the Swedish form follows');
+      assert.equal(await follows(12), true, 'a view chosen, the Swedish form follows again');
+      await menu();
+      assert.equal(await box().getAttribute('aria-checked'), 'true', 'and the box says so');
+      await closed();
     });
 
     test('moves nothing with sync scrolling off', async () => {
-      await setSyncScrolling(false);
+      await syncScrollingBy(false);
       const swedish = await scrollTopOf('sv-SE');
       await wheel(await distanceTo(BLOCK, 6, 0.3));
       assert.equal((await atTop('en-GB', BLOCK)).index, 6);
@@ -223,7 +258,7 @@ describe('two languages\' forms side by side', () => {
       await page.waitForTimeout(500);
       await settled();
       assert.equal(await scrollTopOf('sv-SE'), swedish, 'neither the wheel nor the click moved the Swedish form');
-      await setSyncScrolling(true);
+      await syncScrollingBy(true);
     });
   });
 

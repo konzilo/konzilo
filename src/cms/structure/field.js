@@ -10,7 +10,7 @@ import { labelInPhrase } from '../../catalogues.js';
 import { forPaneOf, paneLocaleOf } from '../form-language.js';
 import { interfaceLanguage, say } from '../interface-language.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
-import { holdParts, showAlongside } from '../scroll-together.js';
+import { holdPieces, showAlongside } from '../scroll-together.js';
 import { everyNode, nodeAt, parentOf, parseBody, pathTo, summaryOf, writeBody } from './model.js';
 import './field.css';
 
@@ -60,7 +60,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
 
   const frame = el('div', { class: 'konzilo-tree' });
   host.append(frame);
-  holdParts(frame);
+  holdPieces(frame);
   const memory = remembered.get(key) ?? { open: new Set(), selected: null };
   remembered.set(key, memory);
 
@@ -112,9 +112,9 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     timer = setTimeout(flush, 120);
   };
 
-  // To the preview of the field's language, and another language's form beside it
-  // (scroll-together.js): show the selected block.
-  const tellPreview = (node) => {
+  // The selected block, shown in the preview of the field's language, and brought into sight in
+  // another language's form beside it (scroll-together.js).
+  const showSelected = (node) => {
     const path = pathTo(root, node);
     if (!path) return;
     globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: path.join('.'), text: summary(node), locale: paneLocaleOf(frame) } }));
@@ -132,14 +132,14 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   };
 
   let focusAfter = false;
-  function select(node, { focus = true, tell = true } = {}) {
+  function select(node, { focus = true, show = true } = {}) {
     selected = node;
     for (const up of ancestors(node)) open.add(up);
     if ((node.children ?? []).length > 0) open.add(node);
     focusAfter = focus;
     remember();
     render();
-    if (tell) tellPreview(node);
+    if (show) showSelected(node);
   }
 
   const summaries = new Map();
@@ -418,7 +418,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       'data-name': node.name,
       'data-selected': String(isSelected),
       'data-open': String(hasKids && isOpen),
-      'data-konzilo-part': String(place),
+      'data-konzilo-line-up': String(place),
       style: box ? `--depth: ${depth}` : undefined,
     }, row);
     if (isSelected) item.append(formOf(node));
@@ -549,7 +549,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     const node = nodeAt(root, String(detail.path ?? detail.block).split('.').map(Number));
     if (!node) return;
     mode = 'tree';
-    select(node, { focus: false, tell: false });
+    select(node, { focus: false, show: false });
     frame.querySelector('.konzilo-tree-row[data-selected="true"]')?.scrollIntoView({ block: 'center' });
   };
   globalThis.addEventListener(PLACE_EVENT, picked);
