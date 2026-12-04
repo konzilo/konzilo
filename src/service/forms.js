@@ -7,7 +7,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { pageLanguage } from '../astro/languages.js';
-import { languageTag } from '../site-description.js';
+import { formIn, languageTag } from '../site-description.js';
 import { isEmailAddress } from './email-address.js';
 import { perClient, secondsUntil } from './per-client.js';
 
@@ -190,7 +190,11 @@ export function formsKind({ site, store, now }) {
       const age = sentToken === undefined && encoded ? null : ageOf(name, sentToken);
       if ((sentToken !== undefined || !encoded) && age === null) return answer(403, 'refused');
 
-      const read = form.fields.map((field) => ({ field, ...checked(field, fields) }));
+      // The form as the page it was sent from drew it, in that page's language: the main
+      // language's for a page whose address has no language's prefix.
+      const language = pageLanguage(new URL(page, 'http://site').pathname, languages);
+      const drawn = formIn(form, language?.locale ?? null);
+      const read = drawn.fields.map((field) => ({ field, ...checked(field, fields) }));
       const wrong = read.filter(({ problem }) => problem !== undefined);
       if (wrong.length > 0) return answer(400, 'invalid', { fields: Object.fromEntries(wrong.map(({ field, problem }) => [field.name, problem])) });
 
@@ -200,7 +204,7 @@ export function formsKind({ site, store, now }) {
       store.keep({
         form: name,
         sentAt: now(),
-        language: languageTag(pageLanguage(new URL(page, 'http://site').pathname, languages)?.locale ?? null),
+        language: languageTag(language?.locale ?? null),
         spam,
         fields: read.map(({ field, value }) => ({ name: field.name, label: field.label, value })),
       });

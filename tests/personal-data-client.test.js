@@ -29,6 +29,18 @@ describe('asking the service', () => {
     assert.deepEqual(stand.asked, [{ path: '/_konzilo/personal-data', query: { text: 'ada@example.com' }, method: 'GET', authorization: 'token mine' }]);
   });
 
+  test('names each submission\'s form by its label in the interface language where the site has that language, else in its main language', async () => {
+    const found = { submissions: [{ ...FOUND.submissions[0], label: { en_GB: 'Contact us', sv_SE: 'Kontakta oss' } }], more: false };
+    const label = async () => (await findTheirs({ credential: () => 'token mine', text: 'ada', ask: service(200, found).ask })).found.submissions[0].label;
+    assert.equal(await label(), 'Contact us');
+    try {
+      useInterfaceLanguage('sv');
+      assert.equal(await label(), 'Kontakta oss');
+    } finally {
+      useInterfaceLanguage('en');
+    }
+  });
+
   test('asks, by a search of nothing, whether the one signed in may search, as the page opens', async () => {
     const stand = service(200, { submissions: [], more: false });
     assert.deepEqual(await findTheirs({ credential: () => 'token mine', text: '', ask: stand.ask }), { found: { submissions: [], more: false } });

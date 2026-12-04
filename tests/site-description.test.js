@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { SCHEMA_TYPES, siteDescription } from '../src/site-description.js';
+import { formIn, SCHEMA_TYPES, siteDescription } from '../src/site-description.js';
 
 for (const language of ['Swedish', 'sv-SE', '', 42, null, ['sv_SE']]) {
   test(`names a language of ${JSON.stringify(language)} as a problem, among the others`, () => {
@@ -410,6 +410,70 @@ describe('a form field\'s label', () => {
       ['I accept the [ ](/privacy-policy/)', /forms\.contact\.fields\.1\.label: links to \/privacy-policy\/ with no words/],
     ]) {
       assert.throws(() => read([{ name: 'privacy', label, kind: 'acceptance' }]), (error) => problem.test(error.message), label);
+    }
+  });
+});
+
+describe('a form\'s texts on a site in several languages', () => {
+  const types = { post: { label: 'Post', plural: 'Posts', collection: 'posts', address: '/{slug}/', elements: ['paragraph', 'form'] } };
+  const one = (form) => siteDescription({ language: 'en_GB', types, forms: { contact: form } }).forms.contact;
+  const several = (form) => siteDescription({ languages: ['en_GB', 'sv_SE'], types, forms: { contact: form } }).forms.contact;
+  // A form whose label, field labels, help texts and options are each one text or one by locale.
+  const translated = {
+    label: { en_GB: 'Contact us', sv_SE: 'Kontakta oss' },
+    fields: [
+      { name: 'topic', label: { en_GB: 'Topic', sv_SE: 'Ämne' }, kind: 'select', required: true, options: [{ en_GB: 'Sales', sv_SE: 'Försäljning' }, 'Support'], help: { en_GB: 'Choose one.', sv_SE: 'Välj ett.' } },
+      { name: 'email', label: 'Email', kind: 'email', help: 'We answer within a day.' },
+      { name: 'privacy', label: { en_GB: 'I have read the [privacy policy](/en/privacy-policy/)', sv_SE: 'Jag har läst [integritetspolicyn](/sv/integritetspolicy/)' }, kind: 'acceptance' },
+    ],
+  };
+
+  test('takes the form\'s label and its fields\' labels, help texts and options as one text or one by locale, and gives the form in each language', () => {
+    const form = several(translated);
+    const shown = (locale) => {
+      const { label, fields } = formIn(form, locale);
+      return { label, fields: fields.map(({ label: named, labelParts, help, options }) => ({ label: named, labelParts, help, ...(options ? { options } : {}) })) };
+    };
+    assert.deepEqual(shown('sv_SE'), {
+      label: 'Kontakta oss',
+      fields: [
+        { label: 'Ämne', labelParts: ['Ämne'], help: 'Välj ett.', options: ['Försäljning', 'Support'] },
+        { label: 'Email', labelParts: ['Email'], help: 'We answer within a day.' },
+        { label: 'Jag har läst integritetspolicyn', labelParts: ['Jag har läst ', { href: '/sv/integritetspolicy/', text: 'integritetspolicyn' }], help: null },
+      ],
+    });
+    assert.deepEqual(shown('en_GB'), {
+      label: 'Contact us',
+      fields: [
+        { label: 'Topic', labelParts: ['Topic'], help: 'Choose one.', options: ['Sales', 'Support'] },
+        { label: 'Email', labelParts: ['Email'], help: 'We answer within a day.' },
+        { label: 'I have read the privacy policy', labelParts: ['I have read the ', { href: '/en/privacy-policy/', text: 'privacy policy' }], help: null },
+      ],
+    });
+  });
+
+  test('gives a form of plain texts as it was declared, in every language', () => {
+    const form = one({ label: 'Contact us', fields: [{ name: 'topic', label: 'Topic', kind: 'radio', options: ['Sales', 'Support'], help: 'Choose one.' }] });
+    assert.deepEqual(formIn(form, 'en_GB'), form);
+    assert.deepEqual(formIn(form, null), form);
+  });
+
+  test('refuses a text by locale short of a language or on a site in one language, a link of a language\'s that leads nowhere, and options alike in a language', () => {
+    const field = (more) => ({ label: 'Contact us', fields: [{ name: 'topic', label: 'Topic', kind: 'radio', options: ['Sales', 'Support'], ...more }] });
+    for (const [build, form, problem] of [
+      [one, { ...translated, fields: [{ name: 'email', label: 'Email', kind: 'email' }] }, /forms\.contact\.label: only a site with several languages gives a form's label a text in each language; give it one text/],
+      [one, field({ label: { en_GB: 'Topic' } }), /forms\.contact\.fields\.1\.label: only a site with several languages gives a field's label a text in each language; give it one text/],
+      [one, field({ help: { en_GB: 'Choose.' } }), /forms\.contact\.fields\.1\.help: only a site with several languages gives a field's help text a text in each language; give it one text/],
+      [one, field({ options: [{ en_GB: 'Sales' }, 'Support'] }), /forms\.contact\.fields\.1\.options\.1: only a site with several languages gives an option a text in each language; give it one text/],
+      [several, { ...translated, label: { en_GB: 'Contact us' } }, /forms\.contact\.label: must give a text in each of the site's languages, and gives none in sv_SE/],
+      [several, field({ label: { en_GB: 'Topic', sv_SE: 'Ämne', de_DE: 'Thema' } }), /forms\.contact\.fields\.1\.label\.de_DE: is not one of the site's languages/],
+      [several, field({ help: { en_GB: 'Choose.', sv_SE: '' } }), /forms\.contact\.fields\.1\.help\.sv_SE: must be a non-empty string/],
+      [several, field({ options: [{ en_GB: 'Sales' }, 'Support'] }), /forms\.contact\.fields\.1\.options\.1: must give a text in each of the site's languages, and gives none in sv_SE/],
+      [several, field({ options: [{ en_GB: 'Sales', sv_SE: 'Support' }, 'Support'] }), /forms\.contact\.fields\.1\.options: lists "Support" twice in sv_SE; the choices must differ in each language/],
+      [several, field({ options: [{ en_GB: 'Sales', sv_SE: '' }, 'Support'] }), /forms\.contact\.fields\.1\.options: must list the choices, each a different, non-empty string, or one by locale/],
+      [several, field({ label: { en_GB: 'Topic', sv_SE: 'Läs [villkoren](villkor)' } }), /forms\.contact\.fields\.1\.label\.sv_SE: links to "villkor", which is no address a link in a label may have/],
+    ]) {
+      assert.throws(() => build(form), (error) => problem.test(error.message), JSON.stringify(form));
     }
   });
 });

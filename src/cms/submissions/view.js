@@ -3,7 +3,7 @@
 // since that is what Sveltia takes, with its styles on the elements, and it writes nothing.
 
 import { signedInCredential } from '../credential.js';
-import { say } from '../interface-language.js';
+import { languageName, say } from '../interface-language.js';
 import { browserTimeZone, downloadCsv, momentShown, offeredSeparator, readForms, submissionPages, valueShown } from './client.js';
 
 const TEXT = { font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
@@ -33,21 +33,26 @@ function useAnswer(read, deps) {
   return [answer, setAnswer];
 }
 
-// A submission's moment and fields, as they came.
-export function SubmissionFields({ submission }) {
+// A submission's moment and fields, as they came, and on a site in several languages,
+// `severalLanguages`, its page's language under the moment, named as the editor names a language.
+export function SubmissionFields({ submission, severalLanguages = false }) {
   const { createElement: h } = react();
   return h('dl', { style: FIELDS },
     h('dt', { style: LABEL }, say('submissions.sentAt', { timeZone: browserTimeZone() })),
     h('dd', { style: VALUE }, momentShown(submission.sentAt)),
+    severalLanguages ? [
+      h('dt', { key: 'language-label', style: LABEL }, say('submissions.language')),
+      h('dd', { key: 'language-value', style: VALUE }, languageName(submission.language, { alone: true })),
+    ] : null,
     submission.fields.flatMap(({ name, label, value }, at) => [
       h('dt', { key: `${at}-${name}-label`, style: LABEL }, label),
       h('dd', { key: `${at}-${name}-value`, style: VALUE }, valueShown(value)),
     ]));
 }
 
-function Submission({ submission }) {
+function Submission({ submission, severalLanguages }) {
   const { createElement: h } = react();
-  return h('li', { style: SUBMISSION }, h(SubmissionFields, { submission }));
+  return h('li', { style: SUBMISSION }, h(SubmissionFields, { submission, severalLanguages }));
 }
 
 // The separator to choose, and a button that downloads by it: `download(separator)` gives whether
@@ -69,7 +74,7 @@ export function Download({ download, disabled = false }) {
 
 // A form's submissions, its own pages for as long as it is shown: a click on *Show older* while
 // they are on their way asks for nothing more (submissionPages()).
-function FormSubmissions({ form, credential }) {
+function FormSubmissions({ form, credential, severalLanguages }) {
   const { createElement: h, useRef } = react();
   const pages = useRef(null);
   pages.current ??= submissionPages({ credential, form });
@@ -82,7 +87,7 @@ function FormSubmissions({ form, credential }) {
   };
   return h('div', null,
     shown.submissions.length === 0 ? h('p', { style: LINE }, say('submissions.none')) : null,
-    h('ol', { style: { listStyle: 'none', margin: 0, padding: 0 } }, shown.submissions.map((submission) => h(Submission, { key: submission.id, submission }))),
+    h('ol', { style: { listStyle: 'none', margin: 0, padding: 0 } }, shown.submissions.map((submission) => h(Submission, { key: submission.id, submission, severalLanguages }))),
     shown.more ? h('button', { type: 'button', onClick: older }, say('submissions.older')) : null);
 }
 
@@ -94,7 +99,7 @@ export function submissionsPage({ credential = signedInCredential } = {}) {
     const page = (...children) => h('div', { style: { padding: 16, overflow: 'auto', height: '100%', boxSizing: 'border-box' } }, ...children);
     if (answer === undefined) return null;
     if (answer === null) return page(h('p', { style: LINE }, say('submissions.unknown')));
-    const { forms } = answer;
+    const { forms, severalLanguages = false } = answer;
     if (forms.length === 0) return page(h('p', { style: LINE }, say('submissions.noForms')));
     // The first form anything was sent with, where none is chosen yet.
     const form = chosen ?? (forms.find(({ count }) => count > 0) ?? forms[0]).name;
@@ -105,6 +110,6 @@ export function submissionsPage({ credential = signedInCredential } = {}) {
           h('select', { value: form, onChange: (event) => setChosen(event.target.value) },
             forms.map(({ name, label, count }) => h('option', { key: name, value: name }, `${label} (${count})`))))),
       h(Download, { key: `${form}-download`, download: (separator) => downloadCsv({ credential, form, separator }) }),
-      h(FormSubmissions, { key: form, form, credential }));
+      h(FormSubmissions, { key: form, form, credential, severalLanguages }));
   };
 }

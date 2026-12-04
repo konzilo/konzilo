@@ -14,7 +14,7 @@ import { demoSource } from '../src/demo-source.js';
 import { intake } from '../src/intake/index.js';
 import { siteDescription } from '../src/site-description.js';
 import { namedImages, NOW, run as runIntake, sourcePost } from './lib/intake.js';
-import { declared, POSTS, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
+import { declared, inEnglishAlone, POSTS, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
 
 // The fields of the site's own the tests add: one of each kind, none saying how it is held.
 const OWN = Object.freeze({
@@ -30,14 +30,9 @@ const OWN = Object.freeze({
 // The fixture's description as declared, its report given OWN and `extra`, and its article `article`.
 // `alone`: the site in British English alone, each type and taxonomy at its English address.
 function withOwn({ extra = {}, article = {}, alone = false } = {}) {
-  const given = declared();
+  const given = alone ? inEnglishAlone() : declared();
   given.types.report.fields = { ...given.types.report.fields, ...structuredClone(OWN), ...extra };
   given.types.article.fields = article;
-  if (alone) {
-    delete given.languages;
-    given.language = 'en_GB';
-    for (const type of [...Object.values(given.types), ...Object.values(given.taxonomies ?? {})]) if (type.address && typeof type.address === 'object') type.address = type.address.en_GB;
-  }
   return given;
 }
 

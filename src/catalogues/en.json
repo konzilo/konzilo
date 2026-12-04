@@ -785,6 +785,7 @@
   "trigger.both": "{one}, and {other}",
   "submissions.page": "Submissions",
   "submissions.form": "Form",
+  "submissions.language": "Language",
   "submissions.sentAt": "Sent at ({timeZone})",
   "submissions.yes": "Yes",
   "submissions.no": "No",

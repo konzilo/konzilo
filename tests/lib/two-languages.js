@@ -24,6 +24,22 @@ export const declared = () => JSON.parse(readFileSync(join(TWO_LANGUAGES, 'site-
 // The site description as siteDescription() reads it.
 export const twoLanguages = () => siteDescription(declared());
 
+// The site description as declared, in British English alone: each address by locale and each of
+// the contact form's texts by locale its English one.
+export function inEnglishAlone() {
+  const one = declared();
+  delete one.languages;
+  one.language = 'en_GB';
+  const english = (given) => {
+    if (Array.isArray(given)) return given.map(english);
+    if (given === null || typeof given !== 'object') return given;
+    if (Object.hasOwn(given, 'en_GB') && Object.hasOwn(given, 'sv_SE')) return given.en_GB;
+    return Object.fromEntries(Object.entries(given).map(([key, value]) => [key, english(value)]));
+  };
+  for (const name of ['types', 'taxonomies', 'forms']) if (one[name]) one[name] = english(one[name]);
+  return one;
+}
+
 // Its title in each language, by locale.
 export const TITLE = Object.freeze({ en_GB: 'The Quay Lamplighters', sv_SE: 'Kajens lykttändare' });
 
@@ -87,6 +103,16 @@ export const TERMS = Object.freeze({
 export const PUBLISHER = Object.freeze({
   en_GB: { name: 'The Quay Lamplighters\' Guild', street: 'Kajen 1', postalCode: '411 04', locality: 'Gothenburg', country: 'Sweden', tradeRegister: 'the Swedish Companies Registration Office’s trade register', supervisoryAuthority: 'The Harbour Authority of Gothenburg' },
   sv_SE: { name: 'The Quay Lamplighters\' Guild', street: 'Kajen 1', postalCode: '411 04', locality: 'Göteborg', country: 'Sverige', tradeRegister: 'Bolagsverkets handelsregister' },
+});
+
+// Its contact form, which its page (POSTS.page) places in each language: in each language, by
+// locale, the form's name, each field's label as the form draws it, without its links, the topic's
+// options, and the link in the acceptance's label, a page in that language. The email field's
+// label and the option `Other` are one text for every language.
+export const FORM = Object.freeze({
+  name: 'contact',
+  en_GB: { label: 'Write to the guild', fields: ['Name', 'Email', 'Topic', 'Message', 'I have read about the guild'], help: 'We answer within a day.', options: ['Lamps', 'Ferries', 'Other'], link: '/en/pages/about-us/' },
+  sv_SE: { label: 'Skriv till gillet', fields: ['Namn', 'Email', 'Ämne', 'Meddelande', 'Jag har läst om gillet'], help: 'Vi svarar inom en dag.', options: ['Lyktor', 'Färjor', 'Other'], link: '/sv/sidor/om-oss/' },
 });
 
 // Each translated post, as [type, { en_GB, sv_SE }].

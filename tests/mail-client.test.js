@@ -35,6 +35,18 @@ describe('asking the service', () => {
     assert.deepEqual(stand.asked, [{ path: '/_konzilo/mail', method: 'GET', headers: { authorization: 'token mine' }, body: undefined }]);
   });
 
+  test('names a form by its label in the interface language where the site has that language, else in its main language', async () => {
+    const forms = [{ name: 'contact', label: { en_GB: 'Contact us', sv_SE: 'Kontakta oss' }, recipients: [], retention: 30 }];
+    const labels = async (read) => (await read({ credential: () => 'token mine', given: {}, ask: service(200, { ...SETTINGS, forms }).ask })).settings.forms.map(({ label }) => label);
+    assert.deepEqual([await labels(readMail), await labels(saveMail)], [['Contact us'], ['Contact us']]);
+    try {
+      useInterfaceLanguage('sv');
+      assert.deepEqual([await labels(readMail), await labels(saveMail)], [['Kontakta oss'], ['Kontakta oss']]);
+    } finally {
+      useInterfaceLanguage('en');
+    }
+  });
+
   test('saves what an Admin gives as JSON, and gives what is then kept, or the problems by their places', async () => {
     const given = { adapter: 'smtp', smtp: { host: 'smtp.example.com' }, forms: { contact: { recipients: ['anna@example.com'], retention: '90' } } };
     const stand = service(200, { ...SETTINGS, adapter: 'smtp' });

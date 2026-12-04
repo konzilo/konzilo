@@ -415,9 +415,10 @@ describe('the Privacy texts page, for Admins', () => {
 
   // A site in British English and Swedish, British English its main language, which uses the
   // services `services`.
-  const twoLanguages = (services = [CONSENT, YOUTUBE], tags = ['en_GB', 'sv_SE']) => start({
+  const twoLanguages = (services = [CONSENT, YOUTUBE], tags = ['en_GB', 'sv_SE'], forms = FORMS) => start({
     description: site(tags, { search: { address: '/search/' } }),
     revision: revisionOf(services, { tags: tags.map((one) => one.replace('_', '-')) }),
+    forms,
   });
 
   test('on a site in several languages, gives a choice of its languages, the main one first and chosen as the page opens', async () => {
@@ -444,6 +445,14 @@ describe('the Privacy texts page, for Admins', () => {
     assert.match(section(swedish.sections, 'search').text, /räknar webbplatsen orden som söktes, utan något om vem som sökte\. Orden glöms 30 dygn/, 'the sentence on searches without results in that language too');
     assert.equal(section(swedish.sections, 'hosting').explanation, section(english.sections, 'hosting').explanation);
     assert.match(section(swedish.sections, 'hosting').explanation, /controller/);
+  });
+
+  test('names each form by its label in the language chosen', async () => {
+    await twoLanguages(undefined, undefined, { contact: { name: 'contact', label: { en_GB: 'Contact us', sv_SE: 'Kontakta oss' } }, newsletter: FORMS.newsletter });
+    assert.match(section((await read('token anna')).body.sections, 'forms').text, /Contact us[^\n]*30 days/);
+    const swedish = section((await read('token anna', { contentLanguage: 'sv-SE' })).body.sections, 'forms').text;
+    assert.match(swedish, /Kontakta oss[^\n]*30 dygn/);
+    assert.match(swedish, /Newsletter[^\n]*30 dygn/);
   });
 
   test('gives a language the core has no catalogue for British English, saying that it needs translating', async () => {

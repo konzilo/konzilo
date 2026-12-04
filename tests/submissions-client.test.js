@@ -45,6 +45,16 @@ describe('asking the service', () => {
     ]);
   });
 
+  test('names a form by its label in the interface language where the site has that language, else in its main language', async () => {
+    const forms = { forms: [{ name: 'contact', label: { en_GB: 'Contact us', sv_SE: 'Kontakta oss' }, count: 1 }, { name: 'note', label: 'A note', count: 0 }, { name: 'retired', label: 'retired', count: 2 }] };
+    const stand = service({ '/_konzilo/submissions': [200, forms] });
+    const labels = async () => (await readForms({ credential: () => 'token mine', get: stand.get })).forms.map(({ label }) => label);
+    assert.deepEqual(await labels(), ['Contact us', 'A note', 'retired']);
+    await withLanguage('sv', async () => assert.deepEqual(await labels(), ['Kontakta oss', 'A note', 'retired']));
+    const swedishFirst = { forms: [{ name: 'contact', label: { sv_SE: 'Kontakta oss', fi_FI: 'Ota yhteyttä' }, count: 1 }] };
+    assert.deepEqual((await readForms({ credential: () => 'token mine', get: service({ '/_konzilo/submissions': [200, swedishFirst] }).get })).forms[0].label, 'Kontakta oss', 'the main language\'s in an interface language the site has not');
+  });
+
   test('cannot tell without a credential, a service, or an answer it may have', async () => {
     const away = async () => {
       throw new Error('away');
