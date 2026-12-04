@@ -645,6 +645,11 @@ describe('a term in several languages', () => {
     const english = ada({ description: 'Keeps <b>the</b> history.' }, { description: 'Skriver historien.' }, uncoupled);
     assert.deepEqual(english.refusals.map(({ name, file }) => [name, file]), [['refusal.term-markup', 'articles/en-GB/aaaaaaaaaaaa.md']]);
     assert.equal(fileIn(english, 'sv-SE').description, 'Skriver historien.');
+    const alone = run({
+      'authors/en-GB/adaadaadaada.json': { name: 'Ada Lind', image: { ...portrait, alt: 'Ada <em>on</em> the quay' } },
+      'articles/sv-SE/aaaaaaaaaaaa.md': story({ authors: ['adaadaadaada'] }),
+    }, languages);
+    assert.deepEqual(alone.refusals.map(({ name, file }) => [name, file]), [['refusal.term-markup', 'articles/sv-SE/aaaaaaaaaaaa.md']], 'a language without a file takes the main language\'s alt text, markup and all');
   });
 
   test('still refuses a parent that differs between languages, naming the term and the language', () => {

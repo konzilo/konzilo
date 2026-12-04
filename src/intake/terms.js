@@ -132,7 +132,7 @@ function slugsHeld(run) {
 export const problemsIn = (term, tag) => [
   ...term.problems,
   ...(term.slugProblems?.has(tag ?? null) ? [term.slugProblems.get(tag ?? null)] : []),
-  ...(term.languages?.get(tag)?.problems ?? []),
+  ...(term.languages ? term.languages.get(tag)?.problems ?? term.withoutFile : []),
 ];
 
 // A term's description and its image's alt text in each language it has a file in, on a site in
@@ -143,9 +143,12 @@ export const problemsIn = (term, tag) => [
 // and another language's file that holds another, or an image where the main language's holds
 // none, is published with the main language's, with a warning; one that lacks the alt text, or
 // the image, takes the main language's alt text, with a warning. Markup in a language's
-// description or alt text refuses the posts in that language that use the term, naming the term.
+// description or alt text refuses the posts in that language that use the term, naming the term,
+// and in the main language's alt text those in a language the term has no file in too, which
+// takes it, `term.withoutFile`.
 function languagesOf(term, main) {
   term.languages = new Map();
+  term.withoutFile = MARKUP.test(term.image?.alt ?? '') ? [say('refusal.term-markup', { term: term.label })] : [];
   const first = imageGiven(main?.value?.image);
   for (const one of term.files) {
     if (!one.value) continue;
@@ -158,7 +161,7 @@ function languagesOf(term, main) {
     if (MARKUP.test(description) || MARKUP.test(alt)) problems.push(say('refusal.term-markup', { term: term.label }));
     if (one !== main) {
       const language = { language: one.tag };
-      if (own.src ? imageKey(own) !== imageKey(first) : false) warnings.push(say('warning.term-image-differs', { term: term.label, language }));
+      if (own.src && imageKey(own) !== imageKey(first)) warnings.push(say('warning.term-image-differs', { term: term.label, language }));
       else if (term.image && ownAlt === '') warnings.push(say('warning.term-alt-translation', { term: term.label, language }));
     }
     term.languages.set(one.tag, { description, alt, problems, warnings, file: one.path });
