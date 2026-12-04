@@ -282,11 +282,13 @@ const results = new WeakSet();
 // origins, each `https://` and a host, that may frame its pages beside its
 // own; none for a site that declares none. `forms` are the forms the site
 // declares, each by the last segment of its address on the endpoint,
-// /_konzilo/forms/<form>, with its label, its button's text, one text, or one
-// by locale as declared, or null for the site's word for sending, the texts an
-// editor may change where it is placed (EDITABLE_FORM_TEXTS), and its fields in order: each field
-// of one of FIELD_KINDS, with whether it is required, a text's `maxLength` in
-// characters, a choice's `options` and a `help` text or null. `search` is the
+// /_konzilo/forms/<form>, with its label, its button's text, or null for the site's word for
+// sending, the texts an editor may change where it is placed (EDITABLE_FORM_TEXTS), and its fields
+// in order: each field of one of FIELD_KINDS, with its label, as its words and its parts, whether
+// it is required, a text's `maxLength` in characters, a choice's `options` and a `help` text or
+// null. The form's label, its button's text and its fields' labels, label parts, help texts and
+// options are each one text, or on a site in several languages one by locale as declared, which
+// formIn() gives in one language. `search` is the
 // site's search, the public address of its search page, or null for
 // a site without search, which has no search page, box or index. `groups` are
 // Konzilo's own settings groups as settingsGroups() reads them, by default the
