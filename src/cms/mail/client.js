@@ -2,13 +2,14 @@
 // how the site mails each form's submissions and how long it keeps them, saving it, the
 // recipients as an Admin writes them, and each problem beside its field. It holds no React.
 
-import { say } from '../interface-language.js';
+import { say, siteText } from '../interface-language.js';
 import { askAsAdmin, fetching } from '../service.js';
 
 const MAIL_PATH = '/_konzilo/mail';
 
-// What the service answers, as the page takes it: { settings }, { problems } for a save it
-// refused, { adminOnly } for one who may write and is no Admin, or null where it cannot be told.
+// What the service answers, as the page takes it: { settings }, each form's label in the interface
+// language (siteText()), { problems } for a save it refused, { adminOnly } for one who may write and
+// is no Admin, or null where it cannot be told.
 const answered = (init, { credential, ask }) => askAsAdmin(MAIL_PATH, init, {
   credential,
   ask,
@@ -17,7 +18,9 @@ const answered = (init, { credential, ask }) => askAsAdmin(MAIL_PATH, init, {
       const { problems } = await answer.json();
       return problems ? { problems } : null;
     }
-    return answer.ok ? { settings: await answer.json() } : null;
+    if (!answer.ok) return null;
+    const settings = await answer.json();
+    return { settings: { ...settings, forms: settings.forms.map((form) => ({ ...form, label: siteText(form.label) })) } };
   },
 });
 

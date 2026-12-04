@@ -5,7 +5,7 @@
 // spreadsheet would take as the start of a formula, by either separator, is written after an
 // apostrophe.
 
-import { catalogueFor, text } from '../catalogues.js';
+import { catalogueFor, localeTextIn, text } from '../catalogues.js';
 import { momentIn, valueText } from '../submission-values.js';
 
 // The separators a reader may choose, by the name the request gives.
@@ -44,41 +44,61 @@ export function timeZoneOf(named) {
   }
 }
 
-// Each field of a submission by its column: its label, and which of the fields of that label in
-// the submission it is, so that two fields with one label take a column each.
-function* columnsOf({ fields }) {
+// A field's label as its column is headed: the main language's of the field its form declares by
+// that name, where the label sent is one of that field's in any language, so that a form's field is
+// one column whichever language a submission came in; else the label as it came, a column of its
+// own for a label the form no longer has. `declared`: the form's fields, as the site description
+// reads them, or none.
+function headingOf({ name, label }, declared) {
+  const field = declared.find((one) => one.name === name);
+  if (!field) return label;
+  const labels = typeof field.label === 'string' ? [field.label] : Object.values(field.label ?? {});
+  return labels.includes(label) ? localeTextIn(field.label, null) : label;
+}
+
+// Each field of a submission by its column: its heading, and which of the fields of that heading
+// in the submission it is, so that two fields with one label take a column each.
+function* columnsOf({ fields }, declared = []) {
   const seen = new Map();
-  for (const { label, value } of fields) {
+  for (const field of fields) {
+    const label = headingOf(field, declared);
     const nth = (seen.get(label) ?? 0) + 1;
     seen.set(label, nth);
-    yield { column: `${nth}\n${label}`, label, value };
+    yield { column: `${nth}\n${label}`, label, value: field.value };
   }
 }
 
 // Submissions as CSV, a piece at a time: the header row, after the byte-order mark, and then a row
-// for each submission. `labelOf(form)`: a form's label, by its name. `each()`: the submissions,
-// newest first, as the store reads them, which is asked for twice: once for the columns and once
-// for the rows. `separator`: a name of SEPARATORS. `timeZone`: the one the moments are in.
-// `language`: the reader's interface language, which the column names and a box's words are in.
+// for each submission. `labelOf(form)`: a form's label, by its name, as the reader reads it.
+// `fieldsOf(form)`: the fields a form declares, by its name, as the site description reads them,
+// or none for a form it no longer declares. `several`: whether the site has several languages.
+// `each()`: the submissions, newest first, as the store reads them, which is asked for twice: once
+// for the columns and once for the rows. `separator`: a name of SEPARATORS. `timeZone`: the one the
+// moments are in. `language`: the reader's interface language, which the column names and a box's
+// words are in.
 //
 // Columns: when it was sent, in the time zone its heading names by its IANA name, since a
 // spreadsheet takes `YYYY-MM-DD HH:MM:SS` as a moment and the same with an offset as text; its
-// form's label; then each field's label, the newest submission's in its order, then each label only older
-// ones hold.
-export function* submissionsCsv({ labelOf, each, separator, timeZone, language }) {
+// form's label; on a site in several languages, its page's language, by its tag; then each field,
+// headed by its label in the main language, or a label the form no longer has by itself
+// (headingOf()), the newest submission's in its order, then each only older ones hold, each cell
+// in the words sent.
+export function* submissionsCsv({ labelOf, fieldsOf = () => [], several = false, each, separator, timeZone, language }) {
   const by = SEPARATORS[separator];
   const words = (name, values) => text(catalogueFor(language), `submissions.${name}`, values);
+  const columnsIn = (submission) => columnsOf(submission, fieldsOf(submission.form) ?? []);
   const columns = new Map();
   for (const submission of each()) {
-    for (const { column, label: named } of columnsOf(submission)) if (!columns.has(column)) columns.set(column, named);
+    for (const { column, label: named } of columnsIn(submission)) if (!columns.has(column)) columns.set(column, named);
   }
-  yield `${BYTE_ORDER_MARK}${row([words('sentAt', { timeZone }), words('form'), ...columns.values()], by)}`;
+  const languageColumn = (value) => (several ? [value] : []);
+  yield `${BYTE_ORDER_MARK}${row([words('sentAt', { timeZone }), words('form'), ...languageColumn(words('language')), ...columns.values()], by)}`;
 
   const moment = momentIn(timeZone);
   const box = { yes: words('yes'), no: words('no') };
   const shown = (value) => valueText(value, box);
   for (const submission of each()) {
-    const values = new Map([...columnsOf(submission)].map(({ column, value }) => [column, shown(value)]));
-    yield row([moment(submission.sentAt), labelOf(submission.form), ...[...columns.keys()].map((column) => values.get(column) ?? '')], by);
+    const values = new Map([...columnsIn(submission)].map(({ column, value }) => [column, shown(value)]));
+    yield row([moment(submission.sentAt), labelOf(submission.form), ...languageColumn(submission.language ?? ''), ...[...columns.keys()].map((column) => values.get(column) ?? '')], by);
   }
 }

@@ -19,7 +19,7 @@
 // and in a test, it is British English. A refusal or a warning is shown by its own name and
 // values, in the same language (cms/refusals.js).
 
-import { catalogueFor, interfaceLanguageTag, languageNameIn, languageSubtag, SOURCE_LANGUAGE, text, textParts } from '../catalogues.js';
+import { catalogueFor, interfaceLanguageTag, languageNameIn, languageSubtag, localeTextIn, SOURCE_LANGUAGE, text, textParts } from '../catalogues.js';
 
 let language = SOURCE_LANGUAGE;
 
@@ -44,6 +44,11 @@ export const languageTag = () => interfaceLanguageTag(language);
 // A language as Sveltia's switcher of a pane names it, `English (UK)`, in the interface language
 // (languageNameIn()); standing alone, `alone`, as an option or a cell, with a capital.
 export const languageName = (tag, options = {}) => languageNameIn(language, tag, options);
+
+// A text a site gives visitors, such as a form's label, one text for every language or one by
+// locale, as an editor reads it: in the interface language where the site has that language, else
+// in its main language (localeTextIn()).
+export const siteText = (given) => localeTextIn(given, language);
 
 const PREFERENCES = 'sveltia-cms.prefs';
 const SET = 'konzilo.interface-language';

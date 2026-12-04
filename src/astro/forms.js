@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { inCatalogue, SOURCE_LANGUAGE, textsOf } from '../catalogues.js';
 import groups from '../format/settings-groups.json' with { type: 'json' };
+import { formIn } from '../site-description.js';
 import { isPublicBuild } from './public-site.js';
 
 // Where a form is taken on the site's own host.
@@ -92,11 +93,13 @@ function withContact(sentence, texts, email) {
 // outcome by its id, as parts of text and links; and what the script reads, as
 // JSON. Throws for a form the site description does not declare.
 export function formView(name, { forms, settings, locale, languageTag, base = '/', page = '/', texts: own = {}, button: given }) {
-  const form = forms?.[name];
-  if (!form) {
+  const declaredForm = forms?.[name];
+  if (!declaredForm) {
     const declared = Object.keys(forms ?? {});
     throw new Error(`Konzilo: a template places the form ${JSON.stringify(name)}, which the site description does not declare${declared.length ? `; it declares ${declared.join(', ')}` : '; it declares no form'}`);
   }
+  // The form's own texts in the page's language.
+  const form = formIn(declaredForm, locale);
   const texts = formTexts(locale, own);
   const id = `konzilo-form-${name}`;
   const email = settings?.search?.publisher?.email || null;
@@ -104,8 +107,7 @@ export function formView(name, { forms, settings, locale, languageTag, base = '/
   // A text the form does not let an editor change is a post's last file's, from before the
   // site took that from editors, which the intake now refuses: the form's own stands.
   const editors = (form.editable ?? []).includes('button') && typeof given === 'string' && given.trim() !== '' ? given : null;
-  const declared = typeof form.button === 'string' ? form.button : (form.button?.[locale] ?? null);
-  const button = editors ?? declared ?? texts.send;
+  const button = editors ?? form.button ?? texts.send;
   // A link in a label to a path on the site leads below the page's base, as a body's does, so
   // that a preview's stays in the preview; one off the site stays as it is written.
   const prefix = base.replace(/\/$/, '');

@@ -20,7 +20,7 @@ import { intake } from '../src/intake/index.js';
 import { astroEnvironment, nodeSync, ORIGIN } from './lib/astro.js';
 import { unprinted } from './lib/html.js';
 import { namedImages, NOW } from './lib/intake.js';
-import { POSTS, TERMS, TITLE, translated, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
+import { FORM, POSTS, TERMS, TITLE, translated, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const template = join(core, 'site-template/files');
@@ -229,6 +229,22 @@ describe('the site in two languages the suites share', () => {
       assert.match(at(POSTS.page.en_GB.address), new RegExp(TITLE.en_GB));
       assert.match(at(POSTS.page.sv_SE.address), new RegExp(TITLE.sv_SE));
       assert.match(at(POSTS.child.sv_SE.address), /href="\/sv\/sidor\/om-oss\/"/);
+    });
+
+    test('draws the contact form on each language\'s page in that language: its name, its fields\' labels, help texts and options, and a label\'s link to a page in that language', () => {
+      for (const locale of ['en_GB', 'sv_SE']) {
+        const html = at(POSTS.page[locale].address);
+        const form = /<form [^>]*aria-label="([^"]*)"[^>]*>([\s\S]*?)<\/form>/.exec(html);
+        assert.ok(form, locale);
+        const [, name, inside] = form;
+        const words = (pattern) => [...inside.matchAll(pattern)].map(([, one]) => one.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
+        const expected = FORM[locale];
+        assert.equal(name, expected.label, locale);
+        for (const label of expected.fields) assert.ok(words(/<(?:label|legend)[^>]*>([\s\S]*?)<\/(?:label|legend)>/g).some((one) => one.startsWith(label)), `${locale}: ${label}`);
+        assert.deepEqual(words(/<p class="konzilo-form-help"[^>]*>([\s\S]*?)<\/p>/g), [expected.help], locale);
+        assert.deepEqual([...inside.matchAll(/<input type="radio"[^>]*value="([^"]*)"/g)].map(([, one]) => one), expected.options, locale);
+        assert.deepEqual([...inside.matchAll(/<a href="([^"]*)"/g)].map(([, one]) => one), [expected.link], locale);
+      }
     });
 
     test('answers each translation\'s other address with its own page: a redirect to it, or the page shown there', () => {

@@ -16,7 +16,7 @@ import { MailFailure } from '../src/service/smtp.js';
 import { openStore } from '../src/service/store.js';
 
 const forms = {
-  contact: { label: { en: 'Contact us', sv: 'Kontakta oss' }, fields: [{ name: 'name', kind: 'text' }, { name: 'email', kind: 'email' }, { name: 'message', kind: 'textarea' }] },
+  contact: { label: { en_GB: 'Contact us', sv_SE: 'Kontakta oss' }, fields: [{ name: 'name', kind: 'text' }, { name: 'email', kind: 'email' }, { name: 'message', kind: 'textarea' }] },
   note: { label: 'A note', fields: [] },
 };
 const SMTP = { adapter: 'smtp', smtp: { host: 'smtp.example.com', port: 587, security: 'starttls', username: 'site@example.com', password: 'a secret', sender: 'site@example.com' } };

@@ -51,8 +51,8 @@ describe('the submissions, for editors', () => {
   after(() => rmSync(folder, { recursive: true, force: true }));
 
   // A service for editors on `given`, a store as store.js opens one, at its own origin.
-  const serving = async (given, warn = () => {}) => {
-    const service = editorsService({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', control: buildControl(join(folder, 'control')), store: given, forms: () => site.forms, get: forgejo, warn });
+  const serving = async (given, warn = () => {}, described = site) => {
+    const service = editorsService({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', control: buildControl(join(folder, 'control')), store: given, forms: () => described.forms, site: () => described, get: forgejo, warn });
     const made = createServer((incoming, outgoing) => service.request(incoming, outgoing));
     await new Promise((go) => made.listen(0, '127.0.0.1', go));
     return { server: made, origin: `http://127.0.0.1:${made.address().port}` };
@@ -98,6 +98,7 @@ describe('the submissions, for editors', () => {
           { name: 'note', label: 'A note', count: 0 },
           { name: 'retired', label: 'retired', count: 1 },
         ],
+        severalLanguages: false,
       });
     });
   });
@@ -342,6 +343,56 @@ describe('the submissions, for editors', () => {
           for (const cell of readCsv(text, other).flat()) assert.doesNotMatch(cell, FORMULA, `${written} read by ${other}: ${JSON.stringify(cell)}`);
         }
       }
+    });
+  });
+
+  describe('a form\'s submissions on a site in several languages', () => {
+    // A form whose label and fields' labels are given by locale, but its email field's, one text.
+    const ask = {
+      label: { en_GB: 'Ask us', sv_SE: 'Fråga oss' },
+      fields: [
+        { name: 'topic', label: { en_GB: 'Topic', sv_SE: 'Ämne' }, kind: 'radio', options: [{ en_GB: 'Sales', sv_SE: 'Försäljning' }, 'Support'] },
+        { name: 'email', label: 'Email', kind: 'email' },
+        { name: 'privacy', label: { en_GB: 'I have read the [privacy policy](/en/privacy/)', sv_SE: 'Jag har läst [integritetspolicyn](/sv/integritet/)' }, kind: 'acceptance' },
+      ],
+    };
+    const several = siteDescription({ languages: ['en_GB', 'sv_SE'], types: { note: type }, forms: { ask } });
+    let other;
+    beforeEach(async () => {
+      other = await serving(store, () => {}, several);
+      store.keep(sent('2026-11-01T10:00:00Z', [field('topic', 'Topic', 'Sales'), field('phone', 'Phone', '+46 70 123'), field('email', 'Email', 'ada@example.com')], { form: 'ask' }));
+      store.keep(sent('2026-11-02T10:00:00Z', [field('topic', 'Ämne', 'Försäljning'), field('email', 'Email', 'bea@example.com'), field('privacy', 'Jag har läst integritetspolicyn', true)], { form: 'ask', language: 'sv-SE' }));
+      store.keep(sent('2026-11-03T10:00:00Z', [field('topic', 'Topic', 'Support'), field('email', 'Email', 'cy@example.com'), field('privacy', 'I have read the privacy policy', true)], { form: 'ask' }));
+    });
+    afterEach(async () => {
+      other.server.closeAllConnections();
+      await new Promise((go) => other.server.close(go));
+    });
+    const read = async (path) => fetch(`${other.origin}${path}`, { headers: MAY_WRITE });
+
+    test('names each form by its label as declared, which the page shows in the interface language, and says the site has several languages', async () => {
+      assert.deepEqual(await (await read('/_konzilo/submissions')).json(), { forms: [{ name: 'ask', label: { en_GB: 'Ask us', sv_SE: 'Fråga oss' }, count: 3 }], severalLanguages: true });
+    });
+
+    test('are each kept in the words sent, beside their language', async () => {
+      const { submissions } = await (await read('/_konzilo/submissions/ask')).json();
+      assert.deepEqual(submissions.map(({ language, fields }) => [language, fields.map(({ label }) => label)]), [
+        ['en-GB', ['Topic', 'Email', 'I have read the privacy policy']],
+        ['sv-SE', ['Ämne', 'Email', 'Jag har läst integritetspolicyn']],
+        ['en-GB', ['Topic', 'Phone', 'Email']],
+      ]);
+    });
+
+    test('as CSV have a column for each field, headed by its label in the main language, each cell in the words sent, a column of its own for a label the form no longer has, and each submission\'s language after its form', async () => {
+      const csv = async (query) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(await (await read(`/_konzilo/submissions/ask.csv?${query}`)).arrayBuffer());
+      assert.equal(await csv('separator=comma&language=en'), [
+        '﻿Sent at (UTC),Form,Language,Topic,Email,I have read the privacy policy,Phone',
+        '2026-11-03 10:00:00,Ask us,en-GB,Support,cy@example.com,Yes,',
+        '2026-11-02 10:00:00,Ask us,sv-SE,Försäljning,bea@example.com,Yes,',
+        '2026-11-01 10:00:00,Ask us,en-GB,Sales,ada@example.com,,\'+46 70 123',
+        '',
+      ].join('\r\n'));
+      assert.match(await csv('separator=semicolon&language=sv'), /^﻿Skickat \(UTC\);Formulär;Språk;Topic;Email;I have read the privacy policy;Phone\r\n2026-11-03 10:00:00;Fråga oss;en-GB;Support;/, 'the form by its label in the interface language, the fields\' by the main language\'s');
     });
   });
 

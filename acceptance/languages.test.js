@@ -18,7 +18,8 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
-import { declared, POSTS, TERMS, TITLE, translated, writeTwoLanguages } from '../tests/lib/two-languages.js';
+import { readCsv } from '../tests/lib/csv.js';
+import { declared, FORM, POSTS, TERMS, TITLE, translated, writeTwoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
 
@@ -194,6 +195,98 @@ describe('a site in two languages, in Compose', () => {
       }
     });
   }
+
+  // A form's texts are each language's (ADR 0045, ADR 0066): the contact form on the page in each
+  // language is drawn in that language, sent in each engine with JavaScript, and in one without, a
+  // choice from that language's options, and kept in the words the visitor read, beside the
+  // language; the Submissions page's CSV has a column for each field, headed by the main
+  // language's label, and each submission's language after its form.
+  describe('a visitor\'s form in each language', () => {
+    // What the service keeps of the contact form, newest first, read through its store in its own
+    // container.
+    const kept = () => JSON.parse(site.compose('exec', '-T', 'visitors', 'node', '--no-warnings', '--input-type=module', '-e', [
+      "import { openStore } from '/konzilo/src/service/store.js';",
+      "const store = openStore('/service-data/service.sqlite');",
+      "console.log(JSON.stringify(store.submissions('contact')));",
+      'store.close();',
+    ].join('\n')));
+    const sent = [];
+
+    // The page in `locale` in a browser of `engine`, its form checked as drawn in that language,
+    // filled in with the language's second option and `words` for a message, and sent.
+    const sendIn = async (engine, locale, { javaScript = true } = {}) => {
+      const expected = FORM[locale];
+      const address = POSTS.page[locale].address;
+      const words = `${engine} ${locale} ${javaScript ? 'with' : 'without'} JavaScript`;
+      await onTheSite(address, expected.label);
+      const browser = await ENGINES[engine].launch();
+      try {
+        const context = await browser.newContext({ javaScriptEnabled: javaScript, locale: TAG[locale] });
+        const page = await context.newPage();
+        await page.goto(`${site.origin.site}${address}`);
+        const form = page.getByRole('form', { name: expected.label });
+        await form.waitFor();
+        await form.getByRole('textbox', { name: expected.fields[0] }).fill(`Ada in ${engine}`);
+        await form.getByRole('textbox', { name: expected.fields[1] }).fill('ada@example.com');
+        await form.getByRole('radio', { name: expected.options[1] }).check();
+        await form.getByRole('textbox', { name: expected.fields[3] }).fill(words);
+        await form.getByRole('checkbox', { name: expected.fields[4] }).check();
+        assert.equal(await form.getByRole('link').getAttribute('href'), expected.link, `${engine}: ${locale}`);
+        if (javaScript) await page.waitForTimeout(3500);
+        await form.locator('button[type="submit"]').click();
+        const outcome = page.locator('#konzilo-form-contact-sent');
+        await outcome.waitFor({ state: 'visible' });
+        assert.equal((await outcome.textContent()).trim(), locale === 'sv_SE' ? 'Tack! Ditt meddelande är skickat.' : 'Thank you. Your message has been sent.', `${engine}: ${locale}`);
+        sent.push({ words, locale });
+      } finally {
+        await browser.close();
+      }
+    };
+
+    for (const engine of Object.keys(ENGINES)) {
+      test(`is drawn and sent in each language in ${engine}`, async () => {
+        for (const locale of ['en_GB', 'sv_SE']) await sendIn(engine, locale);
+        if (engine === 'chromium') await sendIn(engine, 'sv_SE', { javaScript: false });
+      }, { timeout: 300_000 });
+    }
+
+    test('is kept in the words the visitor read, beside the language, and downloads as CSV with a column for each field and the language after the form', async () => {
+      assert.ok(sent.length > 0, 'something sent');
+      const submissions = kept().filter(({ spam }) => spam === null).reverse();
+      assert.deepEqual(submissions.map(({ language, fields }) => [language, fields.find(({ name }) => name === 'message').value]), sent.map(({ words, locale }) => [TAG[locale], words]));
+      for (const { language, fields } of submissions) {
+        const locale = language === 'sv-SE' ? 'sv_SE' : 'en_GB';
+        assert.deepEqual(fields.map(({ label }) => label), FORM[locale].fields, language);
+        assert.equal(fields.find(({ name }) => name === 'topic').value, FORM[locale].options[1], language);
+      }
+
+      const authorization = { authorization: `token ${token}` };
+      assert.deepEqual(await (await get(`${site.origin.admin}/_konzilo/submissions`, { headers: authorization })).json(), {
+        forms: [{ name: 'contact', label: { en_GB: FORM.en_GB.label, sv_SE: FORM.sv_SE.label }, count: submissions.length }],
+        severalLanguages: true,
+      });
+      const csv = await (await get(`${site.origin.admin}/_konzilo/submissions/contact.csv?separator=comma&language=sv`, { headers: authorization })).text();
+      const [header, ...rows] = readCsv(csv.replace(/^﻿/, ''), ',');
+      assert.deepEqual(header, ['Skickat (UTC)', 'Formulär', 'Språk', ...FORM.en_GB.fields]);
+      assert.deepEqual(rows.map((row) => [row[1], row[2], row[5], row[6]]), [...sent].reverse().map(({ words, locale }) => [FORM.sv_SE.label, TAG[locale], FORM[locale].options[1], words]));
+
+      // The Submissions page names the form in the interface language and each submission's
+      // language under its moment.
+      const reader = await openEditor('chromium', site);
+      try {
+        await signIn(reader, site);
+        await reader.page.getByRole('radio', { name: 'Submissions', exact: true }).click();
+        await reader.page.getByRole('combobox', { name: 'Form' }).waitFor();
+        assert.equal(await reader.page.getByRole('option', { name: `${FORM.en_GB.label} (${submissions.length})` }).count(), 1);
+        for (const { words } of sent) await reader.page.getByText(words, { exact: true }).waitFor();
+        const languages = await reader.page.locator('dt:text-is("Language") + dd').allTextContents();
+        assert.deepEqual(languages, [...sent].reverse().map(({ locale }) => (locale === 'sv_SE' ? 'Swedish (Sweden)' : 'English (UK)')));
+        assert.deepEqual(reader.seen.errors, []);
+      } finally {
+        await reader.browser.close();
+      }
+    }, { timeout: 300_000 });
+  });
 
   test('saves a new entry of every collection in both languages through Forgejo, each language\'s file in its folder under one ID', async () => {
     session = await openEditor('chromium', site, { timeZone: 'Europe/Stockholm' });

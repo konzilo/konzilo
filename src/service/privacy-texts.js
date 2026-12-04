@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { RELEASE_CONSENT_REVISION } from '../build/release.js';
-import { CATALOGUES, catalogueFor, labelIn, languageSubtag, SOURCE_LANGUAGE, text, textParts } from '../catalogues.js';
+import { CATALOGUES, catalogueFor, languageSubtag, localeTextIn, SOURCE_LANGUAGE, text, textParts } from '../catalogues.js';
 import { CONSENT_STORAGE } from '../consent/registry.js';
 import { factWords, formatLocale } from '../consent/words.js';
 import rules from '../format/rules.json' with { type: 'json' };
@@ -174,7 +174,7 @@ export function privacySections({ revision, site, forms, retention, mailed, pers
   if (declared.length > 0) {
     add('forms', text(language, 'privacy.forms.heading'), [
       sentences(say('privacy.forms.kept'), mailed ? say('privacy.forms.mailed') : []),
-      ...declared.map((form) => say('privacy.forms.retention', { form: labelIn(form.label, language) ?? form.name, period: days(retention(form.name)) })),
+      ...declared.map((form) => say('privacy.forms.retention', { form: localeTextIn(form.label, tag ?? language) ?? form.name, period: days(retention(form.name)) })),
       say('privacy.forms.spam', { period: days(SPAM_DAYS) }),
     ], explain('privacy.forms.explanation'));
   }

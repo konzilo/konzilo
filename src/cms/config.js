@@ -24,7 +24,7 @@ import { framesOf } from './image/frames.js';
 import { STRUCTURE_WIDGET } from './structure/widget.js';
 import { AUTHORS_WIDGET } from './authors/widget.js';
 import { SCHEMA_WIDGET, SLUG_WIDGET, TEXT_WIDGET } from './parts/widgets.js';
-import { inCatalogue, labelIn, labelInPhrase, text } from '../catalogues.js';
+import { inCatalogue, labelIn, labelInPhrase, localeTextIn, text } from '../catalogues.js';
 import { BODY_WIDGET } from './body/widget.js';
 import { PUBLISHING_WIDGET } from './publishing/widget.js';
 import { SHARES_FIELD, SHARES_WIDGET } from './shares/widget.js';
@@ -90,9 +90,10 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   const several = description.languages.length > 1;
   const within = (extra) => (several ? extra : {});
   const { forms, editable } = declaredNames(description);
-  // What the body field's block menu offers of them: each form by its label, and the right to
-  // object where the site counts visits without storage before consent.
-  const formLabels = Object.fromEntries(Object.values(description.forms ?? {}).filter(Boolean).map((form) => [form.name, own(form.label)]));
+  // What the body field's block menu offers of them: each form by its label, in the interface
+  // language where the site has that language, else in its main language (localeTextIn()), and the
+  // right to object where the site counts visits without storage before consent.
+  const formLabels = Object.fromEntries(Object.values(description.forms ?? {}).filter(Boolean).map((form) => [form.name, localeTextIn(form.label, interfaceLanguage)]));
   const countsWithoutStorage = (description.consent?.departures ?? []).some(({ departure }) => departure === WITHOUT_STORAGE) ? { countsWithoutStorage: true } : {};
   // What the body field's internal links need (ADR 0035): every public host the site answers on,
   // whose addresses of posts and term pages become internal links, and what each type and taxonomy
@@ -277,7 +278,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       ...settingFields(zoned(group)),
       ...group.parts.map((one) => part(one.name, one.label, one.description, settingFields(one.settings))),
       ...(group.types === null ? [] : [part('types', say('perType'), null, group.types.map((one) => part(one.type, one.label, null, settingFields(one.settings))))]),
-      ...(group.each ?? []).map((one) => part(one.name, one.label, null, settingFields(one.settings))),
+      // A form's part by its label, one by locale in the interface language where the site has it.
+      ...(group.each ?? []).map((one) => part(one.name, localeTextIn(one.label, interfaceLanguage), null, settingFields(one.settings))),
     ];
     return part(group.name, group.label, group.description, parts);
   };

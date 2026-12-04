@@ -4,7 +4,7 @@
 // an Admin turns it on, and a submission whose turn comes while it is off, or while its form has
 // no recipients, is mailed to no one, then or later; spam never is.
 
-import { catalogueFor, labelIn, text } from '../catalogues.js';
+import { catalogueFor, localeTextIn, text } from '../catalogues.js';
 import { valueText } from '../submission-values.js';
 import { isEmailAddress } from './email-address.js';
 
@@ -26,14 +26,14 @@ const FIRST_WAIT = 60_000;
 const LONGEST_WAIT = 60 * 60_000;
 const GIVEN_UP_AFTER = 24 * 60 * 60_000;
 
-// The mail of a submission, in its page's language: { from, to, replyTo, subject, language, date,
+// The mail of a submission, in its page's language, the form named in it, as its fields are: { from, to, replyTo, subject, language, date,
 // text }. `form`: the form as the site declares it, or null for one it no longer does. `sender`:
 // the address an Admin names. `recipients`: the form's. It answers to the address the visitor gave
 // in the form's first email field, where there is one, and is dated when the submission was sent.
 export function submissionMail({ submission, form, sender, recipients }) {
   const language = catalogueFor(submission.language);
   const say = (name, values) => text(language, name, values);
-  const label = String(labelIn(form?.label ?? submission.form, submission.language));
+  const label = String(localeTextIn(form?.label ?? submission.form, submission.language));
   const box = { yes: say('submissions.yes'), no: say('submissions.no') };
   const emails = new Set((form?.fields ?? []).filter(({ kind }) => kind === 'email').map(({ name }) => name));
   const replyTo = submission.fields.find(({ name, value }) => emails.has(name) && isEmailAddress(value))?.value ?? null;

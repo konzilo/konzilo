@@ -117,6 +117,20 @@ export function labelIn(label, language) {
   return Object.hasOwn(label, subtag) ? label[subtag] : label[SOURCE_LANGUAGE];
 }
 
+// A text a site gives visitors, such as a form's, as its site description gives it, in a language,
+// a locale or a language tag: one text for every language, or texts by locale, in the site's
+// order, the main language's first, of which that locale's, else the first of that language's,
+// else the main language's. What is no text by locale, such as a list of a label's parts, is given
+// as it is.
+export function localeTextIn(given, language) {
+  if (given === null || typeof given !== 'object' || Array.isArray(given)) return given;
+  const locales = Object.keys(given);
+  const locale = typeof language === 'string' ? language.replaceAll('-', '_') : null;
+  const subtag = languageSubtag(language);
+  const chosen = locales.includes(locale) ? locale : (locales.find((one) => languageSubtag(one) === subtag) ?? locales[0]);
+  return given[chosen];
+}
+
 // A site's own label in the middle of a phrase, in a language, as labelIn() gives it: its first
 // letter lowered, but in an abbreviation, such as FAQ, which keeps its capitals.
 export function labelInPhrase(label, language) {

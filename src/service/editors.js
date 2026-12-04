@@ -21,6 +21,7 @@
 import { ADMINS_TEAM } from '../build/roles.js';
 import { publishStatus } from '../build/status.js';
 import { accountsControl } from '../accounts/control.js';
+import { localeTextIn } from '../catalogues.js';
 import { accessTo, accountName, CREDENTIAL, mayWrite, organisationTeams } from '../forgejo.js';
 import { UTC } from '../format/time-zone.js';
 import { FORM_NAME } from '../site-description.js';
@@ -448,6 +449,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     if (!await asAdmin(incoming, outgoing, adminOf)) return undefined;
     const declared = forms();
     const labelOf = (form) => declared[form]?.label ?? form;
+    const severalLanguages = (site()?.languages.length ?? 0) > 1;
     if (incoming.method === 'GET' && !asCsv) {
       const text = soughtOf(searchParams.get('text'));
       if (text === null) return answerJson(outgoing, 400, {});
@@ -455,6 +457,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       return answerJson(outgoing, 200, {
         submissions: submissions.map(({ id, form, sentAt, language, spam, fields }) => ({ id, form, label: labelOf(form), sentAt, language, spam: spam !== null, fields })),
         more,
+        severalLanguages,
       });
     }
     const ids = idsOf(searchParams.get('ids'));
@@ -463,12 +466,15 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     const separator = searchParams.get('separator');
     if (!Object.hasOwn(SEPARATORS, separator ?? '')) return answerJson(outgoing, 400, {});
     const chosen = store.chosen(ids);
+    const language = searchParams.get('language');
     return answerCsv(outgoing, 'personal-data', submissionsCsv({
-      labelOf,
+      labelOf: (form) => localeTextIn(labelOf(form), language),
+      fieldsOf: (form) => declared[form]?.fields,
+      several: severalLanguages,
       each: () => chosen,
       separator,
       timeZone: timeZoneOf(searchParams.get('timeZone')),
-      language: searchParams.get('language'),
+      language,
     }), warn);
   };
 
@@ -504,9 +510,10 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     if (!await mayWrite({ forgejo, repository, credential: incoming.headers.authorization, get })) return answerJson(outgoing, 401, {});
     const declared = forms();
     const counts = store.counts();
+    const severalLanguages = (site()?.languages.length ?? 0) > 1;
     if (below === '') {
       const named = [...Object.keys(declared), ...Object.keys(counts).filter((name) => !Object.hasOwn(declared, name))];
-      return answerJson(outgoing, 200, { forms: named.map((name) => ({ name, label: declared[name]?.label ?? name, count: counts[name] ?? 0 })) });
+      return answerJson(outgoing, 200, { forms: named.map((name) => ({ name, label: declared[name]?.label ?? name, count: counts[name] ?? 0 })), severalLanguages });
     }
     const [, name, asCsv] = /^\/([^/]+?)(\.csv)?$/.exec(below) ?? [];
     if (name === undefined || !FORM_NAME.test(name) || !(Object.hasOwn(declared, name) || Object.hasOwn(counts, name))) return answerJson(outgoing, 404, {});
@@ -517,12 +524,15 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       // would otherwise leave without its label's column.
       const reading = store.snapshot(name);
       try {
+        const language = searchParams.get('language');
         return await answerCsv(outgoing, name, submissionsCsv({
-          labelOf: () => declared[name]?.label ?? name,
+          labelOf: () => localeTextIn(declared[name]?.label, language) ?? name,
+          fieldsOf: () => declared[name]?.fields,
+          several: severalLanguages,
           each: () => reading.each(),
           separator,
           timeZone: timeZoneOf(searchParams.get('timeZone')),
-          language: searchParams.get('language'),
+          language,
         }), warn);
       } finally {
         reading.close();

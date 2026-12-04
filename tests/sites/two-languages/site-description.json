@@ -64,12 +64,13 @@
   },
   "forms": {
     "contact": {
-      "label": "Contact us",
+      "label": { "en_GB": "Write to the guild", "sv_SE": "Skriv till gillet" },
       "fields": [
-        { "name": "name", "label": "Name", "kind": "text", "required": true },
-        { "name": "email", "label": "Email", "kind": "email", "required": true },
-        { "name": "message", "label": "Message", "kind": "textarea", "required": true },
-        { "name": "privacy", "label": "I have read the privacy policy", "kind": "acceptance" }
+        { "name": "name", "label": { "en_GB": "Name", "sv_SE": "Namn" }, "kind": "text", "required": true },
+        { "name": "email", "label": "Email", "kind": "email", "required": true, "help": { "en_GB": "We answer within a day.", "sv_SE": "Vi svarar inom en dag." } },
+        { "name": "topic", "label": { "en_GB": "Topic", "sv_SE": "Ämne" }, "kind": "radio", "required": true, "options": [{ "en_GB": "Lamps", "sv_SE": "Lyktor" }, { "en_GB": "Ferries", "sv_SE": "Färjor" }, "Other"] },
+        { "name": "message", "label": { "en_GB": "Message", "sv_SE": "Meddelande" }, "kind": "textarea", "required": true },
+        { "name": "privacy", "label": { "en_GB": "I have read [about the guild](/en/pages/about-us/)", "sv_SE": "Jag har läst [om gillet](/sv/sidor/om-oss/)" }, "kind": "acceptance" }
       ]
     }
   }

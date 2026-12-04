@@ -2,6 +2,7 @@
 // person's submissions found by what they wrote, those an Admin chooses downloaded as CSV for the
 // person, and erased. It holds no React.
 
+import { siteText } from '../interface-language.js';
 import { askAsAdmin, fetching } from '../service.js';
 import { downloadCsvFrom } from '../submissions/client.js';
 
@@ -16,11 +17,13 @@ const answered = (method, query, { credential, ask }) => askAsAdmin(`${PERSONAL_
 });
 
 // The submissions that hold `text`, newest first, at most a hundred: { found: { submissions, more } },
-// each submission { id, form, label, sentAt, language, spam, fields }, or { adminOnly }, or null.
+// each submission { id, form, label, sentAt, language, spam, fields }, its form's label in the
+// interface language (siteText()), or { adminOnly }, or null.
 // An empty text finds nothing, and so asks only whether the one signed in may search.
 export async function findTheirs({ credential, text, ask = fetching() }) {
   const given = await answered('GET', text === '' ? {} : { text }, { credential, ask });
-  return given?.answer ? { found: given.answer } : given;
+  if (!given?.answer) return given;
+  return { found: { ...given.answer, submissions: given.answer.submissions.map((one) => ({ ...one, label: siteText(one.label) })) } };
 }
 
 // The submissions numbered `ids` erased: { erased }, how many, or { adminOnly }, or null.

@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { cmsConfig } from '../src/cms/config.js';
 import { lackingTranslations, startPageChoice } from '../src/cms/start-page/check.js';
 import { siteDescription } from '../src/site-description.js';
-import { declared, twoLanguages } from './lib/two-languages.js';
+import { inEnglishAlone, twoLanguages } from './lib/two-languages.js';
 
 const place = { forgejo: 'http://localhost:4403', repository: 'lantern/source', clientId: 'the-client', site: 'http://localhost:4401' };
 
@@ -17,11 +17,7 @@ test('looks for a translation of the chosen page in each language\'s folder of t
 });
 
 test('checks nothing on a site in one language', () => {
-  const one = declared();
-  delete one.languages;
-  one.language = 'en_GB';
-  for (const type of [...Object.values(one.types), ...Object.values(one.taxonomies ?? {})]) if (type.address && typeof type.address === 'object') type.address = type.address.en_GB;
-  assert.equal(startPageChoice(cmsConfig(siteDescription(one), place)), null);
+  assert.equal(startPageChoice(cmsConfig(siteDescription(inEnglishAlone()), place)), null);
 });
 
 test('names each language in which the chosen page has no source file, and none where it has one in each', async () => {
