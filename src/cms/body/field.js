@@ -6,6 +6,7 @@
 // field opens it as Markdown and says why. If the reader did not load, nothing can prove a
 // rewrite safe, so only a value the editor writes back to the byte opens in the editor.
 
+import { forPaneOf, paneLocaleOf } from '../form-language.js';
 import { PLACE_EVENT } from '../preview/paths.js';
 import { tellPreview } from './tell.js';
 
@@ -291,21 +292,22 @@ export function mountBodyField(host, { value: given, changed, elements, directiv
       frame.remove();
     },
   };
-  // A click on the preview's page, for whichever field holds that block: on a site in several
-  // languages, the one whose text it is. The field scrolls to the block and frames it for a
+  // A click on the preview's page, for the field that holds that block: on a site in several
+  // languages, the field of the language the preview shows, and no other. The field scrolls to the block and frames it for a
   // moment, outside the editor's own document, and leaves the focus and the cursor where they
   // were, so that a key pressed while looking around the page never lands in the text.
   const placed = ({ detail }) => {
-    if (!frame.isConnected || mode !== 'editor' || editor === null) return;
+    if (!frame.isConnected || mode !== 'editor' || editor === null || !forPaneOf(frame, detail.locale)) return;
     const block = editor.blockElement(detail);
     if (!block) return;
     block.scrollIntoView({ block: 'center' });
     ring(frame, block);
   };
-  // A click in the field, or the arrows moving to another block, shows that block in the preview.
+  // A click in the field, or the arrows moving to another block, shows that block in the preview
+  // of the field's language.
   const told = (event) => {
     const view = editor?.view;
-    if (mode === 'editor' && view?.dom.contains(event.target)) tellPreview(view, event);
+    if (mode === 'editor' && view?.dom.contains(event.target)) tellPreview(view, event, paneLocaleOf(frame));
   };
   if (withPreview) {
     globalThis.addEventListener(PLACE_EVENT, placed);
