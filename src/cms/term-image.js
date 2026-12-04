@@ -4,7 +4,8 @@
 // (config.js), and shows the main language's image in the others' forms, where only its alt text is
 // written (image/register.js). At Save each other language's file is given the main language's image
 // and focal point with its own alt text, and a save where a language's image has no alt text is
-// refused, naming the field and the language.
+// refused, naming the field and the language, as is one where a language holds the alt text of
+// another image than the main language's, which does not describe it.
 
 import { languageName, languageTag, say } from './interface-language.js';
 import { plain } from './plain.js';
@@ -17,7 +18,7 @@ const sameImage = (one, other) => JSON.stringify(one ?? null) === JSON.stringify
  * @param {Array<{ language: string, data: object }>} forms the form in each language, its values
  * @param {{ main: string, name: string }} field the main language's tag and the field's name
  * @returns {{ lacking: string[], images: Map<string, object | null> }} the languages whose image has
- *   no alt text, in the order of `forms`, and the image each other language is to hold where it holds
+ *   no alt text, or another image's, in the order of `forms`, and the image each other language is to hold where it holds
  *   another, null for none
  */
 export function imagesAtSave(forms, { main, name }) {
@@ -27,7 +28,9 @@ export function imagesAtSave(forms, { main, name }) {
   const images = new Map();
   for (const { language, data } of forms) {
     const own = plain(data?.[name]) ?? null;
-    if (chosen && !hasText(own?.alt)) lacking.push(language);
+    // An alt text written for another picture does not describe the chosen one.
+    const another = typeof own?.src === 'string' && own.src !== '' && own.src !== chosen?.src;
+    if (chosen && (!hasText(own?.alt) || another)) lacking.push(language);
     if (language === main) continue;
     const wanted = chosen ? { src: chosen.src, ...(hasText(own?.alt) ? { alt: own.alt } : {}), ...(chosen.focalPoint ? { focalPoint: chosen.focalPoint } : {}) } : null;
     if (!sameImage(own?.src ? own : null, wanted)) images.set(language, wanted);

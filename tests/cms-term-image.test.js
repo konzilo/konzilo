@@ -15,9 +15,17 @@ const forms = (english, swedish, german) => [
 const at = (english, swedish, german) => imagesAtSave(forms(english, swedish, german), { main: 'en-GB', name: 'image' });
 
 test('gives each other language the main language\'s image and focal point, with its own alt text', () => {
-  const { lacking, images } = at(portrait, { src: '/media/old-bbbbbbbbbb.webp', alt: 'Ada på kajen' });
+  const { lacking, images } = at(portrait, { src: portrait.src, alt: 'Ada på kajen' });
   assert.deepEqual(lacking, []);
   assert.deepEqual([...images], [['sv-SE', { ...portrait, alt: 'Ada på kajen' }]]);
+  assert.deepEqual([...at(portrait, { alt: 'Ada på kajen' }).images], [['sv-SE', { ...portrait, alt: 'Ada på kajen' }]], 'an alt text written before the image is followed');
+});
+
+// An alt text written for another picture does not describe the main language's, so it is no
+// alt text for it.
+test('names a language whose alt text was written for another image as one with no alt text', () => {
+  assert.deepEqual(at(portrait, { src: '/media/old-bbbbbbbbbb.webp', alt: 'Ada på kajen' }).lacking, ['sv-SE']);
+  assert.deepEqual(at(portrait, { ...portrait, focalPoint: { x: 0.9, y: 0.1 }, alt: 'Ada på kajen' }).lacking, [], 'another focal point leaves the picture as it is');
 });
 
 test('changes nothing where each language holds the main language\'s image already', () => {
