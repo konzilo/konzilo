@@ -527,7 +527,7 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         search = described ? searchPages(described) : [];
         if (search.length > 0) {
           if (typeof searchPage !== 'string') {
-            throw new Error(`Konzilo: the site description declares a search page at ${described.search.address}, which the site's design does not give in konzilo({ searchPage })`);
+            throw new Error(`Konzilo: the site description declares a search page at ${search[0]}, which the site's design does not give in konzilo({ searchPage })`);
           }
           for (const address of search) injectRoute({ pattern: address.replace(/\/$/, ''), entrypoint: componentAt(fileURLToPath(config.root), searchPage), prerender: true });
         }

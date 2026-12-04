@@ -1,3 +1,9 @@
 {
-  "rules": []
+  "rules": [
+    {
+      "from": "/sv/feed/",
+      "to": "/sv/flode/",
+      "status": 301
+    }
+  ]
 }

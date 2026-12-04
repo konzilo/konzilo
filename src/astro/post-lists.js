@@ -33,7 +33,7 @@ import { getCollection } from 'astro:content';
 import { presentations, site } from 'virtual:konzilo/post-lists';
 import { textsIn } from 'virtual:konzilo/texts';
 import { labelIn, textsOf } from '../catalogues.js';
-import { addressTemplate, listPageAddress, routeRest } from '../format/addresses.js';
+import { addressTemplate, listPageAddress, routeRest, unprefixedSearch } from '../format/addresses.js';
 import { NOT_FOUND } from '../format/not-found.js';
 import { readPostList, SECOND_PAGED_LIST } from '../format/post-list.js';
 import { british } from '../refusals.js';
@@ -453,7 +453,7 @@ async function wholeListOf(query, counted, language, types = [query.type]) {
     number: query.number,
     total: counted.total,
     terms,
-    search: searched ? `${base}${prefix}${described.search.address}` : null,
+    search: searched ? `${base}${prefix}${unprefixedSearch(described.search, language ?? languages[0] ?? null)}` : null,
   };
 }
 

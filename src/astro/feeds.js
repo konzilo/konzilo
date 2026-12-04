@@ -6,13 +6,14 @@
 // base of its own, has none.
 //
 // On a site in several languages each language has every feed of
-// its own, below its prefix, `/sv/feed/` and `/sv/category/{slug}/feed/`:
+// its own, below its prefix, at its address in that language where the
+// site gives one in each, `/sv/flode/` and `/sv/kategori/{slug}/flode/`:
 // it holds that language's posts alone, at their addresses in it, its
 // `<language>` is the language's tag, its link the language's start page,
 // and its title and description come from the language's settings, the
-// term's name in it. A feed's address without a prefix leads to the main
-// language's with a 301 (redirects.js), so that subscribers from the site's
-// one-language days keep getting it.
+// term's name in it. The main language's feed's address without a prefix
+// leads to it with a 301 (redirects.js), so that subscribers from the site's
+// one-language days keep getting it; another language's answers nothing.
 //
 // A type's feed holds its newest posts, a term's the newest posts that
 // carry the term of every type that takes the taxonomy and has a date and an
@@ -50,6 +51,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync 
 import { join, resolve } from 'node:path';
 import { htmlToHast } from 'satteri';
 import { labelIn } from '../catalogues.js';
+import { unprefixedFeed } from '../format/addresses.js';
 import { startFile } from '../format/start-page.js';
 import { POST_IDS_FILE, postIdsByPath } from '../format/write.js';
 import { contentFolder } from './collections.js';
@@ -85,21 +87,22 @@ const SEPARATOR = ' – ';
 // Astro gives it a route: `/feed`, `/category/[slug]/feed`, and `language`
 // the language whose posts it holds, as the site description gives it, or
 // null on a site that declares none. On a site in several languages each
-// language has each feed, at its address after the language's prefix,
-// `/sv/feed`, the languages in their order.
+// language has each feed, at its address in that language after the
+// language's prefix, `/sv/flode`, the languages in their order.
 export function siteFeeds({ types, taxonomies, languages = [] }) {
   const route = (address) => address.replace('{slug}', '[slug]').replace(/\/$/, '');
   const listed = (taxonomy) => Object.values(types).filter((type) => type.address !== null && hasDate(type)
     && type.fields.some((field) => field.kind === 'terms' && field.taxonomy?.name === taxonomy.name));
-  const declaring = (declared) => Object.values(declared ?? {}).filter((one) => typeof one?.feed === 'string');
+  const declaring = (declared) => Object.values(declared ?? {}).filter((one) => one?.feed != null);
   const declared = [
-    ...declaring(types).map((type) => ({ address: type.feed, type })),
-    ...declaring(taxonomies).map((taxonomy) => ({ address: taxonomy.feed, taxonomy, types: listed(taxonomy) })),
+    ...declaring(types).map((type) => ({ owner: type, feed: { type } })),
+    ...declaring(taxonomies).map((taxonomy) => ({ owner: taxonomy, feed: { taxonomy, types: listed(taxonomy) } })),
   ];
   const several = languages.length > 1;
-  return (several ? languages : [languages[0] ?? null]).flatMap((language) => declared.map((feed) => {
-    const address = several ? `/${language.prefix}${feed.address}` : feed.address;
-    return { ...feed, address, route: route(address), language };
+  return (several ? languages : [languages[0] ?? null]).flatMap((language) => declared.map(({ owner, feed }) => {
+    const own = unprefixedFeed(owner, language);
+    const address = several ? `/${language.prefix}${own}` : own;
+    return { address, ...feed, route: route(address), language };
   }));
 }
 

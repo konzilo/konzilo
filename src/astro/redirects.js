@@ -36,7 +36,7 @@ import { STATUS_CODES } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFrontmatter } from 'astro/markdown';
-import { contentValues, listPageOwners, publicAddress } from '../format/addresses.js';
+import { contentValues, listPageOwners, publicAddress, unprefixedFeed, unprefixedSearch } from '../format/addresses.js';
 import { PATTERNS, patternMatcher } from '../format/patterns.js';
 import {
   feedHolding, feedReason, fileRuleProblem, inOrder, isSource, keyOf, location, matcher, OTHER_ANSWERS, REDIRECT_STATUSES, REDIRECTS_FILE, reservedBy, SHOW,
@@ -103,18 +103,20 @@ export function siteRules(root, { pages = new Set() } = {}) {
       ? `${named(rule)} does not answer, since the site keeps that address for itself`
       : `${named(rule)} does not answer, since ${feedReason(feedOf(rule)).replace(/, so the rule does not answer$/, '')}`);
   }
-  // On a site in several languages the addresses of its feeds and its
-  // search page without a prefix, which each language has after its own
-  //, lead to the main language's, as the root leads to its start
-  // page: a term's feed for each term the main language's posts have. The
-  // site keeps them for itself.
-  const main = (address) => `/${languages[0].prefix}${address}`;
-  const mainTerms = (taxonomy) => termEntries(join(content, taxonomy.collection, languages[0].tag)).map(({ id }) => id);
+  // On a site in several languages the addresses of the main language's
+  // feeds and search page without its prefix, each at its address in the
+  // main language, lead to the main language's, as the root leads to its
+  // start page: a term's feed for each term the main language's posts have.
+  // The site keeps them for itself. Another language's address without its
+  // prefix leads nowhere.
+  const [mainLanguage] = languages;
+  const main = (address) => `/${mainLanguage.prefix}${address}`;
+  const mainTerms = (taxonomy) => termEntries(join(content, taxonomy.collection, mainLanguage.tag)).map(({ id }) => id);
   const leadingOn = !several ? [] : [
-    ...Object.values(types).filter((type) => typeof type?.feed === 'string').map((type) => type.feed),
-    ...Object.values(taxonomies).filter((taxonomy) => typeof taxonomy?.feed === 'string')
-      .flatMap((taxonomy) => mainTerms(taxonomy).map((slug) => taxonomy.feed.replace('{slug}', slug))),
-    ...(search ? [search.address] : []),
+    ...Object.values(types).map((type) => unprefixedFeed(type, mainLanguage)).filter(Boolean),
+    ...Object.values(taxonomies).filter((taxonomy) => taxonomy?.feed != null)
+      .flatMap((taxonomy) => mainTerms(taxonomy).map((slug) => unprefixedFeed(taxonomy, mainLanguage).replace('{slug}', slug))),
+    ...(search ? [unprefixedSearch(search, mainLanguage)] : []),
   ].map((from) => ({ from, to: main(from) }));
   const ledOn = new Set(leadingOn.map(({ from }) => keyOf(from)));
   const withPages = new Set(posts.filter((post) => post.pages).map(({ address }) => address));

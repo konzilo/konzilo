@@ -1,11 +1,11 @@
 {
   "languages": ["en_GB", "sv_SE"],
-  "search": { "address": "/search/" },
+  "search": { "address": { "en_GB": "/search/", "sv_SE": "/sok/" } },
   "types": {
     "article": {
       "collection": "articles",
       "address": { "en_GB": "/articles/{slug}/", "sv_SE": "/artiklar/{slug}/" },
-      "feed": "/feed/",
+      "feed": { "en_GB": "/feed/", "sv_SE": "/flode/" },
       "elements": ["paragraph", "heading", "list", "quote", "code", "table", "footnotes", "embed", "image", "gallery"]
     },
     "page": {
@@ -34,7 +34,7 @@
   },
   "taxonomies": {
     "authors": { "address": "/author/{slug}/" },
-    "category": { "address": { "en_GB": "/category/{slug}/", "sv_SE": "/kategori/{slug}/" }, "feed": "/category/{slug}/feed/" },
+    "category": { "address": { "en_GB": "/category/{slug}/", "sv_SE": "/kategori/{slug}/" }, "feed": { "en_GB": "/category/{slug}/feed/", "sv_SE": "/kategori/{slug}/flode/" } },
     "topics": { "address": "/topic/{slug}/", "feed": "/topic/{slug}/feed/" }
   },
   "presentations": {

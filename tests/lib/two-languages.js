@@ -1,6 +1,6 @@
 // The site in two languages the suites share: British English, `en_GB`, the main
-// language, and Swedish, `sv_SE`, each type with an address in each language, and content in both,
-// in tests/sites/two-languages/. Its site description is `site-description.json`, and its content
+// language, and Swedish, `sv_SE`, each type with an address in each language, its search page and
+// the article's and the category's feeds too, and content in both, in tests/sites/two-languages/. Its site description is `site-description.json`, and its content
 // `demo-content/`, published content files as a site repository's own demo content holds them
 // (ADR 0025), which Compose's seed takes into the source repository as an editor's saves leave
 // them, and which the intake gives back byte for byte (tests/two-languages.test.js).
@@ -36,7 +36,7 @@ export function inEnglishAlone() {
     if (Object.hasOwn(given, 'en_GB') && Object.hasOwn(given, 'sv_SE')) return given.en_GB;
     return Object.fromEntries(Object.entries(given).map(([key, value]) => [key, english(value)]));
   };
-  for (const name of ['types', 'taxonomies', 'forms']) if (one[name]) one[name] = english(one[name]);
+  for (const name of ['types', 'taxonomies', 'forms', 'search']) if (one[name]) one[name] = english(one[name]);
   return one;
 }
 
@@ -96,6 +96,18 @@ export const TERMS = Object.freeze({
     en_GB: { name: 'Ferries', address: '/en/topic/ferries/', file: 'topics/en-GB/ferries.json' },
   },
 });
+
+// Its search page and its feeds in each language, by locale, each at that language's words after
+// its prefix: the article's feed, and the category's feed of the term the posts hold, beside the
+// term's page; the topics' feed has one address in both. The site's own rule leads the Swedish
+// feed's address in English words, as a site that moved it would keep it, to its own.
+export const SEARCH = Object.freeze({ en_GB: '/en/search/', sv_SE: '/sv/sok/' });
+export const FEEDS = Object.freeze({
+  article: { en_GB: '/en/feed/', sv_SE: '/sv/flode/' },
+  category: { en_GB: '/en/category/harbours/feed/', sv_SE: '/sv/kategori/hamnar/flode/' },
+  topic: { en_GB: '/en/topic/lamps/feed/', sv_SE: '/sv/topic/lyktor/feed/' },
+});
+export const MOVED_FEED = Object.freeze({ from: '/sv/feed/', to: FEEDS.article.sv_SE });
 
 // Its publisher, in each language's settings, by locale: its name and street the same in each, and
 // its place, country and register in each language's words; its supervisory authority is given in
