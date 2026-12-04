@@ -8,7 +8,7 @@
 
 import { forPaneOf, paneLocaleOf } from '../form-language.js';
 import { PLACE_EVENT } from '../preview/paths.js';
-import { holdParts, showAlongside } from '../scroll-together.js';
+import { holdPieces, showAlongside } from '../scroll-together.js';
 import { blockByPath, bodyBlocks } from './place.js';
 import { tellPreview } from './tell.js';
 
@@ -324,8 +324,8 @@ export function mountBodyField(host, { value: given, changed, elements, directiv
     visual.addEventListener('keyup', told);
     // Its blocks, by their place among the body's blocks, which another language's form beside
     // it scrolls together with; none while it shows the Markdown.
-    holdParts(frame, {
-      parts: () => (mode === 'editor' && editor ? bodyBlocks(editor.view.state.doc).map(({ from }, at) => ({ key: String(at), element: drawn(from) })) : []),
+    holdPieces(frame, {
+      pieces: () => (mode === 'editor' && editor ? bodyBlocks(editor.view.state.doc).map(({ from }, at) => ({ key: String(at), element: drawn(from) })) : []),
       find: (path) => {
         const found = mode === 'editor' && editor ? blockByPath(editor.view.state.doc, path) : null;
         return found && drawn(found.pos);

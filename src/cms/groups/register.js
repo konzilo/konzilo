@@ -23,6 +23,7 @@
 // (copy/register.js), as Sveltia's menu of a field offers it.
 
 import { copiesInto } from '../copy/register.js';
+import { paneLocaleOf } from '../form-language.js';
 import { languageName, say } from '../interface-language.js';
 import { useReadOnly } from '../lock/read-only.js';
 import { plain } from '../plain.js';
@@ -195,7 +196,7 @@ export function registerGroups(CMS, config, groups = {}) {
     const slug = entry?.get?.('slug') ?? '';
     const seenAs = (pane) => `${entry?.get?.('collection')}/${slug}/${pane ?? ''}/${name}`;
     React.useEffect(() => {
-      const pane = host.current?.closest('[data-locale]')?.dataset.locale ?? null;
+      const pane = paneLocaleOf(host.current);
       setLocale(pane);
       if (slug && !firstSeen.has(seenAs(pane))) firstSeen.set(seenAs(pane), latest.current);
     }, [slug]);
@@ -246,9 +247,9 @@ export function registerGroups(CMS, config, groups = {}) {
         // A field with no label of its own keeps it, hidden, for the controls that name themselves
         // by it, which a screen reader still reads.
         const unlabelled = member.labelled === false;
-        // Marked as a part of the group, by which another language's form beside it scrolls
+        // Marked by its name within the group, by which another language's form beside it scrolls
         // together with it, field by field (scroll-together.js).
-        return h('div', { key: member.name, className: `konzilo-group-field${unlabelled ? ' konzilo-group-unlabelled' : ''}`, 'data-key-path': one ? name : `${name}.${member.name}`, 'data-konzilo-part': member.name, 'data-field-type': member.widget ?? 'string' },
+        return h('div', { key: member.name, className: `konzilo-group-field${unlabelled ? ' konzilo-group-unlabelled' : ''}`, 'data-key-path': one ? name : `${name}.${member.name}`, 'data-konzilo-line-up': member.name, 'data-field-type': member.widget ?? 'string' },
           unlabelled ? h('span', { id: `${id}-label`, hidden: true }, member.label) : h('div', { className: 'konzilo-group-label' },
             h('span', { id: `${id}-label` }, member.label),
             member.required === true && !followed ? h('span', { className: 'konzilo-group-required', 'aria-hidden': true }, '*') : null),

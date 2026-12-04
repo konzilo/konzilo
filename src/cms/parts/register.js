@@ -30,6 +30,7 @@
 // say another.
 
 import { breadcrumbOf, searchDescriptionOf, searchTitleOf, slugFrom, socialDescriptionOf, socialTitleOf, teaserHeadlineOf, teaserTextOf } from '../../format/article-parts.js';
+import { paneLocaleOf } from '../form-language.js';
 import { say } from '../interface-language.js';
 import { computedDefault } from '../groups/menu.js';
 import { postValues } from '../groups/values.js';
@@ -149,7 +150,7 @@ export function registerParts(CMS, config, { timeZone } = {}) {
     const live = useLiveAddress(entry, template, locale);
     // The language of the pane the field is in, on a site in several languages.
     React.useEffect(() => {
-      setLocale(input.current?.closest('[data-locale]')?.dataset.locale ?? null);
+      setLocale(paneLocaleOf(input.current));
     }, [open]);
     React.useEffect(() => {
       if (fallback !== 'searchTitle') return undefined;
@@ -233,7 +234,7 @@ export function registerParts(CMS, config, { timeZone } = {}) {
     const host = React.useRef(null);
     const [locale, setLocale] = React.useState(null);
     React.useEffect(() => {
-      setLocale(host.current?.closest('[data-locale]')?.dataset.locale ?? null);
+      setLocale(paneLocaleOf(host.current));
     }, []);
     const address = plain(field.get('address'));
     const template = typeof address === 'string' ? address : address?.[locale];
