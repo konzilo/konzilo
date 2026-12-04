@@ -28,19 +28,19 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #6e7781;
+  background: var(--konzilo-tone-quiet);
 }
 
 [data-tone="good"] > .konzilo-pane-state-dot {
-  background: #1a7f37;
+  background: var(--konzilo-tone-good);
 }
 
 [data-tone="busy"] > .konzilo-pane-state-dot {
-  background: #9a6700;
+  background: var(--konzilo-tone-busy);
 }
 
 [data-tone="bad"] > .konzilo-pane-state-dot {
-  background: #cf222e;
+  background: var(--konzilo-tone-bad);
 }
 
 .konzilo-pane-state-unseen {

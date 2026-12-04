@@ -90,6 +90,18 @@ describe('copying from the other pane\'s language, in chromium', () => {
     await menu.getByRole('menuitem', { name: FROM_ENGLISH }).click();
     // The Swedish body holds its own text, which the copy asks before it replaces.
     await question().getByText('Body already has content of its own in Swedish (Sweden).', { exact: false }).waitFor();
+    // The choice that writes over what a field holds stands apart from the safe ones, in Sveltia's
+    // colour of an error, light or dark.
+    const colourOf = (button) => button.evaluate((element) => getComputedStyle(element).color);
+    const danger = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('span'));
+      probe.style.color = 'var(--sui-error-foreground-color)';
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    });
+    assert.equal(await colourOf(question().getByRole('button', { name: 'Replace', exact: true })), danger);
+    assert.notEqual(await colourOf(question().getByRole('button', { name: 'Cancel', exact: true })), danger);
     await question().getByRole('button', { name: 'Replace', exact: true }).click();
     await body('sv-SE').locator('img').waitFor({ state: 'attached' });
     assert.equal(await body('sv-SE').locator('p').first().textContent(), 'The keepers light every lamp at dusk.');

@@ -58,7 +58,7 @@ function ask({ over, fills, sourceLanguage, targetLanguage }) {
     };
     const cancel = madeButton('konzilo-copy-button', say('copy.cancel'), actions, () => done(null));
     const empty = fills > 0 ? madeButton('konzilo-copy-button', say('copy.emptyOnly'), actions, () => done('empty')) : null;
-    madeButton('konzilo-copy-button', say(fills > 0 ? 'copy.overToo' : 'copy.over'), actions, () => done('over'));
+    madeButton('konzilo-copy-button konzilo-copy-button-over', say(fills > 0 ? 'copy.overToo' : 'copy.over'), actions, () => done('over'));
     dialog.onclose = () => done(null);
     if (!dialog.isConnected) document.body.append(dialog);
     dialog.showModal();

@@ -88,6 +88,17 @@ describe('each pane\'s header on a site in two languages, in chromium', () => {
       await state('sv_SE').getByText('Draft', { exact: true }).waitFor({ timeout: 30_000 });
       assert.equal(await state('en_GB').locator('[data-tone]').getAttribute('data-tone'), 'good');
       assert.equal(await state('sv_SE').locator('[data-tone]').getAttribute('data-tone'), 'quiet');
+      // The dot takes its tone's colour in Sveltia's theme, light or dark, as the publishing field does.
+      const themed = (name) => page.evaluate((property) => {
+        const probe = document.body.appendChild(document.createElement('span'));
+        probe.style.color = `var(${property})`;
+        const colour = getComputedStyle(probe).color;
+        probe.remove();
+        return colour;
+      }, name);
+      const dot = (locale) => state(locale).locator('.konzilo-pane-state-dot').evaluate((element) => getComputedStyle(element).backgroundColor);
+      assert.equal(await dot('en_GB'), await themed('--sui-success-foreground-color'));
+      assert.equal(await dot('sv_SE'), await themed('--sui-tertiary-foreground-color'));
       // Each named by its language for a screen reader.
       assert.equal(await state('sv_SE').getByRole('status').textContent(), 'Swedish (Sweden): Draft');
       assert.equal(await state('en_GB').getByText('Draft').count(), 0, 'and nothing of the other language');
