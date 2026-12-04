@@ -175,7 +175,7 @@ describe('a person\'s submissions, for Admins', () => {
     keepAdaAndBea();
     for (const path of ['/_konzilo/personal-data', '/_konzilo/personal-data?text=%20%20']) {
       const answer = await ask(path);
-      assert.deepEqual([answer.status, await answer.json()], [200, { submissions: [], more: false }], path);
+      assert.deepEqual([answer.status, await answer.json()], [200, { submissions: [], more: false, severalLanguages: false }], path);
       assert.equal((await ask(path, { headers: { authorization: 'token erik' } })).status, 403, path);
     }
   });

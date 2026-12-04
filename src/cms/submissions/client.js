@@ -4,7 +4,7 @@
 // not have is no answer. It holds no React.
 
 import { momentIn, valueText } from '../../submission-values.js';
-import { interfaceLanguage, languageTag, say } from '../interface-language.js';
+import { interfaceLanguage, languageTag, say, siteText } from '../interface-language.js';
 import { fetching } from '../service.js';
 
 const SUBMISSIONS_PATH = '/_konzilo/submissions';
@@ -21,8 +21,12 @@ async function answered(address, { credential, get }) {
   }
 }
 
-// Each form, { forms: [ { name, label, count } ] }, or null.
-export const readForms = ({ credential, get = fetching() }) => answered(SUBMISSIONS_PATH, { credential, get });
+// Each form, { forms: [ { name, label, count } ], severalLanguages }, each label in the interface
+// language (siteText()), and whether the site has several languages; or null.
+export async function readForms({ credential, get = fetching() }) {
+  const given = await answered(SUBMISSIONS_PATH, { credential, get });
+  return given && { ...given, forms: given.forms.map((form) => ({ ...form, label: siteText(form.label) })) };
+}
 
 // A form's submissions, newest first, from after the one numbered `before` where it is given:
 // { submissions: [ { id, sentAt, language, fields } ], more }, or null.

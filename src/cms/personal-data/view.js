@@ -59,7 +59,7 @@ function Found({ found, credential, onErased }) {
           h('input', { id, type: 'checkbox', checked: ticked.has(submission.id), onChange: (event) => tick(submission.id, event.target.checked) }),
           ' ', `${submission.label}, ${momentShown(submission.sentAt)}`,
           submission.spam ? ` (${say('personalData.spam')})` : ''),
-        h(SubmissionFields, { submission }));
+        h(SubmissionFields, { submission, severalLanguages: found.severalLanguages === true }));
     })));
 }
 

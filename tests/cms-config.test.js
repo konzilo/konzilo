@@ -136,6 +136,19 @@ test('tells a body\'s field each form\'s label, and whether the site counts visi
   assert.deepEqual(bodyOf(declared).formLabels, {});
 });
 
+test('tells a body\'s field each form\'s label in the interface language where the site has that language, else in its main language', () => {
+  const fields = [{ name: 'email', label: 'Email', kind: 'email', required: true }];
+  const { language: _one, ...declared } = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
+  declared.languages = ['sv_SE', 'en_GB'];
+  declared.forms = { contact: { label: { sv_SE: 'Kontakta oss', en_GB: 'Contact us' }, fields }, booking: { label: 'Book a call', fields } };
+  const formLabels = (language) => field(cmsConfig(siteDescription(structuredClone(declared)), { ...place, language }).collections.find((one) => one.name === 'pages').fields, 'body').formLabels;
+  assert.deepEqual(formLabels('en'), { contact: 'Contact us', booking: 'Book a call' });
+  assert.deepEqual(formLabels('sv'), { contact: 'Kontakta oss', booking: 'Book a call' });
+  declared.languages = ['sv_SE', 'fi_FI'];
+  declared.forms.contact.label = { sv_SE: 'Kontakta oss', fi_FI: 'Ota yhteyttä' };
+  assert.deepEqual(formLabels('en'), { contact: 'Kontakta oss', booking: 'Book a call' });
+});
+
 test('tells a body\'s field every public host the site answers on, and what each type and taxonomy a link may lead to is called, for internal links', () => {
   const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
   declared.taxonomies.topics.address = '/topics/{slug}/';

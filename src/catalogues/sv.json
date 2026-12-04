@@ -785,6 +785,7 @@
   "trigger.both": "{one} och {other}",
   "submissions.page": "Inskick",
   "submissions.form": "Formulär",
+  "submissions.language": "Språk",
   "submissions.sentAt": "Skickat ({timeZone})",
   "submissions.yes": "Ja",
   "submissions.no": "Nej",
