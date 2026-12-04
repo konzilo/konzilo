@@ -7,6 +7,7 @@
 // refused, naming the field and the language, as is one where a language holds the alt text of
 // another image than the main language's, which does not describe it.
 
+import { languageOfPath } from './form-language.js';
 import { languageName, languageTag, say } from './interface-language.js';
 import { plain } from './plain.js';
 import { refuseAtSave } from './refusals.js';
@@ -46,14 +47,12 @@ export function registerTermImage(CMS, config) {
     const field = (collection.fields ?? []).find((one) => one.chosenIn);
     return field ? [[collection.name, { name: field.name, label: field.label }]] : [];
   }));
-  // The language of a source file, by its folder.
-  const languageAt = (path) => (typeof path === 'string' && path.split('/').length > 2 ? path.split('/').at(-2) : null);
   CMS.registerEventListener({
     name: 'preSave',
     handler: ({ entry }) => {
       const field = fields[entry.get('collection')];
       if (!field) return undefined;
-      const own = languageAt(entry.get('path')) ?? main;
+      const own = languageOfPath(entry.get('path')) ?? main;
       const others = [...(entry.get('i18n')?.entries() ?? [])];
       const forms = [
         { language: own, data: plain(entry.get('data')) },

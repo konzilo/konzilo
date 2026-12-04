@@ -14,6 +14,7 @@
 //                    (term-image.js)
 
 import { signedInCredential } from '../credential.js';
+import { paneLocaleOf } from '../form-language.js';
 import { imageLibrary, pictureAddress } from '../body/library.js';
 
 import { DISPLAY_WIDTH_WIDGET, FOCAL_POINT_WIDGET, IMAGE_WIDGET, LOSSLESS_WIDGET } from './widget.js';
@@ -87,7 +88,7 @@ export function registerImageField(CMS, config) {
       };
     }, []);
     React.useEffect(() => {
-      if (chosenIn !== null) setPane(host.current?.closest('[data-locale]')?.dataset.locale ?? null);
+      if (chosenIn !== null) setPane(paneLocaleOf(host.current));
     }, []);
     React.useEffect(() => {
       live.current?.setFollowed(followed);

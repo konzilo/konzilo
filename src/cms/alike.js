@@ -11,6 +11,7 @@ import { GROUP_WIDGET } from './groups/widget.js';
 import { postValues } from './groups/values.js';
 import { PUBLISHING_WIDGET } from './publishing/widget.js';
 import { SHARES_WIDGET } from './shares/widget.js';
+import { languageOfPath } from './form-language.js';
 import { languageName, languageTag, say } from './interface-language.js';
 import { refuseAtSave } from './refusals.js';
 
@@ -54,8 +55,6 @@ export function notedAlike(config) {
 export function registerAlike(CMS, config, alike = {}) {
   const main = config.i18n?.default_locale ?? null;
   if (main === null) return;
-  // The language of a source file, by its folder.
-  const languageAt = (path) => (typeof path === 'string' && path.split('/').length > 2 ? path.split('/').at(-2) : null);
   CMS.registerEventListener({
     name: 'preSave',
     handler: ({ entry }) => {
@@ -64,7 +63,7 @@ export function registerAlike(CMS, config, alike = {}) {
       // The form in each language: the one Sveltia gives as the entry's own, the main language's
       // unless it has no file, and each other's.
       const forms = [
-        { language: languageAt(entry.get('path')) ?? main, data: postValues(entry.get('data')) },
+        { language: languageOfPath(entry.get('path')) ?? main, data: postValues(entry.get('data')) },
         ...[...(entry.get('i18n')?.entries() ?? [])].map(([language, held]) => ({ language, data: postValues(held?.get?.('data')) })),
       ];
       const differing = differingAlike(forms, fields, main);
