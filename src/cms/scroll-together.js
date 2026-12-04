@@ -186,6 +186,9 @@ function marked(event) {
   area.addEventListener('scroll', scrolled, { passive: true });
 }
 
+// Whether the reader has asked for less motion, which a scroll then honours by jumping.
+const lessMotion = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
 // From the field drawn at `frame`: the block or row at `path` was clicked, or moved to, and comes
 // into sight in the other form, where it is not in sight already.
 export function showAlongside(frame, path) {
@@ -200,7 +203,7 @@ export function showAlongside(frame, path) {
     // The form clicked in is the one scrolled, for Sveltia too, which then never moves it after
     // the other: a wheel of no distance, which Sveltia hears as a person's.
     area.dispatchEvent(new WheelEvent('wheel'));
-    other.scrollTo({ top: revealingTop(other, element, true), behavior: 'smooth' });
+    other.scrollTo({ top: revealingTop(other, element, true), behavior: lessMotion() ? 'instant' : 'smooth' });
   })));
 }
 
