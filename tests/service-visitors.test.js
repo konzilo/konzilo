@@ -183,6 +183,30 @@ describe('the service, for visitors', () => {
       assert.deepEqual(kept('note').map(({ language, fields }) => [language, fields[0].value]), [['sv-SE', 'From the root'], ['en-GB', 'Hello'], ['sv-SE', 'Hej']]);
     });
 
+    test('keeps the label and the choices in the words of the page\'s language, and takes a choice only from that language\'s options', async () => {
+      const ask = {
+        label: { en_GB: 'Ask us', sv_SE: 'Fråga oss' },
+        fields: [
+          { name: 'topic', label: { en_GB: 'Topic', sv_SE: 'Ämne' }, kind: 'radio', required: true, options: [{ en_GB: 'Sales', sv_SE: 'Försäljning' }, 'Support'] },
+          { name: 'interests', label: { en_GB: 'Interests', sv_SE: 'Intressen' }, kind: 'checkboxes', options: [{ en_GB: 'Web', sv_SE: 'Webb' }, { en_GB: 'Print', sv_SE: 'Tryck' }] },
+          { name: 'privacy', label: { en_GB: 'I have read the [privacy policy](/en/privacy/)', sv_SE: 'Jag har läst [integritetspolicyn](/sv/integritet/)' }, kind: 'acceptance' },
+        ],
+      };
+      site = described({ language: undefined, languages: ['en_GB', 'sv_SE'], forms: { contact, note, ask } });
+      const swedish = { topic: 'Försäljning', interests: ['Webb', 'Tryck'], privacy: true };
+
+      assert.deepEqual((await sendJson('ask', swedish, { page: '/sv/fraga/' })).json, { outcome: 'sent' });
+      assert.deepEqual((await sendJson('ask', swedish, { page: '/en/ask/' })).json, { outcome: 'invalid', fields: { topic: 'not-an-option', interests: 'not-an-option' } });
+      assert.deepEqual((await sendJson('ask', { topic: 'Sales', interests: ['Web'], privacy: true }, { page: '/ask/' })).json, { outcome: 'sent' }, 'a page with no language prefix is the main language\'s');
+      assert.deepEqual((await sendJson('ask', { topic: 'Support', privacy: true }, { page: '/sv/fraga/' })).json, { outcome: 'sent' }, 'a choice of one text in every language');
+
+      assert.deepEqual(kept('ask').map(({ language, fields }) => [language, fields.map(({ name, label, value }) => [name, label, value])]), [
+        ['sv-SE', [['topic', 'Ämne', 'Support'], ['interests', 'Intressen', []], ['privacy', 'Jag har läst integritetspolicyn', true]]],
+        ['en-GB', [['topic', 'Topic', 'Sales'], ['interests', 'Interests', ['Web']], ['privacy', 'I have read the privacy policy', true]]],
+        ['sv-SE', [['topic', 'Ämne', 'Försäljning'], ['interests', 'Intressen', ['Webb', 'Tryck']], ['privacy', 'Jag har läst integritetspolicyn', true]]],
+      ]);
+    });
+
     test('names each wrong field by the problem the page shows beside it, and keeps nothing', async () => {
       const wrong = {
         name: '   ',
