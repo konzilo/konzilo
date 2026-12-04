@@ -199,6 +199,17 @@ describe('the panes with a third language added', () => {
     for (const kind of [...Object.values(inThree.types), ...Object.values(inThree.taxonomies)]) {
       if (typeof kind.address === 'object' && kind.address !== null) kind.address = { ...kind.address, de_DE: `/de${kind.address.en_GB}` };
     }
+    // A text and an address given by locale give one in every language, the German its English.
+    const inGerman = (value) => {
+      if (Array.isArray(value)) return value.map(inGerman);
+      if (typeof value !== 'object' || value === null) return value;
+      if (typeof value.en_GB === 'string' && typeof value.sv_SE === 'string') return { ...value, de_DE: value.en_GB };
+      return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, inGerman(one)]));
+    };
+    for (const name of ['forms', 'search']) if (inThree[name]) inThree[name] = inGerman(inThree[name]);
+    for (const kind of [...Object.values(inThree.types), ...Object.values(inThree.taxonomies)]) {
+      if (kind.feed) kind.feed = inGerman(kind.feed);
+    }
     editor = await editorFor(siteDescription(inThree));
   }, { timeout: 120_000 });
 
