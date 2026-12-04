@@ -40,8 +40,9 @@ export const nameIn = (term, tag) => {
 export const termPageKey = (key, tag) => (tag ? `${key}\n${tag}` : key);
 export const termLedgerKey = (term, tag) => (tag ? `${tag}/${term.id}` : term.id);
 
-// A term's name, slug, parent and file in each language it has. A term with a problem
-// refuses the posts that use it, naming the term.
+// A term's name, slug, parent and file in each language it has, and on a site in several its
+// description and its image's alt text in each (languagesOf()). A term with a problem refuses the
+// posts that use it, naming the term.
 export function readTerms(run) {
   const { site, source } = run;
   const groups = groupBy(source.terms, (term) => `${term.taxonomy.collection}/${term.id}`);
@@ -61,10 +62,11 @@ export function readTerms(run) {
     if (group.some((one) => one.refusal)) term.problems.push(group.find((one) => one.refusal).refusal.reason);
     else if (!main && run.several) term.problems.push(say('refusal.term-main', { term: term.label, language: { language: mainTag } }));
     else if (name === '') term.problems.push(say('refusal.term-name', { term: first.id }));
-    const description = typeof value?.description === 'string' ? value.description.trim() : '';
+    const description = textOf(value?.description);
     term.description = description;
-    if (MARKUP.test(name) || MARKUP.test(description)) term.problems.push(say('refusal.term-markup', { term: term.label }));
+    if (MARKUP.test(name) || (!run.several && MARKUP.test(description))) term.problems.push(say('refusal.term-markup', { term: term.label }));
     term.image = imageOf(run, term, value?.image);
+    if (run.several) languagesOf(term, main);
     const slug = termSlug(value);
     term.slug = typeof slug === 'string' ? slug : '';
     if (!TERM_SLUG.test(term.slug) && name !== '') term.problems.push(say('refusal.term-slug', { term: term.label, slug: String(slug) }));
@@ -72,9 +74,8 @@ export function readTerms(run) {
     if (first.taxonomy.hierarchical && typeof value?.parent === 'string' && value.parent !== '') term.parent = value.parent;
     for (const one of group) {
       if (!run.several || one === main || !one.value) continue;
-      const differs = (field) => (typeof one.value[field] === 'string' ? one.value[field].trim() : '') !== (typeof value?.[field] === 'string' ? value[field].trim() : '');
       if (one.language === null) term.problems.push(say('refusal.term-language', { term: term.label, folder: one.tag ?? '' }));
-      else if (differs('description') || differs('parent') || imageKey(one.value.image) !== imageKey(value?.image)) term.problems.push(say('refusal.term-differs', { term: term.label, language: { language: one.tag } }));
+      else if (textOf(one.value.parent) !== textOf(value?.parent)) term.problems.push(say('refusal.term-differs', { term: term.label, language: { language: one.tag } }));
     }
     run.terms.set(key, term);
     run.termsById.set(first.id, term);
@@ -127,18 +128,55 @@ function slugsHeld(run) {
   }
 }
 
-// A term's problems in a language, by its tag: its own, and its slug's there.
-export const problemsIn = (term, tag) => [...term.problems, ...(term.slugProblems?.has(tag ?? null) ? [term.slugProblems.get(tag ?? null)] : [])];
+// A term's problems in a language, by its tag: its own, its slug's there, and its text's there.
+export const problemsIn = (term, tag) => [
+  ...term.problems,
+  ...(term.slugProblems?.has(tag ?? null) ? [term.slugProblems.get(tag ?? null)] : []),
+  ...(term.languages ? term.languages.get(tag)?.problems ?? term.withoutFile : []),
+];
+
+// A term's description and its image's alt text in each language it has a file in, on a site in
+// several, `term.languages` by tag, each { description, alt, problems, warnings }: each language's
+// own, which a page in that language shows. A description is optional, and a language without one
+// has none, with nothing said (ADR 0042, *No fallback*). The image is one for every language,
+// chosen in the main language's form: its master and its focal point are the main language's,
+// and another language's file that holds another, or an image where the main language's holds
+// none, is published with the main language's, with a warning; one that lacks the alt text, or
+// the image, takes the main language's alt text, with a warning. Markup in a language's
+// description or alt text refuses the posts in that language that use the term, naming the term,
+// and in the main language's alt text those in a language the term has no file in too, which
+// takes it, `term.withoutFile`.
+function languagesOf(term, main) {
+  term.languages = new Map();
+  term.withoutFile = MARKUP.test(term.image?.alt ?? '') ? [say('refusal.term-markup', { term: term.label })] : [];
+  const first = imageGiven(main?.value?.image);
+  for (const one of term.files) {
+    if (!one.value) continue;
+    const description = textOf(one.value.description);
+    const own = imageGiven(one.value.image);
+    const ownAlt = one === main ? term.image?.alt ?? '' : textOf(own.alt);
+    const alt = term.image ? ownAlt || term.image.alt : '';
+    const problems = [];
+    const warnings = [];
+    if (MARKUP.test(description) || MARKUP.test(alt)) problems.push(say('refusal.term-markup', { term: term.label }));
+    if (one !== main) {
+      const language = { language: one.tag };
+      if (own.src && imageKey(own) !== imageKey(first)) warnings.push(say('warning.term-image-differs', { term: term.label, language }));
+      else if (term.image && ownAlt === '') warnings.push(say('warning.term-alt-translation', { term: term.label, language }));
+    }
+    term.languages.set(one.tag, { description, alt, problems, warnings, file: one.path });
+  }
+}
+
+// A text a file holds, without spaces at its ends, or '' for none.
+const textOf = (value) => (typeof value === 'string' ? value.trim() : '');
 
 // Whether the ledger holds a term, by its key on a site in one language or in any of the site's.
 const knownTerm = (run, term) => [null, ...(run.several ? run.site.languages.map(({ tag }) => tag) : [])].some((tag) => Object.hasOwn(run.ledger.terms ?? {}, termLedgerKey(term, tag)));
 
-// A term's image as one language's file gives it, to tell whether two give the same: its
-// original, its alt text and its focal point, or '' for none.
-const imageKey = (value) => {
-  const image = imageGiven(value);
-  return image.src ? JSON.stringify([typeof image.src === 'string' ? image.src.trim() : image.src, typeof image.alt === 'string' ? image.alt.trim() : '', focalPointOf(image.focalPoint)]) : '';
-};
+// A term's image as one language's file gives it, to tell whether two choose the same: its
+// original and its focal point, or '' for none.
+const imageKey = (image) => (image.src ? JSON.stringify([typeof image.src === 'string' ? image.src.trim() : image.src, focalPointOf(image.focalPoint)]) : '');
 
 // A term's image, where its taxonomy offers one, read as a featured image is (readImage()):
 // { master, contents, alt, focalPoint, warning }, its master's name and bytes, its alt text,
@@ -154,7 +192,9 @@ function imageOf(run, term, given) {
   const image = readImage(given, (src) => masterFor(run, src, ''));
   if (image.withoutAlt) return problem(say('refusal.term-image-alt', { term: term.label }));
   if (image.reason) return problem(say('refusal.term-image', { term: term.label, reason: image.reason }));
-  if (MARKUP.test(image.alt)) return problem(say('refusal.term-markup', { term: term.label }));
+  // On a site in several languages, each language's alt text is checked as that language's
+  // (languagesOf()).
+  if (!run.several && MARKUP.test(image.alt)) return problem(say('refusal.term-markup', { term: term.label }));
   const { master, contents, warning } = image.master;
   return { master, contents, alt: image.alt, ...(image.focalPoint ? { focalPoint: image.focalPoint } : {}), warning };
 }
@@ -240,13 +280,17 @@ export function termFiles(run, files) {
     const inLanguage = term.byTag.get(tag);
     const own = typeof inLanguage?.name === 'string' && inLanguage.name.trim() !== '' ? inLanguage.name.trim() : null;
     if (tag && own === null) run.warnings.push(named({ file: `${term.taxonomy.collection}/${term.id}.json`, reason: say('warning.term-translation', { term: term.label, language: { language: language?.tag ?? tag } }) }));
+    // On a site in several languages, the description and the alt text in the language.
+    const there = tag ? term.languages?.get(tag) : null;
+    for (const reason of there?.warnings ?? []) run.warnings.push(named({ file: there.file, reason }));
+    const description = tag ? there?.description ?? '' : term.description;
     const parent = term.chain.length > 1 ? term.chain.at(-2) : null;
     const path = termFilePath(term, tag);
     const { image } = term;
     files.set(path, json({
       name: own ?? term.name,
-      ...(term.description ? { description: term.description } : {}),
-      ...(image ? { image: { src: `${climb(path)}media/${image.master}`, alt: image.alt, ...(image.focalPoint ? { focalPoint: image.focalPoint } : {}) } } : {}),
+      ...(description ? { description } : {}),
+      ...(image ? { image: { src: `${climb(path)}media/${image.master}`, alt: there?.alt || image.alt, ...(image.focalPoint ? { focalPoint: image.focalPoint } : {}) } } : {}),
       ...(parent ? { parent: `${folder}${slugIn(parent, tag)}` } : {}),
       ...(run.several && inLanguages.get(term.key) > 1 ? { [TRANSLATION_KEY]: term.translationKey } : {}),
     }));

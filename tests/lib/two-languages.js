@@ -58,12 +58,14 @@ export const POSTS = Object.freeze({
 });
 
 // Its terms with pages, each by its taxonomy, `alone` the one held in English alone: in each
-// language it has a page in, by locale, its name, its page's address and its content file. The
+// language it has a page in, by locale, its name, its page's address and its content file, and its
+// description and its image's alt text there where it has them, each language's own: the author
+// has a biography and a portrait in both, the category a description in English alone. The
 // category has an address in each language, the topics and the authors one in both, below their
 // prefixes; a term's files share their translation key, from which the seed gives them one ID.
 export const TERMS = Object.freeze({
   category: {
-    en_GB: { name: 'Harbours', address: '/en/category/harbours/', file: 'categories/en-GB/harbours.json' },
+    en_GB: { name: 'Harbours', address: '/en/category/harbours/', file: 'categories/en-GB/harbours.json', description: 'The harbours along the coast, and the lamps that light them.' },
     sv_SE: { name: 'Hamnar', address: '/sv/kategori/hamnar/', file: 'categories/sv-SE/hamnar.json' },
   },
   topic: {
@@ -71,8 +73,8 @@ export const TERMS = Object.freeze({
     sv_SE: { name: 'Lyktor', address: '/sv/topic/lyktor/', file: 'topics/sv-SE/lyktor.json' },
   },
   author: {
-    en_GB: { name: 'Mira Lund', address: '/en/author/mira-lund/', file: 'authors/en-GB/mira-lund.json' },
-    sv_SE: { name: 'Mira Lund', address: '/sv/author/mira-lund/', file: 'authors/sv-SE/mira-lund.json' },
+    en_GB: { name: 'Mira Lund', address: '/en/author/mira-lund/', file: 'authors/en-GB/mira-lund.json', description: 'Lights the lamps on the quay each winter evening, and writes down what she sees.', alt: 'Mira Lund’s lamps along the quay at dusk' },
+    sv_SE: { name: 'Mira Lund', address: '/sv/author/mira-lund/', file: 'authors/sv-SE/mira-lund.json', description: 'Tänder lyktorna på kajen varje vinterkväll och skriver ner vad hon ser.', alt: 'Mira Lunds lyktor längs kajen i skymningen' },
   },
   alone: {
     en_GB: { name: 'Ferries', address: '/en/topic/ferries/', file: 'topics/en-GB/ferries.json' },

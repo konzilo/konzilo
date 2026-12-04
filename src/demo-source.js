@@ -239,8 +239,10 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
       const term = JSON.parse(content);
       const { parent, ...rest } = term;
       const id = termIdOf(taxonomy.collection, within);
+      // Its image by its place in the media folder, as the editor writes it.
       const written = {
         ...rest,
+        ...(rest.image ? { image: toMedia(rest.image) } : {}),
         slug,
         ...(parent ? { parent: termIdOf(taxonomy.collection, parent) } : {}),
       };

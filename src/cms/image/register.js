@@ -9,6 +9,9 @@
 //   crop: [w, h]     the image is shown cropped to the size, with `safe: [w, h]` marked in the middle
 //   frames: [...]    a post's image: its value holds its focal point too, `focalPoint`, which the
 //                    field moves by these frames (frames.js), and which choosing copies
+//   chosenIn: tag    a term's image on a site in several languages: chosen in that language's
+//                    form, and in another's the image it holds there, with an alt text of its own
+//                    (term-image.js)
 
 import { signedInCredential } from '../credential.js';
 import { imageLibrary, pictureAddress } from '../body/library.js';
@@ -16,7 +19,7 @@ import { imageLibrary, pictureAddress } from '../body/library.js';
 import { DISPLAY_WIDTH_WIDGET, FOCAL_POINT_WIDGET, IMAGE_WIDGET, LOSSLESS_WIDGET } from './widget.js';
 import { displayWidthChoice, losslessChoice } from './entry-choices.js';
 import { DISPLAY_WIDTH_MOST } from '../../format/body.js';
-import { say } from '../interface-language.js';
+import { languageName, say } from '../interface-language.js';
 import { plain } from '../plain.js';
 import { refuseAtSave } from '../refusals.js';
 import { sourceOf, sourceReader } from '../source.js';
@@ -43,8 +46,15 @@ export function registerImageField(CMS, config) {
     const sized = (key) => { const pair = plain(field.get(key)); return Array.isArray(pair) ? { width: pair[0], height: pair[1] } : null; };
     const host = React.useRef(null);
     const live = React.useRef(null);
-    const latest = React.useRef({ onChange, addFile, value, standIn, standInPoint, lossless });
-    latest.current = { onChange, addFile, value, standIn, standInPoint, lossless };
+    // In another language's pane than the one the image is chosen in, the image that one holds now,
+    // which the entry Sveltia hands a pane holds among its other languages' values.
+    const chosenIn = plain(field.get('chosenIn')) ?? null;
+    const [pane, setPane] = React.useState(null);
+    const following = chosenIn !== null && pane !== null && pane !== chosenIn;
+    const chosen = following ? plain(entry?.getIn?.(['i18n', chosenIn, 'data', field.get('name')])) ?? null : null;
+    const followed = following ? { value: chosen, words: say('image.chosenIn', { language: languageName(chosenIn) }) } : null;
+    const latest = React.useRef({ onChange, addFile, value, standIn, standInPoint, lossless, followed });
+    latest.current = { onChange, addFile, value, standIn, standInPoint, lossless, followed };
     React.useEffect(() => {
       let gone = false;
       void import('./field.js').then(({ mountImageField }) => {
@@ -69,12 +79,19 @@ export function registerImageField(CMS, config) {
           chosenDisplayWidth: (width) => displayWidthChoice.tell(width),
         });
         live.current.setStandIn(latest.current.standIn, latest.current.standInPoint);
+        live.current.setFollowed(latest.current.followed);
       });
       return () => {
         gone = true;
         live.current?.destroy();
       };
     }, []);
+    React.useEffect(() => {
+      if (chosenIn !== null) setPane(host.current?.closest('[data-locale]')?.dataset.locale ?? null);
+    }, []);
+    React.useEffect(() => {
+      live.current?.setFollowed(followed);
+    }, [following, JSON.stringify(chosen)]);
     React.useEffect(() => {
       live.current?.setValue(plain(value));
     }, [value]);

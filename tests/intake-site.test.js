@@ -555,22 +555,112 @@ test('keeps its master while the term\'s file names it, a refused post\'s kept o
     }
   });
 
-  test('is the same in each language\'s file of a term, with its alt text, as its description is', () => {
-    const languages = { ...declared, language: undefined, languages: ['sv_SE', 'en_GB'] };
-    const image = { src: '/media/ada-portrait-aaaaaaaaaa.jpg', alt: 'Ada på kajen' };
-    const files = (english) => ({
-      'authors/sv-SE/adaadaadaada.json': { name: 'Ada Lind', image },
-      'authors/en-GB/adaadaadaada.json': { name: 'Ada Lind', ...(english === undefined ? {} : { image: english }) },
-      'articles/sv-SE/aaaaaaaaaaaa.md': story({ authors: ['adaadaadaada'] }),
-      'articles/en-GB/aaaaaaaaaaaa.md': story({ authors: ['adaadaadaada'] }),
-    });
-    const same = run(files(image), languages);
-    assert.deepEqual(same.refusals, []);
-    assert.equal(JSON.parse(written(same)['authors/en-GB/ada-lind.json']).image.src, '../../media/ada-portrait-aaaaaaaaaa.webp');
-    assert.deepEqual(JSON.parse(written(same)['authors/en-GB/ada-lind.json']).image, JSON.parse(written(same)['authors/sv-SE/ada-lind.json']).image);
-    for (const english of [{ ...image, alt: 'Ada on the quay' }, undefined]) {
-      assert.deepEqual([...new Set(run(files(english), languages).refusals.map(({ name }) => name))], ['refusal.term-differs']);
+});
+
+// On a site in several languages a term's description, and its image's alt text, are each
+// language's own; its image's master and focal point, and its parent, are one for every language.
+describe('a term in several languages', () => {
+  const languages = {
+    languages: ['en_GB', 'sv_SE'],
+    images: { smallestWidth: 400, displayWidth: 1280 },
+    types: { article: { collection: 'articles', address: '/{slug}/', elements: ['paragraph'] } },
+  };
+  const story = (fields) => sourcePost({ title: 'A story', slug: 'a-story', status: 'published', headline: 'A story', ...fields }, 'Text.');
+  const portrait = { src: '/media/ada-portrait-aaaaaaaaaa.jpg', alt: 'Ada on the quay', focalPoint: { x: 0.25, y: 0.5 } };
+  // Ada Lind in English and Swedish, `english` and `swedish` her files' other keys, each language's
+  // article naming her.
+  const ada = (english, swedish, more = {}) => run({
+    'authors/en-GB/adaadaadaada.json': { name: 'Ada Lind', ...english },
+    'authors/sv-SE/adaadaadaada.json': { name: 'Ada Lind', ...swedish },
+    'articles/en-GB/aaaaaaaaaaaa.md': story({ authors: ['adaadaadaada'] }),
+    'articles/sv-SE/aaaaaaaaaaaa.md': story({ authors: ['adaadaadaada'] }),
+    ...more,
+  }, languages);
+  const fileIn = (result, tag) => JSON.parse(written(result)[`authors/${tag}/ada-lind.json`] ?? 'null');
+  const warned = (result) => result.warnings.filter(({ name }) => name.startsWith('warning.term')).map(({ name, file, values }) => [name, file, values?.term, values?.language?.language]);
+
+  test('writes each language\'s description into its own file, refusing nothing and warning of nothing', () => {
+    const result = ada({ description: ' Keeps the harbour\'s history. ' }, { description: 'Skriver hamnens historia.' });
+    assert.deepEqual(result.refusals, []);
+    assert.deepEqual(warned(result), []);
+    assert.equal(fileIn(result, 'en-GB').description, 'Keeps the harbour\'s history.');
+    assert.equal(fileIn(result, 'sv-SE').description, 'Skriver hamnens historia.');
+  });
+
+  test('writes no description into a language\'s file where the term has none there, with nothing refused or warned of', () => {
+    for (const [english, swedish, has] of [[{ description: 'Keeps the history.' }, {}, 'en-GB'], [{}, { description: 'Skriver historien.' }, 'sv-SE']]) {
+      const result = ada(english, swedish);
+      assert.deepEqual(result.refusals, []);
+      assert.deepEqual(warned(result), []);
+      for (const tag of ['en-GB', 'sv-SE']) assert.equal('description' in fileIn(result, tag), tag === has, tag);
     }
+  });
+
+  test('writes the image\'s alt text each language\'s own, its master and focal point the same in each', () => {
+    const result = ada({ image: portrait }, { image: { ...portrait, alt: 'Ada på kajen' } });
+    assert.deepEqual(result.refusals, []);
+    assert.deepEqual(warned(result), []);
+    assert.deepEqual(fileIn(result, 'en-GB').image, { src: '../../media/ada-portrait-aaaaaaaaaa.webp', alt: 'Ada on the quay', focalPoint: { x: 0.25, y: 0.5 } });
+    assert.deepEqual(fileIn(result, 'sv-SE').image, { src: '../../media/ada-portrait-aaaaaaaaaa.webp', alt: 'Ada på kajen', focalPoint: { x: 0.25, y: 0.5 } });
+  });
+
+  test('publishes a language whose file lacks the alt text, or the image, with the main language\'s, and warns, naming the term and the language', () => {
+    for (const swedish of [{ image: { src: portrait.src, focalPoint: portrait.focalPoint } }, { image: { ...portrait, alt: '  ' } }, {}]) {
+      const result = ada({ image: portrait }, swedish);
+      assert.deepEqual(result.refusals, [], JSON.stringify(swedish));
+      assert.deepEqual(fileIn(result, 'sv-SE').image, fileIn(result, 'en-GB').image, JSON.stringify(swedish));
+      assert.deepEqual(warned(result), [['warning.term-alt-translation', 'authors/sv-SE/adaadaadaada.json', 'Ada Lind', 'sv-SE']], JSON.stringify(swedish));
+    }
+  });
+
+  test('publishes a language whose file holds another master or focal point with the main language\'s, and warns, naming the term and the language', () => {
+    const others = [
+      { image: { ...portrait, src: '/media/ada-elsewhere-bbbbbbbbbb.jpg', alt: 'Ada på kajen' } },
+      { image: { ...portrait, focalPoint: { x: 0.9, y: 0.1 }, alt: 'Ada på kajen' } },
+    ];
+    for (const swedish of others) {
+      const result = ada({ image: portrait }, swedish);
+      assert.deepEqual(result.refusals, [], JSON.stringify(swedish));
+      assert.deepEqual(fileIn(result, 'sv-SE').image, { src: '../../media/ada-portrait-aaaaaaaaaa.webp', alt: 'Ada på kajen', focalPoint: { x: 0.25, y: 0.5 } });
+      assert.deepEqual(warned(result), [['warning.term-image-differs', 'authors/sv-SE/adaadaadaada.json', 'Ada Lind', 'sv-SE']], JSON.stringify(swedish));
+      assert.deepEqual(Object.keys(written(result)).filter((path) => path.startsWith('media/')), ['media/ada-portrait-aaaaaaaaaa.webp'], 'and no other master');
+    }
+    const none = ada({}, { image: { ...portrait, alt: 'Ada på kajen' } });
+    assert.deepEqual(none.refusals, []);
+    assert.equal('image' in fileIn(none, 'sv-SE'), false, 'where the main language has none, no language has one');
+    assert.deepEqual(warned(none), [['warning.term-image-differs', 'authors/sv-SE/adaadaadaada.json', 'Ada Lind', 'sv-SE']]);
+  });
+
+  // Translations go out together by default (ADR 0084), so the articles' are uncoupled here.
+  test('holds back the posts in a language whose description or alt text holds markup, and those in the others not', () => {
+    const uncoupled = {
+      'articles/en-GB/aaaaaaaaaaaa.md': story({ authors: ['adaadaadaada'], translationsTogether: false }),
+      'articles/sv-SE/aaaaaaaaaaaa.md': story({ authors: ['adaadaadaada'], translationsTogether: false }),
+    };
+    for (const swedish of [{ description: 'Skriver <b>historien</b>.' }, { image: { ...portrait, alt: 'Ada <em>på</em> kajen' } }]) {
+      const result = ada({ image: portrait, description: 'Keeps the history.' }, swedish, uncoupled);
+      assert.deepEqual(result.refusals.map(({ name, file, message }) => [name, file, /Ada Lind/.test(message)]), [['refusal.term-markup', 'articles/sv-SE/aaaaaaaaaaaa.md', true]], JSON.stringify(swedish));
+      assert.ok(fileIn(result, 'en-GB'), 'the English article and its author are published');
+    }
+    const english = ada({ description: 'Keeps <b>the</b> history.' }, { description: 'Skriver historien.' }, uncoupled);
+    assert.deepEqual(english.refusals.map(({ name, file }) => [name, file]), [['refusal.term-markup', 'articles/en-GB/aaaaaaaaaaaa.md']]);
+    assert.equal(fileIn(english, 'sv-SE').description, 'Skriver historien.');
+    const alone = run({
+      'authors/en-GB/adaadaadaada.json': { name: 'Ada Lind', image: { ...portrait, alt: 'Ada <em>on</em> the quay' } },
+      'articles/sv-SE/aaaaaaaaaaaa.md': story({ authors: ['adaadaadaada'] }),
+    }, languages);
+    assert.deepEqual(alone.refusals.map(({ name, file }) => [name, file]), [['refusal.term-markup', 'articles/sv-SE/aaaaaaaaaaaa.md']], 'a language without a file takes the main language\'s alt text, markup and all');
+  });
+
+  test('still refuses a parent that differs between languages, naming the term and the language', () => {
+    const result = run({
+      'categories/en-GB/newsnewsnews.json': { name: 'News' },
+      'categories/sv-SE/newsnewsnews.json': { name: 'Nyheter' },
+      'categories/en-GB/locallocallo.json': { name: 'Local', parent: 'newsnewsnews', description: 'Close by.' },
+      'categories/sv-SE/locallocallo.json': { name: 'Lokalt', description: 'Nära.' },
+      'articles/en-GB/aaaaaaaaaaaa.md': story({ category: 'locallocallo' }),
+    }, languages);
+    assert.deepEqual(result.refusals.map(({ name, values }) => [name, values.term, values.language?.language]), [['refusal.term-differs', 'Local', 'sv-SE']]);
   });
 });
 
