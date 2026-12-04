@@ -18,8 +18,11 @@
 // Each field's control is given `group` too, { values, change(patch) }, what the group's fields
 // hold now and a change of several of them at once, which a control of the core's may use.
 // Sveltia's own heading and menu of the field are left out (group.css), since the group's are
-// the core's: Revert Changes, Restore Default and Clear, over every field it covers (menu.js).
+// the core's: Revert Changes, Restore Default and Clear, over every field it covers (menu.js), and
+// on a site in several languages, for a group written in each, Copy from each other language
+// (copy/register.js), as Sveltia's menu of a field offers it.
 
+import { copiesInto } from '../copy/register.js';
 import { languageName, say } from '../interface-language.js';
 import { useReadOnly } from '../lock/read-only.js';
 import { plain } from '../plain.js';
@@ -54,10 +57,16 @@ export function registerGroups(CMS, config, groups = {}) {
   }, { capture: true });
 
   // A group's menu: a button, and the actions it offers, each greyed where it would change
-  // nothing, worked out as the menu opens.
-  function GroupMenu({ id, label, actionsNow, act }) {
+  // nothing, worked out as the menu opens: first the copies from other languages, where it has
+  // any, then the group's own actions.
+  function GroupMenu({ id, label, actionsNow, copiesNow, act }) {
     const [open, setOpen] = React.useState(false);
     const [actions, setActions] = React.useState(null);
+    const [copies, setCopies] = React.useState([]);
+    const opened = () => {
+      setActions(actionsNow());
+      setCopies(copiesNow());
+    };
     const button = React.useRef(null);
     const menu = React.useRef(null);
     const items = () => [...(menu.current?.querySelectorAll('[role="menuitem"]') ?? [])];
@@ -103,18 +112,32 @@ export function registerGroups(CMS, config, groups = {}) {
         'aria-expanded': open,
         'aria-controls': open ? `${id}-menu` : undefined,
         onClick: () => {
-          if (!open) setActions(actionsNow());
+          if (!open) opened();
           setOpen(!open);
         },
         onKeyDown: (event) => {
           if (event.key === 'ArrowDown' && !open) {
             event.preventDefault();
-            setActions(actionsNow());
+            opened();
             setOpen(true);
           }
         },
       }, h('span', { 'aria-hidden': true }, '⋮')),
       open && actions ? h('div', { ref: menu, id: `${id}-menu`, role: 'menu', className: 'konzilo-group-popup', 'aria-label': `${say('groups.menu')}: ${label}`, onKeyDown: move },
+        copies.map((copy) => h('button', {
+          key: `copy-${copy.locale}`,
+          type: 'button',
+          role: 'menuitem',
+          tabIndex: -1,
+          className: 'konzilo-group-action',
+          'aria-disabled': !copy.copies,
+          onClick: () => {
+            if (!copy.copies) return;
+            close();
+            void copy.copy();
+          },
+        }, copy.label)),
+        copies.length > 0 ? h('div', { role: 'separator', className: 'konzilo-group-separator' }) : null,
         ACTIONS.map(([action, words]) => h('button', {
           key: action,
           type: 'button',
@@ -177,6 +200,9 @@ export function registerGroups(CMS, config, groups = {}) {
       if (slug && !firstSeen.has(seenAs(pane))) firstSeen.set(seenAs(pane), latest.current);
     }, [slug]);
     const read = slug ? firstSeen.get(seenAs(locale)) ?? null : null;
+    // On a site in several languages, a group written in each copies from the others.
+    const translated = [true, 'translate'].includes(plain(field.get('i18n')));
+    const copiesNow = () => (translated ? copiesInto(host.current, name, locale) : []);
     const actionsNow = () => actionsOf({ fields, value: latest.current, read: read ?? (slug ? latest.current : null), data: postValues(entry?.get?.('data')) });
 
     // A group alike in each language is changed in the site's first language alone, and shows
@@ -191,7 +217,7 @@ export function registerGroups(CMS, config, groups = {}) {
     }));
 
     return h('div', { ref: host, className: 'konzilo-group', 'data-group': name },
-      followed || readOnly ? null : h(GroupMenu, { id: forID, label, actionsNow, act: write }),
+      followed || readOnly ? null : h(GroupMenu, { id: forID, label, actionsNow, copiesNow, act: write }),
       plain(field.get('heading')) === true ? h('h3', { className: 'konzilo-group-heading' }, label) : null,
       // Where it is written, which the read-only fields alone do not say (ADR 0042).
       followed ? h('p', { className: 'konzilo-group-hint konzilo-group-alike' }, say('groups.alike', { language: languageName(defaultLocale) })) : null,

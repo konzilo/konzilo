@@ -1,0 +1,9 @@
+/* The question before a copy from another language writes over what a field holds (register.js),
+   in Sveltia's colours, so that it follows light and dark mode. */
+.konzilo-copy-question { box-sizing: border-box; width: min(520px, calc(100vw - 32px)); padding: 16px 20px; border: 1px solid var(--sui-secondary-border-color, #a8a8a8); border-radius: 8px; background: var(--sui-primary-background-color, #fff); color: var(--sui-primary-foreground-color, #222); font: 14px/1.5 system-ui, sans-serif; }
+.konzilo-copy-question::backdrop { background: rgb(0 0 0 / 40%); }
+.konzilo-copy-question h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+.konzilo-copy-question p { margin: 0; }
+.konzilo-copy-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.konzilo-copy-button { padding: 3px 10px; border: 1px solid var(--sui-secondary-border-color, #a8a8a8); border-radius: 4px; background: var(--sui-secondary-background-color, #f5f5f5); color: inherit; font: inherit; cursor: pointer; }
+.konzilo-copy-button:focus-visible { outline: 2px solid var(--sui-primary-accent-color, #1a73e8); outline-offset: 1px; }
