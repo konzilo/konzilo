@@ -96,12 +96,12 @@ export function holdAddresses(run) {
       refuse(run, post, { field: 'parent', reason: place.reason });
       continue;
     }
-    // The start page an Admin chose is at the start page's address, its file at the content
-    // folder's root, and its path stays its children's.
+    // The start page an Admin chose is at the start page's address, in its language's on a site
+    // in several, its file named by its type, and its path stays its children's.
     post.place = {
       name: place.name,
-      file: post.startPage ? startFile(post.type) : `${post.type.collection}/${post.tag ? `${post.tag}/` : ''}${place.name}.md`,
-      address: post.startPage ? START_ADDRESS : publicAddress(post.type, addressValues(post, run, place.name), post.language),
+      file: post.startPage ? startFile(post.type, run.several ? post.tag : null) : `${post.type.collection}/${post.tag ? `${post.tag}/` : ''}${place.name}.md`,
+      address: post.startPage ? startAddressOf(post, run) : publicAddress(post.type, addressValues(post, run, place.name), post.language),
     };
     if (post.place.address) claim(keyOf(post.place.address), { post });
     claim(`file:${post.place.file}`, { post });
@@ -178,7 +178,7 @@ export function holdAddresses(run) {
       const inFile = post.place.address !== null;
       if (!inFile) refuse(run, post, { field: 'otherAddresses', reason: say('refusal.other-no-address', { plural: { label: post.type.plural } }) });
       // The start page is at / alone; another address may lead there.
-      else if (post.startPage && answer === SHOW) refuse(run, post, { field: 'otherAddresses', reason: say('refusal.other-start', { address }) });
+      else if (post.startPage && answer === SHOW) refuse(run, post, { field: 'otherAddresses', reason: say('refusal.other-start', { address, start: post.place.address }) });
       else if (reserved) refuse(run, post, { field: 'otherAddresses', reason: reserved });
       else if (own) refuse(run, post, { field: 'otherAddresses', reason: say('refusal.other-held', { address, holder: own.title ?? own.id }) });
       else if (others.has(key) && others.get(key) !== post) refuse(run, post, { field: 'otherAddresses', reason: say('refusal.other-held', { address, holder: others.get(key).title ?? others.get(key).id }) });
@@ -190,6 +190,10 @@ export function holdAddresses(run) {
   run.held = { byAddress, others, exact };
   return false;
 }
+
+// The start page's address in a post's language: its prefix on a site in several languages, else
+// the root.
+const startAddressOf = (post, run) => (run.several ? `/${post.language.prefix}/` : START_ADDRESS);
 
 // Where a refused post's page would be were it not refused: its public address, by its slug
 // and its parents', or null where it can have none, or another holds it.

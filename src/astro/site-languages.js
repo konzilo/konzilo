@@ -26,7 +26,7 @@ import { getCollection } from 'astro:content';
 import { textsIn } from 'virtual:konzilo/texts';
 import { listPageAddress, searchPages } from '../format/addresses.js';
 import {
-  alternatesAmong, chosenStartPage, describedSite, entryAddress as addressOf, entryLanguage as languageOfId, isStartEntry, languageName, pageLanguage as languageAt, siteLanguages, startAddress, translationsAmong,
+  alternatesAmong, chosenStartPage, describedSite, entryAddress as addressOf, entryLanguage as languageOfId, indexed, isStartEntry, languageName, pageLanguage as languageAt, siteLanguages, startAddress, translationsAmong,
 } from './languages.js';
 import { postPages } from './post-lists.js';
 import { termLanguages, termsWithPages } from './term-pages.js';
@@ -89,29 +89,35 @@ export async function entriesIn(collection, language = pageLanguage()) {
 // page, at a route `[...<param>].astro`: on a site in several languages a
 // page at each prefix, and on any other one at the root, and, where an Admin
 // chose a page as the start page whose post list has pages of its own, one
-// at `/page/<n>/` for each later page its list fills. Each page's props are
-// { language, entry, page }: its language, null on a site that declares
-// none; the page an Admin chose, its entry (startEntry()), which the route
-// draws as it draws a post of its type, through Body, or null, where the
-// route draws a start page of its own design; and the page, from 1, which
-// the route gives Body and Head, as a post's route does.
+// at `<start>page/<n>/` for each later page its list fills. Each page's props
+// are { language, entry, page }: its language, null on a site that declares
+// none; the page an Admin chose, its entry in that language (startEntry()),
+// which the route draws as it draws a post of its type, through Body, or
+// null, where the route draws a start page of its own design, as in a
+// language whose translation of the chosen page cannot serve; and the page,
+// from 1, which the route gives Body and Head, as a post's route does.
 export async function startPages(param = 'start') {
   const all = siteLanguages();
-  if (all.length > 1) return all.map((language) => ({ params: { [param]: language.prefix }, props: { language, entry: null, page: 1 } }));
-  const language = all[0] ?? null;
-  const entry = await startEntry();
-  if (entry === null) return [{ params: { [param]: undefined }, props: { language, entry: null, page: 1 } }];
-  return (await postPages([entry])).map(({ page }) => ({
-    params: { [param]: page === 1 ? undefined : listPageAddress('/', page).replace(/^\/|\/$/g, '') },
-    props: { language, entry, page },
-  }));
+  const pages = [];
+  for (const language of all.length > 1 ? all : [all[0] ?? null]) {
+    const home = startAddress(language, all);
+    const rest = (address) => address.replace(/^\/|\/$/g, '') || undefined;
+    const entry = await startEntry(language);
+    if (entry === null) {
+      pages.push({ params: { [param]: rest(home) }, props: { language, entry: null, page: 1 } });
+      continue;
+    }
+    for (const { page } of await postPages([entry])) pages.push({ params: { [param]: rest(listPageAddress(home, page)) }, props: { language, entry, page } });
+  }
+  return pages;
 }
 
-// The page an Admin chose as the start page, an entry of its type's
-// collection whose address is the start page's, or null where none is
-// chosen, as on a site in several languages, which chooses none.
-export async function startEntry() {
-  return (await chosenStartPage(describedSite(), getCollection))?.entry ?? null;
+// The page an Admin chose as the start page, in `language`, the main
+// language by default: an entry of its type's collection whose address is the
+// start page's in that language, or null where none is chosen, or where the
+// language's translation of the chosen page cannot serve.
+export async function startEntry(language = pageLanguage()) {
+  return (await chosenStartPage(describedSite(), getCollection, language))?.entry ?? null;
 }
 
 // What getStaticPaths() of a template gives Astro for each post of a
@@ -159,6 +165,9 @@ export async function translations(entry) {
 export async function counterparts(url, entry = null) {
   const all = siteLanguages();
   if (all.length <= 1) return [];
+  // The page an Admin chose as the start page is its language's start page, whose counterparts
+  // are every language's, whatever each shows.
+  if (entry && isStartEntry(entry.id)) return startCounterparts(languageOfId(entry.id, all));
   if (entry !== null && entry !== undefined) {
     const members = (await translations(entry)).filter((member) => member.address !== null);
     if (members.length <= 1) return [];
@@ -177,6 +186,31 @@ export async function counterparts(url, entry = null) {
   });
 }
 
+// Every language's start page, as counterparts() gives each, `here` the language of the one the
+// page is.
+function startCounterparts(here) {
+  const all = siteLanguages();
+  return all.map((language) => {
+    const address = startAddress(language, all);
+    return { language, address, url: based(address), current: language === here };
+  });
+}
+
+// Every language's start page search engines are told of, as alternates() gives each, `here` the
+// language of the one the page is: each but one whose page an Admin chose is kept from them
+// (`noindex`, or canonical to another address), as a post's translation is, and none where the
+// page itself is.
+async function startAlternates(here) {
+  const all = siteLanguages();
+  const told = [];
+  for (const one of startCounterparts(here)) {
+    const entry = await startEntry(one.language);
+    if (entry === null || indexed(entry, typeOf(entry.collection), all, origin())) told.push(one);
+    else if (one.current) return [];
+  }
+  return told.length <= 1 ? [] : told;
+}
+
 // The page at `url`, Astro.url, in each language search engines are told
 // it is in, as Head links them with `hreflang` and the sitemap gives them
 // as its alternates (sitemap.js), each as counterparts() gives it: a post's
@@ -189,9 +223,12 @@ export async function counterparts(url, entry = null) {
 export async function alternates(url, entry = null) {
   const all = siteLanguages();
   if (all.length <= 1) return [];
+  if (entry && isStartEntry(entry.id)) return startAlternates(languageOfId(entry.id, all));
   if (entry === null || entry === undefined) {
     const path = url.pathname.endsWith('/') ? url.pathname : `${url.pathname}/`;
-    return searchPages(describedSite()).some((address) => based(address) === path) ? [] : counterparts(url);
+    if (searchPages(describedSite()).some((address) => based(address) === path)) return [];
+    const here = languageAt(url.pathname, all, import.meta.env.BASE_URL);
+    return based(startAddress(here, all)) === path ? startAlternates(here) : counterparts(url);
   }
   // A term's page has no search and sharing fields of its own, so each of its pages in the
   // languages is its alternate.

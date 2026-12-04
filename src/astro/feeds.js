@@ -206,7 +206,7 @@ export async function siteFeed({ site, pattern, slug = null, origin, languageTag
     const link = new URL(entryAddress(type, entry, site.languages, { timeZone: site.timeZone }), origin).href;
     const image = await featuredImage(entry, type, origin, getImage);
     // The ledger knows a post by its file, the start page an Admin chose by its own.
-    const id = ids[isStartEntry(entry.id) ? startFile(type) : `${type.collection}/${entry.id}.md`];
+    const id = ids[isStartEntry(entry.id) ? startFile(type, site.languages.length > 1 ? entryLanguage(entry.id, site.languages).tag : null) : `${type.collection}/${entry.id}.md`];
     const said = summary(entry);
     const opening = image ? `<p>${imageTag(image)}</p>` : '';
     items.push({

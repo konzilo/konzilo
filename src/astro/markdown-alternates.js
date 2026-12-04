@@ -104,8 +104,10 @@ function candidate({ entry, type, path }, ai, site) {
 // address, in Astro's order.
 async function candidates(site, ai, getCollection) {
   const found = [];
-  const chosen = await chosenStartPage(site, getCollection);
-  for (const path of startPaths(site)) {
+  const languages = site.languages.length > 1 ? site.languages : [site.languages[0] ?? null];
+  for (const [index, path] of startPaths(site).entries()) {
+    // In each language, its translation of the page an Admin chose, where it has one.
+    const chosen = await chosenStartPage(site, getCollection, languages[index]);
     const start = chosen ? { ...chosen, path: postPath(chosen.type, chosen.entry, site) } : { entry: null, type: null, path };
     if (candidate(start, ai, site)) found.push({ ...start, start: true });
   }

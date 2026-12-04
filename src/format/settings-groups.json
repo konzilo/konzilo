@@ -597,9 +597,6 @@
     "when": [
       "types.*.address"
     ],
-    "unless": [
-      "languages"
-    ],
     "settings": {
       "page": {
         "type": "post",

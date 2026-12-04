@@ -28,8 +28,10 @@
 //
 // `lastmod` is a post's last change, else its date, where its type declares
 // them; the site's own start page has none. The page an Admin chose as the
-// start page is listed at the root alone, with its last change, and not
-// while it is kept from search engines, as any post. One file holds up to LIMIT addresses;
+// start page is listed at the root alone, or its translation in each
+// language at that language's prefix alone, with its last change, and not
+// while it is kept from search engines, as any post, nor as any language's
+// start page's alternate. One file holds up to LIMIT addresses;
 // beyond that, `/sitemap.xml` is a sitemap index of numbered files, each in
 // the site's root, so that it may list any address on the site.
 
@@ -75,9 +77,9 @@ export async function sitemapAddresses(types, entries, taxonomies = {}, language
   const several = languages.length > 1;
   const posts = [];
   const withPages = new Set();
-  // The start page, at the root: the site's own, or the page an Admin chose, with its last
-  // change, unless it is kept from search engines.
-  let home = { path: '/' };
+  // The start page, at the root, or in each language at its prefix: the site's own, or the page
+  // an Admin chose, with its last change, unless it is kept from search engines.
+  const homes = new Map((several ? languages : [null]).map((language) => [startAddress(language, languages), { path: startAddress(language, languages) }]));
   // Each term's page, its first page alone, and on a site in several languages its pages in the
   // others as its alternates: the pages of its entries in the other languages' folders that share
   // its translation key.
@@ -107,7 +109,7 @@ export async function sitemapAddresses(types, entries, taxonomies = {}, language
       if (postListsIn(entry.body).some((list) => list.pages === true)) withPages.add(path);
       const lastmod = (modified && entry.data[modified]) || (date && entry.data[date]) || undefined;
       if (isStartEntry(entry.id)) {
-        home = indexed(entry, type, languages, origin) ? { path, lastmod } : null;
+        homes.set(path, indexed(entry, type, languages, origin) ? { path, lastmod } : null);
         continue;
       }
       if (!indexed(entry, type, languages, origin)) continue;
@@ -121,9 +123,10 @@ export async function sitemapAddresses(types, entries, taxonomies = {}, language
   }
   const listed = posts.filter(({ path }) => !listPageOwners(path).some((owner) => withPages.has(owner)));
   listed.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  if (!several) return [...(home === null ? [] : [home]), ...listed];
-  const starts = languages.map((language) => ({ language, path: startAddress(language, languages) }));
-  const addresses = [...starts.map(({ path }) => ({ path, alternates: starts })), ...listed];
+  if (!several) return [...[...homes.values()].filter(Boolean), ...listed];
+  const starts = languages.map((language) => ({ language, home: homes.get(startAddress(language, languages)) })).filter(({ home }) => home !== null);
+  const pages = starts.map(({ language, home }) => ({ language, path: home.path }));
+  const addresses = [...starts.map(({ home }) => ({ ...home, alternates: pages })), ...listed];
   const shown = new Set(addresses.map(({ path }) => path));
   return addresses.map(({ alternates, ...address }) => (alternates ? { ...address, alternates: hreflangs(alternates.filter(({ path }) => shown.has(path))) } : address));
 }

@@ -31,6 +31,7 @@ import { registerConsentRecords } from './consent-records/register.js';
 import { registerViolations } from './violations/register.js';
 import { registerPrivacyTexts } from './privacy-texts/register.js';
 import { registerSettings } from './settings/register.js';
+import { registerStartPage } from './start-page/register.js';
 import { registerLock } from './lock/register.js';
 import { registerHistory } from './history/register.js';
 import { registerDeleted } from './deleted/register.js';
@@ -112,6 +113,7 @@ function start() {
   registerAuthorsField(CMS, config);
   registerStructureField(CMS, config);
   registerSettings(CMS);
+  registerStartPage(CMS, config);
   registerServices(CMS, config, konzilo.services);
   if (konzilo.preview) {
     registerPreview(CMS, config, konzilo.preview);

@@ -44,7 +44,7 @@ import { ORIGINAL_ADDRESS } from '../format/feed-post.js';
 import { CATEGORIES, CONSENT_FILE, CONSENT_GROUP, HOST_KINDS, LIFETIME, SAFEGUARDS, STORAGE_KINDS } from '../format/consent.js';
 import { NOT_FOUND, NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
 import { isSource, OTHER_ANSWERS } from '../format/redirects.js';
-import { START_ENTRY, START_PAGE, startFile } from '../format/start-page.js';
+import { START_PAGE, startEntryId, startFile, startFileAt } from '../format/start-page.js';
 import { dayOfField, UTC } from '../format/time-zone.js';
 import { isSiteTitle, TYPES } from '../settings-groups.js';
 import { declaredNames, DEPARTURES, IMAGE, INSERT, PRIVACY_SIGNALS, OLD_ADDRESSES, OTHER_ADDRESSES, POST, readSiteDescription, SCHEMA_TYPES, SITE_DESCRIPTION_FILE, siteDescription, TRANSLATION_KEY } from '../site-description.js';
@@ -424,19 +424,25 @@ function optional(schema, { required }) {
   return required ? schema : schema.optional();
 }
 
-// The files of a post type's collection, as files() finds them, and on a site
-// in one language (`tags` null) the start page an Admin chose where it is a
-// post of the type, its file at the content folder's root, `start.<type>.md`,
-// whose entry's id is START_ENTRY, which no slug or path is, at the start
-// page's address (languages.js).
+// The files of a post type's collection, as files() finds them, and the start
+// page an Admin chose where it is a post of the type: on a site in one language
+// (`tags` null) its file at the content folder's root, `start.<type>.md`, whose
+// entry's id is START_ENTRY, and on a site in several, `tags` the languages'
+// tags, each language's in the folder `start`, `start/<tag>.<type>.md`, whose
+// entry's id is `<tag>/`, ids no slug or path is, at the start page's address
+// in its language (languages.js).
 function postFiles(type, pattern, tags) {
-  if (tags !== null) return files(type, pattern);
   const within = `${type.collection}/`;
-  const start = startFile(type);
+  const start = tags === null ? startFile(type) : startFile(type, alternatives(tags));
+  // The site as startFileAt() reads it, the type alone in its languages.
+  const site = { types: { [type.name]: type }, languages: (tags ?? []).map((tag) => ({ tag })) };
   return {
     pattern: [`${within}${pattern}`, start],
     base: contentFolder(),
-    generateId: ({ entry }) => (entry === start ? START_ENTRY : entry.slice(within.length).replace(/\.md$/, '')),
+    generateId: ({ entry }) => {
+      const found = startFileAt(entry, site);
+      return found ? startEntryId(found.tag) : entry.slice(within.length).replace(/\.md$/, '');
+    },
   };
 }
 

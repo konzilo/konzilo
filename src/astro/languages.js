@@ -20,7 +20,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { contentValues, publicAddress } from '../format/addresses.js';
-import { START_ENTRY } from '../format/start-page.js';
+import { isStartEntryId, START_ENTRY, startEntryId } from '../format/start-page.js';
 import { UTC } from '../format/time-zone.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE, TRANSLATION_KEY } from '../site-description.js';
 
@@ -145,30 +145,33 @@ export function entryName(id, languages) {
 // folder, its date and its term, whose path `read` gives from the term files
 // (termFilesIn()), its date's day in `timeZone`, the site's own by default; null for a type
 // without an address, or an entry in a folder of no language of the site's. The start page an
-// Admin chose, the entry START_ENTRY (collections.js), is at the start page's address.
+// Admin chose, the entry START_ENTRY, or `<tag>/` in each language on a site in several
+// (collections.js), is at the start page's address in its language.
 export function entryAddress(type, entry, languages, { read = termFilesIn(), timeZone = siteTimeZone() } = {}) {
   if (type.address === null) return null;
-  if (isStartEntry(entry.id)) return startAddress(languages[0] ?? null, languages);
   const language = entryLanguage(entry.id, languages);
   if (languages.length > 1 && language === null) return null;
+  if (isStartEntry(entry.id)) return startAddress(language, languages);
   return publicAddress(type, contentValues(type, entryName(entry.id, languages), entry.data, read, timeZone), language);
 }
 
-// Whether an entry, by its id, is the start page an Admin chose, which its type's
+// Whether an entry, by its id, is the start page an Admin chose, in a language, which its type's
 // collection holds beside its posts (collections.js).
 export function isStartEntry(id) {
-  return id === START_ENTRY;
+  return isStartEntryId(id);
 }
 
-// The page an Admin chose as the start page (ADR 0033), as { entry, type }, or null where none
-// is chosen, as on a site in several languages, which chooses none: the entry START_ENTRY of the
-// collection of a type with an address of `site`, the site description as checked.
-// `getCollection`: Astro's, from astro:content, or what answers as it does.
-export async function chosenStartPage(site, getCollection) {
-  if ((site.languages ?? []).length > 1) return null;
+// The page an Admin chose as the start page (ADR 0033), as { entry, type }, in `language`, one of
+// the site's languages, the main language's by default, its translation in that language on a site
+// in several (ADR 0042), or null where none is chosen, or the language's translation cannot serve:
+// the entry START_ENTRY, or `<tag>/`, of the collection of a type with an address of `site`, the
+// site description as checked. `getCollection`: Astro's, from astro:content, or what answers as it
+// does.
+export async function chosenStartPage(site, getCollection, language = site.languages?.[0] ?? null) {
+  const id = (site.languages ?? []).length > 1 ? startEntryId(language.tag) : START_ENTRY;
   for (const type of Object.values(site.types)) {
     if (type?.address == null) continue;
-    const entry = (await getCollection(type.collection)).find((one) => isStartEntry(one.id));
+    const entry = (await getCollection(type.collection)).find((one) => one.id === id);
     if (entry) return { entry, type };
   }
   return null;

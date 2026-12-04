@@ -9,10 +9,12 @@
 // gives neither header nor footer. The chosen page is at the root alone: its
 // own address leads here, and a post list with pages of its own has its later
 // pages at /page/2/ and on, which startPages() gives too. Its head is the
-// start page's, which Konzilo's Head writes from the entry.
+// start page's, which Konzilo's Head writes from the entry. On a site in
+// several languages each language's start page is the chosen page's
+// translation in it, at its prefix.
 //
-// Where none is chosen, as on a site in several languages, which chooses
-// none, the start page is the site's own: its articles, newest first, each by
+// Where none is chosen, or a language's translation of the chosen page
+// cannot serve, the start page is the site's own: its articles, newest first, each by
 // its teaser's headline and text, what Konzilo's article parts give where the
 // article has no teaser of its own. On a site in one language it is at the
 // root; on a site in several, each language's is at its prefix, `/sv/` and

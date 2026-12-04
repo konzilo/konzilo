@@ -12,7 +12,7 @@ import { canonicalAddress } from '../format/addresses.js';
 import { FEED_ITEM, isFeedPost, ORIGINAL_ADDRESS } from '../format/feed-post.js';
 import { DRAFT, POST_STATUSES, PUBLISHED, SCHEDULED } from '../format/post-status.js';
 import { REDIRECTS_FILE } from '../format/redirects.js';
-import { START_PAGE, startFile } from '../format/start-page.js';
+import { START_PAGE, startFileAt } from '../format/start-page.js';
 import { TRIGGERS, triggersGiven } from '../format/triggers.js';
 import { documentFile, entrySlug, factsFile } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
@@ -253,7 +253,7 @@ function holdPostsTaken(run) {
     const id = key.split('/').at(-1);
     if (!entry.path || present.has(key)) continue;
     // Its file is in its type's collection's folder, or, the start page's, named by its type.
-    const type = Object.values(site.types).find((one) => entry.path === startFile(one) || one.collection === entry.path.split('/')[0]);
+    const type = startFileAt(entry.path, site)?.type ?? Object.values(site.types).find((one) => one.collection === entry.path.split('/')[0]);
     if (!type) continue;
     const path = `${type.collection}/${key}.md`;
     const legal = run.chosen.legalPages.includes(id) && run.changes?.[path]?.admin === false;
@@ -418,19 +418,28 @@ function releaseByTriggers(run) {
 }
 
 // The start page an Admin chose, which is the site's start page where it is on the site's
-// way, of a type with an address: `startPage` on the post. A site in several languages chooses
-// none (ADR 0042), and the page for addresses not found, which has no address, is none; the
-// settings page says so, as it says of a chosen post that cannot serve, and the site shows its
-// own start page.
+// way, of a type with an address: `startPage` on the post. On a site in several languages each
+// language's start page is the chosen post's translation in it, and a language whose translation
+// is not on the site's way has the site's own start page (ADR 0042). The page for addresses not
+// found, which has no address, is none. The settings page says so of each, as it says of a chosen
+// post that cannot serve, and the site shows its own start page.
 function chooseStartPage(run) {
   const id = run.chosen.startPage;
   if (id === null) return;
-  const warn = (key) => run.warnings.push(named({ file: 'settings.json', setting: `${START_PAGE}.page`, reason: say(key) }));
-  if (run.several) return warn('warning.start-page-languages');
+  const warn = (key, values) => run.warnings.push(named({ file: 'settings.json', setting: `${START_PAGE}.page`, reason: say(key, values) }));
   if (id === run.chosen.notFound) return warn('warning.start-page-not-found');
-  const post = (run.postsById.get(id) ?? []).find((one) => one.on && !one.keepsNothing);
-  if (!post || post.type.address === null) return warn('warning.start-page-none');
-  post.startPage = true;
+  const usable = (run.postsById.get(id) ?? []).filter((one) => one.on && !one.keepsNothing && one.type.address !== null);
+  if (usable.length === 0) return warn('warning.start-page-none');
+  if (!run.several) {
+    usable[0].startPage = true;
+    return undefined;
+  }
+  for (const language of run.site.languages) {
+    const post = usable.find((one) => one.tag === language.tag);
+    if (post) post.startPage = true;
+    else warn('warning.start-page-language', { language: language.tag });
+  }
+  return undefined;
 }
 
 // A member of a publishing set refused in an earlier run of this one, which holds the others back,

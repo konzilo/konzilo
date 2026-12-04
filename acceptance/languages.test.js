@@ -265,6 +265,75 @@ describe('a site in two languages, in Compose', () => {
     assert.deepEqual(session.seen.refused, []);
   });
 
+  // The start page an Admin chooses is one choice, in the main language's settings, refused at Save
+  // until the chosen page has a translation in every language, and each language's start page is
+  // the chosen page's translation in it, the other's alternate (ADR 0033, ADR 0042).
+  describe('the start page an Admin chooses', () => {
+    const bar = (page, name) => page.locator('button[aria-expanded]', { hasText: name }).first();
+    const choose = async (title) => {
+      const { page } = session;
+      const left = await page.evaluate((hash) => {
+        if (window.location.hash === hash) return false;
+        for (const one of document.querySelectorAll('section.field')) one.dataset.left = '';
+        window.location.hash = hash;
+        return true;
+      }, '#/collections/settings/entries/settings');
+      if (left) await page.locator('section.field[data-left]').first().waitFor({ state: 'detached' });
+      await page.locator('section.field[data-key-path="title"]').waitFor();
+      // Sveltia draws a long form's fields as they come into view.
+      const group = bar(page, 'Start page');
+      for (let tries = 0; tries < 50 && await group.count() === 0; tries += 1) {
+        await page.locator('section.field').last().scrollIntoViewIfNeeded();
+        await page.waitForTimeout(200);
+      }
+      await group.scrollIntoViewIfNeeded();
+      if (await group.getAttribute('aria-expanded') === 'false') await group.click();
+      const choice = page.locator('section.field[data-key-path="startPage.page"]').getByRole('radio', { name: title });
+      await choice.scrollIntoViewIfNeeded();
+      await choice.click();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+    };
+
+    test('refuses at Save a page with no Swedish translation, naming Swedish, and saves nothing', async () => {
+      const { page } = session;
+      // A page in English alone, saved in the source as an editor's save leaves one.
+      const id = 'lamprules001';
+      const answer = await get(`${site.origin.git}/api/v1/repos/${site.name}/source/contents/pages/en-GB/${id}.md`, {
+        method: 'POST',
+        headers: { authorization: `token ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ content: Buffer.from('---\ntitle: "Lamp rules"\nslug: "lamp-rules"\nstatus: "published"\n---\n\nNo lamp is left unlit.\n').toString('base64'), message: 'A page in English alone' }),
+      });
+      assert.equal(answer.status, 201);
+      await page.reload();
+      await page.getByText('Articles').first().waitFor();
+      const before = await text('source', 'settings.json');
+      await choose('Lamp rules');
+      const dialog = page.getByRole('alertdialog');
+      await dialog.getByText('The chosen page has no translation in Swedish, and every language needs one for the page to be its start page. Write the translation first, or choose another page.').waitFor();
+      await dialog.getByRole('button', { name: 'OK' }).click();
+      assert.equal(await text('source', 'settings.json'), before, 'nothing is saved');
+    });
+
+    test('saves a page with a translation in each language, and shows each language\'s at its prefix, each the other\'s alternate', async () => {
+      const { page } = session;
+      const saved = page.getByText('Entry saved.');
+      await choose(POSTS.page.en_GB.title);
+      await saved.first().waitFor();
+      const id = JSON.parse(await text('source', 'settings.json')).startPage?.page;
+      assert.match(id ?? '', /^[0-9a-f]{12}$/);
+      const starts = [['en-GB', '/en/'], ['sv-SE', '/sv/'], ['x-default', '/en/']];
+      for (const [address, title] of [['/en/', POSTS.page.en_GB.title], ['/sv/', POSTS.page.sv_SE.title]]) {
+        const html = await onTheSite(address, `<h1>${title}</h1>`);
+        assert.match(html, new RegExp(`<h1>${title}</h1>`), address);
+        assert.deepEqual(alternates(html), starts, address);
+      }
+      assert.equal((await get(`${site.origin.site}${POSTS.page.sv_SE.address}`, { redirect: 'manual' })).status, 301, 'its own address leads to its start page');
+      // Sveltia logs the one refusal it showed, and nothing else.
+      assert.deepEqual(session.seen.errors.map((one) => one.split('\n')[0]).map((one) => one.replace(/: The chosen page has no translation.*$/, '')), ['Error']);
+      assert.deepEqual(session.seen.refused, []);
+    });
+  });
+
   // Each translation has its own other addresses (ADR 0036): the article's, in the fixture, lead to
   // its English page and show its Swedish one.
   test('answers each translation\'s other address with its own page, a redirect to it or the page shown there', async () => {

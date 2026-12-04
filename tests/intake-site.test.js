@@ -742,7 +742,7 @@ describe('the start page an Admin chooses', () => {
     assert.deepEqual(result.warnings.filter(({ file }) => file === 'redirects.json').map(({ file, reason }) => [file, reason]), [['redirects.json', 'the rule from /hello/ leads to the start page, which search engines may read as a page that is gone']]);
   });
 
-  test('is none while it cannot serve, nor the page for addresses not found, nor on a site in several languages, and the settings page says why', () => {
+  test('is none while it cannot serve, nor the page for addresses not found, and the settings page says why', () => {
     const said = (one) => one.warnings.filter(({ setting }) => setting === 'startPage.page').map(({ reason }) => reason);
     const draft = run({ ...files, 'pages/welcomewelco.md': welcome({ status: 'draft' }) }, site);
     assert.deepEqual(said(draft), ['the post chosen as the start page cannot serve, so the site shows its own start page; publish it, or choose another']);
@@ -751,15 +751,6 @@ describe('the start page an Admin chooses', () => {
     assert.deepEqual(said(lost), ['the post chosen as the start page is the page for addresses not found, which has no address, so the site shows its own start page; choose another']);
     assert.equal(written(lost)['start.page.md'], undefined);
     assert.match(written(lost)['not-found.md'], /title: "Welcome"/);
-    const inTwo = {
-      languages: ['sv_SE', 'en_GB'],
-      images: { smallestWidth: 400, displayWidth: 1280 },
-      types: { page: { label: 'P', plural: 'Ps', collection: 'pages', address: { sv_SE: '/sidor/{slug}/', en_GB: '/pages/{slug}/' }, elements: ['paragraph'] } },
-    };
-    const several = run({ 'settings.json': { startPage: { page: 'welcomewelco' } }, 'pages/sv-SE/welcomewelco.md': sourcePost({ title: 'Välkommen', slug: 'valkommen', status: 'published' }, 'Text.') }, inTwo);
-    assert.deepEqual(several.refusals, []);
-    assert.deepEqual(said(several), ['a site in several languages shows its own start page in each language, and no page can be chosen as its start page yet, so the choice is left out']);
-    assert.match(written(several)['pages/sv-SE/valkommen.md'], /title: "Välkommen"/);
   });
 
   test('a refused one keeps the file it was last published with, at /', () => {

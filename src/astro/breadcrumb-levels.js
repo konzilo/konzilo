@@ -86,7 +86,7 @@ export async function breadcrumbLevels({ entry = null, path, title }, { site, te
     const found = await postAt(address, site, getEntry, language);
     if (found) above.push({ name: breadcrumbOf(found.data, labelAt(address)), path: address });
   }
-  const chosen = await chosenStartPage(site, getCollection);
+  const chosen = await chosenStartPage(site, getCollection, language);
   return [{ name: chosen?.entry.data.breadcrumb || texts.home, path: home }, ...above, own];
 }
 

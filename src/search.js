@@ -92,15 +92,19 @@ export function searchDocuments({ site, content }) {
   };
   const documents = [];
   const terms = termFilesIn(content);
-  // The page an Admin chose as the start page, on a site in one language, at the root.
-  const starts = several ? [] : startPageFiles(content, described);
+  // The page an Admin chose as the start page, at the root on a site in one language, and its
+  // translation in each language at that language's prefix on a site in several.
+  const starts = startPageFiles(content, described).map((start) => {
+    const language = start.tag === null ? null : described.languages.find((one) => one.tag === start.tag);
+    return { ...start, language, address: language ? `/${language.prefix}/` : START_ADDRESS };
+  });
   for (const type of Object.values(described.types)) {
     if (!type.search) continue;
     const seo = type.fields.find((field) => field.kind === 'seo');
     const files = [
       ...entriesOf(join(content, type.collection), type, several ? described.languages : null)
         .map(({ id, path, language }) => ({ file: `${type.collection}/${id}.md`, path, language })),
-      ...starts.filter((start) => start.type === type).map(({ file }) => ({ file, address: START_ADDRESS, language: null })),
+      ...starts.filter((start) => start.type === type).map(({ file, address, language }) => ({ file, address, language })),
     ];
     for (const { file, path, address: start, language } of files) {
       const { data, html } = readContentFile(readFileSync(join(content, file), 'utf8'), { known: registryOf(described) });

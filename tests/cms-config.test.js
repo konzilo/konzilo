@@ -294,10 +294,10 @@ describe('the services an Admin declares', () => {
   });
 });
 
-// The start page is chosen as the page for addresses not found is, among the site's pages, on a
-// site in one language; a site in several shows its own start page in each, and is offered
-// no choice (ADR 0033, ADR 0042).
-test('lets an Admin choose a page as the start page, as the page for addresses not found, on a site in one language alone', () => {
+// The start page is chosen as the page for addresses not found is, among the site's pages, once,
+// on a site in several languages too, whose start page in each language is the chosen page's
+// translation in it (ADR 0033, ADR 0042).
+test('lets an Admin choose a page as the start page, as the page for addresses not found, once on a site in several languages too', () => {
   const [settings] = collection('settings').files;
   const group = field(settings.fields, 'startPage');
   assert.equal(group.label, 'Start page');
@@ -308,7 +308,7 @@ test('lets an Admin choose a page as the start page, as the page for addresses n
   delete declared.language;
   declared.languages = ['sv_SE', 'en_GB'];
   const several = cmsConfig(siteDescription(declared), place).collections.find((one) => one.name === 'settings').files[0].fields;
-  assert.equal(field(several, 'startPage'), undefined);
+  assert.equal(field(field(several, 'startPage').fields, 'page').collection, 'pages');
   assert.ok(field(several, 'notFound'));
 });
 
