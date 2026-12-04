@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - A translation refused for something its coupled translation also holds, such as an other address, no longer goes out alone once it holds the other back: it stays refused, and neither goes out.
+- On a site in several languages, a click on a block in the live preview, in its pane or its window, frames the block in the body field, or opens its row in the structure field, of the language the preview shows, and in no other language's form, an image, an embed, a formula and a kept block among them; a block shown from a field is asked only of the preview of the field's language (ADR 0064). A site in one language is unchanged.
 - A site's own demo content in several languages is seeded into Compose's Forgejo with each post's translations under one ID, so that the editor shows them as one post in each language, and with the title and each translated setting of every language's settings file.
 
 ## [0.24.0] – 2026-12-04

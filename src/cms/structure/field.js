@@ -7,6 +7,7 @@ import { withComponents } from '../../format/components.js';
 import rules from '../../format/rules.json' with { type: 'json' };
 import { siteComponents } from '../body/components.js';
 import { labelInPhrase } from '../../catalogues.js';
+import { forPaneOf, paneLocaleOf } from '../form-language.js';
 import { interfaceLanguage, say } from '../interface-language.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { everyNode, nodeAt, parentOf, parseBody, pathTo, summaryOf, writeBody } from './model.js';
@@ -109,10 +110,10 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     timer = setTimeout(flush, 120);
   };
 
-  // To the preview: show the selected block.
+  // To the preview of the field's language: show the selected block.
   const tellPreview = (node) => {
     const path = pathTo(root, node);
-    if (path) globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: path.join('.'), text: summary(node) } }));
+    if (path) globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: path.join('.'), text: summary(node), locale: paneLocaleOf(frame) } }));
   };
 
   const ancestors = (node) => {
@@ -530,9 +531,10 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   }
 
   // From the preview: a click on the page, by the block's path, opens its row and brings it into
-  // sight, and leaves the focus on the page, so that a key pressed there never lands in a field.
+  // sight, and leaves the focus on the page, so that a key pressed there never lands in a field;
+  // on a site in several languages, in the field of the language the preview shows alone.
   const picked = ({ detail }) => {
-    if (!frame.isConnected) return;
+    if (!frame.isConnected || !forPaneOf(frame, detail.locale)) return;
     // The page counts blocks by what is written, so the tree splits what a text holds first.
     for (const clean of cleanups.splice(0)) clean();
     settle(root);

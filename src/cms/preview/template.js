@@ -64,6 +64,11 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
     React.useEffect(() => previewWindow.watch(windowChanged), []);
     const away = previewWindow.wanted() && previewWindow.isOpen();
     const framed = () => previewWindow.frame() ?? shown.current;
+    // The language the page is in, on a site in several languages, else null: a click on it is for
+    // that language's field alone, and only a field of that language asks it to show a block.
+    const tag = several ? paneDocument.documentElement.lang || null : null;
+    const shownTag = React.useRef(tag);
+    shownTag.current = tag;
 
     client.current ??= previewClient({ origin, credential, changed: setState });
     unsavedId.current ??= freshId();
@@ -76,16 +81,19 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
         spokenFrom.add(source);
         if (data?.type === STOPPED_MESSAGE) client.current.stopped(data);
         // A click on a block of the body, for the field that holds it to frame it: `block`, its
-        // place among the body's blocks, and `path`, its place within them.
+        // place among the body's blocks, `path`, its place within them, and `locale`, the language
+        // of the field it is for.
         if (data?.type === PLACE_MESSAGE && Number.isInteger(data.block) && data.block >= 0 && typeof data.text === 'string') {
           const path = typeof data.path === 'string' && /^\d+(?:\.\d+)*$/.test(data.path) ? data.path : String(data.block);
-          globalThis.dispatchEvent(new CustomEvent(PLACE_EVENT, { detail: { block: data.block, path, text: data.text.slice(0, 200) } }));
+          globalThis.dispatchEvent(new CustomEvent(PLACE_EVENT, { detail: { block: data.block, path, text: data.text.slice(0, 200), locale: shownTag.current } }));
         }
       };
       paneWindow.addEventListener('message', heard);
       const unheard = previewWindow.heard(heard);
-      // A block a field shows, for the page to show it too, once the page has said it is there.
+      // A block a field of the page's language shows, for the page to show it too, once the page
+      // has said it is there.
       const show = ({ detail }) => {
+        if (shownTag.current !== null && detail.locale && detail.locale !== shownTag.current) return;
         const page = framed()?.contentWindow;
         if (spokenFrom.has(page)) page.postMessage({ type: SHOW_MESSAGE, path: detail.path, text: detail.text ?? '' }, origin);
       };
@@ -102,7 +110,6 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
     const written = JSON.stringify(plainData);
     const collection = entry.get('collection');
     const id = entry.get('slug') || unsavedId.current;
-    const tag = several ? paneDocument.documentElement.lang || null : null;
     React.useEffect(() => {
       client.current.update(() => draftOf({ collection, id, tag, data: plainData }));
     }, [written, collection, id, tag]);
