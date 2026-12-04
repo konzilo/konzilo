@@ -74,6 +74,14 @@ export const POSTS = Object.freeze({
   },
 });
 
+// Its page for addresses not found in each language, by locale: its title and its content file,
+// the main language's at the content folder's root and the other's in the folder `not-found`, each
+// with a link to the about page in its language.
+export const NOT_FOUND = Object.freeze({
+  en_GB: { title: 'No lamp lit here', file: 'not-found.md' },
+  sv_SE: { title: 'Ingen lykta tänd här', file: 'not-found/sv-SE.md' },
+});
+
 // Its terms with pages, each by its taxonomy, `alone` the one held in English alone: in each
 // language it has a page in, by locale, its name, its page's address and its content file, and its
 // description and its image's alt text there where it has them, each language's own: the author

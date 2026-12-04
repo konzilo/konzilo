@@ -21,7 +21,7 @@ import { pageTypeOf } from './format/built-in-types.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER, documentAddress, factsFile } from './format/documents.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from './format/post-status.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER, stemOf } from './format/masters.js';
-import { NOT_FOUND_FILE } from './format/not-found.js';
+import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from './format/not-found.js';
 import { joined, PUBLISHED_WITH, PUBLISHING_SETS_FILE, setsFile } from './format/publishing-sets.js';
 import { START_ENTRY, START_PAGE, startAddressIn, startEntryId, startFile } from './format/start-page.js';
 import { isSiteTitle } from './settings-groups.js';
@@ -317,8 +317,7 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
 
   // The page for addresses not found is a post an Admin chooses, of a type with an address,
   // published whatever its date and status, since it has no address at which it could wait.
-  const notFound = published.find(({ path }) => path === NOT_FOUND_FILE);
-  const notFoundId = notFound ? notFoundPost(description, notFound, ids, files) : null;
+  const notFoundId = notFoundPost(description, published, ids, files);
 
   // The start page an Admin chose is the post at the content folder's root.
   const startId = posts.find((post) => post.start)?.id ?? null;
@@ -344,12 +343,27 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
   return files;
 }
 
-function notFoundPost(description, { content }, ids, files) {
+// The page for addresses not found as a page's source file, `not-found.md` of the published
+// content, with the slug `not-found`; on a site in several languages a file in each language's
+// folder that has the page, under one ID, the main language's from `not-found.md` and each
+// other's from `not-found/<tag>.md`, as an editor's save of a post in several languages leaves
+// them, each translation's slug made from its own title, as a new post's is. Its ID, or null where
+// no language has the page.
+function notFoundPost(description, published, ids, files) {
   const type = pageTypeOf(description.types);
-  const { fields, body } = readPost(content);
   const id = idOf(type.collection, 'not-found');
-  files.push({ path: `${type.collection}/${id}.md`, content: writePost({ title: fields.title, slug: 'not-found', status: PUBLISHED }, bodyAsSource(body, ids)) });
-  return id;
+  const several = description.languages.length > 1;
+  const fileOf = (language) => (!several || language.main ? NOT_FOUND_FILE : `${NOT_FOUND_FOLDER}/${language.tag}.md`);
+  let found = false;
+  for (const language of several ? description.languages : [null]) {
+    const file = published.find(({ path }) => path === fileOf(language));
+    if (!file) continue;
+    const { fields, body } = readPost(file.content);
+    const written = several ? { title: fields.title, status: PUBLISHED } : { title: fields.title, slug: 'not-found', status: PUBLISHED };
+    files.push({ path: `${type.collection}/${several ? `${language.tag}/` : ''}${id}.md`, content: writePost(written, bodyAsSource(body, ids)) });
+    found = true;
+  }
+  return found ? id : null;
 }
 
 // The settings file the seed reads the site's settings from: on a site in several languages the
