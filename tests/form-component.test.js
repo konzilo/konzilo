@@ -283,6 +283,16 @@ describe('a declared form on a page of a site in Swedish that gives some texts o
 
 describe('a declared form on a site in several languages', () => {
   let site;
+  // A form whose label, field labels, help texts and options are each one text or one by locale.
+  const translated = {
+    label: { sv_SE: 'Ställ en fråga', en_GB: 'Ask a question' },
+    fields: [
+      { name: 'topic', label: { sv_SE: 'Ämne', en_GB: 'Topic' }, kind: 'select', required: true, options: [{ sv_SE: 'Försäljning', en_GB: 'Sales' }, 'Support'], help: { sv_SE: 'Välj ett.', en_GB: 'Choose one.' } },
+      { name: 'reach', label: { sv_SE: 'Nå mig via', en_GB: 'Reach me by' }, kind: 'radio', options: [{ sv_SE: 'E-post', en_GB: 'Email' }, { sv_SE: 'Telefon', en_GB: 'Phone' }] },
+      { name: 'email', label: 'Email', kind: 'email', help: 'We answer within a day.' },
+      { name: 'privacy', label: { sv_SE: 'Jag har läst [integritetspolicyn](/sv/integritetspolicy/)', en_GB: 'I have read the [privacy policy](/en/privacy-policy/)' }, kind: 'acceptance' },
+    ],
+  };
 
   before(() => {
     site = build({
@@ -296,10 +306,12 @@ describe('a declared form on a site in several languages', () => {
         identity,
         languages: { en_GB: { title: 'The Lantern', menus: {}, settings: { forms: { contact: { confirmation: 'Thanks, we will be in touch.' } } } } },
       },
-      declared: { ...forms, booking: { ...forms.booking, button: { sv_SE: 'Boka bedömningen', en_GB: 'Book the assessment' } } },
+      declared: { ...forms, booking: { ...forms.booking, button: { sv_SE: 'Boka bedömningen', en_GB: 'Book the assessment' } }, question: translated },
       pages: {
         'src/pages/sv/contact.astro': pageWith('contact'),
         'src/pages/en/contact.astro': pageWith('contact'),
+        'src/pages/sv/question.astro': pageWith('question'),
+        'src/pages/en/question.astro': pageWith('question'),
         'src/pages/sv/booking.astro': pageWith('booking'),
         'src/pages/en/booking.astro': pageWith('booking'),
         'src/pages/sv/booking-own.astro': pageWith('booking', 'Boka ett samtal'),
@@ -317,6 +329,36 @@ describe('a declared form on a site in several languages', () => {
   test('says on its button the form\'s own text in the page\'s language, or the editor\'s that the page gives', () => {
     const button = (slug) => text(site.page(slug).querySelector('form button'));
     assert.deepEqual(['sv/booking', 'en/booking', 'sv/booking-own', 'sv/contact'].map(button), ['Boka bedömningen', 'Book the assessment', 'Boka ett samtal', 'Skicka']);
+  });
+
+  test('draws the form\'s name, its fields\' labels, help texts and options in the page\'s language, each label\'s link to its own language\'s page', () => {
+    const drawn = (slug) => {
+      const form = site.page(slug).querySelector('form');
+      return {
+        name: form.getAttribute('aria-label'),
+        labels: [...form.querySelectorAll('.konzilo-form-field > label, .konzilo-form-field > legend')].map(text),
+        help: [...form.querySelectorAll('.konzilo-form-help')].map(text),
+        options: [...form.querySelectorAll('select option, .konzilo-form-choice label')].map(text),
+        values: [...form.querySelectorAll('select option, .konzilo-form-choice input')].map((option) => option.getAttribute('value')),
+        links: [...form.querySelectorAll('.konzilo-form-fields a')].map((link) => [text(link), link.getAttribute('href')]),
+      };
+    };
+    assert.deepEqual(drawn('sv/question'), {
+      name: 'Ställ en fråga',
+      labels: ['Ämne (obligatoriskt)', 'Nå mig via', 'Email', 'Jag har läst integritetspolicyn (obligatoriskt)'],
+      help: ['Välj ett.', 'We answer within a day.'],
+      options: ['Välj…', 'Försäljning', 'Support', 'E-post', 'Telefon'],
+      values: ['', 'Försäljning', 'Support', 'E-post', 'Telefon'],
+      links: [['integritetspolicyn', '/sv/integritetspolicy/']],
+    });
+    assert.deepEqual(drawn('en/question'), {
+      name: 'Ask a question',
+      labels: ['Topic (required)', 'Reach me by', 'Email', 'I have read the privacy policy (required)'],
+      help: ['Choose one.', 'We answer within a day.'],
+      options: ['Choose…', 'Sales', 'Support', 'Email', 'Phone'],
+      values: ['', 'Sales', 'Support', 'Email', 'Phone'],
+      links: [['privacy policy', '/en/privacy-policy/']],
+    });
   });
 
   test('the page a browser gets when the endpoint does not answer offers the publisher\'s email address from the main language\'s settings', () => {
