@@ -1369,7 +1369,7 @@ A menu the site description declares is `menus/<menu>.json`: `items`, its entrie
 
 ### The service registry
 
-`consent.json` is the service registry: every service the site's pages may let a visitor's browser reach, which the site's consent banner asks about. It holds `revision`, 16 hexadecimal digits that change with what a visitor consents to, and `revised`, the day it last changed, in the site's time zone; `categories`, each with `id` (`necessary`, `functional`, `statistics` or `marketing`), `name`, `description` and the ids of its `services`; `services`, each with its `id`, `name`, `category`, `provider` (`null` for the site itself), `purpose`, `storage`, `hosts`, `transfers` and `necessity`, each stored item with its `name`, `kind`, `lifetime`, `party` and `domain`, the domain it is on: `null` for the host of the page that stores it, a domain for one shared with the sites below it, or a third party's, the host its service shows in or loads from where its facts name none; `departures`, the site's departures from the consent rules; and `texts`, the consent texts, by where a visitor meets them, the banner's `text` only where an Admin has written one, and `objection` the texts of the right to object to counting without storage, which a registry an older core wrote may lack; and `serviceTexts`, by service id, each fact of the core's own services, its `name`, `purpose` or `necessity`, that is a text of the core's catalogues, by its name, `{ "text": "site.service.consent.purpose" }`, with the `values` that fill it where it has any, which the services hold in the main language and a page in another language reads in its own, that language's catalogue, else British English's, while a site's own service and a reason a departure gives keep the site's words; a registry an older core wrote may lack it, and its services are then shown as they are in every language. A banner without its own text says what the site needs to work and how to change or withdraw consent, and, of the services that ask for consent, that they may store data in the browser only where one of them lists what it stores, use what they learn for their own purposes only where one of them is marketing, and send data to countries outside the EU and EEA only where one of them lists a transfer, in the core's words in the page's language. Every build writes it, from the site settings, the embeds of the published posts and the services an Admin declares; nothing in it is a post's.
+`consent.json` is the service registry: every service the site's pages may let a visitor's browser reach, which the site's consent banner asks about. It holds `revision`, 16 hexadecimal digits that change with what a visitor consents to, and `revised`, the day it last changed, in the site's time zone; `categories`, each with `id` (`necessary`, `functional`, `statistics` or `marketing`), `name`, `description` and the ids of its `services`; `services`, each with its `id`, `name`, `category`, `provider` (`null` for the site itself), `purpose`, `storage`, `hosts`, `transfers` and `necessity`, each stored item with its `name`, `kind`, `lifetime`, `party` and `domain`, the domain it is on: `null` for the host of the page that stores it, a domain for one shared with the sites below it, or a third party's, the host its service shows in or loads from where its facts name none; `departures`, the site's departures from the consent rules; and `texts`, the consent texts, by where a visitor meets them, the banner's `text` only where an Admin has written one, and `objection` the texts of the right to object to counting without storage, which a registry an older core wrote may lack; and, on a site in several languages, `serviceTexts`, by service id, each fact of the core's own services, its `name`, `purpose` or `necessity`, that is a text of the core's catalogues, by its name, `{ "text": "site.service.consent.purpose" }`, with the `values` that fill it where it has any, which the services hold in the main language and a page in another language reads in its own, that language's catalogue, else British English's, while a site's own service and a reason a departure gives keep the site's words. A site in one language has no `serviceTexts`, since its pages are in the registry's language, and a registry without it, an older core's too, shows its services as they are in every language. A banner without its own text says what the site needs to work and how to change or withdraw consent, and, of the services that ask for consent, that they may store data in the browser only where one of them lists what it stores, use what they learn for their own purposes only where one of them is marketing, and send data to countries outside the EU and EEA only where one of them lists a transfer, in the core's words in the page's language. Every build writes it, from the site settings, the embeds of the published posts and the services an Admin declares; nothing in it is a post's.
 
 ```json file=consent.json
 {
@@ -1447,19 +1447,6 @@ A menu the site description declares is `menus/<menu>.json`: `items`, its entrie
       "appeal": "Do you really want us to stop counting your visits? We can’t see who you are, and we don’t follow you from one visit to the next. The figures help us understand what is valuable on the site and what we need to do better.",
       "confirm": "Don’t count my visits",
       "cancel": "Cancel"
-    }
-  },
-  "serviceTexts": {
-    "consent": {
-      "name": {
-        "text": "site.service.consent.name"
-      },
-      "purpose": {
-        "text": "site.service.consent.purpose"
-      },
-      "necessity": {
-        "text": "site.service.consent.necessity"
-      }
     }
   }
 }

@@ -146,11 +146,14 @@ export function registryFile({ site, settings, embeds, facts = coreFacts, previo
   const revision = registryRevision({ categories, services, departures });
   const kept = previous?.revision === revision && /^\d{4}-\d{2}-\d{2}$/.test(previous.revised ?? '');
   const revised = kept ? previous.revised : dayIn(now, site.timeZone);
-  const byId = new Map(given.map((service) => [service.id, service]));
-  const serviceTexts = Object.fromEntries(services
-    .map((service) => [service.id, cataloguedFacts(byId.get(service.id), service, site.language)])
-    .filter(([, named]) => Object.keys(named).length > 0));
-  const registry = { revision, revised, categories, services, departures, texts: textsOf(texts), serviceTexts };
+  const registry = { revision, revised, categories, services, departures, texts: textsOf(texts) };
+  // Only a site in several languages has a page in a language other than the registry's.
+  if ((site.languages?.length ?? 0) > 1) {
+    const byId = new Map(given.map((service) => [service.id, service]));
+    registry.serviceTexts = Object.fromEntries(services
+      .map((service) => [service.id, cataloguedFacts(byId.get(service.id), service, site.language)])
+      .filter(([, named]) => Object.keys(named).length > 0));
+  }
   const asksConsent = categories.some((category) => category.id !== 'necessary');
   return { file: { path: CONSENT_FILE, contents: `${JSON.stringify(registry, null, 2)}\n` }, warnings, asksConsent };
 }
@@ -188,8 +191,8 @@ function cataloguedFacts(given, service, language) {
 // The registry's services in a language, a locale or a language tag: each fact that
 // `serviceTexts` names as a text of the catalogues in that language's catalogue, else
 // British English's (inCatalogue()), and every other fact as the registry holds it, so that
-// a site's own services keep the words the site gives. A registry an older core wrote, with
-// no `serviceTexts`, gives its services as they are.
+// a site's own services keep the words the site gives. A registry with no `serviceTexts`, a
+// site's in one language or one an older core wrote, gives its services as they are.
 export function servicesIn(registry, language) {
   const named = registry.serviceTexts ?? {};
   return registry.services.map((service) => (Object.hasOwn(named, service.id)

@@ -86,7 +86,11 @@ test('dates a changed registry by the day of the site\'s time zone, and by UTC\'
 });
 
 test('a page reads the core\'s own services\' words in its language, else British English, and a departure\'s reason as the site gives it', () => {
-  const site = { language: 'en_GB', consent: { domain: 'example.com', departures: [{ departure: 'necessaryService', service: 'consent', reason: 'The site keeps your choice.' }, { departure: 'necessaryService', service: 'youtube', reason: 'The videos are the site.' }] } };
+  const site = {
+    language: 'en_GB',
+    languages: [{ locale: 'en_GB', tag: 'en-GB' }, { locale: 'sv_SE', tag: 'sv-SE' }],
+    consent: { domain: 'example.com', departures: [{ departure: 'necessaryService', service: 'consent', reason: 'The site keeps your choice.' }, { departure: 'necessaryService', service: 'youtube', reason: 'The videos are the site.' }] },
+  };
   const registry = JSON.parse(registryFile({ site, settings: { consent: {} }, embeds: ['youtube'], now: new Date('2026-11-12T12:00:00Z') }).file.contents);
   const words = (language) => Object.fromEntries(servicesIn(registry, language).map(({ id, name, purpose, necessity }) => [id, { name, purpose, necessity }]));
   assert.deepEqual(words('sv-SE'), {
@@ -99,4 +103,11 @@ test('a page reads the core\'s own services\' words in its language, else Britis
   });
   const english = Object.fromEntries(registry.services.map(({ id, name, purpose, necessity }) => [id, { name, purpose, necessity }]));
   assert.deepEqual(words('de-DE'), english, 'a language without a catalogue takes British English, as the registry holds it');
+});
+
+test('a site in one language has no names of the core\'s services\' words in its registry, whose pages read the services as they are', () => {
+  const site = { language: 'en_GB', languages: [{ locale: 'en_GB', tag: 'en-GB' }], consent: { departures: [] } };
+  const registry = JSON.parse(registryFile({ site, settings: { consent: {} }, embeds: ['youtube'], now: new Date('2026-11-12T12:00:00Z') }).file.contents);
+  assert.equal(Object.hasOwn(registry, 'serviceTexts'), false);
+  assert.deepEqual(servicesIn(registry, 'en-GB'), registry.services);
 });

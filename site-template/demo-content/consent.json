@@ -176,28 +176,5 @@
       "confirm": "Don’t count my visits",
       "cancel": "Cancel"
     }
-  },
-  "serviceTexts": {
-    "consent": {
-      "name": {
-        "text": "site.service.consent.name"
-      },
-      "purpose": {
-        "text": "site.service.consent.purpose"
-      },
-      "necessity": {
-        "text": "site.service.consent.necessity"
-      }
-    },
-    "vimeo": {
-      "purpose": {
-        "text": "site.service.vimeo.purpose"
-      }
-    },
-    "youtube": {
-      "purpose": {
-        "text": "site.service.youtube.purpose"
-      }
-    }
   }
 }
