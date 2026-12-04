@@ -187,6 +187,33 @@ describe('two languages\' forms side by side', () => {
       assert.equal(await scrollTopOf('en-GB'), english);
     });
 
+    test('turns sync scrolling off and on by its own box in the view menu, which a view chosen leaves as it is', async () => {
+      const menu = () => page.getByRole('button', { name: 'Show Editor Options' }).click();
+      const box = () => page.getByRole('menuitemcheckbox', { name: 'Sync Scrolling' });
+      // Closed, where a click in it has not closed it already: Escape with no menu open closes the form.
+      const closed = async () => {
+        if (await box().isVisible()) await page.keyboard.press('Escape');
+      };
+      const moves = async (to) => {
+        const swedish = await scrollTopOf('sv-SE');
+        await wheel(await distanceTo(BLOCK, to, 0.3));
+        return Math.abs(await scrollTopOf('sv-SE') - swedish) >= 2;
+      };
+      await menu();
+      assert.equal(await box().getAttribute('aria-checked'), 'true');
+      await box().click();
+      await closed();
+      assert.equal(await moves(4), false, 'off by the box, the Swedish form stays where it is');
+      await menu();
+      await page.getByRole('menuitemradio', { name: 'Preview: off' }).click();
+      assert.equal(await moves(12), false, 'and stays so once a view is chosen');
+      await menu();
+      assert.equal(await box().getAttribute('aria-checked'), 'false');
+      await box().click();
+      await closed();
+      assert.equal(await moves(6), true, 'on again, the Swedish form follows');
+    });
+
     test('moves nothing with sync scrolling off', async () => {
       await setSyncScrolling(false);
       const swedish = await scrollTopOf('sv-SE');
