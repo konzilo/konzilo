@@ -57,6 +57,13 @@ describe('copying from another language', () => {
     }
   });
 
+  // A term's slug is its own in each language, made from its name there (ADR 0042).
+  test('copies a term\'s name and description, and leaves its slug, which follows its name', () => {
+    const terms = config.collections.find((one) => one.name === 'categories').fields;
+    const plan = copyPlan({ fields: terms, source: { name: 'Harbours', slug: 'harbours', description: 'Where the boats rest.' }, target: { name: '', slug: '' } });
+    assert.deepEqual(keys(plan), ['name', 'description']);
+  });
+
   test('never offers a field the same in every language', () => {
     for (const keyPath of ['group-set', 'group-terms']) assert.deepEqual(copyPlan({ fields, source: ENGLISH, target: fresh(), keyPath }), []);
   });
