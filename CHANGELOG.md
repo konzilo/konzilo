@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A translation refused for something its coupled translation also holds, such as an other address, no longer goes out alone once it holds the other back: it stays refused, and neither goes out.
 - A site's own demo content in several languages is seeded into Compose's Forgejo with each post's translations under one ID, so that the editor shows them as one post in each language, and with the title and each translated setting of every language's settings file.
 
+### Security
+
+- The body field's sanitiser, DOMPurify, which the Crepe editor brings, is raised from 3.4.17 to 3.5.1, past two advisories in which template expressions could reassemble when its output is read again (GHSA-qm7q-q8h9-jg8q, GHSA-hrxw-jjj6-2g2j).
+
 ## [0.24.0] – 2026-12-04
 
 ### Added
