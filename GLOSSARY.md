@@ -338,7 +338,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Metadata template**: Text with variables, edited by an Admin, that decides a page's title tag, description or sharing tags. _Avoid_: SEO template.
 
-**Publisher**: The organisation or person behind a site, entered once. _Avoid_: owner.
+**Publisher**: The organisation or person behind a site, entered once, its place, country, trade register and supervisory authority in each language on a site in several. _Avoid_: owner.
 
 **Search and sharing fields**: The values with which an editor departs, for one post, from its type's templates. _Avoid_: SEO box.
 
