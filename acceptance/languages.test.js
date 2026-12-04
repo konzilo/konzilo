@@ -589,9 +589,21 @@ describe('a site in two languages, in Compose', () => {
       }
       await group.scrollIntoViewIfNeeded();
       if (await group.getAttribute('aria-expanded') === 'false') await group.click();
-      const choice = page.locator('section.field[data-key-path="startPage.page"]').getByRole('radio', { name: title });
-      await choice.scrollIntoViewIfNeeded();
-      await choice.click();
+      // Sveltia draws a choice among five posts or fewer as radio buttons, and among more as a
+      // list to search, which the site's 404 page and the pages these tests add bring it to.
+      const field = page.locator('section.field[data-key-path="startPage.page"]');
+      const box = field.getByRole('combobox');
+      await field.getByRole('radio').first().or(box).waitFor();
+      if (await box.count() > 0) {
+        await box.scrollIntoViewIfNeeded();
+        await box.click();
+        await page.keyboard.type(title, { delay: 20 });
+        await page.getByRole('option', { name: title, exact: true }).click();
+      } else {
+        const choice = field.getByRole('radio', { name: title });
+        await choice.scrollIntoViewIfNeeded();
+        await choice.click();
+      }
       await page.getByRole('button', { name: 'Save', exact: true }).click();
     };
 
