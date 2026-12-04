@@ -97,10 +97,13 @@ describe('a site in two languages, in Compose', () => {
     assert.equal(answer.status, 200, path);
     return answer.json();
   };
-  const names = async (repository, folder) => (await api(`/repos/${site.name}/${repository}/contents/${folder}`)).map(({ name }) => name).sort();
-  const text = async (repository, path) => Buffer.from((await api(`/repos/${site.name}/${repository}/contents/${path}`)).content, 'base64').toString();
+  // The source repository's files, read at once: an editor's save has written them before Sveltia
+  // says so. The content repository's are read with contentFile alone.
+  const sourceNames = async (folder) => (await api(`/repos/${site.name}/source/contents/${folder}`)).map(({ name }) => name).sort();
+  const sourceText = async (path) => Buffer.from((await api(`/repos/${site.name}/source/contents/${path}`)).content, 'base64').toString();
   // A file of a repository once it is there, or null when the time is up: a source file once saved,
-  // and a content file once the build has pushed it, which it does after the release is live.
+  // and a content file once the build has pushed it, which it does after the release is live, so
+  // that a page a visitor already meets may have no content file yet.
   const fileOf = async (repository, path, within = 30_000) => {
     const deadline = Date.now() + within;
     for (;;) {
@@ -111,7 +114,11 @@ describe('a site in two languages, in Compose', () => {
     }
   };
   const sourceFile = (path) => fileOf('source', path);
-  const contentFile = (path) => fileOf('content', path);
+  const contentFile = async (path) => {
+    const body = await fileOf('content', path, 120_000);
+    assert.ok(body !== null, `${path} in the content repository`);
+    return body;
+  };
   // What a visitor meets at an address once it holds `words`, or what it held when the time was up.
   const onTheSite = async (address, words, within = 120_000) => {
     const deadline = Date.now() + within;
@@ -140,12 +147,12 @@ describe('a site in two languages, in Compose', () => {
 
   test('holds the site\'s content as source files, each post\'s translations under one ID in their languages\' folders', async () => {
     for (const collection of ['articles', 'pages', 'canvases', 'reports']) {
-      const english = await names('source', `${collection}/en-GB`);
-      const swedish = await names('source', `${collection}/sv-SE`);
+      const english = await sourceNames(`${collection}/en-GB`);
+      const swedish = await sourceNames(`${collection}/sv-SE`);
       for (const name of swedish) assert.match(name, /^[0-9a-f]{12}\.md$/);
       assert.ok(swedish.length > 0 && swedish.every((name) => english.includes(name)), `${collection}: ${english} ${swedish}`);
     }
-    assert.deepEqual(JSON.parse(await text('source', 'settings.json')).title, TITLE);
+    assert.deepEqual(JSON.parse(await sourceText('settings.json')).title, TITLE);
   });
 
   test('publishes it in both languages, each page the other\'s alternate, and sends the root to the main language\'s start', async () => {
@@ -349,7 +356,7 @@ describe('a site in two languages, in Compose', () => {
     }
     const at = `${ADDRESS.reports.sv_SE}${field(files.sv_SE, 'slug')}/`;
     await onTheSite(at, titles.sv_SE);
-    const content = await text('content', `reports/sv-SE/${field(files.sv_SE, 'slug')}.md`);
+    const content = await contentFile(`reports/sv-SE/${field(files.sv_SE, 'slug')}.md`);
     assert.deepEqual(['subtitle', 'edition', 'lamps'].map((name) => field(content, name)), [subtitles.sv_SE, 'second', '12'], content);
     assert.deepEqual(session.seen.errors, []);
     assert.deepEqual(session.seen.refused, []);
@@ -421,12 +428,12 @@ describe('a site in two languages, in Compose', () => {
       assert.equal(answer.status, 201);
       await page.reload();
       await page.getByText('Articles').first().waitFor();
-      const before = await text('source', 'settings.json');
+      const before = await sourceText('settings.json');
       await choose('Lamp rules');
       const dialog = page.getByRole('alertdialog');
       await dialog.getByText('The chosen page has no translation in Swedish, and every language needs one for the page to be its start page. Write the translation first, or choose another page.').waitFor();
       await dialog.getByRole('button', { name: 'OK' }).click();
-      assert.equal(await text('source', 'settings.json'), before, 'nothing is saved');
+      assert.equal(await sourceText('settings.json'), before, 'nothing is saved');
     });
 
     test('saves a page with a translation in each language, and shows each language\'s at its prefix, each the other\'s alternate', async () => {
@@ -434,7 +441,7 @@ describe('a site in two languages, in Compose', () => {
       const saved = page.getByText('Entry saved.');
       await choose(POSTS.page.en_GB.title);
       await saved.first().waitFor();
-      const id = JSON.parse(await text('source', 'settings.json')).startPage?.page;
+      const id = JSON.parse(await sourceText('settings.json')).startPage?.page;
       assert.match(id ?? '', /^[0-9a-f]{12}$/);
       const starts = [['en-GB', '/en/'], ['sv-SE', '/sv/'], ['x-default', '/en/']];
       for (const [address, title] of [['/en/', POSTS.page.en_GB.title], ['/sv/', POSTS.page.sv_SE.title]]) {
