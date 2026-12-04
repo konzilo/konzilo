@@ -1,6 +1,7 @@
-// The live preview's pane in real Sveltia, on a site in two languages, against a service that
-// is this test's: what it sends, in which language, an image that has not been saved, and what a
-// click on the page shows in the form.
+// The live preview's pane in real Sveltia, on the suites' site in two languages
+// (tests/lib/two-languages.js), against a service that is this test's: what it sends, in which
+// language, an image that has not been saved, and what a click on the page shows in the form, in
+// the field of the language the page is in alone.
 // compose.test.js's neighbour preview.test.js has the real service.
 
 import assert from 'node:assert/strict';
@@ -13,6 +14,7 @@ import { previewLink } from '../src/astro/preview-link.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { PLACE_MESSAGE, READY_MESSAGE, SHOW_MESSAGE } from '../src/cms/preview/paths.js';
 import { siteDescription } from '../src/site-description.js';
+import { declared as twoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES, openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
 
@@ -28,6 +30,18 @@ const BLOCKS = '<!doctype html><html lang="sv"><head><meta charset="utf-8"><scri
   + '<ul data-konzilo-block="2"><li data-konzilo-block="2.0">Ett</li><li data-konzilo-block="2.1">Två</li></ul>'
   + '</body></html>';
 const BLOCKS_BODY = 'Första stycket\n\nAndra stycket\n\n- Ett\n- Två';
+// A page whose third block is an image, an atom, which a field finds by its place alone; and the
+// body of each language that holds one there, as the body field and the structure field write it.
+const IMAGE_PAGE = '<!doctype html><html><head><meta charset="utf-8"><script>'
+  + `(${previewLink})(${JSON.stringify(PLACE_MESSAGE)}, ${JSON.stringify(SHOW_MESSAGE)}, ${JSON.stringify(READY_MESSAGE)});`
+  + '</script></head><body><h1>A lamp</h1>'
+  + '<p data-konzilo-block="0">The text</p><p data-konzilo-block="1">More text</p>'
+  + `<figure data-konzilo-block="2"><img src="data:image/png;base64,${PNG}" alt="A lamp" width="240" height="160"></figure>`
+  + '</body></html>';
+const IMAGE_BODY = Object.freeze({
+  'en-GB': 'First paragraph\n\nSecond paragraph\n\n![A lamp](/media/lamp.webp)',
+  'sv-SE': 'Första stycket\n\nAndra stycket\n\n![En lykta](/media/lamp.webp)',
+});
 
 describe('the preview\'s pane, on a site in two languages', () => {
   let site;
@@ -51,14 +65,10 @@ describe('the preview\'s pane, on a site in two languages', () => {
   const pane = () => page.frameLocator('iframe.preview');
 
   before(async () => {
-    const { language: _one, ...declared } = JSON.parse(readFileSync(join(core, 'site-template/files/site-description.json'), 'utf8'));
-    declared.languages = ['sv_SE', 'en_GB'];
+    const declared = twoLanguages();
     // Its editors work in English, which is what these words are in (ADR 0066).
     declared.interfaceLanguage = 'en';
-    declared.types.landing = { label: 'Landing', plural: 'Landings', collection: 'landings', address: '/landings/{slug}/', elements: ['paragraph', 'heading', 'list'], editor: 'structure', fields: {} };
-    for (const type of Object.values(declared.types)) {
-      if (typeof type.address === 'string') type.address = { sv_SE: type.address, en_GB: type.address.replace(/^\/(?=[a-z]+\/)/, '/en-') };
-    }
+    declared.types.landing = { label: 'Landing', plural: 'Landings', collection: 'landings', address: { en_GB: '/landings/{slug}/', sv_SE: '/landningar/{slug}/' }, elements: ['paragraph', 'heading', 'list', 'image'], editor: 'structure', fields: {} };
     const config = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: PREVIEW });
     site = await openFieldPage({ config: { ...config, backend: { name: 'test-repo' } } });
     let context;
@@ -80,6 +90,7 @@ describe('the preview\'s pane, on a site in two languages', () => {
         wheres.push(new URL(asked.url()).searchParams.get('to'));
         return route.fulfill({ status: 200, headers, json: whereAnswer });
       }
+      if (new URL(asked.url()).pathname === '/lamp/') return route.fulfill({ status: 200, contentType: 'text/html', body: IMAGE_PAGE, headers: { 'content-security-policy': `frame-ancestors ${origin}` } });
       if (new URL(asked.url()).pathname === '/blocks/') return route.fulfill({ status: 200, contentType: 'text/html', body: BLOCKS, headers: { 'content-security-policy': `frame-ancestors ${origin}` } });
       return route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>The page</h1><button id="leave">Leave</button><script>document.getElementById("leave").onclick = () => parent.postMessage({ type: "konzilo-preview-stopped", to: `${location.origin}/x/`, how: "link" }, "*");</script>', headers: { 'content-security-policy': `frame-ancestors ${origin}` } });
     });
@@ -112,9 +123,9 @@ describe('the preview\'s pane, on a site in two languages', () => {
 
   test('sends the language it shows, from that language\'s folder', async () => {
     await newEntry('pages');
-    await page.getByRole('textbox', { name: 'Title' }).first().fill('En svensk titel');
-    const swedish = await draftWith(({ fields }) => fields.title === 'En svensk titel');
-    assert.match(swedish.path, /^pages\/sv-SE\/[0-9a-f]{12}\.md$/);
+    await page.getByRole('textbox', { name: 'Title' }).first().fill('An English title');
+    const english = await draftWith(({ fields }) => fields.title === 'An English title');
+    assert.match(english.path, /^pages\/en-GB\/[0-9a-f]{12}\.md$/);
   });
 
   test('keeps to one file while a new post has none', async () => {
@@ -258,7 +269,7 @@ describe('the preview\'s pane, on a site in two languages', () => {
       await shownPage().getByText('Första stycket').click();
       await field.locator('.konzilo-body-ring').waitFor();
       assert.equal(await framed(field), 'Första stycket');
-      assert.equal(await fields().nth(1).locator('.konzilo-body-ring').count(), 0, 'and the other language\'s field frames nothing');
+      assert.equal(await page.locator('.konzilo-body-ring').count(), 1, 'and no other field frames anything');
       assert.equal(await previewHasFocus(), true, 'the focus stays in the preview');
       assert.deepEqual(await cursor(), before, 'the cursor has not moved');
       await page.keyboard.type('§ ', { delay: 30 });
@@ -319,6 +330,85 @@ describe('the preview\'s pane, on a site in two languages', () => {
       await page.keyboard.type('§ ', { delay: 30 });
       await page.waitForTimeout(200);
       assert.equal(await selected().locator('.konzilo-tree-body .ProseMirror').textContent(), 'Andra stycket', 'a key goes nowhere into the text');
+    });
+
+    // A language's form, and the preview, by the pane that holds it.
+    const formOf = (locale) => page.locator(`.pane[data-mode="edit"][data-locale="${locale}"]`);
+    const previewPane = () => page.locator('.pane[data-mode="preview"]');
+    // A post of `collection` in both languages, its body in each `IMAGE_BODY`'s, written in the
+    // field that `host` finds in a form, through its Markdown, `toSource` and `toVisual` its modes;
+    // shown at the end as the English form and its preview, which the page with an image draws.
+    const writeInBoth = async ({ collection, ready, host, toSource, toVisual, name }) => {
+      answer = { address: '/lamp/', refusals: [] };
+      await openNew(page, collection, ready);
+      await page.getByRole('radio', { name: /Swedish/ }).last().click();
+      for (const locale of ['en-GB', 'sv-SE']) {
+        const form = formOf(locale);
+        await form.locator(ready).first().waitFor();
+        await form.getByRole('textbox', { name, exact: true }).fill(`A lamp, ${locale}`);
+        const field = form.locator(host).first();
+        await toSource(field);
+        await field.locator('textarea').first().fill(IMAGE_BODY[locale]);
+        await toVisual(field);
+      }
+      await formOf('sv-SE').getByRole('radio', { name: 'Preview' }).click();
+      await previewPane().waitFor();
+    };
+    // A click on the page's image, once the page is drawn in the preview's language.
+    const clickImage = async (locale) => {
+      await previewPane().and(page.locator(`[data-locale="${locale}"]`)).waitFor();
+      await pane().frameLocator('iframe').getByRole('img', { name: 'A lamp' }).click();
+    };
+    // The kind of the largest element a field's frame holds, the image's own where it frames one.
+    const framedImage = (field) => field.evaluate((frame) => {
+      const ring = frame.querySelector('.konzilo-body-ring');
+      if (!ring) return null;
+      const around = ring.getBoundingClientRect();
+      const inside = [...frame.querySelectorAll('.ProseMirror *')].filter((one) => {
+        const { left, top, right, bottom } = one.getBoundingClientRect();
+        return left >= around.left && top >= around.top && right <= around.right && bottom <= around.bottom;
+      });
+      return inside.some((one) => one.matches('img, [data-type*="image"], .konzilo-image, figure'));
+    });
+
+    test('frames an image in the body field of the language the preview shows, and in no other', async () => {
+      await writeInBoth({
+        collection: 'articles',
+        ready: '.konzilo-body-visual .ProseMirror',
+        host: '.konzilo-body',
+        name: 'Working name',
+        toSource: (field) => field.locator('.konzilo-body-toggle').click(),
+        toVisual: (field) => field.locator('.konzilo-body-toggle').click(),
+      });
+      for (const [locale, other] of [['en-GB', 'sv-SE'], ['sv-SE', 'en-GB']]) {
+        if (locale === 'sv-SE') await formOf('en-GB').getByRole('radio', { name: /Swedish/ }).click();
+        await unframed();
+        await clickImage(locale);
+        const field = formOf(locale).locator('.konzilo-body').first();
+        await field.locator('.konzilo-body-ring').waitFor();
+        assert.equal(await framedImage(field), true, `the image is framed in the ${locale} field`);
+        assert.equal(await page.locator('.konzilo-body-ring').count(), 1, `and in no other field than the ${locale} one`);
+        assert.equal(await formOf(other).locator('.konzilo-body-ring').count(), 0);
+      }
+    });
+
+    test('opens an image\'s row in the structure field of the language the preview shows, and in no other', async () => {
+      await writeInBoth({
+        collection: 'landings',
+        ready: '.konzilo-tree-host',
+        host: '.konzilo-tree-host',
+        name: 'Title',
+        toSource: (field) => field.locator('.konzilo-tree-modes button').nth(1).click(),
+        toVisual: (field) => field.locator('.konzilo-tree-modes button').nth(0).click(),
+      });
+      for (const locale of ['en-GB', 'sv-SE']) {
+        if (locale === 'sv-SE') await formOf('en-GB').getByRole('radio', { name: /Swedish/ }).click();
+        await clickImage(locale);
+        const selected = formOf(locale).locator('.konzilo-tree-host li[data-selected="true"]');
+        await selected.waitFor();
+        assert.equal(await selected.getAttribute('data-kind'), 'image', `the image's row is open in the ${locale} field`);
+        assert.equal(await page.locator('.konzilo-tree-host li[data-selected="true"]').count(), 1, `and in no other field than the ${locale} one`);
+      }
     });
   });
 
