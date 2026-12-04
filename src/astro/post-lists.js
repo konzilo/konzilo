@@ -45,7 +45,7 @@ import { documentsOf } from './documents.js';
 import { describedSite, entryAddress, entryLanguage, entryName, isStartEntry, siteLanguages } from './languages.js';
 import { postListsIn } from './reader.js';
 import { siteSettings } from './site-settings.js';
-import { termRoute, termsBelow, termsWithPages } from './term-pages.js';
+import { termLanguages, termRoute, termsBelow, termsWithPages } from './term-pages.js';
 
 const { name: LIST, attributes } = rules.elements['post-list'].directive;
 
@@ -285,29 +285,39 @@ export const TERM_PAGE_POSTS = 10;
 // evaluator, newest first where a type has a date, a post without one
 // last, else by title, `number` a page; a post of a type without an
 // address is listed without a link, as a list lists it. A term with no
-// post has its one page, with none. Only a term in the site's main
-// language has pages.
+// post has its one page, with none. On a site in several languages each
+// language has a route of its own, under its prefix, at the taxonomy's
+// address in it, whose pages are the terms whose files are in the
+// language's folder, each listing the posts in that language alone, its
+// texts in it.
 export async function termPages(routePattern, { number = TERM_PAGE_POSTS } = {}) {
-  const [name, taxonomy] = Object.entries(site.taxonomies).find(([, one]) => termRoute(one.address) === routePattern.replace(/\/$/, '')) ?? [];
+  const languages = siteLanguages();
+  const route = routePattern.replace(/\/$/, '');
+  const [name, taxonomy, language] = Object.entries(site.taxonomies)
+    .flatMap(([one, declared]) => termLanguages(languages).map((each) => [one, declared, each]))
+    .find(([, declared, each]) => termRoute(addressTemplate(declared, each)) === route) ?? [];
   if (!taxonomy) throw new Error(`Konzilo: no taxonomy of the site description has its terms' pages at ${routePattern}`);
   const entries = await getCollection(taxonomy.collection);
-  // Each post of every type that takes the taxonomy, by an id of its own
+  const template = addressTemplate(taxonomy, language);
+  // Each post of every type that takes the taxonomy, in the route's language, by an id of its own
   // among them all, its collection's and its entry's.
   const byId = new Map();
   for (const typeName of taxonomy.types) {
     const type = site.types[typeName];
     for (const entry of await getCollection(type.collection)) {
+      if (language !== null && entryLanguage(entry.id, languages) !== language) continue;
       byId.set(`${type.collection}/${entry.id}`, { entry, typeName, post: { ...listablePost(entry, type), id: `${type.collection}/${entry.id}` } });
     }
   }
   const listable = [...byId.values()].map(({ post }) => post);
   const dated = taxonomy.types.some((typeName) => site.types[typeName].fields.includes('date'));
-  const language = languageOf(null);
-  const empty = textsIn(language?.locale ?? null).emptyList;
-  const label = labelIn(describedSite().taxonomies[name].label, language?.locale ?? describedSite().language);
+  const shown = language ?? languageOf(null);
+  const empty = textsIn(shown?.locale ?? null).emptyList;
+  const label = labelIn(describedSite().taxonomies[name].label, shown?.locale ?? describedSite().language);
   const paths = [];
-  for (const { entry, path, address } of termsWithPages(taxonomy, entries)) {
-    const param = taxonomy.address.includes('{slug}') ? entry.id : path;
+  for (const { entry, path, address } of termsWithPages(taxonomy, entries, language)) {
+    const slug = entryName(entry.id, languages);
+    const param = template.includes('{slug}') ? slug : path;
     const query = {
       type: null,
       include: { [name]: [entry.id, ...termsBelow(entry, entries)] },
@@ -320,13 +330,13 @@ export async function termPages(routePattern, { number = TERM_PAGE_POSTS } = {})
       leaveOutShown: false,
     };
     const count = pageCount(query, listable, { locale: site.locale, timeZone: site.timeZone });
-    const list = await wholeListOf(query, wholeList(query, listable, { locale: site.locale, timeZone: site.timeZone }), language, taxonomy.types);
-    const told = { taxonomy: { name, label }, settled: { taxonomy: name, term: entry.id }, list };
+    const list = await wholeListOf(query, wholeList(query, listable, { locale: site.locale, timeZone: site.timeZone }), shown, taxonomy.types);
+    const told = { taxonomy: { name, label }, settled: { taxonomy: name, term: slug }, list };
     for (let page = 1; page <= count; page += 1) {
       const posts = await Promise.all(evaluate(query, listable, { locale: site.locale, timeZone: site.timeZone, page }).map(({ id }) => listedEntry(byId.get(id))));
       paths.push({
         params: { term: page === 1 ? param : `${param}/page/${page}` },
-        props: { term: entry, page, posts, pager: count > 1 ? pagerOf(address, page, count) : null, empty, ...told },
+        props: { term: entry, page, posts, pager: count > 1 ? pagerOf(address, page, count, shown?.locale ?? undefined) : null, empty, ...told },
       });
     }
   }
@@ -429,7 +439,7 @@ async function wholeListOf(query, counted, language, types = [query.type]) {
     const taxonomy = described.taxonomies[name];
     const entries = await getCollection(taxonomy.collection);
     const byId = new Map(entries.map((entry) => [entry.id, entry]));
-    const pages = new Map(typeof taxonomy.address === 'string' ? termsWithPages(taxonomy, entries).map(({ entry, address }) => [entry.id, `${base}${address}`]) : []);
+    const pages = new Map(termsWithPages(taxonomy, entries, languages.length > 1 ? language ?? languages[0] : null).map(({ entry, address }) => [entry.id, `${base}${address}`]));
     terms[name] = (counted.terms[name] ?? [])
       .filter(({ id }) => byId.has(id))
       .map(({ id, count }) => ({ id: entryName(id, languages), name: byId.get(id).data.name, count, url: pages.get(id) ?? null }))

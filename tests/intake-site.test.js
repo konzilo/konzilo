@@ -1239,8 +1239,11 @@ describe('a site in several languages', () => {
     assert.match(written(result)['articles/en-GB/about-the-lanterns.md'], /\[the page\]\(\/en\/pages\/about-us\/\)/);
     assert.match(written(result)['articles/sv-SE/om-lyktorna.md'], /\ncategories: \["sv-SE\/nyheter"\]\n/);
     assert.deepEqual(JSON.parse(written(result)['menus/en-GB/main.json']).items, [{ title: 'About us', post: 'aboutabout00', url: '/en/pages/about-us/' }]);
-    assert.equal(written(result)['categories/en-GB/nyheter.json'], '{\n  "name": "News"\n}\n');
-    assert.equal(written(result)['categories/sv-SE/nyheter.json'], '{\n  "name": "Nyheter"\n}\n');
+    // The source files hold one slug in each language, which each keeps.
+    const key = JSON.parse(written(result)['categories/sv-SE/nyheter.json']).translationKey;
+    assert.match(key, /^[0-9a-f]{16}$/);
+    assert.equal(written(result)['categories/en-GB/nyheter.json'], `{\n  "name": "News",\n  "translationKey": "${key}"\n}\n`);
+    assert.equal(written(result)['categories/sv-SE/nyheter.json'], `{\n  "name": "Nyheter",\n  "translationKey": "${key}"\n}\n`);
   });
 
   test('each language\'s menu keeps its own entries\' descriptions', () => {

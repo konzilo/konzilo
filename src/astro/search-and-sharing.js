@@ -79,7 +79,7 @@ import { entryAddress, isStartEntry } from './languages.js';
 import { markdownLink } from './markdown-alternates.js';
 import { graphScript, structuredData } from './structured-data.js';
 import { summary } from './summary.js';
-import { taxonomyWithPages } from './term-pages.js';
+import { taxonomyWithPages, termAddress } from './term-pages.js';
 
 // The size of a sharing image, as Open Graph's and X's large cards show one.
 export const SHARING_IMAGE = SHARING_SIZE;
@@ -135,7 +135,7 @@ export async function headTags({ entry = null, title, description, path, page: n
   const page = type !== null
     ? await postPage({ entry, type, path, number, search, site }, known, getEntries)
     : taxonomy !== null
-      ? await termPage({ entry, taxonomy, number, search, siteTitle }, known, getEntries)
+      ? await termPage({ entry, taxonomy, number, search, siteTitle, languages: site.languages ?? [] }, known, getEntries)
       : ownPage({ title, description, path, search, siteTitle, searchPages: searchPages(site) }, known);
   const chosen = page.image ?? search.image ?? settings?.logo ?? null;
   const image = chosen && await sharingImage(chosen, origin, getImage);
@@ -217,13 +217,13 @@ function ownPage({ title, description, path, search, siteTitle, searchPages: sea
 // site's own gives its title, and its description, at its page's address,
 // each later page at its own, `noindex`; a collection of pages to
 // structured data; and the term's image as its sharing image, where it has one.
-async function termPage({ entry, taxonomy, number, search, siteTitle }, known, getEntries) {
-  const slugs = [entry.id];
-  for (let next = entry; taxonomy.address.includes('{path}') && next?.data.parent && slugs.length < 100;) {
+async function termPage({ entry, taxonomy, number, search, siteTitle, languages }, known, getEntries) {
+  const ids = [entry.id];
+  for (let next = entry; next?.data.parent && ids.length < 100;) {
     [next] = await getEntries([next.data.parent]);
-    if (next) slugs.unshift(next.id);
+    if (next) ids.unshift(next.id);
   }
-  const address = taxonomy.address.replace('{slug}', entry.id).replace('{path}', slugs.join('/'));
+  const address = termAddress(taxonomy, ids, languages) ?? '/';
   const own = ownPage({ title: entry.data.name, description: entry.data.description, path: listPageAddress(address, number), search, siteTitle }, known);
   return { ...own, robots: number > 1 ? 'noindex' : '', schema: 'CollectionPage', image: entry.data.image ?? null };
 }

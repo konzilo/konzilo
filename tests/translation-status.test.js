@@ -151,7 +151,8 @@ describe('a translation\'s own triggers', () => {
   });
 
   test('are shown ticked in their own language, each term by its name there', () => {
-    const TERM = '4c008d9c7b29';
+    // The topic Lamps, by the ID the seed gives it, from the key its files in the two languages share.
+    const TERM = fixture.find(({ path, contents }) => path.startsWith('topics/en-GB/') && JSON.parse(contents).name === 'Lamps').path.split('/').at(-1).slice(0, -'.json'.length);
     const byTerm = {
       [REPORT.en_GB]: { ...waiting[REPORT.en_GB], triggers: [[{ published: [[{ term: TERM }]], since: SAVED }]] },
       [REPORT.sv_SE]: { ...waiting[REPORT.sv_SE], triggers: [[{ published: [[{ term: TERM }]], since: SAVED }]] },

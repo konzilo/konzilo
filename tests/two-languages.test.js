@@ -19,7 +19,7 @@ import { intake } from '../src/intake/index.js';
 import { astroEnvironment, nodeSync, ORIGIN } from './lib/astro.js';
 import { unprinted } from './lib/html.js';
 import { namedImages, NOW } from './lib/intake.js';
-import { POSTS, TITLE, translated, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
+import { POSTS, TERMS, TITLE, translated, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const template = join(core, 'site-template/files');
@@ -70,6 +70,15 @@ describe('the site in two languages the suites share', () => {
     assert.deepEqual(categories.map(({ path }) => path.replace(/[0-9a-f]{12}/, 'ID')), ['categories/en-GB/ID.json', 'categories/sv-SE/ID.json']);
     assert.equal(categories[0].path.split('/').at(-1), categories[1].path.split('/').at(-1));
     assert.deepEqual(categories.map(({ contents }) => JSON.parse(contents).name), ['Harbours', 'Hamnar']);
+  });
+
+  test('is seeded with each term\'s files under one ID, which a post names it by, whatever its slug in each language', () => {
+    const topics = source.filter(({ path }) => path.startsWith('topics/'));
+    const lamps = Object.values(TERMS.topic).map(({ name }) => topics.find(({ contents }) => JSON.parse(contents).name === name));
+    assert.equal(lamps[0].path.split('/').at(-1), lamps[1].path.split('/').at(-1));
+    assert.deepEqual(lamps.map(({ contents }) => JSON.parse(contents).slug), ['lamps', 'lyktor']);
+    const id = lamps[0].path.split('/').at(-1).slice(0, -'.json'.length);
+    assert.match(sourceOf(POSTS.article.sv_SE.title).contents, new RegExp(`\ntopics: \\["${id}"\\]\n`));
   });
 
   test('is seeded with its title and each translated setting by locale in its one settings file', () => {
@@ -210,6 +219,50 @@ describe('the site in two languages the suites share', () => {
       assert.match(shown, /<html lang="sv-SE"/);
       assert.match(shown, new RegExp(swedish.title));
       assert.match(shown, new RegExp(`<link rel="canonical" href="${ORIGIN}${swedish.address}"`));
+    });
+
+    test('builds a term\'s page in each language a post holds it in, at its slug there, with its posts in that language and each page as the other\'s alternate', () => {
+      for (const [taxonomy, { en_GB: english, sv_SE: swedish }] of Object.entries(TERMS).filter(([, one]) => Object.keys(one).length === 2)) {
+        const pair = [['en-GB', `${ORIGIN}${english.address}`], ['sv-SE', `${ORIGIN}${swedish.address}`], ['x-default', `${ORIGIN}${english.address}`]];
+        for (const [one, lang, other] of [[english, 'en-GB', swedish], [swedish, 'sv-SE', english]]) {
+          const html = at(one.address);
+          assert.ok(html, `${taxonomy}: ${one.address}`);
+          assert.match(html, new RegExp(`<html lang="${lang}"`), one.address);
+          assert.match(html, new RegExp(`<h1>${one.name}</h1>`), one.address);
+          assert.deepEqual(alternates(html), pair.sort(), one.address);
+          assert.match(html, new RegExp(`<a href="${other.address}" hreflang="${lang === 'en-GB' ? 'sv-SE' : 'en-GB'}"`), `${one.address}: the language switcher`);
+        }
+      }
+      assert.match(at(TERMS.category.sv_SE.address), new RegExp(POSTS.article.sv_SE.title));
+      assert.doesNotMatch(at(TERMS.category.sv_SE.address), new RegExp(POSTS.alone.en_GB.title));
+      assert.match(at(TERMS.category.en_GB.address), new RegExp(POSTS.alone.en_GB.title));
+    });
+
+    test('builds no page for a term in a language no post holds it in, and gives its page in the other no alternate', () => {
+      const html = at(TERMS.alone.en_GB.address);
+      assert.match(html, /<h1>Ferries<\/h1>/);
+      assert.deepEqual(alternates(html), []);
+      assert.doesNotMatch(html, /class="language-switcher"/);
+      for (const slug of ['ferries', 'farjor']) assert.equal(page(`sv/topic/${slug}/index.html`), null);
+    });
+
+    test('leads a link and the meta line to a term to its page in the post\'s language', () => {
+      assert.match(at(POSTS.article.sv_SE.address), new RegExp(`<a href="${TERMS.category.sv_SE.address}">hamnarna</a>`));
+      assert.match(at(POSTS.article.en_GB.address), new RegExp(`<a href="${TERMS.category.en_GB.address}">the harbours</a>`));
+      assert.match(at(POSTS.article.sv_SE.address), new RegExp(`href="${TERMS.author.sv_SE.address}"`));
+    });
+
+    test('lists each term\'s page in the sitemap with its page in the other language as its alternate', () => {
+      const sitemap = readFileSync(join(repository, 'dist/sitemap.xml'), 'utf8');
+      for (const [taxonomy, { en_GB: english, sv_SE: swedish }] of Object.entries(TERMS).filter(([, one]) => Object.keys(one).length === 2)) {
+        for (const one of [english, swedish]) {
+          const entry = new RegExp(`<url>\\s*<loc>${ORIGIN}${one.address}</loc>.*?</url>`, 's').exec(sitemap)?.[0];
+          assert.ok(entry, `${taxonomy}: ${one.address}`);
+          for (const [tag, other] of [['en-GB', english], ['sv-SE', swedish]]) assert.match(entry, new RegExp(`hreflang="${tag}" href="${ORIGIN}${other.address}"`), `${one.address} ${tag}`);
+        }
+      }
+      assert.match(sitemap, new RegExp(`<loc>${ORIGIN}${TERMS.alone.en_GB.address}</loc>`));
+      assert.doesNotMatch(sitemap, /\/sv\/topic\/(ferries|farjor)\//);
     });
 
     test('lists each page in the sitemap with its translation as its alternate', () => {

@@ -88,7 +88,7 @@ import { existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, w
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { INSERT_PATH, PLACE_MESSAGE, READY_MESSAGE, SHOW_MESSAGE, STOPPED_MESSAGE } from '../cms/preview/paths.js';
-import { searchPages } from '../format/addresses.js';
+import { addressTemplate, searchPages } from '../format/addresses.js';
 import { declaredProblem, readPostList } from '../format/post-list.js';
 import { british } from '../refusals.js';
 import { CONSENT_STORAGE } from '../format/consent.js';
@@ -121,7 +121,7 @@ import { belowBase as rulesBelowBase, buildRedirects, devRedirects } from './red
 import { devNotFoundLog } from './not-found-log.js';
 import { endpointProxy, refuseReservedPages } from './reserved.js';
 import { moveFeedFiles, siteFeeds } from './feeds.js';
-import { termRoute } from './term-pages.js';
+import { termLanguages, termRoute } from './term-pages.js';
 import { searchProxy } from './search.js';
 import { givenTexts, siteTexts, textsModule } from './site-texts.js';
 import { ROBOTS } from './robots.js';
@@ -538,12 +538,16 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
           for (const { prefix } of languages) injectRoute({ pattern: `/${prefix}/404`, entrypoint: notFoundPage, prerender: true });
         }
         // The site's term page, at the address of each taxonomy that
-        // declares one, where termPages() gives it each term's pages.
+        // declares one, where termPages() gives it each term's pages: on a
+        // site in several languages a route for each language, under its
+        // prefix, at the taxonomy's address in it.
         for (const taxonomy of Object.values(described?.taxonomies ?? {}).filter((one) => one?.address != null)) {
           if (typeof termPage !== 'string') {
-            throw new Error(`Konzilo: the site description gives the terms of ${taxonomy.name} pages at ${taxonomy.address}, which the site's design does not give in konzilo({ termPage })`);
+            throw new Error(`Konzilo: the site description gives the terms of ${taxonomy.name} pages at ${typeof taxonomy.address === 'string' ? taxonomy.address : JSON.stringify(taxonomy.address)}, which the site's design does not give in konzilo({ termPage })`);
           }
-          injectRoute({ pattern: termRoute(taxonomy.address), entrypoint: componentAt(fileURLToPath(config.root), termPage), prerender: true });
+          for (const language of termLanguages(languages)) {
+            injectRoute({ pattern: termRoute(addressTemplate(taxonomy, language)), entrypoint: componentAt(fileURLToPath(config.root), termPage), prerender: true });
+          }
         }
         const lists = described ? postListModel(described) : null;
         const leaveOut = lists ? declaredChecks(declaredNames(described), known) : {};

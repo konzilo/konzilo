@@ -289,9 +289,10 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // does (article-parts.js); another type's leave it to its templates.
 
   // The fields whose term a type's address holds, each by its name and its taxonomy's
-  // collection, and the language folder of the term files that give a term's slug, the main
-  // language's, which the form reads to show the post's address as its values stand
-  // (parts/address.js).
+  // collection, and the language folder of the term files that give a term's slug where the
+  // form does not say its pane's language, the main language's, which the form reads to show
+  // the post's address as its values stand (parts/address.js); a term's slug is its own in each
+  // language.
   const addressTerms = (type) => {
     const fields = addressTermFields(type);
     if (fields.length === 0) return {};
@@ -720,7 +721,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     ...within(TRANSLATED),
     fields: [
       { name: 'name', label: say('name'), widget: 'string', ...within(TRANSLATED) },
-      { name: 'slug', label: say('slug'), widget: 'string', required: false, hint: say('slugHint'), ...within(SAME_IN_EACH) },
+      // A term's slug is its own in each language, made from its name there where it is left
+      // empty (ADR 0042).
+      { name: 'slug', label: say('slug'), widget: 'string', required: false, hint: say('slugHint'), ...within(TRANSLATED) },
       ...(taxonomy.hierarchical
         ? [{ name: 'parent', label: say('parent'), ...relation(taxonomy.collection, 'name'), required: false, ...within(SAME_IN_EACH) }]
         : []),

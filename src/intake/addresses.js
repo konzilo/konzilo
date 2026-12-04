@@ -10,7 +10,7 @@ import { otherAddressesIn, slugOf } from './post-file.js';
 import { translationSetOf } from './publishing-sets.js';
 import { releasedOf } from './ledger.js';
 import { refuse } from './run.js';
-import { termPagesOf } from './terms.js';
+import { pathIn, termPageIn, termPagesOf } from './terms.js';
 import { named, say } from './words.js';
 
 // Where each post that goes live has its file and its address: its path is its
@@ -49,7 +49,7 @@ export function addressValues(post, run, name) {
   for (const field of addressTermFields(post.type)) {
     const id = termIdOf(post.fields[field.name]);
     const term = id === null ? undefined : run.terms.get(`${field.taxonomy.collection}/${id}`);
-    if (term) terms[field.name] = term.chain.map((one) => one.slug).join('/');
+    if (term) terms[field.name] = pathIn(term, post.tag);
   }
   const date = post.dated ?? momentOf(post.fields.date ?? '') ?? run.ledger.posts[post.key]?.taken ?? run.nowText;
   return { name, date, terms, timeZone: run.site.timeZone };
@@ -139,8 +139,8 @@ export function holdAddresses(run) {
   // A term has a page only while a post has it, or a term below it.
   run.termPages = termPagesOf(run, candidates);
   for (const post of candidates) {
-    const term = post.place.address ? [...run.termPages].find(([, page]) => keyOf(page) === keyOf(post.place.address)) : null;
-    if (term) refuse(run, post, { field: 'slug', reason: say('refusal.address-term', { address: post.place.address, term: run.terms.get(term[0]).label }) });
+    const page = post.place.address ? [...run.termPages.values()].find(({ address }) => keyOf(address) === keyOf(post.place.address)) : null;
+    if (page) refuse(run, post, { field: 'slug', reason: say('refusal.address-term', { address: post.place.address, term: page.term.label }) });
   }
   if (run.refused.size !== before) return true;
   // Rules that lead to a post are the post's.
@@ -155,8 +155,11 @@ export function holdAddresses(run) {
       // A rule to the start page an Admin chose leads to /, as one typed so does.
       if (post?.startPage && run.live.has(post.key)) run.roundWarnings.push(named({ file: REDIRECTS_FILE, reason: say('warning.rule-start', { source: rule.from }) }));
     } else if (rule.term) {
-      const page = run.termPages.get(`${run.termsById.get(rule.term)?.key}`);
-      if (page) run.siteRules.push({ from: rule.from, to: page, status: rule.status });
+      // A rule names no language, so it leads to the term's page in the first of the site's
+      // languages that has one.
+      const term = run.termsById.get(rule.term);
+      const page = term ? termPageIn(run, term, run.several ? run.site.languages.map(({ tag }) => tag) : [null]) : undefined;
+      if (page) run.siteRules.push({ from: rule.from, to: page.address, status: rule.status });
       else run.roundWarnings.push(named({ file: REDIRECTS_FILE, reason: say('warning.rule-post-off', { source: rule.from }) }));
     } else {
       const toPost = typeof rule.to === 'string' ? byAddress.get(targetKey(rule.to)) : undefined;
@@ -199,7 +202,7 @@ export function addressWanted(post, run) {
   if (address === null) return null;
   const key = keyOf(address);
   const held = run.held && (run.held.byAddress.has(key) || run.held.others.has(key) || run.held.exact.has(key));
-  if (held || siteHolder(address, run.site) || [...(run.termPages?.values() ?? [])].some((page) => keyOf(page) === key)) return null;
+  if (held || siteHolder(address, run.site) || [...(run.termPages?.values() ?? [])].some((page) => keyOf(page.address) === key)) return null;
   return address;
 }
 
@@ -276,6 +279,6 @@ export function oldAddressesOf(post, run) {
     if (key === own || released.has(key)) return false;
     if (siteHolder(one, run.site)) return false;
     if (run.held.byAddress.has(key) || run.held.others.has(key) || run.held.exact.has(key)) return false;
-    return ![...run.termPages.values()].some((page) => keyOf(page) === key);
+    return ![...run.termPages.values()].some((page) => keyOf(page.address) === key);
   }).sort();
 }

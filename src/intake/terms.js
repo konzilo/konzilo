@@ -1,13 +1,16 @@
 // Terms: each read once across the languages it has a file in, the page it has while a
 // post names it, and its published file, written for each term a published post names and
-// each term above it, with the master of its image where it has one.
+// each term above it, with the master of its image where it has one. On a site in several
+// languages a term is one term with a name and a slug in each language, and its page and its
+// file in each language a post holds it in are at its slug there (ADR 0042).
 
 import { MARKUP } from '../checks.js';
-import { termChain, termSlug } from '../format/addresses.js';
+import { addressTemplate, madeSlug, termChain, termSlug } from '../format/addresses.js';
 import { focalPointOf } from '../format/focal-point.js';
 import { climb, masterFor } from './hands.js';
 import { imageGiven, readImage } from './post-file.js';
 import { groupBy } from './run.js';
+import { sha256 } from './source.js';
 import { named, say, undeclaredIn } from './words.js';
 
 const TERM_SLUG = /^[a-z0-9_-]+$/;
@@ -15,7 +18,27 @@ const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 // The keys a term's source file holds, `parent` in a hierarchical taxonomy alone; any other is
 // one nothing declares, which is left out with a warning (ADR 0027).
-const termKeys = (taxonomy) => new Set(['name', 'slug', 'description', 'image', ...(taxonomy.hierarchical ? ['parent'] : [])]);
+// On a site in several languages a term's files may hold the key that ties them, which an
+// editing tool or a seed wrote, as a post's may.
+const termKeys = (taxonomy, several) => new Set(['name', 'slug', 'description', 'image', ...(taxonomy.hierarchical ? ['parent'] : []), ...(several ? [TRANSLATION_KEY] : [])]);
+const TRANSLATION_KEY = 'translationKey';
+const KEY = /^[0-9a-f]{16}$/;
+
+// A term's slug in a language, by its tag, the main language's on a site in one, and its path
+// there, its parents' slugs from the top and its own.
+export const slugIn = (term, tag) => term.slugs?.get(tag) ?? term.slug;
+export const pathIn = (term, tag) => term.chain.map((one) => slugIn(one, tag)).join('/');
+
+// A term's name in a language, by its tag, the main language's where it lacks one there.
+export const nameIn = (term, tag) => {
+  const own = term.byTag?.get(tag)?.name;
+  return typeof own === 'string' && own.trim() !== '' ? own.trim() : term.name;
+};
+
+// The key of a term's page in a language, among `run.termPages`, and of its entry in the ledger:
+// its key, or ID, on a site in one language, and with the language's tag on a site in several.
+export const termPageKey = (term, tag) => (tag ? `${term.key}\n${tag}` : term.key);
+export const termLedgerKey = (term, tag) => (tag ? `${tag}/${term.id}` : term.id);
 
 // A term's name, slug, parent and file in each language it has. A term with a problem
 // refuses the posts that use it, naming the term.
@@ -45,6 +68,7 @@ export function readTerms(run) {
     const slug = termSlug(value);
     term.slug = typeof slug === 'string' ? slug : '';
     if (!TERM_SLUG.test(term.slug) && name !== '') term.problems.push(say('refusal.term-slug', { term: term.label, slug: String(slug) }));
+    if (run.several) slugsOf(run, term);
     if (first.taxonomy.hierarchical && typeof value?.parent === 'string' && value.parent !== '') term.parent = value.parent;
     for (const one of group) {
       if (!run.several || one === main || !one.value) continue;
@@ -55,6 +79,7 @@ export function readTerms(run) {
     run.terms.set(key, term);
     run.termsById.set(first.id, term);
   }
+  slugsHeld(run);
   for (const term of run.terms.values()) {
     const { chain, missing, loop } = termChain(term.id, (id) => run.terms.get(`${term.taxonomy.collection}/${id}`));
     term.chain = chain;
@@ -62,6 +87,50 @@ export function readTerms(run) {
     if (loop) term.problems.push(say('refusal.term-loop', { term: term.label }));
   }
 }
+
+// A term's slug in each of the site's languages, `term.slugs` by tag: the one its file in the
+// language holds, which a term already saved keeps until an editor changes it, else one made from
+// its name there, else, where its name lacks a translation, the main language's. A slug its file
+// holds that is no slug refuses the posts that use the term, naming it. Its key, which ties its
+// files, is the one its files hold, else one made from its ID, as a post's is.
+function slugsOf(run, term) {
+  term.slugs = new Map();
+  for (const { tag } of run.site.languages) {
+    const value = term.byTag.get(tag);
+    const own = value?.slug;
+    const name = typeof value?.name === 'string' ? value.name.trim() : '';
+    if (own !== undefined && own !== null && own !== '') {
+      if (String(own) !== term.slug && (typeof own !== 'string' || !TERM_SLUG.test(own))) term.problems.push(say('refusal.term-slug', { term: term.label, slug: String(own) }));
+      term.slugs.set(tag, String(own));
+    } else term.slugs.set(tag, madeSlug(name) || term.slug);
+  }
+  const given = term.files.map((one) => one.value?.[TRANSLATION_KEY]).find((one) => typeof one === 'string' && KEY.test(one));
+  term.translationKey = given ?? sha256(term.id).slice(0, 16);
+}
+
+// A slug is one term's alone in its taxonomy and its language: of two terms with one, the one
+// whose page the ledger knows keeps it, else the first by its ID, and the other refuses the posts
+// in that language that use it, naming both (problemsIn()).
+function slugsHeld(run) {
+  const languages = run.several ? run.site.languages.map(({ tag }) => tag) : [null];
+  for (const term of run.terms.values()) term.slugProblems = new Map();
+  const ordered = [...run.terms.values()].sort((a, b) => Number(knownTerm(run, b)) - Number(knownTerm(run, a)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const tag of languages) {
+    const holders = new Map();
+    for (const term of ordered) {
+      if (term.name === '') continue;
+      const at = `${term.taxonomy.collection}\n${slugIn(term, tag)}`;
+      const holder = holders.get(at);
+      if (!holder) holders.set(at, term);
+      else term.slugProblems.set(tag, say('refusal.term-slug-twice', { term: term.label, slug: slugIn(term, tag), holder: holder.label }));
+    }
+  }
+}
+
+// A term's problems in a language, by its tag: its own, and its slug's there.
+export const problemsIn = (term, tag) => [...term.problems, ...(term.slugProblems?.has(tag ?? null) ? [term.slugProblems.get(tag ?? null)] : [])];
+
+const knownTerm = (run, term) => Object.keys(run.ledger.terms ?? {}).some((key) => key === term.id || key.endsWith(`/${term.id}`));
 
 // A term's image as one language's file gives it, to tell whether two give the same: its
 // original, its alt text and its focal point, or '' for none.
@@ -89,29 +158,45 @@ function imageOf(run, term, given) {
   return { master, contents, alt: image.alt, ...(image.focalPoint ? { focalPoint: image.focalPoint } : {}), warning };
 }
 
-// A term's page, where its taxonomy declares one. On a site in several languages the
-// term's files are in the languages' folders, and only a file at its collection's root
-// has a page.
+// A term's page in each language, where its taxonomy declares one: by termPageKey(),
+// { term, tag, address }, while a post in that language on its way holds it, or a term below it,
+// or a refused post's kept file names it. On a site in several languages a page stands under
+// the language's prefix, at the taxonomy's address in that language, filled with the term's
+// path there.
 export function termPagesOf(run, candidates) {
   const pages = new Map();
-  if (run.several) return pages;
-  const used = new Set();
-  for (const post of candidates) for (const key of termIdsOf(post, run)) used.add(key);
+  const used = new Map();
+  const use = (key, tag) => used.set(termPageKey({ key }, tag), { key, tag });
+  for (const post of candidates) for (const key of termIdsOf(post, run)) use(key, run.several ? post.tag : null);
   for (const post of run.source.posts) {
     if (!post.on || !run.refused.has(post.key) || post.keepsNothing) continue;
+    const tag = run.several ? post.tag : null;
     for (const path of run.ledger.posts[post.key]?.names?.terms ?? []) {
-      const term = [...run.terms.values()].find((one) => `${one.taxonomy.collection}/${one.slug}.json` === path);
-      if (term) used.add(term.key);
+      const term = [...run.terms.values()].find((one) => termFilePath(one, tag) === path);
+      if (term) use(term.key, tag);
     }
   }
-  for (const key of used) {
+  for (const [at, { key, tag }] of used) {
     const term = run.terms.get(key);
-    if (term?.taxonomy.address) {
-      pages.set(key, term.taxonomy.address.replace('{slug}', term.slug).replace('{path}', term.chain.map((one) => one.slug).join('/')));
-    }
+    if (!term?.taxonomy.address) continue;
+    const language = tag ? run.site.languages.find((one) => one.tag === tag) : null;
+    if (run.several && !language) continue;
+    const template = addressTemplate(term.taxonomy, language);
+    pages.set(at, { term, tag, address: template.replace('{slug}', slugIn(term, tag)).replace('{path}', pathIn(term, tag)) });
   }
   return pages;
 }
+
+// A term's page, as termPagesOf() gives it, in the first of the languages `tags` (null on a
+// site in one) it has one in, or undefined.
+export const termPageIn = (run, term, tags) => tags.map((tag) => run.termPages?.get(termPageKey(term, tag))).find(Boolean);
+
+// The source file of a term in a language, by its tag, its main language's where it has none
+// there.
+export const termSourceIn = (term, tag) => (tag ? term.files.find((one) => one.tag === tag)?.path : null) ?? term.file;
+
+// The path of a term's content file in a language, by its slug there.
+const termFilePath = (term, tag) => `${term.taxonomy.collection}/${tag ? `${tag}/` : ''}${slugIn(term, tag)}.json`;
 
 // The terms a post's fields name, with those above them, by key.
 function termIdsOf(post, run) {
@@ -126,7 +211,9 @@ function termIdsOf(post, run) {
   return found;
 }
 
-// Each term's file, in each language a post names it in.
+// Each term's file, in each language a post names it in, named by its slug there. On a site in
+// several languages, a term whose files the release writes in more than one language has in each
+// its key, which ties them.
 export function termFiles(run, files) {
   const wanted = new Map();
   for (const post of run.source.posts) {
@@ -137,6 +224,8 @@ export function termFiles(run, files) {
       if (!wanted.has(at)) wanted.set(at, { term: run.terms.get(key), language: post.language, tag: post.tag });
     }
   }
+  const inLanguages = new Map();
+  for (const { term } of wanted.values()) inLanguages.set(term.key, (inLanguages.get(term.key) ?? 0) + 1);
   const warned = new Set();
   for (const { term, language, tag } of wanted.values()) {
     // An original narrower than the site usually shows images at is warned of once a term, and
@@ -144,20 +233,21 @@ export function termFiles(run, files) {
     if (!warned.has(term.key)) {
       warned.add(term.key);
       if (term.image?.warning) run.warnings.push(named({ file: term.file, reason: term.image.warning }));
-      for (const one of term.files) for (const warning of undeclaredIn(one.value, termKeys(term.taxonomy))) run.warnings.push(named({ file: one.path, ...warning }));
+      for (const one of term.files) for (const warning of undeclaredIn(one.value, termKeys(term.taxonomy, run.several))) run.warnings.push(named({ file: one.path, ...warning }));
     }
     const folder = tag ? `${tag}/` : '';
     const inLanguage = term.byTag.get(tag);
     const own = typeof inLanguage?.name === 'string' && inLanguage.name.trim() !== '' ? inLanguage.name.trim() : null;
     if (tag && own === null) run.warnings.push(named({ file: `${term.taxonomy.collection}/${term.id}.json`, reason: say('warning.term-translation', { term: term.label, language: language?.tag ?? tag }) }));
     const parent = term.chain.length > 1 ? term.chain.at(-2) : null;
-    const path = `${term.taxonomy.collection}/${folder}${term.slug}.json`;
+    const path = termFilePath(term, tag);
     const { image } = term;
     files.set(path, json({
       name: own ?? term.name,
       ...(term.description ? { description: term.description } : {}),
       ...(image ? { image: { src: `${climb(path)}media/${image.master}`, alt: image.alt, ...(image.focalPoint ? { focalPoint: image.focalPoint } : {}) } } : {}),
-      ...(parent ? { parent: `${folder}${parent.slug}` } : {}),
+      ...(parent ? { parent: `${folder}${slugIn(parent, tag)}` } : {}),
+      ...(run.several && inLanguages.get(term.key) > 1 ? { [TRANSLATION_KEY]: term.translationKey } : {}),
     }));
   }
 }

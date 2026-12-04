@@ -12,6 +12,7 @@
 
 import { CATEGORY, isArticle } from '../format/built-in-types.js';
 import { articleAuthors } from './authors.js';
+import { entryLanguage } from './languages.js';
 import { termsWithPages } from './term-pages.js';
 
 // The values of a post's variables. `entry`: Astro's entry; `type`: its type as the site
@@ -41,6 +42,8 @@ async function categoryOf(entry, type, site, { base, getEntries, getCollection }
   const [term] = (await getEntries(references)).filter(Boolean);
   if (!term) return [];
   const taxonomy = site.taxonomies?.[CATEGORY] ?? null;
-  const page = taxonomy?.address ? termsWithPages(taxonomy, await getCollection(taxonomy.collection)).find((one) => one.entry.id === term.id) : undefined;
+  const languages = site.languages ?? [];
+  const language = languages.length > 1 ? entryLanguage(term.id, languages) : null;
+  const page = taxonomy?.address ? termsWithPages(taxonomy, await getCollection(taxonomy.collection), language).find((one) => one.entry.id === term.id) : undefined;
   return [{ text: term.data.name, url: page ? `${base}${page.address}` : null }];
 }

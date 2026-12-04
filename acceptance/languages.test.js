@@ -5,10 +5,10 @@
 // `<collection>/<tag>/<ID>.md`, or `.json` for a term, under one ID; the intake writes each language's
 // content file with the translation key they share, each at its own slug, made from its own title,
 // and the build each page under its language's prefix at that slug, with the other as its
-// `hreflang` alternate, the English as `x-default`, and both in the sitemap (ADR 0042). Each
-// translation's status is its own: an uncoupled post saved with its Swedish a draft has its English
-// page live and its Swedish absent. tests/two-languages.test.js holds the same content to the
-// intake and Astro.
+// `hreflang` alternate, the English as `x-default`, and both in the sitemap (ADR 0042); a term has
+// a slug of its own in each language, and its page there at it. Each translation's status is its
+// own: an uncoupled post saved with its Swedish a draft has its English page live and its Swedish
+// absent. tests/two-languages.test.js holds the same content to the intake and Astro.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -41,6 +41,10 @@ const ADDRESS = Object.freeze({
   reports: { en_GB: '/en/reports/', sv_SE: '/sv/rapporter/' },
 });
 const TAG = Object.freeze({ en_GB: 'en-GB', sv_SE: 'sv-SE' });
+// The new category's slug in each language: the one an editor writes in the Swedish pane, and the
+// English one made from its name; and its page's address in each, at the category's address there.
+const SWEDISH_SLUG = 'farjorna';
+const CATEGORY = Object.freeze({ en_GB: '/en/category/ferries/', sv_SE: `/sv/kategori/${SWEDISH_SLUG}/` });
 // A language's pane of the form, once the second language is shown beside the first.
 const paneOf = (page, locale) => page.locator(`.pane[data-locale="${TAG[locale]}"]`);
 
@@ -146,6 +150,9 @@ describe('a site in two languages, in Compose', () => {
         await own.waitFor();
         if (term) {
           await own.locator('section.field[data-key-path="name"] input').fill(title);
+          // A term's slug is its own in each language: the Swedish one written, the English one
+          // left to be made from its name.
+          if (locale === 'sv_SE') await own.locator('section.field[data-key-path="slug"] input').fill(SWEDISH_SLUG);
           continue;
         }
         if (collection === 'articles') {
@@ -208,11 +215,20 @@ describe('a site in two languages, in Compose', () => {
         for (const [locale, other] of Object.entries(at)) assert.match(entry, new RegExp(`hreflang="${TAG[locale]}" href="[^"]*${other}"`), address);
       }
     }
-    // The category the article holds has a content file in each language, by its name there.
+    // The category the article holds has a content file in each language, by its slug there, the
+    // two tied by the key they share, and a page in each, the other its alternate (#203).
     const article = await contentFile(`articles/sv-SE/${SLUG.articles.sv_SE}.md`);
-    const [, term] = /^category: \["sv-SE\/([^"]+)"\]$/m.exec(article) ?? [];
-    assert.ok(term, article);
-    for (const [locale, name] of Object.entries(NEW.categories)) assert.equal(JSON.parse(await contentFile(`categories/${TAG[locale]}/${term}.json`)).name, name);
+    assert.match(article, new RegExp(`^category: \\["sv-SE/${SWEDISH_SLUG}"\\]$`, 'm'));
+    const files = {};
+    for (const [locale, address] of Object.entries(CATEGORY)) files[locale] = JSON.parse(await contentFile(`categories/${TAG[locale]}/${address.split('/').at(-2)}.json`));
+    for (const [locale, name] of Object.entries(NEW.categories)) assert.equal(files[locale].name, name);
+    assert.match(files.en_GB.translationKey, /^[0-9a-f]{16}$/);
+    assert.equal(files.sv_SE.translationKey, files.en_GB.translationKey);
+    for (const [locale, address] of Object.entries(CATEGORY)) {
+      const html = await onTheSite(address, NEW.categories[locale]);
+      assert.match(html, new RegExp(`<h1>${NEW.categories[locale]}</h1>`), address);
+      assert.deepEqual(alternates(html), [['en-GB', CATEGORY.en_GB], ['sv-SE', CATEGORY.sv_SE], ['x-default', CATEGORY.en_GB]], address);
+    }
   });
 
   // Each translation's status is its own (ADR 0042): with its translations uncoupled, a post whose

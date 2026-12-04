@@ -28,7 +28,7 @@ import { aboutPost, groupBy, inBody, ofPost, refuse } from './run.js';
 import { chosenIn } from './settings.js';
 import { consentFile, menuFiles, notFoundFiles, redirectsFile, settingsFiles } from './site-files.js';
 import { readSource, sha256 } from './source.js';
-import { readTerms, termFiles } from './terms.js';
+import { nameIn, readTerms, termFiles, termSourceIn } from './terms.js';
 import { reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
 import { fieldValued, named, say } from './words.js';
 
@@ -664,7 +664,7 @@ function assemble(run) {
       // The post the 404 page is written from, by its content file, in its language.
       ...(post.written?.notFound ? { notFound: post.written.path } : {}),
     })),
-    termPages: [...(run.termPages ?? [])].map(([key, address]) => ({ file: run.terms.get(key).file, title: run.terms.get(key).label, address, ...(run.termOld?.get(key) ? { oldAddresses: [...run.termOld.get(key)].sort() } : {}) })),
+    termPages: [...(run.termPages ?? [])].map(([key, { term, tag, address }]) => ({ file: termSourceIn(term, tag), title: tag ? nameIn(term, tag) || term.label : term.label, address, ...(run.termOld?.get(key) ? { oldAddresses: [...run.termOld.get(key)].sort() } : {}) })),
     next,
   };
 }

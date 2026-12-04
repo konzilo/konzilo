@@ -18,7 +18,7 @@
 //                         of each pane, while the post has a slug and no parent, filled with
 //                         the form's values as they stand, the path of the term of each field
 //                         `addressTerms` names read from the term files in the language folder
-//                         `termFolder` (address.js)
+//                         of the pane, else `termFolder`, the main language's (address.js)
 //   add: <words>          an optional part: a button with the words until something is written
 //   multiline: true       a text of several lines
 //   placeholder: <words>  the placeholder of a field without a fallback, or while its
@@ -71,10 +71,13 @@ export function registerParts(CMS, config, { timeZone } = {}) {
 
   // The path of the term of each field a type's address holds, as the field's settings name
   // them, `addressTerms` and `termFolder`, by the field's name, from the form's values as they
-  // stand, read again as a term is chosen.
-  const useAddressTerms = (field, data) => {
+  // stand, read again as a term is chosen. On a site in several languages a term has a slug in
+  // each, so the term files are read in the language of the field's pane, its tag `locale`,
+  // where it is known, and else in `termFolder`'s, the main language's.
+  const useAddressTerms = (field, data, locale = null) => {
     const wanted = plain(field.get('addressTerms')) ?? [];
-    const folder = plain(field.get('termFolder')) ?? null;
+    const main = plain(field.get('termFolder')) ?? null;
+    const folder = main !== null && locale ? locale : main;
     const ids = wanted.map(({ name }) => termIdOf(data?.[name]));
     const [terms, setTerms] = React.useState({});
     React.useEffect(() => {
@@ -86,7 +89,7 @@ export function registerParts(CMS, config, { timeZone } = {}) {
       return () => {
         gone = true;
       };
-    }, [ids.join('\n')]);
+    }, [ids.join('\n'), folder]);
     return terms;
   };
 
@@ -139,7 +142,7 @@ export function registerParts(CMS, config, { timeZone } = {}) {
     const [menuLabel, setMenuLabel] = React.useState('');
     const input = React.useRef(null);
     const composing = React.useRef(false);
-    const terms = useAddressTerms(field, dataOf(entry));
+    const terms = useAddressTerms(field, dataOf(entry), locale);
     const address = plain(field.get('address'));
     const template = typeof address === 'string' ? address : address?.[locale];
     const live = useLiveAddress(entry, template, locale);
@@ -234,7 +237,7 @@ export function registerParts(CMS, config, { timeZone } = {}) {
     const address = plain(field.get('address'));
     const template = typeof address === 'string' ? address : address?.[locale];
     const proposed = computedDefault('slug', dataOf(entry));
-    const terms = useAddressTerms(field, dataOf(entry));
+    const terms = useAddressTerms(field, dataOf(entry), locale);
     const live = useLiveAddress(entry, template, locale);
     const following = React.useRef(!value);
     const [editing, setEditing] = React.useState(false);

@@ -5,6 +5,7 @@ import { keepsOrder } from '../format/built-in-types.js';
 import { hashDigits, masterStem } from '../format/masters.js';
 import { documentFieldValue } from './documents.js';
 import { bodyHands } from './post-file.js';
+import { problemsIn, slugIn } from './terms.js';
 import { linkTarget } from './resolve.js';
 import { fieldValued, say } from './words.js';
 
@@ -82,22 +83,23 @@ function termField(field, value, post, run) {
   for (const id of given) {
     const term = run.terms.get(`${field.taxonomy.collection}/${id}`);
     if (!term) return { reason: say('refusal.term-gone', { id: String(id), plural: { label: field.taxonomy.plural } }) };
-    const [problem] = term.chain.flatMap((one) => one.problems);
+    const [problem] = term.chain.flatMap((one) => problemsIn(one, run.several ? post.tag : null));
     if (problem) return { reason: problem };
     // A term's file and its image's master are written with the post, and kept with its file.
     for (const one of term.chain) {
       post.termIds.add(one.key);
       if (one.image) post.masters.set(`media/${one.image.master}`, one.image.contents);
     }
-    slugs.push(`${folder}${term.slug}`);
+    slugs.push(`${folder}${slugIn(term, post.tag)}`);
   }
   const once = [...new Set(slugs)];
   return { yaml: JSON.stringify(keepsOrder(field.taxonomy) ? once : once.sort()) };
 }
 
-// A post list's terms, kept by ID in source and written as slugs. One no longer there is
-// left out with a warning, and a group left without terms with it.
-function listTermsOf(run) {
+// A post list's terms, kept by ID in source and written as slugs, in the language of the post
+// it is in. One no longer there is left out with a warning, and a group left without terms with
+// it.
+function listTermsOf(run, post) {
   return (value, warnings) => {
     if (typeof value !== 'string') return value;
     const groups = [];
@@ -111,8 +113,8 @@ function listTermsOf(run) {
       const slugs = [];
       for (const given of list.split(',')) {
         const byId = run.terms.get(`${taxonomy.collection}/${given}`);
-        const bySlug = [...run.terms.values()].find((term) => term.taxonomy === taxonomy && term.slug === given);
-        if (byId || bySlug) slugs.push((byId ?? bySlug).slug);
+        const bySlug = [...run.terms.values()].find((term) => term.taxonomy === taxonomy && (slugIn(term, post.tag) === given || term.slug === given));
+        if (byId || bySlug) slugs.push(slugIn(byId ?? bySlug, post.tag));
         else warnings.push(say('warning.list-term-gone', { term: given, taxonomy: { label: taxonomy.label } }));
       }
       if (slugs.length > 0) groups.push(`${name}:${slugs.join(',')}`);
@@ -126,7 +128,7 @@ export function handsFor(post, run, from) {
     reader: run.reader,
     adminHost: run.adminHost,
     components: run.components,
-    listTerms: listTermsOf(run),
+    listTerms: listTermsOf(run, post),
     link: (id, fragment) => linkTarget(run, post, id, fragment),
     image: (address, { displayWidth = null } = {}) => {
       const master = masterFor(run, address, from, { displayWidth });

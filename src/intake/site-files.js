@@ -16,6 +16,7 @@ import { ruleForFile } from './rules-file.js';
 import { inBody, refuse } from './run.js';
 import { settingsFor, undeclaredSettings } from './settings.js';
 import { sha256 } from './source.js';
+import { termLedgerKey } from './terms.js';
 import { named, say, undeclaredIn } from './words.js';
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -138,18 +139,18 @@ export function redirectsFile(run, files) {
   const exact = [];
   for (const rule of run.held.exact.values()) {
     const key = keyOf(rule.from);
-    if (run.held.byAddress.has(key) || [...run.termPages.values()].some((page) => keyOf(page) === key)) {
+    if (run.held.byAddress.has(key) || [...run.termPages.values()].some((page) => keyOf(page.address) === key)) {
       run.warnings.push(named({ file: REDIRECTS_FILE, reason: say('warning.rule-shadowed', { source: rule.from }) }));
     } else exact.push(ruleForFile(rule));
   }
   // A term's page answers its old addresses, the site's rules, with its current address. The
   // report names them beside the page, by `run.termOld`.
   run.termOld = new Map();
-  for (const [key, page] of run.termPages) {
-    const term = run.terms.get(key);
-    for (const from of run.ledger.terms[term.id]?.addresses ?? []) {
-      if (keyOf(from) === keyOf(page) || run.held.byAddress.has(keyOf(from)) || run.held.exact.has(keyOf(from)) || run.held.others.has(keyOf(from))) continue;
-      exact.push({ from, to: page, status: 301 });
+  const termAddresses = new Set([...run.termPages.values()].map(({ address }) => keyOf(address)));
+  for (const [key, { term, tag, address }] of run.termPages) {
+    for (const from of run.ledger.terms[termLedgerKey(term, tag)]?.addresses ?? []) {
+      if (termAddresses.has(keyOf(from)) || run.held.byAddress.has(keyOf(from)) || run.held.exact.has(keyOf(from)) || run.held.others.has(keyOf(from))) continue;
+      exact.push({ from, to: address, status: 301 });
       run.termOld.set(key, [...(run.termOld.get(key) ?? []), from]);
     }
   }

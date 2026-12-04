@@ -968,6 +968,68 @@ describe('the address an article\'s form shows, from its category and its date',
   });
 });
 
+// Real Sveltia on its test repository, on a site in two languages whose article's address holds its
+// category, with Forgejo standing in for the term files the form reads: a term's slug is its own in
+// each language (ADR 0042), so each pane's address holds the term's slug in its language.
+describe('the address an article\'s form shows, from its category, on a site in two languages', () => {
+  let site;
+  let page;
+  let seen;
+
+  const pane = (locale) => page.locator(`.pane[data-locale="${locale}"]`);
+
+  before(async () => {
+    const { language: _one, ...declared } = JSON.parse(readFileSync(`${core}site-template/files/site-description.json`, 'utf8'));
+    declared.languages = ['en_GB', 'sv_SE'];
+    declared.interfaceLanguage = 'en';
+    declared.types.article.address = { en_GB: '/news/{category}/{slug}/', sv_SE: '/nyheter/{category}/{slug}/' };
+    const config = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
+    site = await openFieldPage({ config: { ...config, backend: { ...config.backend, name: 'test-repo' } } });
+    ({ page, seen } = await site.newPage({ viewport: { width: 1600, height: 1200 } }));
+    // A category's file in each language's folder holds its name there and no slug, which the
+    // form makes as the site does; any other file is not there.
+    const names = { 'en-GB': 'Harbour News', 'sv-SE': 'Hamnnytt' };
+    await page.context().route('http://localhost:1/api/v1/**', (route) => {
+      const [, tag] = /\/contents\/categories\/([a-zA-Z-]+)\/[^/]+\.json/.exec(route.request().url()) ?? [];
+      return names[tag]
+        ? route.fulfill({ json: { type: 'file', encoding: 'base64', content: Buffer.from(JSON.stringify({ name: names[tag] })).toString('base64') } })
+        : route.fulfill({ status: 404, json: { message: 'not found' } });
+    });
+    await page.getByRole('button', { name: 'Work with Test Repository' }).click();
+    await page.getByText('Articles', { exact: true }).first().waitFor();
+    // The form reads the term files with what Sveltia signed in with.
+    await page.evaluate(() => localStorage.setItem('sveltia-cms.user', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.user') ?? '{}'), token: 'a-token' })));
+  }, { timeout: 120_000 });
+
+  after(() => site?.close());
+
+  test('shows in each pane the address with the category\'s slug in that pane\'s language', async () => {
+    await openNew(page, 'categories', 'section.field[data-key-path="name"] input');
+    await page.getByRole('radio', { name: /Swedish/ }).last().click();
+    for (const [locale, name] of [['en-GB', 'Harbour News'], ['sv-SE', 'Hamnnytt']]) {
+      await pane(locale).waitFor();
+      await pane(locale).locator('section.field[data-key-path="name"] input').fill(name);
+    }
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.waitForFunction(() => /\/entries\//.test(window.location.hash));
+    await openNew(page, 'articles');
+    await page.getByRole('radio', { name: /Swedish/ }).last().click();
+    for (const [locale, title] of [['en-GB', 'Lanterns'], ['sv-SE', 'Lyktor']]) {
+      await pane(locale).waitFor();
+      await pane(locale).getByRole('textbox', { name: 'Working name', exact: true }).fill(title);
+    }
+    const category = pane('en-GB').locator('section.field[data-key-path="group-terms.category"]').getByRole('radio', { name: 'Harbour News' });
+    await category.scrollIntoViewIfNeeded();
+    await category.click();
+    for (const [locale, address] of [['en-GB', 'http://localhost:2/en/news/harbour-news/lanterns/'], ['sv-SE', 'http://localhost:2/sv/nyheter/hamnnytt/lyktor/']]) {
+      await page.waitForFunction(([tag, shown]) => document.querySelector(`.pane[data-locale="${tag}"] [data-key-path="group-name.slug"] a`)?.href === shown, [locale, address], { timeout: 15_000 })
+        .catch(async () => assert.fail(`${locale}: ${await pane(locale).locator('[data-key-path="group-name.slug"] a').getAttribute('href').catch(() => null)}`));
+    }
+    assert.deepEqual(seen.outside, []);
+    assert.deepEqual(seen.refused, []);
+  });
+});
+
 // A label in the middle of a phrase starts with a small letter, as in "Lägg till annan adress", but
 // for an abbreviation, and begins with a capital where Sveltia shows the same text alone (ADR
 // 0066); and a site's own fields on the built-in article stand in a group of their own, while a

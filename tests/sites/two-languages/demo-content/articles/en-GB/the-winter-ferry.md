@@ -5,7 +5,7 @@ modified: 2026-10-27T08:00:00Z
 headline: "The winter ferry"
 authors: ["en-GB/mira-lund"]
 category: ["en-GB/harbours"]
-topics: []
+topics: ["en-GB/ferries"]
 oldAddresses: ["/articles/the-winter-ferry/"]
 ---
 

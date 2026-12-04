@@ -15,7 +15,7 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 // addresses on a site, not paths in this repository.
 const documents = execFileSync('git', ['ls-files', '*.md'], { cwd: core, encoding: 'utf8' })
   .split('\n')
-  .filter((path) => path && !path.startsWith('tests/fixtures/') && !path.startsWith('site-template/demo-content/'));
+  .filter((path) => path && !path.startsWith('tests/fixtures/') && !path.startsWith('site-template/demo-content/') && !/^tests\/sites\/[^/]+\/demo-content\//.test(path));
 
 // Fenced code and code spans show syntax; a link in them is not a link.
 const prose = (text) => text.replace(/^```[\s\S]*?^```/gm, '').replace(/`[^`\n]*`/g, '');

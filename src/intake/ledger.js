@@ -20,6 +20,7 @@
 import { isObject } from '../checks.js';
 import { documentAddress } from '../format/documents.js';
 import { isSource, keyOf } from '../format/redirects.js';
+import { slugIn, termLedgerKey } from './terms.js';
 
 export const emptyLedger = () => ({ posts: {}, awaited: {}, terms: {}, files: {}, chosen: { legalPages: [], notFound: null, startPage: null }, settingsMedia: [], consent: null });
 
@@ -126,7 +127,7 @@ export function nextLedger(run, settings) {
       const address = notFound ? previous?.address ?? null : post.place.address;
       const addresses = notFound || address === null ? previous?.addresses ?? [] : onePerKey([...(previous?.addresses ?? []), address]);
       const folder = post.tag ? `${post.tag}/` : '';
-      const termPaths = post.written.terms.map((key) => run.terms.get(key)).map((term) => `${term.taxonomy.collection}/${folder}${term.slug}.json`).sort();
+      const termPaths = post.written.terms.map((key) => run.terms.get(key)).map((term) => `${term.taxonomy.collection}/${folder}${slugIn(term, post.tag)}.json`).sort();
       posts[post.key] = {
         path: post.written.path,
         paths: onePerKey([...(previous?.paths ?? []), post.written.path]),
@@ -161,10 +162,10 @@ export function nextLedger(run, settings) {
     posts[key] = { ...entry, addresses };
   }
   const terms = { ...ledger.terms };
-  for (const [key, page] of run.termPages ?? []) {
-    const term = run.terms.get(key);
-    const previous = terms[term.id];
-    terms[term.id] = { address: page, addresses: onePerKey([...(previous?.addresses ?? []), page]) };
+  for (const { term, tag, address } of run.termPages?.values() ?? []) {
+    const key = termLedgerKey(term, tag);
+    const previous = terms[key];
+    terms[key] = { address, addresses: onePerKey([...(previous?.addresses ?? []), address]) };
   }
   const documents = documentsLedger(run);
   const files = { ...ledger.files };
