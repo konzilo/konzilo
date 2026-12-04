@@ -10,6 +10,7 @@ import { focalPointOf } from '../format/focal-point.js';
 import { climb, masterFor } from './hands.js';
 import { imageGiven, readImage } from './post-file.js';
 import { groupBy } from './run.js';
+import { TRANSLATION_KEY, TRANSLATION_KEY_PATTERN } from '../site-description.js';
 import { sha256 } from './source.js';
 import { named, say, undeclaredIn } from './words.js';
 
@@ -21,8 +22,6 @@ const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 // On a site in several languages a term's files may hold the key that ties them, which an
 // editing tool or a seed wrote, as a post's may.
 const termKeys = (taxonomy, several) => new Set(['name', 'slug', 'description', 'image', ...(taxonomy.hierarchical ? ['parent'] : []), ...(several ? [TRANSLATION_KEY] : [])]);
-const TRANSLATION_KEY = 'translationKey';
-const KEY = /^[0-9a-f]{16}$/;
 
 // A term's slug in a language, by its tag, the main language's on a site in one, and its path
 // there, its parents' slugs from the top and its own.
@@ -35,9 +34,10 @@ export const nameIn = (term, tag) => {
   return typeof own === 'string' && own.trim() !== '' ? own.trim() : term.name;
 };
 
-// The key of a term's page in a language, among `run.termPages`, and of its entry in the ledger:
-// its key, or ID, on a site in one language, and with the language's tag on a site in several.
-export const termPageKey = (term, tag) => (tag ? `${term.key}\n${tag}` : term.key);
+// The key of a term's page in a language, among `run.termPages`, by the term's key, and of its
+// entry in the ledger, by the term: the term's key, or ID, on a site in one language, and with
+// the language's tag on a site in several.
+export const termPageKey = (key, tag) => (tag ? `${key}\n${tag}` : key);
 export const termLedgerKey = (term, tag) => (tag ? `${tag}/${term.id}` : term.id);
 
 // A term's name, slug, parent and file in each language it has. A term with a problem
@@ -59,7 +59,7 @@ export function readTerms(run) {
     const reviewer = group.find((one) => run.changes?.[one.path]?.reviewer === true);
     if (reviewer) term.problems.push(say('refusal.reviewer', { by: run.changes[reviewer.path].by ?? say('about.someone'), file: reviewer.path }));
     if (group.some((one) => one.refusal)) term.problems.push(group.find((one) => one.refusal).refusal.reason);
-    else if (!main && run.several) term.problems.push(say('refusal.term-main', { term: term.label, language: mainTag }));
+    else if (!main && run.several) term.problems.push(say('refusal.term-main', { term: term.label, language: { language: mainTag } }));
     else if (name === '') term.problems.push(say('refusal.term-name', { term: first.id }));
     const description = typeof value?.description === 'string' ? value.description.trim() : '';
     term.description = description;
@@ -74,7 +74,7 @@ export function readTerms(run) {
       if (!run.several || one === main || !one.value) continue;
       const differs = (field) => (typeof one.value[field] === 'string' ? one.value[field].trim() : '') !== (typeof value?.[field] === 'string' ? value[field].trim() : '');
       if (one.language === null) term.problems.push(say('refusal.term-language', { term: term.label, folder: one.tag ?? '' }));
-      else if (differs('description') || differs('parent') || imageKey(one.value.image) !== imageKey(value?.image)) term.problems.push(say('refusal.term-differs', { term: term.label, language: one.tag }));
+      else if (differs('description') || differs('parent') || imageKey(one.value.image) !== imageKey(value?.image)) term.problems.push(say('refusal.term-differs', { term: term.label, language: { language: one.tag } }));
     }
     run.terms.set(key, term);
     run.termsById.set(first.id, term);
@@ -104,7 +104,7 @@ function slugsOf(run, term) {
       term.slugs.set(tag, String(own));
     } else term.slugs.set(tag, madeSlug(name) || term.slug);
   }
-  const given = term.files.map((one) => one.value?.[TRANSLATION_KEY]).find((one) => typeof one === 'string' && KEY.test(one));
+  const given = term.files.map((one) => one.value?.[TRANSLATION_KEY]).find((one) => typeof one === 'string' && TRANSLATION_KEY_PATTERN.test(one));
   term.translationKey = given ?? sha256(term.id).slice(0, 16);
 }
 
@@ -130,7 +130,8 @@ function slugsHeld(run) {
 // A term's problems in a language, by its tag: its own, and its slug's there.
 export const problemsIn = (term, tag) => [...term.problems, ...(term.slugProblems?.has(tag ?? null) ? [term.slugProblems.get(tag ?? null)] : [])];
 
-const knownTerm = (run, term) => Object.keys(run.ledger.terms ?? {}).some((key) => key === term.id || key.endsWith(`/${term.id}`));
+// Whether the ledger holds a term, by its key on a site in one language or in any of the site's.
+const knownTerm = (run, term) => [null, ...(run.several ? run.site.languages.map(({ tag }) => tag) : [])].some((tag) => Object.hasOwn(run.ledger.terms ?? {}, termLedgerKey(term, tag)));
 
 // A term's image as one language's file gives it, to tell whether two give the same: its
 // original, its alt text and its focal point, or '' for none.
@@ -166,7 +167,7 @@ function imageOf(run, term, given) {
 export function termPagesOf(run, candidates) {
   const pages = new Map();
   const used = new Map();
-  const use = (key, tag) => used.set(termPageKey({ key }, tag), { key, tag });
+  const use = (key, tag) => used.set(termPageKey(key, tag), { key, tag });
   for (const post of candidates) for (const key of termIdsOf(post, run)) use(key, run.several ? post.tag : null);
   for (const post of run.source.posts) {
     if (!post.on || !run.refused.has(post.key) || post.keepsNothing) continue;
@@ -189,7 +190,7 @@ export function termPagesOf(run, candidates) {
 
 // A term's page, as termPagesOf() gives it, in the first of the languages `tags` (null on a
 // site in one) it has one in, or undefined.
-export const termPageIn = (run, term, tags) => tags.map((tag) => run.termPages?.get(termPageKey(term, tag))).find(Boolean);
+export const termPageIn = (run, term, tags) => tags.map((tag) => run.termPages?.get(termPageKey(term.key, tag))).find(Boolean);
 
 // The source file of a term in a language, by its tag, its main language's where it has none
 // there.

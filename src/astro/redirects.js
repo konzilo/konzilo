@@ -158,7 +158,7 @@ export function siteRules(root, { pages = new Set() } = {}) {
 // The site's root, the start page's address on a site in one language.
 const ROOT = '/';
 
-// The terms of a taxonomy's collection in `folder`, as termsWithPages()
+// The terms of a taxonomy's collection in `collection`, as termsWithPages()
 // takes the entries of Astro's collection: each file at its root, by its
 // slug, with its parent's, or on a site in several languages each in the
 // folder of `language`, by `<tag>/<slug>`. A file the site cannot read has

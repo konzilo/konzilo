@@ -77,7 +77,7 @@ export function settingsFiles(run, files) {
         const target = leadsTo(run, String(id), language);
         if (target.reason) return { reason: target.reason };
         if (target.none !== undefined) return { warning: say('warning.setting-no-page', { title: target.none ?? String(id), setting: path }) };
-        const translated = run.several && target.otherLanguage ? say('warning.setting-translation', { title: target.title, language: language.tag }) : undefined;
+        const translated = run.several && target.otherLanguage ? say('warning.setting-translation', { title: target.title, language: { language: language.tag } }) : undefined;
         return { value: { title: target.title, url: target.address }, warning: translated };
       },
       insert(id, path, setting) {
@@ -85,7 +85,7 @@ export function settingsFiles(run, files) {
         if (target.reason) return { reason: target.reason };
         if (target.none !== undefined) return { warning: say('warning.setting-insert-unpublished', { title: target.none, setting: path }) };
         if (target.otherType !== undefined) return { warning: say('warning.setting-insert-type', { title: target.otherType, setting: path, plural: { label: site.types[setting.postType].plural } }) };
-        const translated = run.several && target.otherLanguage ? say('warning.setting-insert-translation', { title: target.title, language: language.tag }) : undefined;
+        const translated = run.several && target.otherLanguage ? say('warning.setting-insert-translation', { title: target.title, language: { language: language.tag } }) : undefined;
         return { value: { title: target.title, file: target.file }, warning: translated };
       },
       image(value, options = {}) {

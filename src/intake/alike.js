@@ -34,12 +34,12 @@ export function alignTranslations(run) {
       const own = post.fields[field.name];
       const first = main.fields[field.name];
       if (!field.translated) {
-        if (!isUnset(own) && !sameValue(field.type, first, own)) warnings.push({ field: field.name, reason: say('warning.alike-differs', { language: main.language.tag }) });
+        if (!isUnset(own) && !sameValue(field.type, first, own)) warnings.push({ field: field.name, reason: say('warning.alike-differs', { language: { language: main.language.tag } }) });
         if (isUnset(first)) delete fields[field.name];
         else fields[field.name] = first;
       } else if (field.required && isUnset(own) && !isUnset(first)) {
         fields[field.name] = first;
-        warnings.push({ field: field.name, reason: say('warning.translation-lacks', { language: main.language.tag }) });
+        warnings.push({ field: field.name, reason: say('warning.translation-lacks', { language: { language: main.language.tag } }) });
       }
     }
     post.fields = fields;

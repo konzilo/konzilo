@@ -119,6 +119,8 @@ export const OTHER_ADDRESSES = 'otherAddresses';
 // The frontmatter key that names a post's translation set, on a site in
 // several languages, when the post has a translation.
 export const TRANSLATION_KEY = 'translationKey';
+// What that key holds once written: sixteen hexadecimal digits.
+export const TRANSLATION_KEY_PATTERN = /^[0-9a-f]{16}$/;
 
 // Konzilo's own field group, the search and sharing fields: `"seo": {}` among
 // a type's fields, which takes no keys. These are the frontmatter's `seo` map's

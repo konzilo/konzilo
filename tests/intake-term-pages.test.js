@@ -126,6 +126,7 @@ describe('a term\'s page in each language', () => {
       'articles/en-GB/others000000.md': story({ title: 'Other', slug: 'other', topics: ['othersothers'] }),
     }, site);
     assert.deepEqual(twice.refusals.map(({ name, file }) => [name, file]), [['refusal.term-slug-twice', 'articles/sv-SE/others000000.md']]);
+    assert.match(twice.refusals[0].reason, /has the slug ‘lyktor’,/);
     assert.equal(pages(twice)['topics/sv-SE/lampslampsla.json'].address, '/sv/topic/lyktor/');
   });
 

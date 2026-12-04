@@ -77,6 +77,22 @@ describe('the address a post\'s form shows', () => {
     assert.equal(stand.asked.length, asked, 'each file read once a while');
   });
 
+  // A term whose name lacks a translation has the main language's slug there, as the intake gives
+  // it, so the form reads a step from the main language's file where the pane's gives no slug.
+  test('reads a term\'s step from the main language\'s file where the pane\'s language gives no slug, as the intake does', async () => {
+    const stand = forgejo({
+      'categories/en-GB/healthhealth.json': { name: 'Health and care' },
+      'categories/sv-SE/healthhealth.json': { name: 'Hälsa och vård' },
+      'categories/en-GB/ptsdptsdptsd.json': { name: 'PTSD', slug: 'ptsd', parent: 'healthhealth' },
+      'categories/sv-SE/ptsdptsdptsd.json': { parent: 'healthhealth' },
+      'categories/en-GB/lampslampsla.json': { name: 'Lamps' },
+    });
+    const pathOf = termPathReader({ api: 'http://git/api/v1', repository: 'org/source', branch: 'main', credential: () => 'token mine', get: stand.get });
+    assert.equal(await pathOf('categories', 'ptsdptsdptsd', 'sv-SE', 'en-GB'), 'halsa-och-vard/ptsd', 'a file with no name');
+    assert.equal(await pathOf('categories', 'lampslampsla', 'sv-SE', 'en-GB'), 'lamps', 'no file in the language');
+    assert.equal(await pathOf('categories', 'gonegonegone', 'sv-SE', 'en-GB'), null, 'no file in either');
+  });
+
   // The site is where the intake puts a post, so the form makes a term's missing slug as the
   // intake does, whatever letters its name holds.
   test('gives the address the site gives, for a term whose file has a name and no slug', async () => {

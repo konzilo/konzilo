@@ -231,7 +231,7 @@ describe('a setting of the type insert', () => {
     assert.deepEqual(settingsOf(both, 'settings/en-GB.json').callout, { title: 'Join us', file: 'notes/en-GB/join-us.md' });
     const one = run({ 'settings.json': { callout: 'notenotenote' }, 'notes/sv-SE/notenotenote.md': note({ title: 'Kom', slug: 'kom' }) }, several);
     assert.deepEqual(settingsOf(one, 'settings/en-GB.json').callout, { title: 'Kom', file: 'notes/sv-SE/kom.md' });
-    assert.match(one.warnings.find((warning) => warning.setting === 'callout').reason, /‘Kom’, which has no translation in en-GB/);
+    assert.match(one.warnings.find((warning) => warning.setting === 'callout').reason, /‘Kom’, which has no translation in English \(UK\)/);
   });
 });
 

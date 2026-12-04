@@ -46,6 +46,13 @@ const toMedia = (image) => {
 
 const mediaPath = (src) => `/media/${src.split('/').at(-1)}`;
 
+// A term's published file among `published`, by its collection and its name there, which a post's
+// address, and a term's path, take the term's slug from; null where there is none.
+const termsIn = (published) => (collection, name) => {
+  const found = published.find(({ path }) => path === `${collection}/${name}.json`);
+  return found ? JSON.parse(found.content) : null;
+};
+
 // The demo content's documents, each `documents/<slug>.pdf` with its facts file,
 // `documents/<slug>.json`, beside it, as an editor's upload leaves one in the source (ADR 0025):
 // { address, id, original, content, entry }, its address in the content folder, which a post names
@@ -85,12 +92,7 @@ function postsOf(description, published, now) {
   const statusOf = (fields) => (isDraft(fields) ? DRAFT : isScheduled(fields, now) ? SCHEDULED : PUBLISHED);
   const several = description.languages.length > 1;
   const posts = [];
-  // A term's published file, by its collection and its name there, which a post's address may
-  // take the term's path from.
-  const termIn = (collection, name) => {
-    const found = published.find(({ path }) => path === `${collection}/${name}.json`);
-    return found ? JSON.parse(found.content) : null;
-  };
+  const termIn = termsIn(published);
   for (const type of Object.values(description.types)) {
     // On a site in several languages, the chosen post's translation in each language.
     for (const language of type.address === null ? [] : several ? description.languages : [description.languages[0] ?? null]) {
@@ -225,10 +227,7 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
       termIds.set(`${taxonomy.collection}/${within}`, idOf(taxonomy.collection, typeof key === 'string' && key !== '' ? key : within.split('/').at(-1)));
     }
   }
-  const termIn = (collection, name) => {
-    const found = published.find(({ path }) => path === `${collection}/${name}.json`);
-    return found ? JSON.parse(found.content) : null;
-  };
+  const termIn = termsIn(published);
   const termIdOf = (collection, name) => termIds.get(`${collection}/${name}`) ?? idOf(collection, name.split('/').at(-1));
 
   for (const taxonomy of Object.values(description.taxonomies)) {

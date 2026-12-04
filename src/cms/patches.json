@@ -72,6 +72,12 @@
     "replace": "ki(()=>{fe(),B(T)&&B(ce)&&Yu({fieldType:`object`,keyPath:t.keyPath,type:B(ae),typeKey:B(y),types:B(v)})});A(()=>{t.fieldConfig.accordion&&B(T)&&B(C)?.[t.keyPath]===null&&wn(()=>vQ({valueStore:r.current[a],locale:t.locale,i18n:t.fieldConfig.i18n??!1,draft:r.current,keyPath:t.keyPath},e=>{e[t.keyPath]===null&&delete e[t.keyPath]}))});"
   },
   {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "Sveltia draws a field held the same in every language read-only in another language's pane, and shows no hint below a read-only field, so nothing there says where it is written. Such a field shows the hint the configuration gives it for that pane, `hint_localized`, which says it is written in the main language, as the core's groups say it (ADR 0042); a field given none still shows no hint read-only.",
+    "find": "K(ie,e=>{!B(Ee)&&(B(m)||d.current)&&e(ae)})",
+    "replace": "K(ie,e=>{(!B(Ee)||B(oe)&&!!t.fieldConfig.hint_localized)&&(B(m)||d.current)&&e(ae)})"
+  },
+  {
     "module": "@milkdown/components/lib/list-item-block/index.js",
     "why": "A list item puts back the selection it saw when it mounted, one frame later, even when the cursor has moved since, so text typed within that frame lands in another item (Milkdown issues 2501 and 2506). A selection that has moved is newer than the one put back.",
     "find": "if (!last) return;",

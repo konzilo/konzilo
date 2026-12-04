@@ -1566,7 +1566,7 @@
   "refusal.term-image": "webbplatsen kan inte publicera bilden till termen \"{term}\": {reason}",
   "refusal.term-markup": "webbplatsen kan inte publicera termen \"{term}\", vars namn, beskrivning eller bilds alternativtext innehåller HTML; skriv dem som vanlig text",
   "refusal.term-slug": "webbplatsen kan inte använda \"{slug}\" som slug för termen \"{term}\": en slug innehåller a till z med gemener, siffror, bindestreck och understreck",
-  "refusal.term-slug-twice": "termen ”{term}” har sluggen {slug}, som termen ”{holder}” också har på det här språket; ge en av dem en annan",
+  "refusal.term-slug-twice": "termen ”{term}” har sluggen ”{slug}”, som termen ”{holder}” också har på det här språket; ge en av dem en annan",
   "refusal.term-language": "termen \"{term}\" har en fil i mappen {folder}, som inte är något av webbplatsens språk; ta bort den",
   "refusal.term-differs": "termen \"{term}\" har en annan beskrivning, bild eller förälder på {language} än på huvudspråket; en terms beskrivning, bild och förälder är desamma på alla språk",
   "refusal.term-parent": "föräldern till termen \"{term}\" finns inte längre ({parent}); välj en annan",

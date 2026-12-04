@@ -17,7 +17,7 @@ import { TRIGGERS, triggersGiven } from '../format/triggers.js';
 import { documentFile, entrySlug, factsFile } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { valueShown } from '../refusals.js';
-import { siteDescription } from '../site-description.js';
+import { siteDescription, TRANSLATION_KEY_PATTERN } from '../site-description.js';
 import { addressWanted, allOthers, copiedOthers, earlier, holdAddresses, oldAddressesOf } from './addresses.js';
 import { alignTranslations } from './alike.js';
 import { climb, contextFor, handsFor } from './hands.js';
@@ -565,7 +565,7 @@ function translationKeyOf(post, run) {
   const set = setOf(post);
   const members = run.source.posts.filter((one) => one !== post && setOf(one) === set && (run.live.has(one.key) || (run.refused.has(one.key) && run.ledger.posts[one.key]?.path)));
   if (members.length === 0) return null;
-  return /^[0-9a-f]{16}$/.test(set) ? set : sha256(set).slice(0, 16);
+  return TRANSLATION_KEY_PATTERN.test(set) ? set : sha256(set).slice(0, 16);
 }
 
 // Two posts of one set in one language: the later taken is refused.

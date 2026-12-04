@@ -1,4 +1,4 @@
-// A field of the site's own written per language or held the same in each (spec #119; ADR 0042),
+// A field of the site's own written per language or held the same in each (ADR 0042),
 // by its `translated`, on the site in two languages the suites share (tests/lib/two-languages.js),
 // with fields of the site's own added to its report and its article: the checker reads it, the
 // editor's configuration holds it as Sveltia's `true` or `duplicate`, the check at Save refuses
@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { differingAlike } from '../src/cms/alike.js';
+import { differingAlike, notedAlike } from '../src/cms/alike.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { demoSource } from '../src/demo-source.js';
 import { intake } from '../src/intake/index.js';
@@ -131,6 +131,36 @@ describe('the editor\'s configuration', () => {
     assert.equal(config.konzilo.alike.pages, undefined);
   });
 
+  // Sveltia draws a field held the same in each read-only in another language's pane, and hides
+  // its hint there; the editor gives each such field it draws on its own, outside a group of the
+  // core's, the words the core's group says, in the other languages' panes alone (ADR 0042).
+  test('says in the other languages\' panes of each field the same in each that Sveltia draws on its own where it is written', () => {
+    const ALIKE = 'The same in every language, written in English (UK).';
+    const noted = notedAlike(made(withOwn({ article: { rating: { label: 'Rating', type: 'integer', control: 'number' } } })));
+    const hints = (collection) => Object.fromEntries(fieldsOf(noted, collection).filter((one) => one.hint_localized).map((one) => [one.name, one.hint_localized]));
+    const each = { 'en-GB': '', 'sv-SE': ALIKE };
+    assert.deepEqual(hints('reports'), { documents: each, edition: each, share: each, lamps: each, lit: each, counted: each });
+    assert.deepEqual(hints('articles'), { 'group-terms': each });
+    assert.deepEqual(hints('pages'), { parent: each });
+    assert.deepEqual(hints('categories'), { parent: each });
+    assert.deepEqual(hints('authors'), { image: each });
+    // A field written per language, the core's own groups, which say it themselves, and what holds
+    // nothing in the file say nothing.
+    for (const name of ['subtitle', 'group-set', 'publishing']) assert.equal(fieldsOf(noted, 'reports').find((one) => one.name === name)?.hint_localized, undefined, name);
+    assert.equal(fieldsOf(noted, 'articles').find((one) => one.name === 'group-ownAlike').hint_localized, undefined);
+  });
+
+  test('keeps a field\'s own hint in the main language\'s pane where it says where it is written in the others', () => {
+    const given = made(withOwn());
+    fieldsOf(given, 'reports').find((one) => one.name === 'edition').hint = 'Which printing.';
+    assert.deepEqual(fieldsOf(notedAlike(given), 'reports').find((one) => one.name === 'edition').hint_localized, { 'en-GB': 'Which printing.', 'sv-SE': 'The same in every language, written in English (UK).' });
+  });
+
+  test('says nothing of where a field is written on a site in one language', () => {
+    const given = made(withOwn({ alone: true }));
+    assert.deepEqual(notedAlike(given), given);
+  });
+
   test('is the same, byte for byte, on a site in one language with or without translated', () => {
     const flipped = Object.fromEntries(Object.entries(OWN).map(([name, field]) => [name, { ...field, translated: name === 'subtitle' ? false : true }]));
     const without = JSON.stringify(made(withOwn({ alone: true, article: { rating: { label: 'Rating', type: 'integer', control: 'number' } } })));
@@ -202,7 +232,7 @@ describe('the intake', () => {
       assert.equal(one.post.title, POSTS.report.sv_SE.title);
       assert.match(one.reason, /the same in every language/);
     }
-    assert.match(warned[0].reason, /en-GB/);
+    assert.match(warned[0].reason, /so it is published with the value in English \(UK\)$/);
   });
 
   test('takes a translation\'s none of such a field where the main language holds none, and warns of a value it holds', () => {
@@ -218,6 +248,7 @@ describe('the intake', () => {
     const warned = warningsOf(result, 'sv_SE');
     assert.deepEqual(warned.map((one) => one.field.label), ['Subtitle']);
     assert.equal(warned[0].post.title, POSTS.report.sv_SE.title);
+    assert.match(warned[0].reason, /so it is published with the value in English \(UK\) until it is saved with its own$/);
   });
 
   test('keeps a translation\'s own value of a field written per language', () => {
