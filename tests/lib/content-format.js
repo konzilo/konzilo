@@ -10,6 +10,7 @@
 //   ```markdown file=<path>          a content file, at its path in the content folder
 //   ```markdown body                 the body of a page, pages/example.md
 //   ```json file=<path>              a JSON file, at its path in the content folder
+//   ```csv file=<path>               a dataset's file, at its path in the content folder
 //
 // A Markdown example marked `read` has, in the block after it, ```html rendered,
 // what the site's reader renders of its body. The tour, `tour`, holds every body
@@ -107,8 +108,8 @@ export function codeSpans(text) {
 // (`coreFields`), the search and sharing fields (`seoField`, with each of
 // `seoKeys`), the other keys of a post's frontmatter (`frontmatterKeys`), each
 // type a field of the site's own may have (`fieldTypes`) and a site setting may
-// have (`settingTypes`), and the identity's keys in the site settings
-// (`identity`).
+// have (`settingTypes`), the identity's keys in the site settings
+// (`identity`), and each type a dataset's column may have (`columnTypes`).
 export function unnamed(document, known) {
   const missing = [];
   const check = (title, names, what) => {
@@ -129,6 +130,7 @@ export function unnamed(document, known) {
   check('A post\'s file', Object.keys(known.fieldTypes), 'the type of field');
   check('The site settings', Object.keys(known.settingTypes), 'the type of setting');
   check('The site settings', known.identity, 'the identity\'s setting');
+  check('Datasets', known.columnTypes, 'the type of column');
   return missing;
 }
 

@@ -86,6 +86,18 @@ describe('the examples of content-format.md', () => {
     for (const { path, contents } of published) assert.equal(got[path], contents, path);
   });
 
+  // A dataset's file is its own source: the content file the document shows, read back, is
+  // written again byte for byte.
+  test('a site\'s datasets', () => {
+    const datasets = siteDescription(marked.sites.datasets);
+    const published = documentFiles('datasets');
+    assert.deepEqual(published.map(({ path }) => path).sort(), Object.keys(datasets.datasets).map((name) => `datasets/${name}.csv`).sort());
+    const result = intake({ files: published, site: datasets, now: NOW, images: namedImages() });
+    assert.deepEqual(result.refusals, []);
+    const got = written(result);
+    for (const { path, contents } of published) assert.equal(got[path], contents, path);
+  });
+
   // A document's facts and the report that names it, from the document library's entries and the
   // seam's facts of their originals, as their LFS pointers give them.
   test('a type of the site\'s own whose posts name documents', () => {
