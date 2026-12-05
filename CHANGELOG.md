@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A site declares *datasets* under `datasets` in its site description, rows of declared columns kept as one CSV file, such as a share's closing prices or a financial calendar (ADR 0025, ADR 0027, `content-format.md`, *Datasets*). Each has a label, its columns in order, each with a name, a type, `string`, `number`, `integer`, `boolean`, `date` or `moment`, whether it is required, a label, and, for a text, whether it is translated, and the column or columns of its key. Its source file, `datasets/<name>.csv` in the source repository, is read at every build, each row checked against the declaration, and written into the content folder's `datasets/<name>.csv` in one exact form, sorted by key, so that the history changes only where a row does; every row is published at the next build. A dataset with a row that does not fit is refused whole, naming the dataset, the row by its key and line, and the column, and keeps the file last published. A dataset holds at most 100,000 rows and 10 MB. A dataset the site description no longer declares leaves the content folder. Nothing reads a dataset yet: templates and components come next. Technical choices Thomas may veto are in ADR 0025's and ADR 0027's status.
+
 ## [0.29.0] – 2026-12-05
 
 ### Added

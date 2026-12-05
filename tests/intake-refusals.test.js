@@ -116,6 +116,24 @@ const originalOf = (bytes = PDF_BYTES, size = bytes.length) => (path) => (path =
 const withDocument = ({ entry = documentEntry(), file = 'd0c000000001', more = {}, documents = originalOf() } = {}) => run({ 'document-library/d0c000000001.json': entry, 'reports/aaaaaaaaaaaa.md': sourcePost({ title: 'A report', slug: 'a-report', status: 'published', file }), ...more }, reports, { documents });
 
 // By the words' key: what makes them, and what they must name.
+// A site with one dataset, in one language or in two, and a run of its file, a row a line after
+// its header: on a site in two, the translated column is one per language.
+const DATASET = 'datasets/prices.csv';
+const pricesDataset = {
+  label: 'Prices',
+  columns: [
+    { name: 'date', type: 'date', required: true, label: 'Date' },
+    { name: 'close', type: 'number', required: true, label: 'Close' },
+    { name: 'at', type: 'moment', label: 'At' },
+    { name: 'note', type: 'string', required: true, label: 'Note', translated: true },
+  ],
+  key: 'date',
+};
+const note = { label: 'Note', plural: 'Notes', collection: 'notes', elements: ['paragraph'] };
+const withDataset = (...rows) => run({ [DATASET]: `date,close,at,note\n${rows.map((row) => `${row}\n`).join('')}` }, { language: 'en_GB', types: { note }, datasets: { prices: pricesDataset } });
+const withDatasetInTwo = (...rows) => run({ [DATASET]: `date,close,at,note.en_GB,note.sv_SE\n${rows.map((row) => `${row}\n`).join('')}` }, { languages: ['en_GB', 'sv_SE'], types: { note }, datasets: { prices: pricesDataset } });
+const ofDataset = (more = {}) => ({ file: DATASET, dataset: { name: 'prices', label: 'Prices' }, ...more });
+
 const cases = {
   'document-gone': [() => withDocument({ file: 'd0c00000000f' }), { field: 'file' }],
   'document-entry': [() => withDocument({ entry: documentEntry({ pages: 0 }) }), { field: 'file' }],
@@ -552,6 +570,19 @@ const cases = {
   'schema-not-offered': [() => withFiles({ 'settings.json': { ...settled, search: { types: { brief: { schema: 'WebPage' } } } } }), { setting: 'search.types.brief.schema' }, 'warning'],
   'legal-missing': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({}, 'https://vimeo.com/76979871') }), { setting: 'legalPages.privacyPolicy' }, 'warning'],
   'key-undeclared': [() => onePost({ colour: 'red' }), { file: 'articles/aaaaaaaaaaaa.md', values: { key: 'colour' } }, 'warning'],
+  'value-moment': [() => withDataset('2026-11-03,12,soon,Low'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'at', label: 'At' } })],
+  'dataset-quote': [() => withDataset('2026-11-03,12,,"Low'), ofDataset({ line: 2 })],
+  'dataset-line-break': [() => withDataset('2026-11-03,12,,"Low', 'and high"'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'note', label: 'Note' } })],
+  'dataset-required': [() => withDataset('2026-11-03,,,Low'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'close', label: 'Close' } })],
+  'dataset-translation': [() => withDatasetInTwo('2026-11-03,12,,Low,'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'note', label: 'Note' }, values: { language: { language: 'sv-SE' } } })],
+  'dataset-column-undeclared': [() => run({ [DATASET]: 'date,close,at,note,open\n' }, { language: 'en_GB', types: { note }, datasets: { prices: pricesDataset } }), ofDataset({ line: 1, values: { column: 'open' } })],
+  'dataset-column-missing': [() => run({ [DATASET]: 'date,close,at\n' }, { language: 'en_GB', types: { note }, datasets: { prices: pricesDataset } }), ofDataset({ line: 1, column: { name: 'note', label: 'Note' } })],
+  'dataset-column-twice': [() => run({ [DATASET]: 'date,close,at,note,date\n' }, { language: 'en_GB', types: { note }, datasets: { prices: pricesDataset } }), ofDataset({ line: 1, column: { name: 'date', label: 'Date' } })],
+  'dataset-row-width': [() => withDataset('2026-11-03,12'), ofDataset({ row: '2026-11-03', line: 2, values: { values: 2, columns: 4 } })],
+  'dataset-key-twice': [() => withDataset('2026-11-03,12,,Low', '2026-11-03,13,,High'), ofDataset({ row: '2026-11-03', line: 3, values: { line: 2 } })],
+  'dataset-rows': [() => withDataset(...Array.from({ length: 100_001 }, (_, i) => `${new Date(Date.UTC(2000, 0, 1) + i * 86_400_000).toISOString().slice(0, 10)},1,,x`)), ofDataset({ values: { rows: { number: 100_001 }, most: { number: 100_000 } } })],
+  'dataset-bytes': [() => withDataset(...Array.from({ length: 1_100 }, (_, i) => `${new Date(Date.UTC(2000, 0, 1) + i * 86_400_000).toISOString().slice(0, 10)},1,,${'x'.repeat(10_000)}`)), ofDataset({})],
+  'dataset-undeclared': [() => run({ 'datasets/other.csv': 'a\n1\n' }, { language: 'en_GB', types: { note } }), { file: 'datasets/other.csv', values: { dataset: 'other' } }, 'warning'],
 };
 
 // What the seam says, which a test of its own holds (intake-images.test.js).

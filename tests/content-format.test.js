@@ -17,6 +17,7 @@ import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { registryOf } from '../src/astro/directives.js';
+import { COLUMN_TYPES } from '../src/format/datasets.js';
 import { BUILT_IN_TAXONOMIES, BUILT_IN_TYPES } from '../src/format/built-in-types.js';
 import { readContentFile } from '../src/astro/reader.js';
 import { CORE_FIELDS, FIELD_TYPES, IDENTITY, OLD_ADDRESSES, OTHER_ADDRESSES, SEO_FIELD, SEO_KEYS, SETTING_TYPES, siteDescription, TRANSLATION_KEY } from '../src/site-description.js';
@@ -40,6 +41,7 @@ const known = {
   identity: IDENTITY,
   builtInTypes: BUILT_IN_TYPES,
   builtInTaxonomies: BUILT_IN_TAXONOMIES,
+  columnTypes: COLUMN_TYPES,
 };
 
 // What shows each element of the rule data on the tour's page, as Astro builds
@@ -82,7 +84,7 @@ describe('the content format document', () => {
   const document = contentFormat();
   const marked = markedExamples(document);
 
-  test('names every element, inline element and embed service of the rule data, every field and type, and every built-in type and taxonomy', () => {
+  test('names every element, inline element and embed service of the rule data, every field and type, every built-in type and taxonomy, and every type of a dataset\'s column', () => {
     assert.deepEqual(unnamed(document, known), []);
   });
 
@@ -90,7 +92,7 @@ describe('the content format document', () => {
     for (const site of Object.values(marked.sites)) assert.doesNotThrow(() => siteDescription(site));
   });
 
-  for (const example of marked.checked.filter((one) => one.language !== 'json')) {
+  for (const example of marked.checked.filter((one) => one.language !== 'json' && one.language !== 'csv')) {
     test(`renders the example at line ${example.line}${example.attributes.read ? ' as it says' : ''}`, () => {
       const { html, problems } = readContentFile(exampleFile(example).contents, { known: registryOf(siteDescription(marked.sites[siteOf(example)])) });
       assert.deepEqual(problems, []);
