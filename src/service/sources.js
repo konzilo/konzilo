@@ -315,12 +315,12 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       if (!described || !Object.hasOwn(described.sources, name) || held === null) return { none: true };
       if (held.at !== at) return { held: held.at };
       if (paused()) return { paused: true };
-      const moment = now();
+      const when = now();
       // The held answer, checked again against the site description as it stands now.
       const checked = checkAnswer(described.sources[name], described, held.answer);
       if (checked.failure) {
         const failure = { kind: checked.failure, reasons: checked.reasons };
-        records.failed(name, { at: moment, failure });
+        records.failed(name, { at: when, failure });
         return { failure };
       }
       let plan;
@@ -329,11 +329,11 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       } catch (error) {
         warn(`The data source ${name} could not tell what its held run changes: ${error.message}`);
         const failure = { kind: SOURCE_FAILURES.NOT_SAVED };
-        records.failed(name, { at: moment, failure });
+        records.failed(name, { at: when, failure });
         return { failure };
       }
-      const written = await write(name, plan, { at: moment, ran: new Date(held.at), state: checked.answer.state, message: `Run the data source ${name}, held back until ${by} confirmed it`, granted: true });
-      if (written.failure) records.failed(name, { at: moment, failure: written.failure });
+      const written = await write(name, plan, { at: when, ran: new Date(held.at), state: checked.answer.state, message: `Run the data source ${name}, held back until ${by} confirmed it`, granted: true });
+      if (written.failure) records.failed(name, { at: when, failure: written.failure });
       return written;
     }),
   };
