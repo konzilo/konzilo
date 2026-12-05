@@ -172,6 +172,13 @@ function fieldName(type, field) {
   return label === undefined ? field : inPhrase(label);
 }
 
+// A condition's value, as the sentence names it: a select's option by its label in the interface
+// language, as the configuration gives it, any other value as written.
+function valueShown(type, field, value) {
+  const labels = type?.fields?.[field]?.optionLabels;
+  return labels && Object.hasOwn(labels, value) ? labels[value] : value;
+}
+
 // What an option of the presentation is set to, as the sentence names it.
 function optionShown(option, value) {
   if (option?.type === 'boolean') return value === 'true' ? say('body.listYes') : say('body.listNo');
@@ -193,7 +200,7 @@ export function listSentence(settings, lists, name) {
   // The terms, joined by *and*, then the conditions on fields, which join their own.
   const narrowed = clauses.length === 0 ? [] : [wordsShown({ name: 'body.listTerms', values: { clauses: { and: clauses } } })];
   if (settings.where.length > 0) {
-    const conditions = settings.where.map(({ field, op, value }) => ({ name: OPERATORS[op], values: { field: fieldName(type, field), value } }));
+    const conditions = settings.where.map(({ field, op, value }) => ({ name: OPERATORS[op], values: { field: fieldName(type, field), value: valueShown(type, field, value) } }));
     narrowed.push(wordsShown({ name: 'body.listWhere', values: { conditions: { and: conditions } } }));
   }
   const head = narrowed.length === 0 ? wordsShown({ name: 'body.listCount', values: { number: String(settings.number), kind } }) : wordsShown({ name: 'body.listCountWith', values: { number: String(settings.number), kind, clauses: narrowed.join(' ') } });
