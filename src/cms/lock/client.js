@@ -3,7 +3,8 @@
 //
 // Gives { hold(form, { takeOver }), release(form), end(), locks(after, signal), watch(seen) }:
 // `hold` gives { held: true, since }, { holder: { name, since, yours } }, { adminOnly: true },
-// { fromFeed: true } for a post made from a feed, which no form saves (ADR 0079), { shut: true,
+// { fromFeed: true } for a post made from a feed, which no form saves (ADR 0079), { fromSource:
+// { label } } for a post made from a data source, by the source's label, which no form saves either, { shut: true,
 // purge } while an Admin's purge waits, runs or is unfinished, `purge` how it stands (ADR 0078),
 // or null where the service cannot be asked, does
 // not answer within `answersWithin` milliseconds, or answers otherwise; `release` lets the form
@@ -53,7 +54,12 @@ export function lockClient({ tab, credential, ask = (...args) => globalThis.fetc
         const holder = (await json(answer))?.holder;
         return holder ? { holder: { name: holder.name, since: holder.since, yours: holder.yours === true } } : null;
       }
-      if (answer.status === 403) return (await json(answer))?.fromFeed === true ? { fromFeed: true } : { adminOnly: true };
+      if (answer.status === 403) {
+        const why = await json(answer);
+        if (why?.fromFeed === true) return { fromFeed: true };
+        if (why?.fromSource && typeof why.fromSource === 'object') return { fromSource: { label: why.fromSource.label ?? null } };
+        return { adminOnly: true };
+      }
       if (answer.status === 423) return { shut: true, purge: (await json(answer))?.purge?.state ?? null };
       return null;
     },

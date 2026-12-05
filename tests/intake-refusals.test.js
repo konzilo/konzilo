@@ -144,6 +144,12 @@ const fromSource = (header) => {
   return readDatasets([{ path: DATASET, contents: `${header}\n` }], { ...checked, datasets: { prices: { ...checked.datasets.prices, source: 'exchange' } } });
 };
 
+// A site whose data source, the stock exchange, writes notes and the prices, and a note it wrote.
+const sourced = { language: 'en_GB', types: { note }, datasets: { prices: { ...pricesDataset, source: 'exchange' } }, sources: { exchange: { label: 'Stock exchange', module: 'sources/exchange.js', types: ['note'], datasets: ['prices'], every: 15, staleAfter: 60 } } };
+const NOTE = 'notes/aaaaaaaaaaaa.md';
+const sourceNote = () => sourcePost({ title: 'A note', status: 'published', source: { name: 'exchange', item: 'note-1', version: 'v' } }, 'Text.');
+const pushed = (login) => ({ by: login, admin: false, reviewer: false, feedReader: false });
+
 const cases = {
   'document-gone': [() => withDocument({ file: 'd0c00000000f' }), { field: 'file' }],
   'document-entry': [() => withDocument({ entry: documentEntry({ pages: 0 }) }), { field: 'file' }],
@@ -300,6 +306,13 @@ const cases = {
     const first = withFiles({ [path]: article({ feed: { item: 'release-1', version: 'v' } }) }, { changes: { [path]: { by: 'feed-reader', admin: false, reviewer: false, feedReader: true } } });
     return withFiles({}, { ledger: first.ledger, changes: { [path]: { by: 'editor@example.com', admin: false, reviewer: false, feedReader: false } } });
   }, { post: true }],
+  'source-post': [() => run({ [NOTE]: sourceNote() }, sourced, { changes: { [NOTE]: pushed('ebba') } }), { post: true, values: { by: 'ebba', source: { field: 'Stock exchange' } } }],
+  'source-post-gone': [() => {
+    const first = run({ [NOTE]: sourceNote() }, sourced, { changes: { [NOTE]: pushed('source-exchange') } });
+    return run({}, sourced, { ledger: first.ledger, changes: { [NOTE]: pushed('ebba') } });
+  }, { post: true }],
+  'source-dataset': [() => run({ [DATASET]: 'date,close,at,note\n2026-11-03,12,,Low\n' }, sourced, { changes: { [DATASET]: pushed('ebba') } }), ofDataset({ values: { by: 'ebba', source: { field: 'Stock exchange' }, file: DATASET } })],
+  'source-account': [() => withFiles({ 'menus/main.json': { items: [] } }, { changes: { 'menus/main.json': pushed('source-exchange') } }), { file: 'menus/main.json', values: { by: 'source-exchange', file: 'menus/main.json' } }],
   'original-address': [() => onePost({ originalAddress: 'news.example.com/1' }), { post: true }],
   'title-empty': [() => onePost({ title: '' }), { field: 'title' }],
   'title-markup': [() => onePost({ title: 'A <b>bold</b> title' }), { field: 'title' }],
@@ -583,6 +596,7 @@ const cases = {
   'key-undeclared': [() => onePost({ colour: 'red' }), { file: 'articles/aaaaaaaaaaaa.md', values: { key: 'colour' } }, 'warning'],
   'value-moment': [() => withDataset('2026-11-03,12,soon,Low'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'at', label: 'At' } })],
   'dataset-quote': [() => withDataset('2026-11-03,12,,"Low'), ofDataset({ line: 2 })],
+  'dataset-semicolons': [() => run({ [DATASET]: 'date;close;at;note\n2026-11-03;12,5;;Low\n' }, { language: 'en_GB', types: { note }, datasets: { prices: pricesDataset } }), ofDataset({ line: 1 })],
   'dataset-line-break': [() => withDataset('2026-11-03,12,,"Low', 'and high"'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'note', label: 'Note' } })],
   'dataset-required': [() => withDataset('2026-11-03,,,Low'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'close', label: 'Close' } })],
   'dataset-translation': [() => withDatasetInTwo('2026-11-03,12,,Low,'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'note', label: 'Note' }, values: { language: { language: 'sv-SE' } } })],
@@ -598,7 +612,9 @@ const cases = {
   'row-scheduled-date': [() => withStates('2026-11-03,12,,Low,scheduled,'), ofDataset({ row: '2026-11-03', line: 2, column: { name: '_date' } })],
   'row-scheduled-passed': [() => withStates('2026-11-03,12,,Low,scheduled,2026-01-01T00:00:00Z'), ofDataset({ row: '2026-11-03', column: { name: '_date' }, values: { moment: { moment: '2026-01-01T00:00:00Z' } } }), 'warning'],
   'dataset-name': [() => run({ 'notes/aaaaaaaaaaaa.md': sourcePost({ title: 'Prices', status: 'published' }, '::chart{dataset="price"}') }, { language: 'en_GB', types: { note: { ...note, elements: ['paragraph', 'chart'] } }, components: { chart: { label: 'Chart', form: 'leaf', body: 'none', attributes: { dataset: { type: 'dataset', label: 'Dataset', required: true } } } }, datasets: { prices: pricesDataset } }), inBlock('chart')],
+  'dataset-no-status': [() => run({ [DATASET]: 'date,close,at,note\n2026-11-03,12,,Low\n' }, { language: 'en_GB', types: { note }, datasets: { prices: pricesDataset } }), ofDataset({}), 'warning'],
   'dataset-undeclared': [() => run({ 'datasets/other.csv': 'a\n1\n' }, { language: 'en_GB', types: { note } }), { file: 'datasets/other.csv', values: { dataset: 'other' } }, 'warning'],
+  'dataset-file-name': [() => run({ 'datasets/Other.csv': 'a\n1\n' }, { language: 'en_GB', types: { note } }), { file: 'datasets/Other.csv', values: { dataset: 'Other' } }, 'warning'],
 };
 
 // What the seam says, which a test of its own holds (intake-images.test.js).

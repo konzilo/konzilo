@@ -23,6 +23,7 @@ import { resolvedZone, UTC } from './format/time-zone.js';
 import { TRANSLATIONS_TOGETHER } from './format/publishing-sets.js';
 import { TRIGGERS } from './format/triggers.js';
 import { FEED_ITEM, ORIGINAL_ADDRESS } from './format/feed-post.js';
+import { SOURCE_ITEM } from './format/source-post.js';
 import { coreSettingsGroups, groupsFor, settingsGroups } from './settings-groups.js';
 import { isSiteFile, siteJson } from './site-repository.js';
 
@@ -145,7 +146,7 @@ export const SEO_PARTS = Object.freeze({
 // (ADR 0027). A key the core comes to read from a post's source file is added here. `parent` is
 // read in a hierarchical type alone, and the search and sharing fields' groups where the type has
 // them (sourceKeysOf()).
-export const SOURCE_KEYS = Object.freeze(['title', 'slug', 'status', 'date', TRIGGERS, OTHER_ADDRESSES, TRANSLATION_KEY, TRANSLATIONS_TOGETHER, ORIGINAL_ADDRESS, FEED_ITEM]);
+export const SOURCE_KEYS = Object.freeze(['title', 'slug', 'status', 'date', TRIGGERS, OTHER_ADDRESSES, TRANSLATION_KEY, TRANSLATIONS_TOGETHER, ORIGINAL_ADDRESS, FEED_ITEM, SOURCE_ITEM]);
 
 // Every key a post of `type` may hold in its source file: the core's own, and each of its fields
 // by its name, the search and sharing fields by their three groups and by the single `seo` map
@@ -1643,6 +1644,10 @@ function fieldOf(name, field, path, taxonomies, languages, problems) {
   }
   if (name === FEED_ITEM) {
     problems.push(`${path}: a source file marks a post made from a feed under this name; give the field another`);
+    return null;
+  }
+  if (name === SOURCE_ITEM) {
+    problems.push(`${path}: a source file marks a post made from a data source under this name; give the field another`);
     return null;
   }
   if (Object.hasOwn(SEO_PARTS, name)) {

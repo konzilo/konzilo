@@ -50,7 +50,8 @@ function jsonFile(file) {
   }
 }
 
-const asText = (contents) => (typeof contents === 'string' ? contents : Buffer.from(contents).toString('utf8'));
+// A source file's contents as text, read as UTF-8 where they are bytes.
+export const asText = (contents) => (typeof contents === 'string' ? contents : Buffer.from(contents).toString('utf8'));
 
 // The files as { posts, terms, documents, settings, menus, redirects, services, refusals }:
 // `posts` each { key, id, language, type, path, hash, fields, body, bodyLine, title },

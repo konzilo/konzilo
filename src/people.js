@@ -4,6 +4,7 @@
 // `KONZILO_ACCOUNT` names.
 
 import { FEED_READER } from './format/feed-post.js';
+import { isSourceAccount, sourceAccount } from './format/source-post.js';
 import { INSTANCE_ACCOUNT, must } from './forgejo.js';
 
 // The machine accounts the seed makes (ADR 0007): the builder's, the live preview's, the service's,
@@ -13,6 +14,16 @@ export const MACHINE_ACCOUNTS = Object.freeze(['builder', 'preview-reader', 'ser
 // The accounts Konzilo makes itself, the instance's and the machine accounts, which are no person's
 // to take, and which no list of the site's people shows.
 export const CORE_ACCOUNTS = Object.freeze([INSTANCE_ACCOUNT, ...MACHINE_ACCOUNTS]);
+
+// The file a data source's token is kept in, in the volume the service for editors alone reads,
+// never one `sources` reads, by the source's name (ADR 0007).
+export const sourceTokenFile = (name) => `${sourceAccount(name)}-token`;
+
+// Whether `name` is an account Konzilo makes itself: one of CORE_ACCOUNTS, in any case, or of the
+// form a data source's machine account takes, `source-<name>`, which the seed makes for each source
+// the site description declares, and keeps when the source is taken out (ADR 0007).
+const CORE = new Set(CORE_ACCOUNTS.map((name) => name.toLowerCase()));
+export const isCoreAccount = (name) => typeof name === 'string' && (CORE.has(name.toLowerCase()) || isSourceAccount(name));
 
 // Each role a person may have, with the team of the site's organisation that gives it.
 export const ROLES = Object.freeze({ admin: 'admins', editor: 'editors', reviewer: 'reviewers' });
@@ -148,6 +159,7 @@ export function peopleOf(environment = process.env, { taken = [] } = {}) {
   const named = (setting, name) => {
     if (!isPersonName(name)) throw new Error(`${setting}: "${name}" is no account's name: letters, digits and single dots, dashes or underscores between them, at most 40`);
     if (reserved.has(name.toLowerCase())) throw new Error(`${setting}: "${name}" is the name of an account Konzilo makes, or of the site`);
+    if (isSourceAccount(name)) throw new Error(`${setting}: "${name}" is of the form a data source's account takes, source-<name>, which Konzilo makes; give the person another`);
     return name;
   };
   const entries = listed.split(/[\s,]+/).filter(Boolean);

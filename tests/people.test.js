@@ -64,6 +64,8 @@ describe('the people a local copy holds', () => {
       ['ebba:editor,Ebba:reviewer', /KONZILO_PEOPLE: "Ebba" is listed twice/],
       ['builder:editor', /KONZILO_PEOPLE: "builder" is the name of an account Konzilo makes/],
       ['Lantern:admin', /KONZILO_PEOPLE: "Lantern" is the name of an account Konzilo makes/],
+      ['source-exchange:editor', /KONZILO_PEOPLE: "source-exchange" is of the form a data source's account takes, source-<name>/],
+      ['Source-wire:admin', /KONZILO_PEOPLE: "Source-wire" is of the form a data source's account takes/],
     ]) {
       assert.throws(() => peopleOf({ KONZILO_ACCOUNT: 'anna', KONZILO_PEOPLE: listed }, { taken: ['konzilo', 'builder', 'lantern'] }), problem, listed);
     }

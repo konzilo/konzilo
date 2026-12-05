@@ -93,7 +93,9 @@ describe('the Datasets page', () => {
     site.up('--build');
     token = site.state('instance-token');
     await pushAs('anna', FIGURES, csv('quarter,sales,_status,_date', '2026-Q1,10,published,', '2026-Q2,11,published,'));
-    await pushAs('anna', PRICES, csv('date,close', '2026-11-02,112.5', '2026-11-03,113'));
+    // The data source's own account, which the seed makes for the source declared above, and which
+    // alone may change what the source writes (ADR 0079).
+    await pushAs('source-exchange', PRICES, csv('date,close', '2026-11-02,112.5', '2026-11-03,113'));
     for (const login of ['anna', 'ebba']) {
       const session = await openEditor('chromium', site);
       try {

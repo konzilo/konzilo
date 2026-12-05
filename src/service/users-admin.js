@@ -21,7 +21,7 @@ import { randomUUID } from 'node:crypto';
 import { checkColleague } from '../accounts/colleague.js';
 import { hasSignedIn } from '../accounts/forgejo.js';
 import { accountName, forgejoSendsMail, organisationTeams } from '../forgejo.js';
-import { CORE_ACCOUNTS, isPersonName, ROLES } from '../people.js';
+import { isCoreAccount, isPersonName, ROLES } from '../people.js';
 import { answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 
 export const USERS_PATH = '/_konzilo/users';
@@ -49,8 +49,9 @@ const COUNTED = ['reviewer', 'admin', 'editor'];
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname) }.
 export function usersPage({ forgejo, organisation, rolesToken, control, people = () => [], adminOf, learnPushes = async () => {}, mailProtocol = '', local = false, get = fetch, warn = console.error, answeredWithin = ANSWERED_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
-  // The names no colleague may have, the accounts Konzilo makes and the site's organisation.
-  const reserved = new Set([...CORE_ACCOUNTS, organisation].map((name) => name.toLowerCase()));
+  // The names no colleague may have, the accounts Konzilo makes, a data source's among them, and the
+  // site's organisation.
+  const reserved = { has: (name) => name.toLowerCase() === organisation.toLowerCase() || isCoreAccount(name) };
   // Whether Forgejo can send mail, without which nobody is added and no link is sent.
   const sendsMail = () => forgejoSendsMail({ forgejo, get, protocol: mailProtocol, local });
 

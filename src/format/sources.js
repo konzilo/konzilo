@@ -9,13 +9,14 @@ import { isSiteFile } from '../site-repository.js';
 import { DATASET_NAME } from './datasets.js';
 import { documentTypeOf } from './documents.js';
 import { momentOf } from './moment.js';
+import { sourceAccount } from './source-post.js';
 
 // A source's name: lowercase letters and digits, with single hyphens inside, starting with a
 // letter, as a dataset's is.
 export const SOURCE_NAME = DATASET_NAME;
 
-// The machine account a source saves with, which names it in the History.
-export const sourceAccount = (name) => `source-${name}`;
+// The machine account a source saves with, which names it in the History (source-post.js).
+export { sourceAccount };
 
 // The longest login Forgejo takes, and so the longest name a source may have.
 const MOST_LOGIN = 40;
@@ -164,16 +165,9 @@ export const ANSWER_FAILURES = Object.freeze({ INVALID: 'invalid', TOO_LARGE: 't
 // only the intake can know, such as a body's Markdown against its type's rules, a term's ID or a
 // field its type requires, is the build's to refuse.
 export function checkAnswer(source, site, answer) {
-  let text;
-  try {
-    text = JSON.stringify(answer);
-  } catch {
-    return invalid([{ at: ROOT, reason: not('sourceAnswer.invalidJson') }]);
-  }
-  if (text === undefined) return invalid([{ at: ROOT, reason: not('sourceAnswer.invalidObject') }]);
-  const bytes = byteLength(text);
-  if (bytes > MOST_ANSWER_BYTES) return tooLarge(ROOT, 'sourceAnswer.tooLargeAnswer', bytes, MOST_ANSWER_BYTES);
-  const given = JSON.parse(text);
+  const json = answerJson(answer);
+  if (json.failure) return json;
+  const given = JSON.parse(json.text);
   if (!isObject(given)) return invalid([{ at: ROOT, reason: not('sourceAnswer.invalidObject') }]);
   const state = given.state ?? null;
   const stateBytes = byteLength(JSON.stringify(state));
@@ -187,6 +181,26 @@ export function checkAnswer(source, site, answer) {
   rowsOf(rows, { source, site }, say);
   return reasons.length > 0 ? invalid(reasons) : { answer: { posts, rows, state } };
 }
+
+// The answer as JSON carries it, { text }, as the container that runs a source hands it on; or,
+// where JSON cannot carry it or it is over its limit, { failure, reasons }, as checkAnswer() gives
+// them.
+export function answerJson(answer) {
+  let text;
+  try {
+    text = JSON.stringify(answer);
+  } catch {
+    return invalid([{ at: ROOT, reason: not('sourceAnswer.invalidJson') }]);
+  }
+  if (text === undefined) return invalid([{ at: ROOT, reason: not('sourceAnswer.invalidObject') }]);
+  const bytes = byteLength(text);
+  if (bytes > MOST_ANSWER_BYTES) return tooLarge(ROOT, 'sourceAnswer.tooLargeAnswer', bytes, MOST_ANSWER_BYTES);
+  return { text };
+}
+
+// The failure of a run whose fetches' answers held more than `most` bytes together, the most an
+// answer may hold, since each counts towards it.
+export const tooLargeFetched = (most = MOST_ANSWER_BYTES) => ({ failure: ANSWER_FAILURES.TOO_LARGE, reasons: [{ at: 'fetch', reason: not('sourceAnswer.tooLargeFetched', { most: { number: most } }) }] });
 
 const ROOT = 'answer';
 

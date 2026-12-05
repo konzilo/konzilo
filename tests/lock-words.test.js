@@ -58,6 +58,14 @@ test('says why a post made from a feed is read-only (ADR 0079)', () => {
   assert.equal(lineWords({ mode: 'fromFeed' }), 'Inlägget är gjort från ett flöde, och bara flödet ändrar det. Du kan läsa det här, men inte ändra, avpublicera eller radera det.');
 });
 
+test('says why a post made from a data source is read-only, naming the source in the interface language (ADR 0079)', () => {
+  const source = { en: 'Stock exchange', sv: 'Börsen' };
+  useInterfaceLanguage('en');
+  assert.equal(lineWords({ mode: 'fromSource', source }), 'This post comes from the data source Stock exchange, and only that source changes it. You can read it here, but not change, unpublish or delete it.');
+  useInterfaceLanguage('sv');
+  assert.equal(lineWords({ mode: 'fromSource', source }), 'Inlägget kommer från datakällan Börsen, och bara den datakällan ändrar det. Du kan läsa det här, men inte ändra, avpublicera eller radera det.');
+});
+
 test('says of a form a purge shuts that it waits, that it is under way, or that it is unfinished (ADR 0078)', () => {
   useInterfaceLanguage('en');
   assert.match(lineWords({ mode: 'shut', purge: 'waiting' }), /waiting/);

@@ -81,6 +81,20 @@ describe('a row of a dataset editors write, by its moment', () => {
     assert.equal(rowWarnings(moved).length, 1, 'a row moved to a moment passed was not seen waiting for it');
   });
 
+  test('leaves the ledger once its moment has come and it is published, and says nothing at a later build', () => {
+    const first = run({ [SOURCE]: csv('quarter,sales,_status,_date', `2026-Q3,12,scheduled,${LATER}`) }, site);
+    const at = run({ [SOURCE]: csv('quarter,sales,_status,_date', `2026-Q3,12,scheduled,${LATER}`) }, site, { now: new Date(LATER), ledger: first.ledger });
+    assert.equal(contentOf(at), csv('quarter,sales', '2026-Q3,12'));
+    assert.deepEqual(rowWarnings(at), []);
+    assert.equal(at.ledger.datasets.figures.awaited, undefined, 'no row waits any more');
+    // A later build, with the content file the build at its moment wrote: the row is on the site
+    // already, so it is not first read with its moment passed.
+    const added = csv('quarter,sales,_status,_date', `2026-Q3,12,scheduled,${LATER}`, `2026-Q4,13,scheduled,${EARLIER}`);
+    const later = run({ [SOURCE]: added }, site, { now: new Date('2026-11-06T00:00:00Z'), ledger: at.ledger, datasetFiles: [{ path: SOURCE, contents: contentOf(at) }] });
+    assert.equal(contentOf(later), csv('quarter,sales', '2026-Q3,12', '2026-Q4,13'));
+    assert.deepEqual(rowWarnings(later).map(({ row }) => row), ['2026-Q4'], 'only the row first read now');
+  });
+
   test('a draft row a live preview shows is out from its moment, or from now where it has none', () => {
     const source = csv('quarter,sales,_status,_date', '2026-Q1,10,draft,', `2026-Q2,11,draft,${LATER}`);
     const before = run({ [SOURCE]: source }, site, { preview: [SOURCE] });
@@ -99,6 +113,26 @@ describe('a row of a dataset editors write, by its moment', () => {
   test('a row that names no status is a draft, as a post is, and a file without the columns holds drafts alone', () => {
     assert.equal(contentOf(run({ [SOURCE]: csv('quarter,sales,_status', '2026-Q1,10,') }, site)), csv('quarter,sales'));
     assert.equal(contentOf(run({ [SOURCE]: csv('quarter,sales', '2026-Q1,10') }, site)), csv('quarter,sales'));
+  });
+});
+
+describe('a source file without the column _status', () => {
+  test('is warned of where it has rows, since each is then a draft and none is published', () => {
+    const result = run({ [SOURCE]: csv('quarter,sales', '2026-Q1,10', '2026-Q2,11') }, site);
+    assert.equal(contentOf(result), csv('quarter,sales'));
+    assert.deepEqual(rowWarnings(result), [{ row: undefined, column: undefined, name: 'warning.dataset-no-status', values: {} }]);
+    assert.match(result.warnings.find(({ file }) => file === SOURCE).message, /^The dataset ‘Key figures’ \(figures\): the file has no column _status/);
+  });
+
+  test('is not warned of where it has no rows, or has the column with drafts alone', () => {
+    assert.deepEqual(rowWarnings(run({ [SOURCE]: csv('quarter,sales') }, site)), []);
+    assert.deepEqual(rowWarnings(run({ [SOURCE]: csv('quarter,sales,_status', '2026-Q1,10,draft') }, site)), []);
+  });
+
+  test('is not warned of in a dataset a data source writes, whose rows have no state', () => {
+    const checked = siteDescription(site);
+    const sourced = { ...checked, datasets: { figures: { ...checked.datasets.figures, source: 'exchange' } } };
+    assert.deepEqual(readDatasets([{ path: SOURCE, contents: csv('quarter,sales', '2026-Q1,10') }], sourced, { now: NOW }).warnings, []);
   });
 });
 

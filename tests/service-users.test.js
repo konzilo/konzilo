@@ -234,7 +234,7 @@ describe('the Users page', () => {
     }));
 
     test('refuses the instance administrator\'s name, a machine account\'s and the site\'s as taken, without asking', withService({}, async ({ add, asked }) => {
-      for (const login of ['konzilo', 'Builder', 'feed-reader', 'org']) {
+      for (const login of ['konzilo', 'Builder', 'feed-reader', 'source-exchange', 'Source-wire', 'org']) {
         const answer = await add({ ...EBBE, login });
         assert.equal(answer.status, 400, login);
         assert.deepEqual(answer.body.problems, { login: 'taken' }, login);

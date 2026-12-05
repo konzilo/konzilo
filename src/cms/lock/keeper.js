@@ -14,6 +14,8 @@
 //   adminOnly   the form is an Admin's, and this Editor may only read it
 //   fromFeed    the form is a post made from a feed, which only the feed changes, and everyone may
 //               only read it (ADR 0079)
+//   fromSource  the form is a post made from the data source whose label is `source`, which only
+//               that source changes, and everyone may only read it (ADR 0079)
 //   staleBackup the form shows a draft backup from `at`, which a later save makes unsaveable, or,
 //               `takenOver`, the changes it held when it was taken over at `at`, set aside as the
 //               tab took it back, which are never saved
@@ -28,7 +30,7 @@
 // The modes in which the tab holds the form's lock.
 const HOLDING = new Set(['editing', 'staleBackup']);
 
-const READ_ONLY = new Set(['checking', 'asking', 'reading', 'takenOver', 'adminOnly', 'fromFeed', 'staleBackup', 'shut']);
+const READ_ONLY = new Set(['checking', 'asking', 'reading', 'takenOver', 'adminOnly', 'fromFeed', 'fromSource', 'staleBackup', 'shut']);
 
 // The states of an Admin's purge in which the forms are shut (ADR 0078): until it has ended, and
 // while it is unfinished, its source pushed and the rest not done.
@@ -96,13 +98,15 @@ export function lockKeeper({ service, show = () => {}, mark = () => {}, purged =
   const refusalOf = (holder) => ({ name: 'lock.refusedTakenOver', values: { name: holder.name, at: { moment: holder.since } } });
 
   // Why the service refused the tab a form's lock, `answer` as it answered a hold, as the form then
-  // stands: { mode }, `adminOnly` or `fromFeed`; { mode: 'shut', purge }, while an Admin's purge
+  // stands: { mode }, `adminOnly` or `fromFeed`; { mode: 'fromSource', source }, by the source's
+  // label; { mode: 'shut', purge }, while an Admin's purge
   // waits, runs or is unfinished; or { mode: 'held', holder }, where another tab holds it. Null
   // where the tab holds the lock, or the service did not answer.
   const refusedHold = (answer) => {
     if (answer === null || answer.held) return null;
     if (answer.adminOnly) return { mode: 'adminOnly' };
     if (answer.fromFeed) return { mode: 'fromFeed' };
+    if (answer.fromSource) return { mode: 'fromSource', source: answer.fromSource.label };
     if (answer.shut) return { mode: 'shut', purge: answer.purge ?? null };
     return { mode: 'held', holder: holderOf(answer.holder) };
   };
@@ -277,6 +281,7 @@ export function lockKeeper({ service, show = () => {}, mark = () => {}, purged =
           await done();
           if (why.mode === 'held') return { refusal: why.holder.yours ? { name: refused.yours } : { name: refused.holder, values: { name: why.holder.name } } };
           if (why.mode === 'shut') return { refusal: purgeRefused(why.purge) };
+          if (why.mode === 'fromSource') return { refusal: { name: 'lock.refusedSource', values: { source: { field: why.source } } } };
           return { refusal: { name: why.mode === 'fromFeed' ? 'lock.refusedFeed' : 'lock.refusedReadOnly' } };
         }
       }

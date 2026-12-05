@@ -150,14 +150,15 @@ try {
   const publicHosts = process.env.KONZILO_ORIGIN ? [new URL(process.env.KONZILO_ORIGIN).host] : [];
 
   const components = await componentChecksOf(site, siteFolder);
-  const given = { files, site, now, ledger, changes, images, documents: documentsIn(checkout), adminHost, publicHosts, components };
+  const datasets = datasetFiles(content);
+  const given = { files, site, now, ledger, changes, images, documents: documentsIn(checkout), adminHost, publicHosts, components, datasetFiles: datasets };
   if (parsed.values.foresee) {
     console.log(JSON.stringify({ foreseen: foresee(given) }, null, 2));
     await exitOnceWritten(0);
   }
   const result = intake({ ...given, share: parsed.values.share ?? null });
 
-  const guard = deletion(postFiles(content, site), result, { confirmed: parsed.values.confirm ?? null, datasets: datasetFiles(content), declared: site.datasets });
+  const guard = deletion(postFiles(content, site), result, { confirmed: parsed.values.confirm ?? null, datasets, declared: site.datasets });
   if (guard.stop) {
     console.log(JSON.stringify({ stopped: { reason: guard.reason, count: guard.count, total: guard.total, paths: guard.paths, datasets: guard.datasets, code: guard.code }, refusals: result.refusals, warnings: result.warnings, posts: result.posts, next: result.next }, null, 2));
     await exitOnceWritten(3);
