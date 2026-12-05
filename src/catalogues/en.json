@@ -948,6 +948,7 @@
   "sourceAnswer.invalidRowBoth": "a row of this key is put at {at}, and an answer never puts and removes one key",
   "sourceAnswer.tooLargeAnswer": "the answer takes {bytes} bytes, and an answer takes at most {most}",
   "sourceAnswer.tooLargeState": "the state takes {bytes} bytes, and a state takes at most {most}",
+  "sourceAnswer.tooLargeFetched": "what the run fetched took more than {most} bytes, and a run fetches at most as much as an answer takes",
   "users.page": "Users",
   "users.intro": "The people with a role on the site, and what each may do: an Admin manages the site’s people, its settings, menus, redirects and services; an Editor writes and publishes; a Reviewer reads what is coming in the live preview and changes nothing. A person removed can no longer sign in or save, and their account is kept, so that their earlier saves still name them. Only an Admin sees and changes this.",
   "users.adminOnly": "Only an Admin may see the site’s people and add a colleague.",
