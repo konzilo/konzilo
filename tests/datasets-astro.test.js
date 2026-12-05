@@ -3,7 +3,9 @@
 // header of src/astro/datasets.js has it; a site's component placed in a body, handed the dataset
 // its attribute of the type `dataset` names as the dataset itself, in the page's language; and no
 // copy of a dataset's rows of its own in what the build writes, its Markdown alternates and
-// llms-full.txt among them, but as a page renders them.
+// llms-full.txt among them, but as a page renders them; and the moment a data source last
+// succeeded, as lastSuccess() gives it a template, so that a page says how new its figures are, as
+// the usage example in the header of src/astro/sources.js has it (ADR 0079).
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -57,10 +59,19 @@ const site = {
       key: 'quarter',
     },
   },
+  sources: {
+    exchange: { label: 'Exchange', module: 'sources/exchange.js', types: ['notice'], every: 15, staleAfter: 60 },
+  },
 };
 
+// When each data source last succeeded, as the builder tells the site's build.
+const SUCCESSES = JSON.stringify({ exchange: '2026-12-01T16:30:00.000Z' });
+
 // The usage example in the header of src/astro/datasets.js, each line as it is written there.
-const EXAMPLE = readFileSync(join(core, 'src/astro/datasets.js'), 'utf8').split('\n').filter((line) => line.startsWith('//   ')).map((line) => line.slice('//   '.length));
+const exampleOf = (module) => readFileSync(join(core, module), 'utf8').split('\n').filter((line) => line.startsWith('//   ')).map((line) => line.slice('//   '.length));
+const EXAMPLE = exampleOf('src/astro/datasets.js');
+// The usage example in the header of src/astro/sources.js, each line as it is written there.
+const AS_OF = exampleOf('src/astro/sources.js');
 
 const notice = (title, body) => ['---', `title: ${JSON.stringify(title)}`, '---', '', body, ''].join('\n');
 
@@ -117,6 +128,16 @@ const files = {
     '</body></html>',
     '',
   ].join('\n'),
+  // The usage example of src/astro/sources.js's header, as a template has it.
+  'src/pages/as-of.astro': [
+    '---',
+    ...AS_OF.filter((line) => line.startsWith('import ') || line.startsWith('const ')),
+    '---',
+    '<html><head><title>As of</title></head><body id="as-of">',
+    ...AS_OF.filter((line) => !line.startsWith('import ') && !line.startsWith('const ')),
+    '</body></html>',
+    '',
+  ].join('\n'),
   'content/datasets/share-price.csv': 'date,close\n2026-11-02,112.5\n2026-11-03,113\n',
   'content/datasets/calendar.csv': 'at,event.en_GB,event.sv_SE\n2027-02-11T07:00:00Z,"Year-end report, 2026","Bokslutskommuniké, 2026"\n',
   'content/datasets/figures.csv': 'quarter,sales,region\n2026-Q1,10,North\n2026-Q2,11,South\n',
@@ -150,7 +171,7 @@ describe('a dataset, as a site\'s templates and components are given it', () => 
       mkdirSync(dirname(join(repository, path)), { recursive: true });
       writeFileSync(join(repository, path), contents);
     }
-    built = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
+    built = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: { ...astroEnvironment, KONZILO_SOURCE_SUCCESSES: SUCCESSES } });
   });
 
   after(() => {
@@ -181,6 +202,10 @@ describe('a dataset, as a site\'s templates and components are given it', () => 
     assert.match(example, /<caption>Share price<\/caption>/);
     assert.match(example, /<th>Date<\/th><th>Closing price<\/th>/);
     assert.match(example, /<td>112\.5<\/td>/);
+  });
+
+  test('prints the moment a data source last succeeded, as the usage example of lastSuccess() writes it', () => {
+    assert.match(page('as-of'), /<p>Prices as of <time datetime="2026-12-01T16:30:00\.000Z">17:30<\/time><\/p>/);
   });
 
   test('hands a component the dataset its attribute names, in the page\'s language, never its name alone', () => {
