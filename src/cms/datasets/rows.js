@@ -24,9 +24,14 @@ const shownMoment = (moment, timeZone) => {
   return shown !== '' && seconds !== '00' && /^\d{2}$/.test(seconds) ? `${shown}:${seconds}` : shown;
 };
 
+// A moment as the table shows it in `timeZone`, `YYYY-MM-DD HH:MM`, with its seconds where it has
+// any; empty for none.
+export const momentShown = (moment, timeZone) => shownMoment(moment, timeZone).replace('T', ' ');
+
 // What such a field holds, as a moment in UTC to the second, the field's time taken in `timeZone`;
-// a text that is no such time as it is, for the check to refuse by its own words.
-const takenMoment = (shown, timeZone) => {
+// a text that is no such time as it is, for the check to refuse by its own words, and empty as it
+// is.
+export const takenMoment = (shown, timeZone) => {
   const parts = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2}))?$/.exec(shown);
   if (!parts) return shown;
   const at = momentAt(parts[1], timeZone);
@@ -54,7 +59,8 @@ const problemOf = ({ reason, row, column }) => ({ reason, ...(row === undefined 
 
 /**
  * The rows with the row of `form`, as formOf() holds it, in place of the row whose key is `was`, as
- * rowKey() gives it, or added where `was` is null: { rows }, sorted by key; or { problem }, as the
+ * rowKey() gives it, or added where `was` is null: { rows, row }, the rows sorted by key and the row
+ * the form made among them; or { problem }, as the
  * intake would refuse the source file, { reason, row, column }, `row` the row by its key's values
  * and `column` the declared one, or `_status` or `_date`, each left out where it says nothing; and
  * the reason `datasets.keyTaken` where another row has the row's key.
@@ -71,7 +77,8 @@ export function rowsWithForm(rows, { form, was }, dataset, languages, timeZone) 
   const [row] = alone.rows;
   const key = rowKey(dataset, row.values);
   if (key !== was && rows.some((one) => rowKey(dataset, one.values) === key)) return { problem: { reason: { name: 'datasets.keyTaken', values: {} }, row: rowShown(row, dataset) } };
-  return checked([...rows.filter((one) => rowKey(dataset, one.values) !== was), row], dataset, languages);
+  const made = checked([...rows.filter((one) => rowKey(dataset, one.values) !== was), row], dataset, languages);
+  return made.problem ? { problem: made.problem } : { rows: made.rows, row };
 }
 
 // The rows as the source file holds them once written, checked whole as the intake checks it, for
@@ -134,7 +141,7 @@ export function importOf(given, rows, dataset, languages, { mode, state }) {
 export function shownCells(row, dataset, languages, timeZone) {
   return headerOf(dataset, languages).map(({ column, locale }) => {
     const value = locale === null ? row.values[column.name] : row.values[column.name]?.[locale] ?? null;
-    return column.type === 'moment' ? shownMoment(value, timeZone).replace('T', ' ') : cellOf(value, column);
+    return column.type === 'moment' ? momentShown(value, timeZone) : cellOf(value, column);
   });
 }
 

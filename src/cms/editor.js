@@ -38,6 +38,7 @@ import { registerStartPage } from './start-page/register.js';
 import { registerLock } from './lock/register.js';
 import { registerHistory } from './history/register.js';
 import { registerDeleted } from './deleted/register.js';
+import { registerDatasets } from './datasets/register.js';
 import { registerPassage } from './passage/register.js';
 import { registerNotFound } from './not-found/register.js';
 import { registerSearchesWithoutResults } from './searches-without-results/register.js';
@@ -95,6 +96,8 @@ function start() {
   // A site with search counts the searches that find nothing (ADR 0053).
   if (konzilo.search) registerSearchesWithoutResults(CMS, { timeZone: konzilo.timeZone });
   registerRedirects(CMS, config, { lock });
+  // A site that declares a dataset has a page for its rows (ADR 0077).
+  if (konzilo.datasets) registerDatasets(CMS, config, { datasets: konzilo.datasets, timeZone: konzilo.timeZone, lock });
   registerFeeds(CMS);
   if (konzilo.forms) {
     registerSubmissions(CMS);

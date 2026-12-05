@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { readDataset, sourceRows, sourceText } from '../src/format/datasets.js';
+import { cmsConfig } from '../src/cms/config.js';
 import { readDatasetFile, saveDataset } from '../src/cms/datasets/client.js';
 import { AT_ONCE, formOf, importOf, pageOf, rowsFound, rowsWithForm, rowsWithout } from '../src/cms/datasets/rows.js';
 import { siteDescription } from '../src/site-description.js';
@@ -212,5 +213,34 @@ describe('the dataset\'s source file, through Forgejo with the editor\'s credent
     const again = await readDatasetFile({ ...SOURCE, get: inAnyway.ask, dataset, languages: one.languages });
     assert.deepEqual(await saving(inAnyway, again, []), { saved: true });
     assert.equal(inAnyway.commits.length, 1);
+  });
+});
+
+describe('the editor\'s configuration', () => {
+  const place = { forgejo: 'http://localhost:4403', repository: 'lantern/source', clientId: 'the-client', site: 'http://localhost:4401' };
+  const declared = {
+    languages: ['en_GB', 'sv_SE'],
+    interfaceLanguage: 'sv',
+    types: { notice: page },
+    datasets: {
+      'share-price': { ...prices, label: { en: 'Share prices', sv: 'Aktiekurser' }, source: 'exchange' },
+      calendar: { ...calendar, columns: [calendar.columns[0], { ...calendar.columns[1], label: { en: 'Event', sv: 'Händelse' } }] },
+    },
+    sources: { exchange: { label: { en: 'The exchange', sv: 'Börsen' }, module: 'sources/exchange.js', datasets: ['share-price'], every: 60, staleAfter: 120 } },
+  };
+
+  test('hands the page each declared dataset in the interface language, the site\'s languages and who writes each', () => {
+    const { konzilo } = cmsConfig(siteDescription(declared), place);
+    assert.deepEqual(konzilo.datasets.languages, [{ locale: 'en_GB', tag: 'en-GB' }, { locale: 'sv_SE', tag: 'sv-SE' }]);
+    assert.deepEqual(konzilo.datasets.declared.map(({ name, label, source }) => [name, label, source]), [['share-price', 'Aktiekurser', { name: 'exchange', label: 'Börsen' }], ['calendar', 'Calendar', null]]);
+    assert.deepEqual(konzilo.datasets.declared[1].columns, [
+      { name: 'at', type: 'moment', required: true, label: 'Date and time', translated: false },
+      { name: 'event', type: 'string', required: true, label: 'Händelse', translated: true },
+    ]);
+    assert.deepEqual(konzilo.datasets.declared[1].key, ['at']);
+  });
+
+  test('hands it nothing on a site that declares no dataset', () => {
+    assert.equal(cmsConfig(siteDescription({ language: 'en_GB', types: { notice: page } }), place).konzilo.datasets, undefined);
   });
 });
