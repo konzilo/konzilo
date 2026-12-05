@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A tab of the live preview shows the site at its moment within the time a switch of moment takes, whatever moment a pane asked for last (ADR 0032). Before, once a form's pane had shown the site at a scheduled post's moment, a tab at now, a Reviewer's among them, could say "Preparing this moment" for good, looking again every two seconds while the dev server was idle, and the pane's page waited for good too. A tab still waits its turn while a pane asks for another moment, and both are answered. A technical choice Thomas may veto is in ADR 0032's status.
+
 ## [0.28.0] – 2026-12-04
 
 ### Added

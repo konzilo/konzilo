@@ -3,7 +3,8 @@
 // until the folder shows that moment as it last ran, and the folder is made to show another only
 // once nothing is being asked of the one it shows, so that no page is drawn from a folder that
 // changes under it. What is asked is taken in turn: a moment asked for later waits for the one
-// asked for first.
+// asked for first, but for a moment held for a page that will look again, which that page is
+// shown when it looks, whatever waits meanwhile, and which lets the rest go on once it has.
 
 import { momentKey } from '../cms/preview/paths.js';
 
@@ -81,8 +82,12 @@ export function previewStage({ runner, dev, hold = HOLD, now = Date.now, later =
     // Runs `work` once the folder shows `moment`, and gives what it gives.
     at: (moment, work) => enqueue(moment, work),
 
-    // Whether what is asked of `moment` would run at once.
-    ready: (moment) => !switching && runner.shows(moment) && queue.length === 0 && (running === 0 || runningAt === momentKey(moment)) && (!holds() || held.key === momentKey(moment)),
+    // Whether what is asked of `moment` would run at once: where the folder shows it, and it is
+    // held, whatever waits for another, which waits for the hold, or else where nothing waits.
+    ready: (moment) => {
+      const key = momentKey(moment);
+      return !switching && runner.shows(moment) && (running === 0 || runningAt === key) && (holds() ? held.key === key : queue.length === 0);
+    },
 
     // Makes the folder show `moment`, in its turn, and holds it there for a while for a page that
     // will look again.
