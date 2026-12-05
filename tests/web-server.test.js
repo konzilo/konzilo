@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { markdownMarks, RefusedRules, releaseDocuments, releaseHeaders, searchRoute, webRules } from '../src/build/web-server.js';
-import { DOCUMENT_HEADERS, documentTypeHeaders } from '../src/format/documents.js';
+import { DOCUMENT_HEADERS, documentHeaders, documentTypeHeaders } from '../src/format/documents.js';
 import { ACCEPT_LENGTH, ACCEPT_RANGES } from '../src/markdown-negotiation.js';
 import { headersFile, securityHeaders } from '../src/astro/security-headers.js';
 import { siteDescription } from '../src/site-description.js';
@@ -331,6 +331,11 @@ describe('a release\'s documents', () => {
     const read = releaseHeaders(headersFile(PAGES, [DOCUMENT_HEADERS, PDFS, PNGS]));
     assert.deepEqual(read.documents, DOCUMENT_HEADERS.headers);
     assert.deepEqual(Object.fromEntries(read.types), { pdf: 'application/pdf', png: 'image/png' });
+  });
+
+  test('are given a document by its name, `<slug>.<type>`, and refused a name of no type the site takes', () => {
+    assert.deepEqual(new Map(documentHeaders('chart.webp')).get('Content-Type'), 'image/webp');
+    for (const name of ['report', 'report.txt', 'report.PDF']) assert.throws(() => documentHeaders(name), new RegExp(`no document's name: ${name.replace('.', '\\.')}`));
   });
 
   test('take each type\'s section once, with its own Content-Type alone', () => {
