@@ -1,0 +1,169 @@
+// Data sources (ADR 0044), in a site in Compose, against a stand-in for the interface a source
+// reads, in a container of the project's own on the data sources' network, so that no run reaches
+// an outside address: a site that declares no source has `sources` prepare nothing and run
+// nothing; one that declares sources has it prepare the site's code, and a run handed in by the
+// service for editors, through the folder the two alone share, comes back whole, or as `threw` or
+// `too-large`; a source's fetch reaches the host the setting names, and neither a private address
+// nor one a redirect leads there; and the container holds no credential, none of the service's
+// data, no network to the site's other containers, and no source's settings but those of the run.
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { makeSite } from './lib/site.js';
+
+const core = fileURLToPath(new URL('../', import.meta.url));
+const version = (key) => execFileSync(join(core, 'scripts/versions'), [key], { encoding: 'utf8' }).trim();
+const inspect = (id) => JSON.parse(execFileSync('docker', ['inspect', id], { encoding: 'utf8' }))[0];
+
+const MODULES = {
+  echo: `export async function read({ state, settings, now }) {
+    return {
+      posts: [{ key: 'report-1', type: 'report', title: 'Year-end report', date: now.toISOString(), body: 'Net sales rose by **12 percent**.' }],
+      state: { before: state, settings, now: now.toISOString() },
+    };
+  }`,
+  probe: `import { existsSync, readdirSync } from 'node:fs';
+  import { lookup } from 'node:dns/promises';
+  const tried = async (fetch, address) => {
+    try {
+      const answer = await fetch(address);
+      return { status: answer.status, body: await answer.text() };
+    } catch (error) {
+      return { refused: error.message };
+    }
+  };
+  const found = async (host) => lookup(host).then(() => true, () => false);
+  export async function read({ settings, fetch }) {
+    return { state: {
+      environment: process.env,
+      handIn: readdirSync('/sources-control'),
+      folders: ['/secret', '/service-data', '/state', '/run/secrets', '/control', '/editors-secret', '/thumbnails'].filter((folder) => existsSync(folder)),
+      settings,
+      named: await tried(fetch, 'http://source-stand-in:8080/prices'),
+      unnamed: await tried(fetch, 'http://private-stand-in:8080/prices'),
+      inward: await tried(fetch, 'http://source-stand-in:8080/inward'),
+      hosts: Object.fromEntries(await Promise.all(['forgejo', 'editors', 'web', 'visitors', 'builder'].map(async (host) => [host, await found(host)]))),
+    } };
+  }`,
+  throws: 'export function read() { throw new Error(\'the distributor refused the key\'); }',
+  large: 'export const read = () => ({ state: null, posts: [{ key: \'k\', body: \'x\'.repeat(10_000_001) }] });',
+};
+const declared = (name) => ({ label: name, module: `sources/${name}.js`, types: ['report'], every: 1440, staleAfter: 1440, settings: { apiKey: { label: 'API key', secret: true } } });
+
+describe('data sources', () => {
+  let site;
+
+  // Whether a command in a container succeeds, as `docker compose exec` gives it.
+  const succeeds = (...args) => {
+    try {
+      site.compose('exec', '-T', ...args);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const healthyWithin = async (service, within) => {
+    const deadline = Date.now() + within;
+    while (!site.compose('ps', '--format', 'json', service).includes('"Health":"healthy"')) {
+      assert.ok(Date.now() < deadline, `${service} became healthy in time`);
+      await new Promise((go) => setTimeout(go, 2000));
+    }
+  };
+  // A run, handed in as the service for editors hands one in, from its own container.
+  const run = (given) => JSON.parse(site.compose('exec', '-T', 'editors', 'node', '--input-type=module', '-e', [
+    'const { sourcesControl } = await import(\'/konzilo/src/sources/control.js\');',
+    'process.stdout.write(JSON.stringify(await sourcesControl(\'/sources-control\').run(JSON.parse(process.argv[1]))));',
+  ].join('\n'), JSON.stringify({ state: null, settings: {}, now: '2026-12-05T17:30:00Z', ...given })));
+
+  before(async () => {
+    site = await makeSite({ name: `accept-sources-${process.pid}` });
+    const standIn = join(site.directory, 'source-stand-in');
+    mkdirSync(standIn, { recursive: true });
+    copyFileSync(join(core, 'acceptance/lib/source-stand-in.mjs'), join(standIn, 'serve.mjs'));
+    writeFileSync(join(site.directory, 'compose.override.yaml'), [
+      'services:',
+      '  source-stand-in:',
+      `    image: node:${version('NODE_RELEASE')}-bookworm-slim@sha256:${version('NODE_DIGEST')}`,
+      '    command: ["node", "/stand-in/serve.mjs"]',
+      '    volumes:',
+      '      - ./source-stand-in:/stand-in:ro',
+      // On the data sources' network, whose addresses are private, by a name the setting names
+      // and one it does not.
+      '    networks:',
+      '      sources:',
+      '        aliases: [private-stand-in]',
+      '',
+    ].join('\n'));
+    site.set('KONZILO_SOURCE_PRIVATE_HOSTS', 'source-stand-in');
+    site.up('--build');
+  }, { timeout: 1_200_000 });
+
+  after(() => site?.remove());
+
+  test('a site that declares no source has sources prepare nothing, take no run and reach nothing', async () => {
+    await healthyWithin('sources', 60_000);
+    assert.match(site.compose('logs', 'sources'), /declares no data source, so sources runs none/);
+    assert.equal(succeeds('sources', 'test', '-e', '/work/site'), false, 'no copy of the site\'s code');
+    assert.deepEqual(site.compose('exec', '-T', 'sources', 'ls', '-A', '/sources-control').trim(), '');
+  }, { timeout: 120_000 });
+
+  test('a site that declares sources has sources prepare its code, and gives a run\'s answer back whole', async () => {
+    const description = JSON.parse(readFileSync(join(site.directory, 'site-description.json'), 'utf8'));
+    description.sources = Object.fromEntries(Object.keys(MODULES).map((name) => [name, declared(name)]));
+    writeFileSync(join(site.directory, 'site-description.json'), `${JSON.stringify(description, null, 2)}\n`);
+    mkdirSync(join(site.directory, 'sources'), { recursive: true });
+    for (const [name, text] of Object.entries(MODULES)) writeFileSync(join(site.directory, 'sources', `${name}.js`), `${text}\n`);
+    site.compose('restart', 'sources');
+    await healthyWithin('sources', 600_000);
+    assert.ok(succeeds('sources', 'test', '-e', '/work/site/sources/echo.js'), 'its own copy of the site\'s code');
+    assert.deepEqual(run({ name: 'echo', state: { since: 'yesterday' }, settings: { apiKey: 'echo-key' } }), {
+      answer: {
+        posts: [{ key: 'report-1', type: 'report', title: 'Year-end report', date: '2026-12-05T17:30:00.000Z', body: 'Net sales rose by **12 percent**.' }],
+        state: { before: { since: 'yesterday' }, settings: { apiKey: 'echo-key' }, now: '2026-12-05T17:30:00.000Z' },
+      },
+    });
+  }, { timeout: 720_000 });
+
+  test('a module that throws gives threw with its message, and one whose answer is too large gives too-large', () => {
+    assert.deepEqual(run({ name: 'throws' }), { failure: 'threw', message: 'the distributor refused the key' });
+    const large = run({ name: 'large' });
+    assert.equal(large.failure, 'too-large');
+    assert.deepEqual(large.reasons.map(({ at, reason }) => [at, reason.name]), [['answer', 'sourceAnswer.tooLargeAnswer']]);
+  }, { timeout: 180_000 });
+
+  test('a source\'s fetch reaches the host the setting names, and neither a private address nor a redirect to one', () => {
+    const { state } = run({ name: 'probe', settings: { apiKey: 'probe-key' } }).answer;
+    assert.deepEqual(state.named, { status: 200, body: '{"close":118.25}' });
+    assert.match(state.unnamed.refused, /private-stand-in:8080 leads to a private network/);
+    assert.match(state.inward.refused, /private-stand-in:8080 leads to a private network/);
+  }, { timeout: 180_000 });
+
+  test('the container holds no credential, none of the service\'s data, no way to the site\'s other containers, and no other source\'s settings', () => {
+    const { state } = run({ name: 'probe', settings: { apiKey: 'probe-key' } }).answer;
+    // The module's own process has nothing of the program's environment.
+    assert.deepEqual(Object.keys(state.environment).filter((name) => name !== 'PATH'), []);
+    assert.deepEqual(state.settings, { apiKey: 'probe-key' });
+    assert.deepEqual(state.handIn, [], 'the run, with its settings, taken as it was read');
+    assert.deepEqual(state.folders, []);
+    assert.deepEqual(state.hosts, { forgejo: false, editors: false, web: false, visitors: false, builder: false });
+
+    const container = inspect(site.compose('ps', '-q', 'sources').trim());
+    const environment = container.Config.Env.map((line) => line.split('=')[0]);
+    assert.deepEqual(environment.filter((name) => /TOKEN|PASSWORD|SECRET|KEY/.test(name)), []);
+    assert.ok(environment.includes('KONZILO_SOURCE_PRIVATE_HOSTS'));
+    const mounts = container.Mounts.map(({ Destination }) => Destination).sort();
+    assert.deepEqual(mounts, ['/site', '/sources-control', '/work', core.replace(/\/$/, '')].sort());
+    for (const { Name, Type } of container.Mounts) if (Type === 'volume') assert.match(Name, /_sources-(work|control)$/, Name);
+    assert.deepEqual(Object.keys(container.NetworkSettings.Networks), [`${site.name}_sources`]);
+    assert.equal(container.HostConfig.ReadonlyRootfs, true);
+    assert.deepEqual(container.HostConfig.CapDrop, ['ALL']);
+    // Nothing of a run is kept between runs.
+    assert.equal(site.compose('exec', '-T', 'sources', 'ls', '-A', '/sources-control').trim(), '');
+    assert.equal(site.compose('exec', '-T', 'editors', 'ls', '-A', '/sources-control').trim(), '');
+  }, { timeout: 180_000 });
+});
