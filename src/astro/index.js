@@ -68,6 +68,10 @@
 // A template asks bodyTree() for its post's body as the tree a component is given as `content`
 // (body-tree.js), to build what stands beside the body from it, such as a table of contents.
 //
+// A template asks dataset() for a dataset the site declares, its columns and its rows typed in
+// the page's language, and a site's component with an attribute of the type `dataset` is handed
+// the dataset it names (datasets.js).
+//
 // A template places a form the site description declares with Form.astro, and
 // every page's script file sends it where JavaScript runs (forms.js). Every build
 // holds the page that says a form's message was not sent, which the public host

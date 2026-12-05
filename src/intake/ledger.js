@@ -9,7 +9,8 @@
 // post with triggers went out at, while it keeps the same triggers (ADR 0076); the old addresses of terms' pages, the
 // addresses each document of the document library is and was live at, the source hash of each file of an Admin's that was accepted, what the settings last
 // chose and the masters they last named, since a refused settings file's kept file holds
-// on to them, and the consent revision with the day it last changed. A post's entry also names,
+// on to them, the consent revision with the day it last changed, and each dataset's content file
+// by its hash with the moment its rows last changed (datasetsLedger() of datasets.js). A post's entry also names,
 // as `released`, each automatic old address an Admin removed whose entry in the source's
 // redirects.json the intake has taken, while the file lists it (ADR 0036). A post that went out
 // with a publishing set names it, as `publishedWith`, { posts, at, own }: the keys of the other
