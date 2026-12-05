@@ -12,14 +12,15 @@
 // scheduled post's does; and a draft row never, but in a live preview that shows the dataset's
 // source file, from its moment, or from now where it has none, as a draft post is shown (ADR 0032).
 // A scheduled row whose moment had passed when the site first read it is published at once and says
-// so, and one the ledger saw waiting for its moment says nothing (ADR 0069). A dataset a data source
+// so, and one the ledger saw waiting for its moment, or one the content file holds already, says
+// nothing (ADR 0069). The ledger remembers a row only while it waits. A dataset a data source
 // writes has no states: every row of it is published at the next build.
 //
 // A Reviewer reads the site and changes nothing in it (ADR 0008): a dataset whose source file a
 // Reviewer was the last to change, which is not back at what was last accepted, is refused whole and
 // keeps its last file, as a post a Reviewer changed does.
 
-import { datasetFile, datasetNameOf, DATASETS_FOLDER, datasetText, rowKey, rowShown, ROW_DATE, ROW_STATUS, sourceRows } from '../format/datasets.js';
+import { datasetFile, datasetNameOf, DATASETS_FOLDER, datasetText, rowKey, rowsOfFile, rowShown, ROW_DATE, ROW_STATUS, sourceRows } from '../format/datasets.js';
 import { DRAFT, SCHEDULED } from '../format/post-status.js';
 import { asText, sha256 } from './source.js';
 import { named, say } from './words.js';
@@ -40,10 +41,13 @@ import { named, say } from './words.js';
 // is empty. A refused dataset keeps the entry it had, and one the site no longer declares leaves the
 // ledger. `ledger`: the ledger before it, normalised. `changes`: who last changed what, as intake()
 // takes it. `preview`: the paths of the source files a live preview shows, as intake() takes it.
-export function readDatasets(files, site, { now = new Date(), ledger = { datasets: {} }, changes = {}, preview = [] } = {}) {
+// `datasetFiles`: the datasets' content files the content folder holds now, each { path, contents },
+// as intake() takes them.
+export function readDatasets(files, site, { now = new Date(), ledger = { datasets: {} }, changes = {}, preview = [], datasetFiles = [] } = {}) {
   const result = { files: [], keep: [], refusals: [], warnings: [], next: null, ledger: {}, datasets: [] };
   const sources = new Map(files.map((file) => [file.path, file]).filter(([path]) => datasetNameOf(path) !== null));
   const shown = new Set(preview);
+  const held = new Map(datasetFiles.map((file) => [file.path, asText(file.contents)]));
   const before = ledger.datasets ?? {};
   const nowText = now.toISOString().replace(/\.\d{3}Z$/, 'Z');
   for (const dataset of Object.values(site.datasets)) {
@@ -72,7 +76,8 @@ export function readDatasets(files, site, { now = new Date(), ledger = { dataset
     // A file saved straight from a spreadsheet has no column `_status`, so each of its rows is a
     // draft and none goes out: say so, since an editor would otherwise see nothing happen.
     if (dataset.source === null && read.rows.length > 0 && !read.header.includes(ROW_STATUS)) result.warnings.push(named({ ...about, reason: say('warning.dataset-no-status') }));
-    const reckoned = rowsAt(read.rows, dataset, { now, previous, preview: shown.has(path) });
+    const onSite = new Set(held.has(path) ? rowsOfFile(held.get(path), dataset.key).map((row) => row.key) : []);
+    const reckoned = rowsAt(read.rows, dataset, { now, previous, preview: shown.has(path), onSite });
     const contents = datasetText(dataset, site.languages, reckoned.out);
     result.files.push({ path, contents });
     for (const row of reckoned.passed) {
@@ -104,12 +109,13 @@ const columnNamed = (column) => (column ? { name: column.name, ...(column.label 
 // The rows of a dataset on the site's way at `now`, by their states: { out, waiting, passed,
 // awaited }, `out` the rows the content file holds; `waiting` the rows that wait for a moment ahead,
 // each with it as `waits`; `passed` the scheduled rows out whose moment had passed when the site
-// first read them; and `awaited` what the ledger remembers, each scheduled row seen waiting for its
-// moment, { row, at }, `row` the values of its key as its cells write them, while it stays
-// scheduled for it. `previous`: the dataset's entry in the ledger before, or undefined. `preview`:
-// whether a live preview shows its source file. A row without a state, a dataset a data source
-// writes, is out.
-function rowsAt(rows, dataset, { now, previous, preview }) {
+// first read them, which neither the ledger saw waiting for it nor the content file holds already;
+// and `awaited` what the ledger remembers, each scheduled row waiting for its moment, { row, at },
+// `row` the values of its key as its cells write them, until the build at its moment publishes it.
+// `previous`: the dataset's entry in the ledger before, or undefined. `preview`: whether a live
+// preview shows its source file. `onSite`: the keys of the rows its content file holds now, as rowKey()
+// gives them. A row without a state, a dataset a data source writes, is out.
+function rowsAt(rows, dataset, { now, previous, preview, onSite }) {
   const remembered = new Map((previous?.awaited ?? []).map(({ row, at }) => [JSON.stringify(row), at]));
   const reckoned = { out: [], waiting: [], passed: [], awaited: [] };
   for (const row of rows) {
@@ -121,14 +127,13 @@ function rowsAt(rows, dataset, { now, previous, preview }) {
     if (status === DRAFT && !preview) continue;
     const ahead = date !== null && new Date(date) > now;
     const key = rowKey(dataset, row.values);
-    const awaited = status === SCHEDULED && (ahead || remembered.get(key) === date);
-    if (awaited) reckoned.awaited.push({ row: JSON.parse(key), at: date });
+    if (status === SCHEDULED && ahead) reckoned.awaited.push({ row: JSON.parse(key), at: date });
     if (ahead) {
       reckoned.waiting.push({ ...row, waits: date });
       continue;
     }
     reckoned.out.push(row);
-    if (status === SCHEDULED && !awaited) reckoned.passed.push(row);
+    if (status === SCHEDULED && remembered.get(key) !== date && !onSite.has(key)) reckoned.passed.push(row);
   }
   return reckoned;
 }

@@ -81,6 +81,20 @@ describe('a row of a dataset editors write, by its moment', () => {
     assert.equal(rowWarnings(moved).length, 1, 'a row moved to a moment passed was not seen waiting for it');
   });
 
+  test('leaves the ledger once its moment has come and it is published, and says nothing at a later build', () => {
+    const first = run({ [SOURCE]: csv('quarter,sales,_status,_date', `2026-Q3,12,scheduled,${LATER}`) }, site);
+    const at = run({ [SOURCE]: csv('quarter,sales,_status,_date', `2026-Q3,12,scheduled,${LATER}`) }, site, { now: new Date(LATER), ledger: first.ledger });
+    assert.equal(contentOf(at), csv('quarter,sales', '2026-Q3,12'));
+    assert.deepEqual(rowWarnings(at), []);
+    assert.equal(at.ledger.datasets.figures.awaited, undefined, 'no row waits any more');
+    // A later build, with the content file the build at its moment wrote: the row is on the site
+    // already, so it is not first read with its moment passed.
+    const added = csv('quarter,sales,_status,_date', `2026-Q3,12,scheduled,${LATER}`, `2026-Q4,13,scheduled,${EARLIER}`);
+    const later = run({ [SOURCE]: added }, site, { now: new Date('2026-11-06T00:00:00Z'), ledger: at.ledger, datasetFiles: [{ path: SOURCE, contents: contentOf(at) }] });
+    assert.equal(contentOf(later), csv('quarter,sales', '2026-Q3,12', '2026-Q4,13'));
+    assert.deepEqual(rowWarnings(later).map(({ row }) => row), ['2026-Q4'], 'only the row first read now');
+  });
+
   test('a draft row a live preview shows is out from its moment, or from now where it has none', () => {
     const source = csv('quarter,sales,_status,_date', '2026-Q1,10,draft,', `2026-Q2,11,draft,${LATER}`);
     const before = run({ [SOURCE]: source }, site, { preview: [SOURCE] });

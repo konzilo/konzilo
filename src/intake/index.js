@@ -58,6 +58,9 @@ const STATUSES = new Set(POST_STATUSES);
 // `share`: in a share link's build, the path of the one source file it shares, which is shown as it
 // is saved, now, whatever its own status and moment, as a draft a live preview shows is, and is so
 // among `preview` whether or not that names it (ADR 0032).
+// `datasetFiles`: the datasets' content files the content folder holds now, each { path, contents },
+// so that a scheduled row published already is not taken as first read with its moment passed;
+// none where left out, as in a live preview.
 // `assume`: in a live preview, the moment it stands at now: a trigger that waits for a post the
 // timeline knows nothing of is taken to happen by the latest of its post's own moments, where that
 // is after it (ADR 0076).
@@ -89,7 +92,7 @@ export function intake(options) {
   // Each member refused once the sets were reckoned, by its key, with its refusals.
   const refusedBefore = new Map();
   // The datasets stand apart from the posts, so they are read once, whatever the runs below make.
-  const datasets = readDatasets(options.files, site, { now: clock, ledger: normalLedger(options.ledger ?? null), changes: options.changes, preview: options.preview });
+  const datasets = readDatasets(options.files, site, { now: clock, ledger: normalLedger(options.ledger ?? null), changes: options.changes, preview: options.preview, datasetFiles: options.datasetFiles });
   for (;;) {
     const run = intakeOnce({ ...options, site, now: clock }, excluded, refusedBefore);
     const unpublished = [...run.counted].filter((key) => (run.refused.has(key) || run.posts.get(key)?.heldBack) && !excluded.has(key));
