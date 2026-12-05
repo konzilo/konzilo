@@ -1,6 +1,6 @@
 // A data source: a module of a site's own, declared under `sources` in its site description, which
 // the core runs on a schedule and whose answer it writes, under the source's own machine account,
-// through the intake (spec #126). What the site description's checker and the service share: the
+// through the intake. What the site description's checker and the service share: the
 // declaration, the machine account a source saves with, and the one check of the contract every
 // source's answer is held to before anything of it is written. It reads values and nothing else.
 
@@ -375,7 +375,7 @@ const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$
 const headOf = (base64) => Uint8Array.from(atob(base64.slice(0, 64)), (char) => char.charCodeAt(0));
 
 // Whether a file is of a type the document library takes, by its first bytes: a PDF, or a JPEG,
-// a PNG or a WebP image sent as a file (spec #126).
+// a PNG or a WebP image sent as a file.
 const takenAsDocument = (head) => isPdf(head) || ['jpeg', 'png', 'webp'].includes(kindOf(head));
 
 // The documents a post's field of kind `document` holds: a list, each { name, title, bytes }.
