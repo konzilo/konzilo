@@ -12,7 +12,8 @@
 // in the middle of a phrase, but in an abbreviation (ADR 0066); or as a moment,
 // `{ moment }`, in the language's own form of a day and a time, in the time zone of
 // whatever shows it; or as a language, `{ language }`, by its tag, named in the language as
-// an editor meets it, `Swedish (Sweden)` (languageNameIn()); or as a list, `{ and: [...] }`
+// an editor meets it, `Swedish (Sweden)` (languageNameIn()); or as a number, `{ number }`, grouped
+// as the language groups its digits, `100,000`, in Swedish `100 000`; or as a list, `{ and: [...] }`
 // or `{ or: [...] }`, of such values.
 //
 // This module imports nothing but the catalogues, so that the editor's code in the
@@ -31,6 +32,7 @@ function valueIn(language, value) {
   if (Object.hasOwn(value, 'label')) return labelInPhrase(value.label, language);
   if (Object.hasOwn(value, 'moment')) return new Date(value.moment).toLocaleString(interfaceLanguageTag(language), MOMENT);
   if (Object.hasOwn(value, 'language')) return languageNameIn(language, value.language);
+  if (Object.hasOwn(value, 'number')) return new Intl.NumberFormat(interfaceLanguageTag(language)).format(value.number);
   const joint = Object.hasOwn(value, 'and') ? 'and' : Object.hasOwn(value, 'or') ? 'or' : null;
   if (joint === null) return String(value);
   const items = value[joint].map((one) => String(valueIn(language, one)));
@@ -51,22 +53,27 @@ export function wordsIn(language, words) {
 export const reasonIn = (language, about) => (typeof about?.name === 'string' ? wordsIn(language, about) : about?.reason ?? '');
 
 // What a refusal or a warning names within its post or file, in a language: the block, the
-// field, the entry, the setting, and the line, each it has, `block 2.1 (list), line 9`. A field
-// is named by its label, `{ name, label }`, as the form shows it.
-export function placeIn(language, { block, field, entry, setting, line } = {}) {
+// field, the entry, the setting, a dataset's row and column, and the line, each it has,
+// `block 2.1 (list), line 9`. A field and a column are named by their label, `{ name, label }`, as
+// the form shows a field; a row by the values of its key.
+export function placeIn(language, { block, field, entry, setting, row, column, line } = {}) {
   return [
     block ? text(language, 'about.block', { path: block.path, name: block.name }) : null,
     field ? text(language, 'about.field', { field: typeof field === 'object' ? labelIn(field.label ?? field.name, language) : field }) : null,
     entry ? text(language, 'about.entry', { entry }) : null,
     setting ? text(language, 'about.setting', { setting }) : null,
+    row ? text(language, 'about.row', { row }) : null,
+    column ? text(language, 'about.column', { column: labelIn(column.label ?? column.name, language) }) : null,
     line ? text(language, 'about.line', { line }) : null,
   ].filter(Boolean).join(', ');
 }
 
-// What a refusal or a warning is about, in a language: its post, by type, title and ID,
-// or its file.
-export function subjectIn(language, { post, file }) {
-  return post ? text(language, 'about.post', { type: post.type, title: post.title, id: post.id }) : text(language, 'about.file', { file });
+// What a refusal or a warning is about, in a language: its post, by type, title and ID, its
+// dataset, by label and name, or its file.
+export function subjectIn(language, { post, dataset, file }) {
+  if (post) return text(language, 'about.post', { type: post.type, title: post.title, id: post.id });
+  if (dataset) return text(language, 'about.dataset', { label: labelIn(dataset.label, language), name: dataset.name });
+  return text(language, 'about.file', { file });
 }
 
 // The whole of a refusal or a warning in a language: what it is about, where, and why.

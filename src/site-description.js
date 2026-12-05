@@ -12,6 +12,7 @@ import { catalogueFor, INTERFACE_LANGUAGES, labelIn, localeTextIn, SOURCE_LANGUA
 import { freeze, interfaceLanguagesNamed, isLinkAddress, isObject, label, onlyKeys as checkedKeys, SERVICE_ID, text } from './checks.js';
 import { addressSteps, DATE_TOKENS, stepsGive, takesSteps } from './format/addresses.js';
 import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STRUCTURED_DATA_TYPE, fieldsWith, relatedPoints } from './format/built-in-types.js';
+import { datasetsOf, DATASETS_FOLDER } from './format/datasets.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from './format/documents.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
 import { suffixTakenIn } from './format/public-suffixes.js';
@@ -203,6 +204,7 @@ const results = new WeakSet();
 //     consent: { departures: [ { departure, service, reason } ], domain },
 //     security: { includeSubDomains, frameAncestors: [ <origin> ], dataImages },
 //     forms: { <form>: { name, label, button, editable, fields: [ { name, label, labelParts, kind, required, maxLength, options, help } ] } },
+//     datasets: { <dataset>: { name, label, columns: [ { name, type, required, label, translated } ], key: [ <column> ], source } },
 //     search: { address } or null,
 //     components: { <component>: { name, element, label, form, body, attributes } } or null,
 //     componentsFrom: <path or package specifier> or null,
@@ -290,7 +292,10 @@ const results = new WeakSet();
 // it is required, a text's `maxLength` in characters, a choice's `options` and a `help` text or
 // null. The form's label, its button's text and its fields' labels, label parts, help texts and
 // options are each one text, or on a site in several languages one by locale as declared, which
-// formIn() gives in one language. `search` is the
+// formIn() gives in one language. `datasets` are the
+// datasets the site declares, each by the name of its file, `datasets/<name>.csv`, as
+// format/datasets.js reads them: its label, its columns in order, its key, always a list, and the
+// data source that writes it, or null where editors write it; none for a site that declares none. `search` is the
 // site's search, the public address of its search page, or null for
 // a site without search, which has no search page, box or index. `groups` are
 // Konzilo's own settings groups as settingsGroups() reads them, by default the
@@ -415,7 +420,7 @@ function description(declared, groups, fromSite, problems) {
     problems.push('the site description must be a JSON object');
     return null;
   }
-  onlyKeys(declared, ['language', 'languages', 'interfaceLanguage', 'timeZone', 'images', 'types', 'taxonomies', 'presentations', 'menus', 'settings', 'consent', 'security', 'forms', 'search', 'components', 'componentsFrom', 'componentLabels', 'componentChecks'], '', problems);
+  onlyKeys(declared, ['language', 'languages', 'interfaceLanguage', 'timeZone', 'images', 'types', 'taxonomies', 'presentations', 'menus', 'settings', 'consent', 'security', 'forms', 'datasets', 'search', 'components', 'componentsFrom', 'componentLabels', 'componentChecks'], '', problems);
   const { components, componentsFrom } = componentsOf(declared, fromSite, problems);
   const known = components === null ? null : withComponents(rules, components);
   const componentChecks = componentChecksOf(declared.componentChecks, components, problems);
@@ -465,7 +470,9 @@ function description(declared, groups, fromSite, problems) {
   for (const [name, form] of entries(declared.forms, 'forms', problems, false)) {
     forms[name] = formOf(name, form, `forms.${name}`, languages, problems);
   }
-  return freeze({ language, languages, interfaceLanguage, timeZone, types, taxonomies, presentations, images, menus, settings, consent, security, forms, search, components, componentsFrom, componentChecks, groups: groupsFor(declared, types, groups, language, forms) });
+  // No data source can be declared yet, so a dataset that names one names none the site declares.
+  const datasets = datasetsOf(declared.datasets, { sources: [] }, problems);
+  return freeze({ language, languages, interfaceLanguage, timeZone, types, taxonomies, presentations, images, menus, settings, consent, security, forms, datasets, search, components, componentsFrom, componentChecks, groups: groupsFor(declared, types, groups, language, forms) });
 }
 
 // The site's components: those it takes from a package or a file of its repository, named by
@@ -1108,6 +1115,7 @@ const siteCollections = {
   [IMAGE_LIBRARY_FOLDER]: 'the image library',
   [DOCUMENT_LIBRARY_FOLDER]: 'the document library',
   [DOCUMENTS_FOLDER]: 'the documents\' facts',
+  [DATASETS_FOLDER]: 'the datasets',
 };
 
 // A menu: its name is the file of its entries and its entry in the
