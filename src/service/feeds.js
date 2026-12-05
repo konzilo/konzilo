@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { lookup as resolved } from 'node:dns/promises';
 
 import { FEED_FAILURES } from '../feeds/failures.js';
-import { mayReach, REDIRECTING, REDIRECTS } from '../public-addresses.js';
+import { followRedirects, UNREACHED, Unreached } from '../public-addresses.js';
 import { saveAgain } from '../forgejo-saves.js';
 import { readFeed } from '../feeds/read.js';
 import { feedPostFile, freeSlug, postDate, releasedFile, slugHeld } from '../feeds/post.js';
@@ -54,7 +54,7 @@ async function* untilStopped(stream, stopped) {
 // `timeout`, `status`, with the HTTP `status` it answered, `too-large`, and `not-public`, for an
 // address, or one a redirect leads to, on the service's own network or another private one, of
 // which nothing more is said. Redirects are followed by hand, at most five, each address checked
-// before it is asked. `lookup`: what tells the addresses a host leads to, as DNS does.
+// before it is asked, by the loop the core's fetch for a data source shares (followRedirects()). `lookup`: what tells the addresses a host leads to, as DNS does.
 // `privateHosts`: the hosts a feed may be read from despite a private address. `stop`: a signal
 // that gives the read up before its time, as the feed's removal does.
 export async function fetchFeed(address, { get = fetch, lookup = resolved, privateHosts = [], bytes = FEED_BYTES, waitAtMost = FEED_WAIT, stop = null } = {}) {
@@ -71,23 +71,16 @@ export async function fetchFeed(address, { get = fetch, lookup = resolved, priva
     return unreachable;
   }
   let answer;
-  for (let followed = 0; ; followed += 1) {
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return unreachable;
-    try {
-      if (!await Promise.race([mayReach(url, { lookup, privateHosts }), givenUp])) return { failure: { kind: FEED_FAILURES.NOT_PUBLIC } };
-      answer = await Promise.race([get(url.href, { signal, redirect: 'manual', headers: { accept: ACCEPT, 'user-agent': 'Konzilo feed reader' } }), givenUp]);
-    } catch (error) {
-      return failed(error);
-    }
-    const location = REDIRECTING.has(answer.status) ? answer.headers.get('location') : null;
-    if (location === null) break;
-    await answer.body?.cancel().catch(() => {});
-    if (followed >= REDIRECTS) return unreachable;
-    try {
-      url = new URL(location, url);
-    } catch {
-      return unreachable;
-    }
+  try {
+    ({ answer } = await Promise.race([followRedirects(url, {
+      ask: (at, how) => get(at.href, { signal, redirect: 'manual', headers: Object.fromEntries(how.headers) }),
+      lookup,
+      privateHosts,
+      headers: { accept: ACCEPT, 'user-agent': 'Konzilo feed reader' },
+    }), givenUp]));
+  } catch (error) {
+    if (error instanceof Unreached && !signal.aborted) return error.kind === UNREACHED.NOT_PUBLIC ? { failure: { kind: FEED_FAILURES.NOT_PUBLIC } } : unreachable;
+    return failed(error);
   }
   if (!answer.ok) {
     await answer.body?.cancel().catch(() => {});
