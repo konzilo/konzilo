@@ -86,6 +86,7 @@ The site description, `site-description.json` in the site repository, declares t
 - **`forms`**, which a form in a body names ([Forms](#forms)), with each form's `editable`, the texts an editor may change where it is placed, and each of whose confirmation text `settings.json` holds, and **`consent`**, the site's departures from the consent rules, which `consent.json` holds, and `domain`, the domain the consent choice is kept on for every site below it, which the consent's own storage in `consent.json` names.
 - **`images`**, the widths an image is checked against, which decide which images the site refuses, not how a file names them.
 - **`datasets`**, each a file of its own, `datasets/<name>.csv`, with its columns, its key and who writes it ([Datasets](#datasets)).
+- **`sources`**, the site's data sources, modules of its own that the core runs on a schedule, each with the post types and datasets it writes, and the contract its answer is held to ([Data sources](#data-sources)).
 - **`components`**, the site's own components, each a directive a body may hold beside the core's elements, **`componentsFrom`**, the components it takes from a package, with **`componentLabels`**, the labels it gives them, and **`componentChecks`**, the module that checks what they hold ([A site's own components](#a-sites-own-components)).
 
 What the description declares for the editors alone, such as `interfaceLanguage`, a type's `label` and `plural`, and a field's `label` and `control`, is not described here; nor are `security`, a form's fields and its own `button` text, which decide no content file.
@@ -1118,7 +1119,7 @@ A *dataset* holds rows of declared columns as one file, such as a share's closin
 - **`label`**, one text, or one by interface language, as a type's label is.
 - **`columns`**, in order, each `{ "name", "type", "required", "label", "translated" }`: its `name`, letters, digits and underscores starting with a lowercase letter, which no other column of the dataset has; its `type`, one of `string`, `number`, `integer`, `boolean`, `date` and `moment`; `required`, `false` where it is left out; its `label`, one text or one by interface language; and `translated`, `false` where it is left out, which only a column of the type `string` may declare, and which gives it a value in each of the site's languages on a site in several, as a translated field of the site's own has ([Several languages](#several-languages)). Numbers, yes or no, days, moments and untranslated text are one value for every language.
 - **`key`**, the column, or the list of columns, that makes a row unique, such as `"date"`, each of them required and none translated.
-- **`source`**, the data source that writes the dataset; left out, editors write it, and never both. No data source can be declared yet, so a dataset that names one refuses the description.
+- **`source`**, the data source that writes the dataset, one the site declares under `sources`, which lists the dataset under its `datasets` ([Data sources](#data-sources)); left out, editors write it, and never both.
 
 A declaration that breaks any of this refuses the site description, naming the dataset and what is wrong.
 
@@ -1184,6 +1185,96 @@ date,share,close,volume,halted
 at,event.en_GB,event.sv_SE
 2027-02-11T07:00:00Z,"Year-end report, 2026","Bokslutskommuniké, 2026"
 2027-04-22T15:00:00Z,Annual general meeting,Årsstämma
+```
+
+## Data sources
+
+A *data source* is a module of the site's own that the core runs on a schedule, such as one that reads a distributor's press releases or a trading venue's prices, and whose answer it writes as source files, under the source's own machine account, through the intake, which checks them as it checks any save. The site description declares each under `sources`, by its name, lowercase letters and digits with single hyphens inside, starting with a letter, and at most 33 characters, so that its machine account, `source-<name>`, is a Forgejo login:
+
+- **`label`**, one text, or one by interface language, as a type's label is.
+- **`module`**, the module, a path in the site repository from its root, such as `sources/exchange.js`, or a package specifier, such as `@example/sources/exchange`, found as the module `componentChecks` names is ([A site's own components](#a-sites-own-components)).
+- **`types`**, the post types it may write, by name, none of them a type that requires a featured image, since a source brings no image; and **`datasets`**, the datasets it may write, by name, each of which names this source as its `source`, as each dataset that names a source is listed in that source's `datasets`. Left out, each is none, and a source writes at least one type or dataset.
+- **`every`**, the minutes between its runs, a whole number from 1 to 1440, and **`staleAfter`**, the minutes without a successful run after which its data is stale, a whole number no less than `every`.
+- **`settings`**, the values an Admin gives it, such as a key to the distributor's interface, each by a name of a field's shape, `{ "label", "secret" }`, its label one text or one by interface language, and `secret` `false` where it is left out. The values are kept in the service's data, never in Git.
+
+A site that declares no source has none. A declaration that breaks any of this refuses the site description, naming the source and what is wrong.
+
+```json site-description=sources
+{
+  "language": "en_GB",
+  "types": {
+    "release": {
+      "label": "Press release",
+      "plural": "Press releases",
+      "collection": "releases",
+      "address": "/releases/{slug}/",
+      "elements": ["paragraph", "heading", "list"],
+      "fields": {
+        "attachments": { "label": "Attachments", "type": "document", "control": "document" }
+      }
+    }
+  },
+  "datasets": {
+    "share-price": {
+      "label": "Share price",
+      "columns": [
+        { "name": "date", "type": "date", "required": true, "label": "Date" },
+        { "name": "close", "type": "number", "required": true, "label": "Closing price" }
+      ],
+      "key": "date",
+      "source": "exchange"
+    }
+  },
+  "sources": {
+    "exchange": {
+      "label": { "en": "Stock exchange", "sv": "Börsen" },
+      "module": "sources/exchange.js",
+      "types": ["release"],
+      "datasets": ["share-price"],
+      "every": 15,
+      "staleAfter": 60,
+      "settings": {
+        "apiKey": { "label": "API key", "secret": true },
+        "market": { "label": "Market" }
+      }
+    }
+  }
+}
+```
+
+The module exports one function, `read({ state, settings, now, fetch })`, which returns, or resolves to, its *answer*, `{ posts, rows, state }`; `state` is what its last successful run returned, `settings` the values an Admin set, by name, `now` the moment of the run and `fetch` the core's. Left out, `posts` and `rows` are none, and `state` is `null`:
+
+- **`posts`**, a list, each a post to put, `{ "key", "type", "title", "date", "fields", "body" }`, or one to withdraw, `{ "key", "withdrawn": true }`. `key` is a text of the source's own, as an incoming feed's item is known by its ID, one per post in the answer; `type` one of its `types`; `title` a text; `date` a moment, in any form [Source files](#source-files) reads one in; `fields` the values its type declares, as a source file holds them ([Source files](#source-files)), each by its name, or `null` for none, the search and sharing fields as `search`, `sharing` and `structured`, and never `date`, which is the post's `date`, or `modified`; and `body` its body in Markdown. A featured image, a teaser's image and a sharing image are no part of it, since an image comes without alt text. A field of the type `document` holds the files attached to the post, a list, each `{ "name", "title", "bytes" }`, `name` the file's name, `title` the document's, and `bytes` the file in base64, a PDF, JPEG, PNG or WebP by its first bytes, as the document library takes them.
+- **`rows`**, by dataset, each one of its `datasets`, `{ "put": [...], "remove": [...] }`, either left out where it holds none: each row put an object of its values by column name, each of its column's type as JSON holds it, a text on one line, a number, a whole number, `true` or `false`, a day `YYYY-MM-DD` or a moment, a value left out or `null` empty, a required value never empty, and a translated column's value, on a site in several languages, an object of one by locale; each row removed an object of the values of the dataset's key. No key is put or removed twice, nor both put and removed.
+- **`state`**, any JSON value, which the next run is handed.
+
+Any other key is no shape the core takes. The core checks the answer before it writes anything of it: an answer larger than 10 MB, 10,000,000 bytes of JSON, or with a state larger than 64 kB, 64,000 bytes, fails as too large, naming which; an answer of any shape the contract does not take fails as invalid, each reason naming where in the answer it lies, as JavaScript reaches it, such as `posts[3].fields.price` or `rows["share-price"].put[0].close`. A failed answer writes nothing. What only the intake can know, such as a body's Markdown against its type's elements, a term's ID or a field its type requires, the build refuses as it refuses any save.
+
+```json source-answer=exchange site=sources
+{
+  "posts": [
+    {
+      "key": "release-17",
+      "type": "release",
+      "title": "Year-end report, 2026",
+      "date": "2027-02-11T07:00:00Z",
+      "fields": {
+        "attachments": [
+          { "name": "year-end-report-2026.pdf", "title": "Year-end report, 2026", "bytes": "JVBERi0xLjcK" }
+        ]
+      },
+      "body": "Net sales rose by **12 percent**."
+    },
+    { "key": "release-9", "withdrawn": true }
+  ],
+  "rows": {
+    "share-price": {
+      "put": [{ "date": "2027-02-11", "close": 118.25 }],
+      "remove": [{ "date": "2027-02-10" }]
+    }
+  },
+  "state": { "since": "2027-02-11T07:00:00Z" }
+}
 ```
 
 ## The JSON files

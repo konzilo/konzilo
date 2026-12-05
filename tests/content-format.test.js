@@ -18,6 +18,7 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { registryOf } from '../src/astro/directives.js';
 import { COLUMN_TYPES } from '../src/format/datasets.js';
+import { checkAnswer } from '../src/format/sources.js';
 import { BUILT_IN_TAXONOMIES, BUILT_IN_TYPES } from '../src/format/built-in-types.js';
 import { readContentFile } from '../src/astro/reader.js';
 import { CORE_FIELDS, FIELD_TYPES, IDENTITY, OLD_ADDRESSES, OTHER_ADDRESSES, SEO_FIELD, SEO_KEYS, SETTING_TYPES, siteDescription, TRANSLATION_KEY } from '../src/site-description.js';
@@ -98,6 +99,14 @@ describe('the content format document', () => {
       assert.deepEqual(problems, []);
       if (example.rendered !== undefined) assert.equal(html.trim(), example.rendered.trim());
       assert.ok(siteOf(example) in marked.sites);
+    });
+  }
+
+  for (const example of document.examples.filter((one) => one.attributes['source-answer'])) {
+    test(`gives at line ${example.line} an answer its data source's contract takes`, () => {
+      const site = siteDescription(marked.sites[siteOf(example)]);
+      const answer = JSON.parse(example.text);
+      assert.deepEqual(checkAnswer(site.sources[example.attributes['source-answer']], site, answer), { answer });
     });
   }
 
