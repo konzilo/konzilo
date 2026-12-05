@@ -43,7 +43,7 @@ describe('the Sources page and the data sources on the Publishing page', () => {
   let folder;
   let store;
   let records;
-  let server;
+  let server = null;
   let origin;
   let clock;
   let ran;
@@ -92,9 +92,14 @@ describe('the Sources page and the data sources on the Publishing page', () => {
     await new Promise((go) => server.listen(0, '127.0.0.1', go));
     origin = `http://127.0.0.1:${server.address().port}`;
   };
+  // Stops the service once, whether a test stopped it already or not, as one may fail between its
+  // own stop and start.
   const stop = async () => {
-    server.closeAllConnections();
-    await new Promise((go) => server.close(go));
+    if (server === null) return;
+    const running = server;
+    server = null;
+    running.closeAllConnections();
+    await new Promise((go) => running.close(go));
     store.close();
   };
 

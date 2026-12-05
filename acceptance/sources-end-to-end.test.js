@@ -3,10 +3,11 @@
 // distributor's interface from a stand-in on the data sources' network, which the service's setting
 // names, so that no run leaves this copy: an Admin sets its secret key on the *Sources* page and runs
 // it at once; the build publishes its posts, its dataset's rows and the PDF one post attaches, and a
-// page says how new the rows are; the History names `source-distributor`; the post opens read-only
-// to an Editor; a run that would withdraw most of its posts is held until the Admin confirms it, and
-// the build then takes them off without stopping; and a run that throws shows on the *Publishing*
-// page to an Editor.
+// page says how new the rows are; the History, as the service gives it at `/_konzilo/revisions` and
+// not as the History screen shows it, names `source-distributor`; the post opens read-only to an
+// Editor; a run that would withdraw most of its posts and remove most of its dataset's rows, which
+// alone would stop the build (ADR 0028), is held until the Admin confirms it, and the build then
+// takes them off without stopping; and a run that throws shows on the *Publishing* page to an Editor.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -32,7 +33,8 @@ const RELEASES = [
 const PRICES = [{ date: '2026-11-02', close: 118.25 }, { date: '2026-11-03', close: 119.5 }, { date: '2026-11-04', close: 120.75 }];
 
 // The site's own data source: the distributor's releases as reports, the PDF a release names as a
-// document of the report's, and the closing prices as the dataset's rows.
+// document of the report's, the closing prices as the dataset's rows, and the prices the distributor
+// has taken back as rows removed, by their date.
 const MODULE = `const DISTRIBUTOR = 'http://distributor:8080';
 export async function read({ settings, fetch }) {
   const headers = { authorization: 'Bearer ' + (settings.apiKey ?? '') };
@@ -41,7 +43,7 @@ export async function read({ settings, fetch }) {
     if (!answer.ok) throw new Error('the distributor answered ' + answer.status);
     return answer;
   };
-  const { releases, prices } = await (await asked('/releases')).json();
+  const { releases, prices, removed } = await (await asked('/releases')).json();
   const posts = [];
   for (const release of releases) {
     if (release.withdrawn) {
@@ -55,7 +57,7 @@ export async function read({ settings, fetch }) {
     }
     posts.push({ key: release.id, type: 'report', title: release.title, date: release.date, fields: { documents }, body: release.text });
   }
-  return { posts, rows: { 'share-price': { put: prices } }, state: { releases: releases.length } };
+  return { posts, rows: { 'share-price': { put: prices, remove: removed } }, state: { releases: releases.length } };
 }
 `;
 
@@ -117,7 +119,8 @@ describe('a data source from its settings to a published page', () => {
     }
     return null;
   };
-  const releasesAre = (releases) => writeFileSync(join(standIn, 'releases.json'), JSON.stringify({ releases, prices: PRICES }));
+  const releasesAre = (releases, { prices = PRICES, removed = [] } = {}) => writeFileSync(join(standIn, 'releases.json'), JSON.stringify({ releases, prices, removed }));
+  const closesOn = (text) => [...text.matchAll(/<tr data-close="([^"]+)"/g)].map(([, close]) => Number(close));
   const go = (page, hash) => page.evaluate((to) => {
     window.location.hash = to;
   }, hash);
@@ -219,14 +222,15 @@ describe('a data source from its settings to a published page', () => {
     }
 
     const { successAt } = (await service('/_konzilo/sources')).body.sources[0];
+    assert.ok(successAt, 'the source\'s last success');
     const prices = await until('the prices page as of the success', async () => {
       const { text } = await pageOf('/prices/');
       return text && /data-at="([^"]+)"/.exec(text)?.[1] === successAt && text;
     }, 120_000);
-    assert.deepEqual([...prices.matchAll(/<tr data-close="([^"]+)"/g)].map(([, close]) => Number(close)), PRICES.map(({ close }) => close), 'the rows, by key');
+    assert.deepEqual(closesOn(prices), PRICES.map(({ close }) => close), 'the rows, by key');
   }, { timeout: 720_000 });
 
-  test('the History names the source\'s own account, and its post opens read-only to an Editor', async () => {
+  test('the History the service gives names the source\'s own account, and its post opens read-only to an Editor', async () => {
     const path = await sourceFileOf('r1');
     assert.ok(path, 'the report\'s source file');
     const revisions = await until('the push in the History', async () => {
@@ -246,14 +250,18 @@ describe('a data source from its settings to a published page', () => {
     await go(page, '#/collections/reports');
   }, { timeout: 180_000 });
 
-  test('a run that would withdraw most of its posts is held until the Admin confirms it, and the build takes them off', async () => {
-    releasesAre(RELEASES.map((release) => (release.id === 'r1' ? release : { id: release.id, withdrawn: true })));
+  test('a run that would withdraw most of its posts and remove most of its rows is held until the Admin confirms it, and the build takes them off', async () => {
+    // Two of the site's posts would not stop the build, but two of the dataset's three rows would,
+    // so the build passes only with the Admin's yes.
+    const [kept] = PRICES.slice(-1);
+    releasesAre(RELEASES.map((release) => (release.id === 'r1' ? release : { id: release.id, withdrawn: true })), { prices: [kept], removed: PRICES.slice(0, -1).map(({ date }) => ({ date })) });
     const distributor = distributorOn(anna.page);
     await distributor.getByRole('button', { name: 'Run now' }).click();
     await distributor.getByText('The run is held back. What it would remove is said below.').waitFor({ timeout: 180_000 });
     const held = distributor.getByRole('region', { name: 'Held back' });
     await held.getByText('It would withdraw 2 of its 3 posts:').waitFor();
-    assert.deepEqual((await held.getByRole('listitem').allTextContents()).sort(), ['Dividend proposal', 'Interim report Q3']);
+    assert.deepEqual((await held.getByRole('list').first().getByRole('listitem').allTextContents()).sort(), ['Dividend proposal', 'Interim report Q3']);
+    await held.getByText('Share price: it would remove 2 of the dataset’s 3 rows.').waitFor();
     assert.ok(await sourceFileOf('r2'), 'nothing of it is written');
 
     await held.getByRole('button', { name: 'Confirm and write it' }).click();
@@ -265,6 +273,7 @@ describe('a data source from its settings to a published page', () => {
     assert.equal(built.reason, null, 'the Admin\'s confirmation is the build\'s yes');
     for (const address of ['/reports/interim-report-q3/', '/reports/dividend-proposal/']) assert.notEqual((await pageOf(address)).status, 200, address);
     assert.equal((await pageOf('/reports/year-end-report-2026/')).status, 200, 'the post not withdrawn stays');
+    assert.deepEqual(closesOn((await pageOf('/prices/')).text), [kept.close], 'the rows removed are gone from the page');
   }, { timeout: 600_000 });
 
   test('a run that throws shows on the Publishing page to an Editor', async () => {
