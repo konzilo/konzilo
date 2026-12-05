@@ -19,7 +19,7 @@
 // refused (ADR 0084).
 
 import { isObject } from '../checks.js';
-import { documentAddress } from '../format/documents.js';
+import { documentAddress, documentOfName } from '../format/documents.js';
 import { isSource, keyOf } from '../format/redirects.js';
 import { slugIn, termLedgerKey } from './terms.js';
 
@@ -210,8 +210,8 @@ export function documentsLedger(run) {
     if (run.refused.has(post.key)) {
       const previous = ledger.posts[post.key];
       if (post.keepsNothing || post.notFound || !previous?.path) continue;
-      for (const slug of previous.names?.documents ?? []) {
-        const address = documentAddress(slug);
+      for (const { slug, type } of (previous.names?.documents ?? []).map(documentOfName).filter(Boolean)) {
+        const address = documentAddress(slug, type);
         const [id] = Object.entries(documents).find(([, entry]) => entry.address === address) ?? [];
         if (id !== undefined) live.set(id, address);
       }

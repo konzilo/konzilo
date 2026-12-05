@@ -6,19 +6,22 @@
 
 import { ACCEPT_LENGTH, ACCEPT_RANGES, markdownAddress } from '../markdown-negotiation.js';
 import { CONSENT_SCRIPTS } from '../consent/registry.js';
-import { DOCUMENT_HASH, DOCUMENT_HEADERS, documentAddress, documentTag, slugOfAddress, SPLAT } from '../format/documents.js';
+import { DOCUMENT_HASH, DOCUMENT_HEADERS, DOCUMENT_TYPES, documentAddress, documentOfAddress, documentTag, documentTypeHeaders, SPLAT } from '../format/documents.js';
 
 // The names a release may set, and nothing the web server reads as its own.
 const HEADER_NAMES = new Set(['Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy', 'Content-Security-Policy', 'Reporting-Endpoints', 'X-Frame-Options', 'Permissions-Policy', 'Cross-Origin-Opener-Policy']);
 
 // The folders whose files have headers of their own. The consent scripts' may have one: a cache
-// lifetime, public and short. The documents' have exactly those a document is served with
-// (DOCUMENT_HEADERS), each once and as it is there, its file named by the address alone.
+// lifetime, public and short. The documents' have exactly those every document is served with
+// (DOCUMENT_HEADERS), each once and as it is there, its file named by the address alone; and each
+// type of document's files its own Content-Type alone (documentTypeHeaders()).
 const CONSENT_SECTION = `${CONSENT_SCRIPTS}*`;
 const CONSENT_CACHE = /^public, max-age=[0-9]{1,5}$/;
 const DOCUMENTS_SECTION = DOCUMENT_HEADERS.path;
-const SECTIONS = new Map([[CONSENT_SECTION, 'consent'], [DOCUMENTS_SECTION, 'documents']]);
+const TYPE_SECTIONS = new Map(DOCUMENT_TYPES.map((type) => [documentTypeHeaders(type).path, type]));
+const SECTIONS = new Map([[CONSENT_SECTION, 'consent'], [DOCUMENTS_SECTION, 'documents'], ...[...TYPE_SECTIONS.keys()].map((path) => [path, 'type'])]);
 const DOCUMENT_VALUES = new Map(DOCUMENT_HEADERS.headers);
+const TYPE_VALUES = new Map(DOCUMENT_TYPES.map((type) => [type, new Map(documentTypeHeaders(type).headers)]));
 const LONGEST_HEADER = 65_536;
 const REDIRECTS = new Set(['301', '302', '303', '307', '308']);
 const NOTHING_THERE = new Set(['404', '410']);
@@ -43,41 +46,50 @@ const quoted = (value) => `\`${value}\``;
 const escapedForPattern = (text) => text.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
 
 // `_headers` as `header` holds it: `/*`, then one indented `Name: value` per header; and then,
-// or not, each once and in any order, the consent scripts' folder, with their Cache-Control alone,
-// and the documents', with each header a document is served with, once, in any order. Returns { every, consent, documents }, each
-// [name, value] in order, or refuses the file whole.
+// or not, each once and in any order, the consent scripts' folder, with their Cache-Control alone;
+// the documents', with each header every document is served with, once, in any order; and each type
+// of document's, `/documents/*.<type>`, with its Content-Type alone. Returns { every, consent,
+// documents, types }, each but `types` [name, value] in order, and `types` each type's Content-Type
+// by its word, or refuses the file whole.
 export function releaseHeaders(text) {
   const lines = text.split('\n').filter((line) => line !== '');
-  const headers = { every: [], consent: [], documents: [] };
+  const headers = { every: [], consent: [], documents: [], types: new Map() };
   if (lines.length === 0) return headers;
   if (lines[0] !== '/*') refuse('_headers', 1, 'it holds headers for every page, and nothing else');
   let section = null;
+  let path = null;
   let seen = new Set();
   const sections = new Set();
   lines.forEach((line, at) => {
     if (!line.startsWith(' ')) {
-      if (at > 0 && (!SECTIONS.has(line) || sections.has(line))) refuse('_headers', at + 1, `besides every page it holds headers for ${CONSENT_SECTION} and ${DOCUMENTS_SECTION} alone, each once, after them`);
+      if (at > 0 && (!SECTIONS.has(line) || sections.has(line))) refuse('_headers', at + 1, `besides every page it holds headers for ${CONSENT_SECTION}, ${DOCUMENTS_SECTION} and each type of document's ${DOCUMENTS_SECTION}.<type> alone, each once, after them`);
       sections.add(line);
       section = at === 0 ? 'every' : SECTIONS.get(line);
+      path = line;
       seen = new Set();
       return;
     }
     const [, name, value] = /^ {2}([A-Za-z-]+): (.*)$/.exec(line) ?? [];
     if (name === undefined) refuse('_headers', at + 1, 'a line is an indented name and value');
-    const allowed = { every: HEADER_NAMES.has(name), consent: name === 'Cache-Control', documents: DOCUMENT_VALUES.has(name) }[section];
-    const path = { consent: CONSENT_SECTION, documents: DOCUMENTS_SECTION }[section];
+    const typeValues = section === 'type' ? TYPE_VALUES.get(TYPE_SECTIONS.get(path)) : null;
+    const allowed = { every: HEADER_NAMES.has(name), consent: name === 'Cache-Control', documents: DOCUMENT_VALUES.has(name), type: typeValues?.has(name) }[section];
     if (!allowed) refuse('_headers', at + 1, `${name} is no header a release may set${section === 'every' ? '' : ` for ${path}`}`);
     if (seen.has(name)) refuse('_headers', at + 1, `${name} comes twice`);
     if (!PLAIN.test(value) || HIS_OWN.test(value)) refuse('_headers', at + 1, `the value of ${name} holds what the web server would read as its own`);
     if (value.length > LONGEST_HEADER) refuse('_headers', at + 1, `${name} is longer than a host takes`);
     if (section === 'consent' && !CONSENT_CACHE.test(value)) refuse('_headers', at + 1, `${CONSENT_SECTION} takes a public cache lifetime alone, such as public, max-age=300`);
     if (section === 'documents' && value !== DOCUMENT_VALUES.get(name)) refuse('_headers', at + 1, `the ${name} of ${DOCUMENTS_SECTION} is ${DOCUMENT_VALUES.get(name)}`);
+    if (section === 'type' && value !== typeValues.get(name)) refuse('_headers', at + 1, `the ${name} of ${path} is ${typeValues.get(name)}`);
     seen.add(name);
-    headers[section].push([name, value]);
+    if (section === 'type') headers.types.set(TYPE_SECTIONS.get(path), value);
+    else headers[section].push([name, value]);
   });
   if (sections.has(DOCUMENTS_SECTION)) {
     const missing = [...DOCUMENT_VALUES.keys()].find((name) => !headers.documents.some(([given]) => given === name));
     if (missing) refuse('_headers', null, `${DOCUMENTS_SECTION} has no ${missing}`);
+  }
+  for (const [given, type] of TYPE_SECTIONS) {
+    if (sections.has(given) && !headers.types.has(type)) refuse('_headers', null, `${given} has no Content-Type`);
   }
   return headers;
 }
@@ -85,18 +97,18 @@ export function releaseHeaders(text) {
 const headerRule = ([name, value]) => `\t${name} ${quoted(value)}`;
 
 // A document's line in `_documents`, `line`: its address and its original's SHA-256, one space
-// between, as { address, slug, hash }, or null.
+// between, as { address, name, type, hash }, or null.
 function documentLine(line) {
   const [address, hash, ...rest] = line.split(' ');
-  const slug = slugOfAddress(address);
-  return rest.length === 0 && slug !== null && address === documentAddress(slug) && DOCUMENT_HASH.test(hash ?? '') ? { address, slug, hash } : null;
+  const named = documentOfAddress(address);
+  return rest.length === 0 && named !== null && address === documentAddress(named.slug, named.type) && DOCUMENT_HASH.test(hash ?? '') ? { address, name: named.name, type: named.type, hash } : null;
 }
 
 // What the web server takes of a release's `_documents`, `text`, the list of the documents among
 // its pages, which its build wrote and is therefore untrusted: `<address> <SHA-256>`, each line
 // read and checked before the release is current. `holds(path)` says whether the release holds a
-// file at the path from its root. Gives each document as { address, name, hash }, `name` its file
-// name, or a RefusedRules that names the first line it cannot take: one that is not as the build
+// file at the path from its root. Gives each document as { address, name, type, hash }, `name` its
+// file name and `type` its type's word, or a RefusedRules that names the first line it cannot take: one that is not as the build
 // writes it, a document twice, or one the release holds no file of.
 export function releaseDocuments(text, holds) {
   const documents = [];
@@ -104,28 +116,29 @@ export function releaseDocuments(text, holds) {
   text.split('\n').forEach((line, at) => {
     if (line === '') return;
     const number = at + 1;
-    const { address, slug, hash } = documentLine(line) ?? {};
-    if (address === undefined) refuse('_documents', number, 'a line is a document\'s address, /documents/<slug>.pdf, and its SHA-256, in lowercase, one space between');
+    const { address, name, type, hash } = documentLine(line) ?? {};
+    if (address === undefined) refuse('_documents', number, `a line is a document's address, /documents/<slug>.<type>, its type ${DOCUMENT_TYPES.slice(0, -1).join(', ')} or ${DOCUMENT_TYPES.at(-1)}, and its SHA-256, in lowercase, one space between`);
     if (seen.has(address)) refuse('_documents', number, `${address} comes twice`);
     seen.add(address);
     if (!holds(address.slice(1))) refuse('_documents', number, `${address} is no file of the release`);
-    documents.push({ address, name: `${slug}.pdf`, hash });
+    documents.push({ address, name, type, hash });
   });
   return documents;
 }
 
 // The headers of every page and of each document, `documents`, as releaseDocuments() gives them:
 // with none, every answer has every page's headers; else an answer at a document's address has its
-// section's headers, every page's it does not name, which its own replace, and its ETag, and every
-// other answer every page's. A document's file is named by the release's own list.
-function pageAndDocumentRules(every, own, documents) {
+// type's Content-Type, `types` by its word, its section's headers, every page's it does not name,
+// which its own replace, and its ETag, and every other answer every page's. A document's file is
+// named by the release's own list.
+function pageAndDocumentRules(every, own, types, documents) {
   if (documents.length === 0) return every.length > 0 ? ['header {', ...every.map(headerRule), '}'] : [];
-  const named = new Set(own.map(([name]) => name));
-  const asDocument = own.map(([name, value]) => [name, value.replace(SPLAT, '{konzilo.document}')]);
+  const asDocument = [['Content-Type', '{konzilo.document_type}'], ...own.map(([name, value]) => [name, value.replace(SPLAT, '{konzilo.document}')])];
+  const named = new Set(asDocument.map(([name]) => name));
   return [
-    'map {http.request.orig_uri.path} {konzilo.document} {konzilo.document_tag} {',
-    ...documents.map(({ address, name, hash }) => `\t${quoted(address)} ${quoted(name)} ${quoted(documentTag(hash))}`),
-    '\tdefault "" ""',
+    'map {http.request.orig_uri.path} {konzilo.document} {konzilo.document_tag} {konzilo.document_type} {',
+    ...documents.map(({ address, name, type, hash }) => `\t${quoted(address)} ${quoted(name)} ${quoted(documentTag(hash))} ${quoted(types.get(type))}`),
+    '\tdefault "" "" ""',
     '}',
     ...(every.length > 0 ? ['@konzilo-no-document expression `{konzilo.document} == ""`', 'header @konzilo-no-document {', ...every.map(headerRule), '}'] : []),
     '@konzilo-document expression `{konzilo.document} != ""`',
@@ -235,9 +248,11 @@ const answering = (name, to, status, keeps) => [
 export function webRules({ headers = '', redirects = '', origin = null, documents = [] }) {
   const header = releaseHeaders(headers);
   if (documents.length > 0 && header.documents.length === 0) refuse('_headers', null, `${DOCUMENTS_SECTION} has no headers, and the release holds documents`);
+  const untyped = documents.find(({ type }) => !header.types.has(type));
+  if (untyped) refuse('_headers', null, `${documentTypeHeaders(untyped.type).path} has no headers, and the release holds a document of that type`);
   const { path, address } = redirectRows(redirects);
   return [
-    ...pageAndDocumentRules(header.every, header.documents, documents),
+    ...pageAndDocumentRules(header.every, header.documents, header.types, documents),
     ...(header.consent.length > 0 ? [`@konzilo-consent path ${CONSENT_SECTION}`, 'header @konzilo-consent {', ...header.consent.map(headerRule), '}'] : []),
     ...(address.length > 0 ? [...mapOf('{http.request.orig_uri}', ['konzilo.asked', 'konzilo.asked_status', 'konzilo.asked_keeps'], address), ...answering('asked', 'konzilo.asked', 'konzilo.asked_status', 'konzilo.asked_keeps')] : []),
     ...(path.length > 0 ? [...mapOf('{http.request.orig_uri.path}', ['konzilo.to', 'konzilo.status', 'konzilo.keeps'], path), ...answering('path', 'konzilo.to', 'konzilo.status', 'konzilo.keeps')] : []),

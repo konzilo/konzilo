@@ -104,17 +104,17 @@ Each post a presentation is given holds its documents too, as `documents`: for e
 
 ```js
 {
-  address,                     // /documents/<slug>.pdf, below the site's base
+  address,                     // /documents/<slug>.<type>, below the site's base
   title,                       // in the post's language
-  type,                        // the core's word, 'PDF'
+  type,                        // the core's word, 'PDF', 'JPEG', 'PNG' or 'WebP'
   size,                        // in bytes
   sizeText,                    // the size in the language's words and decimal mark: '2.4 MB', in Swedish '2,4 MB'
-  pages,                       // its page count, or null
-  cover: { src, alt, widths, sizes } | null,
+  pages,                       // its page count, or null, as an image's always is
+  cover: { src, alt, widths, sizes } | null,   // null for an image, which is a file and never drawn
 }
 ```
 
-A template asks for one document by its address, as a field of the type `document` holds it, with `documentOf(address, Astro.url)` from `@kntnt/konzilo/astro/documents`, which gives the same, in the page's language, or null for an address that is no published document; for a post's, as a presentation is given them, with `documentsOf(entry)`; and for a size as a visitor reads it with `documentSizeText(size, language)`, the language a locale or a language tag, `sv-SE`. A cover is a master with its alt text, empty by default, since the document's title stands beside it, in the widths and sizes of a card, as a teaser's picture is drawn, so `<Image {...document.cover} />` draws it. The site template writes a report's documents as links, each followed by its type and size in `<span class="kn-content-file">`, as the core follows a link to a document in a body (*A link to a document*, below). The type and the size are the same words there: the type the catalogues' word, `PDF`, and the size by the same formatter, a no-break space before the unit.
+A template asks for one document by its address, as a field of the type `document` holds it, with `documentOf(address, Astro.url)` from `@kntnt/konzilo/astro/documents`, which gives the same, in the page's language, or null for an address that is no published document; for a post's, as a presentation is given them, with `documentsOf(entry)`; and for a size as a visitor reads it with `documentSizeText(size, language)`, the language a locale or a language tag, `sv-SE`. A cover is a master with its alt text, empty by default, since the document's title stands beside it, in the widths and sizes of a card, as a teaser's picture is drawn, so `<Image {...document.cover} />` draws it. The site template writes a report's documents as links, each followed by its type and size in `<span class="kn-content-file">`, as the core follows a link to a document in a body (*A link to a document*, below). The type and the size are the same words there: the type the catalogues' word, `PDF`, `JPEG`, `PNG` or `WebP`, and the size by the same formatter, a no-break space before the unit.
 
 A list with `firstPage` is drawn on the first page of its post's list with pages alone: on a later page its presentation is not rendered, and in the live preview it has no block's mark there. A component whose body holds such a list is drawn on every page all the same, without it.
 
@@ -210,7 +210,7 @@ The rest of a body is plain elements with no class of Konzilo's, as `content-for
 
 ### A link to a document
 
-A link in a body to a document of the document library leads to its address, `/documents/<slug>.pdf`, as a plain `a`, and is followed by a space and the document's type and size, which a visitor reads before opening it. The class is the one the Konzilo Design System's document row uses, so the design draws them alike.
+A link in a body to a document of the document library leads to its address, `/documents/<slug>.<type>`, as a plain `a`, and is followed by a space and the document's type and size, which a visitor reads before opening it. The class is the one the Konzilo Design System's document row uses, so the design draws them alike.
 
 | Class | On | State |
 |---|---|---|

@@ -125,13 +125,16 @@ function parse(text) {
 // before, at the address it is live at again.
 const HASH = 'f'.repeat(64);
 const DOCUMENT = '%PDF-1.7\nThe annual report.\n';
+const CHART = '\x89PNG\r\n\x1a\nA price chart.';
+const CHART_HASH = 'e'.repeat(64);
 const DOCUMENTS = {
   'content/documents/annual-report.pdf': DOCUMENT,
+  'content/documents/price-chart.png': CHART,
+  'content/documents/price-chart.json': `${JSON.stringify({ title: 'Price chart', type: 'png', size: Buffer.byteLength(CHART), pages: null, hash: CHART_HASH, cover: null })}\n`,
   'content/documents/annual-report.json': `${JSON.stringify({ title: 'Annual report', type: 'pdf', size: DOCUMENT.length, pages: 1, hash: HASH, cover: null })}\n`,
   'content/redirects.json': `${JSON.stringify({ rules: [{ from: '/documents/annual-report.pdf', status: 410 }, { from: '/documents/report.pdf', to: '/documents/annual-report.pdf', status: 301 }, { from: '/documents/withdrawn.pdf', status: 410 }] })}\n`,
 };
 const DOCUMENT_HEADERS = [
-  ['Content-Type', 'application/pdf'],
   ['X-Content-Type-Options', 'nosniff'],
   ['Content-Security-Policy', 'sandbox'],
   ['Content-Disposition', 'inline; filename=":splat"'],
@@ -174,10 +177,11 @@ describe('the static build', () => {
   // web server is told its hash, and `_headers` gives the documents a section of their own.
   test('puts each document into the release at its address, lists it with its hash, and gives the documents their headers', () => {
     assert.equal(output('documents', 'documents/annual-report.pdf'), DOCUMENT);
-    assert.equal(output('documents', '_documents'), `/documents/annual-report.pdf ${HASH}\n`);
+    assert.equal(output('documents', 'documents/price-chart.png'), CHART);
+    assert.equal(output('documents', '_documents'), `/documents/annual-report.pdf ${HASH}\n/documents/price-chart.png ${CHART_HASH}\n`);
     const [every, documents] = output('documents', '_headers').split(/^(?=\/documents\/\*$)/m);
     assert.deepEqual(parse(every), HEADERS);
-    assert.equal(documents, `/documents/*\n${DOCUMENT_HEADERS.map(([name, value]) => `  ${name}: ${value}\n`).join('')}`);
+    assert.equal(documents, `/documents/*\n${DOCUMENT_HEADERS.map(([name, value]) => `  ${name}: ${value}\n`).join('')}/documents/*.pdf\n  Content-Type: application/pdf\n/documents/*.png\n  Content-Type: image/png\n`, 'and each type\'s own, of the types the release holds');
     assert.equal(existsSync(join(builds.plain.repository, 'dist/_documents')), false);
     assert.doesNotMatch(output('plain', '_headers'), /\/documents\//);
   });
@@ -263,6 +267,7 @@ describe('the dev server', () => {
     assert.equal(response.status, 200);
     assert.equal(await response.text(), DOCUMENT);
     for (const [name, value] of DOCUMENT_HEADERS) assert.equal(response.headers.get(name), value.replace(':splat', 'annual-report.pdf'), name);
+    assert.equal(response.headers.get('Content-Type'), 'application/pdf');
     assert.equal(response.headers.get('ETag'), `"${HASH}"`);
     assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
     const again = await fetch(`${origin}/documents/annual-report.pdf`, { headers: { 'If-None-Match': `"${HASH}"` } });
@@ -271,6 +276,16 @@ describe('the dev server', () => {
     assert.equal(await again.text(), '');
     const head = await fetch(`${origin}/documents/annual-report.pdf`, { method: 'HEAD' });
     assert.deepEqual([head.status, head.headers.get('Content-Length')], [200, String(DOCUMENT.length)]);
+  });
+
+  test('serves an image document with its own type and every other document header', async () => {
+    const response = await fetch(`${origin}/documents/price-chart.png`);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), CHART);
+    assert.equal(response.headers.get('Content-Type'), 'image/png');
+    for (const [name, value] of DOCUMENT_HEADERS) assert.equal(response.headers.get(name), value.replace(':splat', 'price-chart.png'), name);
+    assert.equal(response.headers.get('ETag'), `"${CHART_HASH}"`);
+    assert.equal((await fetch(`${origin}/documents/price-chart.pdf`)).status, 404, 'and nothing at an address of another type');
   });
 
   test('answers a document\'s old address and one no longer named as the build does, and one never named 404', async () => {

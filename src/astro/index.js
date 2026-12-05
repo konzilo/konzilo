@@ -119,7 +119,7 @@ import { FORM_NOT_SENT, formClient, siteFormNotSentPage, siteFormTexts } from '.
 import { devDiscovery, devMarkdown, MARKDOWN_LIST, markdownList, writeMarkdownAlternates } from './markdown-alternates.js';
 import { devPrintedPages, writePrintedPages } from './link-notes.js';
 import { devDocuments, DOCUMENT_LIST, documentList, writeDocuments } from './document-files.js';
-import { DOCUMENT_HEADERS } from '../format/documents.js';
+import { DOCUMENT_HEADERS, DOCUMENT_TYPES, documentTypeHeaders } from '../format/documents.js';
 import { markdownFeatures, markdownHastPluginsIn, markdownMdastPlugins } from './reader.js';
 import { belowBase as rulesBelowBase, buildRedirects, devRedirects } from './redirects.js';
 import { devNotFoundLog } from './not-found-log.js';
@@ -754,7 +754,7 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
           if (value.length <= HEADER_LIMIT) continue;
           throw new Error(`Konzilo: the release's ${name} is ${value.length} characters, more than the ${HEADER_LIMIT} characters the server takes: its pages hold ${code.scripts.length} distinct inline scripts, ${code.styles.length} distinct inline styles and ${code.attributes.length} distinct style attribute values, each a hash in the Content Security Policy; the site's design must hold fewer, such as by classes in its stylesheets`);
         }
-        writeFileSync(new URL(HEADERS_FILE, dir), headersFile(headers, [...(consentScripts.length > 0 ? [CONSENT_SCRIPT_HEADERS] : []), ...(documents.length > 0 ? [DOCUMENT_HEADERS] : [])]));
+        writeFileSync(new URL(HEADERS_FILE, dir), headersFile(headers, [...(consentScripts.length > 0 ? [CONSENT_SCRIPT_HEADERS] : []), ...(documents.length > 0 ? [DOCUMENT_HEADERS] : []), ...DOCUMENT_TYPES.filter((type) => documents.some((document) => document.type === type)).map(documentTypeHeaders)]));
       },
     },
   };

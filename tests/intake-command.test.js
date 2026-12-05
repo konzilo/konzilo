@@ -284,7 +284,7 @@ describe('konzilo-intake', () => {
     const stopped = intake(site);
     assert.equal(stopped.status, 3);
     assert.equal(stopped.report.stopped.count, 3);
-    assert.match(stopped.report.stopped.reason, /would take most of the site’s posts off it/);
+    assert.equal(stopped.report.stopped.reason, 'the build would remove 3 of the site’s 3 posts, so it waits until the deletion is confirmed');
     assert.match(stopped.report.stopped.code, /^[0-9a-f]{8}$/);
     assert.deepEqual(listing(site.content), before);
     assert.equal(readFileSync(join(site.content, '.post-ids.json'), 'utf8'), ledger);
@@ -292,6 +292,23 @@ describe('konzilo-intake', () => {
     const confirmed = intake(site, '--confirm', stopped.report.stopped.code);
     assert.equal(confirmed.status, 0, confirmed.stderr);
     assert.deepEqual(confirmed.report.removed, ['articles/first.md', 'articles/second.md', 'articles/third.md']);
+  });
+
+  test('exits 3 when a run would take most of a dataset\'s rows off it, naming the dataset, and goes on with its code', () => {
+    const site = newSite({ 'datasets/share-price.csv': 'date,close\n2026-01-01,1\n2026-01-02,2\n2026-01-03,3\n2026-01-04,4\n2026-01-05,5\n' });
+    const prices = { label: 'Share prices', columns: [{ name: 'date', type: 'date', required: true, label: 'Date' }, { name: 'close', type: 'number', required: true, label: 'Close' }], key: 'date' };
+    writeFileSync(join(site.root, 'site-description.json'), JSON.stringify({ ...description, datasets: { 'share-price': prices } }));
+    assert.equal(intake(site).status, 0);
+    const before = readFileSync(join(site.content, 'datasets/share-price.csv'), 'utf8');
+    put(site.checkout, { 'datasets/share-price.csv': 'date,close\n2026-01-04,4\n2026-01-05,5\n' });
+    const stopped = intake(site);
+    assert.equal(stopped.status, 3);
+    assert.deepEqual(stopped.report.stopped.datasets, [{ name: 'share-price', label: 'Share prices', file: 'datasets/share-price.csv', count: 3, total: 5, rows: ['2026-01-01', '2026-01-02', '2026-01-03'] }]);
+    assert.equal(stopped.report.stopped.reason, 'the build would remove 3 of the 5 rows of the dataset ‘Share prices’, so it waits until the deletion is confirmed');
+    assert.equal(readFileSync(join(site.content, 'datasets/share-price.csv'), 'utf8'), before);
+    const confirmed = intake(site, '--confirm', stopped.report.stopped.code);
+    assert.equal(confirmed.status, 0, confirmed.stderr);
+    assert.equal(readFileSync(join(site.content, 'datasets/share-price.csv'), 'utf8'), 'date,close\n2026-01-04,4\n2026-01-05,5\n');
   });
 
   // The builder reads the report through a pipe, which holds less than a report of a large site.

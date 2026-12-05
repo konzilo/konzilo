@@ -29,10 +29,10 @@ describe('a document\'s size in words', () => {
 // reads it one way, as the intake writes it.
 describe('a document\'s facts file, read raw', () => {
   const HASH = 'a'.repeat(64);
-  const facts = { title: 'Annual report', size: 2_400_000, pages: 48, hash: HASH, cover: null };
+  const facts = { title: 'Annual report', type: 'pdf', size: 2_400_000, pages: 48, hash: HASH, cover: null };
 
   test('is read as the intake writes it', () => {
-    assert.deepEqual(readFacts(factsText(facts)), { ...facts, type: 'pdf' });
+    assert.deepEqual(readFacts(factsText(facts)), facts);
     assert.deepEqual(readFacts(Buffer.from(factsText({ ...facts, title: { en_GB: 'Annual report', sv_SE: 'Årsredovisning' }, pages: null }))).title, { en_GB: 'Annual report', sv_SE: 'Årsredovisning' });
   });
 
@@ -43,6 +43,13 @@ describe('a document\'s facts file, read raw', () => {
     }
     for (const text of ['', 'not json', 'null', '[]']) assert.equal(readFacts(text), null, text);
   });
+
+  test('of an image document says its type, with no pages and no cover, whatever it is given', () => {
+    for (const type of ['jpeg', 'png', 'webp']) {
+      const cover = { src: '../media/cover-a1b2c3d4e5.webp', alt: '' };
+      assert.deepEqual(readFacts(factsText({ ...facts, type, cover })), { ...facts, type, pages: null, cover: null }, type);
+    }
+  });
 });
 
 describe('a link to a document in a body', () => {
@@ -52,6 +59,14 @@ describe('a link to a document in a body', () => {
 
   test('is followed by the document\'s type and size', () => {
     assert.equal(drawn('<p>Read <a href="/documents/annual-report.pdf">the report</a>.</p>'), `<p>Read <a href="/documents/annual-report.pdf">the report</a> <span class="kn-content-file">PDF, 2.4${NBSP}MB</span>.</p>`);
+  });
+
+  test('to an image document is followed by its type, as a file\'s is, and only at its own type', () => {
+    const images = { photo: { ...FACTS['annual-report'], type: 'jpeg', pages: null }, chart: { ...FACTS['annual-report'], type: 'webp', pages: null } };
+    const labelled = (html) => withDocumentLabels(html, { locale: 'en_GB', facts: (slug) => images[slug] ?? null, base: '/' });
+    assert.match(labelled('<p><a href="/documents/photo.jpeg">the photograph</a></p>'), new RegExp(`</a> <span class="kn-content-file">JPEG, 2.4${NBSP}MB</span>`));
+    assert.match(labelled('<p><a href="/documents/chart.webp">the chart</a></p>'), /<span class="kn-content-file">WebP, /);
+    assert.equal(labelled('<p><a href="/documents/photo.png">another type</a></p>'), '<p><a href="/documents/photo.png">another type</a></p>');
   });
 
   test('takes the page\'s language\'s decimal mark', () => {

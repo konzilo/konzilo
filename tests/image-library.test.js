@@ -267,7 +267,7 @@ describe('the image library', () => {
     const pdf = Buffer.from('%PDF-1.7\n%%EOF\n');
     // The first ten hexadecimal digits of each file's SHA-256, worked out by `shasum -a 256`.
     assert.equal(await uploadedName('En Båt.PNG', png), 'en-bat-8fd214381b.png');
-    assert.equal(await uploadedName('Annual report 2026.pdf', pdf), 'annual-report-2026-1e7313ace7.pdf');
+    assert.equal(await uploadedName('Annual report 2026.pdf', pdf), null, 'a PDF is a document, named as one (documentOriginalName())');
     assert.equal(await uploadedName('notes.txt', Buffer.from('words')), null, 'no kind of original the site takes');
   });
 });

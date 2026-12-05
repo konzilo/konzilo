@@ -11,6 +11,7 @@
 //   ```markdown body                 the body of a page, pages/example.md
 //   ```json file=<path>              a JSON file, at its path in the content folder
 //   ```csv file=<path>               a dataset's file, at its path in the content folder
+//   ```json source-answer=<source>   an answer of a data source of the site its `site` names
 //
 // A Markdown example marked `read` has, in the block after it, ```html rendered,
 // what the site's reader renders of its body. The tour, `tour`, holds every body

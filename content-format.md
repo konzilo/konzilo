@@ -1,6 +1,6 @@
 # Konzilo's content format
 
-A site built on Konzilo keeps its published content as plain files: Markdown with YAML frontmatter for each post, JSON for its terms, menus, settings and redirect rules, an image file for each picture it shows, a PDF with a JSON file of its facts for each document it publishes, and a CSV file for each dataset it declares. The *intake* writes them into the site's *content folder*, `content/` in the site repository, and Astro builds the site's pages from them. This document describes those files, the *content files*, for a reader who knows Markdown, YAML and JSON but not Konzilo, so that a developer, or another content management system, can read and write them.
+A site built on Konzilo keeps its published content as plain files: Markdown with YAML frontmatter for each post, JSON for its terms, menus, settings and redirect rules, an image file for each picture it shows, a file, a PDF or an image, with a JSON file of its facts for each document it publishes, and a CSV file for each dataset it declares. The *intake* writes them into the site's *content folder*, `content/` in the site repository, and Astro builds the site's pages from them. This document describes those files, the *content files*, for a reader who knows Markdown, YAML and JSON but not Konzilo, so that a developer, or another content management system, can read and write them.
 
 It says what the format is. Why it is so is in Konzilo's decisions, the ADRs in `docs/adr/` of the core's repository.
 
@@ -56,7 +56,7 @@ Each kind of file has its path. The placeholders are a collection's folder, `<co
 | `not-found.md` | The 404 page ([The 404 page](#the-404-page)). |
 | `not-found/<tag>.md` | The 404 page in another language than the main one, on a site in several languages ([The 404 page](#the-404-page)). |
 | `media/<name>.webp`, `media/<name>.svg` | A master, an image as the site shows it ([Masters](#masters)). |
-| `documents/<slug>.pdf` | A document, as visitors download it ([Documents](#documents)). |
+| `documents/<slug>.<type>` | A document, as visitors download it, `<type>` its type, `pdf`, `jpeg`, `png` or `webp` ([Documents](#documents)). |
 | `documents/<slug>.json` | A document's facts: its title, type, size, page count, hash and cover ([Documents](#documents)). |
 | `datasets/<name>.csv` | A dataset's rows, by the dataset's name in the site description ([Datasets](#datasets)). |
 | `.post-ids.json` | Which post each post's file is ([The post IDs](#the-post-ids)). |
@@ -69,8 +69,8 @@ Each kind of file has its path. The placeholders are a collection's folder, `<co
 - **A term's file, a master and a document go when nothing names them.** A term's file stays while a post's file names the term, or a term below it; a master stays while a content file names it, a term's file among them; and a document's file and its facts stay while a published post's file names it, a refused post's kept file among them. A corrected document is written again at its address; one whose facts already hold its hash is left as it was.
 - **A dataset's file comes and goes with its declaration.** A build writes the file of each dataset the site description declares, every row published, and removes the file of one it no longer declares. A refused dataset keeps its last file.
 - **The rest is left alone:** a menu the site description no longer declares keeps its file, which the site no longer reads; a file in a folder that is neither a collection's nor `media/` nor `documents/` is never touched, nor is a file in `datasets/` that is no `.csv`; and nor is a file or a folder whose name starts with a dot, but `.post-ids.json`.
-- **A build that would take most posts off the site stops** until it is confirmed.
-- **The content repository keeps `documents/*.pdf` in Git LFS**, by its `.gitattributes`, which the build writes, so that a corrected document's earlier file stays in no plain Git history for good. Every other file, masters among them, is plain Git.
+- **A build that would take most posts off the site, or most of a dataset's rows, stops** until it is confirmed, as one deletion by one code ([ADR 0028](docs/adr/0028-stop-a-build-that-would-take-most-posts-off-until-the-deletion-is-confirmed.md)): more than half and more than one, the rows counted dataset by dataset by their key, so that a row whose other values change is no deletion, and a refused dataset, which keeps its last file, removes nothing.
+- **The content repository keeps a document's file in Git LFS**, `documents/*.pdf`, `documents/*.jpeg`, `documents/*.png` and `documents/*.webp`, by its `.gitattributes`, which the build writes, so that a corrected document's earlier file stays in no plain Git history for good. Every other file, a document's facts and masters among them, is plain Git.
 
 ## The site description
 
@@ -86,6 +86,7 @@ The site description, `site-description.json` in the site repository, declares t
 - **`forms`**, which a form in a body names ([Forms](#forms)), with each form's `editable`, the texts an editor may change where it is placed, and each of whose confirmation text `settings.json` holds, and **`consent`**, the site's departures from the consent rules, which `consent.json` holds, and `domain`, the domain the consent choice is kept on for every site below it, which the consent's own storage in `consent.json` names.
 - **`images`**, the widths an image is checked against, which decide which images the site refuses, not how a file names them.
 - **`datasets`**, each a file of its own, `datasets/<name>.csv`, with its columns, its key and who writes it ([Datasets](#datasets)).
+- **`sources`**, the site's data sources, modules of its own that the core runs on a schedule, each with the post types and datasets it writes, and the contract its answer is held to ([Data sources](#data-sources)).
 - **`components`**, the site's own components, each a directive a body may hold beside the core's elements, **`componentsFrom`**, the components it takes from a package, with **`componentLabels`**, the labels it gives them, and **`componentChecks`**, the module that checks what they hold ([A site's own components](#a-sites-own-components)).
 
 What the description declares for the editors alone, such as `interfaceLanguage`, a type's `label` and `plural`, and a field's `label` and `control`, is not described here; nor are `security`, a form's fields and its own `button` text, which decide no content file.
@@ -1040,13 +1041,13 @@ A *master* is an image as the site shows it, made from the original an editor up
 
 ## Documents
 
-A *document*, such as a report, is a PDF an editor added to the document library, published in the content folder's `documents/` while a published post names it, and taken off when none does:
+A *document*, such as a report, a price chart or a scanned letter, is a file an editor added to the document library, a PDF, a JPEG, a PNG or a WebP, published in the content folder's `documents/` while a published post names it, and taken off when none does. An image document is a file to open, as a PDF is, and never drawn on a page:
 
-- **Its file**, `documents/<slug>.pdf`, holds the bytes of the original the editor uploaded, as they are. Its address, `/documents/<slug>.pdf`, is by the document's own slug, which its entry in the document library gives, and holds no hash: a corrected file is written again at the same address, and no post's file changes with it.
-- **Its facts**, `documents/<slug>.json`, are what a template shows of it beside a link: `title`, the document's title, a text, or on a site in several languages a value by locale where its entry gives one; `type`, `"pdf"`, the one type the site takes; `size`, the file's size in bytes; `pages`, its page count, or `null` where its entry gives none; `hash`, the file's SHA-256, which changes with every correction; and `cover`, its picture, `{ "src", "alt" }`, a master named from `documents/`, `../media/<name>` ([Masters](#masters)), and its alt text, empty by default, since the document's title stands beside it, or `null` where it has none.
-- **What names it**: a post's field of the type `document`, which holds its address ([The frontmatter](#the-frontmatter)), and a link in a post's body, `[text](/documents/<slug>.pdf)`, a plain link to its address, with no fragment, which a page follows with the document's type and size from its facts. A menu entry and a setting name none. A draft and a scheduled post name nothing that is published, so a document goes public in the same build as the first post that names it, and never before.
+- **Its file**, `documents/<slug>.<type>`, holds the bytes of the original the editor uploaded, as they are, `<type>` its type by its first bytes, `pdf`, `jpeg`, `png` or `webp`. Its address, `/documents/<slug>.<type>`, is by the document's own slug, which its entry in the document library gives, and its type, and holds no hash: a corrected file, which keeps its type, is written again at the same address, and no post's file changes with it.
+- **Its facts**, `documents/<slug>.json`, are what a template shows of it beside a link: `title`, the document's title, a text, or on a site in several languages a value by locale where its entry gives one; `type`, `"pdf"`, `"jpeg"`, `"png"` or `"webp"`, which its file's name ends in; `size`, the file's size in bytes; `pages`, its page count, or `null` where its entry gives none, as an image's always is; `hash`, the file's SHA-256, which changes with every correction; and `cover`, its picture, `{ "src", "alt" }`, a master named from `documents/`, `../media/<name>` ([Masters](#masters)), and its alt text, empty by default, since the document's title stands beside it, or `null` where it has none, as an image's always is.
+- **What names it**: a post's field of the type `document`, which holds its address ([The frontmatter](#the-frontmatter)), and a link in a post's body, `[text](/documents/<slug>.<type>)`, a plain link to its address, with no fragment, which a page follows with the document's type and size from its facts. A menu entry and a setting name none. A draft and a scheduled post name nothing that is published, so a document goes public in the same build as the first post that names it, and never before.
 - **Its old addresses** are rules of the site's in `redirects.json` ([The redirect rules](#the-redirect-rules)), from where the ledger says it was live: a document published at a new slug leaves each address it had leading to the new one, with 301, and one that no published post names any longer leaves each address it had answering 410, for good. Neither is written where a rule of the site's, a pattern among them, or a post answers that address, and an address where a document was never live has no rule, and answers 404. A document the content folder holds is a file of the site's, above every rule at its address.
-- **On the public site** a build puts each document the content folder holds into the release at its address, and the web server serves it with its own headers, `Content-Type: application/pdf`, `X-Content-Type-Options: nosniff`, a bare `Content-Security-Policy: sandbox`, `Content-Disposition: inline; filename="<slug>.pdf"` and `Cache-Control: public, no-cache`, and a strong ETag of its `hash`, so that a browser and a cache ask again each time and a correction is never missed. An unchanged document is the same file in two releases.
+- **On the public site** a build puts each document the content folder holds into the release at its address, and the web server serves it with its own headers, `Content-Type` of its type, `application/pdf`, `image/jpeg`, `image/png` or `image/webp`, `X-Content-Type-Options: nosniff`, a bare `Content-Security-Policy: sandbox`, `Content-Disposition: inline; filename="<slug>.<type>"` and `Cache-Control: public, no-cache`, and a strong ETag of its `hash`, so that a browser and a cache ask again each time and a correction is never missed. An unchanged document is the same file in two releases.
 
 These examples are of a site whose reports name their documents:
 
@@ -1085,14 +1086,27 @@ These examples are of a site whose reports name their documents:
 }
 ```
 
-A report that names it, and an annex beside it:
+An image document's facts, a chart the report names as an annex, with no pages and no cover:
+
+```json file=documents/price-chart-2026.json site=documents
+{
+  "title": "Share price 2026",
+  "type": "png",
+  "size": 184213,
+  "pages": null,
+  "hash": "9a4c1e7b3d5f2a8c6e0b4d9f1a3c5e7b2d4f6a8c0e2b4d6f8a1c3e5b7d9f0a2c",
+  "cover": null
+}
+```
+
+A report that names it, and two annexes beside it, the chart among them:
 
 ```markdown file=reports/annual-report.md site=documents
 ---
 title: "Annual report"
 date: 2026-11-03T12:00:00Z
 file: "/documents/annual-report-2026.pdf"
-annexes: ["/documents/annual-report-2026-annex.pdf"]
+annexes: ["/documents/annual-report-2026-annex.pdf","/documents/price-chart-2026.png"]
 ---
 
 The year in figures.
@@ -1105,7 +1119,7 @@ A *dataset* holds rows of declared columns as one file, such as a share's closin
 - **`label`**, one text, or one by interface language, as a type's label is.
 - **`columns`**, in order, each `{ "name", "type", "required", "label", "translated" }`: its `name`, letters, digits and underscores starting with a lowercase letter, which no other column of the dataset has; its `type`, one of `string`, `number`, `integer`, `boolean`, `date` and `moment`; `required`, `false` where it is left out; its `label`, one text or one by interface language; and `translated`, `false` where it is left out, which only a column of the type `string` may declare, and which gives it a value in each of the site's languages on a site in several, as a translated field of the site's own has ([Several languages](#several-languages)). Numbers, yes or no, days, moments and untranslated text are one value for every language.
 - **`key`**, the column, or the list of columns, that makes a row unique, such as `"date"`, each of them required and none translated.
-- **`source`**, the data source that writes the dataset; left out, editors write it, and never both. No data source can be declared yet, so a dataset that names one refuses the description.
+- **`source`**, the data source that writes the dataset, one the site declares under `sources`, which lists the dataset under its `datasets` ([Data sources](#data-sources)); left out, editors write it, and never both.
 
 A declaration that breaks any of this refuses the site description, naming the dataset and what is wrong.
 
@@ -1175,6 +1189,96 @@ date,share,close,volume,halted
 at,event.en_GB,event.sv_SE
 2027-02-11T07:00:00Z,"Year-end report, 2026","Bokslutskommuniké, 2026"
 2027-04-22T15:00:00Z,Annual general meeting,Årsstämma
+```
+
+## Data sources
+
+A *data source* is a module of the site's own that the core runs on a schedule, such as one that reads a distributor's press releases or a trading venue's prices, and whose answer it writes as source files, under the source's own machine account, through the intake, which checks them as it checks any save. The site description declares each under `sources`, by its name, lowercase letters and digits with single hyphens inside, starting with a letter, and at most 33 characters, so that its machine account, `source-<name>`, is a Forgejo login:
+
+- **`label`**, one text, or one by interface language, as a type's label is.
+- **`module`**, the module, a path in the site repository from its root, such as `sources/exchange.js`, or a package specifier, such as `@example/sources/exchange`, found as the module `componentChecks` names is ([A site's own components](#a-sites-own-components)).
+- **`types`**, the post types it may write, by name, none of them a type that requires a featured image, since a source brings no image; and **`datasets`**, the datasets it may write, by name, each of which names this source as its `source`, as each dataset that names a source is listed in that source's `datasets`. Left out, each is none, and a source writes at least one type or dataset.
+- **`every`**, the minutes between its runs, a whole number from 1 to 1440, and **`staleAfter`**, the minutes without a successful run after which its data is stale, a whole number no less than `every`.
+- **`settings`**, the values an Admin gives it, such as a key to the distributor's interface, each by a name of a field's shape, `{ "label", "secret" }`, its label one text or one by interface language, and `secret` `false` where it is left out. The values are kept in the service's data, never in Git.
+
+A site that declares no source has none. A declaration that breaks any of this refuses the site description, naming the source and what is wrong.
+
+```json site-description=sources
+{
+  "language": "en_GB",
+  "types": {
+    "release": {
+      "label": "Press release",
+      "plural": "Press releases",
+      "collection": "releases",
+      "address": "/releases/{slug}/",
+      "elements": ["paragraph", "heading", "list"],
+      "fields": {
+        "attachments": { "label": "Attachments", "type": "document", "control": "document" }
+      }
+    }
+  },
+  "datasets": {
+    "share-price": {
+      "label": "Share price",
+      "columns": [
+        { "name": "date", "type": "date", "required": true, "label": "Date" },
+        { "name": "close", "type": "number", "required": true, "label": "Closing price" }
+      ],
+      "key": "date",
+      "source": "exchange"
+    }
+  },
+  "sources": {
+    "exchange": {
+      "label": { "en": "Stock exchange", "sv": "Börsen" },
+      "module": "sources/exchange.js",
+      "types": ["release"],
+      "datasets": ["share-price"],
+      "every": 15,
+      "staleAfter": 60,
+      "settings": {
+        "apiKey": { "label": "API key", "secret": true },
+        "market": { "label": "Market" }
+      }
+    }
+  }
+}
+```
+
+The module exports one function, `read({ state, settings, now, fetch })`, which returns, or resolves to, its *answer*, `{ posts, rows, state }`; `state` is what its last successful run returned, `settings` the values an Admin set, by name, `now` the moment of the run and `fetch` the core's. Left out, `posts` and `rows` are none, and `state` is `null`:
+
+- **`posts`**, a list, each a post to put, `{ "key", "type", "title", "date", "fields", "body" }`, or one to withdraw, `{ "key", "withdrawn": true }`. `key` is a text of the source's own, as an incoming feed's item is known by its ID, one per post in the answer; `type` one of its `types`; `title` a text; `date` a moment, in any form [Source files](#source-files) reads one in; `fields` the values its type declares, as a source file holds them ([Source files](#source-files)), each by its name, or `null` for none, the search and sharing fields as `search`, `sharing` and `structured`, and never `date`, which is the post's `date`, or `modified`; and `body` its body in Markdown. A featured image, a teaser's image and a sharing image are no part of it, since an image comes without alt text. A field of the type `document` holds the files attached to the post, a list, each `{ "name", "title", "bytes" }`, `name` the file's name, `title` the document's, and `bytes` the file in base64, a PDF, JPEG, PNG or WebP by its first bytes, as the document library takes them.
+- **`rows`**, by dataset, each one of its `datasets`, `{ "put": [...], "remove": [...] }`, either left out where it holds none: each row put an object of its values by column name, each of its column's type as JSON holds it, a text on one line, a number, a whole number, `true` or `false`, a day `YYYY-MM-DD` or a moment, a value left out or `null` empty, a required value never empty, and a translated column's value, on a site in several languages, an object of one by locale; each row removed an object of the values of the dataset's key. No key is put or removed twice, nor both put and removed.
+- **`state`**, any JSON value, which the next run is handed.
+
+Any other key is no shape the core takes. The core checks the answer before it writes anything of it: an answer larger than 10 MB, 10,000,000 bytes of JSON, or with a state larger than 64 kB, 64,000 bytes, fails as too large, naming which; an answer of any shape the contract does not take fails as invalid, each reason naming where in the answer it lies, as JavaScript reaches it, such as `posts[3].fields.price` or `rows["share-price"].put[0].close`. A failed answer writes nothing. What only the intake can know, such as a body's Markdown against its type's elements, a term's ID or a field its type requires, the build refuses as it refuses any save.
+
+```json source-answer=exchange site=sources
+{
+  "posts": [
+    {
+      "key": "release-17",
+      "type": "release",
+      "title": "Year-end report, 2026",
+      "date": "2027-02-11T07:00:00Z",
+      "fields": {
+        "attachments": [
+          { "name": "year-end-report-2026.pdf", "title": "Year-end report, 2026", "bytes": "JVBERi0xLjcK" }
+        ]
+      },
+      "body": "Net sales rose by **12 percent**."
+    },
+    { "key": "release-9", "withdrawn": true }
+  ],
+  "rows": {
+    "share-price": {
+      "put": [{ "date": "2027-02-11", "close": 118.25 }],
+      "remove": [{ "date": "2027-02-10" }]
+    }
+  },
+  "state": { "since": "2027-02-11T07:00:00Z" }
+}
 ```
 
 ## The JSON files
@@ -1565,7 +1669,7 @@ A menu the site description declares is `menus/<menu>.json`: `items`, its entrie
 
 An ID is text, the name of the post's source file, such as `96ba709ec918`, which never changes. A post's translations share it, so on a site in several languages an entry's key is `<tag>/<ID>`. The file holds, each sorted by its keys:
 
-- **`posts`**, by key, each with `path`, the post's file now, `null` while it has none; `paths`, every path it has had, the first first; `address`, where the current release shows it, which stays while it is off the site; `addresses`, those it had while live, from which its `oldAddresses` come; `title`, as it was published; `source`, the SHA-256 of the source file of its published version, and `published`, that of its published file without `modified`; `taken`, when the intake first took it, the post's `date` where it has none of its own; `modified`, when its published version last changed; `names`, what its file names, `media`, the masters of its images and of its terms' images, `terms`, `embeds` and `documents`, the slugs of the documents it names, which stay for it while it is refused; `fromFeed`, `true` while its published version is a post made from a feed, which only the feed reader changes, left out otherwise; and `released`, sorted, the addresses of the source's `redirects.json` `released` entries for it that the intake has taken, each taken out of `addresses` as it is taken, kept while the source lists it and left out where there are none. An address there that is among `addresses` again, since the post has been live there since, counts no more. A post that went out with a [publishing set](#publishing-sets) has `publishedWith`, `{ "posts", "at", "own" }`: the keys of the set's other members, sorted, the set's moment, which is its `date` on the site, and its own moment then, by which it keeps that date, and the address a type's dated address gives it, in every later build while its own moment stays what it was. A post a publishing set holds back has an entry from the first build that held it, its `path` null and its `paths` empty, its `taken` the moment that build first took it.
+- **`posts`**, by key, each with `path`, the post's file now, `null` while it has none; `paths`, every path it has had, the first first; `address`, where the current release shows it, which stays while it is off the site; `addresses`, those it had while live, from which its `oldAddresses` come; `title`, as it was published; `source`, the SHA-256 of the source file of its published version, and `published`, that of its published file without `modified`; `taken`, when the intake first took it, the post's `date` where it has none of its own; `modified`, when its published version last changed; `names`, what its file names, `media`, the masters of its images and of its terms' images, `terms`, `embeds` and `documents`, the file names of the documents it names, `<slug>.<type>`, which stay for it while it is refused; `fromFeed`, `true` while its published version is a post made from a feed, which only the feed reader changes, left out otherwise; and `released`, sorted, the addresses of the source's `redirects.json` `released` entries for it that the intake has taken, each taken out of `addresses` as it is taken, kept while the source lists it and left out where there are none. An address there that is among `addresses` again, since the post has been live there since, counts no more. A post that went out with a [publishing set](#publishing-sets) has `publishedWith`, `{ "posts", "at", "own" }`: the keys of the set's other members, sorted, the set's moment, which is its `date` on the site, and its own moment then, by which it keeps that date, and the address a type's dated address gives it, in every later build while its own moment stays what it was. A post a publishing set holds back has an entry from the first build that held it, its `path` null and its `paths` empty, its `taken` the moment that build first took it.
 - **`awaited`**, by key, what a scheduled post was seen waiting for, kept while it stays scheduled for it, so that it goes live with no warning: its moment, for a post scheduled for a moment alone, or the SHA-256 of its [triggers](#triggers) as the intake read them.
 - **`released`**, by key, for a post that went out by its triggers, `triggers`, their SHA-256, and `at`, the moment they came to hold, its date, kept while it keeps the same triggers, so that it stays out whatever becomes of what released it. The file names it only where a post has one.
 - **`sets`**, the [publishing sets](#publishing-sets) the intake last took from the source, each the IDs of its posts, sorted, which stand while the source's file of them is refused. The file names it only where there is a set.
@@ -2022,8 +2126,8 @@ The source files are what the intake reads: what editors save, one file per thin
 | `services.json` | `services`, the services an Admin declares on the *Services* form under the site settings, each with `id`, which the form makes from its name at its first save, a slug of a to z, digits and hyphens that starts with a letter and that no other service holds, the core's among them, and keeps from then on, so that a departure can name it; `name`; `category`, `functional`, `statistics` or `marketing`, `necessary` only through a departure; `provider`, with `name`, its legal name, `country`, its two-letter code, and `privacyPolicy`, an `https://` address; `purpose`; `storage`, each stored item with `name`, `kind` (`cookie`, `localStorage`, `sessionStorage` or `other`), `lifetime` (`session`, `persistent`, or an ISO 8601 duration of one unit, such as `P3M` or `PT30M`) and `party` (`first` or `third`); `hosts`, the hosts of each kind of request, `scripts`, `frames`, `connections`, `images`, `styles` and `fonts`, each a list of `https://` hosts, `*.` before a host for its subdomains, never the admin host or a host visitors reach the site on, nor one that takes them in; and `transfers`, each country outside the EU and EEA its data goes to, `country`, a two-letter code, with its `safeguards` (`adequacy`, `scc`, `bcr`), none where the list is left out. A list or an object left out is empty. A service the build refuses is named with the file, its id or name and the field, such as `pixel.storage.1.kind`, and keeps the last registry; the form refuses it at Save. |
 | `publishing-sets.json` | The [publishing sets](#publishing-sets) an Editor made, `{ "sets": [ { "members": [ { "post": "<ID>" }, … ] }, … ] }`, which any writer saves, from a post's form. |
 | `media/<name>` | Originals, in Git LFS. One the editor uploads is a WebP its browser made of the chosen JPEG, PNG or WebP, upright, in sRGB, its longest side at most `imageUpload.longestSide` in the settings, at `imageUpload.quality`, and without metadata; or, with *Lossless compression*, a lossless WebP, which marks the image lossless. An SVG is as it was chosen, and a file that reaches the source another way, as an import, as it came. |
-| `documents/<name>` | A document's original, in Git LFS, the PDF the editor uploaded, named as an uploaded image's original is, `<stem>-<first ten hexadecimal digits of its SHA-256>.pdf`, so that the same file uploaded twice is one original. The intake reads its size and its SHA-256 from its LFS pointer, as Git holds it at the checkout's HEAD, and its bytes only for a document a published post names; an original Git holds as its bytes, not in Git LFS, is refused. |
-| `document-library/<ID>.json` | An entry of the document library: `title`, a text, or a value by locale on a site in several languages; `slug`, in lowercase letters, digits, hyphens and underscores, which no other entry holds; `file`, `/documents/<name>`, or a value by locale where a language has a file of its own, which the build refuses until it publishes a file per language; `pages`, its page count; and `cover`, `{ "src": "/media/<name>", "alt" }`, its alt text empty where it is left out, with `"own": true` where the editor chose the picture rather than the first page. A post that names an entry that is gone, whose original is gone, is no PDF by its first bytes (`%PDF-`), or is larger than 100 MB, 100,000,000 bytes, is refused, naming the field. |
+| `documents/<name>` | A document's original, in Git LFS, the PDF, JPEG, PNG or WebP the editor uploaded, as it is, named as an uploaded image's original is, `<stem>-<first ten hexadecimal digits of its SHA-256>.<type>`, ending in its type, `pdf`, `jpeg`, `png` or `webp`, so that the same file uploaded twice is one original. The intake reads its size and its SHA-256 from its LFS pointer, as Git holds it at the checkout's HEAD, and its bytes only for a document a published post names; an original Git holds as its bytes, not in Git LFS, is refused. |
+| `document-library/<ID>.json` | An entry of the document library: `title`, a text, or a value by locale on a site in several languages; `slug`, in lowercase letters, digits, hyphens and underscores, which no other entry holds; `file`, `/documents/<name>`, or a value by locale where a language has a file of its own, which the build refuses until it publishes a file per language; `pages`, a PDF's page count; and `cover`, a PDF's, `{ "src": "/media/<name>", "alt" }`, its alt text empty where it is left out, with `"own": true` where the editor chose the picture rather than the first page, which an image document has none of, whatever its entry holds. A post that names an entry that is gone, whose original is gone, is of none of the four types by its first bytes, a PDF's `%PDF-` or a JPEG's, a PNG's or a WebP's as an image's original is told, or is larger than 100 MB, 100,000,000 bytes, is refused, naming the field; and so is one whose original is of another type than the document has been published as, since its address ends in its type. |
 | `datasets/<name>.csv` | A dataset's rows, in the form of its content file ([Datasets](#datasets)), save that the header row may hold the columns in any order; a value may be quoted where it needs no quotes and have spaces round it, which are taken off; a number may be written in another form JavaScript reads as the same number, such as `+12.50`, `1225e-2` or, in an integer column, `1e3`; a yes or no as `TRUE`, `FALSE`, `1` or `0`; a moment with an offset, a space for its `T` or no seconds, such as `2026-11-03 18:30+01:00`, and a day alone as its midnight in UTC; the rows in any order, a line that holds nothing skipped; and line ends of `\r\n`, with a byte-order mark before it all. The intake reads it at every build and writes the content file in the exact form, or refuses the dataset whole, naming the dataset, the row by its key and its line, and the column, where a quote is never closed, the header row names a column the dataset does not declare, lacks one it declares or names one twice, a row holds more or fewer values than the header row, a value is not of its column's type, a text holds a line break, a required value is missing, a required translated column lacks a value in one of the site's languages, two rows hold one key, or the dataset is over a limit; its last content file then stays, as a refused post keeps its last file. A file of a dataset the site description does not declare is not published, with a warning. Until a row has a state of its own, every row is published. |
 | `image-library/<ID>.json` | An entry of the image library, which no content file reads: `src`, `/media/<name>`; `alt`; `caption`, left out when it has none; `lossless`, `true` where the editor uploaded the file with *Lossless compression*, else left out, which records the editor's choice, while the original's own encoding is what the intake and the build go by; `displayWidth`, the image's display width, a whole number of pixels from 1 to 16383, left out where it fills the column, which a post's body copies with the image ([Images](#images)); and `focalPoint`, the image's focal point, `{ "x": 0.3, "y": 0.6 }`, left out where it has none, which a post copies with the image wherever it holds it, and may move there, the entry staying as it is ([Focal point](#focal-point)). |
 
@@ -2091,7 +2195,7 @@ Each member is an object naming its kind by its one key, a post by its ID, which
 
 A site's demo content, the fictional content a local copy starts with, is content files, never source files. It holds a scheduled post as a post whose `date` lies ahead, and a draft as a post whose frontmatter says `status: draft`, after its title, a key no other content file holds, with no `date`, since it has not been published. Compose's seed makes each post a source file with `status: published`, but one dated after the moment it seeds, which it makes `scheduled` for that `date`, and a draft, which it makes `draft`, whatever its date, keeping the date it has as the draft's moment. `draft` is the one status demo content says; the seed reads another as none. A copy without Compose leaves a draft and a scheduled post out of the content folder it fills, so the folder never holds the key, and one filled after a scheduled post's moment holds that post as published. The page for addresses not found, `not-found.md`, is never scheduled or a draft, whatever its date and status: the seed makes it `published`, and a copy holds it. On a site in several languages the seed makes it a page in each language's folder that has it, from `not-found.md` and each `not-found/<tag>.md`, under one ID, which the settings choose.
 
-Demo content holds a document as the content folder does, `documents/<slug>.pdf` with its facts file beside it ([Documents](#documents)), and a post names it by its address. Compose's seed makes of each what an editor's upload leaves: an entry of the document library, `document-library/<ID>.json`, its ID made from the slug, with the `title`, the `slug`, the `pages` and the `cover` its facts give, the cover's master an original in `media/`, `{ "src": "/media/<name>", "alt" }`; and its original, `documents/<slug>-<first ten hexadecimal digits of its SHA-256>.pdf`, the PDF's bytes as they are. A post's field of the type `document` and a link in its body to the document's address name it by that ID, as a link to a post does. The seed makes an entry of every document, whatever names it, so that a build publishes the one a published post names, and the intake reads its size and hash from the original, not from the facts. A PDF without a facts file beside it is no document. A copy without Compose copies `documents/` as it is.
+Demo content holds a document as the content folder does, `documents/<slug>.<type>` with its facts file beside it, naming its type, ([Documents](#documents)), and a post names it by its address. Compose's seed makes of each what an editor's upload leaves: an entry of the document library, `document-library/<ID>.json`, its ID made from the slug, with the `title`, the `slug`, the `pages` and the `cover` its facts give, the cover's master an original in `media/`, `{ "src": "/media/<name>", "alt" }`; and its original, `documents/<slug>-<first ten hexadecimal digits of its SHA-256>.<type>`, the file's bytes as they are. A post's field of the type `document` and a link in its body to the document's address name it by that ID, as a link to a post does. The seed makes an entry of every document, whatever names it, so that a build publishes the one a published post names, and the intake reads its size and hash from the original, not from the facts. A file without a facts file of its type beside it is no document. A copy without Compose copies `documents/` as it is.
 
 Demo content holds a [publishing set](#publishing-sets) as posts whose frontmatter lists the others they are set to be published with under `publishedWith`, each by its file's path in the demo content, such as `articles/the-report.md`, a key no other content file holds. One member that names the others is enough, and posts that name one another, directly or through another, are one set. Compose's seed writes the sets into `publishing-sets.json`, each member by the ID it gives the post's source file, as a save of the members leaves it, and holds the key in no source file; it writes no such file where demo content says no set. Only a post not yet published can be a member, a scheduled post or a draft: a mark on a post the seed makes published is read as none, and so is a path to such a post, or to no post of the demo content, each with a line of the seed's that names the post. A copy without Compose leaves the members out, as it leaves out every scheduled post and draft, and the key out of any post it copies, one filled after the members' moments among them, saying so of each, so the content folder never holds it. It takes the key out of the text, written bare or quoted at the start of a line, with its value, blank lines among it, and leaves the rest of the file as it is; where the key is written otherwise, as inside frontmatter written as one flow mapping, the copy stops, naming the post, and leaves no content folder.
 
