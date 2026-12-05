@@ -333,6 +333,15 @@ describe('a source\'s answer, as checkAnswer() checks it', () => {
     assert.deepEqual(reasons(withFields({ attachments: [{ ...one, bytes: Buffer.from('hello, world').toString('base64') }] })), [['posts[0].fields.attachments[0].bytes', 'sourceAnswer.invalidDocumentKind']]);
   });
 
+  test('takes a document of several megabytes, and fails base64 that is not padded or holds a character of none', () => {
+    const large = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(6_000_000, 0x20)]).toString('base64');
+    assert.equal(checkAnswer(source, site, withFields({ attachments: [{ name: 'report.pdf', title: 'The report', bytes: large }] })).failure, undefined);
+    const one = { name: 'release.pdf', title: 'The release' };
+    assert.deepEqual(reasons(withFields({ attachments: [{ ...one, bytes: pdf.replace(/=+$/, '') }] })), [['posts[0].fields.attachments[0].bytes', 'sourceAnswer.invalidBase64']]);
+    assert.deepEqual(reasons(withFields({ attachments: [{ ...one, bytes: `${pdf.slice(0, 4)}-${pdf.slice(5)}` }] })), [['posts[0].fields.attachments[0].bytes', 'sourceAnswer.invalidBase64']]);
+    assert.deepEqual(reasons(withFields({ attachments: [{ ...one, bytes: 'JVBE=Rg=' }] })), [['posts[0].fields.attachments[0].bytes', 'sourceAnswer.invalidBase64']]);
+  });
+
   test('fails rows that are no object, a dataset the source does not write, and a dataset\'s rows not of their shape', () => {
     assert.deepEqual(reasons({ rows: [] }), [['rows', 'sourceAnswer.invalidObject']]);
     assert.deepEqual(reasons({ rows: { calendar: { put: [] } } }), [['rows.calendar', 'sourceAnswer.invalidDataset']]);

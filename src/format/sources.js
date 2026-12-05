@@ -368,8 +368,10 @@ function valueReason(type, value) {
   }
 }
 
-// Bytes in base64, padded, as JSON carries a file.
-const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+// Bytes in base64, padded (RFC 4648), as JSON carries a file: some, in whole groups of four
+// characters, the last ending in at most two `=`. Checked by its length and one class of
+// characters, which a file of any size passes without a regular expression that backtracks.
+const isBase64 = (value) => typeof value === 'string' && value !== '' && value.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(value);
 
 // The first bytes of a file in base64.
 const headOf = (base64) => Uint8Array.from(atob(base64.slice(0, 64)), (char) => char.charCodeAt(0));
@@ -390,7 +392,7 @@ function documentsOf(field, value, steps, say) {
     unknownKeys(document, ['name', 'title', 'bytes'], at, say);
     if (!filled(document.name)) say(placeOf([...at, 'name']), 'sourceAnswer.invalidText');
     if (!filled(document.title)) say(placeOf([...at, 'title']), 'sourceAnswer.invalidText');
-    if (typeof document.bytes !== 'string' || document.bytes === '' || !BASE64.test(document.bytes)) say(placeOf([...at, 'bytes']), 'sourceAnswer.invalidBase64');
+    if (!isBase64(document.bytes)) say(placeOf([...at, 'bytes']), 'sourceAnswer.invalidBase64');
     else if (documentTypeOf(headOf(document.bytes)) === null) say(placeOf([...at, 'bytes']), 'sourceAnswer.invalidDocumentKind');
   });
 }
