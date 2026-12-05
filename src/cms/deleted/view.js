@@ -166,8 +166,20 @@ const fromFeed = (row) => {
   }
 };
 
+// The data source a deleted post was made from, which alone brings it back (ADR 0079), as the service
+// tells it, { label }, or null.
+const fromSource = (row) => (row.fromSource && typeof row.fromSource === 'object' ? row.fromSource : null);
+
+// Why a deleted entry cannot be restored here, as a note says it, or null where it can: a post made
+// from a feed, or from a data source.
+function keptFromRestore(row) {
+  if (fromFeed(row)) return say('deleted.fromFeed');
+  const source = fromSource(row);
+  return source ? wordsShown({ name: 'deleted.fromSource', values: { source: { field: source.label } } }) : null;
+}
+
 // A deleted entry, read-only, as its last revision left it, with the way to restore it, but for a
-// post made from a feed, and for an Admin, `admin`, the way to purge it.
+// post made from a feed or a data source, and for an Admin, `admin`, the way to purge it.
 function DeletedEntry({ row, collection, history, lock, api, repository, branch, languages, onBack, admin, onPurge }) {
   const { createElement: h, useEffect, useRef, useState } = react();
   const heading = useRef(null);
@@ -215,11 +227,9 @@ function DeletedEntry({ row, collection, history, lock, api, repository, branch,
       h('button', { type: 'button', className: 'konzilo-deleted-button', onClick: onBack }, say('deleted.back'))),
     h('h2', { id: 'konzilo-deleted-title', ref: heading, tabIndex: -1 }, row.title),
     h('p', { className: 'konzilo-deleted-line' }, line),
-    fromFeed(row)
-      ? h('p', { className: 'konzilo-deleted-note' }, say('deleted.fromFeed'))
-      : h('p', { className: 'konzilo-deleted-note' }, say('deleted.restoreWords')),
-    fromFeed(row) && !admin ? null : h('div', { className: 'konzilo-deleted-ways' },
-      fromFeed(row) ? null : h('button', { type: 'button', className: 'konzilo-deleted-button konzilo-deleted-restore', disabled: state.restoring, onClick: restore }, say('deleted.restore')),
+    h('p', { className: 'konzilo-deleted-note' }, keptFromRestore(row) ?? say('deleted.restoreWords')),
+    keptFromRestore(row) && !admin ? null : h('div', { className: 'konzilo-deleted-ways' },
+      keptFromRestore(row) ? null : h('button', { type: 'button', className: 'konzilo-deleted-button konzilo-deleted-restore', disabled: state.restoring, onClick: restore }, say('deleted.restore')),
       admin ? h('button', { type: 'button', className: 'konzilo-deleted-button konzilo-purge-open', onClick: () => onPurge(row) }, say('deleted.purge')) : null),
     h('p', { className: 'konzilo-deleted-told', role: state.alert ? 'alert' : 'status' }, state.said ?? ''),
     h('div', { className: 'konzilo-deleted-columns' },
