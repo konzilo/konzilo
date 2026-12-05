@@ -143,6 +143,16 @@ test('writes no mark of a post made from a feed, and keeps the address of the or
   assert.equal(given.originalAddress, 'https://news.example.com/1');
 });
 
+// Only a data source's account writes what marks a post made from a source; a copy of one saved in
+// the editor, or the post itself once its source is taken out of the site description, is a post
+// like any other (ADR 0079).
+test('writes no mark of a post made from a data source', async () => {
+  const data = format.fromFile(`---\ntitle: From a source\nstatus: published\nsource: {"name":"exchange","item":"release-17","version":"v"}\n---\n\nText.\n`);
+  const given = await written(data);
+  assert.equal(given.source, undefined);
+  assert.equal(given.title, 'From a source');
+});
+
 // What the field of a post's publishing set picks is saved to a file of its own, never to the post's
 // (ADR 0084).
 test('writes nothing of what a post\'s publishing set field picks', async () => {

@@ -10,7 +10,7 @@ import { formOf, lockKeeper } from '../src/cms/lock/keeper.js';
 const EBBA = { name: 'Ebba Editor', since: '2026-11-23T10:00:00.000Z', yours: false };
 
 // A service that answers as `held` says: each form's holder, by form, or `mine` for this tab's.
-const standIn = ({ held = {}, adminOnly = [], fromFeed = [], down = false, shut = false } = {}) => {
+const standIn = ({ held = {}, adminOnly = [], fromFeed = [], fromSource = {}, down = false, shut = false } = {}) => {
   const asked = [];
   const service = {
     asked,
@@ -22,6 +22,7 @@ const standIn = ({ held = {}, adminOnly = [], fromFeed = [], down = false, shut 
       if (service.shut && held[form] !== 'mine') return { shut: true, purge: service.shut === true ? null : service.shut };
       if (adminOnly.includes(form.split('/')[0])) return { adminOnly: true };
       if (fromFeed.includes(form)) return { fromFeed: true };
+      if (Object.hasOwn(fromSource, form)) return { fromSource: { label: fromSource[form] } };
       if (held[form] && held[form] !== 'mine' && !takeOver) return { holder: held[form] };
       held[form] = 'mine';
       return { held: true, since: '2026-11-23T10:05:00.000Z' };
@@ -149,6 +150,19 @@ describe('the keeper of a tab\'s lock', () => {
     assert.deepEqual(keeper.toLetGo(), []);
     await keeper.open(null);
     assert.deepEqual(await keeper.beforeDeleting(['articles/f00d00000001']), { refusal: { name: 'lock.refusedFeed' } });
+  });
+
+  test('opens a post made from a data source read-only to everyone, naming the source, with no takeover, no save and no deletion (ADR 0079)', async () => {
+    const { keeper, last } = keeping({ fromSource: { 'releases/f00d00000001': 'Stock exchange' } });
+    await keeper.open('releases/f00d00000001');
+    assert.deepEqual(last(), { form: 'releases/f00d00000001', mode: 'fromSource', source: 'Stock exchange' });
+    assert.equal(keeper.readOnly(), true);
+    await keeper.takeOver();
+    assert.equal(last().mode, 'fromSource');
+    assert.deepEqual(await keeper.beforeSave(), { name: 'lock.refusedReadOnly' });
+    assert.deepEqual(keeper.toLetGo(), []);
+    await keeper.open(null);
+    assert.deepEqual(await keeper.beforeDeleting(['releases/f00d00000001']), { refusal: { name: 'lock.refusedSource', values: { source: { field: 'Stock exchange' } } } });
   });
 
   test('lets a save through while the tab holds the lock, and refuses it, naming who took it, once it does not', async () => {

@@ -16,10 +16,13 @@
 //
 // A Reviewer reads the site and changes nothing in it (ADR 0008): a dataset whose source file a
 // Reviewer was the last to change, which is not back at what was last accepted, is refused whole and
-// keeps its last file, as a post a Reviewer changed does.
+// keeps its last file, as a post a Reviewer changed does. So is a dataset a data source writes that
+// anyone but its source's account changed, and one editors write that a source's account changed
+// (source-accounts.js).
 
 import { datasetFile, datasetNameOf, datasetText, rowKey, rowShown, ROW_DATE, sourceRows } from '../format/datasets.js';
 import { DRAFT, SCHEDULED } from '../format/post-status.js';
+import { heldChange, heldReason, sourceDatasetProblem } from './source-accounts.js';
 import { sha256 } from './source.js';
 import { named, say } from './words.js';
 
@@ -61,8 +64,9 @@ export function readDatasets(files, site, { now = new Date(), ledger = { dataset
       for (const { reason, line, row, column } of problems) result.refusals.push(named({ ...about, row, column: columnNamed(column), line, reason }));
     };
     const change = changes?.[path];
-    if (change?.reviewer === true && hash !== (previous?.source ?? null)) {
-      refuse([{ reason: say('refusal.reviewer', { by: change.by ?? say('about.someone'), file: path }) }]);
+    const held = hash === (previous?.source ?? null) ? null : heldChange(change) ? heldReason(change, path) : sourceDatasetProblem(dataset, change, path, site);
+    if (held) {
+      refuse([{ reason: held }]);
       continue;
     }
     const read = sourceRows(text, dataset, site.languages);

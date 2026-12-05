@@ -14,14 +14,11 @@
 import { randomBytes } from 'node:crypto';
 
 import { accountName, everyListed, FORGOT_PASSWORD, forgejoSendsMail, holdsMailForm } from '../forgejo.js';
-import { CORE_ACCOUNTS, putInRoleTeam, roleOf, ROLES } from '../people.js';
-
-// The accounts no person has, which no request touches: the ones Konzilo makes itself.
-const CORE = new Set(CORE_ACCOUNTS.map((name) => name.toLowerCase()));
+import { isCoreAccount, putInRoleTeam, roleOf, ROLES } from '../people.js';
 
 // Whether `user` is an account the instance made for a person: never the instance administrator,
-// nor an account Konzilo makes itself.
-const isPerson = (user) => typeof user?.login === 'string' && user.is_admin !== true && !CORE.has(user.login.toLowerCase());
+// nor an account Konzilo makes itself, which no request touches.
+const isPerson = (user) => typeof user?.login === 'string' && user.is_admin !== true && !isCoreAccount(user.login);
 
 // Whether an account has ever signed in, by when Forgejo says it last did: never, for an account
 // made by the API, is the start of 1970.

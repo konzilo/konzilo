@@ -12,6 +12,7 @@ import { imageGiven, readImage } from './post-file.js';
 import { groupBy } from './run.js';
 import { TRANSLATION_KEY, TRANSLATION_KEY_PATTERN } from '../site-description.js';
 import { sha256 } from './source.js';
+import { heldChange, heldReason } from './source-accounts.js';
 import { named, say, undeclaredIn } from './words.js';
 
 const TERM_SLUG = /^[a-z0-9_-]+$/;
@@ -56,9 +57,9 @@ export function readTerms(run) {
     const name = typeof value?.name === 'string' ? value.name.trim() : '';
     const term = { key, id: first.id, file: (main ?? first).path, taxonomy: first.taxonomy, name, value, byTag: new Map(group.map((one) => [one.tag, one.value])), files: group, problems: [], parent: null };
     term.label = name || first.id;
-    // A term a Reviewer changed holds back the posts that use it (ADR 0008).
-    const reviewer = group.find((one) => run.changes?.[one.path]?.reviewer === true);
-    if (reviewer) term.problems.push(say('refusal.reviewer', { by: run.changes[reviewer.path].by ?? say('about.someone'), file: reviewer.path }));
+    // A term a Reviewer changed, or a data source's account, holds back the posts that use it (ADR 0008).
+    const reviewer = group.find((one) => heldChange(run.changes?.[one.path]));
+    if (reviewer) term.problems.push(heldReason(run.changes[reviewer.path], reviewer.path));
     if (group.some((one) => one.refusal)) term.problems.push(group.find((one) => one.refusal).refusal.reason);
     else if (!main && run.several) term.problems.push(say('refusal.term-main', { term: term.label, language: { language: mainTag } }));
     else if (name === '') term.problems.push(say('refusal.term-name', { term: first.id }));
