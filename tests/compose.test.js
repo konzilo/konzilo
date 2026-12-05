@@ -140,7 +140,7 @@ test('names no peer and no folder of a program\'s own but through the settings',
     const text = code(path).replace(/\{\$KONZILO_PEER_[A-Z]+:[^}]+\}/g, '');
     for (const host of peers) assert.ok(!text.includes(host), `${path} names ${host}`);
   }
-  for (const path of ['bin/konzilo-builder.js', 'bin/konzilo-preview.js', 'bin/konzilo-service.js', 'compose/builder/prepare-site.sh']) {
+  for (const path of ['bin/konzilo-builder.js', 'bin/konzilo-preview.js', 'bin/konzilo-service.js', 'bin/konzilo-sources.js', 'compose/builder/prepare-site.sh']) {
     assert.doesNotMatch(code(path), /['"`]\/(secret|work)\b|\s\/work\b/, path);
   }
 });
@@ -757,6 +757,44 @@ test('passes the Users page to the service for editors, and keeps the credential
   assert.match(read('bin/konzilo-service.js'), /accountsControl\('\/accounts-control'\)/);
 });
 
+// Data sources (ADR 0044, ADR 0005): a container of their own, locked down as every other, which
+// prepares the site's code as the builder and the live preview do, in a network of its own with a
+// way out and nothing else of the site's on it, and takes each run from the service for editors in
+// a folder the two alone share, kept in memory, so that the source's settings, handed in with its
+// run, are written to no disk. It holds no credential, mounts none of the service's data and no
+// secret, and is told nothing but the hosts its fetches may reach despite a private address.
+test('runs data sources in a container of their own, with a way out, nothing of the service\'s, and a hand-in it shares with the service for editors alone', () => {
+  const blocks = servicesOf(compose);
+  const sources = blocks.sources;
+  assert.ok(sources, 'a service of its own');
+  assert.match(sources, /^ {4}<<: \*hardened$/m);
+  assert.match(sources, /^ {4}build: \*builder$/m);
+  assert.match(sources, /^ {4}mem_limit: /m);
+  assert.match(sources, /^ {4}init: true$/m);
+  assert.match(sources, /^ {4}command: \["node", "\/konzilo\/bin\/konzilo-sources\.js"\]$/m);
+  assert.match(sources, /^ {4}networks: \[sources\]$/m);
+  assert.doesNotMatch(sources, /^ {4}(ports|secrets|network_mode|depends_on):/m);
+  assert.match(sources, /test: \["CMD", "test", "-f", "\/tmp\/ready"\]/);
+  const mounts = [...sources.matchAll(/^ {6}- (\S+)$/gm)].map(([, mount]) => mount);
+  assert.deepEqual(mounts, ['sources-work:/work', 'sources-control:/sources-control', '${KONZILO_SITE_DIR:-.}:/site:ro', '${KONZILO_CORE}:${KONZILO_CORE}:ro']);
+  const told = [...sources.slice(sources.indexOf('environment:')).matchAll(/^ {6}([A-Z_]+):/gm)].map(([, name]) => name);
+  assert.deepEqual(told, ['KONZILO_SOURCE_PRIVATE_HOSTS']);
+  for (const [name, block] of Object.entries(blocks)) {
+    if (name !== 'sources') assert.doesNotMatch(block, /^ {4}networks:.*\bsources\b/m, name);
+    if (['sources', 'editors'].includes(name)) assert.match(block, /^ {6}- sources-control:\/sources-control$/m, name);
+    else assert.doesNotMatch(block, /sources-control|sources-work/, name);
+  }
+  // Its own network, with a way out, as `default` has.
+  const networks = compose.slice(compose.indexOf('\nnetworks:\n'), compose.indexOf('\nvolumes:\n'));
+  assert.match(networks, /^ {2}sources:$/m);
+  assert.doesNotMatch(networks, /^ {2}sources:\n {4}internal: true$/m);
+  // The hand-in in memory alone, owned by the programs' user.
+  assert.match(compose, /^ {2}sources-control:\n {4}driver_opts:\n {6}type: tmpfs\n {6}device: tmpfs\n {6}o: "size=64m,uid=1000,gid=1000,mode=0700"$/m);
+  assert.match(compose, /^ {2}sources-work:$/m);
+  assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/sources-control\b[^\n]*&& chown node:node [^\n]*\/sources-control\b/);
+  assert.match(read('bin/konzilo-sources.js'), /sourcesControl\('\/sources-control'\)/);
+});
+
 // Forgejo's own mail (ADR 0003): off unless a site turns it on, so that a server that names no SMTP
 // server sends none and adds no one; a local copy's settings have Forgejo write each mail to its
 // log, by a writer of its own that takes the mail alone, and send none; a server names an SMTP
@@ -908,7 +946,7 @@ test('copies into the web image every file of the core the editor\'s bundle impo
 test('runs nothing in the builder\'s image that imports a package the image does not install', () => {
   const installed = new Set(Object.keys(JSON.parse(read('package.json')).dependencies));
   const root = fileURLToPath(new URL('../', import.meta.url));
-  const programs = ['compose/seed/seed.js', 'bin/konzilo-builder.js', 'bin/konzilo-service.js', 'bin/konzilo-preview.js', 'bin/konzilo-code.js', 'bin/konzilo-intake.js', 'bin/konzilo-cms.js'];
+  const programs = ['compose/seed/seed.js', 'bin/konzilo-builder.js', 'bin/konzilo-service.js', 'bin/konzilo-preview.js', 'bin/konzilo-sources.js', 'src/sources/child.js', 'bin/konzilo-code.js', 'bin/konzilo-intake.js', 'bin/konzilo-cms.js'];
   const seen = new Set();
   const outside = [];
   const walk = (file) => {
