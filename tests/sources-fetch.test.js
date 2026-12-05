@@ -72,6 +72,31 @@ describe('the core\'s fetch for a data source', () => {
     assert.deepEqual(asked.map(({ method }) => method), ['POST', 'GET']);
   });
 
+  test('drops the credentials a request carries where a redirect leads to another origin, as fetch does, and keeps them on its own', async () => {
+    const heard = [];
+    const kept = (init) => {
+      heard.push(['authorization', 'proxy-authorization', 'cookie', 'accept'].map((name) => init.headers.get(name)));
+      return new Response('{}');
+    };
+    const { get } = serving({
+      'https://prices.example.com/away': moved('https://elsewhere.example.com/close'),
+      'https://prices.example.com/here': moved('/close'),
+      'https://prices.example.com/port': moved('https://prices.example.com:8443/close'),
+      'https://elsewhere.example.com/close': kept,
+      'https://prices.example.com/close': kept,
+      'https://prices.example.com:8443/close': kept,
+    });
+    HOSTS['elsewhere.example.com'] = ['93.184.215.15'];
+    const fetch = sourceFetch({ get, lookup });
+    const headers = { authorization: 'Bearer key', 'proxy-authorization': 'Basic proxy', cookie: 'session=1', accept: 'application/json' };
+    for (const from of ['away', 'here', 'port']) await fetch(`https://prices.example.com/${from}`, { headers });
+    assert.deepEqual(heard, [
+      [null, null, null, 'application/json'],
+      ['Bearer key', 'Basic proxy', 'session=1', 'application/json'],
+      [null, null, null, 'application/json'],
+    ]);
+  });
+
   test('reaches a host the setting names despite its private address, and a redirect to it', async () => {
     const { get } = serving({ 'http://stand-in:8080/close': '{"close":1}', 'https://prices.example.com/inward': moved('http://stand-in:8080/close') });
     const fetch = sourceFetch({ get, lookup, privateHosts: ['stand-in'] });

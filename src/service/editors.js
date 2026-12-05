@@ -23,7 +23,9 @@ import { publishStatus } from '../build/status.js';
 import { accountsControl } from '../accounts/control.js';
 import { localeTextIn } from '../catalogues.js';
 import { accessTo, accountName, CREDENTIAL, mayWrite, organisationTeams } from '../forgejo.js';
+import { sourceOfPost } from '../format/source-post.js';
 import { UTC } from '../format/time-zone.js';
+import { postParts } from '../intake/source.js';
 import { FORM_NAME } from '../site-description.js';
 import { answerCsv, answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { consentRecordsPage } from './consent-records-admin.js';
@@ -31,6 +33,7 @@ import { refusedPosts } from './feed-settings.js';
 import { postOf } from '../share-builds.js';
 import { shareLinks } from './shares.js';
 import { feedsPage } from './feeds-admin.js';
+import { sourcesPage } from './sources-admin.js';
 import { isAdminsForm, isForm, isTab, lockTable } from './locks.js';
 import { mailPage } from './mail-admin.js';
 import { notFoundPage } from './not-found-admin.js';
@@ -89,7 +92,8 @@ const PICTURE_HOLDS = 3600;
 // it. `notFound`: the log of addresses not found, as not-found.js gives it, or null where there is
 // none. `searches`: the log of searches without results, as searches-without-results.js gives it,
 // or null where there is none. `site()`: the site description in use, as checked, which the *Feeds* page chooses a feed's
-// type and language from. `feeds`: the feed reader, as feeds.js gives it, or null. `purge`: how an
+// type and language from. `feeds`: the feed reader, as feeds.js gives it, or null. `sources`: the
+// data sources' duty, as sources.js gives it, or null. `purge`: how an
 // Admin's purge waits, as purge.js has it. `shares`: where share links open and are built (ADR
 // 0032), { previewOrigin, siteOrigin, releases, requests }, and the server's { kinds, ceilings },
 // as shares.js takes them, or null for none. `accounts`: what the *Users* page asks of the
@@ -99,7 +103,7 @@ const PICTURE_HOLDS = 3600;
 // lookEvery }, as users-admin.js has them. `releases`: the folder of the releases the web server
 // serves, read-only, whose release in use the *Privacy texts* page reads the registry from, or
 // null.
-export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, releases = null, shares: sharing = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
+export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // What Forgejo answers `ask(credential)` for the one holding a credential, which an answer holds
   // a moment, by its credential.
   const heldLately = (ask) => {
@@ -184,6 +188,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     redirectsPage({ titles, site, adminOf, warn }),
     violationsPage({ store, adminOf }),
     feedsPage({ store, feeds, site, record: () => control.record(), adminOf, now, warn }),
+    sourcesPage({ sources, site, adminOf, personOf: (credential) => personOf(credential) }),
     privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: async () => (shareLinksOf ? shareLinksOf.privacyFigures() : null), adminOf, now, warn }),
   ];
 
@@ -343,6 +348,21 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     }
   };
 
+  // The source a deleted post was made from, which alone brings it back (ADR 0079), by its last
+  // revision's mark, where the site description declares that source: { label }, or null. A post of
+  // a source taken out of the site description is a post like any other, which an Editor restores.
+  const deletedFromSource = (row) => {
+    if (!row.path.endsWith('.md') || typeof row.last?.text !== 'string') return null;
+    let name;
+    try {
+      name = sourceOfPost(postParts(row.last.text).fields ?? null);
+    } catch {
+      return null;
+    }
+    const sources = site()?.sources ?? {};
+    return name !== null && Object.hasOwn(sources, name) ? { label: sources[name].label } : null;
+  };
+
   // The deleted posts, terms and library entries (ADR 0077), to whoever may write, who may
   // open their forms: a page at a time, newest deletion first, of one collection where it is named.
   const answerDeleted = async (incoming, outgoing, searchParams) => {
@@ -353,7 +373,11 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     const collection = searchParams.get('collection');
     if (!Number.isInteger(page) || page < 1 || (collection !== null && !/^[\w-]{1,64}$/.test(collection))) return answerJson(outgoing, 400, {});
     try {
-      return answerJson(outgoing, 200, await history.deleted({ page, collection, deletable: deletable() }));
+      const found = await history.deleted({ page, collection, deletable: deletable() });
+      return answerJson(outgoing, 200, { ...found, deleted: found.deleted.map((row) => {
+        const fromSource = deletedFromSource(row);
+        return fromSource ? { ...row, fromSource } : row;
+      }) });
     } catch (error) {
       warn(`The deleted entries could not be read: ${error.message}`);
       return answerJson(outgoing, 502, {});

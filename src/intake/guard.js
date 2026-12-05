@@ -25,11 +25,11 @@ export function stopReason({ count, total, datasets = [] }) {
 }
 
 // The rows each dataset's content file would lose: each { name, label, file, count, total, rows,
-// keys }, by its file's path, of the files the content folder holds now, `datasets`, each
+// keys, granted }, by its file's path, of the files the content folder holds now, `datasets`, each
 // { path, contents }, against those the intake writes. A dataset the intake refused keeps its file,
 // and loses nothing; one no longer declared loses every row. `rows` names each by the values of its
 // key, and `keys` gives each as rowKey() does. A row in `granted`, by its dataset's name, a person
-// has said yes to removing already, and is no deletion here.
+// has said yes to removing already, and is no deletion here, but one of the dataset's `granted`.
 function rowsLost(datasets, result, declared, granted) {
   const written = new Map(result.files.map((file) => [file.path, file.contents]));
   const kept = new Set(result.keep);
@@ -42,9 +42,10 @@ function rowsLost(datasets, result, declared, granted) {
     const before = rowsOfFile(asText(contents), key);
     const after = new Set(written.has(path) ? rowsOfFile(asText(written.get(path)), key).map((row) => row.key) : []);
     const yes = new Set(Object.hasOwn(granted, name) ? granted[name] : []);
-    const gone = before.filter((row) => !after.has(row.key) && !yes.has(row.key));
-    if (gone.length === 0) continue;
-    lost.push({ name, label: dataset?.label ?? name, file: path, count: gone.length, total: before.length, rows: gone.map((row) => row.shown), keys: gone.map((row) => row.key) });
+    const removed = before.filter((row) => !after.has(row.key));
+    const gone = removed.filter((row) => !yes.has(row.key));
+    if (removed.length === 0) continue;
+    lost.push({ name, label: dataset?.label ?? name, file: path, count: gone.length, total: before.length, rows: gone.map((row) => row.shown), keys: gone.map((row) => row.key), granted: removed.filter((row) => yes.has(row.key)).map((row) => row.key) });
   }
   return lost;
 }
@@ -52,28 +53,38 @@ function rowsLost(datasets, result, declared, granted) {
 // `present`: the paths of the posts' files the content folder holds now. `result`: the intake's.
 // `confirmed`: the code an operator gives, which holds only for exactly that deletion, the posts and
 // the rows together. `datasets`: the datasets' content files the content folder holds now, each
-// { path, contents }; `declared`: the site description's datasets, by name. `granted`: the rows a
-// person has said yes to removing in another way, by their dataset's name, each as rowKey() gives
-// it, such as an Admin's yes to a data source's run held back, which this build then writes; they
-// neither count nor enter the code.
+// { path, contents }; `declared`: the site description's datasets, by name. `granted`: what a person
+// has said yes to removing in another way, such as an Admin's yes to a data source's run held back,
+// which this build then writes, { posts, rows }: `posts` the posts by the ledger's key for each, and
+// `rows` by their dataset's name, each as rowKey() gives it; neither counts nor enters the code.
 //
-// Returns { stop, count, total, paths, datasets, code, reason }, its reason in British English, as
-// the command line writes it: what would go, the posts by path, not counting a post whose file
-// moves, by the ledger, and the rows of each dataset that would lose any, { name, label, file,
-// count, total, rows }, by its file. An unusually large share is more than half of the posts the site
-// shows, or of the rows a dataset's content file holds, when that is more than one.
+// Returns { stop, count, total, paths, datasets, code, reason, granted }, its reason in British
+// English, as the command line writes it: what would go, the posts by path, not counting a post
+// whose file moves, by the ledger, and the rows of each dataset that would lose any, { name, label,
+// file, count, total, rows }, by its file; and `granted`, what of `granted` this build removes, in
+// its shape. An unusually large share is more than half of the posts the site shows, or of the rows
+// a dataset's content file holds, when that is more than one.
 export function deletion(present, result, { confirmed = null, datasets = [], declared = {}, granted = {} } = {}) {
   const stays = new Set([...result.files.map((file) => file.path), ...result.keep]);
   const moved = new Set();
-  for (const post of Object.values(result.ledger.posts)) {
+  const grantedPaths = new Map();
+  const grantedPosts = new Set(granted.posts ?? []);
+  for (const [key, post] of Object.entries(result.ledger.posts)) {
+    if (grantedPosts.has(key)) for (const path of post.paths ?? []) grantedPaths.set(path, key);
     if (post.path === null) continue;
     for (const path of post.paths) if (path !== post.path) moved.add(path);
   }
-  const paths = present.filter((path) => !stays.has(path) && !moved.has(path)).sort();
-  const lost = rowsLost(datasets, result, declared, granted);
+  const removed = present.filter((path) => !stays.has(path) && !moved.has(path)).sort();
+  const paths = removed.filter((path) => !grantedPaths.has(path));
+  const lost = rowsLost(datasets, result, declared, granted.rows ?? {});
   const rows = lost.flatMap(({ file, keys }) => keys.map((key) => `${file}#${key}`)).sort();
   const code = createHash('sha256').update([...paths, ...rows].join('\n')).digest('hex').slice(0, 8);
   const stop = (large(paths.length, present.length) || lost.some((dataset) => large(dataset.count, dataset.total))) && confirmed !== code;
-  const report = { count: paths.length, total: present.length, paths, datasets: lost.map(({ keys, ...dataset }) => dataset), code };
-  return { stop, ...report, reason: stop ? stopReason(report).reason : null };
+  const shown = lost.filter(({ count }) => count > 0);
+  const report = { count: paths.length, total: present.length, paths, datasets: shown.map(({ keys, granted: _, ...dataset }) => dataset), code };
+  const used = {
+    posts: [...new Set(removed.filter((path) => grantedPaths.has(path)).map((path) => grantedPaths.get(path)))],
+    rows: Object.fromEntries(lost.filter((dataset) => dataset.granted.length > 0).map((dataset) => [dataset.name, dataset.granted])),
+  };
+  return { stop, ...report, reason: stop ? stopReason(report).reason : null, granted: used };
 }

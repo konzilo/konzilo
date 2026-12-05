@@ -13,21 +13,18 @@ import { randomUUID } from 'node:crypto';
 import { lookup as resolved } from 'node:dns/promises';
 
 import { FEED_FAILURES } from '../feeds/failures.js';
-import { mayReach, REDIRECTING, REDIRECTS } from '../public-addresses.js';
-import { saveAgain } from '../forgejo-saves.js';
+import { followRedirects, UNREACHED, Unreached } from '../public-addresses.js';
 import { readFeed } from '../feeds/read.js';
-import { feedPostFile, freeSlug, postDate, releasedFile, slugHeld } from '../feeds/post.js';
+import { feedPostFile, freeSlug, postDate, releasedFile } from '../feeds/post.js';
 import { reconcile } from '../feeds/reconcile.js';
+import { forgejoWriter } from './forgejo-writer.js';
 
-// The branch the editor saves to, which the feed reader saves to as well.
-const BRANCH = 'main';
 // The most a feed's answer may be, and how long a read may take, its answer whole.
 export const FEED_BYTES = 5 * 1024 * 1024;
 export const FEED_WAIT = 30_000;
 
 const ACCEPT = 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.1';
 const moment = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
-const encodedPath = (path) => path.split('/').map(encodeURIComponent).join('/');
 
 // The text of an answer, decoded by the charset its type names, else the one its XML declaration
 // names, else UTF-8.
@@ -54,7 +51,7 @@ async function* untilStopped(stream, stopped) {
 // `timeout`, `status`, with the HTTP `status` it answered, `too-large`, and `not-public`, for an
 // address, or one a redirect leads to, on the service's own network or another private one, of
 // which nothing more is said. Redirects are followed by hand, at most five, each address checked
-// before it is asked. `lookup`: what tells the addresses a host leads to, as DNS does.
+// before it is asked, by the loop the core's fetch for a data source shares (followRedirects()). `lookup`: what tells the addresses a host leads to, as DNS does.
 // `privateHosts`: the hosts a feed may be read from despite a private address. `stop`: a signal
 // that gives the read up before its time, as the feed's removal does.
 export async function fetchFeed(address, { get = fetch, lookup = resolved, privateHosts = [], bytes = FEED_BYTES, waitAtMost = FEED_WAIT, stop = null } = {}) {
@@ -71,23 +68,16 @@ export async function fetchFeed(address, { get = fetch, lookup = resolved, priva
     return unreachable;
   }
   let answer;
-  for (let followed = 0; ; followed += 1) {
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return unreachable;
-    try {
-      if (!await Promise.race([mayReach(url, { lookup, privateHosts }), givenUp])) return { failure: { kind: FEED_FAILURES.NOT_PUBLIC } };
-      answer = await Promise.race([get(url.href, { signal, redirect: 'manual', headers: { accept: ACCEPT, 'user-agent': 'Konzilo feed reader' } }), givenUp]);
-    } catch (error) {
-      return failed(error);
-    }
-    const location = REDIRECTING.has(answer.status) ? answer.headers.get('location') : null;
-    if (location === null) break;
-    await answer.body?.cancel().catch(() => {});
-    if (followed >= REDIRECTS) return unreachable;
-    try {
-      url = new URL(location, url);
-    } catch {
-      return unreachable;
-    }
+  try {
+    ({ answer } = await Promise.race([followRedirects(url, {
+      ask: (at, how) => get(at.href, { signal, redirect: 'manual', headers: Object.fromEntries(how.headers) }),
+      lookup,
+      privateHosts,
+      headers: { accept: ACCEPT, 'user-agent': 'Konzilo feed reader' },
+    }), givenUp]));
+  } catch (error) {
+    if (error instanceof Unreached && !signal.aborted) return error.kind === UNREACHED.NOT_PUBLIC ? { failure: { kind: FEED_FAILURES.NOT_PUBLIC } } : unreachable;
+    return failed(error);
   }
   if (!answer.ok) {
     await answer.body?.cancel().catch(() => {});
@@ -126,65 +116,10 @@ export async function fetchFeed(address, { get = fetch, lookup = resolved, priva
 // feed waits for what was asked of it before, so that no two touch a feed at once, but for no
 // other feed's; and a release gives up the feed's read under way, which then keeps nothing.
 export function feedReader({ store, site, forgejo, repository, token, get = fetch, lookup = resolved, privateHosts = [], now = () => new Date(), warn = console.error, newId = () => randomUUID().replace(/-/g, '').slice(-12), bytes = FEED_BYTES, waitAtMost = FEED_WAIT, pause = (ms) => new Promise((go) => setTimeout(go, ms)), paused = () => false }) {
-  const asked = (path, init = {}) => get(`${forgejo}/api/v1/repos/${repository}${path}`, { ...init, headers: { ...init.headers, authorization: `token ${token}` } });
-
-  // A source file as the branch holds it: { text, sha }, or null where it holds none.
-  const fileOf = async (path) => {
-    const answer = await asked(`/contents/${encodedPath(path)}?ref=${BRANCH}`);
-    if (!answer.ok) await answer.arrayBuffer().catch(() => {});
-    if (answer.status === 404) return null;
-    if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} for ${path}`);
-    const { content, sha } = await answer.json();
-    return { text: Buffer.from(content ?? '', 'base64').toString('utf8'), sha };
-  };
-
-  // One commit of `changes`, each { path, text } to write, or { path, gone: true } to delete, each
-  // made against the file as the branch holds it, and tried again where another commit came first.
-  const commit = async (changes, message) => {
-    if (token === null) throw new Error('the feed reader has no credential');
-    if (paused()) throw new Error('an Admin\'s purge waits or runs, which a save would start again');
-    for (let tried = 1; ; tried += 1) {
-      const files = [];
-      for (const change of changes) {
-        const held = await fileOf(change.path);
-        if (change.gone) {
-          if (held) files.push({ operation: 'delete', path: change.path, sha: held.sha });
-        } else if (held === null) {
-          files.push({ operation: 'create', path: change.path, content: Buffer.from(change.text).toString('base64') });
-        } else if (held.text !== change.text) {
-          files.push({ operation: 'update', path: change.path, sha: held.sha, content: Buffer.from(change.text).toString('base64') });
-        }
-      }
-      if (files.length === 0) return;
-      const answer = await asked('/contents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ branch: BRANCH, message, files }) });
-      await answer.arrayBuffer().catch(() => {});
-      if (answer.ok) return;
-      if (!await saveAgain(answer.status, tried, pause)) throw new Error(`Forgejo answered ${answer.status} to the feed reader's save`);
-    }
-  };
+  const { fileOf, slugsIn, commit } = forgejoWriter({ forgejo, repository, token, who: 'the feed reader', get, pause, paused });
 
   const typeOfPath = (path) => Object.values(site().types).find(({ collection }) => collection === path.split('/')[0]) ?? null;
 
-  // The slugs the posts in a folder of the source hold, as the branch holds them, each file read
-  // once for each version of it, which Forgejo's listing names.
-  const slugsBy = new Map();
-  const slugsIn = async (folder) => {
-    const answer = await asked(`/contents/${encodedPath(folder)}?ref=${BRANCH}`);
-    if (!answer.ok) await answer.arrayBuffer().catch(() => {});
-    if (answer.status === 404) return new Set();
-    if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} for ${folder}`);
-    const listed = await answer.json();
-    const held = new Set();
-    for (const { type, path, sha } of Array.isArray(listed) ? listed : []) {
-      if (type !== 'file' || !path.endsWith('.md')) continue;
-      if (!slugsBy.has(sha)) {
-        const file = await fileOf(path);
-        slugsBy.set(sha, file === null ? null : slugHeld(file.text));
-      }
-      if (slugsBy.get(sha)) held.add(slugsBy.get(sha));
-    }
-    return held;
-  };
   const folderOf = (path) => path.slice(0, path.lastIndexOf('/'));
 
   const readOne = async (feed, stop) => {

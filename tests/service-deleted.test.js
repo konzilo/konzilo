@@ -74,7 +74,7 @@ describe('the deleted posts, terms and image library entries', () => {
 
   const answerOf = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
 
-  const running = async ({ source = history(), perPage, now } = {}) => {
+  const running = async ({ source = history(), perPage, now, site = null } = {}) => {
     const asked = [];
     const upTo = (sha) => source.commits.slice(0, source.commits.findIndex((one) => one.sha === sha) + 1);
     // What a commit leaves of a file: the last commit at or before it that wrote or removed it.
@@ -144,6 +144,7 @@ describe('the deleted posts, terms and image library entries', () => {
       control: buildControl(join(folder, `control-${(count += 1)}`)),
       get,
       deletable: () => deletableIn(SITE),
+      site: () => site,
       revisions: { ...(perPage ? { perPage } : {}), now: now ?? (() => new Date('2026-11-23T10:00:00Z')), sleep: async () => {} },
     });
     const server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
@@ -206,6 +207,21 @@ describe('the deleted posts, terms and image library entries', () => {
       { path: OTHER_DOCUMENT, collection: 'document-library', along: ['documents/kept-9876543210.pdf'] },
       { path: DOCUMENT, collection: 'document-library', along: [PDF, COVER] },
     ], 'each file the deletion took comes back with it, and a cover it left stays where it is');
+  }));
+
+  test('says which data source a deleted post was made from, which alone brings it back, while the site declares it', withService({ site: { sources: { exchange: { label: 'Stock exchange' } } }, source: {
+    commits: [
+      { sha: 'c1', date: '2026-11-01T08:00:00Z', files: { [ARTICLE]: '---\ntitle: Year-end report\nstatus: published\nsource: {"name":"exchange","item":"r1","version":"v1"}\n---\n', [KEPT]: '---\ntitle: Old\nsource: {"name":"gone","item":"r2","version":"v1"}\n---\n', [AGAIN]: '---\ntitle: An Editor\'s\n---\n' } },
+      { sha: 'c2', date: '2026-11-02T08:00:00Z', files: { [ARTICLE]: undefined, [KEPT]: undefined, [AGAIN]: undefined } },
+    ],
+    feed: [],
+  } }, async ({ deleted }) => {
+    const { body } = await deleted('ebba');
+    assert.deepEqual(Object.fromEntries(body.deleted.map(({ path, fromSource }) => [path, fromSource ?? null])), {
+      [ARTICLE]: { label: 'Stock exchange' },
+      [KEPT]: null,
+      [AGAIN]: null,
+    }, 'a post of a source the site no longer declares is restored as any other');
   }));
 
   test('lists one type at a time, and a page at a time', withService({ perPage: 2 }, async ({ deleted }) => {

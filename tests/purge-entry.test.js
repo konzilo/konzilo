@@ -201,7 +201,9 @@ describe('a purge of a deleted image library entry', () => {
 describe('a purge of a deleted document library entry', () => {
   const ENTRY = 'document-library/gggggggggggg.json';
   const ID = 'gggggggggggg';
-  const ledger = (documents, posts = {}) => json({ posts, awaited: {}, terms: {}, files: {}, chosen: { legalPages: [], notFound: null }, documents });
+  // Each entry the ledger knows, by the hash of its file last accepted and the source that wrote it.
+  const entries = { [ID]: { source: 'a'.repeat(64), fromSource: 'exchange' }, kkkkkkkkkkkk: { source: 'b'.repeat(64) } };
+  const ledger = (documents, posts = {}) => json({ posts, awaited: {}, terms: {}, files: {}, chosen: { legalPages: [], notFound: null }, documents, entries });
   const facts = (title, bytes, cover) => json({ title, type: 'pdf', size: bytes.length, pages: 2, hash: oidOf(bytes), cover: { src: `../media/${cover}`, alt: '' } });
 
   test('takes it, every PDF it named, its covers and its published files from both histories, while a post names it, and leaves its addresses answering that it is gone', async () => {
@@ -304,8 +306,9 @@ describe('a purge of a deleted document library entry', () => {
     // Its addresses answer that it is gone: the ledger keeps where it was live, live nowhere now,
     // and a rule that led to it answers so.
     for (const commit of freshContent('rev-list', 'main').split('\n')) {
-      const held = JSON.parse(fileAt(freshContent, commit, '.post-ids.json')).documents[ID];
-      assert.equal(held.address, null, 'it is live nowhere');
+      const read = JSON.parse(fileAt(freshContent, commit, '.post-ids.json'));
+      assert.equal(read.documents[ID].address, null, 'it is live nowhere');
+      assert.deepEqual(read.entries, { kkkkkkkkkkkk: entries.kkkkkkkkkkkk }, 'and the ledger knows no entry of its own');
     }
     assert.deepEqual(JSON.parse(fileAt(freshContent, 'main', '.post-ids.json')).documents[ID], { address: null, addresses: ['/documents/annual-report.pdf'] });
     const redirects = freshContent('log', '--format=%H', 'main').split('\n').map((commit) => fileAt(freshContent, commit, 'redirects.json'));

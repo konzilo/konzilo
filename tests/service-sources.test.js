@@ -1,0 +1,372 @@
+// The data sources' duty (ADR 0044, ADR 0079), against a stand-in for Forgejo and a stand-in for the
+// container `sources`, reaching no outside address: a source is run at its interval, handed the
+// state of its last success and its settings; what its answer puts, its posts, its dataset's rows
+// and the files it attaches, is written in one commit by the source's own account, and a run that
+// changes nothing writes none; a withdrawn post is deleted, an unchanged one left as it is, and a
+// removed row leaves the dataset; each kind of failure is recorded and changes nothing; a run that
+// would withdraw most of the source's posts, or remove most of a dataset's rows, is held until an
+// Admin confirms it, which leaves the build guard's yes for what it removes; and nothing runs while
+// an Admin's purge waits or runs, nor on a site that declares no source.
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
+
+import { buildControl } from '../src/build/record.js';
+import { editorsService } from '../src/service/editors.js';
+import { sourceRecords } from '../src/service/source-records.js';
+import { sourceDuty } from '../src/service/sources.js';
+import { openStore } from '../src/service/store.js';
+import { siteDescription } from '../src/site-description.js';
+
+const declared = {
+  language: 'en_GB',
+  images: { smallestWidth: 400, displayWidth: 1280 },
+  types: {
+    release: { label: 'Press release', plural: 'Press releases', collection: 'releases', address: '/releases/{slug}/', elements: ['paragraph'], fields: { attachments: { label: 'Attachments', type: 'document', control: 'document' } } },
+  },
+  datasets: {
+    'share-price': { label: 'Share price', columns: [{ name: 'date', type: 'date', required: true, label: 'Date' }, { name: 'close', type: 'number', required: true, label: 'Close' }], key: 'date', source: 'exchange' },
+  },
+  sources: {
+    exchange: { label: 'Stock exchange', module: 'sources/exchange.js', types: ['release'], datasets: ['share-price'], every: 15, staleAfter: 60, settings: { apiKey: { label: 'API key', secret: true } } },
+  },
+};
+const site = siteDescription(declared);
+const TOKEN = 'source-exchange-token';
+const PDF = Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n');
+const PDF_AGAIN = Buffer.from('%PDF-1.7\n1 0 obj\n<< /Corrected true >>\nendobj\n%%EOF\n');
+const digits = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 10);
+
+const release = (key, more = {}) => ({ key, type: 'release', title: `Release ${key}`, date: '2026-12-01T07:00:00Z', body: `Text of ${key}.`, ...more });
+const attached = (bytes = PDF, title = 'Year-end report') => ({ attachments: [{ name: 'Year-end report.pdf', title, bytes: bytes.toString('base64') }] });
+const price = (date, close) => ({ date, close });
+
+describe('the data sources\' duty', () => {
+  let folder;
+  let store;
+  let files;
+  let commits;
+  let asked;
+  let clock;
+  let answers;
+  let runs;
+  let duty;
+  let records;
+  let control;
+  let purging;
+  let ids;
+  let warned;
+  let described;
+
+  const answerOf = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  // Forgejo's source repository, as the service reaches it.
+  const get = async (url, init = {}) => {
+    const { pathname, searchParams } = new URL(url);
+    asked.push(url);
+    const headers = init.headers ?? {};
+    assert.equal(headers.authorization, `token ${TOKEN}`, 'only the source\'s own account writes');
+    if (pathname.startsWith('/api/v1/repos/org/source/contents/')) {
+      assert.equal(searchParams.get('ref'), 'main');
+      const path = decodeURIComponent(pathname.slice('/api/v1/repos/org/source/contents/'.length));
+      if (Object.hasOwn(files, path)) return answerOf({ content: Buffer.from(files[path].bytes).toString('base64'), sha: files[path].sha });
+      const held = Object.keys(files).filter((one) => one.startsWith(`${path}/`)).sort();
+      if (held.length === 0) return answerOf({ message: 'not found' }, 404);
+      return answerOf([...new Set(held.map((one) => one.slice(path.length + 1).split('/')[0]))].map((name) => {
+        const one = `${path}/${name}`;
+        return Object.hasOwn(files, one) ? { type: 'file', name, path: one, sha: files[one].sha } : { type: 'dir', name, path: one, sha: `tree-${one}` };
+      }));
+    }
+    if (pathname === '/api/v1/repos/org/source/contents' && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      commits.push(body);
+      for (const file of body.files) {
+        if (file.operation === 'delete') delete files[file.path];
+        else files[file.path] = { bytes: Buffer.from(file.content, 'base64'), sha: `sha-${commits.length}-${file.path}` };
+      }
+      return answerOf({}, 201);
+    }
+    throw new Error(`nothing to say of ${url}`);
+  };
+
+  const later = async (minutes = 15) => {
+    clock = new Date(clock.getTime() + minutes * 60_000);
+    await duty.run();
+  };
+  const textOf = (path) => files[path].bytes.toString('utf8');
+  const posts = () => Object.keys(files).filter((path) => path.startsWith('releases/')).sort();
+  const pathOf = (key) => posts().find((path) => textOf(path).includes(`"item":"${key}"`));
+  const changed = (commit) => commit.files.map(({ operation, path }) => `${operation} ${path}`).sort();
+
+  before(() => {
+    folder = mkdtempSync(join(tmpdir(), 'konzilo-sources-'));
+  });
+  after(() => rmSync(folder, { recursive: true, force: true }));
+  beforeEach(() => {
+    rmSync(join(folder, 'service.sqlite'), { force: true });
+    store = openStore(join(folder, 'service.sqlite'));
+    records = sourceRecords(store);
+    files = {};
+    commits = [];
+    asked = [];
+    runs = [];
+    answers = [];
+    warned = [];
+    ids = 0;
+    purging = false;
+    described = site;
+    clock = new Date('2026-12-01T10:00:00Z');
+    control = buildControl(join(folder, `control-${Date.now()}-${Math.random()}`));
+    const sources = {
+      run: async (given) => {
+        runs.push(given);
+        const next = answers.shift();
+        return typeof next === 'function' ? next(given) : next ?? { answer: { state: given.state } };
+      },
+    };
+    duty = sourceDuty({ store, site: () => described, forgejo: 'http://forgejo', repository: 'org/source', tokenOf: (name) => (name === 'exchange' ? TOKEN : null), control: sources, build: control, get, now: () => clock, warn: (line) => warned.push(line), newId: () => `5ce000000${(ids += 1).toString(16).padStart(3, '0')}`, pause: async () => {}, paused: () => purging });
+  });
+  afterEach(() => store.close());
+
+  test('a run that puts posts, rows and a PDF writes one commit by the source\'s account, and a run that changes nothing writes none', async () => {
+    answers.push({ answer: { posts: [release('r1', { fields: attached() }), release('r2')], rows: { 'share-price': { put: [price('2026-12-01', 118.25), price('2026-11-30', 117)] } }, state: { since: 'r2' } } });
+    await duty.run();
+    assert.equal(commits.length, 1);
+    const original = `documents/year-end-report-${digits(PDF)}.pdf`;
+    assert.deepEqual(changed(commits[0]), [
+      'create datasets/share-price.csv',
+      'create document-library/5ce000000002.json',
+      `create ${original}`,
+      'create releases/5ce000000001.md',
+      'create releases/5ce000000003.md',
+    ]);
+    assert.equal(commits[0].message, 'Run the data source exchange');
+    assert.deepEqual(files[original].bytes, PDF, 'the original as the source gave it');
+    assert.deepEqual(JSON.parse(textOf('document-library/5ce000000002.json')), { title: 'Year-end report', slug: 'year-end-report', file: `/${original}` });
+    const first = textOf('releases/5ce000000001.md');
+    assert.match(first, /^---\ntitle: "Release r1"\nslug: "release-r1"\nstatus: published\ndate: 2026-12-01T07:00:00Z\nattachments: \["5ce000000002"\]\nsource: \{"name":"exchange","item":"r1","version":"[0-9a-f]{64}"\}\n---\n\nText of r1\.\n$/);
+    assert.equal(textOf('datasets/share-price.csv'), 'date,close\n2026-11-30,117\n2026-12-01,118.25\n', 'the rows sorted by key, in the form the intake reads');
+    const record = records.of('exchange');
+    assert.deepEqual({ runAt: record.runAt, successAt: record.successAt, changeAt: record.changeAt, failure: record.failure, state: record.state }, { runAt: clock.toISOString(), successAt: clock.toISOString(), changeAt: clock.toISOString(), failure: null, state: { since: 'r2' } });
+
+    answers.push({ answer: { posts: [release('r1', { fields: attached() }), release('r2')], rows: { 'share-price': { put: [price('2026-12-01', 118.25)] } }, state: { since: 'r2' } } });
+    await later();
+    assert.equal(commits.length, 1, 'nothing changed, so nothing is written');
+    assert.equal(records.of('exchange').successAt, clock.toISOString(), 'and the run is a success all the same');
+    assert.equal(records.of('exchange').changeAt, new Date(clock.getTime() - 15 * 60_000).toISOString(), 'whose last change stays');
+  });
+
+  test('a run is handed the state of the last success and the settings, at its interval', async () => {
+    records.setSettings('exchange', { apiKey: 'k-1' });
+    answers.push({ answer: { state: { page: 1 } } });
+    await duty.run();
+    assert.deepEqual(runs.at(-1), { name: 'exchange', state: null, settings: { apiKey: 'k-1' }, now: '2026-12-01T10:00:00Z' });
+    await later(10);
+    assert.equal(runs.length, 1, 'not before its interval has passed');
+    answers.push({ failure: 'threw', message: 'the distributor refused the key' });
+    await later(5);
+    answers.push({ answer: { state: { page: 3 } } });
+    await later(15);
+    assert.deepEqual(runs.map(({ state }) => state), [null, { page: 1 }, { page: 1 }], 'a failure keeps the state of the last success');
+  });
+
+  test('a withdrawn post is deleted with its document, an unchanged one left as it is, and a removed row leaves the dataset', async () => {
+    answers.push({ answer: { posts: [release('r1', { fields: attached() }), release('r2'), release('r3')], rows: { 'share-price': { put: [price('2026-12-01', 1), price('2026-12-02', 2), price('2026-12-03', 3)] } } } });
+    await duty.run();
+    const r1 = pathOf('r1');
+    const r2 = pathOf('r2');
+    const before = textOf(r2);
+    answers.push({ answer: { posts: [{ key: 'r1', withdrawn: true }, release('r2'), release('r3', { title: 'Release r3, corrected' })], rows: { 'share-price': { remove: [{ date: '2026-12-01' }] } } } });
+    await later();
+    assert.equal(commits.length, 2);
+    assert.deepEqual(changed(commits[1]), [
+      'delete document-library/5ce000000002.json',
+      `delete documents/year-end-report-${digits(PDF)}.pdf`,
+      `delete ${r1}`,
+      'update datasets/share-price.csv',
+      `update ${pathOf('r3')}`,
+    ]);
+    assert.equal(textOf(r2), before, 'an unchanged version is left as it is');
+    assert.match(textOf(pathOf('r3')), /title: "Release r3, corrected"\nslug: "release-r3"\n/, 'a correction keeps its slug, and so its address');
+    assert.equal(textOf('datasets/share-price.csv'), 'date,close\n2026-12-02,2\n2026-12-03,3\n');
+    assert.deepEqual([...records.items('exchange').keys()], ['r2', 'r3']);
+  });
+
+  test('a document given again keeps its entry and address, its file corrected where its bytes changed, and one no longer given leaves the field and the library', async () => {
+    answers.push({ answer: { posts: [release('r1', { fields: attached() })] } });
+    await duty.run();
+    const entry = 'document-library/5ce000000002.json';
+    answers.push({ answer: { posts: [release('r1', { fields: attached(PDF_AGAIN, 'Year-end report, corrected') })] } });
+    await later();
+    assert.deepEqual(changed(commits[1]), [`create documents/year-end-report-${digits(PDF_AGAIN)}.pdf`, `delete documents/year-end-report-${digits(PDF)}.pdf`, `update ${entry}`, `update ${pathOf('r1')}`]);
+    assert.deepEqual(JSON.parse(textOf(entry)), { title: 'Year-end report, corrected', slug: 'year-end-report', file: `/documents/year-end-report-${digits(PDF_AGAIN)}.pdf` });
+    answers.push({ answer: { posts: [release('r1', { fields: { attachments: [] } })] } });
+    await later();
+    assert.deepEqual(changed(commits[2]), [`delete ${entry}`, `delete documents/year-end-report-${digits(PDF_AGAIN)}.pdf`, `update ${pathOf('r1')}`].sort());
+    assert.match(textOf(pathOf('r1')), /\nattachments: \[\]\n/);
+  });
+
+  test('a new post takes a slug no post in its folder holds, and a document one no entry holds', async () => {
+    files['releases/aaaaaaaaaaaa.md'] = { bytes: Buffer.from('---\ntitle: "Release r1"\nslug: "release-r1"\n---\n'), sha: 'a' };
+    files['document-library/bbbbbbbbbbbb.json'] = { bytes: Buffer.from('{"title":"Old","slug":"year-end-report","file":"/documents/x.pdf"}'), sha: 'b' };
+    answers.push({ answer: { posts: [release('r1', { fields: attached() })] } });
+    await duty.run();
+    assert.match(textOf(pathOf('r1')), /slug: "release-r1-2"/);
+    assert.equal(JSON.parse(textOf('document-library/5ce000000002.json')).slug, 'year-end-report-2');
+  });
+
+  test('each kind of failure is recorded, and changes nothing', async () => {
+    answers.push({ answer: { posts: [release('r1')], state: { kept: true } } });
+    await duty.run();
+    const standing = JSON.stringify(files);
+    const tooLarge = [{ at: 'fetch', reason: { name: 'sourceAnswer.tooLargeFetched', values: {} } }];
+    const kinds = [
+      [{ failure: 'timeout' }, { kind: 'timeout', message: null, reasons: null }],
+      [{ failure: 'threw', message: 'the distributor refused the key' }, { kind: 'threw', message: 'the distributor refused the key', reasons: null }],
+      [{ failure: 'too-large', reasons: tooLarge }, { kind: 'too-large', message: null, reasons: tooLarge }],
+    ];
+    for (const [given, recorded] of kinds) {
+      answers.push(given);
+      await later();
+      assert.deepEqual(records.of('exchange').failure, { at: clock.toISOString(), ...recorded }, recorded.kind);
+      assert.equal(JSON.stringify(files), standing, `${recorded.kind} changes nothing`);
+    }
+    answers.push({ answer: { posts: [{ key: 'r2', type: 'page', title: 'A page', date: '2026-12-01' }] } });
+    await later();
+    const invalid = records.of('exchange').failure;
+    assert.equal(invalid.kind, 'invalid');
+    assert.deepEqual(invalid.reasons.map(({ at }) => at), ['posts[0].type'], 'an invalid answer names what');
+    assert.equal(JSON.stringify(files), standing, 'invalid changes nothing');
+
+    const refusing = (url, init = {}) => (init.method === 'POST' ? Promise.resolve(new Response('{}', { status: 403 })) : get(url, init));
+    duty = sourceDuty({ store, site: () => described, forgejo: 'http://forgejo', repository: 'org/source', tokenOf: () => TOKEN, control: { run: async () => ({ answer: { posts: [release('r3')], state: { kept: false } } }) }, build: control, get: refusing, now: () => clock, warn: (line) => warned.push(line), pause: async () => {} });
+    await later();
+    assert.equal(records.of('exchange').failure.kind, 'not-saved');
+    assert.deepEqual(records.of('exchange').state, { kept: true }, 'the state of the last success stays');
+    assert.equal(pathOf('r3'), undefined);
+    assert.match(warned.at(-1), /^The data source exchange could not save what it gave: Forgejo answered 403/);
+  });
+
+  test('a run that would withdraw most of the source\'s posts is held, a later ordinary run ends the hold, and an Admin\'s confirmation writes it and leaves the build\'s yes', async () => {
+    answers.push({ answer: { posts: [release('r1'), release('r2'), release('r3')], rows: { 'share-price': { put: [price('2026-12-01', 1), price('2026-12-02', 2), price('2026-12-03', 3)] } }, state: 1 } });
+    await duty.run();
+    const paths = ['r1', 'r2', 'r3'].map(pathOf);
+    const withdrawing = { answer: { posts: [{ key: 'r1', withdrawn: true }, { key: 'r2', withdrawn: true }, { key: 'r3', withdrawn: true }], state: 2 } };
+    answers.push(withdrawing);
+    await later();
+    assert.equal(commits.length, 1, 'nothing of it is written');
+    const { held, state } = records.of('exchange');
+    assert.equal(state, 1, 'and its state is not kept');
+    assert.deepEqual({ at: held.at, posts: held.posts, datasets: held.datasets }, { at: clock.toISOString(), posts: { count: 3, total: 3 }, datasets: [] });
+
+    answers.push({ answer: { posts: [release('r4')], state: 3 } });
+    await later();
+    assert.equal(records.of('exchange').held, null, 'a later run that would not ends the hold');
+    assert.equal(commits.length, 2);
+    assert.equal(records.of('exchange').state, 3);
+
+    answers.push(withdrawing);
+    await later();
+    assert.deepEqual(records.of('exchange').held.posts, { count: 3, total: 4 }, 'three of four is most');
+    assert.deepEqual((await duty.confirm('exchange', 'anna')), { written: true });
+    assert.equal(commits.length, 3);
+    assert.equal(commits[2].message, 'Run the data source exchange, held back until anna confirmed it');
+    assert.deepEqual(changed(commits[2]), paths.map((path) => `delete ${path}`).sort());
+    assert.equal(records.of('exchange').held, null);
+    assert.equal(records.of('exchange').state, 2, 'its state is kept once it is written');
+    assert.deepEqual(control.grants(), { exchange: { posts: paths.map((path) => path.split('/')[1].replace(/\.md$/, '')), rows: {} } }, 'the yes is the build guard\'s, for exactly what it removes');
+    assert.deepEqual(await duty.confirm('exchange', 'anna'), { none: true }, 'and nothing is held any longer');
+  });
+
+  test('a run that would remove most of a dataset\'s rows is held, and one that still would takes its place', async () => {
+    answers.push({ answer: { rows: { 'share-price': { put: [price('2026-12-01', 1), price('2026-12-02', 2), price('2026-12-03', 3)] } } } });
+    await duty.run();
+    answers.push({ answer: { rows: { 'share-price': { remove: [{ date: '2026-12-01' }, { date: '2026-12-02' }] } } } });
+    await later();
+    answers.push({ answer: { rows: { 'share-price': { remove: [{ date: '2026-12-01' }, { date: '2026-12-02' }, { date: '2026-12-03' }] } } } });
+    await later();
+    const { held } = records.of('exchange');
+    assert.equal(held.at, clock.toISOString(), 'the later run held takes the earlier one\'s place');
+    assert.deepEqual(held.datasets, [{ name: 'share-price', label: 'Share price', count: 3, total: 3 }]);
+    await duty.confirm('exchange', 'anna');
+    assert.equal(textOf('datasets/share-price.csv'), 'date,close\n');
+    assert.deepEqual(control.grants().exchange.rows, { 'share-price': ['["2026-12-01"]', '["2026-12-02"]', '["2026-12-03"]'] });
+  });
+
+  test('runs no source while an Admin\'s purge waits or runs, and catches up once it has ended', async () => {
+    purging = true;
+    await duty.run();
+    assert.deepEqual(runs, []);
+    purging = false;
+    await later(1);
+    assert.equal(runs.length, 1);
+  });
+
+  test('a site that declares no source runs nothing and reaches nothing', async () => {
+    described = siteDescription({ ...declared, datasets: { 'share-price': { ...declared.datasets['share-price'], source: undefined } }, sources: undefined });
+    await duty.run();
+    await later(1440);
+    assert.deepEqual(runs, []);
+    assert.deepEqual(asked, []);
+  });
+});
+
+describe('an Admin\'s confirmation of a held run', () => {
+  const PEOPLE = {
+    'token anna': { login: 'anna', push: true },
+    'token ebba': { login: 'ebba', push: true },
+  };
+  let server;
+  let origin;
+  let confirmed;
+  let held;
+  let folder;
+
+  const get = async (url, init = {}) => {
+    const { pathname } = new URL(url);
+    const person = PEOPLE[init.headers?.authorization];
+    const answerOf = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+    if (pathname === '/api/v1/user') return person ? answerOf({ login: person.login, is_admin: false }) : answerOf({}, 401);
+    if (pathname === '/api/v1/repos/org/source') return person ? answerOf({ permissions: { push: person.push } }) : answerOf({}, 401);
+    if (pathname === '/api/v1/orgs/org/teams') return answerOf([{ id: 7, name: 'admins' }]);
+    if (pathname === '/api/v1/teams/7/members') return answerOf([{ login: 'anna' }]);
+    throw new Error(`nothing to say of ${url}`);
+  };
+  const confirm = async (name, who) => {
+    const answer = await fetch(`${origin}/_konzilo/sources/${name}/confirm`, { method: 'POST', headers: who ? { authorization: `token ${who}` } : {} });
+    return { status: answer.status, body: await answer.json() };
+  };
+
+  before(async () => {
+    folder = mkdtempSync(join(tmpdir(), 'konzilo-sources-confirm-'));
+    const sources = { confirm: async (name, by) => (held ? (confirmed.push({ name, by }), { written: true }) : { none: true }) };
+    const service = editorsService({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', rolesToken: 'roles', control: buildControl(join(folder, 'control')), site: () => site, sources, get, warn: () => {} });
+    server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
+    await new Promise((go) => server.listen(0, '127.0.0.1', go));
+    origin = `http://127.0.0.1:${server.address().port}`;
+  });
+  after(async () => {
+    server.closeAllConnections();
+    await new Promise((go) => server.close(go));
+    rmSync(folder, { recursive: true, force: true });
+  });
+  beforeEach(() => {
+    confirmed = [];
+    held = true;
+  });
+
+  test('an Admin confirms a source\'s held run, as who they are, an Editor cannot, and nothing held is said so', async () => {
+    assert.deepEqual(await confirm('exchange', 'ebba'), { status: 403, body: {} });
+    assert.deepEqual(await confirm('exchange', null), { status: 401, body: {} });
+    assert.deepEqual(confirmed, []);
+    assert.deepEqual(await confirm('exchange', 'anna'), { status: 200, body: { written: true } });
+    assert.deepEqual(confirmed, [{ name: 'exchange', by: 'anna' }]);
+    held = false;
+    assert.deepEqual(await confirm('exchange', 'anna'), { status: 409, body: { held: false } });
+    assert.equal((await confirm('unknown', 'anna')).status, 404);
+  });
+});

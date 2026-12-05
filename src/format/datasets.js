@@ -382,8 +382,9 @@ function stateOf(cells, given, where, problems) {
 export const rowShown = (row, dataset) => JSON.parse(rowKey(dataset, row.values)).join(KEY_JOINT);
 
 // Two rows by their key's values, column by column: a number by its size, a day, a moment and a
-// text by their characters' UTF-16 code units, false before true.
-function compareRows(a, b, key) {
+// text by their characters' UTF-16 code units, false before true; the order a dataset's rows are
+// sorted in.
+export function compareRows(a, b, key) {
   for (const name of key) {
     const one = a.values[name];
     const other = b.values[name];

@@ -1,17 +1,18 @@
 // What a site's builds leave behind, in one folder that the builder and the service share:
 // the build request, the record of the last build, the code of a deletion an operator has
-// confirmed, and the build log (ADR 0031); and what a purge needs of them, which the purge's own
+// confirmed, an Admin's yes to each data source's run held back, and the build log (ADR 0031); and what a purge needs of them, which the purge's own
 // program shares too (ADR 0078): two marks, one while a purge holds the builds back and one while
 // a build runs, so that neither runs while the other does. What the service asks of the purge's
 // program is in a folder the builder does not share (purge/control.js). Written whole and then
 // moved into place, so that a reader never meets half a file.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const REQUEST = 'build-request';
 const RECORD = 'published.json';
 const CONFIRMED = 'confirmed-deletion';
+const GRANTED = 'granted';
 const LOG = 'build-log.jsonl';
 const PURGING = 'purging';
 const BUILDING = 'building';
@@ -61,6 +62,27 @@ export function buildControl(folder) {
       rmSync(place(CONFIRMED));
       return code;
     },
+
+    // An Admin's yes to a data source's run held back, which the service wrote, as what it removes,
+    // { posts, rows }, as the build's deletion guard takes it (src/intake/guard.js), by the source's
+    // name, a later yes for the source in place of the one before. Each holds until a build has
+    // removed what it says, whichever build that is, since the build that runs as the service writes
+    // the run may read the source before it (ADR 0028).
+    grant: (name, granted) => whole(join(GRANTED, `${name}.json`), `${JSON.stringify(granted)}\n`),
+    grants: () => {
+      const folder = place(GRANTED);
+      if (!existsSync(folder)) return {};
+      const held = {};
+      for (const file of readdirSync(folder).filter((one) => one.endsWith('.json')).sort()) {
+        try {
+          held[file.slice(0, -'.json'.length)] = JSON.parse(readFileSync(join(folder, file), 'utf8'));
+        } catch {
+          // One being written, or written by another hand, says nothing.
+        }
+      }
+      return held;
+    },
+    ungrant: (name) => rmSync(place(join(GRANTED, `${name}.json`)), { force: true }),
 
     log: (line) => {
       mkdirSync(folder, { recursive: true });
