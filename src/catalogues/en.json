@@ -1596,6 +1596,7 @@
   "refusal.document-large": "the document {title} is larger than the 100 MB the site takes; save it smaller, and upload it again",
   "refusal.document-kind": "the document {title} is of none of the types the site takes as a document, PDF, JPEG, PNG and WebP; upload it as one of them",
   "refusal.document-type": "the document {title} has been published as a {was}, and its file is now a {type}, while a corrected file keeps its type, since the document’s address ends in it; upload the corrected file as a {was}, or add the new file to the document library as a document of its own",
+  "refusal.document-name-type": "the document {title} has the file {name}, but the file is a {type} and its name ends in another type; upload the file again",
   "refusal.document-plain": "the file of the document {title} is not in Git LFS, where the site takes a document’s file from, and uploading the same file again keeps it where it is; ask whoever runs the site to move it into Git LFS",
   "refusal.document-pointer": "the file of the document {title} is in the source as a pointer to it, and the build could not fetch it; upload it again in the document library, or tell whoever runs the site",
   "refusal.documents-most": "the field {field} takes at most {most} documents; choose fewer",

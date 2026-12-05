@@ -153,6 +153,7 @@ const cases = {
   'document-large': [() => withDocument({ documents: originalOf(PDF_BYTES, 100_000_001) }), { field: 'file' }],
   'document-kind': [() => withDocument({ documents: originalOf(Buffer.from('PK\x03\x04')) }), { field: 'file' }],
   'document-type': [() => run({ 'document-library/d0c000000001.json': documentEntry(), 'reports/aaaaaaaaaaaa.md': sourcePost({ title: 'A report', slug: 'a-report', status: 'published', file: 'd0c000000001' }) }, reports, { documents: originalOf(Buffer.from('\x89PNG\r\n\x1a\n', 'latin1')), ledger: { posts: {}, documents: { d0c000000001: { address: null, addresses: ['/documents/annual-report.pdf'] } } } }), { field: 'file' }],
+  'document-name-type': [() => withDocument({ documents: originalOf(Buffer.from('\x89PNG\r\n\x1a\n', 'latin1')) }), { field: 'file' }],
   'document-plain': [() => withDocument({ documents: () => ({ plain: true }) }), { field: 'file' }],
   'document-pointer': [() => withDocument({ documents: (path) => ({ ...originalOf()(path), head: () => null }) }), { field: 'file' }],
   'documents-most': [() => withDocument({ file: ['d0c000000001', 'd0c000000002'] }), { field: 'file' }],

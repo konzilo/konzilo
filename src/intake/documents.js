@@ -4,7 +4,7 @@
 // original's size and hash through the seam, from its LFS pointer, and asks for its first bytes
 // only for a document a published post names, and for the whole only when the file is written.
 
-import { documentAddress, documentFile, documentName, documentOfAddress, DOCUMENTS_FOLDER, documentTypeOf, factsFile, factsText, MOST_DOCUMENT_BYTES, PDF, readDocumentEntry } from '../format/documents.js';
+import { documentAddress, documentFile, documentName, documentOfAddress, DOCUMENTS_FOLDER, documentTypeOf, factsFile, factsText, MOST_DOCUMENT_BYTES, originalType, PDF, readDocumentEntry } from '../format/documents.js';
 import { masterFor } from './hands.js';
 import { fieldValued, say } from './words.js';
 
@@ -45,6 +45,9 @@ function readDocument(run, id) {
   // A corrected file keeps the type the document has been live with, since its address ends in it.
   const was = (run.ledger.documents?.[id]?.addresses ?? []).map(documentOfAddress).find((live) => live !== null && live.type !== type);
   if (was) return { reason: say('refusal.document-type', { title, was: typeWord(was.type), type: typeWord(type) }) };
+  // An original's name ends in the type its bytes are, as the editor and a data source name it, since
+  // what names a document by its original alone reads its type from the name (titles.js).
+  if (originalType(name) !== type) return { reason: say('refusal.document-name-type', { title, name, type: typeWord(type) }) };
   let cover = null;
   let coverFact = null;
   // An image document has no cover, whatever its entry holds.

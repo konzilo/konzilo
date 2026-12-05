@@ -1596,6 +1596,7 @@
   "refusal.document-large": "dokumentet {title} är större än de 100 MB som webbplatsen tar; spara det mindre och ladda upp det igen",
   "refusal.document-kind": "dokumentet {title} är av ingen av de typer som webbplatsen tar som dokument, PDF, JPEG, PNG och WebP; ladda upp det som en av dem",
   "refusal.document-type": "dokumentet {title} har publicerats som {was}, och filen är nu {type}, medan en rättad fil behåller sin typ, eftersom dokumentets adress slutar med den; ladda upp den rättade filen som {was}, eller lägg till den nya filen i dokumentbiblioteket som ett eget dokument",
+  "refusal.document-name-type": "dokumentet {title} har filen {name}, men filen är en {type} och namnet slutar på en annan typ; ladda upp filen igen",
   "refusal.document-plain": "filen till dokumentet {title} finns inte i Git LFS, där webbplatsen hämtar ett dokuments fil, och att ladda upp samma fil igen lämnar den där den är; be den som driver webbplatsen att flytta den till Git LFS",
   "refusal.document-pointer": "filen till dokumentet {title} finns i källan som en pekare till den, och bygget kunde inte hämta den; ladda upp den igen i dokumentbiblioteket, eller säg till den som driver webbplatsen",
   "refusal.documents-most": "fältet {field} tar högst {most} dokument; välj färre",
