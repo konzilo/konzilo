@@ -7,8 +7,10 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { readDataset, sourceRows, sourceText } from '../src/format/datasets.js';
+import { readDatasetFile, saveDataset } from '../src/cms/datasets/client.js';
 import { AT_ONCE, formOf, importOf, pageOf, rowsFound, rowsWithForm, rowsWithout } from '../src/cms/datasets/rows.js';
 import { siteDescription } from '../src/site-description.js';
+import { pause, rulesForgejo, SIGNED_IN, SOURCE } from './lib/rules-forgejo.js';
 
 const page = { label: 'Page', plural: 'Pages', collection: 'pages', address: '/{slug}/', elements: ['paragraph'] };
 const prices = {
@@ -154,5 +156,61 @@ describe('the table', () => {
     assert.deepEqual([pageOf(rows, 0).rows.length, pageOf(rows, 2).rows.length, pageOf(rows, 2).pages, pageOf(rows, 9).page], [AT_ONCE, 50, 3, 2]);
     assert.deepEqual(rowsFound(rows, 's24', dataset, one.languages, 'UTC').map(({ values }) => values.share), Array.from({ length: 10 }, (_, index) => `S24${index}`));
     assert.equal(rowsFound(rows, '  ', dataset, one.languages, 'UTC').length, 250);
+  });
+});
+
+describe('the dataset\'s source file, through Forgejo with the editor\'s credential', () => {
+  const dataset = one.datasets['share-price'];
+  const PATH = 'datasets/share-price.csv';
+  const TEXT = csv('date,share,close,halted,_status,_date', '2026-11-02,KNZ A,112.5,false,published,');
+  const saving = (forgejo, read, rows, more = {}) => saveDataset({ ...SOURCE, ask: forgejo.ask, pause, dataset, languages: one.languages, sha: read.sha, rows, message: 'Add the row', latestSave: async () => ({ account: { name: 'ebba' }, moment: '2026-12-05T10:00:00Z' }), ...more });
+
+  test('is read into its rows, with the version it is at, and as none where there is no file', async () => {
+    const read = await readDatasetFile({ ...SOURCE, get: rulesForgejo({ text: TEXT, path: PATH }).ask, dataset, languages: one.languages });
+    assert.equal(read.sha, 'sha-1');
+    assert.deepEqual(read.rows.map(({ values }) => values.share), ['KNZ A']);
+    assert.deepEqual(await readDatasetFile({ ...SOURCE, get: rulesForgejo({ path: PATH }).ask, dataset, languages: one.languages }), { sha: null, rows: [], problems: [] });
+    const broken = await readDatasetFile({ ...SOURCE, get: rulesForgejo({ text: csv('date,share,close,halted', '2026-11-02,KNZ A,x,'), path: PATH }).ask, dataset, languages: one.languages });
+    assert.deepEqual([broken.sha, broken.rows, broken.problems.map(({ reason }) => reason.name)], ['sha-1', [], ['refusal.value-number']]);
+  });
+
+  test('is saved by one commit in the exact form, with the editor\'s credential, over the version the page read', async () => {
+    const forgejo = rulesForgejo({ text: TEXT, path: PATH });
+    const read = await readDatasetFile({ ...SOURCE, get: forgejo.ask, dataset, languages: one.languages });
+    const made = rowsWithForm(read.rows, { form: { cells: { date: '2026-11-03', share: 'KNZ A', close: '113', halted: '' }, status: 'published', date: '' }, was: null }, dataset, one.languages, 'UTC');
+    assert.deepEqual(await saving(forgejo, read, made.rows), { saved: true });
+    assert.equal(forgejo.commits.length, 1);
+    const [commit] = forgejo.commits;
+    assert.equal(commit.message, 'Add the row');
+    assert.deepEqual(commit.files.map(({ operation, path, sha }) => [operation, path, sha]), [['update', PATH, 'sha-1']]);
+    assert.equal(forgejo.file().text, csv('date,share,close,halted,_status,_date', '2026-11-02,KNZ A,112.5,false,published,', '2026-11-03,KNZ A,113,,published,'));
+    assert.ok(forgejo.asked.every(({ authorization }) => authorization === SIGNED_IN));
+  });
+
+  test('makes the file where there is none', async () => {
+    const forgejo = rulesForgejo({ path: PATH });
+    const read = await readDatasetFile({ ...SOURCE, get: forgejo.ask, dataset, languages: one.languages });
+    const made = rowsWithForm(read.rows, { form: { cells: { date: '2026-11-03', share: 'KNZ A', close: '113', halted: '' }, status: 'draft', date: '' }, was: null }, dataset, one.languages, 'UTC');
+    assert.deepEqual(await saving(forgejo, read, made.rows), { saved: true });
+    assert.deepEqual(forgejo.commits[0].files.map(({ operation, sha }) => [operation, sha]), [['create', undefined]]);
+  });
+
+  test('is refused where the file was saved since the page read it, naming who saved it and when', async () => {
+    const forgejo = rulesForgejo({ text: TEXT, path: PATH, between: () => ({ text: `${TEXT}2026-11-04,KNZ A,1,,draft,\n` }) });
+    const read = await readDatasetFile({ ...SOURCE, get: forgejo.ask, dataset, languages: one.languages });
+    const answer = await saving(forgejo, read, read.rows);
+    assert.deepEqual(answer, { refusal: { name: 'datasets.refusedLater', values: { account: 'ebba', moment: { moment: '2026-12-05T10:00:00.000Z' } } } });
+    assert.equal(forgejo.commits.length, 0);
+  });
+
+  test('is made again where Forgejo turned it away, and done where it went in all the same', async () => {
+    const turned = rulesForgejo({ text: TEXT, path: PATH, answers: [409, 201] });
+    const read = await readDatasetFile({ ...SOURCE, get: turned.ask, dataset, languages: one.languages });
+    assert.deepEqual(await saving(turned, read, []), { saved: true });
+    assert.equal(turned.commits.length, 1);
+    const inAnyway = rulesForgejo({ text: TEXT, path: PATH, answers: ['in'] });
+    const again = await readDatasetFile({ ...SOURCE, get: inAnyway.ask, dataset, languages: one.languages });
+    assert.deepEqual(await saving(inAnyway, again, []), { saved: true });
+    assert.equal(inAnyway.commits.length, 1);
   });
 });
