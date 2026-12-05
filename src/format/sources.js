@@ -371,7 +371,7 @@ const isBase64 = (value) => typeof value === 'string' && value !== '' && value.l
 // The first bytes of a file in base64.
 const headOf = (base64) => Uint8Array.from(atob(base64.slice(0, 64)), (char) => char.charCodeAt(0));
 
-// A file's name alone, which names no folder and steps out of none: no `/`, no `\\` and no `..`.
+// A file's name alone, which names no folder and steps out of none: no `/`, no `\` and no `..`.
 // The original is named by its bytes' type whatever the name ends in (documentOriginalName()).
 const isFileName = (name) => !/[/\\]/.test(name) && !name.includes('..');
 
