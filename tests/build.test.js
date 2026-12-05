@@ -783,6 +783,26 @@ describe('a build', () => {
     assert.deepEqual(Object.keys(site.control.grants()), ['calendar'], 'the yes it used is spent, and the other waits');
   });
 
+  test('tells the site\'s build when each data source last succeeded, as the service wrote it, and builds again when that changed', async () => {
+    const given = [];
+    let site;
+    const astro = async (options = {}) => {
+      given.push(options.environment?.KONZILO_SOURCE_SUCCESSES);
+      return site.astro();
+    };
+    site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
+    await site.build({ astro })();
+    assert.deepEqual(given, ['{}'], 'none before a first success');
+    site.control.writeSuccesses({ exchange: '2026-12-01T17:30:00.000Z' });
+    // A release is named by the second it was started in, and the source's commit.
+    await new Promise((go) => setTimeout(go, 1100));
+    const record = await site.build({ astro })();
+    assert.deepEqual(given.at(-1), '{"exchange":"2026-12-01T17:30:00.000Z"}', 'built again for it, though nothing else changed');
+    assert.equal(record.reason, null);
+    await site.build({ astro })();
+    assert.equal(given.length, 2, 'and not again while nothing changed');
+  });
+
   test('costs visitors nothing when the content repository cannot be reached', async () => {
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
     await site.build()();
@@ -827,6 +847,7 @@ describe('a build', () => {
       siteFolder: site.siteFolder,
       roles: site.roles,
       intake: site.intake,
+      successes: () => ({ exchange: '2026-12-01T17:30:00.000Z' }),
       astro: async (given) => {
         asked.push(given);
         rmSync(given.built, { recursive: true, force: true });
@@ -838,7 +859,7 @@ describe('a build', () => {
       },
     });
     const made = await make({ id: 'AAAAAAAAAAAAAAAAAAAAAA', path: 'articles/bbbbbbbbbbbb.md' });
-    assert.deepEqual(asked.map(({ args, environment }) => ({ args, environment })), [{ args: ['--base', '/share/AAAAAAAAAAAAAAAAAAAAAA/', '--outDir', './share-dist'], environment: { KONZILO_CONTENT: './share-content' } }]);
+    assert.deepEqual(asked.map(({ args, environment }) => ({ args, environment })), [{ args: ['--base', '/share/AAAAAAAAAAAAAAAAAAAAAA/', '--outDir', './share-dist'], environment: { KONZILO_CONTENT: './share-content', KONZILO_SOURCE_SUCCESSES: '{"exchange":"2026-12-01T17:30:00.000Z"}' } }], 'told when each data source last succeeded, as the public build was');
     assert.equal(made.address, '/shared/');
     assert.deepEqual(made.headers, [['Content-Security-Policy', "default-src 'self'"], ['X-Content-Type-Options', 'nosniff']]);
     assert.equal(readFileSync(join(made.pages, 'shared', 'index.html'), 'utf8'), 'first.md shared.md');

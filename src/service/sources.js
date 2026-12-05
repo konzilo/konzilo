@@ -196,10 +196,15 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     }
     if (granted && changed) build.grant(name, plan.granted);
     records.succeeded(name, { at, ran, state, changed, items: plan.items, gone: plan.gone });
+    leaveSuccesses();
     return { written: true };
   };
 
   const moment = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+  // When each source last succeeded, left for the build, which tells the site's build, so that a
+  // template can say how new a source's data is.
+  const leaveSuccesses = () => build.writeSuccesses(Object.fromEntries(records.all().filter(({ successAt }) => successAt !== null).map(({ name, successAt }) => [name, successAt])));
 
   // One run of the source `name`, as `described` declares it.
   const runOne = async (name, described) => {
@@ -236,6 +241,13 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     const { runAt } = records.of(name);
     return runAt === null || at - new Date(runAt).getTime() >= every * 60_000 - 5000;
   };
+
+  // Left at the start too, as the service's data may have come back from an archive without it.
+  try {
+    leaveSuccesses();
+  } catch (error) {
+    warn(`When each data source last succeeded could not be left for the build: ${error.message}`);
+  }
 
   // A run asked for while one is running is the one running.
   let running = null;

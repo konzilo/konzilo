@@ -70,7 +70,8 @@
 //
 // A template asks dataset() for a dataset the site declares, its columns and its rows typed in
 // the page's language, and a site's component with an attribute of the type `dataset` is handed
-// the dataset it names (datasets.js).
+// the dataset it names (datasets.js). It asks lastSuccess() when a data source last succeeded, as
+// the build knew it (sources.js).
 //
 // A template places a form the site description declares with Form.astro, and
 // every page's script file sends it where JavaScript runs (forms.js). Every build
@@ -140,6 +141,7 @@ import { INTEGRATION_NAME } from './integration-name.js';
 export { bodyTree } from './body-tree.js';
 export { collections } from './collections.js';
 export { dataset } from './datasets.js';
+export { lastSuccess } from './sources.js';
 export { publicSite } from './public-site.js';
 export { securityHeaders } from './security-headers.js';
 export { contentSecurityPolicy, policyText, releaseCode } from './content-security-policy.js';

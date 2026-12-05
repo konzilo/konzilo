@@ -297,6 +297,18 @@ describe('the data sources\' duty', () => {
     assert.deepEqual(control.grants().exchange.rows, { 'share-price': ['["2026-12-01"]', '["2026-12-02"]', '["2026-12-03"]'] });
   });
 
+  test('each success is left for the build, so that a template can say how new a source\'s data is, and a failure leaves it as it was', async () => {
+    assert.deepEqual(control.successes(), {});
+    await duty.run();
+    const first = clock.toISOString();
+    assert.deepEqual(control.successes(), { exchange: first });
+    answers.push({ failure: 'timeout' });
+    await later();
+    assert.deepEqual(control.successes(), { exchange: first });
+    await later();
+    assert.deepEqual(control.successes(), { exchange: clock.toISOString() });
+  });
+
   test('a source turned off is not run at its interval, and its posts stay as they are, until it is turned on', async () => {
     answers.push({ answer: { posts: [release('r1')], state: 1 } });
     await duty.run();

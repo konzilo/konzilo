@@ -1,6 +1,7 @@
 // What a site's builds leave behind, in one folder that the builder and the service share:
 // the build request, the record of the last build, the code of a deletion an operator has
-// confirmed, an Admin's yes to each data source's run held back, and the build log (ADR 0031); and what a purge needs of them, which the purge's own
+// confirmed, an Admin's yes to each data source's run held back, when each data source last
+// succeeded, and the build log (ADR 0031); and what a purge needs of them, which the purge's own
 // program shares too (ADR 0078): two marks, one while a purge holds the builds back and one while
 // a build runs, so that neither runs while the other does. What the service asks of the purge's
 // program is in a folder the builder does not share (purge/control.js). Written whole and then
@@ -13,6 +14,7 @@ const REQUEST = 'build-request';
 const RECORD = 'published.json';
 const CONFIRMED = 'confirmed-deletion';
 const GRANTED = 'granted';
+const SUCCESSES = 'source-successes.json';
 const LOG = 'build-log.jsonl';
 const PURGING = 'purging';
 const BUILDING = 'building';
@@ -83,6 +85,19 @@ export function buildControl(folder) {
       return held;
     },
     ungrant: (name) => rmSync(place(join(GRANTED, `${name}.json`)), { force: true }),
+
+    // When each data source last succeeded, as the service keeps it, { <name>: <moment> }, which the
+    // service writes after each success, and which a build hands the site's build, so that a
+    // template can say how new a source's data is (ADR 0079); {} before a first.
+    writeSuccesses: (successes) => whole(SUCCESSES, `${JSON.stringify(successes)}\n`),
+    successes: () => {
+      try {
+        const read = JSON.parse(readFileSync(place(SUCCESSES), 'utf8'));
+        return read !== null && typeof read === 'object' && !Array.isArray(read) ? read : {};
+      } catch {
+        return {};
+      }
+    },
 
     log: (line) => {
       mkdirSync(folder, { recursive: true });
