@@ -11,7 +11,7 @@
 // (intake/resolve.js), never one worked out beside it.
 
 import { headingAnchorOf } from '../format/body.js';
-import { DOCUMENT, documentAddress, entrySlug, entryTitle } from '../format/documents.js';
+import { DOCUMENT, documentAddress, entryOriginals, entrySlug, entryTitle, originalType } from '../format/documents.js';
 import { otherAddressesIn } from '../intake/post-file.js';
 import { postParts } from '../intake/source.js';
 import { reader as siteReader } from '../intake/reader.js';
@@ -66,8 +66,9 @@ function termIn(text) {
 
 // What an entry of the document library says of its document: { title, address }, its title in
 // `locales`' first that has one, the site's main language first, else its ID, and the address it
-// is published at, or null where its slug is none. An entry the library would refuse is listed
-// still, and a link to it refused when its post is published.
+// is published at, by its slug and the type its original's name ends in, or null where it has no
+// slug or no such original. An entry the library would refuse is listed still, and a link to it
+// refused when its post is published.
 function documentIn(text, locales) {
   let entry;
   try {
@@ -76,7 +77,9 @@ function documentIn(text, locales) {
     return { title: null, address: null };
   }
   const slug = entrySlug(entry);
-  return { title: entryTitle(entry?.title, locales)?.text ?? null, address: slug === null ? null : documentAddress(slug) };
+  const [original] = entryOriginals(entry);
+  const type = original === undefined ? null : originalType(original);
+  return { title: entryTitle(entry?.title, locales)?.text ?? null, address: slug === null || type === null ? null : documentAddress(slug, type) };
 }
 
 // Where a source file stands among the posts, terms and documents of `site` (as checked) that a

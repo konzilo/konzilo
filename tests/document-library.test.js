@@ -1,6 +1,6 @@
 // The document library in the editor (ADR 0063), what can be told without a browser: what a file
-// chosen is refused for before anything is sent, a PDF by its first bytes and at most 100 MB; the
-// name its original gets, which the same file always gets; the size its cover is drawn at; what the
+// chosen is refused for before anything is sent, a PDF, a JPEG, a PNG or a WebP by its first bytes,
+// at most 100 MB, and a correction of the type the document has; the name its original gets, which the same file always gets; the size its cover is drawn at; what the
 // list says of an entry beside its title; and the refusal of a deletion while a published or
 // scheduled post names the document, which a draft never stops.
 
@@ -9,37 +9,61 @@ import { createHash } from 'node:crypto';
 import { describe, test } from 'node:test';
 
 import { aboutMarks, aboutWords, deletionRefusal, documentsFrom } from '../src/cms/document/library.js';
-import { coverScale, documentProblem, MOST_COVER_PIXELS } from '../src/cms/document/upload.js';
-import { uploadedName } from '../src/format/masters.js';
+import { coverScale, documentChoice, MOST_COVER_PIXELS } from '../src/cms/document/upload.js';
+import { documentOriginalName } from '../src/format/documents.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 
 const PDF = new File([Buffer.from('%PDF-1.7\n%%EOF\n')], 'Annual report 2026.PDF');
 
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+const PNG = Buffer.from('\x89PNG\r\n\x1a\n\x00\x00', 'latin1');
+const WEBP = Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 ', 'latin1');
+
 describe('a file chosen as a document', () => {
-  test('is taken as a PDF by its first bytes, whatever its name says', async () => {
+  test('is taken as a PDF, a JPEG, a PNG or a WebP by its first bytes, whatever its name says', async () => {
     useInterfaceLanguage('en');
-    assert.equal(await documentProblem(PDF), null);
-    assert.equal(await documentProblem(new File([Buffer.from('%PDF-1.4')], 'named.txt')), null);
-    assert.equal(await documentProblem(new File([Buffer.from('<html>')], 'report.pdf')), 'The file is no PDF, the one kind of document the site takes.');
-    assert.equal(await documentProblem(new File([], 'empty.pdf')), 'The file is no PDF, the one kind of document the site takes.');
+    assert.deepEqual(await documentChoice(PDF), { type: 'pdf' });
+    assert.deepEqual(await documentChoice(new File([Buffer.from('%PDF-1.4')], 'named.txt')), { type: 'pdf' });
+    assert.deepEqual(await documentChoice(new File([JPEG], 'photo.png')), { type: 'jpeg' });
+    assert.deepEqual(await documentChoice(new File([PNG], 'chart')), { type: 'png' });
+    assert.deepEqual(await documentChoice(new File([WEBP], 'scan.webp')), { type: 'webp' });
+    const none = 'The file is of none of the types the site takes as a document: PDF, JPEG, PNG and WebP.';
+    assert.deepEqual(await documentChoice(new File([Buffer.from('<html>')], 'report.pdf')), { problem: none });
+    assert.deepEqual(await documentChoice(new File([Buffer.from('GIF89a')], 'moving.gif')), { problem: none });
+    assert.deepEqual(await documentChoice(new File([], 'empty.pdf')), { problem: none });
+    useInterfaceLanguage('sv');
+    assert.deepEqual(await documentChoice(new File([Buffer.from('<html>')], 'report.pdf')), { problem: 'Filen är av ingen av de typer som webbplatsen tar som dokument: PDF, JPEG, PNG och WebP.' });
+  });
+
+  test('as a corrected file is refused where it is of another type than the document\'s, since its address ends in it', async () => {
+    useInterfaceLanguage('en');
+    assert.deepEqual(await documentChoice(new File([PNG], 'chart.png'), 'png'), { type: 'png' });
+    assert.deepEqual(await documentChoice(new File([PNG], 'chart.png'), 'pdf'), { problem: 'A corrected file keeps the document’s type, since its address ends in it, and this file is a PNG, not a PDF. Add it to the document library as a document of its own.' });
+    useInterfaceLanguage('sv');
+    assert.deepEqual(await documentChoice(PDF, 'webp'), { problem: 'En rättad fil behåller dokumentets typ, eftersom adressen slutar med den, och den här filen är PDF, inte WebP. Lägg till den i dokumentbiblioteket som ett eget dokument.' });
   });
 
   test('is refused over 100 MB, 100,000,000 bytes, as every size the site writes is counted, before its bytes are read', async () => {
     useInterfaceLanguage('en');
     const large = { size: 100_000_001, slice: () => assert.fail('nothing is read') };
-    assert.equal(await documentProblem(large), 'The file is larger than the 100\u00a0MB the site takes.');
+    assert.deepEqual(await documentChoice(large), { problem: 'The file is larger than the 100\u00a0MB the site takes.' });
     const most = new File([Buffer.from('%PDF-1.7')], 'most.pdf');
     Object.defineProperty(most, 'size', { value: 100_000_000 });
-    assert.equal(await documentProblem(most), null);
+    assert.deepEqual(await documentChoice(most), { type: 'pdf' });
     useInterfaceLanguage('sv');
-    assert.equal(await documentProblem(large), 'Filen är större än de 100\u00a0MB som webbplatsen tar emot.');
+    assert.deepEqual(await documentChoice(large), { problem: 'Filen är större än de 100\u00a0MB som webbplatsen tar emot.' });
   });
 
-  test('gets its original\'s name as an uploaded image\'s, so that the same file twice is one original', async () => {
+  test('gets its original\'s name as an uploaded image\'s, ending in its type, so that the same file twice is one original', async () => {
     const bytes = new Uint8Array(await PDF.arrayBuffer());
     const hash = createHash('sha256').update(bytes).digest('hex');
-    assert.equal(await uploadedName(PDF.name, bytes), `annual-report-2026-${hash.slice(0, 10)}.pdf`);
-    assert.equal(await uploadedName('Ångström – Översikt.pdf', bytes), `angstrom-oversikt-${hash.slice(0, 10)}.pdf`);
+    assert.equal(await documentOriginalName(PDF.name, bytes), `annual-report-2026-${hash.slice(0, 10)}.pdf`);
+    assert.equal(await documentOriginalName('Ångström – Översikt.pdf', bytes), `angstrom-oversikt-${hash.slice(0, 10)}.pdf`);
+    const sha = (given) => createHash('sha256').update(given).digest('hex').slice(0, 10);
+    assert.equal(await documentOriginalName('Photo.JPG', JPEG), `photo-${sha(JPEG)}.jpeg`);
+    assert.equal(await documentOriginalName('chart.png', PNG), `chart-${sha(PNG)}.png`);
+    assert.equal(await documentOriginalName('Scan', WEBP), `scan-${sha(WEBP)}.webp`);
+    assert.equal(await documentOriginalName('moving.gif', Buffer.from('GIF89a')), null);
   });
 
   test('has its first page drawn at the upload\'s longest side, within what any canvas takes', () => {

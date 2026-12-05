@@ -1,10 +1,12 @@
-// A document (ADR 0022, ADR 0063): an original in the source repository's `documents/`, in Git
-// LFS, which an entry of the document library names, published as `documents/<slug>.pdf` in the
-// content folder, with its facts in `documents/<slug>.json`, while a published post names it. What
+// A document (ADR 0022, ADR 0063, ADR 0081): an original in the source repository's `documents/`, in
+// Git LFS, which an entry of the document library names, a PDF, a JPEG, a PNG or a WebP, published as
+// `documents/<slug>.<type>` in the content folder, with its facts in `documents/<slug>.json`, while a
+// published post names it. What
 // the intake, the editor and the build all read of one, which reads bytes and values and nothing
 // else, so that each can have it.
 
-import { MEDIA_FOLDER, mediaOriginal } from './masters.js';
+import { hashDigits, MEDIA_FOLDER, mediaOriginal, stemOf } from './masters.js';
+import { isPdf, kindOf } from './originals.js';
 
 // Where the source repository keeps the document library, which no type or taxonomy may take.
 export const DOCUMENT_LIBRARY_FOLDER = 'document-library';
@@ -31,27 +33,54 @@ export const namesDocuments = (types) => Object.values(types).some((type) => typ
 // counted (documentSizeText()).
 export const MOST_DOCUMENT_BYTES = 100_000_000;
 
-// The one type of document the site takes, by its word in the facts file.
+// The types of document the site takes, by their words in the facts file, each with the media type
+// it is served as. A document's address, its published file and its original's name end in its word.
+const MEDIA_TYPES = Object.freeze({ pdf: 'application/pdf', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' });
+export const DOCUMENT_TYPES = Object.freeze(Object.keys(MEDIA_TYPES));
 export const PDF = 'pdf';
+
+// Whether `type` is a type of document the site takes, by its word.
+export const isDocumentType = (type) => Object.hasOwn(MEDIA_TYPES, type);
+
+// The type of document `bytes` are by their first bytes, whatever a name says, its word, or null for
+// a file of no type the site takes as a document.
+export function documentTypeOf(bytes) {
+  if (isPdf(bytes)) return PDF;
+  const kind = kindOf(bytes);
+  return isDocumentType(kind) ? kind : null;
+}
 
 // A document's slug, as an entry of the document library gives it and its address and its files in
 // the content folder name it.
 export const DOCUMENT_SLUG = /^[a-z0-9_-]+$/;
 
-// The address a document is published at, which stays when its file is corrected.
-export const documentAddress = (slug) => `/${DOCUMENTS_FOLDER}/${slug}.pdf`;
+// A document's file name, by its slug and its type, as its address, its published file and its
+// headers name it: `<slug>.<type>`.
+export const documentName = (slug, type) => `${slug}.${type}`;
 
-// The headers a document is served with, its file named `name`, wherever it is served: a PDF by
-// that type alone, never sniffed as another; under a policy of its own, a bare sandbox, so that
-// script in it never runs in the site's origin; shown in the browser's tab, saved by its own name;
-// and asked again of the server each time a cache would show it, so that a correction is never
-// missed (ADR 0051). With them goes its ETag, documentTag().
-export const documentHeaders = (name) => [
-  ['Content-Type', 'application/pdf'],
+// The address a document is published at, which stays when its file is corrected, since a corrected
+// file keeps its type.
+export const documentAddress = (slug, type) => `/${DOCUMENTS_FOLDER}/${documentName(slug, type)}`;
+
+// The headers every type of document has alike, its file named `name`.
+const sharedHeaders = (name) => [
   ['X-Content-Type-Options', 'nosniff'],
   ['Content-Security-Policy', 'sandbox'],
   ['Content-Disposition', `inline; filename="${name}"`],
   ['Cache-Control', 'public, no-cache'],
+];
+
+// The type a file's name ends in, its word as the name has it, or null.
+const typeOfName = (name) => /\.([a-z]+)$/.exec(String(name))?.[1] ?? null;
+
+// The headers a document is served with, its file named `name`, `<slug>.<type>`, wherever it is
+// served: its media type by its name's type alone, never sniffed as another; under a policy of its
+// own, a bare sandbox, so that script in a PDF never runs in the site's origin; shown in the browser's
+// tab, saved by its own name; and asked again of the server each time a cache would show it, so that
+// a correction is never missed (ADR 0051). With them goes its ETag, documentTag().
+export const documentHeaders = (name) => [
+  ['Content-Type', MEDIA_TYPES[typeOfName(name)]],
+  ...sharedHeaders(name),
 ];
 
 // A document's ETag, strong, from its original's SHA-256, so that a correction changes it.
@@ -60,21 +89,47 @@ export const documentTag = (hash) => `"${hash}"`;
 // Where `_headers` names the file below the section's path, as static hosts read it.
 export const SPLAT = ':splat';
 
-// The documents' section of a release's `_headers` (security-headers.js), each document's file
-// named as its address names it.
-export const DOCUMENT_HEADERS = Object.freeze({ path: `/${DOCUMENTS_FOLDER}/*`, headers: documentHeaders(SPLAT) });
+// The documents' sections of a release's `_headers` (security-headers.js): every document's headers
+// but its type, its file named as its address names it; and each type's own, its `Content-Type`
+// alone, for the files whose names end in it, which a host adds to the first.
+export const DOCUMENT_HEADERS = Object.freeze({ path: `/${DOCUMENTS_FOLDER}/*`, headers: sharedHeaders(SPLAT) });
+export const documentTypeHeaders = (type) => Object.freeze({ path: `/${DOCUMENTS_FOLDER}/*.${type}`, headers: [['Content-Type', MEDIA_TYPES[type]]] });
 
 // The content folder's files of a document: its published file and its facts.
-export const documentFile = (slug) => `${DOCUMENTS_FOLDER}/${slug}.pdf`;
+export const documentFile = (slug, type) => `${DOCUMENTS_FOLDER}/${documentName(slug, type)}`;
 export const factsFile = (slug) => `${DOCUMENTS_FOLDER}/${slug}.json`;
 
-// The slug of a document an address names, `/documents/<slug>.pdf` or as a content file names
-// it, or null.
-export function slugOfAddress(address) {
-  if (typeof address !== 'string') return null;
-  const [folder, name] = /^(?:\/|(?:\.\.\/)*)([^/]*)\/([^/]*)\.pdf$/.exec(address)?.slice(1) ?? [];
-  return folder === DOCUMENTS_FOLDER && DOCUMENT_SLUG.test(name) ? name : null;
+// The document a file's name names, `<slug>.<type>`, as the ledger lists it: { slug, type, name },
+// or null.
+export function documentOfName(name) {
+  const [, slug, type] = /^([^/]*)\.([a-z]+)$/.exec(typeof name === 'string' ? name : '') ?? [];
+  return slug !== undefined && DOCUMENT_SLUG.test(slug) && isDocumentType(type) ? { slug, type, name } : null;
 }
+
+// The document an address names, `/documents/<slug>.<type>` or as a content file names it,
+// `documents/<slug>.<type>` or `../documents/<slug>.<type>`: { slug, type, name }, or null.
+export function documentOfAddress(address) {
+  if (typeof address !== 'string') return null;
+  const [folder, name] = /^(?:\/|(?:\.\.\/)*)([^/]*)\/([^/]*)$/.exec(address)?.slice(1) ?? [];
+  return folder === DOCUMENTS_FOLDER ? documentOfName(name) : null;
+}
+
+// The name an original uploaded as `name`, its `bytes` a document by their first bytes, is given:
+// `<stem>-<ten hex digits>.<type>`, the digits of its SHA-256 (hashDigits), so that the same file
+// uploaded twice is one original; or null for bytes of no type the site takes as a document.
+// `digest`: SHA-256 as Web Crypto gives it, which the editor and Node both have.
+export async function documentOriginalName(name, bytes, digest = (given) => globalThis.crypto.subtle.digest('SHA-256', given)) {
+  const type = documentTypeOf(bytes);
+  if (type === null) return null;
+  const hex = [...new Uint8Array(await digest(bytes))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `${stemOf(name)}-${hashDigits(hex)}.${type}`;
+}
+
+// The type an original's name ends in, by its word, or null.
+export const originalType = (name) => {
+  const type = typeOfName(name);
+  return isDocumentType(type) ? type : null;
+};
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const filled = (value) => typeof value === 'string' && value.trim() !== '';
@@ -169,8 +224,9 @@ export function readDocumentEntry(value, locales) {
 }
 
 // A document's facts file, `documents/<slug>.json`: its title, its type, its size in bytes, its
-// pages, its original's SHA-256, and its cover, a master and its alt text, or null.
-export const factsText = ({ title, size, pages, hash, cover }) => `${JSON.stringify({ title, type: PDF, size, pages, hash, cover }, null, 2)}\n`;
+// pages, its original's SHA-256, and its cover, a master and its alt text, or null. An image
+// document has neither pages nor a cover.
+export const factsText = ({ title, type, size, pages, hash, cover }) => `${JSON.stringify({ title, type, size, pages: type === PDF ? pages : null, hash, cover: type === PDF ? cover : null }, null, 2)}\n`;
 
 // A document's SHA-256, its original's, as its facts file and a release's list of its documents
 // write it.
@@ -187,7 +243,7 @@ export function readFacts(text) {
   } catch {
     return null;
   }
-  if (!isObject(facts) || facts.type !== PDF || !(Number.isSafeInteger(facts.size) && facts.size >= 0) || typeof facts.hash !== 'string' || !DOCUMENT_HASH.test(facts.hash)) return null;
+  if (!isObject(facts) || !isDocumentType(facts.type) || !(Number.isSafeInteger(facts.size) && facts.size >= 0) || typeof facts.hash !== 'string' || !DOCUMENT_HASH.test(facts.hash)) return null;
   return { title: facts.title, type: facts.type, size: facts.size, pages: facts.pages ?? null, hash: facts.hash, cover: facts.cover ?? null };
 }
 

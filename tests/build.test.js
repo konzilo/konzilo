@@ -18,7 +18,7 @@ import { TookTooLong } from '../src/build/command.js';
 import { buildControl } from '../src/build/record.js';
 import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
-import { DOCUMENT_HEADERS } from '../src/format/documents.js';
+import { DOCUMENT_HEADERS, documentTypeHeaders } from '../src/format/documents.js';
 import { publishStatus } from '../src/build/status.js';
 import { STOPPED } from '../src/intake/guard.js';
 import { wordsIn } from '../src/refusals.js';
@@ -660,9 +660,9 @@ describe('a build', () => {
       }
       return built;
     };
-    const release = { 'index.html': 'start', 'documents/report.pdf': '%PDF-1.7', _headers: headersFile([['X-Content-Type-Options', 'nosniff']], [DOCUMENT_HEADERS]), _documents: `/documents/report.pdf ${hash}\n` };
+    const release = { 'index.html': 'start', 'documents/report.pdf': '%PDF-1.7', _headers: headersFile([['X-Content-Type-Options', 'nosniff']], [DOCUMENT_HEADERS, documentTypeHeaders('pdf')]), _documents: `/documents/report.pdf ${hash}\n` };
     await site.build({ astro: async () => made(release) })();
-    assert.match(readFileSync(join(site.root, 'public/current/web-rules.caddy'), 'utf8'), new RegExp(`\`/documents/report\\.pdf\` \`report\\.pdf\` \`"${hash}"\``));
+    assert.match(readFileSync(join(site.root, 'public/current/web-rules.caddy'), 'utf8'), new RegExp(`\`/documents/report\\.pdf\` \`report\\.pdf\` \`"${hash}"\` \`application/pdf\``));
     assert.equal(existsSync(join(site.root, 'public/current/pages/_documents')), false);
     const first = statSync(join(site.root, 'public/current/pages/documents/report.pdf')).ino;
     site.save({ 'articles/aaaaaaaaaaaa.md': post('first', {}, 'New words.') });
@@ -825,14 +825,14 @@ describe('a build', () => {
         writeFileSync(join(given.built, 'documents/left-over.pdf'), '%PDF-1.7\nleft over\n');
         mkdirSync(join(given.built, 'documents/more'));
         writeFileSync(join(given.built, 'documents/more/other.pdf'), '%PDF-1.7\nother\n');
-        writeFileSync(join(given.built, '_headers'), headersFile([['X-Content-Type-Options', 'nosniff']], [DOCUMENT_HEADERS]));
+        writeFileSync(join(given.built, '_headers'), headersFile([['X-Content-Type-Options', 'nosniff']], [DOCUMENT_HEADERS, documentTypeHeaders('pdf')]));
         return given.built;
       },
     });
     const made = await make({ id: 'AAAAAAAAAAAAAAAAAAAAAA', path: 'reports/bbbbbbbbbbbb.md' });
     assert.deepEqual(readdirSync(join(made.pages, 'documents')), ['shared-report.pdf']);
     assert.equal(readFileSync(join(made.pages, 'documents/shared-report.pdf'), 'utf8'), '%PDF-1.7\nshared\n');
-    assert.deepEqual(made.documents, [{ address: '/documents/shared-report.pdf', name: 'shared-report.pdf', hash: createHash('sha256').update('%PDF-1.7\nshared\n').digest('hex') }]);
+    assert.deepEqual(made.documents, [{ address: '/documents/shared-report.pdf', name: 'shared-report.pdf', type: 'pdf', hash: createHash('sha256').update('%PDF-1.7\nshared\n').digest('hex') }]);
     assert.deepEqual(made.headers, [['X-Content-Type-Options', 'nosniff']]);
     assert.equal(existsSync(join(made.pages, '_documents')), false);
   });
@@ -1046,7 +1046,9 @@ describe('the repositories and Git LFS', () => {
     const { asked, command } = recording();
     const content = contentRepository({ remote: `file://${remote}`, folder: join(folder, `content-${count}`), access: access(), command });
     await content.prepare();
-    assert.equal(readFileSync(join(content.folder, '.gitattributes'), 'utf8'), 'documents/*.pdf filter=lfs diff=lfs merge=lfs -text\n');
+    assert.equal(readFileSync(join(content.folder, '.gitattributes'), 'utf8'), ['pdf', 'jpeg', 'png', 'webp'].map((type) => `documents/*.${type} filter=lfs diff=lfs merge=lfs -text\n`).join(''));
+    for (const name of ['report.pdf', 'photo.jpeg', 'chart.png', 'scan.webp']) assert.match(git(content.folder, 'check-attr', 'filter', '--', `documents/${name}`), /: filter: lfs$/m, name);
+    for (const name of ['report.json', '../media/photo-0123456789.webp']) assert.match(git(content.folder, 'check-attr', 'filter', '--', `documents/${name}`), /: filter: unspecified$/m, name);
     mkdirSync(join(content.folder, 'documents'));
     writeFileSync(join(content.folder, 'documents/report.pdf'), '%PDF-1.7\n');
     await content.commit('Publish');

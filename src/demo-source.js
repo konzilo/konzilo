@@ -5,7 +5,7 @@
 // that the two cannot tell different stories, and a local copy's Forgejo starts with it.
 // A post dated after the moment it is read is scheduled for its date, and one whose
 // frontmatter says `status: draft` is a draft, whatever its date (ADR 0025).
-// A document, `documents/<slug>.pdf` with its facts, is what an editor's upload leaves: an entry
+// A document, `documents/<slug>.<type>` with its facts, is what an editor's upload leaves: an entry
 // of the document library, its original and its cover, named by the entry's ID wherever a post
 // names it (ADR 0025).
 // An ID comes from the file's place, so that seeding twice gives the same files.
@@ -18,7 +18,7 @@ import { isObject } from './checks.js';
 import { isDraft, isScheduled, readPost } from './demo-content.js';
 import { addressTemplate, contentValues, publicAddress, publishedTermPath } from './format/addresses.js';
 import { pageTypeOf } from './format/built-in-types.js';
-import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER, documentAddress, factsFile } from './format/documents.js';
+import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER, documentAddress, documentOfAddress, factsFile } from './format/documents.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from './format/post-status.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER, stemOf } from './format/masters.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from './format/not-found.js';
@@ -54,22 +54,23 @@ const termsIn = (published) => (collection, name) => {
   return found ? JSON.parse(found.content) : null;
 };
 
-// The demo content's documents, each `documents/<slug>.pdf` with its facts file,
-// `documents/<slug>.json`, beside it, as an editor's upload leaves one in the source (ADR 0025):
-// { address, id, original, content, entry }, its address in the content folder, which a post names
-// it by; the ID of its entry in the document library, from its slug; its original's path, named as
-// an upload names it, `<stem>-<ten hex digits of its SHA-256>.pdf`, and its bytes; and the entry,
-// with its title, its slug, its original, and the page count and the cover its facts give, the
-// cover's master an original in `media/`, as a cover the editor uploads is. A PDF without a facts
-// file beside it is none.
+// The demo content's documents, each `documents/<slug>.<type>` with its facts file,
+// `documents/<slug>.json`, beside it, naming the same type, as an editor's upload leaves one in the
+// source (ADR 0025): { address, id, original, content, entry }, its address in the content folder,
+// which a post names it by; the ID of its entry in the document library, from its slug; its
+// original's path, named as an upload names it, `<stem>-<ten hex digits of its SHA-256>.<type>`,
+// and its bytes; and the entry, with its title, its slug, its original, and the page count and the
+// cover its facts give, the cover's master an original in `media/`, as a cover the editor uploads
+// is. A file without facts of its type beside it is none.
 function documentsOf(published) {
-  const named = new RegExp(`^${DOCUMENTS_FOLDER}/([^/]+)\\.pdf$`);
   return published.flatMap(({ path, content }) => {
-    const slug = named.exec(path)?.[1];
-    const facts = slug && DOCUMENT_SLUG.test(slug) ? published.find((file) => file.path === factsFile(slug)) : undefined;
+    const named = documentOfAddress(path);
+    const facts = named ? published.find((file) => file.path === factsFile(named.slug)) : undefined;
     if (!facts) return [];
-    const { title, pages, cover } = JSON.parse(facts.content);
-    const original = `${DOCUMENTS_FOLDER}/${stemOf(`${slug}.pdf`)}-${hashDigits(createHash('sha256').update(content).digest('hex'))}.pdf`;
+    const { title, type, pages, cover } = JSON.parse(facts.content);
+    if (type !== named.type) return [];
+    const { slug } = named;
+    const original = `${DOCUMENTS_FOLDER}/${stemOf(named.name)}-${hashDigits(createHash('sha256').update(content).digest('hex'))}.${type}`;
     const entry = {
       title,
       slug,
@@ -77,7 +78,7 @@ function documentsOf(published) {
       ...(pages === null || pages === undefined ? {} : { pages }),
       ...(isObject(cover) ? { cover: { src: mediaPath(cover.src), alt: cover.alt ?? '' } } : {}),
     };
-    return [{ address: documentAddress(slug), id: idOf(DOCUMENT_LIBRARY_FOLDER, slug), original, content, entry }];
+    return [{ address: documentAddress(slug, type), id: idOf(DOCUMENT_LIBRARY_FOLDER, slug), original, content, entry }];
   });
 }
 
@@ -171,7 +172,7 @@ function setsOf(posts, warn) {
   return joined(lists);
 }
 
-// A body's links to a document, `[text](/documents/<slug>.pdf)` and its raw HTML form, as references
+// A body's links to a document, `[text](/documents/<slug>.<type>)` and its raw HTML form, as references
 // by its entry's ID, `ids` by the document's address, as a link to a post is by the post's. A link
 // with a fragment is left as it is, since a link to a document takes none.
 function documentLinksAsSource(body, ids) {
@@ -479,7 +480,7 @@ function settingsAsSource(description, published, chosen, files = []) {
 function publishedIn(demo) {
   return walk(demo).map((path) => {
     const inner = relative(demo, path);
-    const original = inner.startsWith('media/') || (inner.startsWith(`${DOCUMENTS_FOLDER}/`) && inner.endsWith('.pdf'));
+    const original = inner.startsWith('media/') || documentOfAddress(inner) !== null;
     return { path: inner, content: original ? readFileSync(path) : readFileSync(path, 'utf8') };
   });
 }

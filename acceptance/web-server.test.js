@@ -18,7 +18,7 @@ import { prefersMarkdown } from '../src/astro/markdown-alternates.js';
 import { releases } from '../src/build/release.js';
 import { markdownMarks, releaseDocuments, webRules } from '../src/build/web-server.js';
 import { headersFile } from '../src/astro/security-headers.js';
-import { DOCUMENT_HEADERS } from '../src/format/documents.js';
+import { DOCUMENT_HEADERS, documentTypeHeaders } from '../src/format/documents.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const pinned = (key) => execFileSync('sh', [join(core, 'scripts/versions'), key], { encoding: 'utf8' }).trim();
@@ -255,12 +255,14 @@ describe('the public host\'s web server', () => {
   describe('with documents', () => {
     const REPORT = '%PDF-1.7\nThe annual report.\n%%EOF\n';
     const CORRECTED = '%PDF-1.7\nThe annual report, corrected.\n%%EOF\n';
+    const CHART = '\x89PNG\r\n\x1a\nA price chart.';
     const HASH = 'a1'.repeat(32);
     const NEW_HASH = 'b2'.repeat(32);
+    const CHART_HASH = 'c3'.repeat(32);
     const PAGE_POLICY = "default-src 'self'; frame-ancestors 'self'";
-    const HEADERS = headersFile([['X-Content-Type-Options', 'nosniff'], ['Content-Security-Policy', PAGE_POLICY], ['X-Frame-Options', 'SAMEORIGIN'], ['Referrer-Policy', 'strict-origin-when-cross-origin']], [DOCUMENT_HEADERS]);
+    const HEADERS = headersFile([['X-Content-Type-Options', 'nosniff'], ['Content-Security-Policy', PAGE_POLICY], ['X-Frame-Options', 'SAMEORIGIN'], ['Referrer-Policy', 'strict-origin-when-cross-origin']], [DOCUMENT_HEADERS, documentTypeHeaders('pdf'), documentTypeHeaders('png')]);
     const REDIRECTS = '/documents/annual-report-2026.pdf /documents/annual-report.pdf 301\n/documents/withdrawn.pdf 410\n';
-    const released = (report, hash) => publish({ ...BUILT, 'documents/annual-report.pdf': report }, LIST, { headers: HEADERS, redirects: REDIRECTS, documents: `/documents/annual-report.pdf ${hash}\n` });
+    const released = (report, hash) => publish({ ...BUILT, 'documents/annual-report.pdf': report, 'documents/price-chart.png': CHART }, LIST, { headers: HEADERS, redirects: REDIRECTS, documents: `/documents/annual-report.pdf ${hash}\n/documents/price-chart.png ${CHART_HASH}\n` });
     // Once the web server has taken the release's rules, which give the document this ETag.
     const taken = async (hash) => {
       const deadline = Date.now() + 30_000;
@@ -280,6 +282,7 @@ describe('the public host\'s web server', () => {
       assert.equal(response.status, 200);
       assert.equal(await response.text(), REPORT);
       for (const [name, value] of DOCUMENT_HEADERS.headers) assert.equal(response.headers.get(name), value.replace(':splat', 'annual-report.pdf'), name);
+      assert.equal(response.headers.get('Content-Type'), 'application/pdf');
       assert.equal(response.headers.get('ETag'), `"${HASH}"`);
       assert.equal(response.headers.get('X-Frame-Options'), 'SAMEORIGIN');
       assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
@@ -287,6 +290,16 @@ describe('the public host\'s web server', () => {
       assert.equal(page.headers.get('Content-Security-Policy'), PAGE_POLICY);
       assert.equal(page.headers.get('Content-Disposition'), null);
       assert.notEqual(page.headers.get('ETag'), `"${HASH}"`);
+    });
+
+    test('serves an image document with its own type and every other document header', async () => {
+      const response = await fetch(`${site}/documents/price-chart.png`);
+      assert.equal(response.status, 200);
+      assert.equal(await response.text(), CHART);
+      assert.equal(response.headers.get('Content-Type'), 'image/png');
+      for (const [name, value] of DOCUMENT_HEADERS.headers) assert.equal(response.headers.get(name), value.replace(':splat', 'price-chart.png'), name);
+      assert.equal(response.headers.get('ETag'), `"${CHART_HASH}"`);
+      assert.equal((await fetch(`${site}/documents/price-chart.png`, { headers: { 'If-None-Match': `"${CHART_HASH}"` } })).status, 304);
     });
 
     test('answers a request that has its ETag 304, and one with another the document', async () => {
