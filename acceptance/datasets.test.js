@@ -1,7 +1,8 @@
 // The *Datasets* page (ADR 0077), in a site in Compose, in Chromium (ADR 0014), with an Admin, an
 // Editor and a Reviewer among its people: the Editor opens a dataset editors write, sees a row the
 // intake would refuse refused first with its row and column, adds a row, changes it, sets it
-// scheduled at a moment in the site's time zone and removes it, each save one commit of the source
+// scheduled at a moment in the browser's time zone, which is not the site's, and removes it, the
+// focus where the form and the question put it, each save one commit of the source
 // file pushed by the Editor; takes in a CSV file that replaces the rows, another that adds to them
 // by key, and one that does not fit, refused before anything is saved, naming the row and the
 // column; and is refused a save over a version older than the latest. A dataset a data source
@@ -49,7 +50,8 @@ describe('the Datasets page', () => {
   const commitsOf = async (path) => (await api(`${repository()}/commits?path=${encodeURIComponent(path)}&limit=50&stat=false&files=false&verification=false`)).map((commit) => ({ sha: commit.sha, login: commit.author?.login ?? null, message: commit.commit.message.trim() }));
 
   const pageOf = async (login) => {
-    const session = await openEditor('chromium', site);
+    // A browser in London, on a site in Stockholm.
+    const session = await openEditor('chromium', site, { timeZone: 'Europe/London' });
     await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
     await session.page.reload();
     await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
@@ -119,8 +121,16 @@ describe('the Datasets page', () => {
       const table = page.getByRole('table', { name: 'The rows of Key figures, in key order' });
       await table.locator('tr[data-row="2026-Q2"]').waitFor();
 
+      // The element with the focus, by its accessible label, its id or its words, once it is `wanted`
+      // or after five seconds.
+      const focused = async (wanted) => {
+        const now = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') || document.activeElement?.id || document.activeElement?.textContent);
+        for (const until = Date.now() + 5000; Date.now() < until && await now() !== wanted;) await page.waitForTimeout(100);
+        return now();
+      };
       await page.getByRole('button', { name: 'Add a row…' }).click();
       const adding = page.getByRole('form', { name: 'A new row' });
+      assert.equal(await focused('konzilo-datasets-cell-quarter'), 'konzilo-datasets-cell-quarter', 'the form opens at its first control');
       await adding.getByLabel('Quarter').fill('2026-Q3');
       await adding.getByLabel('Sales').fill('12,5');
       await adding.getByLabel('Status').selectOption('published');
@@ -131,6 +141,7 @@ describe('the Datasets page', () => {
       await adding.getByRole('button', { name: 'Save the row' }).click();
       await told(page, 'The row 2026-Q3 is added.');
       await table.locator('tr[data-row="2026-Q3"]').waitFor();
+      assert.equal(await focused('Add a row…'), 'Add a row…', 'a save gives the focus back to the button that opened the form');
 
       await table.getByRole('button', { name: 'Change the row 2026-Q3' }).click();
       const changing = page.getByRole('form', { name: 'The row as it is changed' });
@@ -139,13 +150,22 @@ describe('the Datasets page', () => {
       await told(page, 'The row 2026-Q3 is saved.');
 
       await table.getByRole('button', { name: 'Change the row 2026-Q3' }).click();
+      await changing.getByRole('button', { name: 'Cancel' }).click();
+      assert.equal(await focused('Change the row 2026-Q3'), 'Change the row 2026-Q3', 'Cancel gives the focus back to the button that opened the form');
+      await table.getByRole('button', { name: 'Change the row 2026-Q3' }).click();
       await changing.getByLabel('Status').selectOption('scheduled');
-      await changing.getByLabel('Goes out at (Europe/Stockholm)').fill('2027-05-06T08:00');
+      await changing.getByText('In your browser’s time zone, Europe/London, which is not the site’s, Europe/Stockholm.').waitFor();
+      await changing.getByLabel('Goes out at').fill('2027-05-06T08:00');
       await changing.getByRole('button', { name: 'Save the row' }).click();
       await told(page, 'The row 2026-Q3 is saved.');
       await table.locator('tr[data-row="2026-Q3"]').filter({ hasText: 'Scheduled for 2027-05-06 08:00' }).waitFor();
-      assert.equal((await fileOf(FIGURES)).text, csv('quarter,sales,_status,_date', '2026-Q1,10,published,', '2026-Q2,11,published,', '2026-Q3,13,scheduled,2027-05-06T06:00:00Z'));
+      await page.getByText('The times are in your browser’s time zone, Europe/London, which is not the site’s, Europe/Stockholm.').waitFor();
+      assert.equal((await fileOf(FIGURES)).text, csv('quarter,sales,_status,_date', '2026-Q1,10,published,', '2026-Q2,11,published,', '2026-Q3,13,scheduled,2027-05-06T07:00:00Z'));
 
+      await table.getByRole('button', { name: 'Remove the row 2026-Q3' }).click();
+      assert.equal(await focused('Keep it'), 'Keep it', 'the question puts the focus on the safe choice');
+      await page.keyboard.press('Enter');
+      assert.equal(await focused('Remove the row 2026-Q3'), 'Remove the row 2026-Q3', 'Keep it gives the focus back to the button that asked');
       await table.getByRole('button', { name: 'Remove the row 2026-Q3' }).click();
       await table.getByRole('group', { name: 'Remove the row 2026-Q3?' }).getByRole('button', { name: 'Remove the row' }).click();
       await told(page, 'The row 2026-Q3 is removed.');
@@ -186,7 +206,7 @@ describe('the Datasets page', () => {
       await file('more.csv', csv('quarter,sales,_status', '2026-Q1,10.75,published', '2026-Q2,11,draft'));
       await section.getByText('Of the file’s 2 rows, 1 would be added and 1 would replace a row with the same key.').waitFor({ timeout: 30_000 });
       await section.getByRole('button', { name: 'Take in' }).click();
-      await told(page, 'The file is taken in: 1 rows added and 1 replaced.');
+      await told(page, 'The file is taken in: 1 row added and 1 replaced.');
       assert.equal((await fileOf(FIGURES)).text, csv('quarter,sales,_status,_date', '2025-Q4,9,published,', '2026-Q1,10.75,published,', '2026-Q2,11,draft,'));
 
       const count = (await commitsOf(FIGURES)).length;

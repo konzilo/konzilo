@@ -33,7 +33,8 @@ const CHART = [
   '',
 ].join('\n');
 
-// `at` as the browser's field for a moment takes it in the site's time zone, `YYYY-MM-DDTHH:MM`.
+// `at` as the browser's field for a moment takes it in the browser's time zone, here the site's,
+// `YYYY-MM-DDTHH:MM`.
 const inZone = (at) => {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at).map(({ type, value }) => [type, value]));
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
@@ -169,7 +170,7 @@ describe('a dataset from an editor\'s rows to a chart\'s page', () => {
       await adding.getByLabel('Quarter').fill('2026-Q3');
       await adding.getByLabel('Revenue').fill('107.5');
       await adding.getByLabel('Status').selectOption('scheduled');
-      await adding.getByLabel(`Goes out at (${ZONE})`).fill(inZone(at));
+      await adding.getByLabel('Goes out at').fill(inZone(at));
       await adding.getByRole('button', { name: 'Save the row' }).click();
       await told(page, 'The row 2026-Q3 is added.');
       assert.deepEqual(session.seen.outside, []);
