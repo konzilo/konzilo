@@ -3,9 +3,10 @@
 // reach nothing, so that no run leaves this copy: an Editor sees a failing source and a stale one on
 // the *Publishing* page, and the *Sources* page tells her it is an Admin's; an Admin sets a secret
 // setting, which is never shown back, runs the source at once and sees its success; a run that would
-// withdraw most of the source's posts and remove most of a dataset's rows is held, shows the posts
-// by title and the rows by count, and the Admin's confirmation writes it; and a source turned off
-// offers no run, is not run at its interval and leaves the *Publishing* page.
+// withdraw most of the source's posts and remove most of a dataset's rows, as the last build
+// published them, is held, shows the posts by title and the rows by count, and the Admin's
+// confirmation writes it; and a source turned off offers no run, is not run at its interval and
+// leaves the *Publishing* page.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -156,6 +157,13 @@ describe('the Sources page', () => {
   }, { timeout: 300_000 });
 
   test('a run that would withdraw most of the source\'s posts is held, shows them by title and the rows by count, and the Admin\'s confirmation writes it', async () => {
+    // What a run removes is counted against what the last build published, so the reports are
+    // published first.
+    await until('the reports published', async () => {
+      const files = (await reports()).map((name) => `reports/${name}`);
+      const { posts = [] } = (await service('/_konzilo/status')).body;
+      return files.length === 3 && files.every((file) => posts.find((post) => post.file === file)?.status === 'live');
+    });
     const exchange = exchangeOn(anna.page);
     await exchange.getByLabel('Mode').fill('withdraw');
     await exchange.getByLabel('API key').fill('');
