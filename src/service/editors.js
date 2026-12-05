@@ -35,7 +35,7 @@ import { shareLinks } from './shares.js';
 import { feedsPage } from './feeds-admin.js';
 import { sourcesPage } from './sources-admin.js';
 import { sourceRecords } from './source-records.js';
-import { sourcesFailing } from './source-settings.js';
+import { sourcesFailing } from './sources-shown.js';
 import { isAdminsForm, isForm, isTab, lockTable } from './locks.js';
 import { mailPage } from './mail-admin.js';
 import { notFoundPage } from './not-found-admin.js';

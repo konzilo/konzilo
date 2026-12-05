@@ -1,11 +1,12 @@
 // What the *Sources* page asks of the service (ADR 0079), and what it makes of the answers: the data
-// sources, saving one's settings and whether it is off, running one at once and confirming its run
-// held back, by the moment of the held run it was shown; each problem beside its setting; why a run
-// failed, which the *Publishing* page says too; and a count in the interface language's plural. It
-// holds no React.
+// sources, saving one's settings and whether it is off, running one at once, with how the run went,
+// and confirming its run held back, by the moment of the held run it was shown; each problem beside
+// its setting, or at the top of the form where it has none; why a run failed, which the
+// *Publishing* page says too; and a count in the interface language's plural. It holds no React.
 
 import { labelIn } from '../../catalogues.js';
-import { SOURCE_FAILURES } from '../../service/source-records.js';
+import { VALUE_AT_MOST } from '../../service/source-settings.js';
+import { RUN_TIME, SOURCE_FAILURES } from '../../sources/failures.js';
 import { interfaceLanguage, languageTag, say } from '../interface-language.js';
 import { wordsShown } from '../refusals.js';
 import { askAsAdmin, fetching } from '../service.js';
@@ -38,8 +39,24 @@ export const readSources = ({ credential, ask = fetching() }) => answered(SOURCE
 // What an Admin saves of the source `name`, { settings, off }.
 export const saveSource = ({ credential, name, given, ask = fetching() }) => answered(`${SOURCES_PATH}/${name}`, withJson('PUT', given), { credential, ask });
 
-// The source `name` run at once, with its settings as saved.
-export const runSource = ({ credential, name, ask = fetching() }) => answered(`${SOURCES_PATH}/${name}/run`, { method: 'POST' }, { credential, ask });
+// The source `name` run at once, with its settings as saved: how it went, { ran, failure, sources },
+// `ran` `succeeded`, `held` or `failed`, `failure` the failure kept where it failed, else null, and
+// `sources` as readSources() gives them; { off } or { paused } where it was not run; { broke } where
+// the run broke off without an outcome; { adminOnly }; or null.
+export const runSource = ({ credential, name, ask = fetching() }) => askAsAdmin(`${SOURCES_PATH}/${name}/run`, { method: 'POST' }, {
+  credential,
+  ask,
+  read: async (answer) => {
+    if (answer.status === 409) {
+      const { off, paused } = await answer.json();
+      return off ? { off: true } : paused ? { paused: true } : null;
+    }
+    if (answer.status === 502) return (await answer.json()).broke ? { broke: true } : null;
+    if (!answer.ok) return null;
+    const { ran, failure = null, ...sources } = await answer.json();
+    return { ran, failure, sources };
+  },
+});
 
 // The run of the source `name` held back at `at`, the one the page showed, confirmed: { written };
 // { replaced } where that run is no longer the one held, or none is; { unfit }, the failure, where
@@ -73,9 +90,8 @@ export function countShown(names, count, values = {}) {
   return wordsShown({ name, values: { ...values, number: { number: count } } });
 }
 
-// Why a run failed, by its kind as the service keeps it (src/service/source-records.js).
+// Why a run failed, by its kind as the service keeps it (src/sources/failures.js).
 const FAILURES = {
-  [SOURCE_FAILURES.TIMEOUT]: 'sources.failureTimeout',
   [SOURCE_FAILURES.THREW]: 'sources.failureThrew',
   [SOURCE_FAILURES.INVALID]: 'sources.failureInvalid',
   [SOURCE_FAILURES.TOO_LARGE]: 'sources.failureTooLarge',
@@ -84,9 +100,14 @@ const FAILURES = {
 const OTHER_FAILURE = 'sources.failureOther';
 
 // Why a run failed, { kind, message, reasons }, in the interface language: its kind's text, with the
-// module's message where it threw, and each reason where its answer was refused: where in the answer
-// it lies and why for one of no shape the core takes, and what was too large, which its words name.
+// time a run may take where it took longer, the module's message where it threw, and each reason
+// where its answer was refused: where in the answer it lies and why for one of no shape the core
+// takes, and what was too large, which its words name.
 export function sourceFailureShown({ kind, message, reasons }) {
+  if (kind === SOURCE_FAILURES.TIMEOUT) {
+    const minutes = RUN_TIME / 60_000;
+    return wordsShown({ name: new Intl.PluralRules(languageTag()).select(minutes) === 'one' ? 'sources.failureTimeout.one' : 'sources.failureTimeout.other', values: { minutes: { number: minutes } } });
+  }
   const why = (reasons ?? []).map(({ at, reason }) => (kind === SOURCE_FAILURES.INVALID ? `${at} ${wordsShown(reason)}` : wordsShown(reason))).join('; ');
   return say(Object.hasOwn(FAILURES, kind) ? FAILURES[kind] : OTHER_FAILURE, { message: message ?? '', reasons: why });
 }
@@ -96,10 +117,19 @@ const PROBLEMS = {
   'too-long': 'sources.problemTooLong',
   unknown: 'sources.problemUnknown',
 };
+// A problem no Admin could make in the page's fields, but only the page itself, in what it sent.
+const SENT = 'sources.problemSent';
 
-// The service's problems, by where each is, as the page shows each beside its setting, by the
-// setting's name, or beside the choice to run it, `off`.
-export const sourceProblemsShown = (problems) => Object.fromEntries(Object.entries(problems).map(([place, problem]) => [
-  place.startsWith('settings.') ? place.slice('settings.'.length) : place,
-  say(PROBLEMS[problem] ?? PROBLEMS.malformed, { most: new Intl.NumberFormat(languageTag()).format(4096) }),
-]));
+// The service's problems, by where each is, as the page shows them: { fields, form }, `fields` each
+// beside its setting, by the setting's name, or beside the choice to run it, `off`, and `form` those
+// with no field of their own, the request's or its settings' whole, at the top of the form.
+export function sourceProblemsShown(problems) {
+  const fields = {};
+  const form = [];
+  for (const [place, problem] of Object.entries(problems)) {
+    if (place.startsWith('settings.')) fields[place.slice('settings.'.length)] = say(PROBLEMS[problem] ?? PROBLEMS.malformed, { most: new Intl.NumberFormat(languageTag()).format(VALUE_AT_MOST) });
+    else if (place === 'off') fields.off = say(SENT);
+    else form.push(say(SENT));
+  }
+  return { fields, form: [...new Set(form)] };
+}

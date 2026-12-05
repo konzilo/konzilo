@@ -260,6 +260,24 @@ describe('the data sources\' duty', () => {
     assert.match(warned.at(-1), /^The data source exchange could not save what it gave: Forgejo answered 403/);
   });
 
+  test('a failure keeps no secret setting\'s value, in a thrown run\'s message or an answer\'s reasons, whatever its length', async () => {
+    const key = 'sk-live-4711';
+    records.setSettings('exchange', { apiKey: key });
+    answers.push((given) => ({ failure: 'threw', message: `the distributor refused ${given.settings.apiKey}; ${given.settings.apiKey} is wrong` }));
+    await duty.run();
+    assert.equal(records.of('exchange').failure.message, 'the distributor refused …; … is wrong');
+    answers.push({ answer: { posts: [release(key), release(key)] } });
+    await later();
+    const { failure } = records.of('exchange');
+    assert.equal(failure.kind, 'invalid');
+    assert.ok(!JSON.stringify(failure).includes(key), JSON.stringify(failure));
+    assert.equal(failure.reasons[0].reason.values.key, '…');
+    records.setSettings('exchange', { apiKey: 'Q' });
+    answers.push({ failure: 'threw', message: 'Q was refused' });
+    await later();
+    assert.equal(records.of('exchange').failure.message, '… was refused');
+  });
+
   test('a run that would withdraw most of the source\'s posts is held, a later ordinary run ends the hold, and an Admin\'s confirmation writes it and leaves the build\'s yes', async () => {
     answers.push({ answer: { posts: [release('r1'), release('r2'), release('r3')], rows: { 'share-price': { put: [price('2026-12-01', 1), price('2026-12-02', 2), price('2026-12-03', 3)] } }, state: 1 } });
     await duty.run();
@@ -524,21 +542,29 @@ describe('the data sources\' duty', () => {
 
   test('an Admin runs a source at once, outside its interval, and is told how the run went, but not one turned off', async () => {
     await duty.run();
-    answers.push({ answer: { posts: [release('r1')], state: 1 } });
+    answers.push({ answer: { posts: [release('r1'), release('r2')], state: 1 } });
     clock = new Date(clock.getTime() + 60_000);
-    assert.deepEqual(await duty.runNow('exchange'), { ran: true });
+    assert.deepEqual(await duty.runNow('exchange'), { ran: 'succeeded' });
     assert.equal(runs.length, 2, 'run a minute after the last, its interval 15');
     assert.equal(records.of('exchange').successAt, clock.toISOString());
     assert.ok(pathOf('r1'));
     answers.push({ failure: 'threw', message: 'the key was refused' });
-    assert.deepEqual(await duty.runNow('exchange'), { ran: true });
+    assert.deepEqual(await duty.runNow('exchange'), { ran: 'failed', failure: { kind: 'threw', message: 'the key was refused' } });
     assert.equal(records.of('exchange').failure.message, 'the key was refused');
+    answers.push({ answer: { posts: [{ key: 'r1', withdrawn: true }, { key: 'r2', withdrawn: true }], state: 2 } });
+    assert.deepEqual(await duty.runNow('exchange'), { ran: 'held' });
+    answers.push(() => {
+      throw new Error('the hand-in broke');
+    });
+    assert.deepEqual(await duty.runNow('exchange'), { broke: true }, 'a run that broke is told so, and never as a success');
+    assert.match(warned.at(-1), /^The run of the data source exchange broke: Error: the hand-in broke/);
+    const made = runs.length;
     records.setOff('exchange', true);
     assert.deepEqual(await duty.runNow('exchange'), { off: true });
     purging = true;
     records.setOff('exchange', false);
     assert.deepEqual(await duty.runNow('exchange'), { paused: true });
-    assert.equal(runs.length, 3);
+    assert.equal(runs.length, made);
     assert.deepEqual(await duty.runNow('unknown'), { none: true });
   });
 

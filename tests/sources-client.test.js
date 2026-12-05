@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
-import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { say, useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { confirmSource, countShown, readSources, runSource, saveSource, sourceFailureShown, sourceProblemsShown } from '../src/cms/sources/client.js';
 
 after(() => useInterfaceLanguage('en'));
@@ -29,7 +29,9 @@ describe('asking the service', () => {
     const credential = () => 'token mine';
     assert.deepEqual(await readSources({ credential, ask: stand.ask }), { sources: SHOWN });
     assert.deepEqual(await saveSource({ credential, name: 'exchange', given: { settings: { apiKey: 'k' }, off: false }, ask: stand.ask }), { sources: SHOWN });
-    assert.deepEqual(await runSource({ credential, name: 'exchange', ask: stand.ask }), { sources: SHOWN });
+    assert.deepEqual(await runSource({ credential, name: 'exchange', ask: service(200, { ran: 'succeeded', ...SHOWN }).ask }), { ran: 'succeeded', failure: null, sources: SHOWN });
+    assert.deepEqual(await runSource({ credential, name: 'exchange', ask: service(200, { ran: 'failed', failure: { kind: 'timeout' }, ...SHOWN }).ask }), { ran: 'failed', failure: { kind: 'timeout' }, sources: SHOWN });
+    await runSource({ credential, name: 'exchange', ask: stand.ask });
     assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: '2026-12-01T10:15:00.000Z', ask: service(200, { written: true }).ask }), { written: true });
     const json = { authorization: 'token mine', 'content-type': 'application/json' };
     assert.deepEqual(stand.asked, [
@@ -47,6 +49,7 @@ describe('asking the service', () => {
     assert.deepEqual(await saveSource({ credential, name: 'exchange', given: {}, ask: service(400, { problems: { 'settings.apiKey': 'malformed' } }).ask }), { problems: { 'settings.apiKey': 'malformed' } });
     assert.deepEqual(await runSource({ credential, name: 'exchange', ask: service(409, { off: true }).ask }), { off: true });
     assert.deepEqual(await runSource({ credential, name: 'exchange', ask: service(409, { paused: true }).ask }), { paused: true });
+    assert.deepEqual(await runSource({ credential, name: 'exchange', ask: service(502, { broke: true }).ask }), { broke: true });
     assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: 'x', ask: service(409, { held: false }).ask }), { replaced: true });
     assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: 'x', ask: service(409, { held: '2026-12-01T10:30:00.000Z' }).ask }), { replaced: true });
     assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: 'x', ask: service(409, { failure: { kind: 'invalid', reasons: [] } }).ask }), { unfit: { kind: 'invalid', reasons: [] } });
@@ -62,22 +65,46 @@ describe('the words', () => {
   test('say why a run failed, by its kind, with the module\'s message or where in its answer each reason lies', () => {
     useInterfaceLanguage('en');
     assert.equal(sourceFailureShown({ kind: 'threw', message: 'the key was refused' }), 'the module threw an error: the key was refused');
-    assert.equal(sourceFailureShown({ kind: 'timeout' }), 'it took longer than two minutes');
+    assert.equal(sourceFailureShown({ kind: 'timeout' }), 'it took longer than 2 minutes');
     assert.equal(sourceFailureShown({ kind: 'invalid', reasons: [{ at: 'posts[0].title', reason: { name: 'sourceAnswer.invalidText' } }, { at: 'rows', reason: { name: 'sourceAnswer.invalidObject' } }] }), 'its answer is of a shape the site does not take: posts[0].title must be a text that is not empty; rows must be an object');
     assert.equal(sourceFailureShown({ kind: 'too-large', reasons: [{ at: 'state', reason: { name: 'sourceAnswer.tooLargeState', values: { size: { number: 70.5 }, most: { number: 64 } } } }] }), 'its answer is too large: the state takes 70.5 kB, and a state takes at most 64 kB');
     assert.equal(sourceFailureShown({ kind: 'not-saved' }), 'what it gave could not be saved in the source repository, and the next run tries again');
     assert.equal(sourceFailureShown({ kind: 'something new' }), 'the service’s log says why');
     useInterfaceLanguage('sv');
-    assert.equal(sourceFailureShown({ kind: 'timeout' }), 'det tog längre än två minuter');
+    assert.equal(sourceFailureShown({ kind: 'timeout' }), 'det tog längre än 2 minuter');
   });
 
   test('say each problem beside its setting', () => {
     useInterfaceLanguage('en');
     assert.deepEqual(sourceProblemsShown({ 'settings.apiKey': 'malformed', 'settings.market': 'too-long', off: 'malformed' }), {
-      apiKey: 'This cannot be kept: it may hold no line break or other control character.',
-      market: 'Write at most 4,096 characters.',
-      off: 'This cannot be kept: it may hold no line break or other control character.',
+      fields: {
+        apiKey: 'This cannot be kept: it may hold no line break or other control character.',
+        market: 'Write at most 4,096 characters.',
+        off: 'The page sent what the service cannot read. Reload the page and try again.',
+      },
+      form: [],
     });
+  });
+
+  test('say a problem with no field of its own at the top of the form, never beside a field', () => {
+    useInterfaceLanguage('en');
+    assert.deepEqual(sourceProblemsShown({ '': 'malformed' }), { fields: {}, form: ['The page sent what the service cannot read. Reload the page and try again.'] });
+    assert.deepEqual(sourceProblemsShown({ settings: 'malformed', 'settings.apiKey': 'unknown' }), { fields: { apiKey: 'The source has no such setting.' }, form: ['The page sent what the service cannot read. Reload the page and try again.'] });
+  });
+
+  test('say how often a source runs, and when a run failed, as each language says it', () => {
+    const every = { one: 'sources.every.one', other: 'sources.every.other' };
+    useInterfaceLanguage('sv');
+    assert.equal(countShown(every, 1), 'Den körs varje minut.');
+    assert.equal(countShown(every, 2), 'Den körs med 2 minuters mellanrum.');
+    assert.equal(countShown(every, 21), 'Den körs med 21 minuters mellanrum.');
+    assert.equal(countShown(every, 1440), 'Den körs med 1\u00a0440 minuters mellanrum.');
+    useInterfaceLanguage('en');
+    assert.equal(countShown(every, 1), 'It runs every minute.');
+    assert.equal(countShown(every, 21), 'It runs every 21 minutes.');
+    for (const name of ['sources.failing', 'sources.failedBefore', 'sources.heldAt', 'publishing.sourceFailed', 'publishing.feedFailed', 'feeds.lastFailure']) {
+      assert.match(say(name, { at: '5 December 2026 at 17:30', source: 'S', address: 'A', reason: 'R' }), / on 5 December 2026 at 17:30/, name);
+    }
   });
 
   test('count in the interface language\'s plural, its number grouped as the language groups it', () => {

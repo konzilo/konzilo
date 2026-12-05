@@ -1,12 +1,13 @@
 // The *Sources* page and the data sources on the *Publishing* page (ADR 0079), in a site in Compose
 // that declares two data sources, with an Admin and an Editor signed in, in Chromium; the modules
 // reach nothing, so that no run leaves this copy: an Editor sees a failing source and a stale one on
-// the *Publishing* page, and the *Sources* page tells her it is an Admin's; an Admin sets a secret
-// setting, which is never shown back, runs the source at once and sees its success; a run that would
-// withdraw most of the source's posts and remove most of a dataset's rows, as the last build
-// published them, is held, shows the posts by title and the rows by count, and the Admin's
-// confirmation writes it; and a source turned off offers no run, is not run at its interval and
-// leaves the *Publishing* page.
+// the *Publishing* page, with the zone of their moments, and has no way to the *Sources* page, which
+// an Admin's menu has; an Admin sets a secret setting, which is never shown back, runs the source at
+// once and sees its success; a run that would withdraw most of the source's posts and remove most
+// of a dataset's rows, as the last build published them, is held, shows the posts by title and the
+// rows by count, and the Admin's confirmation writes it, the focus on what the page says of it; and
+// a source turned off offers no run, is not run at its interval and leaves the *Publishing* page,
+// and its kept secret is removed.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -121,23 +122,27 @@ describe('the Sources page', () => {
     await go(ebba.page, '#/pages/publishing');
     // The page asks how publishing stands again by itself, every 15 seconds.
     const sources = ebba.page.locator('section[data-sources]');
-    await sources.getByText('The data source Ticker failed at').waitFor({ timeout: 240_000 });
-    assert.match(await sources.getByText('The data source Ticker failed at').textContent(), /the module threw an error: the ticker is down/);
+    await sources.getByText('The data source Ticker failed on').waitFor({ timeout: 240_000 });
+    assert.match(await sources.getByText('The data source Ticker failed on').textContent(), /the module threw an error: the ticker is down/);
     await sources.getByText('The data source Ticker is stale: it has had no success yet.').waitFor({ timeout: 120_000 });
-    assert.match(await sources.getByText('The data source Exchange failed at').textContent(), /the key was refused/);
+    assert.match(await sources.getByText('The data source Exchange failed on').textContent(), /the key was refused/);
+    await sources.getByText(/^The times are in your browser’s time zone, /).waitFor();
 
+    await anna.page.getByRole('radio', { name: 'Sources', exact: true }).waitFor({ timeout: 30_000 });
+    assert.equal(await ebba.page.getByRole('radio', { name: 'Sources', exact: true }).count(), 0, 'an Editor\'s menu has no way to the page');
     await go(ebba.page, '#/pages/sources');
-    await ebba.page.getByText('Only an Admin may see and change the site’s data sources.').waitFor({ timeout: 30_000 });
+    await new Promise((go) => setTimeout(go, 3000));
     assert.equal(await ebba.page.getByRole('button', { name: 'Run now' }).count(), 0);
     assert.equal((await service('/_konzilo/sources', 'ebba')).status, 403);
   }, { timeout: 420_000 });
 
   test('an Admin sets a secret setting, which is never shown back, runs the source at once and sees its success', async () => {
-    await go(anna.page, '#/pages/sources');
+    await anna.page.getByRole('radio', { name: 'Sources', exact: true }).click();
     const exchange = exchangeOn(anna.page);
     await exchange.waitFor({ timeout: 30_000 });
-    await exchange.getByText('The last run failed, at').waitFor({ timeout: 30_000 });
-    assert.match(await exchange.getByText('The last run failed, at').textContent(), /the key was refused/);
+    await anna.page.getByText(/^The times are in your browser’s time zone, /).waitFor();
+    await exchange.getByText('The last run failed on').waitFor({ timeout: 30_000 });
+    assert.match(await exchange.getByText('The last run failed on').textContent(), /the key was refused/);
     await exchange.getByText('No value is kept.').waitFor();
 
     await exchange.getByLabel('API key').fill(KEY);
@@ -152,7 +157,7 @@ describe('the Sources page', () => {
     await exchange.getByText('The run succeeded.').waitFor({ timeout: 180_000 });
     await exchange.getByText('Last success').waitFor();
     assert.equal(await exchange.getByText('The last run failed').count(), 0);
-    await exchange.getByText('An earlier run failed, at').waitFor();
+    await exchange.getByText('An earlier run failed on').waitFor();
     assert.equal((await until('the reports written', async () => ((await reports()).length === 3 ? reports() : null), 60_000)).length, 3);
   }, { timeout: 300_000 });
 
@@ -180,6 +185,7 @@ describe('the Sources page', () => {
 
     await held.getByRole('button', { name: 'Confirm and write it' }).click();
     await anna.page.getByText('Written. The next build publishes it.').waitFor({ timeout: 60_000 });
+    assert.equal(await anna.page.evaluate(() => document.activeElement?.textContent), 'Written. The next build publishes it.', 'the focus on what the page says of it');
     assert.match(anna.dialogs.at(-1), /^Write the held run of Exchange\?/);
     await until('the reports withdrawn', async () => (await reports()).length === 0, 60_000);
     assert.equal((await shownOf('exchange')).held, null);
@@ -198,6 +204,12 @@ describe('the Sources page', () => {
 
     await go(ebba.page, '#/pages/publishing');
     await until('the ticker gone from the Publishing page', async () => (await ebba.page.getByText('The data source Ticker').count()) === 0, 60_000);
+
+    const exchange = exchangeOn(anna.page);
+    await exchange.getByLabel('Remove the kept value').check();
+    await exchange.getByRole('button', { name: 'Save' }).click();
+    await exchange.getByText('No value is kept.').waitFor({ timeout: 30_000 });
+    assert.equal((await shownOf('exchange')).settings.find(({ name }) => name === 'apiKey').set, false);
   }, { timeout: 240_000 });
 
   test('asks nothing outside this copy of the site, and breaks no policy', () => {

@@ -10,10 +10,11 @@ import { PUBLISHING_WIDGET } from './widget.js';
 import './tones.css';
 import './pane-header.css';
 
-export function registerPublishing(CMS, config) {
+// `timeZone`: the site's, which the page names beside the browser's where they differ.
+export function registerPublishing(CMS, config, { timeZone = null } = {}) {
   const site = config.site_url;
   CMS.registerFieldType(PUBLISHING_WIDGET, publishingField({ site }));
-  CMS.registerCustomPage({ id: 'publishing', label: say('publishing.page'), icon: 'publish', component: publishingPage({ site, collectionOf: (name) => name }) });
+  CMS.registerCustomPage({ id: 'publishing', label: say('publishing.page'), icon: 'publish', component: publishingPage({ site, collectionOf: (name) => name, timeZone }) });
   CMS.registerEventListener({ name: 'postSave', handler: () => lookNow() });
   registerPaneHeader();
 }

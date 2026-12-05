@@ -1316,7 +1316,7 @@ Any other key is no shape the core takes. The core checks the answer before it w
 }
 ```
 
-An Admin sets a source's settings on the editor's *Sources* page, in Swedish *Datakällor*, where a secret one is never shown back, turns a source off, so that it is not run and what it wrote stays as it is, and runs it at once. A template reads when a source last succeeded through `lastSuccess(name)` from `@kntnt/konzilo/astro`: the moment of its last successful run as the build knew it, a `Date`, or `null` before one, so that a page can say how new its data is, "prices as of 17:30"; a developer's own build and the live preview know none. A name the site does not declare throws, naming it.
+An Admin sets a source's settings on the editor's *Sources* page, in Swedish *Datakällor*, where a secret one is kept as given, never shown back, and may be removed, turns a source off, so that it is not run and what it wrote stays as it is, and runs it at once. A template reads when a source last succeeded through `lastSuccess(name)` from `@kntnt/konzilo/astro`: the moment of its last successful run as the build knew it, a `Date`, or `null` before one, so that a page can say how new its data is, "prices as of 17:30"; a developer's own build and the live preview know none. A name the site does not declare throws, naming it.
 
 ## The JSON files
 
