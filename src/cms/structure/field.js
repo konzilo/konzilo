@@ -184,7 +184,12 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       return el('label', { class: 'konzilo-tree-check' }, input, label);
     }
     if (setting.values) {
-      const choice = el('select', {}, setting.values.map((one) => el('option', { value: String(one) }, one === '' ? say('structure.none') : String(one))));
+      const choice = el('select', {}, [
+        // A value that is none of its values shows as it stands until changed, and none as none, as
+        // a dataset not yet chosen, or one the site no longer declares.
+        ...(setting.values.some((one) => String(one) === String(current)) ? [] : [el('option', { value: String(current) }, current === '' ? say('structure.none') : String(current))]),
+        ...setting.values.map((one) => el('option', { value: String(one) }, one === '' ? say('structure.none') : setting.valueLabels?.[one] ?? String(one))),
+      ]);
       choice.value = String(current);
       choice.addEventListener('change', () => write(choice.value));
       return el('label', {}, label, choice);
@@ -329,7 +334,12 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
             node.attrs.number = next.trim();
           }));
         } else {
-          for (const [name, setting] of Object.entries(declared?.attributes ?? {})) fields.push(attributeField(node, name, setting, own[node.name]?.attributes?.[name]?.label ?? name));
+          // An attribute of the type `dataset` is offered as the configuration gives it, the
+          // datasets the site declares by their labels (config.js), which the rule data has not.
+          for (const [name, setting] of Object.entries(declared?.attributes ?? {})) {
+            const given = own[node.name]?.attributes?.[name];
+            fields.push(attributeField(node, name, given?.type === 'dataset' ? given : setting, given?.label ?? name));
+          }
           if (fields.length === 0) note(node.kind === 'container' ? say('structure.nothingHere') : say('structure.nothingToSet'));
         }
         break;

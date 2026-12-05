@@ -9,7 +9,7 @@ import { embedOf } from '../../format/embeds.js';
 import { formulaReader } from '../../format/formula-reading.js';
 import { withComponents } from '../../format/components.js';
 import rules from '../../format/rules.json' with { type: 'json' };
-import { siteComponents } from './components.js';
+import { siteComponents, siteDatasets } from './components.js';
 
 // Longer than a slow machine's first load; past it, the field goes on without the check.
 const LOAD_LIMIT = 10_000;
@@ -51,7 +51,7 @@ export const handsFor = (tree, { elements, forms = [], editable = {}, adminHost 
   elements,
   embedOf,
   adminHost,
-  declared: { forms, editable },
+  declared: { forms, editable, datasets: siteDatasets() },
   link: (id, fragment) => ({ href: `/${id}/${fragment === null ? '' : `#${fragment}`}` }),
   image: (address) => ({ src: address }),
   ...(formula ? { formula } : {}),

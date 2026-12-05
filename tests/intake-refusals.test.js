@@ -597,6 +597,7 @@ const cases = {
   'row-status': [() => withStates('2026-11-03,12,,Low,perhaps,'), ofDataset({ row: '2026-11-03', line: 2, column: { name: '_status' }, values: { status: 'perhaps' } })],
   'row-scheduled-date': [() => withStates('2026-11-03,12,,Low,scheduled,'), ofDataset({ row: '2026-11-03', line: 2, column: { name: '_date' } })],
   'row-scheduled-passed': [() => withStates('2026-11-03,12,,Low,scheduled,2026-01-01T00:00:00Z'), ofDataset({ row: '2026-11-03', column: { name: '_date' }, values: { moment: { moment: '2026-01-01T00:00:00Z' } } }), 'warning'],
+  'dataset-name': [() => run({ 'notes/aaaaaaaaaaaa.md': sourcePost({ title: 'Prices', status: 'published' }, '::chart{dataset="price"}') }, { language: 'en_GB', types: { note: { ...note, elements: ['paragraph', 'chart'] } }, components: { chart: { label: 'Chart', form: 'leaf', body: 'none', attributes: { dataset: { type: 'dataset', label: 'Dataset', required: true } } } }, datasets: { prices: pricesDataset } }), inBlock('chart')],
   'dataset-undeclared': [() => run({ 'datasets/other.csv': 'a\n1\n' }, { language: 'en_GB', types: { note } }), { file: 'datasets/other.csv', values: { dataset: 'other' } }, 'warning'],
 };
 

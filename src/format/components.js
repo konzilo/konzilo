@@ -10,6 +10,11 @@
 //   { label, form, body, attributes: { <attribute>: { type, label, values, default,
 //     pattern, refusal, required } } }
 //
+// An attribute's `type` is `string`, `integer`, `boolean` or `dataset`: the last takes as its
+// values the datasets the site declares, by name, and so has no values, pattern, default or
+// refusal of its own; the rule data holds it as a text that names what the site declares under
+// `datasets`, as the form's `name` names a form, and the core's refusal for any other.
+//
 // `form` is `leaf`, a directive on a line of its own, or `container`, around blocks;
 // `body` is a leaf's `none` or `text`, its label, or a container's `blocks`.
 
@@ -19,7 +24,11 @@ const ATTRIBUTE = /^[a-z][a-zA-Z0-9]*$/;
 // holds a component's body as a tree, and the prop that holds the place it is rendered in.
 const RESERVED = new Set(['id', 'class', 'content', 'place']);
 const BODIES = Object.freeze({ leaf: Object.freeze(['none', 'text']), container: Object.freeze(['blocks']) });
-const TYPES = Object.freeze(['string', 'integer', 'boolean']);
+const TYPES = Object.freeze(['string', 'integer', 'boolean', 'dataset']);
+// The type of an attribute that names one of the datasets the site declares.
+export const DATASET_ATTRIBUTE = 'dataset';
+// What such an attribute takes of its own: no more than its label and whether it is required.
+const DATASET_KEYS = Object.freeze(['type', 'label', 'required']);
 const COMPONENT_KEYS = Object.freeze(['label', 'form', 'body', 'attributes']);
 const ATTRIBUTE_KEYS = Object.freeze(['type', 'label', 'values', 'default', 'pattern', 'refusal', 'required']);
 
@@ -33,7 +42,7 @@ export function componentElement(name, rules) {
   return core && !core.directive ? `${name}-directive` : name;
 }
 
-const fitsType = (type, value) => (type === 'string' ? typeof value === 'string' : type === 'integer' ? Number.isInteger(value) : typeof value === 'boolean');
+const fitsType = (type, value) => (type === 'string' || type === DATASET_ATTRIBUTE ? typeof value === 'string' : type === 'integer' ? Number.isInteger(value) : typeof value === 'boolean');
 
 function readAttribute(name, setting, path, problems, readLabel) {
   if (!ATTRIBUTE.test(name) || RESERVED.has(name)) problems.push(`${path}: an attribute's name is in camelCase, and not id, class, content or place`);
@@ -45,6 +54,11 @@ function readAttribute(name, setting, path, problems, readLabel) {
   const read = {};
   if (!TYPES.includes(setting.type)) problems.push(`${path}.type: must be ${TYPES.join(', ')}`);
   else read.type = setting.type;
+  if (setting.type === DATASET_ATTRIBUTE) {
+    for (const key of Object.keys(setting)) {
+      if (ATTRIBUTE_KEYS.includes(key) && !DATASET_KEYS.includes(key)) problems.push(`${path}.${key}: an attribute of the type dataset takes the datasets the site declares as its values, and has no ${key} of its own`);
+    }
+  }
   if (setting.label !== undefined) {
     const before = problems.length;
     const label = readLabel(setting.label, `${path}.label`, problems);
@@ -132,6 +146,14 @@ export function readComponents(declared, rules, path, problems, readLabel) {
   return read;
 }
 
+// An attribute as the rule data holds it: one of the type `dataset` as a text that names one of
+// the datasets the site declares, with the core's refusal for any other, as the form's `name` is;
+// the editor's values and their labels for it left out (config.js), since they are no rule.
+function ruleOf(setting) {
+  if (setting.type !== DATASET_ATTRIBUTE) return setting;
+  return { type: 'string', ...(setting.required ? { required: true } : {}), declared: 'datasets', refusal: { name: 'refusal.dataset-name' } };
+}
+
 // The rule data with a site's components added, each as an element whose rule has its
 // directive: a container may hold any block a body may, the site's components among
 // them, and a leaf's text takes what a heading's does. `components` as readComponents()
@@ -146,7 +168,7 @@ export function withComponents(rules, components) {
   ])];
   const elements = { ...rules.elements };
   for (const component of list) {
-    const attributes = Object.fromEntries(Object.entries(component.attributes).map(([name, { label, ...setting }]) => [name, setting]));
+    const attributes = Object.fromEntries(Object.entries(component.attributes).map(([name, { label, ...setting }]) => [name, ruleOf(setting)]));
     elements[component.element] = {
       // As a reason names it, in the language it is shown in (refusals.js).
       label: component.label,

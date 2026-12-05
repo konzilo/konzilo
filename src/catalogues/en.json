@@ -1743,6 +1743,7 @@
   "refusal.list-direction": "the site cannot publish a list in the direction ‘{value}’: a list is ascending or descending",
   "refusal.list-offset": "the site cannot publish a list that skips {value} posts: a list skips none, or a whole number of them",
   "refusal.list-number": "the site cannot publish a list of {value} posts: a list shows 1 to 100 posts",
+  "refusal.dataset-name": "the site declares no dataset ‘{value}’; it declares {declared}",
   "refusal.form-name": "the site declares no form ‘{value}’; it declares {declared}",
   "refusal.form-button": "the form ‘{form}’ keeps its own button text, which an editor may not change; take out the setting ‘{attribute}’",
   "refusal.link-target": "the site cannot publish a link that opens anywhere but a new tab (target ‘{value}’)",
