@@ -102,6 +102,26 @@ describe('a row of a dataset editors write, by its moment', () => {
   });
 });
 
+describe('a source file without the column _status', () => {
+  test('is warned of where it has rows, since each is then a draft and none is published', () => {
+    const result = run({ [SOURCE]: csv('quarter,sales', '2026-Q1,10', '2026-Q2,11') }, site);
+    assert.equal(contentOf(result), csv('quarter,sales'));
+    assert.deepEqual(rowWarnings(result), [{ row: undefined, column: undefined, name: 'warning.dataset-no-status', values: {} }]);
+    assert.match(result.warnings.find(({ file }) => file === SOURCE).message, /^The dataset ‘Key figures’ \(figures\): the file has no column _status/);
+  });
+
+  test('is not warned of where it has no rows, or has the column with drafts alone', () => {
+    assert.deepEqual(rowWarnings(run({ [SOURCE]: csv('quarter,sales') }, site)), []);
+    assert.deepEqual(rowWarnings(run({ [SOURCE]: csv('quarter,sales,_status', '2026-Q1,10,draft') }, site)), []);
+  });
+
+  test('is not warned of in a dataset a data source writes, whose rows have no state', () => {
+    const checked = siteDescription(site);
+    const sourced = { ...checked, datasets: { figures: { ...checked.datasets.figures, source: 'exchange' } } };
+    assert.deepEqual(readDatasets([{ path: SOURCE, contents: csv('quarter,sales', '2026-Q1,10') }], sourced, { now: NOW }).warnings, []);
+  });
+});
+
 describe('a row\'s state that the site cannot read', () => {
   const refusedFor = (source) => {
     const result = run({ [SOURCE]: source }, site);

@@ -1195,7 +1195,7 @@ at,event.en_GB,event.sv_SE
 
 A row of a dataset editors write has a post's states, so that figures go out with the report they belong to. Its source file holds them in two columns of its own, anywhere in its header row beside the declared ones, whose names no declared column can have, since a column's name starts with a letter:
 
-- **`_status`**, `draft`, `scheduled` or `published`, a draft where it is empty, as a post that names no status is; a header row without the column holds drafts alone.
+- **`_status`**, `draft`, `scheduled` or `published`, a draft where it is empty, as a post that names no status is; a header row without the column holds drafts alone, and a file with rows but without the column is warned of, since none of its rows is published, as happens to a file saved straight from a spreadsheet.
 - **`_date`**, the moment the row goes out at, written as every moment the format holds; a scheduled row needs one, and a published row with a moment ahead waits for it too, as a post does.
 
 The content file holds no state, only the rows on the site's way: each published row, and each scheduled row whose moment has come by the build's moment. A draft row never reaches it. A scheduled row whose moment has passed when the intake first reads it is published at once, with a warning, as a scheduled post is, and one the intake saw waiting for its moment goes out at it with nothing to say, which the [ledger](#the-post-ids) remembers. The service asks for a build at the earliest moment a row waits for, as it does at a scheduled post's. Every row is checked at every build, whatever its state, so that a scheduled row that does not fit refuses its dataset when it is saved, not when its moment comes.

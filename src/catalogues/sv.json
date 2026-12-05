@@ -1854,6 +1854,7 @@
   "warning.dataset-undeclared": "webbplatsen har ingen datamängd ”{dataset}”, så filen publiceras inte; inget går förlorat, och webbplatsens utvecklare kan lägga till datamängden eller ta bort filen",
   "warning.dataset-file-name": "”{dataset}” kan inte vara namnet på en datamängd, som skrivs med små bokstäver och siffror, med enstaka bindestreck emellan och en bokstav först, så filen publiceras inte; inget går förlorat, och filen kan få namnet på den datamängd den innehåller",
   "warning.row-scheduled-passed": "raden är schemalagd till {moment}, en tidpunkt som redan hade passerat när webbplatsen först läste den, så den publiceras direkt",
+  "warning.dataset-no-status": "filen har ingen kolumn _status, så varje rad i den är ett utkast och ingen publiceras; lägg till kolumnen och skriv published i den för varje rad som ska publiceras",
   "about.inline.strong": "fetstil",
   "about.inline.em": "kursiv stil",
   "about.inline.a": "en länk",

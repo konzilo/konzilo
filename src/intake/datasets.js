@@ -19,7 +19,7 @@
 // Reviewer was the last to change, which is not back at what was last accepted, is refused whole and
 // keeps its last file, as a post a Reviewer changed does.
 
-import { datasetFile, datasetNameOf, DATASETS_FOLDER, datasetText, rowKey, rowShown, ROW_DATE, sourceRows } from '../format/datasets.js';
+import { datasetFile, datasetNameOf, DATASETS_FOLDER, datasetText, rowKey, rowShown, ROW_DATE, ROW_STATUS, sourceRows } from '../format/datasets.js';
 import { DRAFT, SCHEDULED } from '../format/post-status.js';
 import { asText, sha256 } from './source.js';
 import { named, say } from './words.js';
@@ -69,6 +69,9 @@ export function readDatasets(files, site, { now = new Date(), ledger = { dataset
       refuse(read.problems.map((problem) => ({ ...problem, reason: say(problem.reason.name, problem.reason.values) })));
       continue;
     }
+    // A file saved straight from a spreadsheet has no column `_status`, so each of its rows is a
+    // draft and none goes out: say so, since an editor would otherwise see nothing happen.
+    if (dataset.source === null && read.rows.length > 0 && !read.header.includes(ROW_STATUS)) result.warnings.push(named({ ...about, reason: say('warning.dataset-no-status') }));
     const reckoned = rowsAt(read.rows, dataset, { now, previous, preview: shown.has(path) });
     const contents = datasetText(dataset, site.languages, reckoned.out);
     result.files.push({ path, contents });

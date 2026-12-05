@@ -253,7 +253,8 @@ const readers = {
 };
 
 // A dataset's rows read from the text of its file, `text`, against its declaration, on a site in
-// `languages`: { rows, problems }, the rows sorted by key where there is no problem. With `states`,
+// `languages`: { rows, problems, header }, the rows sorted by key and the header row's cells where
+// there is no problem. With `states`,
 // the text is a source file's: a row of a dataset editors write has its `state`, { status, date },
 // from the columns `_status` and `_date`, which the header may hold or leave out, a row that names
 // no status a draft and one with no moment `date` null; a status none of a post's, a moment that is
@@ -341,7 +342,7 @@ export function readDataset(text, dataset, languages, { states = false } = {}) {
     rows.push({ line: record.line, values, ...(state ? { state } : {}) });
   }
   if (problems.length > 0) return { rows: [], problems };
-  return { rows: rows.sort((a, b) => compareRows(a, b, dataset.key)), problems };
+  return { rows: rows.sort((a, b) => compareRows(a, b, dataset.key)), problems, header: given };
 }
 
 // A dataset's rows read from its content file, `text`, by the file's own header, against the
@@ -469,14 +470,14 @@ export function datasetText(dataset, languages, rows) {
   ].join('');
 }
 
-// A dataset's rows from the text of its source file, each with its state where editors write it:
-// { rows }, or { problems } where readDataset() finds any, or where its content file would be
+// A dataset's rows from the text of its source file, each with its state where editors write it,
+// and its header row's cells: { rows, header }, or { problems } where readDataset() finds any, or where its content file would be
 // larger than a dataset may be with every row in it, whatever their states, so that a row's moment
 // coming never makes a dataset too large.
 export function sourceRows(text, dataset, languages) {
-  const { rows, problems } = readDataset(text, dataset, languages, { states: true });
+  const { rows, problems, header = [] } = readDataset(text, dataset, languages, { states: true });
   if (problems.length > 0) return { problems };
   const bytes = new TextEncoder().encode(datasetText(dataset, languages, rows)).length;
   if (bytes > MOST_DATASET_BYTES) return { problems: [{ reason: not('refusal.dataset-bytes', { bytes: { number: bytes }, most: { number: MOST_DATASET_BYTES } }) }] };
-  return { rows };
+  return { rows, header };
 }
