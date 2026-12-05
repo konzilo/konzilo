@@ -956,6 +956,17 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     attributes: Object.fromEntries(Object.entries(component.attributes).map(([attribute, setting]) => [attribute, attributeOf(setting)])),
   }]));
 
+  const datasetsShown = {
+    languages: description.languages.map(({ locale, tag }) => ({ locale, tag })),
+    declared: Object.values(description.datasets ?? {}).filter(Boolean).map((dataset) => ({
+      name: dataset.name,
+      label: own(dataset.label),
+      columns: dataset.columns.map((column) => ({ ...column, label: own(column.label) })),
+      key: dataset.key,
+      source: dataset.source === null ? null : { name: dataset.source, label: own(description.sources?.[dataset.source]?.label ?? dataset.source) },
+    })),
+  };
+
   return {
     load_config_file: false,
     // Konzilo's own, which the editor takes out before Sveltia sees the rest: the interface
@@ -975,6 +986,11 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).map((type) => type.collection) } }),
       ...(Object.keys(components).length === 0 ? {} : { components }),
       ...(Object.keys(description.forms ?? {}).length === 0 ? {} : { forms: true }),
+      // The datasets the site declares, which the *Datasets* page shows and saves (ADR 0077): each
+      // with its label and its columns' in the interface language, and the data source that writes
+      // it, by its label, or null where editors write it; and the site's languages, a translated
+      // column's value in each.
+      ...(Object.keys(description.datasets ?? {}).length === 0 ? {} : { datasets: datasetsShown }),
       // Whether the site has search, whose searches without results the page of that name shows
       // (ADR 0053).
       ...(description.search ? { search: true } : {}),
