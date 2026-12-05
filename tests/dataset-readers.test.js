@@ -10,7 +10,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 
+import { JSDOM } from 'jsdom';
 import { dataset } from '../src/astro/index.js';
+import { handsFor, refusalsOf } from '../src/cms/body/check.js';
+import { useComponents } from '../src/cms/body/components.js';
+import { controlFor } from '../src/cms/body/dialog.js';
+import { cmsConfig } from '../src/cms/config.js';
+import { reader } from '../src/intake/reader.js';
 import { siteDescription } from '../src/site-description.js';
 import { everyElement, NOW, pageFile, pagePath, pageSource, run, written } from './lib/intake.js';
 
@@ -198,5 +204,51 @@ describe('a component\'s attribute of the type dataset', () => {
   test('refuses a dataset by none on a site that declares none', () => {
     const { refusals } = placed('::chart{dataset="share-price"}', { ...charted, datasets: undefined });
     assert.match(refusals[0], /the site declares no dataset ‘share-price’; it declares none/);
+  });
+});
+
+describe('the editor', () => {
+  const place = { site: 'https://example.com', forgejo: 'https://git.example.com', repository: 'site/source', clientId: 'id' };
+
+  test('offers the datasets the site declares as an attribute\'s values, each by its label in the interface language', () => {
+    const english = cmsConfig(siteDescription(charted), place).konzilo.components;
+    assert.deepEqual(english.chart.attributes.dataset, { type: 'dataset', label: 'Dataset', required: true, values: ['share-price', 'calendar'], valueLabels: { 'share-price': 'Share prices', calendar: 'Financial calendar' } });
+    const swedish = cmsConfig(siteDescription(charted), { ...place, language: 'sv' }).konzilo.components;
+    assert.deepEqual(swedish.figure.attributes.source.valueLabels, { 'share-price': 'Aktiekurser', calendar: 'Financial calendar' });
+    assert.deepEqual(english.chart.attributes.caption, { type: 'string', label: 'Caption' }, 'another attribute as declared');
+  });
+
+  test('shows the datasets in the attribute\'s menu by their labels, a required one with none chosen yet', () => {
+    const window = new JSDOM('<body></body>').window;
+    const before = globalThis.document;
+    globalThis.document = window.document;
+    try {
+      const setting = cmsConfig(siteDescription(charted), place).konzilo.components.chart.attributes.dataset;
+      const changes = [];
+      const control = controlFor(window.document.body, 'dataset', setting, (name, value) => changes.push([name, value]));
+      control.show(undefined);
+      const options = [...window.document.querySelectorAll('option')].map((option) => [option.value, option.textContent, option.disabled]);
+      assert.deepEqual(options.map(([value, text]) => [value, text]), [['', 'Choose…'], ['share-price', 'Share prices'], ['calendar', 'Financial calendar']]);
+      assert.equal(options[0][2], true);
+      const select = window.document.querySelector('select');
+      select.value = 'calendar';
+      select.dispatchEvent(new window.Event('change'));
+      assert.deepEqual(changes, [['dataset', 'calendar']]);
+    } finally {
+      globalThis.document = before;
+    }
+  });
+
+  test('refuses at once a dataset the site does not declare, and takes one it does', () => {
+    const { elements } = siteDescription(charted).types.page;
+    useComponents(cmsConfig(siteDescription(charted), place).konzilo.components);
+    try {
+      assert.deepEqual(refusalsOf('::chart{dataset="calendar"}', handsFor(reader, { elements })), []);
+      const refusals = refusalsOf('::chart{dataset="prices"}', handsFor(reader, { elements }));
+      assert.equal(refusals.length, 1);
+      assert.equal(refusals[0].reason.name, 'refusal.dataset-name');
+    } finally {
+      useComponents({});
+    }
   });
 });

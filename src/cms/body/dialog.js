@@ -67,7 +67,8 @@ function defaultWords(setting) {
   return say('body.componentDefault', { value: String(setting.default) });
 }
 
-// One attribute's control, by its declared type: a menu of its values, a box, a number, or text.
+// One attribute's control, by its declared type: a menu of its values, each by its label where
+// `valueLabels` gives one, a box, a number, or text.
 // `value` is the text of its value, or undefined where it is not given.
 export function controlFor(parent, name, setting, change) {
   const row = made('label', 'konzilo-component-attribute', parent);
@@ -86,7 +87,9 @@ export function controlFor(parent, name, setting, change) {
     for (const one of setting.values) {
       const option = made('option', '', input);
       option.value = String(one);
-      option.textContent = hasDefault && setting.default === one ? say('body.componentDefaultValue', { value: String(one) }) : String(one);
+      // A value shown by its label where it has one, as a dataset is (config.js).
+      const shown = setting.valueLabels?.[one] ?? String(one);
+      option.textContent = hasDefault && setting.default === one ? say('body.componentDefaultValue', { value: shown }) : shown;
     }
   } else if (setting.type === 'boolean') {
     input = made('input', '', row);

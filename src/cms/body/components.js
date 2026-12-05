@@ -10,3 +10,7 @@ export function useComponents(components) {
 }
 
 export const siteComponents = () => declared;
+
+// The datasets the site declares, by name, as the configuration gives them to each attribute of
+// the type `dataset` as its values (config.js): none where no component names one.
+export const siteDatasets = () => [...new Set(Object.values(declared).flatMap((component) => Object.values(component.attributes ?? {}).filter((setting) => setting.type === 'dataset').flatMap((setting) => setting.values ?? [])))];

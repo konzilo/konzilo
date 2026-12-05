@@ -14,6 +14,7 @@ import { IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { MENU_DESCRIPTION_LENGTH } from '../format/menus.js';
 import { DRAFT, POST_STATUSES } from '../format/post-status.js';
 import { PUBLISHED_WITH, TRANSLATIONS_TOGETHER } from '../format/publishing-sets.js';
+import { DATASET_ATTRIBUTE } from '../format/components.js';
 import { declaredNames, INSERT, postListModel } from '../site-description.js';
 import { SHARING_SAFE, SHARING_SIZE } from '../format/article-parts.js';
 import { TAG_MANAGER_GROUP, WITHOUT_STORAGE } from '../format/tag-manager.js';
@@ -935,11 +936,23 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     }],
   });
 
-  // The site's components, their labels and their attributes' in the interface language.
+  // The site's components, their labels and their attributes' in the interface language. An
+  // attribute of the type `dataset` takes the datasets the site declares, by name, as its `values`,
+  // each with its label in the interface language under `valueLabels`, which its menu shows them
+  // by; the early check takes the names from them (check.js).
+  const datasetValues = {
+    values: Object.keys(description.datasets ?? {}),
+    valueLabels: Object.fromEntries(Object.values(description.datasets ?? {}).filter(Boolean).map((dataset) => [dataset.name, own(dataset.label)])),
+  };
+  const attributeOf = (setting) => ({
+    ...setting,
+    ...(setting.label === undefined ? {} : { label: own(setting.label) }),
+    ...(setting.type === DATASET_ATTRIBUTE ? datasetValues : {}),
+  });
   const components = Object.fromEntries(Object.entries(description.components).map(([name, component]) => [name, {
     ...component,
     label: own(component.label),
-    attributes: Object.fromEntries(Object.entries(component.attributes).map(([attribute, setting]) => [attribute, setting.label === undefined ? setting : { ...setting, label: own(setting.label) }])),
+    attributes: Object.fromEntries(Object.entries(component.attributes).map(([attribute, setting]) => [attribute, attributeOf(setting)])),
   }]));
 
   return {
