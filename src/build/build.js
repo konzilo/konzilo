@@ -6,7 +6,7 @@
 import { constants, cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { documentAddress, DOCUMENTS_FOLDER } from '../format/documents.js';
+import { DOCUMENTS_FOLDER } from '../format/documents.js';
 import { keyOfPath, POST_IDS_FILE } from '../format/write.js';
 import { stopReason } from '../intake/guard.js';
 import { failure } from '../intake/words.js';
@@ -393,7 +393,7 @@ export function shareBuild({ source, content, siteFolder, roles, intake, astro }
     // The documents the post names, as the ledger of its build says, and nothing else in their
     // folder, whatever put it there.
     const ledger = JSON.parse(readFileSync(join(shared, POST_IDS_FILE), 'utf8'));
-    const named = new Set((ledger.posts?.[keyOfPath(path)]?.names?.documents ?? []).map(documentAddress));
+    const named = new Set((ledger.posts?.[keyOfPath(path)]?.names?.documents ?? []).map((name) => `/${DOCUMENTS_FOLDER}/${name}`));
     const documents = releaseDocuments(given('_documents'), (file) => statSync(join(built, file), { throwIfNoEntry: false })?.isFile() === true);
     const folder = join(built, DOCUMENTS_FOLDER);
     for (const name of existsSync(folder) ? readdirSync(folder) : []) if (!named.has(`/${DOCUMENTS_FOLDER}/${name}`)) rmSync(join(folder, name), { recursive: true, force: true });

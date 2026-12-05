@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { markdownMarks, RefusedRules, releaseDocuments, releaseHeaders, searchRoute, webRules } from '../src/build/web-server.js';
-import { DOCUMENT_HEADERS } from '../src/format/documents.js';
+import { DOCUMENT_HEADERS, documentTypeHeaders } from '../src/format/documents.js';
 import { ACCEPT_LENGTH, ACCEPT_RANGES } from '../src/markdown-negotiation.js';
 import { headersFile, securityHeaders } from '../src/astro/security-headers.js';
 import { siteDescription } from '../src/site-description.js';
@@ -59,7 +59,7 @@ describe('a release\'s headers', () => {
     const headers = headersFile([['X-Content-Type-Options', 'nosniff']], [{ path: '/_konzilo/consent/*', headers: [['Cache-Control', 'public, max-age=300']] }]);
     assert.equal(headers, '/*\n  X-Content-Type-Options: nosniff\n/_konzilo/consent/*\n  Cache-Control: public, max-age=300\n');
     assert.equal(webRules({ headers }), 'header {\n\tX-Content-Type-Options `nosniff`\n}\n@konzilo-consent path /_konzilo/consent/*\nheader @konzilo-consent {\n\tCache-Control `public, max-age=300`\n}\n');
-    refused({ headers: '/*\n  X-Content-Type-Options: nosniff\n/_konzilo/forms/*\n  Cache-Control: public, max-age=300\n' }, /holds headers for \/_konzilo\/consent\/\* and \/documents\/\* alone/);
+    refused({ headers: '/*\n  X-Content-Type-Options: nosniff\n/_konzilo/forms/*\n  Cache-Control: public, max-age=300\n' }, /holds headers for \/_konzilo\/consent\/\*, \/documents\/\* and each type of document's \/documents\/\*\.<type> alone/);
     refused({ headers: '/*\n  X-Content-Type-Options: nosniff\n/_konzilo/consent/*\n  Cache-Control: public, max-age=300\n/_konzilo/consent/*\n  Cache-Control: public, max-age=300\n' }, /alone, each once/);
     refused({ headers: '/*\n  X-Content-Type-Options: nosniff\n/_konzilo/consent/*\n  Set-Cookie: a=b\n' }, /Set-Cookie is no header a release may set for \/_konzilo\/consent\/\*/);
     refused({ headers: '/*\n  X-Content-Type-Options: nosniff\n/_konzilo/consent/*\n  Cache-Control: no-store\n' }, /takes a public cache lifetime alone/);
@@ -254,13 +254,17 @@ describe('a release\'s documents', () => {
   const HASH = 'a'.repeat(64);
   const OTHER = '0123456789abcdef'.repeat(4);
   const holding = (...files) => (path) => files.includes(path);
-  const RELEASE = holding('documents/report.pdf', 'documents/price-list_2026.pdf', 'index.html');
+  const RELEASE = holding('documents/report.pdf', 'documents/price-list_2026.pdf', 'documents/chart.png', 'documents/photo.jpeg', 'index.html');
+  const PDFS = documentTypeHeaders('pdf');
+  const PNGS = documentTypeHeaders('png');
   const PAGES = [['X-Content-Type-Options', 'nosniff'], ['Content-Security-Policy', "default-src 'self'"], ['X-Frame-Options', 'SAMEORIGIN']];
 
   test('are listed by address and hash, each a file of the release', () => {
-    assert.deepEqual(releaseDocuments(`/documents/report.pdf ${HASH}\n/documents/price-list_2026.pdf ${OTHER}\n`, RELEASE), [
-      { address: '/documents/report.pdf', name: 'report.pdf', hash: HASH },
-      { address: '/documents/price-list_2026.pdf', name: 'price-list_2026.pdf', hash: OTHER },
+    assert.deepEqual(releaseDocuments(`/documents/report.pdf ${HASH}\n/documents/price-list_2026.pdf ${OTHER}\n/documents/chart.png ${HASH}\n/documents/photo.jpeg ${OTHER}\n`, RELEASE), [
+      { address: '/documents/report.pdf', name: 'report.pdf', type: 'pdf', hash: HASH },
+      { address: '/documents/price-list_2026.pdf', name: 'price-list_2026.pdf', type: 'pdf', hash: OTHER },
+      { address: '/documents/chart.png', name: 'chart.png', type: 'png', hash: HASH },
+      { address: '/documents/photo.jpeg', name: 'photo.jpeg', type: 'jpeg', hash: OTHER },
     ]);
     assert.deepEqual(releaseDocuments('', RELEASE), []);
   });
@@ -269,18 +273,19 @@ describe('a release\'s documents', () => {
     const refusedList = (line, words) => assert.throws(() => releaseDocuments(`/documents/report.pdf ${HASH}\n${line}\n`, RELEASE), (error) => error instanceof RefusedRules && words.test(error.message) && /_documents, line 2/.test(error.message), `${line}: ${words}`);
     refusedList(`/documents/gone.pdf ${HASH}`, /\/documents\/gone\.pdf is no file of the release/);
     refusedList(`/documents/report.pdf ${OTHER}`, /\/documents\/report\.pdf comes twice/);
-    for (const line of [`/index.html ${HASH}`, `/documents/a/b.pdf ${HASH}`, `/documents/Report.pdf ${HASH}`, `/documents/report.pdf ${HASH.slice(1)}`, `/documents/report.pdf ${HASH.toUpperCase()}`, `/documents/report.pdf`, `/documents/report.pdf  ${HASH}`, `/documents/"x".pdf ${HASH}`, `/documents/../index.pdf ${HASH}`]) {
-      refusedList(line, /a line is a document's address, \/documents\/<slug>\.pdf, and its SHA-256/);
+    for (const line of [`/index.html ${HASH}`, `/documents/a/b.pdf ${HASH}`, `/documents/Report.pdf ${HASH}`, `/documents/report.pdf ${HASH.slice(1)}`, `/documents/report.pdf ${HASH.toUpperCase()}`, `/documents/report.pdf`, `/documents/report.pdf  ${HASH}`, `/documents/"x".pdf ${HASH}`, `/documents/../index.pdf ${HASH}`, `/documents/report.jpg ${HASH}`, `/documents/report.gif ${HASH}`, `/documents/report ${HASH}`]) {
+      refusedList(line, /a line is a document's address, \/documents\/<slug>\.<type>, its type pdf, jpeg, png or webp, and its SHA-256/);
     }
   });
 
-  test('come out as their own headers, those of every page they do not name, and an ETag of their hash, and the pages keep theirs', () => {
-    const headers = headersFile(PAGES, [DOCUMENT_HEADERS]);
-    const documents = releaseDocuments(`/documents/report.pdf ${HASH}\n`, RELEASE);
+  test('come out as their own headers, their type\'s among them, those of every page they do not name, and an ETag of their hash, and the pages keep theirs', () => {
+    const headers = headersFile(PAGES, [DOCUMENT_HEADERS, PDFS, PNGS]);
+    const documents = releaseDocuments(`/documents/report.pdf ${HASH}\n/documents/chart.png ${OTHER}\n`, RELEASE);
     assert.equal(webRules({ headers, documents }), [
-      'map {http.request.orig_uri.path} {konzilo.document} {konzilo.document_tag} {',
-      `\t\`/documents/report.pdf\` \`report.pdf\` \`"${HASH}"\``,
-      '\tdefault "" ""',
+      'map {http.request.orig_uri.path} {konzilo.document} {konzilo.document_tag} {konzilo.document_type} {',
+      `\t\`/documents/report.pdf\` \`report.pdf\` \`"${HASH}"\` \`application/pdf\``,
+      `\t\`/documents/chart.png\` \`chart.png\` \`"${OTHER}"\` \`image/png\``,
+      '\tdefault "" "" ""',
       '}',
       '@konzilo-no-document expression `{konzilo.document} == ""`',
       'header @konzilo-no-document {',
@@ -291,7 +296,7 @@ describe('a release\'s documents', () => {
       '@konzilo-document expression `{konzilo.document} != ""`',
       'header @konzilo-document {',
       '\tX-Frame-Options `SAMEORIGIN`',
-      '\tContent-Type `application/pdf`',
+      '\tContent-Type `{konzilo.document_type}`',
       '\tX-Content-Type-Options `nosniff`',
       '\tContent-Security-Policy `sandbox`',
       '\tContent-Disposition `inline; filename="{konzilo.document}"`',
@@ -307,18 +312,35 @@ describe('a release\'s documents', () => {
     assert.equal(webRules({ headers, documents: [] }), 'header {\n\tX-Content-Type-Options `nosniff`\n\tContent-Security-Policy `default-src \'self\'`\n\tX-Frame-Options `SAMEORIGIN`\n}\n');
   });
 
-  test('are the section the build writes, which every server of documents gives', () => {
+  test('are the sections the build writes, which every server of documents gives', () => {
     assert.deepEqual(DOCUMENT_HEADERS, {
       path: '/documents/*',
       headers: [
-        ['Content-Type', 'application/pdf'],
         ['X-Content-Type-Options', 'nosniff'],
         ['Content-Security-Policy', 'sandbox'],
         ['Content-Disposition', 'inline; filename=":splat"'],
         ['Cache-Control', 'public, no-cache'],
       ],
     });
-    assert.deepEqual(releaseHeaders(headersFile(PAGES, [DOCUMENT_HEADERS])).documents, DOCUMENT_HEADERS.headers);
+    assert.deepEqual(['pdf', 'jpeg', 'png', 'webp'].map(documentTypeHeaders), [
+      { path: '/documents/*.pdf', headers: [['Content-Type', 'application/pdf']] },
+      { path: '/documents/*.jpeg', headers: [['Content-Type', 'image/jpeg']] },
+      { path: '/documents/*.png', headers: [['Content-Type', 'image/png']] },
+      { path: '/documents/*.webp', headers: [['Content-Type', 'image/webp']] },
+    ]);
+    const read = releaseHeaders(headersFile(PAGES, [DOCUMENT_HEADERS, PDFS, PNGS]));
+    assert.deepEqual(read.documents, DOCUMENT_HEADERS.headers);
+    assert.deepEqual(Object.fromEntries(read.types), { pdf: 'application/pdf', png: 'image/png' });
+  });
+
+  test('take each type\'s section once, with its own Content-Type alone', () => {
+    const typed = (path, lines) => `/*\n  X-Content-Type-Options: nosniff\n${path}\n${lines.map((line) => `  ${line}`).join('\n')}\n`;
+    const refusedType = (path, lines, words) => assert.throws(() => releaseHeaders(typed(path, lines)), (error) => error instanceof RefusedRules && words.test(error.message), `${path} ${lines}: ${words}`);
+    refusedType('/documents/*.png', ['Content-Type: application/pdf'], /the Content-Type of \/documents\/\*\.png is image\/png/);
+    refusedType('/documents/*.png', ['Content-Type: image/png', 'Cache-Control: no-store'], /Cache-Control is no header a release may set for \/documents\/\*\.png/);
+    refusedType('/documents/*.png', [], /\/documents\/\*\.png has no Content-Type/);
+    refusedType('/documents/*.gif', ['Content-Type: image/gif'], /besides every page it holds headers for/);
+    assert.throws(() => releaseHeaders(`${typed('/documents/*.png', ['Content-Type: image/png'])}/documents/*.png\n  Content-Type: image/png\n`), /once/);
   });
 
   // The release is untrusted: a document is served with exactly the headers settled for it, so
@@ -329,7 +351,7 @@ describe('a release\'s documents', () => {
     const refusedSection = (lines, words) => assert.throws(() => releaseHeaders(section(lines)), (error) => error instanceof RefusedRules && words.test(error.message), `${lines}: ${words}`);
     const replaced = (name, value) => settled.map((line) => (line.startsWith(`${name}:`) ? `${name}: ${value}` : line));
     refusedSection([...settled, 'Set-Cookie: a=b'], /Set-Cookie is no header a release may set for \/documents\/\*/);
-    refusedSection(replaced('Content-Type', 'text/html'), /Content-Type of \/documents\/\* is application\/pdf/);
+    refusedSection([...settled, 'Content-Type: application/pdf'], /Content-Type is no header a release may set for \/documents\/\*/);
     refusedSection(replaced('Content-Disposition', 'inline; filename="report.pdf"'), /Content-Disposition of \/documents\/\* is inline; filename=":splat"/);
     refusedSection(replaced('Content-Disposition', 'attachment; filename=":splat"'), /Content-Disposition of \/documents\/\* is inline; filename=":splat"/);
     refusedSection(replaced('X-Content-Type-Options', 'sniff'), /X-Content-Type-Options of \/documents\/\* is nosniff/);
@@ -348,6 +370,8 @@ describe('a release\'s documents', () => {
     const documents = releaseDocuments(`/documents/report.pdf ${HASH}\n`, RELEASE);
     refused({ headers: headersFile(PAGES), documents }, /_headers: \/documents\/\* has no headers, and the release holds documents/);
     refused({ documents }, /_headers: \/documents\/\* has no headers, and the release holds documents/);
+    const png = releaseDocuments(`/documents/chart.png ${HASH}\n`, RELEASE);
+    refused({ headers: headersFile(PAGES, [DOCUMENT_HEADERS, PDFS]), documents: png }, /_headers: \/documents\/\*\.png has no headers, and the release holds a document of that type/);
   });
 });
 

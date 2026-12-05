@@ -37,7 +37,7 @@ test('gives the file it opened, whole and at the length it said, though another 
   const before = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(256 * 1024, 'a')]);
   const after = Buffer.from('%PDF-1.7\nshort\n');
   writeFileSync(join(content, 'documents/report.pdf'), before);
-  writeFileSync(join(content, 'documents/report.json'), factsText({ title: 'Report', size: before.length, pages: null, hash: 'a'.repeat(64), cover: null }));
+  writeFileSync(join(content, 'documents/report.json'), factsText({ title: 'Report', type: 'pdf', size: before.length, pages: null, hash: 'a'.repeat(64), cover: null }));
 
   const { response, headers, body } = responseOf();
   devDocuments(() => content)({ method: 'GET', url: '/documents/report.pdf', headers: {} }, response, () => assert.fail('it is the document\'s'));
@@ -48,4 +48,22 @@ test('gives the file it opened, whole and at the length it said, though another 
   assert.equal(headers['content-length'], String(before.length));
   assert.equal(sent.length, before.length);
   assert.ok(sent.equals(before));
+});
+
+test('gives an image document with its own type, and nothing at an address of another type', async () => {
+  const content = mkdtempSync(join(tmpdir(), 'konzilo-dev-documents-'));
+  mkdirSync(join(content, 'documents'));
+  const bytes = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.from('a chart')]);
+  writeFileSync(join(content, 'documents/chart.png'), bytes);
+  writeFileSync(join(content, 'documents/chart.json'), factsText({ title: 'Chart', type: 'png', size: bytes.length, pages: null, hash: 'b'.repeat(64), cover: null }));
+  const { response, headers, body } = responseOf();
+  devDocuments(() => content)({ method: 'GET', url: '/documents/chart.png', headers: {} }, response, () => assert.fail('it is the document\'s'));
+  assert.ok((await body).equals(bytes));
+  assert.equal(headers['content-type'], 'image/png');
+  assert.equal(headers['content-disposition'], 'inline; filename="chart.png"');
+  assert.equal(headers['content-security-policy'], 'sandbox');
+  assert.equal(headers['x-content-type-options'], 'nosniff');
+  let passed = false;
+  devDocuments(() => content)({ method: 'GET', url: '/documents/chart.pdf', headers: {} }, responseOf().response, () => { passed = true; });
+  assert.equal(passed, true, 'chart.pdf is no document of the folder');
 });

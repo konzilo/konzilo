@@ -166,7 +166,7 @@ describe('a document no published post names', () => {
   test('stays while the post that last named it is refused, with its cover', () => {
     const first = build({ [THE_POST]: report({ file: ANNUAL }) });
     const ledger = JSON.parse(written(first)['.post-ids.json']);
-    assert.deepEqual(ledger.posts.aaaaaaaaaaaa.names.documents, ['annual-report-2026']);
+    assert.deepEqual(ledger.posts.aaaaaaaaaaaa.names.documents, ['annual-report-2026.pdf']);
     const refused = build({ [THE_POST]: report({ file: ANNUAL, title: '' }) }, { ledger });
     assert.ok(refused.refusals.length > 0);
     assert.ok(refused.keep.includes('documents/annual-report-2026.pdf'));
@@ -336,7 +336,7 @@ describe('a body link to a document', () => {
     assert.ok(written(result)['documents/annual-report-2026.json']);
     assert.ok(written(result)['media/annual-report-2026-cover-a1b2c3d4e5.webp'], 'its cover\'s master');
     const ledger = JSON.parse(written(result)['.post-ids.json']);
-    assert.deepEqual(ledger.posts.aaaaaaaaaaaa.names.documents, ['annual-report-2026']);
+    assert.deepEqual(ledger.posts.aaaaaaaaaaaa.names.documents, ['annual-report-2026.pdf']);
     assert.equal(ledger.documents[ANNUAL].address, '/documents/annual-report-2026.pdf');
   });
 
@@ -380,5 +380,65 @@ describe('a body link to a document', () => {
     const result = run({ ...library(), 'menus/main.json': { items: [{ post: ANNUAL }] } }, menuSite, { documents: seam().documents });
     const found = result.refusals.find((one) => one.name === 'refusal.reference-document');
     assert.ok(found, JSON.stringify(result.refusals.map((one) => [one.name, one.reason])));
+  });
+});
+
+// ADR 0081: a document is a PDF, a JPEG, a PNG or a WebP, by its first bytes, and its address and
+// its published file end in its type. An image document has no page count and no cover, and is
+// presented as a file, never drawn.
+describe('an image document', () => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('a photograph')]);
+  const png = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.from('a chart')]);
+  const webp = Buffer.concat([Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 ', 'latin1'), Buffer.from('a scan')]);
+  const images = { jpeg, png, webp };
+  const ids = { jpeg: 'd0c0000000a1', png: 'd0c0000000a2', webp: 'd0c0000000a3' };
+  const originals = Object.fromEntries(Object.keys(images).map((type) => [`documents/${type}-picture-0123456789.${type}`, images[type]]));
+  const entries = Object.fromEntries(Object.keys(images).map((type) => [ids[type], { title: `A ${type}`, slug: `a-${type}`, file: `/documents/${type}-picture-0123456789.${type}`, pages: 3, cover: { src: COVER, alt: '' } }]));
+
+  test('is published at its slug and its type, with its type in its facts, and no pages and no cover', () => {
+    const result = build({ [THE_POST]: report({ annexes: [ids.jpeg, ids.png] }), [OTHER_POST]: report({ slug: 'other', file: ids.webp }), ...library({ ...entries }) }, { documents: seam(originals).documents });
+    assert.deepEqual(result.refusals, []);
+    for (const type of Object.keys(images)) {
+      assert.ok(contentsOf(result, `documents/a-${type}.${type}`).equals(images[type]), type);
+      assert.deepEqual(JSON.parse(contentsOf(result, `documents/a-${type}.json`)), { title: `A ${type}`, type, size: images[type].length, pages: null, hash: sha(images[type]), cover: null });
+    }
+    assert.equal(frontmatter(written(result)['reports/annual.md']).annexes, '["/documents/a-jpeg.jpeg","/documents/a-png.png"]');
+    assert.equal(frontmatter(written(result)['reports/other.md']).file, '"/documents/a-webp.webp"');
+    assert.equal(written(result)['media/annual-report-2026-cover-a1b2c3d4e5.webp'], undefined, 'no cover\'s master');
+    const ledger = JSON.parse(written(result)['.post-ids.json']);
+    assert.deepEqual(ledger.posts.aaaaaaaaaaaa.names.documents, ['a-jpeg.jpeg', 'a-png.png']);
+    assert.equal(ledger.documents[ids.webp].address, '/documents/a-webp.webp');
+  });
+
+  test('stays with its type while the post that last named it is refused', () => {
+    const first = build({ [THE_POST]: report({ file: ids.png }), ...library({ ...entries }) }, { documents: seam(originals).documents });
+    const ledger = JSON.parse(written(first)['.post-ids.json']);
+    const refused = build({ [THE_POST]: report({ file: ids.png, annexes: ['d0c00000000f'] }), ...library({ ...entries }) }, { documents: seam(originals).documents, ledger });
+    assert.ok(refused.refusals.length > 0);
+    assert.ok(refused.keep.includes('documents/a-png.png'));
+    assert.ok(refused.keep.includes('documents/a-png.json'));
+  });
+
+  test('corrected by a file of another type is refused, naming the post and the field, once it has been live', () => {
+    const first = build({ [THE_POST]: report({ file: ANNUAL }) });
+    const ledger = JSON.parse(written(first)['.post-ids.json']);
+    const corrected = { [ORIGINAL]: png };
+    const result = build({ [THE_POST]: report({ file: ANNUAL }) }, { documents: seam(corrected).documents, ledger });
+    const found = result.refusals.find((one) => one.name === 'refusal.document-type');
+    assert.ok(found, JSON.stringify(result.refusals.map((one) => one.name)));
+    assert.equal(found.post.id, 'aaaaaaaaaaaa');
+    assert.equal(found.field.name, 'file');
+    assert.match(found.reason, words('document-type'));
+    assert.match(found.reason, /PDF/);
+    assert.ok(reasonIn('sv', found));
+    assert.ok(result.keep.includes('documents/annual-report-2026.pdf'), 'the document stays as it was');
+  });
+
+  test('of a type an entry has never been live at is taken', () => {
+    const draft = build({ [THE_POST]: report({ file: ANNUAL, status: 'draft' }) });
+    const ledger = JSON.parse(written(draft)['.post-ids.json']);
+    const result = build({ [THE_POST]: report({ file: ANNUAL }) }, { documents: seam({ [ORIGINAL]: png }).documents, ledger });
+    assert.deepEqual(result.refusals, []);
+    assert.ok(contentsOf(result, 'documents/annual-report-2026.png').equals(png));
   });
 });

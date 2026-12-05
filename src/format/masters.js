@@ -1,4 +1,4 @@
-import { isPdf, kindOf } from './originals.js';
+import { kindOf } from './originals.js';
 
 // The folder of the masters in the content folder, an image as the site shows
 // it; no collection may take its name.
@@ -37,18 +37,18 @@ export const stemOf = (name) => asStem(withoutExtension(name));
 // original is one master, whichever posts show it.
 export const masterStem = (path) => asStem(withoutExtension(path.split('/').pop()).replace(/-[0-9a-f]{10}$/i, ''));
 
-// The extension an uploaded original's name ends in, by its kind (originals.js), a document's
-// among them.
-const EXTENSIONS = { jpeg: 'jpg', png: 'png', webp: 'webp', svg: 'svg', pdf: 'pdf' };
+// The extension an uploaded image original's name ends in, by its kind (originals.js). A document's
+// original is named by documentOriginalName() of documents.js, ending in its type.
+const EXTENSIONS = { jpeg: 'jpg', png: 'png', webp: 'webp', svg: 'svg' };
 
 const hex = (buffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
-// The name an original uploaded as `name`, its `bytes` an image or a PDF by their first bytes, is
+// The name an image original uploaded as `name`, its `bytes` an image by their first bytes, is
 // given: `<stem>-<ten hex digits>.<ext>`, the digits of its SHA-256 (hashDigits), so that the same
 // file uploaded twice is one original; or null for bytes of no kind the site takes. `digest`:
 // SHA-256 as Web Crypto gives it, which the editor and Node both have.
 export async function uploadedName(name, bytes, digest = (given) => globalThis.crypto.subtle.digest('SHA-256', given)) {
-  const extension = EXTENSIONS[isPdf(bytes) ? 'pdf' : kindOf(bytes)];
+  const extension = EXTENSIONS[kindOf(bytes)];
   if (!extension) return null;
   return `${stemOf(name)}-${hashDigits(hex(await digest(bytes)))}.${extension}`;
 }

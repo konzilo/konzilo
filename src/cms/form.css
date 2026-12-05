@@ -50,6 +50,12 @@ section.field[data-field-type='konzilo-document-pages'] {
   display: none;
 }
 
+/* A document library entry's cover, which an image document has none of (document/field.js), has no
+   place in its form, label and all. */
+section.field[data-field-type='konzilo-document-cover']:has(.konzilo-document-cover[hidden]) {
+  display: none;
+}
+
 /* The field that keeps a declared service's id, which the Services form's check at Save makes from
    its name (services/register.js), draws nothing, and has no place in the form. */
 section.field[data-field-type='konzilo-service-id'] {
