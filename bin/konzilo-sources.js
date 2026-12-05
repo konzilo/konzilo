@@ -3,9 +3,10 @@
 // time, as the service for editors hands each in, in the folder the two of them alone share, and
 // gives the answer back there. It prepares the site's code as the builder and the live preview do,
 // in its work folder, where the arrangement says (src/arrangement.js), and finds each source's
-// module from it. It holds no credential, none of the service's data and no secret
-// but the settings of the source it runs, handed in with that run, and its fetches reach public
-// addresses alone, unless KONZILO_SOURCE_PRIVATE_HOSTS names the host.
+// module from it. It holds no credential, none of the service's data and no secret but the
+// settings of the source it runs, handed in with that run, and the fetch it hands a module reaches
+// public addresses alone, unless KONZILO_SOURCE_PRIVATE_HOSTS names the host; what a module reaches
+// by node:net or node:http is not held to that.
 //
 // It prepares the site's code once the site description in the site's folder declares a source,
 // at its start or later, and again whenever that description changes, which it looks for at each
