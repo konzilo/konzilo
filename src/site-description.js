@@ -264,9 +264,11 @@ const results = new WeakSet();
 // package's or the site's own. Each field is { name, kind, required } and what its
 // kind needs: `date`, `modified`, `excerpt` and `image`, the core's own; `seo`
 // ({ keys }, SEO_KEYS), Konzilo's own; `terms` ({ taxonomy }), `meta`
-// ({ label, type, control, options, translated }) or `document` ({ label, type, control,
-// most, translated }), a field of the site's own, `translated` whether it is written per
-// language or holds the same value in every language (fieldTranslated()). `images`
+// ({ label, type, control, options, optionLabels, translated }) or `document` ({ label, type,
+// control, most, translated }), a field of the site's own, a select's `options` its values and
+// `optionLabels` each value's label, one text or texts by locale (labelledOptions()),
+// `translated` whether it is written per language or holds the same value in every language
+// (fieldTranslated()). `images`
 // gives the widths uploads are checked against: an image narrower than the
 // smallest is refused, one narrower than the display width the site usually
 // shows images at is warned about. A menu is a place in the site's design,

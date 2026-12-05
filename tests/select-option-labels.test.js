@@ -8,9 +8,12 @@ import { describe, test } from 'node:test';
 
 import { listSentence, listSettings } from '../src/cms/body/post-list.js';
 import { cmsConfig } from '../src/cms/config.js';
+import { demoSource } from '../src/demo-source.js';
+import { intake } from '../src/intake/index.js';
 import { optionLabel } from '@kntnt/konzilo/astro/helpers';
 import { siteDescription } from '../src/site-description.js';
-import { declared, inEnglishAlone } from './lib/two-languages.js';
+import { namedImages, NOW } from './lib/intake.js';
+import { declared, inEnglishAlone, POSTS, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';
 
 // A power source, one option a value with labels and one a string.
 const POWER = Object.freeze({
@@ -68,6 +71,30 @@ describe('the checker', () => {
     ]) {
       assert.throws(() => siteDescription(withPower({ ...POWER, options }, { alone })), problem, JSON.stringify(options));
     }
+  });
+});
+
+describe('the intake', () => {
+  // The report's source files in English and Swedish, each given `power`.
+  const fixture = demoSource(twoLanguages(), TWO_LANGUAGES_DEMO).map(({ path, content }) => ({ path, contents: String(content) }));
+  const field = (text, key) => new RegExp(`^${key}: (.*)$`, 'm').exec(text ?? '')?.[1];
+  const sourceOf = (title) => fixture.find(({ path, contents }) => path.endsWith('.md') && field(contents, 'title') === JSON.stringify(title)).path;
+  const SOURCES = [sourceOf(POSTS.report.en_GB.title), sourceOf(POSTS.report.sv_SE.title)];
+  const withValue = (contents, power) => contents.replace(/\n---\n/, `\npower: ${JSON.stringify(power)}\n---\n`);
+  const run = (power) => intake({
+    files: fixture.map((file) => (SOURCES.includes(file.path) ? { ...file, contents: withValue(file.contents, power) } : file)),
+    site: siteDescription(withPower()),
+    now: NOW,
+    images: namedImages(),
+  });
+
+  test('publishes the value in each language\'s file, and refuses a label in its place', () => {
+    const result = run('battery');
+    assert.deepEqual(result.refusals, []);
+    for (const locale of ['en_GB', 'sv_SE']) {
+      assert.equal(field(result.files.find((one) => one.path === POSTS.report[locale].file).contents.toString(), 'power'), '"battery"', locale);
+    }
+    assert.ok(run('Batteri').refusals.some((one) => SOURCES.includes(one.file)), 'a label is no value');
   });
 });
 
