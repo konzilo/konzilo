@@ -1,0 +1,379 @@
+// A dataset: rows of declared columns a site holds as one CSV file, `datasets/<name>.csv`, in the
+// source repository and in the content folder (ADR 0025, ADR 0027). What the site description's
+// checker, the intake and every later reader of a dataset share: its declaration, its header, its
+// rows read and typed from a file, and its rows written in the exact form. It reads text and values
+// and nothing else, so that the intake, the editor and the build can each have it.
+//
+// A row is { line, values }: `line` the line of its file it starts on, `values` by column name,
+// each null where the row has none, else a string, a number, true or false, a day `YYYY-MM-DD` or a
+// moment `YYYY-MM-DDTHH:MM:SSZ`; a translated column's value, on a site in several languages, an
+// object of one by locale, each null where that language has none.
+//
+// A problem is { reason, line, row, column }: `reason` by its name in the core's catalogues and
+// the values that fill it, as refusals.js shows it; `line` the file's line; `row` the row by the
+// values of its key as given, joined by ` / `; `column` the declared column. Each is left out where
+// it says nothing.
+
+import { isObject, label, onlyKeys } from '../checks.js';
+import { momentOf } from './moment.js';
+
+// Where the source repository keeps the datasets' files, and the content folder its own, which no
+// type or taxonomy may take.
+export const DATASETS_FOLDER = 'datasets';
+
+// A dataset's file, in the source repository and in the content folder alike.
+export const datasetFile = (name) => `${DATASETS_FOLDER}/${name}.csv`;
+
+// A dataset's name, which names its file: lowercase letters and digits, with single hyphens inside,
+// starting with a letter, as a form's name is.
+export const DATASET_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+// The name of the dataset whose file is at `path`, or null where it is no dataset's file.
+export function datasetNameOf(path) {
+  const match = new RegExp(`^${DATASETS_FOLDER}/([^/]+)\\.csv$`).exec(path);
+  return match && DATASET_NAME.test(match[1]) ? match[1] : null;
+}
+
+// The types a column may have.
+export const COLUMN_TYPES = Object.freeze(['string', 'number', 'integer', 'boolean', 'date', 'moment']);
+
+// A column's name, which a template reads a row's value by: letters, digits and underscores,
+// starting with a lowercase letter, as a field's is.
+const COLUMN_NAME = /^[a-z][a-zA-Z0-9_]*$/;
+
+// The most rows a dataset holds, and the most bytes its content file may take, as every size the site
+// writes is counted, in thousands.
+export const MOST_DATASET_ROWS = 100_000;
+export const MOST_DATASET_BYTES = 10_000_000;
+
+// What divides a row's key values where a problem names the row by them.
+const KEY_JOINT = ' / ';
+
+// The datasets a site description declares, `declared` its `datasets`, as the checker reads them:
+//
+//   { <name>: { name, label, columns: [ { name, type, required, label, translated } ], key: [ <column> ], source } }
+//
+// `label`, the dataset's and each column's, one text or one by interface language, as a type's is;
+// `required` and `translated` false where left out; `key` the column or columns that make a row
+// unique, a list even where one is declared alone; `source` the data source that writes it, one
+// `sources` names, or null where editors write it. Each problem is pushed to `problems` by its path.
+export function datasetsOf(declared, { sources = [] } = {}, problems = []) {
+  const datasets = {};
+  if (declared === undefined) return datasets;
+  if (!isObject(declared)) {
+    problems.push('datasets: must be an object');
+    return datasets;
+  }
+  for (const [name, dataset] of Object.entries(declared)) datasets[name] = datasetOf(name, dataset, `datasets.${name}`, sources, problems);
+  return datasets;
+}
+
+function datasetOf(name, dataset, path, sources, problems) {
+  if (!DATASET_NAME.test(name)) {
+    problems.push(`${path}: a dataset's name must be lowercase letters and digits, with single hyphens inside, starting with a letter`);
+  }
+  if (!isObject(dataset)) {
+    problems.push(`${path}: must be an object`);
+    return null;
+  }
+  onlyKeys(dataset, ['label', 'columns', 'key', 'source'], path, problems, 'the site description');
+  const columns = columnsOf(dataset.columns, `${path}.columns`, problems);
+  return {
+    name,
+    label: label(dataset.label, `${path}.label`, problems),
+    columns,
+    key: keyOf(dataset.key, columns, `${path}.key`, problems),
+    source: sourceOf(dataset.source, sources, `${path}.source`, problems),
+  };
+}
+
+function columnsOf(columns, path, problems) {
+  if (!Array.isArray(columns) || columns.length === 0 || !columns.every(isObject)) {
+    problems.push(`${path}: must list the dataset's columns, at least one, each an object`);
+    return [];
+  }
+  const read = [];
+  columns.forEach((column, index) => {
+    const at = `${path}.${index + 1}`;
+    onlyKeys(column, ['name', 'type', 'required', 'label', 'translated'], at, problems, 'the site description');
+    if (typeof column.name !== 'string' || !COLUMN_NAME.test(column.name)) {
+      problems.push(`${at}.name: a column's name must be letters, digits and underscores, starting with a lowercase letter`);
+      return;
+    }
+    if (read.some((one) => one.name === column.name)) {
+      problems.push(`${at}.name: the dataset has a column ${column.name} already`);
+      return;
+    }
+    if (!COLUMN_TYPES.includes(column.type)) problems.push(`${at}.type: ${JSON.stringify(column.type)} is not one of ${COLUMN_TYPES.join(', ')}`);
+    const translated = flag(column.translated, `${at}.translated`, problems);
+    if (translated && column.type !== 'string') problems.push(`${at}.translated: only a column of the type string is translated`);
+    read.push({
+      name: column.name,
+      type: column.type,
+      required: flag(column.required, `${at}.required`, problems),
+      label: label(column.label, `${at}.label`, problems),
+      translated: translated && column.type === 'string',
+    });
+  });
+  return read;
+}
+
+function keyOf(key, columns, path, problems) {
+  const names = typeof key === 'string' ? [key] : key;
+  if (!Array.isArray(names) || names.length === 0 || !names.every((one) => typeof one === 'string')) {
+    problems.push(`${path}: must name the column, or list the columns, that make a row unique`);
+    return [];
+  }
+  names.forEach((name, index) => {
+    const column = columns.find((one) => one.name === name);
+    if (names.indexOf(name) !== index) problems.push(`${path}: names the column ${name} twice`);
+    else if (!column) problems.push(`${path}: ${name} is no column of the dataset`);
+    else if (column.translated) problems.push(`${path}: the column ${name} is translated, and a key holds one value for every language`);
+    else if (!column.required) problems.push(`${path}: the column ${name} must be required to be part of the key`);
+  });
+  return [...names];
+}
+
+function sourceOf(source, sources, path, problems) {
+  if (source === undefined) return null;
+  if (typeof source !== 'string' || source === '') {
+    problems.push(`${path}: must name the one data source that writes the dataset, or be left out for editors to write it`);
+    return null;
+  }
+  if (!sources.includes(source)) problems.push(`${path}: the site declares no data source ${source}`);
+  return source;
+}
+
+// A key that is true or false, false where it is left out.
+function flag(value, path, problems) {
+  if (value === undefined) return false;
+  if (typeof value !== 'boolean') problems.push(`${path}: must be true or false`);
+  return value === true;
+}
+
+// Whether a dataset's translated columns are a column per language: on a site in several, `languages`
+// the checked description's. On a site in one, a translated column has the one value, as a
+// translated setting has.
+const perLanguage = (languages) => languages.length > 1;
+
+// A dataset's header, in the order its file holds it: each { cell, column, locale }, its column the
+// declared one and its locale the language a translated column's cell holds on a site in several,
+// `<column>.<locale>`, else null.
+export function headerOf(dataset, languages) {
+  return dataset.columns.flatMap((column) => (column.translated && perLanguage(languages)
+    ? languages.map(({ locale }) => ({ cell: `${column.name}.${locale}`, column, locale }))
+    : [{ cell: column.name, column, locale: null }]));
+}
+
+const not = (name, values = {}) => ({ name, values });
+
+// A file's records, after any byte-order mark, its line ends taken as `\n` whichever it has: each
+// { line, cells, blank }, where a cell that starts with a quote runs to the next lone quote, with a
+// doubled quote in it one, and a record ends at a line end outside quotes; `blank` where the line
+// holds nothing. Gives { records } or { unclosed }, the line of the record whose quote is never
+// closed.
+function recordsOf(text) {
+  const plain = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  const records = [];
+  let cells = [];
+  let cell = '';
+  let quoted = false;
+  let fresh = true;
+  let touched = false;
+  let line = 1;
+  let start = 1;
+  const endCell = () => {
+    cells.push(cell);
+    cell = '';
+    fresh = true;
+  };
+  const endRecord = () => {
+    endCell();
+    records.push({ line: start, cells, blank: !touched && cells.length === 1 && cells[0] === '' });
+    cells = [];
+    touched = false;
+  };
+  for (let at = 0; at < plain.length; at += 1) {
+    const char = plain[at];
+    if (quoted) {
+      if (char === '"' && plain[at + 1] === '"') {
+        cell += '"';
+        at += 1;
+      } else if (char === '"') quoted = false;
+      else {
+        if (char === '\n') line += 1;
+        cell += char;
+      }
+    } else if (fresh && char === '"') {
+      quoted = true;
+      fresh = false;
+      touched = true;
+    } else if (char === ',') endCell();
+    else if (char === '\n') {
+      endRecord();
+      line += 1;
+      start = line;
+    } else {
+      cell += char;
+      fresh = false;
+    }
+  }
+  if (quoted) return { unclosed: start };
+  if (cell !== '' || cells.length > 0 || touched) endRecord();
+  return { records };
+}
+
+// A value of a column as text, to the column's type: { value }, null where it is empty, or
+// { reason }.
+const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+const readers = {
+  string: (given) => (given.includes('\n') ? { reason: not('refusal.dataset-line-break') } : { value: given }),
+  number: (given) => (NUMBER.test(given) && Number.isFinite(Number(given)) ? { value: Number(given) || 0 } : { reason: not('refusal.value-number', { value: given }) }),
+  integer: (given) => (NUMBER.test(given) && Number.isSafeInteger(Number(given)) ? { value: Number(given) || 0 } : { reason: not('refusal.value-integer', { value: given }) }),
+  boolean: (given) => (/^(?:true|1)$/i.test(given) ? { value: true } : /^(?:false|0)$/i.test(given) ? { value: false } : { reason: not('refusal.value-boolean', { value: given }) }),
+  date: (given) => {
+    const day = new Date(`${given}T00:00:00Z`);
+    const valid = /^\d{4}-\d{2}-\d{2}$/.test(given) && !Number.isNaN(day.valueOf()) && day.toISOString().slice(0, 10) === given;
+    return valid ? { value: given } : { reason: not('refusal.value-date', { value: given }) };
+  },
+  moment: (given) => {
+    const moment = momentOf(given);
+    return moment === null ? { reason: not('refusal.value-moment', { value: given }) } : { value: moment };
+  },
+};
+
+// A dataset's rows read from the text of its file, `text`, against its declaration, on a site in
+// `languages`: { rows, problems }, the rows sorted by key where there is no problem. A file that holds
+// nothing has no rows. The header may hold the columns in any order, and a line that holds nothing is
+// none; the rest is a problem, each named: a quote never closed, a header that names a column the
+// dataset has not, lacks one it has, or names one twice, a row of more or fewer values than the
+// header, a value not of its column's type, a required value missing, a required translated
+// column's value missing in one of the site's languages, two rows of one key, and more rows than a
+// dataset holds.
+export function readDataset(text, dataset, languages) {
+  if (text.replace(/^﻿/, '').trim() === '') return { rows: [], problems: [] };
+  const read = recordsOf(text);
+  if (read.unclosed) return { rows: [], problems: [{ reason: not('refusal.dataset-quote'), line: read.unclosed }] };
+  const [head, ...body] = read.records.filter((record) => !record.blank);
+  const wanted = headerOf(dataset, languages);
+  const given = head.cells.map((cell) => cell.trim());
+  const problems = [];
+  given.forEach((cell, index) => {
+    const declared = wanted.find((one) => one.cell === cell);
+    if (!declared) problems.push({ reason: not('refusal.dataset-column-undeclared', { column: cell }), line: head.line });
+    else if (given.indexOf(cell) !== index) problems.push({ reason: not('refusal.dataset-column-twice', { column: cell }), line: head.line, column: declared.column });
+  });
+  for (const one of wanted) {
+    if (!given.includes(one.cell)) problems.push({ reason: not('refusal.dataset-column-missing', { column: one.cell }), line: head.line, column: one.column });
+  }
+  if (problems.length > 0) return { rows: [], problems };
+  if (body.length > MOST_DATASET_ROWS) {
+    return { rows: [], problems: [{ reason: not('refusal.dataset-rows', { rows: { number: body.length }, most: { number: MOST_DATASET_ROWS } }) }] };
+  }
+  const at = new Map(wanted.map((one) => [one.cell, given.indexOf(one.cell)]));
+  const keyCells = dataset.key.map((name) => given.indexOf(name));
+  const rows = [];
+  const keys = new Map();
+  for (const record of body) {
+    const cells = record.cells.map((cell) => cell.trim());
+    const shown = keyCells.map((index) => cells[index] ?? '').filter((cell) => cell !== '').join(KEY_JOINT);
+    const where = { line: record.line, ...(shown === '' ? {} : { row: shown }) };
+    if (cells.length !== given.length) {
+      problems.push({ reason: not('refusal.dataset-row-width', { values: cells.length, columns: given.length }), ...where });
+      continue;
+    }
+    const values = {};
+    const before = problems.length;
+    for (const column of dataset.columns) {
+      const each = wanted.filter((one) => one.column === column);
+      const mark = problems.length;
+      const typed = each.map((one) => {
+        const cell = cells[at.get(one.cell)];
+        if (cell === '') return null;
+        const value = readers[column.type](cell);
+        if (value.reason) problems.push({ reason: value.reason, ...where, column });
+        return value.reason ? null : value.value;
+      });
+      if (problems.length > mark) continue;
+      if (each[0].locale === null) {
+        values[column.name] = typed[0];
+        if (column.required && typed[0] === null) problems.push({ reason: not('refusal.dataset-required'), ...where, column });
+        continue;
+      }
+      values[column.name] = Object.fromEntries(each.map((one, index) => [one.locale, typed[index]]));
+      if (!column.required) continue;
+      each.forEach((one, index) => {
+        if (typed[index] === null) problems.push({ reason: not('refusal.dataset-translation', { language: { language: languages.find(({ locale }) => locale === one.locale).tag } }), ...where, column });
+      });
+    }
+    if (problems.length > before) continue;
+    const key = JSON.stringify(dataset.key.map((name) => values[name]));
+    if (keys.has(key)) {
+      problems.push({ reason: not('refusal.dataset-key-twice', { line: keys.get(key) }), ...where });
+      continue;
+    }
+    keys.set(key, record.line);
+    rows.push({ line: record.line, values });
+  }
+  if (problems.length > 0) return { rows: [], problems };
+  return { rows: rows.sort((a, b) => compareRows(a, b, dataset.key)), problems };
+}
+
+// Two rows by their key's values, column by column: a number by its size, a day, a moment and a
+// text by their characters' code units, false before true.
+function compareRows(a, b, key) {
+  for (const name of key) {
+    const one = a.values[name];
+    const other = b.values[name];
+    if (one < other) return -1;
+    if (one > other) return 1;
+  }
+  return 0;
+}
+
+// A number with a point and no exponent or grouping, in the fewest digits that read back as it.
+export function plainNumber(number) {
+  if (number === 0) return '0';
+  const shown = String(number);
+  const parts = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(shown);
+  if (!parts) return shown;
+  const [, sign, whole, fraction = '', exponent] = parts;
+  const digits = `${whole}${fraction}`;
+  const point = 1 + Number(exponent);
+  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${digits}`;
+  return digits.length <= point ? `${sign}${digits}${'0'.repeat(point - digits.length)}` : `${sign}${digits.slice(0, point)}.${digits.slice(point)}`;
+}
+
+// A value as its cell writes it, before quoting.
+function cellOf(value, column) {
+  if (value === null || value === undefined) return '';
+  if (column.type === 'number' || column.type === 'integer') return plainNumber(value);
+  if (column.type === 'boolean') return value ? 'true' : 'false';
+  return String(value);
+}
+
+// A cell quoted only where CSV needs it: where it holds a comma, a quote or a line end.
+const quotedCell = (cell) => (/[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell);
+
+// A dataset's file in the exact form, from its rows sorted by key, on a site in `languages`: UTF-8,
+// its header, then a row a line, each value in its column's one form, quoted only where CSV needs
+// it, and every line ended by `\n`; so that the same rows always give the same bytes.
+export function datasetText(dataset, languages, rows) {
+  const header = headerOf(dataset, languages);
+  const line = (cells) => `${cells.map(quotedCell).join(',')}\n`;
+  return [
+    line(header.map(({ cell }) => cell)),
+    ...rows.map(({ values }) => line(header.map(({ column, locale }) => cellOf(locale === null ? values[column.name] : values[column.name]?.[locale] ?? null, column)))),
+  ].join('');
+}
+
+// A dataset's content file from the text of its source file: { contents }, or { problems } where
+// readDataset() finds any, or where the file in the exact form would be larger than a dataset may be.
+export function writtenDataset(text, dataset, languages) {
+  const { rows, problems } = readDataset(text, dataset, languages);
+  if (problems.length > 0) return { problems };
+  const contents = datasetText(dataset, languages, rows);
+  const bytes = new TextEncoder().encode(contents).length;
+  if (bytes > MOST_DATASET_BYTES) return { problems: [{ reason: not('refusal.dataset-bytes', { bytes: { number: bytes }, most: { number: MOST_DATASET_BYTES } }) }] };
+  return { contents };
+}

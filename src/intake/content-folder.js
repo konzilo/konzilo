@@ -5,6 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
+import { DATASETS_FOLDER } from '../format/datasets.js';
 import { documentOfAddress, DOCUMENTS_FOLDER, factsFile, ORIGINAL_FOLDERS, readFacts } from '../format/documents.js';
 import { MEDIA_FOLDER } from '../format/masters.js';
 import { startPageFiles } from '../format/start-page.js';
@@ -57,8 +58,8 @@ function replaceFile(target, bytes) {
 }
 
 // Writes what `result`, the intake's, holds, and removes what the site owns that it no
-// longer keeps: each post's and term's file in a collection's folder, each master, and each
-// document's file and facts. A name with a leading dot and any other kind of file is left alone.
+// longer keeps: each post's and term's file in a collection's folder, each master, each
+// document's file and facts, and each dataset's file. A name with a leading dot and any other kind of file is left alone.
 // A master already there stays, as does a document whose facts already say the hash the new one
 // has, which is never read to see; and a file that has not changed is not touched, so that a
 // content repository's history, and a dev server's reloads, change only where the content does.
@@ -69,9 +70,10 @@ export function writeContent(content, site, result) {
   const terms = Object.values(site.taxonomies).flatMap((taxonomy) => owned(content, taxonomy.collection, '.json'));
   const pictures = walk(media).map((path) => relative(content, path)).filter((path) => /\.(?:webp|svg)$/.test(path));
   const documents = walk(join(content, DOCUMENTS_FOLDER)).map((path) => relative(content, path)).filter((path) => dirname(path) === DOCUMENTS_FOLDER && (path.endsWith('.json') || documentOfAddress(path) !== null));
+  const datasets = walk(join(content, DATASETS_FOLDER)).map((path) => relative(content, path)).filter((path) => dirname(path) === DATASETS_FOLDER && path.endsWith('.csv'));
   const notFound = [...(existsSync(join(content, 'not-found.md')) ? ['not-found.md'] : []), ...owned(content, 'not-found', '.md')];
   const stays = new Set([...result.files.map(({ path }) => path), ...result.keep]);
-  const removed = [...postFiles(content, site), ...terms, ...pictures, ...documents, ...notFound].filter((path) => !stays.has(path)).sort();
+  const removed = [...postFiles(content, site), ...terms, ...pictures, ...documents, ...datasets, ...notFound].filter((path) => !stays.has(path)).sort();
   // Read before anything is written, since a document's facts are written beside it.
   const same = new Set(result.files.filter(({ path, hash }) => hash !== undefined && existsSync(join(content, path)) && factsHash(content, path) === hash).map(({ path }) => path));
   const written = [];

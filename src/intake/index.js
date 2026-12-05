@@ -20,6 +20,7 @@ import { valueShown } from '../refusals.js';
 import { siteDescription, TRANSLATION_KEY_PATTERN } from '../site-description.js';
 import { addressWanted, allOthers, copiedOthers, earlier, holdAddresses, oldAddressesOf } from './addresses.js';
 import { alignTranslations } from './alike.js';
+import { readDatasets } from './datasets.js';
 import { climb, contextFor, handsFor } from './hands.js';
 import { emptyLedger, lapsedOf, ledgerFile, nextLedger, normalLedger, withReleased } from './ledger.js';
 import { bodyProblems, fieldsOf, fileText, momentOf, otherAddressesIn, publishedHash, slugOf, writtenBody } from './post-file.js';
@@ -87,11 +88,13 @@ export function intake(options) {
   const excluded = new Set();
   // Each member refused once the sets were reckoned, by its key, with its refusals.
   const refusedBefore = new Map();
+  // The datasets stand apart from the posts, so they are read once, whatever the runs below make.
+  const datasets = readDatasets(options.files, site);
   for (;;) {
     const run = intakeOnce({ ...options, site, now: clock }, excluded, refusedBefore);
     const unpublished = [...run.counted].filter((key) => (run.refused.has(key) || run.posts.get(key)?.heldBack) && !excluded.has(key));
     const holding = refusedInSets(run).filter((key) => !refusedBefore.has(key));
-    if (unpublished.length === 0 && holding.length === 0) return assemble(run);
+    if (unpublished.length === 0 && holding.length === 0) return assemble(run, datasets);
     for (const key of unpublished) excluded.add(key);
     for (const key of holding) refusedBefore.set(key, run.refused.get(key));
   }
@@ -597,11 +600,13 @@ function settle(run) {
   for (const post of run.source.posts) if (run.refused.has(post.key)) delete post.written;
 }
 
-function assemble(run) {
+function assemble(run, datasets) {
   const { source, ledger } = run;
   run.warnings.push(...run.roundWarnings);
-  const files = new Map();
-  const keep = new Set();
+  const files = new Map(datasets.files.map(({ path, contents }) => [path, contents]));
+  const keep = new Set(datasets.keep);
+  run.refusals.push(...datasets.refusals);
+  run.warnings.push(...datasets.warnings);
   const masters = new Map();
   const documents = new Map();
   const embeds = new Set();

@@ -1,6 +1,6 @@
 # Konzilo's content format
 
-A site built on Konzilo keeps its published content as plain files: Markdown with YAML frontmatter for each post, JSON for its terms, menus, settings and redirect rules, an image file for each picture it shows, and a file, a PDF or an image, with a JSON file of its facts for each document it publishes. The *intake* writes them into the site's *content folder*, `content/` in the site repository, and Astro builds the site's pages from them. This document describes those files, the *content files*, for a reader who knows Markdown, YAML and JSON but not Konzilo, so that a developer, or another content management system, can read and write them.
+A site built on Konzilo keeps its published content as plain files: Markdown with YAML frontmatter for each post, JSON for its terms, menus, settings and redirect rules, an image file for each picture it shows, a file, a PDF or an image, with a JSON file of its facts for each document it publishes, and a CSV file for each dataset it declares. The *intake* writes them into the site's *content folder*, `content/` in the site repository, and Astro builds the site's pages from them. This document describes those files, the *content files*, for a reader who knows Markdown, YAML and JSON but not Konzilo, so that a developer, or another content management system, can read and write them.
 
 It says what the format is. Why it is so is in Konzilo's decisions, the ADRs in `docs/adr/` of the core's repository.
 
@@ -58,6 +58,7 @@ Each kind of file has its path. The placeholders are a collection's folder, `<co
 | `media/<name>.webp`, `media/<name>.svg` | A master, an image as the site shows it ([Masters](#masters)). |
 | `documents/<slug>.<type>` | A document, as visitors download it, `<type>` its type, `pdf`, `jpeg`, `png` or `webp` ([Documents](#documents)). |
 | `documents/<slug>.json` | A document's facts: its title, type, size, page count, hash and cover ([Documents](#documents)). |
+| `datasets/<name>.csv` | A dataset's rows, by the dataset's name in the site description ([Datasets](#datasets)). |
 | `.post-ids.json` | Which post each post's file is ([The post IDs](#the-post-ids)). |
 
 ### What a build writes, adds and removes
@@ -66,7 +67,8 @@ Each kind of file has its path. The placeholders are a collection's folder, `<co
 - **A post's file comes and goes with its post.** A build writes the file of each post the site publishes: published, its date come, of a declared type. It owns every post's file in a collection's folder, and the start page's at the root or, on a site in several languages, in `start/`, and removes each one it did not write: a post that left the site, and a post that moved to another path, whose old file goes, as the start page's does when another is chosen, or none. A file another tool puts there is taken off by the next build.
 - **A refused post keeps its last file.** A post the site cannot publish, such as one holding an element the site cannot write, is *refused*: it gets no new file, and the file it was last published with stays as it was, the one `.post-ids.json` names for it. A post in a language the site does not declare keeps none.
 - **A term's file, a master and a document go when nothing names them.** A term's file stays while a post's file names the term, or a term below it; a master stays while a content file names it, a term's file among them; and a document's file and its facts stay while a published post's file names it, a refused post's kept file among them. A corrected document is written again at its address; one whose facts already hold its hash is left as it was.
-- **The rest is left alone:** a menu the site description no longer declares keeps its file, which the site no longer reads; a file in a folder that is neither a collection's nor `media/` nor `documents/` is never touched; and nor is a file or a folder whose name starts with a dot, but `.post-ids.json`.
+- **A dataset's file comes and goes with its declaration.** A build writes the file of each dataset the site description declares, every row published, and removes the file of one it no longer declares. A refused dataset keeps its last file.
+- **The rest is left alone:** a menu the site description no longer declares keeps its file, which the site no longer reads; a file in a folder that is neither a collection's nor `media/` nor `documents/` is never touched, nor is a file in `datasets/` that is no `.csv`; and nor is a file or a folder whose name starts with a dot, but `.post-ids.json`.
 - **A build that would take most posts off the site stops** until it is confirmed.
 - **The content repository keeps a document's file in Git LFS**, `documents/*.pdf`, `documents/*.jpeg`, `documents/*.png` and `documents/*.webp`, by its `.gitattributes`, which the build writes, so that a corrected document's earlier file stays in no plain Git history for good. Every other file, a document's facts and masters among them, is plain Git.
 
@@ -83,6 +85,7 @@ The site description, `site-description.json` in the site repository, declares t
 - **`menus`**, each a file of its own, and **`settings`**, the site's own settings, in the order `settings.json` holds them; on a site in several languages a text setting that declares `"translated": true` has a value in each language. A setting of the type `insert` chooses an *insert*, a post of a type without an address that a site's template places, such as a call to action under every article, and names that one type, of the site's own or built in, by `"postType"`: `{ "label": "Call to action", "type": "insert", "control": "insert", "postType": "callout" }`. A type with an address, or none, refuses the description; like a `post` setting, it takes no default and is not `required`.
 - **`forms`**, which a form in a body names ([Forms](#forms)), with each form's `editable`, the texts an editor may change where it is placed, and each of whose confirmation text `settings.json` holds, and **`consent`**, the site's departures from the consent rules, which `consent.json` holds, and `domain`, the domain the consent choice is kept on for every site below it, which the consent's own storage in `consent.json` names.
 - **`images`**, the widths an image is checked against, which decide which images the site refuses, not how a file names them.
+- **`datasets`**, each a file of its own, `datasets/<name>.csv`, with its columns, its key and who writes it ([Datasets](#datasets)).
 - **`components`**, the site's own components, each a directive a body may hold beside the core's elements, **`componentsFrom`**, the components it takes from a package, with **`componentLabels`**, the labels it gives them, and **`componentChecks`**, the module that checks what they hold ([A site's own components](#a-sites-own-components)).
 
 What the description declares for the editors alone, such as `interfaceLanguage`, a type's `label` and `plural`, and a field's `label` and `control`, is not described here; nor are `security`, a form's fields and its own `button` text, which decide no content file.
@@ -1108,6 +1111,81 @@ annexes: ["/documents/annual-report-2026-annex.pdf","/documents/price-chart-2026
 The year in figures.
 ```
 
+## Datasets
+
+A *dataset* holds rows of declared columns as one file, such as a share's closing price for each trading day, key figures for each quarter or the dates of a financial calendar. Its rows have no page of their own: a template reads them, and a site's component is handed them. The site description declares each dataset under `datasets`, by its name, lowercase letters and digits with single hyphens inside, starting with a letter:
+
+- **`label`**, one text, or one by interface language, as a type's label is.
+- **`columns`**, in order, each `{ "name", "type", "required", "label", "translated" }`: its `name`, letters, digits and underscores starting with a lowercase letter, which no other column of the dataset has; its `type`, one of `string`, `number`, `integer`, `boolean`, `date` and `moment`; `required`, `false` where it is left out; its `label`, one text or one by interface language; and `translated`, `false` where it is left out, which only a column of the type `string` may declare, and which gives it a value in each of the site's languages on a site in several, as a translated field of the site's own has ([Several languages](#several-languages)). Numbers, yes or no, days, moments and untranslated text are one value for every language.
+- **`key`**, the column, or the list of columns, that makes a row unique, such as `"date"`, each of them required and none translated.
+- **`source`**, the data source that writes the dataset; left out, editors write it, and never both. No data source can be declared yet, so a dataset that names one refuses the description.
+
+A declaration that breaks any of this refuses the site description, naming the dataset and what is wrong.
+
+The file, `datasets/<name>.csv`, is UTF-8, its first line a header row of the column names, then a row a line, sorted by the key, column by column: a number by its size, a day, a moment and a text by their characters, `false` before `true`. On a site in several languages a translated column is a column per language, `<name>.<locale>`, such as `event.en_GB` and `event.sv_SE`, in the order of the site's languages; on a site in one language it is the one column, `<name>`. Each value is written in its column's one form:
+
+- a `string` as it is, on one line;
+- a `number` with a point, no grouping and no exponent, in the fewest digits that read back as it, such as `12.5`, `0.0000001` and `-3`; an `integer` as its digits;
+- a `boolean` as `true` or `false`;
+- a `date` as a day, `YYYY-MM-DD`, and a `moment` as every moment the format holds, to the second in UTC, `2026-11-03T17:30:00Z`;
+- an empty value as nothing between its commas.
+
+A value is quoted only where CSV needs it, where it holds a comma or a quote, a quote in it doubled, and every line ends with `\n`, the last among them. So the same rows always give the same bytes, and a change of one row changes one line. A dataset with no rows is its header row alone, as is one declared with no source file. Every row is published at the next build.
+
+A dataset holds at most 100,000 rows, and its file at most 10 MB, 10,000,000 bytes. A dataset whose source file does not fit is refused whole, as [Source files](#source-files) says, and its last file stays.
+
+These examples are of a site that shows its share price and its financial calendar:
+
+```json site-description=datasets
+{
+  "languages": ["en_GB", "sv_SE"],
+  "types": {
+    "notice": {
+      "label": "Notice",
+      "plural": "Notices",
+      "collection": "notices",
+      "address": "/notices/{slug}/",
+      "elements": ["paragraph"]
+    }
+  },
+  "datasets": {
+    "share-price": {
+      "label": { "en": "Share price", "sv": "Aktiekurs" },
+      "columns": [
+        { "name": "date", "type": "date", "required": true, "label": "Date" },
+        { "name": "share", "type": "string", "required": true, "label": "Share" },
+        { "name": "close", "type": "number", "required": true, "label": "Closing price" },
+        { "name": "volume", "type": "integer", "label": "Volume" },
+        { "name": "halted", "type": "boolean", "label": "Halted" }
+      ],
+      "key": ["date", "share"]
+    },
+    "calendar": {
+      "label": "Financial calendar",
+      "columns": [
+        { "name": "at", "type": "moment", "required": true, "label": "Date and time" },
+        { "name": "event", "type": "string", "required": true, "label": "Event", "translated": true }
+      ],
+      "key": "at"
+    }
+  }
+}
+```
+
+```csv file=datasets/share-price.csv site=datasets
+date,share,close,volume,halted
+2026-11-02,KNZ A,112.5,18400,false
+2026-11-02,KNZ B,98.25,240100,false
+2026-11-03,KNZ A,113,,true
+2026-11-03,KNZ B,99.75,198350,false
+```
+
+```csv file=datasets/calendar.csv site=datasets
+at,event.en_GB,event.sv_SE
+2027-02-11T07:00:00Z,"Year-end report, 2026","Bokslutskommuniké, 2026"
+2027-04-22T15:00:00Z,Annual general meeting,Årsstämma
+```
+
 ## The JSON files
 
 Every JSON file is written with two spaces of indent and one final newline, its keys in the order given here, as JavaScript's `JSON.stringify(value, null, 2)` writes it.
@@ -1954,6 +2032,7 @@ The source files are what the intake reads: what editors save, one file per thin
 | `media/<name>` | Originals, in Git LFS. One the editor uploads is a WebP its browser made of the chosen JPEG, PNG or WebP, upright, in sRGB, its longest side at most `imageUpload.longestSide` in the settings, at `imageUpload.quality`, and without metadata; or, with *Lossless compression*, a lossless WebP, which marks the image lossless. An SVG is as it was chosen, and a file that reaches the source another way, as an import, as it came. |
 | `documents/<name>` | A document's original, in Git LFS, the PDF, JPEG, PNG or WebP the editor uploaded, as it is, named as an uploaded image's original is, `<stem>-<first ten hexadecimal digits of its SHA-256>.<type>`, ending in its type, `pdf`, `jpeg`, `png` or `webp`, so that the same file uploaded twice is one original. The intake reads its size and its SHA-256 from its LFS pointer, as Git holds it at the checkout's HEAD, and its bytes only for a document a published post names; an original Git holds as its bytes, not in Git LFS, is refused. |
 | `document-library/<ID>.json` | An entry of the document library: `title`, a text, or a value by locale on a site in several languages; `slug`, in lowercase letters, digits, hyphens and underscores, which no other entry holds; `file`, `/documents/<name>`, or a value by locale where a language has a file of its own, which the build refuses until it publishes a file per language; `pages`, a PDF's page count; and `cover`, a PDF's, `{ "src": "/media/<name>", "alt" }`, its alt text empty where it is left out, with `"own": true` where the editor chose the picture rather than the first page, which an image document has none of, whatever its entry holds. A post that names an entry that is gone, whose original is gone, is of none of the four types by its first bytes, a PDF's `%PDF-` or a JPEG's, a PNG's or a WebP's as an image's original is told, or is larger than 100 MB, 100,000,000 bytes, is refused, naming the field; and so is one whose original is of another type than the document has been published as, since its address ends in its type. |
+| `datasets/<name>.csv` | A dataset's rows, in the form of its content file ([Datasets](#datasets)), save that the header row may hold the columns in any order; a value may be quoted where it needs no quotes and have spaces round it, which are taken off; a number may be written in another form JavaScript reads as the same number, such as `+12.50`, `1225e-2` or, in an integer column, `1e3`; a yes or no as `TRUE`, `FALSE`, `1` or `0`; a moment with an offset, a space for its `T` or no seconds, such as `2026-11-03 18:30+01:00`, and a day alone as its midnight in UTC; the rows in any order, a line that holds nothing skipped; and line ends of `\r\n`, with a byte-order mark before it all. The intake reads it at every build and writes the content file in the exact form, or refuses the dataset whole, naming the dataset, the row by its key and its line, and the column, where a quote is never closed, the header row names a column the dataset does not declare, lacks one it declares or names one twice, a row holds more or fewer values than the header row, a value is not of its column's type, a text holds a line break, a required value is missing, a required translated column lacks a value in one of the site's languages, two rows hold one key, or the dataset is over a limit; its last content file then stays, as a refused post keeps its last file. A file of a dataset the site description does not declare is not published, with a warning. Until a row has a state of its own, every row is published. |
 | `image-library/<ID>.json` | An entry of the image library, which no content file reads: `src`, `/media/<name>`; `alt`; `caption`, left out when it has none; `lossless`, `true` where the editor uploaded the file with *Lossless compression*, else left out, which records the editor's choice, while the original's own encoding is what the intake and the build go by; `displayWidth`, the image's display width, a whole number of pixels from 1 to 16383, left out where it fills the column, which a post's body copies with the image ([Images](#images)); and `focalPoint`, the image's focal point, `{ "x": 0.3, "y": 0.6 }`, left out where it has none, which a post copies with the image wherever it holds it, and may move there, the entry staying as it is ([Focal point](#focal-point)). |
 
 A post's frontmatter holds `title`; `slug`, made from the title if left empty; `parent`, the ID of a post of its type, in a hierarchical type; `status`, `draft`, `scheduled` or `published`, a draft when left out; `date`, which also says when a scheduled post goes live, and a scheduled post whose moment had passed when the intake first read it goes live at once, with that moment as its date and a warning; `triggers`, in place of `date`, on a scheduled post that waits for more than a moment alone ([Triggers](#triggers)); each field its type declares, a taxonomy's terms by their IDs, a list or, for a field of one term at most, the ID alone, a field of the type `document` its documents by their entries' IDs in the document library, in the same way, an image by `/media/<name>`, a featured image and a teaser's image `{ "src", "alt" }` with `focalPoint`, `{ "x", "y" }`, where it has one; where the type has the search and sharing fields, `search` (`title`, `description`, `canonical`, `noindex`, `nofollow`), `sharing` (`image`, `{ "src", "alt" }`, with `focalPoint` where it has one, `title`, `description`) and `structured` (`schema`), three groups the intake writes as the one `seo` map, and never `seo` itself, which is refused; `otherAddresses`, each `{ "address", "answer" }`, each translation's own on a site in several languages; on a site in several languages `translationKey` where the same ID does not tie a translation set; `originalAddress`, the address of the original, which the content file holds as it is; `translationsTogether`, on a site in several languages, `false` where an Editor uncoupled the post's translations, written alike in each and left out while they are coupled ([Publishing sets](#publishing-sets)); and `feed`, on a post made from a feed alone ([A post made from a feed](#a-post-made-from-a-feed)). What the intake derives is in no source file: `modified`, `oldAddresses`, masters, `consent.json` and `not-found.md`.
