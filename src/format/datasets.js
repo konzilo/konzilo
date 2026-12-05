@@ -263,11 +263,11 @@ const readers = {
 // states, so a header that names either column is a problem. Without it, the text is a content
 // file's, which holds no state, and either column is one the dataset does not declare. Every row is
 // checked, whatever its state. A file that holds nothing has no rows. The header may hold the
-// columns in any order, and a line that holds nothing is none; the rest is a problem, each named:
-// a quote never closed, a header that names a column the dataset has not, lacks one it has, or
-// names one twice, a row of more or fewer values than the header, a value not of its column's
-// type, a required value missing, a required translated column's value missing in one of the
-// site's languages, two rows of one key, and more rows than a dataset holds.
+// columns in any order, and a line that holds nothing is none; the rest is a problem, each named: a
+// quote never closed, values separated by semicolons, a header that names a column the dataset has
+// not, lacks one it has, or names one twice, a row of more or fewer values than the header, a value
+// not of its column's type, a required value missing, a required translated column's value missing
+// in one of the site's languages, two rows of one key, and more rows than a dataset holds.
 export function readDataset(text, dataset, languages, { states = false, separator = ',' } = {}) {
   if (text.replace(/^﻿/, '').trim() === '') return { rows: [], problems: [], header: [] };
   const read = recordsOf(text, separator);
@@ -275,6 +275,10 @@ export function readDataset(text, dataset, languages, { states = false, separato
   const [head, ...body] = read.records.filter((record) => !record.blank);
   const wanted = headerOf(dataset, languages);
   const given = head.cells.map((cell) => cell.trim());
+  // A header that holds a semicolon, which no column's name can, is a file whose values are
+  // separated by semicolons, as a spreadsheet set to a language that writes a decimal comma saves
+  // CSV: that is its one problem, not columns the dataset does not declare.
+  if (given.some((cell) => cell.includes(';'))) return { rows: [], problems: [{ reason: not('refusal.dataset-semicolons'), line: head.line }], header: given };
   const problems = [];
   const stated = states && dataset.source === null;
   given.forEach((cell, index) => {
@@ -342,6 +346,40 @@ export function readDataset(text, dataset, languages, { states = false, separato
   return { rows: rows.sort((a, b) => compareRows(a, b, dataset.key)), problems, header: given };
 }
 
+// A dataset's rows read from its content file, `text`, by the file's own header, against the
+// dataset's declaration as it is now, on a site in `languages`: the rows in key order, or null where
+// the text cannot be read as CSV or a row holds more or fewer values than its header. A content file
+// is in the exact form of the declaration it was written by, which is the one now, but for a dataset
+// refused since its declaration changed, whose last file stays (ADR 0027): so a column the file
+// holds and the declaration no longer has is left out, a declared column the file lacks gives null,
+// and a value that does not fit its column's type now gives null, so that a template still reads the
+// rows last published.
+export function contentRows(text, dataset, languages) {
+  if (text.replace(/^\uFEFF/, '').trim() === '') return [];
+  const read = recordsOf(text);
+  if (read.unclosed) return null;
+  const [head, ...body] = read.records.filter((record) => !record.blank);
+  const given = head.cells.map((cell) => cell.trim());
+  const wanted = headerOf(dataset, languages);
+  const rows = [];
+  for (const record of body) {
+    if (record.cells.length !== given.length) return null;
+    const cells = record.cells.map((cell) => cell.trim());
+    const valueOf = ({ cell: name, column }) => {
+      const cell = given.includes(name) ? cells[given.indexOf(name)] : '';
+      const value = cell === '' ? null : readers[column.type](cell);
+      return value === null || value.reason ? null : value.value;
+    };
+    const values = {};
+    for (const column of dataset.columns) {
+      const each = wanted.filter((one) => one.column === column);
+      values[column.name] = each[0].locale === null ? valueOf(each[0]) : Object.fromEntries(each.map((one) => [one.locale, valueOf(one)]));
+    }
+    rows.push({ line: record.line, values });
+  }
+  return rows.sort((a, b) => compareRows(a, b, dataset.key));
+}
+
 // A row's state from its cells, `given` the header's: { status, date }, or null where a problem is
 // pushed to `problems`, each placed by `where` and the column.
 function stateOf(cells, given, where, problems) {
@@ -362,7 +400,7 @@ function stateOf(cells, given, where, problems) {
 export const rowShown = (row, dataset) => JSON.parse(rowKey(dataset, row.values)).join(KEY_JOINT);
 
 // Two rows by their key's values, column by column: a number by its size, a day, a moment and a
-// text by their characters' code units, false before true.
+// text by their characters' UTF-16 code units, false before true.
 function compareRows(a, b, key) {
   for (const name of key) {
     const one = a.values[name];
@@ -447,14 +485,15 @@ export function sourceText(dataset, languages, rows) {
   return [`${head},${STATE_COLUMNS.join(',')}`, ...lines.map((line, index) => `${line}${states[index]}`)].map((line) => `${line}\n`).join('');
 }
 
-// A dataset's rows from the text of its source file, each with its state where editors write it:
-// { rows }, or { problems } where readDataset() finds any, or where its content file would be
+// A dataset's rows from the text of its source file, each with its state where editors write it,
+// and its header row's cells: { rows, header }, or { problems } where readDataset() finds any, or
+// where its content file would be
 // larger than a dataset may be with every row in it, whatever their states, so that a row's moment
 // coming never makes a dataset too large.
 export function sourceRows(text, dataset, languages) {
-  const { rows, problems } = readDataset(text, dataset, languages, { states: true });
+  const { rows, problems, header = [] } = readDataset(text, dataset, languages, { states: true });
   if (problems.length > 0) return { problems };
   const bytes = new TextEncoder().encode(datasetText(dataset, languages, rows)).length;
   if (bytes > MOST_DATASET_BYTES) return { problems: [{ reason: not('refusal.dataset-bytes', { bytes: { number: bytes }, most: { number: MOST_DATASET_BYTES } }) }] };
-  return { rows };
+  return { rows, header };
 }

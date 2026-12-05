@@ -172,6 +172,45 @@ describe('dataset(), as a template reads a dataset', () => {
     }
   });
 
+  test('reads a file kept from an earlier declaration by its own header, while the dataset is refused', async () => {
+    // The file was written when the dataset had a column `region` and `volume` was a text; the
+    // declaration now has `halted`, `checked` and `note` besides, and `volume` an integer.
+    const folder = folderWith({ [SOURCE]: csv('date,close,volume,region', '2026-11-03,12.25,900,North', '2026-11-04,12.5,many,South') });
+    try {
+      assert.deepEqual((await dataset('share-price', undefined, { site: checked, folder })).rows, [
+        { date: new Date('2026-11-03T00:00:00Z'), close: 12.25, volume: 900, halted: null, checked: null, note: null },
+        { date: new Date('2026-11-04T00:00:00Z'), close: 12.5, volume: null, halted: null, checked: null, note: null },
+      ]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  test('throws for a file that cannot be read as CSV, naming it', async () => {
+    const folder = folderWith({ [SOURCE]: csv(HEADER, '2026-11-03,12.25,,,,"Low') });
+    try {
+      await assert.rejects(dataset('share-price', undefined, { site: checked, folder }), /the content folder's datasets\/share-price\.csv is not as the intake writes it/);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  test('gives each call rows of its own, and reads the file again once it has changed', async () => {
+    const folder = folderWith({ [SOURCE]: csv(HEADER, '2026-11-03,12.25,,,,') });
+    try {
+      const first = await dataset('share-price', undefined, { site: checked, folder });
+      first.rows[0].close = 0;
+      first.rows[0].date.setUTCFullYear(1999);
+      first.rows.push({});
+      const again = await dataset('share-price', undefined, { site: checked, folder });
+      assert.deepEqual(again.rows, [{ date: new Date('2026-11-03T00:00:00Z'), close: 12.25, volume: null, halted: null, checked: null, note: null }]);
+      writeFileSync(join(folder, SOURCE), csv(HEADER, '2026-11-03,12.25,,,,', '2026-11-04,13.5,,,,'));
+      assert.deepEqual((await dataset('share-price', undefined, { site: checked, folder })).rows.map((row) => row.close), [12.25, 13.5]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   test('throws for a name the site does not declare, naming it and those it declares', async () => {
     await assert.rejects(dataset('share-prices', undefined, { site: checked, folder: tmpdir() }), /the site declares no dataset ‘share-prices’; it declares ‘share-price’/);
   });

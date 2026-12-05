@@ -596,6 +596,7 @@ const cases = {
   'key-undeclared': [() => onePost({ colour: 'red' }), { file: 'articles/aaaaaaaaaaaa.md', values: { key: 'colour' } }, 'warning'],
   'value-moment': [() => withDataset('2026-11-03,12,soon,Low'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'at', label: 'At' } })],
   'dataset-quote': [() => withDataset('2026-11-03,12,,"Low'), ofDataset({ line: 2 })],
+  'dataset-semicolons': [() => run({ [DATASET]: 'date;close;at;note\n2026-11-03;12,5;;Low\n' }, { language: 'en_GB', types: { note }, datasets: { prices: pricesDataset } }), ofDataset({ line: 1 })],
   'dataset-line-break': [() => withDataset('2026-11-03,12,,"Low', 'and high"'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'note', label: 'Note' } })],
   'dataset-required': [() => withDataset('2026-11-03,,,Low'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'close', label: 'Close' } })],
   'dataset-translation': [() => withDatasetInTwo('2026-11-03,12,,Low,'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'note', label: 'Note' }, values: { language: { language: 'sv-SE' } } })],
@@ -611,7 +612,9 @@ const cases = {
   'row-scheduled-date': [() => withStates('2026-11-03,12,,Low,scheduled,'), ofDataset({ row: '2026-11-03', line: 2, column: { name: '_date' } })],
   'row-scheduled-passed': [() => withStates('2026-11-03,12,,Low,scheduled,2026-01-01T00:00:00Z'), ofDataset({ row: '2026-11-03', column: { name: '_date' }, values: { moment: { moment: '2026-01-01T00:00:00Z' } } }), 'warning'],
   'dataset-name': [() => run({ 'notes/aaaaaaaaaaaa.md': sourcePost({ title: 'Prices', status: 'published' }, '::chart{dataset="price"}') }, { language: 'en_GB', types: { note: { ...note, elements: ['paragraph', 'chart'] } }, components: { chart: { label: 'Chart', form: 'leaf', body: 'none', attributes: { dataset: { type: 'dataset', label: 'Dataset', required: true } } } }, datasets: { prices: pricesDataset } }), inBlock('chart')],
+  'dataset-no-status': [() => run({ [DATASET]: 'date,close,at,note\n2026-11-03,12,,Low\n' }, { language: 'en_GB', types: { note }, datasets: { prices: pricesDataset } }), ofDataset({}), 'warning'],
   'dataset-undeclared': [() => run({ 'datasets/other.csv': 'a\n1\n' }, { language: 'en_GB', types: { note } }), { file: 'datasets/other.csv', values: { dataset: 'other' } }, 'warning'],
+  'dataset-file-name': [() => run({ 'datasets/Other.csv': 'a\n1\n' }, { language: 'en_GB', types: { note } }), { file: 'datasets/Other.csv', values: { dataset: 'Other' } }, 'warning'],
 };
 
 // What the seam says, which a test of its own holds (intake-images.test.js).
