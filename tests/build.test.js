@@ -736,9 +736,9 @@ describe('a build', () => {
 
   test('stops at a removal of most of a dataset\'s rows, naming it, and records how many go, not which', async () => {
     const prices = { label: { en: 'Share prices', sv: 'Aktiekurser' }, columns: [{ name: 'date', type: 'date', required: true, label: 'Date' }, { name: 'close', type: 'number', required: true, label: 'Close' }], key: 'date' };
-    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first'), 'datasets/share-price.csv': 'date,close\n2026-01-01,1\n2026-01-02,2\n2026-01-03,3\n' }, { described: { ...description, datasets: { 'share-price': prices } } });
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first'), 'datasets/share-price.csv': 'date,close,_status\n2026-01-01,1,published\n2026-01-02,2,published\n2026-01-03,3,published\n' }, { described: { ...description, datasets: { 'share-price': prices } } });
     await site.build()();
-    site.save({ 'datasets/share-price.csv': 'date,close\n2026-01-03,3\n' });
+    site.save({ 'datasets/share-price.csv': 'date,close,_status\n2026-01-03,3,published\n' });
     const stopped = await site.build()();
     assert.deepEqual(stopped.stopped.datasets, [{ name: 'share-price', label: { en: 'Share prices', sv: 'Aktiekurser' }, file: 'datasets/share-price.csv', count: 2, total: 3 }]);
     assert.equal(statusOf(site, 'articles/aaaaaaaaaaaa.md').status, 'live', 'a post that stays shows as it was');

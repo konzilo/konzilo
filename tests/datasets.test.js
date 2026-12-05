@@ -136,11 +136,13 @@ const SOURCE = 'datasets/share-price.csv';
 
 const csv = (...lines) => `${lines.join('\n')}\n`;
 const HEADER = 'date,share,close,volume,halted,checked,note';
+// A source file whose rows are each published, its header and its rows after them.
+const published = (header, ...rows) => csv(`${header},_status`, ...rows.map((row) => `${row},published`));
 
 describe('the intake\'s datasets', () => {
   test('write the content file in the exact form, its rows sorted by key', () => {
     const result = run({
-      [SOURCE]: csv(
+      [SOURCE]: published(
         HEADER,
         '2026-11-04,ABC,12.5,1000,false,2026-11-04T17:30:00Z,',
         '2026-11-03,XYZ,7,,true,,"Halted, then opened"',
@@ -157,31 +159,32 @@ describe('the intake\'s datasets', () => {
   });
 
   test('give the same bytes for the same rows in another order, with other quoting, number forms and line ends', () => {
-    const one = run({ [SOURCE]: csv(HEADER, '2026-11-03,ABC,12.25,900,true,2026-11-04T17:30:00Z,Low', '2026-11-04,ABC,12.5,1000,false,,') }, site);
+    const one = run({ [SOURCE]: published(HEADER, '2026-11-03,ABC,12.25,900,true,2026-11-04T17:30:00Z,Low', '2026-11-04,ABC,12.5,1000,false,,') }, site);
     const other = run({
-      [SOURCE]: `﻿note,share,date,close,volume,halted,checked\r\n"",ABC,2026-11-04,+12.500,1e3,FALSE,\r\n"Low","ABC","2026-11-03",1225e-2,0900,1,2026-11-04 19:30:00+02:00\r\n`,
+      [SOURCE]: `﻿_status,note,share,date,close,volume,halted,checked\r\npublished,"",ABC,2026-11-04,+12.500,1e3,FALSE,\r\npublished,"Low","ABC","2026-11-03",1225e-2,0900,1,2026-11-04 19:30:00+02:00\r\n`,
     }, site);
     assert.deepEqual(other.refusals, []);
+    assert.equal(written(one)[SOURCE].split('\n').length, 4);
     assert.equal(written(other)[SOURCE], written(one)[SOURCE]);
   });
 
   test('write a number with a point and no exponent or grouping', () => {
-    const result = run({ [SOURCE]: csv(HEADER, '2026-11-03,A,1e21,,,,', '2026-11-04,A,0.0000001,,,,', '2026-11-05,A,-0,,,,', '2026-11-06,A,.5,,,,') }, site);
+    const result = run({ [SOURCE]: published(HEADER, '2026-11-03,A,1e21,,,,', '2026-11-04,A,0.0000001,,,,', '2026-11-05,A,-0,,,,', '2026-11-06,A,.5,,,,') }, site);
     assert.deepEqual(result.refusals, []);
     assert.equal(written(result)[SOURCE], csv(HEADER, '2026-11-03,A,1000000000000000000000,,,,', '2026-11-04,A,0.0000001,,,,', '2026-11-05,A,0,,,,', '2026-11-06,A,0.5,,,,'));
   });
 
   test('change one line of the content file where one row changes', () => {
     const rows = Array.from({ length: 5 }, (_, i) => `2026-11-0${i + 1},ABC,${10 + i},,,,`);
-    const before = written(run({ [SOURCE]: csv(HEADER, ...rows) }, site))[SOURCE].split('\n');
+    const before = written(run({ [SOURCE]: published(HEADER, ...rows) }, site))[SOURCE].split('\n');
     rows[2] = '2026-11-03,ABC,99,,,,';
-    const after = written(run({ [SOURCE]: csv(HEADER, ...rows) }, site))[SOURCE].split('\n');
+    const after = written(run({ [SOURCE]: published(HEADER, ...rows) }, site))[SOURCE].split('\n');
     assert.equal(after.length, before.length);
     assert.deepEqual(after.map((line, i) => i).filter((i) => after[i] !== before[i]), [3]);
   });
 
   test('write a column per language of a translated column on a site in several languages', () => {
-    const result = run({ [SOURCE]: csv('date,share,close,volume,halted,checked,note.en_GB,note.sv_SE', '2026-11-03,ABC,12,,,,Low,Låg') }, twoLanguages);
+    const result = run({ [SOURCE]: published('date,share,close,volume,halted,checked,note.en_GB,note.sv_SE', '2026-11-03,ABC,12,,,,Low,Låg') }, twoLanguages);
     assert.deepEqual(result.refusals, []);
     assert.equal(written(result)[SOURCE], csv('date,share,close,volume,halted,checked,note.en_GB,note.sv_SE', '2026-11-03,ABC,12,,,,Low,Låg'));
   });
@@ -283,7 +286,7 @@ describe('the intake\'s datasets', () => {
   });
 
   test('leave the posts alone when a dataset is refused', () => {
-    const result = run({ [SOURCE]: csv(HEADER, '2026-11-04,ABC,twelve,,,,'), 'pages/a1.md': '---\ntitle: "Hello"\nstatus: published\n---\n\nHi.\n' }, site);
+    const result = run({ [SOURCE]: published(HEADER, '2026-11-04,ABC,twelve,,,,'), 'pages/a1.md': '---\ntitle: "Hello"\nstatus: published\n---\n\nHi.\n' }, site);
     assert.ok(written(result)['pages/hello.md']);
   });
 });

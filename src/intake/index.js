@@ -89,7 +89,7 @@ export function intake(options) {
   // Each member refused once the sets were reckoned, by its key, with its refusals.
   const refusedBefore = new Map();
   // The datasets stand apart from the posts, so they are read once, whatever the runs below make.
-  const datasets = readDatasets(options.files, site);
+  const datasets = readDatasets(options.files, site, { now: clock, ledger: normalLedger(options.ledger ?? null), changes: options.changes, preview: options.preview });
   for (;;) {
     const run = intakeOnce({ ...options, site, now: clock }, excluded, refusedBefore);
     const unpublished = [...run.counted].filter((key) => (run.refused.has(key) || run.posts.get(key)?.heldBack) && !excluded.has(key));
@@ -641,8 +641,8 @@ function assemble(run, datasets) {
     if (run.refused.has(post.key) || !post.written) continue;
     for (const warning of post.written.warnings) run.warnings.push(ofPost(post, warning));
   }
-  const next = source.posts.map((post) => post.waiting).filter(Boolean).sort()[0] ?? null;
-  const updated = nextLedger(run, settings);
+  const next = [...source.posts.map((post) => post.waiting), datasets.next].filter(Boolean).sort()[0] ?? null;
+  const updated = nextLedger(run, settings, datasets.ledger);
   for (const [path, contents] of masters) if (contents !== undefined) files.set(path, contents);
   for (const [path, file] of documents) files.set(path, file);
   files.set(POST_IDS_FILE, ledgerFile(updated));
@@ -682,6 +682,8 @@ function assemble(run, datasets) {
       // The post the 404 page is written from, by its content file, in its language.
       ...(post.written?.notFound ? { notFound: post.written.path } : {}),
     })),
+    // What became of each declared dataset, and the moments its rows wait for (datasets.js).
+    datasets: datasets.datasets,
     termPages: [...(run.termPages ?? [])].map(([key, { term, tag, address }]) => ({ file: termSourceIn(term, tag), title: tag ? nameIn(term, tag) || term.label : term.label, address, ...(run.termOld?.get(key) ? { oldAddresses: [...run.termOld.get(key)].sort() } : {}) })),
     next,
   };

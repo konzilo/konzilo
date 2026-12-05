@@ -11,6 +11,7 @@
 //   ```markdown body                 the body of a page, pages/example.md
 //   ```json file=<path>              a JSON file, at its path in the content folder
 //   ```csv file=<path>               a dataset's file, at its path in the content folder
+//   ```csv source=<path>             a dataset's source file, at its path in the source repository
 //   ```json source-answer=<source>   an answer of a data source of the site its `site` names
 //
 // A Markdown example marked `read` has, in the block after it, ```html rendered,
@@ -150,11 +151,13 @@ export function exampleFile(example) {
 
 const isMarkdown = (example) => ['markdown', 'md'].includes(example.language);
 
-// The examples the document marks, as { site, sites, files, checked }: the
+// The examples the document marks, as { site, sites, files, sources, checked }: the
 // site descriptions they are of, parsed, by name, the one with no name as
 // `site`; the whole files of each site's exact examples, by the site's name,
-// as a content folder holds them; and each example to check, a read example with
-// `rendered`, the HTML the document says the site's reader renders of it.
+// as a content folder holds them; the source files the document gives, by the
+// site's name, as the source repository holds them; and each example to check, a
+// read example with `rendered`, the HTML the document says the site's reader
+// renders of it.
 export function markedExamples(document) {
   const { examples } = document;
   const sites = {};
@@ -175,7 +178,10 @@ export function markedExamples(document) {
   const files = Object.fromEntries(Object.keys(sites).map((name) => [name, checked
     .filter((example) => siteOf(example) === name && example.attributes.file && !example.attributes.read && !example.attributes.tour)
     .map(exampleFile)]));
-  return { site: sites[MAIN_SITE], sites, files, checked };
+  const sources = Object.fromEntries(Object.keys(sites).map((name) => [name, examples
+    .filter((example) => typeof example.attributes.source === 'string' && siteOf(example) === name)
+    .map((example) => ({ path: example.attributes.source, contents: `${example.text}\n` }))]));
+  return { site: sites[MAIN_SITE], sites, files, sources, checked };
 }
 
 // The site description an example is of: the one its `site` names, or the

@@ -11,7 +11,9 @@ import { checkBody } from '../src/format/body.js';
 import { embedOf } from '../src/format/embeds.js';
 import rules from '../src/format/rules.json' with { type: 'json' };
 import { messageIn, placeIn, reasonIn } from '../src/refusals.js';
+import { readDatasets } from '../src/intake/datasets.js';
 import { reader } from '../src/intake/reader.js';
+import { siteDescription } from '../src/site-description.js';
 import { named as refusalOf } from '../src/intake/words.js';
 import { namedImages, run, sourcePost } from './lib/intake.js';
 
@@ -133,6 +135,14 @@ const note = { label: 'Note', plural: 'Notes', collection: 'notes', elements: ['
 const withDataset = (...rows) => run({ [DATASET]: `date,close,at,note\n${rows.map((row) => `${row}\n`).join('')}` }, { language: 'en_GB', types: { note }, datasets: { prices: pricesDataset } });
 const withDatasetInTwo = (...rows) => run({ [DATASET]: `date,close,at,note.en_GB,note.sv_SE\n${rows.map((row) => `${row}\n`).join('')}` }, { languages: ['en_GB', 'sv_SE'], types: { note }, datasets: { prices: pricesDataset } });
 const ofDataset = (more = {}) => ({ file: DATASET, dataset: { name: 'prices', label: 'Prices' }, ...more });
+// A run of its file with each row's state, `_status` and `_date`, after its declared columns.
+const withStates = (...rows) => run({ [DATASET]: `date,close,at,note,_status,_date\n${rows.map((row) => `${row}\n`).join('')}` }, { language: 'en_GB', types: { note }, datasets: { prices: pricesDataset } });
+// The same dataset written by a data source, which no site can declare yet, so it is given as the
+// checked description holds it.
+const fromSource = (header) => {
+  const checked = siteDescription({ language: 'en_GB', types: { note }, datasets: { prices: pricesDataset } });
+  return readDatasets([{ path: DATASET, contents: `${header}\n` }], { ...checked, datasets: { prices: { ...checked.datasets.prices, source: 'exchange' } } });
+};
 
 const cases = {
   'document-gone': [() => withDocument({ file: 'd0c00000000f' }), { field: 'file' }],
@@ -583,6 +593,11 @@ const cases = {
   'dataset-key-twice': [() => withDataset('2026-11-03,12,,Low', '2026-11-03,13,,High'), ofDataset({ row: '2026-11-03', line: 3, values: { line: 2 } })],
   'dataset-rows': [() => withDataset(...Array.from({ length: 100_001 }, (_, i) => `${new Date(Date.UTC(2000, 0, 1) + i * 86_400_000).toISOString().slice(0, 10)},1,,x`)), ofDataset({ values: { rows: { number: 100_001 }, most: { number: 100_000 } } })],
   'dataset-bytes': [() => withDataset(...Array.from({ length: 1_100 }, (_, i) => `${new Date(Date.UTC(2000, 0, 1) + i * 86_400_000).toISOString().slice(0, 10)},1,,${'x'.repeat(10_000)}`)), ofDataset({})],
+  'dataset-state-source': [() => fromSource('date,close,at,note,_status'), ofDataset({ line: 1, column: { name: '_status' }, values: { column: '_status' } })],
+  'row-status': [() => withStates('2026-11-03,12,,Low,perhaps,'), ofDataset({ row: '2026-11-03', line: 2, column: { name: '_status' }, values: { status: 'perhaps' } })],
+  'row-scheduled-date': [() => withStates('2026-11-03,12,,Low,scheduled,'), ofDataset({ row: '2026-11-03', line: 2, column: { name: '_date' } })],
+  'row-scheduled-passed': [() => withStates('2026-11-03,12,,Low,scheduled,2026-01-01T00:00:00Z'), ofDataset({ row: '2026-11-03', column: { name: '_date' }, values: { moment: { moment: '2026-01-01T00:00:00Z' } } }), 'warning'],
+  'dataset-name': [() => run({ 'notes/aaaaaaaaaaaa.md': sourcePost({ title: 'Prices', status: 'published' }, '::chart{dataset="price"}') }, { language: 'en_GB', types: { note: { ...note, elements: ['paragraph', 'chart'] } }, components: { chart: { label: 'Chart', form: 'leaf', body: 'none', attributes: { dataset: { type: 'dataset', label: 'Dataset', required: true } } } }, datasets: { prices: pricesDataset } }), inBlock('chart')],
   'dataset-undeclared': [() => run({ 'datasets/other.csv': 'a\n1\n' }, { language: 'en_GB', types: { note } }), { file: 'datasets/other.csv', values: { dataset: 'other' } }, 'warning'],
 };
 

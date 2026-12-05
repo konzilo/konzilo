@@ -13,8 +13,9 @@
 // `<Body post={entry}><Fragment set:html={html} /></Body>`, and a slot that
 // renders nothing, or none, is an empty body. Each component is
 // given the directive's attributes as its props, typed, those not given at
-// their defaults, and its body, if it has one, as its default slot,
-// rendered here again, so that a directive in a container's body gets its
+// their defaults, an attribute of the type `dataset` as the dataset it names,
+// as dataset() gives it in the page's language (datasets.js), and its body,
+// if it has one, as its default slot, rendered here again, so that a directive in a container's body gets its
 // component too, and as a hast tree in the prop `content`, for a component
 // that lays itself out by what it holds (bodyTree() in directives.js), with
 // the live preview's marks on its blocks. A container is given each block at
@@ -67,7 +68,8 @@ import BlockMark from './BlockMark.astro';
 import ConsentControls from './ConsentControls.astro';
 import { BLOCK_ATTRIBUTE } from './block-marks.js';
 import { bareSlots } from './bare-slots.js';
-import { bodyParts } from './directives.js';
+import { partsWithDatasets } from './datasets.js';
+import { bodyParts, siteRegistry } from './directives.js';
 import { treeWithDocumentLabels, withDocumentLabels } from './document-links.js';
 import { withLightboxes } from './lightbox.js';
 import { bodyPostLists } from './post-lists.js';
@@ -83,7 +85,9 @@ const { parts: within, post, page = 1, place } = Astro.props;
 const where = post ? `the post ${post.collection}/${post.id}, at ${Astro.url.pathname}` : `the page at ${Astro.url.pathname}`;
 const withheld = (name) => console.warn(`Konzilo: ${where}: the component ${name} is given no slot for each block of its body, since raw HTML in it reads otherwise than the body's tree; it is given its body through its default slot and its tree alone`);
 // A body without a slot, or whose slot renders nothing, is empty.
-const parts = within ?? (await bodyPostLists(bodyParts((await Astro.slots.render('default')) ?? '', [...Object.keys(components), LIST, OBJECTION], undefined, { withheld }), { post, page }));
+// Each attribute that names a dataset is handed to its component as the dataset, in the page's
+// language (partsWithDatasets() in datasets.js).
+const parts = within ?? (await partsWithDatasets(await bodyPostLists(bodyParts((await Astro.slots.render('default')) ?? '', [...Object.keys(components), LIST, OBJECTION], undefined, { withheld }), { post, page }), Astro.url, siteRegistry()));
 // A number for each dialog on the page, however many bodies it renders.
 const lightboxes = {
   locale: publicSite(Astro.url).locale,

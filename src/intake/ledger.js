@@ -9,7 +9,9 @@
 // post with triggers went out at, while it keeps the same triggers (ADR 0076); the old addresses of terms' pages, the
 // addresses each document of the document library is and was live at, the source hash of each file of an Admin's that was accepted, what the settings last
 // chose and the masters they last named, since a refused settings file's kept file holds
-// on to them, and the consent revision with the day it last changed. A post's entry also names,
+// on to them, the consent revision with the day it last changed, and per dataset the hashes of its
+// source file last accepted and of its content file, the moment its rows last changed and the
+// scheduled rows seen waiting (readDatasets() of datasets.js). A post's entry also names,
 // as `released`, each automatic old address an Admin removed whose entry in the source's
 // redirects.json the intake has taken, while the file lists it (ADR 0036). A post that went out
 // with a publishing set names it, as `publishedWith`, { posts, at, own }: the keys of the other
@@ -22,7 +24,7 @@ import { documentAddress, documentOfName } from '../format/documents.js';
 import { isSource, keyOf } from '../format/redirects.js';
 import { slugIn, termLedgerKey } from './terms.js';
 
-export const emptyLedger = () => ({ posts: {}, awaited: {}, terms: {}, files: {}, chosen: { legalPages: [], notFound: null, startPage: null }, settingsMedia: [], consent: null });
+export const emptyLedger = () => ({ posts: {}, awaited: {}, terms: {}, datasets: {}, files: {}, chosen: { legalPages: [], notFound: null, startPage: null }, settingsMedia: [], consent: null });
 
 // A ledger read from a file: only the shape the intake writes is believed. A file written
 // by another hand is not assumed to be right, and counts for nothing.
@@ -36,6 +38,7 @@ export function normalLedger(given) {
     ...(Array.isArray(given.sets) ? { sets: given.sets.filter((set) => Array.isArray(set) && set.every((id) => typeof id === 'string')) } : {}),
     terms: isObject(given.terms) ? given.terms : empty.terms,
     ...(isObject(given.documents) ? { documents: given.documents } : {}),
+    datasets: isObject(given.datasets) ? given.datasets : empty.datasets,
     files: isObject(given.files) ? given.files : empty.files,
     chosen: isObject(given.chosen) ? { legalPages: given.chosen.legalPages ?? [], notFound: given.chosen.notFound ?? null, startPage: given.chosen.startPage ?? null } : empty.chosen,
     settingsMedia: Array.isArray(given.settingsMedia) ? given.settingsMedia : empty.settingsMedia,
@@ -107,8 +110,9 @@ function namesOf(written) {
   return names;
 }
 
-// The ledger after this build, from the run's posts.
-export function nextLedger(run, settings) {
+// The ledger after this build, from the run's posts, and `datasets`, what it remembers of each
+// dataset, by its name, as datasets.js gives it.
+export function nextLedger(run, settings, datasets = {}) {
   const { ledger, source } = run;
   const posts = { ...ledger.posts };
   // A post not in source has left the site, and its entry stays, so that its addresses
@@ -187,6 +191,7 @@ export function nextLedger(run, settings) {
     ...(run.idSets?.length > 0 ? { sets: run.idSets } : {}),
     terms: sortedKeys(terms),
     ...(Object.keys(documents).length > 0 ? { documents: sortedKeys(documents) } : {}),
+    ...(Object.keys(datasets).length > 0 ? { datasets: sortedKeys(datasets) } : {}),
     files: sortedKeys(files),
     chosen: settings.refused ? ledger.chosen : run.chosen,
     settingsMedia: settings.refused ? ledger.settingsMedia : [...settings.masters.keys()].sort(),

@@ -16,6 +16,7 @@
 
 import { isObject, label, onlyKeys } from '../checks.js';
 import { momentOf } from './moment.js';
+import { DRAFT, POST_STATUSES, SCHEDULED } from './post-status.js';
 
 // Where the source repository keeps the datasets' files, and the content folder its own, which no
 // type or taxonomy may take.
@@ -33,6 +34,15 @@ export function datasetNameOf(path) {
   const match = new RegExp(`^${DATASETS_FOLDER}/([^/]+)\\.csv$`).exec(path);
   return match && DATASET_NAME.test(match[1]) ? match[1] : null;
 }
+
+// The columns of a source file that hold a row's state, as a post's frontmatter holds its own in
+// `status` and `date` (ADR 0076): its status, `draft`, `scheduled` or `published`, a draft where it
+// names none, and the moment it goes out at. A declared column's name starts with a letter, so
+// neither can be one. Only the source file of a dataset editors write has them; its content file,
+// and a dataset a data source writes, hold no state.
+export const ROW_STATUS = '_status';
+export const ROW_DATE = '_date';
+export const STATE_COLUMNS = Object.freeze([ROW_STATUS, ROW_DATE]);
 
 // The types a column may have.
 export const COLUMN_TYPES = Object.freeze(['string', 'number', 'integer', 'boolean', 'date', 'moment']);
@@ -243,14 +253,20 @@ const readers = {
 };
 
 // A dataset's rows read from the text of its file, `text`, against its declaration, on a site in
-// `languages`: { rows, problems }, the rows sorted by key where there is no problem. A file that holds
-// nothing has no rows. The header may hold the columns in any order, and a line that holds nothing is
-// none; the rest is a problem, each named: a quote never closed, a header that names a column the
-// dataset has not, lacks one it has, or names one twice, a row of more or fewer values than the
-// header, a value not of its column's type, a required value missing, a required translated
-// column's value missing in one of the site's languages, two rows of one key, and more rows than a
-// dataset holds.
-export function readDataset(text, dataset, languages) {
+// `languages`: { rows, problems }, the rows sorted by key where there is no problem. With `states`,
+// the text is a source file's: a row of a dataset editors write has its `state`, { status, date },
+// from the columns `_status` and `_date`, which the header may hold or leave out, a row that names
+// no status a draft and one with no moment `date` null; a status none of a post's, a moment that is
+// none and a scheduled row without one are problems; and a dataset a data source writes has no
+// states, so a header that names either column is a problem. Without it, the text is a content
+// file's, which holds no state, and either column is one the dataset does not declare. Every row is
+// checked, whatever its state. A file that holds nothing has no rows. The header may hold the
+// columns in any order, and a line that holds nothing is none; the rest is a problem, each named:
+// a quote never closed, a header that names a column the dataset has not, lacks one it has, or
+// names one twice, a row of more or fewer values than the header, a value not of its column's
+// type, a required value missing, a required translated column's value missing in one of the
+// site's languages, two rows of one key, and more rows than a dataset holds.
+export function readDataset(text, dataset, languages, { states = false } = {}) {
   if (text.replace(/^﻿/, '').trim() === '') return { rows: [], problems: [] };
   const read = recordsOf(text);
   if (read.unclosed) return { rows: [], problems: [{ reason: not('refusal.dataset-quote'), line: read.unclosed }] };
@@ -258,9 +274,13 @@ export function readDataset(text, dataset, languages) {
   const wanted = headerOf(dataset, languages);
   const given = head.cells.map((cell) => cell.trim());
   const problems = [];
+  const stated = states && dataset.source === null;
   given.forEach((cell, index) => {
     const declared = wanted.find((one) => one.cell === cell);
-    if (!declared) problems.push({ reason: not('refusal.dataset-column-undeclared', { column: cell }), line: head.line });
+    if (states && STATE_COLUMNS.includes(cell)) {
+      if (!stated) problems.push({ reason: not('refusal.dataset-state-source', { column: cell }), line: head.line, column: { name: cell } });
+      else if (given.indexOf(cell) !== index) problems.push({ reason: not('refusal.dataset-column-twice', { column: cell }), line: head.line, column: { name: cell } });
+    } else if (!declared) problems.push({ reason: not('refusal.dataset-column-undeclared', { column: cell }), line: head.line });
     else if (given.indexOf(cell) !== index) problems.push({ reason: not('refusal.dataset-column-twice', { column: cell }), line: head.line, column: declared.column });
   });
   for (const one of wanted) {
@@ -306,6 +326,7 @@ export function readDataset(text, dataset, languages) {
         if (typed[index] === null) problems.push({ reason: not('refusal.dataset-translation', { language: { language: languages.find(({ locale }) => locale === one.locale).tag } }), ...where, column });
       });
     }
+    const state = stated ? stateOf(cells, given, where, problems) : null;
     if (problems.length > before) continue;
     const key = JSON.stringify(dataset.key.map((name) => values[name]));
     if (keys.has(key)) {
@@ -313,11 +334,30 @@ export function readDataset(text, dataset, languages) {
       continue;
     }
     keys.set(key, record.line);
-    rows.push({ line: record.line, values });
+    rows.push({ line: record.line, values, ...(state ? { state } : {}) });
   }
   if (problems.length > 0) return { rows: [], problems };
   return { rows: rows.sort((a, b) => compareRows(a, b, dataset.key)), problems };
 }
+
+// A row's state from its cells, `given` the header's: { status, date }, or null where a problem is
+// pushed to `problems`, each placed by `where` and the column.
+function stateOf(cells, given, where, problems) {
+  const cellAt = (name) => (given.includes(name) ? cells[given.indexOf(name)] : '');
+  const shown = cellAt(ROW_STATUS);
+  const dated = cellAt(ROW_DATE);
+  const status = shown === '' ? DRAFT : shown;
+  const date = dated === '' ? null : momentOf(dated);
+  const before = problems.length;
+  if (!POST_STATUSES.includes(status)) problems.push({ reason: not('refusal.row-status', { status }), ...where, column: { name: ROW_STATUS } });
+  if (dated !== '' && date === null) problems.push({ reason: not('refusal.value-moment', { value: dated }), ...where, column: { name: ROW_DATE } });
+  else if (status === SCHEDULED && date === null) problems.push({ reason: not('refusal.row-scheduled-date'), ...where, column: { name: ROW_DATE } });
+  return problems.length > before ? null : { status, date };
+}
+
+// A row by the values of its key, as a refusal or a warning names it: each as its cell writes it,
+// joined by ` / `.
+export const rowShown = (row, dataset) => JSON.parse(rowKey(dataset, row.values)).join(KEY_JOINT);
 
 // Two rows by their key's values, column by column: a number by its size, a day, a moment and a
 // text by their characters' code units, false before true.
@@ -391,13 +431,14 @@ export function datasetText(dataset, languages, rows) {
   ].join('');
 }
 
-// A dataset's content file from the text of its source file: { contents }, or { problems } where
-// readDataset() finds any, or where the file in the exact form would be larger than a dataset may be.
-export function writtenDataset(text, dataset, languages) {
-  const { rows, problems } = readDataset(text, dataset, languages);
+// A dataset's rows from the text of its source file, each with its state where editors write it:
+// { rows }, or { problems } where readDataset() finds any, or where its content file would be
+// larger than a dataset may be with every row in it, whatever their states, so that a row's moment
+// coming never makes a dataset too large.
+export function sourceRows(text, dataset, languages) {
+  const { rows, problems } = readDataset(text, dataset, languages, { states: true });
   if (problems.length > 0) return { problems };
-  const contents = datasetText(dataset, languages, rows);
-  const bytes = new TextEncoder().encode(contents).length;
+  const bytes = new TextEncoder().encode(datasetText(dataset, languages, rows)).length;
   if (bytes > MOST_DATASET_BYTES) return { problems: [{ reason: not('refusal.dataset-bytes', { bytes: { number: bytes }, most: { number: MOST_DATASET_BYTES } }) }] };
-  return { contents };
+  return { rows };
 }
