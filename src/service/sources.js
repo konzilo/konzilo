@@ -36,6 +36,24 @@ const folderOf = (path) => path.slice(0, path.lastIndexOf('/'));
 const documentKey = (field, name) => JSON.stringify([field, name]);
 const inLibrary = (path) => path.startsWith(`${DOCUMENT_LIBRARY_FOLDER}/`);
 
+// What stands in a failure for the value of a secret setting.
+const HIDDEN = '…';
+
+// `failure` with each value of the secret settings `declared` names, as `settings` holds them,
+// replaced wherever it stands in a text of its message or its reasons, the longest first, since the
+// *Sources* page and the *Publishing* page show a failure to people who may not see a secret.
+function withoutSecrets(failure, declared, settings) {
+  const secrets = declared.settings.filter(({ secret }) => secret).map(({ name }) => settings[name]).filter((value) => typeof value === 'string' && value !== '').sort((one, other) => other.length - one.length);
+  if (secrets.length === 0) return failure;
+  const hidden = (value) => {
+    if (typeof value === 'string') return secrets.reduce((text, secret) => text.split(secret).join(HIDDEN), value);
+    if (Array.isArray(value)) return value.map(hidden);
+    if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, hidden(one)]));
+    return value;
+  };
+  return { ...failure, ...(failure.message === undefined ? {} : { message: hidden(failure.message) }), ...(failure.reasons === undefined ? {} : { reasons: hidden(failure.reasons) }) };
+}
+
 // `store`: the service's data, as store.js opens it. `site()`: the site description in use, as
 // checked. `forgejo`, `repository`: where the source repository is. `tokenOf(name)`: the credential
 // of a source's machine account, as the seed made it, or null where it made none. `control`: the
@@ -46,10 +64,11 @@ const inLibrary = (path) => path.startsWith(`${DOCUMENT_LIBRARY_FOLDER}/`);
 // as forgejoWriter() takes them.
 //
 // Gives { run(), runNow(name), confirm(name, by, at) }: `run` runs each source whose interval has
-// passed and that is not turned off; `runNow` runs the source at once, whatever its interval, and
-// gives { ran }, { off } for one turned off, { paused } while an Admin's purge waits or runs or came
-// in the middle of the run, or { none } for a name the site does not declare, the run's outcome kept
-// as any run's; `confirm` writes the source's held run, as `by`, the Admin's login, confirmed the run
+// passed and that is not turned off; `runNow` runs the source at once, whatever its interval, its
+// outcome kept as any run's, and gives how it went, { ran }, `succeeded`, `held` or `failed`, with
+// the `failure` kept where it failed; { broke } where the run broke off without an outcome, which
+// the service's log says why; { off } for one turned off; { paused } while an Admin's purge waits or
+// runs or came in the middle of the run; or { none } for a name the site does not declare; `confirm` writes the source's held run, as `by`, the Admin's login, confirmed the run
 // held at `at`, as the held run's record gives it, and gives { written }; { none } where no run is
 // held; { held }, the moment of the run held, where it is another; { paused } while an Admin's purge
 // waits or runs; or { failure } where it could not be written, `invalid` where the held answer no
@@ -267,14 +286,19 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
   // template can say how new a source's data is.
   const leaveSuccesses = () => build.writeSuccesses(Object.fromEntries(records.all().filter(({ successAt }) => successAt !== null).map(({ name, successAt }) => [name, successAt])));
 
-  // One run of the source `name`, as `described` declares it. A run a purge came first to is kept
-  // as nothing, neither a failure nor a success, so that the source runs again once it is over, and
-  // gives { paused }.
+  // One run of the source `name`, as `described` declares it, which gives how it went: { ran },
+  // `succeeded`, `held` or `failed`, with the `failure` kept where it failed. A run a purge came
+  // first to is kept as nothing, neither a failure nor a success, so that the source runs again
+  // once it is over, and gives { paused }.
   const runOne = async (name, described) => {
     const source = described.sources[name];
     const at = now();
     const record = records.of(name);
-    const failed = (failure) => records.failed(name, { at, failure });
+    const failed = (given) => {
+      const failure = withoutSecrets(given, source, record.settings);
+      records.failed(name, { at, failure });
+      return { ran: 'failed', failure };
+    };
     const result = await control.run({ name, state: record.state, settings: record.settings, now: moment(at) });
     if (result.failure) return failed({ kind: result.failure, ...(result.message === undefined ? {} : { message: result.message }), ...(result.reasons === undefined ? {} : { reasons: result.reasons }) });
     const checked = checkAnswer(source, described, result.answer);
@@ -288,11 +312,12 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       return failed({ kind: SOURCE_FAILURES.NOT_SAVED });
     }
     if (mostOf(plan.posts.count, plan.posts.total) || plan.datasets.some(({ count, total }) => mostOf(count, total))) {
-      return records.hold(name, { at, held: { answer: checked.answer, posts: plan.posts, datasets: plan.datasets.filter(({ count }) => count > 0) } });
+      records.hold(name, { at, held: { answer: checked.answer, posts: plan.posts, datasets: plan.datasets.filter(({ count }) => count > 0) } });
+      return { ran: 'held' };
     }
     const written = await write(name, plan, { at, ran: at, state: checked.answer.state, message: `Run the data source ${name}` });
     if (written.paused) return written;
-    return written.failure ? failed(written.failure) : undefined;
+    return written.failure ? failed(written.failure) : { ran: 'succeeded' };
   };
 
   // What is asked of the sources goes one at a time, in the order asked: a run of one source, at its
@@ -342,11 +367,11 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       if (records.of(name).off) return { off: true };
       if (paused()) return { paused: true };
       try {
-        if ((await runOne(name, described))?.paused) return { paused: true };
+        return await runOne(name, described);
       } catch (error) {
         warn(`The run of the data source ${name} broke: ${error.stack ?? error.message}`);
+        return { broke: true };
       }
-      return { ran: true };
     }),
 
     confirm: (name, by, at) => inTurn(async () => {
@@ -359,7 +384,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       // The held answer, checked again against the site description as it stands now.
       const checked = checkAnswer(described.sources[name], described, held.answer);
       if (checked.failure) {
-        const failure = { kind: checked.failure, reasons: checked.reasons };
+        const failure = withoutSecrets({ kind: checked.failure, reasons: checked.reasons }, described.sources[name], records.of(name).settings);
         records.failed(name, { at: when, failure });
         return { failure };
       }

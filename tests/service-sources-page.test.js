@@ -48,6 +48,7 @@ describe('the Sources page and the data sources on the Publishing page', () => {
   let ran;
   let paused;
   let control;
+  let outcome;
 
   const get = async (url, init = {}) => {
     const { pathname } = new URL(url);
@@ -81,8 +82,9 @@ describe('the Sources page and the data sources on the Publishing page', () => {
         if (paused) return { paused: true };
         if (records.of(name).off) return { off: true };
         ran.push(name);
+        if (outcome) return outcome;
         records.succeeded(name, { at: clock, state: null, changed: false });
-        return { ran: true };
+        return { ran: 'succeeded' };
       },
       confirm: async () => ({ none: true }),
     };
@@ -101,6 +103,7 @@ describe('the Sources page and the data sources on the Publishing page', () => {
     clock = new Date(STARTED);
     ran = [];
     paused = false;
+    outcome = null;
   });
   afterEach(() => {
     store.prepare('DELETE FROM source').run();
@@ -131,16 +134,20 @@ describe('the Sources page and the data sources on the Publishing page', () => {
   });
 
   test('an Admin sets a source\'s settings, a secret left blank keeping its value, and turns it off and on', async () => {
-    let answer = await ask('PUT', '/_konzilo/sources/exchange', { body: { settings: { apiKey: ' new-key ', market: 'XSTO' }, off: false } });
+    let answer = await ask('PUT', '/_konzilo/sources/exchange', { body: { settings: { apiKey: ' new key ', market: ' XSTO ' }, off: false } });
     assert.equal(answer.status, 200);
-    assert.deepEqual(records.of('exchange').settings, { apiKey: 'new-key', market: 'XSTO' });
+    assert.deepEqual(records.of('exchange').settings, { apiKey: ' new key ', market: 'XSTO' }, 'a secret kept as given, as a password is, and a setting that is not secret trimmed');
     answer = await ask('PUT', '/_konzilo/sources/exchange', { body: { settings: { apiKey: '', market: '' }, off: true } });
-    assert.deepEqual(records.of('exchange').settings, { apiKey: 'new-key', market: '' }, 'a secret left blank keeps its value, and a setting that is not secret is cleared');
+    assert.deepEqual(records.of('exchange').settings, { apiKey: ' new key ', market: '' }, 'a secret left blank keeps its value, and a setting that is not secret is cleared');
     assert.equal(records.of('exchange').off, true);
     assert.equal(answer.body.sources.find(({ name }) => name === 'exchange').off, true);
     await ask('PUT', '/_konzilo/sources/exchange', { body: { off: false } });
     assert.equal(records.of('exchange').off, false);
-    assert.deepEqual(records.of('exchange').settings, { apiKey: 'new-key', market: '' }, 'and settings left out stay');
+    assert.deepEqual(records.of('exchange').settings, { apiKey: ' new key ', market: '' }, 'and settings left out stay');
+    answer = await ask('PUT', '/_konzilo/sources/exchange', { body: { settings: { apiKey: null } } });
+    assert.deepEqual(records.of('exchange').settings, { market: '' }, 'a secret given as null is removed');
+    assert.equal(answer.body.sources.find(({ name }) => name === 'exchange').settings[0].set, false);
+    assert.equal((await ask('PUT', '/_konzilo/sources/exchange', { body: { settings: { market: null } } })).body.problems['settings.market'], 'malformed', 'a setting that is not secret is cleared by an empty text');
 
     assert.deepEqual(await ask('PUT', '/_konzilo/sources/exchange', { body: { settings: { apiKey: 'a\u0000b', region: 'x', market: 7 }, off: 'yes' } }), { status: 400, body: { problems: { 'settings.apiKey': 'malformed', 'settings.region': 'unknown', 'settings.market': 'malformed', off: 'malformed' } } });
     assert.equal((await ask('PUT', '/_konzilo/sources/exchange', { body: { settings: { market: 'x'.repeat(4097) } } })).body.problems['settings.market'], 'too-long');
@@ -153,7 +160,16 @@ describe('the Sources page and the data sources on the Publishing page', () => {
     const answer = await ask('POST', '/_konzilo/sources/exchange/run');
     assert.equal(answer.status, 200);
     assert.deepEqual(ran, ['exchange']);
+    assert.equal(answer.body.ran, 'succeeded');
     assert.equal(answer.body.sources.find(({ name }) => name === 'exchange').successAt, clock.toISOString());
+    outcome = { ran: 'failed', failure: { kind: 'threw', message: 'the key was refused' } };
+    assert.deepEqual((await ask('POST', '/_konzilo/sources/exchange/run')).body.failure, { kind: 'threw', message: 'the key was refused' });
+    outcome = { ran: 'held' };
+    assert.equal((await ask('POST', '/_konzilo/sources/exchange/run')).body.ran, 'held');
+    outcome = { broke: true };
+    assert.deepEqual(await ask('POST', '/_konzilo/sources/exchange/run'), { status: 502, body: { broke: true } });
+    outcome = null;
+    ran = [];
     assert.equal((await ask('POST', '/_konzilo/sources/exchange/run', { who: 'ebba' })).status, 403);
     records.setOff('exchange', true);
     assert.deepEqual(await ask('POST', '/_konzilo/sources/exchange/run'), { status: 409, body: { off: true } });
@@ -161,7 +177,7 @@ describe('the Sources page and the data sources on the Publishing page', () => {
     paused = true;
     assert.deepEqual(await ask('POST', '/_konzilo/sources/exchange/run'), { status: 409, body: { paused: true } });
     assert.equal((await ask('POST', '/_konzilo/sources/unknown/run')).status, 404);
-    assert.deepEqual(ran, ['exchange']);
+    assert.deepEqual(ran, [], 'none run');
   });
 
   test('a run held back shows the titles of the posts it would withdraw and each dataset\'s rows by count, and never its answer', async () => {

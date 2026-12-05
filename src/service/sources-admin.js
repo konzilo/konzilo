@@ -37,9 +37,11 @@ const CONFIRM_LIMIT = 1024;
 // longer fits the site description, `invalid` or `too-large` with its reasons, 423 `{ purging: true }`
 // while an Admin's purge waits or runs, and 502 `{ failure }`, `not-saved`, where it could not be
 // written. A request without `at` as text is answered 400. A run at once, `POST …/<name>/run`, is
-// answered once it is over, with the sources as they then stand, or refused: 409 `{ off: true }` for
-// a source turned off, and 409 `{ paused: true }` while an Admin's purge waits or runs, or where one
-// came in the middle of the run, which is then kept as no run at all.
+// answered once it is over, 200 with how it went, `ran`, `succeeded`, `held` or `failed`, with the
+// `failure` kept where it failed, beside the sources as they then stand; or refused: 409
+// `{ off: true }` for a source turned off, and 409 `{ paused: true }` while an Admin's purge waits
+// or runs, or where one came in the middle of the run, which is then kept as no run at all; or 502
+// `{ broke: true }` where the run broke off without an outcome, which the service's log says why.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname) }.
 export function sourcesPage({ store, sources, site, record = () => null, adminOf, personOf, now = () => new Date(), since = now() }) {
@@ -69,7 +71,8 @@ export function sourcesPage({ store, sources, site, record = () => null, adminOf
         const done = await sources.runNow(name);
         if (done.none) return answerJson(outgoing, 404, {});
         if (done.off || done.paused) return answerJson(outgoing, 409, done.off ? { off: true } : { paused: true });
-        return answerJson(outgoing, 200, shown());
+        if (done.broke) return answerJson(outgoing, 502, { broke: true });
+        return answerJson(outgoing, 200, { ran: done.ran, ...(done.failure ? { failure: done.failure } : {}), ...shown() });
       }
 
       if (action === 'confirm') {
