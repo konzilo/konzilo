@@ -45,6 +45,17 @@ const site = {
       ],
       key: 'at',
     },
+    // Declared with a column `margin` since its file was last written, and without `region`, while
+    // the editor's file lacks `margin` and the dataset is refused: its last file stays.
+    figures: {
+      label: 'Key figures',
+      columns: [
+        { name: 'quarter', type: 'string', required: true, label: 'Quarter' },
+        { name: 'sales', type: 'number', required: true, label: 'Sales' },
+        { name: 'margin', type: 'number', label: 'Margin' },
+      ],
+      key: 'quarter',
+    },
   },
 };
 
@@ -85,12 +96,14 @@ const files = {
     '---',
     "import { dataset } from '@kntnt/konzilo/astro';",
     "const calendar = await dataset('calendar', 'sv-SE');",
+    "const figures = await dataset('figures');",
     'let refused = null;',
     "try { await dataset('calendars'); } catch (error) { refused = error.message; }",
     '---',
     '<html><head><title>Report</title></head><body>',
     '<pre id="calendar" set:html={JSON.stringify(calendar)}></pre>',
     '<pre id="refused" set:html={JSON.stringify(refused)}></pre>',
+    '<pre id="figures" set:html={JSON.stringify(figures.rows)}></pre>',
     '</body></html>',
     '',
   ].join('\n'),
@@ -106,6 +119,7 @@ const files = {
   ].join('\n'),
   'content/datasets/share-price.csv': 'date,close\n2026-11-02,112.5\n2026-11-03,113\n',
   'content/datasets/calendar.csv': 'at,event.en_GB,event.sv_SE\n2027-02-11T07:00:00Z,"Year-end report, 2026","Bokslutskommuniké, 2026"\n',
+  'content/datasets/figures.csv': 'quarter,sales,region\n2026-Q1,10,North\n2026-Q2,11,South\n',
   'content/.post-ids.json': `${JSON.stringify({ posts: {}, datasets: { 'share-price': { hash: 'a'.repeat(64), changed: '2026-11-03T18:00:00Z' }, calendar: { hash: 'b'.repeat(64), changed: '2026-11-01T08:00:00Z' } } }, null, 2)}\n`,
   // Each notice has a Markdown alternate, which llms.txt lists and llms-full.txt holds.
   'content/settings/en-GB.json': settingsFile(site, { groups: { ai: { types: { notice: { markdown: true, llms: true, llmsFull: true } } } }, locale: 'en_GB' }),
@@ -155,7 +169,11 @@ describe('a dataset, as a site\'s templates and components are given it', () => 
       rows: [{ at: '2027-02-11T07:00:00.000Z', event: 'Bokslutskommuniké, 2026' }],
       changed: '2026-11-01T08:00:00.000Z',
     });
-    assert.match(json(page('report'), /<pre id="refused">(.*?)<\/pre>/s), /the site declares no dataset ‘calendars’; it declares ‘share-price’ and ‘calendar’/);
+    assert.match(json(page('report'), /<pre id="refused">(.*?)<\/pre>/s), /the site declares no dataset ‘calendars’; it declares ‘share-price’, ‘calendar’ and ‘figures’/);
+  });
+
+  test('gives the rows of a file kept from an earlier declaration, read by its own header', () => {
+    assert.deepEqual(json(page('report'), /<pre id="figures">(.*?)<\/pre>/s), [{ quarter: '2026-Q1', sales: 10, margin: null }, { quarter: '2026-Q2', sales: 11, margin: null }]);
   });
 
   test('builds the usage example its module\'s header gives', () => {

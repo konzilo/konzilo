@@ -278,7 +278,7 @@ describe('a source\'s answer, as checkAnswer() checks it', () => {
   test('fails a field the type does not declare, and one the core writes itself', () => {
     assert.deepEqual(reasons(withFields({ colour: 'red' })), [['posts[0].fields.colour', 'sourceAnswer.invalidField']]);
     assert.deepEqual(reasons(withFields({ search: { title: 'A' } })), [['posts[0].fields.search', 'sourceAnswer.invalidField']]);
-    assert.deepEqual(reasons({ posts: [{ ...article, fields: { date: '2026-11-25T08:00:00Z', modified: '2026-11-25T08:00:00Z' } }] }), [
+    assert.deepEqual(reasons({ posts: [{ ...article, fields: { headline: 'An article', date: '2026-11-25T08:00:00Z', modified: '2026-11-25T08:00:00Z' } }] }), [
       ['posts[0].fields.date', 'sourceAnswer.invalidFieldDate'],
       ['posts[0].fields.modified', 'sourceAnswer.invalidFieldModified'],
     ]);
@@ -317,7 +317,7 @@ describe('a source\'s answer, as checkAnswer() checks it', () => {
   });
 
   test('fails a featured image, which a source brings none of', () => {
-    assert.deepEqual(reasons({ posts: [{ ...article, fields: { image: { src: '/media/a.webp', alt: 'A' } } }] }), [['posts[0].fields.image', 'sourceAnswer.invalidImage']]);
+    assert.deepEqual(reasons({ posts: [{ ...article, fields: { headline: 'An article', image: { src: '/media/a.webp', alt: 'A' } } }] }), [['posts[0].fields.image', 'sourceAnswer.invalidImage']]);
   });
 
   test('fails a document that is not a file of a type the document library takes, in base64, with a name and a title', () => {
@@ -331,6 +331,37 @@ describe('a source\'s answer, as checkAnswer() checks it', () => {
     ]);
     assert.deepEqual(reasons(withFields({ attachments: [{ ...one, bytes: '%PDF-1.7' }] })), [['posts[0].fields.attachments[0].bytes', 'sourceAnswer.invalidBase64']]);
     assert.deepEqual(reasons(withFields({ attachments: [{ ...one, bytes: Buffer.from('hello, world').toString('base64') }] })), [['posts[0].fields.attachments[0].bytes', 'sourceAnswer.invalidDocumentKind']]);
+  });
+
+  test('takes a document of several megabytes, and fails base64 that is not padded or holds a character of none', () => {
+    const large = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(6_000_000, 0x20)]).toString('base64');
+    assert.equal(checkAnswer(source, site, withFields({ attachments: [{ name: 'report.pdf', title: 'The report', bytes: large }] })).failure, undefined);
+    const one = { name: 'release.pdf', title: 'The release' };
+    assert.deepEqual(reasons(withFields({ attachments: [{ ...one, bytes: pdf.replace(/=+$/, '') }] })), [['posts[0].fields.attachments[0].bytes', 'sourceAnswer.invalidBase64']]);
+    assert.deepEqual(reasons(withFields({ attachments: [{ ...one, bytes: `${pdf.slice(0, 4)}-${pdf.slice(5)}` }] })), [['posts[0].fields.attachments[0].bytes', 'sourceAnswer.invalidBase64']]);
+    assert.deepEqual(reasons(withFields({ attachments: [{ ...one, bytes: 'JVBE=Rg=' }] })), [['posts[0].fields.attachments[0].bytes', 'sourceAnswer.invalidBase64']]);
+  });
+
+  test('fails a document\'s name that is no plain file name', () => {
+    const one = { title: 'The release', bytes: pdf };
+    for (const name of ['reports/release.pdf', '..\\release.pdf', '..', 'release..pdf']) {
+      assert.deepEqual(reasons(withFields({ attachments: [{ ...one, name }] })), [['posts[0].fields.attachments[0].name', 'sourceAnswer.invalidDocumentName']], name);
+    }
+  });
+
+  test('fails a post without a value in a field its type requires, named by its place', () => {
+    const required = siteDescription({ ...declared, types: { ...declared.types, notice: { ...notice, fields: { ...notice.fields, excerpt: { required: true }, market: { ...notice.fields.market, required: true }, attachments: { ...notice.fields.attachments, required: true } } } } });
+    const { fields } = post;
+    const checked = checkAnswer(required.sources.exchange, required, withFields({ ...fields, excerpt: '  ', market: null, attachments: [] }));
+    assert.deepEqual(checked.reasons.map(({ at, reason }) => [at, reason.name]), [
+      ['posts[0].fields.market', 'sourceAnswer.invalidFieldRequired'],
+      ['posts[0].fields.attachments', 'sourceAnswer.invalidFieldRequired'],
+      ['posts[0].fields.excerpt', 'sourceAnswer.invalidFieldRequired'],
+    ]);
+    assert.equal(wordsIn('en', checked.reasons[0].reason), 'the post type notice requires a value in this field');
+    const bare = checkAnswer(required.sources.exchange, required, withPost({ fields: undefined }));
+    assert.deepEqual(bare.reasons.map(({ at }) => at), ['posts[0].fields.market', 'posts[0].fields.attachments', 'posts[0].fields.excerpt']);
+    assert.equal(checkAnswer(required.sources.exchange, required, withFields({ ...fields, excerpt: 'In short.' })).failure, undefined);
   });
 
   test('fails rows that are no object, a dataset the source does not write, and a dataset\'s rows not of their shape', () => {
@@ -367,6 +398,14 @@ describe('a source\'s answer, as checkAnswer() checks it', () => {
     assert.deepEqual(checked.reasons.map(({ at, reason }) => [at, reason.name, reason.values]), [['rows["share-price"].put[0].note.sv_SE', 'sourceAnswer.invalidTranslation', { language: { language: 'sv-SE' } }]]);
   });
 
+  test('reads a row\'s texts trimmed, as a dataset\'s file is read: a value of spaces is empty, and keys that differ in spaces are one', () => {
+    assert.deepEqual(reasons(withRows({ put: [{ ...row, share: '   ' }] })), [['rows["share-price"].put[0].share', 'sourceAnswer.invalidRequired']]);
+    assert.deepEqual(reasons(withRows({ put: [{ ...row, share: 'AGM' }, { ...row, share: 'AGM ' }] })), [['rows["share-price"].put[1]', 'sourceAnswer.invalidRowTwice']]);
+    assert.deepEqual(reasons(withRows({ put: [{ ...row, share: 'AGM' }], remove: [{ date: ' 2026-11-03 ', share: ' AGM' }] })), [['rows["share-price"].remove[0]', 'sourceAnswer.invalidRowBoth']]);
+    assert.equal(checkAnswer(source, site, withRows({ put: [{ ...row, share: 'KNZ A\n', note: ' Halted ' }] })).failure, undefined);
+    assert.deepEqual(reasons(withRows({ put: [{ ...row, note: 'Halted\rat noon' }] })), [['rows["share-price"].put[0].note', 'sourceAnswer.invalidLineBreak']]);
+  });
+
   test('fails a row removed that is not named by its key, and a key put or removed twice, or put and removed', () => {
     assert.deepEqual(reasons(withRows({ remove: [{ date: '2026-11-03' }] })), [['rows["share-price"].remove[0].share', 'sourceAnswer.invalidRequired']]);
     assert.deepEqual(reasons(withRows({ remove: [{ date: '2026-11-03', share: 'KNZ A', close: 1 }] })), [['rows["share-price"].remove[0].close', 'sourceAnswer.invalidKey']]);
@@ -385,8 +424,9 @@ describe('a source\'s answer, as checkAnswer() checks it', () => {
     }
   });
 
-  test('names each reason whole in its module, and the catalogues hold every reason it names and no other', () => {
-    const named = new Set([...readFileSync(new URL('../src/format/sources.js', import.meta.url), 'utf8').matchAll(/'(sourceAnswer\.[a-zA-Z0-9]+)'/g)].map(([, name]) => name));
+  test('names each reason whole in its modules, and the catalogues hold every reason it names and no other', () => {
+    const modules = ['sources.js', 'column-types.js'].map((name) => readFileSync(new URL(`../src/format/${name}`, import.meta.url), 'utf8')).join('\n');
+    const named = new Set([...modules.matchAll(/'(sourceAnswer\.[a-zA-Z0-9]+)'/g)].map(([, name]) => name));
     const catalogue = Object.keys(JSON.parse(readFileSync(new URL('../src/catalogues/en.json', import.meta.url), 'utf8'))).filter((key) => key.startsWith('sourceAnswer.'));
     assert.deepEqual([...named].sort(), catalogue.sort());
   });
@@ -401,5 +441,11 @@ describe('a source\'s answer, as checkAnswer() checks it', () => {
     assert.equal(state.failure, 'too-large');
     assert.deepEqual(state.reasons.map(({ at, reason }) => [at, reason.name]), [['state', 'sourceAnswer.tooLargeState']]);
     assert.equal(checkAnswer(source, site, { state: 'x'.repeat(MOST_STATE_BYTES - 2) }).failure, undefined);
+  });
+
+  test('says the size taken in the unit of its limit, rounded up, so that it is never the limit', () => {
+    const said = (given) => ['en', 'sv'].map((language) => wordsIn(language, checkAnswer(source, site, given).reasons[0].reason));
+    assert.deepEqual(said({ state: 'x'.repeat(MOST_STATE_BYTES - 1) }), ['the state takes 64.1 kB, and a state takes at most 64 kB', 'tillståndet tar 64,1 kB, och ett tillstånd tar högst 64 kB']);
+    assert.deepEqual(said({ state: 'x'.repeat(MOST_ANSWER_BYTES + 1_234_567) }), ['the answer takes 11.3 MB, and an answer takes at most 10 MB', 'svaret tar 11,3 MB, och ett svar tar högst 10 MB']);
   });
 });

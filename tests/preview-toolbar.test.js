@@ -34,4 +34,11 @@ describe('the toolbar\'s timeline', () => {
     assert.deepEqual(labels('en'), ['Now', '{moment}: Q4 report, Key figures (3 rows)', '{moment}: Calendar (1 row)']);
     assert.deepEqual(labels('sv'), ['Nu', '{moment}: Q4 report, Nyckeltal (3 rader)', '{moment}: Calendar (1 rad)']);
   });
+
+  test('groups a count of rows by the interface language, as a refusal does', () => {
+    const many = [{ at: null, posts: [] }, { at: '2026-12-24T09:00:00Z', posts: [], datasets: [{ name: 'prices', label: 'Prices', rows: 12345 }] }];
+    const label = (language) => toolbarOf({ about: { kind: 'many' }, writes: false, language, adminOrigin: ADMIN, timeline: many }).moments[1].label;
+    assert.equal(label('en'), '{moment}: Prices (12,345 rows)');
+    assert.equal(label('sv'), '{moment}: Prices (12\u00a0345 rader)');
+  });
 });

@@ -22,6 +22,9 @@ export function onlyKeys(object, allowed, path, problems, whole) {
   }
 }
 
+// Whether a value is a text that holds more than spaces.
+export const filled = (value) => typeof value === 'string' && value.trim() !== '';
+
 // A value that must be a non-empty string, with a problem if it is not.
 export function text(value, path, problems) {
   if (typeof value !== 'string' || value.trim() === '') problems.push(`${path}: must be a non-empty string`);

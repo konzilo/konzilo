@@ -18,13 +18,14 @@
 import { readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { labelIn } from '../catalogues.js';
-import { datasetFile, readDataset } from '../format/datasets.js';
+import { contentRows, datasetFile } from '../format/datasets.js';
 import { dayOfField } from '../format/time-zone.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { contentFolder, describedSite } from './languages.js';
 import { publicSite } from './public-site.js';
 
-// A file's text, read again once its time or size has changed; null where there is none.
+// A file's text with its stamp, its time and size, read again once either has changed; null where
+// there is none.
 const texts = new Map();
 function textOf(file) {
   let stamp;
@@ -36,7 +37,7 @@ function textOf(file) {
     return null;
   }
   if (texts.get(file)?.stamp !== stamp) texts.set(file, { stamp, text: readFileSync(file, 'utf8') });
-  return texts.get(file).text;
+  return texts.get(file);
 }
 
 // The language asked for, as a locale: the page's address, Astro.url, whose language it takes on a
@@ -73,8 +74,10 @@ function valueOf(value, column, locale, timeZone) {
 // { name, label, columns, rows, changed }, its label and each column's { name, type, label } in that
 // language, as a type's label is read (labelIn()); its rows in key order, each an object by column
 // name, its value typed by its column (valueOf()); and `changed`, the moment its rows last changed in
-// a build, a Date, or null where the ledger names none. A dataset not yet published has no rows.
-// Throws for a name the site does not declare, naming it. `site`: the site description as checked,
+// a build, a Date, or null where the ledger names none. A dataset not yet published has no rows,
+// and one refused since its declaration changed the rows its last file holds, read by that file's
+// own header (contentRows()). Throws for a name the site does not declare, naming it, and for a
+// content file that cannot be read as CSV. `site`: the site description as checked,
 // by default the site's own; `folder`: the content folder, by default the one the site reads.
 export async function dataset(name, language, { site = describedSite(), folder = resolve(contentFolder()) } = {}) {
   const declared = site.datasets ?? {};
@@ -85,22 +88,43 @@ export async function dataset(name, language, { site = describedSite(), folder =
   const declaration = declared[name];
   const asked = askedIn(language, site);
   const locale = siteLocale(asked, site);
-  const text = textOf(join(folder, datasetFile(name))) ?? '';
-  const { rows, problems } = readDataset(text, declaration, site.languages);
-  if (problems.length > 0) throw new Error(`Konzilo: dataset(): the content folder's ${datasetFile(name)} is not as the intake writes it; build the site again`);
+  const rows = typedRows(join(folder, datasetFile(name)), declaration, site, locale);
+  if (rows === null) throw new Error(`Konzilo: dataset(): the content folder's ${datasetFile(name)} is not as the intake writes it; build the site again`);
   return {
     name,
     label: labelIn(declaration.label, asked),
     columns: declaration.columns.map((column) => ({ name: column.name, type: column.type, label: labelIn(column.label, asked) })),
-    rows: rows.map(({ values }) => Object.fromEntries(declaration.columns.map((column) => [column.name, valueOf(values[column.name], column, locale, site.timeZone)]))),
+    rows: rows.map((row) => Object.fromEntries(Object.entries(row).map(([column, value]) => [column, value instanceof Date ? new Date(value) : value]))),
     changed: changedOf(name, folder),
   };
+}
+
+// A dataset's rows in `locale`, each an object by column name, its value typed by its column
+// (valueOf()), read from its content file `file` by the file's own header (contentRows()); none
+// where there is no file, and null where it cannot be read. They are read once for each stamp of
+// the file, declaration and locale, since a page that draws a dataset, and every page that places a
+// component naming it, asks for them; dataset() gives each call copies of its own, so that a
+// template that changes them changes no other page's.
+const typed = new WeakMap();
+function typedRows(file, declaration, site, locale) {
+  const read = textOf(file);
+  if (read === null) return [];
+  if (!typed.has(declaration)) typed.set(declaration, new Map());
+  const byFile = typed.get(declaration);
+  const stamp = `${read.stamp}:${site.timeZone}`;
+  if (byFile.get(file)?.stamp !== stamp) byFile.set(file, { stamp, rows: contentRows(read.text, declaration, site.languages), byLocale: new Map() });
+  const kept = byFile.get(file);
+  if (kept.rows === null) return null;
+  if (!kept.byLocale.has(locale)) {
+    kept.byLocale.set(locale, kept.rows.map(({ values }) => Object.fromEntries(declaration.columns.map((column) => [column.name, valueOf(values[column.name], column, locale, site.timeZone)]))));
+  }
+  return kept.byLocale.get(locale);
 }
 
 // The moment a dataset's rows last changed, as the ledger names it, a Date, or null.
 function changedOf(name, folder) {
   try {
-    const changed = JSON.parse(textOf(join(folder, POST_IDS_FILE)) ?? '{}').datasets?.[name]?.changed;
+    const changed = JSON.parse(textOf(join(folder, POST_IDS_FILE))?.text ?? '{}').datasets?.[name]?.changed;
     return typeof changed === 'string' ? new Date(changed) : null;
   } catch {
     return null;

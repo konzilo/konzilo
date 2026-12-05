@@ -5,9 +5,8 @@
 import { createHash } from 'node:crypto';
 
 import { DATASETS_FOLDER, datasetNameOf, rowsOfFile } from '../format/datasets.js';
+import { asText } from './source.js';
 import { failure } from './words.js';
-
-const asText = (contents) => (typeof contents === 'string' ? contents : Buffer.from(contents).toString('utf8'));
 
 // An unusually large share: more than half of what there is, when that is more than one.
 const large = (count, total) => count > 1 && count * 2 > total;

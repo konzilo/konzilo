@@ -5,6 +5,7 @@
 // the intake, the editor and the build all read of one, which reads bytes and values and nothing
 // else, so that each can have it.
 
+import { filled, isObject } from '../checks.js';
 import { hashDigits, MEDIA_FOLDER, mediaOriginal, stemOf } from './masters.js';
 import { isPdf, kindOf } from './originals.js';
 
@@ -77,11 +78,13 @@ const typeOfName = (name) => /\.([a-z]+)$/.exec(String(name))?.[1] ?? null;
 // served: its media type by its name's type alone, never sniffed as another; under a policy of its
 // own, a bare sandbox, so that script in a PDF never runs in the site's origin; shown in the browser's
 // tab, saved by its own name; and asked again of the server each time a cache would show it, so that
-// a correction is never missed (ADR 0051). With them goes its ETag, documentTag().
-export const documentHeaders = (name) => [
-  ['Content-Type', MEDIA_TYPES[typeOfName(name)]],
-  ...sharedHeaders(name),
-];
+// a correction is never missed (ADR 0051). With them goes its ETag, documentTag(). A name that ends
+// in no type the site takes is a caller's mistake, and throws.
+export function documentHeaders(name) {
+  const type = typeOfName(name);
+  if (!isDocumentType(type)) throw new Error(`no document's name: ${name}; a document is named <slug>.<type>, its type one of ${DOCUMENT_TYPES.join(', ')}`);
+  return [['Content-Type', MEDIA_TYPES[type]], ...sharedHeaders(name)];
+}
 
 // A document's ETag, strong, from its original's SHA-256, so that a correction changes it.
 export const documentTag = (hash) => `"${hash}"`;
@@ -130,9 +133,6 @@ export const originalType = (name) => {
   const type = typeOfName(name);
   return isDocumentType(type) ? type : null;
 };
-
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const filled = (value) => typeof value === 'string' && value.trim() !== '';
 
 // An original's name below `documents/` from the address an entry gives it by, `/documents/<name>`,
 // or null.
