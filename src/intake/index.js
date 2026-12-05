@@ -10,6 +10,7 @@
 import { isObject, MARKUP } from '../checks.js';
 import { canonicalAddress } from '../format/addresses.js';
 import { FEED_ITEM, isFeedPost, ORIGINAL_ADDRESS } from '../format/feed-post.js';
+import { sourceOfPost } from '../format/source-post.js';
 import { DRAFT, POST_STATUSES, PUBLISHED, SCHEDULED } from '../format/post-status.js';
 import { REDIRECTS_FILE } from '../format/redirects.js';
 import { START_PAGE, startFileAt } from '../format/start-page.js';
@@ -31,6 +32,7 @@ import { aboutPost, groupBy, inBody, ofPost, refuse } from './run.js';
 import { chosenIn } from './settings.js';
 import { consentFile, menuFiles, notFoundFiles, redirectsFile, settingsFiles } from './site-files.js';
 import { readSource, sha256 } from './source.js';
+import { heldChange, heldReason, sourceHolding, sourcePostProblem, withSourceAccounts } from './source-accounts.js';
 import { nameIn, readTerms, termFiles, termSourceIn } from './terms.js';
 import { reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
 import { fieldValued, named, say } from './words.js';
@@ -43,7 +45,8 @@ const STATUSES = new Set(POST_STATUSES);
 // previous `.post-ids.json`, parsed, or null. `changes`: who last changed what, by a
 // source file's path, { by, admin, reviewer, feedReader, released }, `released` where the feed
 // reader released a post made from a feed by a change since, which the last change came after; a
-// path it does not name is not held to a role.
+// path it does not name is not held to a role. A change by a data source's account, `source-<name>`,
+// is held to what its source writes (source-accounts.js).
 // `images(path)`: what an original below `media/` is, as images.js gives it. `documents(path)`: what
 // an original below `documents/` is, as its LFS pointer says, { hash, size, head(), contents() },
 // `head()` reading its first bytes and `contents()` the whole, or null where there is none
@@ -85,13 +88,14 @@ const STATUSES = new Set(POST_STATUSES);
 export function intake(options) {
   const site = siteDescription(options.site);
   const clock = typeof options.now === 'function' ? options.now() : options.now;
+  const changes = withSourceAccounts(options.changes, site);
   const excluded = new Set();
   // Each member refused once the sets were reckoned, by its key, with its refusals.
   const refusedBefore = new Map();
   // The datasets stand apart from the posts, so they are read once, whatever the runs below make.
-  const datasets = readDatasets(options.files, site, { now: clock, ledger: normalLedger(options.ledger ?? null), changes: options.changes, preview: options.preview });
+  const datasets = readDatasets(options.files, site, { now: clock, ledger: normalLedger(options.ledger ?? null), changes, preview: options.preview });
   for (;;) {
-    const run = intakeOnce({ ...options, site, now: clock }, excluded, refusedBefore);
+    const run = intakeOnce({ ...options, changes, site, now: clock }, excluded, refusedBefore);
     const unpublished = [...run.counted].filter((key) => (run.refused.has(key) || run.posts.get(key)?.heldBack) && !excluded.has(key));
     const holding = refusedInSets(run).filter((key) => !refusedBefore.has(key));
     if (unpublished.length === 0 && holding.length === 0) return assemble(run, datasets);
@@ -164,14 +168,15 @@ function readDocumentLibrary(run) {
 
 const PROTECTED = (path) => path === 'settings.json' || path === 'redirects.json' || path === 'services.json' || (path.startsWith('menus/') && path.endsWith('.json'));
 
-// A Reviewer reads the site and changes nothing in it (ADR 0008): the change a Reviewer was the
-// last to make to a source file, whatever its kind, or null.
-const reviewersChange = (run, path) => (run.changes?.[path]?.reviewer === true ? run.changes[path] : null);
-const reviewerReason = (change, path) => say('refusal.reviewer', { by: change.by ?? say('about.someone'), file: path });
+// A Reviewer reads the site and changes nothing in it (ADR 0008), and a data source's account
+// changes nothing but what its source writes: the change either was the last to make to a source
+// file, whatever its kind, which is never meant, or null (source-accounts.js).
+const reviewersChange = (run, path) => heldChange(run.changes?.[path]);
+const reviewerReason = heldReason;
 
 // An original a Reviewer changed is none the site takes: the posts and settings that show it are
 // refused, naming it.
-const heldFromReviewers = (images, changes) => (path) => (changes?.[path]?.reviewer === true ? { reason: reviewerReason(changes[path], path) } : images(path));
+const heldFromReviewers = (images, changes) => (path) => (heldChange(changes?.[path]) ? { reason: heldReason(changes[path], path) } : images(path));
 
 // Why a Reviewer's or a non-Admin's change to one of an Admin's files is refused, or null. A file
 // back at what was last accepted is no change, whoever touched it last.
@@ -264,7 +269,8 @@ function holdPostsTaken(run) {
     const path = `${type.collection}/${key}.md`;
     const legal = run.chosen.legalPages.includes(id) && run.changes?.[path]?.admin === false;
     const feed = entry.fromFeed === true && run.changes?.[path] && !feedReaderLets(run.changes[path]);
-    if (!legal && !feed && !reviewersChange(run, path)) continue;
+    const sourced = sourcePostProblem({ path, key, type, gone: true }, run) !== null;
+    if (!legal && !feed && !sourced && !reviewersChange(run, path)) continue;
     const tag = key.includes('/') ? key.split('/')[0] : null;
     source.posts.push({ key, id, tag, language: tag ? site.languages.find((one) => one.tag === tag) ?? null : site.languages[0] ?? null, type, path, hash: null, fields: {}, body: '', bodyLine: 1, title: entry.title, gone: true });
   }
@@ -315,6 +321,16 @@ function ownStateOf(post, run) {
     post.held = true;
     post.notFound = run.chosen.notFound === post.id;
     refuse(run, post, { reason: say(post.gone ? 'refusal.feed-post-gone' : 'refusal.feed-post', { by: taker.by ?? say('about.someone') }) });
+    return;
+  }
+  // Nor does anything anyone but its source's account changed in a post made from a source, nor
+  // what a source's account changed beyond what its source writes (source-accounts.js).
+  const sourced = sourcePostProblem(post, run);
+  if (sourced) {
+    post.on = true;
+    post.held = true;
+    post.notFound = run.chosen.notFound === post.id;
+    refuse(run, post, { reason: sourced });
     return;
   }
   if (post.unreadable) {
@@ -556,6 +572,7 @@ function writePost(post, run) {
     masters: post.masters,
     documents: post.documents,
     fromFeed: isFeedPost(post.fields),
+    fromSource: sourceOfPost(post.fields),
   };
 }
 
@@ -679,6 +696,8 @@ function assemble(run, datasets) {
       // the Redirects page takes out of the source's redirects.json at its next save.
       ...(lapsedOf(updated.posts[post.key]).length > 0 ? { lapsed: lapsedOf(updated.posts[post.key]) } : {}),
       ...(run.refused.has(post.key) ? { wanted: addressWanted(post, run) } : {}),
+      // The data source that alone changes it, by its name, whose form opens read-only (ADR 0079).
+      ...(sourceHolding(post, run) ? { source: sourceHolding(post, run) } : {}),
       // The post the 404 page is written from, by its content file, in its language.
       ...(post.written?.notFound ? { notFound: post.written.path } : {}),
     })),

@@ -9,13 +9,14 @@ import { isSiteFile } from '../site-repository.js';
 import { DATASET_NAME } from './datasets.js';
 import { documentTypeOf } from './documents.js';
 import { momentOf } from './moment.js';
+import { sourceAccount } from './source-post.js';
 
 // A source's name: lowercase letters and digits, with single hyphens inside, starting with a
 // letter, as a dataset's is.
 export const SOURCE_NAME = DATASET_NAME;
 
-// The machine account a source saves with, which names it in the History.
-export const sourceAccount = (name) => `source-${name}`;
+// The machine account a source saves with, which names it in the History (source-post.js).
+export { sourceAccount };
 
 // The longest login Forgejo takes, and so the longest name a source may have.
 const MOST_LOGIN = 40;

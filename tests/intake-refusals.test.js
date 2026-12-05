@@ -144,6 +144,12 @@ const fromSource = (header) => {
   return readDatasets([{ path: DATASET, contents: `${header}\n` }], { ...checked, datasets: { prices: { ...checked.datasets.prices, source: 'exchange' } } });
 };
 
+// A site whose data source, the stock exchange, writes notes and the prices, and a note it wrote.
+const sourced = { language: 'en_GB', types: { note }, datasets: { prices: { ...pricesDataset, source: 'exchange' } }, sources: { exchange: { label: 'Stock exchange', module: 'sources/exchange.js', types: ['note'], datasets: ['prices'], every: 15, staleAfter: 60 } } };
+const NOTE = 'notes/aaaaaaaaaaaa.md';
+const sourceNote = () => sourcePost({ title: 'A note', status: 'published', source: { name: 'exchange', item: 'note-1', version: 'v' } }, 'Text.');
+const pushed = (login) => ({ by: login, admin: false, reviewer: false, feedReader: false });
+
 const cases = {
   'document-gone': [() => withDocument({ file: 'd0c00000000f' }), { field: 'file' }],
   'document-entry': [() => withDocument({ entry: documentEntry({ pages: 0 }) }), { field: 'file' }],
@@ -300,6 +306,13 @@ const cases = {
     const first = withFiles({ [path]: article({ feed: { item: 'release-1', version: 'v' } }) }, { changes: { [path]: { by: 'feed-reader', admin: false, reviewer: false, feedReader: true } } });
     return withFiles({}, { ledger: first.ledger, changes: { [path]: { by: 'editor@example.com', admin: false, reviewer: false, feedReader: false } } });
   }, { post: true }],
+  'source-post': [() => run({ [NOTE]: sourceNote() }, sourced, { changes: { [NOTE]: pushed('ebba') } }), { post: true, values: { by: 'ebba', source: { field: 'Stock exchange' } } }],
+  'source-post-gone': [() => {
+    const first = run({ [NOTE]: sourceNote() }, sourced, { changes: { [NOTE]: pushed('source-exchange') } });
+    return run({}, sourced, { ledger: first.ledger, changes: { [NOTE]: pushed('ebba') } });
+  }, { post: true }],
+  'source-dataset': [() => run({ [DATASET]: 'date,close,at,note\n2026-11-03,12,,Low\n' }, sourced, { changes: { [DATASET]: pushed('ebba') } }), ofDataset({ values: { by: 'ebba', source: { field: 'Stock exchange' }, file: DATASET } })],
+  'source-account': [() => withFiles({ 'menus/main.json': { items: [] } }, { changes: { 'menus/main.json': pushed('source-exchange') } }), { file: 'menus/main.json', values: { by: 'source-exchange', file: 'menus/main.json' } }],
   'original-address': [() => onePost({ originalAddress: 'news.example.com/1' }), { post: true }],
   'title-empty': [() => onePost({ title: '' }), { field: 'title' }],
   'title-markup': [() => onePost({ title: 'A <b>bold</b> title' }), { field: 'title' }],

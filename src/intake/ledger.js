@@ -145,6 +145,8 @@ export function nextLedger(run, settings, datasets = {}) {
         ...(post.setAt ? { publishedWith: { posts: post.publishedWith, at: post.setAt, own: post.ownAt } } : previous?.publishedWith ? { publishedWith: previous.publishedWith } : {}),
         // A post made from a feed's item, which only the feed reader changes (ADR 0079).
         ...(post.written.fromFeed ? { fromFeed: true } : {}),
+        // A post made from a data source, by the source's name, which only its account changes.
+        ...(post.written.fromSource ? { fromSource: post.written.fromSource } : {}),
       };
       continue;
     }

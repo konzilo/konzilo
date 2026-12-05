@@ -11,6 +11,7 @@
 
 import { momentOf } from '../format/moment.js';
 import { PUBLISHING_SETS_FILE, readSets, TRANSLATIONS_TOGETHER } from '../format/publishing-sets.js';
+import { heldChange, heldReason } from './source-accounts.js';
 import { named, say } from './words.js';
 
 // A translation's set: the same ID in each language, or the key the source gives where the editing
@@ -42,7 +43,7 @@ export function readPublishingSets(run) {
   if (file) read = readSets(file.value);
   if (read.problem) return refused(say('refusal.publishing-sets'));
   const change = run.changes?.[PUBLISHING_SETS_FILE];
-  if (change?.reviewer === true && !same(read.sets, kept)) return refused(say('refusal.reviewer', { by: change.by ?? say('about.someone'), file: PUBLISHING_SETS_FILE }));
+  if (heldChange(change) && !same(read.sets, kept)) return refused(heldReason(change, PUBLISHING_SETS_FILE));
   run.idSets = read.sets;
 }
 
