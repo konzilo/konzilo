@@ -1,0 +1,175 @@
+/* The *Datasets* page (ADR 0077): the datasets the site declares, and one opened, its rows as a
+   table, a row's form and a CSV file taken in. */
+
+.konzilo-datasets {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  padding: 16px;
+  font: 14px/1.4 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.konzilo-datasets p {
+  margin: 4px 0;
+  max-width: 60em;
+}
+
+.konzilo-datasets-note {
+  color: var(--sui-secondary-foreground-color, #555);
+}
+
+.konzilo-datasets-warning {
+  color: #8a4b00;
+}
+
+.konzilo-datasets-told:empty {
+  display: none;
+}
+
+.konzilo-datasets-told {
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--sui-info-background-color, #e8f0fe);
+  color: #222;
+}
+
+.konzilo-datasets-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+}
+
+.konzilo-datasets-table caption {
+  margin-bottom: 8px;
+  font-weight: 600;
+  text-align: start;
+}
+
+.konzilo-datasets-table th,
+.konzilo-datasets-table td {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+  text-align: start;
+  vertical-align: top;
+}
+
+.konzilo-datasets-table tbody th {
+  font-weight: normal;
+}
+
+.konzilo-datasets-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+
+.konzilo-datasets-button {
+  padding: 4px 12px;
+  border: 1px solid #a8a8a8;
+  border-radius: 4px;
+  background: #f5f5f5;
+  color: #222;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.konzilo-datasets-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.konzilo-datasets-form {
+  display: grid;
+  gap: 4px;
+  max-width: 32em;
+  margin: 8px 0;
+}
+
+.konzilo-datasets-form fieldset {
+  border: 0;
+  margin: 4px 0;
+  padding: 0;
+}
+
+.konzilo-datasets-form legend {
+  padding: 0;
+}
+
+.konzilo-datasets-choice {
+  display: inline-block;
+  margin-inline-end: 12px;
+}
+
+.konzilo-datasets-form input[type="text"],
+.konzilo-datasets-form select,
+.konzilo-datasets input[type="search"] {
+  font: inherit;
+  padding: 4px 6px;
+}
+
+.konzilo-datasets-button:focus-visible,
+.konzilo-datasets input:focus-visible,
+.konzilo-datasets select:focus-visible {
+  outline: 2px solid #1a73e8;
+  outline-offset: 2px;
+}
+
+.konzilo-datasets-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 8px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.konzilo-datasets-button[aria-current="true"] {
+  border-color: #1a73e8;
+  font-weight: 600;
+}
+
+.konzilo-datasets-one h2 {
+  margin: 8px 0;
+  font-size: 18px;
+}
+
+.konzilo-datasets-csv h3 {
+  margin: 16px 0 4px;
+  font-size: 15px;
+}
+
+.konzilo-datasets-scroll {
+  overflow-x: auto;
+}
+
+/* Figures stand right-aligned in tabular digits, so that their places line up down a column. */
+.konzilo-datasets-table .konzilo-datasets-figure {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.konzilo-datasets-cell {
+  display: grid;
+  gap: 2px;
+}
+
+.konzilo-datasets-state {
+  display: grid;
+  gap: 4px;
+}
+
+.konzilo-datasets-problems {
+  margin: 4px 0;
+  padding-inline-start: 20px;
+}
+
+.konzilo-datasets-form input,
+.konzilo-datasets-csv select,
+.konzilo-datasets-csv input {
+  font: inherit;
+  padding: 4px 6px;
+}
