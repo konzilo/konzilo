@@ -735,15 +735,35 @@ function textsOf(given, path, what, languages, problems, read = (one, at) => tex
     problems.push(`${path}: only a site with several languages gives ${what} a text in each language; give it one text`);
     return null;
   }
+  return textsByLocale(given, path, 'a text', languages, problems, read);
+}
+
+// Texts by locale, as declared: one in each of the site's `languages` and in no other, in the
+// site's order, the main language's first, `each` naming one in a problem. `read(given, path)`
+// reads each one text. Which sites may give texts by locale is the caller's to say.
+function textsByLocale(given, path, each, languages, problems, read) {
   for (const locale of Object.keys(given)) {
     if (!languages.some((language) => language.locale === locale)) problems.push(`${path}.${locale}: is not one of the site's languages`);
   }
   const texts = {};
   for (const { locale } of languages) {
     if (Object.hasOwn(given, locale)) texts[locale] = read(given[locale], `${path}.${locale}`);
-    else problems.push(`${path}: must give a text in each of the site's languages, and gives none in ${locale}`);
+    else problems.push(`${path}: must give ${each} in each of the site's languages, and gives none in ${locale}`);
   }
   return texts;
+}
+
+// The first text that `texts`, each one text or texts by locale, give twice in one of the site's
+// `languages`, as { text, locale }; null where they differ in each language.
+function twiceInALanguage(texts, languages) {
+  for (const { locale } of languages) {
+    const seen = new Set();
+    for (const shown of texts.map((one) => localeTextIn(one, locale))) {
+      if (seen.has(shown)) return { text: shown, locale };
+      seen.add(shown);
+    }
+  }
+  return null;
 }
 
 // A form as a page in `locale` draws it, and as a submission sent from that page keeps it: its
@@ -841,17 +861,10 @@ function optionsOf(options, path, languages, problems) {
     problems.push(`${path}: must list the choices, each a different, non-empty string${several ? ', or one by locale' : ''}`);
     return [];
   }
-  for (const { locale } of languages) {
-    const seen = new Set();
-    for (const option of read.map((one) => localeTextIn(one, locale))) {
-      if (seen.has(option)) {
-        problems.push(`${path}: lists ${JSON.stringify(option)} twice in ${locale}; the choices must differ in each language`);
-        return [];
-      }
-      seen.add(option);
-    }
-  }
-  return read;
+  const twice = twiceInALanguage(read, languages);
+  if (!twice) return read;
+  problems.push(`${path}: lists ${JSON.stringify(twice.text)} twice in ${twice.locale}; the choices must differ in each language`);
+  return [];
 }
 
 // A link in a form field's label, written as Markdown writes one: [words](address).
@@ -1752,7 +1765,7 @@ export function ownField(name, field, path, problems, whole, takes = SETTING_TYP
 // the options are refused.
 function labelledOptions(options, path, languages, problems) {
   const shape = `${path}: must list the choices, each a non-empty string or an object of a value and its label by locale`;
-  if (!Array.isArray(options) || options.length === 0 || !options.every((option) => (typeof option === 'string' && option !== '') || isObject(option))) {
+  if (!Array.isArray(options) || options.length === 0 || !options.every((option) => (typeof option === 'string' && option.trim() !== '') || isObject(option))) {
     problems.push(shape);
     return null;
   }
@@ -1767,32 +1780,25 @@ function labelledOptions(options, path, languages, problems) {
     }
     const at = `${path}.${index + 1}`;
     onlyKeys(option, ['value', 'label'], at, problems);
-    if (typeof option.value !== 'string' || option.value === '') {
+    if (typeof option.value !== 'string' || option.value.trim() === '') {
       problems.push(`${at}.value: must be a non-empty string, the value a post's file holds`);
       return;
     }
     values.push(option.value);
-    labels[option.value] = optionLabel(option.label, `${at}.label`, languages, problems);
+    labels[option.value] = labelByLocale(option.label, `${at}.label`, languages, problems);
   });
   const twice = values.find((value, index) => values.indexOf(value) !== index);
   if (twice !== undefined) problems.push(`${path}: gives the value ${JSON.stringify(twice)} twice; each option's value must differ`);
   if (problems.length > before) return null;
-  for (const { locale } of languages) {
-    const seen = new Set();
-    for (const value of values) {
-      const shown = localeTextIn(labels[value], locale);
-      if (seen.has(shown)) {
-        problems.push(`${path}: gives the label ${JSON.stringify(shown)} twice in ${locale}; the labels must differ in each language`);
-        return null;
-      }
-      seen.add(shown);
-    }
-  }
-  return { options: values, optionLabels: labels };
+  const shownTwice = twiceInALanguage(values.map((value) => labels[value]), languages);
+  if (!shownTwice) return { options: values, optionLabels: labels };
+  problems.push(`${path}: gives the label ${JSON.stringify(shownTwice.text)} twice in ${shownTwice.locale}; the labels must differ in each language`);
+  return null;
 }
 
-// An option's label by locale, one in each of the site's languages and in no other.
-function optionLabel(label, path, languages, problems) {
+// An option's label by locale, one in each of the site's languages and in no other, which a site
+// in one language may give too, by its one locale, unlike a form's texts (textsOf()).
+function labelByLocale(label, path, languages, problems) {
   if (!isObject(label)) {
     problems.push(`${path}: must give the option's label in each of the site's languages, by locale, such as { "en_GB": "Battery", "sv_SE": "Batteri" }`);
     return null;
@@ -1801,15 +1807,7 @@ function optionLabel(label, path, languages, problems) {
     problems.push(`${path}: a site that declares no language gives an option no label by locale; give the option as a string`);
     return null;
   }
-  for (const locale of Object.keys(label)) {
-    if (!languages.some((language) => language.locale === locale)) problems.push(`${path}.${locale}: is not one of the site's languages`);
-  }
-  const texts = {};
-  for (const { locale } of languages) {
-    if (Object.hasOwn(label, locale)) texts[locale] = text(label[locale], `${path}.${locale}`, problems);
-    else problems.push(`${path}: must give a label in each of the site's languages, and gives none in ${locale}`);
-  }
-  return texts;
+  return textsByLocale(label, path, 'a label', languages, problems, (one, at) => text(one, at, problems));
 }
 
 // Whether a type's posts are in the site's search: on a site with

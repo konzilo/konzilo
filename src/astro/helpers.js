@@ -178,18 +178,19 @@ export async function metaLine(entry, language, { site = describedSite(), settin
 // description gives the select's options (content-format.md): an option given as a string is its
 // own label in every language, and one given as a value with labels by locale is its label in the
 // page's language. The post's `data` keeps the value, which a template compares and filters on.
-// Null for a post that holds no value. `entry`: an entry of a type's collection, as Astro hands a
+// Null for a post that holds no value, and a stored value outside the options comes back as
+// written. `entry`: an entry of a type's collection, as Astro hands a
 // template one; `field`: the name of a field of the site's own of its type shown as a select;
 // `language`: the page's address, Astro.url, whose language it takes, or a language tag such as
 // `sv-SE`, the main language's for a tag of no language of the site's. `site`: the site
 // description as checked, the site's own by default. A name that is no such select throws.
 export function optionLabel(entry, field, language, { site = describedSite() } = {}) {
   const type = Object.values(site.types).find((declared) => declared?.collection === entry?.collection);
-  if (!type) throw new Error('optionLabel() takes a post of one of the site\'s types, as Astro hands a template one');
+  if (!type) throw new Error('Konzilo: optionLabel() takes a post of one of the site\'s types, as Astro hands a template one');
   const select = type.fields.find((one) => one.name === field && one.optionLabels);
-  if (!select) throw new Error(`optionLabel(): the type ${type.name} has no select named ${field}`);
+  if (!select) throw new Error(`Konzilo: optionLabel(): the type ${type.name} has no select named ${field}`);
   if (!(language instanceof URL) && (typeof language !== 'string' || language === '')) {
-    throw new Error('optionLabel() takes the page\'s language as its address, Astro.url, or a language tag, such as sv-SE');
+    throw new Error('Konzilo: optionLabel() takes the page\'s language as its address, Astro.url, or a language tag, such as sv-SE');
   }
   const value = entry.data?.[field];
   if (value === undefined || value === null) return null;

@@ -51,7 +51,7 @@ describe('the checker', () => {
     assert.deepEqual(power.optionLabels.battery, { en_GB: 'Battery' });
   });
 
-  test('refuses, naming the field, an object without a value, a value twice, a label short of a language or naming one the site lacks, and a label twice in one language', () => {
+  test('refuses, naming the field, a blank option, an object without a value, a value twice, a label short of a language or naming one the site lacks, and a label twice in one language', () => {
     const at = 'types\\.report\\.fields\\.power\\.options';
     const battery = (label) => ({ value: 'battery', label });
     for (const [options, problem, alone] of [
@@ -66,6 +66,8 @@ describe('the checker', () => {
       [[battery('Battery'), 'mains'], new RegExp(`${at}\\.1\\.label: must give the option's label in each of the site's languages, by locale`)],
       [[battery({ en_GB: 'Power', sv_SE: 'Batteri' }), { value: 'mains', label: { en_GB: 'Power', sv_SE: 'Nät' } }], new RegExp(`${at}: gives the label "Power" twice in en_GB; the labels must differ in each language`)],
       [[battery({ en_GB: 'Battery', sv_SE: 'mains' }), 'mains'], new RegExp(`${at}: gives the label "mains" twice in sv_SE`)],
+      [[battery({ en_GB: 'Battery', sv_SE: 'Batteri' }), ' '], new RegExp(`${at}: must list the choices, each a non-empty string or an object of a value and its label by locale`)],
+      [[{ value: ' ', label: { en_GB: 'Battery', sv_SE: 'Batteri' } }, 'mains'], new RegExp(`${at}\\.1\\.value: must be a non-empty string`)],
       [[battery({ en_GB: 'Battery', sv_SE: 'Batteri' }), 7], new RegExp(`${at}: must list the choices, each a non-empty string or an object of a value and its label by locale`)],
       [[{ value: 'battery', label: { en_GB: 'Battery', sv_SE: 'Batteri' }, colour: 'red' }], new RegExp(`${at}\\.1\\.colour: is not part of the site description`)],
     ]) {
@@ -81,9 +83,14 @@ describe('the intake', () => {
   const sourceOf = (title) => fixture.find(({ path, contents }) => path.endsWith('.md') && field(contents, 'title') === JSON.stringify(title)).path;
   const SOURCES = [sourceOf(POSTS.report.en_GB.title), sourceOf(POSTS.report.sv_SE.title)];
   const withValue = (contents, power) => contents.replace(/\n---\n/, `\npower: ${JSON.stringify(power)}\n---\n`);
-  const run = (power) => intake({
-    files: fixture.map((file) => (SOURCES.includes(file.path) ? { ...file, contents: withValue(file.contents, power) } : file)),
-    site: siteDescription(withPower()),
+  // `power` the value both files hold, or one by locale, each language's file its own.
+  const run = (power, given = withPower()) => intake({
+    files: fixture.map((file) => {
+      const at = SOURCES.indexOf(file.path);
+      if (at === -1) return file;
+      return { ...file, contents: withValue(file.contents, typeof power === 'string' ? power : power[['en_GB', 'sv_SE'][at]]) };
+    }),
+    site: siteDescription(given),
     now: NOW,
     images: namedImages(),
   });
@@ -95,6 +102,21 @@ describe('the intake', () => {
       assert.equal(field(result.files.find((one) => one.path === POSTS.report[locale].file).contents.toString(), 'power'), '"battery"', locale);
     }
     assert.ok(run('Batteri').refusals.some((one) => SOURCES.includes(one.file)), 'a label is no value');
+  });
+
+  test('publishes a translated select\'s value of the same list in each language\'s file, which a template gives each page by its language\'s label', () => {
+    const given = withPower({ ...POWER, translated: true });
+    const site = siteDescription(given);
+    assert.equal(powerOf(site).translated, true);
+    const result = run({ en_GB: 'mains', sv_SE: 'battery' }, given);
+    assert.deepEqual(result.refusals, []);
+    const page = (locale, url) => {
+      const power = JSON.parse(field(result.files.find((one) => one.path === POSTS.report[locale].file).contents.toString(), 'power'));
+      return optionLabel({ id: 'lamps', collection: 'reports', data: { power } }, 'power', new URL(url), { site });
+    };
+    assert.equal(page('en_GB', 'http://localhost/en/reports/lamps/'), 'mains');
+    assert.equal(page('sv_SE', 'http://localhost/sv/rapporter/lyktor/'), 'Batteri');
+    assert.ok(run({ en_GB: 'mains', sv_SE: 'Batteri' }, given).refusals.some((one) => one.file === SOURCES[1]), 'a label is no value in a translated select either');
   });
 });
 

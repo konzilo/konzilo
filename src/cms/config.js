@@ -120,7 +120,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     };
     // A select's options' labels in the interface language, as its field in the form shows them,
     // which a condition on it offers and the list's sentence says.
-    const optionLabelsOf = (type, name) => {
+    const listedOptionLabels = (type, name) => {
       const declared = type.fields.find((one) => one.name === name);
       if (!declared.optionLabels) return {};
       return { optionLabels: Object.fromEntries(declared.options.map((value) => [value, localeTextIn(declared.optionLabels[value], interfaceLanguage)])) };
@@ -136,7 +136,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
             return { name: one.name, label: own(taxonomy.label), plural: own(taxonomy.plural), folder: mainTag ? `${taxonomy.collection}/${mainTag}` : taxonomy.collection };
           }),
           ranks,
-          fields: Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, { ...value, ...optionLabelsOf(type, field), label: fieldLabel(type, field) }])),
+          fields: Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, { ...value, ...listedOptionLabels(type, field), label: fieldLabel(type, field) }])),
         }];
       })),
       presentations: Object.fromEntries(Object.entries(model.presentations).map(([name, { options }]) => {
@@ -197,9 +197,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // (settings-groups.js), and a site's own its label as its site description does. A post's
   // field of the site's own gives its select's options' labels by locale, as visitors read them
   // (site-description.js), each shown in the interface language where the site has that
-  // language, else in its main language (localeTextIn()), as a form's label is: `optionLabel`
+  // language, else in its main language (localeTextIn()), as a form's label is: `labelShown`
   // gives one in the interface language.
-  const valueField = (setting, optionLabel = own) => {
+  const valueField = (setting, labelShown = own) => {
     const common = {
       name: setting.name,
       label: own(setting.label),
@@ -234,7 +234,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
         return imageField(setting.name, setting.label, { required: false });
       default:
         if (setting.control === 'select') {
-          const options = setting.optionLabels ? setting.options.map((value) => ({ value, label: optionLabel(setting.optionLabels[value]) })) : setting.options;
+          const options = setting.optionLabels ? setting.options.map((value) => ({ value, label: labelShown(setting.optionLabels[value]) })) : setting.options;
           return { ...common, ...given, widget: 'select', options };
         }
         return { ...common, ...given, widget: setting.control === 'textarea' ? 'text' : 'string' };
