@@ -80,7 +80,7 @@ export async function dataset(name, language, { site = describedSite(), folder =
   const declared = site.datasets ?? {};
   if (!Object.hasOwn(declared, name)) {
     const names = Object.keys(declared);
-    throw new Error(`Konzilo: dataset(): the site declares no dataset ‘${name}’; it declares ${names.length === 0 ? 'none' : names.map((one) => `‘${one}’`).join(', ')}`);
+    throw new Error(`Konzilo: dataset(): the site declares no dataset ‘${name}’; it declares ${names.length === 0 ? 'none' : new Intl.ListFormat('en-GB').format(names.map((one) => `‘${one}’`))}`);
   }
   const declaration = declared[name];
   const asked = askedIn(language, site);
@@ -105,4 +105,27 @@ function changedOf(name, folder) {
   } catch {
     return null;
   }
+}
+
+// A body's parts, as bodyParts() of directives.js reads them, with each attribute that names a
+// dataset, `declared` as `datasets` in the registry (`known`), given as the dataset itself, as
+// dataset() gives it in `language`, never as its name alone, so that a site's component, a design
+// package's among them, draws it without calling dataset(). Every part at any depth, each once:
+// a block's parts are the same parts as its body's. The parts are changed where they are, since
+// they are read for this one rendering. `read`: dataset(), but in a test.
+export async function partsWithDatasets(parts, language, known, { read = dataset } = {}) {
+  const seen = new Set();
+  const walk = async (list) => {
+    for (const part of list ?? []) {
+      if (typeof part === 'string' || seen.has(part)) continue;
+      seen.add(part);
+      const entry = known.get(part.name);
+      for (const [attribute, setting] of Object.entries(entry?.attributes ?? {})) {
+        if (setting.declared === 'datasets' && typeof part.attributes?.[attribute] === 'string') part.attributes[attribute] = await read(part.attributes[attribute], language);
+      }
+      await walk(part.parts);
+    }
+  };
+  await walk(parts);
+  return parts;
 }

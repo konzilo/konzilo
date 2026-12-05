@@ -17,6 +17,7 @@ import { useComponents } from '../src/cms/body/components.js';
 import { controlFor } from '../src/cms/body/dialog.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { reader } from '../src/intake/reader.js';
+import { searchDocuments } from '../src/search.js';
 import { siteDescription } from '../src/site-description.js';
 import { everyElement, NOW, pageFile, pagePath, pageSource, run, written } from './lib/intake.js';
 
@@ -249,6 +250,24 @@ describe('the editor', () => {
       assert.equal(refusals[0].reason.name, 'refusal.dataset-name');
     } finally {
       useComponents({});
+    }
+  });
+});
+
+describe('search', () => {
+  test('gets no dataset\'s rows from a post that places a component naming it, since its content file holds the name alone', () => {
+    const searched = { ...charted, search: { address: '/search/' } };
+    const content = folderWith({
+      [SOURCE]: csv(HEADER, '2026-11-03,98765.25,,,,'),
+      'pages/prices.md': '---\ntitle: "Prices"\n---\n\nThe closing prices.\n\n::chart{dataset="share-price"}\n',
+    });
+    try {
+      const { documents } = searchDocuments({ site: searched, content });
+      assert.equal(documents.length, 1);
+      assert.equal(documents[0].body, 'The closing prices.');
+      assert.ok(!JSON.stringify(documents).includes('98765'));
+    } finally {
+      rmSync(content, { recursive: true, force: true });
     }
   });
 });
