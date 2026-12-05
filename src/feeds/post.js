@@ -32,12 +32,17 @@ const lastStep = (link) => {
   }
 };
 
-// A slug for a new post of `item` that none of `taken` is: one made from its title, else from the
-// last step of its link's path, else `item`, with `-2`, `-3` and on after it while that is taken.
-export function freeSlug(item, taken = new Set()) {
-  const made = slugFrom(item.title) || (item.link ? slugFrom(lastStep(item.link)) : '') || 'item';
+// A slug of `made` that none of `taken` is: `made`, else with `-2`, `-3` and on after it while that
+// is taken.
+export function freeOf(made, taken) {
   if (!taken.has(made)) return made;
   for (let count = 2; ; count += 1) if (!taken.has(`${made}-${count}`)) return `${made}-${count}`;
+}
+
+// A slug for a new post of `item` that none of `taken` is: one made from its title, else from the
+// last step of its link's path, else `item`, made free as freeOf() makes it.
+export function freeSlug(item, taken = new Set()) {
+  return freeOf(slugFrom(item.title) || (item.link ? slugFrom(lastStep(item.link)) : '') || 'item', taken);
 }
 
 // The slug a post's source file holds, as the build reads it: its own, else one made from its

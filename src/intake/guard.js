@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 
 import { DATASETS_FOLDER, datasetNameOf, rowsOfFile } from '../format/datasets.js';
+import { grantedWithin, NOTHING_GRANTED } from '../granted.js';
 import { asText } from './source.js';
 import { failure } from './words.js';
 
@@ -64,27 +65,27 @@ function rowsLost(datasets, result, declared, granted) {
 // file, count, total, rows }, by its file; and `granted`, what of `granted` this build removes, in
 // its shape. An unusually large share is more than half of the posts the site shows, or of the rows
 // a dataset's content file holds, when that is more than one.
-export function deletion(present, result, { confirmed = null, datasets = [], declared = {}, granted = {} } = {}) {
+export function deletion(present, result, { confirmed = null, datasets = [], declared = {}, granted = NOTHING_GRANTED } = {}) {
   const stays = new Set([...result.files.map((file) => file.path), ...result.keep]);
   const moved = new Set();
-  const grantedPaths = new Map();
-  const grantedPosts = new Set(granted.posts ?? []);
+  const keyOf = new Map();
   for (const [key, post] of Object.entries(result.ledger.posts)) {
-    if (grantedPosts.has(key)) for (const path of post.paths ?? []) grantedPaths.set(path, key);
+    for (const path of post.paths ?? []) keyOf.set(path, key);
     if (post.path === null) continue;
     for (const path of post.paths) if (path !== post.path) moved.add(path);
   }
   const removed = present.filter((path) => !stays.has(path) && !moved.has(path)).sort();
-  const paths = removed.filter((path) => !grantedPaths.has(path));
+  const grantedPosts = new Set(granted.posts ?? []);
+  const paths = removed.filter((path) => !grantedPosts.has(keyOf.get(path)));
   const lost = rowsLost(datasets, result, declared, granted.rows ?? {});
   const rows = lost.flatMap(({ file, keys }) => keys.map((key) => `${file}#${key}`)).sort();
   const code = createHash('sha256').update([...paths, ...rows].join('\n')).digest('hex').slice(0, 8);
   const stop = (large(paths.length, present.length) || lost.some((dataset) => large(dataset.count, dataset.total))) && confirmed !== code;
   const shown = lost.filter(({ count }) => count > 0);
   const report = { count: paths.length, total: present.length, paths, datasets: shown.map(({ keys, granted: _, ...dataset }) => dataset), code };
-  const used = {
-    posts: [...new Set(removed.filter((path) => grantedPaths.has(path)).map((path) => grantedPaths.get(path)))],
-    rows: Object.fromEntries(lost.filter((dataset) => dataset.granted.length > 0).map((dataset) => [dataset.name, dataset.granted])),
-  };
+  const used = grantedWithin(granted, {
+    posts: removed.map((path) => keyOf.get(path)).filter((key) => key !== undefined),
+    rows: Object.fromEntries(lost.map((dataset) => [dataset.name, dataset.granted])),
+  });
   return { stop, ...report, reason: stop ? stopReason(report).reason : null, granted: used };
 }

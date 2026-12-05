@@ -323,7 +323,7 @@ describe('a source\'s answer, as checkAnswer() checks it', () => {
   test('fails a document that is not a file of a type the document library takes, in base64, with a name and a title', () => {
     const one = { name: 'release.pdf', title: 'The release', bytes: pdf };
     assert.deepEqual(reasons(withFields({ attachments: one })), [['posts[0].fields.attachments', 'sourceAnswer.invalidList']]);
-    assert.deepEqual(reasons(withFields({ attachments: [one, one, one] })), [['posts[0].fields.attachments', 'sourceAnswer.invalidMost']]);
+    assert.deepEqual(reasons(withFields({ attachments: ['a', 'b', 'c'].map((name) => ({ ...one, name: `${name}.pdf` })) })), [['posts[0].fields.attachments', 'sourceAnswer.invalidMost']]);
     assert.deepEqual(reasons(withFields({ attachments: [{ ...one, name: '', title: undefined, size: 3 }] })), [
       ['posts[0].fields.attachments[0].size', 'sourceAnswer.invalidKey'],
       ['posts[0].fields.attachments[0].name', 'sourceAnswer.invalidText'],
@@ -347,6 +347,12 @@ describe('a source\'s answer, as checkAnswer() checks it', () => {
     for (const name of ['reports/release.pdf', '..\\release.pdf', '..', 'release..pdf']) {
       assert.deepEqual(reasons(withFields({ attachments: [{ ...one, name }] })), [['posts[0].fields.attachments[0].name', 'sourceAnswer.invalidDocumentName']], name);
     }
+  });
+
+  test('fails a document\'s name an earlier document of the same field has', () => {
+    const one = { name: 'release.pdf', title: 'The release', bytes: pdf };
+    const checked = checkAnswer(source, site, withFields({ attachments: [one, { ...one, title: 'The release again' }] }));
+    assert.deepEqual(checked.reasons, [{ at: 'posts[0].fields.attachments[1].name', reason: { name: 'sourceAnswer.invalidDocumentNameTwice', values: { name: 'release.pdf', at: 'posts[0].fields.attachments[0]' } } }]);
   });
 
   test('fails a post without a value in a field its type requires, named by its place', () => {

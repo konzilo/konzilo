@@ -761,7 +761,7 @@ describe('a build', () => {
     assert.equal(readFileSync(join(site.siteFolder, 'content/datasets/share-price.csv'), 'utf8'), 'date,close\n2026-01-03,3\n');
   });
 
-  test('takes an Admin\'s yes to a data source\'s run held back as the yes for exactly what it removes, until a build has removed it', async () => {
+  test('takes an Admin\'s yes to a data source\'s run held back as the yes for exactly what it removes, until a build has read the commit it was written for', async () => {
     const prices = { label: 'Share prices', columns: [{ name: 'date', type: 'date', required: true, label: 'Date' }, { name: 'close', type: 'number', required: true, label: 'Close' }], key: 'date' };
     const site = newSite({
       'articles/aaaaaaaaaaaa.md': post('first'),
@@ -770,17 +770,54 @@ describe('a build', () => {
       'datasets/share-price.csv': 'date,close,_status\n2026-01-01,1,published\n2026-01-02,2,published\n2026-01-03,3,published\n',
     }, { described: { ...description, datasets: { 'share-price': prices } } });
     await site.build()();
-    site.control.grant('exchange', { posts: ['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], rows: { 'share-price': ['["2026-01-01"]', '["2026-01-02"]'] } });
-    site.control.grant('calendar', { posts: [], rows: { 'share-price': ['["2026-01-03"]'] } });
+    // The service writes each yes before the commit it is for, and a second one adds to the first.
+    const posts = site.control.grant('exchange', { posts: ['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], rows: {} });
+    const rows = site.control.grant('exchange', { posts: [], rows: { 'share-price': ['["2026-01-01"]', '["2026-01-02"]'] } });
+    const other = site.control.grant('calendar', { posts: [], rows: { 'share-price': ['["2026-01-03"]'] } });
     const unread = await site.build()();
     assert.equal(unread.reason, null, 'a build before the run is written removes nothing');
-    assert.deepEqual(Object.keys(site.control.grants()).sort(), ['calendar', 'exchange'], 'and spends no yes');
-    site.save({ 'articles/aaaaaaaaaaaa.md': null, 'articles/bbbbbbbbbbbb.md': null, 'datasets/share-price.csv': 'date,close,_status\n2026-01-03,3,published\n' });
-    const written = await site.build()();
-    assert.equal(written.reason, null, 'the build that removes what the yes names is not stopped');
+    assert.equal(site.control.grants().length, 3, 'and spends no yes');
+    const commit = site.save({ 'articles/aaaaaaaaaaaa.md': null, 'articles/bbbbbbbbbbbb.md': null, 'datasets/share-price.csv': 'date,close,_status\n2026-01-03,3,published\n' });
+    const pending = await site.build()();
+    assert.equal(pending.reason, null, 'a build that reads the commit before the service knows it is not stopped');
     assert.ok(!existsSync(join(site.siteFolder, 'content/articles/first.md')));
     assert.equal(readFileSync(join(site.siteFolder, 'content/datasets/share-price.csv'), 'utf8'), 'date,close\n2026-01-03,3\n');
-    assert.deepEqual(Object.keys(site.control.grants()), ['calendar'], 'the yes it used is spent, and the other waits');
+    assert.equal(site.control.grants().length, 3, 'and spends no yes whose commit is not known');
+    site.control.grantCommitted('exchange', posts, commit);
+    site.control.grantCommitted('exchange', rows, commit);
+    site.control.grantCommitted('calendar', other, 'f'.repeat(40));
+    await site.build()();
+    assert.deepEqual(site.control.grants().map(({ name }) => name), ['calendar'], 'the yeses whose commit it read are spent, and the other waits');
+  });
+
+  test('takes a yes the service wrote while the build read the source', async () => {
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first'), 'articles/bbbbbbbbbbbb.md': post('second'), 'articles/cccccccccccc.md': post('third') });
+    await site.build()();
+    site.save({ 'articles/aaaaaaaaaaaa.md': null, 'articles/bbbbbbbbbbbb.md': null });
+    const source = { ...site.source, refresh: async () => {
+      const head = await site.source.refresh();
+      site.control.grant('exchange', { posts: ['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], rows: {} });
+      return head;
+    } };
+    assert.equal((await site.build({ source })()).reason, null);
+  });
+
+  test('a yes spent never waives the guard for a later row of the same key', async () => {
+    const prices = { label: 'Share prices', columns: [{ name: 'date', type: 'date', required: true, label: 'Date' }, { name: 'close', type: 'number', required: true, label: 'Close' }], key: 'date' };
+    const rows = 'date,close,_status\n2026-01-01,1,published\n2026-01-02,2,published\n2026-01-03,3,published\n';
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first'), 'datasets/share-price.csv': rows }, { described: { ...description, datasets: { 'share-price': prices } } });
+    await site.build()();
+    const yes = site.control.grant('exchange', { posts: [], rows: { 'share-price': ['["2026-01-01"]', '["2026-01-02"]', '["2026-01-03"]'] } });
+    // The run's commit removes one row of the three the yes names; the build that reads it spends
+    // the whole yes.
+    const commit = site.save({ 'datasets/share-price.csv': 'date,close,_status\n2026-01-02,2,published\n2026-01-03,3,published\n' });
+    site.control.grantCommitted('exchange', yes, commit);
+    assert.equal((await site.build()()).reason, null);
+    assert.deepEqual(site.control.grants(), []);
+    site.save({ 'datasets/share-price.csv': 'date,close,_status\n' });
+    const stopped = await site.build()();
+    assert.ok(stopped.stopped, 'the rows the yes named are counted again');
+    assert.equal(stopped.stopped.datasets[0].count, 2);
   });
 
   test('tells the site\'s build when each data source last succeeded, as the service wrote it, and builds again when that changed', async () => {

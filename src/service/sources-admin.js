@@ -7,7 +7,7 @@
 // whoever may not write nothing.
 
 import { answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
-import { sourceRecords } from './source-records.js';
+import { SOURCE_FAILURES, sourceRecords } from './source-records.js';
 import { checkSourceSettings, sourcesShown } from './source-settings.js';
 
 export const SOURCES_PAGE_PATH = '/_konzilo/sources';
@@ -16,8 +16,9 @@ export const SOURCES_PAGE_PATH = '/_konzilo/sources';
 // run confirmed, `…/<name>/confirm`.
 const BELOW = /^\/([a-z][a-z0-9]*(?:-[a-z0-9]+)*)(?:\/(run|confirm))?$/;
 
-// The most a source's settings take, as JSON, and a confirmation.
+// The most a source's settings take, as JSON, and a confirmation's request.
 const SETTINGS_LIMIT = 64 * 1024;
+const CONFIRM_LIMIT = 1024;
 
 // The page's answers. `store`: as store.js opens it, or null. `sources`: the data sources' duty, as
 // sources.js gives it, or null. `site()`: the site description in use, as checked. `record()`: the
@@ -25,6 +26,18 @@ const SETTINGS_LIMIT = 64 * 1024;
 // as answers.js's asAdmin() takes it. `personOf(credential)`: who asks, { login }, or null.
 // `now()`: the moment. `since`: when the service started, from which a source that has never
 // succeeded is counted stale.
+//
+// A confirmation is `POST /_konzilo/sources/<name>/confirm` with `{ "at": "<moment>" }`, the held
+// run's `at` as the source's record gives it (source-records.js), so that what is written is the run
+// the Admin was shown, never a later one held in its place. It is answered once the run is written,
+// 200 `{ written: true }`, or refused: 409 `{ held: false }` where no run is held, 409 `{ held }`,
+// the `at` of the run held now, where it is another, 409 `{ failure }` where the held answer no
+// longer fits the site description, `invalid` or `too-large` with its reasons, 423 `{ purging: true }`
+// while an Admin's purge waits or runs, and 502 `{ failure }`, `not-saved`, where it could not be
+// written. A request without `at` as text is answered 400. A run at once, `POST …/<name>/run`, is
+// answered once it is over, with the sources as they then stand, or refused: 409 `{ off: true }` for
+// a source turned off, and 409 `{ paused: true }` while an Admin's purge waits or runs, or where one
+// came in the middle of the run, which is then kept as no run at all.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname) }.
 export function sourcesPage({ store, sources, site, record = () => null, adminOf, personOf, now = () => new Date(), since = now() }) {
@@ -58,13 +71,15 @@ export function sourcesPage({ store, sources, site, record = () => null, adminOf
       }
 
       if (action === 'confirm') {
-        // The held run the Admin was shown, by its moment, which a later held run replaces.
-        const given = (incoming.headers['content-type'] ?? '') === '' ? {} : await jsonOf(incoming, outgoing, SETTINGS_LIMIT);
+        const given = await jsonOf(incoming, outgoing, CONFIRM_LIMIT);
         if (given === undefined) return undefined;
+        if (typeof given?.at !== 'string') return answerJson(outgoing, 400, {});
         const by = (await personOf(incoming.headers.authorization))?.login ?? 'an Admin';
-        const done = await sources.confirm(name, by, given?.at ?? null);
+        const done = await sources.confirm(name, by, given.at);
         if (done.none) return answerJson(outgoing, 409, { held: false });
-        if (done.failure) return answerJson(outgoing, 502, { failure: done.failure });
+        if (done.held) return answerJson(outgoing, 409, { held: done.held });
+        if (done.paused) return answerJson(outgoing, 423, { purging: true });
+        if (done.failure) return answerJson(outgoing, done.failure.kind === SOURCE_FAILURES.NOT_SAVED ? 502 : 409, { failure: done.failure });
         return answerJson(outgoing, 200, { written: true });
       }
 

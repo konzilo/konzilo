@@ -42,12 +42,15 @@ describe('asking the service', () => {
     assert.deepEqual(confirming.asked, [{ path: '/_konzilo/sources/exchange/confirm', method: 'POST', headers: json, body: { at: '2026-12-01T10:15:00.000Z' } }]);
   });
 
-  test('tells a setting refused, a run not made, a held run replaced or not written, and an Editor that the sources are an Admin\'s', async () => {
+  test('tells a setting refused, a run not made, a held run replaced, no longer fitting, held up by a purge or not written, and an Editor that the sources are an Admin\'s', async () => {
     const credential = () => 'token mine';
     assert.deepEqual(await saveSource({ credential, name: 'exchange', given: {}, ask: service(400, { problems: { 'settings.apiKey': 'malformed' } }).ask }), { problems: { 'settings.apiKey': 'malformed' } });
     assert.deepEqual(await runSource({ credential, name: 'exchange', ask: service(409, { off: true }).ask }), { off: true });
     assert.deepEqual(await runSource({ credential, name: 'exchange', ask: service(409, { paused: true }).ask }), { paused: true });
     assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: 'x', ask: service(409, { held: false }).ask }), { replaced: true });
+    assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: 'x', ask: service(409, { held: '2026-12-01T10:30:00.000Z' }).ask }), { replaced: true });
+    assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: 'x', ask: service(409, { failure: { kind: 'invalid', reasons: [] } }).ask }), { unfit: { kind: 'invalid', reasons: [] } });
+    assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: 'x', ask: service(423, { purging: true }).ask }), { paused: true });
     assert.deepEqual(await confirmSource({ credential, name: 'exchange', at: 'x', ask: service(502, { failure: { kind: 'not-saved' } }).ask }), { failure: { kind: 'not-saved' } });
     assert.deepEqual(await readSources({ credential: () => 'token ebba', ask: service(403, {}).ask }), { adminOnly: true });
     assert.equal(await readSources({ credential: () => null, ask: () => assert.fail('asks nothing') }), null);

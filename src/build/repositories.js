@@ -65,6 +65,16 @@ export function sourceRepository({ remote, folder, access, command = run }) {
     // Lets the checkout go, as after a purge, which may have taken what it holds (ADR 0078); the
     // next refresh makes it anew.
     forget: () => rmSync(folder, { recursive: true, force: true }),
+    // Whether the commit the checkout stands at is `commit`, or comes after it: false for one it
+    // does not hold, of another branch or not yet fetched.
+    async holds(commit) {
+      try {
+        await git('merge-base', '--is-ancestor', commit, 'HEAD');
+        return true;
+      } catch {
+        return false;
+      }
+    },
     // The commits a push brought, of those this checkout has: none of another branch's.
     async commitsOf(after, before) {
       try {
