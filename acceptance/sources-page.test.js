@@ -1,0 +1,201 @@
+// The *Sources* page and the data sources on the *Publishing* page (ADR 0079), in a site in Compose
+// that declares two data sources, with an Admin and an Editor signed in, in Chromium; the modules
+// reach nothing, so that no run leaves this copy: an Editor sees a failing source and a stale one on
+// the *Publishing* page, and the *Sources* page tells her it is an Admin's; an Admin sets a secret
+// setting, which is never shown back, runs the source at once and sees its success; a run that would
+// withdraw most of the source's posts and remove most of a dataset's rows is held, shows the posts
+// by title and the rows by count, and the Admin's confirmation writes it; and a source turned off
+// offers no run, is not run at its interval and leaves the *Publishing* page.
+
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+
+import { openEditor, seeded, signIn } from './lib/editor.js';
+import { makeSite } from './lib/site.js';
+
+const USER = 'sveltia-cms.user';
+const KEY = 'right-key-4711';
+const TITLES = ['First report', 'Second report', 'Third report'];
+const DAYS = ['2026-12-01', '2026-12-02', '2026-12-03'];
+
+const MODULES = {
+  // Writes three reports and three rows with the right key, and withdraws and removes them all once
+  // an Admin sets its mode to withdraw.
+  exchange: `export function read({ settings }) {
+    if (settings.apiKey !== ${JSON.stringify(KEY)}) throw new Error('the key was refused');
+    const titles = ${JSON.stringify(TITLES)};
+    const days = ${JSON.stringify(DAYS)};
+    if (settings.mode === 'withdraw') {
+      return { posts: titles.map((_, at) => ({ key: 'r' + at, withdrawn: true })), rows: { prices: { remove: days.map((date) => ({ date })) } } };
+    }
+    return {
+      posts: titles.map((title, at) => ({ key: 'r' + at, type: 'report', title, date: '2026-12-01T07:00:00Z', body: 'The text of ' + title + '.' })),
+      rows: { prices: { put: days.map((date, at) => ({ date, close: at + 1 })) } },
+    };
+  }`,
+  ticker: 'export function read() { throw new Error(\'the ticker is down\'); }',
+};
+
+describe('the Sources page', () => {
+  let site;
+  const sessions = {};
+  let anna;
+  let ebba;
+
+  const credentialOf = (login) => `token ${JSON.parse(sessions[login]).token}`;
+  const service = async (path, login = 'anna') => {
+    const answer = await fetch(`${site.origin.admin}${path}`, { headers: { authorization: credentialOf(login) } });
+    return { status: answer.status, body: await answer.json() };
+  };
+  const shownOf = async (name) => (await service('/_konzilo/sources')).body.sources.find((one) => one.name === name);
+  // The Markdown files of a folder of the source repository, none where it has none.
+  const reports = async () => {
+    const token = site.state('instance-token');
+    const answer = await fetch(`${site.origin.git}/api/v1/repos/${site.name}/source/contents/reports?ref=main`, { headers: { authorization: `token ${token}` } });
+    return answer.ok ? (await answer.json()).filter(({ name }) => name.endsWith('.md')).map(({ name }) => name) : [];
+  };
+  const until = async (what, check, within = 240_000) => {
+    const deadline = Date.now() + within;
+    for (;;) {
+      const found = await check();
+      if (found) return found;
+      assert.ok(Date.now() < deadline, `waited in vain for ${what}`);
+      await new Promise((go) => setTimeout(go, 2000));
+    }
+  };
+  const go = (page, hash) => page.evaluate((to) => {
+    window.location.hash = to;
+  }, hash);
+  const pageOf = async (login) => {
+    const session = await openEditor('chromium', site);
+    session.page.on('dialog', (dialog) => {
+      session.dialogs = [...(session.dialogs ?? []), dialog.message()];
+      return dialog.accept();
+    });
+    await session.page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
+    await session.page.reload();
+    await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+    return session;
+  };
+  const exchangeOn = (page) => page.getByRole('region', { name: 'Exchange' });
+
+  before(async () => {
+    site = await makeSite({ name: `accept-sources-page-${process.pid}`, people: 'anna:admin,ebba:editor' });
+    const file = join(site.directory, 'site-description.json');
+    const description = JSON.parse(readFileSync(file, 'utf8'));
+    description.datasets = {
+      prices: { label: 'Prices', columns: [{ name: 'date', type: 'date', required: true, label: 'Date' }, { name: 'close', type: 'number', required: true, label: 'Close' }], key: 'date', source: 'exchange' },
+    };
+    description.sources = {
+      exchange: { label: 'Exchange', module: 'sources/exchange.js', types: ['report'], datasets: ['prices'], every: 1440, staleAfter: 1440, settings: { apiKey: { label: 'API key', secret: true }, mode: { label: 'Mode' } } },
+      ticker: { label: 'Ticker', module: 'sources/ticker.js', types: ['report'], every: 1, staleAfter: 1 },
+    };
+    writeFileSync(file, `${JSON.stringify(description, null, 2)}\n`);
+    mkdirSync(join(site.directory, 'sources'), { recursive: true });
+    for (const [name, text] of Object.entries(MODULES)) writeFileSync(join(site.directory, 'sources', `${name}.js`), `${text}\n`);
+    site.up('--build');
+    for (const login of ['anna', 'ebba']) {
+      const session = await openEditor('chromium', site);
+      try {
+        await signIn(session, site, seeded(site, login));
+        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+        sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
+      } finally {
+        await session.browser.close();
+      }
+    }
+    anna = await pageOf('anna');
+    ebba = await pageOf('ebba');
+  }, { timeout: 1_200_000 });
+
+  after(async () => {
+    await anna?.browser.close();
+    await ebba?.browser.close();
+    site?.remove();
+  });
+
+  test('an Editor sees a failing source and a stale one on the Publishing page, and the Sources page is an Admin\'s', async () => {
+    await go(ebba.page, '#/pages/publishing');
+    // The page asks how publishing stands again by itself, every 15 seconds.
+    const sources = ebba.page.locator('section[data-sources]');
+    await sources.getByText('The data source Ticker failed at').waitFor({ timeout: 240_000 });
+    assert.match(await sources.getByText('The data source Ticker failed at').textContent(), /the module threw an error: the ticker is down/);
+    await sources.getByText('The data source Ticker is stale: it has had no success yet.').waitFor({ timeout: 120_000 });
+    assert.match(await sources.getByText('The data source Exchange failed at').textContent(), /the key was refused/);
+
+    await go(ebba.page, '#/pages/sources');
+    await ebba.page.getByText('Only an Admin may see and change the site’s data sources.').waitFor({ timeout: 30_000 });
+    assert.equal(await ebba.page.getByRole('button', { name: 'Run now' }).count(), 0);
+    assert.equal((await service('/_konzilo/sources', 'ebba')).status, 403);
+  }, { timeout: 420_000 });
+
+  test('an Admin sets a secret setting, which is never shown back, runs the source at once and sees its success', async () => {
+    await go(anna.page, '#/pages/sources');
+    const exchange = exchangeOn(anna.page);
+    await exchange.waitFor({ timeout: 30_000 });
+    await exchange.getByText('The last run failed, at').waitFor({ timeout: 30_000 });
+    assert.match(await exchange.getByText('The last run failed, at').textContent(), /the key was refused/);
+    await exchange.getByText('No value is kept.').waitFor();
+
+    await exchange.getByLabel('API key').fill(KEY);
+    await exchange.getByRole('button', { name: 'Save' }).click();
+    await exchange.getByText('Saved.').waitFor({ timeout: 30_000 });
+    assert.equal(await exchange.getByLabel('API key').inputValue(), '', 'the field is emptied');
+    await exchange.getByText('A value is kept, and never shown. Leave this empty to keep it.').waitFor();
+    assert.ok(!(await anna.page.content()).includes(KEY), 'nowhere in the page');
+    assert.ok(!JSON.stringify((await service('/_konzilo/sources')).body).includes(KEY), 'nor in what the service answers');
+
+    await exchange.getByRole('button', { name: 'Run now' }).click();
+    await exchange.getByText('The run succeeded.').waitFor({ timeout: 180_000 });
+    await exchange.getByText('Last success').waitFor();
+    assert.equal(await exchange.getByText('The last run failed').count(), 0);
+    await exchange.getByText('An earlier run failed, at').waitFor();
+    assert.equal((await until('the reports written', async () => ((await reports()).length === 3 ? reports() : null), 60_000)).length, 3);
+  }, { timeout: 300_000 });
+
+  test('a run that would withdraw most of the source\'s posts is held, shows them by title and the rows by count, and the Admin\'s confirmation writes it', async () => {
+    const exchange = exchangeOn(anna.page);
+    await exchange.getByLabel('Mode').fill('withdraw');
+    await exchange.getByLabel('API key').fill('');
+    await exchange.getByRole('button', { name: 'Save' }).click();
+    await exchange.getByText('Saved.').waitFor({ timeout: 30_000 });
+    await exchange.getByRole('button', { name: 'Run now' }).click();
+    await exchange.getByText('The run is held back. What it would remove is said below.').waitFor({ timeout: 180_000 });
+
+    const held = exchange.getByRole('region', { name: 'Held back' });
+    await held.waitFor();
+    await held.getByText('It would withdraw 3 of its 3 posts:').waitFor();
+    assert.deepEqual(await held.getByRole('listitem').allTextContents(), [...TITLES, 'Prices: it would remove 3 of the dataset’s 3 rows.']);
+    assert.equal((await reports()).length, 3, 'nothing of it is written');
+
+    await held.getByRole('button', { name: 'Confirm and write it' }).click();
+    await anna.page.getByText('Written. The next build publishes it.').waitFor({ timeout: 60_000 });
+    assert.match(anna.dialogs.at(-1), /^Write the held run of Exchange\?/);
+    await until('the reports withdrawn', async () => (await reports()).length === 0, 60_000);
+    assert.equal((await shownOf('exchange')).held, null);
+    assert.equal(await exchange.getByRole('region', { name: 'Held back' }).count(), 0);
+  }, { timeout: 300_000 });
+
+  test('a source turned off offers no run, is not run at its interval, and leaves the Publishing page', async () => {
+    const ticker = anna.page.getByRole('region', { name: 'Ticker' });
+    await ticker.getByLabel('Run it at its interval').uncheck();
+    await ticker.getByRole('button', { name: 'Save' }).click();
+    await ticker.getByText('Turned off: it is not run, and its posts and rows stay as they are.').waitFor({ timeout: 30_000 });
+    assert.equal(await ticker.getByRole('button', { name: 'Run now' }).count(), 0);
+    const { runAt } = await shownOf('ticker');
+    await new Promise((go) => setTimeout(go, 75_000));
+    assert.equal((await shownOf('ticker')).runAt, runAt, 'not run at its interval of a minute');
+
+    await go(ebba.page, '#/pages/publishing');
+    await until('the ticker gone from the Publishing page', async () => (await ebba.page.getByText('The data source Ticker').count()) === 0, 60_000);
+  }, { timeout: 240_000 });
+
+  test('asks nothing outside this copy of the site, and breaks no policy', () => {
+    for (const session of [anna, ebba]) {
+      assert.deepEqual(session.seen.outside, []);
+      assert.deepEqual(session.seen.refused, []);
+    }
+  });
+});
