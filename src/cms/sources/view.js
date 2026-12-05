@@ -92,6 +92,8 @@ function Held({ source, prefix, onShown }) {
     const result = await confirmSource({ credential: signedInCredential, name: source.name, at: held.at });
     if (result?.written) onShown('sources.confirmed');
     else if (result?.replaced) setSaid({ name: 'sources.replaced', replaced: true });
+    else if (result?.unfit) setSaid({ name: 'sources.confirmUnfit', values: { reason: sourceFailureShown(result.unfit) }, replaced: true });
+    else if (result?.paused) setSaid({ name: 'sources.confirmPaused' });
     else if (result?.failure) setSaid({ name: 'sources.confirmFailed', values: { reason: sourceFailureShown(result.failure) } });
     else setSaid({ name: 'sources.confirmNotAsked' });
   };

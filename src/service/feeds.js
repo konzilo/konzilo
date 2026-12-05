@@ -17,7 +17,7 @@ import { followRedirects, UNREACHED, Unreached } from '../public-addresses.js';
 import { readFeed } from '../feeds/read.js';
 import { feedPostFile, freeSlug, postDate, releasedFile } from '../feeds/post.js';
 import { reconcile } from '../feeds/reconcile.js';
-import { forgejoWriter } from './forgejo-writer.js';
+import { forgejoWriter, SavesPaused } from './forgejo-writer.js';
 
 // The most a feed's answer may be, and how long a read may take, its answer whole.
 export const FEED_BYTES = 5 * 1024 * 1024;
@@ -116,7 +116,7 @@ export async function fetchFeed(address, { get = fetch, lookup = resolved, priva
 // feed waits for what was asked of it before, so that no two touch a feed at once, but for no
 // other feed's; and a release gives up the feed's read under way, which then keeps nothing.
 export function feedReader({ store, site, forgejo, repository, token, get = fetch, lookup = resolved, privateHosts = [], now = () => new Date(), warn = console.error, newId = () => randomUUID().replace(/-/g, '').slice(-12), bytes = FEED_BYTES, waitAtMost = FEED_WAIT, pause = (ms) => new Promise((go) => setTimeout(go, ms)), paused = () => false }) {
-  const { fileOf, slugsIn, commit } = forgejoWriter({ forgejo, repository, token, who: 'the feed reader', get, pause, paused });
+  const { fileOf, slugsIn, forget, commit } = forgejoWriter({ forgejo, repository, token, who: 'the feed reader', get, pause, paused });
 
   const typeOfPath = (path) => Object.values(site().types).find(({ collection }) => collection === path.split('/')[0]) ?? null;
 
@@ -183,6 +183,9 @@ export function feedReader({ store, site, forgejo, repository, token, get = fetc
       try {
         await commit(changes, `Read the feed ${feed.address}`);
       } catch (error) {
+        // A purge begun while the feed was read is no failure: the feed is read again once it is
+        // over, as its read is not kept.
+        if (error instanceof SavesPaused) return undefined;
         warn(`The feed reader could not save what it read of ${feed.address}: ${error.message}`);
         return failed({ kind: FEED_FAILURES.NOT_SAVED });
       }
@@ -207,6 +210,7 @@ export function feedReader({ store, site, forgejo, repository, token, get = fetc
       await readOne(feed, held.reading.signal);
     } finally {
       held.reading = null;
+      forget();
     }
   };
   const due = (feed, at) => feed.readAt === null || at - new Date(feed.readAt).getTime() >= feed.every * 60_000 - 5000;

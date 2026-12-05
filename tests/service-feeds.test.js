@@ -252,10 +252,12 @@ describe('the incoming feeds', () => {
     };
     await later();
     assert.equal(commits.length, 1, 'nothing is saved once it has come');
+    const [standing] = (await ask('GET', '/_konzilo/feeds')).body.feeds;
+    assert.equal(standing.failure, null, 'and the read is no failure');
     purging = false;
     served[RSS] = rss(D, C, B, A);
-    await later();
-    assert.equal(commits.length, 2);
+    await later(1);
+    assert.equal(commits.length, 2, 'the feed is read again as soon as the purge is over');
     await assert.rejects((async () => {
       purging = true;
       await reader.release((await ask('GET', '/_konzilo/feeds')).body.feeds[0].id);

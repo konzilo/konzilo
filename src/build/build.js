@@ -9,6 +9,7 @@ import { join } from 'node:path';
 
 import { DOCUMENTS_FOLDER } from '../format/documents.js';
 import { keyOfPath, POST_IDS_FILE } from '../format/write.js';
+import { grantsAny, mergedGranted } from '../granted.js';
 import { stopReason } from '../intake/guard.js';
 import { failure } from '../intake/words.js';
 import { commandWithin, TookTooLong } from './command.js';
@@ -77,27 +78,6 @@ const termPagesFrom = (report) => Object.fromEntries((report.termPages ?? []).ma
 // The old addresses of each term's page, by the term's source file, which the Redirects page lists
 // (ADR 0036).
 const termOldFrom = (report) => Object.fromEntries((report.termPages ?? []).filter(({ oldAddresses }) => oldAddresses).map(({ file, oldAddresses }) => [file, oldAddresses]));
-
-// What the Admins' yeses to data sources' runs held back say together, `grants` by the source's
-// name, as the deletion guard takes them (src/intake/guard.js): { posts, rows }.
-function grantedOf(grants) {
-  const posts = new Set();
-  const rows = {};
-  for (const { posts: keys = [], rows: byDataset = {} } of Object.values(grants)) {
-    for (const key of keys) posts.add(key);
-    for (const [dataset, rowKeys] of Object.entries(byDataset)) rows[dataset] = [...new Set([...(rows[dataset] ?? []), ...rowKeys])];
-  }
-  return { posts: [...posts], rows };
-}
-
-// The sources whose yes, of `grants`, a build has used, as the intake reported what it removed of
-// them, `used`, in the same shape.
-function spentGrants(grants, used) {
-  const posts = new Set(used?.posts ?? []);
-  const rows = new Set(Object.entries(used?.rows ?? {}).flatMap(([dataset, keys]) => keys.map((key) => `${dataset}#${key}`)));
-  return Object.entries(grants).filter(([, { posts: keys = [], rows: byDataset = {} }]) => keys.some((key) => posts.has(key))
-    || Object.entries(byDataset).some(([dataset, rowKeys]) => rowKeys.some((key) => rows.has(`${dataset}#${key}`)))).map(([name]) => name);
-}
 
 const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { state }]) => state === 'live').map(([file, { version }]) => [file, version]));
 
@@ -219,8 +199,6 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
       forgetShares();
     }
 
-    // An Admin's yes to each data source's run held back, by the source's name (record.js).
-    const grants = control.grants();
     // When each data source last succeeded, which the site's build is told, so that a template can
     // say how new a source's data is, and a build for which it changed makes the release anew.
     const successes = control.successes();
@@ -232,6 +210,9 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
       warn(`The build could not read the source: ${error.message}`);
       return finish({ reason: NOT_READ });
     }
+    // Each Admin's yes to a data source's run held back (record.js), read once the source is, so
+    // that a yes the service wrote before the commit it is for is here whenever that commit is.
+    const grants = control.grants();
 
     let versions;
     let report;
@@ -240,7 +221,7 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
       const awaited = await source.commitsOf(head, previous?.source ?? null);
       await content.prepare();
       const held = await roles.read({ source, awaited });
-      const ran = await intake(source.folder, held, confirmed(), { granted: grantedOf(grants) });
+      const ran = await intake(source.folder, held, confirmed(), { granted: mergedGranted(grants) });
       report = ran.report;
       if (ran.status === STOPPED_BY_GUARD) {
         // The record keeps how many rows of each dataset would go, not which, since a dataset may
@@ -263,13 +244,15 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
     let fingerprint;
     try {
       fingerprint = { content: await content.commit(`Publish ${head.slice(0, 12)}`), code, origin, sources: successes };
-      // A yes whose removals this build made is spent; one whose run it did not read yet waits.
-      for (const name of spentGrants(grants, report.granted)) control.ungrant(name);
+      // A yes whose commit this build read is spent, whatever of it the build removed, so that it
+      // never waives the guard for a later post or row of the same key; one whose commit it has
+      // not read, or is not known yet, waits.
+      for (const { name, id, commit } of grants) if (commit !== null && await source.holds(commit)) control.ungrant(name, id);
       const same = !purged && previous?.release && live.current() === previous.release.name && JSON.stringify(previous.release.fingerprint) === JSON.stringify(fingerprint);
       if (same) {
         const unindexed = indexed ? false : await indexing();
         await pushing();
-        return finish({ source: head, report, versions, release: { ...previous.release, held: heldBy(postsFrom(report, versions)) }, unindexed });
+        return finish({ source: head, report, versions, release: { ...previous.release, source: head, held: heldBy(postsFrom(report, versions)) }, unindexed });
       }
     } catch (error) {
       warn(`The build could not commit the content: ${error.message}`);
@@ -300,7 +283,7 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
     const unindexed = await indexing();
     await pushing();
     if (purged) purges.done();
-    return finish({ source: head, report, versions, release: { name, at: now().toISOString(), fingerprint, held: heldBy(postsFrom(report, versions)) }, unindexed });
+    return finish({ source: head, report, versions, release: { name, at: now().toISOString(), source: head, fingerprint, held: heldBy(postsFrom(report, versions)) }, unindexed });
   };
 
   return async function build() {
@@ -325,7 +308,7 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
 export function intakeCommand({ program, siteFolder, contentFolder, environment, limit }) {
   const command = commandWithin(limit);
   return async (checkout, { admins, reviewers, pushers }, confirmed, { content = contentFolder, share = null, foresee = null, signal = null, granted = null } = {}) => {
-    const given = granted && (granted.posts?.length > 0 || Object.keys(granted.rows ?? {}).length > 0) ? grantedFile(granted) : null;
+    const given = grantsAny(granted) ? grantedFile(granted) : null;
     const args = [program, checkout, '--admins', admins, '--reviewers', reviewers, '--pushers', pushers, '--site', siteFolder, '--content', content, ...(confirmed ? ['--confirm', confirmed] : []), ...(given ? ['--granted', given.file] : []), ...(share ? ['--share', share] : []), ...(foresee ? ['--now', foresee, '--foresee'] : [])];
     try {
       const { stdout } = await command(process.execPath, args, { env: environment, signal });

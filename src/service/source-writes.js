@@ -67,11 +67,20 @@ function rowValues(row, dataset, languages) {
   }));
 }
 
+// The key of each row a dataset's source file, `text`, holds, each as rowKey() gives it, on a site in
+// `languages`: none where there is no file, and null where it holds what sourceRows() refuses.
+export function rowKeysIn(text, dataset, languages) {
+  if (text === null) return [];
+  const read = sourceRows(text, dataset, languages);
+  return read.problems ? null : read.rows.map((row) => rowKey(dataset, row.values));
+}
+
 // A dataset's source file, `text`, or null where there is none, with `change`, { put, remove }, as
-// the checked answer holds it, on a site in `languages`: { text, count, total, keys }, `count` the
-// rows the file held that the change removes of the `total` it held, and `keys` each as rowKey()
-// gives it; or { problems }, where the file holds what sourceRows() refuses. A row put replaces the
-// row of its key, or is added; a row removed that the file does not hold removes nothing.
+// the checked answer holds it, on a site in `languages`: { text, count, total, keys, after }, `count`
+// the rows the file held that the change removes of the `total` it held, `keys` each as rowKey()
+// gives it, and `after` the key of every row the file holds with the change, a Set; or { problems },
+// where the file holds what sourceRows() refuses. A row put replaces the row of its key, or is
+// added; a row removed that the file does not hold removes nothing.
 export function withRows(text, dataset, languages, change) {
   const read = text === null ? { rows: [] } : sourceRows(text, dataset, languages);
   if (read.problems) return { problems: read.problems };
@@ -88,7 +97,7 @@ export function withRows(text, dataset, languages, change) {
     if (rows.delete(key) && held.has(key)) keys.push(key);
   }
   const sorted = [...rows.values()].sort((a, b) => compareRows(a, b, dataset.key));
-  return { text: sourceText(dataset, languages, sorted), count: keys.length, total, keys };
+  return { text: sourceText(dataset, languages, sorted), count: keys.length, total, keys, after: new Set(rows.keys()) };
 }
 
 // An unusually large share, as the build's deletion guard counts one (ADR 0028): more than half of

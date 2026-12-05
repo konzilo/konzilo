@@ -396,6 +396,9 @@ function documentsOf(field, value, steps, say) {
     return;
   }
   if (field.most && value.length > field.most) say(placeOf(steps), 'sourceAnswer.invalidMost', { count: { number: value.length }, most: { number: field.most } });
+  // A document is the same document while its post gives a file of its name in its field, so each
+  // file of a field has a name of its own.
+  const names = new Map();
   value.forEach((document, index) => {
     const at = [...steps, index];
     if (!isObject(document)) {
@@ -405,6 +408,8 @@ function documentsOf(field, value, steps, say) {
     unknownKeys(document, ['name', 'title', 'bytes'], at, say);
     if (!filled(document.name)) say(placeOf([...at, 'name']), 'sourceAnswer.invalidText');
     else if (!isFileName(document.name)) say(placeOf([...at, 'name']), 'sourceAnswer.invalidDocumentName');
+    else if (names.has(document.name)) say(placeOf([...at, 'name']), 'sourceAnswer.invalidDocumentNameTwice', { name: document.name, at: names.get(document.name) });
+    else names.set(document.name, placeOf(at));
     if (!filled(document.title)) say(placeOf([...at, 'title']), 'sourceAnswer.invalidText');
     if (!isBase64(document.bytes)) say(placeOf([...at, 'bytes']), 'sourceAnswer.invalidBase64');
     else if (documentTypeOf(headOf(document.bytes)) === null) say(placeOf([...at, 'bytes']), 'sourceAnswer.invalidDocumentKind');
