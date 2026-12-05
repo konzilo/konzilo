@@ -199,8 +199,8 @@ describe('a data source from its settings to a published page', () => {
     await go(anna.page, '#/pages/sources');
     const distributor = distributorOn(anna.page);
     await distributor.waitFor({ timeout: 30_000 });
-    await distributor.getByText('The last run failed, at').waitFor({ timeout: 30_000 });
-    assert.match(await distributor.getByText('The last run failed, at').textContent(), /the distributor answered 401/);
+    await distributor.getByText('The last run failed on').waitFor({ timeout: 30_000 });
+    assert.match(await distributor.getByText('The last run failed on').textContent(), /the distributor answered 401/);
 
     await distributor.getByLabel('API key').fill(KEY);
     await distributor.getByRole('button', { name: 'Save' }).click();
@@ -281,11 +281,11 @@ describe('a data source from its settings to a published page', () => {
     try {
       const distributor = distributorOn(anna.page);
       await distributor.getByRole('button', { name: 'Run now' }).click();
-      await distributor.getByText('The run failed. Why is said above.').waitFor({ timeout: 180_000 });
+      await distributor.getByText('The run failed: the module threw an error: the distributor answered 503').waitFor({ timeout: 180_000 });
 
       await go(ebba.page, '#/pages/publishing');
       // The page asks how publishing stands again by itself, every 15 seconds.
-      const failed = ebba.page.locator('section[data-sources]').getByText('The data source Distributor failed at');
+      const failed = ebba.page.locator('section[data-sources]').getByText('The data source Distributor failed on');
       await failed.waitFor({ timeout: 120_000 });
       assert.match(await failed.textContent(), /the module threw an error: the distributor answered 503/);
     } finally {
