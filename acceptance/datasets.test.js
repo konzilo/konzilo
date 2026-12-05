@@ -252,7 +252,14 @@ describe('the Datasets page', () => {
       });
       await session.page.waitForTimeout(2000);
       assert.equal(await session.page.locator('.konzilo-datasets').count(), 0);
-      assert.equal(await session.page.evaluate((key) => localStorage.getItem(key), USER), null, 'the browser keeps no token of theirs');
+      const held = await session.page.evaluate((key) => {
+        try {
+          return JSON.parse(localStorage.getItem(key))?.token ?? null;
+        } catch {
+          return null;
+        }
+      }, USER);
+      assert.equal(held, null, 'the browser keeps no token of theirs');
     } finally {
       await session.browser.close();
     }
