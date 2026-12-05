@@ -86,13 +86,15 @@ describe('the examples of content-format.md', () => {
     for (const { path, contents } of published) assert.equal(got[path], contents, path);
   });
 
-  // A dataset's file is its own source: the content file the document shows, read back, is
-  // written again byte for byte.
+  // A dataset's source file, with each row's state, gives the content file the document shows,
+  // byte for byte, with the rows on the site's way alone.
   test('a site\'s datasets', () => {
     const datasets = siteDescription(marked.sites.datasets);
     const published = documentFiles('datasets');
-    assert.deepEqual(published.map(({ path }) => path).sort(), Object.keys(datasets.datasets).map((name) => `datasets/${name}.csv`).sort());
-    const result = intake({ files: published, site: datasets, now: NOW, images: namedImages() });
+    const paths = Object.keys(datasets.datasets).map((name) => `datasets/${name}.csv`).sort();
+    assert.deepEqual(published.map(({ path }) => path).sort(), paths);
+    assert.deepEqual(marked.sources.datasets.map(({ path }) => path).sort(), paths);
+    const result = intake({ files: marked.sources.datasets, site: datasets, now: NOW, images: namedImages() });
     assert.deepEqual(result.refusals, []);
     const got = written(result);
     for (const { path, contents } of published) assert.equal(got[path], contents, path);

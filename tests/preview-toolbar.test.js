@@ -21,3 +21,17 @@ describe('the toolbar\'s link to the form', () => {
     assert.equal(linkOf({ kind: 'term', file: 'categories/sv-SE/hamnar.json', title: 'Hamnar', refusals: [] }), `${ADMIN}/#/collections/categories/entries/hamnar?_locale=sv-SE`);
   });
 });
+
+describe('the toolbar\'s timeline', () => {
+  const timeline = [
+    { at: null, posts: [] },
+    { at: '2026-12-24T09:00:00Z', posts: [{ title: 'Q4 report', file: 'pages/q4.md' }], datasets: [{ name: 'figures', label: { en: 'Key figures', sv: 'Nyckeltal' }, rows: 3 }] },
+    { at: '2026-12-31T09:00:00Z', posts: [], datasets: [{ name: 'calendar', label: 'Calendar', rows: 1 }] },
+  ];
+  const labels = (language) => toolbarOf({ about: { kind: 'many' }, writes: false, language, adminOrigin: ADMIN, timeline }).moments.map(({ label }) => label);
+
+  test('labels a moment with the rows of each dataset that go out then, after its posts, in the interface language', () => {
+    assert.deepEqual(labels('en'), ['Now', '{moment}: Q4 report, Key figures (3 rows)', '{moment}: Calendar (1 row)']);
+    assert.deepEqual(labels('sv'), ['Nu', '{moment}: Q4 report, Nyckeltal (3 rader)', '{moment}: Calendar (1 rad)']);
+  });
+});

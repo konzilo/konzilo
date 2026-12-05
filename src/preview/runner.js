@@ -287,11 +287,16 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     return turn;
   };
 
-  // The later moments at which something goes out, from now's run, each with what goes out then.
+  // The later moments at which something goes out, from now's run, each with what goes out then:
+  // the posts, and the rows of each dataset, where any do.
   function timelineOf(result) {
     const waiting = result.posts.filter(({ state, at }) => WAITS.has(state) && at);
-    const moments = [...new Set(waiting.map(({ at }) => at))].sort();
-    return moments.map((at) => ({ at, posts: waiting.filter((post) => post.at === at).map(({ title, file, assumed }) => ({ title, file, ...(assumed ? { assumed: true } : {}) })) }));
+    const rows = (result.datasets ?? []).flatMap(({ name, label, waiting: moments }) => moments.map(({ at, rows: count }) => ({ at, name, label, rows: count })));
+    const moments = [...new Set([...waiting.map(({ at }) => at), ...rows.map(({ at }) => at)])].sort();
+    return moments.map((at) => {
+      const datasets = rows.filter((one) => one.at === at).map(({ name, label, rows: count }) => ({ name, label, rows: count }));
+      return { at, posts: waiting.filter((post) => post.at === at).map(({ title, file, assumed }) => ({ title, file, ...(assumed ? { assumed: true } : {}) })), ...(datasets.length > 0 ? { datasets } : {}) };
+    });
   }
 
   return {
@@ -306,8 +311,10 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     }),
 
     // The timeline: now, { at: null, posts: [] }, then each later moment at which something
-    // goes out, { at, posts }, each post that goes out then by its title and its source file, and
-    // `assumed` where it goes out then only if what the timeline knows nothing of happens on time.
+    // goes out, { at, posts, datasets }, each post that goes out then by its title and its source
+    // file, and `assumed` where it goes out then only if what the timeline knows nothing of happens
+    // on time; and, where rows go out then, each dataset by its name and label with how many rows
+    // of it go out, `datasets`, left out where none do.
     timeline: () => [{ at: null, posts: [] }, ...(runs.has(NOW) ? timelineOf(runs.get(NOW).result) : [])],
 
     // The posts that wait for triggers nothing known tells the moment of, which are not on the
