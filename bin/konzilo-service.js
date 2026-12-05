@@ -16,7 +16,8 @@
 //   whether a search's words find anything, and shows Admins and Editors the words visitors
 //   searched for in vain (ADR 0053). It shows an Admin the counts of
 //   what the site's policy blocked, and forgets each 30 days after it was last seen (ADR 0051).
-//   It reads the incoming feeds an Admin adds, making a post of each new item (ADR 0079). It
+//   It reads the incoming feeds an Admin adds, making a post of each new item (ADR 0079), and runs
+//   the data sources the site description declares through `sources`, writing what each gives. It
 //   lists the titles of the posts and terms an internal link may lead to (ADR 0035). It keeps the
 //   share links, made, listed and revoked in a post's form, and answers a share link's own address
 //   on the preview's host from the share's build, which the builder writes, read-only, and it alone
@@ -25,7 +26,8 @@
 //   Admin the suggested privacy texts, made from what the site runs with (ADR 0052). It has
 //   a credential that can only read the source repository, one that can only read who is an
 //   Admin, a read-only token of the instance's account, by which it reads who pushed what, and
-//   the feed reader's, which writes the posts made from a feed.
+//   the feed reader's, which writes the posts made from a feed, and each data source's, which
+//   writes what its source gives.
 // - `visitors`: it takes what visitors' browsers send below /_konzilo/, which the web server
 //   passes on, such as a site's forms (ADR 0045), the records of their consent choices
 //   (ADR 0049) and the policy's violation reports (ADR 0051), and keeps it in the service's data.
@@ -45,10 +47,13 @@ import { buildControl } from '../src/build/record.js';
 import { SHARE_REQUESTS } from '../src/build/shares.js';
 import { hostsNamed } from '../src/public-addresses.js';
 import { purgeControl } from '../src/purge/control.js';
+import { sourceTokenFile } from '../src/people.js';
+import { sourcesControl } from '../src/sources/control.js';
 import { consentRetention } from '../src/service/consent-records.js';
 import { deletableIn } from '../src/service/deleted.js';
 import { editorsService, nextMinute } from '../src/service/editors.js';
 import { feedReader } from '../src/service/feeds.js';
+import { sourceDuty } from '../src/service/sources.js';
 import { liveDescription } from '../src/service/live-description.js';
 import { mailDuty } from '../src/service/mail.js';
 import { mailDelivery } from '../src/service/mail-delivery.js';
@@ -160,6 +165,18 @@ function editors(store) {
   const privateHosts = hostsNamed(process.env.KONZILO_FEED_PRIVATE_HOSTS);
   const feeds = feedReader({ store, site: described, forgejo: FORGEJO, repository, token: feedToken, privateHosts, paused: () => service.purging() });
 
+  // The data sources the site description declares, each run at its interval through `sources`, and
+  // what it gives written under its own account, whose token the seed makes at each start for each
+  // source declared then, beside the feed reader's; without it, a source runs, and saves nothing,
+  // which its failure says. With no source, nothing is run or reached. Nothing is run while an
+  // Admin's purge waits or runs (ADR 0078).
+  const sourceToken = (name) => {
+    const file = join(secrets, sourceTokenFile(name));
+    return existsSync(file) ? readFileSync(file, 'utf8').trim() : null;
+  };
+  const builds = buildControl('/control');
+  const sources = sourceDuty({ store, site: described, forgejo: FORGEJO, repository, tokenOf: sourceToken, control: sourcesControl('/sources-control'), build: builds, paused: () => service.purging() });
+
   // The names of the people the seed puts back in their role's team at every start, which it
   // writes at each start, and nothing else of the setting that lists them (ADR 0008).
   const PEOPLE = join(secrets, 'people.json');
@@ -196,7 +213,7 @@ function editors(store) {
     token,
     rolesToken,
     pushesToken,
-    control: buildControl('/control'),
+    control: builds,
     purgeControl: purgeControl('/purge-control'),
     // Forgejo's mail written to its log counts as sent in a local copy alone (ADR 0007).
     accounts: { control: accountsControl('/accounts-control'), people, mailProtocol: process.env.KONZILO_FORGEJO_MAIL_PROTOCOL ?? '' },
@@ -211,6 +228,7 @@ function editors(store) {
     searches,
     site: described,
     feeds,
+    sources,
     releases: RELEASES,
     // Where share links open, the preview's host, and the public site a link ended by publishing
     // leads to, and the kinds and ceilings the server sets (ADR 0032).
@@ -265,6 +283,7 @@ function editors(store) {
     setTimeout(async () => {
       forgetWhatIsOld();
       void feeds.run().catch((error) => console.error(`The feed reader broke: ${error.stack ?? error.message}`));
+      void sources.run().catch((error) => console.error(`The data sources' duty broke: ${error.stack ?? error.message}`));
       await service.tick().catch((error) => console.error(`The service's clock broke: ${error.stack ?? error.message}`));
       atEachMinute();
     }, nextMinute(Date.now()));
