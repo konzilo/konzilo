@@ -32,7 +32,8 @@
 //
 // It prints what the build reports, as JSON: { refusals, warnings, posts, termPages, written,
 // removed, next }; with --foresee, { foreseen }, each waiting post's foreseen refusals by its
-// source file (src/intake/foresee.js).
+// source file (src/intake/foresee.js); when the guard stops it, { stopped, refusals, warnings, posts,
+// next }, `stopped` what would go and the deletion's code (src/intake/guard.js).
 // A refusal is data, and exits 0, with other posts published. It exits 3 when the guard
 // stops it, having written and removed nothing; 1 when the check itself breaks, with
 // nothing written; 2 for a wrong call.

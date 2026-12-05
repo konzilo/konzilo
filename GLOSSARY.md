@@ -184,7 +184,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Build log**: The file where each build adds one line of JSON as it ends. _Avoid_: build history.
 
-**Mass-deletion guard**: The stop of a build that would take more than half of a site's posts off it, and more than one, until confirmed by its code. _Avoid_: deletion limit.
+**Mass-deletion guard**: The stop of a build that would take more than half of a site's posts off it, or of a dataset's rows, and more than one, until confirmed by its code. _Avoid_: deletion limit.
 
 **Deploy**: Bringing a new version of a site repository's code to its live copy; never used for content. _Avoid_: publish, release.
 
