@@ -15,7 +15,7 @@
 //
 // A source taken out of the site description holds nothing: its posts are posts like any other,
 // whose mark stays in their files, and its account, which stays so that the History names it, may
-// still change the posts its source wrote, and nothing else.
+// still change the posts its source wrote, and nothing else: it makes no new post.
 
 import { DATASETS_FOLDER } from '../format/datasets.js';
 import { DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from '../format/documents.js';
@@ -65,8 +65,14 @@ export function sourcePostProblem(post, { changes, ledger, site }) {
   const holder = [marked, accepted?.fromSource ?? null].find((name) => name && Object.hasOwn(site.sources, name) && name !== by);
   if (holder) return say(post.gone ? 'refusal.source-post-gone' : 'refusal.source-post', { by: change.by ?? say('about.someone'), source: sourceNamed(site, holder) });
   if (by === null) return null;
-  const own = post.gone ? accepted?.fromSource === by : marked === by;
-  const writes = !Object.hasOwn(site.sources, by) || site.sources[by].types.includes(post.type.name);
+  // A post a version of which was accepted is the source's where that version was its source's,
+  // whatever the change marks it as, so that an account cannot take over another's post by marking
+  // it; a post never accepted, where its source is still declared and the post bears its mark, so
+  // that the account of a source taken out makes no new post.
+  const declared = Object.hasOwn(site.sources, by);
+  const marks = post.gone || marked === by;
+  const own = marks && (typeof accepted?.source === 'string' ? accepted.fromSource === by : declared);
+  const writes = !declared || site.sources[by].types.includes(post.type.name);
   return own && writes ? null : say('refusal.source-account', { by: change.by, file: post.path });
 }
 
