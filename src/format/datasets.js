@@ -178,11 +178,11 @@ export function headerOf(dataset, languages) {
 const not = (name, values = {}) => ({ name, values });
 
 // A file's records, after any byte-order mark, its line ends taken as `\n` whichever it has: each
-// { line, cells, blank }, where a cell that starts with a quote runs to the next lone quote, with a
-// doubled quote in it one, and a record ends at a line end outside quotes; `blank` where the line
-// holds nothing. Gives { records } or { unclosed }, the line of the record whose quote is never
-// closed.
-function recordsOf(text) {
+// { line, cells, blank }, where cells are divided by `separator`, a comma unless another is given,
+// a cell that starts with a quote runs to the next lone quote, with a doubled quote in it one, and
+// a record ends at a line end outside quotes; `blank` where the line holds nothing. Gives
+// { records } or { unclosed }, the line of the record whose quote is never closed.
+function recordsOf(text, separator = ',') {
   const plain = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
   const records = [];
   let cells = [];
@@ -218,7 +218,7 @@ function recordsOf(text) {
       quoted = true;
       fresh = false;
       touched = true;
-    } else if (char === ',') endCell();
+    } else if (char === separator) endCell();
     else if (char === '\n') {
       endRecord();
       line += 1;
@@ -253,7 +253,9 @@ const readers = {
 };
 
 // A dataset's rows read from the text of its file, `text`, against its declaration, on a site in
-// `languages`: { rows, problems }, the rows sorted by key where there is no problem. With `states`,
+// `languages`: { rows, problems, header }, the rows sorted by key where there is no problem, and
+// `header` the cells of the header row as given, trimmed. A file is CSV by commas, or by
+// `separator` where another is given, as a spreadsheet in some languages writes it. With `states`,
 // the text is a source file's: a row of a dataset editors write has its `state`, { status, date },
 // from the columns `_status` and `_date`, which the header may hold or leave out, a row that names
 // no status a draft and one with no moment `date` null; a status none of a post's, a moment that is
@@ -266,10 +268,10 @@ const readers = {
 // names one twice, a row of more or fewer values than the header, a value not of its column's
 // type, a required value missing, a required translated column's value missing in one of the
 // site's languages, two rows of one key, and more rows than a dataset holds.
-export function readDataset(text, dataset, languages, { states = false } = {}) {
-  if (text.replace(/^﻿/, '').trim() === '') return { rows: [], problems: [] };
-  const read = recordsOf(text);
-  if (read.unclosed) return { rows: [], problems: [{ reason: not('refusal.dataset-quote'), line: read.unclosed }] };
+export function readDataset(text, dataset, languages, { states = false, separator = ',' } = {}) {
+  if (text.replace(/^﻿/, '').trim() === '') return { rows: [], problems: [], header: [] };
+  const read = recordsOf(text, separator);
+  if (read.unclosed) return { rows: [], problems: [{ reason: not('refusal.dataset-quote'), line: read.unclosed }], header: [] };
   const [head, ...body] = read.records.filter((record) => !record.blank);
   const wanted = headerOf(dataset, languages);
   const given = head.cells.map((cell) => cell.trim());
@@ -286,9 +288,9 @@ export function readDataset(text, dataset, languages, { states = false } = {}) {
   for (const one of wanted) {
     if (!given.includes(one.cell)) problems.push({ reason: not('refusal.dataset-column-missing', { column: one.cell }), line: head.line, column: one.column });
   }
-  if (problems.length > 0) return { rows: [], problems };
+  if (problems.length > 0) return { rows: [], problems, header: given };
   if (body.length > MOST_DATASET_ROWS) {
-    return { rows: [], problems: [{ reason: not('refusal.dataset-rows', { rows: { number: body.length }, most: { number: MOST_DATASET_ROWS } }) }] };
+    return { rows: [], problems: [{ reason: not('refusal.dataset-rows', { rows: { number: body.length }, most: { number: MOST_DATASET_ROWS } }) }], header: given };
   }
   const at = new Map(wanted.map((one) => [one.cell, given.indexOf(one.cell)]));
   const keyCells = dataset.key.map((name) => given.indexOf(name));
@@ -336,8 +338,8 @@ export function readDataset(text, dataset, languages, { states = false } = {}) {
     keys.set(key, record.line);
     rows.push({ line: record.line, values, ...(state ? { state } : {}) });
   }
-  if (problems.length > 0) return { rows: [], problems };
-  return { rows: rows.sort((a, b) => compareRows(a, b, dataset.key)), problems };
+  if (problems.length > 0) return { rows: [], problems, header: given };
+  return { rows: rows.sort((a, b) => compareRows(a, b, dataset.key)), problems, header: given };
 }
 
 // A row's state from its cells, `given` the header's: { status, date }, or null where a problem is
@@ -429,6 +431,18 @@ export function datasetText(dataset, languages, rows) {
     line(header.map(({ cell }) => cell)),
     ...rows.map(({ values }) => line(header.map(({ column, locale }) => cellOf(locale === null ? values[column.name] : values[column.name]?.[locale] ?? null, column)))),
   ].join('');
+}
+
+// A dataset's source file in the exact form, as the editor's *Datasets* page writes it (ADR 0077):
+// its content file's form, from its rows sorted by key, on a site in `languages`, and for a dataset
+// editors write each row's state after the declared columns, `_status` always named and `_date`
+// empty where the row has no moment; so that a save changes the lines of the rows it changes.
+export function sourceText(dataset, languages, rows) {
+  const content = datasetText(dataset, languages, rows);
+  if (dataset.source !== null) return content;
+  const [head, ...lines] = content.slice(0, -1).split('\n');
+  const states = rows.map(({ state }) => `,${state?.status ?? DRAFT},${state?.date ?? ''}`);
+  return [`${head},${STATE_COLUMNS.join(',')}`, ...lines.map((line, index) => `${line}${states[index]}`)].map((line) => `${line}\n`).join('');
 }
 
 // A dataset's rows from the text of its source file, each with its state where editors write it:
