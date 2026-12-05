@@ -42,7 +42,8 @@ const MODULES = {
     return { state: {
       environment: process.env,
       handIn: readdirSync('/sources-control'),
-      folders: ['/secret', '/service-data', '/state', '/run/secrets', '/control', '/editors-secret', '/thumbnails'].filter((folder) => existsSync(folder)),
+      // The image makes each program's folders, empty; none of them holds anything here.
+      folders: ['/secret', '/service-data', '/state', '/run/secrets', '/control', '/editors-secret', '/thumbnails'].filter((folder) => existsSync(folder) && readdirSync(folder).length > 0),
       settings,
       named: await tried(fetch, 'http://source-stand-in:8080/prices'),
       unnamed: await tried(fetch, 'http://private-stand-in:8080/prices'),
