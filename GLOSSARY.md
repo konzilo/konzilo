@@ -102,7 +102,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Settings group**: Site settings of the core's own, declared with their defaults and the same on every site they apply to, under a name no site setting may take. _Avoid_: core settings.
 
-**Dataset**: Rows of declared columns a site holds as one file, in Swedish *datamängd*, declared in the site description and written either by editors or by one data source, which templates read and a site's components are handed, such as a share's closing prices or a financial calendar. Not a post: its rows have no page of their own. _Avoid_: table (for the whole), data feed, collection.
+**Dataset**: Rows of declared columns a site holds as one file, in Swedish *datamängd*, declared in the site description and written either by editors or by one data source, which templates read and a site's components are handed, such as a share's closing prices or a financial calendar; Admins and Editors change one editors write on the *Datasets* page, in Swedish *Datamängder*. Not a post: its rows have no page of their own. _Avoid_: table (for the whole), data feed, collection.
 
 **Row**: One entry of a dataset, in Swedish *rad*, with a value for each of its columns; a row editors write is a draft, published, or published at a set time, as a post is. _Avoid_: record, item (an incoming feed's), entry.
 

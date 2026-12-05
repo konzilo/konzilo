@@ -1202,6 +1202,8 @@ The content file holds no state, only the rows on the site's way: each published
 
 The live preview shows each row at its moment of the timeline: the rows published by then, each scheduled row whose moment has come, and a draft row from its own moment, or from now where it has none, as it shows a draft post. A share link's build shows the rows as the site will stand now, and no draft row.
 
+The editor's *Datasets* page writes a source file in its content file's form, every row in it whatever its state, with `_status` after the declared columns, always named, and `_date` last, empty where a row has no moment ([ADR 0077](docs/adr/0077-find-read-and-restore-a-deleted-post-term-or-image-library-entry-from-the-source-history.md)).
+
 A dataset a data source writes has no states: every row of it is published at the next build, and a source file that names either column is refused.
 
 A status none of these, a moment that is none and a scheduled row without one refuse the dataset, naming the row and the column.
