@@ -1702,6 +1702,7 @@
   "refusal.list-direction": "webbplatsen kan inte publicera en lista i riktningen \"{value}\": en lista är stigande eller fallande",
   "refusal.list-offset": "webbplatsen kan inte publicera en lista som hoppar över {value} inlägg: en lista hoppar inte över något, eller över ett helt antal",
   "refusal.list-number": "webbplatsen kan inte publicera en lista med {value} inlägg: en lista visar 1 till 100 inlägg",
+  "refusal.dataset-name": "webbplatsen anger ingen datamängd \"{value}\"; den anger {declared}",
   "refusal.form-name": "webbplatsen anger inget formulär \"{value}\"; den anger {declared}",
   "refusal.form-button": "formuläret \"{form}\" behåller sin egen knapptext, som en redaktör inte får ändra; ta bort inställningen \"{attribute}\"",
   "refusal.link-target": "webbplatsen kan inte publicera en länk som öppnas någon annanstans än i en ny flik (target \"{value}\")",

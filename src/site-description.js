@@ -371,13 +371,14 @@ export function postListModel({ types, presentations }) {
 // What the site declares that a directive's attribute may name (`declared`
 // in the rule data), as format/post-list.js checks such an attribute against
 // it: the names of what it declares, by the key they are declared under, `forms` the names
-// of its forms; and under `editable`, by the same key, what an editor may change of each where
+// of its forms and `datasets` those of its datasets; and under `editable`, by the same key, what an editor may change of each where
 // it is placed, by its name, such as `{ forms: { contact: ['button'] } }` (`editable` in the
 // rule data).
-export function declaredNames({ forms }) {
+export function declaredNames({ forms, datasets }) {
   const declared = Object.values(forms ?? {}).filter(Boolean);
   return {
     forms: Object.keys(forms ?? {}),
+    datasets: Object.keys(datasets ?? {}),
     editable: { forms: Object.fromEntries(declared.map((form) => [form.name, [...form.editable]])) },
   };
 }

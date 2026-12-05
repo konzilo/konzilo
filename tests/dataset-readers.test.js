@@ -12,7 +12,7 @@ import { describe, test } from 'node:test';
 
 import { dataset } from '../src/astro/index.js';
 import { siteDescription } from '../src/site-description.js';
-import { NOW, run } from './lib/intake.js';
+import { everyElement, NOW, pageFile, pagePath, pageSource, run, written } from './lib/intake.js';
 
 const notice = { label: 'Notice', plural: 'Notices', collection: 'notices', address: '/{slug}/', elements: ['paragraph'] };
 
@@ -151,5 +151,52 @@ describe('dataset(), as a template reads a dataset', () => {
 
   test('throws for a name the site does not declare, naming it and those it declares', async () => {
     await assert.rejects(dataset('share-prices', undefined, { site: checked, folder: tmpdir() }), /the site declares no dataset ‘share-prices’; it declares ‘share-price’/);
+  });
+});
+
+// A site whose chart, a component of its own, names a dataset, and whose figure names one if it
+// likes.
+const chart = { label: 'Chart', form: 'leaf', body: 'none', attributes: { dataset: { type: 'dataset', label: 'Dataset', required: true }, caption: { type: 'string', label: 'Caption' } } };
+const figure = { label: 'Figure', form: 'container', body: 'blocks', attributes: { source: { type: 'dataset', label: 'Source' } } };
+const charted = {
+  ...everyElement,
+  components: { chart, figure },
+  types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'chart', 'figure'] } },
+  datasets: { 'share-price': prices, calendar: { label: 'Financial calendar', columns: [{ name: 'at', type: 'moment', required: true, label: 'Date and time' }], key: 'at' } },
+};
+const placed = (body, declared = charted) => {
+  const result = run({ [pagePath]: pageSource(body) }, declared);
+  return { refusals: result.refusals.map((one) => one.message), text: written(result)['pages/hello-world.md'] };
+};
+
+describe('a component\'s attribute of the type dataset', () => {
+  test('is read from the site description as declared', () => {
+    assert.deepEqual(siteDescription(charted).components.chart.attributes.dataset, { type: 'dataset', label: 'Dataset', required: true });
+  });
+
+  test('takes no values, pattern, default or refusal of its own, since its values are the datasets the site declares', () => {
+    for (const key of ['values', 'pattern', 'default', 'refusal']) {
+      const given = { type: 'dataset', label: 'Dataset', [key]: key === 'values' ? ['share-price'] : 'share-price' };
+      assert.throws(() => siteDescription({ ...charted, components: { chart: { ...chart, attributes: { dataset: given } } } }), new RegExp(`components\\.chart\\.attributes\\.dataset\\.${key}: an attribute of the type dataset takes the datasets the site declares`));
+    }
+  });
+
+  test('builds a post that places a component naming a dataset the site declares', () => {
+    const { refusals, text } = placed('::chart{dataset="share-price" caption="Closing prices"}\n\n:::figure{source="calendar"}\n\nDates to come.\n\n:::');
+    assert.deepEqual(refusals, []);
+    assert.equal(text, pageFile('::chart{dataset="share-price" caption="Closing prices"}\n\n:::figure{source="calendar"}\n\nDates to come.\n\n:::'));
+  });
+
+  test('refuses a post whose component names a dataset the site does not declare, naming the post, the component and the datasets it declares', () => {
+    const { refusals } = placed('::chart{dataset="share-prices"}');
+    assert.equal(refusals.length, 1);
+    assert.match(refusals[0], /Hello world/);
+    assert.match(refusals[0], /block 1 \(chart\)/);
+    assert.match(refusals[0], /the site declares no dataset ‘share-prices’; it declares ‘share-price’ and ‘calendar’/);
+  });
+
+  test('refuses a dataset by none on a site that declares none', () => {
+    const { refusals } = placed('::chart{dataset="share-price"}', { ...charted, datasets: undefined });
+    assert.match(refusals[0], /the site declares no dataset ‘share-price’; it declares none/);
   });
 });
