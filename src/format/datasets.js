@@ -387,7 +387,7 @@ export function plainNumber(number) {
 }
 
 // A value as its cell writes it, before quoting.
-function cellOf(value, column) {
+export function cellOf(value, column) {
   if (value === null || value === undefined) return '';
   if (column.type === 'number' || column.type === 'integer') return plainNumber(value);
   if (column.type === 'boolean') return value ? 'true' : 'false';
@@ -421,15 +421,17 @@ export function rowsOfFile(text, key) {
 // A cell quoted only where CSV needs it: where it holds a comma, a quote or a line end.
 const quotedCell = (cell) => (/[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell);
 
+// A line of CSV of `cells`, texts, each quoted only where CSV needs it, ended by `\n`.
+export const csvLine = (cells) => `${cells.map(quotedCell).join(',')}\n`;
+
 // A dataset's file in the exact form, from its rows sorted by key, on a site in `languages`: UTF-8,
 // its header, then a row a line, each value in its column's one form, quoted only where CSV needs
 // it, and every line ended by `\n`; so that the same rows always give the same bytes.
 export function datasetText(dataset, languages, rows) {
   const header = headerOf(dataset, languages);
-  const line = (cells) => `${cells.map(quotedCell).join(',')}\n`;
   return [
-    line(header.map(({ cell }) => cell)),
-    ...rows.map(({ values }) => line(header.map(({ column, locale }) => cellOf(locale === null ? values[column.name] : values[column.name]?.[locale] ?? null, column)))),
+    csvLine(header.map(({ cell }) => cell)),
+    ...rows.map(({ values }) => csvLine(header.map(({ column, locale }) => cellOf(locale === null ? values[column.name] : values[column.name]?.[locale] ?? null, column)))),
   ].join('');
 }
 
