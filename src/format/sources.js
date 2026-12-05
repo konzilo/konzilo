@@ -7,8 +7,8 @@
 import { isObject, label, onlyKeys } from '../checks.js';
 import { isSiteFile } from '../site-repository.js';
 import { DATASET_NAME } from './datasets.js';
+import { documentTypeOf } from './documents.js';
 import { momentOf } from './moment.js';
-import { isPdf, kindOf } from './originals.js';
 
 // A source's name: lowercase letters and digits, with single hyphens inside, starting with a
 // letter, as a dataset's is.
@@ -374,10 +374,6 @@ const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$
 // The first bytes of a file in base64.
 const headOf = (base64) => Uint8Array.from(atob(base64.slice(0, 64)), (char) => char.charCodeAt(0));
 
-// Whether a file is of a type the document library takes, by its first bytes: a PDF, or a JPEG,
-// a PNG or a WebP image sent as a file.
-const takenAsDocument = (head) => isPdf(head) || ['jpeg', 'png', 'webp'].includes(kindOf(head));
-
 // The documents a post's field of kind `document` holds: a list, each { name, title, bytes }.
 function documentsOf(field, value, steps, say) {
   if (!Array.isArray(value)) {
@@ -395,7 +391,7 @@ function documentsOf(field, value, steps, say) {
     if (!filled(document.name)) say(placeOf([...at, 'name']), 'sourceAnswer.invalidText');
     if (!filled(document.title)) say(placeOf([...at, 'title']), 'sourceAnswer.invalidText');
     if (typeof document.bytes !== 'string' || document.bytes === '' || !BASE64.test(document.bytes)) say(placeOf([...at, 'bytes']), 'sourceAnswer.invalidBase64');
-    else if (!takenAsDocument(headOf(document.bytes))) say(placeOf([...at, 'bytes']), 'sourceAnswer.invalidDocumentKind');
+    else if (documentTypeOf(headOf(document.bytes)) === null) say(placeOf([...at, 'bytes']), 'sourceAnswer.invalidDocumentKind');
   });
 }
 

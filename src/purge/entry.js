@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { parse as parseYaml } from 'yaml';
 
 import { termSlug } from '../format/addresses.js';
-import { documentAddress, documentEntryFiles, documentFile, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER, entrySlug, factsFile, ORIGINAL_FOLDERS, slugOfAddress } from '../format/documents.js';
+import { documentAddress, documentEntryFiles, documentFile, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_TYPES, DOCUMENTS_FOLDER, documentOfAddress, entrySlug, factsFile, ORIGINAL_FOLDERS } from '../format/documents.js';
 import { lfsObject } from '../format/lfs.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER, mediaOriginal } from '../format/masters.js';
 import { keyOf, REDIRECTS_FILE } from '../format/redirects.js';
@@ -333,12 +333,17 @@ async function entryPlan({ source, content, entry, before }) {
     masters ??= goneOriginals().then((gone) => (gone.length === 0 ? null : new RegExp(`^${MEDIA_FOLDER}/.+-(?:${gone.map(({ oid }) => hashDigits(oid)).join('|')})\\.(?:webp|svg)$`)));
     return (await masters)?.test(path) ?? false;
   };
-  // A document's published files, by each slug it had, which are its where the content's ledger
-  // says it was live there in the commit that wrote them, and not another's that took the slug
-  // later; and the LFS objects any version of them named, those of the content repository.
-  const documentSlugs = entry.kind === 'document' ? new Set([...plan.slugs, ...[...ledger.addresses].map(slugOfAddress).filter(Boolean)]) : new Set();
-  const documentPaths = new Map([...documentSlugs].flatMap((slug) => [[documentFile(slug), slug], [factsFile(slug), slug]]));
-  const publishedObjects = before.content === null ? [] : await objectsOf(content.git, [...documentSlugs].map(documentFile));
+  // A document's published files, by each slug it had, of each type, which are its where the
+  // content's ledger says it was live at that address in the commit that wrote them, its facts at
+  // an address of their slug, and not another's that took the slug later; and the LFS objects any
+  // version of them named, those of the content repository.
+  const documentSlugs = entry.kind === 'document' ? new Set([...plan.slugs, ...[...ledger.addresses].map((address) => documentOfAddress(address)?.slug).filter(Boolean)]) : new Set();
+  const documentPaths = new Map([...documentSlugs].flatMap((slug) => {
+    const addresses = DOCUMENT_TYPES.map((type) => documentAddress(slug, type));
+    return [...DOCUMENT_TYPES.map((type) => [documentFile(slug, type), [documentAddress(slug, type)]]), [factsFile(slug), addresses]];
+  }));
+  const publishedFiles = [...documentSlugs].flatMap((slug) => DOCUMENT_TYPES.map((type) => documentFile(slug, type)));
+  const publishedObjects = before.content === null ? [] : await objectsOf(content.git, publishedFiles);
   const termFolder = `${entry.collection}/${tag === null ? '' : `${tag}/`}`;
   const termPaths = new Set([...plan.slugs].map((slug) => `${termFolder}${slug}.json`));
   const slugsAt = new Map();
@@ -356,7 +361,7 @@ async function entryPlan({ source, content, entry, before }) {
   const contentRules = ({ published: publishes }) => ({
     drop: async (path, at) => {
       if (path.startsWith(`${MEDIA_FOLDER}/`) && await isMaster(path)) return true;
-      if (documentPaths.has(path)) return (await ledgerAt(at))?.documents?.[id]?.address === documentAddress(documentPaths.get(path));
+      if (documentPaths.has(path)) return documentPaths.get(path).includes((await ledgerAt(at))?.documents?.[id]?.address);
       if (entry.kind === 'post' && ledger.paths.has(path)) return (await ledgerAt(at))?.posts?.[ledger.key]?.path === path;
       if (entry.kind === 'term' && termPaths.has(path)) {
         const commit = publishes(at.message);

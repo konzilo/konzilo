@@ -1,15 +1,17 @@
 // What a post's field of kind `document` takes of the site: each document it names, by its entry's
-// ID in the document library, published as `documents/<slug>.pdf` beside its facts while a
+// ID in the document library, published as `documents/<slug>.<type>` beside its facts while a
 // published post names it, as a master is while a content file names it. The intake learns an
 // original's size and hash through the seam, from its LFS pointer, and asks for its first bytes
 // only for a document a published post names, and for the whole only when the file is written.
 
-import { documentAddress, documentFile, DOCUMENTS_FOLDER, factsFile, factsText, MOST_DOCUMENT_BYTES, readDocumentEntry } from '../format/documents.js';
-import { isPdf } from '../format/originals.js';
+import { documentAddress, documentFile, documentName, documentOfAddress, DOCUMENTS_FOLDER, documentTypeOf, factsFile, factsText, MOST_DOCUMENT_BYTES, PDF, readDocumentEntry } from '../format/documents.js';
 import { masterFor } from './hands.js';
 import { fieldValued, say } from './words.js';
 
-// The document of the entry `id`, as a published post names it: { id, slug, address, files, cover }
+// A type of document as a refusal names it, its word in the reader's language.
+const typeWord = (type) => ({ name: `site.document.type.${type}` });
+
+// The document of the entry `id`, as a published post names it: { id, slug, name, address, files, cover }
 // or { reason }. `files`, the content folder's files of it, each { path, contents, hash }, the
 // original's contents a function that reads it; `cover`, its master, { path, contents }, or null.
 // Each entry is read once in a run.
@@ -38,32 +40,38 @@ function readDocument(run, id) {
   if (original.size > MOST_DOCUMENT_BYTES) return { reason: say('refusal.document-large', { title }) };
   const head = original.head();
   if (head === null) return { reason: say('refusal.document-pointer', { title }) };
-  if (!isPdf(head)) return { reason: say('refusal.document-kind', { title }) };
+  const type = documentTypeOf(head);
+  if (type === null) return { reason: say('refusal.document-kind', { title }) };
+  // A corrected file keeps the type the document has been live with, since its address ends in it.
+  const was = (run.ledger.documents?.[id]?.addresses ?? []).map(documentOfAddress).find((live) => live !== null && live.type !== type);
+  if (was) return { reason: say('refusal.document-type', { title, was: typeWord(was.type), type: typeWord(type) }) };
   let cover = null;
   let coverFact = null;
-  if (entry.cover) {
+  // An image document has no cover, whatever its entry holds.
+  if (entry.cover && type === PDF) {
     const master = masterFor(run, entry.cover.src, '../');
     if (master.reason) return { reason: master.reason };
     cover = { path: `media/${master.master}`, contents: master.contents };
     coverFact = { src: master.src, alt: entry.cover.alt };
   }
-  const facts = { title: entry.title, size: original.size, pages: entry.pages, hash: original.hash, cover: coverFact };
+  const facts = { title: entry.title, type, size: original.size, pages: entry.pages, hash: original.hash, cover: coverFact };
   return {
     id,
     slug: entry.slug,
-    address: documentAddress(entry.slug),
+    name: documentName(entry.slug, type),
+    address: documentAddress(entry.slug, type),
     files: [
-      { path: documentFile(entry.slug), contents: original.contents, hash: original.hash },
+      { path: documentFile(entry.slug, type), contents: original.contents, hash: original.hash },
       { path: factsFile(entry.slug), contents: factsText(facts) },
     ],
     cover,
   };
 }
 
-// Takes `document`, as entryDocument() gives it, among the documents `post` names, which are
-// published with it, with its cover's master among the post's.
+// Takes `document`, as entryDocument() gives it, among the documents `post` names, by its file's
+// name, `<slug>.<type>`, which are published with it, with its cover's master among the post's.
 export function nameDocument(post, document) {
-  post.documents.set(document.slug, document);
+  post.documents.set(document.name, document);
   if (document.cover) post.masters.set(document.cover.path, document.cover.contents);
 }
 

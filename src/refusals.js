@@ -7,7 +7,7 @@
 //
 // A value is given as it is, a text or a number; or as a text by name of its own,
 // `{ name, values }`, in the same language; or as a label, one text or texts by language:
-// `{ field }`, a field's, which names the field as the form shows it, and `{ label }`, a
+// `{ field }`, a field's or a dataset's, which names it as the editor shows it, and `{ label }`, a
 // type's plural or a taxonomy's label, which describes and so starts with a small letter
 // in the middle of a phrase, but in an abbreviation (ADR 0066); or as a moment,
 // `{ moment }`, in the language's own form of a day and a time, in the time zone of

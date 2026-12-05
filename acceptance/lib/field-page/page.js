@@ -710,6 +710,7 @@ globalThis.documentPage = {
     });
     const coverField = mountDocumentCover(coverHost, {
       value: cover,
+      file: value,
       changed: (next) => record.covers.push(next),
       addFile: adding('cover'),
       exists: async () => false,
