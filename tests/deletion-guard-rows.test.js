@@ -104,12 +104,26 @@ describe('the deletion guard\'s rows', () => {
 
   test('a row a person has said yes to removing in another way is no deletion here', () => {
     const five = days(5);
-    const granted = { 'share-price': five.slice(0, 3).map((date) => rowKey(site.datasets['share-price'], { date, close: 1 })) };
+    const keys = five.slice(0, 3).map((date) => rowKey(site.datasets['share-price'], { date, close: 1 }));
+    const granted = { rows: { 'share-price': keys } };
     const report = guard({ [PRICES]: priceFile(five) }, { [PRICES]: priceFile(five.slice(3)) }, { granted });
     assert.equal(report.stop, false);
     assert.deepEqual(report.datasets, []);
+    assert.deepEqual(report.granted, { posts: [], rows: { 'share-price': keys } }, 'it says what of the yes it removed');
     const more = guard({ [PRICES]: priceFile(five) }, { [PRICES]: priceFile(five.slice(4)) }, { granted });
     assert.deepEqual(more.datasets.map(({ count, total }) => ({ count, total })), [{ count: 1, total: 5 }], 'one row more, of five');
+    const none = guard({ [PRICES]: priceFile(five) }, { [PRICES]: priceFile(five) }, { granted });
+    assert.deepEqual(none.granted, { posts: [], rows: {} }, 'a build that removes none of it uses none of it');
+  });
+
+  test('a post a person has said yes to removing in another way, by its key, is no deletion here', () => {
+    const present = ['pages/a.md', 'pages/b.md', 'pages/c.md'];
+    const result = { files: [], keep: [], ledger: { posts: { a1: { path: null, paths: ['pages/a.md'] }, b1: { path: null, paths: ['pages/b.md'] }, c1: { path: null, paths: ['pages/c.md'] } } } };
+    const report = deletion(present, result, { granted: { posts: ['a1', 'b1'] } });
+    assert.equal(report.stop, false);
+    assert.deepEqual(report.paths, ['pages/c.md']);
+    assert.deepEqual(report.granted, { posts: ['a1', 'b1'], rows: {} });
+    assert.equal(deletion(present, result, { granted: { posts: ['a1'] } }).stop, true, 'two of three left to say yes to');
   });
 
   test('stops a build whose dataset\'s source file has gone missing', () => {

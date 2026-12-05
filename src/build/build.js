@@ -3,7 +3,8 @@
 // live before visitors have it. There is one builder per site and it does one thing at a time,
 // so it needs no lock. Nothing is built again for the same content, code and origin.
 
-import { constants, cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { DOCUMENTS_FOLDER } from '../format/documents.js';
@@ -75,6 +76,27 @@ const termPagesFrom = (report) => Object.fromEntries((report.termPages ?? []).ma
 // The old addresses of each term's page, by the term's source file, which the Redirects page lists
 // (ADR 0036).
 const termOldFrom = (report) => Object.fromEntries((report.termPages ?? []).filter(({ oldAddresses }) => oldAddresses).map(({ file, oldAddresses }) => [file, oldAddresses]));
+
+// What the Admins' yeses to data sources' runs held back say together, `grants` by the source's
+// name, as the deletion guard takes them (src/intake/guard.js): { posts, rows }.
+function grantedOf(grants) {
+  const posts = new Set();
+  const rows = {};
+  for (const { posts: keys = [], rows: byDataset = {} } of Object.values(grants)) {
+    for (const key of keys) posts.add(key);
+    for (const [dataset, rowKeys] of Object.entries(byDataset)) rows[dataset] = [...new Set([...(rows[dataset] ?? []), ...rowKeys])];
+  }
+  return { posts: [...posts], rows };
+}
+
+// The sources whose yes, of `grants`, a build has used, as the intake reported what it removed of
+// them, `used`, in the same shape.
+function spentGrants(grants, used) {
+  const posts = new Set(used?.posts ?? []);
+  const rows = new Set(Object.entries(used?.rows ?? {}).flatMap(([dataset, keys]) => keys.map((key) => `${dataset}#${key}`)));
+  return Object.entries(grants).filter(([, { posts: keys = [], rows: byDataset = {} }]) => keys.some((key) => posts.has(key))
+    || Object.entries(byDataset).some(([dataset, rowKeys]) => rowKeys.some((key) => rows.has(`${dataset}#${key}`)))).map(([name]) => name);
+}
 
 const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { state }]) => state === 'live').map(([file, { version }]) => [file, version]));
 
@@ -196,6 +218,9 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
       forgetShares();
     }
 
+    // An Admin's yes to each data source's run held back, by the source's name (record.js).
+    const grants = control.grants();
+
     let head;
     try {
       head = await source.refresh();
@@ -211,7 +236,7 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
       const awaited = await source.commitsOf(head, previous?.source ?? null);
       await content.prepare();
       const held = await roles.read({ source, awaited });
-      const ran = await intake(source.folder, held, confirmed());
+      const ran = await intake(source.folder, held, confirmed(), { granted: grantedOf(grants) });
       report = ran.report;
       if (ran.status === STOPPED_BY_GUARD) {
         // The record keeps how many rows of each dataset would go, not which, since a dataset may
@@ -234,6 +259,8 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
     let fingerprint;
     try {
       fingerprint = { content: await content.commit(`Publish ${head.slice(0, 12)}`), code, origin };
+      // A yes whose removals this build made is spent; one whose run it did not read yet waits.
+      for (const name of spentGrants(grants, report.granted)) control.ungrant(name);
       const same = !purged && previous?.release && live.current() === previous.release.name && JSON.stringify(previous.release.fingerprint) === JSON.stringify(fingerprint);
       if (same) {
         const unindexed = indexed ? false : await indexing();
@@ -293,8 +320,9 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
 // `signal` aborts is stopped at once, and the function rejects with the signal's reason.
 export function intakeCommand({ program, siteFolder, contentFolder, environment, limit }) {
   const command = commandWithin(limit);
-  return async (checkout, { admins, reviewers, pushers }, confirmed, { content = contentFolder, share = null, foresee = null, signal = null } = {}) => {
-    const args = [program, checkout, '--admins', admins, '--reviewers', reviewers, '--pushers', pushers, '--site', siteFolder, '--content', content, ...(confirmed ? ['--confirm', confirmed] : []), ...(share ? ['--share', share] : []), ...(foresee ? ['--now', foresee, '--foresee'] : [])];
+  return async (checkout, { admins, reviewers, pushers }, confirmed, { content = contentFolder, share = null, foresee = null, signal = null, granted = null } = {}) => {
+    const given = granted && (granted.posts?.length > 0 || Object.keys(granted.rows ?? {}).length > 0) ? grantedFile(granted) : null;
+    const args = [program, checkout, '--admins', admins, '--reviewers', reviewers, '--pushers', pushers, '--site', siteFolder, '--content', content, ...(confirmed ? ['--confirm', confirmed] : []), ...(given ? ['--granted', given.file] : []), ...(share ? ['--share', share] : []), ...(foresee ? ['--now', foresee, '--foresee'] : [])];
     try {
       const { stdout } = await command(process.execPath, args, { env: environment, signal });
       return { status: 0, report: JSON.parse(stdout) };
@@ -302,8 +330,19 @@ export function intakeCommand({ program, siteFolder, contentFolder, environment,
       if (error instanceof TookTooLong || (signal?.aborted && error === signal.reason)) throw error;
       if (error.code === STOPPED_BY_GUARD) return { status: STOPPED_BY_GUARD, report: JSON.parse(error.stdout) };
       return { status: error.code ?? 1, detail: error.stderr ?? error.message };
+    } finally {
+      given?.remove();
     }
   };
+}
+
+// What the Admins' yeses to data sources' runs held back say, `granted`, in a file of its own for
+// the intake to read, as a list of many rows is too long for a command line: { file, remove() }.
+function grantedFile(granted) {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-granted-'));
+  const file = join(folder, 'granted.json');
+  writeFileSync(file, JSON.stringify(granted));
+  return { file, remove: () => rmSync(folder, { recursive: true, force: true }) };
 }
 
 // The site's own build, with nothing of the builder's credentials in its environment. It gives

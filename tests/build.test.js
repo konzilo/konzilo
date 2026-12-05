@@ -761,6 +761,28 @@ describe('a build', () => {
     assert.equal(readFileSync(join(site.siteFolder, 'content/datasets/share-price.csv'), 'utf8'), 'date,close\n2026-01-03,3\n');
   });
 
+  test('takes an Admin\'s yes to a data source\'s run held back as the yes for exactly what it removes, until a build has removed it', async () => {
+    const prices = { label: 'Share prices', columns: [{ name: 'date', type: 'date', required: true, label: 'Date' }, { name: 'close', type: 'number', required: true, label: 'Close' }], key: 'date' };
+    const site = newSite({
+      'articles/aaaaaaaaaaaa.md': post('first'),
+      'articles/bbbbbbbbbbbb.md': post('second'),
+      'articles/cccccccccccc.md': post('third'),
+      'datasets/share-price.csv': 'date,close,_status\n2026-01-01,1,published\n2026-01-02,2,published\n2026-01-03,3,published\n',
+    }, { described: { ...description, datasets: { 'share-price': prices } } });
+    await site.build()();
+    site.control.grant('exchange', { posts: ['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], rows: { 'share-price': ['["2026-01-01"]', '["2026-01-02"]'] } });
+    site.control.grant('calendar', { posts: [], rows: { 'share-price': ['["2026-01-03"]'] } });
+    const unread = await site.build()();
+    assert.equal(unread.reason, null, 'a build before the run is written removes nothing');
+    assert.deepEqual(Object.keys(site.control.grants()).sort(), ['calendar', 'exchange'], 'and spends no yes');
+    site.save({ 'articles/aaaaaaaaaaaa.md': null, 'articles/bbbbbbbbbbbb.md': null, 'datasets/share-price.csv': 'date,close,_status\n2026-01-03,3,published\n' });
+    const written = await site.build()();
+    assert.equal(written.reason, null, 'the build that removes what the yes names is not stopped');
+    assert.ok(!existsSync(join(site.siteFolder, 'content/articles/first.md')));
+    assert.equal(readFileSync(join(site.siteFolder, 'content/datasets/share-price.csv'), 'utf8'), 'date,close\n2026-01-03,3\n');
+    assert.deepEqual(Object.keys(site.control.grants()), ['calendar'], 'the yes it used is spent, and the other waits');
+  });
+
   test('costs visitors nothing when the content repository cannot be reached', async () => {
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
     await site.build()();

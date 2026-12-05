@@ -3,7 +3,7 @@
 // in the site's build, as the site's user. The checks are one function with no input or
 // output of its own (src/intake/index.js); this is what reads and writes for it.
 //
-//   konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--now <moment>] [--share <path> | --foresee]
+//   konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--granted <file>] [--now <moment>] [--share <path> | --foresee]
 //
 // --admins    a JSON list of the accounts that are Admins
 // --reviewers a JSON list of the accounts that are Reviewers, who change nothing
@@ -14,6 +14,10 @@
 // --site      the site repository, whose site-description.json it reads; here by default
 // --content   the content folder; $KONZILO_CONTENT or `content` by default
 // --confirm   the code of a deletion the guard stopped, which holds for this build alone
+// --granted   a JSON file of what a person has said yes to removing in another way, an Admin's
+//             yes to a data source's run held back, { posts, rows }, the posts by the ledger's
+//             key for each and the rows by their dataset's name and key, which the guard neither
+//             counts nor puts in the code (src/intake/guard.js)
 // --now       the moment it runs at, an ISO 8601 date and time with its offset or Z, as
 //             2026-11-03T12:00:00Z; the clock's by default. What it writes follows the
 //             moment, which posts are published and the service registry's `revised`
@@ -31,7 +35,7 @@
 // host no such service may name either.
 //
 // It prints what the build reports, as JSON: { refusals, warnings, posts, termPages, written,
-// removed, next }; with --foresee, { foreseen }, each waiting post's foreseen refusals by its
+// removed, next, granted }, `granted` what of --granted this build removes, in its shape; with --foresee, { foreseen }, each waiting post's foreseen refusals by its
 // source file (src/intake/foresee.js); when the guard stops it, { stopped, refusals, warnings, posts,
 // next }, `stopped` what would go and the deletion's code (src/intake/guard.js).
 // A refusal is data, and exits 0, with other posts published. It exits 3 when the guard
@@ -57,13 +61,13 @@ import { exitOnceWritten } from '../src/exit-once-written.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
 const usage = () => {
-  console.error('usage: konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--now <moment>] [--share <path> | --foresee]');
+  console.error('usage: konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--granted <file>] [--now <moment>] [--share <path> | --foresee]');
   process.exit(2);
 };
 
 let parsed;
 try {
-  parsed = parseArgs({ allowPositionals: true, options: { site: { type: 'string' }, content: { type: 'string' }, confirm: { type: 'string' }, now: { type: 'string' }, share: { type: 'string' }, foresee: { type: 'boolean' }, admins: { type: 'string' }, reviewers: { type: 'string' }, pushers: { type: 'string' }, 'no-roles': { type: 'boolean' } } });
+  parsed = parseArgs({ allowPositionals: true, options: { site: { type: 'string' }, content: { type: 'string' }, confirm: { type: 'string' }, granted: { type: 'string' }, now: { type: 'string' }, share: { type: 'string' }, foresee: { type: 'boolean' }, admins: { type: 'string' }, reviewers: { type: 'string' }, pushers: { type: 'string' }, 'no-roles': { type: 'boolean' } } });
 } catch {
   usage();
 }
@@ -157,14 +161,15 @@ try {
   }
   const result = intake({ ...given, share: parsed.values.share ?? null });
 
-  const guard = deletion(postFiles(content, site), result, { confirmed: parsed.values.confirm ?? null, datasets: datasetFiles(content), declared: site.datasets });
+  const granted = parsed.values.granted === undefined ? {} : JSON.parse(readFileSync(parsed.values.granted, 'utf8'));
+  const guard = deletion(postFiles(content, site), result, { confirmed: parsed.values.confirm ?? null, datasets: datasetFiles(content), declared: site.datasets, granted });
   if (guard.stop) {
     console.log(JSON.stringify({ stopped: { reason: guard.reason, count: guard.count, total: guard.total, paths: guard.paths, datasets: guard.datasets, code: guard.code }, refusals: result.refusals, warnings: result.warnings, posts: result.posts, next: result.next }, null, 2));
     await exitOnceWritten(3);
   }
 
   const { written, removed } = writeContent(content, site, result);
-  console.log(JSON.stringify({ refusals: result.refusals, warnings: result.warnings, posts: result.posts, termPages: result.termPages, written, removed, next: result.next }, null, 2));
+  console.log(JSON.stringify({ refusals: result.refusals, warnings: result.warnings, posts: result.posts, termPages: result.termPages, written, removed, next: result.next, granted: guard.granted }, null, 2));
 } catch (error) {
   console.error(`konzilo-intake: the check broke, and nothing was written: ${error.stack ?? error.message}`);
   await exitOnceWritten(1);
