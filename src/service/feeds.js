@@ -11,9 +11,9 @@
 
 import { randomUUID } from 'node:crypto';
 import { lookup as resolved } from 'node:dns/promises';
-import { BlockList, isIP } from 'node:net';
 
 import { FEED_FAILURES } from '../feeds/failures.js';
+import { mayReach, REDIRECTING, REDIRECTS } from '../public-addresses.js';
 import { saveAgain } from '../forgejo-saves.js';
 import { readFeed } from '../feeds/read.js';
 import { feedPostFile, freeSlug, postDate, releasedFile, slugHeld } from '../feeds/post.js';
@@ -38,27 +38,6 @@ function decoded(bytes, type) {
   } catch {
     return new TextDecoder('utf-8').decode(bytes);
   }
-}
-
-// The addresses no feed is read from, unless a setting names its host (ADR 0079), since what the
-// reader reaches is the service's own network, Forgejo and the site's other containers among it:
-// the loopback, the private networks of RFC 1918, link-local and unique-local addresses, those of
-// carrier-grade NAT (RFC 6598) and the unspecified address, an IPv4 address mapped into IPv6 too.
-const NOT_PUBLIC = new BlockList();
-for (const [network, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16]]) NOT_PUBLIC.addSubnet(network, prefix, 'ipv4');
-for (const [network, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10]]) NOT_PUBLIC.addSubnet(network, prefix, 'ipv6');
-
-// The most redirects a read follows, and the statuses that redirect.
-const REDIRECTS = 5;
-const REDIRECTING = new Set([301, 302, 303, 307, 308]);
-
-// Whether an address may be read: its host is one of `privateHosts`, or every address it leads to,
-// by `lookup`, as DNS answers, is public. Throws where its host leads nowhere.
-async function mayRead(url, { lookup, privateHosts }) {
-  const host = url.hostname.replace(/^\[(.*)\]$/, '$1').toLowerCase();
-  if (privateHosts.includes(host)) return true;
-  const found = isIP(host) ? [{ address: host }] : await lookup(host, { all: true, verbatim: true });
-  return found.length > 0 && found.every(({ address }) => !NOT_PUBLIC.check(address, isIP(address) === 6 ? 'ipv6' : 'ipv4'));
 }
 
 // Each piece of `stream`, until `stopped` throws.
@@ -95,7 +74,7 @@ export async function fetchFeed(address, { get = fetch, lookup = resolved, priva
   for (let followed = 0; ; followed += 1) {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return unreachable;
     try {
-      if (!await Promise.race([mayRead(url, { lookup, privateHosts }), givenUp])) return { failure: { kind: FEED_FAILURES.NOT_PUBLIC } };
+      if (!await Promise.race([mayReach(url, { lookup, privateHosts }), givenUp])) return { failure: { kind: FEED_FAILURES.NOT_PUBLIC } };
       answer = await Promise.race([get(url.href, { signal, redirect: 'manual', headers: { accept: ACCEPT, 'user-agent': 'Konzilo feed reader' } }), givenUp]);
     } catch (error) {
       return failed(error);

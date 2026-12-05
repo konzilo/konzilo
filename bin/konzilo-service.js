@@ -43,6 +43,7 @@ import { arrangement } from '../src/arrangement.js';
 import { accountsControl } from '../src/accounts/control.js';
 import { buildControl } from '../src/build/record.js';
 import { SHARE_REQUESTS } from '../src/build/shares.js';
+import { hostsNamed } from '../src/public-addresses.js';
 import { purgeControl } from '../src/purge/control.js';
 import { consentRetention } from '../src/service/consent-records.js';
 import { deletableIn } from '../src/service/deleted.js';
@@ -156,7 +157,7 @@ function editors(store) {
   // setting names, apart by spaces, such as a stand-in on the same network (ADR 0079). Nothing is
   // read while an Admin's purge waits or runs, as a save would start it again, and what came
   // meanwhile is read once it has ended (ADR 0078).
-  const privateHosts = (process.env.KONZILO_FEED_PRIVATE_HOSTS ?? '').split(/[\s,]+/).filter(Boolean).map((host) => host.toLowerCase());
+  const privateHosts = hostsNamed(process.env.KONZILO_FEED_PRIVATE_HOSTS);
   const feeds = feedReader({ store, site: described, forgejo: FORGEJO, repository, token: feedToken, privateHosts, paused: () => service.purging() });
 
   // The names of the people the seed puts back in their role's team at every start, which it

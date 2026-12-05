@@ -1,0 +1,31 @@
+// Which addresses the core reaches for what an outside party names: an incoming feed's address
+// (ADR 0079) and what a data source's module fetches (ADR 0044). Neither reaches a private
+// address unless a setting names its host, since what lies there is the site's own network,
+// Forgejo and the site's other containers among it, or the server's. Each redirect is followed by
+// hand, so that every address it leads to is checked before it is asked.
+
+import { lookup as resolved } from 'node:dns/promises';
+import { BlockList, isIP } from 'node:net';
+
+// The addresses that are not public: the loopback, the private networks of RFC 1918, link-local
+// and unique-local addresses, those of carrier-grade NAT (RFC 6598) and the unspecified address,
+// an IPv4 address mapped into IPv6 too.
+const NOT_PUBLIC = new BlockList();
+for (const [network, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16]]) NOT_PUBLIC.addSubnet(network, prefix, 'ipv4');
+for (const [network, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10]]) NOT_PUBLIC.addSubnet(network, prefix, 'ipv6');
+
+// The most redirects a read follows, and the statuses that redirect.
+export const REDIRECTS = 5;
+export const REDIRECTING = new Set([301, 302, 303, 307, 308]);
+
+// The hosts a setting names, apart by spaces or commas, in lowercase.
+export const hostsNamed = (setting) => (setting ?? '').split(/[\s,]+/).filter(Boolean).map((host) => host.toLowerCase());
+
+// Whether `url` may be reached: its host is one of `privateHosts`, or every address it leads to,
+// by `lookup`, as DNS answers, is public. Throws where its host leads nowhere.
+export async function mayReach(url, { lookup = resolved, privateHosts = [] } = {}) {
+  const host = url.hostname.replace(/^\[(.*)\]$/, '$1').toLowerCase();
+  if (privateHosts.includes(host)) return true;
+  const found = isIP(host) ? [{ address: host }] : await lookup(host, { all: true, verbatim: true });
+  return found.length > 0 && found.every(({ address }) => !NOT_PUBLIC.check(address, isIP(address) === 6 ? 'ipv6' : 'ipv4'));
+}

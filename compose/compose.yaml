@@ -377,6 +377,8 @@ services:
       - search-route:/search-route:ro
       - site-public:/public:ro
       - share-releases:/share-releases:ro
+      # Where it hands each run of a data source to `sources`, and gets the answer back.
+      - sources-control:/sources-control
       # The site's folder, for its site description: a mount of the file alone would hold on to the
       # file it was made with, and never show one replaced, as Git and an editor write one.
       - ${KONZILO_SITE_DIR:-.}:/site:ro
@@ -444,6 +446,41 @@ services:
     volumes:
       - preview-work:/work
       - preview-secret:/secret:ro
+      - ${KONZILO_SITE_DIR:-.}:/site:ro
+      - ${KONZILO_CORE}:${KONZILO_CORE}:ro
+
+  # The data sources (ADR 0044): it runs the site's own modules that its description declares under
+  # `sources`, one run at a time, as `editors` hands each in, in a folder only the two of them
+  # share, kept in memory, and gives the answer back there. It prepares the site's code at its
+  # start, as the builder and the live preview do, in a copy of its own, and runs each module in a
+  # process of its own, ended with all it started at the run's time limit. It is in a network of
+  # its own, with a way out and nothing else of the site's on it, and its fetches reach public
+  # addresses alone, unless KONZILO_SOURCE_PRIVATE_HOSTS names the host. It holds no credential,
+  # none of the service's data and no secret but the settings of the source it runs, handed in with
+  # that run. For a site that declares no source it prepares nothing, runs nothing and reaches
+  # nothing, and only waits.
+  sources:
+    <<: *hardened
+    build: *builder
+    image: konzilo-builder:${KONZILO_SITE}
+    init: true
+    networks: [sources]
+    restart: unless-stopped
+    stop_grace_period: 1s
+    mem_limit: 1g
+    healthcheck:
+      # In temporary space, which every start begins without: once the site's code is prepared, or
+      # at once where no source is declared.
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 300
+    command: ["node", "/konzilo/bin/konzilo-sources.js"]
+    environment:
+      KONZILO_SOURCE_PRIVATE_HOSTS: ${KONZILO_SOURCE_PRIVATE_HOSTS:-}
+    volumes:
+      - sources-work:/work
+      - sources-control:/sources-control
       - ${KONZILO_SITE_DIR:-.}:/site:ro
       - ${KONZILO_CORE}:${KONZILO_CORE}:ro
 
@@ -530,6 +567,8 @@ networks:
   # The visitors' service's own, with no way out: the web server alone reaches it.
   visitors:
     internal: true
+  # The data sources' own, with a way out and nothing else of the site's on it.
+  sources:
 
 volumes:
   forgejo-data:
@@ -558,3 +597,10 @@ volumes:
   share-releases:
   accounts-secret:
   accounts-control:
+  sources-work:
+  # In memory alone, so that a source's settings, handed in with its run, are written to no disk.
+  sources-control:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=64m,uid=1000,gid=1000,mode=0700"

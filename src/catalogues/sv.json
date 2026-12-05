@@ -950,6 +950,7 @@
   "sourceAnswer.invalidRowBoth": "en rad med den här nyckeln läggs in vid {at}, och ett svar lägger aldrig in och tar bort samma nyckel",
   "sourceAnswer.tooLargeAnswer": "svaret tar {bytes} byte, och ett svar tar högst {most}",
   "sourceAnswer.tooLargeState": "tillståndet tar {bytes} byte, och ett tillstånd tar högst {most}",
+  "sourceAnswer.tooLargeFetched": "det körningen hämtade tog mer än {most} byte, och en körning hämtar högst så mycket som ett svar tar",
   "users.page": "Användare",
   "users.intro": "De personer som har en roll på webbplatsen, och vad var och en får göra: en Admin hanterar webbplatsens personer, dess inställningar, menyer, omdirigeringar och tjänster; en redaktör skriver och publicerar; en granskare läser det som är på väg i förhandsvisningen och ändrar inget. En borttagen person kan inte längre logga in eller spara, och kontot behålls, så att personens tidigare sparningar fortfarande bär hens namn. Bara en Admin ser och ändrar det här.",
   "users.adminOnly": "Bara en Admin får se webbplatsens personer och lägga till en kollega.",
