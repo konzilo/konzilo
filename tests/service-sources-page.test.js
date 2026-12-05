@@ -5,10 +5,11 @@
 // shown back, and its run held back, by the titles of the posts it withdraws; an Admin sets its
 // settings, a secret left blank keeping its value, turns it off and on, and runs it at once; and
 // everyone who may write sees on the *Publishing* page each source that fails or is stale, but
-// none an Admin turned off.
+// none an Admin turned off. What the service keeps of each source is in the service's data alone,
+// and a service made anew from it finds it all again, as the archive carries it (ADR 0006).
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -70,9 +71,9 @@ describe('the Sources page and the data sources on the Publishing page', () => {
   };
   const shown = async (name) => (await ask('GET', '/_konzilo/sources')).body.sources.find((one) => one.name === name);
 
-  before(async () => {
-    clock = new Date(STARTED);
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-sources-page-'));
+  // The service for editors on the service's data in `folder`, made anew where it ran before, as
+  // `editors` is when its container is made anew from the volume.
+  const start = async () => {
     store = openStore(join(folder, 'service.sqlite'));
     records = sourceRecords(store);
     control = buildControl(join(folder, 'control'));
@@ -90,11 +91,20 @@ describe('the Sources page and the data sources on the Publishing page', () => {
     server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
     await new Promise((go) => server.listen(0, '127.0.0.1', go));
     origin = `http://127.0.0.1:${server.address().port}`;
-  });
-  after(async () => {
+  };
+  const stop = async () => {
     server.closeAllConnections();
     await new Promise((go) => server.close(go));
     store.close();
+  };
+
+  before(async () => {
+    clock = new Date(STARTED);
+    folder = mkdtempSync(join(tmpdir(), 'konzilo-sources-page-'));
+    await start();
+  });
+  after(async () => {
+    await stop();
     rmSync(folder, { recursive: true, force: true });
   });
   beforeEach(() => {
@@ -182,5 +192,30 @@ describe('the Sources page and the data sources on the Publishing page', () => {
     records.succeeded('exchange', { at: new Date('2026-12-01T12:29:00Z'), state: null, changed: false });
     records.setOff('calendar', true);
     assert.deepEqual(await status(), [], 'a success ends it, and a source turned off shows none');
+  });
+
+  test('what is kept of each source is in the service\'s data alone, and a service made anew from it finds it all again', async () => {
+    await ask('PUT', '/_konzilo/sources/exchange', { body: { settings: { apiKey: 'kept-key-4711', market: 'XSTO' }, off: true } });
+    const items = [{ item: 'r1', path: 'releases/a1b2c3d4e5f6.md', version: 'v1', slug: 'year-end-report', title: 'Year-end report', documents: [{ field: 'attachments', name: 'report.pdf', entry: 'document-library/b1b2c3d4e5f6.json', original: 'documents/report-0123456789.pdf', slug: 'report' }] }];
+    records.succeeded('exchange', { at: new Date('2026-12-01T10:15:00Z'), state: { since: '2026-12-01T10:00:00Z' }, changed: true, items });
+    records.failed('exchange', { at: new Date('2026-12-01T10:30:00Z'), failure: { kind: 'threw', message: 'the key was refused' } });
+    records.hold('calendar', { at: new Date('2026-12-01T10:45:00Z'), held: { answer: { posts: [{ key: 'c1', withdrawn: true }], state: null }, posts: { count: 2, total: 3, titles: ['One', 'Two'] }, datasets: [] } });
+    const page = (await ask('GET', '/_konzilo/sources')).body;
+    const kept = { exchange: records.of('exchange'), calendar: records.of('calendar') };
+
+    await stop();
+    // Nothing of a source is kept anywhere but in the service's data.
+    const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? files(join(dir, entry.name)) : [join(dir, entry.name)]));
+    for (const file of files(folder).filter((path) => !path.startsWith(join(folder, 'service.sqlite')))) {
+      assert.ok(!readFileSync(file, 'utf8').includes('kept-key-4711'), `${file} holds no setting`);
+    }
+    await start();
+
+    assert.deepEqual((await ask('GET', '/_konzilo/sources')).body, page, 'the Sources page as it was');
+    assert.deepEqual(records.of('exchange'), kept.exchange);
+    assert.deepEqual(records.of('exchange').settings, { apiKey: 'kept-key-4711', market: 'XSTO' }, 'the secret setting among them');
+    assert.deepEqual(records.of('exchange').state, { since: '2026-12-01T10:00:00Z' }, 'the state the next run is handed');
+    assert.deepEqual(records.of('calendar'), kept.calendar, 'and the run held back');
+    assert.deepEqual([...records.items('exchange')], items.map(({ item, ...rest }) => [item, rest]), 'each post it wrote, with its documents');
   });
 });
