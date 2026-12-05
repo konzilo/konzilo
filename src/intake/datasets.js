@@ -50,7 +50,7 @@ export function readDatasets(files, site, { now = new Date(), ledger = { dataset
   const result = { files: [], keep: [], refusals: [], warnings: [], next: null, ledger: {}, datasets: [] };
   const sources = new Map(files.map((file) => [file.path, file]).filter(([path]) => datasetNameOf(path) !== null));
   const shown = new Set(preview);
-  const held = new Map(datasetFiles.map((file) => [file.path, asText(file.contents)]));
+  const contentFiles = new Map(datasetFiles.map((file) => [file.path, asText(file.contents)]));
   const before = ledger.datasets ?? {};
   const nowText = now.toISOString().replace(/\.\d{3}Z$/, 'Z');
   for (const dataset of Object.values(site.datasets)) {
@@ -80,7 +80,7 @@ export function readDatasets(files, site, { now = new Date(), ledger = { dataset
     // A file saved straight from a spreadsheet has no column `_status`, so each of its rows is a
     // draft and none goes out: say so, since an editor would otherwise see nothing happen.
     if (dataset.source === null && read.rows.length > 0 && !read.header.includes(ROW_STATUS)) result.warnings.push(named({ ...about, reason: say('warning.dataset-no-status') }));
-    const onSite = new Set(held.has(path) ? rowsOfFile(held.get(path), dataset.key).map((row) => row.key) : []);
+    const onSite = new Set(contentFiles.has(path) ? rowsOfFile(contentFiles.get(path), dataset.key).map((row) => row.key) : []);
     const reckoned = rowsAt(read.rows, dataset, { now, previous, preview: shown.has(path), onSite });
     const contents = datasetText(dataset, site.languages, reckoned.out);
     result.files.push({ path, contents });

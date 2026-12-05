@@ -4,8 +4,9 @@
 // declaration, the machine account a source saves with, and the one check of the contract every
 // source's answer is held to before anything of it is written. It reads values and nothing else.
 
-import { isObject, label, onlyKeys } from '../checks.js';
+import { filled, isObject, label, onlyKeys } from '../checks.js';
 import { isSiteFile } from '../site-repository.js';
+import { hasLineBreak, invalidValue } from './column-types.js';
 import { DATASET_NAME } from './datasets.js';
 import { documentTypeOf } from './documents.js';
 import { momentOf } from './moment.js';
@@ -162,8 +163,8 @@ export const ANSWER_FAILURES = Object.freeze({ INVALID: 'invalid', TOO_LARGE: 't
 // is { at, reason }: `at` where in the answer it lies, as JavaScript reaches it,
 // `posts[3].fields.price` or `rows["share-price"].put[0].close`, `answer` for the whole, and
 // `reason` by its name in the core's catalogues with the values that fill it (refusals.js). What
-// only the intake can know, such as a body's Markdown against its type's rules, a term's ID or a
-// field its type requires, is the build's to refuse.
+// only the intake can know, such as a body's Markdown against its type's rules or a term's ID, is
+// the build's to refuse.
 export function checkAnswer(source, site, answer) {
   const json = answerJson(answer);
   if (json.failure) return json;
@@ -171,7 +172,7 @@ export function checkAnswer(source, site, answer) {
   if (!isObject(given)) return invalid([{ at: ROOT, reason: not('sourceAnswer.invalidObject') }]);
   const state = given.state ?? null;
   const stateBytes = byteLength(JSON.stringify(state));
-  if (stateBytes > MOST_STATE_BYTES) return tooLarge('state', 'sourceAnswer.tooLargeState', stateBytes, MOST_STATE_BYTES);
+  if (stateBytes > MOST_STATE_BYTES) return tooLarge('state', 'sourceAnswer.tooLargeState', stateBytes, MOST_STATE_BYTES, KILO);
   const reasons = [];
   const say = (at, name, values) => reasons.push({ at, reason: not(name, values) });
   unknownKeys(given, ['posts', 'rows', 'state'], [], say);
@@ -194,19 +195,25 @@ export function answerJson(answer) {
   }
   if (text === undefined) return invalid([{ at: ROOT, reason: not('sourceAnswer.invalidObject') }]);
   const bytes = byteLength(text);
-  if (bytes > MOST_ANSWER_BYTES) return tooLarge(ROOT, 'sourceAnswer.tooLargeAnswer', bytes, MOST_ANSWER_BYTES);
+  if (bytes > MOST_ANSWER_BYTES) return tooLarge(ROOT, 'sourceAnswer.tooLargeAnswer', bytes, MOST_ANSWER_BYTES, MEGA);
   return { text };
 }
 
 // The failure of a run whose fetches' answers held more than `most` bytes together, the most an
 // answer may hold, since each counts towards it.
-export const tooLargeFetched = (most = MOST_ANSWER_BYTES) => ({ failure: ANSWER_FAILURES.TOO_LARGE, reasons: [{ at: 'fetch', reason: not('sourceAnswer.tooLargeFetched', { most: { number: most } }) }] });
+export const tooLargeFetched = (most = MOST_ANSWER_BYTES) => ({ failure: ANSWER_FAILURES.TOO_LARGE, reasons: [{ at: 'fetch', reason: not('sourceAnswer.tooLargeFetched', { most: { number: most / MEGA } }) }] });
 
 const ROOT = 'answer';
 
 const not = (name, values = {}) => ({ name, values });
 const invalid = (reasons) => ({ failure: ANSWER_FAILURES.INVALID, reasons });
-const tooLarge = (at, name, bytes, most) => ({ failure: ANSWER_FAILURES.TOO_LARGE, reasons: [{ at, reason: not(name, { bytes: { number: bytes }, most: { number: most } }) }] });
+// A size over its limit, `most`, each said in the unit its catalogue text names, `unit` bytes, as
+// content-format.md says the limit, `10 MB`: the size to a tenth of the unit, rounded up, so that a
+// size over the limit never reads as the limit.
+const KILO = 1_000;
+const MEGA = 1_000_000;
+const inUnit = (bytes, unit) => Math.ceil((bytes * 10) / unit) / 10;
+const tooLarge = (at, name, bytes, most, unit) => ({ failure: ANSWER_FAILURES.TOO_LARGE, reasons: [{ at, reason: not(name, { size: { number: inUnit(bytes, unit) }, most: { number: most / unit } }) }] });
 const byteLength = (text) => new TextEncoder().encode(text).length;
 
 // A place in the answer as JavaScript reaches it, from its steps: a name as `.name`, or as
@@ -224,8 +231,6 @@ function placeOf(steps) {
 const shown = (value) => (typeof value === 'string' ? value : JSON.stringify(value));
 const quotedOf = (value) => ({ name: 'about.quoted', values: { value: shown(value) } });
 const anyOf = (values) => ({ or: values.map(quotedOf) });
-
-const filled = (value) => typeof value === 'string' && value.trim() !== '';
 
 // A reason for each key of `object` that `allowed` does not hold.
 function unknownKeys(object, allowed, steps, say) {
@@ -262,10 +267,27 @@ function postsOf(posts, { source, site }, say) {
     if (!filled(post.title)) say(at('title'), 'sourceAnswer.invalidText');
     if (momentOf(post.date) === null) say(at('date'), 'sourceAnswer.invalidMoment', { value: shown(post.date ?? '') });
     if (post.body !== undefined && typeof post.body !== 'string') say(at('body'), 'sourceAnswer.invalidString');
-    if (post.fields === undefined) return;
-    if (!isObject(post.fields)) say(at('fields'), 'sourceAnswer.invalidObject');
-    else if (type !== null) fieldsOf(post.fields, type, [...steps, 'fields'], say);
+    if (post.fields !== undefined && !isObject(post.fields)) say(at('fields'), 'sourceAnswer.invalidObject');
+    else if (type !== null) {
+      fieldsOf(post.fields ?? {}, type, [...steps, 'fields'], say);
+      requiredOf(post.fields ?? {}, type, [...steps, 'fields'], say);
+    }
   });
+}
+
+// The kinds of field a source gives no value of, whatever its type requires: the core writes the
+// dates and the search and sharing fields have no value of their own, and a type whose posts need an
+// image is one no source writes (sourceOf()).
+const UNGIVEN_KINDS = Object.freeze(['date', 'modified', 'seo', 'image']);
+
+// A value that is none, as the intake reads one: left out, null, a text of spaces or an empty list.
+const isUnset = (value) => value === undefined || value === null || (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0);
+
+// A reason for each field the post's type requires that its fields leave without a value.
+function requiredOf(fields, type, steps, say) {
+  for (const field of type.fields) {
+    if (field.required && !UNGIVEN_KINDS.includes(field.kind) && isUnset(fields[field.name])) say(placeOf([...steps, field.name]), 'sourceAnswer.invalidFieldRequired', { type: type.name });
+  }
 }
 
 // The keys a source file holds the search and sharing fields under, beside the post's fields.
@@ -348,45 +370,24 @@ function termsOf(field, value, steps, say) {
   if (field.most && ids.length > field.most) say(placeOf(steps), 'sourceAnswer.invalidMost', { count: { number: ids.length }, most: { number: field.most } });
 }
 
-// A day, `YYYY-MM-DD`, that is one.
-function dayOf(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const day = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(day.valueOf()) && day.toISOString().slice(0, 10) === value;
-}
-
-// A value of a field of the site's own, of its type.
+// A value of a field of the site's own, of its type, as a column's is (column-types.js).
 function metaOf(field, value, at, say) {
-  const reason = valueReason(field.type, value);
+  const reason = invalidValue(field.type, value);
   if (reason) say(at, reason, { value: shown(value) });
   else if (field.options && !field.options.includes(value)) say(at, 'sourceAnswer.invalidChoice', { value: shown(value), options: anyOf(field.options) });
 }
 
-// The reason a value is not of a type, or null where it is.
-function valueReason(type, value) {
-  switch (type) {
-    case 'string':
-      return typeof value === 'string' ? null : 'sourceAnswer.invalidString';
-    case 'number':
-      return typeof value === 'number' && Number.isFinite(value) ? null : 'sourceAnswer.invalidNumber';
-    case 'integer':
-      return Number.isSafeInteger(value) ? null : 'sourceAnswer.invalidInteger';
-    case 'boolean':
-      return typeof value === 'boolean' ? null : 'sourceAnswer.invalidBoolean';
-    case 'date':
-      return dayOf(value) ? null : 'sourceAnswer.invalidDate';
-    case 'moment':
-      return momentOf(value) === null || typeof value !== 'string' ? 'sourceAnswer.invalidMoment' : null;
-    default:
-      return null;
-  }
-}
-
-// Bytes in base64, padded, as JSON carries a file.
-const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+// Bytes in base64, padded (RFC 4648), as JSON carries a file: some, in whole groups of four
+// characters, the last ending in at most two `=`. Checked by its length and one class of
+// characters, which a file of any size passes without a regular expression that backtracks.
+const isBase64 = (value) => typeof value === 'string' && value !== '' && value.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(value);
 
 // The first bytes of a file in base64.
 const headOf = (base64) => Uint8Array.from(atob(base64.slice(0, 64)), (char) => char.charCodeAt(0));
+
+// A file's name alone, which names no folder and steps out of none: no `/`, no `\` and no `..`.
+// The original is named by its bytes' type whatever the name ends in (documentOriginalName()).
+const isFileName = (name) => !/[/\\]/.test(name) && !name.includes('..');
 
 // The documents a post's field of kind `document` holds: a list, each { name, title, bytes }.
 function documentsOf(field, value, steps, say) {
@@ -403,8 +404,9 @@ function documentsOf(field, value, steps, say) {
     }
     unknownKeys(document, ['name', 'title', 'bytes'], at, say);
     if (!filled(document.name)) say(placeOf([...at, 'name']), 'sourceAnswer.invalidText');
+    else if (!isFileName(document.name)) say(placeOf([...at, 'name']), 'sourceAnswer.invalidDocumentName');
     if (!filled(document.title)) say(placeOf([...at, 'title']), 'sourceAnswer.invalidText');
-    if (typeof document.bytes !== 'string' || document.bytes === '' || !BASE64.test(document.bytes)) say(placeOf([...at, 'bytes']), 'sourceAnswer.invalidBase64');
+    if (!isBase64(document.bytes)) say(placeOf([...at, 'bytes']), 'sourceAnswer.invalidBase64');
     else if (documentTypeOf(headOf(document.bytes)) === null) say(placeOf([...at, 'bytes']), 'sourceAnswer.invalidDocumentKind');
   });
 }
@@ -450,13 +452,17 @@ function rowsOf(rows, { source, site }, say) {
   }
 }
 
+// A value as a dataset's file reads its cell: a text trimmed, so that a value of spaces is empty and
+// two keys that differ in spaces alone are one (readDataset()).
+const trimmed = (value) => (typeof value === 'string' ? value.trim() : value);
+
 // A row put, by column name: its key, as text, or null where a value of it does not fit.
 function rowPut(row, dataset, languages, steps, say) {
   unknownKeys(row, dataset.columns.map(({ name }) => name), steps, say);
   let fits = true;
   for (const column of dataset.columns) {
     const at = [...steps, column.name];
-    const value = row[column.name] ?? null;
+    const value = trimmed(row[column.name] ?? null);
     if (column.translated && languages.length > 1) {
       if (value === null) {
         if (column.required) languages.forEach(({ locale, tag }) => say(placeOf([...at, locale]), 'sourceAnswer.invalidTranslation', { language: { language: tag } }));
@@ -469,7 +475,7 @@ function rowPut(row, dataset, languages, steps, say) {
       const locales = languages.map(({ locale }) => locale);
       for (const locale of Object.keys(value)) if (!locales.includes(locale)) say(placeOf([...at, locale]), 'sourceAnswer.invalidLocale', { locale });
       for (const { locale, tag } of languages) {
-        const one = value[locale] ?? null;
+        const one = trimmed(value[locale] ?? null);
         if (one === null || one === '') {
           if (column.required) say(placeOf([...at, locale]), 'sourceAnswer.invalidTranslation', { language: { language: tag } });
         } else cellReason(column, one, [...at, locale], say);
@@ -494,7 +500,7 @@ function rowRemoved(row, dataset, steps, say) {
   let fits = true;
   for (const name of dataset.key) {
     const column = dataset.columns.find((one) => one.name === name);
-    const value = row[name] ?? null;
+    const value = trimmed(row[name] ?? null);
     if (value === null || value === '') {
       say(placeOf([...steps, name]), 'sourceAnswer.invalidRequired');
       fits = false;
@@ -503,18 +509,19 @@ function rowRemoved(row, dataset, steps, say) {
   return fits ? keyOf(row, dataset) : null;
 }
 
-// Whether a value fits its column, with a reason where it does not: a text on one line.
+// Whether a value, trimmed, fits its column, with a reason where it does not: a text on one line,
+// as a dataset's file holds it.
 function cellReason(column, value, steps, say) {
-  const reason = valueReason(column.type, value);
+  const reason = invalidValue(column.type, value);
   if (reason) say(placeOf(steps), reason, { value: shown(value) });
-  else if (column.type === 'string' && /[\r\n]/.test(value)) say(placeOf(steps), 'sourceAnswer.invalidLineBreak');
+  else if (column.type === 'string' && hasLineBreak(value)) say(placeOf(steps), 'sourceAnswer.invalidLineBreak');
   else return true;
   return false;
 }
 
-// A row's key as text, its moments as the format writes them, so that one moment in two forms is
-// one key.
+// A row's key as text, its texts trimmed and its moments as the format writes them, so that one
+// moment in two forms is one key, as one text with spaces round it is.
 const keyOf = (row, dataset) => JSON.stringify(dataset.key.map((name) => {
   const column = dataset.columns.find((one) => one.name === name);
-  return column.type === 'moment' ? momentOf(row[name]) : row[name];
+  return column.type === 'moment' ? momentOf(row[name]) : trimmed(row[name]);
 }));
