@@ -1,5 +1,5 @@
 // Fill a new Forgejo: the instance's second factor and credential, an organisation with its
-// three teams, the machine accounts, the feed reader's among them, a source repository holding the
+// three teams, the machine accounts, the feed reader's and each data source's among them, a source repository holding the
 // demo content, the site repository's own where it
 // has any, else the core's (ADR 0025), the editor's OAuth client and the live preview's,
 // Typesense's keys, the purge's and the accounts' credentials, and the local copy's people, each with a known password and a second factor,
@@ -25,7 +25,8 @@ import { demoContentOf } from '../../src/demo-content.js';
 import { demoSource } from '../../src/demo-source.js';
 import { enrolSecondFactor, must } from '../../src/forgejo.js';
 import { FEED_READER } from '../../src/format/feed-post.js';
-import { ACCOUNT_NAME, CORE_ACCOUNTS, passwordFilesOf, peopleOf, seedPeople } from '../../src/people.js';
+import { sourceAccount } from '../../src/format/source-post.js';
+import { ACCOUNT_NAME, CORE_ACCOUNTS, passwordFilesOf, peopleOf, seedPeople, sourceTokenFile } from '../../src/people.js';
 import { keepPurgesProtected } from '../../src/purge/record.js';
 import { keepClient, keepHook } from '../../src/seed-addresses.js';
 import { GIT_ATTRIBUTES, keepLfsAttributes } from '../../src/source-attributes.js';
@@ -60,6 +61,9 @@ const SERVICE_TOKEN = '/editors-secret/read-token';
 const SERVICE_ROLES_TOKEN = '/editors-secret/roles-token';
 const SERVICE_PUSHES_TOKEN = '/editors-secret/pushes-token';
 const FEED_TOKEN = '/editors-secret/feed-token';
+// Where each data source's token is kept: beside the feed reader's, where the service for editors
+// alone reads it, and never in what `sources` reads.
+const SOURCE_TOKENS = '/editors-secret';
 const BUILDER = 'builder';
 const BUILDER_TOKEN = '/builder-secret/token';
 const BUILDER_CLIENT = '/builder-secret/oauth-client';
@@ -291,6 +295,20 @@ async function publishing(call, instancePassword, instanceKey) {
     scopes: ['write:repository'],
     grant: async () => must('letting the feed reader write the source', await call('PUT', `/repos/${site}/${REPOSITORY}/collaborators/${FEED_READER}`, { permission: 'write' }), 204),
   });
+  // Each data source's account, which writes what its source gives, and alone may change it (ADR
+  // 0079): one for every source the site description declares at this start, so that a source added
+  // later gets its account at the next, a collaborator who may write the source, and no person in a
+  // team. The account of a source taken out stays, so that the History still names it.
+  const { sources } = readSiteDescriptionWithoutTakenComponents(`${SITE}/site-description.json`);
+  for (const name of Object.keys(sources)) {
+    const account = sourceAccount(name);
+    await machineAccount(call, {
+      name: account,
+      tokenFile: join(SOURCE_TOKENS, sourceTokenFile(name)),
+      scopes: ['write:repository'],
+      grant: async () => must(`letting the data source ${name} write the source`, await call('PUT', `/repos/${site}/${REPOSITORY}/collaborators/${account}`, { permission: 'write' }), 204),
+    });
+  }
   // At the service for editors as it is at this start, so that a changed address leaves no hook
   // whose every delivery fails.
   await keepHook(call, `${site}/${REPOSITORY}`, SERVICE_HOOK);
