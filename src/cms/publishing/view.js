@@ -9,6 +9,7 @@ import { fileRefusalShown, wordsShown } from '../refusals.js';
 import { failureShown } from '../feeds/client.js';
 import { labelShown, sourceFailureShown } from '../sources/client.js';
 import { momentShown } from '../submissions/client.js';
+import { zoneNote } from '../time-zone.js';
 import { languageOf, usePaneLocale } from '../form-language.js';
 import { filesOf, inPane, readStatus, statusWords, watchedStatus } from './status.js';
 
@@ -82,7 +83,9 @@ export function publishingField({ site, credential = signedInCredential }) {
   };
 }
 
-export function publishingPage({ site, collectionOf, credential = signedInCredential }) {
+// `timeZone`: the site's, which the page names beside the browser's where they differ, under the
+// moments it shows of the data sources (ADR 0083).
+export function publishingPage({ site, collectionOf, timeZone = null, credential = signedInCredential }) {
   return function KonziloPublishingPage() {
     const { createElement: h } = react();
     const status = useStatus(credential);
@@ -119,7 +122,8 @@ export function publishingPage({ site, collectionOf, credential = signedInCreden
             ...refused.posts.map(({ path, title }) => h('li', { key: `${name}#${path}`, style: { color: TONES.bad } }, say('publishing.sourceRefusedPost', { source, title }))),
             ...refused.datasets.map(({ name: dataset, label: datasetLabel }) => h('li', { key: `${name}#${dataset}`, style: { color: TONES.bad } }, say('publishing.sourceRefusedDataset', { source, dataset: labelShown(datasetLabel) }))),
           ];
-        }))) : null,
+        })),
+        sources.some(({ failure, stale, successAt }) => failure || (stale && successAt)) ? h('p', { style: { ...LINE, display: 'block' } }, zoneNote(timeZone, undefined, { alike: 'publishing.sourcesZone', other: 'publishing.sourcesZoneNotSite' })) : null) : null,
       foreseen.length > 0 ? h('section', { 'data-foreseen': '' },
         h('h3', { style: { margin: '12px 0 4px', font: '600 15px/1.3 system-ui, sans-serif' } }, say('publishing.foreseen')),
         h('ul', { style: { ...LIST, listStyle: 'none', marginInlineStart: 0 } }, foreseen.map((post) => h('li', { key: post.file },

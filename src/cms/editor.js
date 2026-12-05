@@ -89,7 +89,7 @@ function start() {
   const lock = registerLock(CMS);
   const history = registerHistory(CMS, config);
   registerBodyField(CMS, config);
-  registerPublishing(CMS, config);
+  registerPublishing(CMS, config, { timeZone: konzilo.timeZone });
   registerShares(CMS);
   registerDeleted(CMS, config, { history, lock });
   registerPassage(CMS, config);
@@ -100,8 +100,9 @@ function start() {
   // A site that declares a dataset has a page for its rows (ADR 0077).
   if (konzilo.datasets) registerDatasets(CMS, config, { datasets: konzilo.datasets, timeZone: konzilo.timeZone, lock });
   registerFeeds(CMS);
-  // A site that declares a data source has a page for it, an Admin's (ADR 0079).
-  if (konzilo.sources) registerSources(CMS);
+  // A site that declares a data source has a page for it, an Admin's, in the menu of an Admin alone
+  // (ADR 0079).
+  if (konzilo.sources) registerSources(CMS, { timeZone: konzilo.timeZone });
   if (konzilo.forms) {
     registerSubmissions(CMS);
     registerMail(CMS);
