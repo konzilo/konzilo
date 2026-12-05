@@ -582,6 +582,7 @@ const cases = {
   'dataset-key-twice': [() => withDataset('2026-11-03,12,,Low', '2026-11-03,13,,High'), ofDataset({ row: '2026-11-03', line: 3, values: { line: 2 } })],
   'dataset-rows': [() => withDataset(...Array.from({ length: 100_001 }, (_, i) => `${new Date(Date.UTC(2000, 0, 1) + i * 86_400_000).toISOString().slice(0, 10)},1,,x`)), ofDataset({ values: { rows: { number: 100_001 }, most: { number: 100_000 } } })],
   'dataset-bytes': [() => withDataset(...Array.from({ length: 1_100 }, (_, i) => `${new Date(Date.UTC(2000, 0, 1) + i * 86_400_000).toISOString().slice(0, 10)},1,,${'x'.repeat(10_000)}`)), ofDataset({})],
+  'dataset-name': [() => run({ 'notes/aaaaaaaaaaaa.md': sourcePost({ title: 'Prices', status: 'published' }, '::chart{dataset="price"}') }, { language: 'en_GB', types: { note: { ...note, elements: ['paragraph', 'chart'] } }, components: { chart: { label: 'Chart', form: 'leaf', body: 'none', attributes: { dataset: { type: 'dataset', label: 'Dataset', required: true } } } }, datasets: { prices: pricesDataset } }), inBlock('chart')],
   'dataset-undeclared': [() => run({ 'datasets/other.csv': 'a\n1\n' }, { language: 'en_GB', types: { note } }), { file: 'datasets/other.csv', values: { dataset: 'other' } }, 'warning'],
 };
 
