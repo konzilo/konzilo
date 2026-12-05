@@ -172,12 +172,12 @@ export function checkAnswer(source, site, answer) {
   }
   if (text === undefined) return invalid([{ at: ROOT, reason: not('sourceAnswer.invalidObject') }]);
   const bytes = byteLength(text);
-  if (bytes > MOST_ANSWER_BYTES) return tooLarge(ROOT, 'sourceAnswer.tooLargeAnswer', bytes, MOST_ANSWER_BYTES);
+  if (bytes > MOST_ANSWER_BYTES) return tooLarge(ROOT, 'sourceAnswer.tooLargeAnswer', bytes, MOST_ANSWER_BYTES, MEGA);
   const given = JSON.parse(text);
   if (!isObject(given)) return invalid([{ at: ROOT, reason: not('sourceAnswer.invalidObject') }]);
   const state = given.state ?? null;
   const stateBytes = byteLength(JSON.stringify(state));
-  if (stateBytes > MOST_STATE_BYTES) return tooLarge('state', 'sourceAnswer.tooLargeState', stateBytes, MOST_STATE_BYTES);
+  if (stateBytes > MOST_STATE_BYTES) return tooLarge('state', 'sourceAnswer.tooLargeState', stateBytes, MOST_STATE_BYTES, KILO);
   const reasons = [];
   const say = (at, name, values) => reasons.push({ at, reason: not(name, values) });
   unknownKeys(given, ['posts', 'rows', 'state'], [], say);
@@ -192,7 +192,13 @@ const ROOT = 'answer';
 
 const not = (name, values = {}) => ({ name, values });
 const invalid = (reasons) => ({ failure: ANSWER_FAILURES.INVALID, reasons });
-const tooLarge = (at, name, bytes, most) => ({ failure: ANSWER_FAILURES.TOO_LARGE, reasons: [{ at, reason: not(name, { bytes: { number: bytes }, most: { number: most } }) }] });
+// A size over its limit, `most`, each said in the unit its catalogue text names, `unit` bytes, as
+// content-format.md says the limit, `10 MB`: the size to a tenth of the unit, rounded up, so that a
+// size over the limit never reads as the limit.
+const KILO = 1_000;
+const MEGA = 1_000_000;
+const inUnit = (bytes, unit) => Math.ceil((bytes * 10) / unit) / 10;
+const tooLarge = (at, name, bytes, most, unit) => ({ failure: ANSWER_FAILURES.TOO_LARGE, reasons: [{ at, reason: not(name, { size: { number: inUnit(bytes, unit) }, most: { number: most / unit } }) }] });
 const byteLength = (text) => new TextEncoder().encode(text).length;
 
 // A place in the answer as JavaScript reaches it, from its steps: a name as `.name`, or as

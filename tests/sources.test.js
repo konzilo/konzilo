@@ -411,4 +411,10 @@ describe('a source\'s answer, as checkAnswer() checks it', () => {
     assert.deepEqual(state.reasons.map(({ at, reason }) => [at, reason.name]), [['state', 'sourceAnswer.tooLargeState']]);
     assert.equal(checkAnswer(source, site, { state: 'x'.repeat(MOST_STATE_BYTES - 2) }).failure, undefined);
   });
+
+  test('says the size taken in the unit of its limit, rounded up, so that it is never the limit', () => {
+    const said = (given) => ['en', 'sv'].map((language) => wordsIn(language, checkAnswer(source, site, given).reasons[0].reason));
+    assert.deepEqual(said({ state: 'x'.repeat(MOST_STATE_BYTES - 1) }), ['the state takes 64.1 kB, and a state takes at most 64 kB', 'tillståndet tar 64,1 kB, och ett tillstånd tar högst 64 kB']);
+    assert.deepEqual(said({ state: 'x'.repeat(MOST_ANSWER_BYTES + 1_234_567) }), ['the answer takes 11.3 MB, and an answer takes at most 10 MB', 'svaret tar 11,3 MB, och ett svar tar högst 10 MB']);
+  });
 });
