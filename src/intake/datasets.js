@@ -35,14 +35,21 @@ const asText = (contents) => (typeof contents === 'string' ? contents : Buffer.f
 // the ledger remembers of each dataset after this build, by its name, as ledger.js writes it; and
 // `datasets`, what became of each declared dataset, { file, name, label, state, waiting }, `state`
 // `live` or `refused`, and `waiting` the moments its rows wait for, each { at, rows }, the number of
-// rows that go out then, earliest first. `ledger`: the ledger before it, normalised. `changes`: who
-// last changed what, as intake() takes it. `preview`: the paths of the source files a live preview
-// shows, as intake() takes it.
+// rows that go out then, earliest first. The ledger's entry of a published dataset is { source,
+// published, changed, awaited }: `source` the SHA-256 of the source file last accepted, which a
+// Reviewer's change is held to, left out where there is none; `published` that of its content file;
+// `changed` the moment its rows last changed, `now` where the content file differs from the one last
+// published, and as it was where it is the same, so that a template is told when its rows last
+// changed (dataset() of astro/datasets.js); and `awaited`, as rowsAt() gives it, left out where it
+// is empty. A refused dataset keeps the entry it had, and one the site no longer declares leaves the
+// ledger. `ledger`: the ledger before it, normalised. `changes`: who last changed what, as intake()
+// takes it. `preview`: the paths of the source files a live preview shows, as intake() takes it.
 export function readDatasets(files, site, { now = new Date(), ledger = { datasets: {} }, changes = {}, preview = [] } = {}) {
   const result = { files: [], keep: [], refusals: [], warnings: [], next: null, ledger: {}, datasets: [] };
   const sources = new Map(files.map((file) => [file.path, file]).filter(([path]) => datasetNameOf(path) !== null));
   const shown = new Set(preview);
   const before = ledger.datasets ?? {};
+  const nowText = now.toISOString().replace(/\.\d{3}Z$/, 'Z');
   for (const dataset of Object.values(site.datasets)) {
     const path = datasetFile(dataset.name);
     const source = sources.get(path);
@@ -68,12 +75,14 @@ export function readDatasets(files, site, { now = new Date(), ledger = { dataset
       continue;
     }
     const reckoned = rowsAt(read.rows, dataset, { now, previous, preview: shown.has(path) });
-    result.files.push({ path, contents: datasetText(dataset, site.languages, reckoned.out) });
+    const contents = datasetText(dataset, site.languages, reckoned.out);
+    result.files.push({ path, contents });
     for (const row of reckoned.passed) {
       result.warnings.push(named({ ...about, row: rowShown(row, dataset), column: { name: ROW_DATE }, reason: say('warning.row-scheduled-passed', { moment: { moment: row.state.date } }) }));
     }
-    const entry = { ...(hash === null ? {} : { source: hash }), ...(reckoned.awaited.length > 0 ? { awaited: reckoned.awaited } : {}) };
-    if (Object.keys(entry).length > 0) result.ledger[dataset.name] = entry;
+    const published = sha256(contents);
+    const changed = previous?.published === published && typeof previous.changed === 'string' ? previous.changed : nowText;
+    result.ledger[dataset.name] = { ...(hash === null ? {} : { source: hash }), published, changed, ...(reckoned.awaited.length > 0 ? { awaited: reckoned.awaited } : {}) };
     const moments = [...new Set(reckoned.waiting.map((row) => row.waits))].sort();
     result.datasets.push({ file: path, name: dataset.name, label: dataset.label, state: 'live', waiting: moments.map((at) => ({ at, rows: reckoned.waiting.filter((row) => row.waits === at).length })) });
     if (moments.length > 0 && (result.next === null || moments[0] < result.next)) result.next = moments[0];

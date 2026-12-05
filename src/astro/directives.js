@@ -31,8 +31,9 @@ const BODIES = Object.freeze({ leaf: ['none', 'text'], container: ['blocks'] });
 const TYPES = Object.freeze(['string', 'integer', 'boolean']);
 
 // What the site description declares that an attribute may name, by the
-// key it declares it under (`declared`): a form's name.
-const DECLARED = Object.freeze(['forms']);
+// key it declares it under (`declared`): a form's name, and a dataset's, which a site's component
+// names by an attribute of the type `dataset` (format/components.js).
+const DECLARED = Object.freeze(['forms', 'datasets']);
 
 const NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const ATTRIBUTE = /^[a-z][a-zA-Z0-9]*$/;
