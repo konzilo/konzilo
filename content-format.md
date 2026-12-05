@@ -1102,7 +1102,7 @@ A report that names it, and two annexes beside it, the chart among them:
 title: "Annual report"
 date: 2026-11-03T12:00:00Z
 file: "/documents/annual-report-2026.pdf"
-annexes: ["/documents/annual-report-2026-annex.pdf", "/documents/price-chart-2026.png"]
+annexes: ["/documents/annual-report-2026-annex.pdf","/documents/price-chart-2026.png"]
 ---
 
 The year in figures.
