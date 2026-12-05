@@ -5,6 +5,7 @@
 // the intake, the editor and the build all read of one, which reads bytes and values and nothing
 // else, so that each can have it.
 
+import { filled, isObject } from '../checks.js';
 import { hashDigits, MEDIA_FOLDER, mediaOriginal, stemOf } from './masters.js';
 import { isPdf, kindOf } from './originals.js';
 
@@ -132,9 +133,6 @@ export const originalType = (name) => {
   const type = typeOfName(name);
   return isDocumentType(type) ? type : null;
 };
-
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const filled = (value) => typeof value === 'string' && value.trim() !== '';
 
 // An original's name below `documents/` from the address an entry gives it by, `/documents/<name>`,
 // or null.

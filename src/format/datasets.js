@@ -15,6 +15,7 @@
 // it says nothing.
 
 import { isObject, label, onlyKeys } from '../checks.js';
+import { COLUMN_TYPES, readCell } from './column-types.js';
 import { momentOf } from './moment.js';
 import { DRAFT, POST_STATUSES, SCHEDULED } from './post-status.js';
 
@@ -44,8 +45,8 @@ export const ROW_STATUS = '_status';
 export const ROW_DATE = '_date';
 export const STATE_COLUMNS = Object.freeze([ROW_STATUS, ROW_DATE]);
 
-// The types a column may have.
-export const COLUMN_TYPES = Object.freeze(['string', 'number', 'integer', 'boolean', 'date', 'moment']);
+// The types a column may have (column-types.js).
+export { COLUMN_TYPES };
 
 // A column's name, which a template reads a row's value by: letters, digits and underscores,
 // starting with a lowercase letter, as a field's is.
@@ -233,25 +234,6 @@ function recordsOf(text) {
   return { records };
 }
 
-// A value of a column as text, to the column's type: { value }, null where it is empty, or
-// { reason }.
-const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
-const readers = {
-  string: (given) => (given.includes('\n') ? { reason: not('refusal.dataset-line-break') } : { value: given }),
-  number: (given) => (NUMBER.test(given) && Number.isFinite(Number(given)) ? { value: Number(given) || 0 } : { reason: not('refusal.value-number', { value: given }) }),
-  integer: (given) => (NUMBER.test(given) && Number.isSafeInteger(Number(given)) ? { value: Number(given) || 0 } : { reason: not('refusal.value-integer', { value: given }) }),
-  boolean: (given) => (/^(?:true|1)$/i.test(given) ? { value: true } : /^(?:false|0)$/i.test(given) ? { value: false } : { reason: not('refusal.value-boolean', { value: given }) }),
-  date: (given) => {
-    const day = new Date(`${given}T00:00:00Z`);
-    const valid = /^\d{4}-\d{2}-\d{2}$/.test(given) && !Number.isNaN(day.valueOf()) && day.toISOString().slice(0, 10) === given;
-    return valid ? { value: given } : { reason: not('refusal.value-date', { value: given }) };
-  },
-  moment: (given) => {
-    const moment = momentOf(given);
-    return moment === null ? { reason: not('refusal.value-moment', { value: given }) } : { value: moment };
-  },
-};
-
 // A dataset's rows read from the text of its file, `text`, against its declaration, on a site in
 // `languages`: { rows, problems }, the rows sorted by key where there is no problem. With `states`,
 // the text is a source file's: a row of a dataset editors write has its `state`, { status, date },
@@ -310,7 +292,7 @@ export function readDataset(text, dataset, languages, { states = false } = {}) {
       const typed = each.map((one) => {
         const cell = cells[at.get(one.cell)];
         if (cell === '') return null;
-        const value = readers[column.type](cell);
+        const value = readCell(column.type, cell);
         if (value.reason) problems.push({ reason: value.reason, ...where, column });
         return value.reason ? null : value.value;
       });
