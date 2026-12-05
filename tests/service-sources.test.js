@@ -261,7 +261,7 @@ describe('the data sources\' duty', () => {
     assert.equal(commits.length, 1, 'nothing of it is written');
     const { held, state } = records.of('exchange');
     assert.equal(state, 1, 'and its state is not kept');
-    assert.deepEqual({ at: held.at, posts: held.posts, datasets: held.datasets }, { at: clock.toISOString(), posts: { count: 3, total: 3 }, datasets: [] });
+    assert.deepEqual({ at: held.at, posts: held.posts, datasets: held.datasets }, { at: clock.toISOString(), posts: { count: 3, total: 3, titles: ['Release r1', 'Release r2', 'Release r3'] }, datasets: [] });
 
     answers.push({ answer: { posts: [release('r4')], state: 3 } });
     await later();
@@ -271,7 +271,7 @@ describe('the data sources\' duty', () => {
 
     answers.push(withdrawing);
     await later();
-    assert.deepEqual(records.of('exchange').held.posts, { count: 3, total: 4 }, 'three of four is most');
+    assert.deepEqual(records.of('exchange').held.posts, { count: 3, total: 4, titles: ['Release r1', 'Release r2', 'Release r3'] }, 'three of four is most');
     assert.deepEqual((await duty.confirm('exchange', 'anna')), { written: true });
     assert.equal(commits.length, 3);
     assert.equal(commits[2].message, 'Run the data source exchange, held back until anna confirmed it');
@@ -295,6 +295,50 @@ describe('the data sources\' duty', () => {
     await duty.confirm('exchange', 'anna');
     assert.equal(textOf('datasets/share-price.csv'), 'date,close\n');
     assert.deepEqual(control.grants().exchange.rows, { 'share-price': ['["2026-12-01"]', '["2026-12-02"]', '["2026-12-03"]'] });
+  });
+
+  test('each success is left for the build, so that a template can say how new a source\'s data is, and a failure leaves it as it was', async () => {
+    assert.deepEqual(control.successes(), {});
+    await duty.run();
+    const first = clock.toISOString();
+    assert.deepEqual(control.successes(), { exchange: first });
+    answers.push({ failure: 'timeout' });
+    await later();
+    assert.deepEqual(control.successes(), { exchange: first });
+    await later();
+    assert.deepEqual(control.successes(), { exchange: clock.toISOString() });
+  });
+
+  test('a source turned off is not run at its interval, and its posts stay as they are, until it is turned on', async () => {
+    answers.push({ answer: { posts: [release('r1')], state: 1 } });
+    await duty.run();
+    records.setOff('exchange', true);
+    await later(1440);
+    assert.equal(runs.length, 1, 'not run while it is off');
+    assert.ok(pathOf('r1'), 'its post stays');
+    records.setOff('exchange', false);
+    await later(1);
+    assert.equal(runs.length, 2);
+  });
+
+  test('an Admin runs a source at once, outside its interval, and is told how the run went, but not one turned off', async () => {
+    await duty.run();
+    answers.push({ answer: { posts: [release('r1')], state: 1 } });
+    clock = new Date(clock.getTime() + 60_000);
+    assert.deepEqual(await duty.runNow('exchange'), { ran: true });
+    assert.equal(runs.length, 2, 'run a minute after the last, its interval 15');
+    assert.equal(records.of('exchange').successAt, clock.toISOString());
+    assert.ok(pathOf('r1'));
+    answers.push({ failure: 'threw', message: 'the key was refused' });
+    assert.deepEqual(await duty.runNow('exchange'), { ran: true });
+    assert.equal(records.of('exchange').failure.message, 'the key was refused');
+    records.setOff('exchange', true);
+    assert.deepEqual(await duty.runNow('exchange'), { off: true });
+    purging = true;
+    records.setOff('exchange', false);
+    assert.deepEqual(await duty.runNow('exchange'), { paused: true });
+    assert.equal(runs.length, 3);
+    assert.deepEqual(await duty.runNow('unknown'), { none: true });
   });
 
   test('runs no source while an Admin\'s purge waits or runs, and catches up once it has ended', async () => {

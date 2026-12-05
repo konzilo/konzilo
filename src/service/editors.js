@@ -34,6 +34,8 @@ import { postOf } from '../share-builds.js';
 import { shareLinks } from './shares.js';
 import { feedsPage } from './feeds-admin.js';
 import { sourcesPage } from './sources-admin.js';
+import { sourceRecords } from './source-records.js';
+import { sourcesFailing } from './source-settings.js';
 import { isAdminsForm, isForm, isTab, lockTable } from './locks.js';
 import { mailPage } from './mail-admin.js';
 import { notFoundPage } from './not-found-admin.js';
@@ -104,6 +106,8 @@ const PICTURE_HOLDS = 3600;
 // serves, read-only, whose release in use the *Privacy texts* page reads the registry from, or
 // null.
 export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
+  // When the service started, from which a data source that has never succeeded is counted stale.
+  const started = now();
   // What Forgejo answers `ask(credential)` for the one holding a credential, which an answer holds
   // a moment, by its credential.
   const heldLately = (ask) => {
@@ -188,7 +192,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     redirectsPage({ titles, site, adminOf, warn }),
     violationsPage({ store, adminOf }),
     feedsPage({ store, feeds, site, record: () => control.record(), adminOf, now, warn }),
-    sourcesPage({ sources, site, adminOf, personOf: (credential) => personOf(credential) }),
+    sourcesPage({ store, sources, site, record: () => control.record(), adminOf, personOf: (credential) => personOf(credential), now, since: started }),
     privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: async () => (shareLinksOf ? shareLinksOf.privacyFigures() : null), adminOf, now, warn }),
   ];
 
@@ -617,7 +621,10 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
         // the build refused as the feed reader wrote it (ADR 0079).
         const refused = store ? refusedPosts({ store, record }) : new Map();
         const failing = (store?.feeds() ?? []).filter(({ id, failure }) => failure !== null || refused.has(id)).map(({ id, address, failure }) => ({ address, failure, refused: refused.get(id) ?? [] }));
-        return answerJson(outgoing, 200, { posts, others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [] }, feeds: failing, reason: record?.reason ?? null, at: record?.at ?? null });
+        // Each data source that fails or is stale, until it succeeds, and each with a post or a
+        // dataset the build refused as the source wrote it, but none an Admin turned off.
+        const failingSources = store && site() ? sourcesFailing({ records: sourceRecords(store), site: site(), record, now: now(), since: started }) : [];
+        return answerJson(outgoing, 200, { posts, others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [] }, feeds: failing, sources: failingSources, reason: record?.reason ?? null, at: record?.at ?? null });
       }
       if (pathname === '/_konzilo/thumbnail') return answerPicture(incoming, outgoing, searchParams.get('of'));
       if (pathname === SUBMISSIONS || pathname.startsWith(`${SUBMISSIONS}/`)) return answerSubmissions(incoming, outgoing, pathname.slice(SUBMISSIONS.length), searchParams);

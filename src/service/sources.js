@@ -13,6 +13,8 @@
 // it, which writes it and is the build guard's yes for exactly what it removes; a later run that
 // would not is written as usual and ends the hold, and one that still would takes its place.
 // Nothing is run while an Admin's purge waits or runs, as a save would start it again (ADR 0078).
+// A source an Admin turned off is not run at all, and what it wrote stays as it is; one turned on
+// an Admin may also run at once, outside its interval, so that a key just set is tried.
 
 import { randomUUID } from 'node:crypto';
 
@@ -43,7 +45,10 @@ function free(made, taken) {
 // is left for the build. `get`: what reaches Forgejo. `newId()`: a new source file's ID, as the
 // editor makes one. `pause`, `paused`: as forgejoWriter() takes them.
 //
-// Gives { run(), confirm(name, by) }: `run` runs each source whose interval has passed; `confirm`
+// Gives { run(), runNow(name), confirm(name, by) }: `run` runs each source whose interval has
+// passed and that is not turned off; `runNow` runs the source at once, whatever its interval, and
+// gives { ran }, { off } for one turned off, { paused } while an Admin's purge waits or runs, or
+// { none } for a name the site does not declare, the run's outcome kept as any run's; `confirm`
 // writes the source's held run, as `by`, the Admin's login, confirmed it, and gives { written },
 // { none } where no run is held, or { failure } where it could not be written. What is asked of
 // the sources waits for what was asked before, so that no two runs or writes go at once.
@@ -63,7 +68,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
   // now and the posts the source wrote before: { changes, items, gone, posts, datasets, granted },
   // `changes` as forgejoWriter() commits them, `items` the posts it puts and `gone` the keys of those
   // it withdraws, as the records keep them, `posts` how many of the source's posts it withdraws of
-  // how many, `datasets` how many rows of each dataset it removes of how many, and `granted` what it
+  // how many, with the titles of those it withdraws, `datasets` how many rows of each dataset it removes of how many, and `granted` what it
   // removes, as the build's deletion guard is told it. Throws where the source repository cannot be
   // read, or holds a dataset's file that cannot be read.
   const planOf = async (name, answer, described) => {
@@ -106,7 +111,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       dropped.push(document.original);
     };
 
-    let withdrawn = 0;
+    const titles = [];
     for (const post of answer.posts) {
       const held = known.get(post.key) ?? null;
       if (post.withdrawn) {
@@ -115,7 +120,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
         for (const document of held.documents) drop(document);
         gone.push(post.key);
         granted.posts.push(postKey(held.path));
-        withdrawn += 1;
+        titles.push(held.title);
         continue;
       }
       const version = postVersion(post);
@@ -160,7 +165,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
         if (!documents.some((one) => documentKey(one.field, one.name) === documentKey(document.field, document.name))) drop(document);
       }
       changes.push({ path, text: sourcePostFile(post, { source: name, type, slug, version, documents: ids }) });
-      items.push({ item: post.key, path, version, slug, documents });
+      items.push({ item: post.key, path, version, slug, title: post.title, documents });
     }
     // An original no document of the source names any longer goes with the last entry that named it.
     for (const original of new Set(dropped)) if ((originalsLeft.get(original) ?? 0) <= 0) changes.push({ path: original, gone: true });
@@ -176,7 +181,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       datasets.push({ name: dataset, label: declared.label, count: written.count, total: written.total });
       if (written.keys.length > 0) granted.rows[dataset] = written.keys;
     }
-    return { changes, items, gone, posts: { count: withdrawn, total: known.size }, datasets, granted };
+    return { changes, items, gone, posts: { count: titles.length, total: known.size, titles }, datasets, granted };
   };
 
   // Writes `plan` for the source `name` in one commit, where it changes anything, and keeps the run
@@ -191,10 +196,15 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     }
     if (granted && changed) build.grant(name, plan.granted);
     records.succeeded(name, { at, ran, state, changed, items: plan.items, gone: plan.gone });
+    leaveSuccesses();
     return { written: true };
   };
 
   const moment = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+  // When each source last succeeded, left for the build, which tells the site's build, so that a
+  // template can say how new a source's data is.
+  const leaveSuccesses = () => build.writeSuccesses(Object.fromEntries(records.all().filter(({ successAt }) => successAt !== null).map(({ name, successAt }) => [name, successAt])));
 
   // One run of the source `name`, as `described` declares it.
   const runOne = async (name, described) => {
@@ -232,6 +242,13 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     return runAt === null || at - new Date(runAt).getTime() >= every * 60_000 - 5000;
   };
 
+  // Left at the start too, as the service's data may have come back from an archive without it.
+  try {
+    leaveSuccesses();
+  } catch (error) {
+    warn(`When each data source last succeeded could not be left for the build: ${error.message}`);
+  }
+
   // A run asked for while one is running is the one running.
   let running = null;
   return {
@@ -239,7 +256,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       const described = site();
       for (const name of Object.keys(described?.sources ?? {})) {
         if (paused()) return;
-        if (!due(name, described.sources[name].every, now().getTime())) continue;
+        if (records.of(name).off || !due(name, described.sources[name].every, now().getTime())) continue;
         try {
           await runOne(name, described);
         } catch (error) {
@@ -249,6 +266,19 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     }).finally(() => {
       running = null;
     })),
+
+    runNow: (name) => inTurn(async () => {
+      const described = site();
+      if (!described || !Object.hasOwn(described.sources, name)) return { none: true };
+      if (records.of(name).off) return { off: true };
+      if (paused()) return { paused: true };
+      try {
+        await runOne(name, described);
+      } catch (error) {
+        warn(`The run of the data source ${name} broke: ${error.stack ?? error.message}`);
+      }
+      return { ran: true };
+    }),
 
     confirm: (name, by) => inTurn(async () => {
       const described = site();

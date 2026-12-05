@@ -13,6 +13,7 @@ import { stopReason } from '../intake/guard.js';
 import { failure } from '../intake/words.js';
 import { commandWithin, TookTooLong } from './command.js';
 import { SHARE_PATH } from '../share-builds.js';
+import { SOURCE_SUCCESSES } from '../source-successes.js';
 import { FOR_THE_WEB_SERVER } from './release.js';
 import { markdownMarks, releaseDocuments, releaseHeaders, webRules } from './web-server.js';
 
@@ -220,6 +221,9 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
 
     // An Admin's yes to each data source's run held back, by the source's name (record.js).
     const grants = control.grants();
+    // When each data source last succeeded, which the site's build is told, so that a template can
+    // say how new a source's data is, and a build for which it changed makes the release anew.
+    const successes = control.successes();
 
     let head;
     try {
@@ -258,7 +262,7 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
 
     let fingerprint;
     try {
-      fingerprint = { content: await content.commit(`Publish ${head.slice(0, 12)}`), code, origin };
+      fingerprint = { content: await content.commit(`Publish ${head.slice(0, 12)}`), code, origin, sources: successes };
       // A yes whose removals this build made is spent; one whose run it did not read yet waits.
       for (const name of spentGrants(grants, report.granted)) control.ungrant(name);
       const same = !purged && previous?.release && live.current() === previous.release.name && JSON.stringify(previous.release.fingerprint) === JSON.stringify(fingerprint);
@@ -274,7 +278,7 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
 
     let built;
     try {
-      built = await astro();
+      built = await astro({ environment: { [SOURCE_SUCCESSES]: JSON.stringify(successes) } });
     } catch (error) {
       if (error instanceof TookTooLong) return stoppedBy(error, () => finish({ source: head, reason: TOOK_TOO_LONG, report, versions }));
       warn(`Astro could not build the site: ${error.stderr ?? error.message}`);
@@ -415,8 +419,9 @@ async function withShareCache(siteFolder, work) {
 // pages, the headers they are served with, as [name, value], the address of the post's page, or
 // null, and the documents the post names, which the pages hold and no others, each { address,
 // name, hash }, as releaseDocuments() gives them, which the service serves with their own headers;
-// or throws.
-export function shareBuild({ source, content, siteFolder, roles, intake, astro }) {
+// or throws. `successes()`: when each data source last succeeded, as the public build that made the
+// release in use knew it, which the site's build is told as a public build is.
+export function shareBuild({ source, content, siteFolder, roles, intake, astro, successes = () => ({}) }) {
   return async ({ id, path }) => {
     const shared = join(siteFolder, SHARE_CONTENT);
     rmSync(shared, { recursive: true, force: true });
@@ -426,7 +431,7 @@ export function shareBuild({ source, content, siteFolder, roles, intake, astro }
     if (ran.status !== 0) throw new Error(`the intake ended with ${ran.status}`);
     const built = await withShareCache(siteFolder, () => astro({
       args: ['--base', `${SHARE_PATH}/${id}/`, '--outDir', `./${SHARE_DIST}`],
-      environment: { KONZILO_CONTENT: `./${SHARE_CONTENT}` },
+      environment: { KONZILO_CONTENT: `./${SHARE_CONTENT}`, [SOURCE_SUCCESSES]: JSON.stringify(successes()) },
       built: join(siteFolder, SHARE_DIST),
     }));
     const given = (file) => (existsSync(join(built, file)) ? readFileSync(join(built, file), 'utf8') : '');

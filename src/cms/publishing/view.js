@@ -7,6 +7,7 @@ import { languageName, say, sayParts } from '../interface-language.js';
 import { signedInCredential } from '../credential.js';
 import { fileRefusalShown, wordsShown } from '../refusals.js';
 import { failureShown } from '../feeds/client.js';
+import { labelShown, sourceFailureShown } from '../sources/client.js';
 import { momentShown } from '../submissions/client.js';
 import { languageOf, usePaneLocale } from '../form-language.js';
 import { filesOf, inPane, readStatus, statusWords, watchedStatus } from './status.js';
@@ -92,6 +93,9 @@ export function publishingPage({ site, collectionOf, credential = signedInCreden
     // Each incoming feed that could not be read, until a read succeeds, and each post made from one
     // that the build refused as the feed reader wrote it, by its item (ADR 0079).
     const failing = status.feeds ?? [];
+    // Each data source that fails or is stale, until it succeeds, and each post or dataset the build
+    // refused as the source wrote it, but none an Admin turned off (ADR 0079).
+    const sources = status.sources ?? [];
     const entryOf = (post) => `#/collections/${collectionOf(post.file.split('/')[0])}/entries/${post.file.split('/').at(-1).replace(/\.md$/, '')}`;
     // Each waiting post the check after the last build found would be refused at its moment, or as
     // the site stands now, with each refusal, which its editor may still put right (ADR 0031).
@@ -105,6 +109,17 @@ export function publishingPage({ site, collectionOf, credential = signedInCreden
           ...(failure ? [h('li', { key: address, style: { color: TONES.bad } }, say('publishing.feedFailed', { address, at: momentShown(failure.at), reason: failureShown(failure) }))] : []),
           ...refused.map(({ title }, at) => h('li', { key: `${address}#${at}`, style: { color: TONES.bad } }, say('publishing.feedRefused', { address, title }))),
         ]))) : null,
+      sources.length > 0 ? h('section', { 'data-sources': '' },
+        h('h3', { style: { margin: '12px 0 4px', font: '600 15px/1.3 system-ui, sans-serif' } }, say('publishing.sources')),
+        h('ul', { style: LIST }, sources.flatMap(({ name, label, failure, stale, successAt, refused = { posts: [], datasets: [] } }) => {
+          const source = labelShown(label);
+          return [
+            ...(failure ? [h('li', { key: `${name}#failure`, style: { color: TONES.bad } }, say('publishing.sourceFailed', { source, at: momentShown(failure.at), reason: sourceFailureShown(failure) }))] : []),
+            ...(stale ? [h('li', { key: `${name}#stale`, style: { color: TONES.bad } }, successAt ? say('publishing.sourceStale', { source, at: momentShown(successAt) }) : say('publishing.sourceStaleNever', { source }))] : []),
+            ...refused.posts.map(({ path, title }) => h('li', { key: `${name}#${path}`, style: { color: TONES.bad } }, say('publishing.sourceRefusedPost', { source, title }))),
+            ...refused.datasets.map(({ name: dataset, label: datasetLabel }) => h('li', { key: `${name}#${dataset}`, style: { color: TONES.bad } }, say('publishing.sourceRefusedDataset', { source, dataset: labelShown(datasetLabel) }))),
+          ];
+        }))) : null,
       foreseen.length > 0 ? h('section', { 'data-foreseen': '' },
         h('h3', { style: { margin: '12px 0 4px', font: '600 15px/1.3 system-ui, sans-serif' } }, say('publishing.foreseen')),
         h('ul', { style: { ...LIST, listStyle: 'none', marginInlineStart: 0 } }, foreseen.map((post) => h('li', { key: post.file },

@@ -112,7 +112,8 @@ const shares = shareBuilds({
   folder: '/share-releases',
   code,
   record: () => control.record(),
-  make: shareBuild({ source, content, siteFolder: SITE_FOLDER, roles, intake, astro }),
+  // When each data source last succeeded, as the public build that made the release in use knew it.
+  make: shareBuild({ source, content, siteFolder: SITE_FOLDER, roles, intake, astro, successes: () => control.record()?.release?.fingerprint?.sources ?? {} }),
   work: shareWorkFolders(SITE_FOLDER),
 });
 shares.start();
