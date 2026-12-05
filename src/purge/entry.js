@@ -267,6 +267,7 @@ function ledgerWithout(bytes, { kind, key, id, files }) {
   };
   if (kind === 'post') for (const part of ['posts', 'awaited', 'released']) without(part, key);
   if (kind === 'term') without('terms', id);
+  if (kind === 'document') without('entries', id);
   const document = kind === 'document' ? ledger.documents?.[id] : null;
   if (document && document.address !== null) {
     ledger.documents = { ...ledger.documents, [id]: { ...document, address: null } };
@@ -275,6 +276,12 @@ function ledgerWithout(bytes, { kind, key, id, files }) {
   for (const [path, hash] of Object.entries(ledger.files ?? {})) {
     if (files.has(hash)) {
       ledger.files[path] = files.get(hash);
+      changed = true;
+    }
+  }
+  for (const [one, entry] of Object.entries(ledger.entries ?? {})) {
+    if (files.has(entry?.source)) {
+      ledger.entries[one] = { ...entry, source: files.get(entry.source) };
       changed = true;
     }
   }

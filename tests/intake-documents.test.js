@@ -81,6 +81,86 @@ const contentsOf = (result, path) => {
 const frontmatter = (text) => Object.fromEntries(text.split('---\n')[1].trim().split('\n').map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 2)]));
 const words = (key) => new RegExp(`^${CATALOGUES.en[`refusal.${key}`].replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '[\\s\\S]*')}$`);
 
+// The same site with a data source that writes reports, and so attaches documents to them.
+const withSource = {
+  ...site,
+  sources: { exchange: { label: 'Stock exchange', module: 'sources/exchange.js', types: ['report'], every: 15, staleAfter: 60 } },
+};
+const ENTRY = `document-library/${ANNUAL}.json`;
+const pushed = (login, ...paths) => Object.fromEntries(paths.map((path) => [path, { by: login, admin: false, reviewer: false, feedReader: false }]));
+const sourced = (more = {}) => report({ file: ANNUAL, source: { name: 'exchange', item: 'report-1', version: 'v1' }, ...more });
+
+// A history of builds on `given`, each from the ledger the last left: each step the files beside
+// the post, its changes, and the originals in the source's LFS.
+function history(given, ...steps) {
+  let ledger = null;
+  return steps.map(([files, changes, originals]) => {
+    const present = Object.fromEntries(Object.entries({ ...library({ [ANNUAL]: entry() }), ...files }).filter(([, contents]) => contents !== undefined));
+    const result = run(present, given, { ledger, changes, documents: seam(originals).documents });
+    ledger = result.ledger;
+    return result;
+  });
+}
+
+describe('a document a data source\'s account changed', () => {
+  test('is the site\'s where the account added it, and the ledger remembers it as the source\'s', () => {
+    const [result] = history(withSource, [{ [THE_POST]: sourced() }, pushed('source-exchange', THE_POST, ENTRY, ORIGINAL)]);
+    assert.deepEqual(result.refusals, []);
+    assert.ok(contentsOf(result, 'documents/annual-report-2026.pdf'));
+    assert.equal(result.ledger.entries[ANNUAL].fromSource, 'exchange');
+  });
+
+  test('is the site\'s where the account changed an entry and an original its source wrote', () => {
+    const [, result] = history(
+      withSource,
+      [{ [THE_POST]: sourced() }, pushed('source-exchange', THE_POST, ENTRY, ORIGINAL)],
+      [{ [THE_POST]: sourced(), ...library({ [ANNUAL]: entry({ title: 'Annual report 2026, corrected' }) }) }, pushed('source-exchange', THE_POST, ENTRY, ORIGINAL), { [ORIGINAL]: pdf('the corrected report') }],
+    );
+    assert.deepEqual(result.refusals, []);
+    assert.ok(contentsOf(result, 'documents/annual-report-2026.pdf').equals(pdf('the corrected report')));
+  });
+
+  test('is none the site takes where the account changed an entry an Editor wrote, naming the account and the entry', () => {
+    const [, result] = history(
+      withSource,
+      [{ [THE_POST]: report({ file: ANNUAL }) }, pushed('ebba', THE_POST, ENTRY, ORIGINAL)],
+      [{ [THE_POST]: report({ file: ANNUAL }), ...library({ [ANNUAL]: entry({ title: 'Taken over' }) }) }, pushed('source-exchange', ENTRY)],
+    );
+    const found = result.refusals.find((one) => one.name === 'refusal.source-account');
+    assert.deepEqual(found?.values, { by: 'source-exchange', file: ENTRY });
+    assert.ok(result.keep.includes('reports/annual.md'));
+    assert.equal(result.ledger.entries[ANNUAL].fromSource, undefined);
+  });
+
+  test('is none the site takes where the account changed an original whose entry an Editor wrote', () => {
+    const [, result] = history(
+      withSource,
+      [{ [THE_POST]: report({ file: ANNUAL }) }, pushed('ebba', THE_POST, ENTRY, ORIGINAL)],
+      [{ [THE_POST]: report({ file: ANNUAL }) }, pushed('source-exchange', ORIGINAL), { [ORIGINAL]: pdf('replaced') }],
+    );
+    const found = result.refusals.find((one) => one.name === 'refusal.source-account');
+    assert.deepEqual(found?.values, { by: 'source-exchange', file: ORIGINAL });
+    assert.equal(contentsOf(result, 'documents/annual-report-2026.pdf'), undefined);
+  });
+
+  test('stays where the account deleted an entry an Editor wrote, naming the account', () => {
+    const [, result] = history(
+      withSource,
+      [{ [THE_POST]: report({ file: ANNUAL }) }, pushed('ebba', THE_POST, ENTRY, ORIGINAL)],
+      [{ [THE_POST]: report({ file: ANNUAL }), [ENTRY]: undefined }, pushed('source-exchange', ENTRY)],
+    );
+    const found = result.refusals.find((one) => one.name === 'refusal.source-account');
+    assert.deepEqual(found?.values, { by: 'source-exchange', file: ENTRY });
+    assert.ok(result.ledger.entries[ANNUAL], 'the ledger still knows the entry as the Editor\'s');
+  });
+
+  test('is none the site takes where the account of a source taken out added it', () => {
+    const [result] = history(site, [{ [THE_POST]: report({ file: ANNUAL }) }, { ...pushed('ebba', THE_POST), ...pushed('source-exchange', ENTRY, ORIGINAL) }]);
+    const found = result.refusals.find((one) => one.name === 'refusal.source-account');
+    assert.deepEqual(found?.values, { by: 'source-exchange', file: ENTRY });
+  });
+});
+
 describe('a document a published post names', () => {
   test('is published as its original\'s bytes at its slug, beside its facts, and the field holds its address', () => {
     const result = build({ [THE_POST]: report({ file: ANNUAL }) });

@@ -4,8 +4,9 @@
 // original's size and hash through the seam, from its LFS pointer, and asks for its first bytes
 // only for a document a published post names, and for the whole only when the file is written.
 
-import { documentAddress, documentFile, documentName, documentOfAddress, DOCUMENTS_FOLDER, documentTypeOf, factsFile, factsText, MOST_DOCUMENT_BYTES, originalType, PDF, readDocumentEntry } from '../format/documents.js';
+import { DOCUMENT_LIBRARY_FOLDER, documentAddress, documentFile, documentName, documentOfAddress, DOCUMENTS_FOLDER, documentTypeOf, factsFile, factsText, MOST_DOCUMENT_BYTES, originalType, PDF, readDocumentEntry } from '../format/documents.js';
 import { masterFor } from './hands.js';
+import { sourceEntryProblem } from './source-accounts.js';
 import { fieldValued, say } from './words.js';
 
 // A type of document as a refusal names it, its word in the reader's language.
@@ -23,7 +24,7 @@ export function entryDocument(run, id) {
 
 function readDocument(run, id) {
   const source = run.source.documents.get(id);
-  if (!source) return { reason: say('refusal.document-gone', { id }) };
+  if (!source) return { reason: sourceEntryProblem(id, `${DOCUMENT_LIBRARY_FOLDER}/${id}.json`, null, run) ?? say('refusal.document-gone', { id }) };
   if (source.held) return { reason: source.held };
   const locales = run.site.languages.map(({ locale }) => locale);
   const entry = readDocumentEntry(source.value, locales);

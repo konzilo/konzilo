@@ -32,7 +32,7 @@ import { aboutPost, groupBy, inBody, ofPost, refuse } from './run.js';
 import { chosenIn } from './settings.js';
 import { consentFile, menuFiles, notFoundFiles, redirectsFile, settingsFiles } from './site-files.js';
 import { readSource, sha256 } from './source.js';
-import { heldChange, heldReason, sourceHolding, sourcePostProblem, withSourceAccounts } from './source-accounts.js';
+import { heldChange, heldReason, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, withSourceAccounts } from './source-accounts.js';
 import { nameIn, readTerms, termFiles, termSourceIn } from './terms.js';
 import { reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
 import { fieldValued, named, say } from './words.js';
@@ -115,8 +115,8 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     several: site.languages.length > 1,
     ledger: ledger === null ? emptyLedger() : normalLedger(ledger),
     changes,
-    images: heldFromReviewers(images, changes),
-    documents: heldFromReviewers(documents, changes),
+    images: heldOriginals(images, changes),
+    documents: heldOriginals(documents, changes),
     adminHost,
     publicHosts,
     reader,
@@ -130,6 +130,12 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     warnings: [],
     refusals: [],
     source: readSource(files, site),
+  };
+  // An original a source's account changed where it may not is none the site takes either.
+  const originals = run.documents;
+  run.documents = (path) => {
+    const held = sourceOriginalProblem(path, { ...run, entries: run.source.documents });
+    return held ? { reason: held } : originals(path);
   };
   run.refusals.push(...run.source.refusals);
   readDocumentLibrary(run);
@@ -155,14 +161,15 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
   return run;
 }
 
-// The document library's entries: one a Reviewer changed is none the site takes, and the posts that
-// name it are refused, naming it; and the entries by the slug each gives, of which two with one are
-// refused (documents.js).
+// The document library's entries: one a Reviewer changed, or a source's account where it may not
+// (source-accounts.js), is none the site takes, and the posts that name it are refused, naming it;
+// and the entries by the slug each gives, of which two with one are refused (documents.js).
 function readDocumentLibrary(run) {
   run.documentSlugs = new Map();
   for (const entry of run.source.documents.values()) {
-    const change = reviewersChange(run, entry.path);
-    if (change) entry.held = reviewerReason(change, entry.path);
+    const change = heldChangeAt(run, entry.path);
+    const held = change ? heldReason(change, entry.path) : sourceEntryProblem(entry.id, entry.path, entry.hash, run);
+    if (held) entry.held = held;
     const slug = entrySlug(entry.value);
     if (slug === null) continue;
     run.documentSlugs.set(slug, [...(run.documentSlugs.get(slug) ?? []), entry.id]);
@@ -174,21 +181,20 @@ const PROTECTED = (path) => path === 'settings.json' || path === 'redirects.json
 // A Reviewer reads the site and changes nothing in it (ADR 0008), and a data source's account
 // changes nothing but what its source writes (source-accounts.js): the last change to a source
 // file, whatever its kind, where it is one of theirs that is never meant, or null.
-const reviewersChange = (run, path) => heldChange(run.changes?.[path]);
-const reviewerReason = heldReason;
+const heldChangeAt = (run, path) => heldChange(run.changes?.[path]);
 
-// An original a Reviewer changed is none the site takes: the posts and settings that show it are
-// refused, naming it.
-const heldFromReviewers = (images, changes) => (path) => (heldChange(changes?.[path]) ? { reason: heldReason(changes[path], path) } : images(path));
+// An original a Reviewer changed, or a source's account where it changes nothing, is none the site
+// takes: the posts and settings that show it are refused, naming it.
+const heldOriginals = (images, changes) => (path) => (heldChange(changes?.[path]) ? { reason: heldReason(changes[path], path) } : images(path));
 
 // Why a Reviewer's or a non-Admin's change to one of an Admin's files is refused, or null. A file
 // back at what was last accepted is no change, whoever touched it last.
 function adminProblem(run, path) {
   const change = run.changes?.[path];
-  const reviewer = reviewersChange(run, path);
-  if (!change || (change.admin !== false && !reviewer)) return null;
+  const held = heldChangeAt(run, path);
+  if (!change || (change.admin !== false && !held)) return null;
   if (run.source.hashes.get(path) === run.ledger.files[path]) return null;
-  if (reviewer) return reviewerReason(reviewer, path);
+  if (held) return heldReason(held, path);
   return say('refusal.admin-file', { by: change.by ?? say('about.someone'), file: path });
 }
 
@@ -231,10 +237,10 @@ function legalChangedBy(post, run) {
   return change;
 }
 
-// A post's source changed by a Reviewer, which is not back at what was last accepted: the
-// change, or null.
-function reviewersPost(post, run) {
-  const change = reviewersChange(run, post.path);
+// A post's source changed by a Reviewer, or by a source's account where it changes nothing, which
+// is not back at what was last accepted: the change, or null.
+function heldPost(post, run) {
+  const change = heldChangeAt(run, post.path);
   if (!change || post.hash === run.ledger.posts[post.key]?.source) return null;
   return change;
 }
@@ -273,7 +279,7 @@ function holdPostsTaken(run) {
     const legal = run.chosen.legalPages.includes(id) && run.changes?.[path]?.admin === false;
     const feed = entry.fromFeed === true && run.changes?.[path] && !feedReaderLets(run.changes[path]);
     const sourced = sourcePostProblem({ path, key, type, gone: true }, run) !== null;
-    if (!legal && !feed && !sourced && !reviewersChange(run, path)) continue;
+    if (!legal && !feed && !sourced && !heldChangeAt(run, path)) continue;
     const tag = key.includes('/') ? key.split('/')[0] : null;
     source.posts.push({ key, id, tag, language: tag ? site.languages.find((one) => one.tag === tag) ?? null : site.languages[0] ?? null, type, path, hash: null, fields: {}, body: '', bodyLine: 1, title: entry.title, gone: true });
   }
@@ -309,12 +315,12 @@ function ownStateOf(post, run) {
   post.on = false;
   // Nothing a Reviewer changed goes on the site, and nothing they took away leaves it, so this
   // comes first of all.
-  const reviewer = reviewersPost(post, run);
-  if (reviewer) {
+  const held = heldPost(post, run);
+  if (held) {
     post.on = true;
     post.held = true;
     post.notFound = run.chosen.notFound === post.id;
-    refuse(run, post, { reason: reviewerReason(reviewer, post.path) });
+    refuse(run, post, { reason: heldReason(held, post.path) });
     return;
   }
   // Nor does anything anyone but the feed reader changed in a feed's post.
