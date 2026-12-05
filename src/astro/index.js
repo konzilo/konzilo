@@ -135,6 +135,7 @@ import { INTEGRATION_NAME } from './integration-name.js';
 
 export { bodyTree } from './body-tree.js';
 export { collections } from './collections.js';
+export { dataset } from './datasets.js';
 export { publicSite } from './public-site.js';
 export { securityHeaders } from './security-headers.js';
 export { contentSecurityPolicy, policyText, releaseCode } from './content-security-policy.js';

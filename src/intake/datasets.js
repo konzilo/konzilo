@@ -6,6 +6,7 @@
 // Datasets stand apart from the posts: none of them changes what another, or a post, publishes.
 
 import { datasetFile, datasetNameOf, writtenDataset } from '../format/datasets.js';
+import { sha256 } from './source.js';
 import { named, say } from './words.js';
 
 const asText = (contents) => (typeof contents === 'string' ? contents : Buffer.from(contents).toString('utf8'));
@@ -34,4 +35,24 @@ export function readDatasets(files, site) {
     if (!Object.hasOwn(site.datasets, name)) result.warnings.push(named({ file: path, reason: say('warning.dataset-undeclared', { dataset: name }) }));
   }
   return result;
+}
+
+// The ledger's datasets: each declared dataset by its name, { hash, changed }, the SHA-256 of its
+// content file and the moment its rows last changed, `now` where the file written differs from the
+// one last published, and as it was where it is the same or the dataset is refused, so that a
+// template is told when its rows last changed (dataset() of astro/datasets.js). A dataset the site
+// no longer declares leaves it. `previous`: the ledger's datasets before, or undefined.
+export function datasetsLedger(previous = {}, datasets, now) {
+  const entries = {};
+  const kept = new Set(datasets.keep);
+  for (const path of [...kept].sort()) {
+    const name = datasetNameOf(path);
+    if (previous[name]) entries[name] = previous[name];
+  }
+  for (const { path, contents } of datasets.files) {
+    const name = datasetNameOf(path);
+    const hash = sha256(contents);
+    entries[name] = previous[name]?.hash === hash ? previous[name] : { hash, changed: now };
+  }
+  return Object.fromEntries(Object.entries(entries).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }

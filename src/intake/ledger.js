@@ -36,6 +36,7 @@ export function normalLedger(given) {
     ...(Array.isArray(given.sets) ? { sets: given.sets.filter((set) => Array.isArray(set) && set.every((id) => typeof id === 'string')) } : {}),
     terms: isObject(given.terms) ? given.terms : empty.terms,
     ...(isObject(given.documents) ? { documents: given.documents } : {}),
+    ...(isObject(given.datasets) ? { datasets: given.datasets } : {}),
     files: isObject(given.files) ? given.files : empty.files,
     chosen: isObject(given.chosen) ? { legalPages: given.chosen.legalPages ?? [], notFound: given.chosen.notFound ?? null, startPage: given.chosen.startPage ?? null } : empty.chosen,
     settingsMedia: Array.isArray(given.settingsMedia) ? given.settingsMedia : empty.settingsMedia,

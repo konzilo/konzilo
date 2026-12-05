@@ -20,7 +20,7 @@ import { valueShown } from '../refusals.js';
 import { siteDescription, TRANSLATION_KEY_PATTERN } from '../site-description.js';
 import { addressWanted, allOthers, copiedOthers, earlier, holdAddresses, oldAddressesOf } from './addresses.js';
 import { alignTranslations } from './alike.js';
-import { readDatasets } from './datasets.js';
+import { datasetsLedger, readDatasets } from './datasets.js';
 import { climb, contextFor, handsFor } from './hands.js';
 import { emptyLedger, lapsedOf, ledgerFile, nextLedger, normalLedger, withReleased } from './ledger.js';
 import { bodyProblems, fieldsOf, fileText, momentOf, otherAddressesIn, publishedHash, slugOf, writtenBody } from './post-file.js';
@@ -642,7 +642,7 @@ function assemble(run, datasets) {
     for (const warning of post.written.warnings) run.warnings.push(ofPost(post, warning));
   }
   const next = source.posts.map((post) => post.waiting).filter(Boolean).sort()[0] ?? null;
-  const updated = nextLedger(run, settings);
+  const updated = withDatasets(nextLedger(run, settings), datasetsLedger(ledger.datasets, datasets, run.nowText));
   for (const [path, contents] of masters) if (contents !== undefined) files.set(path, contents);
   for (const [path, file] of documents) files.set(path, file);
   files.set(POST_IDS_FILE, ledgerFile(updated));
@@ -685,6 +685,12 @@ function assemble(run, datasets) {
     termPages: [...(run.termPages ?? [])].map(([key, { term, tag, address }]) => ({ file: termSourceIn(term, tag), title: tag ? nameIn(term, tag) || term.label : term.label, address, ...(run.termOld?.get(key) ? { oldAddresses: [...run.termOld.get(key)].sort() } : {}) })),
     next,
   };
+}
+
+// The ledger with its datasets, which it names only where there is one.
+function withDatasets(ledger, datasets) {
+  const { datasets: _, ...rest } = ledger;
+  return Object.keys(datasets).length === 0 ? rest : { ...rest, datasets };
 }
 
 export { deletion } from './guard.js';
