@@ -4,12 +4,12 @@
 // nothing it started is left running.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 
-import { runSource } from '../src/sources/run.js';
+import { endLeftOver, runSource } from '../src/sources/run.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-source-run-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -29,6 +29,12 @@ const running = (pid) => {
   } catch {
     return false;
   }
+};
+// Whether a process ended is gone within a second: one killed is still found until whatever took it
+// in has reaped it, which a busy machine may take a moment to do.
+const goneSoon = async (pid) => {
+  for (const deadline = Date.now() + 1000; Date.now() < deadline; await new Promise((go) => setTimeout(go, 20))) if (!running(pid)) return true;
+  return !running(pid);
 };
 
 describe('a run of a data source', () => {
@@ -80,8 +86,8 @@ describe('a run of a data source', () => {
     assert.deepEqual(await run(module, { timeLimit: 1500 }), { failure: 'timeout' });
     assert.ok(Date.now() - started < 10_000);
     const [own, sleeper] = JSON.parse(readFileSync(pids, 'utf8'));
-    assert.equal(running(own), false, 'the run\'s process');
-    assert.equal(running(sleeper), false, 'a process the module started');
+    assert.equal(await goneSoon(own), true, 'the run\'s process');
+    assert.equal(await goneSoon(sleeper), true, 'a process the module started');
   });
 
   test('leaves nothing running after a run that answered, though the module left work behind', async () => {
@@ -98,8 +104,30 @@ describe('a run of a data source', () => {
     `);
     assert.deepEqual(await run(module), { answer: { state: 1 } });
     const [own, sleeper] = JSON.parse(readFileSync(pids, 'utf8'));
-    assert.equal(running(own), false);
-    assert.equal(running(sleeper), false);
+    assert.equal(await goneSoon(own), true);
+    assert.equal(await goneSoon(sleeper), true);
+  });
+
+  test('ends what the module left over where it is told how, once the run\'s process has ended and before it answers', async () => {
+    const pids = join(folder, 'after-pids');
+    const module = moduleOf('detaches', `
+      import { spawn } from 'node:child_process';
+      import { writeFileSync } from 'node:fs';
+      export function read() {
+        const sleeper = spawn('sleep', ['30'], { stdio: 'ignore', detached: true });
+        sleeper.unref();
+        writeFileSync(${JSON.stringify(pids)}, JSON.stringify([process.pid, sleeper.pid]));
+        return { state: 1 };
+      }
+    `);
+    let seen = null;
+    const result = await run(module, { afterRun: () => {
+      const [own, sleeper] = JSON.parse(readFileSync(pids, 'utf8'));
+      seen = { own: running(own), sleeper: running(sleeper) };
+      process.kill(sleeper, 'SIGKILL');
+    } });
+    assert.deepEqual(result, { answer: { state: 1 } });
+    assert.deepEqual(seen, { own: false, sleeper: true }, 'a process in a session of its own outlives the run\'s group');
   });
 
   test('gives threw with the module\'s message for a module that throws, or rejects', async () => {
@@ -177,5 +205,64 @@ describe('a run of a data source', () => {
     const result = await run(moduleOf('circular', 'export function read() { const answer = { state: null }; answer.self = answer; return answer; }'));
     assert.equal(result.failure, 'invalid');
     assert.deepEqual(result.reasons.map(({ reason }) => reason.name), ['sourceAnswer.invalidJson']);
+  });
+});
+
+describe('what a run left over in the container', () => {
+  // A folder as /proc lays out the processes: each by its ID, with its `stat`, of which the
+  // parent's ID is the fourth field, after a name in brackets that may hold spaces and brackets.
+  const processes = (tree) => {
+    const proc = mkdtempSync(join(folder, 'proc-'));
+    mkdirSync(join(proc, 'self'));
+    for (const [pid, [name, parent]] of Object.entries(tree)) {
+      mkdirSync(join(proc, pid));
+      writeFileSync(join(proc, pid, 'stat'), `${pid} (${name}) S ${parent} ${pid} ${pid} 0 -1 4194560 0 0\n`);
+    }
+    return proc;
+  };
+
+  test('is ended, every process but the container\'s first, the program and its own, and what is run in the container from outside', () => {
+    const proc = processes({
+      1: ['docker-init', 0],
+      7: ['node', 1],
+      8: ['sh', 7],
+      20: ['node', 1],
+      21: ['sleep', 20],
+      30: ['test', 0],
+      31: ['sh', 30],
+      40: ['a (strange) name)', 1],
+    });
+    const killed = [];
+    endLeftOver({ proc, self: 7, kill: (pid, signal) => {
+      killed.push([pid, signal]);
+      rmSync(join(proc, String(pid)), { recursive: true });
+    } });
+    assert.deepEqual(killed.sort(([a], [b]) => a - b), [[20, 'SIGKILL'], [21, 'SIGKILL'], [40, 'SIGKILL']]);
+  });
+
+  test('is ended again, as long as it starts more, a few rounds at most', () => {
+    const proc = processes({ 1: ['docker-init', 0], 7: ['node', 1], 20: ['node', 1] });
+    let next = 100;
+    const killed = [];
+    endLeftOver({ proc, self: 7, kill: (pid) => {
+      killed.push(pid);
+      rmSync(join(proc, String(pid)), { recursive: true });
+      if (next < 103) {
+        mkdirSync(join(proc, String(next)));
+        writeFileSync(join(proc, String(next), 'stat'), `${next} (node) S 1 0 0\n`);
+        next += 1;
+      }
+    } });
+    assert.deepEqual(killed, [20, 100, 101, 102]);
+  });
+
+  test('passes over a process gone before it was read or ended', () => {
+    const proc = processes({ 1: ['docker-init', 0], 7: ['node', 1], 20: ['node', 1] });
+    mkdirSync(join(proc, '25'));
+    assert.doesNotThrow(() => endLeftOver({ proc, self: 7, kill: () => {
+      const error = new Error('no such process');
+      error.code = 'ESRCH';
+      throw error;
+    } }));
   });
 });
