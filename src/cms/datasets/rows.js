@@ -20,9 +20,18 @@ const refused = (name, values = {}) => ({ refusal: { name, values } });
 // Whether a column holds a number, a `number` column or an `integer` one.
 const numeric = (column) => column.type === 'number' || column.type === 'integer';
 
+// The interface language's way of writing a number, made once for each language, since the table
+// writes one for each figure of up to 100,000 rows as it is searched.
+const formats = new Map();
+const formatOf = () => {
+  const tag = languageTag();
+  if (!formats.has(tag)) formats.set(tag, new Intl.NumberFormat(tag));
+  return formats.get(tag);
+};
+
 // The interface language's sign of `type`, `decimal`, `group` or `minusSign`, as Intl writes a
 // number in it.
-const signOf = (type) => new Intl.NumberFormat(languageTag()).formatToParts(-1234.5).find((part) => part.type === type)?.value ?? '';
+const signOf = (type) => formatOf().formatToParts(-1234.5).find((part) => part.type === type)?.value ?? '';
 
 // A number as its control holds it: its cell's digits, with the interface language's decimal mark,
 // a comma in Swedish, and no grouping, which a person typing it would have to keep.
@@ -33,7 +42,7 @@ const typedNumber = (cell) => cell.replace('.', signOf('decimal'));
 // that no digit is rounded away.
 function numberShown(cell) {
   const [, minus, whole, fraction] = /^(-?)(\d+)(?:\.(\d+))?$/.exec(cell);
-  const grouped = new Intl.NumberFormat(languageTag()).format(BigInt(whole));
+  const grouped = formatOf().format(BigInt(whole));
   return `${minus ? signOf('minusSign') : ''}${grouped}${fraction ? `${signOf('decimal')}${fraction}` : ''}`;
 }
 
