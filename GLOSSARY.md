@@ -26,7 +26,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Operator**: The person at Kntnt who runs the hosting layer's servers and may run every job on them. _Avoid_: admin, sysadmin.
 
-**Machine account**: A Forgejo account that a program uses, enrolled with a second factor like any other: one read-only per site for the builder and the service, and the feed reader's, which writes the posts made from a feed.
+**Machine account**: A Forgejo account that a program uses, enrolled with a second factor like any other: one read-only per site for the builder and the service, the feed reader's, which writes the posts made from a feed, and one per data source, `source-<name>`, which writes what its source gives and alone may change it.
 
 ## Sites
 
@@ -154,7 +154,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Data source**: A module of a site's own, in Swedish *datakälla*, declared in its site description, which the core runs on a schedule in a container of its own and whose answer, posts, rows and documents, it saves under the source's own machine account, `source-<name>`, through the intake; an Admin sets it and sees how its runs go on the *Sources* page, in Swedish *Datakällor*. _Avoid_: importer, integration, plugin, connector.
 
-**Post made from a source**: A published post a data source wrote, in Swedish *post från en datakälla*, known by the source's own key for it: it follows the source's corrections, is deleted when the source withdraws it, and no Editor changes, unpublishes or deletes it. _Avoid_: imported post.
+**Post made from a source**: A published post a data source wrote, in Swedish *post från en datakälla*, known by the source's own key for it: it follows the source's corrections, is deleted when the source withdraws it, and no Editor changes, unpublishes or deletes it. When its source is taken out of the site description it becomes a post like any other. _Avoid_: imported post.
 
 **Deleted post**: A post whose source file a save removed, which the source history keeps until it is purged; an Editor finds it on the *Deleted* page, in Swedish *Raderat*, reads it with its revisions, and restores it as a draft under its own ID, its revisions following it back. A term, an image library entry or a document library entry is deleted and restored alike. _Avoid_: trashed, archived; trash, bin.
 
