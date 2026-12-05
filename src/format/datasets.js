@@ -340,6 +340,40 @@ export function readDataset(text, dataset, languages, { states = false } = {}) {
   return { rows: rows.sort((a, b) => compareRows(a, b, dataset.key)), problems };
 }
 
+// A dataset's rows read from its content file, `text`, by the file's own header, against the
+// dataset's declaration as it is now, on a site in `languages`: the rows in key order, or null where
+// the text cannot be read as CSV or a row holds more or fewer values than its header. A content file
+// is in the exact form of the declaration it was written by, which is the one now, but for a dataset
+// refused since its declaration changed, whose last file stays (ADR 0027): so a column the file
+// holds and the declaration no longer has is left out, a declared column the file lacks gives null,
+// and a value that does not fit its column's type now gives null, so that a template still reads the
+// rows last published.
+export function contentRows(text, dataset, languages) {
+  if (text.replace(/^\uFEFF/, '').trim() === '') return [];
+  const read = recordsOf(text);
+  if (read.unclosed) return null;
+  const [head, ...body] = read.records.filter((record) => !record.blank);
+  const given = head.cells.map((cell) => cell.trim());
+  const wanted = headerOf(dataset, languages);
+  const rows = [];
+  for (const record of body) {
+    if (record.cells.length !== given.length) return null;
+    const cells = record.cells.map((cell) => cell.trim());
+    const valueOf = ({ cell: name, column }) => {
+      const cell = given.includes(name) ? cells[given.indexOf(name)] : '';
+      const value = cell === '' ? null : readers[column.type](cell);
+      return value === null || value.reason ? null : value.value;
+    };
+    const values = {};
+    for (const column of dataset.columns) {
+      const each = wanted.filter((one) => one.column === column);
+      values[column.name] = each[0].locale === null ? valueOf(each[0]) : Object.fromEntries(each.map((one) => [one.locale, valueOf(one)]));
+    }
+    rows.push({ line: record.line, values });
+  }
+  return rows.sort((a, b) => compareRows(a, b, dataset.key));
+}
+
 // A row's state from its cells, `given` the header's: { status, date }, or null where a problem is
 // pushed to `problems`, each placed by `where` and the column.
 function stateOf(cells, given, where, problems) {
