@@ -171,7 +171,7 @@ describe('a form locked to the tab that has it open', () => {
         // The first tab is told at once, by name, keeps its changes to read, and saves nothing.
         const notice = ebba.page.getByRole('dialog', { name: 'Your form was taken over' });
         await notice.waitFor({ timeout: 10_000 });
-        assert.match(await notice.textContent(), /anna took over this form at /);
+        assert.match(await notice.textContent(), /anna took over this form on /);
         await notice.getByRole('button', { name: 'OK' }).click();
         assert.equal(await ebbasField.inputValue(), 'Unsaved words in the first tab');
         assert.equal(await ebbasField.isEditable(), false);

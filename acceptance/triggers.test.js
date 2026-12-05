@@ -245,9 +245,9 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await section.getByRole('heading', { name: 'Scheduled posts that will be refused' }).waitFor();
       await section.getByRole('link', { name: 'The harbour opens' }).waitFor();
       const said = await section.textContent();
-      assert.match(said, /Scheduled: goes live .*2999.*\. It will be refused at .*2999.*:/);
+      assert.match(said, /Scheduled: goes live .*2999.*\. It will be refused on .*2999.*:/);
       assert.match(said, /the address \/the-harbour-opens\/ belongs to ‘Another post’; change this post’s slug or parent/);
-      await page.getByRole('row', { name: /The harbour opens/ }).getByText(/It will be refused at/).waitFor();
+      await page.getByRole('row', { name: /The harbour opens/ }).getByText(/It will be refused on/).waitFor();
       await page.context().unroute('**/_konzilo/status');
     });
 
