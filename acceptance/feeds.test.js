@@ -302,7 +302,7 @@ describe('incoming feeds', () => {
     serve('news.rss', 'STATUS 500\n');
     await go(ebba.page, '#/pages/publishing');
     // The page asks how publishing stands again by itself, every 15 seconds.
-    const failure = ebba.page.getByText(`The feed ${RSS} could not be read at`);
+    const failure = ebba.page.getByText(`The feed ${RSS} could not be read on`);
     await failure.waitFor({ timeout: 240_000 });
     assert.match(await failure.textContent(), /it answered with the status 500/);
 
