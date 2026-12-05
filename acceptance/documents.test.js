@@ -171,6 +171,35 @@ describe('a document', () => {
     assert.equal(await blobOf('content', 'documents/drafted.pdf'), null);
   });
 
+  // ADR 0081: an image document goes the way of a PDF, its own type in its address and its headers.
+  test('an image document a published report names is published at its slug and its type, in Git LFS in the content repository, and served with its own Content-Type', { timeout: 900_000 }, async () => {
+    const CHART = await sharp({ create: { width: 4, height: 3, channels: 3, background: '#2a6f97' } }).png().toBuffer();
+    await save('Add a report and its chart', {
+      'document-library/d0c0000000a1.json': JSON.stringify({ title: 'Share price chart', slug: 'share-price-chart', file: '/documents/share-price-chart-0123456789.png' }),
+      'documents/share-price-chart-0123456789.png': CHART,
+      'reports/ffffffffffff.md': '---\ntitle: The chart\nslug: the-chart\nstatus: published\nfile: d0c0000000a1\n---\n\nThe price in a picture.\n',
+    });
+    assert.match((await blobOf('source', 'documents/share-price-chart-0123456789.png')).toString(), pointerTo(CHART), 'the source keeps it in Git LFS');
+    const facts = await until('the chart\'s facts in the content repository', () => blobOf('content', 'documents/share-price-chart.json'), 600_000);
+    assert.deepEqual(JSON.parse(facts.toString()), { title: 'Share price chart', type: 'png', size: CHART.length, pages: null, hash: sha(CHART), cover: null });
+    assert.match((await blobOf('content', 'documents/share-price-chart.png')).toString(), pointerTo(CHART), 'an LFS pointer in the content repository');
+    const object = await api(`/repos/${site.name}/content/media/documents/share-price-chart.png`);
+    assert.equal(object.status, 200);
+    assert.ok(Buffer.from(await object.arrayBuffer()).equals(CHART), 'its LFS object was pushed with it');
+    assert.match((await blobOf('content', '.gitattributes')).toString(), /^documents\/\*\.png filter=lfs diff=lfs merge=lfs -text$/m);
+    const response = await until('the chart on the public site', async () => {
+      const answer = await get(DOCUMENT('/documents/share-price-chart.png'));
+      return answer.status === 200 ? answer : null;
+    }, 600_000);
+    assert.ok(Buffer.from(await response.arrayBuffer()).equals(CHART));
+    assert.equal(response.headers.get('Content-Type'), 'image/png');
+    assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.equal(response.headers.get('Content-Security-Policy'), 'sandbox');
+    assert.equal(response.headers.get('Content-Disposition'), 'inline; filename="share-price-chart.png"');
+    assert.equal(response.headers.get('Cache-Control'), 'public, no-cache');
+    assert.equal(response.headers.get('ETag'), `"${sha(CHART)}"`);
+  });
+
   test('a share link\'s build of the draft holds its document, with a document\'s headers, and no other post\'s', async () => {
     const made = await get(`${site.origin.admin}/_konzilo/shares`, { method: 'POST', headers: { authorization: `token ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ path: 'reports/bbbbbbbbbbbb.md' }) });
     assert.equal(made.status, 201, await made.clone().text());

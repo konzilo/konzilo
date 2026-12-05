@@ -419,11 +419,15 @@ describe('an image document', () => {
     assert.ok(refused.keep.includes('documents/a-png.json'));
   });
 
+  // A correction's original is named by its bytes' type, as the editor names it.
+  const PNG_ORIGINAL = 'documents/annual-report-2026-9876543210.png';
+  const correctedLibrary = () => library({ [ANNUAL]: entry({ file: `/${PNG_ORIGINAL}` }), [ANNEX]: annex() });
+
   test('corrected by a file of another type is refused, naming the post and the field, once it has been live', () => {
     const first = build({ [THE_POST]: report({ file: ANNUAL }) });
     const ledger = JSON.parse(written(first)['.post-ids.json']);
-    const corrected = { [ORIGINAL]: png };
-    const result = build({ [THE_POST]: report({ file: ANNUAL }) }, { documents: seam(corrected).documents, ledger });
+    const corrected = { [PNG_ORIGINAL]: png };
+    const result = build({ [THE_POST]: report({ file: ANNUAL }), ...correctedLibrary() }, { documents: seam(corrected).documents, ledger });
     const found = result.refusals.find((one) => one.name === 'refusal.document-type');
     assert.ok(found, JSON.stringify(result.refusals.map((one) => one.name)));
     assert.equal(found.post.id, 'aaaaaaaaaaaa');
@@ -437,8 +441,20 @@ describe('an image document', () => {
   test('of a type an entry has never been live at is taken', () => {
     const draft = build({ [THE_POST]: report({ file: ANNUAL, status: 'draft' }) });
     const ledger = JSON.parse(written(draft)['.post-ids.json']);
-    const result = build({ [THE_POST]: report({ file: ANNUAL }) }, { documents: seam({ [ORIGINAL]: png }).documents, ledger });
+    const result = build({ [THE_POST]: report({ file: ANNUAL }), ...correctedLibrary() }, { documents: seam({ [PNG_ORIGINAL]: png }).documents, ledger });
     assert.deepEqual(result.refusals, []);
     assert.ok(contentsOf(result, 'documents/annual-report-2026.png').equals(png));
+  });
+
+  test('whose original\'s name ends in another type than its bytes are is refused, naming the post and the field', () => {
+    const result = build({ [THE_POST]: report({ file: ANNUAL }) }, { documents: seam({ [ORIGINAL]: png }).documents });
+    const found = result.refusals.find((one) => one.name === 'refusal.document-name-type');
+    assert.ok(found, JSON.stringify(result.refusals.map((one) => one.name)));
+    assert.equal(found.post.id, 'aaaaaaaaaaaa');
+    assert.equal(found.field.name, 'file');
+    assert.match(found.reason, words('document-name-type'));
+    assert.match(found.reason, /annual-report-2026-0123456789\.pdf/);
+    assert.match(found.reason, /PNG/);
+    assert.match(reasonIn('sv', found), /PNG/);
   });
 });

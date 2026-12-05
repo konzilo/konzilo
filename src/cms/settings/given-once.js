@@ -7,12 +7,10 @@
 // so that from then on the page draws it in each language, where the Admin can read, change or
 // clear it (register.js).
 
-import { isObject } from '../../checks.js';
+import { filled, isObject } from '../../checks.js';
 
 // The mark on the settings page's field of a translated setting (config.js).
 export const TRANSLATED_SETTING = 'translatedSetting';
-
-const filled = (value) => typeof value === 'string' && value.trim() !== '';
 
 // The translated settings among `fields`, the settings page's fields as the configuration declares
 // them, each { path, locales }: its key path, a name for each level, and the locales of its texts.
