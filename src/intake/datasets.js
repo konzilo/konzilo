@@ -21,10 +21,8 @@
 
 import { datasetFile, datasetNameOf, DATASETS_FOLDER, datasetText, rowKey, rowShown, ROW_DATE, sourceRows } from '../format/datasets.js';
 import { DRAFT, SCHEDULED } from '../format/post-status.js';
-import { sha256 } from './source.js';
+import { asText, sha256 } from './source.js';
 import { named, say } from './words.js';
-
-const asText = (contents) => (typeof contents === 'string' ? contents : Buffer.from(contents).toString('utf8'));
 
 // What becomes of the datasets of `site`, a checked description, from the source files `files`, at
 // the moment `now`, a Date: { files, keep, refusals, warnings, next, ledger, datasets }, `files` the
