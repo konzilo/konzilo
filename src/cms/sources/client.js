@@ -5,7 +5,8 @@
 // holds no React.
 
 import { labelIn } from '../../catalogues.js';
-import { SOURCE_FAILURES } from '../../service/source-records.js';
+import { VALUE_AT_MOST } from '../../service/source-settings.js';
+import { RUN_TIME, SOURCE_FAILURES } from '../../sources/failures.js';
 import { interfaceLanguage, languageTag, say } from '../interface-language.js';
 import { wordsShown } from '../refusals.js';
 import { askAsAdmin, fetching } from '../service.js';
@@ -73,7 +74,7 @@ export function countShown(names, count, values = {}) {
   return wordsShown({ name, values: { ...values, number: { number: count } } });
 }
 
-// Why a run failed, by its kind as the service keeps it (src/service/source-records.js).
+// Why a run failed, by its kind as the service keeps it (src/sources/failures.js).
 const FAILURES = {
   [SOURCE_FAILURES.TIMEOUT]: 'sources.failureTimeout',
   [SOURCE_FAILURES.THREW]: 'sources.failureThrew',
@@ -101,5 +102,5 @@ const PROBLEMS = {
 // setting's name, or beside the choice to run it, `off`.
 export const sourceProblemsShown = (problems) => Object.fromEntries(Object.entries(problems).map(([place, problem]) => [
   place.startsWith('settings.') ? place.slice('settings.'.length) : place,
-  say(PROBLEMS[problem] ?? PROBLEMS.malformed, { most: new Intl.NumberFormat(languageTag()).format(4096) }),
+  say(PROBLEMS[problem] ?? PROBLEMS.malformed, { most: new Intl.NumberFormat(languageTag()).format(VALUE_AT_MOST) }),
 ]));

@@ -12,11 +12,12 @@ import { fileURLToPath } from 'node:url';
 
 import { isObject } from '../checks.js';
 import { ANSWER_FAILURES, answerJson, MOST_ANSWER_BYTES } from '../format/sources.js';
+import { RUN_TIME } from './failures.js';
 
 const CHILD = fileURLToPath(new URL('./child.js', import.meta.url));
 
-// The time a run may take, its fetches and its answer whole.
-export const RUN_TIME = 120_000;
+// The time a run may take, its fetches and its answer whole (failures.js).
+export { RUN_TIME };
 
 // The kinds of failure a run gives, beside those of the answer's check (format/sources.js), of
 // which a run gives `too-large` and `invalid`: `timeout`, past the time a run may take, and

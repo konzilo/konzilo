@@ -28,7 +28,8 @@ import { checkAnswer } from '../format/sources.js';
 import { freeOf, freeSlug } from '../feeds/post.js';
 import { grantsAny, mergedGranted } from '../granted.js';
 import { forgejoWriter, SavesPaused } from './forgejo-writer.js';
-import { SOURCE_FAILURES, sourceRecords } from './source-records.js';
+import { SOURCE_FAILURES } from '../sources/failures.js';
+import { sourceRecords } from './source-records.js';
 import { documentEntryText, mostOf, postKey, postVersion, rowKeysIn, sourcePostFile, withRows } from './source-writes.js';
 
 const folderOf = (path) => path.slice(0, path.lastIndexOf('/'));

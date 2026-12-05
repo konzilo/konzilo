@@ -6,9 +6,11 @@
 // is the build's yes for exactly what it removes. To an Admin alone, an Editor told only that, and
 // whoever may not write nothing.
 
+import { SOURCE_FAILURES } from '../sources/failures.js';
 import { answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
-import { SOURCE_FAILURES, sourceRecords } from './source-records.js';
-import { checkSourceSettings, sourcesShown } from './source-settings.js';
+import { sourceRecords } from './source-records.js';
+import { checkSourceSettings } from './source-settings.js';
+import { sourcesShown } from './sources-shown.js';
 
 export const SOURCES_PAGE_PATH = '/_konzilo/sources';
 

@@ -2,17 +2,9 @@
 // and never in Git: when it last ran, last succeeded and last changed anything, its last failure by
 // kind, the state its last successful run returned, the settings an Admin gave it, the run held
 // back for an Admin's confirmation, whether an Admin turned it off, and each post it wrote, by its
-// own key for it, with its title. The one place
-// that keeps them: the duty that runs the sources writes here, and the *Sources* and *Publishing*
-// pages read from here.
-
-// The kinds of failure a source's run is recorded with, beside each post or row the last build
-// refused as the source wrote it, which the build's record says (refusedOf()): `timeout`, past the
-// time a run may take; `threw`, with the module's message; `invalid`, naming what in its answer is
-// of no shape the core takes; `too-large`, its answer or its state over its limit; and `not-saved`,
-// where what it gave could not be written to the source repository. This module imports nothing,
-// so that the editor's code in the browser reads it as the service does.
-export const SOURCE_FAILURES = Object.freeze({ TIMEOUT: 'timeout', THREW: 'threw', INVALID: 'invalid', TOO_LARGE: 'too-large', NOT_SAVED: 'not-saved' });
+// own key for it, with its title. The one place that keeps them: the duty that runs the sources
+// writes here, and the *Sources* and *Publishing* pages read from here. A failure's kinds are in
+// src/sources/failures.js.
 
 // Each source by its name: when it last ran, last succeeded and last wrote a change, each a moment
 // as text; its last failure, { at, kind, message, reasons }, `message` a thrown run's and `reasons`
