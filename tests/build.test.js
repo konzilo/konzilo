@@ -215,6 +215,17 @@ describe('a build', () => {
     assert.deepEqual(second.termOldAddresses, { 'topics/tttttttttttt.json': ['/topics/harbours/'] });
   });
 
+  test('records the data source a post is made from, whose form the editor opens read-only (ADR 0079)', async () => {
+    const described = { ...description, sources: { exchange: { label: 'Stock exchange', module: 'sources/exchange.js', types: ['story'], every: 15, staleAfter: 60 } } };
+    const site = newSite({
+      'articles/aaaaaaaaaaaa.md': post('report', { source: { name: 'exchange', item: 'release-17', version: 'v1' } }),
+      'articles/bbbbbbbbbbbb.md': post('other'),
+    }, { described });
+    const record = await site.build()();
+    assert.equal(record.posts['articles/aaaaaaaaaaaa.md'].source, 'exchange');
+    assert.equal(record.posts['articles/bbbbbbbbbbbb.md'].source, undefined);
+  });
+
   test('records each post\'s removed old addresses that count no more, which the Redirects page takes out of redirects.json (ADR 0036)', async () => {
     // Every save is an Admin's, Anna's, as the pushers say.
     let source = null;

@@ -49,6 +49,8 @@ function postsFrom(report, versions) {
     // The old addresses an Admin removed whose entry counts no more, which the Redirects page takes
     // out of the source's redirects.json at its next save.
     ...(post.lapsed ? { lapsed: post.lapsed } : {}),
+    // The data source that alone changes it, whose form the editor opens read-only (ADR 0079).
+    ...(post.source ? { source: post.source } : {}),
     version: versions[post.file],
     refusals: about(report.refusals, post.file),
     warnings: about(report.warnings, post.file),

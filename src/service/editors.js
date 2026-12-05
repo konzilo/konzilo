@@ -236,6 +236,18 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // `<collection>/<ID>`, as the lock names a form, a translation's its entry's.
   const feedForms = () => new Set((store?.feedPosts() ?? []).map(({ path }) => `${path.split('/')[0]}/${postOf(path).post}`));
 
+  // The source a form's post is made from, which alone changes it (ADR 0079), as the last build
+  // held it to one the site description declares: { label }, or null. A source taken out of the site
+  // description holds its posts no more, and their forms open for editing.
+  const sourceOfForm = (form) => {
+    const sources = site()?.sources ?? {};
+    for (const [path, post] of Object.entries(control.record()?.posts ?? {})) {
+      if (typeof post?.source !== 'string' || !Object.hasOwn(sources, post.source)) continue;
+      if (`${path.split('/')[0]}/${postOf(path).post}` === form) return { label: sources[post.source].label };
+    }
+    return null;
+  };
+
   // The locks of the editor's forms (ADR 0073). A tab asks for them all, and the call is held open
   // until they change or the wait is up, so that a tab whose form is taken over is told at once,
   // and each call says the tab answers. A form is held, or taken over, by PUT, and let go by
@@ -303,6 +315,8 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     }
     if (isAdminsForm(form) && !await person.admin()) return answerJson(outgoing, 403, { adminOnly: true });
     if (feedForms().has(form)) return answerJson(outgoing, 403, { fromFeed: true });
+    const fromSource = sourceOfForm(form);
+    if (fromSource) return answerJson(outgoing, 403, { fromSource });
     const result = table.hold(form, person, tab, searchParams.get('takeOver') === 'true');
     if (result.ended) return answerJson(outgoing, 410, {});
     if (result.shut) return answerJson(outgoing, 423, { purge: purge.forTab(tab) });

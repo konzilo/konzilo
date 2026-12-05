@@ -35,7 +35,7 @@ describe('the locks of the editor\'s forms', () => {
 
   const answerOf = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
 
-  const running = async ({ clock = { at: Date.parse('2026-11-23T10:00:00Z') }, waitAtMost = 300 } = {}) => {
+  const running = async ({ clock = { at: Date.parse('2026-11-23T10:00:00Z') }, waitAtMost = 300, record = null, site = null } = {}) => {
     const asked = [];
     const get = async (url, { headers }) => {
       const { pathname } = new URL(url);
@@ -47,12 +47,15 @@ describe('the locks of the editor\'s forms', () => {
       if (pathname === '/api/v1/teams/1/members') return answerOf([{ login: 'anna' }]);
       throw new Error(`nothing to say of ${pathname}`);
     };
+    const control = buildControl(join(folder, `control-${(count += 1)}`));
+    if (record) control.writeRecord(record);
     const service = editorsService({
       forgejo: 'http://forgejo',
       repository: 'org/source',
       token: 'read-token',
       rolesToken: 'roles-token',
-      control: buildControl(join(folder, `control-${(count += 1)}`)),
+      control,
+      site: () => site,
       get,
       now: () => new Date(clock.at),
       locks: { waitAtMost },
@@ -206,6 +209,24 @@ describe('the locks of the editor\'s forms', () => {
       assert.equal((await hold(form, 'anna', TAB_A)).status, 200, form);
     }
     assert.equal((await locks('ebba', TAB_B)).body.locks.length, 2, 'an Editor sees them held all the same');
+  }));
+
+  // What the last build recorded of a post made from a data source, and of one whose source the site
+  // description no longer declares, which the build holds to no one.
+  const SOURCED = {
+    record: { posts: { 'releases/f00d00000001.md': { id: 'f00d00000001', source: 'exchange' }, 'releases/sv-SE/f00d00000002.md': { id: 'f00d00000002', source: 'exchange' }, 'releases/f00d00000003.md': { id: 'f00d00000003' } } },
+    site: { sources: { exchange: { name: 'exchange', label: { en: 'Stock exchange', sv: 'Börsen' } } } },
+  };
+
+  test('gives no one the form of a post made from a data source, and says which source it comes from', withService(SOURCED, async ({ hold }) => {
+    for (const form of ['releases/f00d00000001', 'releases/f00d00000002']) {
+      for (const who of ['ebba', 'anna']) {
+        const answer = await hold(form, who, TAB_B);
+        assert.equal(answer.status, 403, `${form}, ${who}`);
+        assert.deepEqual(answer.body, { fromSource: { label: { en: 'Stock exchange', sv: 'Börsen' } } });
+      }
+    }
+    assert.equal((await hold('releases/f00d00000003', 'ebba', TAB_B)).status, 200, 'a post the build holds to no source');
   }));
 
   test('tells nothing to whoever may not write, and takes no lock from them', withService({}, async ({ hold, locks, release }) => {
