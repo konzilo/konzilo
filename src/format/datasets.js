@@ -260,13 +260,12 @@ const readers = {
 // none and a scheduled row without one are problems; and a dataset a data source writes has no
 // states, so a header that names either column is a problem. Without it, the text is a content
 // file's, which holds no state, and either column is one the dataset does not declare. Every row is
-// checked, whatever its state. A file that holds
-// nothing has no rows. The header may hold the columns in any order, and a line that holds nothing is
-// none; the rest is a problem, each named: a quote never closed, a header that names a column the
-// dataset has not, lacks one it has, or names one twice, a row of more or fewer values than the
-// header, a value not of its column's type, a required value missing, a required translated
-// column's value missing in one of the site's languages, two rows of one key, and more rows than a
-// dataset holds.
+// checked, whatever its state. A file that holds nothing has no rows. The header may hold the
+// columns in any order, and a line that holds nothing is none; the rest is a problem, each named:
+// a quote never closed, a header that names a column the dataset has not, lacks one it has, or
+// names one twice, a row of more or fewer values than the header, a value not of its column's
+// type, a required value missing, a required translated column's value missing in one of the
+// site's languages, two rows of one key, and more rows than a dataset holds.
 export function readDataset(text, dataset, languages, { states = false } = {}) {
   if (text.replace(/^﻿/, '').trim() === '') return { rows: [], problems: [] };
   const read = recordsOf(text);
