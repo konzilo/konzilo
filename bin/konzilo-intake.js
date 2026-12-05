@@ -45,7 +45,7 @@ import { parseArgs } from 'node:util';
 import { FEED_READER, isFeedPost } from '../src/format/feed-post.js';
 import { POST_IDS_FILE } from '../src/format/write.js';
 import { MEDIA_FOLDER } from '../src/format/masters.js';
-import { postFiles, sourceFilesIn, walk, writeContent } from '../src/intake/content-folder.js';
+import { datasetFiles, postFiles, sourceFilesIn, walk, writeContent } from '../src/intake/content-folder.js';
 import { componentChecksOf } from '../src/intake/component-checks.js';
 import { documentsIn } from '../src/source-checkout.js';
 import { imagesFrom, namedOriginals } from '../src/intake/images.js';
@@ -156,9 +156,9 @@ try {
   }
   const result = intake({ ...given, share: parsed.values.share ?? null });
 
-  const guard = deletion(postFiles(content, site), result, { confirmed: parsed.values.confirm ?? null });
+  const guard = deletion(postFiles(content, site), result, { confirmed: parsed.values.confirm ?? null, datasets: datasetFiles(content), declared: site.datasets });
   if (guard.stop) {
-    console.log(JSON.stringify({ stopped: { reason: guard.reason, count: guard.count, total: guard.total, paths: guard.paths, code: guard.code }, refusals: result.refusals, warnings: result.warnings, posts: result.posts, next: result.next }, null, 2));
+    console.log(JSON.stringify({ stopped: { reason: guard.reason, count: guard.count, total: guard.total, paths: guard.paths, datasets: guard.datasets, code: guard.code }, refusals: result.refusals, warnings: result.warnings, posts: result.posts, next: result.next }, null, 2));
     await exitOnceWritten(3);
   }
 

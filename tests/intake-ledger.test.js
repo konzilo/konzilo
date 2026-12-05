@@ -415,7 +415,7 @@ describe('the deletion guard', () => {
     assert.equal(report.total, 3);
     assert.deepEqual(report.paths, present.slice(0, 2));
     assert.equal(report.code, createHash('sha256').update(present.slice(0, 2).join('\n')).digest('hex').slice(0, 8));
-    assert.match(report.reason, /would take most of the site’s posts off it/);
+    assert.equal(report.reason, 'the build would remove 2 of the site’s 3 posts, so it waits until the deletion is confirmed');
   });
 
   test('a code confirms exactly that deletion, and no other', () => {

@@ -31,6 +31,12 @@ export const postFiles = (content, site) => [
   ...startPageFiles(content, site).map(({ file }) => file),
 ];
 
+// The datasets' content files the content folder holds: each `.csv` in its `datasets/` folder.
+const datasetPaths = (content) => walk(join(content, DATASETS_FOLDER)).map((path) => relative(content, path)).filter((path) => dirname(path) === DATASETS_FOLDER && path.endsWith('.csv'));
+
+// The same files, each { path, contents }, its text, as the deletion guard counts their rows.
+export const datasetFiles = (content) => datasetPaths(content).map((path) => ({ path, contents: readFileSync(join(content, path), 'utf8') }));
+
 // The SHA-256 the facts file beside a document's file at `path` in the content folder says it has,
 // or null.
 function factsHash(content, path) {
@@ -69,7 +75,7 @@ export function writeContent(content, site, result) {
   const terms = Object.values(site.taxonomies).flatMap((taxonomy) => owned(content, taxonomy.collection, '.json'));
   const pictures = walk(media).map((path) => relative(content, path)).filter((path) => /\.(?:webp|svg)$/.test(path));
   const documents = walk(join(content, DOCUMENTS_FOLDER)).map((path) => relative(content, path)).filter((path) => dirname(path) === DOCUMENTS_FOLDER && /\.(?:pdf|json)$/.test(path));
-  const datasets = walk(join(content, DATASETS_FOLDER)).map((path) => relative(content, path)).filter((path) => dirname(path) === DATASETS_FOLDER && path.endsWith('.csv'));
+  const datasets = datasetPaths(content);
   const notFound = [...(existsSync(join(content, 'not-found.md')) ? ['not-found.md'] : []), ...owned(content, 'not-found', '.md')];
   const stays = new Set([...result.files.map(({ path }) => path), ...result.keep]);
   const removed = [...postFiles(content, site), ...terms, ...pictures, ...documents, ...datasets, ...notFound].filter((path) => !stays.has(path)).sort();
