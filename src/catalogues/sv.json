@@ -1792,6 +1792,7 @@
   "refusal.value-least": "webbplatsen kan inte publicera {value} här, där det ska stå {kind} från {min}",
   "refusal.value-most": "webbplatsen kan inte publicera {value} här, där det ska stå {kind} upp till {max}",
   "refusal.dataset-quote": "ett värde inom citattecken avslutas aldrig, så filen går inte att läsa som CSV; avsluta det med ett citattecken",
+  "refusal.dataset-semicolons": "värdena skiljs åt med semikolon, som vissa kalkylprogram sparar CSV, och webbplatsen läser värden som skiljs åt med kommatecken; spara filen med kommatecken mellan värdena och punkt som decimaltecken",
   "refusal.dataset-line-break": "webbplatsen kan inte publicera en text med radbrytning i en datamängd, där varje rad är en rad i filen; skriv den på en rad",
   "refusal.dataset-required": "datamängden behöver ett värde i den här kolumnen; fyll i det",
   "refusal.dataset-translation": "datamängden behöver ett värde i den här kolumnen på {language}; fyll i det",

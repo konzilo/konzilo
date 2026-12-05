@@ -583,6 +583,7 @@ const cases = {
   'key-undeclared': [() => onePost({ colour: 'red' }), { file: 'articles/aaaaaaaaaaaa.md', values: { key: 'colour' } }, 'warning'],
   'value-moment': [() => withDataset('2026-11-03,12,soon,Low'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'at', label: 'At' } })],
   'dataset-quote': [() => withDataset('2026-11-03,12,,"Low'), ofDataset({ line: 2 })],
+  'dataset-semicolons': [() => run({ [DATASET]: 'date;close;at;note\n2026-11-03;12,5;;Low\n' }, { language: 'en_GB', types: { note }, datasets: { prices: pricesDataset } }), ofDataset({ line: 1 })],
   'dataset-line-break': [() => withDataset('2026-11-03,12,,"Low', 'and high"'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'note', label: 'Note' } })],
   'dataset-required': [() => withDataset('2026-11-03,,,Low'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'close', label: 'Close' } })],
   'dataset-translation': [() => withDatasetInTwo('2026-11-03,12,,Low,'), ofDataset({ row: '2026-11-03', line: 2, column: { name: 'note', label: 'Note' }, values: { language: { language: 'sv-SE' } } })],

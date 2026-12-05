@@ -1792,6 +1792,7 @@
   "refusal.value-least": "the site cannot publish {value} here, which takes {kind} from {min}",
   "refusal.value-most": "the site cannot publish {value} here, which takes {kind} up to {max}",
   "refusal.dataset-quote": "a quoted value is never closed, so the file cannot be read as CSV; close it with a quote",
+  "refusal.dataset-semicolons": "the values are separated by semicolons, as some spreadsheets save CSV, and the site reads values separated by commas; save the file with a comma between values and a point in each number",
   "refusal.dataset-line-break": "the site cannot publish a text with a line break in a dataset, where each row is one line; write it on one line",
   "refusal.dataset-required": "the dataset needs a value in this column; fill it in",
   "refusal.dataset-translation": "the dataset needs a value in this column in {language}; fill it in",

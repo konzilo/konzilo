@@ -256,6 +256,12 @@ describe('the intake\'s datasets', () => {
     ]);
   });
 
+  test('refuse a file whose values are separated by semicolons, as a spreadsheet may save CSV, by that reason alone', () => {
+    assert.deepEqual(refusedFor(csv('date;share;close;volume;halted;checked;note', '2026-11-03;ABC;12,5;;;;')), [
+      { dataset: 'share-price', row: undefined, column: undefined, line: 1, name: 'refusal.dataset-semicolons', values: {} },
+    ]);
+  });
+
   test('refuse a row of more or fewer values than the header has', () => {
     assert.deepEqual(refusedFor(csv(HEADER, '2026-11-03,ABC,12')), [
       { dataset: 'share-price', row: '2026-11-03 / ABC', column: undefined, line: 2, name: 'refusal.dataset-row-width', values: { values: 3, columns: 7 } },

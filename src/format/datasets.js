@@ -262,7 +262,7 @@ const readers = {
 // file's, which holds no state, and either column is one the dataset does not declare. Every row is
 // checked, whatever its state. A file that holds nothing has no rows. The header may hold the
 // columns in any order, and a line that holds nothing is none; the rest is a problem, each named:
-// a quote never closed, a header that names a column the dataset has not, lacks one it has, or
+// a quote never closed, values separated by semicolons, a header that names a column the dataset has not, lacks one it has, or
 // names one twice, a row of more or fewer values than the header, a value not of its column's
 // type, a required value missing, a required translated column's value missing in one of the
 // site's languages, two rows of one key, and more rows than a dataset holds.
@@ -273,6 +273,10 @@ export function readDataset(text, dataset, languages, { states = false } = {}) {
   const [head, ...body] = read.records.filter((record) => !record.blank);
   const wanted = headerOf(dataset, languages);
   const given = head.cells.map((cell) => cell.trim());
+  // A header that holds a semicolon, which no column's name can, is a file whose values are
+  // separated by semicolons, as a spreadsheet set to a language that writes a decimal comma saves
+  // CSV: that is its one problem, not columns the dataset does not declare.
+  if (given.some((cell) => cell.includes(';'))) return { rows: [], problems: [{ reason: not('refusal.dataset-semicolons'), line: head.line }] };
   const problems = [];
   const stated = states && dataset.source === null;
   given.forEach((cell, index) => {
