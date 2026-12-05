@@ -8,6 +8,7 @@ import { describe, test } from 'node:test';
 
 import { listSentence, listSettings } from '../src/cms/body/post-list.js';
 import { cmsConfig } from '../src/cms/config.js';
+import { optionLabel } from '@kntnt/konzilo/astro/helpers';
 import { siteDescription } from '../src/site-description.js';
 import { declared, inEnglishAlone } from './lib/two-languages.js';
 
@@ -104,5 +105,35 @@ describe('a post list in a body', () => {
     assert.deepEqual(lists.types.article.fields.power, { type: 'choice', options: ['battery', 'mains'], optionLabels: { battery: 'Battery', mains: 'mains' }, label: 'Power' });
     assert.deepEqual(listsIn('sv').types.article.fields.power.optionLabels, { battery: 'Batteri', mains: 'mains' });
     assert.equal(listSentence(listSettings('::post-list{type="article" where="power=battery" presentation="list"}'), lists, () => null), '10 articles where power is Battery, as List.');
+  });
+});
+
+describe('a template', () => {
+  const report = (power) => ({ id: 'lamps', collection: 'reports', data: { title: 'Lamps', ...(power === undefined ? {} : { power }) } });
+
+  test('gets the label of the stored value in the page\'s language, by its address or its language tag', () => {
+    const site = siteDescription(withPower());
+    assert.equal(optionLabel(report('battery'), 'power', new URL('http://localhost/sv/rapporter/lyktor/'), { site }), 'Batteri');
+    assert.equal(optionLabel(report('battery'), 'power', new URL('http://localhost/en/reports/lamps/'), { site }), 'Battery');
+    assert.equal(optionLabel(report('battery'), 'power', 'sv-SE', { site }), 'Batteri');
+    assert.equal(optionLabel(report('mains'), 'power', 'sv-SE', { site }), 'mains', 'a string is its own label');
+    assert.equal(report('battery').data.power, 'battery', 'the stored value stays the template\'s');
+  });
+
+  test('gets a string option, and a label by the one locale, on a site in one language', () => {
+    const site = siteDescription(withPower({ ...POWER, options: [{ value: 'battery', label: { en_GB: 'Battery' } }, 'mains'] }, { alone: true }));
+    assert.equal(optionLabel(report('battery'), 'power', new URL('http://localhost/reports/lamps/'), { site }), 'Battery');
+    assert.equal(optionLabel(report('mains'), 'power', 'en-GB', { site }), 'mains');
+  });
+
+  test('gets null for a post that holds no value', () => {
+    assert.equal(optionLabel(report(), 'power', 'en-GB', { site: siteDescription(withPower()) }), null);
+  });
+
+  test('is refused a field that is no select of the post\'s type', () => {
+    const site = siteDescription(withPower());
+    assert.throws(() => optionLabel(report('battery'), 'colour', 'en-GB', { site }), /optionLabel\(\): the type report has no select named colour/);
+    assert.throws(() => optionLabel(report('battery'), 'documents', 'en-GB', { site }), /optionLabel\(\): the type report has no select named documents/);
+    assert.throws(() => optionLabel(report('battery'), 'power', undefined, { site }), /optionLabel\(\) takes the page's language as its address, Astro\.url, or a language tag/);
   });
 });

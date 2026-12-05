@@ -1,13 +1,14 @@
 // The helpers, reached as `@kntnt/konzilo/astro/helpers`: the common ways a
 // site's templates work on their data.
 //
-//   import { longDate, termPath, postalAddress, oneLine, legalPages, summary, ordered, countOf, builtInType, authorsOf, metaLine } from '@kntnt/konzilo/astro/helpers';
+//   import { longDate, termPath, postalAddress, oneLine, legalPages, summary, ordered, countOf, builtInType, authorsOf, metaLine, optionLabel } from '@kntnt/konzilo/astro/helpers';
 //   <time datetime={article.data.date.toISOString()}>{longDate(article.data.date, Astro.url)}</time>
 //   const authors = await authorsOf(article);
 //   {authors.map((author) => <li>{author.url ? <a href={author.url}>{author.name}</a> : author.name}</li>)}
 //   const line = await metaLine(article, Astro.url);
 //   {line.map(({ text, url, datetime }) => (url ? <a href={url}>{text}</a> : datetime ? <time datetime={datetime}>{text}</time> : text))}
 //   {builtInType(entry) !== 'canvas' && <header>…</header>}
+//   <dd>{optionLabel(lamp, 'power', Astro.url)}</dd>
 //   <p>{summary(article.data.excerpt, 20)}</p>
 //   <p>{countOf(categories)} categories</p>
 //   {ordered(categories, (category) => category.data.name, { language: Astro.url, descending: true }).map(...)}
@@ -15,6 +16,7 @@
 // A date's ISO form, `date.toISOString()`, is its data put in place, and
 // needs no helper.
 
+import { localeTextIn } from '../catalogues.js';
 import { writeMetaLine } from '../meta-line.js';
 import { articleAuthors } from './authors.js';
 import { longDateIn } from '../format/time-zone.js';
@@ -170,6 +172,30 @@ export async function metaLine(entry, language, { site = describedSite(), settin
   if (typeof format !== 'string') return [];
   const values = await metaLineValues(entry, type, { site, base: base.replace(/\/$/, ''), day: (date) => longDateIn(date, tag, site.timeZone), ...content });
   return writeMetaLine(format, values, tag);
+}
+
+// The label of the option a post's select holds, in the language of the page, as the site
+// description gives the select's options (content-format.md): an option given as a string is its
+// own label in every language, and one given as a value with labels by locale is its label in the
+// page's language. The post's `data` keeps the value, which a template compares and filters on.
+// Null for a post that holds no value. `entry`: an entry of a type's collection, as Astro hands a
+// template one; `field`: the name of a field of the site's own of its type shown as a select;
+// `language`: the page's address, Astro.url, whose language it takes, or a language tag such as
+// `sv-SE`, the main language's for a tag of no language of the site's. `site`: the site
+// description as checked, the site's own by default. A name that is no such select throws.
+export function optionLabel(entry, field, language, { site = describedSite() } = {}) {
+  const type = Object.values(site.types).find((declared) => declared?.collection === entry?.collection);
+  if (!type) throw new Error('optionLabel() takes a post of one of the site\'s types, as Astro hands a template one');
+  const select = type.fields.find((one) => one.name === field && one.optionLabels);
+  if (!select) throw new Error(`optionLabel(): the type ${type.name} has no select named ${field}`);
+  if (!(language instanceof URL) && (typeof language !== 'string' || language === '')) {
+    throw new Error('optionLabel() takes the page\'s language as its address, Astro.url, or a language tag, such as sv-SE');
+  }
+  const value = entry.data?.[field];
+  if (value === undefined || value === null) return null;
+  if (!Object.hasOwn(select.optionLabels, value)) return value;
+  const base = import.meta.env?.BASE_URL ?? '/';
+  return localeTextIn(select.optionLabels[value], languageIn(language, site.languages, base)?.locale ?? null);
 }
 
 // The language among the site's `languages` of a page's address, Astro.url, below the site's
