@@ -11,11 +11,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 
 import { buildControl } from '../src/build/record.js';
+import { editorsService } from '../src/service/editors.js';
 import { sourceRecords } from '../src/service/source-records.js';
 import { sourceDuty } from '../src/service/sources.js';
 import { openStore } from '../src/service/store.js';
@@ -310,5 +312,61 @@ describe('the data sources\' duty', () => {
     await later(1440);
     assert.deepEqual(runs, []);
     assert.deepEqual(asked, []);
+  });
+});
+
+describe('an Admin\'s confirmation of a held run', () => {
+  const PEOPLE = {
+    'token anna': { login: 'anna', push: true },
+    'token ebba': { login: 'ebba', push: true },
+  };
+  let server;
+  let origin;
+  let confirmed;
+  let held;
+  let folder;
+
+  const get = async (url, init = {}) => {
+    const { pathname } = new URL(url);
+    const person = PEOPLE[init.headers?.authorization];
+    const answerOf = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+    if (pathname === '/api/v1/user') return person ? answerOf({ login: person.login, is_admin: false }) : answerOf({}, 401);
+    if (pathname === '/api/v1/repos/org/source') return person ? answerOf({ permissions: { push: person.push } }) : answerOf({}, 401);
+    if (pathname === '/api/v1/orgs/org/teams') return answerOf([{ id: 7, name: 'admins' }]);
+    if (pathname === '/api/v1/teams/7/members') return answerOf([{ login: 'anna' }]);
+    throw new Error(`nothing to say of ${url}`);
+  };
+  const confirm = async (name, who) => {
+    const answer = await fetch(`${origin}/_konzilo/sources/${name}/confirm`, { method: 'POST', headers: who ? { authorization: `token ${who}` } : {} });
+    return { status: answer.status, body: await answer.json() };
+  };
+
+  before(async () => {
+    folder = mkdtempSync(join(tmpdir(), 'konzilo-sources-confirm-'));
+    const sources = { confirm: async (name, by) => (held ? (confirmed.push({ name, by }), { written: true }) : { none: true }) };
+    const service = editorsService({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', rolesToken: 'roles', control: buildControl(join(folder, 'control')), site: () => site, sources, get, warn: () => {} });
+    server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
+    await new Promise((go) => server.listen(0, '127.0.0.1', go));
+    origin = `http://127.0.0.1:${server.address().port}`;
+  });
+  after(async () => {
+    server.closeAllConnections();
+    await new Promise((go) => server.close(go));
+    rmSync(folder, { recursive: true, force: true });
+  });
+  beforeEach(() => {
+    confirmed = [];
+    held = true;
+  });
+
+  test('an Admin confirms a source\'s held run, as who they are, an Editor cannot, and nothing held is said so', async () => {
+    assert.deepEqual(await confirm('exchange', 'ebba'), { status: 403, body: {} });
+    assert.deepEqual(await confirm('exchange', null), { status: 401, body: {} });
+    assert.deepEqual(confirmed, []);
+    assert.deepEqual(await confirm('exchange', 'anna'), { status: 200, body: { written: true } });
+    assert.deepEqual(confirmed, [{ name: 'exchange', by: 'anna' }]);
+    held = false;
+    assert.deepEqual(await confirm('exchange', 'anna'), { status: 409, body: { held: false } });
+    assert.equal((await confirm('unknown', 'anna')).status, 404);
   });
 });

@@ -2088,6 +2088,7 @@
   "deleted.lineUnknown": "{collection}. Raderad {moment}, av ett konto som Forgejo inte har någon uppgift om.",
   "deleted.restoreWords": "Den visas skrivskyddad, som den senast sparades. Att återställa den sparar den igen med sitt eget id, ett inlägg som utkast, så att det som hänvisar till den hittar den igen, och öppnar dess formulär.",
   "deleted.fromFeed": "Det visas skrivskyddat, som det senast sparades. Det gjordes från ett flöde, och bara flödet tar tillbaka det, om dess post återkommer, så det kan inte återställas här.",
+  "deleted.fromSource": "Det visas skrivskyddat, som det senast sparades. Det kommer från datakällan {source}, och bara den datakällan tar tillbaka det, om den ger inlägget igen, så det kan inte återställas här.",
   "deleted.restore": "Återställ",
   "deleted.restoring": "Återställer…",
   "deleted.restoreFailed": "Den kunde inte återställas. Försök igen om en stund.",

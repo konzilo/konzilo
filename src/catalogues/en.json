@@ -2088,6 +2088,7 @@
   "deleted.lineUnknown": "{collection}. Deleted on {moment}, by an account Forgejo has no record of.",
   "deleted.restoreWords": "It is shown read-only, as it was last saved. Restoring saves it again under its own ID, a post as a draft, so that what refers to it finds it again, and opens its form.",
   "deleted.fromFeed": "It is shown read-only, as it was last saved. It was made from a feed, and only the feed brings it back, should its item return, so it cannot be restored here.",
+  "deleted.fromSource": "It is shown read-only, as it was last saved. It comes from the data source {source}, and only that source brings it back, should it give the post again, so it cannot be restored here.",
   "deleted.restore": "Restore",
   "deleted.restoring": "Restoring…",
   "deleted.restoreFailed": "It could not be restored. Try again in a moment.",
