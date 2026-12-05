@@ -157,6 +157,22 @@ describe('a run of a data source', () => {
     assert.match(answer.state, /private network/);
   });
 
+  test('gives threw, saying why, for a message of the module\'s own that is no answer, and never breaks', async () => {
+    for (const [name, message] of [['half', '{ text: \'{\' }'], ['nothing', 'null'], ['bare', '{ answer: { state: 1 } }'], ['number', '{ text: 3 }'], ['failure', '{ failure: \'threw\', message: 4 }']]) {
+      const module = moduleOf(`sends-${name}`, `export function read() { process.send(${message}); return new Promise(() => {}); }`);
+      const result = await run(module);
+      assert.equal(result.failure, 'threw', name);
+      assert.match(result.message, /the run sent its parent something that is no answer/, name);
+    }
+  });
+
+  test('gives too-large for an answer the module sends itself over the limit', async () => {
+    const module = moduleOf('sends-large', 'export function read() { process.send({ text: JSON.stringify({ state: \'x\'.repeat(10_000_001) }) }); return new Promise(() => {}); }');
+    const result = await run(module);
+    assert.equal(result.failure, 'too-large');
+    assert.deepEqual(result.reasons.map(({ at, reason }) => [at, reason.name]), [['answer', 'sourceAnswer.tooLargeAnswer']]);
+  });
+
   test('gives invalid for an answer JSON cannot carry', async () => {
     const result = await run(moduleOf('circular', 'export function read() { const answer = { state: null }; answer.self = answer; return answer; }'));
     assert.equal(result.failure, 'invalid');

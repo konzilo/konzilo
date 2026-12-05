@@ -6,7 +6,8 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { ANSWER_FAILURES, MOST_ANSWER_BYTES } from '../format/sources.js';
+import { isObject } from '../checks.js';
+import { ANSWER_FAILURES, answerJson, MOST_ANSWER_BYTES } from '../format/sources.js';
 
 const CHILD = fileURLToPath(new URL('./child.js', import.meta.url));
 
@@ -18,6 +19,30 @@ export const RUN_TIME = 120_000;
 // `threw`, with the module's message, also for a module that cannot be read, has no `read()` or
 // ends its process.
 export const RUN_FAILURES = Object.freeze({ TIMEOUT: 'timeout', THREW: 'threw', ...ANSWER_FAILURES });
+
+// What the run told its parent, as runSource() gives it. The module runs in that process and may
+// send its parent anything, so only the shapes child.js sends are taken, an answer's JSON held to
+// its limit again; anything else is `threw`, saying so.
+function resultOf(told) {
+  const none = (why) => ({ failure: RUN_FAILURES.THREW, message: `the run sent its parent something that is no answer: ${why}` });
+  if (!isObject(told)) return none('no object');
+  const keys = Object.keys(told).sort().join(',');
+  if (keys === 'text') {
+    if (typeof told.text !== 'string') return none('its text is no text');
+    let answer;
+    try {
+      answer = JSON.parse(told.text);
+    } catch {
+      return none('its text is no JSON');
+    }
+    const json = answerJson(answer);
+    return json.failure ? json : { answer };
+  }
+  if (keys === 'failure,message' && told.failure === RUN_FAILURES.THREW && typeof told.message === 'string') return { failure: told.failure, message: told.message };
+  const reason = (one) => isObject(one) && typeof one.at === 'string' && isObject(one.reason) && typeof one.reason.name === 'string' && (one.reason.values === undefined || isObject(one.reason.values));
+  if (keys === 'failure,reasons' && Object.values(ANSWER_FAILURES).includes(told.failure) && Array.isArray(told.reasons) && told.reasons.every(reason)) return { failure: told.failure, reasons: told.reasons };
+  return none('of no shape a run gives');
+}
 
 // `module`: the file of the source's module. `state`, `settings`: as the module is handed them.
 // `now`: the moment of the run, as text. `cwd`: the folder it runs in, the site's code.
@@ -38,7 +63,7 @@ export function runSource({ module, state, settings, now, cwd, privateHosts = []
       }
     };
     const timer = setTimeout(() => end({ failure: RUN_FAILURES.TIMEOUT }), timeLimit);
-    child.on('message', (told) => end(told.text === undefined ? told : { answer: JSON.parse(told.text) }));
+    child.on('message', (told) => end(resultOf(told)));
     child.on('error', (error) => {
       end({ failure: RUN_FAILURES.THREW, message: `the run could not start: ${error.message}` });
       if (child.pid === undefined) done(result);
