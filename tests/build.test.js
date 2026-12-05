@@ -18,9 +18,9 @@ import { TookTooLong } from '../src/build/command.js';
 import { buildControl } from '../src/build/record.js';
 import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
-import { DOCUMENT_HEADERS } from '../src/format/documents.js';
+import { DOCUMENT_HEADERS, documentTypeHeaders } from '../src/format/documents.js';
 import { publishStatus } from '../src/build/status.js';
-import { STOPPED } from '../src/intake/guard.js';
+import { stopReason } from '../src/intake/guard.js';
 import { wordsIn } from '../src/refusals.js';
 import { ENDS_WITHIN } from './lib/astro.js';
 import { sourcePost } from './lib/intake.js';
@@ -572,7 +572,7 @@ describe('a build', () => {
     await site.build()();
     site.save({ 'articles/aaaaaaaaaaaa.md': null, 'articles/bbbbbbbbbbbb.md': null });
     const stopped = await site.build()();
-    assert.deepEqual(stopped.reason, STOPPED);
+    assert.equal(stopped.reason.name, 'failure.stopped');
     site.control.confirm(stopped.stopped.code);
     const intake = tooLong(site.intake, 1, () => {
       writeFileSync(join(site.siteFolder, 'content/articles/half.md'), 'half');
@@ -660,9 +660,9 @@ describe('a build', () => {
       }
       return built;
     };
-    const release = { 'index.html': 'start', 'documents/report.pdf': '%PDF-1.7', _headers: headersFile([['X-Content-Type-Options', 'nosniff']], [DOCUMENT_HEADERS]), _documents: `/documents/report.pdf ${hash}\n` };
+    const release = { 'index.html': 'start', 'documents/report.pdf': '%PDF-1.7', _headers: headersFile([['X-Content-Type-Options', 'nosniff']], [DOCUMENT_HEADERS, documentTypeHeaders('pdf')]), _documents: `/documents/report.pdf ${hash}\n` };
     await site.build({ astro: async () => made(release) })();
-    assert.match(readFileSync(join(site.root, 'public/current/web-rules.caddy'), 'utf8'), new RegExp(`\`/documents/report\\.pdf\` \`report\\.pdf\` \`"${hash}"\``));
+    assert.match(readFileSync(join(site.root, 'public/current/web-rules.caddy'), 'utf8'), new RegExp(`\`/documents/report\\.pdf\` \`report\\.pdf\` \`"${hash}"\` \`application/pdf\``));
     assert.equal(existsSync(join(site.root, 'public/current/pages/_documents')), false);
     const first = statSync(join(site.root, 'public/current/pages/documents/report.pdf')).ino;
     site.save({ 'articles/aaaaaaaaaaaa.md': post('first', {}, 'New words.') });
@@ -709,15 +709,19 @@ describe('a build', () => {
     const release = readlinkSync(join(site.root, 'public/current'));
     site.save({ 'articles/aaaaaaaaaaaa.md': null, 'articles/bbbbbbbbbbbb.md': post('second', { status: 'draft' }) });
     const stopped = await site.build()();
+    const STOPPED = stopReason({ count: 2, total: 3 });
     assert.deepEqual(stopped.reason, STOPPED);
     assert.equal(stopped.stopped.count, 2);
+    assert.deepEqual(stopped.stopped.datasets, []);
     assert.match(stopped.stopped.code, /^[0-9a-f]{8}$/);
     assert.equal(readlinkSync(join(site.root, 'public/current')), release);
     assert.ok(existsSync(join(site.siteFolder, 'content/articles/first.md')));
     const held = statusOf(site, 'articles/bbbbbbbbbbbb.md');
     assert.equal(held.status, 'failed');
     assert.deepEqual(held.reason, STOPPED);
-    assert.equal(wordsIn('en', held.reason), 'the build would take most of the site’s posts off it, so it waits until the deletion is confirmed');
+    assert.equal(wordsIn('en', held.reason), 'the build would remove 2 of the site’s 3 posts, so it waits until the deletion is confirmed');
+    assert.equal(wordsIn('sv', held.reason), 'bygget skulle ta bort 2 av webbplatsens 3 inlägg, så det väntar tills borttagningen har bekräftats');
+    assert.match(site.seen.warned.at(-1), new RegExp(`^The deletion guard stopped the build, code ${stopped.stopped.code}: the build would remove 2 of the site’s 3 posts`));
     assert.equal(held.stillShown, true);
     assert.equal(site.logged().at(-1).outcome, 'failed');
     site.control.confirm('00000000');
@@ -728,6 +732,22 @@ describe('a build', () => {
     assert.equal(confirmed.reason, null);
     assert.ok(!existsSync(join(site.siteFolder, 'content/articles/first.md')));
     assert.equal(statusOf(site, 'articles/bbbbbbbbbbbb.md').status, 'draft');
+  });
+
+  test('stops at a removal of most of a dataset\'s rows, naming it, and records how many go, not which', async () => {
+    const prices = { label: { en: 'Share prices', sv: 'Aktiekurser' }, columns: [{ name: 'date', type: 'date', required: true, label: 'Date' }, { name: 'close', type: 'number', required: true, label: 'Close' }], key: 'date' };
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first'), 'datasets/share-price.csv': 'date,close,_status\n2026-01-01,1,published\n2026-01-02,2,published\n2026-01-03,3,published\n' }, { described: { ...description, datasets: { 'share-price': prices } } });
+    await site.build()();
+    site.save({ 'datasets/share-price.csv': 'date,close,_status\n2026-01-03,3,published\n' });
+    const stopped = await site.build()();
+    assert.deepEqual(stopped.stopped.datasets, [{ name: 'share-price', label: { en: 'Share prices', sv: 'Aktiekurser' }, file: 'datasets/share-price.csv', count: 2, total: 3 }]);
+    assert.equal(statusOf(site, 'articles/aaaaaaaaaaaa.md').status, 'live', 'a post that stays shows as it was');
+    const status = { reason: site.control.record().reason };
+    assert.equal(wordsIn('en', status.reason), 'the build would remove 2 of the 3 rows of the dataset ‘Share prices’, so it waits until the deletion is confirmed');
+    assert.equal(wordsIn('sv', status.reason), 'bygget skulle ta bort 2 av de 3 raderna i datamängden ”Aktiekurser”, så det väntar tills borttagningen har bekräftats');
+    site.control.confirm(stopped.stopped.code);
+    assert.equal((await site.build()()).reason, null);
+    assert.equal(readFileSync(join(site.siteFolder, 'content/datasets/share-price.csv'), 'utf8'), 'date,close\n2026-01-03,3\n');
   });
 
   test('costs visitors nothing when the content repository cannot be reached', async () => {
@@ -825,14 +845,14 @@ describe('a build', () => {
         writeFileSync(join(given.built, 'documents/left-over.pdf'), '%PDF-1.7\nleft over\n');
         mkdirSync(join(given.built, 'documents/more'));
         writeFileSync(join(given.built, 'documents/more/other.pdf'), '%PDF-1.7\nother\n');
-        writeFileSync(join(given.built, '_headers'), headersFile([['X-Content-Type-Options', 'nosniff']], [DOCUMENT_HEADERS]));
+        writeFileSync(join(given.built, '_headers'), headersFile([['X-Content-Type-Options', 'nosniff']], [DOCUMENT_HEADERS, documentTypeHeaders('pdf')]));
         return given.built;
       },
     });
     const made = await make({ id: 'AAAAAAAAAAAAAAAAAAAAAA', path: 'reports/bbbbbbbbbbbb.md' });
     assert.deepEqual(readdirSync(join(made.pages, 'documents')), ['shared-report.pdf']);
     assert.equal(readFileSync(join(made.pages, 'documents/shared-report.pdf'), 'utf8'), '%PDF-1.7\nshared\n');
-    assert.deepEqual(made.documents, [{ address: '/documents/shared-report.pdf', name: 'shared-report.pdf', hash: createHash('sha256').update('%PDF-1.7\nshared\n').digest('hex') }]);
+    assert.deepEqual(made.documents, [{ address: '/documents/shared-report.pdf', name: 'shared-report.pdf', type: 'pdf', hash: createHash('sha256').update('%PDF-1.7\nshared\n').digest('hex') }]);
     assert.deepEqual(made.headers, [['X-Content-Type-Options', 'nosniff']]);
     assert.equal(existsSync(join(made.pages, '_documents')), false);
   });
@@ -1046,7 +1066,9 @@ describe('the repositories and Git LFS', () => {
     const { asked, command } = recording();
     const content = contentRepository({ remote: `file://${remote}`, folder: join(folder, `content-${count}`), access: access(), command });
     await content.prepare();
-    assert.equal(readFileSync(join(content.folder, '.gitattributes'), 'utf8'), 'documents/*.pdf filter=lfs diff=lfs merge=lfs -text\n');
+    assert.equal(readFileSync(join(content.folder, '.gitattributes'), 'utf8'), ['pdf', 'jpeg', 'png', 'webp'].map((type) => `documents/*.${type} filter=lfs diff=lfs merge=lfs -text\n`).join(''));
+    for (const name of ['report.pdf', 'photo.jpeg', 'chart.png', 'scan.webp']) assert.match(git(content.folder, 'check-attr', 'filter', '--', `documents/${name}`), /: filter: lfs$/m, name);
+    for (const name of ['report.json', '../media/photo-0123456789.webp']) assert.match(git(content.folder, 'check-attr', 'filter', '--', `documents/${name}`), /: filter: unspecified$/m, name);
     mkdirSync(join(content.folder, 'documents'));
     writeFileSync(join(content.folder, 'documents/report.pdf'), '%PDF-1.7\n');
     await content.commit('Publish');

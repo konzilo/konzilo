@@ -14,7 +14,7 @@
 //   {documents.map(({ address, title, type, sizeText }) => <li><a href={address}>{title}</a> {type}, {sizeText}</li>)}
 //   <span>{documentSizeText(2_400_000, 'sv-SE')}</span>
 
-import { DOCUMENT, documentAddress, DOCUMENTS_COLLECTION, documentSizeText, namesDocuments, slugOfAddress } from '../format/documents.js';
+import { DOCUMENT, documentAddress, DOCUMENTS_COLLECTION, documentOfAddress, documentSizeText, namesDocuments } from '../format/documents.js';
 import { languageTag } from '../site-description.js';
 import { documentTypeText } from './document-links.js';
 import { imageVersions } from './images.js';
@@ -29,26 +29,28 @@ export { documentSizeText };
 // The context a document's cover is drawn in, as a teaser's picture is (image-versions.js).
 const COVER_CONTEXT = 'card';
 
-// A published document's facts, by its address, `/documents/<slug>.pdf`, as a field of the type
+// A published document's facts, by its address, `/documents/<slug>.<type>`, as a field of the type
 // `document` holds it: { address, title, type, size, sizeText, pages, cover }, its address below
 // the site's base; its title in `language`, the page's address, Astro.url, or a language tag such
 // as `sv-SE`, by default the site's main language, on a site in several languages where its entry
-// gives one per language; its type, the core's word, `PDF`; its size in bytes, and as a visitor
-// reads it in that language (documentSizeText()); its page count, or null; and its cover, { src,
-// alt, widths, sizes }, a master and its alt text, empty by default, with the widths and sizes of
-// a card (imageVersions()), which Astro's <Image> takes as they are, or null. Null for an address
-// that is no published document. `getEntry`: Astro's own from astro:content, by default.
+// gives one per language; its type, the core's word, `PDF`, `JPEG`, `PNG` or `WebP`; its size in
+// bytes, and as a visitor reads it in that language (documentSizeText()); its page count, or null;
+// and its cover, { src, alt, widths, sizes }, a master and its alt text, empty by default, with the
+// widths and sizes of a card (imageVersions()), which Astro's <Image> takes as they are, or null, as
+// an image document's always is, since it is a file to open and never drawn on the page. Null for
+// an address that is no published document, one of another type than the document's among them.
+// `getEntry`: Astro's own from astro:content, by default.
 export async function documentOf(address, language, { site = describedSite(), getEntry } = {}) {
-  const slug = typeof address === 'string' && address.startsWith('/') ? slugOfAddress(address) : null;
-  if (slug === null || !namesDocuments(site.types)) return null;
+  const named = typeof address === 'string' && address.startsWith('/') ? documentOfAddress(address) : null;
+  if (named === null || !namesDocuments(site.types)) return null;
   const read = getEntry ?? (await import('astro:content')).getEntry;
-  const entry = await read(DOCUMENTS_COLLECTION, slug);
-  if (!entry) return null;
+  const entry = await read(DOCUMENTS_COLLECTION, named.slug);
+  if (!entry || entry.data.type !== named.type) return null;
   const { title, type, size, pages, cover } = entry.data;
   const tag = language === undefined ? languageTag(site.languages[0]?.locale ?? site.language) : languageTagOf(language);
   const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '');
   return {
-    address: `${base}${documentAddress(slug)}`,
+    address: `${base}${documentAddress(named.slug, named.type)}`,
     title: typeof title === 'string' ? title : titleIn(title, tag),
     type: documentTypeText(type, tag),
     size,

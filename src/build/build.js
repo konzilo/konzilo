@@ -6,9 +6,9 @@
 import { constants, cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { documentAddress, DOCUMENTS_FOLDER } from '../format/documents.js';
+import { DOCUMENTS_FOLDER } from '../format/documents.js';
 import { keyOfPath, POST_IDS_FILE } from '../format/write.js';
-import { STOPPED } from '../intake/guard.js';
+import { stopReason } from '../intake/guard.js';
 import { failure } from '../intake/words.js';
 import { commandWithin, TookTooLong } from './command.js';
 import { SHARE_PATH } from '../share-builds.js';
@@ -212,8 +212,12 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
       const ran = await intake(source.folder, held, confirmed());
       report = ran.report;
       if (ran.status === STOPPED_BY_GUARD) {
-        warn(`The deletion guard stopped the build: ${report.stopped.count} of ${report.stopped.total} posts would go, code ${report.stopped.code}`);
-        return finish({ source: head, reason: STOPPED, stopped: report.stopped, report, versions });
+        // The record keeps how many rows of each dataset would go, not which, since a dataset may
+        // hold many; the intake's report names them.
+        const { datasets = [], ...stopped } = report.stopped;
+        const reason = stopReason(report.stopped);
+        warn(`The deletion guard stopped the build, code ${stopped.code}: ${reason.reason}`);
+        return finish({ source: head, reason, stopped: { ...stopped, datasets: datasets.map(({ rows, ...dataset }) => dataset) }, report, versions });
       }
       if (ran.status !== 0) throw new Error(ran.detail);
     } catch (error) {
@@ -389,7 +393,7 @@ export function shareBuild({ source, content, siteFolder, roles, intake, astro }
     // The documents the post names, as the ledger of its build says, and nothing else in their
     // folder, whatever put it there.
     const ledger = JSON.parse(readFileSync(join(shared, POST_IDS_FILE), 'utf8'));
-    const named = new Set((ledger.posts?.[keyOfPath(path)]?.names?.documents ?? []).map(documentAddress));
+    const named = new Set((ledger.posts?.[keyOfPath(path)]?.names?.documents ?? []).map((name) => `/${DOCUMENTS_FOLDER}/${name}`));
     const documents = releaseDocuments(given('_documents'), (file) => statSync(join(built, file), { throwIfNoEntry: false })?.isFile() === true);
     const folder = join(built, DOCUMENTS_FOLDER);
     for (const name of existsSync(folder) ? readdirSync(folder) : []) if (!named.has(`/${DOCUMENTS_FOLDER}/${name}`)) rmSync(join(folder, name), { recursive: true, force: true });

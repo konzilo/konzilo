@@ -1,13 +1,13 @@
 // The site's documents on the public site (ADR 0022, ADR 0051): each the content folder holds, its
-// published file `documents/<slug>.pdf` beside its facts `documents/<slug>.json`, at its address,
-// `/documents/<slug>.pdf`, which comes before every rule. A build copies each into the release and
+// published file `documents/<slug>.<type>` beside its facts `documents/<slug>.json`, which name its
+// type, at its address, `/documents/<slug>.<type>`, which comes before every rule. A build copies each into the release and
 // lists it with its hash in `_documents`, for the web server, which gives it its headers and its
 // ETag; Astro's dev server serves each from the content folder as it is now, with the same. Each
 // reads a document's facts by factsIn(), as a body's link to it does (document-links.js).
 
 import { closeSync, constants, copyFileSync, createReadStream, fstatSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { DOCUMENT_SLUG, DOCUMENTS_FOLDER, documentAddress, documentFile, documentHeaders, documentTag, factsFile, readFacts, slugOfAddress } from '../format/documents.js';
+import { DOCUMENT_SLUG, DOCUMENTS_FOLDER, documentAddress, documentFile, documentHeaders, documentOfAddress, documentTag, factsFile, readFacts } from '../format/documents.js';
 
 // The list of a release's documents in the build's output, never served.
 export const DOCUMENT_LIST = '_documents';
@@ -23,14 +23,16 @@ export function factsIn(folder, slug) {
   }
 }
 
-// The document of `slug` the content folder `folder` holds, { slug, address, file, hash, size },
-// `file` its published file, or null where its file or its facts are missing.
+// The document of `slug` the content folder `folder` holds, { slug, type, address, file, hash, size },
+// `file` its published file, of the type its facts name, or null where its file or its facts are
+// missing.
 function contentDocument(folder, slug) {
-  const file = join(folder, documentFile(slug));
+  const facts = factsIn(folder, slug);
+  if (facts === null) return null;
+  const file = join(folder, documentFile(slug, facts.type));
   const found = statSync(file, { throwIfNoEntry: false });
   if (!found?.isFile()) return null;
-  const facts = factsIn(folder, slug);
-  return facts === null ? null : { slug, address: documentAddress(slug), file, hash: facts.hash, size: found.size };
+  return { slug, type: facts.type, address: documentAddress(slug, facts.type), file, hash: facts.hash, size: found.size };
 }
 
 // The documents the content folder `folder` holds, by their slugs, sorted.
@@ -50,9 +52,9 @@ export function contentDocuments(folder) {
 // where a link cannot reach, on another file system. Nothing writes to a file of the output.
 export function writeDocuments(dir, folder) {
   const documents = contentDocuments(folder);
-  for (const { slug, file } of documents) {
+  for (const { slug, type, file } of documents) {
     mkdirSync(join(dir, DOCUMENTS_FOLDER), { recursive: true });
-    const to = join(dir, documentFile(slug));
+    const to = join(dir, documentFile(slug, type));
     rmSync(to, { force: true });
     try {
       linkSync(file, to);
@@ -74,20 +76,20 @@ function holdsTag(given, tag) {
   return given.split(',').map((one) => one.trim()).some((one) => one === '*' || one.replace(/^W\//, '') === tag);
 }
 
-// The document of `slug` the content folder `folder` holds, opened: { fd, size, hash }, its size the
-// opened file's, or null where its file or its facts are missing. The file is opened before
-// anything is said of it, so that one put in its place after (content-folder.js) changes nothing of
-// what is sent.
-function openedDocument(folder, slug) {
+// The document of `slug` and `type` the content folder `folder` holds, opened: { fd, size, hash },
+// its size the opened file's, or null where its file or its facts are missing, or its facts name
+// another type. The file is opened before anything is said of it, so that one put in its place
+// after (content-folder.js) changes nothing of what is sent.
+function openedDocument(folder, { slug, type }) {
   let fd;
   try {
-    fd = openSync(join(folder, documentFile(slug)), 'r');
+    fd = openSync(join(folder, documentFile(slug, type)), 'r');
   } catch {
     return null;
   }
   const found = fstatSync(fd);
   const facts = found.isFile() ? factsIn(folder, slug) : null;
-  if (facts === null) {
+  if (facts === null || facts.type !== type) {
     closeSync(fd);
     return null;
   }
@@ -104,11 +106,11 @@ export function devDocuments(folder, base = '/') {
     if (request.method !== 'GET' && request.method !== 'HEAD') return next();
     const path = new URL(request.url, 'http://dev').pathname;
     if (!path.startsWith(`${prefix}/`)) return next();
-    const slug = slugOfAddress(path.slice(prefix.length));
-    const document = slug === null ? null : openedDocument(folder(), slug);
+    const named = documentOfAddress(path.slice(prefix.length));
+    const document = named === null ? null : openedDocument(folder(), named);
     if (document === null) return next();
     const tag = documentTag(document.hash);
-    for (const [name, value] of documentHeaders(`${slug}.pdf`)) response.setHeader(name, value);
+    for (const [name, value] of documentHeaders(named.name)) response.setHeader(name, value);
     response.setHeader('ETag', tag);
     if (holdsTag(request.headers['if-none-match'], tag)) {
       closeSync(document.fd);

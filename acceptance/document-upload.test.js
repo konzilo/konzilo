@@ -1,8 +1,10 @@
 // A PDF uploaded into the document library (ADR 0063), in a real browser of each engine, alone on a
 // page with no Sveltia and no Compose, under the admin host's policy: PDF.js counts its pages and
-// draws its first page, which becomes a WebP cover beside it; anything but a PDF, and a PDF over
-// 100 MB, is refused before anything is added; a corrected file draws a new cover, and keeps one the
-// editor chose, saying so. What arrives is read with sharp. Compose has the upload through Forgejo.
+// draws its first page, which becomes a WebP cover beside it; a JPEG, a PNG or a WebP is added as
+// it is, with no page count and no cover; a file of any other type, and one over 100 MB, is refused
+// before anything is added, as is a corrected file of another type than the document's; a corrected
+// PDF draws a new cover, and keeps one the editor chose, saying so. What arrives is read with sharp.
+// Compose has the upload through Forgejo.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -22,7 +24,7 @@ const middleOf = async (bytes) => {
 };
 
 for (const [name, engine] of Object.entries(ENGINES)) {
-  describe(`a PDF uploaded into the document library, in ${name}`, () => {
+  describe(`a document uploaded into the document library, in ${name}`, () => {
     let site;
     let page;
     let seen;
@@ -66,10 +68,43 @@ for (const [name, engine] of Object.entries(ENGINES)) {
       assert.deepEqual(seen.refused, []);
     });
 
-    test('refuses a file that is no PDF, and a PDF over 100 MB, before anything is added', async () => {
+    test('adds an image file as it is, unconverted, with no page count and no cover', async () => {
+      await call('open');
+      const photo = await sharp({ create: { width: 640, height: 480, channels: 3, background: '#2060a0' } }).png().toBuffer();
+      await fileField().locator('input[type=file]').setInputFiles({ name: 'Price chart.png', mimeType: 'image/png', buffer: photo });
+      await until(() => globalThis.documentPage.record().files.length === 1);
+      const { added, files, covers, pages } = await record();
+      assert.deepEqual(added.map(({ into, type }) => [into, type]), [['file', 'image/png']]);
+      assert.match(added[0].name, /^price-chart-[0-9a-f]{10}\.png$/, 'named as an uploaded original is, ending in its type');
+      assert.ok(Buffer.from(added[0].bytes, 'base64').equals(photo), 'the image as it was chosen, unconverted');
+      assert.match(files[0], /^blob:/);
+      assert.deepEqual(pages, [null]);
+      assert.deepEqual(covers, [], 'no cover, of which there was none');
+      assert.match(await fileField().textContent(), /PNG/);
+      assert.doesNotMatch(await fileField().textContent(), /page/);
+      assert.equal(await coverField().locator('.konzilo-document-cover').isHidden(), true, 'and no cover field');
+      assert.deepEqual(seen.errors, []);
+      assert.deepEqual(seen.refused, []);
+    });
+
+    test('takes a corrected image of its own type, and refuses one of another type', async () => {
+      await call('open', { value: '/documents/price-chart-0123456789.webp' });
+      assert.equal(await coverField().locator('.konzilo-document-cover').isHidden(), true, 'an image document has no cover field');
+      const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#a02020' } }).png().toBuffer();
+      await fileField().locator('input[type=file]').setInputFiles({ name: 'Price chart.png', mimeType: 'image/png', buffer: png });
+      await fileField().getByRole('alert').filter({ hasText: 'A corrected file keeps the document’s type, since its address ends in it, and this file is a PNG, not a WebP.' }).waitFor();
+      const webp = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#a02020' } }).webp().toBuffer();
+      await fileField().locator('input[type=file]').setInputFiles({ name: 'Price chart.webp', mimeType: 'image/webp', buffer: webp });
+      await until(() => globalThis.documentPage.record().files.length === 1);
+      const { added } = await record();
+      assert.deepEqual(added.map(({ into, type }) => [into, type]), [['file', 'image/webp']]);
+      assert.ok(Buffer.from(added[0].bytes, 'base64').equals(webp));
+    });
+
+    test('refuses a file of no type the site takes, and one over 100 MB, before anything is added', async () => {
       await call('open');
       await call('choose', { head: '<!doctype html>', name: 'report.pdf' });
-      await fileField().getByRole('alert').filter({ hasText: 'The file is no PDF, the one kind of document the site takes.' }).waitFor();
+      await fileField().getByRole('alert').filter({ hasText: 'The file is of none of the types the site takes as a document: PDF, JPEG, PNG and WebP.' }).waitFor();
       await call('choose', { size: 100_000_001 });
       await fileField().getByRole('alert').filter({ hasText: /^The file is larger than the 100\sMB the site takes\.$/ }).waitFor();
       const { added, files, pages } = await record();

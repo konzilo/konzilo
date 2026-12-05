@@ -88,9 +88,10 @@ const columnNamed = (column) => (column ? { name: column.name, ...(column.label 
 // awaited }, `out` the rows the content file holds; `waiting` the rows that wait for a moment ahead,
 // each with it as `waits`; `passed` the scheduled rows out whose moment had passed when the site
 // first read them; and `awaited` what the ledger remembers, each scheduled row seen waiting for its
-// moment, { row, at }, `row` the values of its key, while it stays scheduled for it. `previous`: the
-// dataset's entry in the ledger before, or undefined. `preview`: whether a live preview shows its
-// source file. A row without a state, a dataset a data source writes, is out.
+// moment, { row, at }, `row` the values of its key as its cells write them, while it stays
+// scheduled for it. `previous`: the dataset's entry in the ledger before, or undefined. `preview`:
+// whether a live preview shows its source file. A row without a state, a dataset a data source
+// writes, is out.
 function rowsAt(rows, dataset, { now, previous, preview }) {
   const remembered = new Map((previous?.awaited ?? []).map(({ row, at }) => [JSON.stringify(row), at]));
   const reckoned = { out: [], waiting: [], passed: [], awaited: [] };
@@ -102,7 +103,7 @@ function rowsAt(rows, dataset, { now, previous, preview }) {
     const { status, date } = row.state;
     if (status === DRAFT && !preview) continue;
     const ahead = date !== null && new Date(date) > now;
-    const key = rowKey(row, dataset);
+    const key = rowKey(dataset, row.values);
     const awaited = status === SCHEDULED && (ahead || remembered.get(key) === date);
     if (awaited) reckoned.awaited.push({ row: JSON.parse(key), at: date });
     if (ahead) {

@@ -23,7 +23,7 @@ import { connect } from 'node:net';
 import { policySource } from '../local-names.js';
 import { DRAFT_PATH, HEALTH_PATH, MOMENT_PARAMETER, momentKey, NOW, SESSION_PATH, SIGN_IN_PATH, WHERE_PATH } from '../cms/preview/paths.js';
 import { cookieIn } from '../cookies.js';
-import { slugOfAddress } from '../format/documents.js';
+import { documentHeaders, documentOfAddress } from '../format/documents.js';
 import { accessTo, CREDENTIAL } from '../forgejo.js';
 import { forgejoSignIn, SIGN_IN_LASTS, STATE } from './sign-in.js';
 import { previewStage } from './stage.js';
@@ -58,9 +58,14 @@ const OF_THE_PAGE = new Set(['content-length', 'etag', 'last-modified']);
 // one again while the dev server shows another.
 const PAGES_KEPT = 200;
 
-// Whether the dev server's answer at `path` is a document it serves (document-files.js).
-const isDocument = (path, status, headers) => slugOfAddress(new URL(path, 'http://preview').pathname) !== null
-  && (status === 304 || (status === 200 && /^application\/pdf\b/i.test(headers['content-type'] ?? '')));
+// Whether the dev server's answer at `path` is a document it serves (document-files.js): one at a
+// document's address, of the type its address ends in.
+function isDocument(path, status, headers) {
+  const named = documentOfAddress(new URL(path, 'http://preview').pathname);
+  if (named === null) return false;
+  const type = new Map(documentHeaders(named.name)).get('Content-Type');
+  return status === 304 || (status === 200 && (headers['content-type'] ?? '').split(';')[0].trim().toLowerCase() === type);
+}
 
 const digest = (secret) => createHash('sha256').update(secret).digest('hex');
 

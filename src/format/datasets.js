@@ -356,13 +356,9 @@ function stateOf(cells, given, where, problems) {
   return problems.length > before ? null : { status, date };
 }
 
-// The key of a row read, as one text that tells two keys apart, by which the ledger remembers a
-// scheduled row.
-export const rowKey = (row, dataset) => JSON.stringify(dataset.key.map((name) => row.values[name]));
-
 // A row by the values of its key, as a refusal or a warning names it: each as its cell writes it,
 // joined by ` / `.
-export const rowShown = (row, dataset) => dataset.key.map((name) => cellOf(row.values[name], dataset.columns.find((one) => one.name === name))).join(KEY_JOINT);
+export const rowShown = (row, dataset) => JSON.parse(rowKey(dataset, row.values)).join(KEY_JOINT);
 
 // Two rows by their key's values, column by column: a number by its size, a day, a moment and a
 // text by their characters' code units, false before true.
@@ -395,6 +391,30 @@ function cellOf(value, column) {
   if (column.type === 'number' || column.type === 'integer') return plainNumber(value);
   if (column.type === 'boolean') return value ? 'true' : 'false';
   return String(value);
+}
+
+// A row's key: the values of its key's columns as its cells write them, which tells one row from
+// another in any file and any run, so that a person's yes to removing rows can name them (ADR 0028).
+export function rowKey(dataset, values) {
+  return JSON.stringify(dataset.key.map((name) => cellOf(values[name], dataset.columns.find((column) => column.name === name))));
+}
+
+// The rows of a dataset's content file, `text` in the exact form, as the key `key` tells them apart,
+// the names of its columns: each { key, shown }, `key` as rowKey() gives it, and `shown` the row by
+// the values of its key, joined by ` / `, as a problem names it. A row of a file whose header lacks a
+// column of the key, or of a dataset no longer declared, `key` null, is told by all its cells, and
+// so is never the same row as one of a file that has the key.
+export function rowsOfFile(text, key) {
+  const read = recordsOf(text);
+  if (read.unclosed) return [];
+  const [head, ...body] = read.records.filter((record) => !record.blank);
+  if (!head) return [];
+  const at = key === null ? [-1] : key.map((name) => head.cells.indexOf(name));
+  const keyed = !at.includes(-1);
+  return body.map(({ cells }) => {
+    const shown = keyed ? at.map((index) => cells[index] ?? '') : cells;
+    return { key: JSON.stringify(keyed ? shown : { cells }), shown: shown.join(KEY_JOINT) };
+  });
 }
 
 // A cell quoted only where CSV needs it: where it holds a comma, a quote or a line end.
