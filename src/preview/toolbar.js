@@ -109,8 +109,9 @@ export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ 
 }
 
 // The rows of a dataset that go out at a moment, as the timeline lists them after its posts: the
-// dataset by its label in the interface language, with how many rows, `Key figures (3 rows)`.
-const rowsGoingOut = ({ label, rows }, language) => text(language, new Intl.PluralRules(interfaceLanguageTag(language)).select(rows) === 'one' ? 'previewTab.toolbar.rowsOne' : 'previewTab.toolbar.rows', { dataset: labelIn(label, language), rows: String(rows) });
+// dataset by its label in the interface language, with how many rows, grouped as the language
+// groups a number, `Key figures (1,250 rows)`.
+const rowsGoingOut = ({ label, rows }, language) => text(language, new Intl.PluralRules(interfaceLanguageTag(language)).select(rows) === 'one' ? 'previewTab.toolbar.rowsOne' : 'previewTab.toolbar.rows', { dataset: labelIn(label, language), rows: new Intl.NumberFormat(interfaceLanguageTag(language)).format(rows) });
 
 // The script that draws the toolbar `given`, as toolbarOf() gives it, which holds all it needs,
 // and nothing in it can end the element it stands in. Its texts are ASCII, every other character

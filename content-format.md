@@ -1123,7 +1123,7 @@ A *dataset* holds rows of declared columns as one file, such as a share's closin
 
 A declaration that breaks any of this refuses the site description, naming the dataset and what is wrong.
 
-The file, `datasets/<name>.csv`, is UTF-8, its first line a header row of the column names, then a row a line, sorted by the key, column by column: a number by its size, a day, a moment and a text by their characters, `false` before `true`. On a site in several languages a translated column is a column per language, `<name>.<locale>`, such as `event.en_GB` and `event.sv_SE`, in the order of the site's languages; on a site in one language it is the one column, `<name>`. Each value is written in its column's one form:
+The file, `datasets/<name>.csv`, is UTF-8, its first line a header row of the column names, then a row a line, sorted by the key, column by column: a number by its size, a day, a moment and a text by their characters' UTF-16 code units, as JavaScript compares texts, so that `Z` comes before `a` and `Ö` before `ä`, `false` before `true`. On a site in several languages a translated column is a column per language, `<name>.<locale>`, such as `event.en_GB` and `event.sv_SE`, in the order of the site's languages; on a site in one language it is the one column, `<name>`. Each value is written in its column's one form:
 
 - a `string` as it is, on one line;
 - a `number` with a point, no grouping and no exponent, in the fewest digits that read back as it, such as `12.5`, `0.0000001` and `-3`; an `integer` as its digits;
