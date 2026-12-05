@@ -941,6 +941,7 @@
   "sourceAnswer.invalidMost": "holds {count}, and takes at most {most}",
   "sourceAnswer.invalidBase64": "must be the file’s bytes in base64",
   "sourceAnswer.invalidDocumentName": "must be the file’s name alone, such as report.pdf, with no /, \\ or ..",
+  "sourceAnswer.invalidDocumentNameTwice": "the file name ‘{name}’ is given already, at {at}; give each file of a field a name of its own",
   "sourceAnswer.invalidDocumentKind": "the file is no PDF, JPEG, PNG or WebP by its first bytes, which is what the document library takes",
   "sourceAnswer.invalidDataset": "the source writes no dataset ‘{dataset}’, only {datasets}",
   "sourceAnswer.invalidDatasetNone": "the source writes no dataset ‘{dataset}’, nor any other",

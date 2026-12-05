@@ -6,8 +6,11 @@
 // program is in a folder the builder does not share (purge/control.js). Written whole and then
 // moved into place, so that a reader never meets half a file.
 
+import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+
+import { grantedOf } from '../granted.js';
 
 const REQUEST = 'build-request';
 const RECORD = 'published.json';
@@ -63,26 +66,43 @@ export function buildControl(folder) {
       return code;
     },
 
-    // An Admin's yes to a data source's run held back, which the service wrote, as what it removes,
-    // { posts, rows }, as the build's deletion guard takes it (src/intake/guard.js), by the source's
-    // name, a later yes for the source in place of the one before. Each holds until a build has
-    // removed what it says, whichever build that is, since the build that runs as the service writes
-    // the run may read the source before it (ADR 0028).
-    grant: (name, granted) => whole(join(GRANTED, `${name}.json`), `${JSON.stringify(granted)}\n`),
+    // Each Admin's yes to a data source's run held back, which the service writes, as what it
+    // removes, { posts, rows }, as the build's deletion guard takes it (src/granted.js), with the
+    // source commit it was written for, null until the service knows it: a file of its own for
+    // each, so that a second yes for a source adds to the one a build has not spent, and neither
+    // hand ever rewrites a file the other may be reading or removing. The service writes a yes
+    // before the commit it is for, and takes it back where that commit fails or changes nothing;
+    // a build spends each yes whose commit it has read, and none whose commit is not known yet
+    // (ADR 0028). `grant` gives the yes's ID.
+    grant: (name, granted) => {
+      const id = randomBytes(8).toString('hex');
+      whole(join(GRANTED, `${name}.${id}.json`), `${JSON.stringify({ ...granted, commit: null })}\n`);
+      return id;
+    },
+    grantCommitted: (name, id, commit) => {
+      const file = place(join(GRANTED, `${name}.${id}.json`));
+      if (!existsSync(file)) return;
+      const granted = grantedOf(JSON.parse(readFileSync(file, 'utf8')));
+      if (granted !== null) whole(join(GRANTED, `${name}.${id}.json`), `${JSON.stringify({ ...granted, commit })}\n`);
+    },
+    // Each yes not spent yet, { name, id, commit, posts, rows }, by the source's name and ID.
     grants: () => {
       const folder = place(GRANTED);
-      if (!existsSync(folder)) return {};
-      const held = {};
-      for (const file of readdirSync(folder).filter((one) => one.endsWith('.json')).sort()) {
+      if (!existsSync(folder)) return [];
+      const held = [];
+      for (const file of readdirSync(folder).filter((one) => /^[a-z0-9-]+\.[0-9a-f]+\.json$/.test(one)).sort()) {
+        const [name, id] = file.split('.');
         try {
-          held[file.slice(0, -'.json'.length)] = JSON.parse(readFileSync(join(folder, file), 'utf8'));
+          const read = JSON.parse(readFileSync(join(folder, file), 'utf8'));
+          const granted = grantedOf(read);
+          if (granted !== null) held.push({ name, id, commit: typeof read.commit === 'string' ? read.commit : null, ...granted });
         } catch {
-          // One being written, or written by another hand, says nothing.
+          // One gone since the folder was read, or written by another hand, says nothing.
         }
       }
       return held;
     },
-    ungrant: (name) => rmSync(place(join(GRANTED, `${name}.json`)), { force: true }),
+    ungrant: (name, id) => rmSync(place(join(GRANTED, `${name}.${id}.json`)), { force: true }),
 
     log: (line) => {
       mkdirSync(folder, { recursive: true });

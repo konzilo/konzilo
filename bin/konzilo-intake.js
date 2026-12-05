@@ -40,7 +40,7 @@
 // next }, `stopped` what would go and the deletion's code (src/intake/guard.js).
 // A refusal is data, and exits 0, with other posts published. It exits 3 when the guard
 // stops it, having written and removed nothing; 1 when the check itself breaks, with
-// nothing written; 2 for a wrong call.
+// nothing written; 2 for a wrong call, a --granted file of another shape among them.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -58,6 +58,7 @@ import { foresee } from '../src/intake/foresee.js';
 import { deletion, intake } from '../src/intake/index.js';
 import { postParts } from '../src/intake/source.js';
 import { exitOnceWritten } from '../src/exit-once-written.js';
+import { grantedOf, NOTHING_GRANTED } from '../src/granted.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
 const usage = () => {
@@ -76,6 +77,24 @@ if (!given || parsed.positionals.length > 1) usage();
 if (Boolean(parsed.values.admins) === Boolean(parsed.values['no-roles'])) usage();
 if (parsed.values.foresee && parsed.values.share !== undefined) usage();
 if (Boolean(parsed.values.admins) !== Boolean(parsed.values.pushers) || Boolean(parsed.values.admins) !== Boolean(parsed.values.reviewers)) usage();
+
+// What --granted names, as the guard takes it; a file that cannot be read, or holds no such yes, is
+// a wrong call, so that a yes of another shape never reaches the guard.
+const grantedGiven = () => {
+  if (parsed.values.granted === undefined) return NOTHING_GRANTED;
+  let read = null;
+  try {
+    read = grantedOf(JSON.parse(readFileSync(parsed.values.granted, 'utf8')));
+  } catch {
+    // Read as no yes, below.
+  }
+  if (read === null) {
+    console.error(`konzilo-intake: ${parsed.values.granted} holds no yes of the shape { posts, rows }`);
+    process.exit(2);
+  }
+  return read;
+};
+const granted = grantedGiven();
 
 // A moment in ISO 8601, a date and a time with its offset, so that it is the same moment
 // wherever it runs.
@@ -162,7 +181,6 @@ try {
   }
   const result = intake({ ...given, share: parsed.values.share ?? null });
 
-  const granted = parsed.values.granted === undefined ? {} : JSON.parse(readFileSync(parsed.values.granted, 'utf8'));
   const guard = deletion(postFiles(content, site), result, { confirmed: parsed.values.confirm ?? null, datasets, declared: site.datasets, granted });
   if (guard.stop) {
     console.log(JSON.stringify({ stopped: { reason: guard.reason, count: guard.count, total: guard.total, paths: guard.paths, datasets: guard.datasets, code: guard.code }, refusals: result.refusals, warnings: result.warnings, posts: result.posts, next: result.next }, null, 2));

@@ -50,6 +50,8 @@ describe('the data sources\' duty', () => {
   let folder;
   let store;
   let files;
+  // What the source repository held at each commit made, by the commit.
+  let atCommit;
   let commits;
   let asked;
   let clock;
@@ -71,8 +73,13 @@ describe('the data sources\' duty', () => {
     const headers = init.headers ?? {};
     assert.equal(headers.authorization, `token ${TOKEN}`, 'only the source\'s own account writes');
     if (pathname.startsWith('/api/v1/repos/org/source/contents/')) {
-      assert.equal(searchParams.get('ref'), 'main');
+      const ref = searchParams.get('ref');
       const path = decodeURIComponent(pathname.slice('/api/v1/repos/org/source/contents/'.length));
+      if (ref !== 'main') {
+        assert.ok(Object.hasOwn(atCommit, ref), `a commit made: ${ref}`);
+        const then = atCommit[ref];
+        return Object.hasOwn(then, path) ? answerOf({ content: Buffer.from(then[path].bytes).toString('base64'), sha: then[path].sha }) : answerOf({ message: 'not found' }, 404);
+      }
       if (Object.hasOwn(files, path)) return answerOf({ content: Buffer.from(files[path].bytes).toString('base64'), sha: files[path].sha });
       const held = Object.keys(files).filter((one) => one.startsWith(`${path}/`)).sort();
       if (held.length === 0) return answerOf({ message: 'not found' }, 404);
@@ -88,7 +95,8 @@ describe('the data sources\' duty', () => {
         if (file.operation === 'delete') delete files[file.path];
         else files[file.path] = { bytes: Buffer.from(file.content, 'base64'), sha: `sha-${commits.length}-${file.path}` };
       }
-      return answerOf({}, 201);
+      atCommit[`commit-${commits.length}`] = { ...files };
+      return answerOf({ commit: { sha: `commit-${commits.length}` } }, 201);
     }
     throw new Error(`nothing to say of ${url}`);
   };
@@ -111,6 +119,7 @@ describe('the data sources\' duty', () => {
     store = openStore(join(folder, 'service.sqlite'));
     records = sourceRecords(store);
     files = {};
+    atCommit = {};
     commits = [];
     asked = [];
     runs = [];
@@ -272,14 +281,14 @@ describe('the data sources\' duty', () => {
     answers.push(withdrawing);
     await later();
     assert.deepEqual(records.of('exchange').held.posts, { count: 3, total: 4 }, 'three of four is most');
-    assert.deepEqual((await duty.confirm('exchange', 'anna')), { written: true });
+    assert.deepEqual((await duty.confirm('exchange', 'anna', records.of('exchange').held.at)), { written: true });
     assert.equal(commits.length, 3);
     assert.equal(commits[2].message, 'Run the data source exchange, held back until anna confirmed it');
     assert.deepEqual(changed(commits[2]), paths.map((path) => `delete ${path}`).sort());
     assert.equal(records.of('exchange').held, null);
     assert.equal(records.of('exchange').state, 2, 'its state is kept once it is written');
-    assert.deepEqual(control.grants(), { exchange: { posts: paths.map((path) => path.split('/')[1].replace(/\.md$/, '')), rows: {} } }, 'the yes is the build guard\'s, for exactly what it removes');
-    assert.deepEqual(await duty.confirm('exchange', 'anna'), { none: true }, 'and nothing is held any longer');
+    assert.deepEqual(control.grants().map(({ name, commit, posts, rows }) => ({ name, commit, posts, rows })), [{ name: 'exchange', commit: 'commit-3', posts: paths.map((path) => path.split('/')[1].replace(/\.md$/, '')), rows: {} }], 'the yes is the build guard\'s, for exactly what it removes, tied to the commit it was written for');
+    assert.deepEqual(await duty.confirm('exchange', 'anna', held.at), { none: true }, 'and nothing is held any longer');
   });
 
   test('a run that would remove most of a dataset\'s rows is held, and one that still would takes its place', async () => {
@@ -292,9 +301,170 @@ describe('the data sources\' duty', () => {
     const { held } = records.of('exchange');
     assert.equal(held.at, clock.toISOString(), 'the later run held takes the earlier one\'s place');
     assert.deepEqual(held.datasets, [{ name: 'share-price', label: 'Share price', count: 3, total: 3 }]);
-    await duty.confirm('exchange', 'anna');
+    await duty.confirm('exchange', 'anna', held.at);
     assert.equal(textOf('datasets/share-price.csv'), 'date,close\n');
-    assert.deepEqual(control.grants().exchange.rows, { 'share-price': ['["2026-12-01"]', '["2026-12-02"]', '["2026-12-03"]'] });
+    assert.deepEqual(control.grants()[0].rows, { 'share-price': ['["2026-12-01"]', '["2026-12-02"]', '["2026-12-03"]'] });
+  });
+
+  // A run that withdraws every post of three the source wrote, held.
+  const heldWithdrawal = async () => {
+    answers.push({ answer: { posts: [release('r1'), release('r2'), release('r3')], state: 1 } });
+    await duty.run();
+    answers.push({ answer: { posts: ['r1', 'r2', 'r3'].map((key) => ({ key, withdrawn: true })), state: 2 } });
+    await later();
+    return records.of('exchange').held;
+  };
+
+  test('a confirmation writes the run the Admin saw held, and no later one that took its place', async () => {
+    const seen = await heldWithdrawal();
+    answers.push({ answer: { posts: ['r1', 'r2', 'r3'].map((key) => ({ key, withdrawn: true })), state: 3 } });
+    await later();
+    const now = records.of('exchange').held;
+    assert.notEqual(now.at, seen.at);
+    assert.deepEqual(await duty.confirm('exchange', 'anna', seen.at), { held: now.at }, 'the run held now is named');
+    assert.equal(commits.length, 1, 'and nothing is written');
+    assert.deepEqual(control.grants(), []);
+    assert.deepEqual(await duty.confirm('exchange', 'anna', now.at), { written: true });
+  });
+
+  test('a held run that no longer fits the site description is recorded as invalid when it is confirmed, and writes nothing', async () => {
+    const seen = await heldWithdrawal();
+    answers.length = 0;
+    // The held run attaches a file to a field the type has since lost.
+    records.hold('exchange', { at: new Date(seen.at), held: { ...seen, answer: { posts: [release('r4', { fields: attached() })], rows: {}, state: 2 } } });
+    described = siteDescription({ ...declared, types: { release: { ...declared.types.release, fields: {} } } });
+    const done = await duty.confirm('exchange', 'anna', seen.at);
+    assert.equal(done.failure.kind, 'invalid');
+    assert.deepEqual(done.failure.reasons.map(({ at }) => at), ['posts[0].fields.attachments']);
+    assert.equal(records.of('exchange').failure.kind, 'invalid');
+    assert.equal(commits.length, 1);
+    assert.deepEqual(control.grants(), []);
+  });
+
+  test('the yes is left for the build before the commit it is for, and taken back where the commit fails or changes nothing', async () => {
+    const seen = await heldWithdrawal();
+    let before = null;
+    const refusing = (url, init = {}) => {
+      if (init.method !== 'POST') return get(url, init);
+      before = control.grants();
+      return Promise.resolve(new Response('{}', { status: 403 }));
+    };
+    duty = sourceDuty({ store, site: () => described, forgejo: 'http://forgejo', repository: 'org/source', tokenOf: () => TOKEN, control: { run: async () => ({ failure: 'threw' }) }, build: control, get: refusing, now: () => clock, warn: (line) => warned.push(line), pause: async () => {} });
+    assert.deepEqual(await duty.confirm('exchange', 'anna', seen.at), { failure: { kind: 'not-saved' } });
+    assert.equal(before.length, 1, 'the yes was there before the commit');
+    assert.equal(before[0].commit, null, 'its commit not known yet');
+    assert.deepEqual(control.grants(), [], 'and is taken back once the commit failed');
+    assert.ok(records.of('exchange').held, 'the run stays held');
+
+    // Another hand deletes the posts first, so the confirmed run changes nothing.
+    for (const path of posts()) delete files[path];
+    duty = sourceDuty({ store, site: () => described, forgejo: 'http://forgejo', repository: 'org/source', tokenOf: () => TOKEN, control: { run: async () => ({ failure: 'threw' }) }, build: control, get, now: () => clock, warn: (line) => warned.push(line), pause: async () => {} });
+    assert.deepEqual(await duty.confirm('exchange', 'anna', seen.at), { written: true });
+    assert.equal(commits.length, 1);
+    assert.deepEqual(control.grants(), [], 'a commit that changes nothing leaves no yes');
+  });
+
+  test('a second confirmation before a build adds its yes to the first, and a yes whose commit was never known is taken back as the service starts', async () => {
+    answers.push({ answer: { posts: ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'].map((key) => release(key)) } });
+    await duty.run();
+    answers.push({ answer: { posts: ['r1', 'r2', 'r3', 'r4'].map((key) => ({ key, withdrawn: true })) } });
+    await later();
+    await duty.confirm('exchange', 'anna', records.of('exchange').held.at);
+    answers.push({ answer: { posts: ['r5', 'r6'].map((key) => ({ key, withdrawn: true })) } });
+    await later();
+    await duty.confirm('exchange', 'anna', records.of('exchange').held.at);
+    assert.deepEqual(control.grants().map(({ posts: keys }) => keys.length).sort(), [2, 4], 'both yeses stand');
+    const pending = control.grant('exchange', { posts: ['x'], rows: {} });
+    sourceDuty({ store, site: () => described, forgejo: 'http://forgejo', repository: 'org/source', tokenOf: () => TOKEN, control: { run: async () => ({ failure: 'threw' }) }, build: control, get, now: () => clock, warn: () => {}, pause: async () => {} });
+    assert.ok(!control.grants().some(({ id }) => id === pending), 'the yes left pending is taken back');
+    assert.equal(control.grants().length, 2);
+  });
+
+  test('an original another entry of the document library names stays when the source\'s document goes', async () => {
+    answers.push({ answer: { posts: [release('r1', { fields: attached() }), release('r2')] } });
+    await duty.run();
+    const original = `documents/year-end-report-${digits(PDF)}.pdf`;
+    files['document-library/eeeeeeeeeeee.json'] = { bytes: Buffer.from(JSON.stringify({ title: 'The editor\'s', slug: 'editors', file: `/${original}` })), sha: 'e' };
+    answers.push({ answer: { posts: [{ key: 'r1', withdrawn: true }] } });
+    await later();
+    assert.deepEqual(changed(commits[1]), ['delete document-library/5ce000000002.json', 'delete releases/5ce000000001.md']);
+    assert.ok(files[original], 'the original the editor\'s entry names stays');
+  });
+
+  test('a source\'s post deleted from the source repository by another hand is written again, at the same version', async () => {
+    answers.push({ answer: { posts: [release('r1', { fields: attached() })] } });
+    await duty.run();
+    const path = pathOf('r1');
+    const text = textOf(path);
+    const original = `documents/year-end-report-${digits(PDF)}.pdf`;
+    delete files[path];
+    delete files[original];
+    answers.push({ answer: { posts: [release('r1', { fields: attached() })] } });
+    await later();
+    assert.deepEqual(changed(commits[1]), [`create ${original}`, `create ${path}`]);
+    assert.equal(textOf(path), text, 'as it was, its slug kept');
+  });
+
+  test('withdrawals counted against what the last build published: two runs that together withdraw most before a build are held once', async () => {
+    answers.push({ answer: { posts: ['r1', 'r2', 'r3', 'r4', 'r5'].map((key) => release(key)), rows: { 'share-price': { put: [1, 2, 3, 4, 5].map((day) => price(`2026-12-0${day}`, day)) } } } });
+    await duty.run();
+    const published = posts();
+    control.writeRecord({ source: 'commit-1', posts: Object.fromEntries(published.map((path) => [path, { source: 'exchange', state: 'live' }])), release: { name: 'r', source: 'commit-1', held: Object.fromEntries(published.map((path) => [path, 'v'])) } });
+    answers.push({ answer: { posts: [{ key: 'r1', withdrawn: true }, { key: 'r2', withdrawn: true }], rows: { 'share-price': { remove: [{ date: '2026-12-01' }, { date: '2026-12-02' }] } } } });
+    await later();
+    assert.equal(commits.length, 2, 'two of five is written');
+    answers.push({ answer: { posts: [{ key: 'r3', withdrawn: true }], rows: { 'share-price': { remove: [{ date: '2026-12-03' }] } } } });
+    await later();
+    const { held: holding } = records.of('exchange');
+    assert.equal(commits.length, 2, 'a third of five, after two, is held');
+    assert.deepEqual(holding.posts, { count: 3, total: 5 });
+    assert.deepEqual(holding.datasets, [{ name: 'share-price', label: 'Share price', count: 3, total: 5 }]);
+    await duty.confirm('exchange', 'anna', holding.at);
+    const [yes] = control.grants();
+    assert.equal(yes.posts.length, 3, 'the yes names each post the build would remove');
+    assert.deepEqual(yes.rows, { 'share-price': ['["2026-12-01"]', '["2026-12-02"]', '["2026-12-03"]'] });
+    answers.push({ answer: { posts: [{ key: 'r4', withdrawn: true }] } });
+    await later();
+    assert.equal(records.of('exchange').held, null, 'what a yes names is counted no more');
+    assert.equal(commits.length, 4);
+  });
+
+  test('a run a purge comes in the middle of is no failure, and the source runs again as soon as it is over', async () => {
+    answers.push((given) => {
+      purging = true;
+      return { answer: { posts: [release('r1')], state: given.state } };
+    });
+    await duty.run();
+    assert.equal(commits.length, 0);
+    assert.deepEqual({ runAt: records.of('exchange').runAt, failure: records.of('exchange').failure }, { runAt: null, failure: null });
+    purging = false;
+    answers.push({ answer: { posts: [release('r1')] } });
+    await later(1);
+    assert.equal(commits.length, 1);
+    assert.equal(records.of('exchange').failure, null);
+  });
+
+  test('a confirmation waits for the run of one source at most, not for every source\'s', async () => {
+    const seen = await heldWithdrawal();
+    described = siteDescription({ ...declared, sources: { exchange: declared.sources.exchange, calendar: { ...declared.sources.exchange, label: 'Calendar', datasets: [] }, ticker: { ...declared.sources.exchange, label: 'Ticker', datasets: [] } } });
+    const order = [];
+    let release1;
+    const first = new Promise((go) => {
+      release1 = go;
+    });
+    const sources = { run: async ({ name }) => {
+      order.push(`run ${name}`);
+      if (name === 'exchange') await first;
+      return { failure: 'threw' };
+    } };
+    duty = sourceDuty({ store, site: () => described, forgejo: 'http://forgejo', repository: 'org/source', tokenOf: () => TOKEN, control: sources, build: control, get, now: () => clock, warn: () => {}, pause: async () => {}, newId: () => `5ce000000${(ids += 1).toString(16).padStart(3, '0')}` });
+    clock = new Date(clock.getTime() + 15 * 60_000);
+    const round = duty.run();
+    await new Promise((go) => setImmediate(go));
+    const confirmed = duty.confirm('exchange', 'anna', seen.at).then((done) => order.push(`confirmed ${Object.keys(done)[0]}`));
+    release1();
+    await Promise.all([round, confirmed]);
+    assert.deepEqual(order, ['run exchange', 'confirmed written', 'run calendar', 'run ticker']);
   });
 
   test('runs no source while an Admin\'s purge waits or runs, and catches up once it has ended', async () => {
@@ -336,14 +506,20 @@ describe('an Admin\'s confirmation of a held run', () => {
     if (pathname === '/api/v1/teams/7/members') return answerOf([{ login: 'anna' }]);
     throw new Error(`nothing to say of ${url}`);
   };
-  const confirm = async (name, who) => {
-    const answer = await fetch(`${origin}/_konzilo/sources/${name}/confirm`, { method: 'POST', headers: who ? { authorization: `token ${who}` } : {} });
+  const AT = '2026-12-01T10:15:00.000Z';
+  const confirm = async (name, who, body = { at: AT }) => {
+    const answer = await fetch(`${origin}/_konzilo/sources/${name}/confirm`, { method: 'POST', headers: { ...(who ? { authorization: `token ${who}` } : {}), 'content-type': 'application/json' }, body: JSON.stringify(body) });
     return { status: answer.status, body: await answer.json() };
   };
 
   before(async () => {
     folder = mkdtempSync(join(tmpdir(), 'konzilo-sources-confirm-'));
-    const sources = { confirm: async (name, by) => (held ? (confirmed.push({ name, by }), { written: true }) : { none: true }) };
+    const sources = { confirm: async (name, by, at) => {
+      if (typeof held === 'object') return held;
+      if (!held) return { none: true };
+      confirmed.push({ name, by, at });
+      return { written: true };
+    } };
     const service = editorsService({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', rolesToken: 'roles', control: buildControl(join(folder, 'control')), site: () => site, sources, get, warn: () => {} });
     server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
     await new Promise((go) => server.listen(0, '127.0.0.1', go));
@@ -364,9 +540,25 @@ describe('an Admin\'s confirmation of a held run', () => {
     assert.deepEqual(await confirm('exchange', null), { status: 401, body: {} });
     assert.deepEqual(confirmed, []);
     assert.deepEqual(await confirm('exchange', 'anna'), { status: 200, body: { written: true } });
-    assert.deepEqual(confirmed, [{ name: 'exchange', by: 'anna' }]);
+    assert.deepEqual(confirmed, [{ name: 'exchange', by: 'anna', at: AT }], 'the run the Admin was shown, by its moment');
+    assert.equal((await confirm('exchange', 'anna', {})).status, 400, 'and none without it');
     held = false;
     assert.deepEqual(await confirm('exchange', 'anna'), { status: 409, body: { held: false } });
     assert.equal((await confirm('unknown', 'anna')).status, 404);
+    const bare = await fetch(`${origin}/_konzilo/sources`, { headers: { authorization: 'token anna' } });
+    assert.equal(bare.status, 405, 'the page\'s own path, which the web server passes on, is the page\'s');
+    await bare.arrayBuffer();
+  });
+
+  test('a confirmation is refused, saying why, where another run is held, the held answer no longer fits, a purge waits, or it could not be written', async () => {
+    const answered = async (done) => {
+      held = done;
+      return confirm('exchange', 'anna');
+    };
+    assert.deepEqual(await answered({ held: '2026-12-01T10:30:00.000Z' }), { status: 409, body: { held: '2026-12-01T10:30:00.000Z' } });
+    const reasons = [{ at: 'posts[0].type', reason: { name: 'sourceAnswer.invalidType', values: {} } }];
+    assert.deepEqual(await answered({ failure: { kind: 'invalid', reasons } }), { status: 409, body: { failure: { kind: 'invalid', reasons } } });
+    assert.deepEqual(await answered({ paused: true }), { status: 423, body: { purging: true } });
+    assert.deepEqual(await answered({ failure: { kind: 'not-saved' } }), { status: 502, body: { failure: { kind: 'not-saved' } } });
   });
 });

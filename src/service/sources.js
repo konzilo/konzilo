@@ -8,45 +8,47 @@
 //
 // A run that fails, or whose answer the core's check refuses, changes nothing the source wrote, and
 // the next run is handed the state of the last success. A run that would withdraw most of the
-// source's posts, or remove most of a dataset's rows, as the build's deletion guard counts most
-// (ADR 0028), is held back, nothing of it written and its state not kept, until an Admin confirms
-// it, which writes it and is the build guard's yes for exactly what it removes; a later run that
-// would not is written as usual and ends the hold, and one that still would takes its place.
-// Nothing is run while an Admin's purge waits or runs, as a save would start it again (ADR 0078).
+// source's posts, or remove most of a dataset's rows, as the last build published them and as the
+// build's deletion guard counts most (ADR 0028), is held back, nothing of it written and its state
+// not kept, until an Admin confirms it, which writes it and is the build guard's yes for exactly
+// what it removes; a later run that would not is written as usual and ends the hold, and one that
+// still would takes its place. Nothing is run while an Admin's purge waits or runs, as a save would
+// start it again (ADR 0078), and a run a purge comes in the middle of is no failure: it is run again
+// as soon as the purge is over.
 
 import { randomUUID } from 'node:crypto';
 
 import { slugFrom } from '../format/article-parts.js';
 import { datasetFile } from '../format/datasets.js';
-import { DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER, documentOriginalName, entrySlug } from '../format/documents.js';
+import { DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER, documentEntryFiles, documentOriginalName, entrySlug } from '../format/documents.js';
 import { stemOf } from '../format/masters.js';
 import { checkAnswer } from '../format/sources.js';
-import { freeSlug } from '../feeds/post.js';
-import { forgejoWriter } from './forgejo-writer.js';
+import { freeOf, freeSlug } from '../feeds/post.js';
+import { grantsAny, mergedGranted } from '../granted.js';
+import { forgejoWriter, SavesPaused } from './forgejo-writer.js';
 import { SOURCE_FAILURES, sourceRecords } from './source-records.js';
-import { documentEntryText, mostOf, postKey, postVersion, sourcePostFile, withRows } from './source-writes.js';
+import { documentEntryText, mostOf, postKey, postVersion, rowKeysIn, sourcePostFile, withRows } from './source-writes.js';
 
 const folderOf = (path) => path.slice(0, path.lastIndexOf('/'));
 const documentKey = (field, name) => JSON.stringify([field, name]);
-
-// A slug of `made` that none of `taken` is, with `-2`, `-3` and on after it while that is taken.
-function free(made, taken) {
-  if (!taken.has(made)) return made;
-  for (let count = 2; ; count += 1) if (!taken.has(`${made}-${count}`)) return `${made}-${count}`;
-}
+const inLibrary = (path) => path.startsWith(`${DOCUMENT_LIBRARY_FOLDER}/`);
 
 // `store`: the service's data, as store.js opens it. `site()`: the site description in use, as
 // checked. `forgejo`, `repository`: where the source repository is. `tokenOf(name)`: the credential
 // of a source's machine account, as the seed made it, or null where it made none. `control`: the
 // hand-in to `sources`, as sourcesControl() of sources/control.js gives it. `build`: the builds'
-// shared folder, as buildControl() of build/record.js gives it, where an Admin's yes to a held run
-// is left for the build. `get`: what reaches Forgejo. `newId()`: a new source file's ID, as the
-// editor makes one. `pause`, `paused`: as forgejoWriter() takes them.
+// shared folder, as buildControl() of build/record.js gives it, whose record says what the last
+// build published, and where an Admin's yes to a held run is left for the build. `get`: what
+// reaches Forgejo. `newId()`: a new source file's ID, as the editor makes one. `pause`, `paused`:
+// as forgejoWriter() takes them.
 //
-// Gives { run(), confirm(name, by) }: `run` runs each source whose interval has passed; `confirm`
-// writes the source's held run, as `by`, the Admin's login, confirmed it, and gives { written },
-// { none } where no run is held, or { failure } where it could not be written. What is asked of
-// the sources waits for what was asked before, so that no two runs or writes go at once.
+// Gives { run(), confirm(name, by, at) }: `run` runs each source whose interval has passed;
+// `confirm` writes the source's held run, as `by`, the Admin's login, confirmed the run held at
+// `at`, as the held run's record gives it, and gives { written }; { none } where no run is held;
+// { held }, the moment of the run held, where it is another; { paused } while an Admin's purge waits
+// or runs; or { failure } where it could not be written, `invalid` where the held answer no longer
+// fits the site description. What is asked of the sources goes one at a time: a confirmation waits
+// for the run of one source at most, never for a whole round of them.
 export function sourceDuty({ store, site, forgejo, repository, tokenOf, control, build, get = fetch, now = () => new Date(), warn = console.error, newId = () => randomUUID().replace(/-/g, '').slice(-12), pause = (ms) => new Promise((go) => setTimeout(go, ms)), paused = () => false }) {
   const records = sourceRecords(store);
   const writers = new Map();
@@ -59,54 +61,66 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     return writer;
   };
 
+  // A yes whose commit was never known, as the service stopped between writing it and its commit,
+  // is taken back: nothing is under way as the service starts, and a yes taken back makes the build
+  // stop on its code rather than let anything through.
+  for (const { name, id, commit } of build.grants()) if (commit === null) build.ungrant(name, id);
+
   // What `answer`, checked, writes for the source `name`, against what the source repository holds
   // now and the posts the source wrote before: { changes, items, gone, posts, datasets, granted },
   // `changes` as forgejoWriter() commits them, `items` the posts it puts and `gone` the keys of those
-  // it withdraws, as the records keep them, `posts` how many of the source's posts it withdraws of
-  // how many, `datasets` how many rows of each dataset it removes of how many, and `granted` what it
-  // removes, as the build's deletion guard is told it. Throws where the source repository cannot be
-  // read, or holds a dataset's file that cannot be read.
+  // it withdraws, as the records keep them, `posts` how many of the source's posts the last build
+  // published would be gone of how many, `datasets` how many of the rows of each dataset the last
+  // build published would be gone of how many, and `granted` those gone, as the build's deletion
+  // guard is told them: each counted once, whichever run since that build removed it, and none an
+  // Admin has said yes to already, so that what reaches one build is held once. Throws where the
+  // source repository cannot be read, or holds a dataset's file that cannot be read.
   const planOf = async (name, answer, described) => {
     const writer = writerOf(name);
+    writer.forget();
     const known = records.items(name);
     const tag = described.languages.length > 1 ? described.languages[0].tag : null;
     const changes = [];
     const items = [];
     const gone = [];
-    const granted = { posts: [], rows: {} };
     const slugs = new Map();
     const slugsIn = async (folder) => {
       if (!slugs.has(folder)) slugs.set(folder, await writer.slugsIn(folder));
       return slugs.get(folder);
     };
-    let entrySlugs = null;
-    const entrySlugsTaken = async () => {
-      if (entrySlugs === null) {
-        entrySlugs = new Set();
+    const paths = new Map();
+    const pathsIn = async (folder) => {
+      if (!paths.has(folder)) paths.set(folder, new Set((await writer.listed(folder)).filter(({ type }) => type === 'file').map(({ path }) => path)));
+      return paths.get(folder);
+    };
+    // Each entry of the document library, by its path, as JSON, null for one that is no JSON.
+    let library = null;
+    const libraryEntries = async () => {
+      if (library === null) {
+        library = new Map();
         for (const entry of await writer.listed(DOCUMENT_LIBRARY_FOLDER)) {
           if (entry.type !== 'file' || !entry.path.endsWith('.json')) continue;
           try {
-            const slug = entrySlug(JSON.parse(await writer.textOf(entry)));
-            if (slug) entrySlugs.add(slug);
+            library.set(entry.path, JSON.parse(await writer.textOf(entry)));
           } catch {
-            // An entry that is no JSON holds no slug.
+            library.set(entry.path, null);
           }
         }
       }
+      return library;
+    };
+    let entrySlugs = null;
+    const entrySlugsTaken = async () => {
+      if (entrySlugs === null) entrySlugs = new Set([...(await libraryEntries()).values()].map(entrySlug).filter((slug) => slug !== null));
       return entrySlugs;
     };
-    // The originals the source's documents name, those dropped this run among them, by how many.
-    const originalsLeft = new Map();
-    const naming = (original, by) => originalsLeft.set(original, (originalsLeft.get(original) ?? 0) + by);
-    for (const item of known.values()) for (const { original } of item.documents) naming(original, 1);
+    // The originals a document of the source names no longer, which go where no entry names them.
     const dropped = [];
     const drop = (document) => {
       changes.push({ path: document.entry, gone: true });
-      naming(document.original, -1);
       dropped.push(document.original);
     };
 
-    let withdrawn = 0;
     for (const post of answer.posts) {
       const held = known.get(post.key) ?? null;
       if (post.withdrawn) {
@@ -114,15 +128,17 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
         changes.push({ path: held.path, gone: true });
         for (const document of held.documents) drop(document);
         gone.push(post.key);
-        granted.posts.push(postKey(held.path));
-        withdrawn += 1;
         continue;
       }
       const version = postVersion(post);
-      if (held?.version === version) continue;
+      // A post deleted from the source repository by another hand is written again, whatever its
+      // version, as the source still gives it.
+      const missing = held !== null && !(await pathsIn(folderOf(held.path))).has(held.path);
+      if (held?.version === version && !missing) continue;
       const type = described.types[post.type];
       const path = held?.path ?? `${type.collection}/${tag ? `${tag}/` : ''}${newId()}.md`;
       let slug = held?.slug;
+      if (missing && (await slugsIn(folderOf(path))).has(slug)) slug = null;
       if (!slug) {
         const taken = await slugsIn(folderOf(path));
         slug = freeSlug({ title: post.title }, taken);
@@ -140,17 +156,14 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
           let entrySlugGiven = before?.slug;
           if (!before) {
             const taken = await entrySlugsTaken();
-            entrySlugGiven = free(slugFrom(stemOf(fileName)) || slugFrom(title) || 'document', taken);
+            entrySlugGiven = freeOf(slugFrom(stemOf(fileName)) || slugFrom(title) || 'document', taken);
             taken.add(entrySlugGiven);
             entry = `${DOCUMENT_LIBRARY_FOLDER}/${newId()}.json`;
           } else if (before.original !== original) {
-            naming(before.original, -1);
             dropped.push(before.original);
           }
-          if (before?.original !== original) {
-            changes.push({ path: original, bytes: content });
-            naming(original, 1);
-          }
+          // Made where the source repository holds no such original, deleted by another hand too.
+          changes.push({ path: original, bytes: content });
           changes.push({ path: entry, text: documentEntryText({ title, slug: entrySlugGiven, original }) });
           documents.push({ field: field.name, name: fileName, entry, original, slug: entrySlugGiven });
           ids[field.name].push(entry.slice(DOCUMENT_LIBRARY_FOLDER.length + 1, -'.json'.length));
@@ -162,8 +175,30 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       changes.push({ path, text: sourcePostFile(post, { source: name, type, slug, version, documents: ids }) });
       items.push({ item: post.key, path, version, slug, documents });
     }
-    // An original no document of the source names any longer goes with the last entry that named it.
-    for (const original of new Set(dropped)) if ((originalsLeft.get(original) ?? 0) <= 0) changes.push({ path: original, gone: true });
+    // An original no entry of the document library names once this run is written goes: none an
+    // editor's entry or another source's names, of the same name and bytes.
+    if (dropped.length > 0) {
+      const written = new Map(changes.filter(({ path }) => inLibrary(path)).map((change) => [change.path, change.gone ? null : JSON.parse(change.text)]));
+      const named = new Set();
+      for (const [path, value] of await libraryEntries()) if (!written.has(path)) for (const file of documentEntryFiles(value)) named.add(file);
+      for (const value of written.values()) for (const file of documentEntryFiles(value)) named.add(file);
+      for (const original of new Set(dropped)) if (!named.has(original)) changes.push({ path: original, gone: true });
+    }
+
+    // What the last build published, and what an Admin has said yes to removing already.
+    const last = build.record();
+    const release = last?.release ?? null;
+    const yes = mergedGranted(build.grants().filter((one) => one.name === name));
+    const yesPosts = new Set(yes.posts);
+
+    const wrote = new Set([...known.values()].map((item) => item.path));
+    const after = new Set(wrote);
+    for (const key of gone) after.delete(known.get(key).path);
+    for (const { path } of items) after.add(path);
+    const posted = last?.posts ?? {};
+    const published = release?.held ? Object.keys(release.held).filter((path) => posted[path]?.source === name || wrote.has(path)) : [...wrote];
+    const postsGone = published.filter((path) => !after.has(path)).map(postKey).filter((key) => !yesPosts.has(key));
+    const granted = { posts: postsGone, rows: {} };
 
     const datasets = [];
     for (const [dataset, change] of Object.entries(answer.rows)) {
@@ -173,30 +208,49 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       const written = withRows(file?.text ?? null, declared, described.languages, change);
       if (written.problems) throw new Error(`the source file of the dataset ${dataset} cannot be read: ${written.problems.map(({ reason }) => reason.name).join(', ')}`);
       changes.push({ path, text: written.text });
-      datasets.push({ name: dataset, label: declared.label, count: written.count, total: written.total });
-      if (written.keys.length > 0) granted.rows[dataset] = written.keys;
+      let then = null;
+      if (release?.source) {
+        try {
+          then = await writer.fileOf(path, release.source);
+        } catch {
+          // A commit no longer held, as after a purge, tells nothing: the file as it stands does.
+        }
+      }
+      const rowsThen = rowKeysIn((then ?? file)?.text ?? null, declared, described.languages) ?? rowKeysIn(file?.text ?? null, declared, described.languages);
+      const yesRows = new Set(yes.rows[dataset] ?? []);
+      const rowsGone = rowsThen.filter((key) => !written.after.has(key) && !yesRows.has(key));
+      datasets.push({ name: dataset, label: declared.label, count: rowsGone.length, total: rowsThen.length });
+      if (rowsGone.length > 0) granted.rows[dataset] = rowsGone;
     }
-    return { changes, items, gone, posts: { count: withdrawn, total: known.size }, datasets, granted };
+    return { changes, items, gone, posts: { count: postsGone.length, total: published.length }, datasets, granted };
   };
 
   // Writes `plan` for the source `name` in one commit, where it changes anything, and keeps the run
-  // as a success, its success at `ran`; gives { written }, or { failure } where it could not be.
+  // as a success, its success at `ran`; gives { written }, { paused } where a purge came first, or
+  // { failure } where it could not be. A yes for what the plan removes, where `granted`, is left for
+  // the build before the commit, so that no build reads the commit without it, and taken back where
+  // the commit fails or changes nothing.
   const write = async (name, plan, { at, ran, state, message, granted = false }) => {
-    let changed;
+    const yes = granted && grantsAny(plan.granted) ? build.grant(name, plan.granted) : null;
+    let made;
     try {
-      changed = await writerOf(name).commit(plan.changes, message);
+      made = await writerOf(name).commit(plan.changes, message);
     } catch (error) {
+      if (yes !== null) build.ungrant(name, yes);
+      if (error instanceof SavesPaused) return { paused: true };
       warn(`The data source ${name} could not save what it gave: ${error.message}`);
       return { failure: { kind: SOURCE_FAILURES.NOT_SAVED } };
     }
-    if (granted && changed) build.grant(name, plan.granted);
-    records.succeeded(name, { at, ran, state, changed, items: plan.items, gone: plan.gone });
+    if (yes !== null && made === null) build.ungrant(name, yes);
+    else if (yes !== null && made.sha !== null) build.grantCommitted(name, yes, made.sha);
+    records.succeeded(name, { at, ran, state, changed: made !== null, items: plan.items, gone: plan.gone });
     return { written: true };
   };
 
   const moment = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-  // One run of the source `name`, as `described` declares it.
+  // One run of the source `name`, as `described` declares it. A run a purge came first to is kept
+  // as nothing, neither a failure nor a success, so that the source runs again once it is over.
   const runOne = async (name, described) => {
     const source = described.sources[name];
     const at = now();
@@ -206,6 +260,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     if (result.failure) return failed({ kind: result.failure, ...(result.message === undefined ? {} : { message: result.message }), ...(result.reasons === undefined ? {} : { reasons: result.reasons }) });
     const checked = checkAnswer(source, described, result.answer);
     if (checked.failure) return failed({ kind: checked.failure, reasons: checked.reasons });
+    if (paused()) return undefined;
     let plan;
     try {
       plan = await planOf(name, checked.answer, described);
@@ -220,7 +275,8 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     return written.failure ? failed(written.failure) : undefined;
   };
 
-  // What is asked of the sources goes one at a time, in the order asked.
+  // What is asked of the sources goes one at a time, in the order asked: a run of one source, or a
+  // confirmation.
   let queue = Promise.resolve();
   const inTurn = (work) => {
     const turn = queue.then(work);
@@ -232,38 +288,52 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     return runAt === null || at - new Date(runAt).getTime() >= every * 60_000 - 5000;
   };
 
-  // A run asked for while one is running is the one running.
+  // A run asked for while one is running is the one running. Each source takes a turn of its own,
+  // so that a confirmation asked for meanwhile goes next.
   let running = null;
   return {
-    run: () => (running ??= inTurn(async () => {
-      const described = site();
-      for (const name of Object.keys(described?.sources ?? {})) {
+    run: () => (running ??= (async () => {
+      for (const name of Object.keys(site()?.sources ?? {})) {
         if (paused()) return;
-        if (!due(name, described.sources[name].every, now().getTime())) continue;
-        try {
-          await runOne(name, described);
-        } catch (error) {
-          warn(`The run of the data source ${name} broke: ${error.stack ?? error.message}`);
-        }
+        await inTurn(async () => {
+          const described = site();
+          if (paused() || !Object.hasOwn(described?.sources ?? {}, name) || !due(name, described.sources[name].every, now().getTime())) return;
+          try {
+            await runOne(name, described);
+          } catch (error) {
+            warn(`The run of the data source ${name} broke: ${error.stack ?? error.message}`);
+          }
+        });
       }
-    }).finally(() => {
+    })().finally(() => {
       running = null;
     })),
 
-    confirm: (name, by) => inTurn(async () => {
+    confirm: (name, by, at) => inTurn(async () => {
       const described = site();
       const { held } = records.of(name);
       if (!described || !Object.hasOwn(described.sources, name) || held === null) return { none: true };
+      if (held.at !== at) return { held: held.at };
+      if (paused()) return { paused: true };
+      const moment = now();
+      // The held answer, checked again against the site description as it stands now.
+      const checked = checkAnswer(described.sources[name], described, held.answer);
+      if (checked.failure) {
+        const failure = { kind: checked.failure, reasons: checked.reasons };
+        records.failed(name, { at: moment, failure });
+        return { failure };
+      }
       let plan;
       try {
-        plan = await planOf(name, held.answer, described);
+        plan = await planOf(name, checked.answer, described);
       } catch (error) {
         warn(`The data source ${name} could not tell what its held run changes: ${error.message}`);
-        return { failure: { kind: SOURCE_FAILURES.NOT_SAVED } };
+        const failure = { kind: SOURCE_FAILURES.NOT_SAVED };
+        records.failed(name, { at: moment, failure });
+        return { failure };
       }
-      const at = now();
-      const written = await write(name, plan, { at, ran: new Date(held.at), state: held.answer.state, message: `Run the data source ${name}, held back until ${by} confirmed it`, granted: true });
-      if (written.failure) records.failed(name, { at, failure: written.failure });
+      const written = await write(name, plan, { at: moment, ran: new Date(held.at), state: checked.answer.state, message: `Run the data source ${name}, held back until ${by} confirmed it`, granted: true });
+      if (written.failure) records.failed(name, { at: moment, failure: written.failure });
       return written;
     }),
   };
