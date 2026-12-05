@@ -34,6 +34,8 @@ const CALENDAR = 'datasets/calendar.csv';
 const days = (count, from = 1) => Array.from({ length: count }, (_, i) => `2026-01-${String(from + i).padStart(2, '0')}`);
 const priceFile = (dates) => `date,close\n${dates.map((date, i) => `${date},${100 + i}\n`).join('')}`;
 const calendarFile = (dates) => `day,event\n${dates.map((date) => `${date},Report\n`).join('')}`;
+// The source file of share prices whose rows are each published (content-format.md, *A row's state*).
+const priceSource = (dates) => `date,close,_status\n${dates.map((date, i) => `${date},${100 + i},published\n`).join('')}`;
 
 // What the guard says of a build that writes `after`, the content files by path, where the content
 // folder holds `before`, with no post on either side.
@@ -111,7 +113,7 @@ describe('the deletion guard\'s rows', () => {
   });
 
   test('stops a build whose dataset\'s source file has gone missing', () => {
-    const first = run({ [PRICES]: priceFile(days(3)) }, site);
+    const first = run({ [PRICES]: priceSource(days(3)) }, site);
     const present = first.files.filter(({ path }) => path === PRICES);
     const empty = run({}, site);
     const report = deletion([], empty, { datasets: present, declared: site.datasets });

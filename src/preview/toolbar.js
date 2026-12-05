@@ -13,7 +13,7 @@
 // before each page the tab goes to, and before the page is asked for again where the gate was
 // told another tab's. A new tab starts at now, but for one opened at a moment its address names.
 
-import { interfaceLanguageTag, text } from '../catalogues.js';
+import { interfaceLanguageTag, labelIn, text } from '../catalogues.js';
 import { MOMENT_PARAMETER, momentKey, NOW } from '../cms/preview/paths.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from '../format/post-status.js';
 import { waitedFor } from '../trigger-words.js';
@@ -93,9 +93,9 @@ export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ 
     move: text(language, 'previewTab.toolbar.move'),
     hint: text(language, 'previewTab.toolbar.hint'),
     show: text(language, 'previewTab.toolbar.show'),
-    moments: timeline.map(({ at, posts }) => (at === null
+    moments: timeline.map(({ at, posts, datasets = [] }) => (at === null
       ? { value: NOW, at: null, label: text(language, 'previewTab.toolbar.now') }
-      : { value: at, at, label: text(language, 'previewTab.toolbar.goesOut', { moment: MOMENT_PLACE, posts: posts.map(({ title, assumed }) => (assumed ? text(language, 'previewTab.toolbar.assumed', { post: title }) : title)).join(', ') }) })),
+      : { value: at, at, label: text(language, 'previewTab.toolbar.goesOut', { moment: MOMENT_PLACE, posts: [...posts.map(({ title, assumed }) => (assumed ? text(language, 'previewTab.toolbar.assumed', { post: title }) : title)), ...datasets.map((one) => rowsGoingOut(one, language))].join(', ') }) })),
     waitingLabel: text(language, 'previewTab.toolbar.waiting'),
     waiting: waiting.map(({ title, triggers }) => text(language, 'previewTab.toolbar.waitsFor', { post: title, triggers: waitedFor(triggers, language, WAITED_MOMENT) })),
     chosen: momentKey(moment),
@@ -107,6 +107,10 @@ export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ 
     cookie,
   };
 }
+
+// The rows of a dataset that go out at a moment, as the timeline lists them after its posts: the
+// dataset by its label in the interface language, with how many rows, `Key figures (3 rows)`.
+const rowsGoingOut = ({ label, rows }, language) => text(language, new Intl.PluralRules(interfaceLanguageTag(language)).select(rows) === 'one' ? 'previewTab.toolbar.rowsOne' : 'previewTab.toolbar.rows', { dataset: labelIn(label, language), rows: String(rows) });
 
 // The script that draws the toolbar `given`, as toolbarOf() gives it, which holds all it needs,
 // and nothing in it can end the element it stands in. Its texts are ASCII, every other character

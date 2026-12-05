@@ -167,6 +167,27 @@ describe('the runs', () => {
     assert.ok(preview.shows(null));
   });
 
+  // A row of a dataset editors write has a post's states, and the preview shows it at its moment,
+  // a draft row as it shows a draft post (ADR 0076, ADR 0032).
+  test('puts a dataset\'s rows on the timeline at their moments, and shows each only from its moment', async () => {
+    const figures = { label: 'Key figures', columns: [{ name: 'quarter', type: 'string', required: true, label: 'Quarter' }, { name: 'sales', type: 'number', required: true, label: 'Sales' }], key: 'quarter' };
+    files['pages/ahead.md'] = sourcePost({ title: 'Ahead', status: 'scheduled', date: '2026-12-24T09:00:00Z' }, 'Words.');
+    files['datasets/figures.csv'] = 'quarter,sales,_status,_date\n2026-Q1,10,published,\n2026-Q2,11,draft,\n2026-Q3,12,scheduled,2026-12-24T09:00:00Z\n2026-Q4,13,draft,2026-12-31T09:00:00Z\n';
+    const preview = runner({ ...site, datasets: { figures } });
+    await preview.refresh();
+    assert.deepEqual(preview.timeline(), [
+      { at: null, posts: [] },
+      { at: '2026-12-24T09:00:00Z', posts: [{ title: 'Ahead', file: 'pages/ahead.md' }], datasets: [{ name: 'figures', label: 'Key figures', rows: 1 }] },
+      { at: '2026-12-31T09:00:00Z', posts: [], datasets: [{ name: 'figures', label: 'Key figures', rows: 1 }] },
+    ]);
+    await preview.show(null);
+    assert.equal(read('datasets/figures.csv'), 'quarter,sales\n2026-Q1,10\n2026-Q2,11\n');
+    await preview.show('2026-12-24T09:00:00Z');
+    assert.equal(read('datasets/figures.csv'), 'quarter,sales\n2026-Q1,10\n2026-Q2,11\n2026-Q3,12\n');
+    await preview.show('2026-12-31T09:00:00Z');
+    assert.equal(read('datasets/figures.csv'), 'quarter,sales\n2026-Q1,10\n2026-Q2,11\n2026-Q3,12\n2026-Q4,13\n');
+  });
+
   // A post that waits for another's publishing, by the same rules as the intake (ADR 0076).
   describe('a post that waits for triggers', () => {
     const waitsFor = (words, extra = []) => [[...extra, { published: [[{ words }]], since: '2026-11-01T00:00:00Z' }]];

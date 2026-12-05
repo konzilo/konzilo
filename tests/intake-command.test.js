@@ -295,12 +295,12 @@ describe('konzilo-intake', () => {
   });
 
   test('exits 3 when a run would take most of a dataset\'s rows off it, naming the dataset, and goes on with its code', () => {
-    const site = newSite({ 'datasets/share-price.csv': 'date,close\n2026-01-01,1\n2026-01-02,2\n2026-01-03,3\n2026-01-04,4\n2026-01-05,5\n' });
+    const site = newSite({ 'datasets/share-price.csv': 'date,close,_status\n2026-01-01,1,published\n2026-01-02,2,published\n2026-01-03,3,published\n2026-01-04,4,published\n2026-01-05,5,published\n' });
     const prices = { label: 'Share prices', columns: [{ name: 'date', type: 'date', required: true, label: 'Date' }, { name: 'close', type: 'number', required: true, label: 'Close' }], key: 'date' };
     writeFileSync(join(site.root, 'site-description.json'), JSON.stringify({ ...description, datasets: { 'share-price': prices } }));
     assert.equal(intake(site).status, 0);
     const before = readFileSync(join(site.content, 'datasets/share-price.csv'), 'utf8');
-    put(site.checkout, { 'datasets/share-price.csv': 'date,close\n2026-01-04,4\n2026-01-05,5\n' });
+    put(site.checkout, { 'datasets/share-price.csv': 'date,close,_status\n2026-01-04,4,published\n2026-01-05,5,published\n' });
     const stopped = intake(site);
     assert.equal(stopped.status, 3);
     assert.deepEqual(stopped.report.stopped.datasets, [{ name: 'share-price', label: 'Share prices', file: 'datasets/share-price.csv', count: 3, total: 5, rows: ['2026-01-01', '2026-01-02', '2026-01-03'] }]);
