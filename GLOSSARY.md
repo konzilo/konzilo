@@ -102,6 +102,14 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Settings group**: Site settings of the core's own, declared with their defaults and the same on every site they apply to, under a name no site setting may take. _Avoid_: core settings.
 
+**Dataset**: Rows of declared columns a site holds as one file, in Swedish *datamängd*, declared in the site description and written either by editors or by one data source, which templates read and a site's components are handed, such as a share's closing prices or a financial calendar. Not a post: its rows have no page of their own. _Avoid_: table (for the whole), data feed, collection.
+
+**Row**: One entry of a dataset, in Swedish *rad*, with a value for each of its columns; a row editors write is a draft, published, or published at a set time, as a post is. _Avoid_: record, item (an incoming feed's), entry.
+
+**Column**: One value every row of a dataset has, in Swedish *kolumn*, declared with its name, its type, whether it is required and its label; a text column may be translated, with a value in each of the site's languages. _Avoid_: field (a post type's), attribute.
+
+**Key**: The column or columns that make a dataset's row unique, in Swedish *nyckel*, such as `date`, by which its rows are sorted and a row is put or removed. _Avoid_: ID (a source file's), primary key.
+
 **Insert**: A post of a type without an address, which a setting of the type `insert` may choose and a site's template places, such as a call to action under every article; it has no page of its own, and the live preview draws its body alone while it is edited, chosen or not. _Avoid_: block, snippet, partial, reusable block.
 
 **Menu**: A list of links a site's design shows, declared in the site description and filled by an Admin; each entry leads to a post's current address or to a link, and may have a line of description under it. _Avoid_: navigation.
@@ -143,6 +151,10 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 **Feed reader**: What reads the incoming feeds, a timed duty of the service in its role for editors, and the machine account it saves with, `feed-reader`, which alone may change a post made from a feed. _Avoid_: importer, bot.
 
 **Post made from a feed**: A published post that mirrors an item of an incoming feed: it follows the item's corrections, is deleted when the item is withdrawn, stays when the item falls out of a feed of its latest items, and no Editor changes, unpublishes or deletes it. When its feed is removed it becomes a post like any other. _Avoid_: imported post, syndicated post.
+
+**Data source**: A module of a site's own, in Swedish *datakälla*, declared in its site description, which the core runs on a schedule in a container of its own and whose answer, posts, rows and documents, it saves under the source's own machine account, `source-<name>`, through the intake; an Admin sets it and sees how its runs go on the *Sources* page, in Swedish *Datakällor*. _Avoid_: importer, integration, plugin, connector.
+
+**Post made from a source**: A published post a data source wrote, in Swedish *post från en datakälla*, known by the source's own key for it: it follows the source's corrections, is deleted when the source withdraws it, and no Editor changes, unpublishes or deletes it. _Avoid_: imported post.
 
 **Deleted post**: A post whose source file a save removed, which the source history keeps until it is purged; an Editor finds it on the *Deleted* page, in Swedish *Raderat*, reads it with its revisions, and restores it as a draft under its own ID, its revisions following it back. A term, an image library entry or a document library entry is deleted and restored alike. _Avoid_: trashed, archived; trash, bin.
 
