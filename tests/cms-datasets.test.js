@@ -10,6 +10,8 @@ import { readDataset, sourceRows, sourceText } from '../src/format/datasets.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { readDatasetFile, saveDataset } from '../src/cms/datasets/client.js';
 import { AT_ONCE, formOf, importOf, pageOf, rowsFound, rowsWithForm, rowsWithout } from '../src/cms/datasets/rows.js';
+import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { zoneNote } from '../src/cms/time-zone.js';
 import { siteDescription } from '../src/site-description.js';
 import { pause, rulesForgejo, SIGNED_IN, SOURCE } from './lib/rules-forgejo.js';
 
@@ -74,13 +76,29 @@ describe('a row in the page\'s form', () => {
   const ZONE = 'Europe/Stockholm';
   const keyOf = (date, share) => JSON.stringify([date, share]);
 
-  test('holds each value as its cell writes it, and the state\'s moment in the site\'s time zone', () => {
+  test('shows and takes a moment in the browser\'s time zone, where the site\'s is another, and names both under the control', () => {
+    const was = process.env.TZ;
+    process.env.TZ = 'Europe/London';
+    try {
+      const { rows: timed } = sourceRows(csv('at,event,_status,_date', '2027-06-11T07:00:05Z,Report,scheduled,2027-06-10T23:30:00Z'), one.datasets.calendar, one.languages);
+      assert.deepEqual(formOf(timed[0], one.datasets.calendar, one.languages), { cells: { at: '2027-06-11T08:00:05', event: 'Report' }, status: 'scheduled', date: '2027-06-11T00:30' });
+      const form = { cells: { date: '2026-07-01', share: 'KNZ A', close: '110', halted: '' }, status: 'scheduled', date: '2026-07-04T08:30' };
+      assert.equal(rowsWithForm(rows, { form, was: null }, dataset, one.languages).row.state.date, '2026-07-04T07:30:00Z');
+      useInterfaceLanguage('en');
+      assert.equal(zoneNote('Europe/Stockholm'), 'In your browser’s time zone, Europe/London, which is not the site’s, Europe/Stockholm.');
+    } finally {
+      if (was === undefined) delete process.env.TZ;
+      else process.env.TZ = was;
+    }
+  });
+
+  test('holds each value as its cell writes it, and the state\'s moment in the browser\'s time zone', () => {
     const { rows: timed } = sourceRows(csv('at,event,_status,_date', '2027-02-11T07:00:05Z,Report,scheduled,2027-02-10T23:30:00Z'), one.datasets.calendar, one.languages);
     assert.deepEqual(formOf(timed[0], one.datasets.calendar, one.languages, ZONE), { cells: { at: '2027-02-11T08:00:05', event: 'Report' }, status: 'scheduled', date: '2027-02-11T00:30' });
     assert.deepEqual(formOf(null, dataset, one.languages, ZONE), { cells: { date: '', share: '', close: '', halted: '' }, status: 'draft', date: '' });
   });
 
-  test('is added, its moments taken in the site\'s time zone, and the rows kept in key order', () => {
+  test('is added, its moments taken in the browser\'s time zone, and the rows kept in key order', () => {
     const form = { cells: { date: '2026-11-01', share: 'KNZ A', close: '110', halted: '' }, status: 'scheduled', date: '2026-11-04T08:30' };
     const made = rowsWithForm(rows, { form, was: null }, dataset, one.languages, ZONE);
     assert.equal(sourceText(dataset, one.languages, made.rows), csv(
@@ -127,13 +145,22 @@ describe('a CSV file taken in', () => {
   test('replaces the rows, each in the state chosen where the file names none', () => {
     const made = importOf(bytes(`﻿${csv('share;date;close;halted', 'KNZ A;2026-11-03;113;', 'KNZ B;2026-11-03;99.75;')}`.replace(/\n/g, '\r\n')), rows, dataset, one.languages, { mode: 'replace', state: { status: 'published', date: null } });
     assert.deepEqual(shown(made), ['2026-11-03 KNZ A 113 published', '2026-11-03 KNZ B 99.75 published']);
-    assert.deepEqual(made.counts, { taken: 2, added: 2, replaced: 0, removed: 2 });
+    assert.deepEqual(made.counts, { taken: 2, added: 2, replaced: 0, removed: 2, restated: 0 });
+  });
+
+  test('gives the chosen state to new rows alone, a row it replaces keeping its own, whether it adds or replaces', () => {
+    const added = importOf(bytes(csv('date,share,close,halted', '2026-11-02,KNZ B,98.5,', '2026-11-03,KNZ C,7,')), rows, dataset, one.languages, { mode: 'add', state: { status: 'draft', date: null } });
+    assert.deepEqual(shown(added), ['2026-11-02 KNZ A 112.5 published', '2026-11-02 KNZ B 98.5 published', '2026-11-03 KNZ C 7 draft']);
+    assert.deepEqual(added.counts, { taken: 2, added: 1, replaced: 1, removed: 0, restated: 0 });
+    const replaced = importOf(bytes(csv('date,share,close,halted', '2026-11-02,KNZ A,112.75,', '2026-11-03,KNZ A,113,')), rows, dataset, one.languages, { mode: 'replace', state: { status: 'draft', date: null } });
+    assert.deepEqual(shown(replaced), ['2026-11-02 KNZ A 112.75 published', '2026-11-03 KNZ A 113 draft']);
+    assert.deepEqual(replaced.counts, { taken: 2, added: 2, replaced: 0, removed: 2, restated: 0 });
   });
 
   test('adds to the rows by key, a row whose key is there replacing it, and keeps the states the file names', () => {
     const made = importOf(bytes(csv('date,share,close,halted,_status', '2026-11-02,KNZ B,98.5,,draft', '2026-11-03,KNZ A,113,,draft')), rows, dataset, one.languages, { mode: 'add', state: { status: 'published', date: null } });
     assert.deepEqual(shown(made), ['2026-11-02 KNZ A 112.5 published', '2026-11-02 KNZ B 98.5 draft', '2026-11-03 KNZ A 113 draft']);
-    assert.deepEqual(made.counts, { taken: 2, added: 1, replaced: 1, removed: 0 });
+    assert.deepEqual(made.counts, { taken: 2, added: 1, replaced: 1, removed: 0, restated: 1 }, 'the row it replaces changes its state, from published to a draft');
   });
 
   test('is refused before anything is saved where it does not fit, naming the line, the row and the column', () => {

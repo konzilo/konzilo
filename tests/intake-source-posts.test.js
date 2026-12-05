@@ -156,6 +156,23 @@ describe('a source taken out of the site description', () => {
   });
 });
 
+describe('a source taken out of the site description', () => {
+  test('leaves its account changing the posts its source wrote', () => {
+    const [, result] = builds(
+      [{ [PATH]: release() }, pushedBy('source-exchange', PATH)],
+      [{ [PATH]: release({ source: mark('exchange', 'v2'), text: 'Net sales rose again.' }) }, pushedBy('source-exchange', PATH), withoutExchange],
+    );
+    assert.deepEqual(result.refusals, []);
+    assert.match(written(result)['releases/year-end-report.md'], /rose again/);
+  });
+
+  test('leaves its account making no new post, though the post bears its mark', () => {
+    const [result] = builds([{ [PATH]: release() }, pushedBy('source-exchange', PATH), withoutExchange]);
+    assert.equal(stateOf(result, PATH), 'refused');
+    assert.deepEqual(named(result, 'refusal.source-account')[0].values, { by: 'source-exchange', file: PATH });
+  });
+});
+
 describe('a dataset a source writes', () => {
   test('is published as the source\'s account pushed it', () => {
     const [result] = builds([{ [PRICES]: prices() }, pushedBy('source-exchange', PRICES)]);
@@ -199,6 +216,18 @@ describe('a source\'s account', () => {
     assert.equal(stateOf(result, 'pages/a0a0a0a0a0a0.md'), 'refused');
     const [refusal] = named(result, 'refusal.source-account');
     assert.deepEqual(refusal.values, { by: 'source-exchange', file: 'pages/a0a0a0a0a0a0.md' });
+  });
+
+  test('may not take over an Editor\'s post by adding its source\'s mark', () => {
+    const [, result] = builds(
+      [{ [PATH]: release({ source: null }) }, pushedBy('ebba', PATH)],
+      [{ [PATH]: release({ text: 'Net sales fell.' }) }, pushedBy('source-exchange', PATH)],
+    );
+    assert.equal(stateOf(result, PATH), 'refused');
+    const [refusal] = named(result, 'refusal.source-account');
+    assert.deepEqual(refusal.values, { by: 'source-exchange', file: PATH });
+    assert.ok(result.keep.includes('releases/year-end-report.md'));
+    assert.equal(result.ledger.posts.f00d00000001.fromSource, undefined);
   });
 
   test('may not write a post of a type its source does not write', () => {

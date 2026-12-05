@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 
-import { sourceRunner } from '../src/sources/program.js';
+import { keptSiteCode, sourceRunner } from '../src/sources/program.js';
 import { siteDescription } from '../src/site-description.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-sources-program-'));
@@ -32,7 +32,7 @@ const site = siteDescription({
 const run = (name, settings = {}) => ({ name, state: null, settings, now: '2026-12-05T17:30:00Z' });
 
 describe('the program that runs data sources', () => {
-  const runOne = sourceRunner({ prepared: Promise.resolve(site), folder });
+  const runOne = sourceRunner({ prepared: () => Promise.resolve(site), folder });
 
   test('runs a source by its module\'s path in the site repository, and by a package specifier', async () => {
     assert.deepEqual(await runOne(run('exchange', { market: 'XSTO' })), { answer: { state: 'exchange XSTO' } });
@@ -46,8 +46,100 @@ describe('the program that runs data sources', () => {
     assert.match(missing.message, /@example\/sources\/missing cannot be found/);
   });
 
+  test('answers a run with threw, preparing nothing, while the site\'s folder declares no source', async () => {
+    assert.deepEqual(await sourceRunner({ folder, prepared: () => null })(run('exchange')), { failure: 'threw', message: 'the site\'s code declares no data source exchange' });
+  });
+
+  test('has what it does once a run is over done before it answers', async () => {
+    const done = [];
+    const after = sourceRunner({ folder, prepared: () => Promise.resolve(site), afterRun: () => done.push('after') });
+    assert.deepEqual(await after(run('exchange', { market: 'XSTO' })), { answer: { state: 'exchange XSTO' } });
+    assert.deepEqual(done, ['after']);
+  });
+
   test('answers every run with threw where the site\'s code could not be prepared', async () => {
-    const broken = sourceRunner({ folder, prepared: Promise.reject(new Error('npm install failed')) });
+    const broken = sourceRunner({ folder, prepared: () => Promise.reject(new Error('npm install failed')) });
     assert.deepEqual(await broken(run('exchange')), { failure: 'threw', message: 'the site\'s code could not be prepared: npm install failed' });
   });
+});
+
+describe('the site\'s code as the program keeps it', () => {
+  // A site's folder whose description is `text`, and declares a source where `declares` is true.
+  const folderOf = () => {
+    const state = { text: '{}', declares: false };
+    return { state, described: () => (state.text === null ? null : { text: state.text, declares: state.declares }) };
+  };
+  const counted = (outcomes = []) => {
+    const made = [];
+    return { made, prepare: () => {
+      made.push(made.length);
+      const outcome = outcomes[made.length - 1] ?? 'ready';
+      return outcome === 'ready' ? Promise.resolve({ prepared: made.length }) : Promise.reject(new Error(outcome));
+    } };
+  };
+
+  test('prepares nothing while the site\'s folder declares no source, or its description cannot be read', () => {
+    const { state, described } = folderOf();
+    const { made, prepare } = counted();
+    const prepared = keptSiteCode({ described, prepare });
+    assert.equal(prepared(), null);
+    state.text = null;
+    assert.equal(prepared(), null);
+    assert.deepEqual(made, []);
+  });
+
+  test('prepares the code once a source is declared, without a restart, and once only while the description stays the same', async () => {
+    const { state, described } = folderOf();
+    const { made, prepare } = counted();
+    const prepared = keptSiteCode({ described, prepare });
+    assert.equal(prepared(), null);
+    Object.assign(state, { text: '{"sources":{"exchange":{}}}', declares: true });
+    assert.deepEqual(await prepared(), { prepared: 1 });
+    assert.deepEqual(await prepared(), { prepared: 1 });
+    assert.equal(made.length, 1);
+  });
+
+  test('prepares the code again when the description changes, and after a preparation that failed', async () => {
+    const { state, described } = folderOf();
+    const { made, prepare } = counted(['ready', 'npm install failed', 'ready']);
+    const prepared = keptSiteCode({ described, prepare });
+    Object.assign(state, { text: '{"sources":{"exchange":{}}}', declares: true });
+    await prepared();
+    state.text = '{"sources":{"exchange":{},"wire":{}}}';
+    await assert.rejects(prepared(), /npm install failed/);
+    assert.equal(prepared({ again: false }), prepared({ again: false }), 'not again where it is only looked at');
+    await assert.rejects(prepared({ again: false }));
+    assert.deepEqual(await prepared(), { prepared: 3 });
+    assert.equal(made.length, 3);
+  });
+
+  test('tells what it prepares, each time it starts to', async () => {
+    const { state, described } = folderOf();
+    const told = [];
+    const prepared = keptSiteCode({ described, prepare: () => Promise.resolve('site'), preparing: (promise) => told.push(promise) });
+    Object.assign(state, { text: '{"sources":{"exchange":{}}}', declares: true });
+    prepared();
+    prepared();
+    assert.equal(told.length, 1);
+    assert.equal(await told[0], 'site');
+  });
+});
+
+test('the site\'s code is prepared once at a time, a new preparation waiting for the last', async () => {
+  const state = { text: '{"sources":{"exchange":{}}}', declares: true };
+  const order = [];
+  let finish;
+  const prepare = () => {
+    order.push(`start ${order.length}`);
+    return order.length === 1 ? new Promise((go) => { finish = () => { order.push('end first'); go('first'); }; }) : Promise.resolve('second');
+  };
+  const prepared = keptSiteCode({ described: () => state, prepare });
+  const first = prepared();
+  state.text = '{"sources":{"exchange":{},"wire":{}}}';
+  const second = prepared();
+  assert.deepEqual(order, ['start 0']);
+  finish();
+  assert.equal(await first, 'first');
+  assert.equal(await second, 'second');
+  assert.deepEqual(order, ['start 0', 'end first', 'start 2']);
 });

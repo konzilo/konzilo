@@ -7,7 +7,7 @@
 // kept file holds on to them. Beside the posts: what each scheduled post was seen waiting for,
 // its moment or its triggers by their hash, while it is still scheduled for it; the moment each
 // post with triggers went out at, while it keeps the same triggers (ADR 0076); the old addresses of terms' pages, the
-// addresses each document of the document library is and was live at, the source hash of each file of an Admin's that was accepted, what the settings last
+// addresses each document of the document library is and was live at, and of each of its entries the hash of its file last accepted with the source whose account changed it last, where one did (source-accounts.js), the source hash of each file of an Admin's that was accepted, what the settings last
 // chose and the masters they last named, since a refused settings file's kept file holds
 // on to them, the consent revision with the day it last changed, and per dataset the hashes of its
 // source file last accepted and of its content file, the moment its rows last changed and the
@@ -22,6 +22,7 @@
 import { isObject } from '../checks.js';
 import { documentAddress, documentOfName } from '../format/documents.js';
 import { isSource, keyOf } from '../format/redirects.js';
+import { entriesLedger } from './source-accounts.js';
 import { slugIn, termLedgerKey } from './terms.js';
 
 export const emptyLedger = () => ({ posts: {}, awaited: {}, terms: {}, datasets: {}, files: {}, chosen: { legalPages: [], notFound: null, startPage: null }, settingsMedia: [], consent: null });
@@ -38,6 +39,7 @@ export function normalLedger(given) {
     ...(Array.isArray(given.sets) ? { sets: given.sets.filter((set) => Array.isArray(set) && set.every((id) => typeof id === 'string')) } : {}),
     terms: isObject(given.terms) ? given.terms : empty.terms,
     ...(isObject(given.documents) ? { documents: given.documents } : {}),
+    ...(isObject(given.entries) ? { entries: given.entries } : {}),
     datasets: isObject(given.datasets) ? given.datasets : empty.datasets,
     files: isObject(given.files) ? given.files : empty.files,
     chosen: isObject(given.chosen) ? { legalPages: given.chosen.legalPages ?? [], notFound: given.chosen.notFound ?? null, startPage: given.chosen.startPage ?? null } : empty.chosen,
@@ -174,6 +176,7 @@ export function nextLedger(run, settings, datasets = {}) {
     terms[key] = { address, addresses: onePerKey([...(previous?.addresses ?? []), address]) };
   }
   const documents = documentsLedger(run);
+  const entries = entriesLedger(run);
   const files = { ...ledger.files };
   for (const [path, hash] of source.hashes) {
     const held = run.gated.has(path) || refusedFile(run, path);
@@ -193,6 +196,7 @@ export function nextLedger(run, settings, datasets = {}) {
     ...(run.idSets?.length > 0 ? { sets: run.idSets } : {}),
     terms: sortedKeys(terms),
     ...(Object.keys(documents).length > 0 ? { documents: sortedKeys(documents) } : {}),
+    ...(Object.keys(entries).length > 0 ? { entries: sortedKeys(entries) } : {}),
     ...(Object.keys(datasets).length > 0 ? { datasets: sortedKeys(datasets) } : {}),
     files: sortedKeys(files),
     chosen: settings.refused ? ledger.chosen : run.chosen,

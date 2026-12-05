@@ -53,6 +53,13 @@ test('takes a trigger\'s moment entered as 09:00 in Stockholm as 08:00 UTC in wi
   assert.equal(shownMoment(undefined, 'Europe/Stockholm'), '');
 });
 
+test('keeps a moment\'s seconds where it has any, as a control that steps by the second shows them', () => {
+  assert.equal(shownMoment('2027-02-11T07:00:05Z', 'Europe/Stockholm'), '2027-02-11T08:00:05');
+  assert.equal(shownMoment('2027-02-11T07:00:00Z', 'Europe/Stockholm'), '2027-02-11T08:00');
+  assert.equal(takenMoment('2027-02-11T08:00:05', 'Europe/Stockholm'), '2027-02-11T07:00:05Z');
+  assert.equal(takenMoment('no time', 'Europe/Stockholm'), '');
+});
+
 test('shows the site\'s time zone as the default of Matomo\'s empty time zone, and none on a site that declares none', () => {
   const timeZoneOf = (config) => {
     const [settings] = config.collections.find((one) => one.name === 'settings').files;
