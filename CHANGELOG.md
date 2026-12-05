@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The mass-deletion guard counts a dataset's rows (ADR 0028): a build that would remove more than half of a dataset's rows, and more than one, stops until an operator confirms it, as a build that would take most of the site's posts off it does. A row counts by its key, so a row whose other values change is no deletion, and a refused dataset, which keeps its last file, removes nothing. One code confirms exactly the posts and the rows the build would remove together. The stop says what would go, the posts and each dataset by its label, how many of how many, `the build would remove 3 of the 5 rows of the dataset ‘Share prices’`, on the command line, in the build's log and on the *Publishing* page. Technical choices Thomas may veto are in ADR 0028's status.
 - A site declares *data sources* under `sources` in its site description, modules of its own that the core will run on a schedule (ADR 0025, ADR 0060, `content-format.md`, *Data sources*). Each has a label, its module, named as `componentChecks` names one, the post types and datasets it may write, the minutes between its runs and after which it is stale, and the settings an Admin gives it, each with a label and whether it is secret. A dataset's `source` now names one of them, which must list the dataset in turn. The format describes the contract a source's answer is held to, posts to put or withdraw, rows to put or remove, and a state for its next run, and the core checks an answer against it, failing one that is not of its shape, each reason named by its place in the answer, or one over 10 MB, or with a state over 64 kB. Nothing runs a source yet: its account, its container, its schedule and its page come next. Technical choices Thomas may veto are in ADR 0025's and ADR 0060's status.
 
+### Changed
+
+- A moment on a day the calendar has not, such as `2026-02-30T09:00:00Z`, is refused as no moment, in a post's date, a row's `_date` or `moment` column and a source's answer, where it was read as a moment days later.
+
 ## [0.29.0] – 2026-12-05
 
 ### Added

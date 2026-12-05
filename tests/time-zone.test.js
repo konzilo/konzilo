@@ -101,3 +101,9 @@ test('reads a source file\'s moment with no zone as UTC, whatever the site\'s zo
   assert.equal(momentOf('2026-11-05T10:00:00+01:00'), '2026-11-05T09:00:00Z');
   assert.equal(momentOf('2026-11-05T09:00:00Z'), '2026-11-05T09:00:00Z');
 });
+
+test('reads no moment on a day the calendar has not, rather than one on a day after it', () => {
+  for (const given of ['2026-02-30', '2026-02-29T09:00:00Z', '2026-04-31 09:00', '2026-02-30T10:00:00+01:00']) assert.equal(momentOf(given), null, given);
+  assert.equal(momentOf('2028-02-29T09:00:00Z'), '2028-02-29T09:00:00Z');
+  assert.equal(momentOf('2026-03-01T00:30:00+01:00'), '2026-02-28T23:30:00Z');
+});
