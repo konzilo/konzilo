@@ -1279,7 +1279,7 @@ function typeOf(name, type, path, site, problems) {
   const own = builtIn ? declaredFields.filter(([field, declared]) => ownOfBuiltIn(name, field, declared, `${path}.fields.${field}`, problems)) : declaredFields;
   const taken = new Set();
   for (const [field, declared] of builtIn ? fieldsWith(name, own) : own) {
-    const read = fieldOf(field, declared, `${path}.fields.${field}`, site.taxonomies, problems);
+    const read = fieldOf(field, declared, `${path}.fields.${field}`, site.taxonomies, site.addresses.languages, problems);
     if (!read) continue;
     // A built-in type's own fields are kept in a group the editor reads by a field's name alone
     // (ownFieldsOf()), which a choice of documents, a relation as a term is, cannot be.
@@ -1586,7 +1586,7 @@ export function fieldName(name, path, problems) {
   return false;
 }
 
-function fieldOf(name, field, path, taxonomies, problems) {
+function fieldOf(name, field, path, taxonomies, languages, problems) {
   if (!fieldName(name, path, problems)) return null;
   if (name === 'title') {
     problems.push(`${path}: every post has its title; it is not declared`);
@@ -1644,11 +1644,11 @@ function fieldOf(name, field, path, taxonomies, problems) {
     if (most === undefined) problems.push(`${path}.most: must be a whole number from 1, the most terms a post takes`);
     return { name, kind: 'terms', taxonomy, required: flag(field.required, `${path}.required`, problems), most: most ?? null };
   }
-  return metaField(name, field, path, problems);
+  return metaField(name, field, path, languages, problems);
 }
 
-// A field of the site's own.
-function metaField(name, field, path, problems) {
+// A field of the site's own, on a site in `languages`, which a select's options are labelled in.
+function metaField(name, field, path, languages, problems) {
   if (field.type === POST) {
     problems.push(`${path}.type: only a site setting can choose a post; a post's field cannot`);
     return null;
@@ -1663,7 +1663,7 @@ function metaField(name, field, path, problems) {
   }
   const { translated, ...rest } = field;
   if (field.type === DOCUMENT) return documentField(name, rest, path, problems, translated);
-  const read = ownField(name, rest, path, problems, undefined, FIELD_TYPES);
+  const read = ownField(name, rest, path, problems, undefined, FIELD_TYPES, languages);
   return { kind: 'meta', ...read, translated: fieldTranslated(translated, read, path, problems) };
 }
 
@@ -1693,8 +1693,10 @@ function fieldTranslated(translated, read, path, problems) {
 // a select's options, and whether it is required. `whole` names what declares
 // it in a problem with its keys: the site description, or the core's
 // settings groups (settings-groups.js). `takes`: the types it may have, each
-// with its controls; a field's are those of a setting but a post.
-export function ownField(name, field, path, problems, whole, takes = SETTING_TYPES) {
+// with its controls; a field's are those of a setting but a post. `languages`:
+// the site's, where a select's options may each be a value with its label by
+// locale (labelledOptions()), as a post's field's may; null where each is a string.
+export function ownField(name, field, path, problems, whole, takes = SETTING_TYPES, languages = null) {
   onlyKeys(field, ['label', 'type', 'control', 'options', 'required'], path, problems, whole);
   const result = {
     name,
@@ -1724,6 +1726,9 @@ export function ownField(name, field, path, problems, whole, takes = SETTING_TYP
   if (field.control === 'select' || field.options !== undefined) {
     if (field.control !== 'select') {
       problems.push(`${path}.options: only a field shown as a select has options`);
+    } else if (languages !== null) {
+      const read = labelledOptions(field.options, `${path}.options`, languages, problems);
+      if (read) Object.assign(result, read);
     } else if (!Array.isArray(field.options) || field.options.length === 0
       || !field.options.every((option) => typeof option === 'string' && option !== '')
       || new Set(field.options).size !== field.options.length) {
@@ -1733,6 +1738,76 @@ export function ownField(name, field, path, problems, whole, takes = SETTING_TYP
     }
   }
   return result;
+}
+
+// A select's options of a post's field, as declared: each a string, its own value and its label
+// in every language, or `{ value, label }`, a value the post's file holds and its label by locale,
+// one in each of the site's `languages` and in no other, since visitors read it, as a form's
+// options are by locale. A site in one language may give such a label too, by its one locale. The
+// values differ, and so do the labels in each language. Gives { options, optionLabels }: the
+// values in order, and each value's label, one text or texts by locale in the site's order, the
+// main language's first, which catalogues.js's localeTextIn() gives in a language; null where
+// the options are refused.
+function labelledOptions(options, path, languages, problems) {
+  const shape = `${path}: must list the choices, each a non-empty string or an object of a value and its label by locale`;
+  if (!Array.isArray(options) || options.length === 0 || !options.every((option) => (typeof option === 'string' && option !== '') || isObject(option))) {
+    problems.push(shape);
+    return null;
+  }
+  const before = problems.length;
+  const values = [];
+  const labels = {};
+  options.forEach((option, index) => {
+    if (typeof option === 'string') {
+      values.push(option);
+      labels[option] = option;
+      return;
+    }
+    const at = `${path}.${index + 1}`;
+    onlyKeys(option, ['value', 'label'], at, problems);
+    if (typeof option.value !== 'string' || option.value === '') {
+      problems.push(`${at}.value: must be a non-empty string, the value a post's file holds`);
+      return;
+    }
+    values.push(option.value);
+    labels[option.value] = optionLabel(option.label, `${at}.label`, languages, problems);
+  });
+  const twice = values.find((value, index) => values.indexOf(value) !== index);
+  if (twice !== undefined) problems.push(`${path}: gives the value ${JSON.stringify(twice)} twice; each option's value must differ`);
+  if (problems.length > before) return null;
+  for (const { locale } of languages) {
+    const seen = new Set();
+    for (const value of values) {
+      const shown = localeTextIn(labels[value], locale);
+      if (seen.has(shown)) {
+        problems.push(`${path}: gives the label ${JSON.stringify(shown)} twice in ${locale}; the labels must differ in each language`);
+        return null;
+      }
+      seen.add(shown);
+    }
+  }
+  return { options: values, optionLabels: labels };
+}
+
+// An option's label by locale, one in each of the site's languages and in no other.
+function optionLabel(label, path, languages, problems) {
+  if (!isObject(label)) {
+    problems.push(`${path}: must give the option's label in each of the site's languages, by locale, such as { "en_GB": "Battery", "sv_SE": "Batteri" }`);
+    return null;
+  }
+  if (languages.length === 0) {
+    problems.push(`${path}: a site that declares no language gives an option no label by locale; give the option as a string`);
+    return null;
+  }
+  for (const locale of Object.keys(label)) {
+    if (!languages.some((language) => language.locale === locale)) problems.push(`${path}.${locale}: is not one of the site's languages`);
+  }
+  const texts = {};
+  for (const { locale } of languages) {
+    if (Object.hasOwn(label, locale)) texts[locale] = text(label[locale], `${path}.${locale}`, problems);
+    else problems.push(`${path}: must give a label in each of the site's languages, and gives none in ${locale}`);
+  }
+  return texts;
 }
 
 // Whether a type's posts are in the site's search: on a site with

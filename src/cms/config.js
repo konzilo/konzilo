@@ -104,7 +104,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
 
   // What a post list in a body may name (ADR 0039): postListModel() of the site, which the intake
   // checks a list against, so that the list's dialog offers exactly that, with the labels the
-  // dialog and the list's sentence show in the interface language, and the folder each
+  // dialog and the list's sentence show in the interface language, a select's options' among
+  // them, and the folder each
   // taxonomy's terms are read from by name, the main language's on a site in several. Each
   // body's field gives the type of its post beside it, `within`, which a list ordered as related
   // checks.
@@ -117,6 +118,13 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       if (declared.kind === 'modified') return say('modified');
       return own(declared.label);
     };
+    // A select's options' labels in the interface language, as its field in the form shows them,
+    // which a condition on it offers and the list's sentence says.
+    const optionLabelsOf = (type, name) => {
+      const declared = type.fields.find((one) => one.name === name);
+      if (!declared.optionLabels) return {};
+      return { optionLabels: Object.fromEntries(declared.options.map((value) => [value, localeTextIn(declared.optionLabels[value], interfaceLanguage)])) };
+    };
     return {
       types: Object.fromEntries(Object.entries(model.types).map(([name, { taxonomies, ranks, fields }]) => {
         const type = description.types[name];
@@ -128,7 +136,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
             return { name: one.name, label: own(taxonomy.label), plural: own(taxonomy.plural), folder: mainTag ? `${taxonomy.collection}/${mainTag}` : taxonomy.collection };
           }),
           ranks,
-          fields: Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, { ...value, label: fieldLabel(type, field) }])),
+          fields: Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, { ...value, ...optionLabelsOf(type, field), label: fieldLabel(type, field) }])),
         }];
       })),
       presentations: Object.fromEntries(Object.entries(model.presentations).map(([name, { options }]) => {
@@ -186,8 +194,12 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
 
   // A value's field, by the type and control it is declared with. The core's settings give
   // their label, help and options' labels by language, as the catalogues hold them
-  // (settings-groups.js), and a site's own its label as its site description does.
-  const valueField = (setting) => {
+  // (settings-groups.js), and a site's own its label as its site description does. A post's
+  // field of the site's own gives its select's options' labels by locale, as visitors read them
+  // (site-description.js), each shown in the interface language where the site has that
+  // language, else in its main language (localeTextIn()), as a form's label is: `optionLabel`
+  // gives one in the interface language.
+  const valueField = (setting, optionLabel = own) => {
     const common = {
       name: setting.name,
       label: own(setting.label),
@@ -222,7 +234,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
         return imageField(setting.name, setting.label, { required: false });
       default:
         if (setting.control === 'select') {
-          const options = setting.optionLabels ? setting.options.map((value) => ({ value, label: own(setting.optionLabels[value]) })) : setting.options;
+          const options = setting.optionLabels ? setting.options.map((value) => ({ value, label: optionLabel(setting.optionLabels[value]) })) : setting.options;
           return { ...common, ...given, widget: 'select', options };
         }
         return { ...common, ...given, widget: setting.control === 'textarea' ? 'text' : 'string' };
@@ -476,7 +488,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
           ...within(wayOf(field)),
         };
       default:
-        return { ...valueField({ ...field, type: field.type, control: field.control }), ...within(wayOf(field)) };
+        return { ...valueField({ ...field, type: field.type, control: field.control }, (label) => localeTextIn(label, interfaceLanguage)), ...within(wayOf(field)) };
     }
   };
 

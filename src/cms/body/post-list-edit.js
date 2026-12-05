@@ -226,7 +226,7 @@ export function editPostList({ settings: given = null, lists, within = null, ter
       let control;
       if (declared?.type === 'choice' || declared?.type === 'boolean') {
         control = made('select', 'konzilo-post-list-value', row);
-        const offered = declared.type === 'boolean' ? [['true', say('body.listYes')], ['false', say('body.listNo')]] : declared.options.map((one) => [one, one]);
+        const offered = declared.type === 'boolean' ? [['true', say('body.listYes')], ['false', say('body.listNo')]] : declared.options.map((one) => [one, declared.optionLabels?.[one] ?? one]);
         choices(control, offered);
       } else {
         control = made('input', 'konzilo-post-list-value', row);
