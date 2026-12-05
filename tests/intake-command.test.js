@@ -189,7 +189,8 @@ describe('konzilo-intake', () => {
       intake(site);
       put(site.checkout, { 'document-library/d0c000000001.json': entry({ file: '/documents/annual-report-9876543210.pdf' }), 'documents/annual-report-9876543210.pdf': pointer(after), ...stored(after) });
       const corrected = intake(site).report;
-      assert.deepEqual(corrected.written.sort(), ['documents/annual-report.json', 'documents/annual-report.pdf'], 'and no post\'s file');
+      // The ledger remembers the entry's file last accepted.
+      assert.deepEqual(corrected.written.sort(), ['.post-ids.json', 'documents/annual-report.json', 'documents/annual-report.pdf'], 'and no post\'s file');
       assert.ok(readFileSync(join(site.content, 'documents/annual-report.pdf')).equals(after));
       put(site.checkout, { 'reports/aaaaaaaaaaaa.md': report({ file: '' }) });
       const gone = intake(site).report;

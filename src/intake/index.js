@@ -32,7 +32,7 @@ import { aboutPost, groupBy, inBody, ofPost, refuse } from './run.js';
 import { chosenIn } from './settings.js';
 import { consentFile, menuFiles, notFoundFiles, redirectsFile, settingsFiles } from './site-files.js';
 import { readSource, sha256 } from './source.js';
-import { heldChange, heldReason, sourceHolding, sourcePostProblem, withSourceAccounts } from './source-accounts.js';
+import { heldChange, heldReason, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, withSourceAccounts } from './source-accounts.js';
 import { nameIn, readTerms, termFiles, termSourceIn } from './terms.js';
 import { reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
 import { fieldValued, named, say } from './words.js';
@@ -131,6 +131,12 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     refusals: [],
     source: readSource(files, site),
   };
+  // An original a source's account changed where it may not is none the site takes either.
+  const originals = run.documents;
+  run.documents = (path) => {
+    const held = sourceOriginalProblem(path, { ...run, entries: run.source.documents });
+    return held ? { reason: held } : originals(path);
+  };
   run.refusals.push(...run.source.refusals);
   readDocumentLibrary(run);
   readTerms(run);
@@ -155,14 +161,15 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
   return run;
 }
 
-// The document library's entries: one a Reviewer changed is none the site takes, and the posts that
-// name it are refused, naming it; and the entries by the slug each gives, of which two with one are
-// refused (documents.js).
+// The document library's entries: one a Reviewer changed, or a source's account where it may not
+// (source-accounts.js), is none the site takes, and the posts that name it are refused, naming it;
+// and the entries by the slug each gives, of which two with one are refused (documents.js).
 function readDocumentLibrary(run) {
   run.documentSlugs = new Map();
   for (const entry of run.source.documents.values()) {
     const change = heldChangeAt(run, entry.path);
-    if (change) entry.held = heldReason(change, entry.path);
+    const held = change ? heldReason(change, entry.path) : sourceEntryProblem(entry.id, entry.path, entry.hash, run);
+    if (held) entry.held = held;
     const slug = entrySlug(entry.value);
     if (slug === null) continue;
     run.documentSlugs.set(slug, [...(run.documentSlugs.get(slug) ?? []), entry.id]);
@@ -176,8 +183,8 @@ const PROTECTED = (path) => path === 'settings.json' || path === 'redirects.json
 // file, whatever its kind, where it is one of theirs that is never meant, or null.
 const heldChangeAt = (run, path) => heldChange(run.changes?.[path]);
 
-// An original a Reviewer changed is none the site takes: the posts and settings that show it are
-// refused, naming it.
+// An original a Reviewer changed, or a source's account where it changes nothing, is none the site
+// takes: the posts and settings that show it are refused, naming it.
 const heldOriginals = (images, changes) => (path) => (heldChange(changes?.[path]) ? { reason: heldReason(changes[path], path) } : images(path));
 
 // Why a Reviewer's or a non-Admin's change to one of an Admin's files is refused, or null. A file
@@ -230,8 +237,8 @@ function legalChangedBy(post, run) {
   return change;
 }
 
-// A post's source changed by a Reviewer, which is not back at what was last accepted: the
-// change, or null.
+// A post's source changed by a Reviewer, or by a source's account where it changes nothing, which
+// is not back at what was last accepted: the change, or null.
 function heldPost(post, run) {
   const change = heldChangeAt(run, post.path);
   if (!change || post.hash === run.ledger.posts[post.key]?.source) return null;
