@@ -991,6 +991,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // it, by its label, or null where editors write it; and the site's languages, a translated
       // column's value in each.
       ...(Object.keys(description.datasets ?? {}).length === 0 ? {} : { datasets: datasetsShown }),
+      // Whether the site declares a data source, which the *Sources* page shows (ADR 0079).
+      ...(Object.keys(description.sources ?? {}).length === 0 ? {} : { sources: true }),
       // Whether the site has search, whose searches without results the page of that name shows
       // (ADR 0053).
       ...(description.search ? { search: true } : {}),

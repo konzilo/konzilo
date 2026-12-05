@@ -44,6 +44,7 @@ import { registerNotFound } from './not-found/register.js';
 import { registerSearchesWithoutResults } from './searches-without-results/register.js';
 import { registerRedirects } from './redirects/register.js';
 import { registerFeeds } from './feeds/register.js';
+import { registerSources } from './sources/register.js';
 import { registerUsers } from './users/register.js';
 import { registerServices } from './services/register.js';
 import { registerShares, registerSharesPage } from './shares/register.js';
@@ -99,6 +100,8 @@ function start() {
   // A site that declares a dataset has a page for its rows (ADR 0077).
   if (konzilo.datasets) registerDatasets(CMS, config, { datasets: konzilo.datasets, timeZone: konzilo.timeZone, lock });
   registerFeeds(CMS);
+  // A site that declares a data source has a page for it, an Admin's (ADR 0079).
+  if (konzilo.sources) registerSources(CMS);
   if (konzilo.forms) {
     registerSubmissions(CMS);
     registerMail(CMS);

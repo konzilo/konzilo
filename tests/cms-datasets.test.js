@@ -243,4 +243,9 @@ describe('the editor\'s configuration', () => {
   test('hands it nothing on a site that declares no dataset', () => {
     assert.equal(cmsConfig(siteDescription({ language: 'en_GB', types: { notice: page } }), place).konzilo.datasets, undefined);
   });
+
+  test('says that the site declares a data source, which the Sources page shows, and nothing where it declares none', () => {
+    assert.equal(cmsConfig(siteDescription(declared), place).konzilo.sources, true);
+    assert.equal(cmsConfig(siteDescription({ language: 'en_GB', types: { notice: page } }), place).konzilo.sources, undefined);
+  });
 });
