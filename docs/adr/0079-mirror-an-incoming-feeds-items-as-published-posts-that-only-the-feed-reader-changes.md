@@ -55,3 +55,4 @@ Amended on 2026-12-05 a third time, when the Admin's *Sources* page, in Swedish 
 - [ADR 0008](0008-give-customers-three-roles-admin-editor-and-reviewer.md) holds a feed's post to the feed reader as it holds a Reviewer's change, and [ADR 0044](0044-take-visitors-requests-at-one-service-below-konzilo-and-keep-nothing-of-the-visitor.md) has the feed reader among its timed duties.
 - `GLOSSARY.md` defines an incoming feed, the feed reader and a post made from a feed, and a post made from a source beside it.
 - `content-format.md` describes a post made from a source and the ledger's `fromSource`, and the site description refuses a field named `source`.
+- [ADR 0087](0087-run-a-sites-own-data-sources-in-a-container-of-their-own-and-write-what-each-gives-through-the-intake.md) records the data sources as a whole, what Thomas settled and why; the amendments above hold the choices made in building them.
