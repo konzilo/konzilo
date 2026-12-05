@@ -352,6 +352,30 @@ function cellOf(value, column) {
   return String(value);
 }
 
+// A row's key: the values of its key's columns as its cells write them, which tells one row from
+// another in any file and any run, so that a person's yes to removing rows can name them (ADR 0028).
+export function rowKey(dataset, values) {
+  return JSON.stringify(dataset.key.map((name) => cellOf(values[name], dataset.columns.find((column) => column.name === name))));
+}
+
+// The rows of a dataset's content file, `text` in the exact form, as the key `key` tells them apart,
+// the names of its columns: each { key, shown }, `key` as rowKey() gives it, and `shown` the row by
+// the values of its key, joined by ` / `, as a problem names it. A row of a file whose header lacks a
+// column of the key, or of a dataset no longer declared, `key` null, is told by all its cells, and
+// so is never the same row as one of a file that has the key.
+export function rowsOfFile(text, key) {
+  const read = recordsOf(text);
+  if (read.unclosed) return [];
+  const [head, ...body] = read.records.filter((record) => !record.blank);
+  if (!head) return [];
+  const at = key === null ? [-1] : key.map((name) => head.cells.indexOf(name));
+  const keyed = !at.includes(-1);
+  return body.map(({ cells }) => {
+    const shown = keyed ? at.map((index) => cells[index] ?? '') : cells;
+    return { key: JSON.stringify(keyed ? shown : { cells }), shown: shown.join(KEY_JOINT) };
+  });
+}
+
 // A cell quoted only where CSV needs it: where it holds a comma, a quote or a line end.
 const quotedCell = (cell) => (/[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell);
 
