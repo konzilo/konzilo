@@ -2,7 +2,8 @@
 // source file, `datasets/<name>.csv`, checked row by row and written into the content folder in the
 // exact form (format/datasets.js), or refused whole, naming the dataset, the row, the column and
 // the line, while the content file last published stays. A declared dataset with no source file has
-// no rows, and a source file of a dataset the site does not declare is warned of and not published.
+// no rows, and a source file of a dataset the site does not declare, or one whose name is no
+// dataset's name, is warned of and not published.
 // Datasets stand apart from the posts: none of them changes what another, or a post, publishes.
 //
 // A row of a dataset editors write has a post's states (ADR 0076): only a row on the site's way
@@ -18,7 +19,7 @@
 // Reviewer was the last to change, which is not back at what was last accepted, is refused whole and
 // keeps its last file, as a post a Reviewer changed does.
 
-import { datasetFile, datasetNameOf, datasetText, rowKey, rowShown, ROW_DATE, sourceRows } from '../format/datasets.js';
+import { datasetFile, datasetNameOf, DATASETS_FOLDER, datasetText, rowKey, rowShown, ROW_DATE, sourceRows } from '../format/datasets.js';
 import { DRAFT, SCHEDULED } from '../format/post-status.js';
 import { sha256 } from './source.js';
 import { named, say } from './words.js';
@@ -87,8 +88,14 @@ export function readDatasets(files, site, { now = new Date(), ledger = { dataset
     const name = datasetNameOf(path);
     if (!Object.hasOwn(site.datasets, name)) result.warnings.push(named({ file: path, reason: say('warning.dataset-undeclared', { dataset: name }) }));
   }
+  for (const path of files.map((file) => file.path).filter((one) => datasetNameOf(one) === null && csvInFolder(one)).sort()) {
+    result.warnings.push(named({ file: path, reason: say('warning.dataset-file-name', { dataset: path.slice(DATASETS_FOLDER.length + 1, -'.csv'.length) }) }));
+  }
   return result;
 }
+
+// Whether `path` is a CSV file in the datasets' folder itself, as every dataset's file is.
+const csvInFolder = (path) => path.startsWith(`${DATASETS_FOLDER}/`) && path.endsWith('.csv') && !path.slice(DATASETS_FOLDER.length + 1).includes('/');
 
 // A column as a refusal names it: a declared one by its name and label, a row's state's by its name.
 const columnNamed = (column) => (column ? { name: column.name, ...(column.label === undefined ? {} : { label: column.label }) } : undefined);

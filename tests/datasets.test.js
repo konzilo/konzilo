@@ -196,6 +196,16 @@ describe('the intake\'s datasets', () => {
     assert.deepEqual(result.warnings.filter(({ file }) => file?.startsWith('datasets/')).map(({ file, name, values }) => ({ file, name, values })), [{ file: 'datasets/other.csv', name: 'warning.dataset-undeclared', values: { dataset: 'other' } }]);
   });
 
+  test('warn of a file in the datasets\' folder whose name is no dataset\'s name, and publish none of it', () => {
+    const result = run({ 'datasets/Share-price.csv': csv('a', '1'), 'datasets/share_price.csv': csv('a', '1') }, site);
+    assert.equal(written(result)['datasets/Share-price.csv'], undefined);
+    assert.equal(written(result)['datasets/share_price.csv'], undefined);
+    assert.deepEqual(result.warnings.filter(({ file }) => file?.startsWith('datasets/')).map(({ file, name, values }) => ({ file, name, values })), [
+      { file: 'datasets/Share-price.csv', name: 'warning.dataset-file-name', values: { dataset: 'Share-price' } },
+      { file: 'datasets/share_price.csv', name: 'warning.dataset-file-name', values: { dataset: 'share_price' } },
+    ]);
+  });
+
   const refusedFor = (source, declared = site) => {
     const result = run({ [SOURCE]: source }, declared);
     assert.equal(written(result)[SOURCE], undefined, 'no new file');

@@ -1851,6 +1851,7 @@
   "warning.triggers-passed": "the post’s triggers had already happened, on {moment}, when the site first read it, so it is published at once, with that moment as its date",
   "warning.key-undeclared": "the file holds ‘{key}’, which the site does not declare, so it is not shown; nothing is lost, since its value is kept in the file, and the site’s developer can declare it or take it out",
   "warning.dataset-undeclared": "the site declares no dataset ‘{dataset}’, so the file is not published; nothing is lost, and the site’s developer can declare the dataset or take the file out",
+  "warning.dataset-file-name": "‘{dataset}’ is no dataset’s name, which is lowercase letters and digits with single hyphens inside, starting with a letter, so the file is not published; nothing is lost, and the file can be given the name of the dataset it holds",
   "warning.row-scheduled-passed": "the row is scheduled for {moment}, which had already passed when the site first read it, so it is published at once",
   "about.inline.strong": "bold",
   "about.inline.em": "italic",
