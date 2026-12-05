@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The editor's *Datasets* page shows and takes a number as the interface language writes it (ADR 0077). In Swedish its table shows `12 345,5` and a row's form `112,5`, and the form takes a decimal comma or a point, where it showed a point and refused a comma; in English the table groups digits, `12,345.5`. The dataset's file still holds the point.
+- A CSV file taken in on the *Datasets* page whose values are separated by semicolons, as a spreadsheet in Swedish saves one, may write a number with a decimal comma, which is read as its point; in a file separated by commas a comma still divides values. The page's hint says so, and so does the reason the build refuses such a file by.
+- The editor's English texts that name a moment holding its own *at* now say *on* before it: *The last mail could not be sent on 5 December 2026 at 17:30*, not *… at 5 December 2026 at 17:30*, on the *Mail* page, for a waiting post the *Publishing* page says will be refused or held back, and for a form another tab or person took over.
+
 ### Added
 
 - A site declares *datasets* under `datasets` in its site description, rows of declared columns kept as one CSV file, such as a share's closing prices or a financial calendar (ADR 0025, ADR 0027, `content-format.md`, *Datasets*). Each has a label, its columns in order, each with a name, a type, `string`, `number`, `integer`, `boolean`, `date` or `moment`, whether it is required, a label, and, for a text, whether it is translated, and the column or columns of its key. Its source file, `datasets/<name>.csv` in the source repository, is read at every build, each row checked against the declaration, and written into the content folder's `datasets/<name>.csv` in one exact form, sorted by key, so that the history changes only where a row does. A dataset with a row that does not fit is refused whole, naming the dataset, the row by its key and line, and the column, and keeps the file last published. A dataset holds at most 100,000 rows and 10 MB. A dataset the site description no longer declares leaves the content folder. A file in the source repository's `datasets` folder whose name is no dataset's name, such as `Prices.csv`, is warned of and not published, as is the file of a dataset the site does not declare, and a file whose values are separated by semicolons, as some spreadsheets save CSV, is refused by a reason that says so. Technical choices Thomas may veto are in ADR 0025's and ADR 0027's status.

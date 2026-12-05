@@ -68,6 +68,16 @@ export function readCell(type, cell) {
   return value === undefined ? { reason: { name: refusal, values: { value: cell } } } : { value };
 }
 
+// A number's or an integer's cell, `cell`, as written with `mark` for its decimal mark, such as the
+// comma Swedish writes, given with a point in its place where it then reads as the type `type`, so
+// that a person may write a number as their language does and the file still holds the point; else
+// as written, any other type's too, so that a refusal names the value as it was written.
+export function withPoint(type, cell, mark) {
+  if (mark === '.' || (type !== 'number' && type !== 'integer') || cell.includes('.') || cell.split(mark).length !== 2) return cell;
+  const pointed = cell.replace(mark, '.');
+  return TYPES[type].read(pointed.trim()) === undefined ? cell : pointed;
+}
+
 // The name of the reason a value as JSON holds it is not one of the type `type`, or null where it is,
 // or where `type` is none of a column's.
 export const invalidValue = (type, value) => (Object.hasOwn(TYPES, type) && !TYPES[type].fits(value) ? TYPES[type].invalid : null);

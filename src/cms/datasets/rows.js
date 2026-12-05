@@ -3,16 +3,39 @@
 // the intake checks the source file (format/datasets.js), so that the page refuses first what the
 // build would refuse, naming the row and the column; and the rows a page of the table shows. A
 // moment, a `moment` column's and a row's own, is shown and taken in the browser's time zone, as a
-// post's date is (ADR 0083). It holds no React.
+// post's date is (ADR 0083), and a number in the interface language's form, while the file keeps
+// the content format's. It holds no React.
 
+import { withPoint } from '../../format/column-types.js';
 import { cellOf, csvLine, headerOf, readDataset, ROW_DATE, ROW_STATUS, rowKey, rowShown, sourceRows, sourceText, STATE_COLUMNS } from '../../format/datasets.js';
 import { DRAFT } from '../../format/post-status.js';
+import { languageTag } from '../interface-language.js';
 import { browserTimeZone, shownMoment, takenMoment } from '../time-zone.js';
 
 // The rows a page of the table shows at most.
 export const AT_ONCE = 100;
 
 const refused = (name, values = {}) => ({ refusal: { name, values } });
+
+// Whether a column holds a number, a `number` column or an `integer` one.
+const numeric = (column) => column.type === 'number' || column.type === 'integer';
+
+// The interface language's sign of `type`, `decimal`, `group` or `minusSign`, as Intl writes a
+// number in it.
+const signOf = (type) => new Intl.NumberFormat(languageTag()).formatToParts(-1234.5).find((part) => part.type === type)?.value ?? '';
+
+// A number as its control holds it: its cell's digits, with the interface language's decimal mark,
+// a comma in Swedish, and no grouping, which a person typing it would have to keep.
+const typedNumber = (cell) => cell.replace('.', signOf('decimal'));
+
+// A number as the table shows it: every digit its cell writes, grouped, with the decimal mark and
+// the minus sign, as the interface language writes them. Its whole part is grouped as a BigInt, so
+// that no digit is rounded away.
+function numberShown(cell) {
+  const [, minus, whole, fraction] = /^(-?)(\d+)(?:\.(\d+))?$/.exec(cell);
+  const grouped = new Intl.NumberFormat(languageTag()).format(BigInt(whole));
+  return `${minus ? signOf('minusSign') : ''}${grouped}${fraction ? `${signOf('decimal')}${fraction}` : ''}`;
+}
 
 // A moment as the table shows it in `timeZone`, the browser's, `YYYY-MM-DD HH:MM`, with its seconds
 // where it has any; empty for none.
@@ -22,14 +45,15 @@ export const momentShown = (moment, timeZone = browserTimeZone()) => shownMoment
  * A row as the page's form holds it: { cells, status, date }, `cells` each cell of the dataset's
  * header as its file writes it, by its name, `<column>` or a translated column's `<column>.<locale>`
  * on a site in several languages, a `moment` column's as `YYYY-MM-DDTHH:MM` in `timeZone`, the
- * browser's; `status`
- * the row's, and `date` its moment, shown so. A new row, `row` null, is a draft with every cell
+ * browser's, and a number's with the interface language's decimal mark; `status` the row's, and
+ * `date` its moment, shown so. A new row, `row` null, is a draft with every cell
  * empty.
  */
 export function formOf(row, dataset, languages, timeZone = browserTimeZone()) {
   const cells = Object.fromEntries(headerOf(dataset, languages).map(({ cell, column, locale }) => {
     const value = row === null ? null : locale === null ? row.values[column.name] : row.values[column.name]?.[locale] ?? null;
-    return [cell, column.type === 'moment' ? shownMoment(value, timeZone) : cellOf(value, column)];
+    if (column.type === 'moment') return [cell, shownMoment(value, timeZone)];
+    return [cell, numeric(column) ? typedNumber(cellOf(value, column)) : cellOf(value, column)];
   }));
   return { cells, status: row?.state?.status ?? DRAFT, date: shownMoment(row?.state?.date ?? '', timeZone) };
 }
@@ -40,7 +64,8 @@ const problemOf = ({ reason, row, column }) => ({ reason, ...(row === undefined 
 
 /**
  * The rows with the row of `form`, as formOf() holds it, in place of the row whose key is `was`, as
- * rowKey() gives it, or added where `was` is null: { rows, row }, the rows sorted by key and the row
+ * rowKey() gives it, or added where `was` is null, a number taken with the interface language's
+ * decimal mark or a point: { rows, row }, the rows sorted by key and the row
  * the form made among them; or { problem }, as the
  * intake would refuse the source file, { reason, row, column }, `row` the row by its key's values
  * and `column` the declared one, or `_status` or `_date`, each left out where it says nothing; and
@@ -48,8 +73,9 @@ const problemOf = ({ reason, row, column }) => ({ reason, ...(row === undefined 
  */
 export function rowsWithForm(rows, { form, was }, dataset, languages, timeZone = browserTimeZone()) {
   const header = headerOf(dataset, languages);
+  const mark = signOf('decimal');
   const cells = [
-    ...header.map(({ cell, column }) => (column.type === 'moment' ? takenMoment(form.cells[cell] ?? '', timeZone) : form.cells[cell] ?? '')),
+    ...header.map(({ cell, column }) => (column.type === 'moment' ? takenMoment(form.cells[cell] ?? '', timeZone) : withPoint(column.type, form.cells[cell] ?? '', mark))),
     form.status,
     takenMoment(form.date, timeZone),
   ];
@@ -125,21 +151,27 @@ export function importOf(given, rows, dataset, languages, { mode, state }) {
   return { rows: made.rows, counts: { taken: taken.length, added: taken.length - replaced, replaced, removed: mode === 'add' ? 0 : rows.length, restated } };
 }
 
-// A row's values as its cells write them, each a moment in `timeZone`, the browser's, which the table shows and
-// is searched by.
+// A row's values as the table shows them and is searched by: as its cells write them, but a moment
+// in `timeZone`, the browser's, and a number as the interface language writes it.
 export function shownCells(row, dataset, languages, timeZone = browserTimeZone()) {
   return headerOf(dataset, languages).map(({ column, locale }) => {
     const value = locale === null ? row.values[column.name] : row.values[column.name]?.[locale] ?? null;
-    return column.type === 'moment' ? momentShown(value, timeZone) : cellOf(value, column);
+    if (column.type === 'moment') return momentShown(value, timeZone);
+    const cell = cellOf(value, column);
+    return numeric(column) && cell !== '' ? numberShown(cell) : cell;
   });
 }
+
+// A text as it is sought: in lower case, every space a plain one and every minus sign a hyphen, so
+// that what a person types finds a number grouped by a no-break space or signed by a minus.
+const soughtForm = (text) => text.toLocaleLowerCase().replace(/[\u00a0\u202f]/g, ' ').replace(/\u2212/g, '-');
 
 // The rows that hold `sought` in any value, as the table shows it, whatever its case; every row
 // where nothing is sought.
 export function rowsFound(rows, sought, dataset, languages, timeZone = browserTimeZone()) {
-  const wanted = sought.trim().toLocaleLowerCase();
+  const wanted = soughtForm(sought.trim());
   if (wanted === '') return rows;
-  return rows.filter((row) => shownCells(row, dataset, languages, timeZone).some((cell) => cell.toLocaleLowerCase().includes(wanted)));
+  return rows.filter((row) => shownCells(row, dataset, languages, timeZone).some((cell) => soughtForm(cell).includes(wanted)));
 }
 
 // The rows of page `page` of the table, the first 0, the last where it is past them: { rows, page,

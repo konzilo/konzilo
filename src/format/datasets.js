@@ -15,7 +15,7 @@
 // it says nothing.
 
 import { isObject, label, onlyKeys } from '../checks.js';
-import { COLUMN_TYPES, readCell } from './column-types.js';
+import { COLUMN_TYPES, readCell, withPoint } from './column-types.js';
 import { momentOf } from './moment.js';
 import { DRAFT, POST_STATUSES, SCHEDULED } from './post-status.js';
 
@@ -237,7 +237,10 @@ function recordsOf(text, separator = ',') {
 // A dataset's rows read from the text of its file, `text`, against its declaration, on a site in
 // `languages`: { rows, problems, header }, the rows sorted by key where there is no problem, and
 // `header` the cells of the header row as given, trimmed. A file is CSV by commas, or by
-// `separator` where another is given, as a spreadsheet in some languages writes it. With `states`,
+// `separator` where another is given, as a spreadsheet in some languages writes it; a file by
+// semicolons, as a spreadsheet in a language that writes a decimal comma saves one, may write a
+// number with a decimal comma, which is read as a point, while in a file by commas a comma divides
+// values and a number is written with a point. With `states`,
 // the text is a source file's: a row of a dataset editors write has its `state`, { status, date },
 // from the columns `_status` and `_date`, which the header may hold or leave out, a row that names
 // no status a draft and one with no moment `date` null; a status none of a post's, a moment that is
@@ -278,6 +281,7 @@ export function readDataset(text, dataset, languages, { states = false, separato
   if (body.length > MOST_DATASET_ROWS) {
     return { rows: [], problems: [{ reason: not('refusal.dataset-rows', { rows: { number: body.length }, most: { number: MOST_DATASET_ROWS } }) }], header: given };
   }
+  const decimalMark = separator === ';' ? ',' : '.';
   const at = new Map(wanted.map((one) => [one.cell, given.indexOf(one.cell)]));
   const keyCells = dataset.key.map((name) => given.indexOf(name));
   const rows = [];
@@ -298,7 +302,7 @@ export function readDataset(text, dataset, languages, { states = false, separato
       const typed = each.map((one) => {
         const cell = cells[at.get(one.cell)];
         if (cell === '') return null;
-        const value = readCell(column.type, cell);
+        const value = readCell(column.type, withPoint(column.type, cell, decimalMark));
         if (value.reason) problems.push({ reason: value.reason, ...where, column });
         return value.reason ? null : value.value;
       });
