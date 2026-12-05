@@ -38,7 +38,7 @@ describe('what is kept of a data source', () => {
     const records = sourceRecords(store);
     const source = site.sources.exchange;
     const at = (minutes) => new Date(Date.UTC(2026, 11, 1, 10, minutes));
-    assert.deepEqual(records.of('exchange'), { name: 'exchange', runAt: null, successAt: null, changeAt: null, failure: null, state: null, settings: {}, held: null });
+    assert.deepEqual(records.of('exchange'), { name: 'exchange', runAt: null, successAt: null, changeAt: null, failure: null, state: null, settings: {}, held: null, off: false });
     assert.equal(stale(records.of('exchange'), source, at(59), at(0)), false, 'counted from when the service started, before a first success');
     assert.equal(stale(records.of('exchange'), source, at(61), at(0)), true);
     records.failed('exchange', { at: at(1), failure: { kind: 'timeout' } });
@@ -51,6 +51,20 @@ describe('what is kept of a data source', () => {
     records.failed('exchange', { at: at(3), failure: { kind: 'threw', message: 'no key' } });
     assert.equal(failing(records.of('exchange')), true);
     assert.deepEqual(records.of('exchange').state, { page: 2 });
+  });
+
+  test('a source turned off stays off until turned on, its settings and its posts, each with its title, kept', () => {
+    const records = sourceRecords(store);
+    records.setSettings('calendar', { apiKey: 'k' });
+    records.succeeded('calendar', { at: new Date('2026-12-01T10:00:00Z'), state: null, changed: true, items: [{ item: 'q4', path: 'releases/aaaaaaaaaaaa.md', version: 'v1', slug: 'q4', title: 'Quarterly report' }] });
+    records.setOff('calendar', true);
+    assert.equal(records.of('calendar').off, true);
+    assert.deepEqual(records.of('calendar').settings, { apiKey: 'k' });
+    assert.equal(records.items('calendar').get('q4').title, 'Quarterly report');
+    records.setOff('calendar', false);
+    assert.equal(records.of('calendar').off, false);
+    records.setOff('unknown', true);
+    assert.equal(records.of('unknown').off, true, 'a source never run may be turned off');
   });
 
   test('the last build\'s refusals of what a source wrote, as it wrote it, are its failures, and a change someone else made is not', () => {

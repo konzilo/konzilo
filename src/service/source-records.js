@@ -1,7 +1,8 @@
 // What the service for editors keeps of each data source (ADR 0044, ADR 0079), in the service's data
 // and never in Git: when it last ran, last succeeded and last changed anything, its last failure by
 // kind, the state its last successful run returned, the settings an Admin gave it, the run held
-// back for an Admin's confirmation, and each post it wrote, by its own key for it. The one place
+// back for an Admin's confirmation, whether an Admin turned it off, and each post it wrote, by its
+// own key for it, with its title. The one place
 // that keeps them: the duty that runs the sources writes here, and the *Sources* and *Publishing*
 // pages read from here.
 
@@ -16,9 +17,10 @@ export const SOURCE_FAILURES = Object.freeze({ TIMEOUT: 'timeout', THREW: 'threw
 // Each source by its name: when it last ran, last succeeded and last wrote a change, each a moment
 // as text; its last failure, { at, kind, message, reasons }, `message` a thrown run's and `reasons`
 // an invalid or too large answer's, as checkAnswer() of format/sources.js names them; the state its
-// last success returned, as JSON; its settings, by name, as JSON; and the run held back, as JSON.
-// And each post a source wrote, by its key for it: its source file, its version, its slug and the
-// documents it attached, as JSON.
+// last success returned, as JSON; its settings, by name, as JSON; the run held back, as JSON; and
+// whether an Admin turned it off. And each post a source wrote, by its key for it: its source file,
+// its version, its slug, its title, which a run held back names it by, and the documents it
+// attached, as JSON.
 export const SOURCES_STEP = `CREATE TABLE source (
      name TEXT PRIMARY KEY,
      run_at TEXT,
@@ -27,7 +29,8 @@ export const SOURCES_STEP = `CREATE TABLE source (
      failure TEXT,
      state TEXT,
      settings TEXT NOT NULL DEFAULT '{}',
-     held TEXT
+     held TEXT,
+     off INTEGER NOT NULL DEFAULT 0
    ) STRICT;
    CREATE TABLE source_item (
      source TEXT NOT NULL,
@@ -35,6 +38,7 @@ export const SOURCES_STEP = `CREATE TABLE source (
      path TEXT NOT NULL,
      version TEXT NOT NULL,
      slug TEXT NOT NULL,
+     title TEXT NOT NULL DEFAULT '',
      documents TEXT NOT NULL DEFAULT '[]',
      PRIMARY KEY (source, item)
    ) STRICT;`;
@@ -42,18 +46,19 @@ export const SOURCES_STEP = `CREATE TABLE source (
 const parsed = (text, otherwise) => (text === null || text === undefined ? otherwise : JSON.parse(text));
 
 // A source's record, as of() and all() give it, before anything is kept of it.
-const blank = (name) => ({ name, runAt: null, successAt: null, changeAt: null, failure: null, state: null, settings: {}, held: null });
+const blank = (name) => ({ name, runAt: null, successAt: null, changeAt: null, failure: null, state: null, settings: {}, held: null, off: false });
 
 // `store`: the service's data, as store.js opens it. Gives:
 //
 // - `of(name)`: the source's record, { name, runAt, successAt, changeAt, failure, state, settings,
-//   held }, as kept, else blank: each moment null, `failure` { at, kind, message, reasons } or null,
-//   `state` the last success's, null before one, `settings` by name, and `held` the run held back,
-//   { at, answer, posts: { count, total }, datasets: [ { name, label, count, total } ] }, `answer`
-//   the run's checked answer, or null.
+//   held, off }, as kept, else blank: each moment null, `failure` { at, kind, message, reasons } or
+//   null, `state` the last success's, null before one, `settings` by name, `held` the run held back,
+//   { at, answer, posts: { count, total, titles }, datasets: [ { name, label, count, total } ] },
+//   `answer` the run's checked answer and `titles` those of the posts it withdraws, or null, and
+//   `off` whether an Admin turned it off.
 // - `all()`: every source a record is kept of, by name.
 // - `items(name)`: the posts the source wrote, a Map by its key for each, { path, version, slug,
-//   documents }, `documents` each { field, name, entry, original, slug }: the field and the name the
+//   title, documents }, `documents` each { field, name, entry, original, slug }: the field and the name the
 //   source gave the file by, its entry of the document library and its original, as paths in the
 //   source, and the entry's slug.
 // - `failed(name, { at, failure })`: a run that failed, at `at`, a Date, which changes nothing else:
@@ -66,18 +71,20 @@ const blank = (name) => ({ name, runAt: null, successAt: null, changeAt: null, f
 //   ends. `ran`, a Date, where the run was made at another moment than it was written, as a held
 //   run an Admin confirms later: its success is of then, its change of `at`.
 // - `setSettings(name, settings)`: an Admin's settings for the source, by name.
+// - `setOff(name, off)`: whether an Admin turned the source off, which the duty runs not at all.
 // - `posts()`: the source file of each post a source wrote, each { source, path }.
 export function sourceRecords(store) {
-  const one = store.prepare('SELECT name, run_at, success_at, change_at, failure, state, settings, held FROM source WHERE name = ?');
-  const every = store.prepare('SELECT name, run_at, success_at, change_at, failure, state, settings, held FROM source ORDER BY name');
+  const one = store.prepare('SELECT name, run_at, success_at, change_at, failure, state, settings, held, off FROM source WHERE name = ?');
+  const every = store.prepare('SELECT name, run_at, success_at, change_at, failure, state, settings, held, off FROM source ORDER BY name');
   const made = store.prepare('INSERT OR IGNORE INTO source (name) VALUES (?)');
   const fail = store.prepare('UPDATE source SET run_at = ?, failure = ? WHERE name = ?');
   const keepHeld = store.prepare('UPDATE source SET run_at = ?, held = ? WHERE name = ?');
   const succeed = store.prepare("UPDATE source SET run_at = MAX(COALESCE(run_at, ''), ?), success_at = ?, change_at = CASE WHEN ? THEN ? ELSE change_at END, state = ?, held = NULL WHERE name = ?");
   const keepSettings = store.prepare('UPDATE source SET settings = ? WHERE name = ?');
-  const itemsOf = store.prepare('SELECT item, path, version, slug, documents FROM source_item WHERE source = ? ORDER BY item');
-  const keepItem = store.prepare(`INSERT INTO source_item (source, item, path, version, slug, documents) VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT (source, item) DO UPDATE SET path = excluded.path, version = excluded.version, slug = excluded.slug, documents = excluded.documents`);
+  const keepOff = store.prepare('UPDATE source SET off = ? WHERE name = ?');
+  const itemsOf = store.prepare('SELECT item, path, version, slug, title, documents FROM source_item WHERE source = ? ORDER BY item');
+  const keepItem = store.prepare(`INSERT INTO source_item (source, item, path, version, slug, title, documents) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (source, item) DO UPDATE SET path = excluded.path, version = excluded.version, slug = excluded.slug, title = excluded.title, documents = excluded.documents`);
   const forgetItem = store.prepare('DELETE FROM source_item WHERE source = ? AND item = ?');
   const allPosts = store.prepare('SELECT source, path FROM source_item ORDER BY path');
 
@@ -90,6 +97,7 @@ export function sourceRecords(store) {
     state: parsed(row.state, null),
     settings: parsed(row.settings, {}),
     held: parsed(row.held, null),
+    off: row.off === 1,
   });
   const moment = (date) => date.toISOString();
 
@@ -115,7 +123,7 @@ export function sourceRecords(store) {
     succeeded(name, { at, state, changed, items = [], gone = [], ran = at }) {
       store.inOne(() => {
         made.run(name);
-        for (const { item, path, version, slug, documents = [] } of items) keepItem.run(name, item, path, version, slug, JSON.stringify(documents));
+        for (const { item, path, version, slug, title = '', documents = [] } of items) keepItem.run(name, item, path, version, slug, title, JSON.stringify(documents));
         for (const item of gone) forgetItem.run(name, item);
         succeed.run(moment(ran), moment(ran), changed ? 1 : 0, moment(at), JSON.stringify(state ?? null), name);
       });
@@ -124,6 +132,12 @@ export function sourceRecords(store) {
       store.inOne(() => {
         made.run(name);
         keepSettings.run(JSON.stringify(settings), name);
+      });
+    },
+    setOff(name, off) {
+      store.inOne(() => {
+        made.run(name);
+        keepOff.run(off ? 1 : 0, name);
       });
     },
     posts: () => allPosts.all(),
