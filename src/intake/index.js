@@ -169,8 +169,8 @@ function readDocumentLibrary(run) {
 const PROTECTED = (path) => path === 'settings.json' || path === 'redirects.json' || path === 'services.json' || (path.startsWith('menus/') && path.endsWith('.json'));
 
 // A Reviewer reads the site and changes nothing in it (ADR 0008), and a data source's account
-// changes nothing but what its source writes: the change either was the last to make to a source
-// file, whatever its kind, which is never meant, or null (source-accounts.js).
+// changes nothing but what its source writes (source-accounts.js): the last change to a source
+// file, whatever its kind, where it is one of theirs that is never meant, or null.
 const reviewersChange = (run, path) => heldChange(run.changes?.[path]);
 const reviewerReason = heldReason;
 

@@ -142,6 +142,9 @@ describe('a data source\'s machine account', () => {
     assert.equal(revisions[0].account?.login, ACCOUNT, 'the History names the source\'s account');
 
     for (const { page } of [anna, ebba]) {
+      // Sveltia reads the entries as it loads, and this one came after.
+      await page.reload();
+      await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
       await go(page, `#/collections/reports/entries/${ID}`);
       await page.getByText('This post comes from the data source Stock exchange, and only that source changes it.').first().waitFor({ timeout: 30_000 });
       assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).count(), 0, 'no Save');
@@ -169,7 +172,7 @@ describe('a data source\'s machine account', () => {
     await ebba.page.reload();
     await ebba.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
     await go(ebba.page, `#/collections/reports/entries/${ID}`);
-    const box = ebba.page.getByRole('textbox', { name: 'Working name' });
+    const box = ebba.page.getByRole('textbox', { name: 'Title', exact: true });
     await box.waitFor({ timeout: 30_000 });
     await until('the form to edit', () => box.isEditable(), 30_000);
     assert.equal(await ebba.page.getByText('This post comes from the data source').count(), 0);
