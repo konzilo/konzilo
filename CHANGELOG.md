@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The document library takes JPEG, PNG and WebP files as documents beside PDFs (ADR 0081): an editor adds one in the same form, saved as it is, with no conversion, no page count and no cover, and a page presents it as it presents a PDF, a link with its title, type and size, `PNG, 180 kB`, and never draws it. Its address ends in its type, `/documents/<slug>.png`, and so does its file in the content folder, beside its facts, whose `type` says `jpeg`, `png` or `webp` and whose `pages` and `cover` are `null`. It is served with its own `Content-Type` and every other header a PDF has, sandboxed and revalidated by its ETag, and the content repository keeps it in Git LFS. A corrected file keeps the document's type, since its address ends in it: the form refuses one of another type, and the build refuses it for a document already published, naming the post and the field. The content format describes the new types (`content-format.md`, *Documents*). Technical choices Thomas may veto are in ADR 0081's status.
+
 ## [0.29.0] – 2026-12-05
 
 ### Added

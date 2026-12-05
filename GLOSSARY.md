@@ -270,11 +270,11 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Lightbox**: An image of a body shown over the page, as large as it can be, in the dialog a page shows things over itself in; a gallery steps through its images there. _Avoid_: popup, for this use.
 
-**Document**: A file, such as a PDF, that an editor publishes for visitors to open or download, at an address that stays when its file is corrected, public while something published names it. _Avoid_: file, attachment, download, media.
+**Document**: A file, a PDF, a JPEG, a PNG or a WebP, that an editor publishes for visitors to open or download, never drawn on a page, at an address that stays when its file is corrected, public while something published names it. _Avoid_: file, attachment, download, media.
 
 **Document library**: The collection of documents an editor adds and chooses from, each with its title and cover. _Avoid_: file archive, media library.
 
-**Cover**: The picture of a document, made from its first page, which an editor may replace. _Avoid_: thumbnail, preview (Konzilo's word for something else).
+**Cover**: The picture of a PDF document, made from its first page, which an editor may replace; an image document has none. _Avoid_: thumbnail, preview (Konzilo's word for something else).
 
 **Facts file**: What a published document's facts are kept in beside it: its title, type, size, pages, cover and its file's hash, so that a page can say them without reading the file. _Avoid_: metadata, sidecar.
 
