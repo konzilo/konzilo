@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { gitEnvironment } from '../forgejo.js';
-import { DOCUMENTS_FOLDER } from '../format/documents.js';
+import { DOCUMENT_TYPES, DOCUMENTS_FOLDER } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { sourceFilesIn } from '../intake/content-folder.js';
 import { namedDocumentOriginals } from '../intake/document-originals.js';
@@ -32,10 +32,10 @@ const asNew = async (folder, remote, git) => {
   await git('remote', 'add', 'origin', remote);
 };
 
-// What the content repository keeps in Git LFS: a document's published file, which can be large and
-// which a correction replaces, so that no version of it stays in plain Git's history for good.
-// Masters stay plain Git.
-export const CONTENT_ATTRIBUTES = `${DOCUMENTS_FOLDER}/*.pdf filter=lfs diff=lfs merge=lfs -text\n`;
+// What the content repository keeps in Git LFS: a document's published file, of every type, which
+// can be large and which a correction replaces, so that no version of it stays in plain Git's
+// history for good. Its facts and the masters stay plain Git.
+export const CONTENT_ATTRIBUTES = DOCUMENT_TYPES.map((type) => `${DOCUMENTS_FOLDER}/*.${type} filter=lfs diff=lfs merge=lfs -text\n`).join('');
 
 export function sourceRepository({ remote, folder, access, command = run }) {
   const git = gitIn(folder, access, command);

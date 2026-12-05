@@ -1046,7 +1046,9 @@ describe('the repositories and Git LFS', () => {
     const { asked, command } = recording();
     const content = contentRepository({ remote: `file://${remote}`, folder: join(folder, `content-${count}`), access: access(), command });
     await content.prepare();
-    assert.equal(readFileSync(join(content.folder, '.gitattributes'), 'utf8'), 'documents/*.pdf filter=lfs diff=lfs merge=lfs -text\n');
+    assert.equal(readFileSync(join(content.folder, '.gitattributes'), 'utf8'), ['pdf', 'jpeg', 'png', 'webp'].map((type) => `documents/*.${type} filter=lfs diff=lfs merge=lfs -text\n`).join(''));
+    for (const name of ['report.pdf', 'photo.jpeg', 'chart.png', 'scan.webp']) assert.match(git(content.folder, 'check-attr', 'filter', '--', `documents/${name}`), /: filter: lfs$/m, name);
+    for (const name of ['report.json', '../media/photo-0123456789.webp']) assert.match(git(content.folder, 'check-attr', 'filter', '--', `documents/${name}`), /: filter: unspecified$/m, name);
     mkdirSync(join(content.folder, 'documents'));
     writeFileSync(join(content.folder, 'documents/report.pdf'), '%PDF-1.7\n');
     await content.commit('Publish');

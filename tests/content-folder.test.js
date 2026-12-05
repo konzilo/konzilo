@@ -33,3 +33,24 @@ test('puts a changed file in place whole, so that a reader that opened the one b
   assert.notEqual(statSync(join(content, 'documents/report.pdf')).ino, inode, 'a new file took its place');
   assert.deepEqual(readdirSync(join(content, 'documents')), ['report.pdf'], 'nothing is left beside it');
 });
+
+test('takes off a document of every type that nothing keeps, and leaves another file there alone', () => {
+  const content = mkdtempSync(join(tmpdir(), 'konzilo-content-folder-'));
+  mkdirSync(join(content, 'documents'));
+  for (const name of ['report.pdf', 'report.json', 'photo.jpeg', 'photo.json', 'chart.png', 'chart.json', 'scan.webp', 'scan.json', 'notes.txt']) writeFileSync(join(content, 'documents', name), name);
+  const { removed } = writeContent(content, site, { files: [{ path: 'documents/chart.png', contents: 'chart.png' }, { path: 'documents/chart.json', contents: 'chart.json' }], keep: [] });
+  assert.deepEqual(removed, ['documents/photo.jpeg', 'documents/photo.json', 'documents/report.json', 'documents/report.pdf', 'documents/scan.json', 'documents/scan.webp']);
+  assert.deepEqual(readdirSync(join(content, 'documents')).sort(), ['chart.json', 'chart.png', 'notes.txt']);
+});
+
+test('leaves an image document alone whose facts already say its hash', () => {
+  const content = mkdtempSync(join(tmpdir(), 'konzilo-content-folder-'));
+  mkdirSync(join(content, 'documents'));
+  const hash = 'a'.repeat(64);
+  writeFileSync(join(content, 'documents/chart.png'), 'the file');
+  writeFileSync(join(content, 'documents/chart.json'), JSON.stringify({ title: 'A chart', type: 'png', size: 8, pages: null, hash, cover: null }));
+  let read = false;
+  const { written } = writeContent(content, site, { files: [{ path: 'documents/chart.png', contents: () => { read = true; return 'another'; }, hash }], keep: ['documents/chart.json'] });
+  assert.deepEqual(written, []);
+  assert.equal(read, false);
+});

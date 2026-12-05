@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
-import { DOCUMENTS_FOLDER, factsFile, ORIGINAL_FOLDERS, readFacts, slugOfAddress } from '../format/documents.js';
+import { documentOfAddress, DOCUMENTS_FOLDER, factsFile, ORIGINAL_FOLDERS, readFacts } from '../format/documents.js';
 import { MEDIA_FOLDER } from '../format/masters.js';
 import { startPageFiles } from '../format/start-page.js';
 
@@ -33,10 +33,11 @@ export const postFiles = (content, site) => [
 // The SHA-256 the facts file beside a document's file at `path` in the content folder says it has,
 // or null.
 function factsHash(content, path) {
-  const slug = slugOfAddress(path);
-  if (slug === null) return null;
+  const document = documentOfAddress(path);
+  if (document === null) return null;
   try {
-    return readFacts(readFileSync(join(content, factsFile(slug))))?.hash ?? null;
+    const facts = readFacts(readFileSync(join(content, factsFile(document.slug))));
+    return facts?.type === document.type ? facts.hash : null;
   } catch {
     return null;
   }
@@ -67,7 +68,7 @@ export function writeContent(content, site, result) {
   const media = join(content, MEDIA_FOLDER);
   const terms = Object.values(site.taxonomies).flatMap((taxonomy) => owned(content, taxonomy.collection, '.json'));
   const pictures = walk(media).map((path) => relative(content, path)).filter((path) => /\.(?:webp|svg)$/.test(path));
-  const documents = walk(join(content, DOCUMENTS_FOLDER)).map((path) => relative(content, path)).filter((path) => dirname(path) === DOCUMENTS_FOLDER && /\.(?:pdf|json)$/.test(path));
+  const documents = walk(join(content, DOCUMENTS_FOLDER)).map((path) => relative(content, path)).filter((path) => dirname(path) === DOCUMENTS_FOLDER && (path.endsWith('.json') || documentOfAddress(path) !== null));
   const notFound = [...(existsSync(join(content, 'not-found.md')) ? ['not-found.md'] : []), ...owned(content, 'not-found', '.md')];
   const stays = new Set([...result.files.map(({ path }) => path), ...result.keep]);
   const removed = [...postFiles(content, site), ...terms, ...pictures, ...documents, ...notFound].filter((path) => !stays.has(path)).sort();

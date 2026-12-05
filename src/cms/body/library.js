@@ -10,7 +10,6 @@
 import { isDisplayWidth } from '../../format/body.js';
 import { heldFocalPoint } from '../../format/focal-point.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER, uploadedName } from '../../format/masters.js';
-import { isPdf } from '../../format/originals.js';
 import { base64 } from '../base64.js';
 import { contentsPath, decodedContent } from '../source.js';
 import { uploadSettingsOf } from '../image/upload-settings.js';
@@ -109,7 +108,7 @@ export function imageLibrary({ api, repository, branch, credential, get = (...ar
     // `displayWidth`: the widest it is drawn in a body, in pixels, or null where it fills the column.
     async add({ file, alt, caption = '', lossless = false, displayWidth = null }) {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const name = isPdf(bytes) ? null : await uploadedName(file.name, bytes, digest);
+      const name = await uploadedName(file.name, bytes, digest);
       if (!name) throw new Error('this file is no image the site can take');
       const path = `${MEDIA_FOLDER}/${name}`;
       const width = displayWidthOf(displayWidth);

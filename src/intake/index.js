@@ -14,7 +14,7 @@ import { DRAFT, POST_STATUSES, PUBLISHED, SCHEDULED } from '../format/post-statu
 import { REDIRECTS_FILE } from '../format/redirects.js';
 import { START_PAGE, startFileAt } from '../format/start-page.js';
 import { TRIGGERS, triggersGiven } from '../format/triggers.js';
-import { documentFile, entrySlug, factsFile } from '../format/documents.js';
+import { documentFile, documentOfName, entrySlug, factsFile } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { valueShown } from '../refusals.js';
 import { siteDescription, TRANSLATION_KEY_PATTERN } from '../site-description.js';
@@ -613,7 +613,7 @@ function assemble(run) {
       keep.add(previous.path);
       for (const path of previous.names?.terms ?? []) keep.add(path);
       for (const name of previous.names?.media ?? []) keep.add(`media/${name}`);
-      for (const slug of previous.names?.documents ?? []) for (const path of [documentFile(slug), factsFile(slug)]) keep.add(path);
+      for (const { slug, type } of (previous.names?.documents ?? []).map(documentOfName).filter(Boolean)) for (const path of [documentFile(slug, type), factsFile(slug)]) keep.add(path);
       for (const service of previous.names?.embeds ?? []) embeds.add(service);
       continue;
     }

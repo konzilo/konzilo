@@ -8,7 +8,7 @@
 // that a component drawing its items' text from the tree draws them as the body's text has them.
 
 import { textsOf } from '../catalogues.js';
-import { documentSizeText, slugOfAddress } from '../format/documents.js';
+import { documentOfAddress, documentSizeText } from '../format/documents.js';
 import { endOf, nextTag } from './directives.js';
 import { factsIn } from './document-files.js';
 import { contentFolder } from './languages.js';
@@ -18,25 +18,26 @@ import { contentFolder } from './languages.js';
 const TEXTS = 'site.document.';
 
 // A document's type as a visitor reads it in `language`, a locale or a language tag, by its word
-// in the facts file: `PDF`.
+// in the facts file: `PDF`, `JPEG`, `PNG` or `WebP`.
 export const documentTypeText = (type, language) => textsOf(language, TEXTS)[`type.${type}`];
 
 const escaped = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
-// The slug of the document a link's `href` leads to on this site, below its `base`, or null.
-function slugOf(href, base) {
+// The document a link's `href` leads to on this site, below its `base`, { slug, type, name }, or
+// null.
+function documentOf(href, base) {
   if (typeof href !== 'string') return null;
   const root = base.endsWith('/') ? base : `${base}/`;
   if (!href.startsWith(root)) return null;
-  return slugOfAddress(`/${href.slice(root.length)}`);
+  return documentOfAddress(`/${href.slice(root.length)}`);
 }
 
 // The words after a link to `href`, the document's type and size, or null where it leads to no
-// document with facts. `locale`, `facts` and `base` as withDocumentLabels() takes them.
+// document with facts of its type. `locale`, `facts` and `base` as withDocumentLabels() takes them.
 function labelOf(href, { locale, facts = (slug) => factsIn(contentFolder(), slug), base = '/' }) {
-  const slug = slugOf(href, base);
-  const known = slug === null ? null : facts(slug);
-  if (!known) return null;
+  const document = documentOf(href, base);
+  const known = document === null ? null : facts(document.slug);
+  if (!known || known.type !== document.type) return null;
   return textsOf(locale, TEXTS).file.replace('{type}', documentTypeText(known.type, locale)).replace('{size}', documentSizeText(known.size, locale));
 }
 

@@ -35,6 +35,7 @@ const A_PAGE = '<!doctype html><html lang="en"><head><title>A page</title></head
 const showsThePage = (html) => html.includes('<p>a page</p>');
 // A document, as the dev server serves it.
 const A_PDF = Buffer.from('%PDF-1.7\nthe annual report\n%%EOF\n');
+const A_PNG = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.from('a chart')]);
 // A large document's two halves, the second of which the dev server gives once `rest` is called.
 const LARGE = [Buffer.from('%PDF-1.7\nthe first half\n'), Buffer.from('the second half\n%%EOF\n')];
 const halfway = { rest: null };
@@ -152,6 +153,10 @@ describe('the preview\'s gate', () => {
       if (incoming.url === '/documents/annual-report.pdf') {
         outgoing.writeHead(200, { ...Object.fromEntries(documentHeaders('annual-report.pdf')), ETag: documentTag('a'.repeat(64)), 'Content-Length': String(A_PDF.length) });
         return outgoing.end(incoming.method === 'HEAD' ? undefined : A_PDF);
+      }
+      if (incoming.url === '/documents/chart.png') {
+        outgoing.writeHead(200, { ...Object.fromEntries(documentHeaders('chart.png')), ETag: documentTag('c'.repeat(64)), 'Content-Length': String(A_PNG.length) });
+        return outgoing.end(incoming.method === 'HEAD' ? undefined : A_PNG);
       }
       if (incoming.url === '/documents/large-report.pdf') {
         outgoing.writeHead(200, { ...Object.fromEntries(documentHeaders('large-report.pdf')), ETag: documentTag('b'.repeat(64)), 'Content-Length': String(LARGE[0].length + LARGE[1].length) });
@@ -1062,6 +1067,16 @@ describe('the preview\'s gate', () => {
     test('is served with its headers to what a page asks for itself', async () => {
       await signedIn();
       await documentAnswered(await fetch(`${origin}/documents/annual-report.pdf`, { headers: { cookie } }));
+    });
+
+    test('of an image is served with its own type, sandboxed as a PDF is', async () => {
+      await signedIn();
+      const answer = await fetch(`${origin}/documents/chart.png`, { headers: { cookie } });
+      assert.equal(answer.status, 200);
+      assert.deepEqual(Buffer.from(await answer.arrayBuffer()), A_PNG);
+      assert.equal(answer.headers.get('content-type'), 'image/png');
+      assert.equal(answer.headers.get('content-security-policy'), `sandbox; frame-ancestors ${ADMIN}`);
+      assert.equal(answer.headers.get('content-disposition'), 'inline; filename="chart.png"');
     });
 
     test('opens in a tab of its own with its headers, and no toolbar', async () => {

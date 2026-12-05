@@ -42,7 +42,7 @@ const COVER = 'annual-report-2026-cover-a1b2c3d4e5.webp';
 // The usage example in the header of src/astro/documents.js, each line as it is written there.
 const EXAMPLE = readFileSync(join(core, 'src/astro/documents.js'), 'utf8').split('\n').filter((line) => line.startsWith('//   ')).map((line) => line.slice('//   '.length));
 
-const facts = (title, size, pages, cover) => `${JSON.stringify({ title, type: 'pdf', size, pages, hash: 'a'.repeat(64), cover }, null, 2)}\n`;
+const facts = (title, size, pages, cover, type = 'pdf') => `${JSON.stringify({ title, type, size, pages, hash: 'a'.repeat(64), cover }, null, 2)}\n`;
 
 const report = (title, day, fields) => ['---', `title: ${JSON.stringify(title)}`, `date: 2026-${day}T08:00:00Z`, ...Object.entries(fields).map(([name, value]) => `${name}: ${JSON.stringify(value)}`), '---', '', 'The year in figures.', ''].join('\n');
 
@@ -83,7 +83,7 @@ const files = {
     '}',
     'const { entry } = Astro.props;',
     'const file = entry.data.file ? await documentOf(entry.data.file) : null;',
-    "const others = [await documentOf('/documents/never-published.pdf'), await documentOf('/media/' + 'x.webp'), await documentOf(undefined)];",
+    "const others = [await documentOf('/documents/never-published.pdf'), await documentOf('/media/' + 'x.webp'), await documentOf(undefined), await documentOf('/documents/board.pdf')];",
     'const swedish = entry.data.file ? await documentOf(entry.data.file, \'sv_SE\') : null;',
     '---',
     '<html><head><title>{entry.data.title}</title></head><body>',
@@ -113,8 +113,8 @@ const files = {
   ].join('\n'),
   'content/documents/annual-report-2026.json': facts('Annual report 2026', 2418204, 48, { src: `../media/${COVER}`, alt: '' }),
   'content/documents/annual-report-2026-annex.json': facts('Annex: the figures', 48213, null, null),
-  'content/documents/board.json': facts('The board', 1200000, 3, null),
-  'content/reports/annual.md': report('Annual report', '03-01', { file: '/documents/annual-report-2026.pdf', annexes: ['/documents/annual-report-2026-annex.pdf', '/documents/board.pdf'] }),
+  'content/documents/board.json': facts('The board', 1200000, null, null, 'png'),
+  'content/reports/annual.md': report('Annual report', '03-01', { file: '/documents/annual-report-2026.pdf', annexes: ['/documents/annual-report-2026-annex.pdf', '/documents/board.png'] }),
   'content/reports/quiet.md': report('A quiet year', '02-01', {}),
   'content/listings/reports.md': ['---', 'title: "Reports"', '---', '', '::post-list{type="report" order="title" presentation="list"}', ''].join('\n'),
 };
@@ -169,12 +169,12 @@ describe('a document, as a site\'s templates are given it', () => {
   test('builds the usage example its module\'s header gives', () => {
     const example = page('example/annual');
     assert.match(example, /<a href="\/documents\/annual-report-2026\.pdf">Annual report 2026<\/a> <span>PDF, 2\.4\u00a0MB<\/span>/);
-    assert.match(example, /<li><a href="\/documents\/board\.pdf">The board<\/a> PDF, 1\.2\u00a0MB<\/li>/);
+    assert.match(example, /<li><a href="\/documents\/board\.png">The board<\/a> PNG, 1\.2\u00a0MB<\/li>/);
     assert.match(example, /<span>2,4\u00a0MB<\/span>/);
   });
 
   test('gives documentOf() null for an address that is no published document', () => {
-    assert.deepEqual(json(page('reports/annual'), 'others'), [null, null, null]);
+    assert.deepEqual(json(page('reports/annual'), 'others'), [null, null, null, null], 'an address of another type than the document\'s among them');
     assert.equal(json(page('reports/quiet'), 'file'), null);
   });
 
@@ -185,7 +185,7 @@ describe('a document, as a site\'s templates are given it', () => {
       ['Annual report', [
         { address: '/documents/annual-report-2026.pdf', name: 'Annual report 2026', type: 'PDF', size: 2418204, pages: 48, sizeText: '2.4\u00a0MB' },
         { address: '/documents/annual-report-2026-annex.pdf', name: 'Annex: the figures', type: 'PDF', size: 48213, pages: null, sizeText: '48\u00a0kB' },
-        { address: '/documents/board.pdf', name: 'The board', type: 'PDF', size: 1200000, pages: 3, sizeText: '1.2\u00a0MB' },
+        { address: '/documents/board.png', name: 'The board', type: 'PNG', size: 1200000, pages: null, sizeText: '1.2\u00a0MB' },
       ]],
     ]);
     const [cover, none] = [listed[1].documents[0].cover, listed[1].documents[1].cover];

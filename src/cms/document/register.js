@@ -100,8 +100,8 @@ export function registerDocumentLibrary(CMS, config, { lock }) {
     return React.createElement('div', { ref: host, className: 'konzilo-pick-host' });
   });
 
-  // The page count, as the file's field read it. It draws nothing, and its section is hidden
-  // (form.css).
+  // The page count, as the file's field read it, null for an image. It draws nothing, and its
+  // section is hidden (form.css).
   CMS.registerFieldType(DOCUMENT_PAGES_WIDGET, function KonziloDocumentPages({ onChange }) {
     const React = window.__SVELTIA_CMS_REACT__;
     const latest = React.useRef(onChange);
@@ -110,12 +110,14 @@ export function registerDocumentLibrary(CMS, config, { lock }) {
     return null;
   });
 
-  CMS.registerFieldType(DOCUMENT_COVER_WIDGET, function KonziloDocumentCover({ value, onChange, addFile, field, forID }) {
+  CMS.registerFieldType(DOCUMENT_COVER_WIDGET, function KonziloDocumentCover({ value, onChange, addFile, field, entry, forID }) {
     const React = window.__SVELTIA_CMS_REACT__;
-    const latest = React.useRef({ value, onChange, addFile });
-    latest.current = { value, onChange, addFile };
+    const file = plain(entry?.getIn?.(['data', 'file'])) ?? null;
+    const latest = React.useRef({ value, onChange, addFile, file });
+    latest.current = { value, onChange, addFile, file };
     const { host, live } = mounted(React, ({ mountDocumentCover }, element) => mountDocumentCover(element, {
       value: plain(latest.current.value),
+      file: latest.current.file,
       changed: (next) => latest.current.onChange(next),
       addFile: (...given) => latest.current.addFile(...given),
       exists,
@@ -126,6 +128,9 @@ export function registerDocumentLibrary(CMS, config, { lock }) {
     React.useEffect(() => {
       live.current?.setValue(plain(value));
     }, [value]);
+    React.useEffect(() => {
+      live.current?.setFile(file);
+    }, [file]);
     return React.createElement('div', { ref: host, className: 'konzilo-pick-host' });
   });
 }

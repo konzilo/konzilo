@@ -213,6 +213,7 @@ describe('the list of titles', () => {
       'document-library/d0c000000001.json': '{ "title": { "sv_SE": "Årsredovisning", "en_GB": "Annual report" }, "slug": "annual-report", "file": "/documents/a.pdf" }',
       'document-library/d0c000000002.json': '{ "title": { "sv_SE": "Bara svenska" }, "slug": "Not A Slug", "file": "/documents/b.pdf" }',
       'document-library/sv-SE/d0c000000003.json': '{ "title": "In a folder no entry is in", "slug": "c", "file": "/documents/c.pdf" }',
+      'document-library/d0c000000004.json': '{ "title": "A chart", "slug": "chart", "file": "/documents/chart-0123456789.webp" }',
     },
     record: { posts: { 'pages/sv-SE/aaaaaaaaaaaa.md': { state: 'live', address: '/sv/om-oss/', shown: true } } },
   }, async ({ titles }) => {
@@ -224,7 +225,8 @@ describe('the list of titles', () => {
     assert.deepEqual((await titles('ebba')).body.titles.filter((one) => one.kind === 'document'), [
       { id: 'd0c000000001', kind: 'document', title: 'Annual report', address: '/documents/annual-report.pdf' },
       { id: 'd0c000000002', kind: 'document', title: 'Bara svenska', address: null },
-    ], 'a document in its main language\'s title, else another\'s, and with no address where its slug is none');
+      { id: 'd0c000000004', kind: 'document', title: 'A chart', address: '/documents/chart.webp' },
+    ], 'a document in its main language\'s title, else another\'s, at the address of its file\'s type, and with no address where its slug is none');
   }));
 });
 
