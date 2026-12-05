@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A select of a site's own type gives each option a label in each language, stored by one value (ADR 0025): an option is a string, as before, its own value and its label in every language, or `{ "value": "battery", "label": { "en_GB": "Battery", "sv_SE": "Batteri" } }`, the two mixed, a site in one language giving the label by its one locale. A post's file holds the value, the same in every language unless the field is `translated`. The editor's select shows each option by its label in the interface language where the site has that language, else in the main language, and a post list's condition on the select offers and names the options so. A template gets the label in the page's language from `optionLabel(entry, field, Astro.url)` of `@kntnt/konzilo/astro/helpers`, and the post's data keeps the value (`docs/site-design.md`). A declaration is refused, naming the field, where an option has no value, a value comes twice, a label lacks one of the site's languages or names one it lacks, or two labels are alike in one language. Technical choices Thomas may veto are in ADR 0025's status.
 
+### Fixed
+
+- A tab of the live preview shows the site at its moment within the time a switch of moment takes, whatever moment a pane asked for last (ADR 0032). Before, once a form's pane had shown the site at a scheduled post's moment, a tab at now, a Reviewer's among them, could say "Preparing this moment" for good, looking again every two seconds while the dev server was idle, and the pane's page waited for good too. A tab still waits its turn while a pane asks for another moment, and both are answered. A technical choice Thomas may veto is in ADR 0032's status.
+
 ## [0.28.0] – 2026-12-04
 
 ### Added
