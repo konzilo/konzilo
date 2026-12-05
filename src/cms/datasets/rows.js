@@ -2,50 +2,31 @@
 // rows with a row added, changed or removed, and with a CSV file's rows taken in, each checked as
 // the intake checks the source file (format/datasets.js), so that the page refuses first what the
 // build would refuse, naming the row and the column; and the rows a page of the table shows. A
-// moment, a `moment` column's and a row's own, is shown and taken in the site's time zone. It
-// holds no React.
+// moment, a `moment` column's and a row's own, is shown and taken in the browser's time zone, as a
+// post's date is (ADR 0083). It holds no React.
 
 import { cellOf, csvLine, headerOf, readDataset, ROW_DATE, ROW_STATUS, rowKey, rowShown, sourceRows, sourceText, STATE_COLUMNS } from '../../format/datasets.js';
 import { DRAFT } from '../../format/post-status.js';
-import { momentAt, shownAt } from '../../format/time-zone.js';
+import { browserTimeZone, shownMoment, takenMoment } from '../time-zone.js';
 
 // The rows a page of the table shows at most.
 export const AT_ONCE = 100;
 
 const refused = (name, values = {}) => ({ refusal: { name, values } });
 
-// A moment as a browser's own field of a date and time shows it in `timeZone`,
-// `YYYY-MM-DDTHH:MM`, with its seconds where it has any, so that a value written to the second
-// keeps them; empty for none.
-const shownMoment = (moment, timeZone) => {
-  if (typeof moment !== 'string' || moment === '') return '';
-  const shown = shownAt(moment, timeZone);
-  const seconds = moment.slice(17, 19);
-  return shown !== '' && seconds !== '00' && /^\d{2}$/.test(seconds) ? `${shown}:${seconds}` : shown;
-};
-
-// A moment as the table shows it in `timeZone`, `YYYY-MM-DD HH:MM`, with its seconds where it has
-// any; empty for none.
-export const momentShown = (moment, timeZone) => shownMoment(moment, timeZone).replace('T', ' ');
-
-// What such a field holds, as a moment in UTC to the second, the field's time taken in `timeZone`;
-// a text that is no such time as it is, for the check to refuse by its own words, and empty as it
-// is.
-export const takenMoment = (shown, timeZone) => {
-  const parts = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2}))?$/.exec(shown);
-  if (!parts) return shown;
-  const at = momentAt(parts[1], timeZone);
-  return at === null ? shown : new Date(at.valueOf() + Number(parts[2] ?? 0) * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
-};
+// A moment as the table shows it in `timeZone`, the browser's, `YYYY-MM-DD HH:MM`, with its seconds
+// where it has any; empty for none.
+export const momentShown = (moment, timeZone = browserTimeZone()) => shownMoment(moment, timeZone).replace('T', ' ');
 
 /**
  * A row as the page's form holds it: { cells, status, date }, `cells` each cell of the dataset's
  * header as its file writes it, by its name, `<column>` or a translated column's `<column>.<locale>`
- * on a site in several languages, a `moment` column's as `YYYY-MM-DDTHH:MM` in `timeZone`; `status`
+ * on a site in several languages, a `moment` column's as `YYYY-MM-DDTHH:MM` in `timeZone`, the
+ * browser's; `status`
  * the row's, and `date` its moment, shown so. A new row, `row` null, is a draft with every cell
  * empty.
  */
-export function formOf(row, dataset, languages, timeZone) {
+export function formOf(row, dataset, languages, timeZone = browserTimeZone()) {
   const cells = Object.fromEntries(headerOf(dataset, languages).map(({ cell, column, locale }) => {
     const value = row === null ? null : locale === null ? row.values[column.name] : row.values[column.name]?.[locale] ?? null;
     return [cell, column.type === 'moment' ? shownMoment(value, timeZone) : cellOf(value, column)];
@@ -65,7 +46,7 @@ const problemOf = ({ reason, row, column }) => ({ reason, ...(row === undefined 
  * and `column` the declared one, or `_status` or `_date`, each left out where it says nothing; and
  * the reason `datasets.keyTaken` where another row has the row's key.
  */
-export function rowsWithForm(rows, { form, was }, dataset, languages, timeZone) {
+export function rowsWithForm(rows, { form, was }, dataset, languages, timeZone = browserTimeZone()) {
   const header = headerOf(dataset, languages);
   const cells = [
     ...header.map(({ cell, column }) => (column.type === 'moment' ? takenMoment(form.cells[cell] ?? '', timeZone) : form.cells[cell] ?? '')),
@@ -103,16 +84,21 @@ function separatorOf(text) {
   return ',';
 }
 
+// Whether two states of a row are one: the same status and the same moment, none alike.
+const sameState = (one, other) => (one?.status ?? DRAFT) === (other?.status ?? DRAFT) && (one?.date ?? null) === (other?.date ?? null);
+
 /**
  * What taking in a CSV file, `given` its bytes, makes of the dataset's `rows`. The file is UTF-8,
  * with or without a byte-order mark, its cells divided by commas or by semicolons, whichever its
  * first line uses, and read as the intake reads a source file: its header row names the declared
  * columns, in any order, and may name `_status` and `_date`, which give each row its state; where it
- * names neither, each row takes `state`, { status, date }, `date` a moment in UTC or null. `mode`:
- * `replace`, the file's rows in place of every row; or `add`, the file's rows beside them, each
- * replacing the row whose key it has. Gives { rows, counts }, `counts` { taken, added, replaced,
- * removed }, the file's rows, those new to the dataset, those that replace one of its key, and the
- * rows no longer there; { problems }, each { reason, line, row, column }, as the intake names them,
+ * names neither, a row of a key the dataset holds keeps that row's state, so that a corrected row
+ * stays as it was on the site, and a row new to it takes `state`, { status, date }, `date` a moment
+ * in UTC or null. `mode`: `replace`, the file's rows in place of every row; or `add`, the file's
+ * rows beside them, each replacing the row whose key it has. Gives { rows, counts }, `counts` {
+ * taken, added, replaced, removed, restated }, the file's rows, those new to the dataset, those that
+ * replace one of its key, the rows no longer there, and the rows of a key the dataset holds whose
+ * state the file changes; { problems }, each { reason, line, row, column }, as the intake names them,
  * `line` the file's; or { refusal } for a file that is no UTF-8 text or holds nothing.
  */
 export function importOf(given, rows, dataset, languages, { mode, state }) {
@@ -126,19 +112,22 @@ export function importOf(given, rows, dataset, languages, { mode, state }) {
   const read = readDataset(text, dataset, languages, { states: true, separator: separatorOf(text.replace(/^﻿/, '')) });
   if (read.problems.length > 0) return { problems: read.problems };
   const stated = read.header.some((cell) => cell === ROW_STATUS || cell === ROW_DATE);
-  const taken = stated ? read.rows : read.rows.map((row) => ({ ...row, state: { status: state?.status ?? DRAFT, date: state?.date ?? null } }));
-  const held = new Set(rows.map((row) => rowKey(dataset, row.values)));
+  const held = new Map(rows.map((row) => [rowKey(dataset, row.values), row]));
+  const heldOf = (row) => held.get(rowKey(dataset, row.values));
+  const chosen = { status: state?.status ?? DRAFT, date: state?.date ?? null };
+  const taken = stated ? read.rows : read.rows.map((row) => ({ ...row, state: heldOf(row)?.state ?? chosen }));
   const keys = new Set(taken.map((row) => rowKey(dataset, row.values)));
-  const replaced = mode === 'add' ? taken.filter((row) => held.has(rowKey(dataset, row.values))).length : 0;
+  const replaced = mode === 'add' ? taken.filter((row) => heldOf(row) !== undefined).length : 0;
+  const restated = taken.filter((row) => heldOf(row) !== undefined && !sameState(heldOf(row).state, row.state)).length;
   const next = mode === 'add' ? [...rows.filter((row) => !keys.has(rowKey(dataset, row.values))), ...taken] : taken;
   const made = checked(next, dataset, languages);
   if (made.problems) return { problems: made.problems };
-  return { rows: made.rows, counts: { taken: taken.length, added: taken.length - replaced, replaced, removed: mode === 'add' ? 0 : rows.length } };
+  return { rows: made.rows, counts: { taken: taken.length, added: taken.length - replaced, replaced, removed: mode === 'add' ? 0 : rows.length, restated } };
 }
 
-// A row's values as its cells write them, each a moment in `timeZone`, which the table shows and
+// A row's values as its cells write them, each a moment in `timeZone`, the browser's, which the table shows and
 // is searched by.
-export function shownCells(row, dataset, languages, timeZone) {
+export function shownCells(row, dataset, languages, timeZone = browserTimeZone()) {
   return headerOf(dataset, languages).map(({ column, locale }) => {
     const value = locale === null ? row.values[column.name] : row.values[column.name]?.[locale] ?? null;
     return column.type === 'moment' ? momentShown(value, timeZone) : cellOf(value, column);
@@ -147,7 +136,7 @@ export function shownCells(row, dataset, languages, timeZone) {
 
 // The rows that hold `sought` in any value, as the table shows it, whatever its case; every row
 // where nothing is sought.
-export function rowsFound(rows, sought, dataset, languages, timeZone) {
+export function rowsFound(rows, sought, dataset, languages, timeZone = browserTimeZone()) {
   const wanted = sought.trim().toLocaleLowerCase();
   if (wanted === '') return rows;
   return rows.filter((row) => shownCells(row, dataset, languages, timeZone).some((cell) => cell.toLocaleLowerCase().includes(wanted)));
@@ -161,4 +150,4 @@ export function pageOf(rows, page) {
   return { rows: rows.slice(at * AT_ONCE, (at + 1) * AT_ONCE), page: at, pages };
 }
 
-export { rowKey, rowShown };
+export { rowKey, rowShown, takenMoment };
