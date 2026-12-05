@@ -20,7 +20,7 @@ test('names who holds a form and since when, the Editor\'s own other tab as such
   useInterfaceLanguage('en');
   assert.equal(lineWords({ mode: 'asking', holder: EBBA }), 'Ebba Editor has had this form open since 23 November 2026 at 11:00 CET.');
   assert.equal(lineWords({ mode: 'reading', holder: { ...EBBA, yours: true } }), 'You have had this form open in another tab since 23 November 2026 at 11:00 CET. You can read it here, but not change it.');
-  assert.equal(lineWords({ mode: 'takenOver', holder: { name: 'Anna Admin', since: '2026-11-23T10:05:00.000Z', yours: false } }), 'Anna Admin took over this form at 23 November 2026 at 11:05 CET. Your unsaved changes stay in the fields to read and copy, and can no longer be saved.');
+  assert.equal(lineWords({ mode: 'takenOver', holder: { name: 'Anna Admin', since: '2026-11-23T10:05:00.000Z', yours: false } }), 'Anna Admin took over this form on 23 November 2026 at 11:05 CET. Your unsaved changes stay in the fields to read and copy, and can no longer be saved.');
   useInterfaceLanguage('sv');
   assert.equal(lineWords({ mode: 'asking', holder: EBBA }), 'Ebba Editor har haft formuläret öppet sedan 23 november 2026 kl. 11:00 CET.');
 });
@@ -45,7 +45,7 @@ test('refuses a save older than the latest naming the account of the later save 
 test('says a form waits for its lock, and that changes set aside as it was taken back can only be read', () => {
   useInterfaceLanguage('en');
   assert.equal(lineWords({ mode: 'checking' }), 'Checking that no other tab has this form open.');
-  assert.equal(lineWords({ mode: 'staleBackup', at: '2026-11-23T10:05:00.000Z', takenOver: true }), 'These are your unsaved changes from before this form was taken over at 23 November 2026 at 11:05 CET. They can be read and copied, but not saved.');
+  assert.equal(lineWords({ mode: 'staleBackup', at: '2026-11-23T10:05:00.000Z', takenOver: true }), 'These are your unsaved changes from before this form was taken over on 23 November 2026 at 11:05 CET. They can be read and copied, but not saved.');
   useInterfaceLanguage('sv');
   assert.equal(lineWords({ mode: 'checking' }), 'Kontrollerar att ingen annan flik har formuläret öppet.');
   assert.equal(lineWords({ mode: 'staleBackup', at: '2026-11-23T10:05:00.000Z', takenOver: true }), 'Det här är dina osparade ändringar från innan formuläret togs över 23 november 2026 kl. 11:05 CET. De kan läsas och kopieras, men inte sparas.');

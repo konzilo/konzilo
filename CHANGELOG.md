@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The editor's *Datasets* page shows and takes a number as the interface language writes it (ADR 0077). In Swedish its table shows `12 345,5` and a row's form `112,5`, and the form takes a decimal comma or a point, where it showed a point and refused a comma; in English the table groups digits, `12,345.5`. The dataset's file still holds the point.
+- A CSV file taken in on the *Datasets* page whose values are separated by semicolons, as a spreadsheet in Swedish saves one, may write a number with a decimal comma, which is read as its point; in a file separated by commas a comma still divides values. The page's hint says so, and so does the reason the build refuses such a file by.
+- The editor's English texts that name a moment holding its own *at* now say *on* before it: *The last mail could not be sent on 5 December 2026 at 17:30*, not *… at 5 December 2026 at 17:30*, on the *Mail* page, for a waiting post the *Publishing* page says will be refused or held back, and for a form another tab or person took over.
+
 ## [0.30.0] – 2026-12-05
 
 ### Added

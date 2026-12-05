@@ -9,8 +9,8 @@ import { describe, test } from 'node:test';
 import { readDataset, sourceRows, sourceText } from '../src/format/datasets.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { readDatasetFile, saveDataset } from '../src/cms/datasets/client.js';
-import { AT_ONCE, formOf, importOf, pageOf, rowsFound, rowsWithForm, rowsWithout } from '../src/cms/datasets/rows.js';
-import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { AT_ONCE, formOf, importOf, pageOf, rowsFound, rowsWithForm, rowsWithout, shownCells } from '../src/cms/datasets/rows.js';
+import { interfaceLanguage, useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { zoneNote } from '../src/cms/time-zone.js';
 import { siteDescription } from '../src/site-description.js';
 import { pause, rulesForgejo, SIGNED_IN, SOURCE } from './lib/rules-forgejo.js';
@@ -125,6 +125,27 @@ describe('a row in the page\'s form', () => {
     assert.equal(scheduled.problem.column.name, '_date');
   });
 
+  test('shows a number with the interface language\'s decimal mark, and takes it or a point, the file keeping a point', () => {
+    const was = interfaceLanguage();
+    try {
+      useInterfaceLanguage('sv');
+      assert.equal(formOf(rows[0], dataset, one.languages, ZONE).cells.close, '112,5');
+      for (const [typed, written] of [['12,5', '12.5'], ['12.5', '12.5'], [' -0,25 ', '-0.25']]) {
+        const form = { cells: { date: '2026-11-05', share: 'KNZ A', close: typed, halted: '' }, status: 'draft', date: '' };
+        const made = rowsWithForm(rows, { form, was: null }, dataset, one.languages, ZONE);
+        assert.equal(sourceText(dataset, one.languages, made.rows).split('\n')[3], `2026-11-05,KNZ A,${written},,draft,`, typed);
+      }
+      const refused = rowsWithForm(rows, { form: { cells: { date: '2026-11-05', share: 'KNZ A', close: '1,5,0', halted: '' }, status: 'draft', date: '' }, was: null }, dataset, one.languages, ZONE);
+      assert.deepEqual(refused.problem.reason, { name: 'refusal.value-number', values: { value: '1,5,0' } }, 'naming the value as typed');
+      useInterfaceLanguage('en');
+      assert.equal(formOf(rows[0], dataset, one.languages, ZONE).cells.close, '112.5');
+      const comma = rowsWithForm(rows, { form: { cells: { date: '2026-11-05', share: 'KNZ A', close: '12,5', halted: '' }, status: 'draft', date: '' }, was: null }, dataset, one.languages, ZONE);
+      assert.equal(comma.problem.reason.name, 'refusal.value-number', 'in English a comma is no decimal mark');
+    } finally {
+      useInterfaceLanguage(was);
+    }
+  });
+
   test('is refused where another row has its key', () => {
     const form = { cells: { date: '2026-11-02', share: 'KNZ B', close: '1', halted: '' }, status: 'draft', date: '' };
     const { problem } = rowsWithForm(rows, { form, was: keyOf('2026-11-02', 'KNZ A') }, dataset, one.languages, ZONE);
@@ -169,6 +190,15 @@ describe('a CSV file taken in', () => {
     assert.deepEqual(importOf(bytes(csv('date,share,price,halted', '2026-11-03,KNZ A,113,')), rows, dataset, one.languages, { mode: 'add', state: { status: 'draft', date: null } }).problems.map(({ reason }) => reason.name), ['refusal.dataset-column-undeclared', 'refusal.dataset-column-missing']);
   });
 
+  test('reads a decimal comma in a file split by semicolons, as a Swedish spreadsheet saves one, and only there', () => {
+    const made = importOf(bytes(csv('date;share;close;halted', '2026-11-03;KNZ A;113,25;', '2026-11-03;KNZ B;-0,5;')), rows, dataset, one.languages, { mode: 'replace', state: { status: 'draft', date: null } });
+    assert.deepEqual(shown(made), ['2026-11-03 KNZ A 113.25 draft', '2026-11-03 KNZ B -0.5 draft']);
+    const twice = importOf(bytes(csv('date;share;close;halted', '2026-11-03;KNZ A;1,250,5;')), rows, dataset, one.languages, { mode: 'replace', state: { status: 'draft', date: null } });
+    assert.deepEqual(twice.problems.map(({ reason }) => reason), [{ name: 'refusal.value-number', values: { value: '1,250,5' } }]);
+    const commas = importOf(bytes(csv('date,share,close,halted', '2026-11-03,KNZ A,113,25,')), rows, dataset, one.languages, { mode: 'replace', state: { status: 'draft', date: null } });
+    assert.deepEqual(commas.problems.map(({ reason }) => reason.name), ['refusal.dataset-row-width'], 'in a file split by commas a comma divides values');
+  });
+
   test('is refused where it is no UTF-8 text, or holds nothing', () => {
     assert.deepEqual(importOf(Uint8Array.from([0x64, 0xff, 0x0a]), rows, dataset, one.languages, { mode: 'add', state: null }).refusal, { name: 'datasets.csvEncoding', values: {} });
     assert.deepEqual(importOf(bytes('\n'), rows, dataset, one.languages, { mode: 'add', state: null }).refusal, { name: 'datasets.csvEmpty', values: {} });
@@ -184,6 +214,21 @@ describe('the table', () => {
     assert.deepEqual([pageOf(rows, 0).rows.length, pageOf(rows, 2).rows.length, pageOf(rows, 2).pages, pageOf(rows, 9).page], [AT_ONCE, 50, 3, 2]);
     assert.deepEqual(rowsFound(rows, 's24', dataset, one.languages, 'UTC').map(({ values }) => values.share), Array.from({ length: 10 }, (_, index) => `S24${index}`));
     assert.equal(rowsFound(rows, '  ', dataset, one.languages, 'UTC').length, 250);
+  });
+
+  test('shows a number as the interface language writes it, grouped and with its decimal mark and minus sign, every digit kept', () => {
+    const { rows: figures } = sourceRows(csv('date,share,close,halted,_status', '2026-01-01,A,12345.5,,draft', '2026-01-02,B,-0.000001234567,,draft', '2026-01-03,C,1234567890.25,,draft'), dataset, one.languages);
+    const was = interfaceLanguage();
+    try {
+      useInterfaceLanguage('sv');
+      assert.deepEqual(figures.map((row) => shownCells(row, dataset, one.languages, 'UTC')[2]), ['12\u00a0345,5', '\u22120,000001234567', '1\u00a0234\u00a0567\u00a0890,25']);
+      assert.deepEqual(rowsFound(figures, '12 345,5', dataset, one.languages, 'UTC').map(({ values }) => values.share), ['A'], 'found as typed, with a plain space');
+      assert.deepEqual(rowsFound(figures, '-0,0000012', dataset, one.languages, 'UTC').map(({ values }) => values.share), ['B'], 'and with a hyphen for the minus');
+      useInterfaceLanguage('en');
+      assert.deepEqual(figures.map((row) => shownCells(row, dataset, one.languages, 'UTC')[2]), ['12,345.5', '-0.000001234567', '1,234,567,890.25']);
+    } finally {
+      useInterfaceLanguage(was);
+    }
   });
 });
 

@@ -40,7 +40,7 @@ describe('what a status says', () => {
     for (const one of [draft, translation]) assert.doesNotMatch(one.words, /Being published|Live|Could not be published/);
     const foreseen = statusWords({ status: 'held-back', at: '2026-11-10T09:00:00Z', heldBy: heldBy('moment', { at: '2026-11-10T09:00:00Z' }), foreseen: [{ hold: true, foreseen: true, at: '2026-11-10T09:00:00Z', holder: { file: 'articles/bbbbbbbbbbbb.md', title: 'The press release' }, refusals: [{ field: 'title', reason: 'give it a title' }] }] }, moment);
     assert.equal(foreseen.tone, 'bad');
-    assert.match(foreseen.words, /It will be held back at <2026-11-10T09:00:00Z>, since ‘The press release’ will be refused:$/);
+    assert.match(foreseen.words, /It will be held back on <2026-11-10T09:00:00Z>, since ‘The press release’ will be refused:$/);
     assert.deepEqual(foreseen.details, ['the field title: give it a title']);
   });
 
@@ -116,7 +116,7 @@ describe('what a status says', () => {
     const foreseen = (at) => [{ field: 'slug', name: 'refusal.address-held', values: { address: '/news/', holder: 'Another' }, reason: 'the address /news/ belongs to ‘Another’; change this post’s slug or parent', foreseen: true, at }];
     const later = statusWords({ status: 'scheduled', at: '2026-12-24T15:00:00Z', foreseen: foreseen('2026-12-24T15:00:00Z') }, moment);
     assert.equal(later.tone, 'bad');
-    assert.equal(later.words, 'Scheduled: goes live <2026-12-24>. It will be refused at <2026-12-24>:');
+    assert.equal(later.words, 'Scheduled: goes live <2026-12-24>. It will be refused on <2026-12-24>:');
     assert.deepEqual(later.details, ['the field slug: the address /news/ belongs to ‘Another’; change this post’s slug or parent']);
     const triggers = [[{ published: [[{ words: 'launch' }]], since: '2026-11-20T10:00:00Z', happened: false }]];
     const now = statusWords({ status: 'scheduled', at: null, triggers, foreseen: foreseen(null) }, moment, moment);
