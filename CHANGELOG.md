@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.30.1] – 2026-12-06
+
 ### Fixed
 
 - The editor's *Datasets* page shows and takes a number as the interface language writes it (ADR 0077). In Swedish its table shows `12 345,5` and a row's form `112,5`, and the form takes a decimal comma or a point, where it showed a point and refused a comma; in English the table groups digits, `12,345.5`. The dataset's file still holds the point.
