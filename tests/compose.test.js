@@ -94,6 +94,18 @@ test('says what every volume holds, and lists none that is gone', () => {
   assert.deepEqual([...listed].sort(), [...declared].sort());
 });
 
+// The data sources' settings, a secret one among them, their state, runs and failures are in the
+// service's data alone, which the archive carries (ADR 0006), so the guide says so where it says
+// what the archive must carry.
+test('says that the service\'s data holds the data sources, their settings, secret ones among them, and that the archive carries them', () => {
+  const row = read('compose/README.md').split('\n').find((line) => line.startsWith('| `service-data` |'));
+  const [, , holds, lost] = row.split(' | ');
+  assert.match(holds, /each data source's settings, secret ones among them, which an Admin sets on the \*Sources\* page/);
+  assert.match(holds, /its state, its runs and its last failure/);
+  assert.match(lost, /the data sources' settings and state/);
+  assert.doesNotMatch(row.split(' | ')[1], /Derived|Transient/);
+});
+
 // What a server sets in place of a local copy's defaults, each in the guide's table with its
 // default, so that a variable with a default no one is told of cannot slip in. One that only
 // another arrangement sets is in that table instead. An empty default is said in words, since a
