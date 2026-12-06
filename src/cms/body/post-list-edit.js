@@ -17,6 +17,8 @@ import { listGiven, newList, withoutGone } from './post-list.js';
 
 const ORDERED = new Set(['number', 'integer', 'date']);
 const OPERATORS = [['=', 'body.listOpIs'], ['!=', 'body.listOpIsNot'], ['<', 'body.listOpBelow'], ['<=', 'body.listOpAtMost'], ['>', 'body.listOpAbove'], ['>=', 'body.listOpAtLeast']];
+// A field of the type `post` chooses the post a condition names, or does not (ADR 0088).
+const CHOOSING = [['=', 'body.listOpChooses'], ['!=', 'body.listOpChoosesNot']];
 const ATTRIBUTES = rules.elements['post-list'].directive.attributes;
 
 const numberRow = (parent, words, { min, max } = {}) => {
@@ -28,7 +30,10 @@ const numberRow = (parent, words, { min, max } = {}) => {
   return input;
 };
 
-export function editPostList({ settings: given = null, lists, within = null, terms = () => Promise.resolve(null), root = document.body }) {
+// `posts`: the list of titles with every post in it (titles.js), or null, from which a condition on a
+// field of the type `post` chooses the post it names by search, as the field does, or this post, the
+// one the list sits in; `language`: the tag of the language being edited, or null.
+export function editPostList({ settings: given = null, lists, within = null, terms = () => Promise.resolve(null), posts = null, language = null, root = document.body }) {
   return new Promise((resolve) => {
     const adding = given === null;
     const dialog = answeringDialog(say(adding ? 'body.listAdd' : 'body.listEdit'), resolve, 'konzilo-post-list-editing');
@@ -224,7 +229,9 @@ export function editPostList({ settings: given = null, lists, within = null, ter
       row.querySelector('.konzilo-post-list-value')?.remove();
       const declared = typeOf()?.fields?.[field];
       let control;
-      if (declared?.type === 'choice' || declared?.type === 'boolean') {
+      if (declared?.type === 'post') {
+        control = postChoice(row, declared, value);
+      } else if (declared?.type === 'choice' || declared?.type === 'boolean') {
         control = made('select', 'konzilo-post-list-value', row);
         const offered = declared.type === 'boolean' ? [['true', say('body.listYes')], ['false', say('body.listNo')]] : declared.options.map((one) => [one, declared.optionLabels?.[one] ?? one]);
         choices(control, offered);
@@ -234,13 +241,51 @@ export function editPostList({ settings: given = null, lists, within = null, ter
         if (declared?.type === 'integer') control.step = '1';
         if (declared?.type === 'number') control.step = 'any';
       }
-      control.setAttribute('aria-label', say('body.listConditionValue'));
-      if (value !== undefined) control.value = value;
+      if (declared?.type !== 'post') {
+        control.setAttribute('aria-label', say('body.listConditionValue'));
+        if (value !== undefined) control.value = value;
+      }
       row.insertBefore(control, row.querySelector('.konzilo-post-list-condition-remove'));
+      return control;
+    };
+    // A condition's post, on a field of the type `post`: this post, or one found by search among the
+    // posts of the types the field chooses among, as the field finds them (posts/field.js). Its
+    // `value` is `this` or the post's ID, empty while none is found.
+    const postChoice = (row, declared, value) => {
+      const control = made('span', 'konzilo-post-list-value konzilo-post-list-choice', row);
+      const which = made('select', 'konzilo-post-list-which', control);
+      which.setAttribute('aria-label', say('body.listConditionValue'));
+      choices(which, [['this', say('body.listChoiceThis')], ['post', say('body.listChoicePost')]]);
+      which.value = value === undefined || value === 'this' ? 'this' : 'post';
+      const host = made('span', 'konzilo-post-list-post', control);
+      let id = value === undefined || value === 'this' ? '' : value;
+      host.hidden = which.value === 'this';
+      which.addEventListener('change', () => {
+        host.hidden = which.value === 'this';
+      });
+      void import('../posts/field.js').then(({ mountPostsField }) => {
+        if (dialog.closed()) return;
+        mountPostsField(host, {
+          value: id,
+          changed: (next) => {
+            id = next;
+          },
+          titles: posts,
+          label: say('body.listChoicePost'),
+          types: declared.postTypes.map((name) => ({ name, label: lists.types?.[name]?.label ?? name })),
+          single: true,
+          language,
+        });
+      });
+      Object.defineProperty(control, 'value', { get: () => (which.value === 'this' ? 'this' : id) });
       return control;
     };
     const operatorChoices = (select, field) => {
       const kind = typeOf()?.fields?.[field]?.type;
+      if (kind === 'post') {
+        choices(select, CHOOSING.map(([op, name]) => [op, say(name)]));
+        return;
+      }
       choices(select, OPERATORS.filter(([op]) => ORDERED.has(kind) || op === '=' || op === '!=').map(([op, name]) => [op, say(name)]));
     };
     const conditionRow = (list, { field, op, value }) => {

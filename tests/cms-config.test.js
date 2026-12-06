@@ -1059,6 +1059,43 @@ describe('the image library', () => {
   });
 });
 
+// A post's field of the type `post` (ADR 0088): the core's field, a search among the posts of the
+// types it chooses among, by their titles, types and states, as many as its most allows.
+describe('a field of the type post', () => {
+  const types = {
+    study: { label: 'Case study', plural: 'Case studies', collection: 'studies', address: '/cases/{slug}/', elements: ['paragraph'], fields: { industry: { label: 'Industry', type: 'post', control: 'post', postTypes: ['industry'], most: 1, required: true }, speakers: { label: 'Speakers', type: 'post', control: 'post', postTypes: ['speaker', 'industry'] } } },
+    industry: { label: { en: 'Industry', sv: 'Bransch' }, plural: 'Industries', collection: 'industries', address: '/industries/{slug}/', elements: ['paragraph'] },
+    speaker: { label: 'Speaker', plural: 'Speakers', collection: 'speakers', elements: ['paragraph'] },
+  };
+  const made = (more = {}, language) => cmsConfig(siteDescription({ language: 'en_GB', images: { smallestWidth: 400, displayWidth: 1280 }, types, ...more }), { ...place, ...(language ? { language } : {}) });
+
+  test('chooses among the posts of its types by search, as many as its most allows, each type by its label in the interface language', () => {
+    const { fields } = made().collections.find(({ name }) => name === 'studies');
+    // A required one stands in a group of the core's of its own, whose menu never restores it to nothing.
+    const alone = field(fields, 'industry');
+    assert.equal(alone.widget, 'konzilo-group');
+    const one = alone.field;
+    assert.deepEqual([one.widget, one.label, one.multiple, one.max, one.required, one.types], ['konzilo-posts', 'Industry', false, undefined, true, [{ name: 'industry', label: 'Industry' }]]);
+    const some = field(fields, 'speakers');
+    assert.deepEqual([some.multiple, some.max, some.required, some.types.map(({ name }) => name)], [true, undefined, false, ['speaker', 'industry']]);
+    const swedish = field(made({}, 'sv').collections.find(({ name }) => name === 'studies').fields, 'industry').field;
+    assert.deepEqual(swedish.types, [{ name: 'industry', label: 'Bransch' }]);
+  });
+
+  test('stands among a built-in type\'s own fields, in the core\'s group', () => {
+    const config = made({ types: { ...types, article: { collection: 'articles', address: '/news/{slug}/', elements: ['paragraph'], fields: { industry: { label: 'Industry', type: 'post', control: 'post', postTypes: ['industry'] } } } } });
+    const own = config.collections.find(({ name }) => name === 'articles').fields.find(({ name }) => name === 'group-own');
+    assert.deepEqual(own.fields.map(({ name, widget }) => [name, widget]), [['industry', 'konzilo-posts']]);
+  });
+
+  test('is held the same in every language on a site in several, unless it says otherwise, and its languages are compared at Save', () => {
+    const config = made({ language: undefined, languages: ['en_GB', 'sv_SE'], types: { ...types, study: { ...types.study, address: { en_GB: '/cases/{slug}/', sv_SE: '/fall/{slug}/' } }, industry: { ...types.industry, address: { en_GB: '/industries/{slug}/', sv_SE: '/branscher/{slug}/' } } } });
+    const { fields } = config.collections.find(({ name }) => name === 'studies');
+    assert.equal(field(fields, 'industry').i18n, 'duplicate');
+    assert.deepEqual(config.konzilo.alike.studies.map(({ name }) => name), ['industry', 'speakers']);
+  });
+});
+
 describe('the document library', () => {
   const REPORT = { label: 'Report', plural: 'Reports', collection: 'reports', elements: ['paragraph'], fields: { file: { label: 'File', type: 'document', control: 'document', most: 1 }, annexes: { label: 'Annexes', type: 'document', control: 'document', most: 3, required: true }, appendices: { label: 'Appendices', type: 'document', control: 'document' } } };
   const describedIn = (languages) => siteDescription({ ...(languages.length === 1 ? { language: languages[0] } : { languages }), images: { smallestWidth: 400, displayWidth: 1280 }, types: { report: REPORT } });

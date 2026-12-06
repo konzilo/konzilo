@@ -26,6 +26,7 @@ import { copiesInto } from '../copy/register.js';
 import { paneLocaleOf, writtenInEach } from '../form-language.js';
 import { languageName, say } from '../interface-language.js';
 import { useReadOnly } from '../lock/read-only.js';
+import { POSTS_WIDGET } from '../posts/widget.js';
 import { plain } from '../plain.js';
 import { refuseAtSave } from '../refusals.js';
 import { emptyAtSave } from './at-save.js';
@@ -226,7 +227,9 @@ export function registerGroups(CMS, config, groups = {}) {
         if (member.hiddenWhen && hiddenBy(member.hiddenWhen, now)) return null;
         const id = `${forID}-${member.name}`;
         const control = CMS.getFieldType(member.widget ?? 'string')?.control;
-        const shown = followed
+        // A choice of posts shows each by its title, never its ID, the same in every language
+        // (posts/field.js).
+        const shown = followed && member.widget !== POSTS_WIDGET
           ? h('input', { id, className: `${props.classNameWrapper ?? ''} konzilo-part-input`, type: 'text', readOnly: true, value: String(now[member.name] ?? ''), 'aria-labelledby': `${id}-label` })
           : control ? h(control, {
             value: now[member.name],
@@ -240,7 +243,7 @@ export function registerGroups(CMS, config, groups = {}) {
             pickFile: props.pickFile,
             keyPath: one ? name : `${name}.${member.name}`,
             required: member.required === true,
-            readonly: readOnly,
+            readonly: readOnly || followed,
             invalid: false,
             group: { values: now, change: (patch) => write({ ...latest.current, ...patch }) },
           }) : null;

@@ -16,14 +16,16 @@ const WANTS_CREDENTIAL = [401, 403];
 // once the last is `freshFor` old or was read for another, which throws where nobody is signed in
 // or the service answers otherwise. A failure for want of a credential drops the list held, and
 // any other leaves it.
-export function titlesFrom({ credential, ask = fetching(), now = Date.now, freshFor = FRESH_FOR }) {
+// `every`: the posts of a type without an address too, which a field of the type `post` chooses
+// among (ADR 0088), and no link leads to.
+export function titlesFrom({ credential, ask = fetching(), now = Date.now, freshFor = FRESH_FOR, every = false }) {
   // The last list read, the credential it was read with, and when.
   let last = null;
   // The answer on its way, and the credential it was asked with.
   let asking = null;
 
   const fetchList = async (signedIn) => {
-    const answer = await askSignedIn(TITLES, {}, { credential: () => signedIn, ask });
+    const answer = await askSignedIn(every ? `${TITLES}?posts=every` : TITLES, {}, { credential: () => signedIn, ask });
     if (answer === null || WANTS_CREDENTIAL.includes(answer.status)) {
       if (last?.signedIn === signedIn || signedIn === null) last = null;
       throw new Error(answer === null ? 'nobody is signed in' : `the service answered ${answer.status}`);

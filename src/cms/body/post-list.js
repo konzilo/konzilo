@@ -163,6 +163,8 @@ const inPhrase = (label) => labelInPhrase(label, interfaceLanguage());
 
 const ORDINALS = { one: 'body.listOrdinalOne', two: 'body.listOrdinalTwo', few: 'body.listOrdinalFew', other: 'body.listOrdinalOther' };
 const OPERATORS = { '=': 'body.listIs', '!=': 'body.listIsNot', '<': 'body.listBelow', '<=': 'body.listAtMost', '>': 'body.listAbove', '>=': 'body.listAtLeast' };
+// A field of the type `post` chooses the post a condition names, or does not (ADR 0088).
+const CHOOSING = { '=': 'body.listChooses', '!=': 'body.listChoosesNot' };
 const DIRECTIONS = { ascending: 'body.listByAscending', descending: 'body.listByDescending' };
 
 // The name of a field a list orders or filters by, in a phrase.
@@ -173,8 +175,10 @@ function fieldName(type, field) {
 }
 
 // A condition's value, as the sentence names it: a select's option by its label in the interface
-// language, as the configuration gives it, any other value as written.
-function valueShown(type, field, value) {
+// language, as the configuration gives it, a post a field of the type `post` chooses by its title,
+// `title(id)`, its ID where it is not known, and `this` as this post; any other value as written.
+function valueShown(type, field, value, title) {
+  if (type?.fields?.[field]?.type === 'post') return value === 'this' ? say('body.listThisPost') : title(value) ?? value;
   const labels = type?.fields?.[field]?.optionLabels;
   return labels && Object.hasOwn(labels, value) ? labels[value] : value;
 }
@@ -187,8 +191,9 @@ function optionShown(option, value) {
 
 // A list as the body shows it, a sentence in the interface language, such as *10 articles in
 // News and not in Sport, by title, from the 2nd, as Cards (Columns: 3).* `name(id)` gives a
-// term's name, or null where it is not known, which names it by its ID.
-export function listSentence(settings, lists, name) {
+// term's name, or null where it is not known, which names it by its ID, and `title(id)` a post's
+// title in the same way, which a condition on a field of the type `post` names.
+export function listSentence(settings, lists, name, title = () => null) {
   const type = lists.types?.[settings.type];
   const tag = languageTag();
   const one = new Intl.PluralRules(tag).select(settings.number) === 'one';
@@ -200,7 +205,7 @@ export function listSentence(settings, lists, name) {
   // The terms, joined by *and*, then the conditions on fields, which join their own.
   const narrowed = clauses.length === 0 ? [] : [wordsShown({ name: 'body.listTerms', values: { clauses: { and: clauses } } })];
   if (settings.where.length > 0) {
-    const conditions = settings.where.map(({ field, op, value }) => ({ name: OPERATORS[op], values: { field: fieldName(type, field), value: valueShown(type, field, value) } }));
+    const conditions = settings.where.map(({ field, op, value }) => ({ name: (type?.fields?.[field]?.type === 'post' ? CHOOSING : OPERATORS)[op], values: { field: fieldName(type, field), value: valueShown(type, field, value, title) } }));
     narrowed.push(wordsShown({ name: 'body.listWhere', values: { conditions: { and: conditions } } }));
   }
   const head = narrowed.length === 0 ? wordsShown({ name: 'body.listCount', values: { number: String(settings.number), kind } }) : wordsShown({ name: 'body.listCountWith', values: { number: String(settings.number), kind, clauses: narrowed.join(' ') } });

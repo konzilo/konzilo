@@ -31,9 +31,10 @@ export function entryLanguage(entry, languages) {
 }
 
 // `terms(folder)`: the terms of a taxonomy's folder, which a post list names (register.js).
-// `titles`: the list of titles internal links are chosen from (titles.js), or null. `languages`:
-// the tags of the site's languages.
-export function bodyControl({ adminHost, library = null, terms = null, titles = null, languages = [], load = loadField }) {
+// `titles`: the list of titles internal links are chosen from (titles.js), or null; `posts`: the
+// same with every post in it, which a post list's condition on a field of the type `post` chooses
+// from, or null. `languages`: the tags of the site's languages.
+export function bodyControl({ adminHost, library = null, terms = null, titles = null, posts = null, languages = [], load = loadField }) {
   return function KonziloBody(props) {
     const React = window.__SVELTIA_CMS_REACT__;
     const { value, onChange, field, entry, forID } = props;
@@ -70,6 +71,7 @@ export function bodyControl({ adminHost, library = null, terms = null, titles = 
               within: plain(field.get('within')) ?? null,
               terms,
               titles,
+              posts,
               links: plain(field.get('links')) ?? {},
               language: entryLanguage(entry, languages),
             },

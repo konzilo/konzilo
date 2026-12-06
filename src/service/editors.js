@@ -388,13 +388,15 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     }
   };
 
-  const answerTitles = async (incoming, outgoing) => {
+  // With `?posts=every`, the posts of a type without an address too, which a field of the type
+  // `post` chooses among (ADR 0088).
+  const answerTitles = async (incoming, outgoing, searchParams) => {
     incoming.resume();
     if (incoming.method !== 'GET') return answerMethods(incoming, outgoing, ['GET']);
     if (!await mayReadLately(incoming.headers.authorization)) return answerJson(outgoing, 401, {});
     if (site() === null) return answerJson(outgoing, 404, {});
     try {
-      return answerJson(outgoing, 200, { titles: await titles.list() });
+      return answerJson(outgoing, 200, { titles: await titles.list({ every: searchParams?.get('posts') === 'every' }) });
     } catch (error) {
       warn(`The list of titles could not be read: ${error.message}`);
       return answerJson(outgoing, 502, {});
@@ -632,7 +634,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       if (pathname === LOCKS || pathname.startsWith(`${LOCKS}/`)) return answerLocks(incoming, outgoing, pathname.slice(LOCKS.length), searchParams);
       if (pathname === REVISIONS) return answerRevisions(incoming, outgoing, searchParams);
       if (pathname === DELETED) return answerDeleted(incoming, outgoing, searchParams);
-      if (pathname === TITLES) return answerTitles(incoming, outgoing);
+      if (pathname === TITLES) return answerTitles(incoming, outgoing, searchParams);
       if (pathname === DOCUMENTS) return answerDocuments(incoming, outgoing);
       if (pathname === PURGE) return answerPurge(incoming, outgoing);
       if (pathname === PURGE_SEARCH) return answerSearch(incoming, outgoing);

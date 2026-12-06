@@ -210,6 +210,7 @@ function conditionValue(field, { type, options }, text) {
 // A condition's value on a field of the type `post`: the post it names, as a text, or `this`, the
 // post the list sits in, which a post of a type the field does not choose among cannot be.
 function choiceValue(field, { postTypes }, text, { lists, within }) {
+  if (text === '') return { reason: said('refusal.list-where-post', { field: valueShown(field), value: text }) };
   if (text === 'this' && within !== null && !postTypes.includes(within)) {
     const plural = (name) => ({ label: lists.types[name]?.plural ?? name });
     return { reason: said('refusal.list-where-this', { field: valueShown(field), types: { or: postTypes.map(plural) }, plural: plural(within) }) };

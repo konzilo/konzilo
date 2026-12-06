@@ -294,20 +294,21 @@ const toolbarOptions = (takes, formulas) => ({
 // - `lists`, what a post list may name (post-list.js), `within`, the type of the field's post,
 //   which a list ordered as related checks, and `terms(folder)` the terms of a taxonomy's
 //   folder, each { id, name }, or null where the source cannot be read;
-// - `titles`, the list of titles internal links are chosen from (titles.js), or null; `links`, its
-//   public hosts and what a link's targets are called; and `language`, the tag of the language
-//   being edited on a site in several, else null.
+// - `titles`, the list of titles internal links are chosen from (titles.js), or null; `posts`, the
+//   same with every post in it, which a list's condition on a field of the type `post` chooses
+//   from, or null; `links`, its public hosts and what a link's targets are called; and `language`,
+//   the tag of the language being edited on a site in several, else null.
 // `directives: false` for a field whose owner holds the directives itself, the structure field's
 // paragraph (ADR 0065): it offers none and keeps any as source, while the check still takes them.
 export async function makeEditor({ root, value, elements, directives = true, changed, images = null, frames = [], classes = [], site: given = {} }) {
-  const site = { forms: [], formLabels: {}, editable: {}, countsWithoutStorage: false, lists: null, within: null, terms: null, titles: null, links: {}, language: null, ...given };
+  const site = { forms: [], formLabels: {}, editable: {}, countsWithoutStorage: false, lists: null, within: null, terms: null, titles: null, posts: null, links: {}, language: null, ...given };
   const taken = new Set(directives ? elements : elements.filter((element) => !isDirective(element)));
   const takes = (element) => taken.has(element);
   // The site's forms as a form's dialog and node take them.
   const siteForms = { forms: site.forms, labels: site.formLabels, editable: site.editable };
   // A post list where the type takes one and the field knows what a list may name, with its
   // dialog's model and the terms it names; elsewhere a list stays a kept block.
-  const postLists = takes('post-list') && site.lists ? { model: site.lists, within: site.within, reader: termsReader(site.terms) } : null;
+  const postLists = takes('post-list') && site.lists ? { model: site.lists, within: site.within, reader: termsReader(site.terms, site.posts, site.language) } : null;
   // Formulas, and Temml with them, load only for a type that takes them.
   const formulas = takes('inline-math') || takes('block-math') ? await import('./formulas.js') : null;
   const components = componentsTaken(takes);

@@ -15,7 +15,7 @@ import { MENU_DESCRIPTION_LENGTH } from '../format/menus.js';
 import { DRAFT, POST_STATUSES } from '../format/post-status.js';
 import { PUBLISHED_WITH, TRANSLATIONS_TOGETHER } from '../format/publishing-sets.js';
 import { DATASET_ATTRIBUTE } from '../format/components.js';
-import { declaredNames, INSERT, postListModel } from '../site-description.js';
+import { declaredNames, INSERT, POST, POST_TYPES, postListModel } from '../site-description.js';
 import { SHARING_SAFE, SHARING_SIZE } from '../format/article-parts.js';
 import { TAG_MANAGER_GROUP, WITHOUT_STORAGE } from '../format/tag-manager.js';
 import { UTC } from '../format/time-zone.js';
@@ -24,6 +24,7 @@ import { DOCUMENT_COVER_WIDGET, DOCUMENT_FILE_WIDGET, DOCUMENT_PAGES_WIDGET } fr
 import { framesOf } from './image/frames.js';
 import { STRUCTURE_WIDGET } from './structure/widget.js';
 import { AUTHORS_WIDGET } from './authors/widget.js';
+import { POSTS_WIDGET } from './posts/widget.js';
 import { SCHEMA_WIDGET, SLUG_WIDGET, TEXT_WIDGET } from './parts/widgets.js';
 import { TRANSLATED_SETTING } from './settings/given-once.js';
 import { inCatalogue, labelIn, labelInPhrase, localeTextIn, text } from '../catalogues.js';
@@ -488,6 +489,21 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
           ...required(field.required),
           ...within(wayOf(field)),
         };
+      case POST:
+        // Posts of the types it chooses among, found by search in the list of titles as an internal
+        // link's are, each by its title, its type and its state (posts/field.js), as many as `most`
+        // allows; a field of one post at most is one choice or none, and its source holds an ID
+        // (ADR 0088).
+        return {
+          name: field.name,
+          label: own(field.label),
+          widget: POSTS_WIDGET,
+          types: field[POST_TYPES].map((name) => ({ name, label: own(description.types[name].label) })),
+          multiple: field.most !== 1,
+          ...(field.most > 1 ? { max: field.most } : {}),
+          ...required(field.required),
+          ...within(wayOf(field)),
+        };
       default:
         return { ...valueField({ ...field, type: field.type, control: field.control }, (label) => localeTextIn(label, interfaceLanguage)), ...within(wayOf(field)) };
     }
@@ -558,7 +574,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   const groupOfOne = (field) => ({ name: field.name, label: field.label, widget: GROUP_WIDGET, required: false, ...languageOf([field]), field });
   // What a group of the core's draws, through `CMS.getFieldType`: Sveltia's controls that may be
   // reused, and the core's own. Sveltia's relation is not among them.
-  const DRAWN = ['string', 'text', 'number', 'select', 'datetime', IMAGE_WIDGET, TEXT_WIDGET, AUTHORS_WIDGET];
+  const DRAWN = ['string', 'text', 'number', 'select', 'datetime', IMAGE_WIDGET, TEXT_WIDGET, AUTHORS_WIDGET, POSTS_WIDGET];
   // Sveltia's menu restores a field without a default to nothing, required or not, so a required
   // field without one that would stand alone stands in a group of the core's by itself, whose menu
   // keeps it at Restore Default. A required relation keeps Sveltia's menu.
@@ -646,10 +662,11 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     const headline = HEADLINE_FIELDS.map(fieldOf).filter(Boolean);
     const terms = type.fields.filter((one) => TERMS_FIELDS.includes(one.name)).map((one) => postField(one, type));
     // A site's own fields on a built-in type, which the core's group draws: a value of the site's
-    // own, which is never a post or an image. A term of a taxonomy of the site's own is Sveltia's
-    // relation, and stands alone. A type of the site's own has its files read in a format of its
-    // own, which holds no such group, so its fields stand as declared.
-    const isOwn = (one) => built !== null && one.kind === 'meta';
+    // own, which is never an image, or a choice of posts, which the core's own field draws. A term
+    // of a taxonomy of the site's own is Sveltia's relation, and stands alone. A type of the site's
+    // own has its files read in a format of its own, which holds no such group, so its fields stand
+    // as declared.
+    const isOwn = (one) => built !== null && (one.kind === 'meta' || one.kind === POST);
     const mine = type.fields.filter(isOwn).map((one) => postField(one, type));
     // On a site in several languages, those written per language in the group, and those the same
     // in each in a group of their own under it, each named by its way whatever the other holds, so
@@ -741,7 +758,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   };
   const postCollections = Object.values(description.types).map(typeCollection);
   const alikeFields = !several ? {} : Object.fromEntries(Object.values(description.types)
-    .map((type) => [type.collection, type.fields.filter((one) => (one.kind === 'meta' || one.kind === DOCUMENT) && !one.translated).map((one) => ({ name: one.name, label: own(one.label), type: one.type }))])
+    .map((type) => [type.collection, type.fields.filter((one) => (one.kind === 'meta' || one.kind === DOCUMENT || one.kind === POST) && !one.translated).map((one) => ({ name: one.name, label: own(one.label), type: one.type }))])
     .filter(([, fields]) => fields.length > 0));
 
   const taxonomyCollection = (taxonomy) => ({
