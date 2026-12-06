@@ -194,7 +194,7 @@ describe('data sources', () => {
     assert.match(site.compose('top', 'sources'), /konzilo-sources/, 'the program itself runs on');
     const [left] = spared();
     assert.ok(left, 'what the run did not start runs on');
-    site.compose('exec', '-T', 'sources', 'kill', String(left.pid));
+    site.compose('exec', '-T', 'sources', 'sh', '-c', `kill ${left.pid}`);
   }, { timeout: 180_000 });
 
   test('a source\'s fetch reaches the host the setting names, and neither a private address nor a redirect to one', () => {
