@@ -121,7 +121,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
       assert.equal(await focusedText(), 'Ines Holm', 'a chip first');
       // A click on a chip's name does nothing, so its name is no button, and Enter on it does nothing.
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), null);
-      assert.equal(await page.getByRole('button', { name: 'Ines Holm' }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Ines Holm', exact: true }).count(), 0);
       await page.keyboard.press('Enter');
       assert.equal(await call('changes'), 0);
       await next();
