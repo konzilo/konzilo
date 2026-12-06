@@ -13,7 +13,8 @@
 import '../body/field.css';
 import '../authors/field.css';
 import './field.css';
-import { button, made } from '../body/dialog.js';
+import { button } from '../body/dialog.js';
+import { made } from '../elements.js';
 import { say } from '../interface-language.js';
 import { plain } from '../plain.js';
 import { aboutPost, choicesShown, postsAmong, postsMatching } from './choices.js';
