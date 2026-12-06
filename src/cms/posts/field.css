@@ -1,0 +1,8 @@
+/* The field of the type post, drawn as the authors field is (authors/field.css), with what each post
+   is beside its title, and no handle on a chip that does not move. */
+.konzilo-posts-chip { height: auto; min-height: 30px; }
+.konzilo-posts-chip:not([draggable='true']) { cursor: default; }
+.konzilo-posts-chip:not([draggable='true']) .konzilo-authors-name::before { content: none; }
+.konzilo-posts-about { margin-right: 4px; font-size: 12px; color: var(--sui-secondary-foreground-color); white-space: nowrap; }
+.konzilo-posts-option { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+.konzilo-posts-option .konzilo-posts-about { margin: 0; }

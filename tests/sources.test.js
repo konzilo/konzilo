@@ -26,6 +26,7 @@ const notice = {
     market: { label: 'Market', type: 'string', control: 'select', options: ['main', 'first-north'] },
     summary: { label: 'Summary', type: 'string', control: 'textarea' },
     attachments: { label: 'Attachments', type: 'document', control: 'document', most: 2 },
+    related: { label: 'Related', type: 'post', control: 'post', postTypes: ['notice'], most: 2 },
   },
 };
 
@@ -314,6 +315,15 @@ describe('a source\'s answer, as checkAnswer() checks it', () => {
       ['posts[0].fields.sharing.image', 'sourceAnswer.invalidImage'],
       ['posts[0].fields.structured.schema', 'sourceAnswer.invalidString'],
     ]);
+  });
+
+  // A field of the type `post` holds the chosen posts by their IDs, as a field of terms holds its terms.
+  test('takes a field of the type post as one ID or a list of them, and fails one not of that shape', () => {
+    assert.equal(checkAnswer(source, site, withFields({ related: ['a1', 'a2'] })).failure, undefined);
+    assert.equal(checkAnswer(source, site, withFields({ related: 'a1' })).failure, undefined);
+    assert.deepEqual(reasons(withFields({ related: { id: 'a1' } })), [['posts[0].fields.related', 'sourceAnswer.invalidPosts']]);
+    assert.deepEqual(reasons(withFields({ related: ['a1', 'a2', 'a3'] })), [['posts[0].fields.related', 'sourceAnswer.invalidMost']]);
+    assert.deepEqual(reasons(withFields({ related: [''] })), [['posts[0].fields.related[0]', 'sourceAnswer.invalidText']]);
   });
 
   test('fails a featured image, which a source brings none of', () => {

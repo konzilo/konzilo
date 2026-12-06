@@ -85,13 +85,14 @@ function documentIn(text, locales) {
 // Where a source file stands among the posts, terms and documents of `site` (as checked) that a
 // link may lead to: { id, language, type }, { id, language, taxonomy } or { id, document: true },
 // `language` its tag on a site in several, else null; or null for any other file, a post of a type
-// and a term of a taxonomy without an address among them.
-function linkablesIn(site) {
+// and a term of a taxonomy without an address among them, but, with `every`, a post of any type,
+// which a field of the type `post` may choose (ADR 0088).
+function linkablesIn(site, { every = false } = {}) {
   const placed = placesIn(site);
   return (path) => {
     const place = placed(path);
     if (place?.entry) return { id: place.entry, document: true };
-    if (place?.post && site.types[place.post.type].address != null) return place.post;
+    if (place?.post && (every || site.types[place.post.type].address != null)) return place.post;
     if (place?.term && site.taxonomies[place.term.taxonomy].address != null) return place.term;
     return null;
   };
@@ -114,11 +115,11 @@ export function titleList({ ask, site, record }) {
 
   // Each post and term a link may lead to, by `shown(path, place, said, language, built)`, in the
   // order of their files.
-  const entries = async (shown) => {
+  const entries = async (shown, { every = false } = {}) => {
     const described = site();
     const several = described.languages.length > 1;
     const main = described.languages.find((language) => language.main) ?? described.languages[0];
-    const wanted = await read(linkablesIn(described), [main, ...described.languages].filter(Boolean).map(({ locale }) => locale));
+    const wanted = await read(linkablesIn(described, { every }), [main, ...described.languages].filter(Boolean).map(({ locale }) => locale));
     const built = record();
     return wanted.sort((a, b) => (a.path < b.path ? -1 : 1)).map(({ path, place, said }) => shown(path, place, said, several ? { language: place.language } : {}, built, described));
   };
@@ -130,17 +131,20 @@ export function titleList({ ask, site, record }) {
     // site in several languages alone; `title` is a post's working name, a term's name and a
     // document's title, else its ID; `status` the post's own; `published` whether the site shows
     // it now, and `address` its public address while it does, else null. A document's `address` is
-    // the one it is published at once a published post names it, which its slug gives.
-    list: () => entries((path, place, said, language, built) => {
+    // the one it is published at once a published post names it, which its slug gives. With
+    // `every`, a post of a type without an address is listed too, with no address and no headings,
+    // which a field of the type `post` chooses among, and a link never leads to.
+    list: ({ every = false } = {}) => entries((path, place, said, language, built, described) => {
       if (place.document) return { id: place.id, kind: DOCUMENT, title: said.title ?? place.id, address: said.address };
       if (place.type) {
         const about = built?.posts?.[path];
         const published = about?.shown === true;
-        return { id: place.id, ...language, type: place.type, title: said.title ?? place.id, status: said.status, published, address: published ? about.address ?? null : null, anchors: said.anchors };
+        const anchors = described.types[place.type].address == null ? [] : said.anchors;
+        return { id: place.id, ...language, type: place.type, title: said.title ?? place.id, status: said.status, published, address: published ? about.address ?? null : null, anchors };
       }
       const address = built?.terms?.[path] ?? null;
       return { id: place.id, ...language, taxonomy: place.taxonomy, title: said.title ?? place.id, published: address !== null, address };
-    }),
+    }, { every }),
 
     // Each post's title, its working name, else its ID, by its source file, a Map, which the *Share
     // links* page names a link's post by (ADR 0032).

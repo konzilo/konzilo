@@ -22,6 +22,7 @@ import { registerCopy } from './copy/register.js';
 import { registerGroups } from './groups/register.js';
 import { registerOtherAddresses } from './other-addresses.js';
 import { registerAuthorsField } from './authors/register.js';
+import { registerPostsField } from './posts/register.js';
 import { registerParts } from './parts/register.js';
 import { registerSchedule } from './schedule/register.js';
 import { registerPublishingSets } from './publishing-sets/register.js';
@@ -129,6 +130,7 @@ function start() {
   registerImageField(CMS, config);
   registerDocumentLibrary(CMS, config, { lock });
   registerAuthorsField(CMS, config);
+  registerPostsField(CMS, config);
   registerStructureField(CMS, config);
   registerSettings(CMS);
   registerGivenOnce(CMS, config);

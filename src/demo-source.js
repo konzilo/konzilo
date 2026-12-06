@@ -25,7 +25,7 @@ import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from './format/not-found.js';
 import { joined, PUBLISHED_WITH, PUBLISHING_SETS_FILE, setsFile } from './format/publishing-sets.js';
 import { START_ENTRY, START_PAGE, startAddressIn, startEntryId, startFile } from './format/start-page.js';
 import { isSiteTitle } from './settings-groups.js';
-import { SEO_PARTS, TRANSLATION_KEY } from './site-description.js';
+import { POST, SEO_PARTS, TRANSLATION_KEY } from './site-description.js';
 
 // Twelve hexadecimal digits, the shape of Sveltia's {{uuid_short}}.
 export const idOf = (collection, place) => createHash('sha256').update(`${collection}/${place}`).digest('hex').slice(0, 12);
@@ -181,6 +181,23 @@ function documentLinksAsSource(body, ids) {
     .replace(HTML_LINK, (whole, open, address, fragment) => (!fragment && ids.has(address) ? `${open}konzilo:${ids.get(address)}"` : whole));
 }
 
+// A field of the type `post` as source holds it (ADR 0088): each choice, `{ title, url, file }`, by
+// the ID of the post at its content file, `filed` by path, a list, or the ID alone where the content
+// file holds one choice. A choice of no post the content holds keeps its file, which the intake
+// refuses as no ID.
+const choicesAsSource = (value, filed) => {
+  const idOf = (choice) => filed.get(choice?.file)?.id ?? choice?.file;
+  return Array.isArray(value) ? value.map(idOf) : idOf(value);
+};
+
+// A body's post lists as source holds them: a condition on a field of the type `post` that names a
+// post by its content file, which a post of `filed`, by path, is, names it by its ID.
+const POST_LIST_WHERE = /(::post-list\{[^}\n]*\bwhere=")([^"\n]*)(")/g;
+const listsAsSource = (body, filed) => body.replace(POST_LIST_WHERE, (_, open, where, close) => `${open}${where.split(';').map((condition) => {
+  const parts = /^([a-zA-Z][a-zA-Z0-9_]*)(!=|=)(.+\.md)$/.exec(condition);
+  return parts && filed.has(parts[3]) ? `${parts[1]}${parts[2]}${filed.get(parts[3]).id}` : condition;
+}).join(';')}${close}`);
+
 // A field of the type `document` as source holds it: each address of a document by its entry's ID,
 // `ids` by address, a list, or the ID alone where the content file holds one address.
 const documentsAsSource = (value, ids) => (Array.isArray(value) ? value.map((address) => ids.get(address) ?? address) : ids.get(value) ?? value);
@@ -196,6 +213,7 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
   // What a post names a document by its entry's ID, by the document's address.
   const documentIds = new Map(documents.map(({ address, id }) => [address, id]));
   const documentFields = new Set(Object.values(description.types).flatMap((type) => type.fields.filter((field) => field.kind === DOCUMENT).map((field) => field.name)));
+  const postFields = new Set(Object.values(description.types).flatMap((type) => type.fields.filter((field) => field.kind === POST).map((field) => field.name)));
   // What a menu's entry or a body's link may lead to by its ID, by its address: each post's page,
   // and below each term's, with the title an entry's label is told from.
   const ids = new Map(posts.filter((post) => post.address).map((post) => [post.address, post.id]));
@@ -287,9 +305,10 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
       else if (key === 'teaser') written.teaser = value.image ? { ...value, image: toMedia(value.image) } : value;
       else if (key === 'seo') Object.assign(written, seoInParts(value));
       else if (documentFields.has(key)) written[key] = documentsAsSource(value, documentIds);
+      else if (postFields.has(key)) written[key] = choicesAsSource(value, filed);
       else written[key] = value;
     }
-    files.push({ path: `${type.collection}/${tag ? `${tag}/` : ''}${id}.md`, content: writePost(written, documentLinksAsSource(bodyAsSource(body, ids), documentIds)) });
+    files.push({ path: `${type.collection}/${tag ? `${tag}/` : ''}${id}.md`, content: writePost(written, listsAsSource(documentLinksAsSource(bodyAsSource(body, ids), documentIds), filed)) });
   }
 
   for (const { path, content } of published) {

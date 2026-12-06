@@ -117,6 +117,29 @@ const documentEntry = (more = {}) => ({ title: 'Annual report', slug: 'annual-re
 const originalOf = (bytes = PDF_BYTES, size = bytes.length) => (path) => (path === 'documents/annual-report.pdf' ? { hash: 'a'.repeat(64), size, head: () => bytes, contents: () => bytes } : null);
 const withDocument = ({ entry = documentEntry(), file = 'd0c000000001', more = {}, documents = originalOf() } = {}) => run({ 'document-library/d0c000000001.json': entry, 'reports/aaaaaaaaaaaa.md': sourcePost({ title: 'A report', slug: 'a-report', status: 'published', file }), ...more }, reports, { documents });
 
+// A site whose case studies choose industries and speakers by a field of the type `post`
+// (intake-post-fields.test.js), in one language or in two, and a run of a study that chooses `value`.
+const studies = (languages = { language: 'en_GB' }) => ({
+  ...languages,
+  types: {
+    study: { label: 'Case study', plural: 'Case studies', collection: 'studies', address: '/cases/{slug}/', elements: ['paragraph'], fields: { industry: { label: 'Industry', type: 'post', control: 'post', postTypes: ['industry', 'speaker'], most: 1 } } },
+    industry: { label: 'Industry', plural: 'Industries', collection: 'industries', address: '/industries/{slug}/', elements: ['paragraph'] },
+    speaker: { label: 'Speaker', plural: 'Speakers', collection: 'speakers', elements: ['paragraph'] },
+    note,
+  },
+});
+const published = (title, more = {}) => sourcePost({ title, slug: title.toLowerCase(), status: 'published', ...more });
+const choosing = (value, more = {}) => run({ 'studies/cccccccccccc.md': published('Wind', { industry: value }), 'industries/aaaaaaaaaaaa.md': published('Energy'), 'speakers/bbbbbbbbbbbb.md': published('Ada'), 'notes/dddddddddddd.md': published('Memo'), ...more }, studies());
+const choosingInTwo = (value, more = {}) => run({ 'studies/en-GB/cccccccccccc.md': published('Wind', { industry: value }), 'studies/sv-SE/cccccccccccc.md': published('Vind', { industry: value }), 'industries/en-GB/aaaaaaaaaaaa.md': published('Energy'), 'speakers/en-GB/bbbbbbbbbbbb.md': published('Ada'), ...more }, studies({ languages: ['en_GB', 'sv_SE'] }));
+const ofStudy = (file = 'studies/cccccccccccc.md') => ({ file, field: 'industry' });
+// A post list in an industry's body of the studies, by a condition on their field `industry`.
+const listing = (where, more = {}) => {
+  const described = studies();
+  const industries = { ...described.types.industry, elements: ['paragraph', 'post-list'] };
+  const notes = { ...described.types.note, elements: ['paragraph', 'post-list'] };
+  return run({ 'industries/aaaaaaaaaaaa.md': published('Energy'), 'industries/ffffffffffff.md': sourcePost({ title: 'Retail', slug: 'retail', status: 'published' }, `::post-list{type="study" presentation="list" where="${where}"}`), ...more }, { ...described, types: { ...described.types, industry: industries, note: notes }, presentations: { list: { label: 'List' } } });
+};
+
 // By the words' key: what makes them, and what they must name.
 // A site with one dataset, in one language or in two, and a run of its file, a row a line after
 // its header: on a site in two, the translated column is one per language.
@@ -163,6 +186,14 @@ const cases = {
   'document-plain': [() => withDocument({ documents: () => ({ plain: true }) }), { field: 'file' }],
   'document-pointer': [() => withDocument({ documents: (path) => ({ ...originalOf()(path), head: () => null }) }), { field: 'file' }],
   'documents-most': [() => withDocument({ file: ['d0c000000001', 'd0c000000002'] }), { field: 'file' }],
+  'field-post-id': [() => choosing({ id: 'aaaaaaaaaaaa' }), ofStudy()],
+  'field-post-most': [() => choosing(['aaaaaaaaaaaa', 'bbbbbbbbbbbb']), ofStudy()],
+  'field-post-no-page': [() => choosing('aaaaaaaaaaaa', { 'industries/aaaaaaaaaaaa.md': published('Energy', { status: 'draft' }) }), ofStudy(), 'warning'],
+  'field-post-unpublished': [() => choosing('bbbbbbbbbbbb', { 'speakers/bbbbbbbbbbbb.md': published('Ada', { status: 'draft' }) }), ofStudy(), 'warning'],
+  'field-post-gone': [() => choosing('eeeeeeeeeeee'), { ...ofStudy(), values: { field: { field: 'Industry' }, id: 'eeeeeeeeeeee' } }, 'warning'],
+  'field-post-type': [() => choosing('dddddddddddd'), ofStudy(), 'warning'],
+  'field-post-language': [() => choosingInTwo('aaaaaaaaaaaa'), ofStudy('studies/sv-SE/cccccccccccc.md'), 'warning'],
+  'field-post-translation': [() => choosingInTwo('bbbbbbbbbbbb'), ofStudy('studies/sv-SE/cccccccccccc.md'), 'warning'],
   'link-document-fragment': [() => withDocument({ file: null, more: { 'reports/aaaaaaaaaaaa.md': sourcePost({ title: 'A report', slug: 'a-report', status: 'published' }, 'See [page 2](konzilo:d0c000000001#page=2).') } }), inBlock('paragraph')],
   'reference-document': [() => run({ 'document-library/d0c000000001.json': documentEntry(), 'menus/main.json': { items: [{ post: 'd0c000000001' }] } }, { ...reports, menus: { main: { label: 'Main menu' } } }, { documents: originalOf() }), { entry: '1' }],
   'element-not-taken': [() => withFiles({ 'guides/aaaaaaaaaaaa.md': sourcePost({ title: 'G', slug: 'g', status: 'published' }, '## A heading') }), inBlock('heading')],
@@ -247,6 +278,9 @@ const cases = {
   'list-where-operator': [() => inArticle('::post-list{type="story" presentation="list" where="tone<calm"}'), inBlock('post-list')],
   'list-where-value': [() => inArticle('::post-list{type="story" presentation="list" where="readingTime=many"}'), inBlock('post-list')],
   'list-where-choice': [() => inArticle('::post-list{type="story" presentation="list" where="tone=quiet"}'), inBlock('post-list')],
+  'list-where-post': [() => listing('industry=not an id'), { file: 'industries/ffffffffffff.md', ...inBlock('post-list') }],
+  'list-where-this': [() => listing('industry=aaaaaaaaaaaa', { 'notes/dddddddddddd.md': sourcePost({ title: 'Memo', slug: 'memo', status: 'published' }, '::post-list{type="study" presentation="list" where="industry=this"}') }), { file: 'notes/dddddddddddd.md', ...inBlock('post-list') }],
+  'list-post-none': [() => listing('industry=eeeeeeeeeeee'), { file: 'industries/ffffffffffff.md', ...inBlock('post-list') }, 'warning'],
   'list-related': [() => inArticle('::post-list{type="note" order="related" presentation="list"}'), inBlock('post-list')],
   'list-related-post': [() => withFiles(Object.fromEntries([pagePost('aaaaaaaaaaaa', {}, '::post-list{type="story" order="related" presentation="list"}')])), inBlock('post-list')],
   'list-related-not-found': [() => withFiles({ 'settings.json': { ...settled, notFound: { page: 'aaaaaaaaaaaa' } }, 'articles/aaaaaaaaaaaa.md': article({}, '::post-list{type="story" order="related" presentation="list"}') }), inBlock('post-list')],
@@ -663,7 +697,7 @@ for (const [key, [make, about, kind = 'refusal']] of Object.entries(cases)) {
 // A refusal or a warning that names a language names it as an editor meets it, in each interface
 // language, never by its tag.
 test('a term\'s, a field\'s and a setting\'s refusals and warnings name a language by its name, never its tag', () => {
-  for (const [key, kind] of [['term-main', 'refusal'], ['term-differs', 'refusal'], ['term-alt-translation', 'warning'], ['term-image-differs', 'warning'], ['term-focal-point-differs', 'warning'], ['alike-differs', 'warning'], ['translation-lacks', 'warning'], ['setting-translation', 'warning'], ['setting-insert-translation', 'warning']]) {
+  for (const [key, kind] of [['term-main', 'refusal'], ['term-differs', 'refusal'], ['term-alt-translation', 'warning'], ['term-image-differs', 'warning'], ['term-focal-point-differs', 'warning'], ['alike-differs', 'warning'], ['translation-lacks', 'warning'], ['setting-translation', 'warning'], ['setting-insert-translation', 'warning'], ['field-post-language', 'warning'], ['field-post-translation', 'warning']]) {
     const result = cases[key][0]();
     const found = (kind === 'warning' ? result.warnings : result.refusals).find((one) => one.name === nameOf(key, kind));
     assert.doesNotMatch(found.reason, /\b[a-z]{2}[-_][A-Z]{2}\b/, key);

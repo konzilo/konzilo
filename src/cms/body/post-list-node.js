@@ -11,6 +11,7 @@ import { say } from '../interface-language.js';
 import { made } from './dialog.js';
 import { answered, directiveNode, putAtCursor } from './nodes.js';
 import { editPostList } from './post-list-edit.js';
+import { postsAmong } from '../posts/choices.js';
 import { listLine, listSentence, listSettings, withoutGone } from './post-list.js';
 
 export const POST_LIST = 'konzilo_post_list';
@@ -37,8 +38,10 @@ export const postListKeys = $prose(() => keymap({
 
 // Each taxonomy's terms while the editor is open, read once and again as a dialog opens, so that a
 // term added meanwhile is there to choose. `terms(folder)` gives the terms of the folder, each
-// { id, name }, or is null where the source cannot be read.
-export function termsReader(terms) {
+// { id, name }, or is null where the source cannot be read. Beside them, `posts`, the list of titles
+// with every post in it (titles.js), or null, which a condition on a field of the type `post`
+// chooses from, and `language`, the tag of the language being edited, or null (ADR 0088).
+export function termsReader(terms, posts = null, language = null) {
   const read = new Map();
   const ask = (taxonomy) => {
     const asked = Promise.resolve(terms(taxonomy.folder));
@@ -49,6 +52,8 @@ export function termsReader(terms) {
   return {
     known: (taxonomy) => (terms ? read.get(taxonomy.folder) ?? ask(taxonomy) : Promise.resolve(null)),
     fresh: (taxonomy) => (terms ? ask(taxonomy) : Promise.resolve(null)),
+    posts,
+    language,
   };
 }
 
@@ -71,7 +76,8 @@ function postListControls(initial, view, getPos, lists, reader, within) {
     const byId = new Map(Object.values(names).flatMap((list) => list ?? []).map(({ id, name }) => [id, name]));
     const read = Object.fromEntries(Object.entries(names).filter(([, list]) => list !== null));
     const { settings, gone } = withoutGone(settingsOf(), lists, read);
-    sentence.textContent = listSentence(settings, lists, (id) => byId.get(id) ?? null);
+    const titled = postsAmong(reader.posts?.held() ?? [], Object.keys(lists.types ?? {}), reader.language);
+    sentence.textContent = listSentence(settings, lists, (id) => byId.get(id) ?? null, (id) => titled.get(id)?.title ?? null);
     warnings.replaceChildren();
     for (const { plural, id } of gone) made('li', '', warnings).textContent = say('body.listTermGone', { taxonomy: plural, term: id });
   };
@@ -80,6 +86,12 @@ function postListControls(initial, view, getPos, lists, reader, within) {
     const type = settingsOf().type;
     if (type === asked) return;
     asked = type;
+    // The posts a condition names, by their titles, once the list of them has come.
+    if (reader.posts && settingsOf().where.some(({ field }) => lists.types?.[type]?.fields?.[field]?.type === 'post')) {
+      void reader.posts.read().then(() => {
+        if (!view.isDestroyed) show();
+      }, () => {});
+    }
     const taxonomies = lists.types?.[type]?.taxonomies ?? [];
     void Promise.all(taxonomies.map((taxonomy) => reader.known(taxonomy).then((list) => [taxonomy.name, list], () => [taxonomy.name, null]))).then((read) => {
       if (asked !== type || view.isDestroyed) return;
@@ -90,7 +102,7 @@ function postListControls(initial, view, getPos, lists, reader, within) {
 
   const edit = async () => {
     if (!view.editable) return;
-    const answer = await editPostList({ settings: settingsOf(), lists, within, terms: (taxonomy) => reader.fresh(taxonomy) });
+    const answer = await editPostList({ settings: settingsOf(), lists, within, terms: (taxonomy) => reader.fresh(taxonomy), posts: reader.posts, language: reader.language });
     if (view.isDestroyed) return;
     answered(view, getPos, node, answer, ({ settings }) => {
       const line = listLine(settings, lists);
@@ -122,4 +134,4 @@ function postListControls(initial, view, getPos, lists, reader, within) {
 export const postListView = (lists, reader, within) => $view(postListNode.node, () => (node, view, getPos) => postListControls(node, view, getPos, lists, reader, within));
 
 // A list from `/post-list`: its dialog, and the list it sets up put in.
-export const addPostList = (lists, reader, within) => editPostList({ lists, within, terms: (taxonomy) => reader.fresh(taxonomy) }).then((answer) => (answer?.settings ? listLine(answer.settings, lists) : null));
+export const addPostList = (lists, reader, within) => editPostList({ lists, within, terms: (taxonomy) => reader.fresh(taxonomy), posts: reader.posts, language: reader.language }).then((answer) => (answer?.settings ? listLine(answer.settings, lists) : null));

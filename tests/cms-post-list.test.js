@@ -160,6 +160,17 @@ describe('a post list as a sentence', () => {
     }
   });
 
+  // A condition on a field of the type `post` names the post it chooses by its title, or this post
+  // (ADR 0088).
+  test('names the post a field of the type post chooses by its title, its ID where it is not known, and this post', () => {
+    const studies = { ...lists, types: { ...lists.types, study: { label: 'Case study', plural: 'Case studies', taxonomies: [], fields: { industry: { type: 'post', postTypes: ['page'], label: 'Industry' } } } } };
+    const titles = new Map([['aaaaaaaaaaa1', 'Energy']]);
+    const said = (line) => listSentence(listSettings(line), studies, name, (id) => titles.get(id) ?? null);
+    assert.equal(said('::post-list{type="study" where="industry=aaaaaaaaaaa1" presentation="list"}'), '10 case studies where industry chooses Energy, as List.');
+    assert.equal(said('::post-list{type="study" where="industry!=this" presentation="list"}'), '10 case studies where industry does not choose this post, as List.');
+    assert.equal(said('::post-list{type="study" where="industry=gggggggggggg" presentation="list"}'), '10 case studies where industry chooses gggggggggggg, as List.');
+  });
+
   test('says what it shows, in Swedish', () => {
     useInterfaceLanguage('sv');
     const names_ = new Map([['n1ews', 'Nyheter'], ['sp0rt', 'Sport'], ['t0pic', 'Hamnar']]);

@@ -43,7 +43,7 @@ const text = (value) => (value === undefined || value === null ? '' : typeof val
 // { reason }, each with any `warnings`, { part, reason }. `images(address, field)` gives a
 // master's address, or { reason }. A field is named in a reason by its label, `named(name)`,
 // as the form shows it. `type` is the post's.
-function fieldValue(field, value, { images, terms, documents }, named, type) {
+function fieldValue(field, value, { images, terms, documents, posts }, named, type) {
   if (TEXT_FIELDS.includes(field.kind)) {
     const written = text(value)?.trim();
     if (written === undefined || written === null) return { reason: say('refusal.field-text', { field: named(field.name) }) };
@@ -64,6 +64,8 @@ function fieldValue(field, value, { images, terms, documents }, named, type) {
       return ownField(field, value, named);
     case 'document':
       return documents(field, value);
+    case 'post':
+      return posts(field, value);
     default:
       return {};
   }
@@ -262,7 +264,7 @@ const OBJECTION = rules.elements['consent-objection'].directive.name;
 // of the module its description names), or null. `list` is a post's own state: a
 // second list with pages of its own is refused. The right to object is warned of on a
 // site that counts no visits without storage before consent, where it shows nothing.
-export function bodyHands(site, post, { reader, adminHost, listTerms, link, image, components = null }) {
+export function bodyHands(site, post, { reader, adminHost, listTerms, listChoices = null, link, image, components = null }) {
   const lists = postListModel(site);
   const attributes = rules.elements['post-list'].directive.attributes;
   const counts = site.consent.departures.some(isWithoutStorage);
@@ -289,7 +291,13 @@ export function bodyHands(site, post, { reader, adminHost, listTerms, link, imag
         if (read === '') delete given[key];
         else given[key] = read;
       }
+      // A condition that names a post by its ID is written with the post's content file
+      // (chosen-posts.js).
+      const chosen = listChoices ? listChoices(given) : { where: given.where, problems: [], warnings: [] };
+      if (given.where !== undefined) given.where = chosen.where;
+      warnings.push(...chosen.warnings);
       const { problems, settings } = readPostList(given, lists, { attributes, within: post.notFound ? NOT_FOUND : post.type.name });
+      problems.unshift(...chosen.problems);
       if (values.pages === true && (paged += 1) > 1) problems.push(SECOND_PAGED_LIST);
       const options = lists.presentations[values.presentation]?.options ?? [];
       const ordered = {};

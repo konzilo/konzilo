@@ -109,8 +109,8 @@ describe('the list of titles', () => {
     const server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
     await new Promise((go) => server.listen(0, '127.0.0.1', go));
     const origin = `http://127.0.0.1:${server.address().port}`;
-    const titles = async (who, method = 'GET') => {
-      const answer = await fetch(`${origin}/_konzilo/titles`, { method, headers: who ? { authorization: `token ${who}` } : {} });
+    const titles = async (who, method = 'GET', query = '') => {
+      const answer = await fetch(`${origin}/_konzilo/titles${query}`, { method, headers: who ? { authorization: `token ${who}` } : {} });
       const text = await answer.text();
       return { status: answer.status, body: text ? JSON.parse(text) : null, headers: answer.headers };
     };
@@ -158,6 +158,20 @@ describe('the list of titles', () => {
       ],
     });
   }));
+  // What a post's field of the type `post` chooses among (ADR 0088), which a type without an address
+  // may be.
+  test('lists the posts of a type without an address too where every post is asked for, with no address and no headings', withService({}, async ({ titles }) => {
+    const answer = await titles('ebba', 'GET', '?posts=every');
+    assert.equal(answer.status, 200);
+    assert.deepEqual(answer.body.titles.filter((one) => one.type !== undefined).map(({ id, type, title, status, address }) => [id, type, title, status, address]), [
+      ['aaaaaaaaaaaa', 'article', 'The harbour', 'published', '/the-harbour/'],
+      ['bbbbbbbbbbbb', 'article', 'The lighthouse', 'draft', null],
+      ['cccccccccccc', 'article', 'The ferry', 'scheduled', null],
+      ['dddddddddddd', 'note', 'A note', 'published', null],
+    ]);
+    assert.equal((await titles('ebba')).body.titles.some((one) => one.type === 'note'), false, 'and only then');
+  }));
+
   test('answers a Reviewer, who may read the source, and tells whoever may not nothing', withService({}, async ({ titles }) => {
     assert.equal((await titles('rut')).status, 200);
     assert.equal((await titles('anna')).body.titles.length, 5);

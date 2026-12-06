@@ -102,13 +102,18 @@ export const POST_TYPE = 'postType';
 // The type of a setting that chooses an image.
 export const IMAGE = 'image';
 
-// The value types of a post's fields of the site's own, which never choose a
-// post, an insert or an image, and may name documents of the document library,
-// which no setting does.
+// The value types of a post's fields of the site's own, which never choose an
+// insert or an image, and may name documents of the document library, which no
+// setting does. A post's field of the type `post` chooses posts of the types it
+// names, `postTypes`, by their IDs, as many as its `most` (ADR 0088), where a
+// setting of that type chooses one post with an address.
 export const FIELD_TYPES = Object.freeze({
-  ...Object.fromEntries(Object.entries(SETTING_TYPES).filter(([type]) => type !== POST && type !== INSERT && type !== IMAGE)),
+  ...Object.fromEntries(Object.entries(SETTING_TYPES).filter(([type]) => type !== INSERT && type !== IMAGE)),
   [DOCUMENT]: Object.freeze([DOCUMENT]),
 });
+
+// The key by which a post's field of the type `post` names the types it chooses among.
+export const POST_TYPES = 'postTypes';
 
 // The frontmatter key that holds a post's old addresses, the addresses it had
 // before its slug changed, in every type with an address. Every
@@ -269,8 +274,9 @@ const results = new WeakSet();
 // package's or the site's own. Each field is { name, kind, required } and what its
 // kind needs: `date`, `modified`, `excerpt` and `image`, the core's own; `seo`
 // ({ keys }, SEO_KEYS), Konzilo's own; `terms` ({ taxonomy }), `meta`
-// ({ label, type, control, options, optionLabels, translated }) or `document` ({ label, type,
-// control, most, translated }), a field of the site's own, a select's `options` its values and
+// ({ label, type, control, options, optionLabels, translated }), `document` ({ label, type,
+// control, most, translated }) or `post` ({ label, type, control, most, postTypes, translated },
+// postTypes the names of the types it chooses among), a field of the site's own, a select's `options` its values and
 // `optionLabels` each value's label, one text or texts by locale (labelledOptions()),
 // `translated` whether it is written per language or holds the same value in every language
 // (fieldTranslated()). `images`
@@ -358,6 +364,7 @@ export function postListModel({ types, presentations }) {
   };
   const fieldOf = (field) => {
     if (field.kind === 'date' || field.kind === 'modified') return { type: 'date' };
+    if (field.kind === POST) return { type: POST, [POST_TYPES]: [...field[POST_TYPES]] };
     if (field.control === 'select') return { type: 'choice', options: field.options ?? [] };
     return { type: field.type === 'string' ? 'text' : field.type };
   };
@@ -366,7 +373,7 @@ export function postListModel({ types, presentations }) {
       plural: labelIn(type.plural, SOURCE_LANGUAGE),
       taxonomies: taxonomiesOf(type).map((taxonomy) => ({ name: taxonomy.name, label: labelIn(taxonomy.label, SOURCE_LANGUAGE) })),
       ranks: ranksOf(type),
-      fields: Object.fromEntries(type.fields.filter((field) => ['date', 'modified', 'meta'].includes(field.kind)).map((field) => [field.name, fieldOf(field)])),
+      fields: Object.fromEntries(type.fields.filter((field) => ['date', 'modified', 'meta', POST].includes(field.kind)).map((field) => [field.name, fieldOf(field)])),
     }])),
     presentations: Object.fromEntries(Object.values(presentations ?? {}).filter(Boolean).map((presentation) => [presentation.name, {
       options: presentation.options.map(({ name, type, options, required }) => ({ name, type, ...(options ? { options } : {}), required })),
@@ -454,6 +461,7 @@ function description(declared, groups, fromSite, problems) {
     types[name] = typeOf(name, type, `types.${name}`, { collections, taxonomies, addresses, rules: known }, problems);
   }
   feedsOf(types, taxonomies, languages, problems);
+  postFieldsOf(types, problems);
   ownFieldsOf(types, languages, problems);
   const presentations = {};
   const optionTypes = new Map();
@@ -1384,7 +1392,7 @@ function ownFieldsOf(types, languages, problems) {
   const builtIn = Object.values(types).filter((one) => one?.builtIn);
   const owners = new Map();
   for (const type of builtIn) {
-    for (const field of type.fields.filter((one) => one.kind === 'meta')) {
+    for (const field of type.fields.filter((one) => one.kind === 'meta' || one.kind === POST)) {
       const first = owners.get(field.name);
       if (!first) {
         owners.set(field.name, { type: type.name, translated: field.translated });
@@ -1683,10 +1691,6 @@ function fieldOf(name, field, path, taxonomies, languages, problems) {
 
 // A field of the site's own, on a site in `languages`, which a select's options are labelled in.
 function metaField(name, field, path, languages, problems) {
-  if (field.type === POST) {
-    problems.push(`${path}.type: only a site setting can choose a post; a post's field cannot`);
-    return null;
-  }
   if (field.type === INSERT) {
     problems.push(`${path}.type: only a site setting can choose an insert; a post's field cannot`);
     return null;
@@ -1697,6 +1701,7 @@ function metaField(name, field, path, languages, problems) {
   }
   const { translated, ...rest } = field;
   if (field.type === DOCUMENT) return documentField(name, rest, path, problems, translated);
+  if (field.type === POST) return postField(name, rest, path, problems, translated);
   const read = ownField(name, rest, path, problems, undefined, FIELD_TYPES, languages);
   return { kind: 'meta', ...read, translated: fieldTranslated(translated, read, path, problems) };
 }
@@ -1709,6 +1714,52 @@ function documentField(name, field, path, problems, translated) {
   if (most === undefined) problems.push(`${path}.most: must be a whole number from 1, the most documents a post takes`);
   const read = ownField(name, rest, path, problems, undefined, FIELD_TYPES);
   return { kind: DOCUMENT, ...read, most: most ?? null, translated: fieldTranslated(translated, read, path, problems) };
+}
+
+// A field that chooses posts of the site (ADR 0088), by their IDs in source and as each one's title,
+// address and content file in a content file: a list of them, or as many as its `most`, one where it
+// is 1, among the types its `postTypes` names, by name, which the types read after it are checked
+// against (postFieldsOf()), every type with an address where it names none. Its `required` refuses
+// a post that chooses none, and a choice that has lost its page is left out with a warning, so no
+// post is refused for another's going.
+function postField(name, field, path, problems, translated) {
+  onlyKeys(field, ['label', 'type', 'control', POST_TYPES, 'most', 'required'], path, problems);
+  const given = field[POST_TYPES];
+  const listed = Array.isArray(given) && given.length > 0 && given.every((one) => typeof one === 'string' && one !== '') && new Set(given).size === given.length;
+  if (given !== undefined && !listed) problems.push(`${path}.${POST_TYPES}: must list the post types it chooses among, each once, by name`);
+  const most = field.most === undefined ? null : Number.isSafeInteger(field.most) && field.most > 0 ? field.most : undefined;
+  if (most === undefined) problems.push(`${path}.most: must be a whole number from 1, the most posts a post takes`);
+  if (field.control !== POST) problems.push(`${path}.control: ${JSON.stringify(field.control)} cannot show a field of the type post, which takes post`);
+  const read = {
+    name,
+    kind: POST,
+    label: label(field.label, `${path}.label`, problems),
+    type: POST,
+    control: POST,
+    required: flag(field.required, `${path}.required`, problems),
+    most: most ?? null,
+    [POST_TYPES]: listed ? [...given] : null,
+  };
+  return { ...read, translated: fieldTranslated(translated, read, path, problems) };
+}
+
+// Each field of the type `post` with the types it chooses among, once every type is read: those it
+// names, each one the site description declares, or every type with an address where it names none.
+function postFieldsOf(types, problems) {
+  const withAddress = Object.values(types).filter((type) => type?.address != null).map((type) => type.name);
+  for (const type of Object.values(types).filter(Boolean)) {
+    for (const field of type.fields.filter((one) => one.kind === POST)) {
+      const path = `types.${type.name}.fields.${field.name}.${POST_TYPES}`;
+      if (field[POST_TYPES] === null) {
+        field[POST_TYPES] = withAddress;
+        if (withAddress.length === 0) problems.push(`${path}: no post type has an address; name the types it chooses among`);
+        continue;
+      }
+      for (const named of field[POST_TYPES]) {
+        if (!Object.hasOwn(types, named)) problems.push(`${path}: ${JSON.stringify(named)} is not a post type the site description declares`);
+      }
+    }
+  }
 }
 
 // Whether a field of the site's own, as read, is written per language, true, or holds the same

@@ -137,6 +137,25 @@ describe('the evaluator', () => {
     });
   });
 
+  // A field of the type `post` holds each chosen post's content file, and a condition on it names
+  // one, or `this`, the post the list sits in (ADR 0088): `=` keeps the posts whose field chooses it,
+  // `!=` those whose field does not, among them those whose field chooses none.
+  test('keeps the posts whose field of the type post chooses a post, or this post, and those whose field does not', () => {
+    const chosen = [
+      { id: 'one', title: 'One', fields: { industry: ['industries/energy.md'] } },
+      { id: 'two', title: 'Two', fields: { industry: ['industries/retail.md', 'industries/energy.md'] } },
+      { id: 'three', title: 'Three', fields: { industry: ['industries/retail.md'] } },
+      { id: 'four', title: 'Four', fields: {} },
+    ];
+    const by = (op, value, current = null) => ids(evaluate(query({ where: [{ field: 'industry', op, value, type: 'post' }], order: 'title', direction: 'ascending', orderType: undefined }), chosen, { current }));
+    assert.deepEqual(by('=', 'industries/energy.md'), ['One', 'Two'].map((title) => title.toLowerCase()));
+    assert.deepEqual(by('!=', 'industries/energy.md'), ['four', 'three']);
+    const energy = { type: 'industry', id: 'energy', title: 'Energy', file: 'industries/energy.md', fields: {} };
+    assert.deepEqual(by('=', 'this', energy), ['one', 'two']);
+    assert.deepEqual(by('!=', 'this', energy), ['four', 'three']);
+    assert.deepEqual(by('=', 'this'), [], 'outside a post, this is no post');
+  });
+
   test('leaves out this post and the posts the lists above showed, before its offset, and keeps them when told to', () => {
     const alfa = { type: 'post', ...posts.find((post) => post.id === 'alfa') };
     const shown = new Set(['bravo', 'charlie']);

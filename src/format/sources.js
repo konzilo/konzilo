@@ -351,6 +351,8 @@ function fieldOf(field, value, steps, say) {
       return termsOf(field, value, steps, say);
     case 'document':
       return documentsOf(field, value, steps, say);
+    case 'post':
+      return termsOf(field, value, steps, say, 'sourceAnswer.invalidPosts');
     case 'meta':
       return metaOf(field, value, at, say);
     default:
@@ -358,11 +360,12 @@ function fieldOf(field, value, steps, say) {
   }
 }
 
-// A taxonomy's terms, by their IDs: one, or a list of them.
-function termsOf(field, value, steps, say) {
+// A taxonomy's terms, by their IDs: one, or a list of them; and in the same way the posts a field of
+// the type `post` chooses, which `shape` names.
+function termsOf(field, value, steps, say, shape = 'sourceAnswer.invalidTerms') {
   const ids = typeof value === 'string' ? [value] : value;
   if (!Array.isArray(ids)) {
-    say(placeOf(steps), 'sourceAnswer.invalidTerms');
+    say(placeOf(steps), shape);
     return;
   }
   if (Array.isArray(value)) value.forEach((id, index) => filled(id) || say(placeOf([...steps, index]), 'sourceAnswer.invalidText'));

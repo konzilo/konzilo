@@ -272,6 +272,10 @@ function fieldSchema(field, image, timeZone) {
       return field.type === 'boolean' ? z.boolean() : optional(metaSchema(field, timeZone), field);
     case 'document':
       return optional(documentSchema(field), field);
+    case 'post':
+      // A choice that has lost its page is left out with a warning, a required field's among them,
+      // so the field may be empty whatever it declares (ADR 0088).
+      return postChoiceSchema(field).optional();
     default:
       throw new Error(`no schema for a field of the kind ${field.kind}`);
   }
@@ -305,6 +309,16 @@ function documentSchema({ most }) {
   const address = z.string().refine((given) => documentOfAddress(given) !== null && given.startsWith('/'), { message: 'a document\'s address is /documents/<slug>.<type>, its type pdf, jpeg, png or webp' });
   if (most === 1) return address;
   const list = z.array(address).min(1);
+  return most === null ? list : list.max(most);
+}
+
+// A field that chooses posts: each choice's title, its address where its type has one, and its
+// content file, which a template reads its entry by (chosen-posts.js), one where it takes one at
+// most, else a list.
+function postChoiceSchema({ most }) {
+  const choice = z.strictObject({ title: z.string(), url: z.string().refine(isSource, 'not an address on the site').optional(), file: z.string().regex(/\.md$/) });
+  if (most === 1) return choice;
+  const list = z.array(choice).min(1);
   return most === null ? list : list.max(most);
 }
 
