@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { titlesFrom } from '../src/cms/body/titles.js';
+import { titlesFrom, titlesWithEveryPost } from '../src/cms/body/titles.js';
 
 const GUIDE = { id: 'aaaaaaaaaaaa', type: 'article', title: 'The harbour guide', status: 'published', published: true, address: '/the-harbour-guide/', anchors: [] };
 
@@ -105,4 +105,15 @@ test('never serves the list read for one who signed in to another, held or on it
   assert.deepEqual(await ebbas, [GUIDE]);
   assert.deepEqual(later.held(), [GUIDE]);
   assert.deepEqual(slow.asked, ['token anna', 'token ebba']);
+});
+
+// Every field that chooses posts on the page, the body's post lists and the fields of the type
+// `post`, reads one list with every post in it, so that the page asks for it once (ADR 0088).
+test('gives every field on the page that chooses posts one list with every post in it, asked for once', async () => {
+  const { asked, ask } = service([{ status: 200, body: { titles: [GUIDE] } }]);
+  const one = titlesWithEveryPost({ credential: () => 'token mine', ask, now: () => 0 });
+  const other = titlesWithEveryPost({ credential: () => 'token mine', ask, now: () => 0 });
+  assert.equal(one, other);
+  await Promise.all([one.read(), other.read()]);
+  assert.deepEqual(asked.map(({ address }) => address), ['/_konzilo/titles?posts=every']);
 });

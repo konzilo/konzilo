@@ -9,7 +9,7 @@ import { bodyControl } from './control.js';
 import { imageLibrary } from './library.js';
 import './open-fields.js';
 import { STRUCTURE_WIDGET } from '../structure/widget.js';
-import { titlesFrom } from './titles.js';
+import { titlesFrom, titlesWithEveryPost } from './titles.js';
 import { BODY_WIDGET } from './widget.js';
 
 export function registerBodyField(CMS, config) {
@@ -35,9 +35,9 @@ export function registerBodyField(CMS, config) {
   } : null;
   // One list of titles for every body field on the page, which each internal link is chosen from.
   const titles = titlesFrom({ credential: signedInCredential });
-  // And with every post in it, which a post list's condition on a field of the type `post` chooses
-  // from (ADR 0088).
-  const posts = api ? titlesFrom({ credential: signedInCredential, every: true }) : null;
+  // And the page's list with every post in it, which a post list's condition on a field of the type
+  // `post` chooses from (ADR 0088).
+  const posts = api ? titlesWithEveryPost({ credential: signedInCredential }) : null;
   CMS.registerFieldType(BODY_WIDGET, bodyControl({ adminHost, library, terms, titles, posts, languages: config.i18n?.locales ?? [] }));
   CMS.registerEventListener({
     name: 'preSave',

@@ -11,15 +11,16 @@ import { paneLocaleOf } from '../form-language.js';
 import { useReadOnly } from '../lock/read-only.js';
 import { plain } from '../plain.js';
 import { sourceOf } from '../source.js';
-import { titlesFrom } from '../body/titles.js';
+import { titlesWithEveryPost } from '../body/titles.js';
 import { ESCAPE_EVENT, POSTS_WIDGET } from './widget.js';
 
 export { POSTS_WIDGET };
 
 export function registerPostsField(CMS, config) {
   const { api } = sourceOf(config);
-  // One list for every such field on the page, asked for again once it is old.
-  const titles = api ? titlesFrom({ credential: signedInCredential, every: true }) : null;
+  // The page's one list with every post in it, which a body's post lists read too, asked for again
+  // once it is old.
+  const titles = api ? titlesWithEveryPost({ credential: signedInCredential }) : null;
 
   // Sveltia leaves the entry at an Escape, which it hears on the window before anything on the
   // page does. Heard here first, an Escape is the box's while it has a list to close or words to
