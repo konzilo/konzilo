@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A post list filters by such a field: `where="industry=<ID>"` lists the posts whose field chooses that post, `where="industry!=<ID>"` those whose does not, and `where="industry=this"` those whose field chooses the post the list sits in, such as the case studies on an industry's page (ADR 0039, ADR 0088). The list's dialog chooses the post by the same search, or *This post*, and its sentence says *Industry chooses Energy*. A list whose `this` sits in a post of a type the field does not choose among is refused. Thomas may veto the word `this` and the operators' meaning.
 - A data source's answer may give such a field as one ID or a list of them, as it gives a field of terms (ADR 0087).
 
+### Fixed
+
+- Once a data source's run is over, `sources` ends only the processes that run started and left running, and nothing else, so that it may share a container with a site's other programs under a supervisor, as in a site run in one container (ADR 0087, ADR 0044, `compose/README.md`). It ended every process in its container but the first, its own and what was run in from outside, which in a shared container meant the supervisor and every program under it at the first run. Each process of a run now carries a mark, `KONZILO_SOURCE_RUN` in its environment, naming the run, which every process the module starts inherits, one in a session of its own too, and the module sees it beside `PATH`. The container's first process, its health check, `sources` itself and every other program run on, in a container of its own and a shared one alike, with nothing to set. A process the module hands an environment without the mark is left to the site. Technical choices Thomas may veto are in ADR 0087's status.
+
 ## [0.30.1] – 2026-12-06
 
 ### Fixed
