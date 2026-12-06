@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { listLine, listSentence, listSettings, withoutGone } from '../src/cms/body/post-list.js';
+import { listLine, listSentence, listSettings, postChoices, withoutGone } from '../src/cms/body/post-list.js';
 
 // What the generated configuration gives the field, in British English.
 const lists = {
@@ -141,6 +141,21 @@ describe('a post list\'s terms', () => {
   });
 });
 
+// What a condition on a field of the type `post` offers in the dialog (ADR 0088): this post where
+// the list sits in a post of a type the field chooses among, or where that is not known, and a post
+// found by search; and this post where the list already says it, so that its refusal is shown.
+describe('a post list\'s condition on a field of the type post', () => {
+  const industry = { type: 'post', postTypes: ['study', 'page'], most: 1 };
+
+  test('offers this post only where the list sits in a post the field can choose', () => {
+    assert.deepEqual(postChoices(industry, 'study'), ['this', 'post']);
+    assert.deepEqual(postChoices(industry, null), ['this', 'post'], 'where the post\'s type is not known');
+    assert.deepEqual(postChoices(industry, 'article'), ['post']);
+    assert.deepEqual(postChoices(industry, 'article', 'aaaaaaaaaaa1'), ['post']);
+    assert.deepEqual(postChoices(industry, 'article', 'this'), ['this', 'post'], 'where the list already names it');
+  });
+});
+
 describe('a post list as a sentence', () => {
   const sentence = (line, model = lists) => listSentence(listSettings(line), model, name);
 
@@ -160,15 +175,25 @@ describe('a post list as a sentence', () => {
     }
   });
 
-  // A condition on a field of the type `post` names the post it chooses by its title, or this post
-  // (ADR 0088).
+  // A condition on a field of the type `post` names the post it chooses by its title, or this post,
+  // and reads as a filter does: *is* where the field takes one post, *is among* where it takes
+  // several (ADR 0088).
   test('names the post a field of the type post chooses by its title, its ID where it is not known, and this post', () => {
-    const studies = { ...lists, types: { ...lists.types, study: { label: 'Case study', plural: 'Case studies', taxonomies: [], fields: { industry: { type: 'post', postTypes: ['page'], label: 'Industry' } } } } };
-    const titles = new Map([['aaaaaaaaaaa1', 'Energy']]);
-    const said = (line) => listSentence(listSettings(line), studies, name, (id) => titles.get(id) ?? null);
-    assert.equal(said('::post-list{type="study" where="industry=aaaaaaaaaaa1" presentation="list"}'), '10 case studies where industry chooses Energy, as List.');
-    assert.equal(said('::post-list{type="study" where="industry!=this" presentation="list"}'), '10 case studies where industry does not choose this post, as List.');
-    assert.equal(said('::post-list{type="study" where="industry=gggggggggggg" presentation="list"}'), '10 case studies where industry chooses gggggggggggg, as List.');
+    const studies = { ...lists, types: { ...lists.types, study: { label: 'Case study', plural: 'Case studies', taxonomies: [], fields: { industry: { type: 'post', postTypes: ['page'], most: 1, label: 'Industry' }, speakers: { type: 'post', postTypes: ['page'], most: null, label: 'Speakers' } } } } };
+    const titles = new Map([['aaaaaaaaaaa1', 'Energy'], ['bbbbbbbbbbb1', 'Ada Lind']]);
+    const said = (line, model = studies) => listSentence(listSettings(line), model, name, (id) => titles.get(id) ?? null);
+    assert.equal(said('::post-list{type="study" where="industry=aaaaaaaaaaa1" presentation="list"}'), '10 case studies where industry is Energy, as List.');
+    assert.equal(said('::post-list{type="study" where="industry!=this" presentation="list"}'), '10 case studies where industry is not this post, as List.');
+    assert.equal(said('::post-list{type="study" where="industry=gggggggggggg" presentation="list"}'), '10 case studies where industry is gggggggggggg, as List.');
+    assert.equal(said('::post-list{type="study" where="speakers=bbbbbbbbbbb1" presentation="list"}'), '10 case studies where Ada Lind is among speakers, as List.');
+    assert.equal(said('::post-list{type="study" where="speakers!=this" presentation="list"}'), '10 case studies where this post is not among speakers, as List.');
+
+    useInterfaceLanguage('sv');
+    const studier = { ...listor, types: { study: { label: 'Fallstudie', plural: 'Fallstudier', taxonomies: [], fields: { industry: { ...studies.types.study.fields.industry, label: 'Bransch' }, speakers: { ...studies.types.study.fields.speakers, label: 'Talare' } } } } };
+    assert.equal(said('::post-list{type="study" where="industry=aaaaaaaaaaa1" presentation="list"}', studier), '10 fallstudier där bransch är Energy, som Lista.');
+    assert.equal(said('::post-list{type="study" where="industry!=this" presentation="list"}', studier), '10 fallstudier där bransch inte är detta inlägg, som Lista.');
+    assert.equal(said('::post-list{type="study" where="speakers=bbbbbbbbbbb1" presentation="list"}', studier), '10 fallstudier där Ada Lind finns bland talare, som Lista.');
+    assert.equal(said('::post-list{type="study" where="speakers!=this" presentation="list"}', studier), '10 fallstudier där detta inlägg inte finns bland talare, som Lista.');
   });
 
   test('says what it shows, in Swedish', () => {

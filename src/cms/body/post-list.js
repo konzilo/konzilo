@@ -10,6 +10,7 @@
 
 import { labelInPhrase } from '../../catalogues.js';
 import { attributeList, directiveValue, directiveValueIn } from '../../format/body.js';
+import { takesThis } from '../../format/post-list.js';
 import { interfaceLanguage, languageTag, say } from '../interface-language.js';
 import { wordsShown } from '../refusals.js';
 
@@ -159,12 +160,21 @@ export function withoutGone(settings, lists, known) {
   return { settings: { ...settings, include: kept(settings.include), exclude: kept(settings.exclude) }, gone };
 }
 
+// What a condition on a field of the type `post`, `declared`, offers to name (ADR 0088): `this`, the
+// post the list sits in, of the type `within`, where the field may choose it, or where the
+// condition's `value` already names it, so that its refusal is shown; and `post`, one found by
+// search.
+export function postChoices(declared, within, value) {
+  return takesThis(declared, within) || value === 'this' ? ['this', 'post'] : ['post'];
+}
+
 const inPhrase = (label) => labelInPhrase(label, interfaceLanguage());
 
 const ORDINALS = { one: 'body.listOrdinalOne', two: 'body.listOrdinalTwo', few: 'body.listOrdinalFew', other: 'body.listOrdinalOther' };
 const OPERATORS = { '=': 'body.listIs', '!=': 'body.listIsNot', '<': 'body.listBelow', '<=': 'body.listAtMost', '>': 'body.listAbove', '>=': 'body.listAtLeast' };
-// A field of the type `post` chooses the post a condition names, or does not (ADR 0088).
-const CHOOSING = { '=': 'body.listChooses', '!=': 'body.listChoosesNot' };
+// A field of the type `post` that takes several posts has the post a condition names among them, or
+// does not, and one that takes one post at most is that post, or is not (ADR 0088).
+const AMONG = { '=': 'body.listAmong', '!=': 'body.listNotAmong' };
 const DIRECTIONS = { ascending: 'body.listByAscending', descending: 'body.listByDescending' };
 
 // The name of a field a list orders or filters by, in a phrase.
@@ -205,7 +215,11 @@ export function listSentence(settings, lists, name, title = () => null) {
   // The terms, joined by *and*, then the conditions on fields, which join their own.
   const narrowed = clauses.length === 0 ? [] : [wordsShown({ name: 'body.listTerms', values: { clauses: { and: clauses } } })];
   if (settings.where.length > 0) {
-    const conditions = settings.where.map(({ field, op, value }) => ({ name: (type?.fields?.[field]?.type === 'post' ? CHOOSING : OPERATORS)[op], values: { field: fieldName(type, field), value: valueShown(type, field, value, title) } }));
+    const conditions = settings.where.map(({ field, op, value }) => {
+      const declared = type?.fields?.[field];
+      const among = declared?.type === 'post' && declared.most !== 1;
+      return { name: (among ? AMONG : OPERATORS)[op], values: { field: fieldName(type, field), value: valueShown(type, field, value, title) } };
+    });
     narrowed.push(wordsShown({ name: 'body.listWhere', values: { conditions: { and: conditions } } }));
   }
   const head = narrowed.length === 0 ? wordsShown({ name: 'body.listCount', values: { number: String(settings.number), kind } }) : wordsShown({ name: 'body.listCountWith', values: { number: String(settings.number), kind, clauses: narrowed.join(' ') } });
