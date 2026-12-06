@@ -9,12 +9,9 @@
 // be refused. A post with no file in the main language keeps its own values.
 
 import { isUnset, sameValue } from '../format/alike.js';
-import { DOCUMENT } from '../format/documents.js';
-import { POST } from '../site-description.js';
+import { isOwnField } from '../format/field-kinds.js';
 import { translationSetOf } from './publishing-sets.js';
 import { say } from './words.js';
-
-const ownField = (field) => field.kind === 'meta' || field.kind === DOCUMENT || field.kind === POST;
 
 // Gives each translation in a language other than the main one its values of the fields of the
 // site's own, as its `fields`, and the warnings they give as its `alikeWarnings`, each { field,
@@ -31,7 +28,7 @@ export function alignTranslations(run) {
     if (!main || main.type.name !== post.type.name) continue;
     const fields = { ...post.fields };
     const warnings = [];
-    for (const field of post.type.fields.filter(ownField)) {
+    for (const field of post.type.fields.filter(isOwnField)) {
       const own = post.fields[field.name];
       const first = main.fields[field.name];
       if (!field.translated) {

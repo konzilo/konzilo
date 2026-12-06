@@ -36,12 +36,13 @@ export const postListKeys = $prose(() => keymap({
   },
 }));
 
-// Each taxonomy's terms while the editor is open, read once and again as a dialog opens, so that a
-// term added meanwhile is there to choose. `terms(folder)` gives the terms of the folder, each
-// { id, name }, or is null where the source cannot be read. Beside them, `posts`, the list of titles
-// with every post in it (titles.js), or null, which a condition on a field of the type `post`
-// chooses from, and `language`, the tag of the language being edited, or null (ADR 0088).
-export function termsReader(terms, posts = null, language = null) {
+// What a list's conditions choose among while the editor is open: each taxonomy's terms, read once
+// and again as a dialog opens, so that a term added meanwhile is there to choose, and the posts a
+// condition on a field of the type `post` chooses (ADR 0088). `terms(folder)` gives the terms of
+// the folder, each { id, name }, or is null where the source cannot be read; `posts` is the list of
+// titles with every post in it (titles.js), or null; and `language` the tag of the language being
+// edited, which a post is named in, or null.
+export function conditionReader(terms, posts = null, language = null) {
   const read = new Map();
   const ask = (taxonomy) => {
     const asked = Promise.resolve(terms(taxonomy.folder));

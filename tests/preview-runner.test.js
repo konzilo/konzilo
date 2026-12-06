@@ -15,7 +15,7 @@ import { draftFile, pathProblem, unsavedImage } from '../src/preview/draft.js';
 import { previewRunner } from '../src/preview/runner.js';
 import { gitSource } from '../src/preview/source.js';
 import { siteDescription } from '../src/site-description.js';
-import { namedImages, sourcePost } from './lib/intake.js';
+import { namedImages, run, sourcePost, written } from './lib/intake.js';
 
 const site = {
   language: 'en_GB',
@@ -680,6 +680,75 @@ describe('an unsaved image, through the real seam', () => {
     const shown = await preview.take({ path: 'pages/one.md', fields: fields('/media/new.svg'), images: [{ name: 'new.svg', data: Buffer.from(SVG).toString('base64') }] });
     assert.ok(shown.refusals.length > 0, JSON.stringify(shown));
     assert.ok(shown.refusals.some(({ reason }) => /script/i.test(reason)), JSON.stringify(shown));
+  });
+});
+
+// A post's field of the type `post` in the preview (ADR 0088): a draft's choice is written into the
+// content folder as the intake writes it for the build, the chosen post's title, address and content
+// file, and follows a draft of the chosen post, as the build follows a save of it.
+describe('a post a draft chooses', () => {
+  const studies = {
+    language: 'en_GB',
+    images: { smallestWidth: 1, displayWidth: 1 },
+    types: {
+      study: { label: 'Case study', plural: 'Case studies', collection: 'studies', address: '/cases/{slug}/', elements: ['paragraph'], fields: { industry: { label: 'Industry', type: 'post', control: 'post', postTypes: ['industry'], most: 1 } } },
+      industry: { label: 'Industry', plural: 'Industries', collection: 'industries', address: '/industries/{slug}/', elements: ['paragraph'] },
+    },
+  };
+  const ENERGY = 'aaaaaaaaaaa1';
+  const saved = { [`industries/${ENERGY}.md`]: sourcePost({ title: 'Energy', slug: 'energy', status: 'published' }, 'Text.') };
+  const study = { title: 'Wind at sea', slug: 'wind', status: 'published', industry: ENERGY, body: 'Text.' };
+  const industryOf = (content) => {
+    const line = readFileSync(join(content, 'studies/wind.md'), 'utf8').split('\n').find((one) => one.startsWith('industry: '));
+    return line === undefined ? undefined : JSON.parse(line.slice('industry: '.length));
+  };
+  const sourceOf = (held) => {
+    let refreshes = 0;
+    const source = {
+      refresh: async (options) => {
+        refreshes += 1;
+        source.refreshed?.(options);
+      },
+      head: () => 'a-commit',
+      files: () => Object.entries(held).map(([path, contents]) => ({ path, contents })),
+      originals: () => [],
+    };
+    return { source, refreshes: () => refreshes };
+  };
+
+  test('is written into the content folder as the intake writes it for the build', async () => {
+    const content = makeFolder();
+    const preview = previewRunner({ site: studies, content, source: sourceOf(saved).source, now: () => new Date('2026-11-03T12:00:00Z') });
+    const shown = await preview.take({ path: 'studies/cccccccccccc.md', fields: study });
+    assert.deepEqual(shown.refusals, []);
+    await preview.show(null);
+    const built = written(run({ ...saved, 'studies/cccccccccccc.md': sourcePost({ ...study, body: undefined }, 'Text.') }, studies));
+    assert.deepEqual(industryOf(content), { title: 'Energy', url: '/industries/energy/', file: 'industries/energy.md' });
+    assert.equal(readFileSync(join(content, 'studies/wind.md'), 'utf8').split('\n').find((one) => one.startsWith('industry: ')), built['studies/wind.md'].split('\n').find((one) => one.startsWith('industry: ')));
+  });
+
+  test('follows a draft that renames the chosen post and changes its slug', async () => {
+    const content = makeFolder();
+    const preview = previewRunner({ site: studies, content, source: sourceOf(saved).source, now: () => new Date('2026-11-03T12:00:00Z') });
+    await preview.take({ path: 'studies/cccccccccccc.md', fields: study });
+    await preview.take({ path: `industries/${ENERGY}.md`, fields: { title: 'Wind power', slug: 'wind-power', status: 'published', body: 'Text.' } });
+    await preview.show(null);
+    assert.deepEqual(industryOf(content), { title: 'Wind power', url: '/industries/wind-power/', file: 'industries/wind-power.md' });
+  });
+
+  test('just created, and not in the checkout yet, has the source asked again at once', async () => {
+    const content = makeFolder();
+    const held = {};
+    const { source, refreshes } = sourceOf(held);
+    source.refreshed = (options) => {
+      if (options?.within !== undefined) Object.assign(held, saved);
+    };
+    const preview = previewRunner({ site: studies, content, source, now: () => new Date('2026-11-03T12:00:00Z') });
+    const shown = await preview.take({ path: 'studies/cccccccccccc.md', fields: study });
+    assert.deepEqual(shown.refusals, []);
+    assert.equal(refreshes(), 2);
+    await preview.show(null);
+    assert.deepEqual(industryOf(content), { title: 'Energy', url: '/industries/energy/', file: 'industries/energy.md' });
   });
 });
 

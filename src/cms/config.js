@@ -10,12 +10,13 @@
 import { ARTICLE, AUTHORS, BUILT_IN_TYPES, CATEGORY, descriptionLabel, followsParts, imageLabel, keepsOrder, pageTypeOf, TOPICS } from '../format/built-in-types.js';
 import { addressTemplate, addressTermFields, CANONICAL_PATTERN } from '../format/addresses.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER } from '../format/documents.js';
+import { isOwnField, POST } from '../format/field-kinds.js';
 import { IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { MENU_DESCRIPTION_LENGTH } from '../format/menus.js';
 import { DRAFT, POST_STATUSES } from '../format/post-status.js';
 import { PUBLISHED_WITH, TRANSLATIONS_TOGETHER } from '../format/publishing-sets.js';
 import { DATASET_ATTRIBUTE } from '../format/components.js';
-import { declaredNames, INSERT, POST, POST_TYPES, postListModel } from '../site-description.js';
+import { declaredNames, INSERT, POST_TYPES, postListModel } from '../site-description.js';
 import { SHARING_SAFE, SHARING_SIZE } from '../format/article-parts.js';
 import { TAG_MANAGER_GROUP, WITHOUT_STORAGE } from '../format/tag-manager.js';
 import { UTC } from '../format/time-zone.js';
@@ -666,7 +667,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     // of a taxonomy of the site's own is Sveltia's relation, and stands alone. A type of the site's
     // own has its files read in a format of its own, which holds no such group, so its fields stand
     // as declared.
-    const isOwn = (one) => built !== null && (one.kind === 'meta' || one.kind === POST);
+    const isOwn = (one) => built !== null && isOwnField(one);
     const mine = type.fields.filter(isOwn).map((one) => postField(one, type));
     // On a site in several languages, those written per language in the group, and those the same
     // in each in a group of their own under it, each named by its way whatever the other holds, so
@@ -758,7 +759,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   };
   const postCollections = Object.values(description.types).map(typeCollection);
   const alikeFields = !several ? {} : Object.fromEntries(Object.values(description.types)
-    .map((type) => [type.collection, type.fields.filter((one) => (one.kind === 'meta' || one.kind === DOCUMENT || one.kind === POST) && !one.translated).map((one) => ({ name: one.name, label: own(one.label), type: one.type }))])
+    .map((type) => [type.collection, type.fields.filter((one) => isOwnField(one) && !one.translated).map((one) => ({ name: one.name, label: own(one.label), type: one.type }))])
     .filter(([, fields]) => fields.length > 0));
 
   const taxonomyCollection = (taxonomy) => ({
