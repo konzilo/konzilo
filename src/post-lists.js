@@ -22,14 +22,18 @@
 //                                            posts the lists above showed
 //
 // A condition's op is `=`, `!=`, `<`, `<=`, `>` or `>=`; its type is the
-// field's, `text`, `choice`, `boolean`, `number`, `integer` or `date`, a
+// field's, `text`, `choice`, `boolean`, `number`, `integer`, `date` or `post`, a
 // date's value a day, `YYYY-MM-DD`, which the post's date is compared with
 // by its day in the site's time zone, `timeZone` among the options, UTC by
 // default. A field of type `date` holds a day that is the same in UTC and in
-// the site's zone (format/time-zone.js), and is compared by it.
+// the site's zone (format/time-zone.js), and is compared by it. A field of the
+// type `post` holds the content files of the posts it chooses, a list, and a
+// condition on it names one, or `this`, the post the list sits in, by its
+// `file`: `=` holds where the field chooses it, `!=` where it does not.
 //
-// A listable post: { id, title, terms: { <taxonomy>: [<slug>] }, fields: {
-// <name>: value } }, its id its slug, its fields `date` and
+// A listable post: { id, title, file, terms: { <taxonomy>: [<slug>] }, fields: {
+// <name>: value } }, its id its slug, its file its content file, which a
+// field of the type `post` names it by, its fields `date` and
 // `modified` among them, a date as a Date, its ISO text or its time in
 // milliseconds.
 
@@ -97,7 +101,7 @@ function matches(query, posts, { current = null, shown = new Set(), locale, poin
   const byTitle = (a, b) => collator.compare(a.post.title, b.post.title) || (a.post.id < b.post.id ? -1 : a.post.id > b.post.id ? 1 : 0);
 
   // 1. Filter.
-  const conditions = query.where.map((one) => condition(one, timeZone));
+  const conditions = query.where.map((one) => condition(one, timeZone, current));
   const matching = [];
   for (const post of posts) {
     if (!termsMatch(post, query) || !conditions.every((holds) => holds(post))) continue;
@@ -151,7 +155,8 @@ function termsMatch(post, { include, exclude }) {
 
 // A condition as a test of a post. A post without a value for the field
 // meets no condition on it but `!=`.
-function condition({ field, op, value, type }, timeZone) {
+function condition({ field, op, value, type }, timeZone, current) {
+  if (type === 'post') return choosing(field, op === '=', value === 'this' ? current?.file ?? null : value);
   const key = type === 'date' ? (one) => dayOf(one, timeZone) : type === 'number' || type === 'integer' ? Number : (one) => one;
   const wanted = key(value);
   return (post) => {
@@ -167,6 +172,16 @@ function condition({ field, op, value, type }, timeZone) {
       case '>=': return have >= wanted;
       default: return false;
     }
+  };
+}
+
+// A condition on a field of the type `post` as a test of a post: whether its field chooses the post
+// whose content file is `file`, or, `chooses` false, does not; no post's field chooses none.
+function choosing(field, chooses, file) {
+  return (post) => {
+    const own = post.fields?.[field];
+    const held = file !== null && (Array.isArray(own) ? own : own === undefined || own === null ? [] : [own]).includes(file);
+    return held === chooses;
   };
 }
 

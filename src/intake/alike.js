@@ -10,10 +10,11 @@
 
 import { isUnset, sameValue } from '../format/alike.js';
 import { DOCUMENT } from '../format/documents.js';
+import { POST } from '../site-description.js';
 import { translationSetOf } from './publishing-sets.js';
 import { say } from './words.js';
 
-const ownField = (field) => field.kind === 'meta' || field.kind === DOCUMENT;
+const ownField = (field) => field.kind === 'meta' || field.kind === DOCUMENT || field.kind === POST;
 
 // Gives each translation in a language other than the main one its values of the fields of the
 // site's own, as its `fields`, and the warnings they give as its `alikeWarnings`, each { field,

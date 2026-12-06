@@ -3,6 +3,7 @@
 
 import { keepsOrder } from '../format/built-in-types.js';
 import { hashDigits, masterStem } from '../format/masters.js';
+import { listChoices, postFieldValue } from './chosen-posts.js';
 import { documentFieldValue } from './documents.js';
 import { bodyHands } from './post-file.js';
 import { problemsIn, slugIn } from './terms.js';
@@ -69,6 +70,7 @@ export function contextFor(post, run, from) {
     },
     terms: (field, value) => termField(field, value, post, run),
     documents: (field, value) => documentFieldValue(field, value, post, run),
+    posts: (field, value) => postFieldValue(field, value, post, run),
   };
 }
 
@@ -129,6 +131,7 @@ export function handsFor(post, run, from) {
     adminHost: run.adminHost,
     components: run.components,
     listTerms: listTermsOf(run, post),
+    listChoices: (given) => listChoices(run, post, given),
     link: (id, fragment) => linkTarget(run, post, id, fragment),
     image: (address, { displayWidth = null } = {}) => {
       const master = masterFor(run, address, from, { displayWidth });

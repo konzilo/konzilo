@@ -512,6 +512,55 @@ describe('a field of kind document', () => {
   });
 });
 
+// A post's field of the type `post` chooses other posts of the site, held by their IDs (ADR 0088).
+describe('a field of the type post', () => {
+  const types = (fields, more = {}) => ({
+    study: { label: 'Case study', plural: 'Case studies', collection: 'studies', address: '/cases/{slug}/', elements: ['paragraph'], fields },
+    industry: { label: 'Industry', plural: 'Industries', collection: 'industries', address: '/industries/{slug}/', elements: ['paragraph'] },
+    speaker: { label: 'Speaker', plural: 'Speakers', collection: 'speakers', elements: ['paragraph'] },
+    ...more,
+  });
+  const read = (fields, more) => siteDescription({ language: 'en_GB', images: { smallestWidth: 400, displayWidth: 1200 }, types: types(fields, more) });
+  const field = (more = {}) => ({ label: 'Industry', type: 'post', control: 'post', ...more });
+
+  test('chooses among the types it names, as many as its most, and is held the same in every language by default', () => {
+    const fields = read({ industry: field({ postTypes: ['industry'], most: 1, required: true }), speakers: field({ label: 'Speakers', postTypes: ['speaker', 'page'], translated: true }) }, { page: { collection: 'pages', address: '/{slug}/', elements: ['paragraph'] } }).types.study.fields;
+    assert.deepEqual(fields.find((one) => one.name === 'industry'), { name: 'industry', kind: 'post', label: 'Industry', type: 'post', control: 'post', required: true, most: 1, postTypes: ['industry'], translated: false });
+    assert.deepEqual(fields.find((one) => one.name === 'speakers'), { name: 'speakers', kind: 'post', label: 'Speakers', type: 'post', control: 'post', required: false, most: null, postTypes: ['speaker', 'page'], translated: true });
+  });
+
+  test('chooses among every type with an address where it names none', () => {
+    const [chosen] = read({ related: field() }).types.study.fields;
+    assert.deepEqual(chosen.postTypes, ['study', 'industry']);
+  });
+
+  test('may be given to a built-in type', () => {
+    const site = siteDescription({ language: 'en_GB', images: { smallestWidth: 400, displayWidth: 1200 }, types: { article: { collection: 'articles', address: '/news/{slug}/', elements: ['paragraph'], fields: { industry: field({ postTypes: ['page'] }) } }, page: { collection: 'pages', address: '/{slug}/', elements: ['paragraph'] } } });
+    assert.equal(site.types.article.fields.find((one) => one.name === 'industry').kind, 'post');
+  });
+
+  test('is refused an unknown key, a type the site does not declare, a list that is no list of names, and a most that is no whole number from 1, naming the field', () => {
+    for (const [given, problem] of [
+      [field({ postType: 'industry' }), /types\.study\.fields\.industry\.postType: is not part of the site description/],
+      [field({ options: ['a'] }), /types\.study\.fields\.industry\.options: is not part of the site description/],
+      [field({ postTypes: ['sector'] }), /types\.study\.fields\.industry\.postTypes: "sector" is not a post type the site description declares/],
+      [field({ postTypes: [] }), /types\.study\.fields\.industry\.postTypes: must list the post types it chooses among, each once, by name/],
+      [field({ postTypes: 'industry' }), /types\.study\.fields\.industry\.postTypes: must list the post types it chooses among, each once, by name/],
+      [field({ postTypes: ['industry', 'industry'] }), /types\.study\.fields\.industry\.postTypes: must list the post types it chooses among, each once, by name/],
+      [field({ most: 0 }), /types\.study\.fields\.industry\.most: must be a whole number from 1, the most posts a post takes/],
+      [field({ most: 1.5 }), /types\.study\.fields\.industry\.most: must be a whole number from 1, the most posts a post takes/],
+      [field({ control: 'select' }), /types\.study\.fields\.industry\.control: "select" cannot show a field of the type post, which takes post/],
+    ]) {
+      assert.throws(() => read({ industry: given }), (error) => problem.test(error.message), JSON.stringify(given));
+    }
+  });
+
+  test('is still a setting\'s type, which chooses one post with an address', () => {
+    const site = siteDescription({ language: 'en_GB', types: types({}), settings: { contact: { label: 'Contact', type: 'post', control: 'post' } } });
+    assert.equal(site.settings[0].type, 'post');
+  });
+});
+
 describe('a setting of the type insert', () => {
   const types = {
     story: { label: 'Story', plural: 'Stories', collection: 'stories', address: '/stories/{slug}/', elements: ['paragraph'] },

@@ -85,7 +85,7 @@ export function fieldLabel(type, name) {
     return Object.fromEntries(INTERFACE_LANGUAGES.map((language) => [language, text(language, 'about.part', { group: text(language, group), part: text(language, part) })]));
   }
   const field = type.fields.find((one) => one.name === name);
-  if (field?.kind === 'meta' || field?.kind === 'document') return field.label;
+  if (field?.kind === 'meta' || field?.kind === 'document' || field?.kind === 'post') return field.label;
   if (field?.kind === 'terms' && field.taxonomy) return field.most === 1 ? field.taxonomy.label : field.taxonomy.plural;
   return Object.hasOwn(CORE_LABELS, name) ? catalogueLabel(CORE_LABELS[name]) : name;
 }

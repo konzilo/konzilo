@@ -38,7 +38,11 @@ export function declaredProblem(attribute, value, declared) {
 // A list's terms are `<taxonomy>:<term>,<term>`, taxonomies apart by a
 // space, each taxonomy one its type takes; its conditions are
 // `<field><op><value>`, apart by `;`, each op `=`, `!=`, `<`, `<=`, `>` or
-// `>=`, a `;` and a `%` in a text's value written as `%3B` and `%25`.
+// `>=`, a `;` and a `%` in a text's value written as `%3B` and `%25`. A
+// condition on a field of the type `post` names a post, by its ID in source
+// and by its content file in a content file (intake/chosen-posts.js), or
+// `this`, the post the list sits in, which must be of a type the field
+// chooses among.
 export function readPostList(given, lists, { attributes, within } = {}) {
   const problems = [];
   const settings = { ...given };
@@ -69,8 +73,8 @@ export function readPostList(given, lists, { attributes, within } = {}) {
       if (read.text === '') delete settings[key];
       else settings[key] = read.text;
     }
-    if (values.where !== undefined) query.where = listConditions(values.where, type, problems);
     const holder = within === NOT_FOUND ? NOT_FOUND : typeof within === 'string' && Object.hasOwn(lists.types, within) ? lists.types[within] : null;
+    if (values.where !== undefined) query.where = listConditions(values.where, type, problems, { lists, within: holder === null || holder === NOT_FOUND ? null : within });
     const order = listOrder(values, type, problems, holder);
     Object.assign(query, order);
   }
@@ -151,8 +155,9 @@ function listTerms(key, value, type, problems) {
 
 const ORDERED_FIELDS = ['number', 'integer', 'date'];
 
-// A list's conditions, each { field, op, value, type }, typed as its field.
-function listConditions(value, type, problems) {
+// A list's conditions, each { field, op, value, type }, typed as its field. `within`: the name of
+// the type of the post the list sits in, where it is known, which `this` names.
+function listConditions(value, type, problems, { lists, within }) {
   const conditions = [];
   if (typeof value !== 'string') return conditions;
   for (const written of value.split(';')) {
@@ -171,7 +176,7 @@ function listConditions(value, type, problems) {
       problems.push(said('refusal.list-where-operator', { field: valueShown(field), operator: op }));
       continue;
     }
-    const typed = conditionValue(field, declared, text);
+    const typed = declared.type === 'post' ? choiceValue(field, declared, text, { lists, within }) : conditionValue(field, declared, text);
     if (typed.reason) problems.push(typed.reason);
     else conditions.push({ field, op, value: typed.value, type: declared.type });
   }
@@ -200,6 +205,16 @@ function conditionValue(field, { type, options }, text) {
     default:
       return { value: conditionText(text) };
   }
+}
+
+// A condition's value on a field of the type `post`: the post it names, as a text, or `this`, the
+// post the list sits in, which a post of a type the field does not choose among cannot be.
+function choiceValue(field, { postTypes }, text, { lists, within }) {
+  if (text === 'this' && within !== null && !postTypes.includes(within)) {
+    const plural = (name) => ({ label: lists.types[name]?.plural ?? name });
+    return { reason: said('refusal.list-where-this', { field: valueShown(field), types: { or: postTypes.map(plural) }, plural: plural(within) }) };
+  }
+  return { value: conditionText(text) };
 }
 
 // A text's value in a condition, with `;` and `%` as `%3B` and `%25`.
