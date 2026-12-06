@@ -1,0 +1,40 @@
+/* A field of chips (field.js): the chosen items as chips in a row, the box that finds more under
+   them, in Sveltia's colours, so that it follows light and dark mode, with what an item is beside
+   its name where the field says, and no handle on a chip that does not move. */
+.konzilo-chips { position: relative; display: flex; flex-direction: column; gap: 8px; font: 14px/1.4 var(--sui-font-family-default, system-ui, sans-serif); color: var(--sui-primary-foreground-color); }
+.konzilo-chips * { box-sizing: border-box; }
+.konzilo-chips [hidden] { display: none; }
+.konzilo-chips-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.konzilo-chips-list:empty { display: none; }
+.konzilo-chips-chip { position: relative; display: inline-flex; align-items: center; gap: 2px; min-height: 30px; padding: 0 2px 0 4px; border: 1px solid var(--sui-control-border-color); border-radius: 15px; background: var(--sui-secondary-background-color, var(--sui-control-background-color)); cursor: grab; user-select: none; -webkit-user-select: none; }
+.konzilo-chips-chip:not([draggable='true']) { cursor: default; }
+.konzilo-chips-chip[data-missing] { border-style: dashed; color: var(--sui-error-foreground-color, #c62828); }
+.konzilo-chips-name { padding: 2px 6px; border-radius: 11px; white-space: nowrap; }
+.konzilo-chips-name::before { content: '⠿'; margin-right: 6px; color: var(--sui-tertiary-foreground-color, var(--sui-secondary-foreground-color)); }
+.konzilo-chips-chip:not([draggable='true']) .konzilo-chips-name::before { content: none; }
+.konzilo-chips-name:focus-visible, .konzilo-chips-remove:focus-visible { outline: 2px solid var(--sui-primary-accent-color, #1c6ef2); outline-offset: 1px; }
+.konzilo-chips-about { margin-right: 4px; font-size: 12px; color: var(--sui-secondary-foreground-color); white-space: nowrap; }
+.konzilo-chips-remove { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--sui-secondary-foreground-color); font: inherit; font-size: 12px; cursor: pointer; }
+.konzilo-chips-remove:hover { background: var(--sui-hover-background-color); color: var(--sui-primary-foreground-color); }
+/* Where a dragged chip would land. */
+.konzilo-chips-chip[data-drop]::after { content: ''; position: absolute; top: 2px; bottom: 2px; width: 3px; border-radius: 2px; background: var(--sui-primary-foreground-color, #1c1c1c); pointer-events: none; }
+.konzilo-chips-chip[data-drop='before']::after { left: -6px; }
+.konzilo-chips-chip[data-drop='after']::after { right: -6px; }
+.konzilo-chips-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.konzilo-chips-box { position: relative; display: flex; flex: 1 1 240px; min-width: 0; }
+.konzilo-chips-input { flex: 1 1 auto; min-width: 0; height: 36px; padding: 6px 36px 6px 10px; border: 1px solid var(--sui-control-border-color); border-radius: var(--sui-control-medium-border-radius, 6px); background: var(--sui-textbox-background-color, var(--sui-control-background-color)); color: var(--sui-textbox-foreground-color, var(--sui-control-foreground-color)); font: inherit; }
+.konzilo-chips-input::placeholder { color: var(--sui-tertiary-foreground-color, var(--sui-secondary-foreground-color)); opacity: 1; }
+.konzilo-chips-open { position: absolute; top: 2px; right: 2px; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--sui-secondary-foreground-color); font: inherit; cursor: pointer; }
+.konzilo-chips-open:hover { background: var(--sui-hover-background-color); }
+.konzilo-chips-popup { position: absolute; top: calc(100% + 4px); right: 0; left: 0; z-index: 10; max-height: 240px; overflow: auto; border: 1px solid var(--sui-control-border-color); border-radius: 6px; background: var(--sui-primary-background-color, #fff); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16); }
+.konzilo-chips-options { margin: 0; padding: 4px 0; list-style: none; }
+.konzilo-chips-options:empty { display: none; }
+.konzilo-chips-option { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 6px 10px; cursor: pointer; }
+.konzilo-chips-option .konzilo-chips-about { margin: 0; }
+.konzilo-chips-option:hover { background: var(--sui-hover-background-color); }
+.konzilo-chips-option[aria-selected='true'] { background: var(--sui-selected-background-color, var(--sui-hover-background-color)); outline: 1px solid var(--sui-control-border-color); outline-offset: -1px; }
+.konzilo-chips-empty { margin: 0; padding: 8px 10px; color: var(--sui-secondary-foreground-color); }
+.konzilo-chips-empty:empty { display: none; }
+.konzilo-chips-note { margin: 0; font-size: 13px; color: var(--sui-error-foreground-color, #c62828); }
+.konzilo-chips-note:empty { display: none; }
+.konzilo-chips-spoken { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -12,7 +12,8 @@ import { useReadOnly } from '../lock/read-only.js';
 import { plain } from '../plain.js';
 import { sourceOf } from '../source.js';
 import { titlesWithEveryPost } from '../body/titles.js';
-import { ESCAPE_EVENT, POSTS_WIDGET } from './widget.js';
+import { takeEscapeFirst } from '../chips/escape.js';
+import { POSTS_WIDGET } from './widget.js';
 
 export { POSTS_WIDGET };
 
@@ -22,17 +23,9 @@ export function registerPostsField(CMS, config) {
   // once it is old.
   const titles = api ? titlesWithEveryPost({ credential: signedInCredential }) : null;
 
-  // Sveltia leaves the entry at an Escape, which it hears on the window before anything on the
-  // page does. Heard here first, an Escape is the box's while it has a list to close or words to
-  // clear (field.js), and Sveltia's otherwise.
-  globalThis.addEventListener('keydown', (event) => {
-    const box = event.target;
-    if (event.key !== 'Escape' || !box?.matches?.('.konzilo-posts-input')) return;
-    if (box.getAttribute('aria-expanded') !== 'true' && box.value === '') return;
-    event.stopImmediatePropagation();
-    event.preventDefault();
-    box.dispatchEvent(new CustomEvent(ESCAPE_EVENT));
-  }, { capture: true });
+  // An Escape in the field's box is the box's while it has a list to close or words to clear
+  // (chips/escape.js).
+  takeEscapeFirst();
 
   CMS.registerFieldType(POSTS_WIDGET, function KonziloPosts({ value, onChange, field, forID, readonly = false }) {
     const React = window.__SVELTIA_CMS_REACT__;
