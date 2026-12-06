@@ -19,13 +19,14 @@ import { isDraft, isScheduled, readPost } from './demo-content.js';
 import { addressTemplate, contentValues, publicAddress, publishedTermPath } from './format/addresses.js';
 import { pageTypeOf } from './format/built-in-types.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER, documentAddress, documentOfAddress, factsFile } from './format/documents.js';
+import { POST } from './format/field-kinds.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from './format/post-status.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER, stemOf } from './format/masters.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from './format/not-found.js';
 import { joined, PUBLISHED_WITH, PUBLISHING_SETS_FILE, setsFile } from './format/publishing-sets.js';
 import { START_ENTRY, START_PAGE, startAddressIn, startEntryId, startFile } from './format/start-page.js';
 import { isSiteTitle } from './settings-groups.js';
-import { POST, SEO_PARTS, TRANSLATION_KEY } from './site-description.js';
+import { SEO_PARTS, TRANSLATION_KEY } from './site-description.js';
 
 // Twelve hexadecimal digits, the shape of Sveltia's {{uuid_short}}.
 export const idOf = (collection, place) => createHash('sha256').update(`${collection}/${place}`).digest('hex').slice(0, 12);

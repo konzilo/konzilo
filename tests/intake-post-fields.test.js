@@ -207,7 +207,7 @@ describe('a post list filtered by a field of the type post', () => {
     const notId = inIndustry('industry=not an id');
     assert.equal(notId.refusals[0].reason, 'the field ‘industry’ chooses a post by its ID or ‘this’, not ‘not an id’');
     const elsewhere = run({ ...base, [`speakers/${ADA}.md`]: speaker('Ada', 'ada').replace('She speaks.', list('industry=this')) }, { ...listing, types: { ...listing.types, speaker: { ...listing.types.speaker, elements: ['paragraph', 'post-list'] } } });
-    assert.equal(elsewhere.refusals[0].reason, 'the field ‘industry’ chooses among industries, so ‘this’ in a post of speakers is none it can choose');
+    assert.equal(elsewhere.refusals[0].reason, 'the field ‘industry’ chooses among industries, so ‘this’ in a post of speakers names a post it cannot choose');
   });
 
   test('on a site in two languages, names the chosen post\'s translation in the list\'s language', () => {

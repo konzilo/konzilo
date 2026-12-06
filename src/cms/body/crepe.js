@@ -137,7 +137,7 @@ import {
 } from './nodes.js';
 import { captionLine, inCell, oneLine, reducedText, reducePasted } from './paste.js';
 import { blockAt } from './place.js';
-import { addPostList, insertPostList, postListKeys, postListNode, postListView, termsReader } from './post-list-node.js';
+import { addPostList, conditionReader, insertPostList, postListKeys, postListNode, postListView } from './post-list-node.js';
 import { say } from '../interface-language.js';
 
 const ICON = (body) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">${body}</svg>`;
@@ -308,7 +308,7 @@ export async function makeEditor({ root, value, elements, directives = true, cha
   const siteForms = { forms: site.forms, labels: site.formLabels, editable: site.editable };
   // A post list where the type takes one and the field knows what a list may name, with its
   // dialog's model and the terms it names; elsewhere a list stays a kept block.
-  const postLists = takes('post-list') && site.lists ? { model: site.lists, within: site.within, reader: termsReader(site.terms, site.posts, site.language) } : null;
+  const postLists = takes('post-list') && site.lists ? { model: site.lists, within: site.within, reader: conditionReader(site.terms, site.posts, site.language) } : null;
   // Formulas, and Temml with them, load only for a type that takes them.
   const formulas = takes('inline-math') || takes('block-math') ? await import('./formulas.js') : null;
   const components = componentsTaken(takes);

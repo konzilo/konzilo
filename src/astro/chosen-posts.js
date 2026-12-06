@@ -12,6 +12,7 @@
 //   const speakers = await chosenPosts(entry, 'speakers');
 //   <ul>{speakers.map(({ entry: speaker }) => <li>{speaker.data.title}</li>)}</ul>
 
+import { POST } from '../format/field-kinds.js';
 import { isStartEntryId, startEntryId, startFile, startFileAt } from '../format/start-page.js';
 import { describedSite, entryAddress, siteLanguages } from './languages.js';
 
@@ -44,7 +45,7 @@ export function fileOfEntry(type, id, languages = siteLanguages()) {
 // from astro:content, by default.
 export async function chosenPosts(entry, field, { site = describedSite(), getEntry } = {}) {
   const type = Object.values(site.types).find((declared) => declared?.collection === entry?.collection);
-  if (!type?.fields.some((one) => one.name === field && one.kind === 'post')) return [];
+  if (!type?.fields.some((one) => one.name === field && one.kind === POST)) return [];
   const read = getEntry ?? (await import('astro:content')).getEntry;
   const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '');
   const chosen = [];

@@ -348,11 +348,11 @@ function fieldOf(field, value, steps, say) {
     case 'teaser':
       return shapedOf(value, { image: 'image', headline: 'string', text: 'string' }, steps, say);
     case 'terms':
-      return termsOf(field, value, steps, say);
+      return idsOf(field, value, steps, say);
     case 'document':
       return documentsOf(field, value, steps, say);
     case 'post':
-      return termsOf(field, value, steps, say, 'sourceAnswer.invalidPosts');
+      return idsOf(field, value, steps, say, 'sourceAnswer.invalidPosts');
     case 'meta':
       return metaOf(field, value, at, say);
     default:
@@ -360,9 +360,9 @@ function fieldOf(field, value, steps, say) {
   }
 }
 
-// A taxonomy's terms, by their IDs: one, or a list of them; and in the same way the posts a field of
-// the type `post` chooses, which `shape` names.
-function termsOf(field, value, steps, say, shape = 'sourceAnswer.invalidTerms') {
+// The IDs a field of terms or of the type `post` holds: one, or a list of them, as many as its
+// `most`; `shape` the reason a value of another shape is refused with.
+function idsOf(field, value, steps, say, shape = 'sourceAnswer.invalidTerms') {
   const ids = typeof value === 'string' ? [value] : value;
   if (!Array.isArray(ids)) {
     say(placeOf(steps), shape);

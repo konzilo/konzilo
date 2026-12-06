@@ -40,6 +40,7 @@ import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { canonicalAddress } from '../format/addresses.js';
 import { DOCUMENT_HASH, DOCUMENT_TYPES, DOCUMENTS_COLLECTION, DOCUMENTS_FOLDER, documentOfAddress, namesDocuments } from '../format/documents.js';
+import { POST } from '../format/field-kinds.js';
 import { ORIGINAL_ADDRESS } from '../format/feed-post.js';
 import { CATEGORIES, CONSENT_FILE, CONSENT_GROUP, HOST_KINDS, LIFETIME, SAFEGUARDS, SERVICE_TEXTS, STORAGE_KINDS } from '../format/consent.js';
 import { NOT_FOUND, NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
@@ -47,7 +48,7 @@ import { isSource, OTHER_ANSWERS } from '../format/redirects.js';
 import { START_PAGE, startEntryId, startFileAt, startPattern } from '../format/start-page.js';
 import { dayOfField, UTC } from '../format/time-zone.js';
 import { isSiteTitle, TYPES } from '../settings-groups.js';
-import { declaredNames, DEPARTURES, IMAGE, INSERT, PRIVACY_SIGNALS, OLD_ADDRESSES, OTHER_ADDRESSES, POST, readSiteDescription, SCHEMA_TYPES, SITE_DESCRIPTION_FILE, siteDescription, TRANSLATION_KEY } from '../site-description.js';
+import { declaredNames, DEPARTURES, IMAGE, INSERT, PRIVACY_SIGNALS, OLD_ADDRESSES, OTHER_ADDRESSES, readSiteDescription, SCHEMA_TYPES, SITE_DESCRIPTION_FILE, siteDescription, TRANSLATION_KEY } from '../site-description.js';
 import { contentFolder, SETTINGS_ENTRY } from './languages.js';
 
 // The same function as `reference` from astro:content, which only Astro's own
@@ -272,7 +273,7 @@ function fieldSchema(field, image, timeZone) {
       return field.type === 'boolean' ? z.boolean() : optional(metaSchema(field, timeZone), field);
     case 'document':
       return optional(documentSchema(field), field);
-    case 'post':
+    case POST:
       // A choice that has lost its page is left out with a warning, a required field's among them,
       // so the field may be empty whatever it declares (ADR 0088).
       return postChoiceSchema(field).optional();

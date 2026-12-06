@@ -1,9 +1,9 @@
 // A post's field of the type `post` (ADR 0088), in a site in Compose, in Chromium (ADR 0014): the
 // site template's report given a field that chooses a page, `about`, which its page links to; an
 // Admin finds the page by its title in the report's form and saves the choice, which the source
-// holds by the page's ID; the report's built page links to the page; and once the page is renamed
-// and its slug changed, the report's page links to it under its new title and at its new address,
-// with nothing of the report saved again.
+// holds by the page's ID; the report's built page links to the page; and once an editor renames the
+// page and changes its slug in its form, the report's page links to it under its new title and at
+// its new address, with nothing of the report saved again.
 
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -46,6 +46,24 @@ describe('a field that chooses a post', () => {
       await new Promise((go) => setTimeout(go, 2000));
     }
   };
+  // Runs `steps` with the page of an editor signed in to the site's editor in Chromium, and checks
+  // that it asked nothing outside and was refused nothing.
+  const inEditor = async (steps) => {
+    const session = await openEditor('chromium', site);
+    try {
+      await signIn(session, site);
+      await session.page.getByText('Reports').first().waitFor({ timeout: 60_000 });
+      await steps(session.page);
+      assert.deepEqual(session.seen.outside, []);
+      assert.deepEqual(session.seen.refused, []);
+    } finally {
+      await session.browser.close();
+    }
+  };
+  // Opens the form of the entry `id` of `collection`.
+  const openEntry = (page, collection, id) => page.evaluate((hash) => {
+    window.location.hash = hash;
+  }, `#/collections/${collection}/entries/${id}`);
   // The link the report's page gives to what it is about, { href, text }, or null while there is
   // none.
   const aboutLink = async () => {
@@ -74,15 +92,9 @@ describe('a field that chooses a post', () => {
 
   after(() => site?.remove());
 
-  test('an editor chooses a page by its title, and the report links to it under its new title and address once it is renamed', async () => {
-    const session = await openEditor('chromium', site);
-    const { page } = session;
-    try {
-      await signIn(session, site);
-      await page.getByText('Reports').first().waitFor({ timeout: 60_000 });
-      await page.evaluate((hash) => {
-        window.location.hash = hash;
-      }, `#/collections/reports/entries/${REPORT_ID}`);
+  test('an editor chooses a page by its title, and the report links to it under its new title and address once an editor renames it', async () => {
+    await inEditor(async (page) => {
+      await openEntry(page, 'reports', REPORT_ID);
       const box = page.getByRole('combobox', { name: 'About' });
       await box.waitFor({ timeout: 60_000 });
       await box.fill('harbour gui');
@@ -93,11 +105,7 @@ describe('a field that chooses a post', () => {
       await page.locator('.konzilo-posts-chip').filter({ hasText: 'Harbour guide' }).waitFor();
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await until('the report saved with its choice', async () => /^about: "?p0p0p0p0p0p0"?$/m.test(await fileOf(REPORT)), 60_000);
-      assert.deepEqual(session.seen.outside, []);
-      assert.deepEqual(session.seen.refused, []);
-    } finally {
-      await session.browser.close();
-    }
+    });
 
     assert.deepEqual(await until('the report linking to the page', async () => {
       const link = await aboutLink();
@@ -105,7 +113,23 @@ describe('a field that chooses a post', () => {
     }), { href: '/pages/harbour-guide/', text: 'Harbour guide' });
 
     const report = await fileOf(REPORT);
-    await push(PAGE, sourcePost({ title: 'Harbour handbook', slug: 'harbour-handbook', status: 'published' }, 'Where the boats are.'));
+    await inEditor(async (page) => {
+      await openEntry(page, 'pages', PAGE_ID);
+      const title = page.getByRole('textbox', { name: 'Title', exact: true });
+      await title.waitFor({ timeout: 60_000 });
+      assert.equal(await title.inputValue(), 'Harbour guide');
+      await title.fill('Harbour handbook');
+      const slug = page.locator('[data-key-path="group-name.slug"]');
+      await slug.getByRole('button', { name: 'Change', exact: true }).click();
+      await slug.getByRole('textbox', { name: 'Slug' }).fill('harbour-handbook');
+      await slug.getByRole('button', { name: 'Save', exact: true }).click();
+      await slug.getByRole('button', { name: 'Change', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await until('the page saved under its new title and slug', async () => {
+        const saved = await fileOf(PAGE);
+        return /^title: "?Harbour handbook"?$/m.test(saved) && /^slug: "?harbour-handbook"?$/m.test(saved);
+      }, 60_000);
+    });
     assert.deepEqual(await until('the report linking to the renamed page', async () => {
       const link = await aboutLink();
       return link?.text === 'Harbour handbook' && link;

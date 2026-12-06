@@ -11,6 +11,7 @@ import { join, relative } from 'node:path';
 import { pageLanguage } from '../astro/languages.js';
 import { insertAddress, momentKey, NOW } from '../cms/preview/paths.js';
 import { DOCUMENT } from '../format/documents.js';
+import { POST } from '../format/field-kinds.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from '../format/post-status.js';
 import { keyOf } from '../format/redirects.js';
@@ -21,7 +22,7 @@ import { namedDocumentOriginals } from '../intake/document-originals.js';
 import { imagesFrom, namedOriginals } from '../intake/images.js';
 import { intake } from '../intake/index.js';
 import { idsNamed } from '../intake/post-names.js';
-import { POST, readSiteDescription, SITE_DESCRIPTION_FILE, siteDescription } from '../site-description.js';
+import { readSiteDescription, SITE_DESCRIPTION_FILE, siteDescription } from '../site-description.js';
 import { draftFile, pathProblem, unsavedImage } from './draft.js';
 
 // How long a draft nobody has touched stays on the preview.

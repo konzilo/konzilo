@@ -10,7 +10,8 @@ import { START_PAGE } from '../format/start-page.js';
 import { metaLineProblems, metaLineVariables } from '../meta-line.js';
 import { templateProblems, variablesOf } from '../metadata-templates.js';
 import { groupsIn, isSiteTitle, rangeProblem, TYPES } from '../settings-groups.js';
-import { IDENTITY, IMAGE, INSERT, POST, SCHEMA_TYPES } from '../site-description.js';
+import { POST } from '../format/field-kinds.js';
+import { IDENTITY, IMAGE, INSERT, SCHEMA_TYPES } from '../site-description.js';
 import { notOffered, say, undeclaredIn } from './words.js';
 
 const NOT_FOUND = 'notFound';

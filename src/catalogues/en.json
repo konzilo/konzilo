@@ -1891,7 +1891,7 @@
   "refusal.list-where-value": "the field ‘{field}’ is {kind}, not ‘{value}’",
   "refusal.list-where-choice": "the field ‘{field}’ is one of {choices}, not ‘{value}’",
   "refusal.list-where-post": "the field ‘{field}’ chooses a post by its ID or ‘this’, not ‘{value}’",
-  "refusal.list-where-this": "the field ‘{field}’ chooses among {types}, so ‘this’ in a post of {plural} is none it can choose",
+  "refusal.list-where-this": "the field ‘{field}’ chooses among {types}, so ‘this’ in a post of {plural} names a post it cannot choose",
   "refusal.list-related": "{plural} have no terms to relate by",
   "refusal.list-related-post": "a related list of {plural} ranks them by the terms of {taxonomies} they share with this post, and {posts} take none, so it would list nothing; give {posts} a field of terms of {taxonomies} in the site description",
   "refusal.list-related-not-found": "a related list ranks posts by the terms they share with the post it sits in, and the page for addresses not found holds none, so it would list nothing",
