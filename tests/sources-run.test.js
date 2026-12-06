@@ -57,17 +57,33 @@ describe('a run of a data source', () => {
     });
   });
 
-  test('hands the module none of the environment the program that runs it has', async () => {
+  test('hands the module none of the environment the program that runs it has, but the mark of its run', async () => {
     process.env.KONZILO_SOURCE_TEST_SECRET = 'not for the module';
     try {
       const module = moduleOf('environment', 'export const read = () => ({ state: Object.keys(process.env) });');
       const { answer } = await run(module);
       assert.ok(!answer.state.includes('KONZILO_SOURCE_TEST_SECRET'));
       // macOS gives every process its text encoding, whatever its parent hands it.
-      assert.deepEqual(answer.state.filter((name) => name !== 'PATH' && name !== '__CF_USER_TEXT_ENCODING'), []);
+      assert.deepEqual(answer.state.filter((name) => name !== '__CF_USER_TEXT_ENCODING').sort(), ['KONZILO_SOURCE_RUN', 'PATH']);
     } finally {
       delete process.env.KONZILO_SOURCE_TEST_SECRET;
     }
+  });
+
+  test('marks its process, and what that process starts, with a mark that names the run, another for each run', async () => {
+    const module = moduleOf('marked', `
+      import { execFileSync } from 'node:child_process';
+      export function read() {
+        const started = execFileSync(process.execPath, ['-e', 'process.stdout.write(process.env.KONZILO_SOURCE_RUN)'], { encoding: 'utf8' });
+        return { state: { own: process.env.KONZILO_SOURCE_RUN, started } };
+      }
+    `);
+    const first = (await run(module)).answer.state;
+    const second = (await run(module)).answer.state;
+    assert.match(first.own, /^[0-9a-f-]{36}$/);
+    assert.equal(first.started, first.own);
+    assert.equal(second.started, second.own);
+    assert.notEqual(second.own, first.own);
   });
 
   test('gives timeout for a module that runs past the limit, and leaves nothing it started running', async () => {
@@ -210,46 +226,80 @@ describe('a run of a data source', () => {
 
 describe('what a run left over in the container', () => {
   // A folder as /proc lays out the processes: each by its ID, with its `stat`, of which the
-  // parent's ID is the fourth field, after a name in brackets that may hold spaces and brackets.
+  // parent's ID is the fourth field, after a name in brackets that may hold spaces and brackets,
+  // and its `environ`, its environment as it started, each variable ended by a NUL, or none where
+  // it may not be read, as a process of another user's.
   const processes = (tree) => {
     const proc = mkdtempSync(join(folder, 'proc-'));
     mkdirSync(join(proc, 'self'));
-    for (const [pid, [name, parent]] of Object.entries(tree)) {
+    for (const [pid, [name, parent, environment]] of Object.entries(tree)) {
       mkdirSync(join(proc, pid));
       writeFileSync(join(proc, pid, 'stat'), `${pid} (${name}) S ${parent} ${pid} ${pid} 0 -1 4194560 0 0\n`);
+      if (environment !== undefined) writeFileSync(join(proc, pid, 'environ'), environment.map((line) => `${line}\0`).join(''));
     }
     return proc;
   };
-
-  test('is ended, every process but the container\'s first, the program and its own, and what is run in the container from outside', () => {
-    const proc = processes({
-      1: ['docker-init', 0],
-      7: ['node', 1],
-      8: ['sh', 7],
-      20: ['node', 1],
-      21: ['sleep', 20],
-      30: ['test', 0],
-      31: ['sh', 30],
-      40: ['a (strange) name)', 1],
-    });
+  const RUN = 'KONZILO_SOURCE_RUN=0b7e2c1a-5d1f-4c3e-9a8b-2f6d4e1c7a90';
+  const ended = (proc) => {
     const killed = [];
-    endLeftOver({ proc, self: 7, kill: (pid, signal) => {
+    endLeftOver({ proc, kill: (pid, signal) => {
       killed.push([pid, signal]);
       rmSync(join(proc, String(pid)), { recursive: true });
     } });
-    assert.deepEqual(killed.sort(([a], [b]) => a - b), [[20, 'SIGKILL'], [21, 'SIGKILL'], [40, 'SIGKILL']]);
+    return killed.sort(([a], [b]) => a - b);
+  };
+
+  test('in a container shared under a supervisor, is ended, a process the run left under its own and one the first process took in, and nothing else', () => {
+    const proc = processes({
+      1: ['tini', 0, ['PATH=/usr/bin']],
+      2: ['supervisord', 1, ['PATH=/usr/bin']],
+      3: ['forgejo', 2, ['PATH=/usr/bin', 'USER=git']],
+      4: ['caddy', 2, ['PATH=/usr/bin']],
+      5: ['node', 2, ['PATH=/usr/bin']],
+      7: ['node', 2, ['PATH=/usr/bin']],
+      20: ['node', 1, ['PATH=/usr/bin', RUN]],
+      21: ['sleep', 20, ['PATH=/usr/bin', RUN]],
+      30: ['a (strange) name)', 1, [RUN, 'PATH=/usr/bin']],
+      40: ['test', 0, ['PATH=/usr/bin']],
+      50: ['runuser', 1],
+    });
+    assert.deepEqual(ended(proc), [[20, 'SIGKILL'], [21, 'SIGKILL'], [30, 'SIGKILL']]);
+  });
+
+  test('in a container of its own, is ended, while the container\'s first, the program and the health check are spared', () => {
+    const proc = processes({
+      1: ['docker-init', 0, []],
+      7: ['node', 1, ['PATH=/usr/bin']],
+      20: ['node', 1, ['PATH=/usr/bin', RUN]],
+      21: ['sleep', 20, ['PATH=/usr/bin', RUN]],
+      30: ['test', 0, ['PATH=/usr/bin']],
+      31: ['sh', 30, ['PATH=/usr/bin']],
+    });
+    assert.deepEqual(ended(proc), [[20, 'SIGKILL'], [21, 'SIGKILL']]);
+  });
+
+  test('spares what the supervisor starts while the run is going, and a process whose environment only resembles the mark', () => {
+    const proc = processes({
+      1: ['tini', 0, ['PATH=/usr/bin']],
+      2: ['supervisord', 1, ['PATH=/usr/bin']],
+      8: ['caddy', 2, ['PATH=/usr/bin']],
+      9: ['node', 2, ['KONZILO_SOURCE_RUNS=1', 'NOT_KONZILO_SOURCE_RUN=1', 'X=KONZILO_SOURCE_RUN=1']],
+      20: ['node', 1, ['PATH=/usr/bin', RUN]],
+    });
+    assert.deepEqual(ended(proc), [[20, 'SIGKILL']]);
   });
 
   test('is ended again, as long as it starts more, a few rounds at most', () => {
-    const proc = processes({ 1: ['docker-init', 0], 7: ['node', 1], 20: ['node', 1] });
+    const proc = processes({ 1: ['docker-init', 0, []], 7: ['node', 1, []], 20: ['node', 1, [RUN]] });
     let next = 100;
     const killed = [];
-    endLeftOver({ proc, self: 7, kill: (pid) => {
+    endLeftOver({ proc, kill: (pid) => {
       killed.push(pid);
       rmSync(join(proc, String(pid)), { recursive: true });
       if (next < 103) {
         mkdirSync(join(proc, String(next)));
         writeFileSync(join(proc, String(next), 'stat'), `${next} (node) S 1 0 0\n`);
+        writeFileSync(join(proc, String(next), 'environ'), `${RUN}\0`);
         next += 1;
       }
     } });
@@ -257,9 +307,9 @@ describe('what a run left over in the container', () => {
   });
 
   test('passes over a process gone before it was read or ended', () => {
-    const proc = processes({ 1: ['docker-init', 0], 7: ['node', 1], 20: ['node', 1] });
+    const proc = processes({ 1: ['docker-init', 0, []], 7: ['node', 1, []], 20: ['node', 1, [RUN]] });
     mkdirSync(join(proc, '25'));
-    assert.doesNotThrow(() => endLeftOver({ proc, self: 7, kill: () => {
+    assert.doesNotThrow(() => endLeftOver({ proc, kill: () => {
       const error = new Error('no such process');
       error.code = 'ESRCH';
       throw error;

@@ -12,7 +12,8 @@
 // at its start or later, and again whenever that description changes, which it looks for at each
 // run and every few seconds besides, so that a source declared later runs without a restart; while
 // none is declared, it prepares nothing and reaches nothing, and answers a run with `threw`. After
-// each run it ends every process the run left over in the container, lest one read the next run.
+// each run it ends every process the run left over, told by the mark each carries, lest one read
+// the next run, and nothing else, in a container of its own or one it shares with other programs.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
