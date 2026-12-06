@@ -4,8 +4,7 @@
 // typed find, as an internal link's search finds titles (body/link-targets.js); and each chosen post,
 // a deleted one as none. It holds no editor.
 
-import { say } from '../interface-language.js';
-import { matchingTitles } from '../body/link-targets.js';
+import { matchingTitles, stateOf } from '../body/link-targets.js';
 
 // The posts of `titles` of the types named `types`, by ID, each in the order of the list: its entry
 // in the language `language`, the pane's tag on a site in several, where it has one, else the first
@@ -27,14 +26,6 @@ export function postsMatching(among, query, chosen, { most = 50 } = {}) {
   if (query.trim() === '') return offered.slice(0, most);
   return matchingTitles(offered, query, { most });
 }
-
-// Whether a listed post is published, else what it is, in the interface language.
-const stateOf = (entry) => {
-  if (entry.published) return say('body.linkPublished');
-  if (entry.status === 'draft') return say('body.linkDraft');
-  if (entry.status === 'scheduled') return say('body.linkScheduled');
-  return say('body.linkNotPublished');
-};
 
 // What a listed post is: its type, by its label of `labels`, its language where it is another than
 // `language`, the pane's, and its state.

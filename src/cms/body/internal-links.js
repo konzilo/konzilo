@@ -17,15 +17,7 @@ import { isInternal } from '../../format/internal-link.js';
 import { made } from '../elements.js';
 import { say } from '../interface-language.js';
 import { extendLinkTooltip, mappedAfter } from './link-tooltip.js';
-import { hrefTo, isAddress, isDocument, matchingTitles, ownAddressHref, targetOf } from './link-targets.js';
-
-// Whether a listed post or term is published, else what it is: a draft, scheduled, or neither.
-const stateOf = (entry) => {
-  if (entry.published) return say('body.linkPublished');
-  if (entry.status === 'draft') return say('body.linkDraft');
-  if (entry.status === 'scheduled') return say('body.linkScheduled');
-  return say('body.linkNotPublished');
-};
+import { hrefTo, isAddress, isDocument, matchingTitles, ownAddressHref, stateOf, targetOf } from './link-targets.js';
 
 // `titles`: the list as titles.js reads it, { held(), read() }, or null where there is none to
 // ask. `links`: the site's public `hosts`, and what each type and taxonomy a link may lead to is

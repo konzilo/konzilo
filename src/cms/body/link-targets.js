@@ -9,6 +9,7 @@
 import { DOCUMENT } from '../../format/documents.js';
 import { internalAddress, internalHref, isInternal } from '../../format/internal-link.js';
 import rules from '../../format/rules.json' with { type: 'json' };
+import { say } from '../interface-language.js';
 
 // How an address with a scheme the format takes for a link begins: `http://` and `https://` with
 // the host's slashes, `mailto:` and `tel:` without.
@@ -29,6 +30,15 @@ export function isAddress(text) {
 // Whether a listed entry is a document of the document library, which a link leads to with no
 // heading and which is published by the post that links to it.
 export const isDocument = (entry) => entry?.kind === DOCUMENT;
+
+// Whether a listed post or term is published, else what it is: a draft, scheduled, or neither, in
+// the interface language.
+export function stateOf(entry) {
+  if (entry.published) return say('body.linkPublished');
+  if (entry.status === 'draft') return say('body.linkDraft');
+  if (entry.status === 'scheduled') return say('body.linkScheduled');
+  return say('body.linkNotPublished');
+}
 
 // A fragment as a heading gives its anchor: its letters as they are, not percent-encoded.
 const anchorOf = (fragment) => {

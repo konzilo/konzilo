@@ -13,12 +13,13 @@ import rules from '../../format/rules.json' with { type: 'json' };
 import { wordsShown } from '../refusals.js';
 import { say } from '../interface-language.js';
 import { answeringDialog, button, capitalised, checkRow, choices, dialogAnswers, dialogForm, made, selectRow, textRow } from './dialog.js';
-import { listGiven, newList, withoutGone } from './post-list.js';
+import { listGiven, newList, postChoices, withoutGone } from './post-list.js';
 
 const ORDERED = new Set(['number', 'integer', 'date']);
 const OPERATORS = [['=', 'body.listOpIs'], ['!=', 'body.listOpIsNot'], ['<', 'body.listOpBelow'], ['<=', 'body.listOpAtMost'], ['>', 'body.listOpAbove'], ['>=', 'body.listOpAtLeast']];
-// A field of the type `post` chooses the post a condition names, or does not (ADR 0088).
-const CHOOSING = [['=', 'body.listOpChooses'], ['!=', 'body.listOpChoosesNot']];
+// A field of the type `post` that takes several posts includes the post a condition names, or does
+// not; one that takes one post at most is it, or is not (ADR 0088).
+const INCLUDING = [['=', 'body.listOpIncludes'], ['!=', 'body.listOpIncludesNot']];
 const ATTRIBUTES = rules.elements['post-list'].directive.attributes;
 
 const numberRow = (parent, words, { min, max } = {}) => {
@@ -32,7 +33,8 @@ const numberRow = (parent, words, { min, max } = {}) => {
 
 // `posts`: the list of titles with every post in it (titles.js), or null, from which a condition on a
 // field of the type `post` chooses the post it names by search, as the field does, or this post, the
-// one the list sits in; `language`: the tag of the language being edited, or null.
+// one the list sits in, where the field chooses among its type; `language`: the tag of the language
+// being edited, or null.
 export function editPostList({ settings: given = null, lists, within = null, terms = () => Promise.resolve(null), posts = null, language = null, root = document.body }) {
   return new Promise((resolve) => {
     const adding = given === null;
@@ -224,6 +226,8 @@ export function editPostList({ settings: given = null, lists, within = null, ter
       showTerms();
     };
 
+    // How each condition's row reads its value, the value control's own, or its post's.
+    const valueOf = new WeakMap();
     // A condition's value as its field's type takes it.
     const valueControl = (row, field, value) => {
       row.querySelector('.konzilo-post-list-value')?.remove();
@@ -244,24 +248,31 @@ export function editPostList({ settings: given = null, lists, within = null, ter
       if (declared?.type !== 'post') {
         control.setAttribute('aria-label', say('body.listConditionValue'));
         if (value !== undefined) control.value = value;
+        valueOf.set(row, () => control.value);
       }
       row.insertBefore(control, row.querySelector('.konzilo-post-list-condition-remove'));
       return control;
     };
-    // A condition's post, on a field of the type `post`: this post, or one found by search among the
-    // posts of the types the field chooses among, as the field finds them (posts/field.js). Its
-    // `value` is `this` or the post's ID, empty while none is found.
+    // A condition's post, on a field of the type `post`: this post, where the list may name it
+    // (postChoices()), or one found by search among the posts of the types the field chooses among,
+    // as the field finds them (posts/field.js). The row reads `this` or the post's ID, empty while
+    // none is found.
     const postChoice = (row, declared, value) => {
       const control = made('span', 'konzilo-post-list-value konzilo-post-list-choice', row);
-      const which = made('select', 'konzilo-post-list-which', control);
-      which.setAttribute('aria-label', say('body.listConditionValue'));
-      choices(which, [['this', say('body.listChoiceThis')], ['post', say('body.listChoicePost')]]);
-      which.value = value === undefined || value === 'this' ? 'this' : 'post';
-      const host = made('span', 'konzilo-post-list-post', control);
+      const offered = postChoices(declared, within, value);
       let id = value === undefined || value === 'this' ? '' : value;
-      host.hidden = which.value === 'this';
-      which.addEventListener('change', () => {
-        host.hidden = which.value === 'this';
+      let which = null;
+      if (offered.includes('this')) {
+        which = made('select', 'konzilo-post-list-which', control);
+        which.setAttribute('aria-label', say('body.listConditionValue'));
+        choices(which, [['this', say('body.listChoiceThis')], ['post', say('body.listChoicePost')]]);
+        which.value = value === undefined || value === 'this' ? 'this' : 'post';
+      }
+      const host = made('span', 'konzilo-post-list-post', control);
+      const thisChosen = () => which !== null && which.value === 'this';
+      host.hidden = thisChosen();
+      which?.addEventListener('change', () => {
+        host.hidden = thisChosen();
       });
       void import('../posts/field.js').then(({ mountPostsField }) => {
         if (dialog.closed()) return;
@@ -271,19 +282,19 @@ export function editPostList({ settings: given = null, lists, within = null, ter
             id = next;
           },
           titles: posts,
-          label: say('body.listChoicePost'),
+          label: which === null ? say('body.listConditionValue') : say('body.listChoicePost'),
           types: declared.postTypes.map((name) => ({ name, label: lists.types?.[name]?.label ?? name })),
           single: true,
           language,
         });
       });
-      Object.defineProperty(control, 'value', { get: () => (which.value === 'this' ? 'this' : id) });
+      valueOf.set(row, () => (thisChosen() ? 'this' : id));
       return control;
     };
     const operatorChoices = (select, field) => {
       const kind = typeOf()?.fields?.[field]?.type;
-      if (kind === 'post') {
-        choices(select, CHOOSING.map(([op, name]) => [op, say(name)]));
+      if (kind === 'post' && typeOf().fields[field].most !== 1) {
+        choices(select, INCLUDING.map(([op, name]) => [op, say(name)]));
         return;
       }
       choices(select, OPERATORS.filter(([op]) => ORDERED.has(kind) || op === '=' || op === '!=').map(([op, name]) => [op, say(name)]));
@@ -330,7 +341,7 @@ export function editPostList({ settings: given = null, lists, within = null, ter
     const conditionsHeld = () => [...conditionsPart.querySelectorAll('.konzilo-post-list-condition')].map((row) => ({
       field: row.querySelector('.konzilo-post-list-field').value,
       op: row.querySelector('.konzilo-post-list-operator').value,
-      value: row.querySelector('.konzilo-post-list-value').value,
+      value: valueOf.get(row)(),
     }));
 
     // The presentation's options by their declared types, each with its default: none.

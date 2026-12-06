@@ -788,8 +788,8 @@ describe('a site in Compose', () => {
         await openArticle(page, title);
         await bringNear(page, 'group-terms.authors');
         const field = page.locator('section.field[data-key-path="group-terms.authors"]');
-        const chips = () => field.locator('.konzilo-authors-name').allTextContents();
-        await field.locator('.konzilo-authors-name', { hasText: 'Ines Holm' }).waitFor({ timeout: 30_000 });
+        const chips = () => field.locator('.konzilo-chips-name').allTextContents();
+        await field.locator('.konzilo-chips-name', { hasText: 'Ines Holm' }).waitFor({ timeout: 30_000 });
         if ((await chips()).includes('Rafael Berg')) {
           await field.getByRole('button', { name: 'Remove Rafael Berg' }).click();
         }
@@ -822,14 +822,14 @@ describe('a site in Compose', () => {
         assert.equal(made.author?.login ?? made.commit.author.name, 'anna');
 
         // Clear of the form's toolbar, which stays at the top of the pane as it scrolls.
-        await field.locator('.konzilo-authors-chip').first().evaluate((chip) => chip.scrollIntoView({ block: 'center' }));
-        const from = await field.locator('.konzilo-authors-chip', { hasText: newName }).boundingBox();
-        const to = await field.locator('.konzilo-authors-chip', { hasText: 'Ines Holm' }).boundingBox();
+        await field.locator('.konzilo-chips-chip').first().evaluate((chip) => chip.scrollIntoView({ block: 'center' }));
+        const from = await field.locator('.konzilo-chips-chip', { hasText: newName }).boundingBox();
+        const to = await field.locator('.konzilo-chips-chip', { hasText: 'Ines Holm' }).boundingBox();
         await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
         await page.mouse.down();
         await page.mouse.move(from.x + from.width / 2 - 8, from.y + from.height / 2 + 2, { steps: 3 });
         await page.mouse.move(to.x + 6, to.y + to.height / 2, { steps: 8 });
-        await field.locator('.konzilo-authors-chip[data-drop="before"]').waitFor();
+        await field.locator('.konzilo-chips-chip[data-drop="before"]').waitFor();
         await page.mouse.up();
         assert.deepEqual(await chips(), [newName, 'Ines Holm', 'Rafael Berg']);
         await page.getByRole('button', { name: 'Save', exact: true }).click();

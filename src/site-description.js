@@ -341,7 +341,7 @@ export function siteDescription(declared, groups = coreSettingsGroups(), fromSit
 // against it:
 //
 //   { types: { <type>: { plural, taxonomies: [ { name, label } ], ranks: [ <taxonomy> ],
-//                        fields: { <field>: { type, options } } } },
+//                        fields: { <field>: { type, options, postTypes, most } } } },
 //     presentations: { <presentation>: { options: [ { name, type, options, required } ] } } }
 //
 // A type's plural and its taxonomies' labels are in British English, as the
@@ -351,7 +351,8 @@ export function siteDescription(declared, groups = coreSettingsGroups(), fromSit
 // of them listing nothing; its
 // fields are those a list filters on and orders by, `date` and `modified`, of
 // the type `date`, and the site's own: `text`, `choice` (a
-// select, with its options), `boolean`, `number`, `integer` or `date`. A
+// select, with its options), `boolean`, `number`, `integer`, `date` or `post`
+// (with the types it chooses among and the most posts it takes, null for no limit). A
 // presentation's options are of the type `string`, `integer` or `boolean`,
 // a select's with its options.
 export function postListModel({ types, presentations }) {
@@ -362,7 +363,7 @@ export function postListModel({ types, presentations }) {
   };
   const fieldOf = (field) => {
     if (field.kind === 'date' || field.kind === 'modified') return { type: 'date' };
-    if (field.kind === POST) return { type: POST, [POST_TYPES]: [...field[POST_TYPES]] };
+    if (field.kind === POST) return { type: POST, [POST_TYPES]: [...field[POST_TYPES]], most: field.most };
     if (field.control === 'select') return { type: 'choice', options: field.options ?? [] };
     return { type: field.type === 'string' ? 'text' : field.type };
   };

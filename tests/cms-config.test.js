@@ -1082,6 +1082,13 @@ describe('a field of the type post', () => {
     assert.deepEqual(swedish.types, [{ name: 'industry', label: 'Bransch' }]);
   });
 
+  test('gives a post list\'s dialog and sentence the types it chooses among and how many it takes', () => {
+    const config = made({ types: { ...types, study: { ...types.study, elements: ['paragraph', 'post-list'] } }, presentations: { list: { label: 'List' } } });
+    const { lists } = field(config.collections.find(({ name }) => name === 'studies').fields, 'body');
+    assert.deepEqual([lists.types.study.fields.industry.postTypes, lists.types.study.fields.industry.most], [['industry'], 1]);
+    assert.deepEqual([lists.types.study.fields.speakers.postTypes, lists.types.study.fields.speakers.most], [['speaker', 'industry'], null]);
+  });
+
   test('stands among a built-in type\'s own fields, in the core\'s group', () => {
     const config = made({ types: { ...types, article: { collection: 'articles', address: '/news/{slug}/', elements: ['paragraph'], fields: { industry: { label: 'Industry', type: 'post', control: 'post', postTypes: ['industry'] } } } } });
     const own = config.collections.find(({ name }) => name === 'articles').fields.find(({ name }) => name === 'group-own');

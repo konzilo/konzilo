@@ -54,3 +54,12 @@ export function titlesFrom({ credential, ask = fetching(), now = Date.now, fresh
     },
   };
 }
+
+// The page's one list with every post in it, which every field that chooses posts reads, a body's
+// post lists and each field of the type `post` (ADR 0088), so that the page asks for it once: made
+// with `options` (titlesFrom()) on the first call, and the same list on each after.
+let everyPost = null;
+export function titlesWithEveryPost(options) {
+  everyPost ??= titlesFrom({ ...options, every: true });
+  return everyPost;
+}
