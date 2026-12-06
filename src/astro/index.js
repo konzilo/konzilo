@@ -302,8 +302,8 @@ const OBJECTION = rules.elements['consent-objection'].directive;
 
 // The module Body.astro's post lists take the site from (post-lists.js):
 // `presentations`, each presentation's component by its name, and `site`,
-// what a list needs of the site description: each type's collection, fields
-// of terms and fields a list filters on, each taxonomy with an address, its
+// what a list needs of the site description: each type's name, collection, fields
+// of terms and fields a list filters on, those of the type `post` among them, each taxonomy with an address, its
 // collection, its address and the types its terms' pages list, what a list
 // may name and the site's language. A post's address, and a list's text
 // where it matches nothing, are in the post's language (site-languages.js,
@@ -313,9 +313,12 @@ const POST_LISTS = 'virtual:konzilo/post-lists';
 function postListModule(root, components, described) {
   const names = Object.keys(components);
   const types = described ? Object.fromEntries(Object.values(described.types).map((type) => [type.name, {
+    name: type.name,
     collection: type.collection,
     terms: type.fields.filter((field) => field.kind === 'terms' && field.taxonomy).map((field) => ({ field: field.name, taxonomy: field.taxonomy.name })),
-    fields: type.fields.filter((field) => ['date', 'modified', 'meta'].includes(field.kind)).map((field) => field.name),
+    fields: type.fields.filter((field) => ['date', 'modified', 'meta', 'post'].includes(field.kind)).map((field) => field.name),
+    // Its fields of the type `post`, which a list filters on by the content files they choose.
+    choices: type.fields.filter((field) => field.kind === 'post').map((field) => field.name),
   }])) : {};
   // A taxonomy with an address: its terms' pages list the posts
   // of every type that takes it.

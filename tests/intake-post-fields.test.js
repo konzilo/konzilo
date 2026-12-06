@@ -223,3 +223,28 @@ describe('a post list filtered by a field of the type post', () => {
     assert.equal(written(result)['industries/sv-SE/handel.md'].split('---\n\n')[1], listed('industry=industries/sv-SE/energi.md'));
   });
 });
+
+// The seed reads what the intake writes back into source (demo-source.js): a choice by the chosen
+// post's ID, and a post list's condition on such a field by the ID too.
+describe('a field of the type post read back into source', () => {
+  test('comes back from what the intake writes as the chosen posts\' IDs, a post list\'s condition among them', async () => {
+    const { sourceFrom } = await import('../src/demo-source.js');
+    const { siteDescription } = await import('../src/site-description.js');
+    const listing = { ...site, types: { ...site.types, industry: { ...site.types.industry, elements: ['paragraph', 'post-list'] } }, presentations: { list: { label: 'List' } } };
+    const result = run({ ...base, [`industries/${RETAIL}.md`]: industry('Retail', 'retail').replace('Text.', `::post-list{type="study" presentation="list" where="industry=${ENERGY};speakers!=${ADA}"}`), [THE_STUDY]: study({ industry: ENERGY, speakers: [ADA, RETAIL] }) }, listing);
+    assert.deepEqual(result.refusals, []);
+    const published = result.files.filter(({ path }) => path.endsWith('.md')).map(({ path, contents }) => ({ path, content: contents }));
+    const source = sourceFrom(siteDescription(listing), published);
+    const idOf = (path) => /([0-9a-f]{12})\.md$/.exec(source.find((file) => file.content.includes(`slug: "${path}"`) || file.content.includes(`slug: ${path}\n`)).path)[1];
+    const studyFile = source.find(({ path }) => path.startsWith('studies/')).content;
+    assert.match(studyFile, new RegExp(`^industry: "?${idOf('energy')}"?$`, 'm'));
+    assert.match(studyFile, new RegExp(`^speakers:\\n  - "?${idOf('ada-lind')}"?\\n  - "?${idOf('retail')}"?$|^speakers: \\["?${idOf('ada-lind')}"?, ?"?${idOf('retail')}"?\\]$`, 'm'));
+    const retailFile = source.find(({ path }) => path === `industries/${idOf('retail')}.md`).content;
+    assert.match(retailFile, new RegExp(`where="industry=${idOf('energy')};speakers!=${idOf('ada-lind')}"`));
+    // And the intake takes that source back to the same content.
+    const again = run(Object.fromEntries(source.map(({ path, content }) => [path, content])), listing);
+    assert.deepEqual(again.refusals, []);
+    assert.equal(written(again)['studies/wind.md'], written(result)['studies/wind.md']);
+    assert.equal(written(again)['industries/retail.md'], written(result)['industries/retail.md']);
+  });
+});

@@ -21,7 +21,7 @@ import { namedDocumentOriginals } from '../intake/document-originals.js';
 import { imagesFrom, namedOriginals } from '../intake/images.js';
 import { intake } from '../intake/index.js';
 import { idsNamed } from '../intake/post-names.js';
-import { readSiteDescription, SITE_DESCRIPTION_FILE, siteDescription } from '../site-description.js';
+import { POST, readSiteDescription, SITE_DESCRIPTION_FILE, siteDescription } from '../site-description.js';
 import { draftFile, pathProblem, unsavedImage } from './draft.js';
 
 // How long a draft nobody has touched stays on the preview.
@@ -32,11 +32,11 @@ const JUST_UPLOADED = 1000;
 const NAMED_IMAGE = /\/media\/([^\s)"'>?#\\]+)/g;
 
 // The IDs a draft at `path` names, `fields` its form's values, its body among them: each document
-// its fields of kind `document` name, and whatever a link in its body leads to by ID, as
-// post-names.js reads them.
+// its fields of kind `document` name, each post its fields of the type `post` choose, and whatever
+// a link in its body leads to by ID, as post-names.js reads them.
 function draftNames(site, path, fields) {
   const type = Object.values(site.types).find(({ collection }) => collection === path.split('/')[0]);
-  const documentFields = (type?.fields ?? []).filter(({ kind }) => kind === DOCUMENT).map(({ name }) => name);
+  const documentFields = (type?.fields ?? []).filter(({ kind }) => kind === DOCUMENT || kind === POST).map(({ name }) => name);
   return idsNamed(fields, typeof fields.body === 'string' ? fields.body : '', documentFields);
 }
 

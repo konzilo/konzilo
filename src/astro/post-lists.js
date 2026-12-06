@@ -41,6 +41,7 @@ import { relatedPoints } from '../format/built-in-types.js';
 import rules from '../format/rules.json' with { type: 'json' };
 import { evaluate, pageCount, wholeList } from '../post-lists.js';
 import { coreSettingsGroups } from '../settings-groups.js';
+import { fileOfEntry } from './chosen-posts.js';
 import { documentsOf } from './documents.js';
 import { describedSite, entryAddress, entryLanguage, entryName, isStartEntry, siteLanguages } from './languages.js';
 import { postListsIn } from './reader.js';
@@ -507,15 +508,19 @@ function currentPost(entry) {
 }
 
 // An entry as the evaluator takes a listable post: its slug, its title, its
-// terms by taxonomy and the fields a list filters on and orders by. A term
-// is its slug, within its language's folder on a site in several languages,
-// as a list in a post in that language names it.
+// content file, its terms by taxonomy and the fields a list filters on and
+// orders by. A term is its slug, within its language's folder on a site in
+// several languages, as a list in a post in that language names it; a field
+// of the type `post` the content files of the posts it chooses, as a list's
+// condition names one (ADR 0088).
 function listablePost(entry, type) {
   const languages = siteLanguages();
+  const choices = new Set(type.choices ?? []);
   return {
     id: entry.id,
     title: entry.data.title,
+    file: fileOfEntry(type, entry.id, languages),
     terms: Object.fromEntries(type.terms.map(({ field, taxonomy }) => [taxonomy, (entry.data[field] ?? []).map((reference) => entryName(reference.id, languages))])),
-    fields: Object.fromEntries(type.fields.map((field) => [field, entry.data[field]])),
+    fields: Object.fromEntries(type.fields.map((field) => [field, choices.has(field) ? [entry.data[field] ?? []].flat().map(({ file }) => file) : entry.data[field]])),
   };
 }
