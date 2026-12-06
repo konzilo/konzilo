@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A post's field of the site's own may choose other posts of the site, such as a case study's industry or a talk's speakers (ADR 0088, `content-format.md`, *Posts that choose posts*). The site description declares it as `{ "type": "post", "control": "post" }`, names the types it chooses among under `postTypes`, every type with an address where it names none, a type without an address among them, and how many it takes under `most`; a built-in type takes it too. The source file holds each chosen post by its ID, so a new title, slug or parent of the post changes nothing there, and the next build writes each choice as its title in the post's language, its current address and its content file. A choice without a page in the post's language now, a draft, a deleted post or one with no translation there, is left out with a warning naming the field and the post on *Publishing*, and the post is published; deleting a chosen post is never refused for it, and restoring it brings the choice back. A value that is no ID, more posts than `most`, and none where the field is required refuse the post, naming the field. On a site in several languages the field holds the same choice in every language unless it declares `"translated": true`. Thomas may veto the key `postTypes`, what a choice is written as, the warnings, and the other choices ADR 0088's status names.
+- The editor shows such a field as a search among the posts of its types, each by its title, its type, its language where it is another, and whether it is published, a draft or scheduled, the chosen posts as chips in the order chosen, which move by dragging or the arrow keys; a chosen post since deleted shows as such (ADR 0088). A field of one post holds one, which a new choice replaces.
+- A template reads a chosen post's title and address from the field itself, and the chosen posts' entries, in the order chosen, through `chosenPosts(entry, field)` from `@kntnt/konzilo/astro/chosen-posts`, so that it shows what it needs of each, such as a speaker's picture and role (ADR 0088).
+- A post list filters by such a field: `where="industry=<ID>"` lists the posts whose field chooses that post, `where="industry!=<ID>"` those whose does not, and `where="industry=this"` those whose field chooses the post the list sits in, such as the case studies on an industry's page (ADR 0039, ADR 0088). The list's dialog chooses the post by the same search, or *This post*, and its sentence says *Industry chooses Energy*. A list whose `this` sits in a post of a type the field does not choose among is refused. Thomas may veto the word `this` and the operators' meaning.
+- A data source's answer may give such a field as one ID or a list of them, as it gives a field of terms (ADR 0087).
+
 ## [0.30.1] – 2026-12-06
 
 ### Fixed

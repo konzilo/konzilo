@@ -31,6 +31,26 @@ docker compose down                 # stops it, and keeps what is saved
 
 The template's `site-description.json` is the demo model, in British English (`"language": "en_GB"`), with one form, `contact`, which a page of the demo content places, and one type of the site's own as a sample, the report, whose field `documents` names documents of the document library, and whose page, `src/pages/[...report].astro`, lists them as links, each with its type and size after it, through Konzilo's `documentsOf()`. The demo content holds no report. `demo-content/` holds what that model's content files look like, as `content-format.md` describes them.
 
+## A field that chooses posts
+
+A post's field of the type `post` chooses other posts of the site, held by their IDs, which follow their titles and addresses ([`content-format.md`](../content-format.md#posts-that-choose-posts), [ADR 0088](../docs/adr/0088-let-a-posts-field-choose-other-posts-by-their-ids.md)). A report that names the pages it is about would declare, among the report's fields in `site-description.json`:
+
+```json
+"about": { "label": { "en": "About", "sv": "Om" }, "type": "post", "control": "post", "postTypes": ["page"] }
+```
+
+The editor shows it as a search among the pages, by title, and the build writes each choice as its title, address and content file, which a template links to, and whose entry Konzilo's `chosenPosts()` gives, such as for a speaker's name and picture:
+
+```astro
+---
+import { chosenPosts } from '@kntnt/konzilo/astro/chosen-posts';
+const pages = await chosenPosts(report, 'about');
+---
+<ul>{pages.map(({ entry, url }) => <li><a href={url}>{entry.data.title}</a></li>)}</ul>
+```
+
+A choice that has no page now is left out with a warning on *Publishing*, and the report is published. A post list filters by such a field, `where="about=this"` in a page's body listing the reports about it.
+
 ## The start page
 
 An Admin may choose a page as the start page in the editor's *Site settings*, under *Start page*, and edit it as any page. `src/pages/[...start].astro` draws it at the root, through Konzilo's `Body`, from the `entry` that Konzilo's `startPages()` gives it, a canvas without header and footer, and its post list's later pages at `/page/2/` and on; where none is chosen, as on a site in several languages, it draws the template's own start page, the newest articles ([ADR 0033](../docs/adr/0033-keep-menus-settings-and-the-sites-identity-in-files-an-admin-edits.md)). A site whose start route draws only a page of its own shows that, and the chosen page nowhere, so a design's start route draws `entry` where it has one.
