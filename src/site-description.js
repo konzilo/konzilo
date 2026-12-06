@@ -15,6 +15,7 @@ import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STR
 import { datasetsOf, DATASETS_FOLDER } from './format/datasets.js';
 import { sourcesOf } from './format/sources.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from './format/documents.js';
+import { isOwnField, POST } from './format/field-kinds.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
 import { suffixTakenIn } from './format/public-suffixes.js';
 import { readComponents, withComponents } from './format/components.js';
@@ -90,9 +91,6 @@ export const SETTING_TYPES = Object.freeze({
   insert: Object.freeze(['insert']),
   image: Object.freeze(['image']),
 });
-
-// The type of a setting that chooses a post.
-export const POST = 'post';
 
 // The type of a setting that chooses an insert, and the key by which it names the
 // type it chooses among.
@@ -271,15 +269,15 @@ const results = new WeakSet();
 // (site-repository.js), with the labels it gives them under `componentLabels`,
 // and its own after them; null where the description is read without what it
 // takes. `componentChecks` is the module that checks what they hold, a
-// package's or the site's own. Each field is { name, kind, required } and what its
-// kind needs: `date`, `modified`, `excerpt` and `image`, the core's own; `seo`
-// ({ keys }, SEO_KEYS), Konzilo's own; `terms` ({ taxonomy }), `meta`
-// ({ label, type, control, options, optionLabels, translated }), `document` ({ label, type,
-// control, most, translated }) or `post` ({ label, type, control, most, postTypes, translated },
-// postTypes the names of the types it chooses among), a field of the site's own, a select's `options` its values and
-// `optionLabels` each value's label, one text or texts by locale (labelledOptions()),
-// `translated` whether it is written per language or holds the same value in every language
-// (fieldTranslated()). `images`
+// package's or the site's own. Each field is { name, kind, required } and what its kind
+// needs: `date`, `modified`, `excerpt` and `image`, the core's own; `seo` ({ keys },
+// SEO_KEYS), Konzilo's own; `terms` ({ taxonomy }), `meta` ({ label, type, control,
+// options, optionLabels, translated }), `document` ({ label, type, control, most,
+// translated }) or `post` ({ label, type, control, most, postTypes, translated }, postTypes
+// the names of the types it chooses among), a field of the site's own, a select's `options`
+// its values and `optionLabels` each value's label, one text or texts by locale
+// (labelledOptions()), `translated` whether it is written per language or holds the same
+// value in every language (fieldTranslated()). `images`
 // gives the widths uploads are checked against: an image narrower than the
 // smallest is refused, one narrower than the display width the site usually
 // shows images at is warned about. A menu is a place in the site's design,
@@ -1393,7 +1391,7 @@ function ownFieldsOf(types, languages, problems) {
   const builtIn = Object.values(types).filter((one) => one?.builtIn);
   const owners = new Map();
   for (const type of builtIn) {
-    for (const field of type.fields.filter((one) => one.kind === 'meta' || one.kind === POST)) {
+    for (const field of type.fields.filter(isOwnField)) {
       const first = owners.get(field.name);
       if (!first) {
         owners.set(field.name, { type: type.name, translated: field.translated });

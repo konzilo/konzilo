@@ -1891,7 +1891,7 @@
   "refusal.list-where-value": "fältet ”{field}” är {kind}, inte ”{value}”",
   "refusal.list-where-choice": "fältet ”{field}” är ett av {choices}, inte ”{value}”",
   "refusal.list-where-post": "fältet ”{field}” väljer ett inlägg med dess ID eller ”this”, inte ”{value}”",
-  "refusal.list-where-this": "fältet ”{field}” väljer bland {types}, så ”this” i ett inlägg av {plural} är inget det kan välja",
+  "refusal.list-where-this": "fältet ”{field}” väljer bland {types}, så ”this” i ett inlägg av {plural} anger ett inlägg som det inte kan välja",
   "refusal.list-related": "{plural} har inga termer att relatera efter",
   "refusal.list-related-post": "en relaterad lista av {plural} rangordnar dem efter de termer ur {taxonomies} som de delar med detta inlägg, och {posts} tar inga sådana, så den skulle inte lista något; ge {posts} ett fält med termer ur {taxonomies} i webbplatsbeskrivningen",
   "refusal.list-related-not-found": "en relaterad lista rangordnar inlägg efter de termer de delar med det inlägg den står i, och sidan för adresser som inte finns har inga, så den skulle inte lista något",

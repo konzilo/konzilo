@@ -25,7 +25,8 @@ import declaration from './format/settings-groups.json' with { type: 'json' };
 import { metaLineProblems, metaLineVariables } from './meta-line.js';
 import { templateProblems, variablesOf } from './metadata-templates.js';
 import { ARTICLE, BUILT_IN_TYPES, CANVAS, followsParts, isArticle, PAGE } from './format/built-in-types.js';
-import { fieldName, IDENTITY, IMAGE, ownField, POST, SCHEMA_TYPES, translatedOf } from './site-description.js';
+import { POST } from './format/field-kinds.js';
+import { fieldName, IDENTITY, IMAGE, ownField, SCHEMA_TYPES, translatedOf } from './site-description.js';
 
 // The kinds of post type a per-type part may be limited to: those with an
 // address, whose posts have a page, and those with a date.

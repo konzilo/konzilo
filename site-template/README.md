@@ -39,7 +39,7 @@ A post's field of the type `post` chooses other posts of the site, held by their
 "about": { "label": { "en": "About", "sv": "Om" }, "type": "post", "control": "post", "postTypes": ["page"] }
 ```
 
-The editor shows it as a search among the pages, by title, and the build writes each choice as its title, address and content file, which a template links to, and whose entry Konzilo's `chosenPosts()` gives, such as for a speaker's name and picture:
+The editor shows it as a search among the pages, by title, and the build writes each choice as its title, address and content file, which a template links to, and whose entry Konzilo's `chosenPosts()` gives, for whatever else a template shows of each chosen page, such as its title or its excerpt:
 
 ```astro
 ---
