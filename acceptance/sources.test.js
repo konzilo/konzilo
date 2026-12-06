@@ -3,11 +3,11 @@
 // an outside address: a site that declares no source has `sources` prepare nothing and run
 // nothing; once it declares sources, `sources` prepares the site's code without a restart, and a
 // run handed in by the service for editors, through the folder the two alone share, comes back
-// whole, or as `threw` or `too-large`; a process the module starts in a session of its own does not
-// outlive the run; a source's fetch reaches the host the setting names, and neither a private
-// address nor one a redirect leads there; and the container holds no credential, none of the
-// service's data, no network to the site's other containers, and no source's settings but those of
-// the run; and the service for editors runs a source at its interval and writes what it gives in
+// whole, or as `threw` or `too-large`; a process the module starts, in a session of its own or
+// not, does not outlive the run, while what the run did not start runs on; a source's fetch
+// reaches the host the setting names, and neither a private address nor one a redirect leads
+// there; and the container holds no credential, none of the service's data, no network to the
+// site's other containers, and no source's settings but those of the run; and the service for editors runs a source at its interval and writes what it gives in
 // one commit under the source's own account, and a run that changes nothing writes none.
 
 import assert from 'node:assert/strict';
@@ -58,8 +58,10 @@ const MODULES = {
   large: 'export const read = () => ({ state: null, posts: [{ key: \'k\', body: \'x\'.repeat(10_000_001) }] });',
   detached: `import { spawn } from 'node:child_process';
   export function read() {
-    const left = spawn('sleep', ['600'], { stdio: 'ignore', detached: true });
+    // A shell in a session of its own, with a process of its own under it, and one under the run.
+    const left = spawn('sh', ['-c', 'sleep 600 & wait'], { stdio: 'ignore', detached: true });
     left.unref();
+    spawn('sleep', ['600'], { stdio: 'ignore' }).unref();
     return { state: left.pid };
   }`,
 };
@@ -168,16 +170,31 @@ describe('data sources', () => {
     assert.deepEqual(large.reasons.map(({ at, reason }) => [at, reason.name]), [['answer', 'sourceAnswer.tooLargeAnswer']]);
   }, { timeout: 180_000 });
 
-  test('a process the module starts in a session of its own does not outlive the run', async () => {
+  test('a process the module starts, in a session of its own or not, does not outlive the run, while what the run did not start runs on', async () => {
+    // The processes in the container, by their IDs, with their command lines and whether each
+    // carries a run's mark (src/sources/run.js).
+    const processes = () => JSON.parse(site.compose('exec', '-T', 'sources', 'node', '--input-type=module', '-e', [
+      'const { readdirSync, readFileSync } = await import(\'node:fs\');',
+      'const read = (pid, file) => { try { return readFileSync(`/proc/${pid}/${file}`, \'latin1\').split(\'\\0\'); } catch { return []; } };',
+      'process.stdout.write(JSON.stringify(readdirSync(\'/proc\').filter((name) => /^\\d+$/.test(name)).map((pid) => ({ pid: Number(pid), command: read(pid, \'cmdline\').join(\' \').trim(), marked: read(pid, \'environ\').some((line) => line.startsWith(\'KONZILO_SOURCE_RUN=\')) }))));',
+    ].join('\n')));
+    const marked = () => processes().filter((one) => one.marked);
+    const spared = () => processes().filter(({ command }) => command === 'sleep 600');
+    // A program of the container's that the run did not start, run in it from outside.
+    site.compose('exec', '-d', 'sources', 'sleep', '600');
+    for (const started = Date.now() + 5000; spared().length === 0; await new Promise((go) => setTimeout(go, 250))) assert.ok(Date.now() < started, 'the program started in time');
     const { state: pid } = run({ name: 'detached' }).answer;
     assert.ok(Number.isInteger(pid));
-    // Once whatever took it in has reaped it.
+    // Once whatever took them in has reaped them.
     const deadline = Date.now() + 5000;
-    while (succeeds('sources', 'test', '-e', `/proc/${pid}`)) {
-      assert.ok(Date.now() < deadline, `process ${pid} left running after the run`);
+    while (succeeds('sources', 'test', '-e', `/proc/${pid}`) || marked().length > 0) {
+      assert.ok(Date.now() < deadline, `processes of the run left running after it: ${JSON.stringify(marked())}`);
       await new Promise((go) => setTimeout(go, 250));
     }
     assert.match(site.compose('top', 'sources'), /konzilo-sources/, 'the program itself runs on');
+    const [left] = spared();
+    assert.ok(left, 'what the run did not start runs on');
+    site.compose('exec', '-T', 'sources', 'kill', String(left.pid));
   }, { timeout: 180_000 });
 
   test('a source\'s fetch reaches the host the setting names, and neither a private address nor a redirect to one', () => {
@@ -189,8 +206,8 @@ describe('data sources', () => {
 
   test('the container holds no credential, none of the service\'s data, no way to the site\'s other containers, and no other source\'s settings', () => {
     const { state } = run({ name: 'probe', settings: { apiKey: 'probe-key' } }).answer;
-    // The module's own process has nothing of the program's environment.
-    assert.deepEqual(Object.keys(state.environment).filter((name) => name !== 'PATH'), []);
+    // The module's own process has nothing of the program's environment, but the mark of its run.
+    assert.deepEqual(Object.keys(state.environment).sort(), ['KONZILO_SOURCE_RUN', 'PATH']);
     assert.deepEqual(state.settings, { apiKey: 'probe-key' });
     assert.deepEqual(state.handIn, [], 'the run, with its settings, taken as it was read');
     assert.deepEqual(state.folders, []);

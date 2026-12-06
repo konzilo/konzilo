@@ -1,11 +1,13 @@
 // One run of a data source's module (ADR 0044), in a process of its own, child.js, started in a
-// process group of its own with nothing of this program's environment, and ended with every
-// process it started once it has answered or at the time a run may take, so that a run leaves
-// nothing running into the next. A process the module started in a session of its own leaves that
-// group, so the container's program also ends, after each run, every process in the container
-// that is not its own (endLeftOver()), lest one read the next run, with another source's settings.
+// process group of its own with nothing of this program's environment but the mark of its run, and
+// ended with every process it started once it has answered or at the time a run may take, so that
+// a run leaves nothing running into the next. A process the module started in a session of its own
+// leaves that group, so the container's program also ends, after each run, every process in the
+// container that carries the mark (endLeftOver()), lest one read the next run, with another
+// source's settings, and nothing else, so that `sources` may share a container with other programs.
 
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +17,12 @@ import { ANSWER_FAILURES, answerJson, MOST_ANSWER_BYTES } from '../format/source
 import { RUN_TIME } from './failures.js';
 
 const CHILD = fileURLToPath(new URL('./child.js', import.meta.url));
+
+// The variable in a run's environment that marks each process of the run, named so that no other
+// program's is mistaken for it, its value naming the run. A process inherits its parent's
+// environment, so every process the module starts carries it, one in a session of its own too,
+// unless the module hands it an environment without it.
+export const RUN_MARK = 'KONZILO_SOURCE_RUN';
 
 // The time a run may take, its fetches and its answer whole (failures.js).
 export { RUN_TIME };
@@ -58,7 +66,7 @@ function resultOf(told) {
 // `invalid`, as checkAnswer() names them, or { failure } for `timeout`.
 export function runSource({ module, state, settings, now, cwd, privateHosts = [], timeLimit = RUN_TIME, most = MOST_ANSWER_BYTES, afterRun = () => {} }) {
   return new Promise((done) => {
-    const child = spawn(process.execPath, [CHILD], { cwd, detached: true, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { PATH: process.env.PATH }, serialization: 'advanced' });
+    const child = spawn(process.execPath, [CHILD], { cwd, detached: true, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { PATH: process.env.PATH, [RUN_MARK]: randomUUID() }, serialization: 'advanced' });
     let result = null;
     const end = (given) => {
       result ??= given;
@@ -90,48 +98,34 @@ export function runSource({ module, state, settings, now, cwd, privateHosts = []
 // The most rounds endLeftOver() takes, for a process that starts others as fast as they are ended.
 const ROUNDS = 10;
 
-// The processes /proc lists, `proc`, each by its ID with its parent's, as its `stat` names it after
-// the process's name in brackets, which may hold spaces and brackets itself. One gone before it is
-// read is passed over.
+// The IDs of the processes /proc lists, `proc`.
 function processesIn(proc) {
-  const parents = new Map();
-  for (const name of readdirSync(proc)) {
-    if (!/^\d+$/.test(name)) continue;
-    let stat;
-    try {
-      stat = readFileSync(join(proc, name, 'stat'), 'utf8');
-    } catch {
-      continue;
-    }
-    const parent = Number(stat.slice(stat.lastIndexOf(')') + 1).trim().split(/\s+/)[1]);
-    if (Number.isInteger(parent)) parents.set(Number(name), parent);
-  }
-  return parents;
+  return readdirSync(proc).filter((name) => /^\d+$/.test(name)).map(Number);
 }
 
-// Ends, in the container `sources`, every process a run left over: each but the container's first,
-// PID 1, this program, `self`, and what it started, and what is run in the container from outside,
-// such as its health check, whose parent is outside the container and so 0 within it. A process
-// the module started in a session of its own lives on its own once the run's process has ended,
-// and the first process takes it in, so it is ended as a child of PID 1's. Round after round, while
-// a round finds one, `ROUNDS` at most. `proc`: where the processes are listed. `kill`: what ends a
-// process, as process.kill() does.
-export function endLeftOver({ proc = '/proc', self = process.pid, kill = process.kill.bind(process) } = {}) {
+// Whether a process carries the mark of a run, by its environment as it started, which /proc gives
+// for a process of the program's own user alone: one that may not be read, or is gone, carries none.
+function marked(proc, pid) {
+  let environment;
+  try {
+    environment = readFileSync(join(proc, String(pid), 'environ'), 'latin1');
+  } catch {
+    return false;
+  }
+  return environment.split('\0').some((line) => line.startsWith(`${RUN_MARK}=`));
+}
+
+// Ends, in the container `sources`, every process a run left over: each that carries the mark of a
+// run, whatever its parent, a process the module started in a session of its own, which the
+// container's first process takes in once the run's process has ended, among them, and nothing
+// else, so that the container's first process, a supervisor and every program under it, the health
+// check and `sources` itself are spared, in a container of their own or a shared one. A run's mark,
+// whichever run it names, since runs go one at a time, so that one an earlier run left over is
+// ended too. Round after round, while a round finds one, `ROUNDS` at most. `proc`: where the
+// processes are listed. `kill`: what ends a process, as process.kill() does.
+export function endLeftOver({ proc = '/proc', kill = process.kill.bind(process) } = {}) {
   for (let round = 0; round < ROUNDS; round += 1) {
-    const parents = processesIn(proc);
-    // Whether a process is the program's own, or run from outside: what it descends from below PID 1.
-    const spared = (pid) => {
-      for (let at = pid, steps = 0; steps <= parents.size; steps += 1) {
-        if (at === self) return true;
-        const parent = parents.get(at);
-        if (parent === undefined) return true;
-        if (parent === 0) return at !== 1;
-        if (parent === 1) return false;
-        at = parent;
-      }
-      return true;
-    };
-    const left = [...parents.keys()].filter((pid) => pid !== 1 && !spared(pid));
+    const left = [...processesIn(proc)].filter((pid) => marked(proc, pid));
     if (left.length === 0) return;
     for (const pid of left) {
       try {
