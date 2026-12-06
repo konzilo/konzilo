@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.31.0] – 2026-12-06
+
 ### Added
 
 - A post's field of the site's own may choose other posts of the site, such as a case study's industry or a talk's speakers (ADR 0088, `content-format.md`, *Posts that choose posts*). The site description declares it as `{ "type": "post", "control": "post" }`, names the types it chooses among under `postTypes`, every type with an address where it names none, a type without an address among them, and how many it takes under `most`; a built-in type takes it too. The source file holds each chosen post by its ID, so a new title, slug or parent of the post changes nothing there, and the next build writes each choice as its title in the post's language, its current address and its content file. A choice without a page in the post's language now, a draft, a deleted post or one with no translation there, is left out with a warning naming the field and the post on *Publishing*, and the post is published; deleting a chosen post is never refused for it, and restoring it brings the choice back. A value that is no ID, more posts than `most`, and none where the field is required refuse the post, naming the field. On a site in several languages the field holds the same choice in every language unless it declares `"translated": true`. Thomas may veto the key `postTypes`, what a choice is written as, the warnings, and the other choices ADR 0088's status names.
