@@ -12,16 +12,24 @@
 //   profiles, email, telephone, postal address, organisation number
 //   (`taxID`) and VAT number (`vatID`);
 // - `<page address>#webpage`, the page, typed by its structured data type
-//   when that is a kind of web page, else a WebPage: its title tag, meta
-//   description, address, website, language, image and, where its type
-//   declares them, its date and last change;
+//   when that is a kind of web page, else a WebPage, or on an author's page
+//   a ProfilePage: its title tag, meta description, address, website,
+//   language, image and, where its type declares them, its date and last
+//   change; what it is about as its `mainEntity`, on an author's page the
+//   author; its videos as its `video`; and, where its body holds questions
+//   and answers, FAQPage beside its own type and each question among what it
+//   is about, after what it was about already (ADR 0090);
 // - `<page address>#article`, for the Article types alone, the article the
 //   page holds: the post's title, the description, its date and last change,
 //   its image, its authors as its author, in the order its editor gave them,
 //   or the publisher where it has none, and the publisher as its publisher;
 // - `<origin>/#author-<slug>`, each of an article's authors (authors.js), a
 //   Person: its name, its page's address where the authors have pages, and
-//   its term's image, its portrait, where it has one;
+//   its term's image, its portrait, where it has one; on the author's own
+//   page, its biography as its `description` too;
+// - `<page address>#video-<n>`, from 1, each video of the body that its
+//   service gave facts of, a VideoObject: its name, description, thumbnail,
+//   day, duration and player;
 // - `<page address>#primaryimage`, the image the page shares, as its head's
 //   sharing tags give it, with its size and its alt text as its caption;
 // - `<page address>#breadcrumb`, the BreadcrumbList of the page's

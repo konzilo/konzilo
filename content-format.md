@@ -343,7 +343,7 @@ Closed on **midsummer's eve**.
 
 ### The frontmatter
 
-The keys come in this order, each on one line: `title`; then each field the type declares, in the order declared, or, in a built-in type, the core's fields in their order with the site's own before `seo` ([The built-in types](#the-built-in-types)); then `translationKey`, `oldAddresses`, `otherAddresses` and `originalAddress`, each only when the post has one. A field without a value is left out, unless the table says otherwise. Every value is written so that YAML reads it as meant: a text, a list and an object as JSON, which YAML reads alike, on one line; a number and `true` or `false` as YAML's own; a moment and a day unquoted, so that YAML reads them as dates.
+The keys come in this order, each on one line: `title`; then each field the type declares, in the order declared, or, in a built-in type, the core's fields in their order with the site's own before `seo` ([The built-in types](#the-built-in-types)); then `translationKey`, `oldAddresses`, `otherAddresses`, `originalAddress` and `videoFacts`, each only when the post has one. A field without a value is left out, unless the table says otherwise. Every value is written so that YAML reads it as meant: a text, a list and an object as JSON, which YAML reads alike, on one line; a number and `true` or `false` as YAML's own; a moment and a day unquoted, so that YAML reads them as dates.
 
 | Key | Declared as | Written as |
 |---|---|---|
@@ -363,6 +363,7 @@ The keys come in this order, each on one line: `title`; then each field the type
 | `oldAddresses` | Not declared. | The addresses the post had before, which redirect to it, sorted, as a JSON list ([Old and other addresses](#old-and-other-addresses)). |
 | `otherAddresses` | Not declared. | Other addresses that lead to the post, each with its answer, a redirect's status or `"show"`, sorted by address: `[{"address":"/open/","answer":301}]`. |
 | `originalAddress` | Not declared. | The address of the original, where the post's text was first published, a whole `http://` or `https://` address as a JSON string: `"https://news.example.com/releases/17"`. A post made from a feed has its item's link here ([A post made from a feed](#a-post-made-from-a-feed)), which a template may link to. |
+| `videoFacts` | Not declared. | What the services of the videos its body embeds said of them, for the structured data, as a JSON list in the body's order, a video its service gave nothing for left out: each with its `address`, as the body holds it; `name`, its title; `thumbnailUrl`, an `https` address; `uploadDate`, the day the service gives, `2013-10-15`, else the post's publication date, its `date` where its type has one, otherwise the moment it was first published; and `duration`, in ISO 8601, `PT1H2M5S`, and `description`, where the service gives them ([Embeds](#embeds)). The intake alone writes it, and no change of it changes `modified`. |
 
 A field of the site's own is written by its type:
 
@@ -733,6 +734,17 @@ Content from another service, such as a video, is its address alone in a paragra
 
 The exact patterns are the rule data's. An embed has no caption.
 
+A video is marked up in the page's structured data, as a `VideoObject` with its title, thumbnail, day, duration and description, where its service's oEmbed endpoint gives these facts for the address the site embeds by: YouTube's, Vimeo's and Loom's, each video but a YouTube playlist. The rule data says so of each service, by its `video`, `{ "oembed": <the endpoint's address> }`, and of a form that is no video, as a playlist's, by `"video": false`. Screen9's videos are not marked up: its oEmbed endpoint takes the addresses of its console and video site, not the address in a video's embed code, so its `oembed` is `null`, and nothing asks it. Audio and the other services' embeds are no videos, and are not marked up either.
+
+| Service | Its videos in the structured data |
+|---|---|
+| `youtube`, YouTube | Marked up, but a playlist. |
+| `vimeo`, Vimeo | Marked up. |
+| `screen9`, Screen9 | Not marked up: no oEmbed endpoint takes the address in a video's embed code. |
+| `loom`, Loom | Marked up. |
+
+A video's facts are asked of its service once for each save of its post: the build that takes up a post published or scheduled whose source file has changed since its facts were kept asks each service at once, for five seconds at most, and keeps what it says in the [ledger](#the-post-ids) with the source file's hash, and the intake writes it into the post's content file as `videoFacts`. A build of a post not saved since, the live preview and the check of waiting posts ask nothing. A service that gives no day the video was published leaves it the post's publication date: its `date` where its type has one, otherwise the moment it was first published. A video its service refuses, as one that is private or gone, or that it gives no title or thumbnail of, is left out with nothing to say. A service that does not answer in time is warned of on the post, which goes live all the same, without the video in its structured data, until the post is saved again and the service answers ([ADR 0090](docs/adr/0090-mark-up-author-pages-embedded-videos-and-questions-and-answers-in-the-structured-data.md)).
+
 ```markdown body
 https://www.youtube.com/watch?v=Kz3pQ8vXw1A
 
@@ -870,7 +882,7 @@ We count the visits to these pages, and store nothing in your browser to do so.
 
 ### A site's own components
 
-A site declares components of its own in its site description, under `components`, each by the name of its directive: its `label`, the name an editor reads; its `form`, `leaf`, a directive on a line of its own, or `container`, around blocks; its `body`, a leaf's `none` or `text`, a label in brackets after its name, or a container's `blocks`; and its `attributes`, each by its name in camelCase, with its `type`, `string`, `integer`, `boolean` or `dataset`, the `values` it takes or a `pattern` of them, its `default` or `required`, the `label` an editor reads, and the `refusal`, the site's words for a value it does not take, with `{value}` for the value. An attribute of the type `dataset` takes as its values the names of the datasets the site declares ([Datasets](#datasets)), which the editor offers by their labels, so it has no `values`, `pattern`, `default` or `refusal` of its own; a post whose component names a dataset the site does not declare is refused, naming the post, the component and the datasets the site declares, as one that names an undeclared form is. No component is named as the core's own directives, `post-list`, `form` and `consent-objection`.
+A site declares components of its own in its site description, under `components`, each by the name of its directive: its `label`, the name an editor reads; its `form`, `leaf`, a directive on a line of its own, or `container`, around blocks; its `body`, a leaf's `none` or `text`, a label in brackets after its name, or a container's `blocks`; and its `attributes`, each by its name in camelCase, with its `type`, `string`, `integer`, `boolean` or `dataset`, the `values` it takes or a `pattern` of them, its `default` or `required`, the `label` an editor reads, and the `refusal`, the site's words for a value it does not take, with `{value}` for the value. An attribute of the type `dataset` takes as its values the names of the datasets the site declares ([Datasets](#datasets)), which the editor offers by their labels, so it has no `values`, `pattern`, `default` or `refusal` of its own; a post whose component names a dataset the site does not declare is refused, naming the post, the component and the datasets the site declares, as one that names an undeclared form is. No component is named as the core's own directives, `post-list`, `form` and `consent-objection`. A container may say `"questions": true`: it holds questions and answers, which the page's structured data names, each heading at the level of its first heading an item, with the blocks after it up to the next such heading, what stands before its first heading in no item. Where every item's heading ends in a question mark, `?`, `？` or `؟`, the page is an `FAQPage` beside what else it is, and each item a question, its heading's text the question and its blocks' the answer, at any depth of the body, several such components on a page giving one list ([ADR 0090](docs/adr/0090-mark-up-author-pages-embedded-videos-and-questions-and-answers-in-the-structured-data.md)).
 
 A component is a body element by its name, or by `<name>-directive` where the core has an element of that name, as Markdown's list is `list`; a type's `elements` names it so, and the directive keeps the component's name. A leaf's label holds the inline elements of a heading. A container holds blocks, each an element the type takes, images and other components among them, a blank line after its opening fence and before its closing one, and its fence is one colon longer than the longest fence inside it. An attribute at its default is left out, the others are written in the order the site description declares them, and a value the component does not take is refused, in the site's words where it gives a `refusal`.
 
@@ -1732,6 +1744,7 @@ An ID is text, the name of the post's source file, such as `96ba709ec918`, which
 - **`chosen`**, the posts the settings last chose as `legalPages` and for `notFound`, and as `startPage`, which it names only where one is chosen.
 - **`settingsMedia`**, the masters the settings last named, which stay while a later settings file is refused.
 - **`consent`**, the service registry's `revision`, and `revised`, the day it last changed.
+- **`videos`**, by key, for each post whose body embeds a video its service marks up and whose service was asked, `source`, the SHA-256 of the source file it was asked for, and `videos`, by each video's address, what its service said: its facts, `{ "name", "thumbnailUrl", "uploadDate", "duration", "description" }`, the last three where it gave them, `{ "refused": true }` where it refused the video or gave too little, or `{ "unanswered": true }` where it did not answer in time; kept while the source file stays as it was ([Embeds](#embeds)). The file names it only where there is one.
 
 ```json file=.post-ids.json
 {

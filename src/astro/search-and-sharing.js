@@ -43,12 +43,15 @@
 // - the alternates other parts of the core add (ALTERNATES);
 // - its structured data, one JSON-LD graph of the same values
 //   (structured-data.js), with the page's breadcrumbs (breadcrumbs.js) and
-//   an article's authors (authors.js), each with its term's image.
+//   an article's authors (authors.js), each with its term's image, the videos
+//   its content file keeps the facts of, and the questions and answers its
+//   body's components hold (format/questions.js).
 //
 // A term's page, where its taxonomy declares an address, says
 // the same of the term's name and its description as a page of the
 // site's own says of the title and the description it is given, at the
-// term's page's address, and a later page of it is noindex, at its own.
+// term's page's address, and a later page of it is noindex, at its own. The
+// first page of an author's is a profile page about the author (ADR 0090).
 //
 // A page of the site's own, such as the start page or the 404 page, says
 // the same of the title and the description it is given, its title in a
