@@ -68,9 +68,11 @@ export function shownOnPage() {
 const paged = new WeakSet();
 
 // A list, by its attributes as Body reads them from the list's plain
-// rendering: { component, posts, options, empty, pager, list }, the
+// rendering: { component, posts, options, empty, pager, list, drawn }, the
 // presentation's component and what it is given, `list` what the whole
-// list holds (wholeListOf()), or null for a list with `firstPage` on a later
+// list holds (wholeListOf()), and `drawn()`, which Body calls as it draws the
+// list, so that the offices it shows join its page's structured data
+// (officesOf()); or null for a list with `firstPage` on a later
 // page, which is drawn there not at all, its posts joining `shown` as on
 // page 1. `post`: the entry of the
 // post the list sits in, if any. `shown`: shownOnPage() of the page, which
@@ -89,14 +91,14 @@ export async function postList(given, { post, shown = shownOnPage(), page = 1 } 
     if (address !== null) at = page;
   }
   const { posts, pages, list } = await listed(read.query, { post, shown, page: at, counting: address !== null, whole: true });
-  officesOf(read.query, posts);
   if (read.settings.firstPage === true && page > 1) return null;
+  const drawn = officesOf(read.query, posts, { drawn: false });
   const component = presentations[read.settings.presentation];
   const declared = site.lists.presentations[read.settings.presentation];
   const options = Object.fromEntries(declared.options.map((option) => [option.name, read.settings[option.name] ?? (option.type === 'boolean' ? false : undefined)]));
   const locale = languageOf(post)?.locale ?? null;
   const pager = address === null ? null : pagerOf(address, at, pages, locale);
-  return { component, posts, options, empty: read.settings.empty ?? textsIn(locale).emptyList, pager, list };
+  return { component, posts, options, empty: read.settings.empty ?? textsIn(locale).emptyList, pager, list, drawn };
 }
 
 // Every post list of a body, as Body.astro reads it into parts (bodyParts()
@@ -105,7 +107,8 @@ export async function postList(given, { post, shown = shownOnPage(), page = 1 } 
 // `list` of its part: a list leaves out what the lists written above it
 // showed, wherever each stands. A list in a component's body is evaluated in
 // its place whether the component renders its body or not, as postPages()
-// counts a list's pages from the body as written. Gives the parts.
+// counts a list's pages from the body as written; its offices join the page's
+// structured data only where it is drawn. Gives the parts.
 export async function bodyPostLists(parts, { post, shown = shownOnPage(), page = 1 } = {}) {
   for (const part of parts) {
     if (typeof part === 'string') continue;
@@ -137,10 +140,12 @@ export async function listedPosts(settings, { post, shown = shownOnPage() } = {}
 }
 
 // A list of offices, posts of a type that offers LocalBusiness, puts each office it shows in its
-// page's structured data (page-graph.js, ADR 0089).
-function officesOf(query, posts) {
+// page's structured data (page-graph.js, ADR 0089): at once, or, where it is not yet `drawn`, once
+// the function given is called. A list of other posts puts nothing there.
+function officesOf(query, posts, { drawn = true } = {}) {
   const type = describedSite().types[query.type];
-  if (isOfficeType(type)) listedOffices(posts.map(({ entry }) => ({ entry, type })));
+  if (!isOfficeType(type)) return () => {};
+  return listedOffices(posts.map(({ entry }) => ({ entry, type })), { drawn });
 }
 
 // The number of related posts relatedPosts() gives, by default.

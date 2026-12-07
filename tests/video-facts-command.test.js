@@ -61,9 +61,14 @@ test('asks a video\'s service for a post saved since the last build alone, and n
   intake('--share', 'notes/bbbbbbbbbbbb.md');
   assert.equal(asked().length, 2);
 
+  // A save a build takes up with the services off is taken without asking, and asks nothing
+  // until the post is saved again, as the ledger knows its source file.
   put('source/notes/aaaaaaaaaaaa.md', sourcePost({ title: 'Film', slug: 'film', status: 'published', date: '2026-10-20T08:00:00Z' }, `Saved again.\n\n${VIMEO}`));
   intakeWith({ KONZILO_VIDEO_SERVICES: 'off' });
   assert.equal(asked().length, 2);
+  intake();
+  assert.equal(asked().length, 2);
+  put('source/notes/aaaaaaaaaaaa.md', sourcePost({ title: 'Film', slug: 'film', status: 'published', date: '2026-10-20T08:00:00Z' }, `Saved once more.\n\n${VIMEO}`));
   intake();
   assert.equal(asked().length, 3);
 });

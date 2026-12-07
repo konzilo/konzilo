@@ -282,6 +282,13 @@ describe('the built-in types', () => {
     const value = siteDescription(site({ article: article({ fields: { rating } }), event: article({ label: 'Event', plural: 'Events', collection: 'events', address: '/events/{slug}/', fields: { rating: { label: 'Stars', type: 'integer', control: 'number' } } }) }, regions));
     assert.equal(value.types.event.fields.find((field) => field.name === 'rating').label, 'Stars', 'and so is a value');
   });
+
+  test('refuse a field of the site\'s own named as a post\'s own status or slug, which its source file keeps under those names', () => {
+    const own = { label: 'Own', type: 'string', control: 'text' };
+    const event = (fields) => site({ event: article({ label: 'Event', plural: 'Events', collection: 'events', address: '/events/{slug}/', fields }) });
+    refused(event({ status: own }), 'types.event.fields.status: a post\'s status is kept under this name; it is not declared');
+    refused(event({ slug: own }), 'types.event.fields.slug: a post\'s slug is kept under this name; it is not declared');
+  });
 });
 
 // A type's structured data type in the settings offers each type its own, so its declaration
