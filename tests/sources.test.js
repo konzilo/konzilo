@@ -23,6 +23,7 @@ const notice = {
     shares: { label: 'Shares', type: 'integer', control: 'number' },
     listed: { label: 'Listed', type: 'boolean', control: 'toggle' },
     day: { label: 'Day', type: 'date', control: 'date' },
+    starts: { label: 'Starts', type: 'moment', control: 'moment' },
     market: { label: 'Market', type: 'string', control: 'select', options: ['main', 'first-north'] },
     summary: { label: 'Summary', type: 'string', control: 'textarea' },
     attachments: { label: 'Attachments', type: 'document', control: 'document', most: 2 },
@@ -286,14 +287,19 @@ describe('a source\'s answer, as checkAnswer() checks it', () => {
   });
 
   test('fails a value that is not of its field\'s type, each named by its place', () => {
-    assert.deepEqual(reasons(withFields({ price: 'seven', shares: 1.5, listed: 'yes', day: '2026-02-30', market: 'side', summary: 3 })), [
+    assert.deepEqual(reasons(withFields({ price: 'seven', shares: 1.5, listed: 'yes', day: '2026-02-30', starts: 'tonight', market: 'side', summary: 3 })), [
       ['posts[0].fields.price', 'sourceAnswer.invalidNumber'],
       ['posts[0].fields.shares', 'sourceAnswer.invalidInteger'],
       ['posts[0].fields.listed', 'sourceAnswer.invalidBoolean'],
       ['posts[0].fields.day', 'sourceAnswer.invalidDate'],
+      ['posts[0].fields.starts', 'sourceAnswer.invalidMoment'],
       ['posts[0].fields.market', 'sourceAnswer.invalidChoice'],
       ['posts[0].fields.summary', 'sourceAnswer.invalidString'],
     ]);
+  });
+
+  test('takes a moment in any form a source file reads one in', () => {
+    assert.equal(checkAnswer(source, site, withFields({ starts: '2026-11-05T18:30:00+01:00' })).failure, undefined);
   });
 
   test('takes a field left empty as null', () => {
