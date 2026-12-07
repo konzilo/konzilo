@@ -1,0 +1,182 @@
+// A type of the site's own that offers a job posting, an event or an office, its fields mapped to
+// the structured data type's properties under `structuredData` (ADR 0089): the mapping read, a
+// field mapped to a required property made required, a select's option naming its schema.org value,
+// and what the checker refuses, naming the type and the property; and what refuses a post's save
+// beyond each field's own check.
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { requiredGroups, structuredDataProblems } from '../src/format/mapped-types.js';
+import { siteDescription } from '../src/site-description.js';
+
+const site = (types, extra = {}) => ({ language: 'en_GB', images: { smallestWidth: 400, displayWidth: 1280 }, types, ...extra });
+
+const office = (extra = {}) => ({
+  label: 'Office', plural: 'Offices', collection: 'offices', elements: ['paragraph'], structuredDataTypes: ['LocalBusiness'],
+  fields: { city: { label: 'City', type: 'string', control: 'text' }, street: { label: 'Street', type: 'string', control: 'text' }, phone: { label: 'Telephone', type: 'string', control: 'text' }, image: {} },
+  structuredData: { address: { streetAddress: 'street', addressLocality: 'city' }, telephone: 'phone', image: 'image' },
+  ...extra,
+});
+
+const employment = { label: 'Employment', type: 'string', control: 'select', options: [{ value: 'full', label: { en_GB: 'Full time' }, schema: 'FULL_TIME' }, { value: 'part', schema: 'PART_TIME' }] };
+
+const vacancy = (extra = {}) => ({
+  label: 'Vacancy', plural: 'Vacancies', collection: 'vacancies', address: '/jobs/{slug}/', elements: ['paragraph'], structuredDataTypes: ['JobPosting'],
+  fields: {
+    date: {},
+    lastDay: { label: 'Last day', type: 'date', control: 'date' },
+    office: { label: 'Office', type: 'post', control: 'post', postTypes: ['office'], most: 1 },
+    employment,
+    remote: { label: 'Remote', type: 'boolean', control: 'toggle' },
+    countries: { label: 'Countries', type: 'string', control: 'text' },
+    reference: { label: 'Reference', type: 'string', control: 'text' },
+  },
+  structuredData: { validThrough: 'lastDay', employmentType: 'employment', jobLocation: { office: 'office' }, identifier: 'reference' },
+  ...extra,
+});
+
+function refused(declared, message) {
+  assert.throws(() => siteDescription(declared), (error) => error.message.includes(message), `${message}\n${(() => {
+    try {
+      siteDescription(declared);
+      return 'read without a problem';
+    } catch (error) {
+      return error.message;
+    }
+  })()}`);
+}
+
+describe('a type that offers a job posting, an event or an office', () => {
+  test('reads its mapping, each property with the field that gives it, and makes a field that alone gives a required property required', () => {
+    const read = siteDescription(site({ vacancy: vacancy(), office: office() }));
+    assert.deepEqual(read.types.vacancy.structuredDataTypes, ['JobPosting']);
+    assert.deepEqual(read.types.vacancy.structuredData, { schema: 'JobPosting', properties: { validThrough: 'lastDay', employmentType: 'employment', jobLocation: { office: 'office' }, identifier: 'reference' } });
+    const field = (type, name) => read.types[type].fields.find((one) => one.name === name);
+    assert.equal(field('vacancy', 'office').required, true, 'the place');
+    assert.equal(field('vacancy', 'lastDay').required, false, 'an optional property');
+    assert.equal(field('office', 'city').required, true, 'an office\'s address\'s place');
+    assert.equal(field('office', 'street').required, false);
+    assert.deepEqual(field('vacancy', 'employment').optionSchemas, { full: 'FULL_TIME', part: 'PART_TIME' });
+    assert.deepEqual(field('vacancy', 'employment').optionLabels.part, 'part', 'an option that names its schema.org value may leave out its label');
+    assert.equal(read.types.office.address, null, 'an office may be of a type without an address');
+  });
+
+  test('gives every other type no mapping, and every built-in type the structured data types it had', () => {
+    const read = siteDescription(site({ page: { collection: 'pages', address: '/{slug}/', elements: ['paragraph'] }, note: { label: 'Note', plural: 'Notes', collection: 'notes', address: '/notes/{slug}/', elements: ['paragraph'] } }));
+    assert.equal(read.types.page.structuredData, null);
+    assert.equal(read.types.note.structuredData, null);
+    assert.deepEqual(read.types.page.structuredDataTypes, ['WebPage', 'AboutPage', 'ContactPage', 'CollectionPage', 'Article', 'BlogPosting', 'NewsArticle']);
+    assert.deepEqual(read.types.note.structuredDataTypes, read.types.page.structuredDataTypes);
+  });
+
+  test('a job posting that maps remote work requires its place or that it is remote, and neither field alone', () => {
+    const read = siteDescription(site({ vacancy: vacancy({ structuredData: { jobLocation: { office: 'office' }, jobLocationType: 'remote', applicantLocationRequirements: 'countries' } }), office: office() }));
+    const field = (name) => read.types.vacancy.fields.find((one) => one.name === name);
+    assert.equal(field('office').required, false);
+    assert.equal(field('remote').required, false);
+    assert.deepEqual(requiredGroups(read.types.vacancy.structuredData), [['office', 'remote']]);
+  });
+
+  test('a place written in the post\'s own fields is given by its address\'s place', () => {
+    const fields = { ...vacancy().fields, city: { label: 'City', type: 'string', control: 'text' }, hall: { label: 'Hall', type: 'string', control: 'text' } };
+    const read = siteDescription(site({ vacancy: vacancy({ fields, structuredData: { jobLocation: { name: 'hall', address: { addressLocality: 'city' } } } }), office: office() }));
+    assert.equal(read.types.vacancy.fields.find((one) => one.name === 'city').required, true);
+    assert.equal(read.types.vacancy.fields.find((one) => one.name === 'hall').required, false);
+  });
+});
+
+describe('the checker refuses, naming the type and the property', () => {
+  test('a type offering JobPosting with no field mapped to a place', () => {
+    refused(site({ vacancy: vacancy({ structuredData: { validThrough: 'lastDay' } }), office: office() }), 'types.vacancy.structuredData: maps no field to jobLocation, which search engines require of a JobPosting');
+    refused(site({ vacancy: vacancy({ structuredData: undefined }), office: office() }), 'types.vacancy.structuredData: maps no field to jobLocation');
+    refused(site({ vacancy: vacancy({ structuredData: { jobLocation: { name: 'reference' } } }), office: office() }), 'types.vacancy.structuredData.jobLocation: maps neither an office, an address\'s place, one of which makes the place');
+  });
+
+  test('a mapping to a property the type has not got, or to a part a property has not got', () => {
+    refused(site({ vacancy: vacancy({ structuredData: { jobLocation: { office: 'office' }, startDate: 'lastDay' } }), office: office() }), 'types.vacancy.structuredData.startDate: a JobPosting has no property startDate that a field gives; it takes validThrough, employmentType, jobLocation, jobLocationType, applicantLocationRequirements, baseSalary, identifier and directApply');
+    refused(site({ vacancy: vacancy({ structuredData: { jobLocation: { office: 'office', url: 'reference' } } }), office: office() }), 'types.vacancy.structuredData.jobLocation.url: has no part url that a field gives; it takes office, name and address');
+    refused(site({ vacancy: vacancy(), office: office({ structuredData: { address: { addressLocality: 'city', floor: 'street' } } }) }), 'types.office.structuredData.address.floor: has no part floor');
+  });
+
+  test('a type listing JobPosting beside another structured data type', () => {
+    refused(site({ vacancy: vacancy({ structuredDataTypes: ['JobPosting', 'WebPage'] }), office: office() }), 'types.vacancy.structuredDataTypes: offers JobPosting beside other structured data types; a type that offers JobPosting, Event or LocalBusiness offers it alone');
+    refused(site({ vacancy: vacancy({ structuredDataTypes: ['WebPage', 'LocalBusiness'] }), office: office() }), 'types.vacancy.structuredDataTypes: offers LocalBusiness beside other structured data types');
+  });
+
+  test('a type without an address offering Event or JobPosting', () => {
+    const event = { label: 'Event', plural: 'Events', collection: 'events', elements: ['paragraph'], structuredDataTypes: ['Event'], fields: { url: { label: 'Address', type: 'string', control: 'text' } }, structuredData: { location: { url: 'url' } } };
+    refused(site({ event }), 'types.event.structuredDataTypes: a Event is read on a page of its own, and event has no address');
+    refused(site({ vacancy: vacancy({ address: undefined }), office: office() }), 'types.vacancy.structuredDataTypes: a JobPosting is read on a page of its own, and vacancy has no address');
+  });
+
+  test('an event\'s start mapped to a field that holds no moment', () => {
+    const event = { label: 'Event', plural: 'Events', collection: 'events', address: '/events/{slug}/', elements: ['paragraph'], structuredDataTypes: ['Event'], fields: { day: { label: 'Day', type: 'date', control: 'date' }, url: { label: 'Address', type: 'string', control: 'text' } }, structuredData: { startDate: 'day', location: { url: 'url' } } };
+    refused(site({ event }), 'types.event.structuredData.startDate: the field day must be of the type moment');
+    refused(site({ event: { ...event, structuredData: { location: { url: 'url' } } } }), 'types.event.structuredData: maps no field to startDate, which search engines require of a Event');
+  });
+
+  test('a built-in type cannot offer the three, nor map its fields', () => {
+    const page = (extra) => ({ page: { collection: 'pages', address: '/{slug}/', elements: ['paragraph'], ...extra } });
+    refused(site(page({ structuredDataTypes: ['JobPosting'] })), 'types.page.structuredDataTypes: the built-in page offers the core\'s structured data types; leave it out');
+    refused(site(page({ structuredData: { jobLocation: 'x' } })), 'types.page.structuredData: the built-in page offers the core\'s structured data types, none of which maps fields; leave it out');
+  });
+
+  test('a mapping on a type that offers none of the three', () => {
+    refused(site({ note: { label: 'Note', plural: 'Notes', collection: 'notes', address: '/notes/{slug}/', elements: ['paragraph'], structuredData: { name: 'x' } } }), 'types.note.structuredData: maps fields to properties, and note offers none of JobPosting, Event and LocalBusiness, whose properties a field gives');
+  });
+
+  test('a field that is not the type\'s, or not of the kind its property takes', () => {
+    refused(site({ vacancy: vacancy({ structuredData: { jobLocation: { office: 'office' }, validThrough: 'deadline' } }), office: office() }), 'types.vacancy.structuredData.validThrough: "deadline" is not a field of vacancy; name the field that gives it');
+    refused(site({ vacancy: vacancy({ structuredData: { jobLocation: { office: 'office' }, validThrough: 'reference' } }), office: office() }), 'types.vacancy.structuredData.validThrough: the field reference must be a date or a moment');
+    refused(site({ vacancy: vacancy({ structuredData: { jobLocation: { office: 'office' }, directApply: 'reference' } }), office: office() }), 'types.vacancy.structuredData.directApply: the field reference must be a yes or no');
+    refused(site({ vacancy: vacancy({ structuredData: { jobLocation: { office: 'reference' } } }), office: office() }), 'types.vacancy.structuredData.jobLocation.office: the field reference must be a choice of posts among types that offer LocalBusiness alone');
+    const page = { collection: 'pages', address: '/{slug}/', elements: ['paragraph'] };
+    const fields = { ...vacancy().fields, office: { label: 'Office', type: 'post', control: 'post', postTypes: ['office', 'page'], most: 1 } };
+    refused(site({ vacancy: vacancy({ fields }), office: office(), page }), 'types.vacancy.structuredData.jobLocation.office: the field office must be a choice of posts among types that offer LocalBusiness alone');
+  });
+
+  test('a select mapped to a closed list whose options do not each name a value of it', () => {
+    const fields = { ...vacancy().fields, employment: { ...employment, options: [...employment.options, { value: 'gig', label: { en_GB: 'Gig' } }, { value: 'odd', schema: 'ODD' }] } };
+    refused(site({ vacancy: vacancy({ fields }), office: office() }), 'types.vacancy.structuredData.employmentType: each option of the field employment names under "schema" the value it stands for, one of FULL_TIME, PART_TIME, CONTRACTOR, TEMPORARY, INTERN, VOLUNTEER, PER_DIEM or OTHER, and "gig" and "odd" do not');
+  });
+
+  test('remote work without the countries it accepts applicants from, and a salary without its parts', () => {
+    refused(site({ vacancy: vacancy({ structuredData: { jobLocation: { office: 'office' }, jobLocationType: 'remote' } }), office: office() }), 'types.vacancy.structuredData: maps jobLocationType but not applicantLocationRequirements, which goes with it');
+    refused(site({ vacancy: vacancy({ structuredData: { jobLocation: { office: 'office' }, baseSalary: { currency: 'reference' } } }), office: office() }), 'types.vacancy.structuredData.baseSalary: maps no field to unitText, which it needs');
+    refused(site({ vacancy: vacancy({ structuredData: { jobLocation: { office: 'office' }, baseSalary: { currency: 'reference', unitText: 'employment' } } }), office: office() }), 'types.vacancy.structuredData.baseSalary: maps no field to value or minValue, one of which gives the amount');
+  });
+
+  test('a job posting without the date it takes its datePosted from', () => {
+    const { date: _, ...fields } = vacancy().fields;
+    refused(site({ vacancy: vacancy({ fields }), office: office() }), 'types.vacancy.fields: a JobPosting takes its datePosted from the post\'s date, and vacancy has none; declare "date": {} among its fields');
+  });
+
+  test('an office without a field mapped to its postal address', () => {
+    refused(site({ office: office({ structuredData: { telephone: 'phone' } }) }), 'types.office.structuredData: maps no field to address, which search engines require of a LocalBusiness');
+  });
+
+  test('an option\'s schema.org value that is no text', () => {
+    const fields = { ...vacancy().fields, employment: { ...employment, options: [{ value: 'full', schema: 7 }] } };
+    refused(site({ vacancy: vacancy({ fields }), office: office() }), 'types.vacancy.fields.employment.options.1.schema: must be the schema.org value the option stands for, such as FULL_TIME');
+  });
+});
+
+describe('what refuses a post\'s save beyond each field\'s own check', () => {
+  const read = siteDescription(site({ vacancy: vacancy({ structuredData: { jobLocation: { office: 'office' }, jobLocationType: 'remote', applicantLocationRequirements: 'countries' } }), office: office() }));
+  const { structuredData: mapping } = read.types.vacancy;
+
+  test('a remote-capable vacancy with neither its place nor that it is remote, naming both fields', () => {
+    assert.deepEqual(structuredDataProblems(mapping, {}), [{ fields: ['office', 'remote'], kind: 'one-of' }]);
+    assert.deepEqual(structuredDataProblems(mapping, { office: '', remote: false }), [{ fields: ['office', 'remote'], kind: 'one-of' }]);
+    assert.deepEqual(structuredDataProblems(mapping, { office: 'a1b2c3d4e5f6a7b8' }), []);
+  });
+
+  test('a remote vacancy without the countries it accepts applicants from', () => {
+    assert.deepEqual(structuredDataProblems(mapping, { remote: true }), [{ fields: ['countries'], kind: 'required' }]);
+    assert.deepEqual(structuredDataProblems(mapping, { remote: true, countries: 'Sweden' }), []);
+  });
+
+  test('a type without a mapping, nothing', () => {
+    assert.deepEqual(structuredDataProblems(null, {}), []);
+  });
+});

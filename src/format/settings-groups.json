@@ -161,7 +161,10 @@
             "WebPage",
             "AboutPage",
             "ContactPage",
-            "CollectionPage"
+            "CollectionPage",
+            "JobPosting",
+            "Event",
+            "LocalBusiness"
           ],
           "structuredDataTypes": true
         }

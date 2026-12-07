@@ -578,8 +578,217 @@
     "WebPage",
     "AboutPage",
     "ContactPage",
-    "CollectionPage"
+    "CollectionPage",
+    "JobPosting",
+    "Event",
+    "LocalBusiness"
   ],
+  "structuredDataProperties": {
+    "JobPosting": {
+      "node": "jobposting",
+      "page": true,
+      "filled": [
+        "title",
+        "description",
+        "datePosted",
+        "hiringOrganization"
+      ],
+      "properties": {
+        "validThrough": {
+          "kind": "day"
+        },
+        "employmentType": {
+          "kind": "choice",
+          "values": [
+            "FULL_TIME",
+            "PART_TIME",
+            "CONTRACTOR",
+            "TEMPORARY",
+            "INTERN",
+            "VOLUNTEER",
+            "PER_DIEM",
+            "OTHER"
+          ]
+        },
+        "jobLocation": {
+          "kind": "place",
+          "required": true
+        },
+        "jobLocationType": {
+          "kind": "remote",
+          "value": "TELECOMMUTE",
+          "needs": "applicantLocationRequirements",
+          "instead": "jobLocation"
+        },
+        "applicantLocationRequirements": {
+          "kind": "countries",
+          "needs": "jobLocationType"
+        },
+        "baseSalary": {
+          "kind": "salary"
+        },
+        "identifier": {
+          "kind": "text"
+        },
+        "directApply": {
+          "kind": "flag"
+        }
+      }
+    },
+    "Event": {
+      "node": "event",
+      "page": true,
+      "filled": [
+        "name",
+        "description",
+        "image",
+        "organizer"
+      ],
+      "properties": {
+        "startDate": {
+          "kind": "moment",
+          "required": true
+        },
+        "endDate": {
+          "kind": "moment"
+        },
+        "eventStatus": {
+          "kind": "choice",
+          "values": [
+            "EventScheduled",
+            "EventCancelled",
+            "EventMovedOnline",
+            "EventPostponed",
+            "EventRescheduled"
+          ],
+          "schemaOrg": true
+        },
+        "location": {
+          "kind": "place",
+          "required": true,
+          "online": true
+        },
+        "offers": {
+          "kind": "offer"
+        },
+        "performer": {
+          "kind": "people"
+        }
+      }
+    },
+    "LocalBusiness": {
+      "page": false,
+      "filled": [
+        "name",
+        "url",
+        "parentOrganization"
+      ],
+      "properties": {
+        "name": {
+          "kind": "text"
+        },
+        "address": {
+          "kind": "address",
+          "required": true
+        },
+        "telephone": {
+          "kind": "text"
+        },
+        "email": {
+          "kind": "text"
+        },
+        "image": {
+          "kind": "image"
+        }
+      }
+    }
+  },
+  "structuredDataParts": {
+    "address": {
+      "streetAddress": {
+        "kind": "text"
+      },
+      "postalCode": {
+        "kind": "text"
+      },
+      "addressLocality": {
+        "kind": "text",
+        "needed": true
+      },
+      "addressRegion": {
+        "kind": "text"
+      },
+      "addressCountry": {
+        "kind": "text"
+      }
+    },
+    "place": {
+      "office": {
+        "kind": "office"
+      },
+      "name": {
+        "kind": "text"
+      },
+      "address": {
+        "kind": "address"
+      },
+      "url": {
+        "kind": "text",
+        "online": true
+      }
+    },
+    "salary": {
+      "currency": {
+        "kind": "text",
+        "needed": true
+      },
+      "value": {
+        "kind": "number"
+      },
+      "minValue": {
+        "kind": "number"
+      },
+      "maxValue": {
+        "kind": "number"
+      },
+      "unitText": {
+        "kind": "choice",
+        "needed": true,
+        "values": [
+          "HOUR",
+          "DAY",
+          "WEEK",
+          "MONTH",
+          "YEAR"
+        ]
+      }
+    },
+    "offer": {
+      "price": {
+        "kind": "number",
+        "needed": true
+      },
+      "priceCurrency": {
+        "kind": "text",
+        "needed": true
+      },
+      "url": {
+        "kind": "text"
+      },
+      "availability": {
+        "kind": "choice",
+        "values": [
+          "InStock",
+          "SoldOut",
+          "PreOrder"
+        ],
+        "schemaOrg": true
+      },
+      "validFrom": {
+        "kind": "day"
+      }
+    }
+  },
   "addresses": {
     "reserved": [
       "/",
