@@ -13,6 +13,7 @@ import rules from '../src/format/rules.json' with { type: 'json' };
 import { messageIn, placeIn, reasonIn } from '../src/refusals.js';
 import { readDatasets } from '../src/intake/datasets.js';
 import { reader } from '../src/intake/reader.js';
+import { sha256 } from '../src/intake/source.js';
 import { siteDescription } from '../src/site-description.js';
 import { named as refusalOf } from '../src/intake/words.js';
 import { namedImages, run, sourcePost } from './lib/intake.js';
@@ -318,6 +319,11 @@ const cases = {
   'trigger-since': [() => onePost({ status: 'scheduled', triggers: [[{ published: [[{ type: 'story' }]] }]] }), { field: 'triggers' }],
   'trigger-type': [() => onePost({ status: 'scheduled', triggers: [[{ published: [[{ type: 'essay' }]], since: '2026-11-01T00:00:00Z' }]] }), { field: 'triggers' }],
   'trigger-window': [() => onePost({ status: 'scheduled', triggers: [[{ published: [[{ from: '2026-12-02T00:00:00Z', to: '2026-12-01T00:00:00Z' }]], since: '2026-11-01T00:00:00Z' }]] }), { field: 'triggers' }],
+  // A video's service that did not answer in time, as the builder's run hands it (video-facts.test.js).
+  'video-unanswered': [() => {
+    const contents = article({}, 'https://vimeo.com/76979871');
+    return withFiles({ 'articles/aaaaaaaaaaaa.md': contents }, { videos: () => ({ source: sha256(contents), videos: { 'https://vimeo.com/76979871': { unanswered: true } } }) });
+  }, { post: true, values: { address: 'https://vimeo.com/76979871', service: 'Vimeo' } }, 'warning'],
   'feed-dropped': [() => onePost({ feed: { item: 'release-1', version: 'v', dropped: ['table', 'quote'] } }, 'Text.'), { post: true }, 'warning'],
   'triggers-passed': [() => onePost({ status: 'scheduled', triggers: [[{ moment: '2026-10-01T00:00:00Z' }], [{ moment: '2026-10-02T00:00:00Z' }]] }), { post: true, field: 'triggers' }, 'warning'],
   'language-folder': [() => run({

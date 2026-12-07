@@ -310,6 +310,9 @@
         "refusal": {
           "name": "refusal.embed-youtube"
         },
+        "video": {
+          "oembed": "https://www.youtube.com/oembed"
+        },
         "addresses": [
           {
             "pattern": "^https://(?:www\\.|m\\.)?youtube\\.com/watch\\?v=(?<id>[\\w-]{11})$",
@@ -333,7 +336,8 @@
           },
           {
             "pattern": "^https://(?:www\\.|m\\.)?youtube\\.com/playlist\\?list=(?<list>[\\w-]+)$",
-            "player": "https://www.youtube-nocookie.com/embed/videoseries?list={list}"
+            "player": "https://www.youtube-nocookie.com/embed/videoseries?list={list}",
+            "video": false
           }
         ],
         "ratio": "16 / 9",
@@ -346,6 +350,9 @@
         ],
         "refusal": {
           "name": "refusal.embed-vimeo"
+        },
+        "video": {
+          "oembed": "https://vimeo.com/api/oembed.json"
         },
         "addresses": [
           {
@@ -378,6 +385,9 @@
         "refusal": {
           "name": "refusal.embed-screen9"
         },
+        "video": {
+          "oembed": null
+        },
         "addresses": [
           {
             "pattern": "^https://qcnl\\.tv/e/(?<token>[\\w-]+)$",
@@ -408,6 +418,9 @@
         ],
         "refusal": {
           "name": "refusal.embed-loom"
+        },
+        "video": {
+          "oembed": "https://www.loom.com/v1/oembed"
         },
         "addresses": [
           {

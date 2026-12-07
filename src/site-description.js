@@ -24,6 +24,7 @@ import { resolvedZone, UTC } from './format/time-zone.js';
 import { TRANSLATIONS_TOGETHER } from './format/publishing-sets.js';
 import { TRIGGERS } from './format/triggers.js';
 import { FEED_ITEM, ORIGINAL_ADDRESS } from './format/feed-post.js';
+import { VIDEO_FACTS } from './format/embeds.js';
 import { SOURCE_ITEM } from './format/source-post.js';
 import { coreSettingsGroups, groupsFor, settingsGroups } from './settings-groups.js';
 import { isSiteFile, siteJson } from './site-repository.js';
@@ -1651,6 +1652,10 @@ function fieldOf(name, field, path, taxonomies, languages, problems) {
   }
   if (name === FEED_ITEM) {
     problems.push(`${path}: a source file marks a post made from a feed under this name; give the field another`);
+    return null;
+  }
+  if (name === VIDEO_FACTS) {
+    problems.push(`${path}: what a post's videos' services said of them is kept under this name; it is not declared`);
     return null;
   }
   if (name === SOURCE_ITEM) {

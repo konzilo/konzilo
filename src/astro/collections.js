@@ -42,6 +42,7 @@ import { canonicalAddress } from '../format/addresses.js';
 import { DOCUMENT_HASH, DOCUMENT_TYPES, DOCUMENTS_COLLECTION, DOCUMENTS_FOLDER, documentOfAddress, namesDocuments } from '../format/documents.js';
 import { POST } from '../format/field-kinds.js';
 import { ORIGINAL_ADDRESS } from '../format/feed-post.js';
+import { VIDEO_FACTS } from '../format/embeds.js';
 import { CATEGORIES, CONSENT_FILE, CONSENT_GROUP, HOST_KINDS, LIFETIME, SAFEGUARDS, SERVICE_TEXTS, STORAGE_KINDS } from '../format/consent.js';
 import { NOT_FOUND, NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
 import { isSource, OTHER_ANSWERS } from '../format/redirects.js';
@@ -231,6 +232,15 @@ function postSchema(type, image, timeZone) {
     // The address of the original its text was first published at, as a post made from a feed has
     // its item's link (ADR 0079).
     [ORIGINAL_ADDRESS, z.string().refine((address) => canonicalAddress(address) !== null, 'not a whole web address').optional()],
+    // What its videos' services said of them, which the intake writes (ADR 0090).
+    [VIDEO_FACTS, z.array(z.strictObject({
+      address: z.url({ protocol: /^https$/ }),
+      name: z.string().min(1),
+      thumbnailUrl: z.url({ protocol: /^https$/ }),
+      uploadDate: z.string().regex(/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}Z)?$/),
+      duration: z.string().regex(/^PT(?:\d+H)?(?:\d+M)?(?:\d+S)?$/).optional(),
+      description: z.string().optional(),
+    })).optional()],
     ...(type.address === null ? [] : [[OLD_ADDRESSES, old], [OTHER_ADDRESSES, other]]),
     // The start page an Admin chose keeps its own slug in its file, and its parent's path, which
     // its file's name at the content folder's root does not hold (start-page.js).

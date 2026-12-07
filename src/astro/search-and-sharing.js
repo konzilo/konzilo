@@ -74,6 +74,8 @@ import { AUTHORS, followsParts, isKindOfArticle, structuredDataTypeOf } from '..
 import { longDateIn, partsOf, UTC } from '../format/time-zone.js';
 import { renderTemplate } from '../metadata-templates.js';
 import { questionsIn } from '../format/questions.js';
+import { embedOf, VIDEO_FACTS } from '../format/embeds.js';
+import rules from '../format/rules.json' with { type: 'json' };
 import { isSiteTitle } from '../settings-groups.js';
 import { articleAuthors } from './authors.js';
 import { feedAlternates } from './feeds.js';
@@ -166,6 +168,7 @@ export async function headTags({ entry = null, title, description, path, page: n
       image: term?.data?.image ? await ownImage(term.data.image, origin, getImage) : null,
     }))),
     questions: page.questions ?? [],
+    videos: page.videos ?? [],
     profile: page.profile ? { ...page.profile, url, image: page.profile.image ? await ownImage(page.profile.image, origin, getImage) : null } : null,
   });
   // A later page of a list's pages is in no other language.
@@ -282,7 +285,19 @@ async function postPage({ entry, type, path, number, search, site }, known, getE
     image: seo.socialImage ? { src: seo.socialImage, alt: seo.socialImageAlt, focalPoint: seo.socialImageFocalPoint } : field('image') ?? null,
     authors: await articleAuthors(entry, type, site, getEntries),
     questions: bodyQuestions(entry.body, site),
+    videos: videosOf(entry.data[VIDEO_FACTS]),
   };
+}
+
+// The videos a post's content file keeps the facts of (ADR 0090), each with the privacy-friendlier
+// player the rule data makes of its address as its `embedUrl`; one whose address no service takes
+// as a video any longer is left out.
+function videosOf(facts) {
+  if (!Array.isArray(facts)) return [];
+  return facts.flatMap(({ address, ...video }) => {
+    const embed = embedOf(address, rules);
+    return embed.video ? [{ ...video, embedUrl: embed.player }] : [];
+  });
 }
 
 // The questions and answers of a post's body, `body`, as the site description `site` declares the

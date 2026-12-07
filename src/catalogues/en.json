@@ -1969,6 +1969,7 @@
   "warning.consent-objection-none": "the site counts no visits without storage before consent, so the right to object shows nothing here",
   "warning.schema-not-offered": "{plural} cannot have ‘{value}’ as their structured data type, so it is left out and their default applies; choose one of {types}",
   "warning.scheduled-passed": "the post is scheduled for {moment}, which had already passed when the site first read it, so it is published at once, with that moment as its date",
+  "warning.video-unanswered": "{service} did not answer in time about the video {address}, so search engines are not told about it; visitors see the video as before, and saving the post again asks {service} again",
   "warning.feed-dropped": "the feed’s item held {elements}, which this kind of post cannot hold, so they were left out, their text kept as paragraphs where they had any",
   "warning.other-copy": "the other address {address} is the {language} translation’s too, which holds it, so it is left out here; take it out of this translation’s list",
   "warning.triggers-passed": "the post’s triggers had already happened, on {moment}, when the site first read it, so it is published at once, with that moment as its date",
