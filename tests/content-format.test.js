@@ -89,6 +89,16 @@ describe('the content format document', () => {
     assert.deepEqual(unnamed(document, known), []);
   });
 
+  // Which services' videos are marked up in the structured data is the rule data's (ADR 0090), and
+  // *Embeds* says so of each video service in a table of its own.
+  test('names in Embeds each video service, marked up exactly where the rule data names its oEmbed endpoint', () => {
+    const embeds = document.sections.find((section) => section.title === 'Embeds').text;
+    const rows = [...embeds.matchAll(/^\| `([a-z0-9-]+)`, [^|]+ \| (Marked up|Not marked up)[^|]*\|$/gm)].map(([, service, said]) => [service, said === 'Marked up']);
+    const services = Object.entries(rules.embeds.services).filter(([, service]) => service.video).map(([service, { video }]) => [service, Boolean(video.oembed)]);
+    assert.deepEqual(rows, services);
+    assert.ok(services.some(([, marked]) => marked) && services.some(([, marked]) => !marked));
+  });
+
   test('gives site descriptions the checker takes', () => {
     for (const site of Object.values(marked.sites)) assert.doesNotThrow(() => siteDescription(site));
   });

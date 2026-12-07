@@ -21,6 +21,7 @@ import { pageTypeOf } from './format/built-in-types.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER, documentAddress, documentOfAddress, factsFile } from './format/documents.js';
 import { POST } from './format/field-kinds.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from './format/post-status.js';
+import { VIDEO_FACTS } from './format/embeds.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER, stemOf } from './format/masters.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from './format/not-found.js';
 import { joined, PUBLISHED_WITH, PUBLISHING_SETS_FILE, setsFile } from './format/publishing-sets.js';
@@ -294,7 +295,8 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
     const { type, tag, place, fields, body, id, status } = post;
     // The status is the seed's to write, by what the post says and its date, as a copy asks, and
     // a publishing set its file of sets.
-    const { modified: _modified, oldAddresses: _old, status: _status, [PUBLISHED_WITH]: _with, ...kept } = fields;
+    // What a video's service said is the build's to ask and keep, and no source file holds it (ADR 0090).
+    const { modified: _modified, oldAddresses: _old, status: _status, [PUBLISHED_WITH]: _with, [VIDEO_FACTS]: _videos, ...kept } = fields;
     // A start page whose file holds no place has its slug made from its title, as a new post's is.
     const segments = place === null ? [] : place.split('/');
     const written = place === null ? { title: kept.title, status } : { title: kept.title, slug: segments.at(-1), status };

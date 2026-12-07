@@ -24,6 +24,7 @@ import { alignTranslations } from './alike.js';
 import { readDatasets } from './datasets.js';
 import { climb, contextFor, handsFor } from './hands.js';
 import { emptyLedger, lapsedOf, ledgerFile, nextLedger, normalLedger, withReleased } from './ledger.js';
+import { videoFactsOf } from './videos.js';
 import { bodyProblems, fieldsOf, fileText, momentOf, otherAddressesIn, publishedHash, slugOf, writtenBody } from './post-file.js';
 import { heldByOf, holdSets, readPublishingSets, reckonWholes, refusedInSets, translationSetOf, wentOut } from './publishing-sets.js';
 import { reader as siteReader } from './reader.js';
@@ -64,6 +65,9 @@ const STATUSES = new Set(POST_STATUSES);
 // `datasetFiles`: the datasets' content files the content folder holds now, each { path, contents },
 // so that a scheduled row published already is not taken as first read with its moment passed;
 // none where left out, as in a live preview.
+// `videos(key)`: what the builder's run asked of the services of the videos of the post `key` for
+// its source file as it stands, { source, videos }, or null, where it asked nothing; the ledger's
+// facts for the same source file stand otherwise (videos.js).
 // `assume`: in a live preview, the moment it stands at now: a trigger that waits for a post the
 // timeline knows nothing of is taken to happen by the latest of its post's own moments, where that
 // is after it (ADR 0076).
@@ -107,7 +111,7 @@ export function intake(options) {
   }
 }
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, components = null, assume = null }, excluded, refusedBefore) {
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, components = null, assume = null }, excluded, refusedBefore) {
   const run = {
     site,
     now: clock,
@@ -117,6 +121,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     changes,
     images: heldOriginals(images, changes),
     documents: heldOriginals(documents, changes),
+    videos,
     adminHost,
     publicHosts,
     reader,
@@ -557,7 +562,10 @@ function writePost(post, run) {
   }
   const original = originalAddressOf(post);
   if (original?.address) lines.push([ORIGINAL_ADDRESS, JSON.stringify(original.address)]);
+  // What the post's videos' services said is no change of the post's, so its last change leaves it out.
   const published = publishedHash(lines, body);
+  const videos = videoFactsOf(post, run, post.type.fields.some((field) => field.name === 'date') ? date : taken);
+  if (videos.line) lines.push(videos.line);
   const first = !previous?.published;
   const modified = previous?.published === published ? previous.modified : first ? date : run.nowText;
   const finished = lines.map(([key, value]) => [key, value === 'PENDING' ? modified : value]);
@@ -576,6 +584,7 @@ function writePost(post, run) {
       ...(post.copyWarnings ?? []),
       ...warnings.map((warning) => inBody(warning, post)),
       ...fields.warnings,
+      ...videos.warnings,
     ],
     terms: [...post.termIds],
     masters: post.masters,

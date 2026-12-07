@@ -8,6 +8,7 @@ standfirst: "The open workshop changes the open island."
 authors: ["rafael-berg","ines-holm"]
 category: ["orchards"]
 topics: ["orchards","rivers"]
+videoFacts: [{"address":"https://vimeo.com/123456789","name":"The bridge over the hidden meadows","thumbnailUrl":"https://i.vimeocdn.com/video/123456789-d_640","uploadDate":"2026-01-08T08:00:00Z"}]
 ---
 
 The careful river gathers the small orchard. The golden garden shapes the quiet lantern. The quiet orchard shapes the golden garden.

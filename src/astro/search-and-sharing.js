@@ -43,12 +43,15 @@
 // - the alternates other parts of the core add (ALTERNATES);
 // - its structured data, one JSON-LD graph of the same values
 //   (structured-data.js), with the page's breadcrumbs (breadcrumbs.js) and
-//   an article's authors (authors.js), each with its term's image.
+//   an article's authors (authors.js), each with its term's image, the videos
+//   its content file keeps the facts of, and the questions and answers its
+//   body's components hold (format/questions.js).
 //
 // A term's page, where its taxonomy declares an address, says
 // the same of the term's name and its description as a page of the
 // site's own says of the title and the description it is given, at the
-// term's page's address, and a later page of it is noindex, at its own.
+// term's page's address, and a later page of it is noindex, at its own. The
+// first page of an author's is a profile page about the author (ADR 0090).
 //
 // A page of the site's own, such as the start page or the 404 page, says
 // the same of the title and the description it is given, its title in a
@@ -65,19 +68,24 @@
 // Every value is in the page's language: its settings and templates, its
 // dates, in the site's time zone, `og:locale` and the structured data's `inLanguage`.
 
+import { markdownToMdast } from 'satteri';
 import { labelIn } from '../catalogues.js';
 import { listPageAddress, searchPages } from '../format/addresses.js';
 import { searchDescriptionOf, searchTitleOf, SHARING_SIZE, socialDescriptionOf, socialTitleOf } from '../format/article-parts.js';
 import { focalPointPosition } from './image-versions.js';
-import { followsParts, isKindOfArticle, structuredDataTypeOf } from '../format/built-in-types.js';
+import { AUTHORS, followsParts, isKindOfArticle, structuredDataTypeOf } from '../format/built-in-types.js';
 import { longDateIn, longMomentIn, partsOf, UTC } from '../format/time-zone.js';
 import { renderTemplate } from '../metadata-templates.js';
+import { questionsIn } from '../format/questions.js';
+import { embedOf, VIDEO_FACTS } from '../format/embeds.js';
+import rules from '../format/rules.json' with { type: 'json' };
 import { isSiteTitle } from '../settings-groups.js';
 import { MOMENT } from '../site-description.js';
 import { articleAuthors } from './authors.js';
 import { feedAlternates } from './feeds.js';
 import { entryAddress, isStartEntry } from './languages.js';
 import { markdownLink } from './markdown-alternates.js';
+import { markdownFeatures } from './reader-features.js';
 import { graphScript, structuredData } from './structured-data.js';
 import { summary } from './summary.js';
 import { taxonomyWithPages, termAddress } from './term-pages.js';
@@ -163,6 +171,9 @@ export async function headTags({ entry = null, title, description, path, page: n
       url: at === null ? null : new URL(at, origin).href,
       image: term?.data?.image ? await ownImage(term.data.image, origin, getImage) : null,
     }))),
+    questions: page.questions ?? [],
+    videos: page.videos ?? [],
+    profile: page.profile ? { ...page.profile, url, image: page.profile.image ? await ownImage(page.profile.image, origin, getImage) : null } : null,
   });
   // A later page of a list's pages is in no other language.
   const inLanguages = number > 1 ? [] : languages;
@@ -226,7 +237,9 @@ async function termPage({ entry, taxonomy, number, search, siteTitle, languages 
   }
   const address = termAddress(taxonomy, ids, languages) ?? '/';
   const own = ownPage({ title: entry.data.name, description: entry.data.description, path: listPageAddress(address, number), search, siteTitle }, known);
-  return { ...own, robots: number > 1 ? 'noindex' : '', schema: 'CollectionPage', image: entry.data.image ?? null };
+  // The first page of an author's list is about the author, a profile page (ADR 0090).
+  const profile = taxonomy.builtIn === AUTHORS && number === 1 ? { name: entry.data.name, slug: entry.id.split('/').at(-1), description: entry.data.description ?? '', image: entry.data.image ?? null } : null;
+  return { ...own, robots: number > 1 ? 'noindex' : '', schema: 'CollectionPage', image: entry.data.image ?? null, profile };
 }
 
 // What a post's page says: the post's own values, else its type's templates
@@ -275,7 +288,29 @@ async function postPage({ entry, type, path, number, search, site }, known, getE
     modified: field('modified'),
     image: seo.socialImage ? { src: seo.socialImage, alt: seo.socialImageAlt, focalPoint: seo.socialImageFocalPoint } : field('image') ?? null,
     authors: await articleAuthors(entry, type, site, getEntries),
+    questions: bodyQuestions(entry.body, site),
+    videos: videosOf(entry.data[VIDEO_FACTS]),
   };
+}
+
+// The videos a post's content file keeps the facts of (ADR 0090), each with the privacy-friendlier
+// player the rule data makes of its address as its `embedUrl`; one whose address no service takes
+// as a video any longer is left out.
+function videosOf(facts) {
+  if (!Array.isArray(facts)) return [];
+  return facts.flatMap(({ address, ...video }) => {
+    const embed = embedOf(address, rules);
+    return embed.video ? [{ ...video, embedUrl: embed.player }] : [];
+  });
+}
+
+// The questions and answers of a post's body, `body`, as the site description `site` declares the
+// components that hold them (format/questions.js): none where it declares none, or the body has
+// no container.
+function bodyQuestions(body, site) {
+  const names = Object.values(site.components ?? {}).filter((component) => component.questions).map((component) => component.name);
+  if (names.length === 0 || typeof body !== 'string' || !body.includes(':::')) return [];
+  return questionsIn(markdownToMdast(body, { features: markdownFeatures, position: false }), names);
 }
 
 // The sharing image made of the image `chosen`, { src, alt, focalPoint }, `src` as Astro

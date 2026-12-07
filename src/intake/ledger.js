@@ -17,13 +17,15 @@
 // with a publishing set names it, as `publishedWith`, { posts, at, own }: the keys of the other
 // members, the set's moment, which dates it, and its own moment then, while it is the same; and
 // `sets` holds the publishing sets last taken from the source, which stand while the file is
-// refused (ADR 0084).
+// refused (ADR 0084). `videos`, by a post's key, what its videos' services said of them for its
+// source file, { source, videos }, where it has any (videos.js, ADR 0090).
 
 import { isObject } from '../checks.js';
 import { documentAddress, documentOfName } from '../format/documents.js';
 import { isSource, keyOf } from '../format/redirects.js';
 import { entriesLedger } from './source-accounts.js';
 import { slugIn, termLedgerKey } from './terms.js';
+import { videosLedger } from './videos.js';
 
 export const emptyLedger = () => ({ posts: {}, awaited: {}, terms: {}, datasets: {}, files: {}, chosen: { legalPages: [], notFound: null, startPage: null }, settingsMedia: [], consent: null });
 
@@ -45,6 +47,7 @@ export function normalLedger(given) {
     chosen: isObject(given.chosen) ? { legalPages: given.chosen.legalPages ?? [], notFound: given.chosen.notFound ?? null, startPage: given.chosen.startPage ?? null } : empty.chosen,
     settingsMedia: Array.isArray(given.settingsMedia) ? given.settingsMedia : empty.settingsMedia,
     consent: isObject(given.consent) ? given.consent : null,
+    ...(isObject(given.videos) ? { videos: given.videos } : {}),
   };
 }
 
@@ -182,6 +185,7 @@ export function nextLedger(run, settings, datasets = {}) {
     const held = run.gated.has(path) || refusedFile(run, path);
     if (!held) files[path] = hash;
   }
+  const videos = videosLedger(run);
   const awaited = Object.fromEntries(source.posts.filter((post) => post.awaited).map((post) => [post.key, post.awaited]));
   // A post that went out by its triggers stays out, at the moment they came to hold, for as long
   // as it keeps them, whatever becomes of what released it: one that went out before, and one
@@ -202,6 +206,7 @@ export function nextLedger(run, settings, datasets = {}) {
     chosen: settings.refused ? ledger.chosen : run.chosen,
     settingsMedia: settings.refused ? ledger.settingsMedia : [...settings.masters.keys()].sort(),
     consent: run.consentRecord ?? ledger.consent,
+    ...(Object.keys(videos).length > 0 ? { videos } : {}),
   };
 }
 

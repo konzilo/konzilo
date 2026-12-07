@@ -39,6 +39,8 @@ export async function makeSite({ name = `accept-${process.pid}`, people, localHo
     KONZILO_PORT_ADMIN: String(ports.admin),
     KONZILO_PORT_GIT: String(ports.git),
     KONZILO_PORT_PREVIEW: String(ports.preview),
+    // A test's copy asks no video's service anything, so that nothing reaches the network (ADR 0090).
+    KONZILO_VIDEO_SERVICES: 'off',
   };
   // The shell's would go before the site's own.
   delete env.KONZILO_PEOPLE;

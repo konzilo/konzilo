@@ -97,7 +97,8 @@ const intake = intakeCommand({
   contentFolder: content.folder,
   // A link to the admin host is refused, unless the site has the same name, as on a local copy;
   // and a service an Admin declares is refused the site's own host.
-  environment: { PATH: process.env.PATH, HOME, KONZILO_ORIGIN: origin, ...(new URL(adminOrigin).hostname === new URL(origin).hostname ? {} : { KONZILO_ADMIN_ORIGIN: adminOrigin }) },
+  // Whether a build asks a video's service what it says of the video (ADR 0090).
+  environment: { PATH: process.env.PATH, HOME, KONZILO_ORIGIN: origin, ...(new URL(adminOrigin).hostname === new URL(origin).hostname ? {} : { KONZILO_ADMIN_ORIGIN: adminOrigin }), ...(process.env.KONZILO_VIDEO_SERVICES ? { KONZILO_VIDEO_SERVICES: process.env.KONZILO_VIDEO_SERVICES } : {}) },
   limit,
 });
 const astro = astroBuild({ folder: SITE_FOLDER, environment, limit });

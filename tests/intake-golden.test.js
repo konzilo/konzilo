@@ -12,6 +12,8 @@ import { isDraft, readPost } from '../src/demo-content.js';
 import { demoSource, sourceFrom } from '../src/demo-source.js';
 import { imagesFrom } from '../src/intake/images.js';
 import { intake } from '../src/intake/index.js';
+import { videosToAsk } from '../src/intake/videos.js';
+import { VIDEO_FACTS } from '../src/format/embeds.js';
 import { siteDescription } from '../src/site-description.js';
 import { BODY_HEAD, contentFormat, exampleFile, markedExamples, siteOf } from './lib/content-format.js';
 import { everyElement, namedImages, NOW, pageFile, pagePath, pageSource, run, sourcePost, written } from './lib/intake.js';
@@ -159,9 +161,14 @@ describe('the published demo content, as source files, through the intake and th
   const expected = new Map(walk(demo).filter((path) => !drafted(path)).map((path) => [relative(demo, path), readFileSync(path)]));
 
   const source = demoSource(site, demo).map(({ path, content }) => ({ path, contents: content }));
+  // The services of the demo's videos answer what its content keeps of them, as they answered when
+  // it was kept (ADR 0090).
+  const kept = new Map([...expected].filter(([path]) => path.endsWith('.md')).flatMap(([, bytes]) => readPost(bytes.toString('utf8')).fields[VIDEO_FACTS] ?? []).map(({ address, ...facts }) => [address, facts]));
+  const asked = new Map(videosToAsk({ files: source, site, ledger: null }).map(({ key, source: hash, videos }) => [key, { source: hash, videos: Object.fromEntries(videos.map(({ address }) => [address, kept.get(address) ?? { refused: true }])) }]));
   const once = async () => intake({
     files: source,
     site,
+    videos: (key) => asked.get(key) ?? null,
     // The day the demo's registry says it last changed.
     now: new Date('2026-11-03T12:00:00Z'),
     images: await imagesFrom(source.filter(({ path }) => path.startsWith('media/'))),
