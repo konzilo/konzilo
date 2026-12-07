@@ -6,6 +6,8 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { INTERFACE_LANGUAGES, labelIn, text } from '../src/catalogues.js';
+import { structuredDataTypeText } from '../src/format/built-in-types.js';
 import { requiredGroups, structuredDataProblems } from '../src/format/mapped-types.js';
 import { messageIn } from '../src/refusals.js';
 import { siteDescription } from '../src/site-description.js';
@@ -213,4 +215,18 @@ describe('a vacancy\'s save, through the intake', () => {
     const empty = run({ 'offices/bbbbbbbbbbbb.md': sourcePost({ title: 'Stockholm', slug: 'stockholm', status: 'published' }) }, declared);
     assert.match(messageIn('en', empty.refusals.find((one) => one.file === 'offices/bbbbbbbbbbbb.md')), /without the field City; fill it in/, 'an office without its address\'s place');
   });
+});
+
+// The form's *Type* choice and the Admin's setting per type name each structured data type by the
+// same text of the catalogues, the setting's option's, in each interface language.
+test('the form\'s Type choice and the Admin\'s setting name each of the three by its text in each interface language', () => {
+  for (const language of INTERFACE_LANGUAGES) {
+    for (const [schema, shown] of [['JobPosting', 'JobPosting'], ['Event', 'Event'], ['LocalBusiness', 'LocalBusiness'], ['WebPage', 'WebPage']]) {
+      assert.equal(text(language, structuredDataTypeText(schema)), shown, `${schema} in ${language}`);
+    }
+  }
+  const group = siteDescription(site({ vacancy: vacancy(), office: office() })).groups.find((one) => one.name === 'search');
+  const setting = group.types.find((part) => part.type === 'vacancy').settings.find((one) => one.name === 'schema');
+  assert.deepEqual(setting.options, ['JobPosting']);
+  assert.equal(labelIn(setting.optionLabels.JobPosting, 'sv'), 'JobPosting');
 });

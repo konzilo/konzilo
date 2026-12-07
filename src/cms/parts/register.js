@@ -29,6 +29,7 @@
 // it stands in a phrase, and `preset`, its type's structured data type until the site's settings
 // say another.
 
+import { structuredDataTypeText } from '../../format/built-in-types.js';
 import { breadcrumbOf, searchDescriptionOf, searchTitleOf, slugFrom, socialDescriptionOf, socialTitleOf, teaserHeadlineOf, teaserTextOf } from '../../format/article-parts.js';
 import { paneLocaleOf } from '../form-language.js';
 import { say } from '../interface-language.js';
@@ -285,7 +286,8 @@ export function registerParts(CMS, config, { timeZone } = {}) {
       page ? h('a', { className: 'konzilo-part-button', href: page, target: '_blank', rel: 'noopener' }, say('parts.slugShow')) : null);
   });
 
-  // The structured data type, among those the post's type offers: the type's own shows as
+  // The structured data type, among those the post's type offers, each named as the Admin's setting
+  // per type names it, by its text in the catalogues: the type's own shows as
   // chosen while the post has none, and choosing it again leaves the post with none, so that a
   // later change of the type's setting reaches it. The type's own is the settings' choice where
   // the type offers it, else its default, the first it offers, as the build takes it.
@@ -308,7 +310,7 @@ export function registerParts(CMS, config, { timeZone } = {}) {
     const shown = value && value !== preset && options.includes(value) ? value : '';
     return h('select', { id: forID, className: 'konzilo-part-input konzilo-part-select', value: shown, onChange: (event) => onChange(event.target.value) },
       options.map((one) => (one === preset
-        ? h('option', { key: one, value: '' }, say('parts.schemaPreset', { type: one, plural: typeLabel }))
-        : h('option', { key: one, value: one }, one))));
+        ? h('option', { key: one, value: '' }, say('parts.schemaPreset', { type: say(structuredDataTypeText(one)), plural: typeLabel }))
+        : h('option', { key: one, value: one }, say(structuredDataTypeText(one))))));
   });
 }
