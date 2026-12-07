@@ -39,7 +39,7 @@ export function questionsIn(tree, names) {
   const visit = (node) => {
     if (node.type === 'containerDirective' && wanted.has(node.name)) {
       const { items } = itemsOf(node.children ?? []);
-      const asked = items.map(({ heading, blocks }) => ({ name: plainText(heading), answer: blocks.map(plainText).filter(Boolean).join('\n\n') }));
+      const asked = items.map(({ heading, blocks }) => ({ name: mdastPlainText(heading), answer: blocks.map(mdastPlainText).filter(Boolean).join('\n\n') }));
       if (asked.length > 0 && asked.every(({ name }) => isQuestion(name))) {
         found.push(...asked);
         return;
@@ -56,12 +56,13 @@ const NO_TEXT = new Set(['html', 'image', 'imageReference', 'footnoteReference',
 // The blocks whose children stand on lines of their own.
 const OF_LINES = new Set(['root', 'list', 'listItem', 'blockquote', 'table', 'containerDirective']);
 
-// A node's plain text: its text, without markup, a block of blocks a line for each, trimmed.
-export function plainText(node) {
+// A Markdown tree's node's plain text: its text, without markup, a block of blocks a line for each,
+// trimmed.
+export function mdastPlainText(node) {
   if (NO_TEXT.has(node.type)) return '';
   if (node.type === 'break') return ' ';
   if (typeof node.value === 'string') return node.value;
-  const parts = (node.children ?? []).map(plainText);
+  const parts = (node.children ?? []).map(mdastPlainText);
   if (node.type === 'tableRow') return parts.join(' ').trim();
   if (node.type === 'blockquote' || node.type === 'containerDirective' || node.type === 'root') return parts.filter(Boolean).join('\n\n').trim();
   return OF_LINES.has(node.type) ? parts.filter(Boolean).join('\n').trim() : parts.join('').trim();

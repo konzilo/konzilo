@@ -225,6 +225,15 @@ export function otherAddressesIn(post) {
   return { list };
 }
 
+// The refusal of each kind of problem a type's mapped fields give a post (structuredDataProblems()
+// of format/mapped-types.js): its name in the catalogues, and its values from the fields it names,
+// each as the form names it, in the problem's order.
+const MAPPED_REFUSALS = Object.freeze({
+  'one-of': { name: 'refusal.field-one-of', values: (fields) => ({ fields: { or: fields } }) },
+  required: { name: 'refusal.field-required', values: ([field]) => ({ field }) },
+  order: { name: 'refusal.field-order', values: ([field, before]) => ({ field, before }) },
+});
+
 // The problems of a post's fields, and its lines of frontmatter, by a context
 // `{ images(address, field), terms(field, value) }`. The derived ones, the date when
 // the post has none of its own and `modified`, are handed in `derived` or left out. A date
@@ -256,10 +265,8 @@ export function fieldsOf(post, context, derived = {}) {
   // A job posting's or an event's place, where one of several fields gives it, and an event's end
   // before its start (ADR 0089).
   for (const { fields, kind } of structuredDataProblems(post.type.structuredData, post.fields)) {
-    const reason = kind === 'one-of'
-      ? say('refusal.field-one-of', { fields: { or: fields.map(named) } })
-      : kind === 'order' ? say('refusal.field-order', { field: named(fields[0]), before: named(fields[1]) }) : say('refusal.field-required', { field: named(fields[0]) });
-    problems.push({ field: fields[0], reason });
+    const refusal = MAPPED_REFUSALS[kind];
+    problems.push({ field: fields[0], reason: say(refusal.name, refusal.values(fields.map(named))) });
   }
   warnings.push(...undeclaredIn(post.fields, sourceKeysOf(post.type)));
   return { lines, problems, warnings };

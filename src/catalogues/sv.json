@@ -1691,7 +1691,7 @@
   "refusal.slug-empty": "webbplatsen kan inte göra en slug av den här titeln; ge inlägget en slug av a till z, siffror och bindestreck",
   "refusal.field-required": "webbplatsen kan inte publicera ett inlägg utan fältet {field}; fyll i det",
   "refusal.field-one-of": "webbplatsen kan inte publicera ett inlägg utan ett av fälten {fields}; fyll i minst ett",
-  "refusal.field-order": "webbplatsen kan inte publicera ett inlägg vars fält {field} ligger före dess fält {before}; ändra ett av dem",
+  "refusal.field-order": "webbplatsen kan inte publicera ett inlägg vars fält {field} ligger före fältet {before}; ändra ett av dem",
   "refusal.field-moment": "webbplatsen kan inte publicera \"{value}\" som datum och tid i fältet {field}; välj en",
   "refusal.field-text": "webbplatsen kan inte publicera detta i fältet {field}; skriv det som vanlig text",
   "refusal.field-markup": "webbplatsen kan inte publicera fältet {field} med HTML i; skriv det som vanlig text",

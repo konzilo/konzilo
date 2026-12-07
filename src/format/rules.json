@@ -600,6 +600,7 @@
     "JobPosting": {
       "node": "jobposting",
       "page": true,
+      "fromDate": "datePosted",
       "filled": [
         "title",
         "description",

@@ -49,6 +49,12 @@
 // article node (built-in-types.js).
 import { isKindOfArticle, isKindOfWebPage } from '../format/built-in-types.js';
 
+// The type of an author's page, about one person (ADR 0090), which no post's type offers.
+const PROFILE_PAGE = 'ProfilePage';
+
+// The type a page gains beside its own where its body holds questions and answers (ADR 0090).
+const FAQ_PAGE = 'FAQPage';
+
 // The graph of a page, as JSON-LD: `page`, { title, description, schema,
 // headline, published, modified }, its title tag, meta description,
 // structured data type, which makes it an article's where it is a kind of
@@ -150,9 +156,6 @@ export function structuredData({ page, url, origin, languageTag, siteTitle, sear
   return { '@context': 'https://schema.org', '@graph': nodes.filter(Boolean) };
 }
 
-// The type of an author's page, about one person (ADR 0090), which no post's type offers.
-const PROFILE_PAGE = 'ProfilePage';
-
 // The page's node, `node`, with the questions and answers its body holds, `questions`, each
 // { name, answer }: where there are any, its type a list with FAQPage beside its own, so that it
 // keeps what it is, and each a Question among what it is about, after what it was about already,
@@ -163,8 +166,6 @@ export function withQuestions(node, questions = []) {
   const before = node.mainEntity === undefined ? [] : [node.mainEntity].flat();
   return { ...node, '@type': [...[node['@type']].flat().filter((type) => type !== FAQ_PAGE), FAQ_PAGE], mainEntity: [...before, ...asked] };
 }
-
-const FAQ_PAGE = 'FAQPage';
 
 // The graph as the text of its script in the page: JSON, with every `<`
 // escaped, so that no text in it can end the script or open a comment.
@@ -208,6 +209,14 @@ function profiles(text = '') {
       return false;
     }
   });
+}
+
+// An image, { src, alt }, as Astro reads it, the site's logo, an author's portrait or an office's
+// image, at its address on the public host `origin`, as Astro's image pipeline makes it by
+// `getImage`, in its own size and kind: a picture as a WebP, a drawing as an SVG.
+export async function ownImage({ src, alt }, origin, getImage) {
+  const made = await getImage({ src });
+  return { src: new URL(made.src, origin).href, width: made.attributes.width, height: made.attributes.height, alt };
 }
 
 // An image, { src, width, height, alt }, as an ImageObject: its address on

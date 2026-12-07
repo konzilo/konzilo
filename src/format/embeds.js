@@ -1,3 +1,9 @@
+// The key of a post's content file that holds what its videos' services said of them, which the
+// intake alone writes and the page's structured data reads (ADR 0090): a list, in the body's
+// order, each { address, name, thumbnailUrl, uploadDate, duration, description }, the last two
+// where the service gave them.
+export const VIDEO_FACTS = 'videoFacts';
+
 // What the site embeds for an address: { service, name, player, ratio |
 // height, allow, video }, the service's key and name, the address of its player and
 // the player's frame (a CSS aspect ratio, or a height in pixels), when the
@@ -10,12 +16,6 @@
 //
 // Each form is a regular expression whose named groups fill the `{name}`s
 // of its player and its ratio.
-// The key of a post's content file that holds what its videos' services said of them, which the
-// intake alone writes and the page's structured data reads (ADR 0090): a list, in the body's
-// order, each { address, name, thumbnailUrl, uploadDate, duration, description }, the last two
-// where the service gave them.
-export const VIDEO_FACTS = 'videoFacts';
-
 export function embedOf(address, rules) {
   const { services, refusal } = rules.embeds;
   for (const [key, service] of Object.entries(services)) {
