@@ -7,7 +7,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { requiredGroups, structuredDataProblems } from '../src/format/mapped-types.js';
+import { messageIn } from '../src/refusals.js';
 import { siteDescription } from '../src/site-description.js';
+import { run, sourcePost } from './lib/intake.js';
 
 const site = (types, extra = {}) => ({ language: 'en_GB', images: { smallestWidth: 400, displayWidth: 1280 }, types, ...extra });
 
@@ -178,5 +180,37 @@ describe('what refuses a post\'s save beyond each field\'s own check', () => {
 
   test('a type without a mapping, nothing', () => {
     assert.deepEqual(structuredDataProblems(null, {}), []);
+  });
+});
+
+// The save itself, through the intake: an office, `bbbbbbbbbbbb`, and a vacancy of `fields`.
+describe('a vacancy\'s save, through the intake', () => {
+  const remoteSite = site({ vacancy: vacancy({ structuredData: { jobLocation: { office: 'office' }, jobLocationType: 'remote', applicantLocationRequirements: 'countries' } }), office: office({ fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } }) });
+  const officeFile = sourcePost({ title: 'Stockholm', slug: 'stockholm', status: 'published', city: 'Stockholm' });
+  const save = (fields, declared = remoteSite) => run({ 'offices/bbbbbbbbbbbb.md': officeFile, 'vacancies/aaaaaaaaaaaa.md': sourcePost({ title: 'Engineer', slug: 'engineer', status: 'published', ...fields }) }, declared);
+  const refusalsOf = (result) => result.refusals.filter((one) => one.file === 'vacancies/aaaaaaaaaaaa.md').map((one) => ({ field: one.field, message: messageIn('en', one) }));
+
+  test('one with neither place nor remote work is refused, naming both fields', () => {
+    const [refusal, ...more] = refusalsOf(save({}));
+    assert.deepEqual(more, []);
+    assert.equal(refusal.field.name, 'office');
+    assert.match(refusal.message, /without one of the fields Office or Remote; fill in at least one/);
+  });
+
+  test('one that is remote without the countries it accepts applicants from is refused, naming that field', () => {
+    assert.match(refusalsOf(save({ remote: true }))[0].message, /without the field Countries; fill it in/);
+  });
+
+  test('one at an office, or remote with its countries, is published', () => {
+    assert.deepEqual(refusalsOf(save({ office: 'bbbbbbbbbbbb' })), []);
+    assert.deepEqual(refusalsOf(save({ remote: true, countries: 'Sweden, Norway' })), []);
+  });
+
+  test('an empty mapped required field refuses the save, naming the field, and an empty optional one does not', () => {
+    const declared = site({ vacancy: vacancy(), office: office({ fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } }) });
+    assert.match(refusalsOf(save({}, declared))[0].message, /without the field Office; fill it in/);
+    assert.deepEqual(refusalsOf(save({ office: 'bbbbbbbbbbbb' }, declared)), [], 'its last day, employment and reference left empty');
+    const empty = run({ 'offices/bbbbbbbbbbbb.md': sourcePost({ title: 'Stockholm', slug: 'stockholm', status: 'published' }) }, declared);
+    assert.match(messageIn('en', empty.refusals.find((one) => one.file === 'offices/bbbbbbbbbbbb.md')), /without the field City; fill it in/, 'an office without its address\'s place');
   });
 });

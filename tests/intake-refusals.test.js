@@ -117,6 +117,19 @@ const documentEntry = (more = {}) => ({ title: 'Annual report', slug: 'annual-re
 const originalOf = (bytes = PDF_BYTES, size = bytes.length) => (path) => (path === 'documents/annual-report.pdf' ? { hash: 'a'.repeat(64), size, head: () => bytes, contents: () => bytes } : null);
 const withDocument = ({ entry = documentEntry(), file = 'd0c000000001', more = {}, documents = originalOf() } = {}) => run({ 'document-library/d0c000000001.json': entry, 'reports/aaaaaaaaaaaa.md': sourcePost({ title: 'A report', slug: 'a-report', status: 'published', file }), ...more }, reports, { documents });
 
+// A site whose vacancies are job postings, each at an office or remote (ADR 0089).
+const vacancies = Object.freeze({
+  language: 'en_GB',
+  types: {
+    vacancy: {
+      label: 'Vacancy', plural: 'Vacancies', collection: 'vacancies', address: '/jobs/{slug}/', elements: ['paragraph'], structuredDataTypes: ['JobPosting'],
+      fields: { date: {}, office: { label: 'Office', type: 'post', control: 'post', postTypes: ['office'], most: 1 }, remote: { label: 'Remote', type: 'boolean', control: 'toggle' }, countries: { label: 'Countries', type: 'string', control: 'text' } },
+      structuredData: { jobLocation: { office: 'office' }, jobLocationType: 'remote', applicantLocationRequirements: 'countries' },
+    },
+    office: { label: 'Office', plural: 'Offices', collection: 'offices', elements: ['paragraph'], structuredDataTypes: ['LocalBusiness'], fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } },
+  },
+});
+
 // A site whose case studies choose industries and speakers by a field of the type `post`
 // (intake-post-fields.test.js), in one language or in two, and a run of a study that chooses `value`.
 const studies = (languages = { language: 'en_GB' }) => ({
@@ -353,6 +366,7 @@ const cases = {
   'title-markup': [() => onePost({ title: 'A <b>bold</b> title' }), { field: 'title' }],
   slug: [() => onePost({ slug: 'Not A Slug' }), { field: 'slug' }],
   'slug-empty': [() => onePost({ title: '!!!', slug: '' }), { field: 'slug' }],
+  'field-one-of': [() => run({ 'vacancies/aaaaaaaaaaaa.md': sourcePost({ title: 'Engineer', slug: 'engineer', status: 'published' }) }, vacancies), { field: 'office' }],
   'field-required': [() => withFiles({ 'briefs/aaaaaaaaaaaa.md': sourcePost({ title: 'B', slug: 'b', status: 'published', image: { src: '/media/a.png', alt: 'A' } }) }), { field: 'excerpt' }],
   'field-moment': [() => onePost({ date: 'soon' }), { field: 'date' }],
   'field-text': [() => onePost({ excerpt: { a: 1 } }), { field: 'excerpt' }],

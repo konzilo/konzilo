@@ -7,6 +7,7 @@ import { checkBody, readBody } from '../format/body.js';
 import { canonicalAddress, madeSlug } from '../format/addresses.js';
 import { embedOf } from '../format/embeds.js';
 import { focalPointOf } from '../format/focal-point.js';
+import { structuredDataProblems } from '../format/mapped-types.js';
 import { momentOf } from '../format/moment.js';
 import { NOT_FOUND } from '../format/not-found.js';
 import { ownValue } from '../format/frontmatter.js';
@@ -251,6 +252,11 @@ export function fieldsOf(post, context, derived = {}) {
     else if (value.yaml !== undefined) lines.push([field.name, value.yaml]);
     if (value.warning) warnings.push({ field: field.name, reason: value.warning });
     for (const { part, reason } of value.warnings ?? []) warnings.push({ field: part ?? field.name, reason });
+  }
+  // A job posting's or an event's place, where one of several fields gives it (ADR 0089).
+  for (const { fields, kind } of structuredDataProblems(post.type.structuredData, post.fields)) {
+    const reason = kind === 'one-of' ? say('refusal.field-one-of', { fields: { or: fields.map(named) } }) : say('refusal.field-required', { field: named(fields[0]) });
+    problems.push({ field: fields[0], reason });
   }
   warnings.push(...undeclaredIn(post.fields, sourceKeysOf(post.type)));
   return { lines, problems, warnings };
