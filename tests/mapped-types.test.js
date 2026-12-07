@@ -278,7 +278,7 @@ describe('an event\'s save, through the intake', () => {
     const [refusal, ...more] = saved({ city: 'Stockholm', ends: '2027-02-05T17:00:00.000Z' }).refusals;
     assert.deepEqual(more, []);
     assert.equal(refusal.field, 'ends');
-    assert.match(refusal.message, /whose field Ends is before its field Starts; change one of them/);
+    assert.match(refusal.message, /whose field Ends is earlier than its field Starts; change one of them/);
   });
 
   test('one in a hall, online or at an office, ending at or after its start or not at all, is published in UTC', () => {

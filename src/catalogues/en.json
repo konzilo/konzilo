@@ -1691,7 +1691,7 @@
   "refusal.slug-empty": "the site cannot make a slug of this title; give the post a slug of a to z, digits and hyphens",
   "refusal.field-required": "the site cannot publish a post without the field {field}; fill it in",
   "refusal.field-one-of": "the site cannot publish a post without one of the fields {fields}; fill in at least one",
-  "refusal.field-order": "the site cannot publish a post whose field {field} is before its field {before}; change one of them",
+  "refusal.field-order": "the site cannot publish a post whose field {field} is earlier than its field {before}; change one of them",
   "refusal.field-moment": "the site cannot publish ‘{value}’ as a date and time in the field {field}; choose one",
   "refusal.field-text": "the site cannot publish this in the field {field}; write it as plain text",
   "refusal.field-markup": "the site cannot publish the field {field} holding HTML; write it as plain text",
