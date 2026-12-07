@@ -94,7 +94,7 @@ async function eventOf({ entry, type, mapping, url, page }, known) {
   const offline = places.places.some((place) => place['@type'] !== 'VirtualLocation');
   const people = properties.performer ? await performersOf(data[properties.performer], known) : [];
   const node = present({
-    '@type': 'Event',
+    '@type': EVENT,
     '@id': `${url}#event`,
     name: page.headline,
     description: page.description,
@@ -171,7 +171,7 @@ async function jobPosting({ entry, type, mapping, url, page }, known) {
   const publisher = { '@id': `${known.home}#publisher` };
   const field = (property) => (properties[property] ? fieldOf(type, properties[property]) : null);
   const node = present({
-    '@type': 'JobPosting',
+    '@type': JOB_POSTING,
     '@id': `${url}#jobposting`,
     title: page.headline,
     description: known.bodyOf ? feedSafe(await known.bodyOf(entry), url).trim() : page.description,
