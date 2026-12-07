@@ -98,7 +98,7 @@ describe('the graph writer', () => {
   const base = { page: { title: 'Lighthouse keeper', schema: 'WebPage' }, url: PAGE, origin: ORIGIN, languageTag: 'en-GB', siteTitle: 'The Quiet Lantern' };
   const asked = [{ name: 'Why apply?', answer: 'For the light.' }];
 
-  // A page about something else already, as a job posting's (#80), keeps it first.
+  // A page about something else already, as a job posting's, keeps it first.
   test('makes the page\'s main entity a list where it has one already, that entity first, then the questions', () => {
     const job = { '@type': 'JobPosting', '@id': `${PAGE}#jobposting`, title: 'Lighthouse keeper' };
     const graph = structuredData({ ...base, mainEntity: job, questions: asked });
