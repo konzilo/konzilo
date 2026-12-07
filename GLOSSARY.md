@@ -72,6 +72,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Field**: A value a post type declares beside its title and body: one of the core's own, the search and sharing fields, a post's terms, or one of the site's own. _Avoid_: custom field, property.
 
+**Moment field**: A post's field of the type `moment`, which holds a day and a time of day, such as when an event starts: taken in the editor's browser's time zone, which the form names, kept to the second in UTC as the post's own date is, and shown in the site's time zone by `longMoment()`. Not a field of the type `date`, which holds a day with no zone. _Avoid_: datetime field, timestamp.
+
 **Field group**: One section of a post's form, with an optional heading and one menu, *Revert Changes*, *Restore Default* and *Clear*, over every field it covers, such as the working name, the name in breadcrumbs and the slug. Only the form has it; a source file holds the fields flat. _Avoid_: group (alone, for search, sharing and structured data in the source, or a settings group), fieldset, panel.
 
 **Article parts**: The fields of the core's that name the parts of an article: the eyebrow, the main headline and the subheadline, the standfirst, the teaser with its image, headline and text, and the name in breadcrumbs, beside the main image, which is the featured image. A part left empty falls back to another by one set of rules, which the editor and the site share. _Avoid_: deck, kicker, lead (for the standfirst).
@@ -81,6 +83,12 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 **Teaser**: What shows a post elsewhere, in a list, a search result or a shared link: its image, headline and text, each the post's own or what it falls back to. _Avoid_: card, excerpt (for the teaser as a whole).
 
 **Structured data type**: The schema.org type a post's page names it by in its structured data, such as `AboutPage` or `NewsArticle`: its own choice, else its type's from the site settings, among those its type offers. A kind of article makes the post an article to search engines and social networks, whatever its type. A type of the site's own may also be given a job posting, an event or an office, `JobPosting`, `Event` or `LocalBusiness`, whose properties its fields give as the site description maps them. _Avoid_: schema (alone), schema type.
+
+**Vacancy**: A post of a type given `JobPosting`, a job the customer advertises, whose own page holds its job posting. _Avoid_: job posting (for the post), job ad, opening.
+
+**Job posting**: The `JobPosting` a vacancy's page holds in its structured data, its properties from the vacancy's fields. Not the post, which is a vacancy. _Avoid_: job ad.
+
+**Office**: A post of a type given `LocalBusiness`, one of the customer's places, with its postal address; a vacancy or an event may choose it as its place, and it stands as a `LocalBusiness` in the structured data of each page that shows it, and of no other. _Avoid_: location, branch, store.
 
 **Hierarchical type**: A post type whose posts have parents, so that its addresses and published files follow their paths. _Avoid_: nested type, tree.
 
@@ -166,7 +174,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Warning**: The intake's word about a post it publishes otherwise than it holds, such as a link shown as text while its target has no page. _Avoid_: refusal, error.
 
-**Ledger**: `.post-ids.json` in the content repository, which only the intake writes: per ID the paths a post has had, the addresses it had while live, the source file's hash and its times, and the publishing set it went out with, with the set's moment; what each scheduled post, and each scheduled row of a dataset, was seen waiting for; the hash of the source file each dataset was last taken from; the moment each post that went out by its triggers did; and the publishing sets last taken from the source. _Avoid_: index, mapping.
+**Ledger**: `.post-ids.json` in the content repository, which only the intake writes: per ID the paths a post has had, the addresses it had while live, the source file's hash and its times, and the publishing set it went out with, with the set's moment; what each scheduled post, and each scheduled row of a dataset, was seen waiting for; the hash of the source file each dataset was last taken from; the moment each post that went out by its triggers did; the publishing sets last taken from the source; and, under `videos`, each post's video facts with the hash of the source file they were asked for. _Avoid_: index, mapping.
 
 **Content files**: The Markdown and JSON files the intake writes; the published state of a site. A file means *published*. _Avoid_: export, dump.
 
@@ -223,6 +231,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 **Merged cell**: A table cell that spans more than one column or row of its section. _Avoid_: joined cell.
 
 **Embed**: Content from one of the services the site embeds from, put in a post by its address, which the visitor's browser loads only once the visitor consents. _Avoid_: oEmbed, iframe, widget.
+
+**Video facts**: What a video's service says of a video a post's body embeds, its title, thumbnail, day, duration and description, from which the page's structured data marks the video up: asked once by the build that takes up a save, kept in the ledger for that source file, and written into the content file as `videoFacts`. _Avoid_: video metadata, oEmbed data.
 
 **Formula**: Mathematics in a body, written as LaTeX and shown as MathML: an *inline formula*, `$…$` in the text, or a *block formula*, on lines of its own between lines of `$$`, the body elements `inline-math` and `block-math`. _Avoid_: equation (for a formula that states no equality), math block, LaTeX block.
 
