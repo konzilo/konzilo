@@ -168,7 +168,7 @@ export async function headTags({ entry = null, title, description, path, page: n
   const home = new URL('/', origin).href;
   const shown = { home, site, search, getEntry, getImage, bodyOf };
   const mapped = type !== null && number === 1
-    ? await mappedGraph({ entry, type, schema: page.schema, url, home, page: { headline: page.headline, description: page.description, published: moment(page.published) }, site, search }, shown)
+    ? await mappedGraph({ entry, type, schema: page.schema, url, home, page: { headline: page.headline, description: page.description, published: moment(page.published), image: image ? { '@id': `${url}#primaryimage` } : null }, site, search }, shown)
     : { main: null, nodes: [], offices: [] };
   const graph = structuredData({
     page: { ...page, published: moment(page.published), modified: moment(page.modified) },
