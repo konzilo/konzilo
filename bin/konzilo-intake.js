@@ -30,6 +30,12 @@
 //             moment nothing known tells, as the site stands now (ADR 0031): the builder's check
 //             of the waiting posts, made from the content folder its last build left
 //
+// It asks the service of each video a post's body embeds what it says of the video, for the
+// structured data, once for each save of a post: for a post published or scheduled whose source
+// file is not the one the ledger kept the facts for, at the service's oEmbed endpoint, each no
+// longer than the time limit, and hands what they say to the intake (src/intake/videos.js,
+// ADR 0090). With --foresee or --share it asks nothing, and the facts the ledger kept stand.
+//
 // KONZILO_ADMIN_ORIGIN, where set, names the admin host, to which no link may lead and which no
 // service an Admin declares may name; KONZILO_ORIGIN, where set, the site's own origin, whose
 // host no such service may name either.
@@ -57,6 +63,7 @@ import { imagesFrom, namedOriginals } from '../src/intake/images.js';
 import { foresee } from '../src/intake/foresee.js';
 import { deletion, intake } from '../src/intake/index.js';
 import { postParts } from '../src/intake/source.js';
+import { askVideoFacts, videosToAsk } from '../src/intake/videos.js';
 import { exitOnceWritten } from '../src/exit-once-written.js';
 import { grantedOf, NOTHING_GRANTED } from '../src/granted.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
@@ -174,7 +181,11 @@ try {
 
   const components = await componentChecksOf(site, siteFolder);
   const datasets = datasetFiles(content);
-  const given = { files, site, now, ledger, changes, images, documents: documentsIn(checkout), adminHost, publicHosts, components, datasetFiles: datasets };
+  // Only the build that takes up a save asks a video's service: neither the check of the waiting
+  // posts nor a share link's build.
+  const asked = parsed.values.foresee || parsed.values.share !== undefined ? new Map() : await askVideoFacts(videosToAsk({ files, site, ledger }));
+  const videos = (key) => asked.get(key) ?? null;
+  const given = { files, site, now, ledger, changes, images, documents: documentsIn(checkout), videos, adminHost, publicHosts, components, datasetFiles: datasets };
   if (parsed.values.foresee) {
     console.log(JSON.stringify({ foreseen: foresee(given) }, null, 2));
     await exitOnceWritten(0);
