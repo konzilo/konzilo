@@ -76,7 +76,7 @@ const site = siteDescription({
         image: {},
         starts: { label: 'Starts', type: 'moment', control: 'moment' },
         ends: { label: 'Ends', type: 'moment', control: 'moment' },
-        status: { label: 'Status', type: 'string', control: 'select', options: [{ value: 'on', schema: 'EventScheduled' }, { value: 'off', schema: 'EventCancelled' }, { value: 'moved', schema: 'EventMovedOnline' }] },
+        state: { label: 'Status', type: 'string', control: 'select', options: [{ value: 'on', schema: 'EventScheduled' }, { value: 'off', schema: 'EventCancelled' }, { value: 'moved', schema: 'EventMovedOnline' }] },
         office: { label: 'Office', type: 'post', control: 'post', postTypes: ['office'], most: 1 },
         hall: { label: 'Hall', type: 'string', control: 'text' },
         street: { label: 'Street', type: 'string', control: 'text' },
@@ -93,7 +93,7 @@ const site = siteDescription({
       structuredData: {
         startDate: 'starts',
         endDate: 'ends',
-        eventStatus: 'status',
+        eventStatus: 'state',
         location: { office: 'office', name: 'hall', address: { streetAddress: 'street', addressLocality: 'city', addressCountry: 'country' }, url: 'stream' },
         offers: { price: 'price', priceCurrency: 'currency', url: 'tickets', availability: 'sale', validFrom: 'saleFrom' },
         performer: 'speakers',
@@ -222,7 +222,7 @@ describe('an event whose type offers Event', () => {
     const { graph, tags } = await graphOf(event({
       image: { src: 'lanterns.jpg', alt: 'Lanterns' },
       ends: new Date('2027-02-05T21:00:00Z'),
-      status: 'moved',
+      state: 'moved',
       hall: 'The Glasshouse',
       street: 'Strandvägen 3',
       city: 'Stockholm',

@@ -31,7 +31,7 @@ export const eventType = Object.freeze({
     image: {},
     starts: { label: 'Starts', type: 'moment', control: 'moment' },
     ends: { label: 'Ends', type: 'moment', control: 'moment' },
-    status: {
+    state: {
       label: 'Status',
       type: 'string',
       control: 'select',
@@ -59,7 +59,7 @@ export const eventType = Object.freeze({
   structuredData: {
     startDate: 'starts',
     endDate: 'ends',
-    eventStatus: 'status',
+    eventStatus: 'state',
     location: { office: 'office', name: 'hall', address: { streetAddress: 'street', postalCode: 'postcode', addressLocality: 'city', addressCountry: 'country' }, url: 'stream' },
     offers: { price: 'price', priceCurrency: 'currency', url: 'tickets', availability: 'sale' },
     performer: 'speakers',
@@ -111,7 +111,7 @@ export const eventFiles = Object.freeze({
   'content/events/lanterns.md': post('Lantern night', {
     starts: '2027-02-05T17:30:00Z',
     ends: '2027-02-05T21:00:00Z',
-    status: 'planned',
+    state: 'planned',
     hall: 'The Glasshouse',
     street: 'Strandvägen 3',
     postcode: '114 56',
@@ -124,7 +124,7 @@ export const eventFiles = Object.freeze({
     speakers: [{ title: 'Ada Lind', url: '/speakers/ada/', file: 'speakers/ada.md' }, { title: 'Ines Holm', url: '/speakers/ines/', file: 'speakers/ines.md' }],
   }, 'Lanterns by the water.'),
   // Online, in summer, Stockholm two hours ahead of UTC.
-  'content/events/webinar.md': post('Tides online', { starts: '2027-06-10T11:00:00Z', ends: '2027-06-10T12:00:00Z', status: 'online', stream: 'https://stream.example.com/tides' }),
+  'content/events/webinar.md': post('Tides online', { starts: '2027-06-10T11:00:00Z', ends: '2027-06-10T12:00:00Z', state: 'online', stream: 'https://stream.example.com/tides' }),
   // At an office.
   'content/events/open-house.md': post('Open house', { starts: '2027-03-01T08:00:00Z', office: { title: 'Stockholm', file: 'offices/stockholm.md' } }),
   // One whose chosen office the intake left out, as a deleted or a draft office is.
