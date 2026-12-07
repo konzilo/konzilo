@@ -356,7 +356,9 @@ export function siteDescription(declared, groups = coreSettingsGroups(), fromSit
 // of them listing nothing; its
 // fields are those a list filters on and orders by, `date` and `modified`, of
 // the type `date`, and the site's own: `text`, `choice` (a
-// select, with its options), `boolean`, `number`, `integer`, `date` or `post`
+// select, with its options), `boolean`, `number`, `integer`, `date`, a
+// `moment` as `date`, compared by its day in the site's zone and ordered by
+// its time, as the post's own date is, or `post`
 // (with the types it chooses among and the most posts it takes, null for no limit). A
 // presentation's options are of the type `string`, `integer` or `boolean`,
 // a select's with its options.
@@ -367,7 +369,7 @@ export function postListModel({ types, presentations }) {
     return taxonomiesOf(type).map(({ name }) => name).filter((name) => points === null || (points[name] ?? 0) > 0);
   };
   const fieldOf = (field) => {
-    if (field.kind === 'date' || field.kind === 'modified') return { type: 'date' };
+    if (field.kind === 'date' || field.kind === 'modified' || field.type === MOMENT) return { type: 'date' };
     if (field.kind === POST) return { type: POST, [POST_TYPES]: [...field[POST_TYPES]], most: field.most };
     if (field.control === 'select') return { type: 'choice', options: field.options ?? [] };
     return { type: field.type === 'string' ? 'text' : field.type };

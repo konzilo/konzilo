@@ -7,13 +7,16 @@ import { describe, test } from 'node:test';
 
 import { cmsConfig } from '../src/cms/config.js';
 import { notedMoments } from '../src/cms/time-zone.js';
+import { evaluate } from '../src/post-lists.js';
 import { siteDescription } from '../src/site-description.js';
 import { run, sourcePost, written } from './lib/intake.js';
 
 const site = {
   language: 'en_GB',
   timeZone: 'Europe/Stockholm',
+  images: { smallestWidth: 400, displayWidth: 1280 },
   types: {
+    page: { collection: 'pages', address: '/{slug}/', elements: ['paragraph', 'post-list'] },
     event: {
       label: 'Event',
       plural: 'Events',
@@ -27,6 +30,7 @@ const site = {
       },
     },
   },
+  presentations: { list: { label: 'List' } },
 };
 
 const event = (fields) => sourcePost({ title: 'Lantern night', slug: 'lantern-night', status: 'published', starts: '2026-11-05T17:30:00Z', ...fields }, 'Text.');
@@ -93,5 +97,20 @@ describe('the form', () => {
     const noted = notedMoments(config, 'In your browser’s time zone, Europe/London, which is not the site’s, Europe/Stockholm.');
     assert.equal(fieldOf(noted, 'starts').hint, 'In your browser’s time zone, Europe/London, which is not the site’s, Europe/Stockholm.');
     assert.equal(fieldOf(noted, 'ends').hint, 'In your browser’s time zone, Europe/London, which is not the site’s, Europe/Stockholm.');
+  });
+});
+
+describe('a post list', () => {
+  test('orders by a moment and compares it with a day, as it does the post\'s own date, the day of the site\'s zone', () => {
+    const listing = sourcePost({ title: 'Coming up', slug: 'coming-up', status: 'published' }, '::post-list{type="event" where="starts>=2026-11-05" order="starts" direction="ascending" presentation="list"}');
+    const result = run({ 'pages/bbbbbbbbbbbb.md': listing }, site);
+    assert.deepEqual(result.refusals, []);
+    const events = [
+      { id: 'later', title: 'Later', terms: {}, fields: { starts: new Date('2026-11-06T09:00:00Z') } },
+      { id: 'midnight', title: 'Midnight', terms: {}, fields: { starts: new Date('2026-11-04T23:30:00Z') } },
+      { id: 'before', title: 'Before', terms: {}, fields: { starts: new Date('2026-11-04T22:30:00Z') } },
+    ];
+    const query = { type: 'event', include: {}, exclude: {}, where: [{ field: 'starts', op: '>=', value: '2026-11-05', type: 'date' }], order: 'starts', direction: 'ascending', orderType: 'date', offset: 0, number: 10 };
+    assert.deepEqual(evaluate(query, events, { timeZone: 'Europe/Stockholm' }).map(({ id }) => id), ['midnight', 'later'], '23:30 UTC on 4 November is 00:30 on 5 November in Stockholm');
   });
 });
