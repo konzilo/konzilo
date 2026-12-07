@@ -101,12 +101,17 @@ export const POST_TYPE = 'postType';
 export const IMAGE = 'image';
 
 // The value types of a post's fields of the site's own, which never choose an
-// insert or an image, and may name documents of the document library, which no
-// setting does. A post's field of the type `post` chooses posts of the types it
-// names, `postTypes`, by their IDs, as many as its `most` (ADR 0088), where a
-// setting of that type chooses one post with an address.
+// insert or an image, and may name documents of the document library, or hold a
+// moment, which no setting does. A post's field of the type `post` chooses posts
+// of the types it names, `postTypes`, by their IDs, as many as its `most` (ADR
+// 0088), where a setting of that type chooses one post with an address. A field
+// of the type `moment` holds a day and a time of day, written in UTC as the
+// post's own date is, where one of the type `date` holds a day with no zone
+// (ADR 0083).
+export const MOMENT = 'moment';
 export const FIELD_TYPES = Object.freeze({
   ...Object.fromEntries(Object.entries(SETTING_TYPES).filter(([type]) => type !== INSERT && type !== IMAGE)),
+  [MOMENT]: Object.freeze([MOMENT]),
   [DOCUMENT]: Object.freeze([DOCUMENT]),
 });
 
