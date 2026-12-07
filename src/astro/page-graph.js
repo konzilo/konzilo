@@ -1,6 +1,8 @@
 // The offices a page shows by its lists, which its structured data holds (ADR 0089). A page's head
 // is written before its body's post lists are evaluated, and a template may call listedPosts()
-// anywhere, so what a page's lists show is known once the page is drawn. The integration's
+// anywhere, so what a page's lists show is known once the page is drawn. A list in a body is
+// evaluated before anything is drawn, and its offices count once Body draws it, so that a list in
+// a component that draws nothing of its body, and one with `firstPage` on a later page, add none. The integration's
 // middleware (middleware.js) draws each page of a site with an office's type within a record of its
 // own, which every list on the page adds its offices to; the head leaves in the record how it writes
 // an office's node, and which offices its graph holds; and once the page is drawn, the middleware
@@ -21,9 +23,10 @@ import { graphScript } from './structured-data.js';
 // the integration reads what the pages wrote.
 const shared = (globalThis[Symbol.for('konzilo.page-graph')] ??= { pages: new AsyncLocalStorage(), placed: new Set() });
 
-// Draws a page, `draw()`, within a record of its own: { listed, written, nodeOf }, the entries of
-// the offices its lists showed, each with its type; the `@id`s its graph holds; and how its head
-// writes an office's node, or null where no head of Konzilo's is on the page.
+// Draws a page, `draw()`, within a record of its own: { listed, written, nodeOf }, the offices its
+// lists showed, each list's { posts, drawn }, its posts' entries, each with its type, and whether
+// the list is drawn; the `@id`s its graph holds; and how its head writes an office's node, or null
+// where no head of Konzilo's is on the page.
 export function withPageRecord(draw) {
   return shared.pages.run({ listed: [], written: new Set(), nodeOf: null }, () => draw(shared.pages.getStore()));
 }
@@ -32,11 +35,15 @@ export function withPageRecord(draw) {
 export const pageRecord = () => shared.pages.getStore() ?? null;
 
 // The offices among the posts a list shows, each { entry } with its `type`, which the page's
-// record keeps, where there is one.
-export function listedOffices(posts) {
-  const record = pageRecord();
-  if (record === null) return;
-  for (const post of posts) record.listed.push(post);
+// record keeps, where there is one, in the order the lists are evaluated. They count where the
+// list is `drawn`; where it is not yet, they count once the function given is called, as Body
+// calls it when it draws the list.
+export function listedOffices(posts, { drawn = true } = {}) {
+  const list = { posts, drawn };
+  pageRecord()?.listed.push(list);
+  return () => {
+    list.drawn = true;
+  };
 }
 
 // The head's part: how it writes an office's node, `nodeOf(entry, type)`, which gives { node, file },
@@ -50,12 +57,12 @@ export function headWrote(nodeOf, ids, files) {
   for (const file of files) shared.placed.add(file);
 }
 
-// The page's HTML `html` with the nodes of the offices its lists showed that its graph does not
-// hold yet added to its graph, after the nodes it had, in the order the lists showed them.
+// The page's HTML `html` with the nodes of the offices its drawn lists showed that its graph does
+// not hold yet added to its graph, after the nodes it had, in the order the lists showed them.
 export async function withListedOffices(html, record) {
   if (record.nodeOf === null || record.listed.length === 0) return html;
   const nodes = [];
-  for (const { entry, type } of record.listed) {
+  for (const { entry, type } of record.listed.filter(({ drawn }) => drawn).flatMap(({ posts }) => posts)) {
     const { node, file } = await record.nodeOf(entry, type);
     if (record.written.has(node['@id'])) continue;
     record.written.add(node['@id']);
