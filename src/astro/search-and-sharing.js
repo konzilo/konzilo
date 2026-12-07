@@ -70,9 +70,10 @@ import { listPageAddress, searchPages } from '../format/addresses.js';
 import { searchDescriptionOf, searchTitleOf, SHARING_SIZE, socialDescriptionOf, socialTitleOf } from '../format/article-parts.js';
 import { focalPointPosition } from './image-versions.js';
 import { followsParts, isKindOfArticle, structuredDataTypeOf } from '../format/built-in-types.js';
-import { longDateIn, partsOf, UTC } from '../format/time-zone.js';
+import { longDateIn, longMomentIn, partsOf, UTC } from '../format/time-zone.js';
 import { renderTemplate } from '../metadata-templates.js';
 import { isSiteTitle } from '../settings-groups.js';
+import { MOMENT } from '../site-description.js';
 import { articleAuthors } from './authors.js';
 import { feedAlternates } from './feeds.js';
 import { entryAddress, isStartEntry } from './languages.js';
@@ -335,6 +336,8 @@ export function templateValues({ settings = {}, post = null, languageTag, timeZo
   const { entry, type, terms = {} } = post;
   const { data } = entry;
   const day = (date) => (date instanceof Date ? longDateIn(date, languageTag, timeZone) : '');
+  // A field of type `moment`, its day and time of day in the site's zone, as longMoment() writes it.
+  const moment = (value) => (value instanceof Date ? longMomentIn(value, languageTag, timeZone) : '');
   Object.assign(values, {
     'post.title': data.title ?? '',
     'post.auto_description': summary(entry),
@@ -345,7 +348,7 @@ export function templateValues({ settings = {}, post = null, languageTag, timeZo
     'post_type.labels.singular': labelIn(type.label, languageTag),
   });
   for (const field of type.fields) {
-    if (field.kind === 'meta') values[`post.custom_field.${field.name}`] = asKept(data[field.name]);
+    if (field.kind === 'meta') values[`post.custom_field.${field.name}`] = field.type === MOMENT ? moment(data[field.name]) : asKept(data[field.name]);
     if (field.kind === 'terms' && field.taxonomy) values[`post.tax.${field.taxonomy.name}`] = (terms[field.taxonomy.name] ?? []).join(', ');
   }
   return values;
@@ -353,7 +356,7 @@ export function templateValues({ settings = {}, post = null, languageTag, timeZo
 
 // A field of the site's own in a metadata template: a text as it is, a number as its digits, a yes as 1
 // and a no as nothing, and a day as YYYY-MM-DD, the same in UTC as in the site's zone
-// (format/time-zone.js).
+// (format/time-zone.js); a moment is written as longMoment() writes it, in the site's zone.
 function asKept(value) {
   if (value === undefined || value === null || value === false) return '';
   if (value === true) return '1';

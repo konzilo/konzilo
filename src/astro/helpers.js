@@ -1,8 +1,9 @@
 // The helpers, reached as `@kntnt/konzilo/astro/helpers`: the common ways a
 // site's templates work on their data.
 //
-//   import { longDate, termPath, postalAddress, oneLine, legalPages, summary, ordered, countOf, builtInType, authorsOf, metaLine, optionLabel } from '@kntnt/konzilo/astro/helpers';
+//   import { longDate, longMoment, termPath, postalAddress, oneLine, legalPages, summary, ordered, countOf, builtInType, authorsOf, metaLine, optionLabel } from '@kntnt/konzilo/astro/helpers';
 //   <time datetime={article.data.date.toISOString()}>{longDate(article.data.date, Astro.url)}</time>
+//   <time datetime={event.data.starts.toISOString()}>{longMoment(event.data.starts, Astro.url)}</time>
 //   const authors = await authorsOf(article);
 //   {authors.map((author) => <li>{author.url ? <a href={author.url}>{author.name}</a> : author.name}</li>)}
 //   const line = await metaLine(article, Astro.url);
@@ -19,7 +20,7 @@
 import { localeTextIn } from '../catalogues.js';
 import { writeMetaLine } from '../meta-line.js';
 import { articleAuthors } from './authors.js';
-import { longDateIn } from '../format/time-zone.js';
+import { longDateIn, longMomentIn } from '../format/time-zone.js';
 import { describedSite, pageLanguage, settingsEntry, siteTimeZone } from './languages.js';
 import { metaLineValues } from './meta-line.js';
 import { languageTagOf } from './public-site.js';
@@ -36,6 +37,17 @@ export const TERM_SEPARATOR = ' › ';
 // (format/time-zone.js).
 export function longDate(date, language) {
   return longDateIn(date, languageTagOf(language), siteTimeZone());
+}
+
+// A moment as its long date and its time of day in a language, as Intl's
+// `dateStyle: 'long'` and `timeStyle: 'short'` write them in the site's time
+// zone: `5 November 2026 at 18:30` in British English, `5 november 2026 kl.
+// 18:30` in Swedish, `November 5, 2026 at 6:30 PM` in American English, the
+// same whatever zone the build runs in. `language` as longDate() takes it. A
+// field of type `moment` reaches a template as such a moment, and so do a
+// post's date and modified.
+export function longMoment(moment, language) {
+  return longMomentIn(moment, languageTagOf(language), siteTimeZone());
 }
 
 // A term's name after its parents' names, the topmost first, each after

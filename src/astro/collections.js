@@ -48,7 +48,7 @@ import { isSource, OTHER_ANSWERS } from '../format/redirects.js';
 import { START_PAGE, startEntryId, startFileAt, startPattern } from '../format/start-page.js';
 import { dayOfField, UTC } from '../format/time-zone.js';
 import { isSiteTitle, TYPES } from '../settings-groups.js';
-import { declaredNames, DEPARTURES, IMAGE, INSERT, PRIVACY_SIGNALS, OLD_ADDRESSES, OTHER_ADDRESSES, readSiteDescription, SCHEMA_TYPES, SITE_DESCRIPTION_FILE, siteDescription, TRANSLATION_KEY } from '../site-description.js';
+import { declaredNames, DEPARTURES, IMAGE, INSERT, MOMENT, PRIVACY_SIGNALS, OLD_ADDRESSES, OTHER_ADDRESSES, readSiteDescription, SCHEMA_TYPES, SITE_DESCRIPTION_FILE, siteDescription, TRANSLATION_KEY } from '../site-description.js';
 import { contentFolder, SETTINGS_ENTRY } from './languages.js';
 
 // The same function as `reference` from astro:content, which only Astro's own
@@ -334,6 +334,9 @@ function metaSchema({ type, options, min }, timeZone) {
       return least(z.number().int());
     case 'date':
       return z.date().transform((date) => dayOfField(date, timeZone));
+    // A moment, which the content file holds in UTC, as it holds the post's own date.
+    case MOMENT:
+      return z.date();
     default:
       throw new Error(`no schema for a field of the type ${type}`);
   }

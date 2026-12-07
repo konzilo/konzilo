@@ -1,3 +1,5 @@
+import { momentOf } from './moment.js';
+
 // A value of a setting or a field, given as text, to the type it declares:
 // { value, yaml }, no value when it is empty, or { reason }, by its name in the
 // core's catalogues and the values that fill it (refusals.js).
@@ -41,5 +43,12 @@ const metaReaders = {
       return not('value-date', stored);
     }
     return { value, yaml: stored };
+  },
+  // A moment, in any form a source file holds one in, written to the second in UTC, unquoted, as
+  // the post's own date is; one with no zone is read as UTC (moment.js).
+  moment: (stored) => {
+    if (stored.trim() === '') return {};
+    const value = momentOf(stored);
+    return value === null ? not('value-moment', stored) : { value: new Date(value), yaml: value };
   },
 };

@@ -101,12 +101,17 @@ export const POST_TYPE = 'postType';
 export const IMAGE = 'image';
 
 // The value types of a post's fields of the site's own, which never choose an
-// insert or an image, and may name documents of the document library, which no
-// setting does. A post's field of the type `post` chooses posts of the types it
-// names, `postTypes`, by their IDs, as many as its `most` (ADR 0088), where a
-// setting of that type chooses one post with an address.
+// insert or an image, and may name documents of the document library, or hold a
+// moment, which no setting does. A post's field of the type `post` chooses posts
+// of the types it names, `postTypes`, by their IDs, as many as its `most` (ADR
+// 0088), where a setting of that type chooses one post with an address. A field
+// of the type `moment` holds a day and a time of day, written in UTC as the
+// post's own date is, where one of the type `date` holds a day with no zone
+// (ADR 0083).
+export const MOMENT = 'moment';
 export const FIELD_TYPES = Object.freeze({
   ...Object.fromEntries(Object.entries(SETTING_TYPES).filter(([type]) => type !== INSERT && type !== IMAGE)),
+  [MOMENT]: Object.freeze([MOMENT]),
   [DOCUMENT]: Object.freeze([DOCUMENT]),
 });
 
@@ -351,7 +356,9 @@ export function siteDescription(declared, groups = coreSettingsGroups(), fromSit
 // of them listing nothing; its
 // fields are those a list filters on and orders by, `date` and `modified`, of
 // the type `date`, and the site's own: `text`, `choice` (a
-// select, with its options), `boolean`, `number`, `integer`, `date` or `post`
+// select, with its options), `boolean`, `number`, `integer`, `date`, a
+// `moment` as `date`, compared by its day in the site's zone and ordered by
+// its time, as the post's own date is, or `post`
 // (with the types it chooses among and the most posts it takes, null for no limit). A
 // presentation's options are of the type `string`, `integer` or `boolean`,
 // a select's with its options.
@@ -362,7 +369,7 @@ export function postListModel({ types, presentations }) {
     return taxonomiesOf(type).map(({ name }) => name).filter((name) => points === null || (points[name] ?? 0) > 0);
   };
   const fieldOf = (field) => {
-    if (field.kind === 'date' || field.kind === 'modified') return { type: 'date' };
+    if (field.kind === 'date' || field.kind === 'modified' || field.type === MOMENT) return { type: 'date' };
     if (field.kind === POST) return { type: POST, [POST_TYPES]: [...field[POST_TYPES]], most: field.most };
     if (field.control === 'select') return { type: 'choice', options: field.options ?? [] };
     return { type: field.type === 'string' ? 'text' : field.type };
@@ -1764,8 +1771,8 @@ function postFieldsOf(types, problems) {
 // Whether a field of the site's own, as read, is written per language, true, or holds the same
 // value in every language, false, on a site in several languages (ADR 0042): as its `translated`
 // says, of any kind, else as its kind is held, a text shown as text or a text area per language
-// and every other kind, a select, a number, a yes or no, a date and a choice of documents, the
-// same in each. A site in one language reads it too, where it changes nothing, so that a site
+// and every other kind, a select, a number, a yes or no, a date, a moment and a choice of
+// documents, the same in each. A site in one language reads it too, where it changes nothing, so that a site
 // that adds a language later edits nothing.
 function fieldTranslated(translated, read, path, problems) {
   if (translated === undefined) return read.type === 'string' && ['text', 'textarea'].includes(read.control);

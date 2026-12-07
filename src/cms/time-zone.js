@@ -19,10 +19,12 @@ export function zoneNote(siteTimeZone, browser = browserTimeZone(), words = UNDE
 }
 
 // The configuration with `note` under each field of a date and time that takes a moment in the
-// browser's zone (config.js), wherever in the collections it stands.
+// browser's zone (config.js), wherever in the collections it stands: a group's, and a group of one's,
+// as a required field of the type `moment` stands in.
 export function notedMoments(config, note) {
   const noted = (fields) => fields.map((field) => {
     if (field.widget === 'datetime' && field.input_timezone === 'local') return { ...field, hint: note };
+    if (field.field && typeof field.field === 'object') return { ...field, field: noted([field.field])[0] };
     return Array.isArray(field.fields) ? { ...field, fields: noted(field.fields) } : field;
   });
   return { ...config, collections: (config.collections ?? []).map((collection) => (Array.isArray(collection.fields) ? { ...collection, fields: noted(collection.fields) } : collection)) };
