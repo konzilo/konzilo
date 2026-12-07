@@ -1853,8 +1853,8 @@ An ID is text, the name of the post's source file, such as `96ba709ec918`, which
         "/harbour-lights/"
       ],
       "title": "Harbour lights & lanterns",
-      "source": "c0c3483ba83b3fa60c346c15c98153873bad1ebf6200271116487068d25fda8e",
-      "published": "71680c18e5c431214bec4156a9fd0153c046f0016258c67fa320c3c5ae3c25aa",
+      "source": "0460549245463f79413abbc43014d3a501425b70aa8eef159aa64c731a85bb4e",
+      "published": "025ec7df9f0bbfcb0c46657d770a60c3434675cb6318713d99e8d57bab81b346",
       "taken": "2026-10-20T08:00:00Z",
       "modified": "2026-10-21T09:30:00Z",
       "names": {
