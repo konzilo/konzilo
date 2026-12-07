@@ -95,6 +95,18 @@ describe('a post with a Vimeo video, saved against its service', () => {
     assert.deepEqual(preview.ledger.videos, first.result.ledger.videos);
   });
 
+  test('a post the ledger knows unchanged, its videos never asked, as on a site that takes this release, is asked nothing until it is saved again', async () => {
+    const files = { [PATH]: article(`Text.\n\n${VIMEO}`) };
+    const before = run(files, site);
+    assert.equal(before.ledger.videos, undefined);
+    const unchanged = await build(files, { [VIMEO]: vimeoAnswer }, { ledger: before.ledger });
+    assert.deepEqual(unchanged.asked, []);
+    assert.equal(factsOf(unchanged.result), null);
+    const saved = await build({ [PATH]: article(`Saved again.\n\n${VIMEO}`) }, { [VIMEO]: vimeoAnswer }, { ledger: unchanged.result.ledger });
+    assert.equal(saved.asked.length, 1);
+    assert.equal(factsOf(saved.result)[0].name, 'The harbour at dusk');
+  });
+
   test('a draft is not asked, nor a post whose videos no service marks up', async () => {
     const draft = await build({ [PATH]: article(VIMEO, { status: 'draft' }) }, { [VIMEO]: vimeoAnswer });
     assert.deepEqual(draft.asked, []);

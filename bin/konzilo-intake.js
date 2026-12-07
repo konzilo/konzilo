@@ -32,7 +32,7 @@
 //
 // It asks the service of each video a post's body embeds what it says of the video, for the
 // structured data, once for each save of a post: for a post published or scheduled whose source
-// file is not the one the ledger kept the facts for, at the service's oEmbed endpoint, each no
+// file the ledger does not know, at the service's oEmbed endpoint, each no
 // longer than the time limit, and hands what they say to the intake (src/intake/videos.js,
 // ADR 0090). With --foresee or --share it asks nothing, and the facts the ledger kept stand, and
 // so it does where KONZILO_VIDEO_SERVICES is `off`, which keeps a build from asking anything outside

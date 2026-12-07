@@ -31,7 +31,8 @@ export function itemsOf(blocks) {
 }
 
 // The questions and answers of a body's tree, `tree`, in order: those of each component named in
-// `names` that holds them, at any depth of the body, in one list.
+// `names` that holds them, at any depth of the body, in one list. One such component within
+// another's answer is part of that answer, and gives no questions of its own.
 export function questionsIn(tree, names) {
   const wanted = new Set(names);
   const found = [];
@@ -39,7 +40,10 @@ export function questionsIn(tree, names) {
     if (node.type === 'containerDirective' && wanted.has(node.name)) {
       const { items } = itemsOf(node.children ?? []);
       const asked = items.map(({ heading, blocks }) => ({ name: plainText(heading), answer: blocks.map(plainText).filter(Boolean).join('\n\n') }));
-      if (asked.length > 0 && asked.every(({ name }) => isQuestion(name))) found.push(...asked);
+      if (asked.length > 0 && asked.every(({ name }) => isQuestion(name))) {
+        found.push(...asked);
+        return;
+      }
     }
     for (const child of node.children ?? []) visit(child);
   };

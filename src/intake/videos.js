@@ -4,7 +4,7 @@
 // makes a VideoObject of each.
 //
 // The builder's run of the intake asks, for each post on the site's way, published or
-// scheduled, whose source file is not the one the ledger kept facts for (videosToAsk()), each
+// scheduled, whose source file is not one the ledger knows (videosToAsk()), each
 // video's service at the oEmbed endpoint the rule data fixes for it, never at an address the post
 // gives, all at once and none longer than the time limit (askVideoFacts()). The intake, which
 // asks nothing, is handed what they gave by the post's key, and takes what the ledger kept for the
@@ -52,12 +52,15 @@ export function videosIn(body, reader = siteReader) {
 }
 
 // What the builder's run asks: each post of the source files `files`, as the site description
-// `site` reads them, published or scheduled, whose source file is not the one the ledger `ledger`
-// kept its videos' facts for, with the videos it marks up: [{ key, source, videos }].
+// `site` reads them, published or scheduled, whose source file the ledger `ledger` does not know,
+// with the videos it marks up: [{ key, source, videos }]. The ledger knows a source file it kept a
+// post's videos' facts for, and one the intake last took the post from, so that a post not saved
+// since is asked nothing, whether its videos were asked before or not, as on a site that takes
+// the release that marks videos up.
 export function videosToAsk({ files, site, ledger }) {
-  const kept = ledger?.videos ?? {};
+  const known = (post) => [ledger?.videos?.[post.key]?.source, ledger?.posts?.[post.key]?.source].includes(post.hash);
   return readSource(files, site).posts
-    .filter((post) => post.hash && kept[post.key]?.source !== post.hash)
+    .filter((post) => post.hash && !known(post))
     .filter((post) => post.fields?.status !== undefined && post.fields.status !== null && post.fields.status !== DRAFT)
     .map((post) => ({ key: post.key, source: post.hash, videos: videosIn(post.body) }))
     .filter((post) => post.videos.length > 0);

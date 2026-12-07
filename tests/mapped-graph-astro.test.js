@@ -1,7 +1,9 @@
 // A small site's static build with vacancies and offices (ADR 0089): a vacancy's page holds its
 // JobPosting and the office it chooses; a contact page whose post list lists offices, and a page
 // of the site's own whose template lists them by listedPosts(), hold each office they show; an
-// office of a type with an address is its own page's main entity; a vacancy's page and an
+// office of a type with an address is its own page's main entity; a list's offices are in the
+// graph of a page that draws the list alone, not of a later page of a list drawn on the first page
+// alone, nor of a page whose component holds the list but draws nothing of its body; a vacancy's page and an
 // office's own page whose body holds questions and answers (ADR 0090) name the job posting or the
 // office first, then the questions; an article's page holds no office; a vacancy whose chosen
 // office the intake left out holds no JobPosting; and the build's log names a published office
@@ -24,7 +26,7 @@ const site = {
   language: 'en_GB',
   timeZone: 'Europe/Stockholm',
   // A component that holds questions and answers, as Konzilo Design's accordion does.
-  components: { faq: { label: 'Questions', form: 'container', body: 'blocks', questions: true } },
+  components: { faq: { label: 'Questions', form: 'container', body: 'blocks', questions: true }, fold: { label: 'Fold', form: 'container', body: 'blocks' } },
   types: {
     vacancy: {
       label: 'Vacancy', plural: 'Vacancies', collection: 'vacancies', address: '/jobs/{slug}/', elements: ['paragraph', 'heading', 'faq'], structuredDataTypes: ['JobPosting'],
@@ -33,7 +35,7 @@ const site = {
     },
     office: { label: 'Office', plural: 'Offices', collection: 'offices', elements: ['paragraph'], structuredDataTypes: ['LocalBusiness'], fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } },
     branch: { label: 'Branch', plural: 'Branches', collection: 'branches', address: '/branches/{slug}/', elements: ['paragraph', 'heading', 'faq'], structuredDataTypes: ['LocalBusiness'], fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } },
-    info: { label: 'Information', plural: 'Information', collection: 'info', address: '/{slug}/', elements: ['paragraph', 'post-list'], structuredDataTypes: ['ContactPage', 'WebPage'] },
+    info: { label: 'Information', plural: 'Information', collection: 'info', address: '/{slug}/', elements: ['paragraph', 'post-list', 'fold'], structuredDataTypes: ['ContactPage', 'WebPage'] },
     note: { label: 'Note', plural: 'Notes', collection: 'notes', address: '/notes/{slug}/', elements: ['paragraph'], structuredDataTypes: ['BlogPosting'], fields: { date: {} } },
   },
   presentations: { list: { label: 'List', options: {} } },
@@ -61,16 +63,33 @@ const route = (collection, entry = 'entry') => [
 const questions = (question, answer) => [':::faq', `## ${question}`, '', answer, ':::'].join('\n');
 
 const files = {
-  'astro.config.mjs': astroConfig(integration, { presentations: { list: './src/components/List.astro' }, directives: { faq: './src/components/Faq.astro' } }),
+  'astro.config.mjs': astroConfig(integration, { presentations: { list: './src/components/List.astro' }, directives: { faq: './src/components/Faq.astro', fold: './src/components/Fold.astro' } }),
   'src/content.config.mjs': `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`,
   'site-description.json': JSON.stringify(site),
   'src/components/Faq.astro': '<div class="faq"><slot /></div>\n',
+  // A component that draws nothing of its body.
+  'src/components/Fold.astro': '<div class="fold"></div>\n',
   'src/components/List.astro': "---\nconst { posts } = Astro.props;\n---\n<ul>{posts.map(({ entry }) => <li>{entry.data.title}</li>)}</ul>\n",
   'src/layouts/Page.astro': "---\nimport Head from '@kntnt/konzilo/astro/Head.astro';\nconst { entry = null, title } = Astro.props;\n---\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\" /><Head entry={entry} title={title} /></head><body><main><slot /></main></body></html>\n",
   'src/pages/jobs/[slug].astro': route('vacancies'),
   'src/pages/branches/[slug].astro': route('branches'),
   'src/pages/notes/[slug].astro': route('notes'),
-  'src/pages/[slug].astro': route('info').replace("'../../layouts/Page.astro'", "'../layouts/Page.astro'"),
+  // The route of a type whose post's list has pages of its own builds them by postPages().
+  'src/pages/[...slug].astro': [
+    '---',
+    "import Body from '@kntnt/konzilo/astro/Body.astro';",
+    "import { postPages } from '@kntnt/konzilo/astro/post-lists';",
+    "import Page from '../layouts/Page.astro';",
+    "import { getCollection, render } from 'astro:content';",
+    'export async function getStaticPaths() {',
+    "  return (await postPages(await getCollection('info'))).map(({ entry, page, param }) => ({ params: { slug: param }, props: { entry, page } }));",
+    '}',
+    'const { entry, page } = Astro.props;',
+    'const { Content } = await render(entry);',
+    '---',
+    '<Page entry={entry}><h1>{entry.data.title}</h1><Body post={entry} page={page}><Content /></Body></Page>',
+    '',
+  ].join('\n'),
   // A page of the site's own whose template lists the first office by listedPosts().
   'src/pages/offices.astro': [
     '---',
@@ -87,6 +106,11 @@ const files = {
   'content/branches/lund.md': post('Lund', { city: 'Lund' }),
   'content/branches/ystad.md': post('Ystad', { city: 'Ystad' }, questions('Is there parking?', 'By the harbour.')),
   'content/info/contact.md': post('Contact', {}, '::post-list{type="office" order="title" number="2" presentation="list"}'),
+  // The first office in a list drawn on the first page alone, above a list of branches with a page
+  // for each.
+  'content/info/paged.md': post('Paged', {}, ['::post-list{type="office" order="title" number="1" firstPage="true" presentation="list"}', '', '::post-list{type="branch" order="title" number="1" pages="true" presentation="list"}'].join('\n')),
+  // The first office in a list in a component that draws nothing of its body, and the next below it.
+  'content/info/folded.md': post('Folded', {}, [':::fold', '::post-list{type="office" order="title" number="1" presentation="list"}', ':::', '', '::post-list{type="office" order="title" number="1" presentation="list"}'].join('\n')),
   'content/vacancies/keeper.md': post('Keeper', { date: '2026-12-01T08:00:00Z', lastDay: '2027-01-31', office: { title: 'Stockholm', file: 'offices/stockholm.md' } }, `The lamp wants tending.\n\n${questions('Why apply?', 'For the light.')}`),
   'content/vacancies/engineer.md': post('Engineer', { date: '2026-12-01T08:00:00Z', lastDay: '2027-01-31', office: { title: 'Stockholm', file: 'offices/stockholm.md' } }),
   // A vacancy whose chosen office the intake left out, as a draft or one deleted is.
@@ -154,6 +178,15 @@ describe('a site with vacancies and offices, built', () => {
 
   test('a contact page whose post list lists offices holds each office it shows', () => {
     assert.deepEqual(officesIn(built.graph('contact')), [office('malmo'), office('stockholm')]);
+  });
+
+  test('a later page of a list with pages holds none of the offices of a list drawn on the first page alone', () => {
+    assert.deepEqual(officesIn(built.graph('paged')), [office('malmo'), office('lund')]);
+    assert.deepEqual(officesIn(built.graph('paged/page/2')), [office('ystad')]);
+  });
+
+  test('a page holds none of the offices of a list in a component that draws nothing of its body', () => {
+    assert.deepEqual(officesIn(built.graph('folded')), [office('stockholm')]);
   });
 
   test('a template that lists offices by listedPosts() puts them in its page\'s graph', () => {

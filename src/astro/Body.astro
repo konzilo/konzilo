@@ -110,7 +110,10 @@ const documentLinks = { locale: lightboxes.locale, base: import.meta.env.BASE_UR
   if (part.name === OBJECTION) return marked(<ConsentControls links={false} buttons={false} objection />);
   if (part.name === LIST) {
     if (part.list === null) return null;
-    const { component: Presentation, posts, options, empty, pager, list } = part.list;
+    const { component: Presentation, posts, options, empty, pager, list, drawn } = part.list;
+    // The offices the list shows join the page's structured data as it is drawn, so that a list in
+    // a component that draws nothing of its body adds none (page-graph.js).
+    drawn();
     return marked(<Presentation posts={posts} options={options} empty={empty} pager={pager} list={list} {...given} />);
   }
   const Component = components[part.name];
