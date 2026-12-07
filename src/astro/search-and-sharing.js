@@ -65,6 +65,7 @@
 // Every value is in the page's language: its settings and templates, its
 // dates, in the site's time zone, `og:locale` and the structured data's `inLanguage`.
 
+import { markdownToMdast } from 'satteri';
 import { labelIn } from '../catalogues.js';
 import { listPageAddress, searchPages } from '../format/addresses.js';
 import { searchDescriptionOf, searchTitleOf, SHARING_SIZE, socialDescriptionOf, socialTitleOf } from '../format/article-parts.js';
@@ -72,11 +73,13 @@ import { focalPointPosition } from './image-versions.js';
 import { AUTHORS, followsParts, isKindOfArticle, structuredDataTypeOf } from '../format/built-in-types.js';
 import { longDateIn, partsOf, UTC } from '../format/time-zone.js';
 import { renderTemplate } from '../metadata-templates.js';
+import { questionsIn } from '../format/questions.js';
 import { isSiteTitle } from '../settings-groups.js';
 import { articleAuthors } from './authors.js';
 import { feedAlternates } from './feeds.js';
 import { entryAddress, isStartEntry } from './languages.js';
 import { markdownLink } from './markdown-alternates.js';
+import { markdownFeatures } from './reader-features.js';
 import { graphScript, structuredData } from './structured-data.js';
 import { summary } from './summary.js';
 import { taxonomyWithPages, termAddress } from './term-pages.js';
@@ -162,6 +165,7 @@ export async function headTags({ entry = null, title, description, path, page: n
       url: at === null ? null : new URL(at, origin).href,
       image: term?.data?.image ? await ownImage(term.data.image, origin, getImage) : null,
     }))),
+    questions: page.questions ?? [],
     profile: page.profile ? { ...page.profile, url, image: page.profile.image ? await ownImage(page.profile.image, origin, getImage) : null } : null,
   });
   // A later page of a list's pages is in no other language.
@@ -277,7 +281,17 @@ async function postPage({ entry, type, path, number, search, site }, known, getE
     modified: field('modified'),
     image: seo.socialImage ? { src: seo.socialImage, alt: seo.socialImageAlt, focalPoint: seo.socialImageFocalPoint } : field('image') ?? null,
     authors: await articleAuthors(entry, type, site, getEntries),
+    questions: bodyQuestions(entry.body, site),
   };
+}
+
+// The questions and answers of a post's body, `body`, as the site description `site` declares the
+// components that hold them (format/questions.js): none where it declares none, or the body has
+// no container.
+function bodyQuestions(body, site) {
+  const names = Object.values(site.components ?? {}).filter((component) => component.questions).map((component) => component.name);
+  if (names.length === 0 || typeof body !== 'string' || !body.includes(':::')) return [];
+  return questionsIn(markdownToMdast(body, { features: markdownFeatures, position: false }), names);
 }
 
 // The sharing image made of the image `chosen`, { src, alt, focalPoint }, `src` as Astro

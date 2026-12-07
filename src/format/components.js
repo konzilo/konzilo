@@ -8,7 +8,7 @@
 // A component as declared:
 //
 //   { label, form, body, attributes: { <attribute>: { type, label, values, default,
-//     pattern, refusal, required } } }
+//     pattern, refusal, required } }, questions }
 //
 // An attribute's `type` is `string`, `integer`, `boolean` or `dataset`: the last takes as its
 // values the datasets the site declares, by name, and so has no values, pattern, default or
@@ -17,6 +17,8 @@
 //
 // `form` is `leaf`, a directive on a line of its own, or `container`, around blocks;
 // `body` is a leaf's `none` or `text`, its label, or a container's `blocks`.
+// `questions`, true or left out, says that a container holds questions and answers, which the
+// page's structured data then names (format/questions.js, ADR 0090).
 
 const NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const ATTRIBUTE = /^[a-z][a-zA-Z0-9]*$/;
@@ -29,7 +31,7 @@ const TYPES = Object.freeze(['string', 'integer', 'boolean', 'dataset']);
 export const DATASET_ATTRIBUTE = 'dataset';
 // What such an attribute takes of its own: no more than its label and whether it is required.
 const DATASET_KEYS = Object.freeze(['type', 'label', 'required']);
-const COMPONENT_KEYS = Object.freeze(['label', 'form', 'body', 'attributes']);
+const COMPONENT_KEYS = Object.freeze(['label', 'form', 'body', 'attributes', 'questions']);
 const ATTRIBUTE_KEYS = Object.freeze(['type', 'label', 'values', 'default', 'pattern', 'refusal', 'required']);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -100,7 +102,8 @@ function readAttribute(name, setting, path, problems, readLabel) {
 }
 
 // The components a site declares, as read: { <name>: { name, element, label, form, body,
-// attributes } } in the order declared, each attribute as declared, its keys checked.
+// attributes, questions } } in the order declared, each attribute as declared, its keys checked,
+// `questions` true where a container holds questions and answers and left out otherwise.
 // `rules` is the core's rule data, whose directives no component may be named as. `path` names
 // where they are declared, each problem's path beginning with it, or with the component's name
 // where it is empty.
@@ -141,7 +144,13 @@ export function readComponents(declared, rules, path, problems, readLabel) {
         if (one) attributes[attribute] = one;
       }
     }
-    read[name] = { name, element: componentElement(name, rules), label: component.label, form, body: component.body, attributes };
+    let questions = false;
+    if (component.questions !== undefined) {
+      if (typeof component.questions !== 'boolean') problems.push(`${at}.questions: must be true or false`);
+      else if (component.questions && form === 'leaf') problems.push(`${at}.questions: only a container holds questions and answers`);
+      else questions = component.questions;
+    }
+    read[name] = { name, element: componentElement(name, rules), label: component.label, form, body: component.body, attributes, ...(questions ? { questions: true } : {}) };
   }
   return read;
 }
