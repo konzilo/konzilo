@@ -7,7 +7,9 @@
 //
 // A field of type `date` is a day with no zone. It reaches a template as a Date whose day is that
 // day both in UTC and in the site's zone (dayOfField()), so that a template that writes it with
-// longDate() shows the day it holds, whatever the zone.
+// longDate() shows the day it holds, whatever the zone. A field of type `moment` is a moment, in
+// UTC in its file, which reaches a template as a Date and is shown in the site's zone by
+// longMoment().
 
 // The zone of a site that declares none.
 export const UTC = 'UTC';
@@ -119,4 +121,11 @@ export function dayOfField(value, timeZone = UTC) {
 // `5 November 2026` in British English.
 export function longDateIn(value, languageTag, timeZone = UTC) {
   return new Intl.DateTimeFormat(languageTag, { dateStyle: 'long', timeZone }).format(value);
+}
+
+// A moment as its long date and its time of day in a language and a zone, as Intl's
+// `dateStyle: 'long'` and `timeStyle: 'short'` write them: `5 November 2026 at 18:30` in British
+// English, `5 november 2026 kl. 18:30` in Swedish.
+export function longMomentIn(value, languageTag, timeZone = UTC) {
+  return new Intl.DateTimeFormat(languageTag, { dateStyle: 'long', timeStyle: 'short', timeZone }).format(value);
 }
