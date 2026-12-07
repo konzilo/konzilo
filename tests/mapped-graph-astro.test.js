@@ -1,0 +1,168 @@
+// A small site's static build with vacancies and offices (ADR 0089): a vacancy's page holds its
+// JobPosting and the office it chooses; a contact page whose post list lists offices, and a page
+// of the site's own whose template lists them by listedPosts(), hold each office they show; an
+// office of a type with an address is its own page's main entity; an article's page holds no
+// office; a vacancy whose chosen office the intake left out holds no JobPosting; and the build's
+// log names a published office that no page's graph holds.
+
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { astroConfig, astroEnvironment, nodeSync, ORIGIN } from './lib/astro.js';
+
+const core = fileURLToPath(new URL('../', import.meta.url));
+const astro = join(core, 'node_modules/astro/bin/astro.mjs');
+const integration = join(core, 'src/astro/index.js');
+const HOME = `${ORIGIN}/`;
+
+const site = {
+  language: 'en_GB',
+  timeZone: 'Europe/Stockholm',
+  types: {
+    vacancy: {
+      label: 'Vacancy', plural: 'Vacancies', collection: 'vacancies', address: '/jobs/{slug}/', elements: ['paragraph'], structuredDataTypes: ['JobPosting'],
+      fields: { date: {}, lastDay: { label: 'Last day', type: 'date', control: 'date' }, office: { label: 'Office', type: 'post', control: 'post', postTypes: ['office'], most: 1 } },
+      structuredData: { validThrough: 'lastDay', jobLocation: { office: 'office' } },
+    },
+    office: { label: 'Office', plural: 'Offices', collection: 'offices', elements: ['paragraph'], structuredDataTypes: ['LocalBusiness'], fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } },
+    branch: { label: 'Branch', plural: 'Branches', collection: 'branches', address: '/branches/{slug}/', elements: ['paragraph'], structuredDataTypes: ['LocalBusiness'], fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } },
+    info: { label: 'Information', plural: 'Information', collection: 'info', address: '/{slug}/', elements: ['paragraph', 'post-list'], structuredDataTypes: ['ContactPage', 'WebPage'] },
+    note: { label: 'Note', plural: 'Notes', collection: 'notes', address: '/notes/{slug}/', elements: ['paragraph'], structuredDataTypes: ['BlogPosting'], fields: { date: {} } },
+  },
+  presentations: { list: { label: 'List', options: {} } },
+};
+
+// A content file, a day or a moment written bare, as the intake writes it.
+const yaml = (value) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value : JSON.stringify(value));
+const post = (title, fields = {}, body = 'Text.') => ['---', `title: ${JSON.stringify(title)}`, ...Object.entries(fields).map(([name, value]) => `${name}: ${yaml(value)}`), '---', '', body, ''].join('\n');
+const route = (collection, entry = 'entry') => [
+  '---',
+  "import Body from '@kntnt/konzilo/astro/Body.astro';",
+  "import Page from '../../layouts/Page.astro';",
+  "import { getCollection, render } from 'astro:content';",
+  'export async function getStaticPaths() {',
+  `  return (await getCollection('${collection}')).map((${entry}) => ({ params: { slug: ${entry}.id }, props: { entry: ${entry} } }));`,
+  '}',
+  'const { entry } = Astro.props;',
+  'const { Content } = await render(entry);',
+  '---',
+  '<Page entry={entry}><h1>{entry.data.title}</h1><Body post={entry}><Content /></Body></Page>',
+  '',
+].join('\n');
+
+const files = {
+  'astro.config.mjs': astroConfig(integration, { presentations: { list: './src/components/List.astro' } }),
+  'src/content.config.mjs': `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`,
+  'site-description.json': JSON.stringify(site),
+  'src/components/List.astro': "---\nconst { posts } = Astro.props;\n---\n<ul>{posts.map(({ entry }) => <li>{entry.data.title}</li>)}</ul>\n",
+  'src/layouts/Page.astro': "---\nimport Head from '@kntnt/konzilo/astro/Head.astro';\nconst { entry = null, title } = Astro.props;\n---\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\" /><Head entry={entry} title={title} /></head><body><main><slot /></main></body></html>\n",
+  'src/pages/jobs/[slug].astro': route('vacancies'),
+  'src/pages/branches/[slug].astro': route('branches'),
+  'src/pages/notes/[slug].astro': route('notes'),
+  'src/pages/[slug].astro': route('info').replace("'../../layouts/Page.astro'", "'../layouts/Page.astro'"),
+  // A page of the site's own whose template lists the first office by listedPosts().
+  'src/pages/offices.astro': [
+    '---',
+    "import { listedPosts } from '@kntnt/konzilo/astro/post-lists';",
+    "import Page from '../layouts/Page.astro';",
+    "const offices = await listedPosts({ type: 'office', order: 'title', number: 1 });",
+    '---',
+    '<Page title="Our offices"><ul>{offices.map(({ entry }) => <li>{entry.data.title}</li>)}</ul></Page>',
+    '',
+  ].join('\n'),
+  'content/offices/malmo.md': post('Malmö', { city: 'Malmö' }),
+  'content/offices/stockholm.md': post('Stockholm', { city: 'Stockholm' }),
+  'content/offices/uppsala.md': post('Uppsala', { city: 'Uppsala' }),
+  'content/branches/lund.md': post('Lund', { city: 'Lund' }),
+  'content/info/contact.md': post('Contact', {}, '::post-list{type="office" order="title" number="2" presentation="list"}'),
+  'content/vacancies/engineer.md': post('Engineer', { date: '2026-12-01T08:00:00Z', lastDay: '2027-01-31', office: { title: 'Stockholm', file: 'offices/stockholm.md' } }),
+  // A vacancy whose chosen office the intake left out, as a draft or one deleted is.
+  'content/vacancies/designer.md': post('Designer', { date: '2026-12-01T08:00:00Z' }),
+  'content/notes/tide.md': post('Tide', { date: '2026-10-05T06:00:00Z' }),
+};
+
+// A site of `files` in a folder of its own, built before the suite's tests and removed after them.
+function builtSite(given) {
+  let repository;
+  const built = {
+    result: null,
+    graph: (path) => {
+      const file = join(repository, 'dist', path, 'index.html');
+      if (!existsSync(file)) return null;
+      return JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(readFileSync(file, 'utf8'))[1])['@graph'];
+    },
+  };
+  before(() => {
+    repository = mkdtempSync(join(tmpdir(), 'konzilo-mapped-'));
+    mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+    for (const name of readdirSync(join(core, 'node_modules'))) {
+      if (name !== '@kntnt' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
+    }
+    symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+    for (const [path, contents] of Object.entries(given)) {
+      mkdirSync(dirname(join(repository, path)), { recursive: true });
+      writeFileSync(join(repository, path), contents);
+    }
+    built.result = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
+  });
+  after(() => {
+    rmSync(repository, { recursive: true, force: true });
+  });
+  return built;
+}
+
+const officesIn = (graph) => graph.filter((node) => node['@type'] === 'LocalBusiness').map((node) => node['@id']);
+const office = (slug) => `${HOME}#office-${slug}`;
+
+describe('a site with vacancies and offices, built', () => {
+  const built = builtSite(files);
+
+  test('builds', () => {
+    assert.equal(built.result.status, 0, built.result.stderr + built.result.stdout);
+  });
+
+  test('a vacancy\'s page holds its JobPosting, named as the page\'s main entity, and the office it chooses', () => {
+    const graph = built.graph('jobs/engineer');
+    const posting = graph.find((node) => node['@type'] === 'JobPosting');
+    assert.deepEqual(graph.find((node) => node['@type'] === 'WebPage').mainEntity, { '@id': posting['@id'] });
+    assert.equal(posting.validThrough, '2027-01-31T22:59:59Z');
+    assert.equal(posting.datePosted, '2026-12-01T08:00:00Z');
+    assert.equal(posting.description, '<p>Text.</p>');
+    assert.deepEqual(posting.jobLocation, { '@id': office('stockholm') });
+    assert.deepEqual(officesIn(graph), [office('stockholm')]);
+    assert.deepEqual(graph.find((node) => node['@type'] === 'LocalBusiness'), { '@type': 'LocalBusiness', '@id': office('stockholm'), name: 'Stockholm', address: { '@type': 'PostalAddress', addressLocality: 'Stockholm' }, parentOrganization: { '@id': `${HOME}#publisher` } });
+  });
+
+  test('a vacancy whose chosen office is not there holds no JobPosting', () => {
+    const graph = built.graph('jobs/designer');
+    assert.equal(graph.find((node) => node['@type'] === 'JobPosting'), undefined);
+    assert.deepEqual(officesIn(graph), []);
+  });
+
+  test('a contact page whose post list lists offices holds each office it shows', () => {
+    assert.deepEqual(officesIn(built.graph('contact')), [office('malmo'), office('stockholm')]);
+  });
+
+  test('a template that lists offices by listedPosts() puts them in its page\'s graph', () => {
+    assert.deepEqual(officesIn(built.graph('offices')), [office('malmo')]);
+  });
+
+  test('an office of a type with an address is its own page\'s main entity', () => {
+    const graph = built.graph('branches/lund');
+    assert.deepEqual(graph.find((node) => node['@type'] === 'WebPage').mainEntity, { '@id': office('lund') });
+    assert.equal(graph.find((node) => node['@type'] === 'LocalBusiness').url, `${ORIGIN}/branches/lund/`);
+  });
+
+  test('an article\'s page holds no office', () => {
+    assert.deepEqual(officesIn(built.graph('notes/tide')), []);
+  });
+
+  test('the build\'s log names the published office no page\'s graph holds, and no other', () => {
+    const log = built.result.stdout + built.result.stderr;
+    assert.match(log, /the office ‘Uppsala’ \(offices\/uppsala\.md\) is published, but no page lists it, chooses it as a place or is its own page, so no page’s structured data holds it/);
+    for (const other of ['Malmö', 'Stockholm', 'Lund']) assert.doesNotMatch(log, new RegExp(`the office ‘${other}’`));
+  });
+});

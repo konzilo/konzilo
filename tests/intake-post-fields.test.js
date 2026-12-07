@@ -57,6 +57,7 @@ describe('a field of the type post', () => {
   test('holds a list in the order chosen, each once, and a post of a type without an address without one', () => {
     const result = run({ ...base, [THE_STUDY]: study({ speakers: [ADA, RETAIL, ADA] }) }, site);
     assert.deepEqual(result.refusals, []);
+    assert.deepEqual(result.warnings.filter((one) => one.file === THE_STUDY), [], 'a site in one language chooses a post without an address in its one language, with no warning');
     assert.deepEqual(lineOf(result, 'studies/wind.md', 'speakers'), [
       { title: 'Ada Lind', file: 'speakers/ada-lind.md' },
       { title: 'Retail', url: '/industries/retail/', file: 'industries/retail.md' },

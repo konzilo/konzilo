@@ -11,7 +11,7 @@ import { structuredDataTypeText } from '../src/format/built-in-types.js';
 import { requiredGroups, structuredDataProblems } from '../src/format/mapped-types.js';
 import { messageIn } from '../src/refusals.js';
 import { siteDescription } from '../src/site-description.js';
-import { run, sourcePost } from './lib/intake.js';
+import { run, sourcePost, written } from './lib/intake.js';
 
 const site = (types, extra = {}) => ({ language: 'en_GB', images: { smallestWidth: 400, displayWidth: 1280 }, types, ...extra });
 
@@ -229,4 +229,37 @@ test('the form\'s Type choice and the Admin\'s setting name each of the three by
   const setting = group.types.find((part) => part.type === 'vacancy').settings.find((one) => one.name === 'schema');
   assert.deepEqual(setting.options, ['JobPosting']);
   assert.equal(labelIn(setting.optionLabels.JobPosting, 'sv'), 'JobPosting');
+});
+
+// A vacancy whose chosen office goes off the site is published without it, with the chosen post's
+// warning (ADR 0088), which leaves its job posting out of the graph while it has no place; the office
+// published again brings the choice back by itself.
+describe('a vacancy whose chosen office is a draft or deleted', () => {
+  const declared = site({ vacancy: vacancy(), office: office({ fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } }) });
+  const vacancyFile = sourcePost({ title: 'Engineer', slug: 'engineer', status: 'published', office: 'bbbbbbbbbbbb' });
+  const officeFile = (status) => sourcePost({ title: 'Stockholm', slug: 'stockholm', status, city: 'Stockholm' });
+  const saved = (files) => {
+    const result = run({ 'vacancies/aaaaaaaaaaaa.md': vacancyFile, ...files }, declared);
+    return {
+      refusals: result.refusals.filter((one) => one.file === 'vacancies/aaaaaaaaaaaa.md'),
+      warnings: result.warnings.filter((one) => one.file === 'vacancies/aaaaaaaaaaaa.md').map((one) => one.name),
+      file: written(result)['vacancies/engineer.md'] ?? '',
+    };
+  };
+
+  test('is published with the chosen post\'s warning and without the choice', () => {
+    for (const [files, warning] of [[{ 'offices/bbbbbbbbbbbb.md': officeFile('draft') }, 'warning.field-post-unpublished'], [{}, 'warning.field-post-gone']]) {
+      const { refusals, warnings, file } = saved(files);
+      assert.deepEqual(refusals, []);
+      assert.deepEqual(warnings, [warning]);
+      assert.match(file, /^title: "Engineer"$/m);
+      assert.doesNotMatch(file, /^office:/m);
+    }
+  });
+
+  test('gets the choice back once the office is published', () => {
+    const { warnings, file } = saved({ 'offices/bbbbbbbbbbbb.md': officeFile('published') });
+    assert.deepEqual(warnings, []);
+    assert.match(file, /^office: \{"title":"Stockholm","file":"offices\/stockholm\.md"\}$/m);
+  });
 });

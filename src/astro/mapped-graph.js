@@ -74,7 +74,7 @@ async function jobPosting({ entry, type, mapping, url, page }, known) {
     '@type': 'JobPosting',
     '@id': `${url}#jobposting`,
     title: page.headline,
-    description: known.bodyOf ? feedSafe(await known.bodyOf(entry), url) : page.description,
+    description: known.bodyOf ? feedSafe(await known.bodyOf(entry), url).trim() : page.description,
     datePosted: page.published,
     validThrough: lastMoment(data[properties.validThrough], field('validThrough'), known.site.timeZone),
     employmentType: choiceOf(field('employmentType'), data[properties.employmentType]),
