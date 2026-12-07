@@ -267,7 +267,7 @@ describe('a type\'s structured data type', () => {
   });
 
   test('is refused where the core knows no such type', () => {
-    const refused = run({ 'settings.json': { search: { types: { article: { schema: 'Event' } } } } }, offering);
+    const refused = run({ 'settings.json': { search: { types: { article: { schema: 'Happening' } } } } }, offering);
     assert.deepEqual(refused.refusals.map((one) => one.setting), ['search.types.article.schema']);
   });
 });

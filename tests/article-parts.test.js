@@ -151,7 +151,7 @@ describe('the intake', () => {
     const alone = article({ structured: { schema: 'WebPage' } });
     assert.equal(/^seo:/m.test(fileOf(alone)), false);
     assert.equal(posts(alone).length, 1);
-    assert.deepEqual(reasons(article({ structured: { schema: 'Event' } })).length, 1, 'and refuses one the core does not know');
+    assert.deepEqual(reasons(article({ structured: { schema: 'Happening' } })).length, 1, 'and refuses one the core does not know');
   });
 
   test('refuses the single map the groups replaced', () => {
