@@ -200,6 +200,7 @@
   "site.service.linkedin.purpose": "Visar inlägg från LinkedIn på sidan.",
   "site.service.matomo.purpose": "Mäter hur besökare använder webbplatsen, med webbplatsens egen Matomo, och kör taggarna i dess tagghanterare.",
   "site.service.matomo.trackerPurpose": "Mäter hur besökare använder webbplatsen, med webbplatsens egen Matomo.",
+  "build.officeOnNoPage": "kontoret ”{title}” ({file}) är publicerat, men ingen sida listar det, väljer det som plats eller är dess egen sida, så ingen sidas strukturerade data har det",
   "body.loading": "Läser in redigeraren…",
   "body.off": "Redigeraren gick inte att läsa in. Ladda om sidan; inget har ändrats.",
   "body.placeholder": "Skriv här, eller skriv / för mer",

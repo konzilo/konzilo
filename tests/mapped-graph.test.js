@@ -1,0 +1,216 @@
+// The nodes of a page's structured data that a type's mapped fields give (ADR 0089): a vacancy's
+// JobPosting, which its page names as its main entity, with every property a field may give, its
+// place an office by its `@id`, a Place in the post's own fields or remote work; an office's
+// LocalBusiness, on the vacancy's page and on its own; what is left out when a field is empty or a
+// chosen office is not there; and the offices a page's lists show joining its graph once it is
+// drawn, with the build log's line for an office no page's graph holds.
+
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, test } from 'node:test';
+import { headTags } from '../src/astro/search-and-sharing.js';
+import { officesOnNoPage, withListedOffices, withPageRecord, listedOffices } from '../src/astro/page-graph.js';
+import { siteDescription } from '../src/site-description.js';
+
+const ORIGIN = 'https://www.example.com';
+const HOME = `${ORIGIN}/`;
+const PUBLISHER = { '@id': `${HOME}#publisher` };
+
+const officeFields = {
+  image: {},
+  name: { label: 'Name', type: 'string', control: 'text' },
+  street: { label: 'Street', type: 'string', control: 'text' },
+  postcode: { label: 'Postcode', type: 'string', control: 'text' },
+  city: { label: 'City', type: 'string', control: 'text' },
+  region: { label: 'Region', type: 'string', control: 'text' },
+  country: { label: 'Country', type: 'string', control: 'text' },
+  phone: { label: 'Telephone', type: 'string', control: 'text' },
+  mail: { label: 'Email', type: 'string', control: 'text' },
+};
+const officeMapping = { name: 'name', address: { streetAddress: 'street', postalCode: 'postcode', addressLocality: 'city', addressRegion: 'region', addressCountry: 'country' }, telephone: 'phone', email: 'mail', image: 'image' };
+
+const site = siteDescription({
+  language: 'sv_SE',
+  timeZone: 'Europe/Stockholm',
+  images: { smallestWidth: 400, displayWidth: 1280 },
+  types: {
+    vacancy: {
+      label: 'Vacancy', plural: 'Vacancies', collection: 'vacancies', address: '/jobs/{slug}/', elements: ['paragraph'], structuredDataTypes: ['JobPosting'],
+      fields: {
+        date: {},
+        headline: {},
+        lastDay: { label: 'Last day', type: 'date', control: 'date' },
+        office: { label: 'Office', type: 'post', control: 'post', postTypes: ['office', 'branch'] },
+        hall: { label: 'Hall', type: 'string', control: 'text' },
+        city: { label: 'City', type: 'string', control: 'text' },
+        country: { label: 'Country', type: 'string', control: 'text' },
+        employment: { label: 'Employment', type: 'string', control: 'select', options: [{ value: 'full', schema: 'FULL_TIME' }, { value: 'part', schema: 'PART_TIME' }] },
+        remote: { label: 'Remote', type: 'boolean', control: 'toggle' },
+        countries: { label: 'Countries', type: 'string', control: 'text' },
+        currency: { label: 'Currency', type: 'string', control: 'text' },
+        lowest: { label: 'Lowest', type: 'integer', control: 'number' },
+        highest: { label: 'Highest', type: 'integer', control: 'number' },
+        per: { label: 'Per', type: 'string', control: 'select', options: [{ value: 'month', schema: 'MONTH' }, { value: 'hour', schema: 'HOUR' }] },
+        reference: { label: 'Reference', type: 'string', control: 'text' },
+        direct: { label: 'Apply here', type: 'boolean', control: 'toggle' },
+      },
+      structuredData: {
+        validThrough: 'lastDay',
+        employmentType: 'employment',
+        jobLocation: { office: 'office', name: 'hall', address: { addressLocality: 'city', addressCountry: 'country' } },
+        jobLocationType: 'remote',
+        applicantLocationRequirements: 'countries',
+        baseSalary: { currency: 'currency', minValue: 'lowest', maxValue: 'highest', unitText: 'per' },
+        identifier: 'reference',
+        directApply: 'direct',
+      },
+    },
+    office: { label: 'Office', plural: 'Offices', collection: 'offices', elements: ['paragraph'], structuredDataTypes: ['LocalBusiness'], fields: officeFields, structuredData: officeMapping },
+    branch: { label: 'Branch', plural: 'Branches', collection: 'branches', address: '/branches/{slug}/', elements: ['paragraph'], structuredDataTypes: ['LocalBusiness'], fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } },
+    note: { label: 'Note', plural: 'Notes', collection: 'notes', address: '/notes/{slug}/', elements: ['paragraph'], structuredDataTypes: ['BlogPosting'], fields: { date: {} } },
+  },
+});
+
+const stockholm = {
+  id: 'stockholm',
+  collection: 'offices',
+  body: '',
+  data: { title: 'Stockholm office', name: 'Konzilo Stockholm', street: 'Sveavägen 1', postcode: '111 57', city: 'Stockholm', region: 'Stockholms län', country: 'SE', phone: '+46 8 123 45', mail: 'stockholm@example.com', image: { src: 'office.jpg', alt: 'The office' } },
+};
+const malmo = { id: 'malmo', collection: 'offices', body: '', data: { title: 'Malmö', city: 'Malmö' } };
+const lund = { id: 'lund', collection: 'branches', body: '', data: { title: 'Lund', city: 'Lund' } };
+const entries = { 'offices/stockholm': stockholm, 'offices/malmo': malmo, 'branches/lund': lund };
+
+const chosen = (entry, url = null) => ({ title: entry.data.title, url, file: `${entry.collection}/${entry.id}.md` });
+
+const vacancy = (data = {}) => ({ id: 'engineer', collection: 'vacancies', body: 'We build.', data: { title: 'Engineer', headline: 'Come build with us', date: new Date('2026-12-01T08:00:00Z'), ...data } });
+
+const settings = (publisher = { name: 'Konzilo AB' }) => ({ title: 'Konzilo', search: { separator: '–', publisher } });
+
+// The graph of a post's page, as the head writes it.
+async function graphOf(entry, path, { publisher } = {}) {
+  const astro = {
+    getImage: async ({ src }) => ({ src: `/_astro/${src}`, attributes: { width: 800, height: 600 } }),
+    getEntries: async () => [],
+    getEntry: async (collection, id) => entries[`${collection}/${id}`],
+    bodyOf: async (one) => `<p>${one.body}</p><script>x()</script>`,
+  };
+  const tags = await headTags({ entry, path, settings: settings(publisher), site, origin: ORIGIN, locale: 'sv_SE', languageTag: 'sv-SE' }, astro);
+  return { graph: JSON.parse(tags.at(-1).text)['@graph'], tags };
+}
+
+const node = (graph, type) => graph.find((one) => one['@type'] === type);
+
+describe('a vacancy whose type offers JobPosting', () => {
+  test('gives a JobPosting its page names as its main entity, at its office, with what the core fills and its fields give', async () => {
+    const { graph, tags } = await graphOf(vacancy({ lastDay: new Date('2027-01-31T00:00:00Z'), employment: 'full', office: chosen(stockholm) }), '/jobs/engineer/');
+    const page = node(graph, 'WebPage');
+    assert.deepEqual(page.mainEntity, { '@id': `${ORIGIN}/jobs/engineer/#jobposting` });
+    assert.deepEqual(node(graph, 'JobPosting'), {
+      '@type': 'JobPosting',
+      '@id': `${ORIGIN}/jobs/engineer/#jobposting`,
+      title: 'Come build with us',
+      description: '<p>We build.</p>',
+      datePosted: '2026-12-01T08:00:00Z',
+      validThrough: '2027-01-31T22:59:59Z',
+      employmentType: 'FULL_TIME',
+      hiringOrganization: PUBLISHER,
+      jobLocation: { '@id': `${HOME}#office-stockholm` },
+    });
+    assert.deepEqual(node(graph, 'LocalBusiness'), {
+      '@type': 'LocalBusiness',
+      '@id': `${HOME}#office-stockholm`,
+      name: 'Konzilo Stockholm',
+      image: { '@type': 'ImageObject', url: `${ORIGIN}/_astro/office.jpg`, contentUrl: `${ORIGIN}/_astro/office.jpg`, width: 800, height: 600, caption: 'The office' },
+      address: { '@type': 'PostalAddress', streetAddress: 'Sveavägen 1', postalCode: '111 57', addressLocality: 'Stockholm', addressRegion: 'Stockholms län', addressCountry: 'SE' },
+      telephone: '+46 8 123 45',
+      email: 'stockholm@example.com',
+      parentOrganization: PUBLISHER,
+    });
+    assert.equal(tags.find((one) => one.attributes?.property === 'og:type').attributes.content, 'website');
+  });
+
+  test('gives each property a field may give, and every office chosen and a place in its own fields as its places', async () => {
+    const { graph } = await graphOf(vacancy({ office: [chosen(stockholm), chosen(lund, '/branches/lund/')], hall: 'Hall A', city: 'Lund', country: 'SE', currency: 'SEK', lowest: 40000, highest: 50000, per: 'month', reference: 'J-12', direct: true, employment: 'part' }), '/jobs/engineer/');
+    const posting = node(graph, 'JobPosting');
+    assert.deepEqual(posting.jobLocation, [
+      { '@id': `${HOME}#office-stockholm` },
+      { '@id': `${HOME}#office-lund` },
+      { '@type': 'Place', name: 'Hall A', address: { '@type': 'PostalAddress', addressLocality: 'Lund', addressCountry: 'SE' } },
+    ]);
+    assert.deepEqual(posting.baseSalary, { '@type': 'MonetaryAmount', currency: 'SEK', value: { '@type': 'QuantitativeValue', minValue: 40000, maxValue: 50000, unitText: 'MONTH' } });
+    assert.deepEqual(posting.identifier, { '@type': 'PropertyValue', name: 'Konzilo AB', value: 'J-12' });
+    assert.equal(posting.directApply, true);
+    assert.equal(posting.employmentType, 'PART_TIME');
+    assert.equal(posting.validThrough, undefined, 'an empty optional field leaves its property out');
+    assert.deepEqual(node(graph.filter((one) => one['@id'] === `${HOME}#office-lund`), 'LocalBusiness'), {
+      '@type': 'LocalBusiness', '@id': `${HOME}#office-lund`, name: 'Lund', url: `${ORIGIN}/branches/lund/`, address: { '@type': 'PostalAddress', addressLocality: 'Lund' }, parentOrganization: PUBLISHER,
+    }, 'an office with no field mapped to its name takes its title');
+  });
+
+  test('a remote vacancy gives TELECOMMUTE with the countries it accepts applicants from', async () => {
+    const { graph } = await graphOf(vacancy({ remote: true, countries: 'Sweden, Norway\nDenmark' }), '/jobs/engineer/');
+    const posting = node(graph, 'JobPosting');
+    assert.equal(posting.jobLocationType, 'TELECOMMUTE');
+    assert.deepEqual(posting.applicantLocationRequirements, ['Sweden', 'Norway', 'Denmark'].map((name) => ({ '@type': 'Country', name })));
+    assert.equal(posting.jobLocation, undefined);
+    assert.equal(node(graph, 'LocalBusiness'), undefined);
+  });
+
+  test('one whose chosen office the build has not, deleted or a draft, has no JobPosting while it has no place, and gets it back with the office', async () => {
+    // The intake leaves such a choice out of the content file, with the chosen post's warning.
+    for (const data of [{}, { office: chosen({ id: 'gone', collection: 'offices', data: { title: 'Gone' } }) }]) {
+      const { graph } = await graphOf(vacancy(data), '/jobs/engineer/');
+      assert.equal(node(graph, 'JobPosting'), undefined);
+      assert.equal(node(graph, 'WebPage').mainEntity, undefined);
+    }
+    assert.ok(node((await graphOf(vacancy({ office: chosen(malmo) }), '/jobs/engineer/')).graph, 'JobPosting'));
+  });
+
+  test('one past its last day builds as before, its validThrough in the past', async () => {
+    const { graph } = await graphOf(vacancy({ lastDay: new Date('2020-06-30T00:00:00Z'), office: chosen(malmo) }), '/jobs/engineer/');
+    assert.equal(node(graph, 'JobPosting').validThrough, '2020-06-30T21:59:59Z');
+  });
+
+  test('an office a Person publishes names no parent', async () => {
+    const { graph } = await graphOf(vacancy({ office: chosen(malmo) }), '/jobs/engineer/', { publisher: { kind: 'Person', name: 'Ada' } });
+    assert.equal(node(graph, 'LocalBusiness').parentOrganization, undefined);
+    assert.deepEqual(node(graph, 'JobPosting').hiringOrganization, PUBLISHER, 'a Person still stands as the hiring organisation');
+  });
+});
+
+describe('an office', () => {
+  test('of a type with an address is its own page\'s main entity', async () => {
+    const { graph } = await graphOf(lund, '/branches/lund/');
+    assert.deepEqual(node(graph, 'WebPage').mainEntity, { '@id': `${HOME}#office-lund` });
+    assert.equal(node(graph, 'LocalBusiness').url, `${ORIGIN}/branches/lund/`);
+  });
+
+  test('stands on no article\'s page', async () => {
+    const { graph } = await graphOf({ id: 'tide', collection: 'notes', body: 'The tide.', data: { title: 'Tide', date: new Date('2026-10-05T06:00:00Z') } }, '/notes/tide/');
+    assert.equal(node(graph, 'LocalBusiness'), undefined);
+    assert.equal(node(graph, 'WebPage').mainEntity, undefined);
+  });
+
+  test('a page\'s lists put the offices they show in its graph once it is drawn, each once, and the log names an office on no page', async () => {
+    const officeType = site.types.office;
+    const html = await withPageRecord(async (record) => {
+      const { tags } = await graphOf({ id: 'tide', collection: 'notes', body: 'The tide.', data: { title: 'Tide', date: new Date('2026-10-05T06:00:00Z') } }, '/notes/tide/');
+      listedOffices([{ entry: stockholm, type: officeType }, { entry: stockholm, type: officeType }]);
+      return withListedOffices(`<html><head><script type="application/ld+json">${tags.at(-1).text}</script></head></html>`, record);
+    });
+    const graph = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)[1])['@graph'];
+    assert.deepEqual(graph.filter((one) => one['@type'] === 'LocalBusiness').map((one) => one['@id']), [`${HOME}#office-stockholm`]);
+    const folder = mkdtempSync(join(tmpdir(), 'konzilo-offices-'));
+    try {
+      mkdirSync(join(folder, 'offices'));
+      writeFileSync(join(folder, 'offices/stockholm.md'), '---\ntitle: "Stockholm office"\n---\n');
+      writeFileSync(join(folder, 'offices/malmo.md'), '---\ntitle: "Malmö"\n---\n');
+      assert.deepEqual(officesOnNoPage(folder, [officeType], new Set(['offices/stockholm.md'])), ['the office ‘Malmö’ (offices/malmo.md) is published, but no page lists it, chooses it as a place or is its own page, so no page’s structured data holds it']);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});

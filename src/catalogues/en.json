@@ -200,6 +200,7 @@
   "site.service.linkedin.purpose": "Shows posts from LinkedIn in the page.",
   "site.service.matomo.purpose": "Measures how visitors use the site, with the site’s own Matomo, and runs the tags of its tag manager.",
   "site.service.matomo.trackerPurpose": "Measures how visitors use the site, with the site’s own Matomo.",
+  "build.officeOnNoPage": "the office ‘{title}’ ({file}) is published, but no page lists it, chooses it as a place or is its own page, so no page’s structured data holds it",
   "body.loading": "Loading the editor…",
   "body.off": "The editor could not load. Reload the page; nothing has been changed.",
   "body.placeholder": "Write here, or type / for more",

@@ -39,6 +39,10 @@ export const MAPPED = Object.freeze(rules.structuredDataProperties);
 // The structured data type `LocalBusiness`, an office, which a place may be.
 export const OFFICE = 'LocalBusiness';
 
+// Whether a type, as the site description reads it, is an office's: one that offers
+// LocalBusiness, alone, its fields mapped.
+export const isOfficeType = (type) => type?.structuredData?.schema === OFFICE;
+
 // The type a field of the site's own holds a moment in, which a moment's property takes.
 export const MOMENT = 'moment';
 

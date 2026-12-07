@@ -50,7 +50,8 @@
 // page is written: it then makes the mark <meta name="theme-color">, or
 // takes it away. Astro's dev server gets no mark.
 import { getImage } from 'astro:assets';
-import { getCollection, getEntries } from 'astro:content';
+import { getCollection, getEntries, getEntry, render } from 'astro:content';
+import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { breadcrumbs } from './breadcrumbs.js';
 import { markdownMark } from './markdown-alternates.js';
 import { publicSite } from './public-site.js';
@@ -72,7 +73,14 @@ const site = describedSite();
 const languages = (await alternates(Astro.url, entry)).map(({ language, address }) => ({ tag: language.tag, path: address, main: language.main }));
 const levels = await breadcrumbs(entry, Astro.url, { title, texts: breadcrumbTexts });
 const shown = { entry, title, description, path, page, settings, site, origin, locale, languageTag, base: import.meta.env.BASE_URL, breadcrumbs: levels };
-const astro = { getImage, getEntries, getCollection };
+// An entry's body as the site renders it, HTML, which a job posting's structured data holds.
+let container;
+async function bodyOf(one) {
+  container ??= await AstroContainer.create();
+  const { Content } = await render(one);
+  return container.renderToString(Content);
+}
+const astro = { getImage, getEntries, getCollection, getEntry, bodyOf };
 const tags = await headTags({ ...shown, languages }, astro);
 const markdown = await markdownMark(shown, astro);
 const links = iconLinks(import.meta.env.BASE_URL);

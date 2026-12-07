@@ -42,8 +42,11 @@
 // - X's card, `summary_large_image` with an image and `summary` without;
 // - the alternates other parts of the core add (ALTERNATES);
 // - its structured data, one JSON-LD graph of the same values
-//   (structured-data.js), with the page's breadcrumbs (breadcrumbs.js) and
-//   an article's authors (authors.js), each with its term's image.
+//   (structured-data.js), with the page's breadcrumbs (breadcrumbs.js),
+//   an article's authors (authors.js), each with its term's image, and what a
+//   type's mapped fields give, a job posting or an office with the places it
+//   names (mapped-graph.js), on the post's first page; the offices the page's
+//   lists show join it once the page is drawn (page-graph.js).
 //
 // A term's page, where its taxonomy declares an address, says
 // the same of the term's name and its description as a page of the
@@ -78,6 +81,10 @@ import { feedAlternates } from './feeds.js';
 import { entryAddress, isStartEntry } from './languages.js';
 import { markdownLink } from './markdown-alternates.js';
 import { graphScript, structuredData } from './structured-data.js';
+import { fileOfEntry } from './chosen-posts.js';
+import { isOfficeType } from '../format/mapped-types.js';
+import { mappedGraph, officeNode } from './mapped-graph.js';
+import { headWrote } from './page-graph.js';
 import { summary } from './summary.js';
 import { taxonomyWithPages, termAddress } from './term-pages.js';
 
@@ -125,8 +132,10 @@ export const ALTERNATES = [markdownLink, feedAlternates];
 // `breadcrumbs`: the page's breadcrumbs, as breadcrumbs() in breadcrumbs.js
 // gives them, none on the start page. `getImage`: Astro's, from
 // astro:assets; `getEntries` and `getCollection`: Astro's, from
-// astro:content, which read a post's terms and the site's posts.
-export async function headTags({ entry = null, title, description, path, page: number = 1, settings, site, origin, locale, languageTag, languages = [], base = '/', now = new Date(), breadcrumbs = [] }, { getImage, getEntries, getCollection }) {
+// astro:content, which read a post's terms and the site's posts; `getEntry`, Astro's, which
+// reads a post a field chooses, and `bodyOf`, which gives an entry's body as the site renders it,
+// HTML, for a job posting's description.
+export async function headTags({ entry = null, title, description, path, page: number = 1, settings, site, origin, locale, languageTag, languages = [], base = '/', now = new Date(), breadcrumbs = [] }, { getImage, getEntries, getCollection, getEntry, bodyOf }) {
   const search = settings?.search ?? searchDefaults(site);
   const siteTitle = settings?.title ?? '';
   const type = entry === null ? null : Object.values(site.types).find((declared) => declared?.collection === entry.collection) ?? null;
@@ -146,6 +155,12 @@ export async function headTags({ entry = null, title, description, path, page: n
   const og = (name, content) => meta('property', name, content);
   const twitter = (name, content) => meta('name', name, content);
   const alternates = (await Promise.all(ALTERNATES.map((part) => part({ entry, type, path: page.path, page: number, origin, settings, site, base }, { getCollection, getEntries, getImage })))).flat();
+  // What a type's mapped fields give, on the post's own page, its first.
+  const home = new URL('/', origin).href;
+  const shown = { home, site, search, getEntry, getImage, bodyOf };
+  const mapped = type !== null && number === 1
+    ? await mappedGraph({ entry, type, schema: page.schema, url, home, page: { headline: page.headline, description: page.description, published: moment(page.published) }, site, search }, shown)
+    : { main: [], nodes: [], offices: [] };
   const graph = structuredData({
     page: { ...page, published: moment(page.published), modified: moment(page.modified) },
     url,
@@ -162,7 +177,12 @@ export async function headTags({ entry = null, title, description, path, page: n
       url: at === null ? null : new URL(at, origin).href,
       image: term?.data?.image ? await ownImage(term.data.image, origin, getImage) : null,
     }))),
+    mapped,
   });
+  // How the offices the page's lists show join its graph, on a site that has offices.
+  if (Object.values(site.types).some(isOfficeType)) {
+    headWrote(async (office, officeType) => ({ node: await officeNode(office, officeType, shown), file: fileOfEntry(officeType, office.id, site.languages) }), graph['@graph'].map((node) => node['@id']).filter(Boolean), mapped.offices);
+  }
   // A later page of a list's pages is in no other language.
   const inLanguages = number > 1 ? [] : languages;
   const main = inLanguages.find((one) => one.main);

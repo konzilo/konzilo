@@ -24,6 +24,8 @@
 //   its term's image, its portrait, where it has one;
 // - `<page address>#primaryimage`, the image the page shares, as its head's
 //   sharing tags give it, with its size and its alt text as its caption;
+// - the nodes a type's mapped fields give (mapped-graph.js): a job posting, an office, and the
+//   places they name, which the page names as its `mainEntity`, a list where it has more than one;
 // - `<page address>#breadcrumb`, the BreadcrumbList of the page's
 //   breadcrumbs (breadcrumb-levels.js), which its web page names
 //   as its `breadcrumb`: a ListItem for each level, from the start page to
@@ -50,8 +52,10 @@ import { isKindOfArticle, isKindOfWebPage } from '../format/built-in-types.js';
 // name and its address on the public host, none on the start page;
 // `authors`, an article's authors, in order, each { name, slug, url, image },
 // its page's address on the public host or null, and its portrait in the
-// form of `image`, or null; none on another page.
-export function structuredData({ page, url, origin, languageTag, siteTitle, search = {}, image = null, logo = null, breadcrumbs = [], authors = [] }) {
+// form of `image`, or null; none on another page. `mapped`, what the post's mapped fields give
+// (mappedGraph() of mapped-graph.js), { main, nodes }: the nodes its page names as its main
+// entities, by `@id`, and the nodes, after the article's authors.
+export function structuredData({ page, url, origin, languageTag, siteTitle, search = {}, image = null, logo = null, breadcrumbs = [], authors = [], mapped = { main: [], nodes: [] } }) {
   const home = new URL('/', origin).href;
   const website = { '@id': `${home}#website` };
   const publisher = { '@id': `${home}#publisher` };
@@ -84,6 +88,8 @@ export function structuredData({ page, url, origin, languageTag, siteTitle, sear
       primaryImageOfPage: primaryImage,
       datePublished: page.published,
       dateModified: page.modified,
+      // One main entity as itself, more as a list.
+      mainEntity: mapped.main.length === 1 ? mapped.main[0] : mapped.main,
     }),
     article && present({
       '@type': page.schema,
@@ -99,6 +105,7 @@ export function structuredData({ page, url, origin, languageTag, siteTitle, sear
       inLanguage: languageTag,
     }),
     ...people.map((person) => present({ '@type': 'Person', '@id': person['@id'], name: person.name, url: person.url, image: person.image && imageObject(person.image) })),
+    ...mapped.nodes,
     image && { ...imageObject(image), ...primaryImage },
     breadcrumb && {
       '@type': 'BreadcrumbList',
@@ -155,12 +162,12 @@ function profiles(text = '') {
 
 // An image, { src, width, height, alt }, as an ImageObject: its address on
 // the public host, its size in pixels and its alt text as its caption.
-function imageObject({ src, width, height, alt }) {
+export function imageObject({ src, width, height, alt }) {
   return present({ '@type': 'ImageObject', url: src, contentUrl: src, width, height, caption: alt });
 }
 
 // A node with only the values it has: none of undefined, null, false, ''
 // or an empty list.
-function present(node) {
+export function present(node) {
   return Object.fromEntries(Object.entries(node).filter(([, value]) => value !== undefined && value !== null && value !== false && value !== '' && !(Array.isArray(value) && value.length === 0)));
 }
