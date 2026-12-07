@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.32.0] – 2026-12-07
+
 ### Added
 
 - A post's field of the site's own may hold a moment, a day and a time of day, such as when an event starts (ADR 0089, ADR 0083, `content-format.md`, *The frontmatter*). The site description declares it as `{ "type": "moment", "control": "moment" }` on any type that takes fields of the site's own, and its content file holds it to the second in UTC, as it holds the post's own date; a field of the type `date` stays a day. The editor takes it in the browser's time zone, names that zone under the control, and warns where it is not the site's, as it does under the post's own date; a value that is no moment, or a required one left empty, refuses the save, naming the field.
