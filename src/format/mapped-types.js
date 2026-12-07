@@ -93,13 +93,14 @@ export function mappingOf(type, declared, schema, types, path, problems) {
   const given = declared ?? {};
   const known = MAPPED[schema];
   const offices = (field) => (field.postTypes ?? []).length > 0 && field.postTypes.every((name) => types[name]?.structuredDataTypes?.[0] === OFFICE && types[name].structuredDataTypes.length === 1);
+  const mappedKindOf = (name) => (types[name]?.structuredDataTypes ?? []).find(isMappedKind) ?? null;
   for (const [property, mapped] of Object.entries(given)) {
     const rule = ruleOf(schema, property);
     if (rule === null) {
       problems.push(`${path}.${property}: ${withArticle(schema)} has no property ${property} that a field gives; it takes ${listed(Object.keys(known.properties), 'and')}`);
       continue;
     }
-    mappedOf(type, mapped, rule, { offices, online: rule.online === true }, `${path}.${property}`, problems);
+    mappedOf(type, mapped, rule, { offices, mappedKindOf, online: rule.online === true }, `${path}.${property}`, problems);
   }
   for (const [property, rule] of Object.entries(known.properties)) {
     if (rule.required && !Object.hasOwn(given, property)) problems.push(`${path}: maps no field to ${property}, which search engines require of ${withArticle(schema)}`);
@@ -140,8 +141,10 @@ function mappedOf(type, mapped, rule, context, path, problems) {
 const partNames = (parts, { online }) => Object.keys(parts).filter((part) => parts[part].online !== true || online);
 
 // A field that gives a property or a part, by its name among the type's fields, of the kind its
-// rule asks for; a select's options each name their schema.org value among those the rule lists.
-function fieldOf(type, name, rule, { offices }, path, problems) {
+// rule asks for; a select's options each name their schema.org value among those the rule lists;
+// and a choice of people, an event's performers, chooses among no type that is given a job
+// posting, an event or an office, whose posts are no people.
+function fieldOf(type, name, rule, { offices, mappedKindOf }, path, problems) {
   const field = typeof name === 'string' ? type.fields.find((one) => one.name === name) : undefined;
   if (field === undefined) {
     problems.push(`${path}: ${JSON.stringify(name)} is not a field of ${type.name}; name the field that gives it`);
@@ -150,6 +153,13 @@ function fieldOf(type, name, rule, { offices }, path, problems) {
   const kind = FIELD_KINDS[rule.kind];
   if (!kind.fits(field, offices)) {
     problems.push(`${path}: the field ${name} must be ${kind.is}`);
+    return;
+  }
+  if (rule.kind === 'people') {
+    for (const chosen of field.postTypes ?? []) {
+      const schema = mappedKindOf(chosen);
+      if (schema !== null) problems.push(`${path}: the field ${name} chooses among ${chosen}, which offers ${schema}; a performer is a person, so name types that offer none of ${listed(MAPPED_KINDS, 'and')}`);
+    }
     return;
   }
   if (rule.kind !== 'choice') return;

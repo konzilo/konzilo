@@ -154,6 +154,18 @@ describe('the checker refuses, naming the type and the property', () => {
     refused(site({ vacancy: vacancy({ fields }), office: office(), page }), 'types.vacancy.structuredData.jobLocation.office: the field office must be a choice of posts among types that offer LocalBusiness alone');
   });
 
+  test('an event\'s performer chosen among a type given a job posting, an event or an office', () => {
+    const speaker = { label: 'Speaker', plural: 'Speakers', collection: 'speakers', address: '/speakers/{slug}/', elements: ['paragraph'] };
+    const event = (postTypes) => ({
+      label: 'Event', plural: 'Events', collection: 'events', address: '/events/{slug}/', elements: ['paragraph'], structuredDataTypes: ['Event'],
+      fields: { starts: { label: 'Starts', type: 'moment', control: 'moment' }, stream: { label: 'Stream', type: 'string', control: 'text' }, speakers: { label: 'Speakers', type: 'post', control: 'post', postTypes } },
+      structuredData: { startDate: 'starts', location: { url: 'stream' }, performer: 'speakers' },
+    });
+    refused(site({ event: event(['speaker', 'office']), office: office(), speaker }), 'types.event.structuredData.performer: the field speakers chooses among office, which offers LocalBusiness; a performer is a person, so name types that offer none of JobPosting, Event and LocalBusiness');
+    refused(site({ event: event(['event']), speaker }), 'types.event.structuredData.performer: the field speakers chooses among event, which offers Event;');
+    assert.ok(siteDescription(site({ event: event(['speaker']), speaker })).types.event.structuredData.properties.performer);
+  });
+
   test('a select mapped to a closed list whose options do not each name a value of it', () => {
     const fields = { ...vacancy().fields, employment: { ...employment, options: [...employment.options, { value: 'gig', label: { en_GB: 'Gig' } }, { value: 'odd', schema: 'ODD' }] } };
     refused(site({ vacancy: vacancy({ fields }), office: office() }), 'types.vacancy.structuredData.employmentType: each option of the field employment names under "schema" the value it stands for, one of FULL_TIME, PART_TIME, CONTRACTOR, TEMPORARY, INTERN, VOLUNTEER, PER_DIEM or OTHER, and "gig" and "odd" do not');
