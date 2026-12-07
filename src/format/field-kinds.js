@@ -7,6 +7,10 @@ import { DOCUMENT } from './documents.js';
 // their IDs (ADR 0088).
 export const POST = 'post';
 
+// The type of a post's field that holds a moment, a day and a time of day, written in UTC as the
+// post's own date is, where one of the type `date` holds a day with no zone (ADR 0083, ADR 0089).
+export const MOMENT = 'moment';
+
 // Whether a post's field, as read, is a field of the site's own: a value, `meta`, a choice of
 // documents or a choice of posts, each with the label the site gives it. A built-in type takes no
 // choice of documents (site-description.js, typeOf()).

@@ -22,9 +22,10 @@
 // require is required in the form, and where one of several fields will do, a save with none of
 // them is refused, naming each (structuredDataProblems()).
 //
-// This module imports nothing but the rule data, so that the description's checker, the intake
-// and the build read it alike.
+// This module imports nothing but the rule data and the kinds of fields, none of which reads a
+// file, so that the description's checker, the intake, the build and the editor read it alike.
 
+import { MOMENT } from './field-kinds.js';
 import rules from './rules.json' with { type: 'json' };
 
 // The key of a type that maps its fields to its structured data type's properties.
@@ -36,15 +37,22 @@ export const OPTION_SCHEMA = 'schema';
 // The structured data types a type maps, by name, as the rule data gives them.
 export const MAPPED = Object.freeze(rules.structuredDataProperties);
 
-// The structured data type `LocalBusiness`, an office, which a place may be.
+// Their names: a job posting, an event and an office, which a type of the site's own offers alone
+// and no built-in type offers.
+export const MAPPED_KINDS = Object.freeze(Object.keys(MAPPED));
+
+// Whether a structured data type is one whose properties a type maps from its fields.
+export const isMappedKind = (schema) => MAPPED_KINDS.includes(schema);
+
+// The structured data types `JobPosting`, a vacancy, `Event`, and `LocalBusiness`, an office,
+// which a place may be.
+export const JOB_POSTING = 'JobPosting';
+export const EVENT = 'Event';
 export const OFFICE = 'LocalBusiness';
 
 // Whether a type, as the site description reads it, is an office's: one that offers
 // LocalBusiness, alone, its fields mapped.
 export const isOfficeType = (type) => type?.structuredData?.schema === OFFICE;
-
-// The type a field of the site's own holds a moment in, which a moment's property takes.
-export const MOMENT = 'moment';
 
 // What a field must be to give a property or a part of each kind, as the site description reads
 // it, by the kind's name: a text, a number, a yes or no, a day or a moment, a moment, a select
@@ -75,8 +83,7 @@ const ruleOf = (schema, property) => MAPPED[schema]?.properties[property] ?? nul
 // structured data type `schema` it offers: each property with the field, or the parts' fields, that
 // give it, as declared. `type` is the type as read, its fields among them; `types` every type, which
 // a choice of offices chooses among. Pushes a problem for what is wrong, naming the type and the
-// property, and gives null where the mapping is refused. A field mapped to a required property is
-// made required, where it alone gives it.
+// property, and gives null where the mapping is refused.
 export function mappingOf(type, declared, schema, types, path, problems) {
   const before = problems.length;
   if (declared !== null && (typeof declared !== 'object' || Array.isArray(declared))) {
@@ -99,11 +106,7 @@ export function mappingOf(type, declared, schema, types, path, problems) {
     if (rule.needs && Object.hasOwn(given, property) && !Object.hasOwn(given, rule.needs)) problems.push(`${path}: maps ${property} but not ${rule.needs}, which goes with it`);
   }
   if (problems.length > before) return null;
-  const mapping = Object.freeze({ schema, properties: Object.freeze(structuredClone(given)) });
-  for (const group of requiredGroups(mapping)) {
-    if (group.length === 1) type.fields.find((field) => field.name === group[0]).required = true;
-  }
-  return mapping;
+  return Object.freeze({ schema, properties: Object.freeze(structuredClone(given)) });
 }
 
 // A property's or a part's mapping checked against its rule: a field's name for a kind without
@@ -227,13 +230,6 @@ function filled(value) {
 // A structured data type's name after `a` or `an`, as it is read aloud: an Event, a JobPosting.
 export const withArticle = (name) => `${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}`;
 
-// Words in a list, `a, b and c`, for the site's developer.
-function listed(words, joint) {
-  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${joint} ${words.at(-1)}`;
-}
-
-// The rule data of a property of a mapped structured data type, for the graph's writer.
-export const propertyRule = ruleOf;
-
-// The rule data of a kind's parts, for the graph's writer.
-export const kindParts = partsOf;
+// Words in a list, `a, b and c` or `a, b or c` by `joint`, in British English, as the checker's
+// other lists for the site's developer are written.
+const listed = (words, joint) => new Intl.ListFormat('en-GB', { type: joint === 'or' ? 'disjunction' : 'conjunction' }).format(words);

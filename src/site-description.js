@@ -11,12 +11,12 @@ import { dirname, resolve } from 'node:path';
 import { catalogueFor, INTERFACE_LANGUAGES, labelIn, localeTextIn, SOURCE_LANGUAGE } from './catalogues.js';
 import { freeze, interfaceLanguagesNamed, isLinkAddress, isObject, label, onlyKeys as checkedKeys, SERVICE_ID, text } from './checks.js';
 import { addressSteps, DATE_TOKENS, stepsGive, takesSteps } from './format/addresses.js';
-import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STRUCTURED_DATA_TYPE, fieldsWith, isMappedKind, MAPPED_KINDS, relatedPoints } from './format/built-in-types.js';
-import { MAPPED, mappingOf, OPTION_SCHEMA, STRUCTURED_DATA, withArticle } from './format/mapped-types.js';
+import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STRUCTURED_DATA_TYPE, fieldsWith, relatedPoints } from './format/built-in-types.js';
+import { isMappedKind, MAPPED, MAPPED_KINDS, mappingOf, OPTION_SCHEMA, requiredGroups, STRUCTURED_DATA, withArticle } from './format/mapped-types.js';
 import { datasetsOf, DATASETS_FOLDER } from './format/datasets.js';
 import { sourcesOf } from './format/sources.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from './format/documents.js';
-import { isOwnField, POST } from './format/field-kinds.js';
+import { isOwnField, MOMENT, POST } from './format/field-kinds.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
 import { suffixTakenIn } from './format/public-suffixes.js';
 import { readComponents, withComponents } from './format/components.js';
@@ -110,7 +110,7 @@ export const IMAGE = 'image';
 // of the type `moment` holds a day and a time of day, written in UTC as the
 // post's own date is, where one of the type `date` holds a day with no zone
 // (ADR 0083).
-export const MOMENT = 'moment';
+export { MOMENT };
 export const FIELD_TYPES = Object.freeze({
   ...Object.fromEntries(Object.entries(SETTING_TYPES).filter(([type]) => type !== INSERT && type !== IMAGE)),
   [MOMENT]: Object.freeze([MOMENT]),
@@ -471,7 +471,7 @@ function description(declared, groups, fromSite, problems) {
   feedsOf(types, taxonomies, languages, problems);
   postFieldsOf(types, problems);
   ownFieldsOf(types, languages, problems);
-  structuredDataOf(types, problems);
+  structuredDataOf(types, declared.types, problems);
   const presentations = {};
   const optionTypes = new Map();
   for (const [name, presentation] of entries(declared.presentations, 'presentations', problems, false)) {
@@ -1321,8 +1321,8 @@ function typeOf(name, type, path, site, problems) {
     elements: elementsOf(type.elements, `${path}.elements`, site.rules, problems),
     editor: EDITORS.includes(type.editor) ? type.editor : 'text',
     structuredDataTypes: structuredDataTypesOf(name, type.structuredDataTypes, builtIn, `${path}.structuredDataTypes`, problems),
-    // The mapping as declared, until every type is read (structuredDataOf()).
-    structuredData: builtIn ? null : type[STRUCTURED_DATA] ?? null,
+    // The mapping, read once every type is (structuredDataOf()).
+    structuredData: null,
     fields: [],
   };
   const declaredFields = entries(type.fields, `${path}.fields`, problems, false);
@@ -1787,23 +1787,34 @@ function postFieldsOf(types, problems) {
 }
 
 // Each type's mapping of its fields to its structured data type's properties (ADR 0089), once every
-// type is read, since a place's office is a post of a type that offers LocalBusiness: read where the
-// type offers a job posting, an event or an office, and refused where it maps fields for none. A
-// job posting and an event are read on a page of their own, so a type without an address offers
-// neither; an office may be of a type with or without one. A type that offers none has none, null.
-function structuredDataOf(types, problems) {
+// type is read, since a place's office is a post of a type that offers LocalBusiness: read from
+// `declaredTypes`, the site description's `types` as declared, where the type offers a job
+// posting, an event or an office, and refused where it maps fields for none. A job posting and an
+// event are read on a page of their own, so a type without an address offers neither; an office
+// may be of a type with or without one. A type that offers none has none, null. A field that alone
+// gives a required property is then made required (requireMapped()).
+function structuredDataOf(types, declaredTypes, problems) {
   for (const type of Object.values(types).filter(Boolean)) {
     const path = `types.${type.name}`;
     const schema = type.structuredDataTypes.length === 1 && isMappedKind(type.structuredDataTypes[0]) ? type.structuredDataTypes[0] : null;
-    const declared = type.structuredData;
-    type.structuredData = null;
+    const declared = type.builtIn || !isObject(declaredTypes?.[type.name]) ? null : declaredTypes[type.name][STRUCTURED_DATA] ?? null;
     if (schema === null) {
       if (declared !== null) problems.push(`${path}.${STRUCTURED_DATA}: maps fields to properties, and ${type.name} offers none of ${MAPPED_KINDS.slice(0, -1).join(', ')} and ${MAPPED_KINDS.at(-1)}, whose properties a field gives`);
       continue;
     }
     if (MAPPED[schema].page && type.address === null) problems.push(`${path}.structuredDataTypes: ${withArticle(schema)} is read on a page of its own, and ${type.name} has no address`);
-    if (schema === 'JobPosting' && !type.fields.some((field) => field.kind === 'date')) problems.push(`${path}.fields: a JobPosting takes its datePosted from the post's date, and ${type.name} has none; declare "date": {} among its fields`);
+    const fromDate = MAPPED[schema].fromDate;
+    if (fromDate && !type.fields.some((field) => field.kind === 'date')) problems.push(`${path}.fields: ${withArticle(schema)} takes its ${fromDate} from the post's date, and ${type.name} has none; declare "date": {} among its fields`);
     type.structuredData = mappingOf(type, declared, schema, types, `${path}.${STRUCTURED_DATA}`, problems);
+    requireMapped(type);
+  }
+}
+
+// A field of a type's mapping that alone gives a property search engines require is required, in
+// the form and at a save, as if the site declared it so.
+function requireMapped(type) {
+  for (const group of requiredGroups(type.structuredData)) {
+    if (group.length === 1) type.fields.find((field) => field.name === group[0]).required = true;
   }
 }
 

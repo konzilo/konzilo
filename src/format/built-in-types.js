@@ -10,10 +10,12 @@
 // What a built-in type is, its fields, and which of them hold an article's authors, its
 // category and its topics, are here and nowhere else. Code asks a post's type here too.
 //
-// This module imports nothing but the catalogues and the rule data, so that the editor's
-// code in the browser reads it as the intake and the build do.
+// This module imports nothing but the catalogues, the rule data and the mapped types' names,
+// none of which reads a file, so that the editor's code in the browser reads it as the intake
+// and the build do.
 
 import { CATALOGUES, text } from '../catalogues.js';
+import { MAPPED_KINDS } from './mapped-types.js';
 import rules from './rules.json' with { type: 'json' };
 
 export const CANVAS = 'canvas';
@@ -37,12 +39,9 @@ const SEO = 'seo';
 // its default.
 const ARTICLE_KINDS = Object.freeze(['Article', 'BlogPosting', 'NewsArticle']);
 
-// The structured data types a type of the site's own may offer alone, each with its properties
-// mapped from the type's fields (mapped-types.js): a job posting, an event and an office, which no
-// built-in type offers (ADR 0089).
-export const MAPPED_KINDS = Object.freeze(Object.keys(rules.structuredDataProperties));
-
-// The rest of the rule data's, the kinds of web page, in its order.
+// The rest of the rule data's, the kinds of web page, in its order: neither a kind of article nor
+// one a type of the site's own offers alone, its properties mapped from its fields (mapped-types.js,
+// ADR 0089).
 const WEB_PAGE_KINDS = Object.freeze(rules.structuredDataTypes.filter((one) => !ARTICLE_KINDS.includes(one) && !MAPPED_KINDS.includes(one)));
 
 // Every structured data type a page offers: the kinds of web page, WebPage its default, then the
@@ -149,10 +148,6 @@ export const isKindOfArticle = (schema) => ARTICLE_KINDS.includes(schema);
 // Whether a structured data type is a kind of web page, which a page's own node in its
 // structured data takes.
 export const isKindOfWebPage = (schema) => WEB_PAGE_KINDS.includes(schema);
-
-// Whether a structured data type is one whose properties a type maps from its fields, a job
-// posting, an event or an office, which a type of the site's own offers alone.
-export const isMappedKind = (schema) => MAPPED_KINDS.includes(schema);
 
 // The name in the catalogues of a structured data type's label, as the Admin's setting per type
 // and the form's *Type* choice name it: its name in lower camelCase below the setting's options.
