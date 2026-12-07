@@ -51,7 +51,15 @@ import { isKindOfArticle, isKindOfWebPage } from '../format/built-in-types.js';
 // `authors`, an article's authors, in order, each { name, slug, url, image },
 // its page's address on the public host or null, and its portrait in the
 // form of `image`, or null; none on another page.
-export function structuredData({ page, url, origin, languageTag, siteTitle, search = {}, image = null, logo = null, breadcrumbs = [], authors = [] }) {
+//
+// `profile`: on an author's page, the author it is about, { name, slug, url, description,
+// image }, its page's address, its biography and its portrait in the form of `image`, or null.
+// `mainEntity`: a node, with its `@id`, that the page is about, written into the graph and named
+// by the page as its `mainEntity`, or null. `videos`: the videos the page's body embeds that are
+// marked up, in order, each { name, description, thumbnailUrl, uploadDate, duration, embedUrl }.
+// `questions`: the questions and answers its body holds (format/questions.js), in order, each
+// { name, answer }.
+export function structuredData({ page, url, origin, languageTag, siteTitle, search = {}, image = null, logo = null, breadcrumbs = [], authors = [], profile = null, mainEntity = null, videos = [], questions = [] }) {
   const home = new URL('/', origin).href;
   const website = { '@id': `${home}#website` };
   const publisher = { '@id': `${home}#publisher` };
@@ -61,6 +69,20 @@ export function structuredData({ page, url, origin, languageTag, siteTitle, sear
   // A post whose structured data type is a kind of article has an article node of that type.
   const article = isKindOfArticle(page.schema);
   const people = article ? authors.map((author) => ({ ...author, '@id': `${home}#author-${author.slug}` })) : [];
+  // What the page is about: the author of a profile page, and a node another part gives.
+  const person = profile && present({ '@type': 'Person', '@id': `${home}#author-${profile.slug}`, name: profile.name, url: profile.url, description: profile.description, image: profile.image && imageObject(profile.image) });
+  const entities = [person, mainEntity].filter(Boolean);
+  const pageType = profile ? PROFILE_PAGE : isKindOfWebPage(page.schema) ? page.schema : 'WebPage';
+  const movies = videos.map((video, index) => present({
+    '@type': 'VideoObject',
+    '@id': `${url}#video-${index + 1}`,
+    name: video.name,
+    description: video.description,
+    thumbnailUrl: video.thumbnailUrl,
+    uploadDate: video.uploadDate,
+    duration: video.duration,
+    embedUrl: video.embedUrl,
+  }));
   const nodes = [
     present({
       '@type': 'WebSite',
@@ -72,8 +94,8 @@ export function structuredData({ page, url, origin, languageTag, siteTitle, sear
       publisher,
     }),
     publisherNode(search.publisher ?? {}, { ...publisher, url: home }, logo),
-    present({
-      '@type': isKindOfWebPage(page.schema) ? page.schema : 'WebPage',
+    withQuestions(present({
+      '@type': pageType,
       ...webpage,
       url,
       name: page.title,
@@ -84,7 +106,9 @@ export function structuredData({ page, url, origin, languageTag, siteTitle, sear
       primaryImageOfPage: primaryImage,
       datePublished: page.published,
       dateModified: page.modified,
-    }),
+      mainEntity: entities.length === 0 ? null : entities.length === 1 ? { '@id': entities[0]['@id'] } : entities.map((entity) => ({ '@id': entity['@id'] })),
+      video: movies.map((movie) => ({ '@id': movie['@id'] })),
+    }), questions),
     article && present({
       '@type': page.schema,
       '@id': `${url}#article`,
@@ -98,7 +122,9 @@ export function structuredData({ page, url, origin, languageTag, siteTitle, sear
       mainEntityOfPage: webpage,
       inLanguage: languageTag,
     }),
-    ...people.map((person) => present({ '@type': 'Person', '@id': person['@id'], name: person.name, url: person.url, image: person.image && imageObject(person.image) })),
+    ...people.map((one) => present({ '@type': 'Person', '@id': one['@id'], name: one.name, url: one.url, image: one.image && imageObject(one.image) })),
+    ...entities,
+    ...movies,
     image && { ...imageObject(image), ...primaryImage },
     breadcrumb && {
       '@type': 'BreadcrumbList',
@@ -108,6 +134,22 @@ export function structuredData({ page, url, origin, languageTag, siteTitle, sear
   ];
   return { '@context': 'https://schema.org', '@graph': nodes.filter(Boolean) };
 }
+
+// The type of an author's page, about one person (ADR 0090), which no post's type offers.
+const PROFILE_PAGE = 'ProfilePage';
+
+// The page's node, `node`, with the questions and answers its body holds, `questions`, each
+// { name, answer }: where there are any, its type a list with FAQPage beside its own, so that it
+// keeps what it is, and each a Question among what it is about, after what it was about already,
+// as a list; the node as it is where there are none (ADR 0090).
+export function withQuestions(node, questions = []) {
+  if (questions.length === 0) return node;
+  const asked = questions.map(({ name, answer }) => ({ '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text: answer } }));
+  const before = node.mainEntity === undefined ? [] : [node.mainEntity].flat();
+  return { ...node, '@type': [...[node['@type']].flat().filter((type) => type !== FAQ_PAGE), FAQ_PAGE], mainEntity: [...before, ...asked] };
+}
+
+const FAQ_PAGE = 'FAQPage';
 
 // The graph as the text of its script in the page: JSON, with every `<`
 // escaped, so that no text in it can end the script or open a comment.

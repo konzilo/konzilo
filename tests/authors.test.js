@@ -137,6 +137,40 @@ describe('the structured data', () => {
     assert.deepEqual(shared(await page({ name: 'Ada Lind' })), [`${ORIGIN}/_astro/default.jpg`, 'The lantern']);
   });
 
+  // An author's page is a profile page, about the author (ADR 0090): the first page of its list,
+  // whose later pages stay collections of pages, kept from search engines; a topic's page is a
+  // collection of pages as before.
+  test('makes the first page of an author\'s list a ProfilePage about the author, its Person with its biography and portrait, and leaves later pages and a topic\'s page collections of pages', async () => {
+    const paged = siteDescription({ ...declared, taxonomies: { authors: { address: '/authors/{slug}/' }, topics: { address: '/topics/{slug}/' } } });
+    const getImage = async ({ src }) => ({ src: `/_astro/${src}.webp`, attributes: { width: 800, height: 1000 } });
+    const graphOf = async (term, path, page = 1) => JSON.parse((await headTags(
+      { entry: term, path, page, settings: { title: 'The Quiet Lantern', search: { separator: '–' } }, site: paged, origin: ORIGIN, locale: 'en_GB', languageTag: 'en-GB' },
+      { getImage, getEntries },
+    )).at(-1).text)['@graph'];
+    const ada = { id: 'ada-lind', collection: 'authors', data: { name: 'Ada Lind', description: 'Keeps the harbour\'s history.', image: { src: 'ada-portrait', alt: 'Ada on the quay' } } };
+    const nodes = await graphOf(ada, '/authors/ada-lind/');
+    const page = `${ORIGIN}/authors/ada-lind/`;
+    const webpage = nodes.find((node) => node['@id'] === `${page}#webpage`);
+    assert.equal(webpage['@type'], 'ProfilePage');
+    assert.deepEqual(webpage.mainEntity, { '@id': `${ORIGIN}/#author-ada-lind` });
+    assert.deepEqual(nodes.filter((node) => node['@type'] === 'Person'), [{
+      '@type': 'Person',
+      '@id': `${ORIGIN}/#author-ada-lind`,
+      name: 'Ada Lind',
+      url: page,
+      description: 'Keeps the harbour\'s history.',
+      image: { '@type': 'ImageObject', url: `${ORIGIN}/_astro/ada-portrait.webp`, contentUrl: `${ORIGIN}/_astro/ada-portrait.webp`, width: 800, height: 1000, caption: 'Ada on the quay' },
+    }]);
+    const later = await graphOf(ada, '/authors/ada-lind/page/2/', 2);
+    const laterPage = later.find((node) => node['@id'].endsWith('#webpage'));
+    assert.equal(laterPage['@type'], 'CollectionPage');
+    assert.equal(laterPage.mainEntity, undefined);
+    assert.equal(later.some((node) => node['@type'] === 'Person'), false);
+    const topic = await graphOf({ id: 'harbours', collection: 'topics', data: { name: 'Harbours', description: 'Where boats rest.' } }, '/topics/harbours/');
+    assert.deepEqual(topic.find((node) => node['@id'].endsWith('#webpage')), { '@type': 'CollectionPage', '@id': `${ORIGIN}/topics/harbours/#webpage`, url: `${ORIGIN}/topics/harbours/`, name: 'Harbours – The Quiet Lantern', description: 'Where boats rest.', isPartOf: { '@id': `${ORIGIN}/#website` }, inLanguage: 'en-GB' });
+    assert.equal(topic.some((node) => node['@type'] === 'Person'), false);
+  });
+
   test('names the publisher as the author of an article without authors', async () => {
     const { article, named } = await authorsInGraph([]);
     assert.deepEqual(article.author, PUBLISHER);

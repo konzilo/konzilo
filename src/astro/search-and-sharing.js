@@ -69,7 +69,7 @@ import { labelIn } from '../catalogues.js';
 import { listPageAddress, searchPages } from '../format/addresses.js';
 import { searchDescriptionOf, searchTitleOf, SHARING_SIZE, socialDescriptionOf, socialTitleOf } from '../format/article-parts.js';
 import { focalPointPosition } from './image-versions.js';
-import { followsParts, isKindOfArticle, structuredDataTypeOf } from '../format/built-in-types.js';
+import { AUTHORS, followsParts, isKindOfArticle, structuredDataTypeOf } from '../format/built-in-types.js';
 import { longDateIn, partsOf, UTC } from '../format/time-zone.js';
 import { renderTemplate } from '../metadata-templates.js';
 import { isSiteTitle } from '../settings-groups.js';
@@ -162,6 +162,7 @@ export async function headTags({ entry = null, title, description, path, page: n
       url: at === null ? null : new URL(at, origin).href,
       image: term?.data?.image ? await ownImage(term.data.image, origin, getImage) : null,
     }))),
+    profile: page.profile ? { ...page.profile, url, image: page.profile.image ? await ownImage(page.profile.image, origin, getImage) : null } : null,
   });
   // A later page of a list's pages is in no other language.
   const inLanguages = number > 1 ? [] : languages;
@@ -225,7 +226,9 @@ async function termPage({ entry, taxonomy, number, search, siteTitle, languages 
   }
   const address = termAddress(taxonomy, ids, languages) ?? '/';
   const own = ownPage({ title: entry.data.name, description: entry.data.description, path: listPageAddress(address, number), search, siteTitle }, known);
-  return { ...own, robots: number > 1 ? 'noindex' : '', schema: 'CollectionPage', image: entry.data.image ?? null };
+  // The first page of an author's list is about the author, a profile page (ADR 0090).
+  const profile = taxonomy.builtIn === AUTHORS && number === 1 ? { name: entry.data.name, slug: entry.id.split('/').at(-1), description: entry.data.description ?? '', image: entry.data.image ?? null } : null;
+  return { ...own, robots: number > 1 ? 'noindex' : '', schema: 'CollectionPage', image: entry.data.image ?? null, profile };
 }
 
 // What a post's page says: the post's own values, else its type's templates
