@@ -253,9 +253,12 @@ export function fieldsOf(post, context, derived = {}) {
     if (value.warning) warnings.push({ field: field.name, reason: value.warning });
     for (const { part, reason } of value.warnings ?? []) warnings.push({ field: part ?? field.name, reason });
   }
-  // A job posting's or an event's place, where one of several fields gives it (ADR 0089).
+  // A job posting's or an event's place, where one of several fields gives it, and an event's end
+  // before its start (ADR 0089).
   for (const { fields, kind } of structuredDataProblems(post.type.structuredData, post.fields)) {
-    const reason = kind === 'one-of' ? say('refusal.field-one-of', { fields: { or: fields.map(named) } }) : say('refusal.field-required', { field: named(fields[0]) });
+    const reason = kind === 'one-of'
+      ? say('refusal.field-one-of', { fields: { or: fields.map(named) } })
+      : kind === 'order' ? say('refusal.field-order', { field: named(fields[0]), before: named(fields[1]) }) : say('refusal.field-required', { field: named(fields[0]) });
     problems.push({ field: fields[0], reason });
   }
   warnings.push(...undeclaredIn(post.fields, sourceKeysOf(post.type)));

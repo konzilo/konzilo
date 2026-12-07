@@ -70,6 +70,36 @@ const site = siteDescription({
     office: { label: 'Office', plural: 'Offices', collection: 'offices', elements: ['paragraph'], structuredDataTypes: ['LocalBusiness'], fields: officeFields, structuredData: officeMapping },
     branch: { label: 'Branch', plural: 'Branches', collection: 'branches', address: '/branches/{slug}/', elements: ['paragraph'], structuredDataTypes: ['LocalBusiness'], fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } },
     note: { label: 'Note', plural: 'Notes', collection: 'notes', address: '/notes/{slug}/', elements: ['paragraph'], structuredDataTypes: ['BlogPosting'], fields: { date: {} } },
+    event: {
+      label: 'Event', plural: 'Events', collection: 'events', address: '/events/{slug}/', elements: ['paragraph'], structuredDataTypes: ['Event'],
+      fields: {
+        image: {},
+        starts: { label: 'Starts', type: 'moment', control: 'moment' },
+        ends: { label: 'Ends', type: 'moment', control: 'moment' },
+        state: { label: 'Status', type: 'string', control: 'select', options: [{ value: 'on', schema: 'EventScheduled' }, { value: 'off', schema: 'EventCancelled' }, { value: 'moved', schema: 'EventMovedOnline' }] },
+        office: { label: 'Office', type: 'post', control: 'post', postTypes: ['office'], most: 1 },
+        hall: { label: 'Hall', type: 'string', control: 'text' },
+        street: { label: 'Street', type: 'string', control: 'text' },
+        city: { label: 'City', type: 'string', control: 'text' },
+        country: { label: 'Country', type: 'string', control: 'text' },
+        stream: { label: 'Stream', type: 'string', control: 'text' },
+        price: { label: 'Price', type: 'number', control: 'number' },
+        currency: { label: 'Currency', type: 'string', control: 'text' },
+        tickets: { label: 'Tickets', type: 'string', control: 'text' },
+        sale: { label: 'Sale', type: 'string', control: 'select', options: [{ value: 'open', schema: 'InStock' }, { value: 'full', schema: 'SoldOut' }] },
+        saleFrom: { label: 'Sale from', type: 'date', control: 'date' },
+        speakers: { label: 'Speakers', type: 'post', control: 'post', postTypes: ['speaker'] },
+      },
+      structuredData: {
+        startDate: 'starts',
+        endDate: 'ends',
+        eventStatus: 'state',
+        location: { office: 'office', name: 'hall', address: { streetAddress: 'street', addressLocality: 'city', addressCountry: 'country' }, url: 'stream' },
+        offers: { price: 'price', priceCurrency: 'currency', url: 'tickets', availability: 'sale', validFrom: 'saleFrom' },
+        performer: 'speakers',
+      },
+    },
+    speaker: { label: 'Speaker', plural: 'Speakers', collection: 'speakers', address: '/speakers/{slug}/', elements: ['paragraph'] },
   },
 });
 
@@ -81,7 +111,9 @@ const stockholm = {
 };
 const malmo = { id: 'malmo', collection: 'offices', body: '', data: { title: 'Malmö', city: 'Malmö' } };
 const lund = { id: 'lund', collection: 'branches', body: '', data: { title: 'Lund', city: 'Lund' } };
-const entries = { 'offices/stockholm': stockholm, 'offices/malmo': malmo, 'branches/lund': lund };
+const ada = { id: 'ada', collection: 'speakers', body: '', data: { title: 'Ada Lind' } };
+const ines = { id: 'ines', collection: 'speakers', body: '', data: { title: 'Ines Holm' } };
+const entries = { 'offices/stockholm': stockholm, 'offices/malmo': malmo, 'branches/lund': lund, 'speakers/ada': ada, 'speakers/ines': ines };
 
 const chosen = (entry, url = null) => ({ title: entry.data.title, url, file: `${entry.collection}/${entry.id}.md` });
 
@@ -178,6 +210,100 @@ describe('a vacancy whose type offers JobPosting', () => {
     const { graph } = await graphOf(vacancy({ office: chosen(malmo) }), '/jobs/engineer/', { publisher: { kind: 'Person', name: 'Ada' } });
     assert.equal(node(graph, 'LocalBusiness').parentOrganization, undefined);
     assert.deepEqual(node(graph, 'JobPosting').hiringOrganization, PUBLISHER, 'a Person still stands as the hiring organisation');
+  });
+});
+
+const event = (data = {}) => ({ id: 'lanterns', collection: 'events', body: 'Lanterns by the water.', data: { title: 'Lantern night', seo: { description: 'An evening of lanterns.' }, starts: new Date('2027-02-05T17:30:00Z'), ...data } });
+const EVENT = `${ORIGIN}/events/lanterns/#event`;
+const SCHEMA = 'https://schema.org/';
+
+describe('an event whose type offers Event', () => {
+  test('in a hall and online gives an Event its page names as its main entity, with what the core fills and every property its fields give', async () => {
+    const { graph, tags } = await graphOf(event({
+      image: { src: 'lanterns.jpg', alt: 'Lanterns' },
+      ends: new Date('2027-02-05T21:00:00Z'),
+      state: 'moved',
+      hall: 'The Glasshouse',
+      street: 'Strandvägen 3',
+      city: 'Stockholm',
+      country: 'SE',
+      stream: 'https://stream.example.com/lanterns',
+      price: 150,
+      currency: 'SEK',
+      tickets: 'https://tickets.example.com/lanterns',
+      sale: 'open',
+      saleFrom: new Date('2027-01-10T00:00:00Z'),
+      speakers: [chosen(ada, '/speakers/ada/'), chosen(ines, '/speakers/ines/')],
+    }), '/events/lanterns/');
+    assert.deepEqual(node(graph, 'WebPage').mainEntity, { '@id': EVENT });
+    assert.deepEqual(node(graph, 'Event'), {
+      '@type': 'Event',
+      '@id': EVENT,
+      name: 'Lantern night',
+      description: 'An evening of lanterns.',
+      image: { '@id': `${ORIGIN}/events/lanterns/#primaryimage` },
+      startDate: '2027-02-05T17:30:00Z',
+      endDate: '2027-02-05T21:00:00Z',
+      eventStatus: `${SCHEMA}EventMovedOnline`,
+      eventAttendanceMode: `${SCHEMA}MixedEventAttendanceMode`,
+      location: [
+        { '@type': 'Place', name: 'The Glasshouse', address: { '@type': 'PostalAddress', streetAddress: 'Strandvägen 3', addressLocality: 'Stockholm', addressCountry: 'SE' } },
+        { '@type': 'VirtualLocation', url: 'https://stream.example.com/lanterns' },
+      ],
+      organizer: PUBLISHER,
+      offers: { '@type': 'Offer', price: 150, priceCurrency: 'SEK', url: 'https://tickets.example.com/lanterns', availability: `${SCHEMA}InStock`, validFrom: '2027-01-09T23:00:00Z' },
+      performer: [{ '@type': 'Person', name: 'Ada Lind', url: `${ORIGIN}/speakers/ada/` }, { '@type': 'Person', name: 'Ines Holm', url: `${ORIGIN}/speakers/ines/` }],
+    });
+    assert.equal(node(graph, 'LocalBusiness'), undefined);
+    assert.equal(tags.find((one) => one.attributes?.property === 'og:type').attributes.content, 'website');
+  });
+
+  test('in a hall alone is offline, its place a Place with its PostalAddress, its empty optional fields left out', async () => {
+    const posted = node((await graphOf(event({ hall: 'The Glasshouse', city: 'Stockholm' }), '/events/lanterns/')).graph, 'Event');
+    assert.deepEqual(posted, {
+      '@type': 'Event',
+      '@id': EVENT,
+      name: 'Lantern night',
+      description: 'An evening of lanterns.',
+      startDate: '2027-02-05T17:30:00Z',
+      eventAttendanceMode: `${SCHEMA}OfflineEventAttendanceMode`,
+      location: { '@type': 'Place', name: 'The Glasshouse', address: { '@type': 'PostalAddress', addressLocality: 'Stockholm' } },
+      organizer: PUBLISHER,
+    });
+  });
+
+  test('online alone is online, its place a VirtualLocation', async () => {
+    const posted = node((await graphOf(event({ stream: 'https://stream.example.com/lanterns' }), '/events/lanterns/')).graph, 'Event');
+    assert.equal(posted.eventAttendanceMode, `${SCHEMA}OnlineEventAttendanceMode`);
+    assert.deepEqual(posted.location, { '@type': 'VirtualLocation', url: 'https://stream.example.com/lanterns' });
+  });
+
+  test('at an office is offline, its place the office by its @id, whose node the page holds', async () => {
+    const { graph } = await graphOf(event({ office: chosen(stockholm), speakers: [chosen(ada)] }), '/events/lanterns/');
+    const posted = node(graph, 'Event');
+    assert.equal(posted.eventAttendanceMode, `${SCHEMA}OfflineEventAttendanceMode`);
+    assert.deepEqual(posted.location, { '@id': `${HOME}#office-stockholm` });
+    assert.deepEqual(posted.performer, { '@type': 'Person', name: 'Ada Lind', url: `${ORIGIN}/speakers/ada/` }, 'one performer, by its title as it is now, and its page');
+    assert.equal(node(graph, 'LocalBusiness')['@id'], `${HOME}#office-stockholm`);
+  });
+
+  test('whose chosen office the build has not, deleted or a draft, has no Event while it has no place', async () => {
+    for (const data of [{}, { office: chosen({ id: 'gone', collection: 'offices', data: { title: 'Gone' } }) }]) {
+      const { graph } = await graphOf(event(data), '/events/lanterns/');
+      assert.equal(node(graph, 'Event'), undefined);
+      assert.equal(node(graph, 'WebPage').mainEntity, undefined);
+    }
+  });
+
+  test('an offer with neither its price nor its currency, and a performer no longer there, are left out', async () => {
+    const posted = node((await graphOf(event({ stream: 'https://stream.example.com/', price: 150, speakers: [chosen({ id: 'gone', collection: 'speakers', data: { title: 'Gone' } })] }), '/events/lanterns/')).graph, 'Event');
+    assert.equal(posted.offers, undefined);
+    assert.equal(posted.performer, undefined);
+  });
+
+  test('a free event\'s offer has its price 0', async () => {
+    const posted = node((await graphOf(event({ stream: 'https://stream.example.com/', price: 0, currency: 'SEK' }), '/events/lanterns/')).graph, 'Event');
+    assert.deepEqual(posted.offers, { '@type': 'Offer', price: 0, priceCurrency: 'SEK' });
   });
 });
 

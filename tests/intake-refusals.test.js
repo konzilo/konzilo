@@ -118,6 +118,18 @@ const documentEntry = (more = {}) => ({ title: 'Annual report', slug: 'annual-re
 const originalOf = (bytes = PDF_BYTES, size = bytes.length) => (path) => (path === 'documents/annual-report.pdf' ? { hash: 'a'.repeat(64), size, head: () => bytes, contents: () => bytes } : null);
 const withDocument = ({ entry = documentEntry(), file = 'd0c000000001', more = {}, documents = originalOf() } = {}) => run({ 'document-library/d0c000000001.json': entry, 'reports/aaaaaaaaaaaa.md': sourcePost({ title: 'A report', slug: 'a-report', status: 'published', file }), ...more }, reports, { documents });
 
+// A site whose events start and may end at a moment, online (ADR 0089).
+const events = Object.freeze({
+  language: 'en_GB',
+  types: {
+    event: {
+      label: 'Event', plural: 'Events', collection: 'events', address: '/events/{slug}/', elements: ['paragraph'], structuredDataTypes: ['Event'],
+      fields: { starts: { label: 'Starts', type: 'moment', control: 'moment' }, ends: { label: 'Ends', type: 'moment', control: 'moment' }, stream: { label: 'Stream', type: 'string', control: 'text' } },
+      structuredData: { startDate: 'starts', endDate: 'ends', location: { url: 'stream' } },
+    },
+  },
+});
+
 // A site whose vacancies are job postings, each at an office or remote (ADR 0089).
 const vacancies = Object.freeze({
   language: 'en_GB',
@@ -373,6 +385,7 @@ const cases = {
   slug: [() => onePost({ slug: 'Not A Slug' }), { field: 'slug' }],
   'slug-empty': [() => onePost({ title: '!!!', slug: '' }), { field: 'slug' }],
   'field-one-of': [() => run({ 'vacancies/aaaaaaaaaaaa.md': sourcePost({ title: 'Engineer', slug: 'engineer', status: 'published' }) }, vacancies), { field: 'office' }],
+  'field-order': [() => run({ 'events/aaaaaaaaaaaa.md': sourcePost({ title: 'Lantern night', slug: 'lanterns', status: 'published', stream: 'https://stream.example.com/', starts: '2027-02-05T17:30:00Z', ends: '2027-02-05T17:00:00Z' }) }, events), { field: 'ends' }],
   'field-required': [() => withFiles({ 'briefs/aaaaaaaaaaaa.md': sourcePost({ title: 'B', slug: 'b', status: 'published', image: { src: '/media/a.png', alt: 'A' } }) }), { field: 'excerpt' }],
   'field-moment': [() => onePost({ date: 'soon' }), { field: 'date' }],
   'field-text': [() => onePost({ excerpt: { a: 1 } }), { field: 'excerpt' }],

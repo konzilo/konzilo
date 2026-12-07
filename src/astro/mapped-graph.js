@@ -9,6 +9,13 @@
 //   as `jobLocation`, remote work as `jobLocationType` `TELECOMMUTE` with the countries it accepts
 //   applicants from, `baseSalary`, `identifier` and `directApply`. A vacancy with no place, and
 //   that is not remote, has no such node, as one whose chosen office is not published;
+// - `<page address>#event`, an Event, on an event's own page alone, which its page names as its
+//   `mainEntity`: the post's main headline, else its title, as its `name`, the page's meta
+//   description as its `description`, the image the page shares as its `image`, the publisher as
+//   its `organizer`, and what its fields give: `startDate` and `endDate` in UTC, `eventStatus` by
+//   the select's option, as a schema.org address, its places as `location`, from which follows
+//   its `eventAttendanceMode`, offline, online or mixed, its `offers` and each post a field
+//   chooses as a `performer`, a Person by its title. An event with no place has no such node;
 // - `<origin>/#office-<slug>`, a LocalBusiness, an office, by its slug in the page's language: its
 //   name, the field mapped to it or else its title, its page's address where its type has one, its
 //   postal address, telephone, email address and image, and the publisher as its
@@ -37,11 +44,12 @@ export function officeId(home, entry, languages) {
 }
 
 // What a page's graph gains of a post's mapped fields: { main, nodes, offices }, the node the page
-// names as its main entity, a job posting or an office, or null; the nodes beside it, in order, the
-// offices a job posting names as its place; and the offices the graph holds, by their content files. `entry` is the post's entry and `type` its type, as the site
+// names as its main entity, a job posting, an event or an office, or null; the nodes beside it, in
+// order, the offices a job posting or an event names as its place; and the offices the graph holds, by their content files. `entry` is the post's entry and `type` its type, as the site
 // description reads it, `schema` the structured data type it has; `url` the page's address and
 // `home` the public host's root, `<origin>/`; `page` what the head says of the post, its
-// `headline` and its date as `published`, a moment in UTC; `site` the site description; `search`
+// `headline`, its meta description as `description`, its date as `published`, a moment in UTC, and
+// the image it shares as `image`, by its `@id`, or null; `site` the site description; `search`
 // the Search and sharing settings, whose publisher the nodes name. Astro's `getEntry` and
 // `getImage`, and `bodyOf`, which gives an entry's body as the site renders it, HTML.
 export async function mappedGraph({ entry, type, schema, url, home, page, site, search = {} }, astro) {
@@ -55,7 +63,73 @@ export async function mappedGraph({ entry, type, schema, url, home, page, site, 
     return { main: node, nodes: [], offices: [fileOfEntry(type, entry.id, site.languages)] };
   }
   if (schema === 'JobPosting') return jobPosting({ entry, type, mapping, url, page }, known);
+  if (schema === 'Event') return eventOf({ entry, type, mapping, url, page }, known);
   return none;
+}
+
+// How an event is attended, by its places: at a place, online or both.
+const ATTENDANCE = Object.freeze({ offline: 'OfflineEventAttendanceMode', online: 'OnlineEventAttendanceMode', mixed: 'MixedEventAttendanceMode' });
+
+// An event's node and the offices it holds, or none where it has no place: no office the build has,
+// no address's place and no online address.
+async function eventOf({ entry, type, mapping, url, page }, known) {
+  const { properties } = mapping;
+  const data = entry.data;
+  const places = await placesOf(properties.location, entry, type, known);
+  if (places.places.length === 0) return { main: null, nodes: [], offices: [] };
+  const online = places.places.some((place) => place['@type'] === 'VirtualLocation');
+  const offline = places.places.some((place) => place['@type'] !== 'VirtualLocation');
+  const field = (property) => (properties[property] ? fieldOf(type, properties[property]) : null);
+  const status = choiceOf(field('eventStatus'), data[properties.eventStatus]);
+  const people = properties.performer ? await performersOf(data[properties.performer], known) : [];
+  const node = present({
+    '@type': 'Event',
+    '@id': `${url}#event`,
+    name: page.headline,
+    description: page.description,
+    image: page.image,
+    startDate: utcMoment(data[properties.startDate]),
+    endDate: properties.endDate ? utcMoment(data[properties.endDate]) : null,
+    eventStatus: status && schemaOrgValue(status),
+    eventAttendanceMode: schemaOrgValue(ATTENDANCE[online && offline ? 'mixed' : online ? 'online' : 'offline']),
+    location: places.places.length === 1 ? places.places[0] : places.places,
+    organizer: { '@id': `${known.home}#publisher` },
+    offers: properties.offers ? offerOf(properties.offers, type, data, known.site.timeZone) : null,
+    performer: people.length === 1 ? people[0] : people,
+  });
+  return { main: node, nodes: places.nodes, offices: places.offices };
+}
+
+// An event's offer of the parts a mapping names: an Offer with its price, its currency, its
+// address, its availability by the select's option and the first moment it is on sale, or nothing
+// where it has no price or no currency. A free event's price is 0.
+function offerOf(parts, type, data, timeZone) {
+  const price = typeof data[parts.price] === 'number' ? data[parts.price] : null;
+  const currency = text(data[parts.priceCurrency]);
+  if (price === null || currency === '') return null;
+  const availability = parts.availability ? choiceOf(fieldOf(type, parts.availability), data[parts.availability]) : null;
+  return present({
+    '@type': 'Offer',
+    price,
+    priceCurrency: currency,
+    url: parts.url ? text(data[parts.url]) : null,
+    availability: availability && schemaOrgValue(availability),
+    validFrom: parts.validFrom ? firstMoment(data[parts.validFrom], fieldOf(type, parts.validFrom), timeZone) : null,
+  });
+}
+
+// The performers a field of the type `post` chooses, each a Person by its title, with its page's
+// address where its type has one; a post the build has not, since it is not published, gives none.
+async function performersOf(value, { home, site, getEntry }) {
+  const people = [];
+  for (const { file } of [value ?? []].flat()) {
+    const place = entryOfFile(file, site);
+    const found = place ? await getEntry(place.collection, place.id) : undefined;
+    if (!found) continue;
+    const at = entryAddress(place.type, found, site.languages, { timeZone: site.timeZone });
+    people.push(present({ '@type': 'Person', name: found.data.title, url: at === null ? null : new URL(at, home).href }));
+  }
+  return people;
 }
 
 // A job posting's node and the offices it holds, or none where it has neither a place nor remote
@@ -183,6 +257,13 @@ export function lastMoment(value, field, timeZone = UTC) {
   if (!(value instanceof Date) || Number.isNaN(value.valueOf())) return null;
   const moment = field?.type === 'date' ? new Date(startOfDay(dayAfter(dayIn(value, UTC)), timeZone).valueOf() - 1000) : value;
   return moment.toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+// The first moment a field gives, in UTC, to the second: a moment as it is, and a day's first moment
+// in the site's time zone `timeZone`; nothing for none.
+export function firstMoment(value, field, timeZone = UTC) {
+  if (!(value instanceof Date) || Number.isNaN(value.valueOf())) return null;
+  return utcMoment(field?.type === 'date' ? startOfDay(dayIn(value, UTC), timeZone) : value);
 }
 
 // A moment as the graph gives it, in UTC, to the second; nothing for none.

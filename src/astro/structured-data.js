@@ -27,8 +27,9 @@
 //   Person: its name, its page's address where the authors have pages, and
 //   its term's image, its portrait, where it has one; on the author's own
 //   page, its biography as its `description` too;
-// - the nodes a type's mapped fields give (mapped-graph.js): a job posting or an office, which
-//   the page names as its `mainEntity`, and the offices a job posting names as its place;
+// - the nodes a type's mapped fields give (mapped-graph.js): a job posting, an event or an office,
+//   which the page names as its `mainEntity`, and the offices a job posting or an event names as
+//   its place;
 // - `<page address>#video-<n>`, from 1, each video of the body that its
 //   service gave facts of, a VideoObject: its name, description, thumbnail,
 //   day, duration and player;
@@ -65,8 +66,8 @@ import { isKindOfArticle, isKindOfWebPage } from '../format/built-in-types.js';
 // `profile`: on an author's page, the author it is about, { name, slug, url, description,
 // image }, its page's address, its biography and its portrait in the form of `image`, or null.
 // `mainEntity`: a node, with its `@id`, that the page is about, written into the graph and named
-// by the page as its `mainEntity`, or null, such as the job posting or the office a type's mapped
-// fields give (mappedGraph() of mapped-graph.js). `nodes`: the nodes written after it that the
+// by the page as its `mainEntity`, or null, such as the job posting, the event or the office a type's
+// mapped fields give (mappedGraph() of mapped-graph.js). `nodes`: the nodes written after it that the
 // page does not name, such as the offices a job posting names as its place. `videos`: the videos
 // the page's body embeds that are marked up, in order, each { name, description, thumbnailUrl,
 // uploadDate, duration, embedUrl }.
