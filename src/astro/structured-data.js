@@ -27,6 +27,8 @@
 //   Person: its name, its page's address where the authors have pages, and
 //   its term's image, its portrait, where it has one; on the author's own
 //   page, its biography as its `description` too;
+// - the nodes a type's mapped fields give (mapped-graph.js): a job posting or an office, which
+//   the page names as its `mainEntity`, and the offices a job posting names as its place;
 // - `<page address>#video-<n>`, from 1, each video of the body that its
 //   service gave facts of, a VideoObject: its name, description, thumbnail,
 //   day, duration and player;
@@ -63,11 +65,14 @@ import { isKindOfArticle, isKindOfWebPage } from '../format/built-in-types.js';
 // `profile`: on an author's page, the author it is about, { name, slug, url, description,
 // image }, its page's address, its biography and its portrait in the form of `image`, or null.
 // `mainEntity`: a node, with its `@id`, that the page is about, written into the graph and named
-// by the page as its `mainEntity`, or null. `videos`: the videos the page's body embeds that are
-// marked up, in order, each { name, description, thumbnailUrl, uploadDate, duration, embedUrl }.
+// by the page as its `mainEntity`, or null, such as the job posting or the office a type's mapped
+// fields give (mappedGraph() of mapped-graph.js). `nodes`: the nodes written after it that the
+// page does not name, such as the offices a job posting names as its place. `videos`: the videos
+// the page's body embeds that are marked up, in order, each { name, description, thumbnailUrl,
+// uploadDate, duration, embedUrl }.
 // `questions`: the questions and answers its body holds (format/questions.js), in order, each
 // { name, answer }.
-export function structuredData({ page, url, origin, languageTag, siteTitle, search = {}, image = null, logo = null, breadcrumbs = [], authors = [], profile = null, mainEntity = null, videos = [], questions = [] }) {
+export function structuredData({ page, url, origin, languageTag, siteTitle, search = {}, image = null, logo = null, breadcrumbs = [], authors = [], profile = null, mainEntity = null, nodes: beside = [], videos = [], questions = [] }) {
   const home = new URL('/', origin).href;
   const website = { '@id': `${home}#website` };
   const publisher = { '@id': `${home}#publisher` };
@@ -132,6 +137,7 @@ export function structuredData({ page, url, origin, languageTag, siteTitle, sear
     }),
     ...people.map((one) => present({ '@type': 'Person', '@id': one['@id'], name: one.name, url: one.url, image: one.image && imageObject(one.image) })),
     ...entities,
+    ...beside,
     ...movies,
     image && { ...imageObject(image), ...primaryImage },
     breadcrumb && {
@@ -205,12 +211,12 @@ function profiles(text = '') {
 
 // An image, { src, width, height, alt }, as an ImageObject: its address on
 // the public host, its size in pixels and its alt text as its caption.
-function imageObject({ src, width, height, alt }) {
+export function imageObject({ src, width, height, alt }) {
   return present({ '@type': 'ImageObject', url: src, contentUrl: src, width, height, caption: alt });
 }
 
 // A node with only the values it has: none of undefined, null, false, ''
 // or an empty list.
-function present(node) {
+export function present(node) {
   return Object.fromEntries(Object.entries(node).filter(([, value]) => value !== undefined && value !== null && value !== false && value !== '' && !(Array.isArray(value) && value.length === 0)));
 }

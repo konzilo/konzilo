@@ -641,6 +641,10 @@ describe('the interface language', () => {
   test('shows every settings text of the catalogues in the settings groups, and in Swedish nothing beside them but the site\'s own', () => {
     const given = declared();
     given.forms = { contact: { label: 'Contact', fields: [{ name: 'email', label: 'Email', kind: 'email', required: true }] } };
+    // A job posting's, an event's and an office's types, whose structured data types the Admin's setting per type names.
+    given.types.event = { label: 'Event', plural: 'Events', collection: 'events', address: '/events/{slug}/', elements: ['paragraph'], structuredDataTypes: ['Event'], fields: { starts: { label: 'Starts', type: 'moment', control: 'moment' }, stream: { label: 'Stream', type: 'string', control: 'text' } }, structuredData: { startDate: 'starts', location: { url: 'stream' } } };
+    given.types.vacancy = { label: 'Vacancy', plural: 'Vacancies', collection: 'vacancies', address: '/jobs/{slug}/', elements: ['paragraph'], structuredDataTypes: ['JobPosting'], fields: { date: {}, office: { label: 'Office', type: 'post', control: 'post', postTypes: ['office'], most: 1 } }, structuredData: { jobLocation: { office: 'office' } } };
+    given.types.office = { label: 'Office', plural: 'Offices', collection: 'offices', address: '/offices/{slug}/', elements: ['paragraph'], structuredDataTypes: ['LocalBusiness'], fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } };
     const site = siteDescription(given);
     const catalogue = (language) => JSON.parse(readFileSync(file(`src/catalogues/${language}.json`), 'utf8'));
     const groupsIn = (language) => {

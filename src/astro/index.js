@@ -133,6 +133,8 @@ import { givenTexts, siteTexts, textsModule } from './site-texts.js';
 import { ROBOTS } from './robots.js';
 import { devLlms, devLlmsFull, LLMS, LLMS_FULL, writeLlms, writeLlmsFull } from './llms-txt.js';
 import { ICONS } from './site-icons.js';
+import { isOfficeType } from '../format/mapped-types.js';
+import { officesOnNoPage, placedOffices } from './page-graph.js';
 import { isNumbered, SITEMAP } from './sitemap.js';
 import { themeColors, writeThemeColors } from './theme-colors.js';
 import { devHeaders, HEADER_LIMIT, HEADERS_FILE, headersFile, securityHeaders } from './security-headers.js';
@@ -169,6 +171,8 @@ const isOwn = (base, feeds, address) => ownAt(base, feeds).includes(address) || 
 // The route that answers each of the site's feeds, at the
 // feed's address, which its type or taxonomy declares.
 const FEED_ROUTE = new URL('./routes/feed.js', import.meta.url);
+// The middleware that puts the offices a page's lists show in its structured data.
+const OFFICES_MIDDLEWARE = new URL('./middleware.js', import.meta.url);
 
 // Each language's 404 page in the build's output folder `dir` (a path), as
 // Astro writes the page at `/<prefix>/404`, moved to `<prefix>/404.html`,
@@ -499,6 +503,9 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
   let feeds = [];
   let feedAddresses = [];
   let described = null;
+  // The types of the site's offices, and whether its pages are drawn in workers of their own.
+  let offices = [];
+  let parallel = false;
   // The page that says a form's message was not sent, in the site's
   // language, from what the last export left in the content folder.
   const formNotSent = () => siteFormNotSentPage(root, { locale: language, languageTag: languageTag(language), texts: ownFormTexts, folder: contentFolder(), languages });
@@ -511,7 +518,7 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
     // configuration builds for the field (src/field-body-styles.js).
     bodyStyles: siteBodyStyles,
     hooks: {
-      'astro:config:setup': ({ config, command, injectRoute, injectScript, updateConfig, logger }) => {
+      'astro:config:setup': ({ config, command, injectRoute, injectScript, updateConfig, addMiddleware, logger }) => {
         bodyStylesheets = siteBodyStyles && stylesheetsAt(siteBodyStyles, config.root);
         const { processor } = config.markdown;
         if (processor.name !== 'satteri') {
@@ -528,6 +535,11 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         languages = described?.languages ?? [];
         // Without a description, there is nothing to hold them against.
         if (described) checkPresentations(described, presentations);
+        // On a site with offices, each page's structured data gains the offices its lists show
+        // once it is drawn (page-graph.js, ADR 0089); no other site's pages pass through it.
+        offices = described ? Object.values(described.types).filter(isOfficeType) : [];
+        if (offices.length > 0) addMiddleware({ entrypoint: OFFICES_MIDDLEWARE, order: 'pre' });
+        parallel = Boolean(config.experimental?.parallelPrerender);
         // The site's directives: the core's, and the components its description declares.
         const known = registryOf(described);
         for (const name of Object.keys(directives)) {
@@ -726,6 +738,9 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         const resolved = resolvedColors(dir, { root, base, tokens: named, warn: (message) => logger.warn(message) });
         const colors = await themeColors(resolved, named.colors, (message) => logger.warn(message));
         await writeThemeColors(dir, { base, colors });
+        // Each published office that no page's graph holds, for the site's developer, where the
+        // pages were drawn in this process, which knows what each graph held.
+        if (!parallel) for (const line of officesOnNoPage(resolve(root, contentFolder()), offices, placedOffices())) logger.warn(line);
         // What the public host gives a form's post in place of its own
         // error while the endpoint does not answer.
         mkdirSync(new URL('./', new URL(FORM_NOT_SENT, dir)), { recursive: true });

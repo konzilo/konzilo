@@ -254,14 +254,14 @@ describe('the built-in types', () => {
     assert.deepEqual(read.types.canvas.structuredDataTypes, every);
     assert.deepEqual(read.types.event.structuredDataTypes, ['BlogPosting', 'Article']);
     assert.deepEqual(read.types.place.structuredDataTypes, every);
-    assert.deepEqual([...every].sort(), [...SCHEMA_TYPES].sort(), 'every one the rule data knows');
+    assert.deepEqual([...every, 'JobPosting', 'Event', 'LocalBusiness'].sort(), [...SCHEMA_TYPES].sort(), 'every one the rule data knows, the three a type maps its fields to beside them');
   });
 
   test('refuse a list of structured data types on a built-in type, and one that is empty, repeats a type or names one the core does not know', () => {
     refused(site({ article: article({ structuredDataTypes: ['Article'] }) }), 'types.article.structuredDataTypes: the built-in article offers the core\'s structured data types; leave it out');
     const own = (structuredDataTypes) => site({ event: article({ label: 'Event', plural: 'Events', structuredDataTypes }) });
-    for (const given of [[], 'Article', ['Article', 'Article'], ['Event'], [42]]) {
-      refused(own(given), 'types.event.structuredDataTypes: must list the structured data types the type offers, each once, its default first, among Article, BlogPosting, NewsArticle, WebPage, AboutPage, ContactPage and CollectionPage');
+    for (const given of [[], 'Article', ['Article', 'Article'], ['Happening'], [42]]) {
+      refused(own(given), 'types.event.structuredDataTypes: must list the structured data types the type offers, each once, its default first, among Article, BlogPosting, NewsArticle, WebPage, AboutPage, ContactPage, CollectionPage, JobPosting, Event and LocalBusiness');
     }
   });
 
@@ -288,7 +288,7 @@ describe('the built-in types', () => {
 // lists every one the core knows, and has its default from the type.
 test('refuses a structured data type in the settings groups declared elsewhere than by type, with a default of its own, or without every type the core knows', () => {
   const site = { language: 'en_GB', types: { post: { label: 'Post', plural: 'Posts', collection: 'posts', address: '/{slug}/', elements: ['paragraph'] } } };
-  const schema = { type: 'string', control: 'select', options: ['Article', 'BlogPosting', 'NewsArticle', 'WebPage', 'AboutPage', 'ContactPage', 'CollectionPage'], structuredDataTypes: true };
+  const schema = { type: 'string', control: 'select', options: ['Article', 'BlogPosting', 'NewsArticle', 'WebPage', 'AboutPage', 'ContactPage', 'CollectionPage', 'JobPosting', 'Event', 'LocalBusiness'], structuredDataTypes: true };
   const refused = (settings, problem) => assert.throws(() => siteDescription(site, { search: settings }), (error) => error.message.includes(problem) || assert.fail(error.message));
   assert.equal(siteDescription(site, { search: { types: { settings: { schema } } } }).groups[0].types[0].settings[0].default, 'WebPage');
   refused({ types: { settings: { schema: { ...schema, default: 'Article' } } } }, 'search.types.settings.schema.structuredDataTypes: a type\'s structured data type has its type\'s default, the first it offers, and declares none');

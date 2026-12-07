@@ -42,6 +42,8 @@ import rules from '../format/rules.json' with { type: 'json' };
 import { evaluate, pageCount, wholeList } from '../post-lists.js';
 import { coreSettingsGroups } from '../settings-groups.js';
 import { fileOfEntry } from './chosen-posts.js';
+import { isOfficeType } from '../format/mapped-types.js';
+import { listedOffices } from './page-graph.js';
 import { documentsOf } from './documents.js';
 import { describedSite, entryAddress, entryLanguage, entryName, isStartEntry, siteLanguages } from './languages.js';
 import { postListsIn } from './reader.js';
@@ -87,6 +89,7 @@ export async function postList(given, { post, shown = shownOnPage(), page = 1 } 
     if (address !== null) at = page;
   }
   const { posts, pages, list } = await listed(read.query, { post, shown, page: at, counting: address !== null, whole: true });
+  officesOf(read.query, posts);
   if (read.settings.firstPage === true && page > 1) return null;
   const component = presentations[read.settings.presentation];
   const declared = site.lists.presentations[read.settings.presentation];
@@ -127,8 +130,17 @@ export async function bodyPostLists(parts, { post, shown = shownOnPage(), page =
 //   <Cards posts={posts} list={posts.list} options={{}} empty="" pager={null} />
 export async function listedPosts(settings, { post, shown = shownOnPage() } = {}) {
   const [first] = Object.keys(site.lists.presentations);
-  const { posts, list } = await listed(settingsOf({ presentation: first, ...settings }, post).query, { post, shown, whole: true });
+  const read = settingsOf({ presentation: first, ...settings }, post);
+  const { posts, list } = await listed(read.query, { post, shown, whole: true });
+  officesOf(read.query, posts);
   return Object.assign(posts, { list });
+}
+
+// A list of offices, posts of a type that offers LocalBusiness, puts each office it shows in its
+// page's structured data (page-graph.js, ADR 0089).
+function officesOf(query, posts) {
+  const type = describedSite().types[query.type];
+  if (isOfficeType(type)) listedOffices(posts.map(({ entry }) => ({ entry, type })));
 }
 
 // The number of related posts relatedPosts() gives, by default.

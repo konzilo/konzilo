@@ -33,7 +33,8 @@ export function chosenPost(run, id, { field, language }) {
   if (posts.length === 0 && !term && !document) return { out: 'gone', id };
   const [any] = posts;
   if (!any || !field.postTypes.includes(any.type.name)) return { out: 'type', id, title: any?.title ?? term?.label ?? id };
-  const tag = language?.tag ?? null;
+  // A site in one language keeps its posts in no language's folder, whatever its language.
+  const tag = run.several ? language?.tag ?? null : null;
   const own = posts.find((post) => post.tag === tag);
   const addressed = any.type.address !== null;
   if (addressed && run.several && !own) return { out: 'language', id, title: any.title ?? id };

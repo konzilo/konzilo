@@ -11,7 +11,8 @@ import { dirname, resolve } from 'node:path';
 import { catalogueFor, INTERFACE_LANGUAGES, labelIn, localeTextIn, SOURCE_LANGUAGE } from './catalogues.js';
 import { freeze, interfaceLanguagesNamed, isLinkAddress, isObject, label, onlyKeys as checkedKeys, SERVICE_ID, text } from './checks.js';
 import { addressSteps, DATE_TOKENS, stepsGive, takesSteps } from './format/addresses.js';
-import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STRUCTURED_DATA_TYPE, fieldsWith, relatedPoints } from './format/built-in-types.js';
+import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STRUCTURED_DATA_TYPE, fieldsWith, isMappedKind, MAPPED_KINDS, relatedPoints } from './format/built-in-types.js';
+import { MAPPED, mappingOf, OPTION_SCHEMA, STRUCTURED_DATA } from './format/mapped-types.js';
 import { datasetsOf, DATASETS_FOLDER } from './format/datasets.js';
 import { sourcesOf } from './format/sources.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from './format/documents.js';
@@ -470,6 +471,7 @@ function description(declared, groups, fromSite, problems) {
   feedsOf(types, taxonomies, languages, problems);
   postFieldsOf(types, problems);
   ownFieldsOf(types, languages, problems);
+  structuredDataOf(types, problems);
   const presentations = {};
   const optionTypes = new Map();
   for (const [name, presentation] of entries(declared.presentations, 'presentations', problems, false)) {
@@ -1298,7 +1300,8 @@ function typeOf(name, type, path, site, problems) {
     return null;
   }
   const builtIn = Object.hasOwn(BUILT_IN_TYPES, name) ? BUILT_IN_TYPES[name] : null;
-  onlyKeys(type, ['label', 'plural', 'collection', 'address', 'feed', 'hierarchical', 'search', 'elements', 'fields', 'editor', 'structuredDataTypes'], path, problems);
+  onlyKeys(type, ['label', 'plural', 'collection', 'address', 'feed', 'hierarchical', 'search', 'elements', 'fields', 'editor', 'structuredDataTypes', STRUCTURED_DATA], path, problems);
+  if (builtIn && type[STRUCTURED_DATA] !== undefined) problems.push(`${path}.${STRUCTURED_DATA}: the built-in ${name} offers the core's structured data types, none of which maps fields; leave it out`);
   if (type.editor !== undefined && !EDITORS.includes(type.editor)) problems.push(`${path}.editor: must be ${EDITORS.join(' or ')}, how an editor writes the body`);
   if (builtIn && !builtIn.hierarchical && type.hierarchical !== undefined) {
     problems.push(`${path}.hierarchical: an ${name} has no parent; only a page and a canvas may be hierarchical`);
@@ -1318,6 +1321,8 @@ function typeOf(name, type, path, site, problems) {
     elements: elementsOf(type.elements, `${path}.elements`, site.rules, problems),
     editor: EDITORS.includes(type.editor) ? type.editor : 'text',
     structuredDataTypes: structuredDataTypesOf(name, type.structuredDataTypes, builtIn, `${path}.structuredDataTypes`, problems),
+    // The mapping as declared, until every type is read (structuredDataOf()).
+    structuredData: builtIn ? null : type[STRUCTURED_DATA] ?? null,
     fields: [],
   };
   const declaredFields = entries(type.fields, `${path}.fields`, problems, false);
@@ -1380,9 +1385,17 @@ function structuredDataTypesOf(name, declared, builtIn, path, problems) {
   }
   if (declared === undefined) return EVERY_STRUCTURED_DATA_TYPE;
   const known = Array.isArray(declared) && declared.length > 0 && new Set(declared).size === declared.length && declared.every((one) => SCHEMA_TYPES.includes(one));
-  if (known) return Object.freeze([...declared]);
-  problems.push(`${path}: must list the structured data types the type offers, each once, its default first, among ${SCHEMA_TYPES.slice(0, -1).join(', ')} and ${SCHEMA_TYPES.at(-1)}`);
-  return EVERY_STRUCTURED_DATA_TYPE;
+  if (!known) {
+    problems.push(`${path}: must list the structured data types the type offers, each once, its default first, among ${SCHEMA_TYPES.slice(0, -1).join(', ')} and ${SCHEMA_TYPES.at(-1)}`);
+    return EVERY_STRUCTURED_DATA_TYPE;
+  }
+  // A job posting, an event or an office is offered alone, so that no editor makes one a web page.
+  const mapped = declared.find(isMappedKind);
+  if (mapped !== undefined && declared.length > 1) {
+    problems.push(`${path}: offers ${mapped} beside other structured data types; a type that offers ${MAPPED_KINDS.slice(0, -1).join(', ')} or ${MAPPED_KINDS.at(-1)} offers it alone`);
+    return Object.freeze([mapped]);
+  }
+  return Object.freeze([...declared]);
 }
 
 // A field of the site's own on a built-in type, a value, is one the editor keeps in a group of the
@@ -1773,6 +1786,27 @@ function postFieldsOf(types, problems) {
   }
 }
 
+// Each type's mapping of its fields to its structured data type's properties (ADR 0089), once every
+// type is read, since a place's office is a post of a type that offers LocalBusiness: read where the
+// type offers a job posting, an event or an office, and refused where it maps fields for none. A
+// job posting and an event are read on a page of their own, so a type without an address offers
+// neither; an office may be of a type with or without one. A type that offers none has none, null.
+function structuredDataOf(types, problems) {
+  for (const type of Object.values(types).filter(Boolean)) {
+    const path = `types.${type.name}`;
+    const schema = type.structuredDataTypes.length === 1 && isMappedKind(type.structuredDataTypes[0]) ? type.structuredDataTypes[0] : null;
+    const declared = type.structuredData;
+    type.structuredData = null;
+    if (schema === null) {
+      if (declared !== null) problems.push(`${path}.${STRUCTURED_DATA}: maps fields to properties, and ${type.name} offers none of ${MAPPED_KINDS.slice(0, -1).join(', ')} and ${MAPPED_KINDS.at(-1)}, whose properties a field gives`);
+      continue;
+    }
+    if (MAPPED[schema].page && type.address === null) problems.push(`${path}.structuredDataTypes: a ${schema} is read on a page of its own, and ${type.name} has no address`);
+    if (schema === 'JobPosting' && !type.fields.some((field) => field.kind === 'date')) problems.push(`${path}.fields: a JobPosting takes its datePosted from the post's date, and ${type.name} has none; declare "date": {} among its fields`);
+    type.structuredData = mappingOf(type, declared, schema, types, `${path}.${STRUCTURED_DATA}`, problems);
+  }
+}
+
 // Whether a field of the site's own, as read, is written per language, true, or holds the same
 // value in every language, false, on a site in several languages (ADR 0042): as its `translated`
 // says, of any kind, else as its kind is held, a text shown as text or a text area per language
@@ -1853,6 +1887,7 @@ function labelledOptions(options, path, languages, problems) {
   const before = problems.length;
   const values = [];
   const labels = {};
+  const schemas = {};
   options.forEach((option, index) => {
     if (typeof option === 'string') {
       values.push(option);
@@ -1860,19 +1895,23 @@ function labelledOptions(options, path, languages, problems) {
       return;
     }
     const at = `${path}.${index + 1}`;
-    onlyKeys(option, ['value', 'label'], at, problems);
+    onlyKeys(option, ['value', 'label', OPTION_SCHEMA], at, problems);
     if (typeof option.value !== 'string' || option.value.trim() === '') {
       problems.push(`${at}.value: must be a non-empty string, the value a post's file holds`);
       return;
     }
     values.push(option.value);
-    labels[option.value] = labelByLocale(option.label, `${at}.label`, languages, problems);
+    // An option that names its schema.org value may leave out its label, which is then its value.
+    labels[option.value] = option.label === undefined && option[OPTION_SCHEMA] !== undefined ? option.value : labelByLocale(option.label, `${at}.label`, languages, problems);
+    if (option[OPTION_SCHEMA] === undefined) return;
+    if (typeof option[OPTION_SCHEMA] !== 'string' || option[OPTION_SCHEMA] === '') problems.push(`${at}.${OPTION_SCHEMA}: must be the schema.org value the option stands for, such as FULL_TIME`);
+    else schemas[option.value] = option[OPTION_SCHEMA];
   });
   const twice = values.find((value, index) => values.indexOf(value) !== index);
   if (twice !== undefined) problems.push(`${path}: gives the value ${JSON.stringify(twice)} twice; each option's value must differ`);
   if (problems.length > before) return null;
   const shownTwice = twiceInALanguage(values.map((value) => labels[value]), languages);
-  if (!shownTwice) return { options: values, optionLabels: labels };
+  if (!shownTwice) return { options: values, optionLabels: labels, ...(Object.keys(schemas).length > 0 ? { optionSchemas: schemas } : {}) };
   problems.push(`${path}: gives the label ${JSON.stringify(shownTwice.text)} twice in ${shownTwice.locale}; the labels must differ in each language`);
   return null;
 }
