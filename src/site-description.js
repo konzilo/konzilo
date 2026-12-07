@@ -1650,6 +1650,10 @@ function fieldOf(name, field, path, taxonomies, languages, problems) {
     problems.push(`${path}: every post has its title; it is not declared`);
     return null;
   }
+  if (name === 'status' || name === 'slug') {
+    problems.push(`${path}: a post's ${name} is kept under this name; it is not declared`);
+    return null;
+  }
   if (name === OLD_ADDRESSES) {
     problems.push(`${path}: a post's old addresses are kept under this name; it is not declared`);
     return null;

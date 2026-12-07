@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - A post of a type without an address chosen by a field on a site in one language is no longer warned of as chosen in another language (ADR 0088).
+- The site description refuses a field of the site's own named `status` or `slug`, naming the field, as it refuses one named `title` or `translationKey`: a post's source file keeps its own status and slug under those names, so such a field was left out of the editor's form without a word.
 
 ## [0.31.0] – 2026-12-06
 
