@@ -34,7 +34,9 @@
 // structured data, once for each save of a post: for a post published or scheduled whose source
 // file is not the one the ledger kept the facts for, at the service's oEmbed endpoint, each no
 // longer than the time limit, and hands what they say to the intake (src/intake/videos.js,
-// ADR 0090). With --foresee or --share it asks nothing, and the facts the ledger kept stand.
+// ADR 0090). With --foresee or --share it asks nothing, and the facts the ledger kept stand, and
+// so it does where KONZILO_VIDEO_SERVICES is `off`, which keeps a build from asking anything outside
+// the site, as a test's local copy does.
 //
 // KONZILO_ADMIN_ORIGIN, where set, names the admin host, to which no link may lead and which no
 // service an Admin declares may name; KONZILO_ORIGIN, where set, the site's own origin, whose
@@ -183,7 +185,8 @@ try {
   const datasets = datasetFiles(content);
   // Only the build that takes up a save asks a video's service: neither the check of the waiting
   // posts nor a share link's build.
-  const asked = parsed.values.foresee || parsed.values.share !== undefined ? new Map() : await askVideoFacts(videosToAsk({ files, site, ledger }));
+  const asking = !parsed.values.foresee && parsed.values.share === undefined && process.env.KONZILO_VIDEO_SERVICES !== 'off';
+  const asked = asking ? await askVideoFacts(videosToAsk({ files, site, ledger })) : new Map();
   const videos = (key) => asked.get(key) ?? null;
   const given = { files, site, now, ledger, changes, images, documents: documentsIn(checkout), videos, adminHost, publicHosts, components, datasetFiles: datasets };
   if (parsed.values.foresee) {

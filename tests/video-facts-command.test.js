@@ -30,8 +30,14 @@ const put = (path, contents) => {
 const asked = () => (existsSync(join(root, 'asked.txt')) ? readFileSync(join(root, 'asked.txt'), 'utf8').split('\n').filter(Boolean) : []);
 
 function intake(...args) {
+  return intakeWith({}, ...args);
+}
+
+function intakeWith(given, ...args) {
   const env = { ...process.env, KONZILO_TEST_ANSWERS: join(root, 'answers.json'), KONZILO_TEST_ASKED: join(root, 'asked.txt'), NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${standIn}`].filter(Boolean).join(' ') };
   delete env.KONZILO_CONTENT;
+  delete env.KONZILO_VIDEO_SERVICES;
+  Object.assign(env, given);
   const result = spawnSync(process.execPath, [command, join(root, 'source'), '--no-roles', '--content', join(root, 'content'), '--now', '2026-11-03T12:00:00Z', ...args], { cwd: root, env, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout);
@@ -56,6 +62,8 @@ test('asks a video\'s service for a post saved since the last build alone, and n
   assert.equal(asked().length, 2);
 
   put('source/notes/aaaaaaaaaaaa.md', sourcePost({ title: 'Film', slug: 'film', status: 'published', date: '2026-10-20T08:00:00Z' }, `Saved again.\n\n${VIMEO}`));
+  intakeWith({ KONZILO_VIDEO_SERVICES: 'off' });
+  assert.equal(asked().length, 2);
   intake();
   assert.equal(asked().length, 3);
 });

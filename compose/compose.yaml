@@ -292,6 +292,9 @@ services:
       KONZILO_SHARE_LINKS: ${KONZILO_SHARE_LINKS:-both}
       KONZILO_SHARE_DAYS_CEILING: ${KONZILO_SHARE_DAYS_CEILING:-}
       KONZILO_SHARE_RECORD_DAYS_CEILING: ${KONZILO_SHARE_RECORD_DAYS_CEILING:-}
+      # Whether a build that takes up a save asks each video's service what it says of the video,
+      # for the structured data (ADR 0090): `off` asks nothing.
+      KONZILO_VIDEO_SERVICES: ${KONZILO_VIDEO_SERVICES:-on}
       ASTRO_TELEMETRY_DISABLED: "1"
     volumes:
       - builder-secret:/secret:ro
