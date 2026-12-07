@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A type of the site's own may be a job posting, an event or an office: it lists `JobPosting`, `Event` or `LocalBusiness` alone in `structuredDataTypes`, and names under `structuredData` which of its fields gives which property, such as a vacancy's last day, its employment, its office or its salary, and an office's postal address, telephone and email address (ADR 0089, `content-format.md`, *Job postings, events and offices*). A select's option names the schema.org value it stands for under `schema`, such as `FULL_TIME`. The editor sees only the site's own fields and options; the form's *Type* choice and the Admin's setting per type name the three as they name the others. The site description is refused, naming the type and the property, where a property search engines require has no field, where it maps what the type has not got, and where a type lists one of the three beside another.
+- A field that alone gives a property search engines require, such as a vacancy's office, is required, and an empty one refuses the post, naming the field. A vacancy that may be remote needs its office or that it is remote, and one with neither is refused, naming both fields; a remote one needs the countries it takes applicants from.
+- A vacancy's page holds a `JobPosting` in its structured data, as the page's main entity, with its title, its body as its description, its date, the publisher as the hiring organisation, its last day's last moment in the site's time zone, given in UTC, and what its fields give; its place is the office it chooses, a place written in its own fields, or remote work. An office stands as a `LocalBusiness`, the publisher its parent, in the structured data of each page that shows it: a vacancy at it, a page whose post list or whose template's `listedPosts()` lists it, and its own page, as the page's main entity. A vacancy whose chosen office is a draft or deleted is published with the chosen post's warning and without its job posting until the office is back. A published office that no page shows is named in the build's log. A site that has none of the three builds as before. Thomas may veto the keys `structuredData` and `schema`, the shape of a mapping, and the other choices ADR 0089's status names.
+
+### Fixed
+
+- A post of a type without an address chosen by a field on a site in one language is no longer warned of as chosen in another language (ADR 0088).
+
 ## [0.31.0] – 2026-12-06
 
 ### Added
