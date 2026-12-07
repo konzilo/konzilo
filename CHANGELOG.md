@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A post's field of the site's own may hold a moment, a day and a time of day, such as when an event starts (ADR 0083, `content-format.md`, *The frontmatter*). The site description declares it as `{ "type": "moment", "control": "moment" }` on any type that takes fields of the site's own, and its content file holds it to the second in UTC, as it holds the post's own date; a field of the type `date` stays a day. The editor takes it in the browser's time zone, names that zone under the control, and warns where it is not the site's, as it does under the post's own date; a value that is no moment, or a required one left empty, refuses the save, naming the field.
+- A template gets such a field as a `Date`, and `longMoment(moment, language)` from `@kntnt/konzilo/astro/helpers`, beside `longDate()`, writes it as its long date and time of day in the site's time zone and the page's language, `5 November 2026 at 18:30` in British English and `5 november 2026 kl. 18:30` in Swedish, the same whatever zone the build runs in. A metadata template's `{{ post.custom_field.<name> }}` writes it so too.
+- A post list orders by such a field, and compares it with a day, `YYYY-MM-DD`, as the day it falls on in the site's time zone, as it does the post's own date (ADR 0039). A data source's answer may give it in any form a source file reads a moment in (ADR 0087).
+
 ## [0.31.0] – 2026-12-06
 
 ### Added

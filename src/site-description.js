@@ -1771,8 +1771,8 @@ function postFieldsOf(types, problems) {
 // Whether a field of the site's own, as read, is written per language, true, or holds the same
 // value in every language, false, on a site in several languages (ADR 0042): as its `translated`
 // says, of any kind, else as its kind is held, a text shown as text or a text area per language
-// and every other kind, a select, a number, a yes or no, a date and a choice of documents, the
-// same in each. A site in one language reads it too, where it changes nothing, so that a site
+// and every other kind, a select, a number, a yes or no, a date, a moment and a choice of
+// documents, the same in each. A site in one language reads it too, where it changes nothing, so that a site
 // that adds a language later edits nothing.
 function fieldTranslated(translated, read, path, problems) {
   if (translated === undefined) return read.type === 'string' && ['text', 'textarea'].includes(read.control);
