@@ -50,6 +50,7 @@ const model = siteDescription({
         rating: { label: 'Rating', type: 'integer', control: 'number' },
         featured: { label: 'Featured', type: 'boolean', control: 'toggle' },
         opens: { label: 'Opens', type: 'date', control: 'date' },
+        starts: { label: 'Starts', type: 'moment', control: 'moment' },
       },
     },
   },
@@ -77,6 +78,7 @@ const article = {
     rating: 4,
     featured: true,
     opens: new Date('2026-11-01T00:00:00Z'),
+    starts: new Date('2026-11-05T17:30:00Z'),
   },
 };
 const post = { entry: article, type: model.types.post, terms: { topic: ['Harbours', 'Light'] } };
@@ -101,6 +103,7 @@ test('each variable of the Search and sharing settings renders as its value from
     ['post.custom_field.rating', '4'],
     ['post.custom_field.featured', '1'],
     ['post.custom_field.opens', '2026-11-01'],
+    ['post.custom_field.starts', '5 November 2026 at 17:30'],
     ['post.tax.topic', 'Harbours, Light'],
     ['post_type.labels.singular', 'Article'],
   ];
@@ -116,6 +119,8 @@ test('a date and the current year are written in the site\'s time zone, and a fi
   assert.equal(rendered('{{ post.date }}', { post: late, timeZone: 'Europe/Stockholm' }), '5 November 2026');
   assert.equal(rendered('{{ post.date }}', { post: late }), '4 November 2026', 'in UTC where the site declares no zone');
   assert.equal(rendered('{{ post.custom_field.opens }}', { post: late, timeZone: 'America/New_York' }), '2026-11-05');
+  assert.equal(rendered('{{ post.custom_field.starts }}', { timeZone: 'Europe/Stockholm' }), '5 November 2026 at 18:30', 'a field of type moment, its day and time of day in the site\'s zone');
+  assert.equal(rendered('{{ post.custom_field.starts }}', { timeZone: 'Europe/Stockholm', languageTag: 'sv-SE' }), '5 november 2026 kl. 18:30');
   assert.equal(rendered('{{ current.year }}', { now: new Date('2026-12-31T23:30:00Z'), timeZone: 'Europe/Stockholm' }), '2027');
 });
 

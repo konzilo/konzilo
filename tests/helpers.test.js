@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { authorsOf, builtInType, countOf, legalPages, longDate, metaLine, oneLine, ordered, postalAddress, summary, termPath } from '@kntnt/konzilo/astro/helpers';
+import { authorsOf, builtInType, countOf, legalPages, longDate, longMoment, metaLine, oneLine, ordered, postalAddress, summary, termPath } from '@kntnt/konzilo/astro/helpers';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -40,6 +40,20 @@ test('longDate writes a post\'s date in the site\'s time zone, and a field of ty
     assert.equal(longDate(dayOfField('2026-11-05', 'America/New_York'), 'en-GB'), '5 November 2026', 'a field of type date, behind UTC');
   });
   assert.equal(longDate(new Date('2026-11-04T23:30:00Z'), 'en-GB'), '4 November 2026', 'in UTC outside a site');
+});
+
+test('longMoment writes a moment\'s day and time of day in the site\'s time zone and the page\'s language', () => {
+  inSite('Europe/Stockholm', () => {
+    assert.equal(longMoment(new Date('2026-11-05T17:30:00Z'), 'en-GB'), '5 November 2026 at 18:30');
+    assert.equal(longMoment(new Date('2026-11-05T17:30:00Z'), 'sv-SE'), '5 november 2026 kl. 18:30');
+    assert.equal(longMoment(new Date('2026-07-01T07:00:00Z'), 'en-GB'), '1 July 2026 at 09:00', 'in summer time');
+    assert.equal(longMoment(new Date('2026-11-04T23:30:00Z'), 'en-GB'), '5 November 2026 at 00:30', 'the day of the site\'s zone, not of UTC');
+  });
+  inSite('America/New_York', () => {
+    assert.equal(longMoment(new Date('2026-11-05T03:00:00Z'), 'en-US'), 'November 4, 2026 at 10:00 PM');
+  });
+  assert.equal(longMoment(new Date('2026-11-05T17:30:00Z'), 'en-GB'), '5 November 2026 at 17:30', 'in UTC outside a site');
+  assert.throws(() => longMoment(new Date(), undefined), /longMoment\(\)/);
 });
 
 test('termPath writes a term after its parents', async () => {
@@ -247,7 +261,7 @@ describe('metaLine writes a post\'s meta line by its type\'s format in the page\
 
   test('says what it takes for the page\'s language, naming itself, when it is given none', async () => {
     await assert.rejects(metaLine(article(), undefined, { site: siteDescription(declared), settings: formats('By {authors}'), getEntries, getEntry, getCollection }), /metaLine\(\) take/);
-    assert.throws(() => longDate(new Date(), undefined), /longDate\(\), ordered\(\), documentOf\(\) and metaLine\(\) take the page's language/);
+    assert.throws(() => longDate(new Date(), undefined), /longDate\(\), longMoment\(\), ordered\(\), documentOf\(\) and metaLine\(\) take the page's language/);
   });
 
   test('gives the last change only where it is on a later day than the date', async () => {

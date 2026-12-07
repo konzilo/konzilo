@@ -89,6 +89,21 @@ describe('a type that offers a job posting, an event or an office', () => {
   });
 });
 
+test('an event\'s start of the type moment is required, and its place is an office, a place in its own fields or an online address, one of them', () => {
+  const event = {
+    label: 'Event', plural: 'Events', collection: 'events', address: '/events/{slug}/', elements: ['paragraph'], structuredDataTypes: ['Event'],
+    fields: { starts: { label: 'Starts', type: 'moment', control: 'moment' }, ends: { label: 'Ends', type: 'moment', control: 'moment' }, office: { label: 'Office', type: 'post', control: 'post', postTypes: ['office'], most: 1 }, city: { label: 'City', type: 'string', control: 'text' }, stream: { label: 'Stream', type: 'string', control: 'text' } },
+    structuredData: { startDate: 'starts', endDate: 'ends', location: { office: 'office', address: { addressLocality: 'city' }, url: 'stream' } },
+  };
+  const read = siteDescription(site({ event, office: office() }));
+  const field = (name) => read.types.event.fields.find((one) => one.name === name);
+  assert.equal(field('starts').required, true);
+  assert.equal(field('ends').required, false);
+  assert.deepEqual(['office', 'city', 'stream'].map((name) => field(name).required), [false, false, false]);
+  assert.deepEqual(requiredGroups(read.types.event.structuredData), [['starts'], ['office', 'city', 'stream']]);
+  assert.deepEqual(structuredDataProblems(read.types.event.structuredData, { starts: '2027-03-01T09:00:00Z' }), [{ fields: ['office', 'city', 'stream'], kind: 'one-of' }]);
+});
+
 describe('the checker refuses, naming the type and the property', () => {
   test('a type offering JobPosting with no field mapped to a place', () => {
     refused(site({ vacancy: vacancy({ structuredData: { validThrough: 'lastDay' } }), office: office() }), 'types.vacancy.structuredData: maps no field to jobLocation, which search engines require of a JobPosting');

@@ -641,7 +641,8 @@ describe('the interface language', () => {
   test('shows every settings text of the catalogues in the settings groups, and in Swedish nothing beside them but the site\'s own', () => {
     const given = declared();
     given.forms = { contact: { label: 'Contact', fields: [{ name: 'email', label: 'Email', kind: 'email', required: true }] } };
-    // A job posting's and an office's types, whose structured data types the Admin's setting per type names.
+    // A job posting's, an event's and an office's types, whose structured data types the Admin's setting per type names.
+    given.types.event = { label: 'Event', plural: 'Events', collection: 'events', address: '/events/{slug}/', elements: ['paragraph'], structuredDataTypes: ['Event'], fields: { starts: { label: 'Starts', type: 'moment', control: 'moment' }, stream: { label: 'Stream', type: 'string', control: 'text' } }, structuredData: { startDate: 'starts', location: { url: 'stream' } } };
     given.types.vacancy = { label: 'Vacancy', plural: 'Vacancies', collection: 'vacancies', address: '/jobs/{slug}/', elements: ['paragraph'], structuredDataTypes: ['JobPosting'], fields: { date: {}, office: { label: 'Office', type: 'post', control: 'post', postTypes: ['office'], most: 1 } }, structuredData: { jobLocation: { office: 'office' } } };
     given.types.office = { label: 'Office', plural: 'Offices', collection: 'offices', address: '/offices/{slug}/', elements: ['paragraph'], structuredDataTypes: ['LocalBusiness'], fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } };
     const site = siteDescription(given);
@@ -664,9 +665,7 @@ describe('the interface language', () => {
       const texts = shown(groupsIn(language));
       const settings = Object.entries(catalogue(language)).filter(([name]) => name.startsWith('settings.'));
       // A hint may go on to name a ceiling the server sets, as share links' do.
-      // An event's type needs a field that holds a moment, which this site has not got.
-      const unshown = settings.filter(([name]) => name !== 'settings.search.types.schema.options.event');
-      assert.deepEqual(unshown.filter(([, one]) => ![...texts].some((shownText) => shownText === one || shownText?.startsWith?.(`${one} `))), [], `${language}: settings texts the form does not show`);
+      assert.deepEqual(settings.filter(([, one]) => ![...texts].some((shownText) => shownText === one || shownText?.startsWith?.(`${one} `))), [], `${language}: settings texts the form does not show`);
     }
     const swedish = new Set(Object.values(catalogue('sv')));
     // A label the site gives by language is the site's own in each.
