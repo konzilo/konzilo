@@ -9,6 +9,13 @@
 //   as `jobLocation`, remote work as `jobLocationType` `TELECOMMUTE` with the countries it accepts
 //   applicants from, `baseSalary`, `identifier` and `directApply`. A vacancy with no place, and
 //   that is not remote, has no such node, as one whose chosen office is not published;
+// - `<page address>#event`, an Event, on an event's own page alone, which its page names as its
+//   `mainEntity`: the post's main headline, else its title, as its `name`, the page's meta
+//   description as its `description`, the image the page shares as its `image`, the publisher as
+//   its `organizer`, and what its fields give: `startDate` and `endDate` in UTC, `eventStatus` by
+//   the select's option, as a schema.org address, its places as `location`, from which follows
+//   its `eventAttendanceMode`, offline, online or mixed, its `offers` and each post a field
+//   chooses as a `performer`, a Person by its title. An event with no place has no such node;
 // - `<origin>/#office-<slug>`, a LocalBusiness, an office, by its slug in the page's language: its
 //   name, the field mapped to it or else its title, its page's address where its type has one, its
 //   postal address, telephone, email address and image, and the publisher as its
@@ -37,11 +44,12 @@ export function officeId(home, entry, languages) {
 }
 
 // What a page's graph gains of a post's mapped fields: { main, nodes, offices }, the node the page
-// names as its main entity, a job posting or an office, or null; the nodes beside it, in order, the
-// offices a job posting names as its place; and the offices the graph holds, by their content files. `entry` is the post's entry and `type` its type, as the site
+// names as its main entity, a job posting, an event or an office, or null; the nodes beside it, in
+// order, the offices a job posting or an event names as its place; and the offices the graph holds, by their content files. `entry` is the post's entry and `type` its type, as the site
 // description reads it, `schema` the structured data type it has; `url` the page's address and
 // `home` the public host's root, `<origin>/`; `page` what the head says of the post, its
-// `headline` and its date as `published`, a moment in UTC; `site` the site description; `search`
+// `headline`, its meta description as `description`, its date as `published`, a moment in UTC, and
+// the image it shares as `image`, by its `@id`, or null; `site` the site description; `search`
 // the Search and sharing settings, whose publisher the nodes name. Astro's `getEntry` and
 // `getImage`, and `bodyOf`, which gives an entry's body as the site renders it, HTML.
 export async function mappedGraph({ entry, type, schema, url, home, page, site, search = {} }, astro) {
