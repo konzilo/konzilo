@@ -1,8 +1,9 @@
 // A site's time zone in its static build: a post's page is at the address its date's day in the
 // site's zone gives, and says that day, while a field of type `date` says the day it holds, behind
 // UTC as well as ahead of it, and still after the zone changes with Astro's data store kept between
-// builds; a template is handed the zone beside the language tag; the sitemap keeps the moment with
-// its offset.
+// builds; a field of type `moment` reaches a template as a moment, shown by longMoment() in the
+// site's zone, the same whatever zone the build runs in; a template is handed the zone beside the
+// language tag; the sitemap keeps the moment with its offset.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -20,7 +21,7 @@ const helpers = JSON.stringify(join(core, 'src/astro/helpers.js'));
 const languages = JSON.stringify(join(core, 'src/astro/site-languages.js'));
 
 const types = {
-  story: { label: 'Story', plural: 'Stories', collection: 'stories', address: '/{year}/{month}/{day}/{slug}/', elements: ['paragraph'], fields: { date: {}, opens: { label: 'Opens', type: 'date', control: 'date' } } },
+  story: { label: 'Story', plural: 'Stories', collection: 'stories', address: '/{year}/{month}/{day}/{slug}/', elements: ['paragraph'], fields: { date: {}, opens: { label: 'Opens', type: 'date', control: 'date' }, starts: { label: 'Starts', type: 'moment', control: 'moment' } } },
 };
 
 const sources = {
@@ -30,7 +31,7 @@ const sources = {
   'src/pages/[...path].astro': [
     '---',
     "import { getCollection } from 'astro:content';",
-    `import { longDate } from ${helpers};`,
+    `import { longDate, longMoment } from ${helpers};`,
     `import { entryAddress } from ${languages};`,
     'export async function getStaticPaths() {',
     "  return (await getCollection('stories')).map((entry) => ({ params: { path: entryAddress(entry).slice(1, -1) }, props: { entry } }));",
@@ -41,6 +42,8 @@ const sources = {
     '<p class="date">{longDate(entry.data.date, Astro.url)}</p>',
     '{entry.data.opens && <p class="opens">{longDate(entry.data.opens, Astro.url)}</p>}',
     '{entry.data.opens && <p class="opens-moment">{entry.data.opens.toISOString()}</p>}',
+    '{entry.data.starts && <p class="starts">{longMoment(entry.data.starts, Astro.url)}</p>}',
+    '{entry.data.starts && <p class="starts-moment">{entry.data.starts.toISOString()}</p>}',
     '',
   ].join('\n'),
   'src/pages/public-site.json.js': `import { publicSite } from ${integration};\n\nexport const GET = () => new Response(JSON.stringify(publicSite()));\n`,
@@ -48,8 +51,9 @@ const sources = {
 
 // A site repository in `timeZone`, its posts written as the intake writes them, built by Astro.
 // Its `rebuild(timeZone)` declares the zone and builds the same files again, keeping Astro's data
-// store from the build before, as the builder and a site's own builds keep it.
-function build(timeZone, posts) {
+// store from the build before, as the builder and a site's own builds keep it. `processZone`: the
+// zone the build runs in, its process's `TZ`, this machine's where none is given.
+function build(timeZone, posts, processZone = null) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-time-zone-'));
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
   for (const [path, contents] of Object.entries(sources)) {
@@ -61,7 +65,7 @@ function build(timeZone, posts) {
   siteSettingsArgs(repository);
   const exported = writeContent(repository, posts);
   assert.equal(exported.status, 0, exported.stderr);
-  const run = () => nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
+  const run = () => nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: processZone === null ? astroEnvironment : { ...astroEnvironment, TZ: processZone } });
   const site = {
     repository,
     built: run(),
@@ -148,3 +152,24 @@ describe('a build of the same files after the site\'s zone changes, its data sto
     assert.equal(shown(page, 'title'), 'Read from the file');
   });
 });
+
+// A post whose field of type `moment` holds 17:30 UTC on 5 November, 18:30 in Stockholm.
+const evening = { ...story('evening', '2026-11-01 08:00:00', '2026-11-05'), meta: { field_opens: [new Date('2026-11-05T00:00:00Z')], field_starts: [new Date('2026-11-05T17:30:00Z')] } };
+
+for (const processZone of ['America/Los_Angeles', 'Asia/Tokyo']) {
+  describe(`a build of a site in Europe/Stockholm, run in ${processZone}`, () => {
+    let site;
+    before(() => {
+      site = build('Europe/Stockholm', [evening], processZone);
+    });
+    after(() => rmSync(site.repository, { recursive: true, force: true }));
+
+    test('hands a template a field of type moment as the moment its file holds, and longMoment() shows its day and time in the site\'s zone', () => {
+      assert.equal(site.built.status, 0, `${site.built.stdout}\n${site.built.stderr}`);
+      const page = site.output('2026/11/01/evening/index.html');
+      assert.equal(shown(page, 'starts-moment'), '2026-11-05T17:30:00.000Z');
+      assert.equal(shown(page, 'starts'), '5 November 2026 at 18:30');
+      assert.equal(shown(page, 'opens'), '5 November 2026', 'a field of type date stays a day');
+    });
+  });
+}

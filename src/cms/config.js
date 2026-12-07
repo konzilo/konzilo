@@ -16,7 +16,7 @@ import { MENU_DESCRIPTION_LENGTH } from '../format/menus.js';
 import { DRAFT, POST_STATUSES } from '../format/post-status.js';
 import { PUBLISHED_WITH, TRANSLATIONS_TOGETHER } from '../format/publishing-sets.js';
 import { DATASET_ATTRIBUTE } from '../format/components.js';
-import { declaredNames, INSERT, POST_TYPES, postListModel } from '../site-description.js';
+import { declaredNames, INSERT, MOMENT, POST_TYPES, postListModel } from '../site-description.js';
 import { SHARING_SAFE, SHARING_SIZE } from '../format/article-parts.js';
 import { TAG_MANAGER_GROUP, WITHOUT_STORAGE } from '../format/tag-manager.js';
 import { UTC } from '../format/time-zone.js';
@@ -223,6 +223,10 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
         return { ...common, ...given, widget: 'boolean', required: false };
       case 'date':
         return { ...common, ...given, widget: 'datetime', time_format: false, format: 'YYYY-MM-DD' };
+      // A moment, taken in the browser's zone, which the editor names under it, and written in UTC,
+      // as the post's own date is (ADR 0083).
+      case MOMENT:
+        return { ...common, widget: 'datetime', input_timezone: 'local', output_utc: true };
       case 'post': {
         const among = chooseAmong();
         return among === null
