@@ -89,7 +89,7 @@ import { feedAlternates } from './feeds.js';
 import { entryAddress, isStartEntry } from './languages.js';
 import { markdownLink } from './markdown-alternates.js';
 import { markdownFeatures } from './reader-features.js';
-import { graphScript, structuredData } from './structured-data.js';
+import { graphScript, ownImage, structuredData } from './structured-data.js';
 import { fileOfEntry } from './chosen-posts.js';
 import { isOfficeType } from '../format/mapped-types.js';
 import { mappedGraph, officeNode } from './mapped-graph.js';
@@ -341,14 +341,6 @@ function bodyQuestions(body, site) {
 async function sharingImage({ src, alt, focalPoint }, origin, getImage) {
   const around = focalPoint ? { position: focalPointPosition(focalPoint) } : {};
   const made = await getImage({ src, ...SHARING_IMAGE, fit: 'cover', ...around, format: 'jpeg', background: '#ffffff' });
-  return { src: new URL(made.src, origin).href, width: made.attributes.width, height: made.attributes.height, alt };
-}
-
-// An image, { src, alt }, as Astro reads it, the site's logo or an author's
-// portrait, at its address on the public host, as Astro's image pipeline makes
-// it, in its own size and kind: a picture as a WebP, a drawing as an SVG.
-async function ownImage({ src, alt }, origin, getImage) {
-  const made = await getImage({ src });
   return { src: new URL(made.src, origin).href, width: made.attributes.width, height: made.attributes.height, alt };
 }
 

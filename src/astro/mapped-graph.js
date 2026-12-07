@@ -15,7 +15,9 @@
 //   its `organizer`, and what its fields give: `startDate` and `endDate` in UTC, `eventStatus` by
 //   the select's option, as a schema.org address, its places as `location`, from which follows
 //   its `eventAttendanceMode`, offline, online or mixed, its `offers` and each post a field
-//   chooses as a `performer`, a Person by its title. An event with no place has no such node;
+//   chooses as a `performer`, a Person by its title. An event moved online, by its status, that
+//   has its online address is attended online, that address its one place, as Google's guide
+//   asks. An event with no place has no such node;
 // - `<origin>/#office-<slug>`, a LocalBusiness, an office, by its slug in the page's language: its
 //   name, the field mapped to it or else its title, its page's address where its type has one, its
 //   postal address, telephone, email address and image, and the publisher as its
@@ -28,24 +30,26 @@
 // An optional property whose field is empty is left out, as the graph leaves out every value the
 // site has not got.
 
-import { isOfficeType, OFFICE } from '../format/mapped-types.js';
+import { EVENT, isOfficeType, JOB_POSTING, OFFICE } from '../format/mapped-types.js';
+import { momentOf } from '../format/moment.js';
 import { dayAfter, dayIn, startOfDay, UTC } from '../format/time-zone.js';
 import { entryOfFile, fileOfEntry } from './chosen-posts.js';
 import { feedSafe } from './feeds.js';
 import { entryAddress, entryName } from './languages.js';
-import { imageObject, present } from './structured-data.js';
+import { imageObject, ownImage, present } from './structured-data.js';
 
 const SCHEMA_ORG = 'https://schema.org/';
 
 // The `@id` of an office, by its entry, on the public host `home`, `<origin>/`: by its slug in
 // its language, a path's steps joined by hyphens.
-export function officeId(home, entry, languages) {
+function officeId(home, entry, languages) {
   return `${home}#office-${entryName(entry.id, languages).replaceAll('/', '-')}`;
 }
 
 // What a page's graph gains of a post's mapped fields: { main, nodes, offices }, the node the page
 // names as its main entity, a job posting, an event or an office, or null; the nodes beside it, in
-// order, the offices a job posting or an event names as its place; and the offices the graph holds, by their content files. `entry` is the post's entry and `type` its type, as the site
+// order, the offices a job posting or an event names as its place; and the offices the graph
+// holds, by their content files. `entry` is the post's entry and `type` its type, as the site
 // description reads it, `schema` the structured data type it has; `url` the page's address and
 // `home` the public host's root, `<origin>/`; `page` what the head says of the post, its
 // `headline`, its meta description as `description`, its date as `published`, a moment in UTC, and
@@ -62,25 +66,32 @@ export async function mappedGraph({ entry, type, schema, url, home, page, site, 
     const node = await officeNode(entry, type, known);
     return { main: node, nodes: [], offices: [fileOfEntry(type, entry.id, site.languages)] };
   }
-  if (schema === 'JobPosting') return jobPosting({ entry, type, mapping, url, page }, known);
-  if (schema === 'Event') return eventOf({ entry, type, mapping, url, page }, known);
+  if (schema === JOB_POSTING) return jobPosting({ entry, type, mapping, url, page }, known);
+  if (schema === EVENT) return eventOf({ entry, type, mapping, url, page }, known);
   return none;
 }
 
 // How an event is attended, by its places: at a place, online or both.
 const ATTENDANCE = Object.freeze({ offline: 'OfflineEventAttendanceMode', online: 'OnlineEventAttendanceMode', mixed: 'MixedEventAttendanceMode' });
 
+// The status of an event moved online, which Google's guide gives with its online address alone as
+// its place.
+const MOVED_ONLINE = 'EventMovedOnline';
+
 // An event's node and the offices it holds, or none where it has no place: no office the build has,
-// no address's place and no online address.
+// no address's place and no online address. One moved online that has its online address names
+// that alone, and holds no office.
 async function eventOf({ entry, type, mapping, url, page }, known) {
   const { properties } = mapping;
   const data = entry.data;
-  const places = await placesOf(properties.location, entry, type, known);
+  const field = (property) => (properties[property] ? fieldOf(type, properties[property]) : null);
+  const status = choiceOf(field('eventStatus'), data[properties.eventStatus]);
+  const given = await placesOf(properties.location, entry, type, known);
+  const virtual = given.places.filter((place) => place['@type'] === 'VirtualLocation');
+  const places = status === MOVED_ONLINE && virtual.length > 0 ? { places: virtual, nodes: [], offices: [] } : given;
   if (places.places.length === 0) return { main: null, nodes: [], offices: [] };
   const online = places.places.some((place) => place['@type'] === 'VirtualLocation');
   const offline = places.places.some((place) => place['@type'] !== 'VirtualLocation');
-  const field = (property) => (properties[property] ? fieldOf(type, properties[property]) : null);
-  const status = choiceOf(field('eventStatus'), data[properties.eventStatus]);
   const people = properties.performer ? await performersOf(data[properties.performer], known) : [];
   const node = present({
     '@type': 'Event',
@@ -120,16 +131,31 @@ function offerOf(parts, type, data, timeZone) {
 
 // The performers a field of the type `post` chooses, each a Person by its title, with its page's
 // address where its type has one; a post the build has not, since it is not published, gives none.
-async function performersOf(value, { home, site, getEntry }) {
+async function performersOf(value, known) {
   const people = [];
-  for (const { file } of [value ?? []].flat()) {
-    const place = entryOfFile(file, site);
-    const found = place ? await getEntry(place.collection, place.id) : undefined;
-    if (!found) continue;
-    const at = entryAddress(place.type, found, site.languages, { timeZone: site.timeZone });
-    people.push(present({ '@type': 'Person', name: found.data.title, url: at === null ? null : new URL(at, home).href }));
+  for (const { entry, type } of await chosenEntries(value, known)) {
+    people.push(present({ '@type': 'Person', name: entry.data.title, url: pageAddress(type, entry, known) }));
   }
   return people;
+}
+
+// The posts a field of the type `post` chooses, `value` as its entry holds it, each { entry, type }
+// as the build has it, in order, of a type `only` takes, every type where it is left out; one the
+// build has not, since it is not published, left out.
+async function chosenEntries(value, { site, getEntry }, only = () => true) {
+  const chosen = [];
+  for (const { file } of [value ?? []].flat()) {
+    const place = entryOfFile(file, site);
+    const found = place && only(place.type) ? await getEntry(place.collection, place.id) : undefined;
+    if (found) chosen.push({ entry: found, type: place.type });
+  }
+  return chosen;
+}
+
+// A post's page's address on the public host `home`, or null where its type has no address.
+function pageAddress(type, entry, { home, site }) {
+  const at = entryAddress(type, entry, site.languages, { timeZone: site.timeZone });
+  return at === null ? null : new URL(at, home).href;
 }
 
 // A job posting's node and the offices it holds, or none where it has neither a place nor remote
@@ -167,20 +193,17 @@ async function jobPosting({ entry, type, mapping, url, page }, known) {
 // property holds it, an office by its `@id`, a Place with its PostalAddress, or a VirtualLocation;
 // the offices' nodes, which the page holds beside it; and their content files. An office its field
 // chose that the build has not, since it is not published, gives nothing. An event shares it.
-export async function placesOf(mapped, entry, type, known) {
+async function placesOf(mapped, entry, type, known) {
   const data = entry.data;
   const places = [];
   const nodes = [];
   const offices = [];
   if (mapped.office) {
-    for (const { file } of [data[mapped.office] ?? []].flat()) {
-      const place = entryOfFile(file, known.site);
-      const found = place && isOfficeType(place.type) ? await known.getEntry(place.collection, place.id) : undefined;
-      if (!found) continue;
-      const node = await officeNode(found, place.type, known);
+    for (const office of await chosenEntries(data[mapped.office], known, isOfficeType)) {
+      const node = await officeNode(office.entry, office.type, known);
       places.push({ '@id': node['@id'] });
       nodes.push(node);
-      offices.push(fileOfEntry(place.type, found.id, known.site.languages));
+      offices.push(fileOfEntry(office.type, office.entry.id, known.site.languages));
     }
   }
   const address = mapped.address ? postalAddress(mapped.address, data) : null;
@@ -191,18 +214,18 @@ export async function placesOf(mapped, entry, type, known) {
 }
 
 // An office's node, by its entry and its type, on the public host `known.home`.
-export async function officeNode(entry, type, { home, site, search = {}, getImage }) {
+export async function officeNode(entry, type, known) {
+  const { home, site, search = {}, getImage } = known;
   const { properties } = type.structuredData;
   const data = entry.data;
   const publisher = search.publisher ?? {};
   const address = properties.address ? postalAddress(properties.address, data) : null;
-  const at = entryAddress(type, entry, site.languages, { timeZone: site.timeZone });
   const image = properties.image && data[properties.image]?.src && getImage ? await ownImage(data[properties.image], home, getImage) : null;
   return present({
     '@type': OFFICE,
     '@id': officeId(home, entry, site.languages),
     name: (properties.name && text(data[properties.name])) || data.title,
-    url: at === null ? null : new URL(at, home).href,
+    url: pageAddress(type, entry, known),
     image: image && imageObject(image),
     address: address && Object.keys(address).length > 1 ? address : null,
     telephone: properties.telephone ? text(data[properties.telephone]) : null,
@@ -253,29 +276,21 @@ function text(value) {
 
 // The last moment a field gives, in UTC, to the second: a moment as it is, and a day's last moment
 // in the site's time zone `timeZone`; nothing for none.
-export function lastMoment(value, field, timeZone = UTC) {
+function lastMoment(value, field, timeZone = UTC) {
   if (!(value instanceof Date) || Number.isNaN(value.valueOf())) return null;
-  const moment = field?.type === 'date' ? new Date(startOfDay(dayAfter(dayIn(value, UTC)), timeZone).valueOf() - 1000) : value;
-  return moment.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  return momentOf(field?.type === 'date' ? new Date(startOfDay(dayAfter(dayIn(value, UTC)), timeZone).valueOf() - 1000) : value);
 }
 
 // The first moment a field gives, in UTC, to the second: a moment as it is, and a day's first moment
 // in the site's time zone `timeZone`; nothing for none.
-export function firstMoment(value, field, timeZone = UTC) {
+function firstMoment(value, field, timeZone = UTC) {
   if (!(value instanceof Date) || Number.isNaN(value.valueOf())) return null;
-  return utcMoment(field?.type === 'date' ? startOfDay(dayIn(value, UTC), timeZone) : value);
+  return momentOf(field?.type === 'date' ? startOfDay(dayIn(value, UTC), timeZone) : value);
 }
 
-// A moment as the graph gives it, in UTC, to the second; nothing for none.
-export function utcMoment(value) {
-  return value instanceof Date && !Number.isNaN(value.valueOf()) ? value.toISOString().replace(/\.\d{3}Z$/, 'Z') : null;
-}
-
-// An image, { src, alt }, as Astro reads it, at its address on the public host, in its own size.
-async function ownImage({ src, alt }, home, getImage) {
-  const made = await getImage({ src });
-  return { src: new URL(made.src, home).href, width: made.attributes.width, height: made.attributes.height, alt };
-}
+// A moment as the graph gives it, in UTC, to the second, as a content file holds it; nothing for
+// none.
+const utcMoment = (value) => (value instanceof Date ? momentOf(value) : null);
 
 // The schema.org address of a value of a closed list that schema.org names by address.
-export const schemaOrgValue = (value) => `${SCHEMA_ORG}${value}`;
+const schemaOrgValue = (value) => `${SCHEMA_ORG}${value}`;

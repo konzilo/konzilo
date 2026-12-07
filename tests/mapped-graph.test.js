@@ -100,6 +100,17 @@ const site = siteDescription({
       },
     },
     speaker: { label: 'Speaker', plural: 'Speakers', collection: 'speakers', address: '/speakers/{slug}/', elements: ['paragraph'] },
+    meetup: {
+      label: 'Meetup', plural: 'Meetups', collection: 'meetups', address: '/meetups/{slug}/', elements: ['paragraph'], structuredDataTypes: ['Event'],
+      fields: {
+        starts: { label: 'Starts', type: 'moment', control: 'moment' },
+        stream: { label: 'Stream', type: 'string', control: 'text' },
+        price: { label: 'Price', type: 'number', control: 'number' },
+        currency: { label: 'Currency', type: 'string', control: 'text' },
+        saleAt: { label: 'On sale at', type: 'moment', control: 'moment' },
+      },
+      structuredData: { startDate: 'starts', location: { url: 'stream' }, offers: { price: 'price', priceCurrency: 'currency', validFrom: 'saleAt' } },
+    },
   },
 });
 
@@ -222,7 +233,7 @@ describe('an event whose type offers Event', () => {
     const { graph, tags } = await graphOf(event({
       image: { src: 'lanterns.jpg', alt: 'Lanterns' },
       ends: new Date('2027-02-05T21:00:00Z'),
-      state: 'moved',
+      state: 'on',
       hall: 'The Glasshouse',
       street: 'Strandvägen 3',
       city: 'Stockholm',
@@ -244,7 +255,7 @@ describe('an event whose type offers Event', () => {
       image: { '@id': `${ORIGIN}/events/lanterns/#primaryimage` },
       startDate: '2027-02-05T17:30:00Z',
       endDate: '2027-02-05T21:00:00Z',
-      eventStatus: `${SCHEMA}EventMovedOnline`,
+      eventStatus: `${SCHEMA}EventScheduled`,
       eventAttendanceMode: `${SCHEMA}MixedEventAttendanceMode`,
       location: [
         { '@type': 'Place', name: 'The Glasshouse', address: { '@type': 'PostalAddress', streetAddress: 'Strandvägen 3', addressLocality: 'Stockholm', addressCountry: 'SE' } },
@@ -287,6 +298,24 @@ describe('an event whose type offers Event', () => {
     assert.equal(node(graph, 'LocalBusiness')['@id'], `${HOME}#office-stockholm`);
   });
 
+  test('moved online with its online address is online, that address its one place, and holds no office', async () => {
+    const { graph } = await graphOf(event({ state: 'moved', office: chosen(stockholm), hall: 'The Glasshouse', city: 'Stockholm', stream: 'https://stream.example.com/lanterns' }), '/events/lanterns/');
+    const posted = node(graph, 'Event');
+    assert.equal(posted.eventStatus, `${SCHEMA}EventMovedOnline`);
+    assert.equal(posted.eventAttendanceMode, `${SCHEMA}OnlineEventAttendanceMode`);
+    assert.deepEqual(posted.location, { '@type': 'VirtualLocation', url: 'https://stream.example.com/lanterns' });
+    assert.equal(node(graph, 'LocalBusiness'), undefined);
+  });
+
+  test('moved online without an online address keeps its places and the mode they give', async () => {
+    const { graph } = await graphOf(event({ state: 'moved', office: chosen(stockholm) }), '/events/lanterns/');
+    const posted = node(graph, 'Event');
+    assert.equal(posted.eventStatus, `${SCHEMA}EventMovedOnline`);
+    assert.equal(posted.eventAttendanceMode, `${SCHEMA}OfflineEventAttendanceMode`);
+    assert.deepEqual(posted.location, { '@id': `${HOME}#office-stockholm` });
+    assert.equal(node(graph, 'LocalBusiness')['@id'], `${HOME}#office-stockholm`);
+  });
+
   test('whose chosen office the build has not, deleted or a draft, has no Event while it has no place', async () => {
     for (const data of [{}, { office: chosen({ id: 'gone', collection: 'offices', data: { title: 'Gone' } }) }]) {
       const { graph } = await graphOf(event(data), '/events/lanterns/');
@@ -304,6 +333,12 @@ describe('an event whose type offers Event', () => {
   test('a free event\'s offer has its price 0', async () => {
     const posted = node((await graphOf(event({ stream: 'https://stream.example.com/', price: 0, currency: 'SEK' }), '/events/lanterns/')).graph, 'Event');
     assert.deepEqual(posted.offers, { '@type': 'Offer', price: 0, priceCurrency: 'SEK' });
+  });
+
+  test('an offer on sale from a moment gives that moment, not its day\'s first', async () => {
+    const meetup = { id: 'lanterns', collection: 'meetups', body: '', data: { title: 'Lantern talk', starts: new Date('2027-02-05T17:30:00Z'), stream: 'https://stream.example.com/', price: 50, currency: 'SEK', saleAt: new Date('2027-01-10T08:15:00Z') } };
+    const posted = node((await graphOf(meetup, '/meetups/lanterns/')).graph, 'Event');
+    assert.deepEqual(posted.offers, { '@type': 'Offer', price: 50, priceCurrency: 'SEK', validFrom: '2027-01-10T08:15:00Z' });
   });
 });
 
