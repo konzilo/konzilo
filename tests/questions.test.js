@@ -83,6 +83,16 @@ describe('a body\'s questions and answers', () => {
     assert.deepEqual(node.mainEntity.map(({ name }) => name), ['Why are the lanterns lit?', 'Who lights them？', 'Where?']);
   });
 
+  test('count a declared component inside another\'s answer once, as part of that answer', async () => {
+    const inner = [':::accordion', '## How long do they burn?', '', 'Till dawn.', ':::'].join('\n');
+    const outer = ['::::accordion', '## What do the keepers do?', '', 'They tend the lamps.', '', inner, '::::'].join('\n');
+    const node = await pageNode(outer);
+    assert.deepEqual(node.mainEntity, [question('What do the keepers do?', 'They tend the lamps.\n\nHow long do they burn?\n\nTill dawn.')]);
+    // An outer one that holds no questions leaves the inner one its own.
+    const statement = outer.replace('## What do the keepers do?', '## The keepers');
+    assert.deepEqual((await pageNode(statement)).mainEntity, [question('How long do they burn?', 'Till dawn.')]);
+  });
+
   test('take a question mark of each script the design knows, and nothing else, as a question', () => {
     for (const text of ['Why?', 'Why？', 'لماذا؟', ' Why? ']) assert.equal(isQuestion(text), true, text);
     for (const text of ['Why', 'Why?!', '¿Por qué', '']) assert.equal(isQuestion(text), false, text);
