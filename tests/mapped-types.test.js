@@ -124,14 +124,14 @@ describe('the checker refuses, naming the type and the property', () => {
 
   test('a type without an address offering Event or JobPosting', () => {
     const event = { label: 'Event', plural: 'Events', collection: 'events', elements: ['paragraph'], structuredDataTypes: ['Event'], fields: { url: { label: 'Address', type: 'string', control: 'text' } }, structuredData: { location: { url: 'url' } } };
-    refused(site({ event }), 'types.event.structuredDataTypes: a Event is read on a page of its own, and event has no address');
+    refused(site({ event }), 'types.event.structuredDataTypes: an Event is read on a page of its own, and event has no address');
     refused(site({ vacancy: vacancy({ address: undefined }), office: office() }), 'types.vacancy.structuredDataTypes: a JobPosting is read on a page of its own, and vacancy has no address');
   });
 
   test('an event\'s start mapped to a field that holds no moment', () => {
     const event = { label: 'Event', plural: 'Events', collection: 'events', address: '/events/{slug}/', elements: ['paragraph'], structuredDataTypes: ['Event'], fields: { day: { label: 'Day', type: 'date', control: 'date' }, url: { label: 'Address', type: 'string', control: 'text' } }, structuredData: { startDate: 'day', location: { url: 'url' } } };
     refused(site({ event }), 'types.event.structuredData.startDate: the field day must be of the type moment');
-    refused(site({ event: { ...event, structuredData: { location: { url: 'url' } } } }), 'types.event.structuredData: maps no field to startDate, which search engines require of a Event');
+    refused(site({ event: { ...event, structuredData: { location: { url: 'url' } } } }), 'types.event.structuredData: maps no field to startDate, which search engines require of an Event');
   });
 
   test('a built-in type cannot offer the three, nor map its fields', () => {
@@ -195,6 +195,21 @@ describe('what refuses a post\'s save beyond each field\'s own check', () => {
     assert.deepEqual(structuredDataProblems(mapping, { remote: true, countries: 'Sweden' }), []);
   });
 
+  test('an event whose end is before its start, naming the end, then the start', () => {
+    const read = siteDescription(site({
+      event: {
+        label: 'Event', plural: 'Events', collection: 'events', address: '/events/{slug}/', elements: ['paragraph'], structuredDataTypes: ['Event'],
+        fields: { starts: { label: 'Starts', type: 'moment', control: 'moment' }, ends: { label: 'Ends', type: 'moment', control: 'moment' }, stream: { label: 'Stream', type: 'string', control: 'text' } },
+        structuredData: { startDate: 'starts', endDate: 'ends', location: { url: 'stream' } },
+      },
+    }));
+    const { structuredData: event } = read.types.event;
+    const given = (starts, ends) => ({ stream: 'https://stream.example.com/', starts, ends });
+    assert.deepEqual(structuredDataProblems(event, given('2027-02-05T17:30:00Z', '2027-02-05T17:29:59Z')), [{ fields: ['ends', 'starts'], kind: 'order' }]);
+    assert.deepEqual(structuredDataProblems(event, given(new Date('2027-02-05T17:30:00Z'), '2027-02-05T18:30:00+02:00')), [{ fields: ['ends', 'starts'], kind: 'order' }], 'a moment in another zone, compared as a moment');
+    for (const ends of ['2027-02-05T17:30:00Z', '2027-02-05T21:00:00Z', '', undefined, 'soon']) assert.deepEqual(structuredDataProblems(event, given('2027-02-05T17:30:00Z', ends)), [], String(ends));
+  });
+
   test('a type without a mapping, nothing', () => {
     assert.deepEqual(structuredDataProblems(null, {}), []);
   });
@@ -229,6 +244,56 @@ describe('a vacancy\'s save, through the intake', () => {
     assert.deepEqual(refusalsOf(save({ office: 'bbbbbbbbbbbb' }, declared)), [], 'its last day, employment and reference left empty');
     const empty = run({ 'offices/bbbbbbbbbbbb.md': sourcePost({ title: 'Stockholm', slug: 'stockholm', status: 'published' }) }, declared);
     assert.match(messageIn('en', empty.refusals.find((one) => one.file === 'offices/bbbbbbbbbbbb.md')), /without the field City; fill it in/, 'an office without its address\'s place');
+  });
+});
+
+// An event's save, through the intake: an office, `bbbbbbbbbbbb`, and an event of `fields`.
+describe('an event\'s save, through the intake', () => {
+  const declared = site({
+    event: {
+      label: 'Event', plural: 'Events', collection: 'events', address: '/events/{slug}/', elements: ['paragraph'], structuredDataTypes: ['Event'],
+      fields: { starts: { label: 'Starts', type: 'moment', control: 'moment' }, ends: { label: 'Ends', type: 'moment', control: 'moment' }, office: { label: 'Office', type: 'post', control: 'post', postTypes: ['office'], most: 1 }, city: { label: 'City', type: 'string', control: 'text' }, stream: { label: 'Stream', type: 'string', control: 'text' } },
+      structuredData: { startDate: 'starts', endDate: 'ends', location: { office: 'office', address: { addressLocality: 'city' }, url: 'stream' } },
+    },
+    office: office({ fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } }),
+  });
+  const officeFile = (status = 'published') => sourcePost({ title: 'Stockholm', slug: 'stockholm', status, city: 'Stockholm' });
+  const saved = (fields, files = { 'offices/bbbbbbbbbbbb.md': officeFile() }) => {
+    const result = run({ ...files, 'events/aaaaaaaaaaaa.md': sourcePost({ title: 'Lantern night', slug: 'lanterns', status: 'published', starts: '2027-02-05T17:30:00.000Z', ...fields }) }, declared);
+    return {
+      refusals: result.refusals.filter((one) => one.file === 'events/aaaaaaaaaaaa.md').map((one) => ({ field: one.field.name, message: messageIn('en', one) })),
+      warnings: result.warnings.filter((one) => one.file === 'events/aaaaaaaaaaaa.md').map((one) => one.name),
+      file: written(result)['events/lanterns.md'] ?? '',
+    };
+  };
+
+  test('one with neither place nor online address is refused, naming the fields', () => {
+    const [refusal, ...more] = saved({}).refusals;
+    assert.deepEqual(more, []);
+    assert.equal(refusal.field, 'office');
+    assert.match(refusal.message, /without one of the fields Office, City or Stream; fill in at least one/);
+  });
+
+  test('one whose end is before its start is refused, naming both fields', () => {
+    const [refusal, ...more] = saved({ city: 'Stockholm', ends: '2027-02-05T17:00:00.000Z' }).refusals;
+    assert.deepEqual(more, []);
+    assert.equal(refusal.field, 'ends');
+    assert.match(refusal.message, /whose field Ends is before its field Starts; change one of them/);
+  });
+
+  test('one in a hall, online or at an office, ending at or after its start or not at all, is published in UTC', () => {
+    for (const fields of [{ city: 'Stockholm', ends: '2027-02-05T21:00:00.000Z' }, { stream: 'https://stream.example.com/', ends: '2027-02-05T17:30:00.000Z' }, { office: 'bbbbbbbbbbbb' }]) {
+      const { refusals, file } = saved(fields);
+      assert.deepEqual(refusals, []);
+      assert.match(file, /^starts: 2027-02-05T17:30:00Z$/m);
+    }
+  });
+
+  test('one whose chosen office is deleted is published with the chosen post\'s warning and without the choice', () => {
+    const { refusals, warnings, file } = saved({ office: 'bbbbbbbbbbbb' }, {});
+    assert.deepEqual(refusals, []);
+    assert.deepEqual(warnings, ['warning.field-post-gone']);
+    assert.doesNotMatch(file, /^office:/m);
   });
 });
 

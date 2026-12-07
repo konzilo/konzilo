@@ -663,7 +663,8 @@
           "required": true
         },
         "endDate": {
-          "kind": "moment"
+          "kind": "moment",
+          "after": "startDate"
         },
         "eventStatus": {
           "kind": "choice",

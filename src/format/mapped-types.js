@@ -89,13 +89,13 @@ export function mappingOf(type, declared, schema, types, path, problems) {
   for (const [property, mapped] of Object.entries(given)) {
     const rule = ruleOf(schema, property);
     if (rule === null) {
-      problems.push(`${path}.${property}: a ${schema} has no property ${property} that a field gives; it takes ${listed(Object.keys(known.properties), 'and')}`);
+      problems.push(`${path}.${property}: ${withArticle(schema)} has no property ${property} that a field gives; it takes ${listed(Object.keys(known.properties), 'and')}`);
       continue;
     }
     mappedOf(type, mapped, rule, { offices, online: rule.online === true }, `${path}.${property}`, problems);
   }
   for (const [property, rule] of Object.entries(known.properties)) {
-    if (rule.required && !Object.hasOwn(given, property)) problems.push(`${path}: maps no field to ${property}, which search engines require of a ${schema}`);
+    if (rule.required && !Object.hasOwn(given, property)) problems.push(`${path}: maps no field to ${property}, which search engines require of ${withArticle(schema)}`);
     if (rule.needs && Object.hasOwn(given, property) && !Object.hasOwn(given, rule.needs)) problems.push(`${path}: maps ${property} but not ${rule.needs}, which goes with it`);
   }
   if (problems.length > before) return null;
@@ -183,9 +183,11 @@ export function requiredGroups(mapping) {
 }
 
 // What refuses a post's save beyond each field's own check, by a type's `mapping`, from the values
-// `given` its source file holds by field name: a group of several fields with none filled in, and
-// the countries of a job posting that is remote, left empty. Each { fields }, the fields it names,
-// the first the one it stands at: `{ fields, kind: 'one-of' }` or `{ fields, kind: 'required' }`.
+// `given` its source file holds by field name: a group of several fields with none filled in; the
+// countries of a job posting that is remote, left empty; and a moment before the one it comes after,
+// an event's end before its start. Each { fields }, the fields it names, the first the one it stands
+// at: `{ fields, kind: 'one-of' }`, `{ fields, kind: 'required' }` or `{ fields, kind: 'order' }`,
+// the later field first. A value that is no moment is the field's own check's to refuse.
 export function structuredDataProblems(mapping, given) {
   if (mapping === null || mapping === undefined) return [];
   const problems = [];
@@ -198,7 +200,19 @@ export function structuredDataProblems(mapping, given) {
     const countries = properties[rule.needs];
     if (!filled(given[countries])) problems.push({ fields: [countries], kind: 'required' });
   }
+  for (const [property, rule] of Object.entries(MAPPED[schema].properties)) {
+    if (!rule.after || !Object.hasOwn(properties, property) || !Object.hasOwn(properties, rule.after)) continue;
+    const [later, earlier] = [properties[property], properties[rule.after]];
+    if (timeOf(given[later]) < timeOf(given[earlier])) problems.push({ fields: [later, earlier], kind: 'order' });
+  }
   return problems;
+}
+
+// A moment's time in milliseconds, as a source file gives it, a Date or a text; NaN for none, which
+// compares as before and after nothing.
+function timeOf(value) {
+  if (value instanceof Date) return value.valueOf();
+  return typeof value === 'string' && value.trim() !== '' ? Date.parse(value) : Number.NaN;
 }
 
 // Whether a field's value in a source file is filled in: a text with more than spaces, a number, a
@@ -209,6 +223,9 @@ function filled(value) {
   if (Array.isArray(value)) return value.length > 0;
   return true;
 }
+
+// A structured data type's name after `a` or `an`, as it is read aloud: an Event, a JobPosting.
+export const withArticle = (name) => `${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}`;
 
 // Words in a list, `a, b and c`, for the site's developer.
 function listed(words, joint) {

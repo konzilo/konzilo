@@ -12,7 +12,7 @@ import { catalogueFor, INTERFACE_LANGUAGES, labelIn, localeTextIn, SOURCE_LANGUA
 import { freeze, interfaceLanguagesNamed, isLinkAddress, isObject, label, onlyKeys as checkedKeys, SERVICE_ID, text } from './checks.js';
 import { addressSteps, DATE_TOKENS, stepsGive, takesSteps } from './format/addresses.js';
 import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STRUCTURED_DATA_TYPE, fieldsWith, isMappedKind, MAPPED_KINDS, relatedPoints } from './format/built-in-types.js';
-import { MAPPED, mappingOf, OPTION_SCHEMA, STRUCTURED_DATA } from './format/mapped-types.js';
+import { MAPPED, mappingOf, OPTION_SCHEMA, STRUCTURED_DATA, withArticle } from './format/mapped-types.js';
 import { datasetsOf, DATASETS_FOLDER } from './format/datasets.js';
 import { sourcesOf } from './format/sources.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from './format/documents.js';
@@ -1801,7 +1801,7 @@ function structuredDataOf(types, problems) {
       if (declared !== null) problems.push(`${path}.${STRUCTURED_DATA}: maps fields to properties, and ${type.name} offers none of ${MAPPED_KINDS.slice(0, -1).join(', ')} and ${MAPPED_KINDS.at(-1)}, whose properties a field gives`);
       continue;
     }
-    if (MAPPED[schema].page && type.address === null) problems.push(`${path}.structuredDataTypes: a ${schema} is read on a page of its own, and ${type.name} has no address`);
+    if (MAPPED[schema].page && type.address === null) problems.push(`${path}.structuredDataTypes: ${withArticle(schema)} is read on a page of its own, and ${type.name} has no address`);
     if (schema === 'JobPosting' && !type.fields.some((field) => field.kind === 'date')) problems.push(`${path}.fields: a JobPosting takes its datePosted from the post's date, and ${type.name} has none; declare "date": {} among its fields`);
     type.structuredData = mappingOf(type, declared, schema, types, `${path}.${STRUCTURED_DATA}`, problems);
   }
