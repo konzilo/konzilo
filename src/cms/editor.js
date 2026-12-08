@@ -100,7 +100,7 @@ function start() {
   if (konzilo.search) registerSearchesWithoutResults(CMS, { timeZone: konzilo.timeZone });
   registerRedirects(CMS, config, { lock });
   // A site that declares a dataset has a page for its rows (ADR 0077).
-  if (konzilo.datasets) registerDatasets(CMS, config, { datasets: konzilo.datasets, timeZone: konzilo.timeZone, lock });
+  if (konzilo.datasets) registerDatasets(CMS, config, { datasets: konzilo.datasets, timeZone: konzilo.timeZone, lock, steps: konzilo.steps ?? 0 });
   registerFeeds(CMS);
   // A site that declares a data source has a page for it, an Admin's, in the menu of an Admin alone
   // (ADR 0079).
@@ -147,7 +147,7 @@ function start() {
   // Last, so that every other check at Save reads what the form holds, and what it then saves is
   // brought to the shape of the code in use where the form, or the file it opened, is behind it
   // (ADR 0091).
-  registerSteps(CMS, config);
+  registerSteps(CMS, config, { own: konzilo.steps ?? 0 });
   CMS.init({ config });
 
   // A language chosen in Sveltia's preferences shows in Sveltia at once, which then names it

@@ -20,11 +20,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { isObject } from '../checks.js';
 import { placeOf, textOf, valueOf } from './files.js';
+import { STEPS_RECORD } from './record.js';
 
 // The folder of a site's repository the steps are in, and the file of the source repository that
-// records the step its content has been brought to.
+// records the step its content has been brought to (record.js).
 export const STEPS_FOLDER = 'migrations';
-export const STEPS_RECORD = 'migrations.json';
+export { STEPS_RECORD };
 
 // A step's file: its number, at least 1, a hyphen and words in lowercase, as `0003-split-name.js`.
 // A file that starts otherwise is a helper of the steps, or a test of them, and no step.
