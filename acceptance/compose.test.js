@@ -2380,10 +2380,16 @@ describe('a site whose demo content holds a publishing set, in Compose', () => {
       const { page } = session;
       await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
       for (const [name, other] of [['release', 'report'], ['report', 'release']]) {
-        await page.evaluate((id) => {
+        // The form of the entry before is taken off the page only after the hash changes, so its
+        // fields are marked, and gone, before the field is looked up.
+        const left = await page.evaluate((id) => {
+          const fields = document.querySelectorAll('[data-key-path]');
+          for (const one of fields) one.dataset.left = '';
           window.location.hash = `#/collections/articles/entries/${id}`;
+          return fields.length > 0;
         }, ids[name]);
-        const field = page.locator('[data-key-path="group-status.publishedWith"]');
+        if (left) await page.locator('[data-key-path][data-left]').first().waitFor({ state: 'detached', timeout: 30_000 });
+        const field = page.locator('[data-key-path="group-status.publishedWith"]:not([data-left])');
         await field.scrollIntoViewIfNeeded();
         const link = field.getByRole('link', { name: DEMO_SET[other].title });
         await link.waitFor({ timeout: 30_000 });
