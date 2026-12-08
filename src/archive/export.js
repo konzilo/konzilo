@@ -24,7 +24,7 @@ import { pipeline } from 'node:stream/promises';
 import { dockerOf, ended } from './compose-project.js';
 import { extractTar, walk } from './files.js';
 import { forgejoParts } from './forgejo-data.js';
-import { archiveName, writeArchive } from './index.js';
+import { archiveName, LOCKED_EXTENSION, writeArchive } from './index.js';
 import { instructionOf } from './instruction.js';
 import { bundleSite, trackedChanges } from './site-repository.js';
 import { CORE_VERSION } from './version.js';
@@ -167,27 +167,30 @@ function purgeRefusal({ standing, what }) {
 }
 
 // Where the archive goes: `file`, or, where it names a folder or nothing, a file in that folder,
-// or the current one, by the archive's own name.
-async function targetOf(file, site, made) {
-  if (file === undefined) return resolve(archiveName(site, made));
+// or the current one, by the archive's own name, with `.age` after it where it is `locked`.
+async function targetOf(file, site, made, locked) {
+  const name = `${archiveName(site, made)}${locked ? LOCKED_EXTENSION : ''}`;
+  if (file === undefined) return resolve(name);
   const found = await stat(file).catch(() => null);
-  if (found?.isDirectory()) return resolve(file, archiveName(site, made));
+  if (found?.isDirectory()) return resolve(file, name);
   if (found) throw new ExportRefusal(`${file} exists already, and an export never writes over a file.`);
   return resolve(file);
 }
 
 // Writes an archive of the site in `folder`, its Compose project's, and gives { file, manifest }.
 // `holds`: ['site'], ['release'] or both. `kind`: `whole`, where the site is held. `file`: where
-// it goes, as targetOf() takes it. `onPaused`: what runs while Forgejo is paused, before its data
-// is copied. `log`: a line for the operator.
-export async function exportSite({ folder, file, holds, kind, docker = dockerOf({ folder }), made = new Date(), onPaused = async () => {}, log = () => {} }) {
+// it goes, as targetOf() takes it. `lock`: where the site is held, { recipients } or
+// { passphrase }, as writeArchive() takes it, or null where it is left unlocked; the release alone
+// is never locked. `onPaused`: what runs while Forgejo is paused, before its data is copied. `log`:
+// a line for the operator.
+export async function exportSite({ folder, file, holds, kind, lock = null, docker = dockerOf({ folder }), made = new Date(), onPaused = async () => {}, log = () => {} }) {
   const site = holds.includes('site');
   const project = docker.project();
   if (site) {
     const changes = await trackedChanges(folder);
     if (changes.length > 0) throw new ExportRefusal(`The site's folder has changes Git tracks and no commit holds, which an archive would leave out: ${changes.join(', ')}. Commit them, or set them aside, and export again.`);
   }
-  const target = await targetOf(file, project.site, made);
+  const target = await targetOf(file, project.site, made, Boolean(lock));
   const work = await mkdtemp(join(tmpdir(), 'konzilo-export-'));
   const parts = join(work, 'parts');
   // What undoes what the export holds, Forgejo paused and the builds held back, should it be
@@ -248,6 +251,7 @@ export async function exportSite({ folder, file, holds, kind, docker = dockerOf(
       hosts: project.hosts,
       instruction: instructionOf,
       parts: listed,
+      lock,
     });
     return { file: target, manifest };
   } finally {

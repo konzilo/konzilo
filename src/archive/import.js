@@ -1,10 +1,10 @@
 // `konzilo import` (ADR 0006): makes a site's Compose project, the one of the folder it is run in,
 // the site an archive holds, under the importing machine's own settings, its hosts, ports and
-// secrets. It reads the archive whole and refuses what it cannot take before it changes anything:
-// an archive it cannot read (index.js), one of the release alone, one of another site, a whole
-// archive of a local copy on a host that is not one, and a project that holds data, unless told to
-// replace it. Then each volume is filled by a step of its own, through a throwaway container with
-// no network:
+// secrets. It reads the archive whole, unlocking it where it is locked, and refuses what it cannot
+// take before it changes anything: an archive it cannot read or open (index.js, lock.js), one of
+// the release alone, one of another site, a whole archive of a local copy on a host that is not
+// one, and a project that holds data, unless told to replace it. Then each volume is filled by a
+// step of its own, through a throwaway container with no network:
 //
 //   Forgejo's data   its database, each repository made bare from its bundle, its LFS objects,
 //                    its pictures and, in a whole archive, its keys (forgejo-data.js); then
@@ -104,14 +104,15 @@ export function refusalOf(manifest, project, { bundled }) {
 }
 
 // Imports the archive `file` into the Compose project of the site's folder `folder`, and gives its
-// manifest. `replace`: whether a project that holds data is stopped and its volumes removed first.
-export async function importSite({ folder, file, replace = false, docker = dockerOf({ folder }), log = () => {} }) {
+// manifest. `unlock`: what opens it where it is locked, as readArchive() takes it. `replace`:
+// whether a project that holds data is stopped and its volumes removed first.
+export async function importSite({ folder, file, unlock, replace = false, docker = dockerOf({ folder }), log = () => {} }) {
   const project = docker.project();
   const work = await mkdtemp(join(tmpdir(), 'konzilo-import-'));
   try {
     const read = join(work, 'archive');
     log(`Reading ${file}`);
-    const manifest = await readArchive(resolve(file), { into: read, core: CORE_VERSION, forgejo: project.forgejo });
+    const manifest = await readArchive(resolve(file), { into: read, core: CORE_VERSION, forgejo: project.forgejo, unlock });
     const bundled = manifest.holds.includes('site') && await holdsCommit(folder, await bundleHead(join(read, 'site.bundle'), work));
     const refusal = refusalOf(manifest, project, { bundled });
     if (refusal) throw new ImportRefusal(refusal);

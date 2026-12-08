@@ -38,6 +38,7 @@ The images are built on those of Node.js, Caddy and Forgejo, and on Debian and A
 | [jSquash](https://github.com/jamsinclair/jSquash) (`@jsquash/webp`), by Jamie Sinclair, from Google's Squoosh, with [libwebp](https://chromium.googlesource.com/webm/libwebp) as WebAssembly | Encodes an image as WebP in the editor's browser before it is uploaded | Apache-2.0, and BSD-3-Clause for libwebp |
 | [PDF.js](https://mozilla.github.io/pdf.js/) (`pdfjs-dist`), by Mozilla | Counts a document's pages and draws its first page, its cover, in the editor's browser at upload | Apache-2.0 |
 | [sax](https://github.com/isaacs/sax-js) (`sax`) | Reads an SVG strictly as XML | BlueOak-1.0.0 |
+| [typage](https://github.com/FiloSottile/typage) (`age-encryption`), by Filippo Valsorda, on Paul Miller's [noble](https://paulmillr.com/noble/) cryptography | Locks an archive in the `age` format, to a key pair or by a passphrase, and opens it again | BSD-3-Clause, and MIT for noble |
 | [yaml](https://eemeli.org/yaml/) (`yaml`) | Reads and writes YAML | ISC |
 | [parse5](https://parse5.js.org) (`parse5`) | Reads the built pages for the security policy | MIT |
 | [Lightning CSS](https://lightningcss.dev) (`lightningcss`) | Reads a colour a site names | MPL-2.0 |
