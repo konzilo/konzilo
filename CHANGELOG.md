@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.33.0] – 2026-12-08
+
 ### Added
 
 - A site moves whole, with its content, accounts and data, to another Compose project with two commands run in its folder (ADR 0006). `konzilo export --whole` writes one archive of the site and the release in use, `<site>-<UTC moment>.konzilo`, with Forgejo paused for the seconds its data is copied, so that an editor's save waits and then goes through. It refuses a site folder with changes Git tracks, naming them, and a purge that waits, runs or is unfinished. `--site-only` leaves the release out, and `--release-only` writes the release alone, the site's pages for any static web host, which holds no secret and asks for neither choice. The archive holds an instruction, `README.md`, for a developer who does not know Konzilo. A new site's `.gitignore` keeps an archive written in its folder out of its repository. An export stopped before it ends, even one killed outright, leaves no build held back for long: the next export on the same machine lets the builds go on, and says so. `konzilo --help`, or `--help` after a command, prints its usage, and `konzilo --version` the core's version; an unknown command or option is named, with the command's own help to try, `--` ends the options, and what the command will not do is said in plain words, each line as GNU's tools write one. A file given to the export must end in `.konzilo`, or name a folder that is there, so that a mistyped name writes nothing.
