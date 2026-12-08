@@ -655,7 +655,7 @@ describe('the archive', () => {
       service: differences(rows(join(whole.folder, 'service/service.sqlite')), rows(join(copy.folder, 'service/service.sqlite'))),
       forgejo: differences(rows(join(whole.folder, 'forgejo/forgejo.db'), forgejo), rows(join(copy.folder, 'forgejo/forgejo.db'), forgejo)),
     };
-    const madeByTheStart = /^(?:builder|preview-reader|service-reader|feed-reader|source-[a-z0-9-]+|roles|service-roles|service-pushes|purge|accounts)-[0-9a-f]{8}$/;
+    const madeByTheStart = /^(?:builder|preview-reader|service-reader|feed-reader|migrator|source-[a-z0-9-]+|roles|service-roles|service-pushes|purge|accounts)-[0-9a-f]{8}$/;
     const tokens = found.forgejo.access_token;
     if (tokens) {
       assert.deepEqual(tokens.gone, [], 'no token gone');
