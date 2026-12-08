@@ -1,9 +1,12 @@
 // The archive's instruction, `README.md` (ADR 0006): for a developer who does not know Konzilo,
 // in English, what each part is, how to run the site from it, how to check that it works, what it
 // leaves out and why, and the public sources it needs. Made from the manifest of the archive it
-// is in.
+// is in. Every address in its prose is a Markdown link.
+
+import { LOCAL_NAMES } from '../local-names.js';
 
 const CORE_REPOSITORY = 'https://github.com/konzilo/konzilo.git';
+const CORE_PAGE = 'https://github.com/konzilo/konzilo';
 
 // The parts, by where they lie in the archive, one path or several, each with what it is, and
 // what it is where the export left visitors' data on the server, where that differs.
@@ -37,7 +40,7 @@ const staticHost = [
   '',
   'Copy what `release/pages/` holds to any static web host. Each redirect is a page there, which sends the visitor on. Two things do not work on a static host, since a service of Konzilo\'s answers them: a form says that it was not sent, and the search finds nothing. The consent banner shows and remembers a visitor\'s choice, but no record of it is kept.',
   '',
-  'To look at them on this machine: `npx --yes http-server release/pages -p 8080`, then open http://localhost:8080/.',
+  'To look at them on this machine: `npx --yes http-server release/pages -p 8080`, then open <http://localhost:8080/>.',
 ];
 
 // The instruction of the archive whose manifest is `manifest`, as writeArchive() hands it over.
@@ -47,7 +50,7 @@ export function instructionOf(manifest) {
   const lines = [
     `# The archive of the site ${site}`,
     '',
-    `Made ${made} by Konzilo ${core}, with Forgejo ${forgejo}. Konzilo runs a website from a Git repository of content that people edit in a browser: Forgejo holds the content and the accounts, a builder publishes static pages from it, and a small service takes the site's forms and consent records. Its source is public: ${CORE_REPOSITORY}.`,
+    `Made ${made} by Konzilo ${core}, with Forgejo ${forgejo}. Konzilo runs a website from a Git repository of content that people edit in a browser: Forgejo holds the content and the accounts, a builder publishes static pages from it, and a small service takes the site's forms and consent records. Its source is public: [konzilo/konzilo](${CORE_PAGE}).`,
     '',
   ];
   if (!holds(manifest, 'site')) {
@@ -68,26 +71,28 @@ export function instructionOf(manifest) {
     '## What it needs',
     '',
     '- Git, Node.js 26 or later and Docker with Compose, on the machine that runs the site.',
-    `- Konzilo's public source, ${CORE_REPOSITORY}, at the tag \`${tag}\` or a later one.`,
-    '- npm\'s public registry, https://registry.npmjs.org/, from which the site\'s and Konzilo\'s packages install.',
-    `- Public container images: Node.js and Caddy from Docker Hub, Typesense from Docker Hub, and Forgejo ${forgejo} from data.forgejo.org, each as Konzilo's \`versions.env\` pins it.`,
+    `- Konzilo's public source, [konzilo/konzilo](${CORE_PAGE}), at the tag \`${tag}\` or a later one.`,
+    '- npm\'s public registry, [registry.npmjs.org](https://registry.npmjs.org/), from which the site\'s and Konzilo\'s packages install.',
+    `- Public container images: Node.js and Caddy from [Docker Hub](https://hub.docker.com/), Typesense from Docker Hub, and Forgejo ${forgejo} from [data.forgejo.org](https://data.forgejo.org/), each as Konzilo's \`versions.env\` pins it.`,
     '',
     'Nothing else: no account, service or package that only Konzilo\'s makers have.',
     '',
     '## If it came locked',
     '',
-    'An archive whose file ends in `.age` is this tar locked whole in the age format, https://age-encryption.org/, to a key pair or by a passphrase. `konzilo import` opens it itself: give it the file of the secret key with `--identity <file>`, or type the passphrase when it asks for it. The standard `age` command opens it too, by the secret key or by the passphrase, which it asks for:',
+    'An archive whose file ends in `.age` is this tar locked whole in the [age](https://age-encryption.org/) format, to a key pair or by a passphrase. `konzilo import` opens it itself: give it the file of the secret key with `--identity <file>`, or type the passphrase when it asks for it. The standard `age` command opens it too, by the secret key or by the passphrase, which it asks for, into the tar that is unpacked below:',
     '',
     '```bash',
     `age --decrypt --identity <the file of the secret key> --output ${site}.konzilo <the archive>.age`,
     `age --decrypt --output ${site}.konzilo <the archive>.age`,
-    `tar -x -f ${site}.konzilo`,
     '```',
     '',
     '## Run the site from it',
     '',
+    'Unpack the archive into a folder of its own, and clone the site repository and Konzilo beside it:',
+    '',
     '```bash',
-    `git clone site.bundle ${site}`,
+    `mkdir ${site}-archive && tar -x -f ${site}.konzilo -C ${site}-archive`,
+    `git clone ${site}-archive/site.bundle ${site}`,
     `git clone --branch ${tag} ${CORE_REPOSITORY} konzilo`,
     `cd ${site}`,
     '```',
@@ -107,7 +112,7 @@ export function instructionOf(manifest) {
       '',
       'The archive holds no password and no second factor, so after the import no one of the site\'s people can sign in until they have a password. The first start gives them one of three ways:',
       '',
-      '- On a local copy, at `localhost` or a name under `.localhost`, every person gets the local copy\'s known password, in `local-secrets/account-password`, or their own in `local-secrets/account-password-<name>`, and a second factor, whose code `docker compose run --rm code <name>` prints.',
+      `- On a local copy, at ${LOCAL_NAMES}, ` + 'every person gets the local copy\'s known password, in `local-secrets/account-password`, or their own in `local-secrets/account-password-<name>`, and a second factor, whose code `docker compose run --rm code <name>` prints.',
       '- Elsewhere, where Forgejo sends mail, every person gets a link to choose their own password, and sets up a second factor at their first sign-in.',
       '- Otherwise, give each person a first password with `npx konzilo first-password <name>`, in the site\'s folder while it runs. It prints the password once; pass it on, and the person signs in with it, chooses their own password and sets up a second factor. Once Forgejo sends mail, an Admin can send everyone who has not signed in yet a link from the *Users* page instead.',
       '',

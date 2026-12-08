@@ -23,7 +23,8 @@ export { ArchiveRefusal } from './refusal.js';
 export { FORMAT, FORMAT_STEPS, INSTRUCTION, MANIFEST } from './manifest.js';
 export { LOCKED_EXTENSION } from './lock.js';
 
-const EXTENSION = '.konzilo';
+// What an archive's file ends in, before `.age` where it is locked.
+export const ARCHIVE_EXTENSION = '.konzilo';
 
 // The largest manifest a reading takes, far above one of a site's with every LFS object listed.
 const MANIFEST_LARGEST = 64 * 1024 * 1024;
@@ -33,7 +34,7 @@ const momentOf = (made) => `${new Date(made).toISOString().slice(0, 19)}Z`;
 
 // The name of the file of the archive of `site` made at `made`: `acme-20261208T093805Z.konzilo`,
 // the moment in UTC in ISO 8601's basic form, which every file system takes.
-export const archiveName = (site, made) => `${site}-${momentOf(made).replaceAll(/[-:]/g, '')}${EXTENSION}`;
+export const archiveName = (site, made) => `${site}-${momentOf(made).replaceAll(/[-:]/g, '')}${ARCHIVE_EXTENSION}`;
 
 const sha256 = () => createHash('sha256');
 
@@ -149,24 +150,24 @@ async function members(stream, reader, take) {
   for await (const member of tarMembers(stream)) {
     const { path, type, size, link } = member;
     if (manifest === null) {
-      if (path !== MANIFEST || type !== '0') throw refusal('not-an-archive', `This is not a Konzilo archive: its first member is ${path}, not ${MANIFEST}.`);
-      if (size > MANIFEST_LARGEST) throw refusal('manifest', `The archive's manifest, ${MANIFEST}, is ${size} bytes, too large to be one.`);
+      if (path !== MANIFEST || type !== '0') throw refusal('not-an-archive', `this is not a Konzilo archive: its first member is ${path}, not ${MANIFEST}`);
+      if (size > MANIFEST_LARGEST) throw refusal('manifest', `the archive's manifest, ${MANIFEST}, is ${size} bytes, too large to be one`);
       manifest = manifestFrom(Buffer.concat(await Array.fromAsync(member.content)).toString('utf8'), reader);
       expected = new Map(manifest.parts.map((part) => [part.path, part]));
       continue;
     }
     const where = pathFault(path.replace(/\/$/, '') || '/');
-    if (where === 'absolute') throw refusal('absolute', `The archive holds ${path}, an absolute path, which no archive Konzilo writes holds. Nothing of it is read.`);
-    if (where === 'outside') throw refusal('outside', `The archive holds ${path}, which lies outside the archive's root. Nothing of it is read.`);
-    if (type === '1' || type === '2') throw refusal('link', `The archive holds ${path}, ${MEMBER_KINDS[type]} to ${link}, and an archive Konzilo writes holds no links. Nothing of it is read.`);
-    if (type === '3' || type === '4') throw refusal('device', `The archive holds ${path}, ${MEMBER_KINDS[type]}, which no archive Konzilo writes holds. Nothing of it is read.`);
+    if (where === 'absolute') throw refusal('absolute', `the archive holds ${path}, an absolute path, which no archive Konzilo writes holds. Nothing of it is read`);
+    if (where === 'outside') throw refusal('outside', `the archive holds ${path}, which lies outside the archive's root. Nothing of it is read`);
+    if (type === '1' || type === '2') throw refusal('link', `the archive holds ${path}, ${MEMBER_KINDS[type]} to ${link}, and an archive Konzilo writes holds no links. Nothing of it is read`);
+    if (type === '3' || type === '4') throw refusal('device', `the archive holds ${path}, ${MEMBER_KINDS[type]}, which no archive Konzilo writes holds. Nothing of it is read`);
     if (type === '5') continue;
-    if (type !== '0') throw refusal('kind', `The archive holds ${path}, ${MEMBER_KINDS[type] ?? `a member of the kind ${JSON.stringify(type)}`}, which no archive Konzilo writes holds. Nothing of it is read.`);
+    if (type !== '0') throw refusal('kind', `the archive holds ${path}, ${MEMBER_KINDS[type] ?? `a member of the kind ${JSON.stringify(type)}`}, which no archive Konzilo writes holds. Nothing of it is read`);
     const part = expected.get(path);
-    if (part === undefined) throw refusal(path === MANIFEST ? 'twice' : 'unlisted', path === MANIFEST ? `The archive holds its manifest, ${MANIFEST}, twice. Nothing of it is read.` : `The archive holds ${path}, which its manifest does not name. Nothing of it is read.`);
-    if (seen.has(path)) throw refusal('twice', `The archive holds ${path} twice. Nothing of it is read.`);
+    if (part === undefined) throw refusal(path === MANIFEST ? 'twice' : 'unlisted', path === MANIFEST ? `the archive holds its manifest, ${MANIFEST}, twice. Nothing of it is read.` : `The archive holds ${path}, which its manifest does not name. Nothing of it is read`);
+    if (seen.has(path)) throw refusal('twice', `the archive holds ${path} twice. Nothing of it is read`);
     seen.add(path);
-    if (size !== part.size) throw refusal('size', `${path} in the archive is ${size} bytes, where its manifest says ${part.size}: the archive is damaged. Make it again, or take another copy of it.`);
+    if (size !== part.size) throw refusal('size', `${path} in the archive is ${size} bytes, where its manifest says ${part.size}: the archive is damaged. Make it again, or take another copy of it`);
     const hash = sha256();
     const sink = take ? await take(path) : null;
     try {
@@ -177,11 +178,11 @@ async function members(stream, reader, take) {
     } finally {
       await sink?.close();
     }
-    if (hash.digest('hex') !== part.sha256) throw refusal('digest', `${path} in the archive does not match its SHA-256 in the manifest: the archive is damaged. Make it again, or take another copy of it.`);
+    if (hash.digest('hex') !== part.sha256) throw refusal('digest', `${path} in the archive does not match its SHA-256 in the manifest: the archive is damaged. Make it again, or take another copy of it`);
   }
-  if (manifest === null) throw refusal('not-an-archive', 'This is not a Konzilo archive: it holds nothing.');
+  if (manifest === null) throw refusal('not-an-archive', 'this is not a Konzilo archive: it holds nothing');
   const missing = manifest.parts.filter((part) => !seen.has(part.path)).map((part) => part.path);
-  if (missing.length > 0) throw refusal('missing', `The archive lacks ${missing.join(', ')}, which its manifest names: it is incomplete. Make it again, or take another copy of it.`);
+  if (missing.length > 0) throw refusal('missing', `the archive lacks ${missing.join(', ')}, which its manifest names: it is incomplete. Make it again, or take another copy of it`);
   return manifest;
 }
 
@@ -203,7 +204,7 @@ const checkedOlder = (manifest, reader) => (manifest.format === reader.format ? 
 // refusal, or any failure, leaves nothing written.
 export async function readArchive(source, { into, ...options }) {
   const reader = readerOf(options);
-  if (await stat(into).then(() => true, () => false)) throw refusal('exists', `${into} exists already, and an archive is read into a folder of its own.`);
+  if (await stat(into).then(() => true, () => false)) throw refusal('exists', `${into} exists already, and an archive is read into a folder of its own`);
   const staging = join(dirname(into), `.${basename(into)}.reading-${randomBytes(6).toString('hex')}`);
   await mkdir(staging);
   try {

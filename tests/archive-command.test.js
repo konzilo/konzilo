@@ -14,14 +14,19 @@ import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
+import { exportRequest as exportRequestOf, firstPasswordRequest, importRequest, lockFor, lockWarning, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { projectOf } from '../src/archive/compose-project.js';
+import { targetOf } from '../src/archive/export.js';
 import { refusalOf } from '../src/archive/import.js';
 import { instructionOf } from '../src/archive/instruction.js';
 import { makeKeyPair } from '../src/archive/lock.js';
 import { askPassphrase } from '../src/archive/passphrase.js';
+import { LOCAL_NAMES } from '../src/local-names.js';
 
 const KEY = 'age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq';
+// The folders these tests name, as if they were there.
+const FOLDERS = new Set(['backups/', 'here/']);
+const exportRequest = (args) => exportRequestOf(args, { isFolder: (path) => FOLDERS.has(path) });
 
 test('an archive of the site names its kind and its lock, and the release alone neither', () => {
   assert.deepEqual(exportRequest(['--whole', '--unlocked']), { holds: ['site', 'release'], kind: 'whole', visitorsLeftOnServer: false, lock: { by: 'none' }, file: undefined });
@@ -35,11 +40,44 @@ test('an archive of the site names its kind and its lock, and the release alone 
   assert.throws(() => exportRequest(['--release-only', '--recipient', KEY]), /neither whole nor locked/);
   assert.throws(() => exportRequest(['--release-only', '--site-only']), /not both/);
   assert.throws(() => exportRequest(['--whole', '--unlocked', '--encrypt']), { name: 'UsageError', message: "unknown option '--encrypt'" });
-  assert.throws(() => exportRequest(['--whole', '--unlocked', 'a.konzilo', 'b.konzilo']), /export takes one file or folder, and was given 2: a\.konzilo, b\.konzilo/);
+  assert.throws(() => exportRequest(['--whole', '--unlocked', 'a.konzilo', 'b.konzilo']), /export takes one file or folder, and was given 2: a\.konzilo, b\.konzilo$/);
   assert.deepEqual(importRequest(['acme.konzilo']), { file: 'acme.konzilo', replace: false, identities: [] });
   assert.deepEqual(importRequest(['--replace', '--identity', 'key.txt', 'acme.konzilo.age']), { file: 'acme.konzilo.age', replace: true, identities: ['key.txt'] });
   assert.throws(() => importRequest([]), /archive's file/);
   assert.throws(() => importRequest(['--identity']), /--identity takes the file/);
+});
+
+test('writes an archive only to a file named as an archive is, or into a folder that is there, and never takes a passphrase for a file', () => {
+  assert.equal(exportRequest(['--whole', '--unlocked', 'acme.konzilo']).file, 'acme.konzilo');
+  assert.equal(exportRequest(['--whole', '--recipient', KEY, 'acme.konzilo']).file, 'acme.konzilo');
+  assert.equal(exportRequest(['--whole', '--recipient', KEY, 'acme.konzilo.age']).file, 'acme.konzilo.age');
+  assert.equal(exportRequest(['--release-only', 'here/']).file, 'here/');
+  assert.throws(() => exportRequest(['--whole', '--passphrase', 'hunter2']), (error) => error instanceof UsageError && /a passphrase is typed when konzilo asks for it, and never given on the command line/.test(error.message) && !error.message.includes('hunter2'));
+  assert.throws(() => exportRequest(['--whole', '--unlocked', 'acme.tar']), (error) => error instanceof UsageError && /acme\.tar is neither a file ending in \.konzilo nor a folder that is there$/.test(error.message));
+  assert.throws(() => exportRequest(['--whole', '--unlocked', 'acme.konzilo.age']), /neither a file ending in \.konzilo nor/);
+  assert.throws(() => exportRequest(['--whole', '--recipient', KEY, 'nowhere/']), /nowhere\/ is neither a file ending in \.konzilo or \.konzilo\.age nor a folder that is there/);
+  assert.throws(() => exportRequest(['--release-only', 'pages.age']), /neither a file ending in \.konzilo nor/);
+});
+
+test('gives a locked archive .age after its name, a name given too, and writes over nothing', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-target-'));
+  try {
+    const made = new Date('2026-12-08T09:38:05Z');
+    assert.equal(await targetOf(join(folder, 'acme.konzilo'), 'acme', made, true), join(folder, 'acme.konzilo.age'));
+    assert.equal(await targetOf(join(folder, 'acme.konzilo.age'), 'acme', made, true), join(folder, 'acme.konzilo.age'));
+    assert.equal(await targetOf(join(folder, 'acme.konzilo'), 'acme', made, false), join(folder, 'acme.konzilo'));
+    assert.equal(await targetOf(folder, 'acme', made, true), join(folder, 'acme-20261208T093805Z.konzilo.age'));
+    writeFileSync(join(folder, 'acme.konzilo.age'), '');
+    await assert.rejects(targetOf(join(folder, 'acme.konzilo'), 'acme', made, true), /acme\.konzilo\.age exists already, and an export never writes over a file$/);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('takes what follows -- as no option', () => {
+  assert.equal(exportRequest(['--whole', '--unlocked', '--', '--odd.konzilo']).file, '--odd.konzilo');
+  assert.deepEqual(importRequest(['--', '--odd.konzilo']), { file: '--odd.konzilo', replace: false, identities: [] });
+  assert.deepEqual(firstPasswordRequest(['--', 'anna']), { name: 'anna' });
 });
 
 test('a scrubbed archive is asked for as a whole one is, with its lock, and never beside it', () => {
@@ -56,7 +94,7 @@ test('leaves visitors\' submissions and consent records on the server by a choic
   assert.deepEqual(exportRequest(['--whole', '--unlocked', '--no-visitor-data']), { holds: ['site', 'release'], kind: 'whole', visitorsLeftOnServer: true, lock: { by: 'none' }, file: undefined });
   assert.deepEqual(exportRequest(['--scrubbed', '--recipient', KEY, '--site-only', '--no-visitor-data']), { holds: ['site'], kind: 'scrubbed', visitorsLeftOnServer: true, lock: { by: 'key', recipients: [KEY], files: [] }, file: undefined });
   assert.equal(exportRequest(['--scrubbed', '--unlocked']).visitorsLeftOnServer, false);
-  assert.throws(() => exportRequest(['--release-only', '--no-visitor-data']), (error) => error instanceof UsageError && /The release alone holds only what visitors see.*leave out --no-visitor-data/.test(error.message));
+  assert.throws(() => exportRequest(['--release-only', '--no-visitor-data']), (error) => error instanceof UsageError && /the release alone holds only what visitors see.*leave out --no-visitor-data/.test(error.message));
   assert.match(usageOf('export'), /--no-visitor-data/);
 });
 
@@ -83,20 +121,21 @@ test('takes no passphrase on the command line', () => {
   for (const args of [['--whole', '--passphrase=harbour lantern'], ['--whole', '--passphrase=']]) {
     assert.throws(() => exportRequest(args), (error) => error instanceof UsageError && /never given on the command line/.test(error.message) && !error.message.includes('harbour'));
   }
-  assert.throws(() => importRequest(['--passphrase=harbour', 'acme.konzilo.age']), (error) => /never given on the command line/.test(error.message) && !error.message.includes('harbour'));
-  assert.throws(() => importRequest(['--passphrase', 'acme.konzilo.age']), /asks for the passphrase itself/);
+  for (const args of [['--passphrase=harbour', 'acme.konzilo.age'], ['--passphrase', 'acme.konzilo.age']]) {
+    assert.throws(() => importRequest(args), (error) => error instanceof UsageError && /^import asks for the passphrase itself/.test(error.message) && /never given on the command line/.test(error.message) && !error.message.includes('harbour'));
+  }
 });
 
 test('warns of what a passphrase opens, and of what lies open in an unlocked archive of each kind, as a command line warns', () => {
-  assert.equal(lockWarning({ by: 'passphrase' }, 'whole'), 'warning: whoever has the passphrase can open this archive and read every login and key of the site in it: the accounts\' password hashes, their second factors\' keys, Forgejo\'s keys and the instance\'s token. Give the passphrase only to whoever is to open the archive, and never send it with the file.');
+  assert.equal(lockWarning({ by: 'passphrase' }, 'whole'), 'warning: whoever has the passphrase can open this archive and read every login and key of the site in it: the accounts\' password hashes, their second factors\' keys, Forgejo\'s keys and the instance\'s token. Give the passphrase only to whoever is to open the archive, and never send it with the file');
   assert.match(lockWarning({ by: 'passphrase' }, 'scrubbed'), /^warning: whoever has the passphrase can open this archive and read the personal data in it/);
-  assert.equal(lockWarning({ by: 'none' }, 'whole'), 'warning: this archive is not locked, so whoever has the file can read every login and key of the site in it: the accounts\' password hashes, their second factors\' keys, Forgejo\'s keys and the instance\'s token. Keep the file as safe as a password, or lock it with --recipient or --passphrase.');
-  assert.equal(lockWarning({ by: 'none' }, 'scrubbed'), 'warning: this archive is not locked, so whoever has the file can read the personal data in it: visitors\' submissions and consent records, and the names and e-mail addresses of the site\'s people. Keep the file as safe as personal data, or lock it with --recipient or --passphrase.');
+  assert.equal(lockWarning({ by: 'none' }, 'whole'), 'warning: this archive is not locked, so whoever has the file can read every login and key of the site in it: the accounts\' password hashes, their second factors\' keys, Forgejo\'s keys and the instance\'s token. Keep the file as safe as a password, or lock it with --recipient or --passphrase');
+  assert.equal(lockWarning({ by: 'none' }, 'scrubbed'), 'warning: this archive is not locked, so whoever has the file can read the personal data in it: visitors\' submissions and consent records, and the names and e-mail addresses of the site\'s people. Keep the file as safe as personal data, or lock it with --recipient or --passphrase');
   assert.equal(lockWarning({ by: 'key', recipients: [KEY], files: [] }, 'whole'), null);
 });
 
 test('warns of no visitors\' data where the export left it on the server', () => {
-  assert.equal(lockWarning({ by: 'none' }, 'scrubbed', { visitorsLeftOnServer: true }), 'warning: this archive is not locked, so whoever has the file can read the personal data in it: the names and e-mail addresses of the site\'s people. Keep the file as safe as personal data, or lock it with --recipient or --passphrase.');
+  assert.equal(lockWarning({ by: 'none' }, 'scrubbed', { visitorsLeftOnServer: true }), 'warning: this archive is not locked, so whoever has the file can read the personal data in it: the names and e-mail addresses of the site\'s people. Keep the file as safe as personal data, or lock it with --recipient or --passphrase');
   assert.match(lockWarning({ by: 'passphrase' }, 'scrubbed', { visitorsLeftOnServer: true }), /read the personal data in it: the names and e-mail addresses of the site's people\. Give/);
   assert.equal(lockWarning({ by: 'none' }, 'whole', { visitorsLeftOnServer: true }), lockWarning({ by: 'none' }, 'whole'));
 });
@@ -132,18 +171,41 @@ test('names a command or an option it does not know, with a hint, and exits 2, a
   assert.equal(bare.status, 2);
   assert.equal(bare.stdout, '');
   assert.match(bare.stderr, /^Usage, in a site's folder:/);
-  for (const [args, said] of [
-    [['foo'], "konzilo: unknown command 'foo'"],
-    [['--x'], "konzilo: unknown option '--x'"],
-    [['export', '--whole', '--unlocked', '--x'], "konzilo: unknown option '--x'"],
-    [['import', '--x', 'acme.konzilo'], "konzilo: unknown option '--x'"],
-    [['import'], "konzilo: import takes the archive's file."],
+  for (const [args, said, help] of [
+    [['foo'], "konzilo: unknown command 'foo'", 'konzilo --help'],
+    [['--x'], "konzilo: unknown option '--x'", 'konzilo --help'],
+    [['export', '--whole', '--unlocked', '--x'], "konzilo: unknown option '--x'", 'konzilo export --help'],
+    [['import', '--x', 'acme.konzilo'], "konzilo: unknown option '--x'", 'konzilo import --help'],
+    [['import'], "konzilo: import takes the archive's file", 'konzilo import --help'],
+    [['first-password'], 'konzilo: first-password takes the name of the person, their account in Forgejo', 'konzilo first-password --help'],
+    [['export', '--whole', '--unlocked', '--', '-h'], 'konzilo: -h is neither a file ending in .konzilo nor a folder that is there', 'konzilo export --help'],
   ]) {
     const run = konzilo(args);
     assert.equal(run.status, 2, args.join(' '));
     assert.equal(run.stdout, '');
-    assert.equal(run.stderr, `${said}\nTry 'konzilo --help' for more information.\n`);
+    assert.equal(run.stderr, `${said}\nTry '${help}' for more information.\n`);
   }
+});
+
+test('prints the core\'s version for --version, and exits 0', () => {
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  for (const args of [['--version'], ['export', '--version']]) {
+    const run = konzilo(args);
+    assert.equal(run.status, 0, args.join(' '));
+    assert.equal(run.stderr, '');
+    assert.equal(run.stdout, `${version}\n`);
+  }
+});
+
+test('says each refusal of a request as GNU says a diagnostic: lowercase after its name, with no full stop at the end', () => {
+  for (const args of [
+    ['--unlocked'], ['--whole'], ['--whole', '--scrubbed', '--unlocked'], ['--whole', '--passphrase', '--unlocked'], ['--release-only', '--site-only'],
+    ['--release-only', '--unlocked'], ['--whole', '--recipient'], ['--whole', '--recipient', 'not-a-key'], ['--whole', '--passphrase=x'],
+  ]) {
+    assert.throws(() => exportRequest(args), (error) => error instanceof UsageError && /^[a-z-]/.test(error.message) && !error.message.endsWith('.'), args.join(' '));
+  }
+  for (const args of [[], ['a', 'b'], ['--identity']]) assert.throws(() => importRequest(args), (error) => /^[a-z-]/.test(error.message) && !error.message.endsWith('.'), args.join(' '));
+  for (const args of [['anna', 'ebba'], ['not a name']]) assert.throws(() => firstPasswordRequest(args), (error) => /^[a-z"]/.test(error.message) && !error.message.endsWith('.'), args.join(' '));
 });
 
 test('refuses in plain words, with no stack, outside a site\'s folder', () => {
@@ -151,7 +213,8 @@ test('refuses in plain words, with no stack, outside a site\'s folder', () => {
   try {
     const run = konzilo(['export', '--release-only'], folder);
     assert.equal(run.status, 1, run.stderr);
-    assert.match(run.stderr, /^konzilo: (?:This folder's Compose project cannot be read|Docker is not installed here)/);
+    assert.match(run.stderr, /^konzilo: (?:this folder's Compose project cannot be read|Docker is not installed here)/);
+    assert.doesNotMatch(run.stderr, /\.\n$/, 'no full stop at the end');
     assert.doesNotMatch(run.stderr, /^\s+at /m, 'no stack');
     assert.doesNotMatch(run.stderr, /konzilo: konzilo/);
   } finally {
@@ -215,9 +278,10 @@ test('refuses, before anything changes, what an import cannot take', () => {
 
 test('the instruction says what each part is, how to run and check the site, and what it leaves out', () => {
   const text = instructionOf(manifest());
-  for (const said of ['site.bundle', 'forgejo/forgejo.db', 'forgejo/lfs/<ID>', 'forgejo/keys/', 'state/', 'service/service.sqlite', 'release/', 'git clone site.bundle acme', 'git clone --branch v0.32.0 https://github.com/konzilo/konzilo.git', 'npx konzilo import', 'docker compose up --wait', 'sign in', 'Send a form', 'static web host', 'a form says that it was not sent', 'What it leaves out', 'https://registry.npmjs.org/', 'belongs to whoever runs this machine', 'age --decrypt --identity', '--identity <file>', 'type the passphrase when it asks', '`sha256sum <part>` on Linux, or `shasum -a 256 <part>` on macOS', '- `forgejo/avatars/` and `forgejo/repo-avatars/`: ']) {
+  for (const said of ['site.bundle', 'forgejo/forgejo.db', 'forgejo/lfs/<ID>', 'forgejo/keys/', 'state/', 'service/service.sqlite', 'release/', 'mkdir acme-archive && tar -x -f acme.konzilo -C acme-archive', 'git clone acme-archive/site.bundle acme', 'git clone --branch v0.32.0 https://github.com/konzilo/konzilo.git', 'npx konzilo import', 'docker compose up --wait', 'sign in', 'Send a form', 'static web host', 'a form says that it was not sent', 'What it leaves out', 'https://registry.npmjs.org/', 'belongs to whoever runs this machine', 'age --decrypt --identity', '--identity <file>', 'type the passphrase when it asks', '`sha256sum <part>` on Linux, or `shasum -a 256 <part>` on macOS', '- `forgejo/avatars/` and `forgejo/repo-avatars/`: ']) {
     assert.ok(text.includes(said), said);
   }
+  assert.doesNotMatch(text, /^tar -x -f \S+$/m, 'unpacked into a folder of its own');
   const alone = instructionOf(manifest({ kind: 'release', holds: ['release'] }));
   assert.match(alone, /cannot be imported/);
   assert.ok(!alone.includes('site.bundle'));
@@ -229,7 +293,13 @@ test('the instruction of a scrubbed archive says how people get in, and what an 
   for (const said of ['holds no password', 'npx konzilo first-password <name>', 'choose their own password', 'sets up a second factor', 'a link', 'local copy', 'local-secrets/account-password', 'docker compose run --rm code <name>', '*Mail*', '*Sources*']) {
     assert.ok(text.includes(said), said);
   }
+  assert.ok(text.includes(`On a local copy, at ${LOCAL_NAMES}, `), 'the local names, as the core knows them');
   assert.ok(!text.includes('forgejo/keys/'), 'no keys');
+  for (const one of [text, instructionOf(manifest()), instructionOf(manifest({ kind: 'release', holds: ['release'] }))]) {
+    const prose = one.replace(/```[^]*?```/g, '').replace(/`[^`]*`/g, '').replace(/\[[^\]]*\]\([^)]*\)/g, '').replace(/<https?:\/\/[^>]*>/g, '');
+    assert.doesNotMatch(prose, /https?:\/\//, 'every address in prose a Markdown link');
+  }
+  assert.ok(text.includes('[age](https://age-encryption.org/)'));
   assert.ok(!instructionOf(manifest()).includes('first-password'), 'a whole archive\'s people sign in as before');
 });
 
@@ -248,7 +318,8 @@ test('a new site keeps an archive written in its folder out of its repository', 
   assert.ok(ignored.includes('*.konzilo.age'));
 });
 
-// A terminal as askPassphrase() reads one, whose person types each of `lines` once asked.
+// A terminal as askPassphrase() reads one, whose person types each of `lines` once asked, a line
+// given as a list of chunks arriving one after another.
 function terminal(lines) {
   const input = new PassThrough();
   const output = new PassThrough();
@@ -257,7 +328,7 @@ function terminal(lines) {
   let said = '';
   output.on('data', (chunk) => {
     said += chunk;
-    if (said.endsWith(': ')) input.write(lines.shift());
+    if (said.endsWith(': ')) for (const chunk of [lines.shift()].flat()) input.write(chunk);
   });
   return { input, output, modes, said: () => said, closed: false, close() { this.closed = true; } };
 }
@@ -274,6 +345,17 @@ test('asks for a passphrase at the terminal, unseen, twice where it locks, and r
   await assert.rejects(askPassphrase({ confirm: true, terminal: terminal(['\r']) }), /empty passphrase locks nothing/);
   await assert.rejects(askPassphrase({ terminal: terminal(['harb\u0003']) }), (error) => error.interrupted === true);
   await assert.rejects(askPassphrase({ none: 'No terminal here.', terminal: null }), /No terminal here/);
+});
+
+test('leaves out every key that sends an escape sequence, an arrow key\'s or a function key\'s, even split between reads', async () => {
+  assert.equal(await askPassphrase({ terminal: terminal(['harbour\u001b[D \u001b[1;5Clantern\u001bOB\u001b[15~\r']) }), 'harbour lantern');
+  assert.equal(await askPassphrase({ terminal: terminal([['harbour\u001b', '[', 'A lan', 'tern\u001bO', 'P\r']]) }), 'harbour lantern');
+});
+
+test('reads a character typed in more than one byte whole, even split between reads', async () => {
+  const typed = Buffer.from('hamnens lykta åäö\r');
+  const at = typed.indexOf(0xc3) + 1;
+  assert.equal(await askPassphrase({ terminal: terminal([[typed.subarray(0, at), typed.subarray(at)]]) }), 'hamnens lykta åäö');
 });
 
 test('reads the lock an export asks for, and what opens an archive at an import', async () => {

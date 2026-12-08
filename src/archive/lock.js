@@ -32,8 +32,8 @@ const keyLines = (text) => text.split(/\r?\n/).map((line) => line.trim()).filter
 // The secret keys in `text`, a file of them as `age-keygen` writes one, named `file` in a refusal.
 export function identitiesIn(text, file) {
   const lines = keyLines(text);
-  if (lines.some((line) => line.startsWith('age1'))) throw new ArchiveRefusal('identity', `${file} holds a public key, which locks an archive. The secret key, AGE-SECRET-KEY-1…, opens it.`);
-  if (lines.length === 0 || lines.some((line) => !line.startsWith('AGE-SECRET-KEY-'))) throw new ArchiveRefusal('identity', `${file} holds no secret key that age reads, a line AGE-SECRET-KEY-1…, as age-keygen writes it.`);
+  if (lines.some((line) => line.startsWith('age1'))) throw new ArchiveRefusal('identity', `${file} holds a public key, which locks an archive. The secret key, AGE-SECRET-KEY-1…, opens it`);
+  if (lines.length === 0 || lines.some((line) => !line.startsWith('AGE-SECRET-KEY-'))) throw new ArchiveRefusal('identity', `${file} holds no secret key that age reads, a line AGE-SECRET-KEY-1…, as age-keygen writes it`);
   return lines;
 }
 
@@ -51,10 +51,10 @@ export function recipientFault(recipient) {
 // The public keys in `text`, a file of them as age reads one, named `file` in a refusal.
 export function recipientsIn(text, file) {
   const lines = keyLines(text);
-  if (lines.length === 0) throw new ArchiveRefusal('recipient', `${file} holds no public key, a line age1…, as age-keygen prints it.`);
+  if (lines.length === 0) throw new ArchiveRefusal('recipient', `${file} holds no public key, a line age1…, as age-keygen prints it`);
   for (const line of lines) {
     const fault = recipientFault(line);
-    if (fault) throw new ArchiveRefusal('recipient', `${file} holds a line that cannot lock an archive: ${fault}.`);
+    if (fault) throw new ArchiveRefusal('recipient', `${file} holds a line that cannot lock an archive: ${fault}`);
   }
   return lines;
 }
@@ -104,9 +104,10 @@ export async function lockedWriter(handle, lock) {
   };
 }
 
-const LOCKED_TO_KEY = 'This archive is locked to a key pair, and opens with its secret key: give the file that holds it with --identity.';
-const LOCKED_BY_PASSPHRASE = 'This archive is locked by a passphrase, and opens with it, typed when konzilo asks for it.';
-const damaged = () => new ArchiveRefusal('damaged', 'The archive is damaged: a part of it does not match what it was locked with. Make it again, or take another copy of it.');
+// What an archive locked to a key pair, read without its secret key, is refused with.
+export const LOCKED_TO_KEY = 'this archive is locked to a key pair, and opens with its secret key: give the file that holds it with --identity';
+const LOCKED_BY_PASSPHRASE = 'this archive is locked by a passphrase, and opens with it, typed when konzilo asks for it';
+const damaged = () => new ArchiveRefusal('damaged', 'the archive is damaged: a part of it does not match what it was locked with. Make it again, or take another copy of it');
 
 // The bytes of the archive in `file`, unlocked by `unlock`, { identities } or { passphrase }, where
 // it is locked: { chunks, finish(), close() }. `chunks` gives them; `finish()`, once the tar is
@@ -134,8 +135,8 @@ export async function archiveBytes(file, unlock) {
   } catch {
     await source.cancel().catch(() => {});
     throw lock.by === 'passphrase'
-      ? new ArchiveRefusal('wrong-passphrase', 'This archive does not open with the passphrase given: the passphrase is wrong, or the archive\'s beginning is damaged.')
-      : new ArchiveRefusal('wrong-key', 'This archive does not open with the secret key given: it is locked to another key, or its beginning is damaged.');
+      ? new ArchiveRefusal('wrong-passphrase', 'this archive does not open with the passphrase given: the passphrase is wrong, or the archive\'s beginning is damaged')
+      : new ArchiveRefusal('wrong-key', 'this archive does not open with the secret key given: it is locked to another key, or its beginning is damaged');
   }
   const reader = plain.getReader();
   let done = false;

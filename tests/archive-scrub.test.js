@@ -14,7 +14,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 
 import { ExportRefusal, steps } from '../src/archive/export.js';
-import { FORGEJO_SCRUB, scrubForgejoDatabase, scrubServiceData, SERVICE_SCRUB } from '../src/archive/scrub.js';
+import { FORGEJO_SCRUB, scrubForgejoDatabase, scrubServiceData, SERVICE_SCRUB, SERVICE_SETTINGS } from '../src/archive/scrub.js';
+import { checkMailSettings } from '../src/service/mail-settings.js';
+import { ADAPTERS, FAILURE_SETTING, MAIL_SETTING } from '../src/service/mail.js';
 import { openStore } from '../src/service/store.js';
 import { secretsIn } from './lib/secrets.js';
 
@@ -50,6 +52,7 @@ const FORGEJO_TABLES = `
   CREATE TABLE action (id INTEGER PRIMARY KEY, user_id INTEGER, op_type INTEGER, act_user_id INTEGER, repo_id INTEGER, ref_name TEXT, content TEXT);
   CREATE TABLE team (id INTEGER PRIMARY KEY, org_id INTEGER, lower_name TEXT, name TEXT);
   CREATE TABLE team_user (id INTEGER PRIMARY KEY, org_id INTEGER, team_id INTEGER, uid INTEGER);
+  CREATE TABLE user_setting (id INTEGER PRIMARY KEY, user_id INTEGER, setting_key TEXT, setting_value TEXT);
 `;
 
 const PASSWORD_HASH = 'a3f1c2d4e5b6a7980123456789abcdef0123456789abcdef0123456789abcdef';
@@ -67,6 +70,7 @@ const SECRETS = {
   code: 'oauth-authorization-code-4711',
   session: 'session-of-anna-4711-cookie',
   hookSecret: 'webhook-secret-4711-harbour',
+  privatePem: '-----BEGIN RSA PRIVATE KEY-----\nMIIEactivitypub4711privatekey\n-----END RSA PRIVATE KEY-----',
 };
 
 function forgejoDatabase() {
@@ -89,6 +93,9 @@ function forgejoDatabase() {
   database.prepare("INSERT INTO action VALUES (1, 2, 5, 2, 1, 'refs/heads/main', '{\"Commits\":[{\"Sha1\":\"abc\"}]}')").run();
   database.prepare("INSERT INTO team VALUES (1, 4, 'admins', 'admins')").run();
   database.prepare('INSERT INTO team_user VALUES (1, 4, 1, 2)').run();
+  database.prepare("INSERT INTO user_setting VALUES (1, 2, 'activitypub.priv_pem', ?)").run(SECRETS.privatePem);
+  database.prepare("INSERT INTO user_setting VALUES (2, 2, 'activitypub.pub_pem', '-----BEGIN PUBLIC KEY-----')").run();
+  database.prepare("INSERT INTO user_setting VALUES (3, 2, 'issue.hidden_comment_types', '256')").run();
   database.close();
   return file;
 }
@@ -101,6 +108,12 @@ test('a scrub of Forgejo\'s database leaves nothing that logs in, resets a login
   for (const table of ['two_factor', 'webauthn_credential', 'access_token', 'forgejo_auth_token', 'oauth2_grant', 'oauth2_authorization_code', 'session', 'webhook', 'hook_task']) {
     assert.deepEqual(rowsOf(file, `SELECT * FROM ${table}`), [], table);
   }
+});
+
+test('a scrub of Forgejo\'s database takes the ActivityPub key pair out of the accounts\' settings, both halves, and keeps every other setting', () => {
+  const file = forgejoDatabase();
+  scrubForgejoDatabase(file);
+  assert.deepEqual(rowsOf(file, 'SELECT user_id, setting_key, setting_value FROM user_setting'), [{ user_id: 2, setting_key: 'issue.hidden_comment_types', setting_value: '256' }]);
 });
 
 test('a scrub of Forgejo\'s database keeps every account\'s name, full name and address, the teams, who pushed what and the OAuth clients, and marks no one signed in', () => {
@@ -149,6 +162,7 @@ function serviceData() {
   const file = fileIn('service.sqlite');
   const store = openStore(file);
   store.setSetting('mail', { adapter: 'smtp', smtp: { host: 'smtp.example.com', port: 587, security: 'starttls', username: 'site', password: SERVICE_SECRETS.mail, sender: 'site@example.com' } });
+  store.setSetting('mail-failure', { at: '2026-12-01T00:00:00.000Z', kind: 'auth', reply: '535 Authentication failed' });
   store.close();
   const database = new DatabaseSync(file);
   database.exec('PRAGMA secure_delete = OFF');
@@ -194,6 +208,40 @@ test('a scrub of the service\'s data keeps the mail\'s other settings, each sour
   store.close();
 });
 
+test('a scrub of the service\'s data keeps the last mail that could not be sent', () => {
+  const { file } = serviceData();
+  scrubServiceData(file, { sources: SOURCES });
+  assert.deepEqual(rowsOf(file, "SELECT value FROM setting WHERE name = 'mail-failure'").map(({ value }) => JSON.parse(value)), [{ at: '2026-12-01T00:00:00.000Z', kind: 'auth', reply: '535 Authentication failed' }]);
+});
+
+test('the service\'s settings list names every setting the service keeps, every key of each, and every mail adapter\'s', () => {
+  assert.deepEqual(Object.keys(SERVICE_SETTINGS).sort(), [FAILURE_SETTING, MAIL_SETTING].sort());
+  for (const adapter of ADAPTERS.filter((one) => one !== 'none')) assert.ok(Object.hasOwn(SERVICE_SETTINGS[MAIL_SETTING], adapter), adapter);
+  const file = fileIn('service.sqlite');
+  const store = openStore(file);
+  const checked = checkMailSettings({ adapter: 'smtp', smtp: { host: 'smtp.example.com', port: 587, security: 'starttls', username: 'site', password: 'x', sender: 'site@example.com' } }, { store, forms: {} });
+  store.setSetting(MAIL_SETTING, checked.mail);
+  store.close();
+  assert.deepEqual(scrubServiceData(file, { sources: {} }), { unknown: [] });
+});
+
+test('a scrub refuses a setting, or a key of one, its list does not know, changing nothing', () => {
+  for (const [name, value, unknown] of [
+    ['colour-scheme', { dark: true }, ['setting.colour-scheme']],
+    ['mail', { adapter: 'smtp', smtp: { host: 'h', password: 'p', token: 'oauth-token-4711' } }, ['setting.mail.smtp.token']],
+    ['mail', { adapter: 'api', api: { key: 'api-key-4711' } }, ['setting.mail.api']],
+    ['mail', { adapter: 'smtp', smtp: 'smtp://site:password@smtp.example.com' }, ['setting.mail.smtp']],
+  ]) {
+    const { file } = serviceData();
+    const database = new DatabaseSync(file);
+    database.prepare('INSERT INTO setting (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value').run(name, JSON.stringify(value));
+    database.close();
+    const before = readFileSync(file);
+    assert.deepEqual(scrubServiceData(file, { sources: SOURCES }), { unknown }, name);
+    assert.ok(readFileSync(file).equals(before), `${name}: nothing changed`);
+  }
+});
+
 test('a scrub refuses a table of the service\'s its list does not know', () => {
   const { file } = serviceData();
   const database = new DatabaseSync(file);
@@ -230,5 +278,5 @@ test('the export refuses a table either list does not know, naming it and what t
   const database = new DatabaseSync(join(parts, 'forgejo/forgejo.db'));
   database.exec('CREATE TABLE mystery_credential (value TEXT)');
   database.close();
-  await assert.rejects(steps.scrub({ folder: site, parts }), (error) => error instanceof ExportRefusal && /Forgejo's database holds mystery_credential, a table the scrub does not know/.test(error.message) && /src\/archive\/scrub\.js/.test(error.message));
+  await assert.rejects(steps.scrub({ folder: site, parts }), (error) => error instanceof ExportRefusal && /^Forgejo's database holds mystery_credential, which the scrub's list does not name/.test(error.message) && /src\/archive\/scrub\.js/.test(error.message) && !error.message.endsWith('.'));
 });

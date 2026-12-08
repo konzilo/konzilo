@@ -1,7 +1,9 @@
 // The search for secrets at every depth (tests/lib/secrets.js), which the test that a scrubbed
 // archive holds none stands on: it finds a value as typed, in hex and in base64 or base64url
 // wherever it falls, in a tar's member, a SQLite file's free page, a Git object a bundle holds
-// deflated or as a delta, and a compressed member, and finds nothing where none is.
+// deflated or as a delta, a compressed member, a ZIP's member, a PDF's deflated stream, a PNG's
+// image data and compressed text, and Brotli no name says is there, and finds nothing where none
+// is.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -10,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
-import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib';
+import { brotliCompressSync, crc32, deflateRawSync, deflateSync, gzipSync } from 'node:zlib';
 
 import { secretsIn } from './lib/secrets.js';
 import { tar } from './lib/tar.js';
@@ -78,4 +80,99 @@ test('finds it in a Git object a bundle holds deflated, and in one stored as a d
   const where = found(bundle);
   assert.equal(where.length, 1);
   assert.match(where[0], /^raw \{[0-9a-f]{40}\}$/);
+});
+
+// A ZIP of `members`, each { name, body, deflated }, as a word processor's document is one, with
+// sizes in a data descriptor after each member, as a writer that streams leaves them.
+function zip(members) {
+  const locals = [];
+  const central = [];
+  let at = 0;
+  for (const { name, body, deflated = true } of members) {
+    const plain = Buffer.from(body);
+    const data = deflated ? deflateRawSync(plain) : plain;
+    const named = Buffer.from(name);
+    const head = Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50, 0);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt16LE(0x08, 6);
+    head.writeUInt16LE(deflated ? 8 : 0, 8);
+    head.writeUInt16LE(named.length, 26);
+    const descriptor = Buffer.alloc(16);
+    descriptor.writeUInt32LE(0x08074b50, 0);
+    descriptor.writeUInt32LE(crc32(plain), 4);
+    descriptor.writeUInt32LE(data.length, 8);
+    descriptor.writeUInt32LE(plain.length, 12);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt16LE(20, 4);
+    entry.writeUInt16LE(20, 6);
+    entry.writeUInt16LE(0x08, 8);
+    entry.writeUInt16LE(deflated ? 8 : 0, 10);
+    entry.writeUInt32LE(crc32(plain), 16);
+    entry.writeUInt32LE(data.length, 20);
+    entry.writeUInt32LE(plain.length, 24);
+    entry.writeUInt16LE(named.length, 28);
+    entry.writeUInt32LE(at, 42);
+    const local = Buffer.concat([head, named, data, descriptor]);
+    locals.push(local);
+    central.push(Buffer.concat([entry, named]));
+    at += local.length;
+  }
+  const directory = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(members.length, 8);
+  end.writeUInt16LE(members.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...locals, directory, end]);
+}
+
+test('finds it in a ZIP\'s member, deflated or stored, by its name', () => {
+  const docx = zip([{ name: '[Content_Types].xml', body: '<Types/>' }, { name: 'word/document.xml', body: `<w:t>${SECRET}</w:t>` }, { name: 'stored.txt', body: `plain ${SECRET}`, deflated: false }]);
+  const where = found(tar([{ name: 'forgejo/lfs/4f2a', body: docx }]));
+  for (const one of ['raw /forgejo/lfs/4f2a/word/document.xml', 'raw /forgejo/lfs/4f2a/stored.txt']) assert.ok(where.includes(one), `${one} in ${where.join(', ')}`);
+});
+
+test('finds it in a PDF\'s stream deflated by FlateDecode', () => {
+  const content = deflateSync(Buffer.from(`BT /F1 12 Tf (${SECRET}) Tj ET`));
+  const pdf = Buffer.concat([
+    Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Length 5 >>\nstream\nplain\nendstream\nendobj\n2 0 obj\n<< /Length ${content.length} /Filter /FlateDecode >>\nstream\n`),
+    content,
+    Buffer.from('\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n'),
+  ]);
+  assert.ok(!pdf.includes(Buffer.from(SECRET)), 'deflated in the PDF');
+  assert.deepEqual(found(pdf), ['raw #2(FlateDecode)']);
+});
+
+// A PNG's chunk of `type` holding `data`.
+function chunk(type, data) {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const named = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+  const sum = Buffer.alloc(4);
+  sum.writeUInt32BE(crc32(named));
+  return Buffer.concat([length, named, sum]);
+}
+
+test('finds it in a PNG\'s image data, its IDAT chunks taken together, and in its compressed text', () => {
+  const image = deflateSync(Buffer.concat([Buffer.alloc(40), Buffer.from(SECRET), Buffer.alloc(40)]));
+  const half = Math.floor(image.length / 2);
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', Buffer.alloc(13)),
+    chunk('zTXt', Buffer.concat([Buffer.from('Comment\0\0'), deflateSync(Buffer.from(`note: ${SECRET}`))])),
+    chunk('IDAT', image.subarray(0, half)),
+    chunk('IDAT', image.subarray(half)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+  assert.deepEqual(found(png).sort(), ['raw (IDAT)', 'raw (zTXt)']);
+});
+
+test('finds it in Brotli that no name says is there, as an LFS object with none, and leaves alone what is no Brotli', () => {
+  const page = brotliCompressSync(Buffer.from(`<main>${'<p>The harbour at dusk.</p>'.repeat(80)}<p>${SECRET}</p></main>`));
+  assert.ok(!page.includes(Buffer.from(SECRET)), 'compressed in the object');
+  const where = found(tar([{ name: 'forgejo/lfs/9c1e', body: page }, { name: 'forgejo/lfs/77aa', body: Buffer.from('nothing compressed here at all') }]));
+  assert.deepEqual(where, ['raw /forgejo/lfs/9c1e(brotli)']);
 });

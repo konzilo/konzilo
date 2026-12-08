@@ -88,7 +88,7 @@ export function compareVersions(a, b) {
 
 export const isVersion = (value) => versionParts(value) !== null;
 
-const unreadable = (what) => new ArchiveRefusal('manifest', `The archive's manifest, ${MANIFEST}, cannot be read: ${what}. The archive was not made by Konzilo, or it is damaged.`);
+const unreadable = (what) => new ArchiveRefusal('manifest', `the archive's manifest, ${MANIFEST}, cannot be read: ${what}. The archive was not made by Konzilo, or it is damaged`);
 
 // The manifest in `text`, checked as far as every format keeps it, against the reader's `format`
 // and the versions of its core and of the Forgejo it pins: a manifest of a newer format, or from a
@@ -103,15 +103,15 @@ export function manifestFrom(text, { format, core, forgejo }) {
   if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)) throw unreadable('it is not an object');
   if (!Number.isInteger(manifest.format) || manifest.format < 1) throw unreadable('its format is not a whole number');
   if (manifest.format > format) {
-    throw new ArchiveRefusal('newer-format', `This archive is of format ${manifest.format}, newer than format ${format}, the newest this Konzilo, ${core}, reads. Import it with the core that made it${isVersion(manifest.core) ? `, ${manifest.core},` : ''} or a later one.`);
+    throw new ArchiveRefusal('newer-format', `this archive is of format ${manifest.format}, newer than format ${format}, the newest this Konzilo, ${core}, reads. Import it with the core that made it${isVersion(manifest.core) ? `, ${manifest.core},` : ''} or a later one`);
   }
   if (!isVersion(manifest.core)) throw unreadable('it names no version of the core that made it');
   if (!isVersion(manifest.forgejo)) throw unreadable('it names no version of the Forgejo that made it');
   if (compareVersions(manifest.core, core) > 0) {
-    throw new ArchiveRefusal('newer-core', `This archive was made by Konzilo ${manifest.core}, newer than this one, ${core}, and the service's data only goes forward. Raise the site's core to ${manifest.core} or later, and import it then.`);
+    throw new ArchiveRefusal('newer-core', `this archive was made by Konzilo ${manifest.core}, newer than this one, ${core}, and the service's data only goes forward. Raise the site's core to ${manifest.core} or later, and import it then`);
   }
   if (compareVersions(manifest.forgejo, forgejo) > 0) {
-    throw new ArchiveRefusal('newer-forgejo', `This archive was made with Forgejo ${manifest.forgejo}, newer than ${forgejo}, the one this Konzilo pins, and Forgejo's database only goes forward. Import it with a core that pins Forgejo ${manifest.forgejo} or later.`);
+    throw new ArchiveRefusal('newer-forgejo', `this archive was made with Forgejo ${manifest.forgejo}, newer than ${forgejo}, the one this Konzilo pins, and Forgejo's database only goes forward. Import it with a core that pins Forgejo ${manifest.forgejo} or later`);
   }
   const fault = partsFault(manifest.parts);
   if (fault) throw unreadable(fault);

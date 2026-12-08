@@ -3,12 +3,14 @@
 // their key kept, and how the seed puts each in the team of their role.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, test } from 'node:test';
 
 import { enrolSecondFactor } from '../src/forgejo.js';
 import { FEED_READER } from '../src/format/feed-post.js';
-import { CORE_ACCOUNTS, keyFileOf, MACHINE_ACCOUNTS, passwordFilesOf, peopleOf, putInRoleTeam, seedPeople } from '../src/people.js';
+import { CORE_ACCOUNTS, forgetKey, keyFileOf, MACHINE_ACCOUNTS, passwordFilesOf, peopleOf, putInRoleTeam, seedPeople } from '../src/people.js';
 import { totp } from '../src/totp.js';
 
 // The accounts the seed makes for its programs, which no person may take, and which the *Users*
@@ -156,6 +158,23 @@ test('reads a person\'s password from a file of their own first, then from the o
   assert.deepEqual(passwordFilesOf('ebba'), ['account-password-ebba', 'account-password']);
   assert.deepEqual(passwordFilesOf('Ebba.Holm'), ['account-password-ebba.holm', 'account-password']);
   assert.throws(() => passwordFilesOf('../instance'), /is no account's name/);
+});
+
+test('forgets a person\'s key in state, the account-totp of the account it names or theirs in people/, and nothing else', () => {
+  const state = mkdtempSync(join(tmpdir(), 'konzilo-people-state-'));
+  try {
+    mkdirSync(join(state, 'people'), { recursive: true });
+    for (const file of ['account-name', 'account-totp', 'people/anna-totp', 'people/ebba-totp', 'instance-totp']) writeFileSync(join(state, file), 'x\n');
+    writeFileSync(join(state, 'account-name'), 'Ebba\n');
+    assert.deepEqual(forgetKey(state, 'Anna'), { forgot: true });
+    assert.ok(!existsSync(join(state, 'people/anna-totp')));
+    assert.deepEqual(forgetKey(state, 'ebba'), { forgot: true });
+    assert.ok(!existsSync(join(state, 'account-totp')));
+    assert.deepEqual(forgetKey(state, 'ines'), { forgot: false });
+    assert.ok(existsSync(join(state, 'people/ebba-totp')) && existsSync(join(state, 'instance-totp')));
+  } finally {
+    rmSync(state, { recursive: true, force: true });
+  }
 });
 
 // Forgejo as the seed meets it, as a stand-in keeps it: its accounts, each with its password and

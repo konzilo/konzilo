@@ -82,7 +82,7 @@ export const filePadding = (size) => Buffer.alloc(padding(size));
 // What ends a tar: two empty blocks.
 export const END = Buffer.alloc(BLOCK * 2);
 
-const damaged = (what) => new ArchiveRefusal('damaged', `The archive is damaged: ${what}. Make it again, or take another copy of it.`);
+const damaged = (what) => new ArchiveRefusal('damaged', `the archive is damaged: ${what}. Make it again, or take another copy of it`);
 
 // The bytes of a stream, taken as many at a time as the reader asks for.
 class Bytes {

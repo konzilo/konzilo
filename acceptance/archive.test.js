@@ -16,9 +16,12 @@
 // the scheduled post is still scheduled, and the data source's next run changes its post rather
 // than writing another. The first project is then exported scrubbed, and no value that logs in,
 // resets a login or opens something is left at any depth, as typed or as each place stored it,
-// while the list of Forgejo's tables the scrub knows is the pinned Forgejo's own; imported into a
-// third project, a local copy, every person signs in with the local copy's known password and the
-// code the `code` command gives, and a person given a first password by `konzilo first-password`
+// each planted first where Forgejo or the service would not keep it by itself, a session, an OAuth
+// authorization code, a recovery code, and a personal share link with its one-time code, while the
+// list of Forgejo's tables the scrub knows is the pinned Forgejo's own; imported into a third
+// project, a local copy, every person signs in with the local copy's known password and the code
+// the `code` command gives, a colleague the copy's settings do not list among them, and a person
+// given a first password by `konzilo first-password`
 // chooses their own, sets up a second factor, publishes and sends a form (ADR 0006's exit test).
 // Exported once more, leaving visitors' data on the server, it holds nothing a visitor gave at any
 // depth and the rest of the service's data as it was, and imported in place of the second
@@ -58,6 +61,12 @@ const ANNA_PASSWORD = 'annas-own-password-4711-harbour';
 const INSTANCE_PASSWORD = 'instance-password-4711-lantern';
 const HOOK_SECRET = 'webhook-secret-4711-breakwater';
 const ANNA_OWN = 'Annas-chosen-password-4711';
+const INES_PASSWORD = 'ines-own-password-4711-capstan';
+// What Forgejo keeps only a while, or not as typed, planted in its database while it is stopped.
+const SESSION_KEY = 'session-key-4711-quayside';
+const SESSION_DATA = 'session-data-4711-quayside';
+const OAUTH_CODE = 'oauth-code-4711-gangway-xyz';
+const RECOVERY_CODE = 'recovery-code-4711-bollard';
 const FEED = 'http://feed-stand-in:8080/news.rss';
 const PDF = Buffer.from('%PDF-1.7\n% the annual report\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
 
@@ -315,6 +324,26 @@ const FORGEJO_SECRETS = {
 };
 const SERVICE_SECRETS = { secret: ['value'], share_link: ['secret_hash'], share_code: ['code_hash'], share_opening: ['cookie_hash'] };
 
+// Plants, in Forgejo's database at /var/lib/gitea, what Forgejo would not keep there by itself: a
+// session, which it keeps in memory, an OAuth authorization code, which it deletes once used, and
+// a person's recovery code as typed, where it keeps a hash of it. Each row is filled from its
+// table's own columns, so that a column the pinned Forgejo adds takes a value of its type.
+const PLANT = `
+import { DatabaseSync } from 'node:sqlite';
+const [sessionKey, sessionData, code, recovery, person] = process.argv.slice(1);
+const database = new DatabaseSync('/var/lib/gitea/data/gitea.db');
+const fill = (table, values) => {
+  const columns = database.prepare(\`PRAGMA table_info("\${table}")\`).all().filter(({ name, pk }) => !(pk === 1 && name === 'id'));
+  const value = ({ name, type }) => (Object.hasOwn(values, name) ? values[name] : /INT/i.test(type) ? 0 : '');
+  database.prepare(\`INSERT INTO "\${table}" (\${columns.map(({ name }) => \`"\${name}"\`).join(', ')}) VALUES (\${columns.map(() => '?').join(', ')})\`).run(...columns.map(value));
+};
+fill('session', { key: sessionKey, data: Buffer.from(sessionData), expiry: 4102444800 });
+fill('oauth2_authorization_code', { code, valid_until: 4102444800 });
+const { changes } = database.prepare('UPDATE two_factor SET scratch_hash = ? WHERE uid = (SELECT id FROM user WHERE lower_name = ?)').run(recovery, person);
+if (changes !== 1) throw new Error(\`no second factor of \${person}\`);
+database.close();
+`;
+
 describe('the archive', () => {
   let first;
   let second;
@@ -465,7 +494,7 @@ describe('the archive', () => {
       first.compose('run', '--rm', '--no-deps', '-T', '--entrypoint', 'sh', 'purge', '-c', `echo '{"id":"waiting-1","path":"articles/a0c000000002.md","course":"anyway"}' > /purge-control/purge-request.json`);
       refused = konzilo(first, 'export', '--whole', '--unlocked', work);
       assert.equal(refused.status, 1, refused.stderr);
-      assert.match(refused.stderr, /The purge of articles\/a0c000000002\.md waits to run/);
+      assert.match(refused.stderr, /the purge of articles\/a0c000000002\.md waits to run/);
       assert.equal(first.compose('exec', '-T', 'builder', 'sh', '-c', 'test -e /control/purging && echo held || echo free').trim(), 'free', 'the builds go on');
     } finally {
       first.compose('run', '--rm', '--no-deps', '-T', '--entrypoint', 'rm', 'purge', '-f', '/purge-control/purge-request.json');
@@ -577,7 +606,7 @@ describe('the archive', () => {
     assert.deepEqual(volumesNow(), before, 'nothing changed by the import it refused');
     imported = konzilo(second, 'import', '--replace', '--identity', identity, archive);
     assert.equal(imported.status, 0, imported.stderr);
-    assert.match(imported.stderr, /Imported the site/);
+    assert.match(imported.stderr, /imported the site/);
     // The release in use, put back, which the web server serves before the first build.
     const current = execFileSync('docker', ['run', '--rm', '--network', 'none', '--volume', `${second.project}_site-public:/public`, `konzilo-builder:${first.name}`, 'readlink', '/public/current'], { encoding: 'utf8' }).trim();
     assert.match(current, /^releases\/\d{8}T\d{6}Z-imported$/);
@@ -682,17 +711,79 @@ describe('the archive', () => {
     const shared = await a.service('/_konzilo/shares', { credential: a.credentialOf('ebba'), method: 'POST', body: { path: held.draft } });
     assert.equal(shared.status, 201, JSON.stringify(shared.body));
 
+    // A colleague added as the Users page adds one, whom the site's settings do not list, so that
+    // only the import lets her in on the copy it makes.
+    await a.api('/admin/users', { method: 'POST', body: JSON.stringify({ username: 'ines', email: 'ines@example.com', password: INES_PASSWORD, must_change_password: false, send_notify: false, visibility: 'private' }) });
+    const editors = (await a.api(`/orgs/${first.name}/teams`)).find(({ name }) => name === 'editors');
+    await a.api(`/teams/${editors.id}/members/ines`, { method: 'PUT' });
+
+    // A personal share link, mailed, as a local copy mails, to the service's log, opened with the
+    // one-time code it mailed there too, which leaves a browser's own cookie.
+    const mailsLogged = () => first.compose('logs', '--no-color', 'editors').split('\n').map((line) => line.replace(/^[^|]*\| ?/, '')).join('\n').split('A local copy sends no mail.').slice(1);
+    const madePersonal = await a.service('/_konzilo/shares', { credential: a.credentialOf('ebba'), method: 'POST', body: { path: held.draft, kind: 'personal', address: 'adviser@example.org' } });
+    assert.equal(madePersonal.status, 201, JSON.stringify(madePersonal.body));
+    const personalSecret = await until('the personal link in the log', () => mailsLogged().map((one) => new RegExp(`${first.origin.preview}/share/#([A-Za-z0-9_-]{43})`).exec(one)?.[1]).filter(Boolean).at(-1), 60_000);
+    const fromThePreview = { 'content-type': 'application/x-www-form-urlencoded', origin: first.origin.preview };
+    const opening = await get(`${first.origin.preview}/share/`, { method: 'POST', redirect: 'manual', headers: fromThePreview, body: new URLSearchParams({ secret: personalSecret }) });
+    assert.equal(opening.status, 303, await opening.text());
+    const shareId = /\/share\/([A-Za-z0-9_-]+)\//.exec(opening.headers.get('location'))[1];
+    const asking = opening.headers.getSetCookie()[0].split(';')[0];
+    const mailedBefore = mailsLogged().length;
+    const asked = await get(`${first.origin.preview}/share/${shareId}/`, { method: 'POST', headers: { ...fromThePreview, cookie: asking }, body: '' });
+    assert.equal(asked.status, 200, await asked.text());
+    const personalCode = await until('the one-time code in the log', () => mailsLogged().slice(mailedBefore).map((one) => /Your code is ([0-9]{6})/.exec(one)?.[1]).find(Boolean), 60_000);
+    const typedIn = await get(`${first.origin.preview}/share/${shareId}/`, { method: 'POST', redirect: 'manual', headers: { ...fromThePreview, cookie: asking }, body: new URLSearchParams({ code: personalCode }) });
+    assert.equal(typedIn.status, 303, await typedIn.text());
+    const personalCookie = typedIn.headers.getSetCookie().find((one) => one.startsWith('konzilo-share='))?.split(';')[0].slice('konzilo-share='.length);
+    assert.ok(personalCookie, 'the browser\'s own cookie');
+
+    // What Forgejo would not keep by itself, planted while it is stopped, through a throwaway
+    // container of the core's image as the owner of Forgejo's files.
+    const forgejoVolume = `${first.project}_forgejo-data`;
+    const image = `konzilo-builder:${first.name}`;
+    first.compose('stop', 'forgejo');
+    try {
+      const owner = execFileSync('docker', ['run', '--rm', '--network', 'none', '--volume', `${forgejoVolume}:/var/lib/gitea`, '--entrypoint', 'stat', image, '-c', '%u:%g', '/var/lib/gitea/data/gitea.db'], { encoding: 'utf8' }).trim();
+      execFileSync('docker', ['run', '--rm', '--network', 'none', '--user', owner, '--volume', `${forgejoVolume}:/var/lib/gitea`, '--entrypoint', 'node', image, '--input-type=module', '-e', PLANT, SESSION_KEY, SESSION_DATA, OAUTH_CODE, RECOVERY_CODE, 'ebba'], { stdio: 'pipe' });
+    } finally {
+      first.compose('start', 'forgejo');
+    }
+    await until('Forgejo again', async () => (await get(`${first.origin.git}/api/healthz`).catch(() => null))?.status === 200, 180_000);
+
     // What a whole archive made now holds of each secret, as each place stores it.
     const now = konzilo(first, 'export', '--whole', '--unlocked', '--site-only', join(work, 'before-scrub.konzilo'));
     assert.equal(now.status, 0, now.stderr);
     const before = await opened(join(work, 'before-scrub.konzilo'), join(work, 'before-scrub'));
     const keys = readFileSync(join(before.folder, 'forgejo/keys/app.ini'), 'utf8');
     const pem = readFileSync(join(before.folder, 'forgejo/keys/jwt/private.pem'), 'utf8');
+    const planted = {
+      'the session\'s key': SESSION_KEY,
+      'the session\'s data': SESSION_DATA,
+      'the OAuth authorization code': OAUTH_CODE,
+      'ebba\'s recovery code': RECOVERY_CODE,
+    };
+    const plantedThere = new Set(secretsInFile(join(work, 'before-scrub.konzilo'), planted).map(({ name }) => name));
+    for (const name of Object.keys(planted)) assert.ok(plantedThere.has(name), `${name}, planted where a whole archive holds it`);
+    const hashOf = (text) => createHash('sha256').update(text).digest();
+    const kept = new DatabaseSync(join(before.folder, 'service/service.sqlite'), { readOnly: true });
+    try {
+      assert.ok(kept.prepare('SELECT 1 FROM share_link WHERE secret_hash = ?').get(hashOf(personalSecret)), 'the personal link, planted');
+      assert.ok(kept.prepare('SELECT 1 FROM share_code WHERE link = ? AND code_hash = ?').get(shareId, hashOf(`${shareId}:${personalCode}`)), 'its one-time code, planted');
+      assert.ok(kept.prepare('SELECT 1 FROM share_opening WHERE link = ? AND cookie_hash = ?').get(shareId, hashOf(personalCookie)), 'the browser it opened in, planted');
+    } finally {
+      kept.close();
+    }
     const secrets = {
+      ...planted,
       'anna\'s password': ANNA_PASSWORD,
+      'ines\'s password': INES_PASSWORD,
       'the instance\'s password': INSTANCE_PASSWORD,
       'the webhook\'s secret': HOOK_SECRET,
       'the share link\'s secret': shared.body.link.split('#')[1],
+      'the personal link\'s secret': personalSecret,
+      // Six digits alone would be found by chance; the service hashes the code with its link's ID.
+      'the personal link\'s code': `${shareId}:${personalCode}`,
+      'the browser\'s cookie of the personal link': personalCookie,
       'the mail password': MAIL_PASSWORD,
       'the data source\'s secret setting': KEY,
       'Forgejo\'s OAuth signing key': Buffer.from(pem.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, ''), 'base64'),
@@ -707,7 +798,7 @@ describe('the archive', () => {
         secrets[`${volume}/${file}`] = value;
       }
     }
-    for (const what of ['state/instance-totp', 'state/instance-token', 'state/people/ebba-totp', 'builder-secret/token', 'editors-secret/source-register-token', 'Forgejo\'s INTERNAL_TOKEN', 'user.passwd#0', 'two_factor.secret#0', 'access_token.token_hash#0', 'secret.value#0', 'share_link.secret_hash#0']) {
+    for (const what of ['state/instance-totp', 'state/instance-token', 'state/people/ebba-totp', 'builder-secret/token', 'editors-secret/source-register-token', 'Forgejo\'s INTERNAL_TOKEN', 'user.passwd#0', 'two_factor.secret#0', 'two_factor.scratch_hash#0', 'access_token.token_hash#0', 'oauth2_authorization_code.code#0', 'session.key#0', 'session.data#0', 'secret.value#0', 'share_link.secret_hash#0', 'share_code.code_hash#0', 'share_opening.cookie_hash#0']) {
       assert.ok(Object.keys(secrets).includes(what), `${what} is planted, among ${Object.keys(secrets).join(', ')}`);
     }
 
@@ -751,8 +842,11 @@ describe('the archive', () => {
     assert.notEqual(c.token, a.token, 'a new instance token');
     assert.match(third.compose('logs', '--no-log-prefix', 'seed'), /after the scrubbed import, .*sign in with the local copy's password/);
 
-    // Every person, with the local copy's known password and the code from `code`.
+    // Every person, with the local copy's known password and the code from `code`: one the copy's
+    // settings list, and one they do not, whom the import alone lets in.
+    assert.match(third.compose('logs', '--no-log-prefix', 'seed'), /after the scrubbed import, .*\bines\b.* sign in with the local copy's password/);
     await c.signIn('ebba');
+    await c.signIn('ines');
 
     // A person given a first password by the command, which they change, setting up a second factor.
     const given = konzilo(third, 'first-password', 'anna');
@@ -819,7 +913,7 @@ describe('the archive', () => {
 
     const made = konzilo(first, 'export', '--whole', '--unlocked', '--no-visitor-data', join(work, 'without-visitors.konzilo'));
     assert.equal(made.status, 0, made.stderr);
-    assert.match(made.stderr, /Leaving visitors' submissions and consent records on the server/);
+    assert.match(made.stderr, /leaving visitors' submissions and consent records on the server/);
     const without = join(work, 'without-visitors.konzilo');
     assert.deepEqual(secretsInFile(without, given), [], 'nothing a visitor gave, at any depth');
 
