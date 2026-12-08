@@ -6,7 +6,9 @@
 // pushed each save, since Forgejo forgets that with the account. All but the listing of those with
 // a role is asked of the accounts' program, which alone holds a credential that may make an
 // account, shut it, delete it and change a team, in the folder only the two of them share, one
-// request at a time, and which keeps the last Admin. To an Admin alone, an Editor told only that,
+// request at a time, and which keeps the last Admin. A new link goes to one person, or to everyone
+// listed who has not signed in yet at once, in one request, which says whom it went to and why it
+// went to nobody else. To an Admin alone, an Editor told only that,
 // and whoever may not write nothing.
 //
 // Listed are the members of the teams `admins`, `editors` and `reviewers`, each in the role the
@@ -33,6 +35,9 @@ const ROLE_LIMIT = 256;
 // Forgejo send a mail, and how often its answer is looked for.
 const ANSWERED_WITHIN = 60_000;
 const LOOK_EVERY = 250;
+// How much longer it is waited for, for each person sent a link at once, which the program sends
+// one after the other, each asking Forgejo some eight times.
+const LINK_WITHIN = 10_000;
 // The role each team gives, in the order the build counts them: a Reviewer first, whatever other
 // team they are in (ADR 0008).
 const COUNTED = ['reviewer', 'admin', 'editor'];
@@ -45,10 +50,11 @@ const COUNTED = ['reviewer', 'admin', 'editor'];
 // `learnPushes()`: learns from the repository's feed who pushed each save and keeps it, as
 // revisions.js's learn() does, which a deletion waits for, since Forgejo's feed no longer names a
 // deleted account. `mailProtocol`: Forgejo's mailer's protocol, and `local`, whether this is a
-// local copy, as forgejoSendsMail() takes them.
+// local copy, as forgejoSendsMail() takes them. `answeredWithin`: how long the program is waited
+// for, and `linkWithin`, how much longer for each person a link is sent to at once.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname) }.
-export function usersPage({ forgejo, organisation, rolesToken, control, people = () => [], adminOf, learnPushes = async () => {}, mailProtocol = '', local = false, get = fetch, warn = console.error, answeredWithin = ANSWERED_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
+export function usersPage({ forgejo, organisation, rolesToken, control, people = () => [], adminOf, learnPushes = async () => {}, mailProtocol = '', local = false, get = fetch, warn = console.error, answeredWithin = ANSWERED_WITHIN, linkWithin = LINK_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
   // The names no colleague may have, the accounts Konzilo makes, a data source's among them, and the
   // site's organisation.
   const reserved = { has: (name) => name.toLowerCase() === organisation.toLowerCase() || isCoreAccount(name) };
@@ -76,10 +82,11 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
     }
     return [...found.values()].sort((one, other) => one.login.localeCompare(other.login));
   };
-  // One request to the accounts' program at a time, its answer waited for, and taken as soon as
-  // it is read: the answer, or { unanswered } where none came in time, its request taken back.
+  // One request to the accounts' program at a time, its answer waited for, `within` so long, and
+  // taken as soon as it is read: the answer, or { unanswered } where none came in time, its request
+  // taken back.
   let queue = Promise.resolve();
-  const askOnce = async (request) => {
+  const askOnce = async (request, within) => {
     const id = randomUUID();
     control.ask({ ...request, id });
     try {
@@ -89,7 +96,7 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
           const { id: _, ...rest } = answer;
           return rest;
         }
-        if (waited >= answeredWithin) return { unanswered: true };
+        if (waited >= within) return { unanswered: true };
         await sleep(lookEvery);
       }
     } finally {
@@ -97,8 +104,8 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
       control.takeAnswer(id);
     }
   };
-  const ask = (request) => {
-    const asked = queue.then(() => askOnce(request));
+  const ask = (request, within = answeredWithin) => {
+    const asked = queue.then(() => askOnce(request, within));
     queue = asked.catch(() => {});
     return asked;
   };
@@ -238,6 +245,28 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
     return answer.sent === true ? answerJson(outgoing, 202, { sent: true }) : answerJson(outgoing, 502, {});
   };
 
+  // A new link to each person listed who has not signed in yet, asked of the program in one request:
+  // { sent, notSent }, the logins it went to, and each other { login, refused } by why it did not,
+  // `failed` where it broke.
+  const sendLinks = async (incoming, outgoing) => {
+    incoming.resume();
+    const waiting = (await listed()).filter((person) => !person.signedIn).map((person) => person.login);
+    if (waiting.length === 0) return answerJson(outgoing, 409, { refused: 'allSignedIn' });
+    if (!await sendsMail()) return answerJson(outgoing, 409, { refused: 'noMail' });
+    const answer = await ask({ kind: 'links', logins: waiting }, answeredWithin + waiting.length * linkWithin);
+    if (troubled(outgoing, answer)) return undefined;
+    if (answer.refused) return answerJson(outgoing, 409, { refused: answer.refused });
+    if (!Array.isArray(answer.links)) return answerJson(outgoing, 502, {});
+    const sent = [];
+    const notSent = [];
+    for (const login of waiting) {
+      const link = answer.links.find((one) => one?.login === login);
+      if (link?.sent === true) sent.push(login);
+      else notSent.push({ login, refused: typeof link?.refused === 'string' ? link.refused : 'failed' });
+    }
+    return answerJson(outgoing, 202, { sent, notSent });
+  };
+
   // What may be asked of a person below the page's path, `/<login>/<action>`, each by POST alone,
   // and what answers it.
   const ACTIONS = { link: sendLink, role: setRole, remove, restore, delete: erase };
@@ -248,7 +277,8 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
     async answer(incoming, outgoing, pathname) {
       const below = pathname.slice(USERS_PATH.length);
       const [, login, action] = /^\/([^/]+)\/([a-z]+)$/.exec(below) ?? [];
-      if (below !== '' && !Object.hasOwn(ACTIONS, action ?? '')) {
+      const everyone = below === '/links';
+      if (below !== '' && !everyone && !Object.hasOwn(ACTIONS, action ?? '')) {
         incoming.resume();
         return answerJson(outgoing, 404, {});
       }
@@ -262,6 +292,7 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
       // Whether the page shows the removed accounts, which each answer with the people then holds.
       const withRemoved = new URL(incoming.url ?? '/', 'http://service').searchParams.has('removed');
       try {
+        if (everyone) return await sendLinks(incoming, outgoing);
         if (login !== undefined) {
           let decoded;
           try {

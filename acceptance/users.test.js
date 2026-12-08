@@ -9,6 +9,9 @@
 // and their earlier save still names them in the form's *History*. The Admin then deletes the
 // removed account, which a wrong typed name does not, after which the save still names them, also
 // once the service has started again, and the username and the address make a new account.
+// Before that, the button that sends a new link to everyone who has not signed in yet is not
+// offered while everyone has, and once three people who have not are given a role, it sends each of
+// them one, which Forgejo writes to its log, and says so.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -45,6 +48,11 @@ describe('the Users page', () => {
     assert.ok(answer.ok, `${path}: ${answer.status}`);
     return answer.json();
   };
+  // Asks Forgejo's API as the instance's account, which may make an account and change a team.
+  const send = async (method, path, body) => {
+    const answer = await get(`${site.origin.git}/api/v1${path}`, { method, headers: { authorization: `token ${token}`, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    assert.ok(answer.ok, `${method} ${path}: ${answer.status} ${await answer.text()}`);
+  };
   const fileOf = async (path) => Buffer.from((await api(`/repos/${site.name}/source/contents/${path}`)).content, 'base64').toString();
   const until = async (look, what, within = 60_000) => {
     const deadline = Date.now() + within;
@@ -73,6 +81,45 @@ describe('the Users page', () => {
   }, { timeout: 1_200_000 });
 
   after(() => site?.remove());
+
+  test('offers an Admin no link for everyone while everyone has signed in, and then sends one to each of the three who have not, and says so', async () => {
+    const anna = await openEditor('chromium', site);
+    try {
+      await signIn(anna, site, seeded(site, 'anna'));
+      await anna.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+      await anna.page.evaluate(() => {
+        window.location.hash = '#/pages/users';
+      });
+      await anna.page.locator('tr[data-login="anna"]').waitFor({ timeout: 30_000 });
+      const everyone = anna.page.getByRole('button', { name: 'Send a new link to everyone who has not signed in yet' });
+      assert.equal(await everyone.count(), 0, 'not offered while everyone has signed in');
+
+      // Three people given a role in Forgejo itself, so that no mail has gone to them yet.
+      const teams = await api(`/orgs/${site.name}/teams`);
+      const waiting = [['bo', 'admins'], ['cy', 'editors'], ['di', 'reviewers']];
+      for (const [login, team] of waiting) {
+        await send('POST', '/admin/users', { username: login, email: `${login}@example.org`, password: `Not-${login}-known-1234`, must_change_password: false, send_notify: false });
+        await send('PUT', `/teams/${teams.find(({ name }) => name === team).id}/members/${login}`);
+      }
+      await anna.page.reload();
+      await anna.page.locator('tr[data-login="di"]').waitFor({ timeout: 60_000 });
+      await everyone.click();
+      const told = anna.page.locator('.konzilo-users [role=status], .konzilo-users [role=alert]').filter({ hasNotText: 'Working…' });
+      await told.first().waitFor({ timeout: 90_000 });
+      const said = (await told.allTextContents()).join(' | ');
+      assert.equal(said, 'A new link to choose a password is on its way to each of the 3 who have not signed in yet.', `${said}\n${site.compose('logs', '--no-log-prefix', 'accounts', 'editors').slice(-4000)}`);
+      for (const [login] of waiting) {
+        const [mail] = await until(() => {
+          const found = mailsTo(`${login}@example.org`);
+          return found.length > 0 && found;
+        }, `mail to ${login} in Forgejo's log`);
+        assert.match(mail.text, /\/user\/recover_account\?code=/, login);
+      }
+      assert.deepEqual(anna.seen, { outside: [], refused: [], errors: [] });
+    } finally {
+      await anna.browser.close();
+    }
+  }, { timeout: 600_000 });
 
   test('lets an Admin add an Editor, who chooses a password from Forgejo\'s mail, sets up a second factor, and saves, then remove them, whose next save is refused while their earlier one still names them, and then delete the account, after which it still does', async () => {
     assert.ok(ENGINES.chromium);

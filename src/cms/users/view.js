@@ -1,6 +1,7 @@
 // The *Users* page (ADR 0008): the people with a role on the site, each with their username, full
-// name, address, role and whether they have signed in yet, a new link for one who has not, and a
-// mark on each a local copy puts back in their role at every start; a person's role changed, and a
+// name, address, role and whether they have signed in yet, a new link for one who has not, a button
+// that sends one to everyone who has not, and says how many went and to whom none went and why, and
+// a mark on each a local copy puts back in their role at every start; a person's role changed, and a
 // person removed, whose account is shut and kept, after the Admin confirms it; every removed
 // account too, marked, when the Admin asks, each of which can be given a role again, or deleted for
 // good once the Admin has typed its username; and the form that adds a colleague as an Admin, an
@@ -13,7 +14,7 @@
 import { CELL as PLAIN_CELL, heldBack, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
-import { addColleague, changeRole, colleagueProblemsShown, deleteAccount, readUsers, refusalShown, removeColleague, restoreAccount, roleShown, sendLink } from './client.js';
+import { addColleague, changeRole, colleagueProblemsShown, deleteAccount, linksShown, readUsers, refusalShown, removeColleague, restoreAccount, roleShown, sendLink, sendLinks, waitingForLinks } from './client.js';
 
 const TABLE = { ...TEXT, borderCollapse: 'collapse', width: '100%', marginBottom: 16 };
 const CELL = { ...PLAIN_CELL, padding: '8px 12px 8px 0', borderBottom: '1px solid rgba(128, 128, 128, 0.3)' };
@@ -149,6 +150,28 @@ function Person({ person, mail, ask, onShown, onTold }) {
     h('td', { style: CELL }, person.removed ? h(DeleteAccount, { person, ask, onShown, onTold }) : removing));
 }
 
+// The button that sends a new link to everyone among `people` who has not signed in yet, offered
+// only where someone has not and Forgejo sends mail, `mail`; what it did is told with a line for
+// each person no link went to.
+function EveryLink({ people, mail, onTold }) {
+  const { createElement: h, useState } = react();
+  const [busy, setBusy] = useState(false);
+  if (waitingForLinks({ people, mail }) === 0) return null;
+  const send = async () => {
+    setBusy(true);
+    onTold(say('users.working'), 'status');
+    const result = await sendLinks({ credential: signedInCredential });
+    setBusy(false);
+    if (result?.sent) {
+      const { said, notSent } = linksShown(result, people);
+      onTold(said, notSent.length === 0 ? 'status' : 'alert', notSent);
+    } else {
+      onTold(result?.refused ? refusalShown(result.refused) : say('users.failed'), 'alert');
+    }
+  };
+  return h('div', { style: LINE }, h('button', { type: 'button', disabled: busy, onClick: send }, say('users.sendLinks')));
+}
+
 // A colleague to add: their username, full name, address and role.
 function NewColleague({ removed, ask, onShown, onTold }) {
   const { createElement: h, useState } = react();
@@ -222,7 +245,7 @@ export function usersPage({ credential = signedInCredential } = {}) {
     const held = heldBack(answer, { unknown: 'users.unknown', adminOnly: 'users.adminOnly', className: 'konzilo-users' });
     if (held !== undefined) return held;
     const { people, mail, removed = [] } = answer.users;
-    const onTold = (words, role) => setTold({ words, role });
+    const onTold = (words, role, items = []) => setTold({ words, role, items });
     const onShown = (shown) => setAnswer({ users: shown });
     // A change to `login`, by what is done, asked with the removed accounts where the page shows
     // them: a deletion with the username typed to confirm it, `confirmation`.
@@ -230,10 +253,13 @@ export function usersPage({ credential = signedInCredential } = {}) {
     const rows = [...people, ...(showRemoved ? removed : [])];
     return pageOf([
       h('p', { style: LINE }, say('users.intro')),
-      told ? h('p', { role: told.role, style: LINE }, told.words) : null,
+      told ? h('div', { role: told.role, style: LINE },
+        h('p', { style: { margin: 0 } }, told.words),
+        told.items.length > 0 ? h('ul', { style: { margin: '4px 0 0' } }, told.items.map((item) => h('li', { key: item }, item))) : null) : null,
       h('label', { style: { ...LINE, display: 'flex', gap: 6, alignItems: 'center' } },
         h('input', { type: 'checkbox', checked: showRemoved, onChange: (event) => setShowRemoved(event.target.checked) }),
         say('users.showRemoved')),
+      h(EveryLink, { people, mail, onTold }),
       rows.length === 0 ? h('p', { style: LINE }, say('users.none')) : h('table', { style: TABLE, 'aria-label': say('users.page') },
         h('thead', null, h('tr', null,
           h('th', { scope: 'col', style: HEAD }, say('users.login')),
