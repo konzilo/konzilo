@@ -24,6 +24,7 @@
     "./astro/search": "./src/astro/search.js",
     "./catalogues/*": "./src/catalogues/*",
     "./consent/*": "./src/consent/*",
+    "./migrations": "./src/migrations/testing.js",
     "./post-lists": "./src/post-lists.js",
     "./search": "./src/search.js"
   },

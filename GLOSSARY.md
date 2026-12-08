@@ -26,7 +26,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Operator**: The person at Kntnt who runs the hosting layer's servers and may run every job on them. _Avoid_: admin, sysadmin.
 
-**Machine account**: A Forgejo account that a program uses, enrolled with a second factor like any other: one read-only per site for the builder and the service, the feed reader's, which writes the posts made from a feed, and one per data source, `source-<name>`, which writes what its source gives and alone may change it.
+**Machine account**: A Forgejo account that a program uses, enrolled with a second factor like any other: one read-only per site for the builder and the service, the feed reader's, which writes the posts made from a feed, one per data source, `source-<name>`, which writes what its source gives and alone may change it, and the migrator's, `migrator`, which saves what a site's migration steps bring forward.
 
 ## Sites
 
@@ -193,6 +193,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 **Publish status**: What a post shows its editor: *being published*, *live*, with any warning, *failed*, with each refusal, or, for a scheduled post, *scheduled*, with each *foreseen refusal*, what the check after each build found would refuse it at its moment, or as the site stands now where nothing tells its moment; or *held back*, whatever its own status, for a member its publishing set holds back, naming the member that holds it and why. _Avoid_: build status.
 
 **Build log**: The file where each build adds one line of JSON as it ends. _Avoid_: build history.
+
+**Migration step**: A module of a site's own, in Swedish *migreringssteg*, numbered, in `migrations/` of its repository, that brings the site's content from the shape the code before it read to the shape the code with it reads; every copy runs each step it has not run yet at its first build with the new code, over every current source file, saved as one save by `migrator`, and records the step reached in its source's `migrations.json`. It goes forward only. _Avoid_: migration (alone, which also names Forgejo's and the service's own), upgrade, schema change.
 
 **Mass-deletion guard**: The stop of a build that would take more than half of a site's posts off it, or of a dataset's rows, and more than one, until confirmed by its code; a data source's run that would withdraw more than half of its posts, or remove more than half of a dataset's rows, is held in the same way until an Admin confirms it, which is also the build's yes for what it removes. _Avoid_: deletion limit.
 

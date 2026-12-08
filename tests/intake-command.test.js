@@ -513,6 +513,27 @@ describe('konzilo-intake', () => {
     assert.doesNotMatch(readFileSync(join(site.content, 'articles/quay.md'), 'utf8'), /Changed by an Admin\./);
   });
 
+  // A migration step's save is no change of its own: what it changed counts as changed by whoever
+  // changed it before, so that it rewrites an Admin's file, a feed's post and a Reviewer's held
+  // change alike as they stood (ADR 0091).
+  test('counts a migration step\'s save as made by whoever changed each file before it', () => {
+    const quay = (body) => post('quay', { title: 'Quay closes', feed: { item: 'release-2', version: 'v1' } }, body);
+    const site = newSite({ 'menus/main.json': '{"items":[]}', 'articles/aaaaaaaaaaaa.md': quay('Text.'), 'articles/bbbbbbbbbbbb.md': post('second') });
+    const { admins, commit } = inGit(site);
+    commit('admin');
+    put(site.checkout, { 'articles/aaaaaaaaaaaa.md': quay('From the feed.') });
+    commit('feed-reader');
+    put(site.checkout, { 'articles/bbbbbbbbbbbb.md': post('second', {}, 'Held.') });
+    commit('reviewer');
+    assert.deepEqual(intake(site, '--admins', admins).report.refusals.map(({ file }) => file), ['articles/bbbbbbbbbbbb.md']);
+    put(site.checkout, { 'menus/main.json': '{"items":[{"title":"Home","url":"/"}]}', 'articles/aaaaaaaaaaaa.md': quay('Brought forward.'), 'articles/bbbbbbbbbbbb.md': post('second', {}, 'Held, brought forward.'), 'migrations.json': '{"step":1}\n' });
+    commit('migrator');
+    const { report } = intake(site, '--admins', admins);
+    assert.deepEqual(report.refusals.map(({ file, reason }) => [file, reason.split(',')[0]]), [['articles/bbbbbbbbbbbb.md', 'reviewer is a Reviewer']]);
+    assert.match(readFileSync(join(site.content, 'menus/main.json'), 'utf8'), /Home/);
+    assert.match(readFileSync(join(site.content, 'articles/quay.md'), 'utf8'), /Brought forward\./);
+  });
+
   test('believes nothing a commit says of who made it', () => {
     const site = newSite({ 'menus/main.json': '{"items":[]}' });
     const { admins, commit } = inGit(site);

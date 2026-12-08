@@ -183,7 +183,7 @@ const not = (name, values = {}) => ({ name, values });
 // a cell that starts with a quote runs to the next lone quote, with a doubled quote in it one, and
 // a record ends at a line end outside quotes; `blank` where the line holds nothing. Gives
 // { records } or { unclosed }, the line of the record whose quote is never closed.
-function recordsOf(text, separator = ',') {
+export function recordsOf(text, separator = ',') {
   const plain = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
   const records = [];
   let cells = [];

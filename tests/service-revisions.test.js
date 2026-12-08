@@ -4,7 +4,7 @@
 // commit left it. Only someone who may write sees them, and only what the history holds is shown.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +13,7 @@ import { after, before, describe, test } from 'node:test';
 import { buildControl } from '../src/build/record.js';
 import { editorsService } from '../src/service/editors.js';
 import { openStore } from '../src/service/store.js';
+import { siteSteps } from '../src/service/steps.js';
 
 const PEOPLE = {
   'token anna': { login: 'anna', full_name: 'Anna Admin', push: true },
@@ -50,7 +51,7 @@ describe('a form\'s revisions', () => {
 
   const answerOf = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
 
-  const running = async ({ source = history(), perPage, now, onSleep, pushFails = 0, storeFile = null } = {}) => {
+  const running = async ({ source = history(), perPage, now, onSleep, pushFails = 0, storeFile = null, steps = null } = {}) => {
     const asked = [];
     // A push's commits Forgejo cannot list just now, this many times.
     let failing = pushFails;
@@ -113,6 +114,7 @@ describe('a form\'s revisions', () => {
       control: buildControl(join(folder, `control-${(count += 1)}`)),
       store,
       get,
+      steps: steps ? steps() : null,
       revisions: { ...(perPage ? { perPage } : {}), now: now ?? (() => new Date('2026-11-23T10:00:00Z')), sleep: async () => onSleep?.(source) },
     });
     const server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
@@ -160,6 +162,36 @@ describe('a form\'s revisions', () => {
       ],
       more: false,
     });
+  }));
+
+  // A site whose code has one migration step, which renames an article's `summary` `standfirst`
+  // (ADR 0091).
+  const renaming = () => {
+    const siteFolder = join(folder, `steps-${(count += 1)}`);
+    mkdirSync(join(siteFolder, 'migrations'), { recursive: true });
+    writeFileSync(join(siteFolder, 'migrations', '0001-rename-summary.js'), `export const posts = {
+      article: ({ data: { summary, ...data }, body }) => ({ data: summary === undefined ? data : { ...data, standfirst: summary }, body }),
+    };`);
+    const site = { languages: [{ locale: 'en_GB', tag: 'en-GB', main: true }], types: { article: { collection: 'articles' } }, taxonomies: {}, datasets: {} };
+    return siteSteps({ siteFolder, site: () => site });
+  };
+  const stepped = () => {
+    const source = history();
+    source.commits = [
+      { sha: 'c1', says: 'Someone Else', date: '2026-11-01T08:00:00Z', files: { [FILE]: '---\ntitle: First\nsummary: Old\n---\nText.\n' } },
+      { sha: 'c2', says: 'Konzilo', date: '2026-11-02T08:00:00Z', files: { [FILE]: '---\ntitle: First\nstandfirst: Old\n---\nText.\n', 'migrations.json': '{"step":1}\n' } },
+      { sha: 'c3', says: 'Anna Admin', date: '2026-11-03T08:00:00Z', files: { [FILE]: '---\ntitle: Second\nstandfirst: New\n---\nText.\n' } },
+    ];
+    return source;
+  };
+
+  test('brings each revision from before a migration step to the shape of the code in use, and leaves those after it as they are', withService({ source: stepped(), steps: renaming }, async ({ revisions }) => {
+    const { body } = await revisions('ebba', { path: FILE });
+    assert.deepEqual(body.revisions.map(({ commit, text }) => [commit, text]), [
+      ['c3', '---\ntitle: Second\nstandfirst: New\n---\nText.\n'],
+      ['c2', '---\ntitle: First\nstandfirst: Old\n---\nText.\n'],
+      ['c1', '---\ntitle: First\nstandfirst: Old\n---\nText.\n'],
+    ]);
   }));
 
   test('learns a push recorded after an earlier answer, and asks the feed only for what is new', withService({}, async ({ revisions, source, asked }) => {

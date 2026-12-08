@@ -72,6 +72,39 @@ A site may bring content from outside, such as a distributor's press releases or
 
 **A data source is an extension under Konzilo's license,** not site material: a module that fetches and stores data changes what Konzilo does, a Change by section 1 of the site exception ([`SITE-EXCEPTION.md`](../SITE-EXCEPTION.md#1-words)). Give it terms that go together with the AGPL, as any extension's ([`CONTRIBUTING.md`](../CONTRIBUTING.md#stand-alone-work)). The values of its settings, a customer's key among them, are content, and stay the site's own.
 
+## A site's migration steps
+
+A change of the site's code that changes its content's shape, a field renamed, removed, split in two or computed, comes with a migration step that brings the content to the new shape: a module of the site's own in `migrations/` at the root of its repository, written beside the change it belongs to, named by its number, a hyphen and words in lowercase, `migrations/0001-rename-summary.js` ([ADR 0091](../docs/adr/0091-bring-a-sites-content-forward-by-numbered-migration-steps-when-its-code-changes-its-shape.md)). Every copy, local and live, runs each step it has not run yet, in order, at its first build with the new code, over every current source file, and saves what they change as one save by the account `migrator`, with the step reached in the source's `migrations.json` ([`content-format.md`](../content-format.md#source-files)).
+
+1. **Write the step.** Export a function for each kind of file it changes: `posts` and `terms` by type and taxonomy, `datasets` by dataset, and `menus` and `settings` themselves. Each is given one file at a time and returns its new content: a post as `{ data, body }`, its frontmatter and its body; a term, a menu or the settings as their JSON holds them; and a dataset as `{ columns, rows }`, each row by its columns, as text. Leave a file that has the new shape already as it is, since one saved after the code changed reaches the step too.
+
+   ```js
+   // migrations/0001-rename-summary.js
+   export const posts = {
+     article: ({ data: { summary, ...data }, body }) => ({ data: summary === undefined ? data : { ...data, standfirst: summary }, body }),
+   };
+   ```
+
+   A step runs in a process that reads its folder alone, so import Node's own modules and files in `migrations/`, never a package. Give each new step a number after every step already shipped; a step is never undone, so going back is a new step.
+2. **Test it** in the site's own tests, with the core's helper, which runs the steps over the demo content as the source holds it, or over files the test gives, and the intake over what they give:
+
+   ```js
+   import assert from 'node:assert/strict';
+   import { test } from 'node:test';
+   import { runSteps } from '@kntnt/konzilo/migrations';
+
+   test('the steps bring an old article forward, and the intake takes it', async () => {
+     const files = [{ path: 'articles/aaaaaaaaaaaa.md', text: '---\ntitle: "Lamps"\nslug: lamps\nstatus: published\ndate: 2026-11-01T08:00:00Z\nsummary: Lit at dusk.\n---\n\nText.\n' }];
+     const { failed, files: brought, refusals } = await runSteps({ files });
+     assert.equal(failed, undefined);
+     assert.match(brought[0].text, /^standfirst: Lit at dusk\.$/m);
+     assert.deepEqual(refusals, []);
+   });
+   ```
+
+   Then run them on a local copy holding a scrubbed archive of the live site, whose first build runs them as the live site's will ([A site brought from an archive](#a-site-brought-from-an-archive)). Keep the demo content in the code's shape, since `npm run dev` copies it as it is, and a new copy records it as through every step.
+3. **Ship it** with the change of code. A step that throws, or leaves a file the build refuses, saves nothing: the live release stays, and *Publishing* names the step, the file and why, while editors go on saving. Fix the step, and the next start of the builder runs it and publishes what was saved meanwhile.
+
 ## A site that pins a release
 
 `new-site --release vX.Y.Z` fetches the release's package, `kntnt-konzilo-X.Y.Z.tgz`, the file attached to the core's GitHub release, into the site's `vendor/`, and pins it there: `"@kntnt/konzilo": "file:vendor/kntnt-konzilo-X.Y.Z.tgz"`. Git tracks the file, so the site installs on any machine, a build needs nothing from GitHub, and the lock's `integrity` holds its bytes ([ADR 0011](../docs/adr/0011-pin-a-versioned-core-in-each-site-repository.md)). Run it from a checkout of the core at the same tag, since the site's files come from the checkout's template. `KONZILO_RELEASES` names another place to fetch them from: an address under which a release's file is at `<tag>/<file>`, as under GitHub's `https://github.com/konzilo/konzilo/releases/download`.

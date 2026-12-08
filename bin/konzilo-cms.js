@@ -15,7 +15,8 @@
 // ratios of the site's design, for the frames an editor places an image's focal point by, come from
 // its Astro configuration, which its installed code loads once, and so do its body styles, which it
 // builds through the site's own Vite into `body.css` beside the file, for the Crepe field
-// (src/field-body-styles.js), and takes away from there for a site that names none.
+// (src/field-body-styles.js), and takes away from there for a site that names none. The last of the
+// site's migration steps goes with it (ADR 0091).
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -25,6 +26,7 @@ import { INTERFACE_LANGUAGES } from '../src/catalogues.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { designRatios } from '../src/design-ratios.js';
 import { fieldBodyStyles } from '../src/field-body-styles.js';
+import { StepsRefused, stepsIn } from '../src/migrations/steps.js';
 import { shareServerSettings } from '../src/share-settings.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
@@ -52,6 +54,16 @@ try {
 }
 
 const description = readSiteDescription(join(resolve(site), SITE_DESCRIPTION_FILE));
+// The last of the site's migration steps; none where they cannot be read, which the build says on
+// *Publishing* (ADR 0091).
+const lastStep = () => {
+  try {
+    return stepsIn(resolve(site)).at(-1)?.number ?? 0;
+  } catch (error) {
+    if (error instanceof StepsRefused) return 0;
+    throw error;
+  }
+};
 const astro = await siteAstroConfig(resolve(site));
 const bodyStyles = await fieldBodyStyles(resolve(site), astro);
 const BODY_STYLES = 'body.css';
@@ -64,6 +76,7 @@ const place = {
   shareLinks,
   ratios: designRatios(astro),
   bodyStyles: bodyStyles && { stylesheet: BODY_STYLES, bodyClass: bodyStyles.bodyClass },
+  steps: lastStep(),
 };
 const write = (file, config) => writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
 

@@ -521,7 +521,7 @@ export function registerHistory(CMS, config) {
         parse: (text) => hands.parse({ text, path: form.path, collectionName: form.collectionName, fileName: form.fileName }),
         credential: signedInCredential,
       })).revisions;
-      if (newest?.values) latest = { label: latestWords({ account: newest.account?.name, at: newest.moment }), values: newest.values };
+      if (newest?.values) latest = { label: latestWords({ account: newest.account, at: newest.moment }), values: newest.values };
     } catch (error) {
       console.warn(`The revisions could not be read: ${error.message}`);
     }

@@ -19,6 +19,8 @@ import { FOR_THE_WEB_SERVER } from './release.js';
 import { markdownMarks, releaseDocuments, releaseHeaders, webRules } from './web-server.js';
 
 const STOPPED_BY_GUARD = 3;
+// How many times a build runs the migration steps where another save keeps coming before theirs.
+const STEP_TRIES = 3;
 
 // Why a build made no release, by its name, which the publish status shows in the interface
 // language, and in British English, which the build log writes.
@@ -87,6 +89,9 @@ const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { 
 // { status, report, detail } and `astro()` the folder it built into, or throws; either rejects
 // with TookTooLong (command.js) where its command had not ended within the builder's time limit.
 // `index()` makes the site's search index of the release in use (search-index.js), or throws.
+// `steps`: the site's migration steps, as contentSteps() of steps.js gives them, which a build
+// runs over the source before its intake where the code has a step the source has not been
+// brought through, and goes on with what they saved (ADR 0091); none where the builder runs none.
 // `purges`: { take(), done() }, `take()` whether a purge has been made since the last build that
 // took one in, and `done()` called once a build has (ADR 0078). `forgetShares()`: removes every
 // share link's build and what it was made in, which a build that takes a purge in calls, as they
@@ -96,7 +101,7 @@ const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { 
 // holds a command up, Node's deadlock as it exits (nodejs/node#67596), comes by chance; its line in
 // the build log says why. One that takes too long again fails, with a reason of its own, and the
 // release in use stays. A build that fails otherwise is not tried again.
-export function siteBuild({ site, origin, code, source, content, roles, control, live, intake, astro, index = async () => {}, purges = { take: async () => false, done: () => {} }, forgetShares = () => {}, now = () => new Date(), warn = console.error }) {
+export function siteBuild({ site, origin, code, source, content, roles, control, live, intake, astro, steps = null, index = async () => {}, purges = { take: async () => false, done: () => {} }, forgetShares = () => {}, now = () => new Date(), warn = console.error }) {
   const stamp = (date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 
   // The content repository is a copy here until this has worked. A push that fails goes with
@@ -209,6 +214,34 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
     } catch (error) {
       warn(`The build could not read the source: ${error.message}`);
       return finish({ reason: NOT_READ });
+    }
+    // The site's migration steps the source has not been brought through, run and saved before
+    // anything is read of it; a save another made first runs them again over the source as it then
+    // stands, a few times at most.
+    for (let tried = 1; steps; tried += 1) {
+      let brought;
+      try {
+        brought = await steps({ folder: source.folder, versions: await source.versions(), previous });
+      } catch (error) {
+        warn(`The migration steps could not be run: ${error.message}`);
+        return finish({ source: head, reason: CHECK_BROKE });
+      }
+      if (brought.failure) {
+        warn(`The migration steps stopped the build: ${brought.failure.reason}`);
+        return finish({ source: head, reason: brought.failure });
+      }
+      if (brought.ran === false) break;
+      if (brought.conflict && tried >= STEP_TRIES) {
+        warn('The migration steps could not be saved, since other saves kept coming first');
+        return finish({ source: head, reason: CHECK_BROKE });
+      }
+      try {
+        head = await source.refresh();
+      } catch (error) {
+        warn(`The build could not read the source: ${error.message}`);
+        return finish({ reason: NOT_READ });
+      }
+      if (brought.saved) break;
     }
     // Each Admin's yes to a data source's run held back (record.js), read once the source is, so
     // that a yes the service wrote before the commit it is for is here whenever that commit is.

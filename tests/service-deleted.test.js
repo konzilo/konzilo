@@ -5,7 +5,7 @@
 // only what the history holds is listed: nothing is stored beside it.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +14,7 @@ import { after, before, describe, test } from 'node:test';
 import { buildControl } from '../src/build/record.js';
 import { deletableIn } from '../src/service/deleted.js';
 import { editorsService } from '../src/service/editors.js';
+import { siteSteps } from '../src/service/steps.js';
 
 const PEOPLE = {
   'token anna': { login: 'anna', full_name: 'Anna Admin', push: true },
@@ -74,7 +75,7 @@ describe('the deleted posts, terms and image library entries', () => {
 
   const answerOf = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
 
-  const running = async ({ source = history(), perPage, now, site = null } = {}) => {
+  const running = async ({ source = history(), perPage, now, site = null, steps = null } = {}) => {
     const asked = [];
     const upTo = (sha) => source.commits.slice(0, source.commits.findIndex((one) => one.sha === sha) + 1);
     // What a commit leaves of a file: the last commit at or before it that wrote or removed it.
@@ -145,6 +146,7 @@ describe('the deleted posts, terms and image library entries', () => {
       get,
       deletable: () => deletableIn(SITE),
       site: () => site,
+      steps: steps ? steps(folder) : null,
       revisions: { ...(perPage ? { perPage } : {}), now: now ?? (() => new Date('2026-11-23T10:00:00Z')), sleep: async () => {} },
     });
     const server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
@@ -222,6 +224,28 @@ describe('the deleted posts, terms and image library entries', () => {
       [KEPT]: null,
       [AGAIN]: null,
     }, 'a post of a source the site no longer declares is restored as any other');
+  }));
+
+  // A deleted post whose last revision is from before a migration step comes back in the shape of
+  // the code in use (ADR 0091).
+  test('gives a deleted entry\'s last revision from before a migration step in the shape of the code in use', withService({
+    steps: (into) => {
+      const siteFolder = join(into, 'steps-site');
+      mkdirSync(join(siteFolder, 'migrations'), { recursive: true });
+      writeFileSync(join(siteFolder, 'migrations', '0001-meadows.js'), 'export const posts = { article: ({ data, body }) => ({ data: { ...data, title: data.title.toUpperCase() }, body }) };');
+      return siteSteps({ siteFolder, site: () => ({ ...SITE, datasets: {} }) });
+    },
+    source: {
+      commits: [
+        { sha: 'c1', date: '2026-11-01T08:00:00Z', files: { [ARTICLE]: '---\ntitle: The meadow\n---\nGrass.\n', [KEPT]: '---\ntitle: Kept\n---\n' } },
+        { sha: 'c2', date: '2026-11-02T08:00:00Z', files: { [ARTICLE]: undefined } },
+        { sha: 'c3', date: '2026-11-03T08:00:00Z', files: { [KEPT]: '---\ntitle: KEPT\n---\n', 'migrations.json': '{"step":1}\n' } },
+      ],
+      feed: [],
+    },
+  }, async ({ deleted }) => {
+    const { body } = await deleted('ebba');
+    assert.deepEqual(body.deleted.map(({ path, last }) => [path, last.text]), [[ARTICLE, '---\ntitle: THE MEADOW\n---\nGrass.\n']]);
   }));
 
   test('lists one type at a time, and a page at a time', withService({ perPage: 2 }, async ({ deleted }) => {

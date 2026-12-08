@@ -83,8 +83,10 @@ function publicHosts(site) {
  * @param {object} [place.bodyStyles] the site's body styles as the Crepe field loads them,
  *   { stylesheet, bodyClass }, the stylesheet's address beside this configuration and the class
  *   the site's templates wrap a body in, or null (src/field-body-styles.js)
+ * @param {number} [place.steps] the number of the site's last migration step, 0 where it has none
+ *   (ADR 0091)
  */
-export function cmsConfig(description, { forgejo, repository, clientId, site, preview = null, language: interfaceLanguage = description.interfaceLanguage, ratios = {}, bodyStyles = null, shareLinks = shareServerSettings({}) }) {
+export function cmsConfig(description, { forgejo, repository, clientId, site, preview = null, language: interfaceLanguage = description.interfaceLanguage, ratios = {}, bodyStyles = null, shareLinks = shareServerSettings({}), steps = 0 }) {
   const say = (key, values) => text(interfaceLanguage, `form.${key}`, values);
   // A label of the site's own, as its site description gives it, in the interface language.
   const own = (label) => labelIn(label, interfaceLanguage);
@@ -1027,6 +1029,10 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       ...(Object.keys(alikeFields).length === 0 ? {} : { alike: alikeFields }),
       services: { file: SERVICES_FILE, publicHosts: publicHosts(site) },
       ...(bodyStyles === null ? {} : { bodyStyles }),
+      // The last migration step of the code the configuration is written from, which a form holds
+      // against the code's at Save, so that one opened before the code changed saves in its new
+      // shape (ADR 0091).
+      ...(steps > 0 ? { steps } : {}),
     },
     app_title: 'Konzilo',
     site_url: site,
