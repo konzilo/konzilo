@@ -136,7 +136,7 @@ export async function forgejoVolume(parts, into, { site = null } = {}) {
   try {
     if (from !== null) {
       const taken = database.prepare('SELECT name FROM user WHERE lower_name = ? AND lower_name != ?').get(to.toLowerCase(), from);
-      if (taken) throw new Refusal(`This folder is the site ${to}, and the archive's Forgejo has an account named ${taken.name} already, so the archive's site, ${site.from}, cannot take that name. Import it into a folder of the site ${site.from}.`);
+      if (taken) throw new Refusal(`this folder is the site ${to}, and the archive's Forgejo has an account named ${taken.name} already, so the archive's site, ${site.from}, cannot take that name. Import it into a folder of the site ${site.from}`);
       database.prepare('UPDATE user SET name = ?, lower_name = ? WHERE lower_name = ? AND type = 1').run(to, to.toLowerCase(), from);
       database.prepare('UPDATE repository SET owner_name = ? WHERE lower(owner_name) = ?').run(to, from);
     }

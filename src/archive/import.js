@@ -106,10 +106,10 @@ export const steps = {
 // the archive was made of from another, whatever either is named. An archive that names no host
 // is no local copy's.
 export function refusalOf(manifest, project, { bundled }) {
-  if (!manifest.holds.includes('site')) return 'This archive holds the release in use alone, the site\'s published pages, and cannot be imported. Put release/pages on any static web host, as its README.md says.';
-  if (!bundled) return `This folder's site repository is not the one the archive was made of: it lacks the commit the archive's is at. Clone the archive's own, git clone site.bundle, and import it there.`;
+  if (!manifest.holds.includes('site')) return 'this archive holds the release in use alone, the site\'s published pages, and cannot be imported. Put release/pages on any static web host, as its README.md says';
+  if (!bundled) return `this folder's site repository is not the one the archive was made of: it lacks the commit the archive's is at. Clone the archive's own, git clone site.bundle, and import it there`;
   if (manifest.kind === 'whole' && manifest.hosts.length > 0 && manifest.hosts.every(isLocalName) && !project.local) {
-    return `This whole archive is of a local copy, whose passwords are in its site repository for anyone to read, and this site answers on ${project.hosts.join(', ')}, which is no local copy. Export the local copy scrubbed, so that people set new passwords here.`;
+    return `this whole archive is of a local copy, whose passwords are in its site repository for anyone to read, and this site answers on ${project.hosts.join(', ')}, which is no local copy. Export the local copy scrubbed, so that people set new passwords here`;
   }
   return null;
 }
@@ -122,7 +122,7 @@ export async function importSite({ folder, file, unlock, replace = false, docker
   const work = await mkdtemp(join(tmpdir(), 'konzilo-import-'));
   try {
     const unpacked = join(work, 'archive');
-    log(`Reading ${file}`);
+    log(`reading ${file}`);
     const manifest = await readArchive(resolve(file), { into: unpacked, core: CORE_VERSION, forgejo: project.forgejo, unlock });
     const bundled = manifest.holds.includes('site') && await holdsCommit(folder, await bundleHead(join(unpacked, 'site.bundle'), work));
     const refusal = refusalOf(manifest, project, { bundled });
@@ -130,11 +130,11 @@ export async function importSite({ folder, file, unlock, replace = false, docker
     const volumes = Object.values(project.volumes);
     const existing = docker.existing(volumes);
     if (existing.length > 0 && !replace) {
-      throw new ImportRefusal(`This site's Compose project, ${project.name}, holds data already, in ${existing.join(', ')}. Give --replace to stop it and replace its data with the archive's, or import into a project of its own.`);
+      throw new ImportRefusal(`this site's Compose project, ${project.name}, holds data already, in ${existing.join(', ')}. Give --replace to stop it and replace its data with the archive's, or import into a project of its own`);
     }
-    if (!project.instancePassword) throw new ImportRefusal('This site\'s Compose project names no instance password, instance-password, among its secrets.');
+    if (!project.instancePassword) throw new ImportRefusal('this site\'s Compose project names no instance password, instance-password, among its secrets');
     const instancePassword = await readFile(project.instancePassword, 'utf8').then((text) => text.trim(), () => null);
-    if (!instancePassword) throw new ImportRefusal(`The instance password, ${project.instancePassword}, cannot be read. Put it there, and import again.`);
+    if (!instancePassword) throw new ImportRefusal(`the instance password, ${project.instancePassword}, cannot be read. Put it there, and import again`);
     const forgejo = join(work, 'forgejo-data');
     await forgejoVolume(unpacked, forgejo, { site: { from: manifest.site, to: project.site } });
     await mkdir(join(forgejo, IMPORT_FOLDER), { recursive: true });
@@ -142,17 +142,17 @@ export async function importSite({ folder, file, unlock, replace = false, docker
 
     // Nothing is changed before this point.
     if (existing.length > 0) {
-      log(`Stopping ${project.name} and removing its data`);
+      log(`stopping ${project.name} and removing its data`);
       docker.compose('down', '--volumes', '--remove-orphans');
       for (const name of docker.existing(volumes)) docker.removeVolume(name);
     }
-    log('Building the core\'s image');
+    log('building the core\'s image');
     docker.compose('build', 'seed');
     for (const volume of CARRIED) docker.createVolume(project.name, volume, project.volumes[volume]);
     const context = { docker, project, unpacked, work, manifest };
-    log('Making Forgejo\'s data');
+    log('making Forgejo\'s data');
     await steps.forgejo(context);
-    log('Putting the service\'s data back');
+    log('putting the service\'s data back');
     await steps.service(context);
     if (manifest.kind === 'whole') await steps.state(context);
     else await steps.scrubbed(context);

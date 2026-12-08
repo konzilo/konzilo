@@ -3,6 +3,9 @@
 // in as. `KONZILO_PEOPLE` lists them, and where it lists no one there is the one Admin that
 // `KONZILO_ACCOUNT` names.
 
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { FEED_READER } from './format/feed-post.js';
 import { isSourceAccount, sourceAccount } from './format/source-post.js';
 import { INSTANCE_ACCOUNT, must } from './forgejo.js';
@@ -59,6 +62,16 @@ const nameOf = (name) => {
 export function keyFileOf(name, account) {
   const lower = nameOf(name);
   return lower === account?.toLowerCase() ? 'account-totp' : `people/${lower}-totp`;
+}
+
+// Forgets the key of the second factor of the person `name` that the seed keeps in `state`, the
+// folder `folder` (keyFileOf()): { forgot }, whether there was one.
+export function forgetKey(folder, name) {
+  const named = join(folder, ACCOUNT_NAME);
+  const file = join(folder, keyFileOf(name, existsSync(named) ? readFileSync(named, 'utf8').trim() : null));
+  if (!existsSync(file)) return { forgot: false };
+  rmSync(file);
+  return { forgot: true };
 }
 
 // The secrets a person's password is read from, the first that is there: their own, then the one

@@ -1,7 +1,8 @@
 // A site's Compose project, as the `konzilo` command sees it from the machine whose Docker runs it:
 // what `docker compose config` resolves in the site's folder, with the machine's own settings, and
 // the few things the command asks of Docker. It reaches a volume only through a throwaway container
-// with no network, which mounts what it needs, and no container gets Docker's socket (ADR 0005).
+// with no network, which mounts what it needs, or a container of a service of the project's own,
+// and no container gets Docker's socket (ADR 0005).
 
 import { spawn, spawnSync } from 'node:child_process';
 
@@ -26,10 +27,10 @@ const ORIGINS = ['KONZILO_SITE_ORIGIN', 'KONZILO_ADMIN_ORIGIN', 'KONZILO_FORGEJO
 // is read from.
 export function projectOf(config) {
   const { builder, forgejo, seed } = config.services ?? {};
-  if (!builder || !forgejo || !seed) throw new ProjectRefusal('This folder\'s Compose project is not a Konzilo site: it has no builder, Forgejo or seed. Run the command in the site\'s folder.');
+  if (!builder || !forgejo || !seed) throw new ProjectRefusal('this folder\'s Compose project is not a Konzilo site: it has no builder, Forgejo or seed. Run the command in the site\'s folder');
   const volumes = Object.fromEntries(Object.entries(config.volumes ?? {}).map(([name, volume]) => [name, volume?.name ?? `${config.name}_${name}`]));
   const forgejoVersion = /:(\d+\.\d+\.\d+)(?:-[a-z]+)?(?:@|$)/.exec(forgejo.image)?.[1];
-  if (!forgejoVersion) throw new ProjectRefusal(`Forgejo's image, ${forgejo.image}, names no version, which an archive records. Pin it as the core's compose.yaml does.`);
+  if (!forgejoVersion) throw new ProjectRefusal(`Forgejo's image, ${forgejo.image}, names no version, which an archive records. Pin it as the core's compose.yaml does`);
   const hosts = [...new Set(ORIGINS.map((name) => builder.environment?.[name]).filter(Boolean).map((origin) => new URL(origin).hostname))];
   return {
     name: config.name,
@@ -51,7 +52,7 @@ const failed = (what, { status, stderr }) => new Error(`${what} failed (${status
 export function dockerOf({ folder, env = process.env }) {
   const sync = (args, { input } = {}) => {
     const done = spawnSync('docker', args, { cwd: folder, env, input, maxBuffer: 1 << 28 });
-    if (done.error?.code === 'ENOENT') throw new ProjectRefusal('Docker is not installed here, or not on the PATH: run the command on the machine whose Docker runs the site.');
+    if (done.error?.code === 'ENOENT') throw new ProjectRefusal('Docker is not installed here, or not on the PATH: run the command on the machine whose Docker runs the site');
     if (done.error) throw done.error;
     return done;
   };
@@ -73,10 +74,12 @@ export function dockerOf({ folder, env = process.env }) {
     // The project as `docker compose config` resolves it.
     project() {
       const done = sync(['compose', 'config', '--format', 'json']);
-      if (done.status !== 0) throw new ProjectRefusal(`This folder's Compose project cannot be read, as docker compose config says: ${String(done.stderr).trim().replace(/\.$/, '')}. Run the command in the site's folder.`);
+      if (done.status !== 0) throw new ProjectRefusal(`this folder's Compose project cannot be read, as docker compose config says: ${String(done.stderr).trim().replace(/\.$/, '')}. Run the command in the site's folder`);
       return projectOf(JSON.parse(done.stdout));
     },
     compose: (...args) => must(['compose', ...args]),
+    // The project's command `args`, `input` its standard input.
+    composeWith: ({ input }, ...args) => must(['compose', ...args], { input }),
     // The volumes of `names` that Docker has.
     existing(names) {
       const listed = new Set(must(['volume', 'ls', '--format', '{{.Name}}']).split('\n'));

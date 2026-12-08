@@ -1,6 +1,7 @@
 // The export's and the import's steps inside a throwaway container of the core's own image
 // (volumes.js), each by its name, with the volumes it reads mounted at the folders the project's
-// services mount them at; what a step learns it writes as JSON, or as the bytes asked for.
+// services mount them at; what a step learns it writes as JSON, or as the bytes asked for. The
+// first password's step runs in a container of the seed's instead, which reaches Forgejo.
 //
 //   hold MARK         /control, /purge-control: names a purge that waits, runs or is unfinished,
 //                     or holds the builds back by a mark that says MARK, and waits until none runs
@@ -10,12 +11,16 @@
 //   service-copy      /service-data: the service's data, copied by SQLite's backup API
 //   release-name      /public: the name of the release in use
 //   use-release NAME  /public: makes the release NAME the one in use
-//   forget-key NAME   /state: forgets the key of the person NAME's second factor
+//   first-password NAME  /state, in the seed's container: gives the person NAME the password on
+//                     its standard input through Forgejo's API, and forgets their key
 
 import { once } from 'node:events';
-import { createReadStream, rmSync } from 'node:fs';
+import { createReadStream, readFileSync, rmSync } from 'node:fs';
+import { text } from 'node:stream/consumers';
 
-import { forgetKey } from './first-password.js';
+import { arrangement } from '../arrangement.js';
+import { forgetKey } from '../people.js';
+import { givePassword } from './first-password.js';
 import { buildsHeldBy, copyServiceData, holdBuilds, purgeStanding, releaseBuilds, releaseInUse, useRelease } from './volumes.js';
 
 const say = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
@@ -54,9 +59,11 @@ switch (step) {
   case 'use-release':
     say({ key: useRelease('/public', rest[0]) });
     break;
-  case 'forget-key':
-    say(forgetKey('/state', rest[0]));
+  case 'first-password': {
+    const given = await givePassword({ forgejo: arrangement().forgejo, token: readFileSync('/state/instance-token', 'utf8').trim(), name: rest[0], password: await text(process.stdin) });
+    say(given.missing ? given : { ...given, ...forgetKey('/state', given.login) });
     break;
+  }
   default:
     process.stderr.write(`No step ${step}\n`);
     process.exit(2);

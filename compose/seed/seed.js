@@ -23,10 +23,10 @@ import { arrangement } from '../../src/arrangement.js';
 import { SIGN_IN_PATH } from '../../src/cms/preview/paths.js';
 import { demoContentOf } from '../../src/demo-content.js';
 import { demoSource } from '../../src/demo-source.js';
-import { askRecoveryMail, enrolSecondFactor, forgejoSendsMail, must } from '../../src/forgejo.js';
+import { enrolSecondFactor, must } from '../../src/forgejo.js';
 import { FEED_READER } from '../../src/format/feed-post.js';
 import { sourceAccount } from '../../src/format/source-post.js';
-import { letImportedPeopleIn, SCRUBBED_IMPORT } from '../../src/imported-people.js';
+import { letImportedPeopleIn, SCRUBBED_IMPORT, SCRUBBED_IMPORT_MAILED } from '../../src/imported-people.js';
 import { isLocalOrigin } from '../../src/local-names.js';
 import { ACCOUNT_NAME, CORE_ACCOUNTS, passwordFilesOf, peopleOf, seedPeople, sourceTokenFile } from '../../src/people.js';
 import { keepMachineAccount } from '../../src/machine-account.js';
@@ -340,14 +340,16 @@ async function people(call, listed) {
     await letImportedPeopleIn({
       call,
       local,
-      sendsMail: () => forgejoSendsMail({ forgejo: FORGEJO, protocol: mailProtocol, local }),
+      forgejo: FORGEJO,
+      protocol: mailProtocol,
       passwordOf,
       enrol: (name, password) => enrolSecondFactor({ forgejo: FORGEJO }, name, password),
+      known,
       remember,
       account,
-      recoveryMail: (email) => askRecoveryMail({ forgejo: FORGEJO }, email),
       log: (line) => console.log(line),
     });
+    rmSync(join(STATE, SCRUBBED_IMPORT_MAILED), { force: true });
     rmSync(join(STATE, SCRUBBED_IMPORT));
   }
   await seedPeople(listed, {

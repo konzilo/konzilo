@@ -7,25 +7,34 @@
 // passphrase is asked for before anything else is done, so that no one waits on a long export to
 // be asked.
 //
-// As a command line's conventions have it: -h or --help, anywhere, prints the usage, the
-// command's own after one, and exits 0; a request it cannot take is named, with a hint, and exits
-// 2, a bare `konzilo` among them; what it will not do is said in plain words and exits 1; and any
-// other failure, a fault of its own, keeps its stack.
+// As a command line's conventions have it: -h or --help, anywhere before `--`, which ends the
+// options, prints the usage, the command's own after one, and exits 0, as --version prints the
+// core's version; a request it cannot take is named, with a hint that names the command's own
+// help, and exits 2, a bare `konzilo` among them; what it will not do is said in plain words and
+// exits 1; and any other failure, a fault of its own, keeps its stack. Every line it writes on
+// standard error is a diagnostic as GNU writes one, its progress among them: the command's name,
+// then the message from a lowercase start, its sentences as they are, with no full stop at the end.
 
-import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
+import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
 import { firstPassword } from '../src/archive/first-password.js';
 import { importSite } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
 import { Refusal } from '../src/archive/refusal.js';
+import { CORE_VERSION } from '../src/archive/version.js';
 
 const log = (line) => process.stderr.write(`konzilo: ${line}\n`);
 const args = process.argv.slice(2);
 const [command, ...rest] = args;
 const folder = process.cwd();
 
-if (args.includes('-h') || args.includes('--help')) {
+const options = optionsOf(args);
+if (options.includes('-h') || options.includes('--help')) {
   process.stdout.write(`${usageOf(command)}\n`);
+  process.exit(0);
+}
+if (options.includes('--version')) {
+  process.stdout.write(`${CORE_VERSION}\n`);
   process.exit(0);
 }
 if (command === undefined) {
@@ -40,14 +49,14 @@ try {
     if (warning) log(warning);
     const lock = request.lock && await lockFor(request.lock);
     const made = await exportSite({ folder, file: request.file, holds: request.holds, kind: request.kind, lock, log });
-    log(`Wrote ${made.file}`);
+    log(`wrote ${made.file}`);
     process.stdout.write(`${made.file}\n`);
   } else if (command === 'import') {
     const { file, replace, identities } = importRequest(rest);
     const unlock = await unlockFor(file, identities);
     const manifest = await importSite({ folder, file, unlock, replace, log });
-    log(`Imported the site ${manifest.site}, as made ${manifest.made}. Start it with: docker compose up --wait`);
-    if (manifest.kind === 'scrubbed') log('The archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
+    log(`imported the site ${manifest.site}, as made ${manifest.made}. Start it with: docker compose up --wait`);
+    if (manifest.kind === 'scrubbed') log('the archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
   } else if (command === 'first-password') {
     const { name } = firstPasswordRequest(rest);
     const given = await firstPassword({ folder, name });
@@ -58,7 +67,8 @@ try {
   }
 } catch (error) {
   if (error instanceof UsageError) {
-    process.stderr.write(`konzilo: ${error.message}\nTry 'konzilo --help' for more information.\n`);
+    const own = ['export', 'import', 'first-password'].includes(command) ? ` ${command}` : '';
+    process.stderr.write(`konzilo: ${error.message}\nTry 'konzilo${own} --help' for more information.\n`);
     process.exit(2);
   }
   if (error instanceof PassphraseRefusal && error.interrupted) process.exit(130);

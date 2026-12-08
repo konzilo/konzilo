@@ -128,10 +128,10 @@ export const steps = {
   // What logs in, resets a login or opens something, taken out of the databases taken.
   async scrub({ folder, parts }) {
     const { sources } = readSiteDescriptionWithoutTakenComponents(join(folder, 'site-description.json'));
-    for (const [what, part, scrubbed] of [['Forgejo\'s database', 'forgejo/forgejo.db', scrubForgejoDatabase], ['The service\'s data', 'service/service.sqlite', (file) => scrubServiceData(file, { sources })]]) {
+    for (const [what, part, scrubbed] of [['Forgejo\'s database', 'forgejo/forgejo.db', scrubForgejoDatabase], ['the service\'s data', 'service/service.sqlite', (file) => scrubServiceData(file, { sources })]]) {
       const { unknown } = scrubbed(join(parts, part));
       if (unknown.length > 0) {
-        throw new ExportRefusal(`${what} holds ${unknown.join(', ')}, ${unknown.length === 1 ? 'a table' : 'tables'} the scrub does not know, which may hold a secret, so no scrubbed archive is written. Add ${unknown.length === 1 ? 'it' : 'them'} to the scrub's list in Konzilo's src/archive/scrub.js, kept, emptied or with the columns that hold a secret set, and export again.`);
+        throw new ExportRefusal(`${what} holds ${unknown.join(', ')}, which the scrub's list does not name, and which may hold a secret, so no scrubbed archive is written. Add ${unknown.length === 1 ? 'it' : 'them'} to the scrub's list in Konzilo's src/archive/scrub.js, kept, emptied or with what holds a secret blanked, and export again`);
       }
     }
   },
@@ -142,7 +142,7 @@ export const steps = {
 
   async release({ docker, project, parts }) {
     const { name } = json(docker.run({ image: project.images.core, volumes: { [project.volumes['site-public']]: '/public' }, command: inContainer('release-name') }));
-    if (name === null) throw new ExportRefusal('The site has no release yet: start it, and export once its first build is done.');
+    if (name === null) throw new ExportRefusal('the site has no release yet: start it, and export once its first build is done');
     await tarOf(docker, project, { [project.volumes['site-public']]: '/public' }, `/public/releases/${name}`, join(parts, 'release'), 'Copying the release in use');
   },
 };
@@ -194,7 +194,7 @@ export function stoppedExport(mark, { host = hostname(), startOf = processStart 
   return start !== undefined && start > Date.parse(by.started) + 5000 ? by : false;
 }
 
-const BUILDING = 'A build has run for longer than an export waits for one. Export once it is done.';
+const BUILDING = 'a build has run for longer than an export waits for one. Export once it is done';
 
 // Holds the builds back, refusing where a purge waits, runs or is unfinished, and gives what lets
 // them go again and checks that no purge began meanwhile. The mark of an export that was stopped
@@ -205,7 +205,7 @@ function holdBuilds(docker, project, log) {
   const { mark: left } = inside('held-by');
   const stopped = left === null ? null : stoppedExport(left);
   if (stopped && inside('release-builds', left).released) {
-    log(`The builds were held back by an export that was stopped before it ended, process ${stopped.pid} on ${stopped.host}, started ${stopped.started}: its mark is taken away.`);
+    log(`the builds were held back by an export that was stopped before it ended, process ${stopped.pid} on ${stopped.host}, started ${stopped.started}: its mark is taken away`);
   }
   const mark = exportMark();
   const answer = inside('hold', mark);
@@ -213,7 +213,7 @@ function holdBuilds(docker, project, log) {
   return {
     unchanged() {
       const now = inside('standing');
-      if (now.snapshot !== answer.snapshot) throw new ExportRefusal(now.standing ? purgeRefusal(now) : 'A purge ran while the archive was made, so the archive may hold what it took. Export again.');
+      if (now.snapshot !== answer.snapshot) throw new ExportRefusal(now.standing ? purgeRefusal(now) : 'a purge ran while the archive was made, so the archive may hold what it took. Export again');
     },
     release() {
       if (answer.wroteMark) inside('release-builds', mark);
@@ -222,21 +222,22 @@ function holdBuilds(docker, project, log) {
 }
 
 function purgeRefusal({ standing, what }) {
-  const purge = what === 'a passage' ? 'The purge of a passage' : `The purge of ${what}`;
-  if (standing === 'waits') return `${purge} waits to run, and an archive made now would hold what it is to take. Export once it is done, as the Purge page says.`;
-  if (standing === 'runs') return `${purge} runs, and an archive made now would hold half of it. Export once it is done, as the Purge page says.`;
-  return `${purge} is unfinished, and an archive made now would hold a purge no import can finish. Finish it on the Purge page, and export then.`;
+  const purge = what === 'a passage' ? 'the purge of a passage' : `the purge of ${what}`;
+  if (standing === 'waits') return `${purge} waits to run, and an archive made now would hold what it is to take. Export once it is done, as the Purge page says`;
+  if (standing === 'runs') return `${purge} runs, and an archive made now would hold half of it. Export once it is done, as the Purge page says`;
+  return `${purge} is unfinished, and an archive made now would hold a purge no import can finish. Finish it on the Purge page, and export then`;
 }
 
 // Where the archive goes: `file`, or, where it names a folder or nothing, a file in that folder,
-// or the current one, by the archive's own name, with `.age` after it where it is `locked`.
-async function targetOf(file, site, made, locked) {
+// or the current one, by the archive's own name; with `.age` after it where it is `locked`, a name
+// given too, unless it ends so already.
+export async function targetOf(file, site, made, locked) {
   const name = `${archiveName(site, made)}${locked ? LOCKED_EXTENSION : ''}`;
   if (file === undefined) return resolve(name);
-  const found = await stat(file).catch(() => null);
-  if (found?.isDirectory()) return resolve(file, name);
-  if (found) throw new ExportRefusal(`${file} exists already, and an export never writes over a file.`);
-  return resolve(file);
+  if ((await stat(file).catch(() => null))?.isDirectory()) return resolve(file, name);
+  const target = resolve(locked && !file.endsWith(LOCKED_EXTENSION) ? `${file}${LOCKED_EXTENSION}` : file);
+  if (await stat(target).catch(() => null)) throw new ExportRefusal(`${target} exists already, and an export never writes over a file`);
+  return target;
 }
 
 // Writes an archive of the site in `folder`, its Compose project's, and gives { file, manifest }.
@@ -250,7 +251,7 @@ export async function exportSite({ folder, file, holds, kind, lock = null, docke
   const project = docker.project();
   if (site) {
     const changes = await trackedChanges(folder);
-    if (changes.length > 0) throw new ExportRefusal(`The site's folder has changes Git tracks and no commit holds, which an archive would leave out: ${changes.join(', ')}. Commit them, or set them aside, and export again.`);
+    if (changes.length > 0) throw new ExportRefusal(`the site's folder has changes Git tracks and no commit holds, which an archive would leave out: ${changes.join(', ')}. Commit them, or set them aside, and export again`);
   }
   const target = await targetOf(file, project.site, made, Boolean(lock));
   const work = await mkdtemp(join(tmpdir(), 'konzilo-export-'));
@@ -278,19 +279,19 @@ export async function exportSite({ folder, file, holds, kind, lock = null, docke
   try {
     await mkdir(parts);
     if (site) {
-      log('Holding the builds back');
+      log('holding the builds back');
       const held = holdBuilds(docker, project, log);
       const unguard = guard(() => held.release());
       try {
-        log('Bundling the site repository');
+        log('bundling the site repository');
         await steps.siteRepository(context);
-        log('Copying Forgejo\'s data, with Forgejo paused');
+        log('copying Forgejo\'s data, with Forgejo paused');
         await steps.forgejo(context);
         held.unchanged();
-        log('Copying the service\'s data');
+        log('copying the service\'s data');
         await steps.service(context);
         if (kind === 'scrubbed') {
-          log('Taking every secret out');
+          log('taking every secret out');
           await steps.scrub(context);
         }
         if (kind === 'whole') await steps.state(context);
@@ -305,7 +306,7 @@ export async function exportSite({ folder, file, holds, kind, lock = null, docke
     const listed = [];
     for await (const entry of walk(parts)) if (!entry.folder) listed.push({ path: entry.path, file: join(parts, entry.path) });
     listed.sort((a, b) => rank(a.path) - rank(b.path) || (a.path < b.path ? -1 : 1));
-    log(`Writing ${target}`);
+    log(`writing ${target}`);
     const manifest = await writeArchive(target, {
       kind: site ? kind : 'release',
       holds,
