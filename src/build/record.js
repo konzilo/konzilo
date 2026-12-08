@@ -131,10 +131,21 @@ export function buildControl(folder) {
     },
 
     // A purge holds the builds back while it runs, and waits for one that runs to end: each says
-    // so first and then looks at the other, so that one of them always sees the other.
-    holdBuilds: () => whole(PURGING, ''),
+    // so first and then looks at the other, so that one of them always sees the other. An export
+    // holds them as a purge does, its mark saying whose it is, `by`, so that a later one can tell
+    // a mark left by an export that was stopped (src/archive/volumes.js); a purge's says nothing.
+    holdBuilds: (by = '') => whole(PURGING, by),
     releaseBuilds: () => rmSync(place(PURGING), { force: true }),
     buildsHeld: () => existsSync(place(PURGING)),
+    // What the mark that holds the builds back says, or null where none does.
+    buildsHeldBy: () => {
+      try {
+        return readFileSync(place(PURGING), 'utf8');
+      } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      }
+    },
     building: (now) => (now ? whole(BUILDING, '') : rmSync(place(BUILDING), { force: true })),
     isBuilding: () => existsSync(place(BUILDING)),
   };

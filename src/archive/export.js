@@ -15,9 +15,10 @@
 // began while it copied. It reaches each volume through a throwaway container of the core's own
 // image with no network (compose-project.js, in-container.js).
 
+import { spawnSync } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
@@ -26,16 +27,12 @@ import { extractTar, walk } from './files.js';
 import { forgejoParts } from './forgejo-data.js';
 import { archiveName, LOCKED_EXTENSION, writeArchive } from './index.js';
 import { instructionOf } from './instruction.js';
+import { Refusal } from './refusal.js';
 import { bundleSite, trackedChanges } from './site-repository.js';
 import { CORE_VERSION } from './version.js';
 
-// An export the operator can act on, said in plain words.
-export class ExportRefusal extends Error {
-  constructor(message) {
-    super(message);
-    this.name = 'ExportRefusal';
-  }
-}
+// What an export will not do, said in plain words.
+export class ExportRefusal extends Refusal {}
 
 // The command of in-container.js in the core's image.
 const inContainer = (...args) => ['node', '/konzilo/src/archive/in-container.js', ...args];
@@ -56,7 +53,7 @@ const FORGEJO_COPY = [
 ].join('\n');
 
 // Resolves once `child` has written `line` on its standard error, and refuses where it ends first.
-function said(child, line) {
+function waitForLine(child, line) {
   return new Promise((resolve_, reject) => {
     let text = '';
     const listen = (chunk) => {
@@ -96,14 +93,14 @@ export const steps = {
     unpacked.catch(() => {});
     const running = docker.compose('ps', '--status', 'running', '--services').split('\n').includes('forgejo');
     try {
-      await said(child, 'ready');
+      await waitForLine(child, 'ready');
       if (running) docker.compose('pause', 'forgejo');
       const unpause = () => docker.compose('unpause', 'forgejo');
       const unguard = running ? guard(unpause) : () => {};
       try {
         if (running) await onPaused();
         child.stdin.end('go\n');
-        await said(child, 'copied');
+        await waitForLine(child, 'copied');
       } finally {
         unguard();
         if (running) unpause();
@@ -142,19 +139,69 @@ async function tarOf(docker, project, volumes, from, into, what) {
   await Promise.all([extractTar(child.stdout, into), ended(child, what)]);
 }
 
+// The mark an export holds the builds back by, saying whose it is: this process's ID, this
+// machine's name and when this process started, so that a later export can tell the mark of one
+// that was stopped before it took its mark away, as by SIGKILL, from one that still runs.
+export const exportMark = ({ pid = process.pid, host = hostname(), started = new Date(Date.now() - process.uptime() * 1000) } = {}) => JSON.stringify({ export: { pid, host, started: started.toISOString() } });
+
+// When the process `pid` of this machine started, as ms since 1970, null where no process has that
+// ID, or undefined where it cannot be told; by `ps`'s elapsed time, `[[dd-]hh:]mm:ss`, as POSIX
+// names it.
+export function processStart(pid, { ps = (id) => spawnSync('ps', ['-o', 'etime=', '-p', String(id)], { encoding: 'utf8' }), now = Date.now } = {}) {
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    if (error.code === 'ESRCH') return null;
+    if (error.code !== 'EPERM') return undefined;
+  }
+  const elapsed = /^(?:(?:(\d+)-)?(\d+):)?(\d+):(\d+)$/.exec(String(ps(pid).stdout ?? '').trim());
+  if (!elapsed) return undefined;
+  const [days, hours, minutes, seconds] = elapsed.slice(1).map((part) => Number(part ?? 0));
+  return now() - (((days * 24 + hours) * 60 + minutes) * 60 + seconds) * 1000;
+}
+
+// Whether the export that wrote the mark `mark`, as exportMark() writes it, was stopped before it
+// took it away: an export of this machine whose process is gone, or whose ID a process that
+// started after it has taken. An export of another machine is never taken for gone, since nothing
+// here tells. Null where the mark is no export's.
+export function stoppedExport(mark, { host = hostname(), startOf = processStart } = {}) {
+  let by;
+  try {
+    by = JSON.parse(mark)?.export;
+  } catch {
+    return null;
+  }
+  if (!by || !Number.isInteger(by.pid) || typeof by.host !== 'string' || Number.isNaN(Date.parse(by.started))) return null;
+  if (by.host !== host) return false;
+  const start = startOf(by.pid);
+  if (start === null) return by;
+  // `ps` tells a process's start to the second.
+  return start !== undefined && start > Date.parse(by.started) + 5000 ? by : false;
+}
+
+const BUILDING = 'A build has run for longer than an export waits for one. Export once it is done.';
+
 // Holds the builds back, refusing where a purge waits, runs or is unfinished, and gives what lets
-// them go again and checks that no purge began meanwhile.
-function holdBuilds(docker, project) {
+// them go again and checks that no purge began meanwhile. The mark of an export that was stopped
+// before it took it away is taken away first, which `log` says.
+function holdBuilds(docker, project, log) {
   const volumes = { [project.volumes['build-control']]: '/control', [project.volumes['purge-control']]: '/purge-control' };
-  const answer = json(docker.run({ image: project.images.core, volumes, command: inContainer('hold') }));
-  if (answer.refused) throw new ExportRefusal(purgeRefusal(answer.refused));
+  const inside = (...args) => json(docker.run({ image: project.images.core, volumes, command: inContainer(...args) }));
+  const { mark: left } = inside('held-by');
+  const stopped = left === null ? null : stoppedExport(left);
+  if (stopped && inside('release-builds', left).released) {
+    log(`The builds were held back by an export that was stopped before it ended, process ${stopped.pid} on ${stopped.host}, started ${stopped.started}: its mark is taken away.`);
+  }
+  const mark = exportMark();
+  const answer = inside('hold', mark);
+  if (answer.refused) throw new ExportRefusal(answer.refused.standing === 'building' ? BUILDING : purgeRefusal(answer.refused));
   return {
     unchanged() {
-      const now = json(docker.run({ image: project.images.core, volumes, command: inContainer('standing') }));
+      const now = inside('standing');
       if (now.snapshot !== answer.snapshot) throw new ExportRefusal(now.standing ? purgeRefusal(now) : 'A purge ran while the archive was made, so the archive may hold what it took. Export again.');
     },
     release() {
-      if (answer.held) docker.run({ image: project.images.core, volumes, command: inContainer('release-builds') });
+      if (answer.wroteMark) inside('release-builds', mark);
     },
   };
 }
@@ -182,7 +229,7 @@ async function targetOf(file, site, made, locked) {
 // it goes, as targetOf() takes it. `lock`: where the site is held, { recipients } or
 // { passphrase }, as writeArchive() takes it, or null where it is left unlocked; the release alone
 // is never locked. `onPaused`: what runs while Forgejo is paused, before its data is copied. `log`:
-// a line for the operator.
+// a line for whoever runs the command.
 export async function exportSite({ folder, file, holds, kind, lock = null, docker = dockerOf({ folder }), made = new Date(), onPaused = async () => {}, log = () => {} }) {
   const site = holds.includes('site');
   const project = docker.project();
@@ -217,7 +264,7 @@ export async function exportSite({ folder, file, holds, kind, lock = null, docke
     await mkdir(parts);
     if (site) {
       log('Holding the builds back');
-      const held = holdBuilds(docker, project);
+      const held = holdBuilds(docker, project, log);
       const unguard = guard(() => held.release());
       try {
         log('Bundling the site repository');

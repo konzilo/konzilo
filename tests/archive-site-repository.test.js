@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { bundleHead, bundleSite, folderHead, holdsCommit, trackedChanges } from '../src/archive/site-repository.js';
+import { bundleHead, bundleSite, holdsCommit, trackedChanges } from '../src/archive/site-repository.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-site-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -36,12 +36,20 @@ test('names the tracked changes, staged or not, and not a file Git does not trac
   assert.deepEqual((await trackedChanges(acme)).sort(), ['.env', 'site-description.json']);
 });
 
+test('names a file renamed by both its paths, whole, the new one first', async () => {
+  const acme = site('acme-renamed');
+  git(acme, 'mv', 'site-description.json', 'description.json');
+  assert.deepEqual(await trackedChanges(acme), ['description.json', 'site-description.json']);
+  writeFileSync(join(acme, '.env'), 'KONZILO_SITE=acme-renamed\nKONZILO_PEOPLE=anna:admin\n');
+  assert.deepEqual((await trackedChanges(acme)).sort(), ['.env', 'description.json', 'site-description.json']);
+});
+
 test('bundles every ref, which a clone checks out, and tells the archive\'s site from another', async () => {
   const acme = site('acme-bundled');
   git(acme, 'branch', 'design');
   const bundle = join(folder, 'site.bundle');
   await bundleSite(acme, bundle);
-  const commit = await folderHead(acme);
+  const commit = git(acme, 'rev-parse', 'HEAD');
   assert.equal(await bundleHead(bundle, folder), commit);
   const clone = join(folder, 'clone');
   git(folder, 'clone', '-q', bundle, clone);

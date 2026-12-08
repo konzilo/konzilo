@@ -5,14 +5,14 @@
 
 const CORE_REPOSITORY = 'https://github.com/konzilo/konzilo.git';
 
-// The parts, by where they lie in the archive, each with what it is.
+// The parts, by where they lie in the archive, one path or several, each with what it is.
 const PARTS = [
-  ['konzilo-archive.json', 'The manifest: what this archive is, the versions of Konzilo and of Forgejo that made it, the hosts the site answered on, and every part\'s path, size and SHA-256. Check a part against it with `shasum -a 256 <part>`.'],
+  ['konzilo-archive.json', 'The manifest: what this archive is, the versions of Konzilo and of Forgejo that made it, the hosts the site answered on, and every part\'s path, size and SHA-256. Check a part against it with `sha256sum <part>` on Linux, or `shasum -a 256 <part>` on macOS.'],
   ['site.bundle', 'The site repository, the site\'s own code, with every branch and tag, as a Git bundle. `git clone site.bundle <folder>` makes a working copy of it.'],
   ['forgejo/forgejo.db', 'Forgejo\'s database, SQLite: the accounts, the teams, the repositories\' settings, who pushed what, and the OAuth clients.'],
   ['forgejo/repositories/<owner>/<repository>.bundle', 'Each Git repository Forgejo holds, with every branch and tag, as a Git bundle: `source`, the content people edit, the branch `konzilo-purges` among its refs, which records each purge; and `content`, what each build published. A repository with no commit has no bundle.'],
   ['forgejo/lfs/<ID>', 'Each Git LFS object the repositories name, the originals of the images and documents, by its ID, the SHA-256 of its bytes.'],
-  ['forgejo/avatars/, forgejo/repo-avatars/', 'The accounts\' and the repositories\' pictures.'],
+  [['forgejo/avatars/', 'forgejo/repo-avatars/'], 'The accounts\' and the repositories\' pictures.'],
   ['forgejo/keys/', 'Only in a whole archive: the keys Forgejo generated in its settings, `app.ini`, and the key it signs OAuth\'s tokens with, `jwt/private.pem`, without which the second factors and the tokens in its database do not work.'],
   ['state/', 'Only in a whole archive: the second-factor keys of the instance\'s account, of the machine accounts and of a local copy\'s people, and the instance\'s token, as Konzilo\'s seed keeps them.'],
   ['service/service.sqlite', 'The service\'s data, SQLite: the forms\' submissions, their recipients and retention, the consent records, the mail settings, the incoming feeds, the data sources\' settings, state and posts, who pushed each save, and the share links.'],
@@ -28,7 +28,7 @@ function partsOf(manifest) {
     if (path === 'forgejo/keys/' || path === 'state/') return holds(manifest, 'site') && isWhole(manifest);
     if (path === 'konzilo-archive.json') return true;
     return holds(manifest, 'site');
-  }).map(([path, what]) => `- \`${path}\`: ${what}`);
+  }).map(([path, what]) => `- ${[path].flat().map((one) => `\`${one}\``).join(' and ')}: ${what}`);
 }
 
 const staticHost = [

@@ -14,7 +14,7 @@
 import { CELL as PLAIN_CELL, heldBack, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
-import { addColleague, changeRole, colleagueProblemsShown, deleteAccount, linksShown, readUsers, refusalShown, removeColleague, restoreAccount, roleShown, sendLink, sendLinks, waitingForLinks } from './client.js';
+import { addColleague, changeRole, colleagueProblemsShown, deleteAccount, linksShown, readUsers, refusalShown, removeColleague, restoreAccount, roleShown, sendLink, sendLinks, sendLinksShown, waitingForLinks } from './client.js';
 
 const TABLE = { ...TEXT, borderCollapse: 'collapse', width: '100%', marginBottom: 16 };
 const CELL = { ...PLAIN_CELL, padding: '8px 12px 8px 0', borderBottom: '1px solid rgba(128, 128, 128, 0.3)' };
@@ -156,7 +156,8 @@ function Person({ person, mail, ask, onShown, onTold }) {
 function EveryLink({ people, mail, onTold }) {
   const { createElement: h, useState } = react();
   const [busy, setBusy] = useState(false);
-  if (waitingForLinks({ people, mail }) === 0) return null;
+  const waiting = waitingForLinks({ people, mail });
+  if (waiting === 0) return null;
   const send = async () => {
     setBusy(true);
     onTold(say('users.working'), 'status');
@@ -169,7 +170,7 @@ function EveryLink({ people, mail, onTold }) {
       onTold(result?.refused ? refusalShown(result.refused) : say('users.failed'), 'alert');
     }
   };
-  return h('div', { style: LINE }, h('button', { type: 'button', disabled: busy, onClick: send }, say('users.sendLinks')));
+  return h('div', { style: LINE }, h('button', { type: 'button', disabled: busy, onClick: send }, sendLinksShown(waiting)));
 }
 
 // A colleague to add: their username, full name, address and role.

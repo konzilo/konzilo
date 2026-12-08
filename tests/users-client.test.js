@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { addColleague, changeRole, colleagueProblemsShown, deleteAccount, linksShown, readUsers, refusalShown, removeColleague, restoreAccount, roleShown, sendLink, sendLinks, waitingForLinks } from '../src/cms/users/client.js';
+import { addColleague, changeRole, colleagueProblemsShown, deleteAccount, linksShown, readUsers, refusalShown, removeColleague, restoreAccount, roleShown, sendLink, sendLinks, sendLinksShown, waitingForLinks } from '../src/cms/users/client.js';
 
 after(() => useInterfaceLanguage('en'));
 
@@ -131,7 +131,7 @@ describe('the links to everyone who has not signed in yet', () => {
     useInterfaceLanguage('en');
     assert.deepEqual(linksShown({ sent: ['ebba', 'olle', 'rut'], notSent: [] }, PEOPLE), { said: 'A new link to choose a password is on its way to each of the 3 who have not signed in yet.', notSent: [] });
     assert.deepEqual(linksShown({ sent: ['olle'], notSent: [{ login: 'ebba', refused: 'tooSoon' }, { login: 'rut', refused: 'failed' }, { login: 'gone', refused: 'unknown' }] }, PEOPLE), {
-      said: 'A new link went to 1 of the 4 who have not signed in yet. None went to these:',
+      said: 'A new link went to 1 of the 4 who have not signed in yet. No link went to:',
       notSent: [
         'Ebba Editor (ebba@example.org): Forgejo sent a mail to this account a few minutes ago, and sends no other until they have passed. Try again in a few minutes.',
         'Rut Reviewer (rut@example.org): Could not do that just now.',
@@ -143,11 +143,17 @@ describe('the links to everyone who has not signed in yet', () => {
     assert.equal(linksShown({ sent: [], notSent: [{ login: 'olle', refused: 'tooSoon' }, { login: 'rut', refused: 'tooSoon' }] }, PEOPLE).said, 'No new link went to any of the 2 who have not signed in yet:');
     useInterfaceLanguage('sv');
     assert.equal(linksShown({ sent: ['ebba', 'olle', 'rut'], notSent: [] }, PEOPLE).said, 'En ny länk för att välja lösenord är på väg till var och en av de 3 som inte har loggat in ännu.');
-    assert.equal(linksShown({ sent: ['olle'], notSent: [{ login: 'ebba', refused: 'tooSoon' }] }, PEOPLE).said, 'En ny länk gick till 1 av de 2 som inte har loggat in ännu. Ingen gick till dessa:');
+    assert.equal(linksShown({ sent: ['olle'], notSent: [{ login: 'ebba', refused: 'tooSoon' }] }, PEOPLE).said, 'En ny länk gick till 1 av de 2 som inte har loggat in ännu. Ingen länk gick till:');
     assert.deepEqual(linksShown({ sent: [], notSent: [{ login: 'gone', refused: 'unknown' }] }, PEOPLE), { said: 'Ingen ny länk gick till den enda som inte har loggat in ännu:', notSent: ['gone: Den här personen har inte längre någon roll på webbplatsen.'] });
     assert.equal(refusalShown('allSignedIn'), 'Alla i listan har redan loggat in, så ingen länk skickades.');
+    assert.equal(sendLinksShown(3), 'Skicka nya länkar till 3 personer');
+    assert.equal(sendLinksShown(1), 'Skicka en ny länk till 1 person');
     useInterfaceLanguage('en');
     assert.equal(refusalShown('allSignedIn'), 'Everyone listed has signed in already, so no link went out.');
+    assert.equal(sendLinksShown(3), 'Send new links to 3 people');
+    assert.equal(sendLinksShown(1), 'Send a new link to 1 person');
+    assert.equal(sendLinksShown(1200), 'Send new links to 1,200 people');
+    assert.equal(refusalShown('unknown'), 'Could not do that just now.', 'no role, in the links\' own words alone');
   });
 });
 

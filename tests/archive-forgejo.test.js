@@ -150,3 +150,26 @@ test('takes no key where the archive keeps none', async () => {
   assert.equal(existsSync(join(volume, 'jwt')), false);
   assert.equal(existsSync(join(volume, '.konzilo-import')), false);
 });
+
+test('gives the site\'s organisation the importing folder\'s name, where the site was renamed on the move', async () => {
+  const into = join(folder, 'renamed');
+  await forgejoParts(raw, into, { keys: false });
+  const database = new DatabaseSync(join(into, 'forgejo/forgejo.db'));
+  database.exec("DROP TABLE user; CREATE TABLE user (id INTEGER PRIMARY KEY, name TEXT, lower_name TEXT, type INTEGER); INSERT INTO user (name, lower_name, type) VALUES ('Acme', 'acme', 1), ('anna', 'anna', 0)");
+  database.close();
+
+  const volume = join(folder, 'renamed-volume');
+  await forgejoVolume(into, volume, { site: { from: 'acme', to: 'harbour' } });
+  const source = join(volume, 'git/repositories/harbour/source.git');
+  assert.equal(refsOf(source), refs, 'the repositories under the new name');
+  assert.equal(existsSync(join(volume, 'git/repositories/acme')), false);
+  const written = new DatabaseSync(join(volume, 'data/gitea.db'), { readOnly: true });
+  assert.deepEqual(written.prepare('SELECT name, lower_name, type FROM user ORDER BY id').all().map((row) => ({ ...row })), [{ name: 'harbour', lower_name: 'harbour', type: 1 }, { name: 'anna', lower_name: 'anna', type: 0 }]);
+  assert.deepEqual(written.prepare('SELECT DISTINCT owner_name FROM repository').all().map(({ owner_name: owner }) => owner), ['harbour']);
+  written.close();
+
+  await assert.rejects(forgejoVolume(into, join(folder, 'taken-volume'), { site: { from: 'acme', to: 'anna' } }), { name: 'Refusal', message: /an account named anna already/ });
+  const same = join(folder, 'same-volume');
+  await forgejoVolume(into, same, { site: { from: 'acme', to: 'acme' } });
+  assert.equal(refsOf(join(same, 'git/repositories/acme/source.git')), refs, 'a site of the same name, as it was');
+});
