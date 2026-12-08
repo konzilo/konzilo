@@ -60,6 +60,7 @@ import { mailDelivery } from '../src/service/mail-delivery.js';
 import { notFoundLog } from '../src/service/not-found.js';
 import { retentionDuty } from '../src/service/retention.js';
 import { searchesWithoutResults } from '../src/service/searches-without-results.js';
+import { siteSteps } from '../src/service/steps.js';
 import { openStore, STORE_FILE } from '../src/service/store.js';
 import { thumbnails } from '../src/service/thumbnails.js';
 import { violationsDuty } from '../src/service/violations.js';
@@ -227,6 +228,8 @@ function editors(store) {
     notFound,
     searches,
     site: described,
+    // The site's migration steps, read from its folder as it stands, as the description is (ADR 0091).
+    steps: siteSteps({ siteFolder: '/site', site: described }),
     feeds,
     sources,
     releases: RELEASES,

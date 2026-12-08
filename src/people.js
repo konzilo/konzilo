@@ -9,10 +9,14 @@ import { join } from 'node:path';
 import { FEED_READER } from './format/feed-post.js';
 import { isSourceAccount, sourceAccount } from './format/source-post.js';
 import { INSTANCE_ACCOUNT, must } from './forgejo.js';
+import { MIGRATOR } from './migrations/migrator.js';
+
+export { MIGRATOR };
 
 // The machine accounts the seed makes (ADR 0007): the builder's, the live preview's, the service's,
-// which read the source, and the feed reader's, which writes the posts made from a feed.
-export const MACHINE_ACCOUNTS = Object.freeze(['builder', 'preview-reader', 'service-reader', FEED_READER]);
+// which read the source, the feed reader's, which writes the posts made from a feed, and the
+// migrator's, which saves what a site's migration steps bring forward.
+export const MACHINE_ACCOUNTS = Object.freeze(['builder', 'preview-reader', 'service-reader', FEED_READER, MIGRATOR]);
 
 // The accounts Konzilo makes itself, the instance's and the machine accounts, which are no person's
 // to take, and which no list of the site's people shows.

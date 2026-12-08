@@ -15,8 +15,10 @@
 import { addPushers, eventsAfter } from '../build/pushers.js';
 import { accountName, commitsFrom } from '../forgejo.js';
 import { PURGES_BRANCH, PURGES_FILE, purgeRecord } from '../purge/record.js';
+import { reachedIn, STEPS_RECORD } from '../migrations/steps.js';
 import { deletions } from './deleted.js';
 import { pushRecord } from './pushes.js';
+import { forwardTexts } from './steps.js';
 import { openStore } from './store.js';
 
 // The feed is asked for this many events at a time.
@@ -45,7 +47,11 @@ const encodedPath = (path) => path.split('/').map(encodeURIComponent).join('/');
 // commit, the feed and a push's commits, which shows a private account's pushes only to the
 // instance's account. `store`: the service's data, as store.js opens it, which keeps who pushed
 // each commit, else a store in memory alone. `perPage`: how many revisions an answer holds.
-export function sourceHistory({ forgejo, repository, token, pushesToken = token, store = null, get = fetch, perPage = REVISIONS_AT_ONCE, now = () => new Date(), sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
+// `steps`: the site's migration steps, as siteSteps() of steps.js gives them, which bring a
+// revision, and a deleted entry's last revision, from before a step to the shape of the code in
+// use, so that it compares and restores field by field with what the code reads (ADR 0091); none
+// where the service runs none.
+export function sourceHistory({ forgejo, repository, token, pushesToken = token, store = null, get = fetch, perPage = REVISIONS_AT_ONCE, steps = null, warn = console.error, now = () => new Date(), sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
   const repo = `${forgejo}/api/v1/repos/${repository}`;
   const ask = async (path, credential = token) => {
     const answer = await get(`${repo}${path}`, { headers: { authorization: `token ${credential}` } });
@@ -143,9 +149,30 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
 
   const removed = deletions({ ask: (path) => ask(path), textAt, saved });
 
+  // The step each commit had brought the source through, by its record (ADR 0091), learned once,
+  // since a commit never changes; one whose record names no step is taken as needing none.
+  const reached = new Map();
+  const reachedAt = (commit) => {
+    if (!reached.has(commit)) {
+      reached.set(commit, textAt(STEPS_RECORD, commit).then((text) => {
+        try {
+          return reachedIn(text);
+        } catch {
+          return Infinity;
+        }
+      }, (error) => {
+        reached.delete(commit);
+        throw error;
+      }));
+    }
+    return reached.get(commit);
+  };
+  const forward = forwardTexts({ steps, reachedAt, warn });
+
   return {
     // A page of the revisions of the file at `path`, newest first: { revisions, more }, each
-    // { commit, moment, account, text }, as saved() gives the moment and the account.
+    // { commit, moment, account, text }, as saved() gives the moment and the account, and the text
+    // in the shape of the code in use.
     async revisions(path, { page = 1 } = {}) {
       // Forgejo answers 404 for a file no commit of the branch holds, as one purged (ADR 0078).
       const [shown] = await Promise.all([
@@ -157,12 +184,18 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
       ]);
       const pushes = await saved(shown.map(({ sha, commit }) => ({ sha, date: commit?.committer?.date ?? commit?.author?.date ?? null })), { learnt: true });
       const revisions = await Promise.all(shown.map(async ({ sha }) => ({ commit: sha, ...pushes[sha], text: await textAt(path, sha) })));
-      return { revisions, more: shown.length === perPage };
+      const texts = await forward(revisions.map(({ commit, text }) => ({ path, text, commit })));
+      return { revisions: revisions.map((revision, at) => ({ ...revision, text: texts[at] })), more: shown.length === perPage };
     },
 
     // A page of the deleted posts, terms and library entries, newest deletion first, as
     // deleted.js lists them, with the moment and the account of the push that deleted each.
-    deleted: ({ page = 1, collection = null, deletable }) => removed.list({ page, perPage, collection, deletable }),
+    // The last revision of each is in the shape of the code in use, as a revision is.
+    async deleted({ page = 1, collection = null, deletable }) {
+      const found = await removed.list({ page, perPage, collection, deletable });
+      const texts = await forward(found.deleted.map(({ path, last }) => ({ path, text: last?.text ?? null, commit: last?.commit })));
+      return { ...found, deleted: found.deleted.map((row, at) => (row.last ? { ...row, last: { ...row.last, text: texts[at] } } : row)) };
+    },
 
     // The deleted entry at `path`, { path, collection, kind }, or null.
     deletedOne: (path, deletable) => removed.find(path, { deletable }),

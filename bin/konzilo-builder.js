@@ -8,6 +8,8 @@
 // its credentials and the folder it works in where the arrangement says (src/arrangement.js), and
 // there too how long it waits for a command of a build, a setting refused at once where it is
 // not one. Every Node it starts loads the core's src/node-exit.js first (src/build/command.js).
+// A build first brings the source through every migration step of the site's code it has not been
+// brought through, as one save by the migrator (ADR 0091).
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -25,10 +27,12 @@ import { buildOnRequest } from '../src/build/requests.js';
 import { forgejoRoles } from '../src/build/roles.js';
 import { SHARE_REQUESTS, shareBuilds } from '../src/build/shares.js';
 import { searchDocumentsCommand, siteSearch } from '../src/build/search-index.js';
+import { contentSteps, forgejoStepSave, intakeCheck } from '../src/build/steps.js';
 import { waitingCheck } from '../src/build/waiting.js';
 import { INSTANCE_ACCOUNT } from '../src/forgejo.js';
 import { walk } from '../src/intake/content-folder.js';
 import { purgeMarks, purgeRecordReader } from '../src/purge/mark.js';
+import { stepRunner } from '../src/migrations/steps.js';
 import { prepareSiteCode } from '../src/site-code.js';
 import { readSiteDescription } from '../src/site-description.js';
 
@@ -102,6 +106,17 @@ const intake = intakeCommand({
   limit,
 });
 const astro = astroBuild({ folder: SITE_FOLDER, environment, limit });
+const described = readSiteDescription(join(SITE_FOLDER, 'site-description.json'));
+
+// The site's migration steps (ADR 0091), of its code as it stands, run in a process of their own
+// that reads them alone, checked by the intake over a copy of the source, and saved by the
+// migrator, whose credential the seed gives the builder alone.
+const steps = contentSteps({
+  runner: stepRunner({ siteFolder: SITE_FOLDER, limit }),
+  site: () => described,
+  check: intakeCheck({ source, content, roles, intake, folder: join(work, 'steps-check') }),
+  save: (made) => forgejoStepSave({ forgejo: FORGEJO, repository, token: secret('migrator-token') })(made),
+});
 
 // Share links' builds (ADR 0032), of each link the service names as open in the folder they share,
 // into a volume of their own that the service serves from; those of other code removed at the
@@ -143,6 +158,7 @@ const build = siteBuild({
   live,
   intake,
   astro,
+  steps,
   forgetShares: () => shares.forget(),
   // Of the site's code as it stands, which is the same for this builder's life; its documents by
   // the core the site has installed, which has the site's Astro to read its content files with.
@@ -151,7 +167,7 @@ const build = siteBuild({
     key: secret('typesense-admin-key'),
     searchKey: secret('typesense-search-key'),
     collection: site,
-    site: readSiteDescription(join(SITE_FOLDER, 'site-description.json')),
+    site: described,
     documents: searchDocumentsCommand({
       program: join(SITE_FOLDER, 'node_modules/@kntnt/konzilo/bin/konzilo-search.js'),
       site: join(SITE_FOLDER, 'site-description.json'),

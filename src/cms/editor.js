@@ -49,6 +49,7 @@ import { registerSources } from './sources/register.js';
 import { registerUsers } from './users/register.js';
 import { registerServices } from './services/register.js';
 import { registerShares, registerSharesPage } from './shares/register.js';
+import { registerSteps } from './steps/register.js';
 import { notedMoments, zoneNote } from './time-zone.js';
 import { chosenLanguage, followSite, languageChanged, loadedWith, say, useInterfaceLanguage } from './interface-language.js';
 import './form.css';
@@ -143,6 +144,10 @@ function start() {
   // Share links open on the preview's host, so a copy without one has none to list; one whose
   // server now allows none lists the personal links' records still kept (ADR 0032).
   if (konzilo.shares) registerSharesPage(CMS);
+  // Last, so that every other check at Save reads what the form holds, and what it then saves is
+  // brought to the shape of the code in use where the form was opened before the code changed
+  // (ADR 0091).
+  registerSteps(CMS, config);
   CMS.init({ config });
 
   // A language chosen in Sveltia's preferences shows in Sveltia at once, which then names it

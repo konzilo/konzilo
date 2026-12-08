@@ -67,3 +67,22 @@ test('names the latest save of a file by the account that pushed it, and its mom
   assert.equal(await latestSaveOf({ path: 'a.md', credential: () => 't', ask: none }), null);
   assert.equal(await latestSaveOf({ path: 'a.md', credential: () => 't', ask: async () => { throw new Error('offline'); } }), null);
 });
+
+// A save of the migrator's is named as what made it, the site's migration steps, in the interface
+// language, not by the account's name (ADR 0091).
+test('names a save of the migrator\'s as the site\'s migration steps\', in the interface language', async () => {
+  const { accountWords, choiceWords, latestWords } = await import('../src/cms/history/words.js');
+  const { useInterfaceLanguage } = await import('../src/cms/interface-language.js');
+  const migrator = { login: 'migrator', name: 'migrator' };
+  try {
+    useInterfaceLanguage('en');
+    assert.equal(accountWords(migrator), 'by the site’s migration steps');
+    assert.match(choiceWords({ moment: '2026-11-03T08:00:05Z', account: migrator }), /by the site’s migration steps$/);
+    assert.match(latestWords({ account: migrator, at: '2026-11-03T08:00:05Z' }), /^The latest save, by the site’s migration steps on /);
+    assert.equal(accountWords({ login: 'ebba', name: 'Ebba Editor' }), 'by Ebba Editor');
+    useInterfaceLanguage('sv');
+    assert.equal(accountWords(migrator), 'av webbplatsens migreringssteg');
+  } finally {
+    useInterfaceLanguage('en');
+  }
+});

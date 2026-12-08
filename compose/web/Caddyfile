@@ -253,7 +253,9 @@
 		# submissions and a person's (ADR 0045), how the site mails them and keeps them
 		# (ADR 0003), the locks of the editor's forms (ADR 0073), whose call a tab makes is held
 		# open until they change, a form's revisions, at /_konzilo/revisions (ADR 0074), the
-		# deleted posts, terms and image library entries, at /_konzilo/deleted (ADR 0077), an
+		# deleted posts, terms and image library entries, at /_konzilo/deleted (ADR 0077), the
+		# site's migration steps, which bring a save of a form opened before them forward, at
+		# /_konzilo/steps (ADR 0091), an
 		# Admin's purge of one or of a passage, at /_konzilo/purge, with the search for a passage
 		# at /_konzilo/purge/search (ADR 0078), the share links of a post, at /_konzilo/shares
 		# (ADR 0032), the consent records, an Admin's, at
@@ -268,7 +270,7 @@
 		# links are chosen from, at /_konzilo/titles (ADR 0035), what the document library shows
 		# of each entry, at /_konzilo/documents (ADR 0063), and what the Redirects page lists, at
 		# /_konzilo/redirects (ADR 0036), from the service, which asks Forgejo who is asking.
-		@service path /_konzilo/status /_konzilo/thumbnail /_konzilo/submissions /_konzilo/submissions/* /_konzilo/mail /_konzilo/personal-data /_konzilo/personal-data.csv /_konzilo/locks /_konzilo/locks/* /_konzilo/revisions /_konzilo/deleted /_konzilo/purge /_konzilo/purge/search /_konzilo/consent-records /_konzilo/consent-records.csv /_konzilo/not-found /_konzilo/not-found/* /_konzilo/searches-without-results /_konzilo/searches-without-results.csv /_konzilo/searches-without-results/* /_konzilo/violations /_konzilo/feeds /_konzilo/feeds/* /_konzilo/sources /_konzilo/sources/* /_konzilo/users /_konzilo/users/* /_konzilo/privacy-texts /_konzilo/titles /_konzilo/documents /_konzilo/shares /_konzilo/shares/* /_konzilo/redirects
+		@service path /_konzilo/status /_konzilo/thumbnail /_konzilo/submissions /_konzilo/submissions/* /_konzilo/mail /_konzilo/personal-data /_konzilo/personal-data.csv /_konzilo/locks /_konzilo/locks/* /_konzilo/revisions /_konzilo/deleted /_konzilo/steps /_konzilo/purge /_konzilo/purge/search /_konzilo/consent-records /_konzilo/consent-records.csv /_konzilo/not-found /_konzilo/not-found/* /_konzilo/searches-without-results /_konzilo/searches-without-results.csv /_konzilo/searches-without-results/* /_konzilo/violations /_konzilo/feeds /_konzilo/feeds/* /_konzilo/sources /_konzilo/sources/* /_konzilo/users /_konzilo/users/* /_konzilo/privacy-texts /_konzilo/titles /_konzilo/documents /_konzilo/shares /_konzilo/shares/* /_konzilo/redirects
 		handle @service {
 			reverse_proxy {$KONZILO_PEER_EDITORS:http://editors:4100} {
 				header_up -X-Real-IP

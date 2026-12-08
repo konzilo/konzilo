@@ -47,6 +47,7 @@ import { privacyTextsPage } from './privacy-texts.js';
 import { searchesPage } from './searches-without-results-admin.js';
 import { redirectsPage } from './redirects-admin.js';
 import { isSourcePath, sourceHistory } from './revisions.js';
+import { forwardContents, isForwardAsked } from './steps.js';
 import { SEPARATORS, submissionsCsv, timeZoneOf } from './submissions-csv.js';
 import { documentLibrary } from './documents.js';
 import { titleList } from './titles.js';
@@ -58,12 +59,15 @@ const PERSONAL_DATA = '/_konzilo/personal-data';
 const LOCKS = '/_konzilo/locks';
 const REVISIONS = '/_konzilo/revisions';
 const DELETED = '/_konzilo/deleted';
+const STEPS = '/_konzilo/steps';
 const TITLES = '/_konzilo/titles';
 const DOCUMENTS = '/_konzilo/documents';
 const PURGE = '/_konzilo/purge';
 const PURGE_SEARCH = '/_konzilo/purge/search';
 // The most an Admin's purge takes, as JSON.
 const PURGE_LIMIT = 4096;
+// A form's save brought through the migration steps, its translations and their bodies (ADR 0091).
+const STEPS_LIMIT = 4_000_000;
 // A form's submissions are shown this many at a time, newest first.
 const SUBMISSIONS_AT_ONCE = 50;
 
@@ -105,7 +109,10 @@ const PICTURE_HOLDS = 3600;
 // lookEvery }, as users-admin.js has them. `releases`: the folder of the releases the web server
 // serves, read-only, whose release in use the *Privacy texts* page reads the registry from, or
 // null.
-export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
+// `steps`: the site's migration steps, as steps.js's siteSteps() gives them, which bring a form's
+// revisions, a deleted entry's last revision and what a form opened before the code changed saves
+// to the shape of the code in use (ADR 0091), or null where the service runs none.
+export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, steps = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // When the service started, from which a data source that has never succeeded is counted stale.
   const started = now();
   // What Forgejo answers `ask(credential)` for the one holding a credential, which an answer holds
@@ -336,7 +343,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
 
   // A form's revisions (ADR 0074), to whoever may write, who may open the form: each commit that
   // changed its file, a page at a time, newest first, with the file as the commit left it.
-  const history = sourceHistory({ forgejo, repository, token, pushesToken: pushesToken ?? token, store, get, ...revisions });
+  const history = sourceHistory({ forgejo, repository, token, pushesToken: pushesToken ?? token, store, get, steps, warn, ...revisions });
   const answerRevisions = async (incoming, outgoing, searchParams) => {
     incoming.resume();
     if (incoming.method !== 'GET') return answerMethods(incoming, outgoing, ['GET']);
@@ -348,6 +355,41 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       return answerJson(outgoing, 200, await history.revisions(path, { page }));
     } catch (error) {
       warn(`The revisions of ${path} could not be read: ${error.message}`);
+      return answerJson(outgoing, 502, {});
+    }
+  };
+
+  // The site's migration steps (ADR 0091), to whoever may write: the last step of the code in use,
+  // which a form holds its own code's against before it saves, and what a form opened before the
+  // code changed saves, brought through every step after its own code's, so that it reaches the
+  // source in the shape of the code in use; 422 with the step that fails.
+  const answerSteps = async (incoming, outgoing) => {
+    if (!['GET', 'POST'].includes(incoming.method)) {
+      incoming.resume();
+      return answerMethods(incoming, outgoing, ['GET', 'POST']);
+    }
+    if (await personOf(incoming.headers.authorization) === null) {
+      incoming.resume();
+      return answerJson(outgoing, 401, {});
+    }
+    if (incoming.method === 'GET') {
+      incoming.resume();
+      try {
+        return answerJson(outgoing, 200, { step: steps === null ? 0 : steps.highest() });
+      } catch (error) {
+        warn(`The migration steps could not be read: ${error.message}`);
+        return answerJson(outgoing, 502, {});
+      }
+    }
+    const given = await jsonOf(incoming, outgoing, STEPS_LIMIT);
+    if (given === undefined) return undefined;
+    if (!isForwardAsked(given, isSourcePath)) return answerJson(outgoing, 400, {});
+    if (steps === null) return answerJson(outgoing, 200, { files: given.files });
+    try {
+      const brought = await forwardContents(steps, given);
+      return brought.failed ? answerJson(outgoing, 422, brought) : answerJson(outgoing, 200, brought);
+    } catch (error) {
+      warn(`The migration steps could not bring a save forward: ${error.message}`);
       return answerJson(outgoing, 502, {});
     }
   };
@@ -634,6 +676,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       if (pathname === LOCKS || pathname.startsWith(`${LOCKS}/`)) return answerLocks(incoming, outgoing, pathname.slice(LOCKS.length), searchParams);
       if (pathname === REVISIONS) return answerRevisions(incoming, outgoing, searchParams);
       if (pathname === DELETED) return answerDeleted(incoming, outgoing, searchParams);
+      if (pathname === STEPS) return answerSteps(incoming, outgoing);
       if (pathname === TITLES) return answerTitles(incoming, outgoing, searchParams);
       if (pathname === DOCUMENTS) return answerDocuments(incoming, outgoing);
       if (pathname === PURGE) return answerPurge(incoming, outgoing);

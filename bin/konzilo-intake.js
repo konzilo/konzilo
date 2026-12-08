@@ -67,6 +67,7 @@ import { deletion, intake } from '../src/intake/index.js';
 import { postParts } from '../src/intake/source.js';
 import { askVideoFacts, videosToAsk } from '../src/intake/videos.js';
 import { exitOnceWritten } from '../src/exit-once-written.js';
+import { MIGRATOR } from '../src/people.js';
 import { grantedOf, NOTHING_GRANTED } from '../src/granted.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
@@ -125,12 +126,16 @@ const content = resolve(parsed.values.content ?? process.env.KONZILO_CONTENT ?? 
 // removed does: a path whose newest commit of the feed reader's left it without that is
 // `released`, whoever changed it after. The feed reader never writes a post again once it
 // released it, so that release came after the version a build last accepted wherever that
-// version was still the feed's.
+// version was still the feed's. A migration step's save is no change of its own (ADR 0091): what it
+// changed counts as changed by whoever changed it before, and only a file nobody else ever changed
+// counts as the migrator's, as an Admin's.
 function lastChanges(admins, reviewers, pushers) {
   const shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: checkout, encoding: 'utf8' }).trim();
   if (shallow !== 'false') throw new Error('a shallow clone cannot say who last changed a file; give the intake the whole history');
   const log = execFileSync('git', ['log', '--no-renames', '--format=%x00%H', '--name-only'], { cwd: checkout, encoding: 'utf8', maxBuffer: 1024 * 1024 * 256 });
   const changes = {};
+  // The paths a migration step's save changed that no one else has changed since it.
+  const migrated = new Set();
   // The feed reader's newest commit of each path someone else changed after it.
   const feedReaders = {};
   for (const commit of log.split('\0').slice(1)) {
@@ -138,6 +143,10 @@ function lastChanges(admins, reviewers, pushers) {
     const by = Object.hasOwn(pushers, hash) ? pushers[hash] : null;
     for (const path of paths) {
       if (path === '') continue;
+      if (by === MIGRATOR) {
+        if (!Object.hasOwn(changes, path)) migrated.add(path);
+        continue;
+      }
       if (Object.hasOwn(changes, path)) {
         if (by === FEED_READER && !changes[path].feedReader && !Object.hasOwn(feedReaders, path)) feedReaders[path] = hash;
         continue;
@@ -149,6 +158,7 @@ function lastChanges(admins, reviewers, pushers) {
   for (const [path, hash] of Object.entries(feedReaders)) {
     if (path.endsWith('.md') && releasedAt(hash, path)) changes[path].released = true;
   }
+  for (const path of migrated) changes[path] ??= { by: MIGRATOR, admin: true, reviewer: false, feedReader: false };
   return changes;
 }
 

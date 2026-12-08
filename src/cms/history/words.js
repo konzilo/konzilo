@@ -1,22 +1,28 @@
 // What the editor says of a form's revisions (ADR 0074), in the interface language: each text by
 // its name and values, a moment in the reader's own form and time zone (refusals.js).
 
+import { MIGRATOR } from '../../migrations/migrator.js';
 import { momentValue, wordsShown } from '../refusals.js';
+
+// An account as a revision names it: by its name, but the migrator's, which is named as what made
+// its save, the site's migration steps (ADR 0091).
+const named = (account) => (account.login === MIGRATOR ? wordsShown({ name: 'history.migrationSteps' }) : account.name);
 
 export const savedWords = (at) => wordsShown({ name: 'history.saved', values: { moment: momentValue(at) } });
 
 export const accountWords = (account) => (account
-  ? wordsShown({ name: 'history.by', values: { account: account.name } })
+  ? wordsShown({ name: 'history.by', values: { account: named(account) } })
   : wordsShown({ name: 'history.byUnknown' }));
 
 // A revision as a choice of what to compare: when it was saved, and by whom.
 export const choiceWords = ({ moment: at, account }) => (account
-  ? wordsShown({ name: 'history.choice', values: { moment: momentValue(at), account: account.name } })
+  ? wordsShown({ name: 'history.choice', values: { moment: momentValue(at), account: named(account) } })
   : wordsShown({ name: 'history.choiceUnknown', values: { moment: momentValue(at) } }));
 
-// The latest save, which a save older than it is refused by, as a choice of what to compare.
-export const latestWords = ({ account, at }) => (account && at
-  ? wordsShown({ name: 'history.latest', values: { account, moment: momentValue(at) } })
+// The latest save, which a save older than it is refused by, as a choice of what to compare:
+// `account` { login, name } as a revision names it.
+export const latestWords = ({ account, at }) => (account?.name && at
+  ? wordsShown({ name: 'history.latest', values: { account: named(account), moment: momentValue(at) } })
   : wordsShown({ name: 'history.latestUnnamed' }));
 
 // A text by name with one moment, `{moment}`, in it.

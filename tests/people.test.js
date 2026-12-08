@@ -10,7 +10,7 @@ import { describe, test } from 'node:test';
 
 import { enrolSecondFactor } from '../src/forgejo.js';
 import { FEED_READER } from '../src/format/feed-post.js';
-import { CORE_ACCOUNTS, forgetKey, keyFileOf, MACHINE_ACCOUNTS, passwordFilesOf, peopleOf, putInRoleTeam, seedPeople } from '../src/people.js';
+import { CORE_ACCOUNTS, forgetKey, keyFileOf, MACHINE_ACCOUNTS, MIGRATOR, passwordFilesOf, peopleOf, putInRoleTeam, seedPeople } from '../src/people.js';
 import { totp } from '../src/totp.js';
 
 // The accounts the seed makes for its programs, which no person may take, and which the *Users*
@@ -19,7 +19,8 @@ test('names every machine account the seed makes, and the instance\'s, as the co
   const seed = readFileSync(new URL('../compose/seed/seed.js', import.meta.url), 'utf8');
   const made = [...seed.matchAll(/^const (?:BUILDER|READER|SERVICE_READER) = '([^']+)';$/gm)].map(([, name]) => name);
   assert.equal(made.length, 3);
-  assert.deepEqual([...made, FEED_READER].sort(), [...MACHINE_ACCOUNTS].sort());
+  assert.deepEqual([...made, FEED_READER, MIGRATOR].sort(), [...MACHINE_ACCOUNTS].sort());
+  assert.match(seed, /name: MIGRATOR,/);
   assert.deepEqual(CORE_ACCOUNTS, ['konzilo', ...MACHINE_ACCOUNTS]);
   assert.match(seed, /peopleOf\(process\.env, \{ taken: \[\.\.\.CORE_ACCOUNTS, site\] \}\)/);
 });

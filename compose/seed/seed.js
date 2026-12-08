@@ -28,7 +28,8 @@ import { FEED_READER } from '../../src/format/feed-post.js';
 import { sourceAccount } from '../../src/format/source-post.js';
 import { letImportedPeopleIn, SCRUBBED_IMPORT, SCRUBBED_IMPORT_MAILED } from '../../src/imported-people.js';
 import { isLocalOrigin } from '../../src/local-names.js';
-import { ACCOUNT_NAME, CORE_ACCOUNTS, passwordFilesOf, peopleOf, seedPeople, sourceTokenFile } from '../../src/people.js';
+import { recordText, STEPS_RECORD, stepsIn } from '../../src/migrations/steps.js';
+import { ACCOUNT_NAME, CORE_ACCOUNTS, MIGRATOR, passwordFilesOf, peopleOf, seedPeople, sourceTokenFile } from '../../src/people.js';
 import { keepMachineAccount } from '../../src/machine-account.js';
 import { keepPurgesProtected } from '../../src/purge/record.js';
 import { keepClient, keepHook } from '../../src/seed-addresses.js';
@@ -74,6 +75,9 @@ const SOURCE_TOKENS = '/editors-secret';
 const BUILDER = 'builder';
 const BUILDER_TOKEN = '/builder-secret/token';
 const BUILDER_CLIENT = '/builder-secret/oauth-client';
+// The migrator's credential, which the builder alone holds, to save what the site's migration steps
+// bring forward (ADR 0091).
+const MIGRATOR_TOKEN = '/builder-secret/migrator-token';
 const ROLES_TOKEN = '/builder-secret/roles-token';
 // The purge's credential (ADR 0078): a token of the instance's account, which alone may rewrite
 // the source repository's history and have Forgejo let go of what no ref reaches (ADR 0007).
@@ -169,6 +173,10 @@ async function pushDemoContent(token) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), content);
   }
+  // The demo content is in the shape of the code that holds it, which `npm run dev` copies as it
+  // is: so it has been through every migration step the code has (ADR 0091).
+  const highest = stepsIn(SITE).at(-1)?.number ?? 0;
+  if (highest > 0) writeFileSync(join(folder, STEPS_RECORD), recordText(highest));
   git('add', '--all');
   git('commit', '--quiet', '--message=Start with the demo content');
   const remote = new URL(`${FORGEJO}/${site}/${REPOSITORY}.git`);
@@ -294,6 +302,15 @@ async function publishing(call, instancePassword, instanceKey) {
     keyFile: 'feed-reader-totp',
     scopes: ['write:repository'],
     grant: async () => must('letting the feed reader write the source', await call('PUT', `/repos/${site}/${REPOSITORY}/collaborators/${FEED_READER}`, { permission: 'write' }), 204),
+  });
+  // The migrator's account, which saves what the site's migration steps bring forward, as one save
+  // at the first build with new code (ADR 0091): a collaborator who may write the source, and no
+  // person in a team, whose credential the builder alone holds.
+  await machineAccount(call, {
+    name: MIGRATOR,
+    tokenFile: MIGRATOR_TOKEN,
+    scopes: ['write:repository'],
+    grant: async () => must('letting the migrator write the source', await call('PUT', `/repos/${site}/${REPOSITORY}/collaborators/${MIGRATOR}`, { permission: 'write' }), 204),
   });
   // Each data source's account, which writes what its source gives, and alone may change it (ADR
   // 0079): one for every source the site description declares at this start, so that a source added
