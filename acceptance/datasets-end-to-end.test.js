@@ -218,6 +218,7 @@ describe('a dataset from an editor\'s rows to a chart\'s page', () => {
 
     site.compose('exec', '-T', 'builder', 'node', '/konzilo/bin/konzilo-confirm.js', stopped.stopped.code);
     await rowsBecome(['2026-Q3', '2026-Q4'], 120_000);
-    assert.equal(record().reason, null);
+    // The release goes live a moment before the builder writes its record.
+    await until('the record of the confirmed build', () => record().reason === null, 30_000);
   }, { timeout: 300_000 });
 });
