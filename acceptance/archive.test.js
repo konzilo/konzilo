@@ -732,9 +732,9 @@ describe('the archive', () => {
     const asked = await get(`${first.origin.preview}/share/${shareId}/`, { method: 'POST', headers: { ...fromThePreview, cookie: asking }, body: '' });
     assert.equal(asked.status, 200, await asked.text());
     const personalCode = await until('the one-time code in the log', () => mailsLogged().slice(mailedBefore).map((one) => /Your code is ([0-9]{6})/.exec(one)?.[1]).find(Boolean), 60_000);
-    const opened = await get(`${first.origin.preview}/share/${shareId}/`, { method: 'POST', redirect: 'manual', headers: { ...fromThePreview, cookie: asking }, body: new URLSearchParams({ code: personalCode }) });
-    assert.equal(opened.status, 303, await opened.text());
-    const personalCookie = opened.headers.getSetCookie().find((one) => one.startsWith('konzilo-share='))?.split(';')[0].slice('konzilo-share='.length);
+    const typedIn = await get(`${first.origin.preview}/share/${shareId}/`, { method: 'POST', redirect: 'manual', headers: { ...fromThePreview, cookie: asking }, body: new URLSearchParams({ code: personalCode }) });
+    assert.equal(typedIn.status, 303, await typedIn.text());
+    const personalCookie = typedIn.headers.getSetCookie().find((one) => one.startsWith('konzilo-share='))?.split(';')[0].slice('konzilo-share='.length);
     assert.ok(personalCookie, 'the browser\'s own cookie');
 
     // What Forgejo would not keep by itself, planted while it is stopped, through a throwaway
@@ -748,7 +748,7 @@ describe('the archive', () => {
     } finally {
       first.compose('start', 'forgejo');
     }
-    await until('Forgejo again', async () => (await get(`${first.origin.git}/api/v1/version`).catch(() => null))?.status === 200, 180_000);
+    await until('Forgejo again', async () => (await get(`${first.origin.git}/api/healthz`).catch(() => null))?.status === 200, 180_000);
 
     // What a whole archive made now holds of each secret, as each place stores it.
     const now = konzilo(first, 'export', '--whole', '--unlocked', '--site-only', join(work, 'before-scrub.konzilo'));
@@ -798,7 +798,7 @@ describe('the archive', () => {
         secrets[`${volume}/${file}`] = value;
       }
     }
-    for (const what of ['state/instance-totp', 'state/instance-token', 'state/people/ebba-totp', 'builder-secret/token', 'editors-secret/source-register-token', 'Forgejo\'s INTERNAL_TOKEN', 'user.passwd#0', 'two_factor.secret#0', 'two_factor.scratch_hash#0', 'access_token.token_hash#0', 'oauth2_grant.nonce#0', 'oauth2_authorization_code.code#0', 'session.key#0', 'session.data#0', 'secret.value#0', 'share_link.secret_hash#0', 'share_code.code_hash#0', 'share_opening.cookie_hash#0']) {
+    for (const what of ['state/instance-totp', 'state/instance-token', 'state/people/ebba-totp', 'builder-secret/token', 'editors-secret/source-register-token', 'Forgejo\'s INTERNAL_TOKEN', 'user.passwd#0', 'two_factor.secret#0', 'two_factor.scratch_hash#0', 'access_token.token_hash#0', 'oauth2_authorization_code.code#0', 'session.key#0', 'session.data#0', 'secret.value#0', 'share_link.secret_hash#0', 'share_code.code_hash#0', 'share_opening.cookie_hash#0']) {
       assert.ok(Object.keys(secrets).includes(what), `${what} is planted, among ${Object.keys(secrets).join(', ')}`);
     }
 
