@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // `konzilo`, run in a site's folder on the machine whose Docker runs its Compose project (ADR
 // 0006): `konzilo export` writes one archive of the site, the release in use or both, and `konzilo
-// import` makes the folder's project the site an archive holds. What it is asked is in
+// import` makes the folder's project the site an archive holds, and `konzilo first-password` gives
+// a person a first password, after a scrubbed import where no mail brings one. What it is asked is in
 // src/archive/command.js, and what it does in src/archive/export.js and src/archive/import.js. A
 // passphrase is asked for before anything else is done, so that no one waits on a long export to
 // be asked.
@@ -11,8 +12,9 @@
 // 2, a bare `konzilo` among them; what it will not do is said in plain words and exits 1; and any
 // other failure, a fault of its own, keeps its stack.
 
-import { exportRequest, importRequest, lockFor, lockWarning, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
+import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
+import { firstPassword } from '../src/archive/first-password.js';
 import { importSite } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
 import { Refusal } from '../src/archive/refusal.js';
@@ -45,6 +47,12 @@ try {
     const unlock = await unlockFor(file, identities);
     const manifest = await importSite({ folder, file, unlock, replace, log });
     log(`Imported the site ${manifest.site}, as made ${manifest.made}. Start it with: docker compose up --wait`);
+    if (manifest.kind === 'scrubbed') log('The archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
+  } else if (command === 'first-password') {
+    const { name } = firstPasswordRequest(rest);
+    const given = await firstPassword({ folder, name });
+    log(`${given.login} signs in with this password once, then chooses their own and sets up a second factor:`);
+    process.stdout.write(`${given.password}\n`);
   } else {
     throw new UsageError(command.startsWith('-') ? `unknown option '${command}'` : `unknown command '${command}'`);
   }

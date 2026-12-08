@@ -13,7 +13,9 @@
 //                    Forgejo's own setup writes its settings and its database is brought up to
 //                    date, and the instance's account takes this machine's instance password
 //   the service's    its SQLite, which its first start brings up to date (src/service/store.js)
-//   `state`          the seed's keys and the instance's token, in a whole archive
+//   `state`          the seed's keys and the instance's token, in a whole archive; after a
+//                    scrubbed one, the mark by which the seed's next start lets people in, who
+//                    have no password (src/imported-people.js)
 //   the release      made the one in use, so that the site answers before its first build
 //
 // No hook comes from the archive: Forgejo writes its own as it starts.
@@ -24,6 +26,7 @@ import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
+import { SCRUBBED_IMPORT } from '../imported-people.js';
 import { isLocalName } from '../local-names.js';
 import { CARRIED, dockerOf, ended } from './compose-project.js';
 import { folderTar } from './files.js';
@@ -81,6 +84,14 @@ export const steps = {
 
   async state({ docker, project, unpacked }) {
     await fill(docker, { image: project.images.core, volumes: { [project.volumes.state]: '/state' }, command: ['sh', '-c', 'tar -x -f - -C /state && chmod -R go= /state'] }, join(unpacked, 'state'), 'Putting the seed\'s state back');
+  },
+
+  // The mark of a scrubbed import, by which the seed's next start lets in the people it brought.
+  async scrubbed({ docker, project, work, manifest }) {
+    const mark = join(work, 'state');
+    await mkdir(mark);
+    await writeFile(join(mark, SCRUBBED_IMPORT), `${manifest.made}\n`);
+    await fill(docker, { image: project.images.core, volumes: { [project.volumes.state]: '/state' }, command: ['sh', '-c', 'tar -x -f - -C /state && chmod -R go= /state'] }, mark, 'Marking the import as scrubbed');
   },
 
   async release({ docker, project, unpacked, manifest }) {
@@ -144,6 +155,7 @@ export async function importSite({ folder, file, unlock, replace = false, docker
     log('Putting the service\'s data back');
     await steps.service(context);
     if (manifest.kind === 'whole') await steps.state(context);
+    else await steps.scrubbed(context);
     if (manifest.holds.includes('release')) await steps.release(context);
     return manifest;
   } finally {

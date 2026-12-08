@@ -14,11 +14,17 @@
 // itself, its webhook asking for the build that publishes it and its feed naming who saved it, a
 // form is taken, the History names who saved each revision, the consent record is found by its ID,
 // the scheduled post is still scheduled, and the data source's next run changes its post rather
-// than writing another. One project's start serves every export (ADR 0014).
+// than writing another. The first project is then exported scrubbed, and no value that logs in,
+// resets a login or opens something is left at any depth, as typed or as each place stored it,
+// while the list of Forgejo's tables the scrub knows is the pinned Forgejo's own; imported into a
+// third project, a local copy, every person signs in with the local copy's known password and the
+// code the `code` command gives, and a person given a first password by `konzilo first-password`
+// chooses their own, sets up a second factor, publishes and sends a form (ADR 0006's exit test).
+// One project's start serves every export (ADR 0014).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -28,11 +34,14 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { dockerOf } from '../src/archive/compose-project.js';
+import { FORGEJO_SCRUB } from '../src/archive/scrub.js';
 import { exportSite } from '../src/archive/export.js';
 import { readArchive } from '../src/archive/index.js';
 import { makeKeyPair } from '../src/archive/lock.js';
+import { totp } from '../src/totp.js';
 import { sourcePost } from '../tests/lib/intake.js';
-import { openEditor, seeded, signIn } from './lib/editor.js';
+import { secretsInFile } from '../tests/lib/secrets.js';
+import { openEditor, seeded, signIn, usedCode } from './lib/editor.js';
 import { makeSite, siteIn } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -41,13 +50,21 @@ const CORE_VERSION = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')
 const USER = 'sveltia-cms.user';
 const KEY = 'register-key-4711';
 const MAIL_PASSWORD = 'smtp-password-4711';
+// What the scrubbed archive must not hold, planted as typed before it is made.
+const ANNA_PASSWORD = 'annas-own-password-4711-harbour';
+const INSTANCE_PASSWORD = 'instance-password-4711-lantern';
+const HOOK_SECRET = 'webhook-secret-4711-breakwater';
+const ANNA_OWN = 'Annas-chosen-password-4711';
 const FEED = 'http://feed-stand-in:8080/news.rss';
 const PDF = Buffer.from('%PDF-1.7\n% the annual report\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
 
 // A data source of the site's own, which needs its key, and writes one post, saying how many
-// times it was read, so that each run changes it.
-const REGISTER = `export async function read({ settings, state }) {
-  if (settings.apiKey !== ${JSON.stringify(KEY)}) throw new Error('the register refused the key');
+// times it was read, so that each run changes it. It knows the key by its SHA-256 alone, so that
+// the site repository does not hold it.
+const REGISTER = `import { createHash } from 'node:crypto';
+
+export async function read({ settings, state }) {
+  if (createHash('sha256').update(settings.apiKey ?? '').digest('hex') !== ${JSON.stringify(createHash('sha256').update(KEY).digest('hex'))}) throw new Error('the register refused the key');
   const runs = (state?.runs ?? 0) + 1;
   return { posts: [{ key: 'annual-1', type: 'report', title: 'Annual figures', date: '2026-11-03T07:00:00Z', body: \`Read \${runs} times.\` }], state: { runs } };
 }
@@ -237,6 +254,53 @@ function staticServer(root) {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ origin: `http://127.0.0.1:${server.address().port}`, close: () => server.close() })));
 }
 
+// Each file of the volume `volume` of `site`'s project, by its path, as a throwaway container of
+// the core's image reads it, its text trimmed.
+function volumeFiles(site, volume) {
+  const listed = execFileSync('docker', ['run', '--rm', '--network', 'none', '--volume', `${site.project}_${volume}:/v:ro`, `konzilo-builder:${site.name}`, 'sh', '-c', 'cd /v && find . -type f | while read -r f; do printf "%s\\0" "$f"; cat "$f"; printf "\\0"; done'], { encoding: 'utf8' }).split('\0');
+  const files = {};
+  for (let at = 0; at + 1 < listed.length; at += 2) files[listed[at].replace(/^\.\//, '')] = listed[at + 1].trim();
+  return files;
+}
+
+// The values `columns`, by table, of the SQLite file `file`, each a text or bytes of at least 12,
+// as the database holds them.
+function storedIn(file, columns) {
+  const database = new DatabaseSync(file, { readOnly: true });
+  try {
+    const found = {};
+    const tables = new Set(database.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(({ name }) => name));
+    for (const [table, names] of Object.entries(columns)) {
+      if (!tables.has(table)) continue;
+      for (const [index, row] of database.prepare(`SELECT ${names.map((name) => `"${name}"`).join(', ')} FROM "${table}"`).all().entries()) {
+        for (const name of names) {
+          const value = row[name];
+          const bytes = value instanceof Uint8Array ? Buffer.from(value) : typeof value === 'string' ? Buffer.from(value) : null;
+          if (bytes && bytes.length >= 12) found[`${table}.${name}#${index}`] = bytes;
+        }
+      }
+    }
+    return found;
+  } finally {
+    database.close();
+  }
+}
+
+// Where each secret lies, in Forgejo's database and the service's, as each stores it.
+const FORGEJO_SECRETS = {
+  user: ['passwd', 'salt', 'rands'],
+  two_factor: ['secret', 'scratch_salt', 'scratch_hash'],
+  webauthn_credential: ['credential_id', 'public_key'],
+  access_token: ['token_hash', 'token_salt'],
+  forgejo_auth_token: ['lookup_key', 'hashed_validator'],
+  oauth2_application: ['client_secret'],
+  oauth2_grant: ['nonce'],
+  oauth2_authorization_code: ['code', 'code_challenge'],
+  session: ['key', 'data'],
+  webhook: ['secret', 'header_authorization_encrypted'],
+};
+const SERVICE_SECRETS = { secret: ['value'], share_link: ['secret_hash'], share_code: ['code_hash'], share_opening: ['cookie_hash'] };
+
 describe('the archive', () => {
   let first;
   let second;
@@ -251,6 +315,10 @@ describe('the archive', () => {
   let keys;
   const identity = join(work, 'identity.txt');
   let saveWhilePaused;
+  let third;
+  let c;
+  // The scrubbed archive's file.
+  let scrubbed;
 
   before(async () => {
     first = await makeSite({ name: `accept-archive-${process.pid}`, people: 'anna:admin,ebba:editor' });
@@ -370,6 +438,7 @@ describe('the archive', () => {
   }, { timeout: 2_400_000 });
 
   after(async () => {
+    third?.remove();
     second?.remove();
     other?.remove();
     first?.remove();
@@ -596,4 +665,137 @@ describe('the archive', () => {
     for (const path of await b.filesIn('reports')) if ((await b.fileOf(path))?.text.includes('"name":"register"')) written.push(path);
     assert.deepEqual(written, [held.sourcePost], 'its post changed, and no other written');
   }, { timeout: 900_000 });
+  test('exports the site scrubbed, leaving no secret at any depth, as typed or as each place stored it, and its people and data kept', async () => {
+    // Secrets of the site's own, which no file of the site repository holds: a person's password,
+    // the instance's, a webhook's secret and an open share link's.
+    await a.api('/admin/users/anna', { method: 'PATCH', body: JSON.stringify({ password: ANNA_PASSWORD, must_change_password: false, login_name: 'anna', source_id: 0 }) });
+    first.compose('exec', '-T', 'forgejo', 'forgejo', 'admin', 'user', 'change-password', '--username=konzilo', `--password=${INSTANCE_PASSWORD}`, '--must-change-password=false');
+    const [hook] = await a.api(`/repos/${first.name}/source/hooks`);
+    await a.api(`/repos/${first.name}/source/hooks/${hook.id}`, { method: 'PATCH', body: JSON.stringify({ config: { ...hook.config, secret: HOOK_SECRET } }) });
+    const shared = await a.service('/_konzilo/shares', { credential: a.credentialOf('ebba'), method: 'POST', body: { path: held.draft } });
+    assert.equal(shared.status, 201, JSON.stringify(shared.body));
+
+    // What a whole archive made now holds of each secret, as each place stores it.
+    const now = konzilo(first, 'export', '--whole', '--unlocked', '--site-only', join(work, 'before-scrub.konzilo'));
+    assert.equal(now.status, 0, now.stderr);
+    const before = await opened(join(work, 'before-scrub.konzilo'), join(work, 'before-scrub'));
+    const keys = readFileSync(join(before.folder, 'forgejo/keys/app.ini'), 'utf8');
+    const pem = readFileSync(join(before.folder, 'forgejo/keys/jwt/private.pem'), 'utf8');
+    const secrets = {
+      'anna\'s password': ANNA_PASSWORD,
+      'the instance\'s password': INSTANCE_PASSWORD,
+      'the webhook\'s secret': HOOK_SECRET,
+      'the share link\'s secret': shared.body.link.split('#')[1],
+      'the mail password': MAIL_PASSWORD,
+      'the data source\'s secret setting': KEY,
+      'Forgejo\'s OAuth signing key': Buffer.from(pem.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, ''), 'base64'),
+      ...Object.fromEntries([...keys.matchAll(/^(\w+) = (.+)$/gm)].map(([, name, value]) => [`Forgejo's ${name}`, value])),
+      ...storedIn(join(before.folder, 'forgejo/forgejo.db'), FORGEJO_SECRETS),
+      ...storedIn(join(before.folder, 'service/service.sqlite'), SERVICE_SECRETS),
+    };
+    // Every token and key the seed made, in its state and in each program's volume of credentials.
+    for (const volume of ['state', 'builder-secret', 'preview-secret', 'editors-secret', 'purge-secret', 'accounts-secret']) {
+      for (const [file, value] of Object.entries(volumeFiles(first, volume))) {
+        if (/oauth-client$|account-name$|seeded$|\.json$/.test(file) || value.length < 12) continue;
+        secrets[`${volume}/${file}`] = value;
+      }
+    }
+    for (const what of ['state/instance-totp', 'state/instance-token', 'state/people/ebba-totp', 'builder-secret/token', 'editors-secret/source-register-token', 'Forgejo\'s INTERNAL_TOKEN', 'user.passwd#0', 'two_factor.secret#0', 'access_token.token_hash#0', 'secret.value#0', 'share_link.secret_hash#0']) {
+      assert.ok(Object.keys(secrets).includes(what), `${what} is planted, among ${Object.keys(secrets).join(', ')}`);
+    }
+
+    // The scrub's list knows every table of the pinned Forgejo's, and none it lacks.
+    const tables = rows(join(before.folder, 'forgejo/forgejo.db'));
+    assert.deepEqual(Object.keys(FORGEJO_SCRUB).sort(), Object.keys(tables).sort(), 'the scrub\'s list is the pinned Forgejo\'s tables');
+
+    const made = konzilo(first, 'export', '--scrubbed', '--unlocked', work);
+    assert.equal(made.status, 0, made.stderr);
+    assert.match(made.stderr, /warning: this archive is not locked, so whoever has the file can read the personal data in it/);
+    scrubbed = made.stdout.trim();
+    assert.deepEqual(secretsInFile(scrubbed, secrets), [], 'no secret at any depth');
+
+    const { manifest, folder } = await opened(scrubbed, join(work, 'scrubbed'));
+    assert.equal(manifest.kind, 'scrubbed');
+    assert.ok(!manifest.parts.some(({ path }) => path.startsWith('forgejo/keys/') || path.startsWith('state/')), 'no key and no state');
+    const forgejo = rows(join(folder, 'forgejo/forgejo.db'));
+    for (const table of ['two_factor', 'access_token', 'oauth2_grant', 'session', 'webhook', 'hook_task', 'forgejo_auth_token']) assert.deepEqual(forgejo[table], [], table);
+    const people = forgejo.user.map((row) => JSON.parse(row)).filter(({ name }) => ['anna', 'ebba'].includes(name));
+    assert.deepEqual(people.map(({ name, email, passwd }) => [name, email, passwd]).sort(), [['anna', 'anna@localhost.invalid', ''], ['ebba', 'ebba@localhost.invalid', '']]);
+    assert.ok(forgejo.team_user.length >= 2, 'the teams kept');
+    const service = rows(join(folder, 'service/service.sqlite'));
+    assert.equal(service.submission.length, 1, 'the submission kept');
+    assert.equal(service.consent_record.length, 1, 'the consent record kept');
+    assert.ok(service.push.length > 0, 'who pushed what kept');
+    assert.deepEqual(service.share_link, []);
+    assert.deepEqual(service.secret, []);
+    assert.ok(service.source_item.length === 1, 'the data source\'s post kept');
+  }, { timeout: 600_000 });
+
+  test('imported into a fresh project, a local copy, every person signs in with its known password, and one given a first password chooses their own, sets up a second factor, publishes and sends a form', async () => {
+    const clone = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-acceptance-')));
+    execFileSync('git', ['clone', '-q', join(work, 'scrubbed', 'site.bundle'), join(clone, first.name)]);
+    third = await siteIn({ folder: clone, directory: join(clone, first.name), name: first.name, project: `${first.name}-d`, images: false });
+    c = reach(third);
+    const imported = konzilo(third, 'import', scrubbed);
+    assert.equal(imported.status, 0, imported.stderr);
+    assert.match(imported.stderr, /held no password/);
+    third.up('--build');
+    c.token = third.state('instance-token');
+    assert.notEqual(c.token, a.token, 'a new instance token');
+    assert.match(third.compose('logs', '--no-log-prefix', 'seed'), /after the scrubbed import, .*sign in with the local copy's password/);
+
+    // Every person, with the local copy's known password and the code from `code`.
+    await c.signIn('ebba');
+
+    // A person given a first password by the command, which they change, setting up a second factor.
+    const given = konzilo(third, 'first-password', 'anna');
+    assert.equal(given.status, 0, given.stderr);
+    const first_ = given.stdout.trim();
+    assert.match(first_, /^[\w-]{24}$/);
+    const session = await openEditor('chromium', third);
+    let key;
+    try {
+      const button = session.page.getByRole('button', { name: /Forgejo/ });
+      await button.waitFor();
+      await session.page.waitForTimeout(1000);
+      const [popup] = await Promise.all([session.context.waitForEvent('page'), button.click()]);
+      await popup.locator('#user_name').waitFor();
+      await popup.locator('#user_name').fill('anna');
+      await popup.locator('#password').fill(first_);
+      await popup.locator('#password').press('Enter');
+      await popup.waitForURL(/change_password/, { timeout: 30_000 }).catch(async () => assert.fail(`at ${popup.url()}: ${(await popup.locator('body').innerText()).slice(0, 1500)}`));
+      await popup.locator('input[name=retype]').waitFor({ timeout: 30_000 }).catch(async () => assert.fail(`at ${popup.url()}: ${(await popup.locator('body').innerText()).slice(0, 1500)}`));
+      await popup.locator('input[name=password]').fill(ANNA_OWN);
+      await popup.locator('input[name=retype]').fill(ANNA_OWN);
+      await popup.locator('input[name=retype]').press('Enter');
+      await popup.waitForURL((url) => !url.pathname.includes('change_password'), { timeout: 30_000 });
+      await popup.goto(`${third.origin.git}/user/settings/security/two_factor/enroll`);
+      key = /Or enter the secret: ([A-Z2-7]+)/.exec(await popup.content())?.[1];
+      assert.ok(key, `Forgejo shows the key to enrol with: ${(await popup.locator('body').innerText()).slice(0, 1500)}`);
+      const code = totp(key);
+      usedCode('anna', code);
+      await popup.locator('input[name=passcode]').fill(code);
+      await popup.locator('input[name=passcode]').press('Enter');
+      await popup.waitForURL(`${third.origin.git}/user/settings/security`, { timeout: 30_000 });
+    } finally {
+      await session.browser.close();
+    }
+    await c.signIn('anna', { login: 'anna', password: ANNA_OWN, code: () => totp(key) });
+
+    // Anna publishes, by her own credential, and the webhook the seed made again builds it.
+    const published = await get(`${third.origin.git}/api/v1/repos/${third.name}/source/contents`, {
+      method: 'POST',
+      headers: { authorization: c.credentialOf('anna'), 'content-type': 'application/json' },
+      body: JSON.stringify({ branch: 'main', message: 'A save after leaving', files: [{ operation: 'update', path: held.published, sha: (await c.fileOf(held.published)).sha, content: base64(article('the-harbour', {}, 'Left, and saved again.')) }] }),
+    });
+    assert.equal(published.status, 201, await published.text());
+    await until('the save on the site', async () => (await c.onTheSite('/the-harbour/'))?.includes('Left, and saved again.'), 300_000);
+    const { revisions } = (await c.service(`/_konzilo/revisions?path=${encodeURIComponent(held.published)}`, { credential: c.credentialOf('anna') })).body;
+    assert.deepEqual(revisions.map(({ account }) => account?.login).slice(0, 3), ['anna', 'ebba', 'anna'], 'the History names who saved each revision');
+    assert.equal((await c.sendForm('After leaving')).outcome, 'sent');
+    assert.deepEqual((await c.submissions()).sort(), ['After leaving', 'Before the move']);
+    const mail = (await c.service('/_konzilo/mail')).body;
+    assert.equal(mail.smtp?.password, false, 'the mail password, to be entered again');
+    assert.equal(mail.smtp?.host, 'smtp.invalid', 'the mail\'s other settings kept');
+  }, { timeout: 1_200_000 });
 });

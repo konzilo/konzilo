@@ -14,7 +14,7 @@ import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { exportRequest, importRequest, lockFor, lockWarning, unlockFor, UsageError } from '../src/archive/command.js';
+import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, unlockFor, UsageError } from '../src/archive/command.js';
 import { projectOf } from '../src/archive/compose-project.js';
 import { refusalOf } from '../src/archive/import.js';
 import { instructionOf } from '../src/archive/instruction.js';
@@ -40,6 +40,24 @@ test('an archive of the site names its kind and its lock, and the release alone 
   assert.deepEqual(importRequest(['--replace', '--identity', 'key.txt', 'acme.konzilo.age']), { file: 'acme.konzilo.age', replace: true, identities: ['key.txt'] });
   assert.throws(() => importRequest([]), /archive's file/);
   assert.throws(() => importRequest(['--identity']), /--identity takes the file/);
+});
+
+test('a scrubbed archive is asked for as a whole one is, with its lock, and never beside it', () => {
+  assert.deepEqual(exportRequest(['--scrubbed', '--unlocked']), { holds: ['site', 'release'], kind: 'scrubbed', lock: { by: 'none' }, file: undefined });
+  assert.deepEqual(exportRequest(['--scrubbed', '--recipient', KEY, '--site-only']), { holds: ['site'], kind: 'scrubbed', lock: { by: 'key', recipients: [KEY], files: [] }, file: undefined });
+  assert.deepEqual(exportRequest(['--scrubbed', '--passphrase']), { holds: ['site', 'release'], kind: 'scrubbed', lock: { by: 'passphrase' }, file: undefined });
+  assert.throws(() => exportRequest(['--scrubbed']), /--recipient <public key>.*--passphrase.*--unlocked/s);
+  assert.throws(() => exportRequest(['--whole', '--scrubbed', '--unlocked']), (error) => error instanceof UsageError && /--whole or --scrubbed, not both/.test(error.message));
+  assert.throws(() => exportRequest(['--unlocked']), /--whole, which keeps every secret, or --scrubbed, which keeps none/);
+  assert.throws(() => exportRequest(['--release-only', '--scrubbed']), /neither whole nor locked/);
+});
+
+test('gives one person a first password, by their name alone', () => {
+  assert.deepEqual(firstPasswordRequest(['anna']), { name: 'anna' });
+  assert.throws(() => firstPasswordRequest([]), (error) => error instanceof UsageError && /the name of the person/.test(error.message));
+  assert.throws(() => firstPasswordRequest(['anna', 'ebba']), /one person at a time/);
+  assert.throws(() => firstPasswordRequest(['--password', 'x', 'anna']), /unknown option '--password'/);
+  assert.throws(() => firstPasswordRequest(['not a name']), /no account's name/);
 });
 
 test('refuses an archive of the site with no lock chosen, or two, naming the three', () => {
@@ -77,7 +95,7 @@ test('prints its usage for -h or --help, anywhere, the command\'s own after one,
     const run = konzilo(args);
     assert.equal(run.status, 0, args.join(' '));
     assert.equal(run.stderr, '');
-    assert.match(run.stdout, /^Usage, in a site's folder:\n {2}konzilo export --whole <lock>.*\n {2}konzilo import /s);
+    assert.match(run.stdout, /^Usage, in a site's folder:\n {2}konzilo export --whole\|--scrubbed <lock>.*\n {2}konzilo import .*\n {2}konzilo first-password <name>/s);
   }
   for (const args of [['export', '--help'], ['export', '--whole', '--unlocked', '-h'], ['export', '--nonsense', '--help']]) {
     const run = konzilo(args);
@@ -85,6 +103,10 @@ test('prints its usage for -h or --help, anywhere, the command\'s own after one,
     assert.match(run.stdout, /konzilo export --release-only/);
     assert.doesNotMatch(run.stdout, /konzilo import/, 'export\'s own');
   }
+  const password = konzilo(['first-password', '--help']);
+  assert.equal(password.status, 0);
+  assert.match(password.stdout, /konzilo first-password <name>/);
+  assert.doesNotMatch(password.stdout, /konzilo export/);
   const run = konzilo(['import', '-h']);
   assert.equal(run.status, 0);
   assert.match(run.stdout, /konzilo import \[--replace\]/);
@@ -174,6 +196,7 @@ test('refuses, before anything changes, what an import cannot take', () => {
   assert.equal(refusalOf(manifest({ hosts: [] }), server, { bundled: true }), null, 'an archive that names no host is no local copy\'s');
   assert.equal(refusalOf(manifest({ hosts: ['acme.example'] }), server, { bundled: true }), null, 'a live site\'s whole archive');
   assert.equal(refusalOf(manifest({ hosts: ['acme.example'] }), local, { bundled: true }), null, 'a live site brought to a local copy');
+  assert.equal(refusalOf(manifest({ kind: 'scrubbed' }), server, { bundled: true }), null, 'a local copy scrubbed, on a server');
 });
 
 test('the instruction says what each part is, how to run and check the site, and what it leaves out', () => {
@@ -185,6 +208,15 @@ test('the instruction says what each part is, how to run and check the site, and
   assert.match(alone, /cannot be imported/);
   assert.ok(!alone.includes('site.bundle'));
   assert.ok(alone.includes('release/pages/'));
+});
+
+test('the instruction of a scrubbed archive says how people get in, and what an Admin enters again', () => {
+  const text = instructionOf(manifest({ kind: 'scrubbed' }));
+  for (const said of ['holds no password', 'npx konzilo first-password <name>', 'choose their own password', 'sets up a second factor', 'a link', 'local copy', 'local-secrets/account-password', 'docker compose run --rm code <name>', '*Mail*', '*Sources*']) {
+    assert.ok(text.includes(said), said);
+  }
+  assert.ok(!text.includes('forgejo/keys/'), 'no keys');
+  assert.ok(!instructionOf(manifest()).includes('first-password'), 'a whole archive\'s people sign in as before');
 });
 
 test('a new site keeps an archive written in its folder out of its repository', () => {
