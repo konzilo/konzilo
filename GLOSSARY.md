@@ -218,7 +218,9 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Whole archive**: An archive that keeps every secret, so that a restore gives back the logins people had: for backups, restores and a move that keeps them. _Avoid_: full backup, complete export.
 
-**Scrubbed archive**: An archive with nothing in it that logs in, resets a login or opens something, so that people set new passwords where it is imported: for leaving, handover and a move to a server. It keeps the customer's data, visitors' submissions and consent records among them unless the export leaves them on the server. _Avoid_: clean export, anonymised archive.
+**Scrubbed archive**: An archive with nothing in it that logs in, resets a login or opens something, so that people set new passwords where it is imported: for leaving, handover and a move to a server. It keeps the customer's data, visitors' data among it unless the export leaves that on the server. _Avoid_: clean export, anonymised archive.
+
+**Visitors' data**: What visitors gave a site: each form's submissions and the consent records. An export leaves it on the server where asked, `--no-visitor-data`, as for a copy of a live site on a developer's own machine, and the manifest says so in `visitorsLeftOnServer`. Not the counts, of consent records not stored or of what the site's policy blocked, nor each form's recipients and retention or the consent revisions, which are no visitor's. _Avoid_: personal data (the site's people's names are that too), visitor records.
 
 **First password**: A password that whoever runs a site gives one person by command, `konzilo first-password`, printed once, which the person changes at their first sign-in, setting up a second factor: how people get in after a scrubbed archive is imported where no mail can bring a link, and a reset by command. _Avoid_: temporary password, one-time password (a second factor's code).
 
