@@ -36,10 +36,10 @@ if (command === undefined) {
 try {
   if (command === 'export') {
     const request = exportRequest(rest);
-    const warning = request.lock && lockWarning(request.lock, request.kind);
+    const warning = request.lock && lockWarning(request.lock, request.kind, request);
     if (warning) log(warning);
     const lock = request.lock && await lockFor(request.lock);
-    const made = await exportSite({ folder, file: request.file, holds: request.holds, kind: request.kind, lock, log });
+    const made = await exportSite({ folder, file: request.file, holds: request.holds, kind: request.kind, visitorsLeftOnServer: request.visitorsLeftOnServer, lock, log });
     log(`Wrote ${made.file}`);
     process.stdout.write(`${made.file}\n`);
   } else if (command === 'import') {
@@ -47,6 +47,7 @@ try {
     const unlock = await unlockFor(file, identities);
     const manifest = await importSite({ folder, file, unlock, replace, log });
     log(`Imported the site ${manifest.site}, as made ${manifest.made}. Start it with: docker compose up --wait`);
+    if (manifest.visitorsLeftOnServer) log('The archive held no visitor\'s submission or consent record: the export left them on the server. Changes made here go back to the live site as code, through the site repository, never as an archive.');
     if (manifest.kind === 'scrubbed') log('The archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
   } else if (command === 'first-password') {
     const { name } = firstPasswordRequest(rest);
