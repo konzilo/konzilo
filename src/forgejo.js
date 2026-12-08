@@ -171,6 +171,21 @@ const MAIL_FIELD = /<input\b[^>]*\bname="email"/;
 // Whether a page of Forgejo's holds the form of a forgotten password.
 export const holdsMailForm = (page) => MAIL_FIELD.test(page);
 
+// Asks Forgejo at `forgejo` for the mail of its account recovery to `email`, on its page of a
+// forgotten password, as a person would, which needs no credential, and whose link leads straight
+// to choosing a password: whether Forgejo sent it. Within three minutes of the last to the same
+// account Forgejo sends none, and shows the form again.
+export async function askRecoveryMail({ forgejo, get = fetch }, email) {
+  const answer = await get(`${forgejo}${FORGOT_PASSWORD}`, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ email }),
+  });
+  if (answer.status !== 200) throw new Error(`asking for the mail of account recovery: ${answer.status}`);
+  return !holdsMailForm(await answer.text());
+}
+
 // Forgejo's mailer's protocol that writes each mail to Forgejo's log and sends none.
 const TO_LOG = 'dummy';
 

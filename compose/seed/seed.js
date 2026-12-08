@@ -15,7 +15,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -23,9 +23,11 @@ import { arrangement } from '../../src/arrangement.js';
 import { SIGN_IN_PATH } from '../../src/cms/preview/paths.js';
 import { demoContentOf } from '../../src/demo-content.js';
 import { demoSource } from '../../src/demo-source.js';
-import { enrolSecondFactor, must } from '../../src/forgejo.js';
+import { askRecoveryMail, enrolSecondFactor, forgejoSendsMail, must } from '../../src/forgejo.js';
 import { FEED_READER } from '../../src/format/feed-post.js';
 import { sourceAccount } from '../../src/format/source-post.js';
+import { letImportedPeopleIn, SCRUBBED_IMPORT } from '../../src/imported-people.js';
+import { isLocalOrigin } from '../../src/local-names.js';
 import { ACCOUNT_NAME, CORE_ACCOUNTS, passwordFilesOf, peopleOf, seedPeople, sourceTokenFile } from '../../src/people.js';
 import { keepMachineAccount } from '../../src/machine-account.js';
 import { keepPurgesProtected } from '../../src/purge/record.js';
@@ -42,7 +44,11 @@ const {
   KONZILO_SITE: site,
   KONZILO_ADMIN_ORIGIN: adminOrigin,
   KONZILO_PREVIEW_ORIGIN: previewOrigin,
+  KONZILO_FORGEJO_ORIGIN: forgejoOrigin,
+  KONZILO_FORGEJO_MAIL_PROTOCOL: mailProtocol = '',
 } = process.env;
+// Whether this is a local copy, by its hosts alone (ADR 0002).
+const local = [adminOrigin, previewOrigin, forgejoOrigin].every(isLocalOrigin);
 const REPOSITORY = 'source';
 const CONTENT = 'content';
 const SERVICE_HOOK = `${EDITORS}/webhook`;
@@ -321,13 +327,29 @@ function searchKeys() {
 }
 
 // The local copy's people (src/people.js), which every start makes sure of, so that a copy seeded
-// before gains those added since, and none of whom stops a start. The key of the account
+// before gains those added since, and none of whom stops a start; first, at the start after a
+// scrubbed import, every person the archive brought is let in. The key of the account
 // `KONZILO_ACCOUNT` named at the first start is `account-totp`, which the `code` command reads
 // without a name, and `account-name` says whose it is, so that a later change of the setting
 // never gives one person another's key.
 async function people(call, listed) {
   const account = known(ACCOUNT_NAME) ?? process.env.KONZILO_ACCOUNT;
   if (account && !known(ACCOUNT_NAME)) remember(ACCOUNT_NAME, account);
+  // After a scrubbed import no one has a password or a second factor (src/imported-people.js).
+  if (known(SCRUBBED_IMPORT) !== null) {
+    await letImportedPeopleIn({
+      call,
+      local,
+      sendsMail: () => forgejoSendsMail({ forgejo: FORGEJO, protocol: mailProtocol, local }),
+      passwordOf,
+      enrol: (name, password) => enrolSecondFactor({ forgejo: FORGEJO }, name, password),
+      remember,
+      account,
+      recoveryMail: (email) => askRecoveryMail({ forgejo: FORGEJO }, email),
+      log: (line) => console.log(line),
+    });
+    rmSync(join(STATE, SCRUBBED_IMPORT));
+  }
   await seedPeople(listed, {
     call,
     teams: must('listing the teams', await call('GET', `/orgs/${site}/teams`), 200),

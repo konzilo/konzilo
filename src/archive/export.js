@@ -10,6 +10,8 @@
 //   `state`               the seed's keys and the instance's token, in a whole archive
 //   the release in use    what `current` points to
 //
+// A scrubbed archive's two databases are then scrubbed (scrub.js), by the data sources the site's
+// folder declares, and refused where either holds a table the scrub does not know.
 // While the site's parts are taken, the builds are held back by the mark a purge holds them by
 // (ADR 0078), and an export is refused while a purge waits, runs or is unfinished, or where one
 // began while it copied. It reaches each volume through a throwaway container of the core's own
@@ -25,7 +27,9 @@ import { dockerOf, ended } from './compose-project.js';
 import { extractTar, walk } from './files.js';
 import { forgejoParts } from './forgejo-data.js';
 import { archiveName, LOCKED_EXTENSION, writeArchive } from './index.js';
+import { readSiteDescriptionWithoutTakenComponents } from '../site-description.js';
 import { instructionOf } from './instruction.js';
+import { scrubForgejoDatabase, scrubServiceData } from './scrub.js';
 import { bundleSite, trackedChanges } from './site-repository.js';
 import { CORE_VERSION } from './version.js';
 
@@ -122,6 +126,17 @@ export const steps = {
     child.stdin.end();
     await mkdir(join(parts, 'service'), { recursive: true });
     await Promise.all([pipeline(child.stdout, createWriteStream(join(parts, 'service/service.sqlite'))), ended(child, 'Copying the service\'s data')]);
+  },
+
+  // What logs in, resets a login or opens something, taken out of the databases taken.
+  async scrub({ folder, parts }) {
+    const { sources } = readSiteDescriptionWithoutTakenComponents(join(folder, 'site-description.json'));
+    for (const [what, part, scrubbed] of [['Forgejo\'s database', 'forgejo/forgejo.db', scrubForgejoDatabase], ['The service\'s data', 'service/service.sqlite', (file) => scrubServiceData(file, { sources })]]) {
+      const { unknown } = scrubbed(join(parts, part));
+      if (unknown.length > 0) {
+        throw new ExportRefusal(`${what} holds ${unknown.join(', ')}, ${unknown.length === 1 ? 'a table' : 'tables'} the scrub does not know, which may hold a secret, so no scrubbed archive is written. Add ${unknown.length === 1 ? 'it' : 'them'} to the scrub's list in Konzilo's src/archive/scrub.js, kept, emptied or with the columns that hold a secret set, and export again.`);
+      }
+    }
   },
 
   async state({ docker, project, parts }) {
@@ -227,6 +242,10 @@ export async function exportSite({ folder, file, holds, kind, lock = null, docke
         held.unchanged();
         log('Copying the service\'s data');
         await steps.service(context);
+        if (kind === 'scrubbed') {
+          log('Taking every secret out');
+          await steps.scrub(context);
+        }
         if (kind === 'whole') await steps.state(context);
         if (holds.includes('release')) await steps.release(context);
       } finally {

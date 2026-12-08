@@ -13,7 +13,7 @@
 
 import { randomBytes } from 'node:crypto';
 
-import { accountName, everyListed, FORGOT_PASSWORD, forgejoSendsMail, holdsMailForm } from '../forgejo.js';
+import { accountName, askRecoveryMail, everyListed, forgejoSendsMail } from '../forgejo.js';
 import { isCoreAccount, putInRoleTeam, roleOf, ROLES } from '../people.js';
 
 // Whether `user` is an account the instance made for a person: never the instance administrator,
@@ -65,19 +65,8 @@ export function forgejoAccounts({ forgejo, organisation, token, get = fetch, pas
   // are those the build counts, whose sign-in is open.
   const lastAdmin = (people, login) => people.get(login.toLowerCase())?.role === 'admin'
     && ![...people].some(([key, { user, role }]) => key !== login.toLowerCase() && role === 'admin' && user.prohibit_login !== true);
-  // The mail of Forgejo's account recovery to `email`, asked for on the page of a forgotten
-  // password: whether Forgejo sent it. Within three minutes of the last to the same account
-  // Forgejo sends none, and shows the form again.
-  const recoveryMail = async (email) => {
-    const answer = await get(`${forgejo}${FORGOT_PASSWORD}`, {
-      method: 'POST',
-      redirect: 'manual',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ email }),
-    });
-    if (answer.status !== 200) throw new Error(`asking for the mail of account recovery: ${answer.status}`);
-    return !holdsMailForm(await answer.text());
-  };
+  // The mail of Forgejo's account recovery to `email`: whether Forgejo sent it.
+  const recoveryMail = (email) => askRecoveryMail({ forgejo, get }, email);
   // The account `login`, as Forgejo gives it to the instance's account, or null where it has none.
   const accountOf = async (login) => {
     const found = await call('GET', `/users/${encodeURIComponent(login)}`);
