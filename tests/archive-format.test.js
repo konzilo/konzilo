@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { after, test } from 'node:test';
 
-import { archiveName, checkArchive, FORMAT, FORMAT_STEPS, readArchive, writeArchive } from '../src/archive/index.js';
+import { archiveName, FORMAT, FORMAT_STEPS, readArchive, writeArchive } from '../src/archive/index.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-format-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -131,7 +131,7 @@ test('writes into a folder that does not exist yet, and nowhere else', async () 
   });
   const existing = fresh('existing');
   mkdirSync(existing);
-  await assert.rejects(readArchive(file, { into: existing, ...READER }), /already exists/);
+  await assert.rejects(readArchive(file, { into: existing, ...READER }), { name: 'ArchiveRefusal', code: 'exists', message: /exists already, and an archive is read into a folder of its own/ });
 });
 
 test('reads an archive from a stream, as one that is unlocked on its way in is', async () => {
@@ -145,7 +145,6 @@ test('reads an archive from a stream, as one that is unlocked on its way in is',
   const pieces = () => Readable.from(Array.from({ length: Math.ceil(bytes.length / 100) }, (_, index) => bytes.subarray(index * 100, (index + 1) * 100)));
   const into = fresh('read');
   assert.deepEqual(await readArchive(pieces, { into, ...READER }), written);
-  assert.deepEqual(await checkArchive(pieces, READER), written);
   assert.equal(readFileSync(join(into, LONG), 'utf8'), '<!doctype html><title>Deep</title>');
 });
 
@@ -187,7 +186,6 @@ test('brings an archive of an older format forward by its numbered steps, in ord
   assert.deepEqual(read.hosts, ['localhost', 'acme.localhost']);
   assert.equal(readFileSync(join(into, 'code', 'site.bundle'), 'utf8'), 'bundle');
   assert.deepEqual(JSON.parse(readFileSync(join(into, 'konzilo-archive.json'), 'utf8')), read);
-  assert.deepEqual(await checkArchive(file, READER), await checkArchive(file, { ...READER, steps }), 'a check gives the manifest as written');
 
   const parent = fresh('parent');
   mkdirSync(parent);

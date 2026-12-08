@@ -15,13 +15,13 @@
 // A repository with no ref has no bundle, as Git makes none, and is made empty again, as is any
 // other the database names. The keys are taken only where asked for, of a whole archive.
 
-import { execFile } from 'node:child_process';
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { promisify } from 'node:util';
 
-const run = promisify(execFile);
+import { walk } from './files.js';
+import { git as gitIn } from './git.js';
+import { Refusal } from './refusal.js';
 
 // Where the vendor's rootless image keeps each, below its volume (compose/README.md).
 const DATABASE = 'data/gitea.db';
@@ -42,17 +42,14 @@ export const IMPORT_FOLDER = '.konzilo-import';
 
 const exists = (path) => stat(path).then(() => true, () => false);
 
-const git = (cwd, ...args) => run('git', args, { cwd, maxBuffer: 1 << 26, env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' } });
+const git = (cwd, ...args) => gitIn(cwd, args, { system: false });
 
-// The files below `folder`, a folder `tmp` among them left out, each by its path from `folder`.
-async function filesBelow(folder, below = '') {
-  if (!await exists(join(folder, below))) return [];
+// The files below `folder`, each by its path from `folder`, what a folder `tmp` holds left out, as
+// Forgejo keeps there what it has not finished writing.
+async function filesBelow(folder) {
+  if (!await exists(folder)) return [];
   const found = [];
-  for (const entry of await readdir(join(folder, below), { withFileTypes: true })) {
-    const path = below === '' ? entry.name : `${below}/${entry.name}`;
-    if (entry.isDirectory() && entry.name !== 'tmp') found.push(...await filesBelow(folder, path));
-    else if (entry.isFile()) found.push(path);
-  }
+  for await (const entry of walk(folder, '', { skip: (path) => path.split('/').at(-1) === 'tmp' })) if (!entry.folder) found.push(entry.path);
   return found;
 }
 
@@ -126,14 +123,23 @@ export async function forgejoParts(raw, into, { keys }) {
 // Makes, in `into`, Forgejo's volume as the parts read into `parts` give it: its database, each
 // repository bare at the path the database names, its default branch its HEAD, from its bundle
 // where it has one, else empty; its LFS objects and pictures; and, where the archive holds them,
-// its signing key, and its keys in IMPORT_FOLDER for its own setup to take.
-export async function forgejoVolume(parts, into) {
+// its signing key, and its keys in IMPORT_FOLDER for its own setup to take. `site`: { from, to },
+// the site's name in the archive and in the importing folder, where the site's organisation, which
+// owns its repositories, takes the importing folder's name; refused where an account has it.
+export async function forgejoVolume(parts, into, { site = null } = {}) {
   await mkdir(join(into, 'data'), { recursive: true });
   await copyFile(join(parts, 'forgejo/forgejo.db'), join(into, DATABASE));
 
-  const database = new DatabaseSync(join(into, DATABASE), { readOnly: true });
+  const [from, to] = site && site.from !== site.to ? [site.from.toLowerCase(), site.to] : [null, null];
+  const database = new DatabaseSync(join(into, DATABASE));
   let named;
   try {
+    if (from !== null) {
+      const taken = database.prepare('SELECT name FROM user WHERE lower_name = ? AND lower_name != ?').get(to.toLowerCase(), from);
+      if (taken) throw new Refusal(`This folder is the site ${to}, and the archive's Forgejo has an account named ${taken.name} already, so the archive's site, ${site.from}, cannot take that name. Import it into a folder of the site ${site.from}.`);
+      database.prepare('UPDATE user SET name = ?, lower_name = ? WHERE lower_name = ? AND type = 1').run(to, to.toLowerCase(), from);
+      database.prepare('UPDATE repository SET owner_name = ? WHERE lower(owner_name) = ?').run(to, from);
+    }
     named = database.prepare('SELECT lower(owner_name) AS owner, lower_name AS name, default_branch AS branch FROM repository').all();
   } finally {
     database.close();
@@ -141,14 +147,16 @@ export async function forgejoVolume(parts, into) {
   const bundles = join(parts, 'forgejo/repositories');
   const bundled = new Map();
   for (const owner of await readdir(bundles).catch(() => [])) {
-    for (const file of await readdir(join(bundles, owner))) if (file.endsWith('.bundle')) bundled.set(`${owner}/${file.slice(0, -'.bundle'.length)}`, join(bundles, owner, file));
+    const ownerNow = owner === from ? to.toLowerCase() : owner;
+    for (const file of await readdir(join(bundles, owner))) if (file.endsWith('.bundle')) bundled.set(`${ownerNow}/${file.slice(0, -'.bundle'.length)}`, join(bundles, owner, file));
   }
   const branches = new Map(named.map(({ owner, name, branch }) => [`${owner}/${name}`, branch || 'main']));
   for (const key of new Set([...branches.keys(), ...bundled.keys()])) {
     const repository = join(into, REPOSITORIES, `${key}.git`);
     await mkdir(repository, { recursive: true });
-    // No template, so that not even Git's sample hooks are there: Forgejo's own reach every
-    // repository through its settings.
+    // No template, so that not even Git's sample hooks are there: Forgejo writes its own into its
+    // home at every start and points every repository at them by its Git settings,
+    // `core.hooksPath`, as Forgejo 17 has no hooks in a repository of its own.
     await git(repository, 'init', '--quiet', '--bare', '--template=');
     if (bundled.has(key)) await git(repository, 'fetch', '--quiet', bundled.get(key), 'refs/*:refs/*');
     await git(repository, 'symbolic-ref', 'HEAD', `refs/heads/${branches.get(key) ?? 'main'}`);

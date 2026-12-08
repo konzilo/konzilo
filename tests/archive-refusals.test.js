@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { checkArchive, readArchive } from '../src/archive/index.js';
+import { readArchive } from '../src/archive/index.js';
 import { manifest, manifestMember, member, tar } from './lib/tar.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-refusals-'));
@@ -31,8 +31,6 @@ async function refusal(members) {
   const into = join(parent, 'read');
   const caught = await readArchive(file, { into, ...READER }).then(() => assert.fail('it was read'), (error) => error);
   assert.deepEqual(readdirSync(parent), [], 'a refusal leaves nothing written');
-  const checked = await checkArchive(file, READER).then(() => assert.fail('it was checked'), (error) => error);
-  assert.equal(checked.code, caught.code, 'a check refuses as a reading does');
   assert.equal(caught.name, 'ArchiveRefusal');
   return caught;
 }
@@ -59,8 +57,8 @@ test('refuses an archive from a newer core, naming both, and reads one from an o
   }
   const file = join(folder, 'older-core.konzilo');
   writeFileSync(file, tar([manifestMember(manifest(FILES, { core: '0.9.10' })), ...fileMembers()]));
-  assert.equal((await checkArchive(file, READER)).core, '0.9.10', 'by numbers, not as text');
-  assert.equal((await checkArchive(file, { ...READER, core: '0.32.0-rc.1' })).core, '0.9.10');
+  assert.equal((await readArchive(file, { into: join(folder, 'older-core'), ...READER })).core, '0.9.10', 'by numbers, not as text');
+  assert.equal((await readArchive(file, { into: join(folder, 'older-core-rc'), ...READER, core: '0.32.0-rc.1' })).core, '0.9.10');
 });
 
 test('refuses an archive from a newer Forgejo than the one the core pins, naming both', async () => {
@@ -69,7 +67,7 @@ test('refuses an archive from a newer Forgejo than the one the core pins, naming
   assert.match(refused.message, /Forgejo 17\.1\.0, newer than 17\.0\.2, the one this Konzilo pins/);
   const file = join(folder, 'older-forgejo.konzilo');
   writeFileSync(file, tar([manifestMember(manifest(FILES, { forgejo: '11.0.4' })), ...fileMembers()]));
-  assert.equal((await checkArchive(file, READER)).forgejo, '11.0.4');
+  assert.equal((await readArchive(file, { into: join(folder, 'older-forgejo'), ...READER })).forgejo, '11.0.4');
 });
 
 test('refuses an archive that lacks a part its manifest names, naming it', async () => {

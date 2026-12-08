@@ -1,18 +1,20 @@
 // The archive's round trip (ADR 0006), against real Compose projects: a site holding every kind of
 // data, a published post, a draft, a scheduled post, a deleted post, a purge's record, a
 // submission, a consent record, mail settings with a password, an incoming feed's post, a data
-// source with a secret setting and the post it wrote, an open share link, redirects, an image and
-// a document, is exported whole by `konzilo export`, locked to a key pair, while a save that
-// comes as Forgejo is paused waits and goes through, after the export is refused while a purge
-// waits and with changes Git tracks; the release alone, exported, serves its pages from a plain
-// static web server and is refused by an import; the archive is refused by an import without its
-// secret key, into another site's folder and into a project that holds data, and imported, with
-// its secret key and `--replace`, into a second project under another name and other ports,
-// cloned from the archive's own site repository. Exporting that one again, unlocked, gives the
-// same refs and objects, LFS objects and rows, but for what a start writes; and there a person signs in with the same password and second factor, a save publishes,
-// a form is taken, the History names who saved each revision, the consent record is found by its
-// ID, the scheduled post is still scheduled, and the data source's next run changes its post
-// rather than writing another. One project's start serves every export (ADR 0014).
+// source with a secret setting and the post it wrote, an open share link, redirects, an image and a
+// document, is exported whole by `konzilo export`, locked to a key pair, while a save that comes as
+// Forgejo is paused waits and goes through, after the export is refused while a purge waits and
+// with changes Git tracks; the release alone, exported, serves its pages from a plain static web
+// server and is refused by an import; the archive is refused by an import without its secret key,
+// into another site's folder and into a project that holds data, which it leaves as it was, and
+// imported, with its secret key and `--replace`, into a second project under another name and other
+// ports, cloned from the archive's own site repository. Exporting that one again, unlocked, gives
+// the same refs and objects, LFS objects and rows, but for what a start writes; and there a person
+// signs in with the same password and second factor, a save goes through the hooks Forgejo wrote
+// itself, its webhook asking for the build that publishes it and its feed naming who saved it, a
+// form is taken, the History names who saved each revision, the consent record is found by its ID,
+// the scheduled post is still scheduled, and the data source's next run changes its post rather
+// than writing another. One project's start serves every export (ADR 0014).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -164,7 +166,7 @@ function reach(site) {
   return reached;
 }
 
-// `konzilo` in the site's folder, as its operator runs it: { status, stdout, stderr }.
+// `konzilo` in the site's folder, as whoever runs the site runs it: { status, stdout, stderr }.
 const konzilo = (site, ...args) => spawnSync(process.execPath, [join(core, 'bin/konzilo.js'), ...args], { cwd: site.directory, env: site.env, encoding: 'utf8', maxBuffer: 1 << 26 });
 
 // The archive in `file`, read into a folder of its own, unlocked by `unlock` where it is locked:
@@ -440,7 +442,7 @@ describe('the archive', () => {
   test('exports the release alone, which a plain static web server serves, and which no import takes', async () => {
     const made = konzilo(first, 'export', '--release-only', join(work, 'release.konzilo'));
     assert.equal(made.status, 0, made.stderr);
-    assert.doesNotMatch(made.stderr, /not locked/);
+    assert.doesNotMatch(made.stderr, /warning/);
     const { manifest, folder } = await opened(join(work, 'release.konzilo'), join(work, 'release'));
     assert.equal(manifest.kind, 'release');
     assert.deepEqual(manifest.holds, ['release']);
@@ -485,9 +487,18 @@ describe('the archive', () => {
 
     let imported = konzilo(second, 'import', '--identity', identity, archive);
     assert.equal(imported.status, 0, imported.stderr);
+    // Each volume of the project, by its name, when Docker made it and a digest of every file in it.
+    const volumesNow = () => volumes().map((name) => [
+      name,
+      JSON.parse(execFileSync('docker', ['volume', 'inspect', name], { encoding: 'utf8' }))[0].CreatedAt,
+      execFileSync('docker', ['run', '--rm', '--network', 'none', '--volume', `${name}:/volume:ro`, `konzilo-builder:${first.name}`, 'sh', '-c', 'cd /volume && find . -print0 | sort -z | xargs -0 -r sh -c \'for path; do if [ -L "$path" ]; then echo "$path -> $(readlink "$path")"; elif [ -f "$path" ]; then sha256sum "$path"; else echo "$path/"; fi; done\' sh | sha256sum'], { encoding: 'utf8' }).trim(),
+    ]);
+    const before = volumesNow();
+    assert.ok(before.length >= 4, `the volumes the import fills: ${before.map(([name]) => name).join(', ')}`);
     refused = konzilo(second, 'import', '--identity', identity, archive);
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, new RegExp(`holds data already, in ${first.name}-b_`));
+    assert.deepEqual(volumesNow(), before, 'nothing changed by the import it refused');
     imported = konzilo(second, 'import', '--replace', '--identity', identity, archive);
     assert.equal(imported.status, 0, imported.stderr);
     assert.match(imported.stderr, /Imported the site/);
@@ -502,7 +513,7 @@ describe('the archive', () => {
     assert.equal(b.token, a.token, 'the instance\'s token, from the archive');
     const again = konzilo(second, 'export', '--whole', '--unlocked', '--site-only', join(work, 'again.konzilo'));
     assert.equal(again.status, 0, again.stderr);
-    assert.match(again.stderr, /not locked/);
+    assert.match(again.stderr, /^konzilo: warning: this archive is not locked, so whoever has the file can read every login and key of the site in it/m);
     const copy = await opened(join(work, 'again.konzilo'), join(work, 'again'));
 
     const repositories = (folder) => readdirSync(join(folder, 'forgejo/repositories', first.name)).sort();
@@ -551,8 +562,25 @@ describe('the archive', () => {
     const { purges } = (await b.service('/_konzilo/purge', { credential: anna })).body;
     assert.equal(purges.length, 1, 'the purge\'s record');
 
+    // A save after the move goes through the hooks Forgejo wrote itself as it started, since none
+    // came from the archive: its webhook asks for a build before the clock's next minute could, as
+    // the service's clock asks at the start of each minute alone, and its feed names who saved it.
+    await b.built();
+    await until('a moment just after the clock\'s minute', () => {
+      const seconds = new Date().getUTCSeconds();
+      return seconds >= 3 && seconds <= 15;
+    }, 70_000);
+    const minute = Math.floor(Date.now() / 60_000);
     await b.change('anna', 'A save after the move', [{ operation: 'update', path: held.published, sha: (await b.fileOf(held.published)).sha, content: base64(article('the-harbour', {}, 'Moved, and saved again.')) }]);
+    const saved = await b.head();
+    const asked = await until('a build asked for', () => {
+      const marks = second.compose('exec', '-T', 'builder', 'sh', '-c', 'test -e /control/build-request -o -e /control/building && echo asked || echo idle').trim();
+      return (marks === 'asked' || b.record().source === saved) && Date.now();
+    }, 60_000);
+    assert.equal(Math.floor(asked / 60_000), minute, 'the webhook asked for the build, before the clock\'s next minute');
     await until('the save on the site', async () => (await b.onTheSite('/the-harbour/'))?.includes('Moved, and saved again.'), 300_000);
+    const revisionsNow = (await b.service(`/_konzilo/revisions?path=${encodeURIComponent(held.published)}`, { credential: anna })).body.revisions;
+    assert.deepEqual(revisionsNow.map(({ account }) => account?.login), ['anna', 'ebba', 'anna'], 'the History names who saved it after the move, from Forgejo\'s feed');
     assert.equal((await b.sendForm('After the move')).outcome, 'sent');
     assert.deepEqual((await b.submissions()).sort(), ['After the move', 'Before the move']);
 

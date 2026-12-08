@@ -6,11 +6,12 @@
 import { openSync } from 'node:fs';
 import tty from 'node:tty';
 
+import { Refusal } from './refusal.js';
+
 // A passphrase not given, said in plain words. `interrupted`: whether it was Ctrl-C.
-export class PassphraseRefusal extends Error {
+export class PassphraseRefusal extends Refusal {
   constructor(message, { interrupted = false } = {}) {
     super(message);
-    this.name = 'PassphraseRefusal';
     this.interrupted = interrupted;
   }
 }

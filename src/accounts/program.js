@@ -1,9 +1,9 @@
 // The life of the accounts' program (ADR 0008): it sleeps until the service for editors asks, in
-// the folder the two of them alone share, for a colleague to be added or sent a new link, a new link
-// sent to each of several who have not signed in yet, a role changed, a colleague removed, the removed accounts listed, or one given a role again or deleted,
-// does it by its own credential, and answers there by the request's name. What it cannot read it
-// refuses, and what breaks it answers as failed, saying why in its own log alone, so that the
-// service is never left waiting.
+// the folder the two of them alone share, for a colleague to be added or sent a new link, a new
+// link sent to each of several who have not signed in yet, a role changed, a colleague removed, the
+// removed accounts listed, or one given a role again or deleted, does it by its own credential, and
+// answers there by the request's name. What it cannot read it refuses, and what breaks it answers
+// as failed, saying why in its own log alone, so that the service is never left waiting.
 
 import { checkColleague } from './colleague.js';
 import { isPersonName, ROLES } from '../people.js';
@@ -17,7 +17,8 @@ const withRole = (made) => byLogin((accounts, request) => (Object.hasOwn(ROLES, 
 
 // A new link sent to each of `logins` in turn, { links }, each { login, ... } with what came of it,
 // and `failed` for one that broke, which is said in the program's log by `warn` alone, so that the
-// others are still sent and told of; or a refusal of a list it cannot read, an empty one among them.
+// others are still sent and told of; or a refusal of a list it cannot read, an empty one among
+// them.
 const eachLink = async (accounts, { logins }, warn) => {
   if (!Array.isArray(logins) || logins.length === 0 || !logins.every(isPersonName)) return MALFORMED;
   const links = [];

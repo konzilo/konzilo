@@ -20,10 +20,10 @@ import { ArchiveRefusal } from './refusal.js';
 import { END, fileHeaders, filePadding, tarMembers } from './tar.js';
 
 export { ArchiveRefusal } from './refusal.js';
-export { FORMAT, FORMAT_STEPS, INSTRUCTION, KINDS, MANIFEST } from './manifest.js';
-
-export const EXTENSION = '.konzilo';
+export { FORMAT, FORMAT_STEPS, INSTRUCTION, MANIFEST } from './manifest.js';
 export { LOCKED_EXTENSION } from './lock.js';
+
+const EXTENSION = '.konzilo';
 
 // The largest manifest a reading takes, far above one of a site's with every LFS object listed.
 const MANIFEST_LARGEST = 64 * 1024 * 1024;
@@ -129,9 +129,9 @@ async function bytesOf(source, unlock) {
   return { chunks: stream, finish: async () => {}, close: async () => stream.destroy?.() };
 }
 
-// One pass over the archive, checking it whole, and handing each part's chunks to `take`, where
-// given, as they are checked; gives the manifest as written.
-async function pass(source, reader, take) {
+// Reads the archive through once, checking it whole, and hands each part's chunks to `take` as
+// they are checked; gives the manifest as written.
+async function readWhole(source, reader, take) {
   const bytes = await bytesOf(source, reader.unlock);
   try {
     const manifest = await members(bytes.chunks, reader, take);
@@ -190,14 +190,6 @@ const readerOf = ({ core, forgejo, steps = FORMAT_STEPS, unlock }) => {
   return { core, forgejo, steps, format: formatOf(steps), unlock };
 };
 
-// Checks the archive in `source`, a file's path or a function that gives a stream of its bytes, as
-// a reading does, and writes nothing; gives its manifest as written, or refuses it. `unlock`, as
-// readArchive() takes it.
-export async function checkArchive(source, options) {
-  const reader = readerOf(options);
-  return checkedOlder(await pass(source, reader), reader);
-}
-
 // A manifest of the reader's own format is checked whole at once; an older one once it is brought
 // forward.
 const checkedOlder = (manifest, reader) => (manifest.format === reader.format ? checkedManifest(manifest) : manifest);
@@ -206,16 +198,16 @@ const checkedOlder = (manifest, reader) => (manifest.format === reader.format ? 
 // into the folder `into`, which must not exist: its manifest, `konzilo-archive.json`, beside every
 // part at its path. `core` and `forgejo` are the reader's versions, of the core and of the Forgejo
 // it pins. `unlock`: where the file is locked, { identities }, the secret keys `AGE-SECRET-KEY-1…`
-// it may be locked to, or { passphrase }. An archive of an older format is brought forward by `steps`, FORMAT_STEPS unless others
-// are given. Gives the manifest, of the reader's format; a refusal, or any failure, leaves nothing
-// written.
+// it may be locked to, or { passphrase }. An archive of an older format is brought forward by
+// `steps`, FORMAT_STEPS unless others are given. Gives the manifest, of the reader's format; a
+// refusal, or any failure, leaves nothing written.
 export async function readArchive(source, { into, ...options }) {
   const reader = readerOf(options);
-  if (await stat(into).then(() => true, () => false)) throw new Error(`${into} already exists, and an archive is read into a folder of its own`);
+  if (await stat(into).then(() => true, () => false)) throw refusal('exists', `${into} exists already, and an archive is read into a folder of its own.`);
   const staging = join(dirname(into), `.${basename(into)}.reading-${randomBytes(6).toString('hex')}`);
   await mkdir(staging);
   try {
-    let manifest = checkedOlder(await pass(source, reader, async (path) => {
+    let manifest = checkedOlder(await readWhole(source, reader, async (path) => {
       const target = join(staging, path);
       await mkdir(dirname(target), { recursive: true });
       return open(target, 'wx').then((handle) => ({ write: (chunk) => handle.write(chunk), close: () => handle.close() }));

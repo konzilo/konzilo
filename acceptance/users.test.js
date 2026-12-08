@@ -91,7 +91,7 @@ describe('the Users page', () => {
         window.location.hash = '#/pages/users';
       });
       await anna.page.locator('tr[data-login="anna"]').waitFor({ timeout: 30_000 });
-      const everyone = anna.page.getByRole('button', { name: 'Send a new link to everyone who has not signed in yet' });
+      const everyone = anna.page.getByRole('button', { name: /^Send (?:a )?new links? to \d+ (?:person|people)$/ });
       assert.equal(await everyone.count(), 0, 'not offered while everyone has signed in');
 
       // Three people given a role in Forgejo itself, so that no mail has gone to them yet.
@@ -103,6 +103,7 @@ describe('the Users page', () => {
       }
       await anna.page.reload();
       await anna.page.locator('tr[data-login="di"]').waitFor({ timeout: 60_000 });
+      assert.equal(await everyone.textContent(), 'Send new links to 3 people');
       await everyone.click();
       const told = anna.page.locator('.konzilo-users [role=status], .konzilo-users [role=alert]').filter({ hasNotText: 'Working…' });
       await told.first().waitFor({ timeout: 90_000 });
