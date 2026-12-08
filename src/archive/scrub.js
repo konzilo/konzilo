@@ -126,6 +126,18 @@ function scrub(file, list, context = {}) {
   return { unknown: [] };
 }
 
+// The service's tables that hold what visitors gave, each form's submissions and the consent
+// records, which an export leaves on the server where asked to. The rest stays: each form's
+// recipients and retention, the consent revisions, the days' counts of records not stored and
+// the policy's counts, which are no visitor's, and everything an Admin or an editor keeps.
+export const VISITOR_TABLES = Object.freeze(['consent_record', 'submission']);
+
+// Leaves visitors' data out of the service's data in the file `file`, its tables VISITOR_TABLES
+// emptied, every other table SERVICE_SCRUB names kept, and the file written anew, so that no free
+// page holds what went: { unknown }, as scrub() gives it, since a table the service's list does
+// not know may hold what visitors gave.
+export const leaveVisitorsOut = (file) => scrub(file, Object.fromEntries(Object.keys(SERVICE_SCRUB).map((table) => [table, VISITOR_TABLES.includes(table) ? 'empty' : 'keep'])));
+
 // Scrubs Forgejo's database in the file `file`, by FORGEJO_SCRUB: { unknown }, as scrub() gives it.
 export const scrubForgejoDatabase = (file) => scrub(file, FORGEJO_SCRUB);
 
