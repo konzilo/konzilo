@@ -11,15 +11,17 @@ import { pathFault } from './manifest.js';
 import { END, fileHeaders, filePadding, folderHeaders, tarMembers } from './tar.js';
 
 // Every file and folder below `folder`, each as { path, folder }, its path from `folder` joined by
-// `/`, folders before what they hold, in the order of their names.
-export async function* walk(folder, below = '') {
+// `/`, folders before what they hold, in the order of their names, but a folder `skip(path)` says
+// to leave, with what it holds.
+export async function* walk(folder, below = '', { skip = () => false } = {}) {
   const names = (await readdir(join(folder, below))).sort();
   for (const name of names) {
     const path = below === '' ? name : `${below}/${name}`;
     const found = await lstat(join(folder, path));
     if (found.isDirectory()) {
+      if (skip(path)) continue;
       yield { path, folder: true };
-      yield* walk(folder, path);
+      yield* walk(folder, path, { skip });
     } else if (found.isFile()) {
       yield { path, folder: false, size: found.size };
     } else {

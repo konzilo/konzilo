@@ -8,8 +8,8 @@
 // account, shut it, delete it and change a team, in the folder only the two of them share, one
 // request at a time, and which keeps the last Admin. A new link goes to one person, or to everyone
 // listed who has not signed in yet at once, in one request, which says whom it went to and why it
-// went to nobody else. To an Admin alone, an Editor told only that,
-// and whoever may not write nothing.
+// went to nobody else. To an Admin alone, an Editor told only that, and whoever may not write
+// nothing.
 //
 // Listed are the members of the teams `admins`, `editors` and `reviewers`, each in the role the
 // build counts, a Reviewer wherever they are in `reviewers`. The instance administrator, Kntnt's

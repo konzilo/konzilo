@@ -6,21 +6,36 @@
 // src/archive/command.js, and what it does in src/archive/export.js and src/archive/import.js. A
 // passphrase is asked for before anything else is done, so that no one waits on a long export to
 // be asked.
+//
+// As a command line's conventions have it: -h or --help, anywhere, prints the usage, the
+// command's own after one, and exits 0; a request it cannot take is named, with a hint, and exits
+// 2, a bare `konzilo` among them; what it will not do is said in plain words and exits 1; and any
+// other failure, a fault of its own, keeps its stack.
 
-import { ArchiveRefusal } from '../src/archive/index.js';
-import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, unlockFor, USAGE, UsageError } from '../src/archive/command.js';
-import { ExportRefusal, exportSite } from '../src/archive/export.js';
-import { FirstPasswordRefusal, firstPassword } from '../src/archive/first-password.js';
-import { ImportRefusal, importSite } from '../src/archive/import.js';
+import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
+import { exportSite } from '../src/archive/export.js';
+import { firstPassword } from '../src/archive/first-password.js';
+import { importSite } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
+import { Refusal } from '../src/archive/refusal.js';
 
 const log = (line) => process.stderr.write(`konzilo: ${line}\n`);
-const [command, ...args] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const [command, ...rest] = args;
 const folder = process.cwd();
+
+if (args.includes('-h') || args.includes('--help')) {
+  process.stdout.write(`${usageOf(command)}\n`);
+  process.exit(0);
+}
+if (command === undefined) {
+  process.stderr.write(`${usageOf()}\n`);
+  process.exit(2);
+}
 
 try {
   if (command === 'export') {
-    const request = exportRequest(args);
+    const request = exportRequest(rest);
     const warning = request.lock && lockWarning(request.lock, request.kind);
     if (warning) log(warning);
     const lock = request.lock && await lockFor(request.lock);
@@ -28,27 +43,26 @@ try {
     log(`Wrote ${made.file}`);
     process.stdout.write(`${made.file}\n`);
   } else if (command === 'import') {
-    const { file, replace, identities } = importRequest(args);
+    const { file, replace, identities } = importRequest(rest);
     const unlock = await unlockFor(file, identities);
     const manifest = await importSite({ folder, file, unlock, replace, log });
     log(`Imported the site ${manifest.site}, as made ${manifest.made}. Start it with: docker compose up --wait`);
     if (manifest.kind === 'scrubbed') log('The archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
   } else if (command === 'first-password') {
-    const { name } = firstPasswordRequest(args);
+    const { name } = firstPasswordRequest(rest);
     const given = await firstPassword({ folder, name });
     log(`${given.login} signs in with this password once, then chooses their own and sets up a second factor:`);
     process.stdout.write(`${given.password}\n`);
   } else {
-    process.stderr.write(`${USAGE}\n`);
-    process.exit(command === undefined || command === '--help' ? 0 : 2);
+    throw new UsageError(command.startsWith('-') ? `unknown option '${command}'` : `unknown command '${command}'`);
   }
 } catch (error) {
   if (error instanceof UsageError) {
-    process.stderr.write(`konzilo: ${error.message}\n\n${USAGE}\n`);
+    process.stderr.write(`konzilo: ${error.message}\nTry 'konzilo --help' for more information.\n`);
     process.exit(2);
   }
   if (error instanceof PassphraseRefusal && error.interrupted) process.exit(130);
-  if (error instanceof ExportRefusal || error instanceof FirstPasswordRefusal || error instanceof ImportRefusal || error instanceof ArchiveRefusal || error instanceof PassphraseRefusal) {
+  if (error instanceof Refusal) {
     log(error.message);
     process.exit(1);
   }

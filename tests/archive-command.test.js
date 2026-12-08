@@ -1,8 +1,9 @@
 // What `konzilo export` and `konzilo import` are asked, and what they see of a site's Compose
 // project: an archive of the site only with its kind and its lock named, the release alone with
 // neither; the project's volumes, images, Forgejo's version and hosts as Compose resolves them; and
-// an import refused, before it changes anything, for the release alone, another site, a folder
-// without the archive's commit, and a whole archive of a local copy on a host that is not one.
+// an import refused, before it changes anything, for the release alone, another site, told by a
+// folder without the archive's commit, and a whole archive of a local copy on a host that is not
+// one.
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -11,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, unlockFor, UsageError } from '../src/archive/command.js';
 import { projectOf } from '../src/archive/compose-project.js';
@@ -32,7 +34,8 @@ test('an archive of the site names its kind and its lock, and the release alone 
   assert.throws(() => exportRequest(['--release-only', '--unlocked']), /neither whole nor locked/);
   assert.throws(() => exportRequest(['--release-only', '--recipient', KEY]), /neither whole nor locked/);
   assert.throws(() => exportRequest(['--release-only', '--site-only']), /not both/);
-  assert.throws(() => exportRequest(['--whole', '--unlocked', '--encrypt']), /does not know --encrypt/);
+  assert.throws(() => exportRequest(['--whole', '--unlocked', '--encrypt']), { name: 'UsageError', message: "unknown option '--encrypt'" });
+  assert.throws(() => exportRequest(['--whole', '--unlocked', 'a.konzilo', 'b.konzilo']), /export takes one file or folder, and was given 2: a\.konzilo, b\.konzilo/);
   assert.deepEqual(importRequest(['acme.konzilo']), { file: 'acme.konzilo', replace: false, identities: [] });
   assert.deepEqual(importRequest(['--replace', '--identity', 'key.txt', 'acme.konzilo.age']), { file: 'acme.konzilo.age', replace: true, identities: ['key.txt'] });
   assert.throws(() => importRequest([]), /archive's file/);
@@ -53,7 +56,7 @@ test('gives one person a first password, by their name alone', () => {
   assert.deepEqual(firstPasswordRequest(['anna']), { name: 'anna' });
   assert.throws(() => firstPasswordRequest([]), (error) => error instanceof UsageError && /the name of the person/.test(error.message));
   assert.throws(() => firstPasswordRequest(['anna', 'ebba']), /one person at a time/);
-  assert.throws(() => firstPasswordRequest(['--password', 'x', 'anna']), /does not know --password/);
+  assert.throws(() => firstPasswordRequest(['--password', 'x', 'anna']), /unknown option '--password'/);
   assert.throws(() => firstPasswordRequest(['not a name']), /no account's name/);
 });
 
@@ -76,11 +79,70 @@ test('takes no passphrase on the command line', () => {
   assert.throws(() => importRequest(['--passphrase', 'acme.konzilo.age']), /asks for the passphrase itself/);
 });
 
-test('warns of what a passphrase opens, and of what lies open in an unlocked archive of each kind', () => {
-  assert.match(lockWarning({ by: 'passphrase' }, 'whole'), /Whoever has the passphrase opens everything in the archive/);
-  assert.match(lockWarning({ by: 'none' }, 'whole'), /not locked.*every login and key/);
-  assert.match(lockWarning({ by: 'none' }, 'scrubbed'), /not locked.*holds no login or key.*visitors' submissions and consent records.*people's names and e-mail addresses/);
+test('warns of what a passphrase opens, and of what lies open in an unlocked archive of each kind, as a command line warns', () => {
+  assert.equal(lockWarning({ by: 'passphrase' }, 'whole'), 'warning: whoever has the passphrase can open this archive and read every login and key of the site in it: the accounts\' password hashes, their second factors\' keys, Forgejo\'s keys and the instance\'s token. Give the passphrase only to whoever is to open the archive, and never send it with the file.');
+  assert.match(lockWarning({ by: 'passphrase' }, 'scrubbed'), /^warning: whoever has the passphrase can open this archive and read the personal data in it/);
+  assert.equal(lockWarning({ by: 'none' }, 'whole'), 'warning: this archive is not locked, so whoever has the file can read every login and key of the site in it: the accounts\' password hashes, their second factors\' keys, Forgejo\'s keys and the instance\'s token. Keep the file as safe as a password, or lock it with --recipient or --passphrase.');
+  assert.equal(lockWarning({ by: 'none' }, 'scrubbed'), 'warning: this archive is not locked, so whoever has the file can read the personal data in it: visitors\' submissions and consent records, and the names and e-mail addresses of the site\'s people. Keep the file as safe as personal data, or lock it with --recipient or --passphrase.');
   assert.equal(lockWarning({ by: 'key', recipients: [KEY], files: [] }, 'whole'), null);
+});
+
+// `konzilo` itself, run in `cwd` with `args`: { status, stdout, stderr }.
+const konzilo = (args, cwd = process.cwd()) => spawnSync(process.execPath, [fileURLToPath(new URL('../bin/konzilo.js', import.meta.url)), ...args], { cwd, encoding: 'utf8' });
+
+test('prints its usage for -h or --help, anywhere, the command\'s own after one, and exits 0', () => {
+  for (const args of [['--help'], ['-h'], ['--whole', '-h']]) {
+    const run = konzilo(args);
+    assert.equal(run.status, 0, args.join(' '));
+    assert.equal(run.stderr, '');
+    assert.match(run.stdout, /^Usage, in a site's folder:\n {2}konzilo export --whole\|--scrubbed <lock>.*\n {2}konzilo import .*\n {2}konzilo first-password <name>/s);
+  }
+  for (const args of [['export', '--help'], ['export', '--whole', '--unlocked', '-h'], ['export', '--nonsense', '--help']]) {
+    const run = konzilo(args);
+    assert.equal(run.status, 0, args.join(' '));
+    assert.match(run.stdout, /konzilo export --release-only/);
+    assert.doesNotMatch(run.stdout, /konzilo import/, 'export\'s own');
+  }
+  const password = konzilo(['first-password', '--help']);
+  assert.equal(password.status, 0);
+  assert.match(password.stdout, /konzilo first-password <name>/);
+  assert.doesNotMatch(password.stdout, /konzilo export/);
+  const run = konzilo(['import', '-h']);
+  assert.equal(run.status, 0);
+  assert.match(run.stdout, /konzilo import \[--replace\]/);
+  assert.doesNotMatch(run.stdout, /konzilo export/);
+});
+
+test('names a command or an option it does not know, with a hint, and exits 2, as it does bare', () => {
+  const bare = konzilo([]);
+  assert.equal(bare.status, 2);
+  assert.equal(bare.stdout, '');
+  assert.match(bare.stderr, /^Usage, in a site's folder:/);
+  for (const [args, said] of [
+    [['foo'], "konzilo: unknown command 'foo'"],
+    [['--x'], "konzilo: unknown option '--x'"],
+    [['export', '--whole', '--unlocked', '--x'], "konzilo: unknown option '--x'"],
+    [['import', '--x', 'acme.konzilo'], "konzilo: unknown option '--x'"],
+    [['import'], "konzilo: import takes the archive's file."],
+  ]) {
+    const run = konzilo(args);
+    assert.equal(run.status, 2, args.join(' '));
+    assert.equal(run.stdout, '');
+    assert.equal(run.stderr, `${said}\nTry 'konzilo --help' for more information.\n`);
+  }
+});
+
+test('refuses in plain words, with no stack, outside a site\'s folder', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-nowhere-'));
+  try {
+    const run = konzilo(['export', '--release-only'], folder);
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(run.stderr, /^konzilo: (?:This folder's Compose project cannot be read|Docker is not installed here)/);
+    assert.doesNotMatch(run.stderr, /^\s+at /m, 'no stack');
+    assert.doesNotMatch(run.stderr, /konzilo: konzilo/);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 const CONFIG = {
@@ -117,7 +179,7 @@ test('reads the project as Compose resolves it, under a project name of its own'
   for (const [name, host] of [['KONZILO_SITE_ORIGIN', 'acme.example'], ['KONZILO_ADMIN_ORIGIN', 'admin.acme.example'], ['KONZILO_FORGEJO_ORIGIN', 'git.acme.example'], ['KONZILO_PREVIEW_ORIGIN', 'preview.acme.example']]) server.services.builder.environment[name] = `https://${host}`;
   assert.deepEqual(projectOf(server).hosts, ['acme.example', 'admin.acme.example', 'git.acme.example', 'preview.acme.example']);
   assert.equal(projectOf(server).local, false);
-  assert.throws(() => projectOf({ name: 'x', services: {} }), /not a Konzilo site/);
+  assert.throws(() => projectOf({ name: 'x', services: {} }), { name: 'ProjectRefusal', message: /not a Konzilo site/ });
 });
 
 const manifest = (more = {}) => ({ format: 1, kind: 'whole', holds: ['site', 'release'], visitorsLeftOnServer: false, site: 'acme', made: '2026-12-08T09:38:05Z', core: '0.32.0', forgejo: '17.0.2', hosts: ['localhost'], parts: [], ...more });
@@ -127,9 +189,11 @@ const server = { ...local, hosts: ['acme.example'], local: false };
 test('refuses, before anything changes, what an import cannot take', () => {
   assert.equal(refusalOf(manifest(), local, { bundled: true }), null);
   assert.match(refusalOf(manifest({ kind: 'release', holds: ['release'] }), local, { bundled: false }), /release in use alone.* cannot be imported/);
-  assert.match(refusalOf(manifest({ site: 'other' }), local, { bundled: true }), /of the site other, and this folder is the site acme's/);
+  assert.equal(refusalOf(manifest({ site: 'harbour' }), local, { bundled: true }), null, 'a site renamed on the move, told by its commit');
   assert.match(refusalOf(manifest(), local, { bundled: false }), /lacks the commit/);
+  assert.match(refusalOf(manifest({ site: 'other' }), local, { bundled: false }), /lacks the commit/, 'another site, whatever its name');
   assert.match(refusalOf(manifest(), server, { bundled: true }), /whole archive is of a local copy.* Export the local copy scrubbed/);
+  assert.equal(refusalOf(manifest({ hosts: [] }), server, { bundled: true }), null, 'an archive that names no host is no local copy\'s');
   assert.equal(refusalOf(manifest({ hosts: ['acme.example'] }), server, { bundled: true }), null, 'a live site\'s whole archive');
   assert.equal(refusalOf(manifest({ hosts: ['acme.example'] }), local, { bundled: true }), null, 'a live site brought to a local copy');
   assert.equal(refusalOf(manifest({ kind: 'scrubbed' }), server, { bundled: true }), null, 'a local copy scrubbed, on a server');
@@ -137,7 +201,7 @@ test('refuses, before anything changes, what an import cannot take', () => {
 
 test('the instruction says what each part is, how to run and check the site, and what it leaves out', () => {
   const text = instructionOf(manifest());
-  for (const said of ['site.bundle', 'forgejo/forgejo.db', 'forgejo/lfs/<ID>', 'forgejo/keys/', 'state/', 'service/service.sqlite', 'release/', 'git clone site.bundle acme', 'git clone --branch v0.32.0 https://github.com/konzilo/konzilo.git', 'npx konzilo import', 'docker compose up --wait', 'sign in', 'Send a form', 'static web host', 'a form says that it was not sent', 'What it leaves out', 'https://registry.npmjs.org/', 'belongs to whoever runs this machine', 'age --decrypt --identity', '--identity <file>', 'type the passphrase when it asks']) {
+  for (const said of ['site.bundle', 'forgejo/forgejo.db', 'forgejo/lfs/<ID>', 'forgejo/keys/', 'state/', 'service/service.sqlite', 'release/', 'git clone site.bundle acme', 'git clone --branch v0.32.0 https://github.com/konzilo/konzilo.git', 'npx konzilo import', 'docker compose up --wait', 'sign in', 'Send a form', 'static web host', 'a form says that it was not sent', 'What it leaves out', 'https://registry.npmjs.org/', 'belongs to whoever runs this machine', 'age --decrypt --identity', '--identity <file>', 'type the passphrase when it asks', '`sha256sum <part>` on Linux, or `shasum -a 256 <part>` on macOS', '- `forgejo/avatars/` and `forgejo/repo-avatars/`: ']) {
     assert.ok(text.includes(said), said);
   }
   const alone = instructionOf(manifest({ kind: 'release', holds: ['release'] }));

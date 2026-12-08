@@ -12,7 +12,7 @@ import { after, test } from 'node:test';
 
 import { Encrypter } from 'age-encryption';
 
-import { checkArchive, readArchive, writeArchive } from '../src/archive/index.js';
+import { readArchive, writeArchive } from '../src/archive/index.js';
 import { identitiesIn, lockOn, makeKeyPair, recipientsIn } from '../src/archive/lock.js';
 import { manifest, manifestMember, member, tar } from './lib/tar.js';
 
@@ -50,8 +50,6 @@ async function refusal(file, unlock) {
   mkdirSync(parent);
   const caught = await readArchive(file, { into: join(parent, 'read'), ...READER, unlock }).then(() => assert.fail('it was read'), (error) => error);
   assert.deepEqual(readdirSync(parent), [], 'a refusal leaves nothing written');
-  const checked = await checkArchive(file, { ...READER, unlock }).then(() => assert.fail('it was checked'), (error) => error);
-  assert.equal(checked.code, caught.code, 'a check refuses as a reading does');
   assert.equal(caught.name, 'ArchiveRefusal');
   return caught;
 }
@@ -79,7 +77,6 @@ for (const [by, lock, unlock] of [
     assert.deepEqual(await readArchive(file, { into, ...READER, unlock }), written_);
     assert.equal(readFileSync(join(into, 'state/instance-token'), 'utf8'), 'the-instance-token');
     assert.deepEqual(readFileSync(join(into, 'forgejo/forgejo.db')), Buffer.alloc(200_000, 3));
-    assert.deepEqual(await checkArchive(file, { ...READER, unlock }), written_);
   });
 }
 

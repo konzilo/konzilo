@@ -2,10 +2,11 @@
 // (volumes.js), each by its name, with the volumes it reads mounted at the folders the project's
 // services mount them at; what a step learns it writes as JSON, or as the bytes asked for.
 //
-//   hold              /control, /purge-control: names a purge that waits, runs or is unfinished,
-//                     or holds the builds back and waits until none runs
+//   hold MARK         /control, /purge-control: names a purge that waits, runs or is unfinished,
+//                     or holds the builds back by a mark that says MARK, and waits until none runs
 //   standing          /purge-control: how a purge stands
-//   release-builds    /control: lets the builds go on
+//   held-by           /control: what the mark that holds the builds back says
+//   release-builds MARK  /control: lets the builds go on, where the mark says MARK
 //   service-copy      /service-data: the service's data, copied by SQLite's backup API
 //   release-name      /public: the name of the release in use
 //   use-release NAME  /public: makes the release NAME the one in use
@@ -15,7 +16,7 @@ import { once } from 'node:events';
 import { createReadStream, rmSync } from 'node:fs';
 
 import { forgetKey } from './first-password.js';
-import { copyServiceData, holdBuilds, purgeStanding, releaseBuilds, releaseInUse, useRelease } from './volumes.js';
+import { buildsHeldBy, copyServiceData, holdBuilds, purgeStanding, releaseBuilds, releaseInUse, useRelease } from './volumes.js';
 
 const say = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 const [step, ...rest] = process.argv.slice(2);
@@ -27,16 +28,18 @@ switch (step) {
       say({ refused: found });
       break;
     }
-    const { held } = await holdBuilds('/control');
-    say({ held, snapshot: purgeStanding('/purge-control').snapshot });
+    const { wroteMark, building } = await holdBuilds('/control', { mark: rest[0] });
+    say(building ? { refused: { standing: 'building' } } : { wroteMark, snapshot: purgeStanding('/purge-control').snapshot });
     break;
   }
   case 'standing':
     say(purgeStanding('/purge-control'));
     break;
+  case 'held-by':
+    say({ mark: buildsHeldBy('/control') });
+    break;
   case 'release-builds':
-    releaseBuilds('/control');
-    say({ released: true });
+    say({ released: releaseBuilds('/control', rest[0]) });
     break;
   case 'service-copy': {
     const copy = '/tmp/konzilo-service-copy.sqlite';

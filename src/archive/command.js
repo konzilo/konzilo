@@ -12,13 +12,14 @@ import { isPersonName } from '../people.js';
 import { askPassphrase } from './passphrase.js';
 import { ArchiveRefusal } from './refusal.js';
 
-export const USAGE = `Usage, in a site's folder:
-  konzilo export --whole|--scrubbed <lock> [--site-only] [<file or folder>]
-  konzilo export --release-only [<file or folder>]
-  konzilo import [--replace] [--identity <file>] <file>
-  konzilo first-password <name>
-
-export   writes an archive of the site and the release in use, the site alone with --site-only, or
+// What each command is asked, and what it does, as its usage says.
+const USAGES = {
+  export: {
+    lines: [
+      'konzilo export --whole|--scrubbed <lock> [--site-only] [<file or folder>]',
+      'konzilo export --release-only [<file or folder>]',
+    ],
+    text: `export   writes an archive of the site and the release in use, the site alone with --site-only, or
          the release alone with --release-only, named <site>-<UTC moment>.konzilo, and .age after
          that where it is locked, where no file is given. --whole keeps every secret, so that
          people sign in afterwards as before; --scrubbed keeps none, so that people set new
@@ -26,15 +27,37 @@ export   writes an archive of the site and the release in use, the site alone wi
            --recipient <public key>   locks it to a key pair's public half, age1…, as age-keygen
                                       makes it; --recipients-file <file> reads them from a file
            --passphrase               locks it by a passphrase, typed twice when asked
-           --unlocked                 leaves it open to whoever has the file
-import   makes this folder's Compose project the site the archive holds, refusing a project that
+           --unlocked                 leaves it open to whoever has the file`,
+  },
+  import: {
+    lines: ['konzilo import [--replace] [--identity <file>] <file>'],
+    text: `import   makes this folder's Compose project the site the archive holds, refusing a project that
          holds data unless given --replace, which stops it and removes its data first. A locked
          archive opens with the secret key in the file --identity names, or with its passphrase,
-         typed when asked.
-first-password
+         typed when asked.`,
+  },
+  'first-password': {
+    lines: ['konzilo first-password <name>'],
+    text: `first-password
          gives the person <name> a new password, printed once, which they change at their first
          sign-in, and removes their second factor, which they set up again then: how people get in
-         after a scrubbed import where Forgejo sends no mail. The site must be running.`;
+         after a scrubbed import where Forgejo sends no mail, and a reset. The site must be running.`,
+  },
+};
+
+// The usage of `command`, `export`, `import` or `first-password`, or of all where it is none.
+export function usageOf(command) {
+  const shown = Object.hasOwn(USAGES, command) ? [USAGES[command]] : Object.values(USAGES);
+  return [
+    'Usage, in a site\'s folder:',
+    ...shown.flatMap(({ lines }) => lines.map((line) => `  ${line}`)),
+    '',
+    ...shown.map(({ text }) => text),
+    ...(shown.length > 1 ? ['', 'konzilo <command> --help prints that command\'s usage alone.'] : []),
+  ].join('\n');
+}
+
+export const USAGE = usageOf();
 
 // A request the command cannot take, said with what to give instead.
 export class UsageError extends Error {
@@ -67,7 +90,7 @@ function split(args, flags, valued = {}) {
     } else if (flags.includes(flag) && equals === -1) {
       given.set(flag, []);
     } else {
-      throw new UsageError(`konzilo does not know ${flag}.`);
+      throw new UsageError(`unknown option '${flag}'`);
     }
   }
   return { given, rest };
@@ -81,7 +104,7 @@ const CHOOSE_A_LOCK = 'Say how the archive is locked: --recipient <public key> l
 // null for the release alone.
 export function exportRequest(args) {
   const { given, rest } = split(args, ['--whole', '--scrubbed', '--site-only', '--release-only', '--passphrase', '--unlocked'], { '--recipient': 'a public key, age1…', '--recipients-file': 'the file of the public keys' });
-  if (rest.length > 1) throw new UsageError('konzilo export takes one file or folder.');
+  if (rest.length > 1) throw new UsageError(`export takes one file or folder, and was given ${rest.length}: ${rest.join(', ')}.`);
   const [file] = rest;
   if (given.has('--site-only') && given.has('--release-only')) throw new UsageError('Ask for the site alone or the release alone, not both: with neither, the archive holds both.');
   const locks = LOCKS.filter((flag) => given.has(flag));
@@ -111,9 +134,9 @@ export function exportRequest(args) {
 // What `konzilo import <args>` asks: { file, replace, identities }, `identities` the files of secret
 // keys given.
 export function importRequest(args) {
-  if (args.includes('--passphrase')) throw new UsageError('konzilo import asks for the passphrase itself, where the archive is locked by one: leave out --passphrase.');
+  if (args.includes('--passphrase')) throw new UsageError('import asks for the passphrase itself, where the archive is locked by one: leave out --passphrase.');
   const { given, rest } = split(args, ['--replace'], { '--identity': 'the file of the secret key, as age-keygen writes it' });
-  if (rest.length !== 1) throw new UsageError('konzilo import takes the archive\'s file.');
+  if (rest.length !== 1) throw new UsageError(rest.length === 0 ? 'import takes the archive\'s file.' : `import takes one archive's file, and was given ${rest.length}: ${rest.join(', ')}.`);
   return { file: rest[0], replace: given.has('--replace'), identities: given.get('--identity') ?? [] };
 }
 
@@ -121,8 +144,8 @@ export function importRequest(args) {
 // given, but made and printed, so that no shell's history keeps it.
 export function firstPasswordRequest(args) {
   const { rest } = split(args, []);
-  if (rest.length === 0) throw new UsageError('konzilo first-password takes the name of the person, their account in Forgejo.');
-  if (rest.length > 1) throw new UsageError('konzilo first-password gives one person at a time a first password.');
+  if (rest.length === 0) throw new UsageError('first-password takes the name of the person, their account in Forgejo.');
+  if (rest.length > 1) throw new UsageError('first-password gives one person at a time a first password.');
   if (!isPersonName(rest[0])) throw new UsageError(`"${rest[0]}" is no account's name: letters, digits and single dots, dashes or underscores between them.`);
   return { name: rest[0] };
 }
@@ -161,14 +184,13 @@ export async function unlockFor(file, identities, { ask = askPassphrase } = {}) 
   return { identities: keys };
 }
 
-// The warning an archive of the site of `kind` is written with where its lock asks for one: what a
-// passphrase opens, or what lies open in an unlocked archive. Null for a key pair.
+// The warning an archive of the site of `kind` is written with where its lock asks for one, as a
+// command line's warning is: what lies open, to whom, and what to do about it. Null for a key pair.
 export function lockWarning(lock, kind) {
-  if (lock.by === 'passphrase') {
-    return `Whoever has the passphrase opens everything in the archive, ${kind === 'whole' ? 'every login and key of the site among it' : 'the personal data in it among it'}. Give it only to whoever is to open the archive, and never beside the file.`;
-  }
+  const held = kind === 'whole'
+    ? 'every login and key of the site in it: the accounts\' password hashes, their second factors\' keys, Forgejo\'s keys and the instance\'s token'
+    : 'the personal data in it: visitors\' submissions and consent records, and the names and e-mail addresses of the site\'s people';
+  if (lock.by === 'passphrase') return `warning: whoever has the passphrase can open this archive and read ${held}. Give the passphrase only to whoever is to open the archive, and never send it with the file.`;
   if (lock.by !== 'none') return null;
-  return kind === 'whole'
-    ? 'Warning: this archive is not locked. Whoever has the file has every login and key of the site in it: the accounts\' password hashes, their second factors\' keys, Forgejo\'s keys and the instance\'s token. Keep it as you keep a password.'
-    : 'Warning: this archive is not locked. It holds no login or key, but whoever has the file has the personal data in it: visitors\' submissions and consent records, and the site\'s people\'s names and e-mail addresses. Keep it as you keep personal data.';
+  return `warning: this archive is not locked, so whoever has the file can read ${held}. Keep the file as safe as ${kind === 'whole' ? 'a password' : 'personal data'}, or lock it with --recipient or --passphrase.`;
 }

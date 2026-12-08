@@ -22,7 +22,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Deleted account**: A removed account an Admin has then deleted from Forgejo on purpose, after typing its name to confirm, so that it can never be given a role again. Konzilo keeps its name, so that every form's history still names the person behind each of their saves. _Avoid_: purged account.
 
-**Instance administrator**: Kntnt's account on a customer's Forgejo, listed to nobody else. _Avoid_: Admin.
+**Instance administrator**: The account `konzilo` on a site's Forgejo, listed to nobody else, which belongs to whoever runs the machine the site runs on: Kntnt holds it on a hosted site, and on an imported site whoever runs that site does. _Avoid_: Admin.
 
 **Operator**: The person at Kntnt who runs the hosting layer's servers and may run every job on them. _Avoid_: admin, sysadmin.
 

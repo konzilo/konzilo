@@ -29,24 +29,37 @@ export function purgeStanding(folder) {
 }
 
 // Holds the builds back in the folder the builder shares, `/control`, and waits until none runs,
-// as a purge does: gives { held }, whether it wrote the mark, which only then is taken away again.
-// A mark there already, a purge's or one an export left, holds them as well.
-export async function holdBuilds(folder, { every = 500, within = 15 * 60_000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), now = Date.now } = {}) {
+// as a purge does: gives { wroteMark, building }, whether it wrote the mark, which only then is
+// taken away again, and whether a build still ran when it gave up waiting, its mark then taken
+// away. A mark there already, a purge's or another export's, holds them as well. `mark`: what the
+// mark says, the export's own words (export.js).
+export async function holdBuilds(folder, { mark = '', every = 500, within = 15 * 60_000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), now = Date.now } = {}) {
   const control = buildControl(folder);
-  const held = !control.buildsHeld();
-  if (held) control.holdBuilds();
+  const wroteMark = !control.buildsHeld();
+  if (wroteMark) control.holdBuilds(mark);
   const until = now() + within;
   while (control.isBuilding()) {
     if (now() > until) {
-      if (held) control.releaseBuilds();
-      throw new Error('A build has run for longer than an export waits for one. Export once it is done.');
+      if (wroteMark) control.releaseBuilds();
+      return { wroteMark: false, building: true };
     }
     await sleep(every);
   }
-  return { held };
+  return { wroteMark, building: false };
 }
 
-export const releaseBuilds = (folder) => buildControl(folder).releaseBuilds();
+// What the mark that holds the builds back in `folder` says, or null where none does.
+export const buildsHeldBy = (folder) => buildControl(folder).buildsHeldBy();
+
+// Takes away the mark that holds the builds back in `folder` where it says `mark`, and gives
+// whether it did, so that an export takes away its own mark alone, and the mark a stopped one
+// left only as it was read.
+export function releaseBuilds(folder, mark) {
+  const control = buildControl(folder);
+  if (control.buildsHeldBy() !== mark) return false;
+  control.releaseBuilds();
+  return true;
+}
 
 // Copies the service's data in `from` into `to` through SQLite's backup API, page by page, while
 // the service's roles write it, so that the copy is consistent (ADR 0006).

@@ -14,14 +14,10 @@ import { join } from 'node:path';
 import { INSTANCE_ACCOUNT } from '../forgejo.js';
 import { ACCOUNT_NAME, isCoreAccount, keyFileOf } from '../people.js';
 import { dockerOf } from './compose-project.js';
+import { Refusal } from './refusal.js';
 
 // A first password that cannot be given, said in plain words.
-export class FirstPasswordRefusal extends Error {
-  constructor(message) {
-    super(message);
-    this.name = 'FirstPasswordRefusal';
-  }
-}
+export class FirstPasswordRefusal extends Refusal {}
 
 // A password of 24 characters, letters, digits, `-` and `_`, from 18 random bytes.
 const makePassword = () => randomBytes(18).toString('base64url');
