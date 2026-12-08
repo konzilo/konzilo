@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The *Users* page has a button that sends a new link to choose a password to everyone with a role who has not signed in yet, such as everyone on a site just moved without its passwords (ADR 0008). It is offered to an Admin alone, only where someone has not signed in and the site's Forgejo sends mail, and it says how many links went out, and names each person none went to, with why, such as a mail Forgejo sent them a few minutes ago. Thomas may veto that it asks for no confirmation, where it stands on the page, and the other choices ADR 0008's status names for 2026-12-08.
+
 ## [0.32.0] – 2026-12-07
 
 ### Added

@@ -1,5 +1,6 @@
 // The accounts' program (ADR 0008): it sleeps until the service for editors asks, in the folder
-// only the two of them share, for a colleague to be added or sent a new link, does it by its own
+// only the two of them share, for a colleague to be added or sent a new link, or a new link sent to
+// each of several who have not signed in yet, does it by its own
 // credential, and answers in the same folder; what it cannot read it answers as refused, and what
 // breaks it answers as failed, so that the service never waits for it in vain.
 
@@ -56,6 +57,22 @@ describe('the accounts\' program', () => {
     assert.deepEqual(control.answerTo('l1'), { id: 'l1', refused: 'tooSoon' });
   });
 
+  test('sends a new link to each of several in turn, and answers what came of each, one that broke as failed and said why in its own log alone', async () => {
+    const control = controlOf();
+    const seen = [];
+    control.ask({ id: 'm1', kind: 'links', logins: ['olle', 'ebba', 'stig', 'ivar'] });
+    const warned = await running(control, {
+      sendLink: async (login) => {
+        seen.push(login);
+        if (login === 'stig') throw new Error('Forgejo answered 500');
+        return login === 'ebba' ? { refused: 'tooSoon' } : { sent: true };
+      },
+    });
+    assert.deepEqual(seen, ['olle', 'ebba', 'stig', 'ivar']);
+    assert.deepEqual(control.answerTo('m1'), { id: 'm1', links: [{ login: 'olle', sent: true }, { login: 'ebba', refused: 'tooSoon' }, { login: 'stig', failed: true }, { login: 'ivar', sent: true }] });
+    assert.match(warned.join('\n'), /stig: Error: Forgejo answered 500/);
+  });
+
   test('changes a role, removes a colleague, lists the removed accounts, gives one a role and deletes one, each as asked', async () => {
     const control = controlOf();
     const seen = [];
@@ -86,7 +103,7 @@ describe('the accounts\' program', () => {
     let asked = false;
     const asking = async () => { asked = true; };
     const accounts = { add: asking, sendLink: asking, setRole: asking, remove: asking, removed: asking, restore: asking, delete: asking };
-    for (const [id, request] of [['b1', { kind: 'purge', login: 'ebba' }], ['b2', { kind: 'add', colleague: { ...EBBA, role: 'owner' } }], ['b3', { kind: 'add', colleague: { ...EBBA, login: '../x' } }], ['b4', { kind: 'link', login: 42 }], ['b5', { kind: 'role', login: 'ebba', role: 'owner' }], ['b6', { kind: 'role', login: '../x', role: 'admin' }], ['b7', { kind: 'remove', login: '' }], ['b8', { kind: 'restore', login: 'olle' }], ['b9', { kind: 'delete', login: '../x' }]]) {
+    for (const [id, request] of [['b1', { kind: 'purge', login: 'ebba' }], ['b2', { kind: 'add', colleague: { ...EBBA, role: 'owner' } }], ['b3', { kind: 'add', colleague: { ...EBBA, login: '../x' } }], ['b4', { kind: 'link', login: 42 }], ['b5', { kind: 'role', login: 'ebba', role: 'owner' }], ['b6', { kind: 'role', login: '../x', role: 'admin' }], ['b7', { kind: 'remove', login: '' }], ['b8', { kind: 'restore', login: 'olle' }], ['b9', { kind: 'delete', login: '../x' }], ['b10', { kind: 'links', logins: 'olle' }], ['b11', { kind: 'links', logins: [] }], ['b12', { kind: 'links', logins: ['olle', '../x'] }]]) {
       control.ask({ id, ...request });
       await running(control, accounts);
       assert.deepEqual(control.answerTo(id), { id, refused: 'malformed' }, id);
