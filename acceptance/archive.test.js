@@ -23,7 +23,10 @@
 // the `code` command gives, a colleague the copy's settings do not list among them, and a person
 // given a first password by `konzilo first-password`
 // chooses their own, sets up a second factor, publishes and sends a form (ADR 0006's exit test).
-// One project's start serves every export (ADR 0014).
+// Exported once more, leaving visitors' data on the server, it holds nothing a visitor gave at any
+// depth and the rest of the service's data as it was, and imported in place of the second
+// project's data, that one starts with no submission or consent record and takes a form. One
+// project's start serves every export (ADR 0014).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -172,17 +175,28 @@ function reach(site) {
         await session.browser.close();
       }
     },
-    // A form sent as a page of the site sends it: { status, outcome }.
-    async sendForm(message) {
+    // A form sent as a page of the site sends it, by `name` and `email`: { status, outcome }.
+    async sendForm(message, { name = 'Ada Lovelace', email = 'ada@example.com' } = {}) {
       const fromThePage = { 'Sec-Fetch-Site': 'same-origin', Origin: site.origin.site, Accept: 'application/json' };
       const { token } = await (await get(`${site.origin.site}/_konzilo/forms/contact/token`, { headers: fromThePage })).json();
       await wait(3500);
       const sent = await get(`${site.origin.site}/_konzilo/forms/contact`, {
         method: 'POST',
         headers: { ...fromThePage, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ _page: '/pages/contact/', _website: '', _token: token, name: 'Ada Lovelace', email: 'ada@example.com', message, privacy: true }),
+        body: JSON.stringify({ _page: '/pages/contact/', _website: '', _token: token, name, email, message, privacy: true }),
       });
       return { status: sent.status, ...(await sent.json()) };
+    },
+    // A visitor's consent, by its ID, chosen on the page at `path`, kept as the banner keeps it.
+    async keepConsent(id, path = '/') {
+      const consent = JSON.parse(site.compose('exec', '-T', 'visitors', 'cat', '/public/current/consent.json'));
+      const services = [...new Set(Object.values(consent.categories).flat())];
+      const kept = await get(`${site.origin.site}/_konzilo/consent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: site.origin.site, 'Sec-Fetch-Site': 'same-origin' },
+        body: JSON.stringify({ id, chosen: new Date().toISOString(), revision: consent.revision, categories: Object.fromEntries(Object.keys(consent.categories).map((name) => [name, true])), services: Object.fromEntries(services.map((name) => [name, true])), how: 'banner', control: 'accept', path, language: 'en-GB' }),
+      });
+      assert.ok([200, 204].includes(kept.status), `${kept.status} ${await kept.text()}`);
     },
     async submissions() {
       const { body } = await reached.service('/_konzilo/submissions/contact');
@@ -430,15 +444,8 @@ describe('the archive', () => {
     // The service's data: a submission, a consent record, mail settings with a password, a feed's
     // post, a data source's post with its secret setting, and an open share link.
     assert.equal((await a.sendForm('Before the move')).outcome, 'sent');
-    const consent = JSON.parse(first.compose('exec', '-T', 'visitors', 'cat', '/public/current/consent.json'));
     held.consent = randomUUID();
-    const services = [...new Set(Object.values(consent.categories).flat())];
-    const kept = await get(`${first.origin.site}/_konzilo/consent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: first.origin.site, 'Sec-Fetch-Site': 'same-origin' },
-      body: JSON.stringify({ id: held.consent, chosen: new Date().toISOString(), revision: consent.revision, categories: Object.fromEntries(Object.keys(consent.categories).map((name) => [name, true])), services: Object.fromEntries(services.map((name) => [name, true])), how: 'banner', control: 'accept', path: '/', language: 'en-GB' }),
-    });
-    assert.ok([200, 204].includes(kept.status), `${kept.status} ${await kept.text()}`);
+    await a.keepConsent(held.consent);
     const mail = { adapter: 'smtp', smtp: { host: 'smtp.invalid', port: 587, security: 'starttls', username: 'site', password: MAIL_PASSWORD, sender: 'site@example.com' }, forms: {} };
     assert.equal((await a.service('/_konzilo/mail', { method: 'PUT', body: mail })).status, 200);
 
@@ -891,5 +898,56 @@ describe('the archive', () => {
     const mail = (await c.service('/_konzilo/mail')).body;
     assert.equal(mail.smtp?.password, false, 'the mail password, to be entered again');
     assert.equal(mail.smtp?.host, 'smtp.invalid', 'the mail\'s other settings kept');
+  }, { timeout: 1_200_000 });
+
+  test('an export that leaves visitors\' data on the server holds none of it at any depth, and the second project, given it, starts with none and takes new ones', async () => {
+    // What a visitor gives, as typed, which the site repository and Forgejo never hold.
+    const visitor = { name: 'Vera Visitor-4711', email: 'vera.visitor-4711@example.com', message: 'visitor-message-4711-quayside', consent: randomUUID() };
+    assert.equal((await a.sendForm(visitor.message, visitor)).outcome, 'sent');
+    await a.keepConsent(visitor.consent, '/the-harbour/');
+    const given = { ...visitor, before: 'Before the move', consentBefore: held.consent };
+
+    const kept = konzilo(first, 'export', '--whole', '--unlocked', '--site-only', join(work, 'with-visitors.konzilo'));
+    assert.equal(kept.status, 0, kept.stderr);
+    assert.deepEqual(Object.keys(given).filter((name) => secretsInFile(join(work, 'with-visitors.konzilo'), { [name]: given[name] }).length === 0), [], 'each is in an archive that holds visitors\' data');
+
+    const made = konzilo(first, 'export', '--whole', '--unlocked', '--no-visitor-data', join(work, 'without-visitors.konzilo'));
+    assert.equal(made.status, 0, made.stderr);
+    assert.match(made.stderr, /leaving visitors' submissions and consent records on the server/);
+    const without = join(work, 'without-visitors.konzilo');
+    assert.deepEqual(secretsInFile(without, given), [], 'nothing a visitor gave, at any depth');
+
+    const { manifest, folder } = await opened(without, join(work, 'without-visitors'));
+    assert.equal(manifest.visitorsLeftOnServer, true);
+    assert.match(readFileSync(join(folder, 'README.md'), 'utf8'), /never as an archive/);
+    const withVisitors = await opened(join(work, 'with-visitors.konzilo'), join(work, 'with-visitors'));
+    const service = rows(join(folder, 'service/service.sqlite'));
+    const reference = rows(join(withVisitors.folder, 'service/service.sqlite'));
+    assert.deepEqual(service.submission, []);
+    assert.deepEqual(service.consent_record, []);
+    // The last mail failure, which a mail tried again between the two exports may change.
+    const mailFailure = (table) => table.filter((row) => JSON.parse(row).name !== 'mail-failure');
+    service.setting = mailFailure(service.setting);
+    reference.setting = mailFailure(reference.setting);
+    delete reference.submission;
+    delete reference.consent_record;
+    delete service.submission;
+    delete service.consent_record;
+    assert.deepEqual(service, reference, 'the rest of the service\'s data');
+    assert.ok(reference.consent_revision.length > 0 && reference.feed.length === 1 && reference.source.length === 1 && reference.push.length > 0, 'what the comparison holds');
+
+    // Imported, in place of the second project's data, which starts with no visitor's submission
+    // or consent record, and takes new ones.
+    const imported = konzilo(second, 'import', '--replace', without);
+    assert.equal(imported.status, 0, imported.stderr);
+    assert.match(imported.stderr, /held no visitor's submission or consent record/);
+    second.up('--build');
+    b.token = second.state('instance-token');
+    assert.deepEqual(await b.submissions(), []);
+    assert.equal((await b.service(`/_konzilo/consent-records?id=${visitor.consent}`)).body.records.length, 0);
+    assert.equal((await b.service('/_konzilo/mail')).body.smtp?.password, true, 'the mail settings kept');
+    assert.equal((await b.service('/_konzilo/feeds')).body.feeds.length, 1, 'the feed kept');
+    assert.equal((await b.sendForm('After the copy')).outcome, 'sent');
+    assert.deepEqual(await b.submissions(), ['After the copy']);
   }, { timeout: 1_200_000 });
 });

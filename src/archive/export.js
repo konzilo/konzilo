@@ -11,7 +11,9 @@
 //   the release in use    what `current` points to
 //
 // A scrubbed archive's two databases are then scrubbed (scrub.js), by the data sources the site's
-// folder declares, and refused where either holds a table the scrub does not know.
+// folder declares, and refused where either holds a table the scrub does not know. Where asked,
+// visitors' submissions and consent records are then left on the server, out of the copy of the
+// service's data, whole or scrubbed.
 // While the site's parts are taken, the builds are held back by the mark a purge holds them by
 // (ADR 0078), and an export is refused while a purge waits, runs or is unfinished, or where one
 // began while it copied. It reaches each volume through a throwaway container of the core's own
@@ -31,7 +33,7 @@ import { forgejoParts } from './forgejo-data.js';
 import { archiveName, LOCKED_EXTENSION, writeArchive } from './index.js';
 import { instructionOf } from './instruction.js';
 import { Refusal } from './refusal.js';
-import { scrubForgejoDatabase, scrubServiceData } from './scrub.js';
+import { leaveVisitorsOut, scrubForgejoDatabase, scrubServiceData } from './scrub.js';
 import { bundleSite, trackedChanges } from './site-repository.js';
 import { CORE_VERSION } from './version.js';
 
@@ -133,6 +135,15 @@ export const steps = {
       if (unknown.length > 0) {
         throw new ExportRefusal(`${what} holds ${unknown.join(', ')}, which the scrub's list does not name, and which may hold a secret, so no scrubbed archive is written. Add ${unknown.length === 1 ? 'it' : 'them'} to the scrub's list in Konzilo's src/archive/scrub.js, kept, emptied or with what holds a secret blanked, and export again`);
       }
+    }
+  },
+
+  // Visitors' submissions and consent records taken out of the copy of the service's data, as
+  // the service forgets what it erases, so that no free page holds them (ADR 0044).
+  async visitors({ parts }) {
+    const { unknown } = leaveVisitorsOut(join(parts, 'service/service.sqlite'));
+    if (unknown.length > 0) {
+      throw new ExportRefusal(`the service's data holds ${unknown.join(', ')}, ${unknown.length === 1 ? 'a table' : 'tables'} Konzilo does not know, which may hold what visitors gave, so no archive that leaves visitors' data on the server is written. Add ${unknown.length === 1 ? 'it' : 'them'} to the service's list in Konzilo's src/archive/scrub.js, and export again`);
     }
   },
 
@@ -241,12 +252,14 @@ export async function targetOf(file, site, made, locked) {
 }
 
 // Writes an archive of the site in `folder`, its Compose project's, and gives { file, manifest }.
-// `holds`: ['site'], ['release'] or both. `kind`: `whole`, where the site is held. `file`: where
+// `holds`: ['site'], ['release'] or both. `kind`: `whole` or `scrubbed`, where the site is held.
+// `visitorsLeftOnServer`: where the site is held, whether visitors' submissions and consent records
+// stay out of the archive. `file`: where
 // it goes, as targetOf() takes it. `lock`: where the site is held, { recipients } or
 // { passphrase }, as writeArchive() takes it, or null where it is left unlocked; the release alone
 // is never locked. `onPaused`: what runs while Forgejo is paused, before its data is copied. `log`:
 // a line for whoever runs the command.
-export async function exportSite({ folder, file, holds, kind, lock = null, docker = dockerOf({ folder }), made = new Date(), onPaused = async () => {}, log = () => {} }) {
+export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServer = false, lock = null, docker = dockerOf({ folder }), made = new Date(), onPaused = async () => {}, log = () => {} }) {
   const site = holds.includes('site');
   const project = docker.project();
   if (site) {
@@ -294,6 +307,10 @@ export async function exportSite({ folder, file, holds, kind, lock = null, docke
           log('taking every secret out');
           await steps.scrub(context);
         }
+        if (visitorsLeftOnServer) {
+          log('leaving visitors\' submissions and consent records on the server');
+          await steps.visitors(context);
+        }
         if (kind === 'whole') await steps.state(context);
         if (holds.includes('release')) await steps.release(context);
       } finally {
@@ -310,7 +327,7 @@ export async function exportSite({ folder, file, holds, kind, lock = null, docke
     const manifest = await writeArchive(target, {
       kind: site ? kind : 'release',
       holds,
-      ...(site ? { visitorsLeftOnServer: false } : {}),
+      ...(site ? { visitorsLeftOnServer } : {}),
       site: project.site,
       made,
       core: CORE_VERSION,

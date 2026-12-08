@@ -14,7 +14,7 @@ import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { exportRequest as exportRequestOf, firstPasswordRequest, importRequest, lockFor, lockWarning, unlockFor, UsageError } from '../src/archive/command.js';
+import { exportRequest as exportRequestOf, firstPasswordRequest, importRequest, lockFor, lockWarning, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { projectOf } from '../src/archive/compose-project.js';
 import { targetOf } from '../src/archive/export.js';
 import { refusalOf } from '../src/archive/import.js';
@@ -29,11 +29,11 @@ const FOLDERS = new Set(['backups/', 'here/']);
 const exportRequest = (args) => exportRequestOf(args, { isFolder: (path) => FOLDERS.has(path) });
 
 test('an archive of the site names its kind and its lock, and the release alone neither', () => {
-  assert.deepEqual(exportRequest(['--whole', '--unlocked']), { holds: ['site', 'release'], kind: 'whole', lock: { by: 'none' }, file: undefined });
-  assert.deepEqual(exportRequest(['--whole', '--unlocked', '--site-only', 'backups/']), { holds: ['site'], kind: 'whole', lock: { by: 'none' }, file: 'backups/' });
-  assert.deepEqual(exportRequest(['--whole', '--recipient', KEY]), { holds: ['site', 'release'], kind: 'whole', lock: { by: 'key', recipients: [KEY], files: [] }, file: undefined });
-  assert.deepEqual(exportRequest(['--whole', `--recipient=${KEY}`, '--recipients-file', 'backups.txt']), { holds: ['site', 'release'], kind: 'whole', lock: { by: 'key', recipients: [KEY], files: ['backups.txt'] }, file: undefined });
-  assert.deepEqual(exportRequest(['--whole', '--passphrase', 'here/']), { holds: ['site', 'release'], kind: 'whole', lock: { by: 'passphrase' }, file: 'here/' });
+  assert.deepEqual(exportRequest(['--whole', '--unlocked']), { holds: ['site', 'release'], kind: 'whole', visitorsLeftOnServer: false, lock: { by: 'none' }, file: undefined });
+  assert.deepEqual(exportRequest(['--whole', '--unlocked', '--site-only', 'backups/']), { holds: ['site'], kind: 'whole', visitorsLeftOnServer: false, lock: { by: 'none' }, file: 'backups/' });
+  assert.deepEqual(exportRequest(['--whole', '--recipient', KEY]), { holds: ['site', 'release'], kind: 'whole', visitorsLeftOnServer: false, lock: { by: 'key', recipients: [KEY], files: [] }, file: undefined });
+  assert.deepEqual(exportRequest(['--whole', `--recipient=${KEY}`, '--recipients-file', 'backups.txt']), { holds: ['site', 'release'], kind: 'whole', visitorsLeftOnServer: false, lock: { by: 'key', recipients: [KEY], files: ['backups.txt'] }, file: undefined });
+  assert.deepEqual(exportRequest(['--whole', '--passphrase', 'here/']), { holds: ['site', 'release'], kind: 'whole', visitorsLeftOnServer: false, lock: { by: 'passphrase' }, file: 'here/' });
   assert.deepEqual(exportRequest(['--release-only', 'pages.konzilo']), { holds: ['release'], kind: 'release', lock: null, file: 'pages.konzilo' });
   assert.throws(() => exportRequest(['--unlocked']), (error) => error instanceof UsageError && /--whole/.test(error.message));
   assert.throws(() => exportRequest(['--release-only', '--unlocked']), /neither whole nor locked/);
@@ -81,13 +81,21 @@ test('takes what follows -- as no option', () => {
 });
 
 test('a scrubbed archive is asked for as a whole one is, with its lock, and never beside it', () => {
-  assert.deepEqual(exportRequest(['--scrubbed', '--unlocked']), { holds: ['site', 'release'], kind: 'scrubbed', lock: { by: 'none' }, file: undefined });
-  assert.deepEqual(exportRequest(['--scrubbed', '--recipient', KEY, '--site-only']), { holds: ['site'], kind: 'scrubbed', lock: { by: 'key', recipients: [KEY], files: [] }, file: undefined });
-  assert.deepEqual(exportRequest(['--scrubbed', '--passphrase']), { holds: ['site', 'release'], kind: 'scrubbed', lock: { by: 'passphrase' }, file: undefined });
+  assert.deepEqual(exportRequest(['--scrubbed', '--unlocked']), { holds: ['site', 'release'], kind: 'scrubbed', visitorsLeftOnServer: false, lock: { by: 'none' }, file: undefined });
+  assert.deepEqual(exportRequest(['--scrubbed', '--recipient', KEY, '--site-only']), { holds: ['site'], kind: 'scrubbed', visitorsLeftOnServer: false, lock: { by: 'key', recipients: [KEY], files: [] }, file: undefined });
+  assert.deepEqual(exportRequest(['--scrubbed', '--passphrase']), { holds: ['site', 'release'], kind: 'scrubbed', visitorsLeftOnServer: false, lock: { by: 'passphrase' }, file: undefined });
   assert.throws(() => exportRequest(['--scrubbed']), /--recipient <public key>.*--passphrase.*--unlocked/s);
   assert.throws(() => exportRequest(['--whole', '--scrubbed', '--unlocked']), (error) => error instanceof UsageError && /--whole or --scrubbed, not both/.test(error.message));
   assert.throws(() => exportRequest(['--unlocked']), /--whole, which keeps every secret, or --scrubbed, which keeps none/);
   assert.throws(() => exportRequest(['--release-only', '--scrubbed']), /neither whole nor locked/);
+});
+
+test('leaves visitors\' submissions and consent records on the server by a choice of its own, never by default, and only where the site is held', () => {
+  assert.deepEqual(exportRequest(['--whole', '--unlocked', '--no-visitor-data']), { holds: ['site', 'release'], kind: 'whole', visitorsLeftOnServer: true, lock: { by: 'none' }, file: undefined });
+  assert.deepEqual(exportRequest(['--scrubbed', '--recipient', KEY, '--site-only', '--no-visitor-data']), { holds: ['site'], kind: 'scrubbed', visitorsLeftOnServer: true, lock: { by: 'key', recipients: [KEY], files: [] }, file: undefined });
+  assert.equal(exportRequest(['--scrubbed', '--unlocked']).visitorsLeftOnServer, false);
+  assert.throws(() => exportRequest(['--release-only', '--no-visitor-data']), (error) => error instanceof UsageError && /the release alone holds only what visitors see.*leave out --no-visitor-data/.test(error.message));
+  assert.match(usageOf('export'), /--no-visitor-data/);
 });
 
 test('gives one person a first password, by their name alone', () => {
@@ -124,6 +132,12 @@ test('warns of what a passphrase opens, and of what lies open in an unlocked arc
   assert.equal(lockWarning({ by: 'none' }, 'whole'), 'warning: this archive is not locked, so whoever has the file can read every login and key of the site in it: the accounts\' password hashes, their second factors\' keys, Forgejo\'s keys and the instance\'s token. Keep the file as safe as a password, or lock it with --recipient or --passphrase');
   assert.equal(lockWarning({ by: 'none' }, 'scrubbed'), 'warning: this archive is not locked, so whoever has the file can read the personal data in it: visitors\' submissions and consent records, and the names and e-mail addresses of the site\'s people. Keep the file as safe as personal data, or lock it with --recipient or --passphrase');
   assert.equal(lockWarning({ by: 'key', recipients: [KEY], files: [] }, 'whole'), null);
+});
+
+test('warns of no visitors\' data where the export left it on the server', () => {
+  assert.equal(lockWarning({ by: 'none' }, 'scrubbed', { visitorsLeftOnServer: true }), 'warning: this archive is not locked, so whoever has the file can read the personal data in it: the names and e-mail addresses of the site\'s people. Keep the file as safe as personal data, or lock it with --recipient or --passphrase');
+  assert.match(lockWarning({ by: 'passphrase' }, 'scrubbed', { visitorsLeftOnServer: true }), /read the personal data in it: the names and e-mail addresses of the site's people\. Give/);
+  assert.equal(lockWarning({ by: 'none' }, 'whole', { visitorsLeftOnServer: true }), lockWarning({ by: 'none' }, 'whole'));
 });
 
 // `konzilo` itself, run in `cwd` with `args`: { status, stdout, stderr }.
@@ -287,6 +301,15 @@ test('the instruction of a scrubbed archive says how people get in, and what an 
   }
   assert.ok(text.includes('[age](https://age-encryption.org/)'));
   assert.ok(!instructionOf(manifest()).includes('first-password'), 'a whole archive\'s people sign in as before');
+});
+
+test('the instruction of an archive that left visitors\' data on the server says so, and that changes go back to live as code', () => {
+  for (const kind of ['whole', 'scrubbed']) {
+    const text = instructionOf(manifest({ kind, visitorsLeftOnServer: true }));
+    for (const said of ['left visitors\' submissions and consent records on the server', '*Submissions*', '*Consent records*', 'as code, through the site repository, never as an archive']) assert.ok(text.includes(said), `${kind}: ${said}`);
+    assert.ok(!/`service\/service\.sqlite`: [^\n]*the forms' submissions/.test(text), `${kind}: the service's data without the submissions`);
+  }
+  assert.ok(!instructionOf(manifest()).includes('on the server'), 'an archive that holds them says nothing of it');
 });
 
 test('a new site keeps an archive written in its folder out of its repository', () => {
