@@ -19,6 +19,7 @@ import { checkMailSettings } from '../src/service/mail-settings.js';
 import { ADAPTERS, FAILURE_SETTING, MAIL_SETTING } from '../src/service/mail.js';
 import { openStore } from '../src/service/store.js';
 import { secretsIn } from './lib/secrets.js';
+import { STAT4, WITHOUT_STAT4 } from './lib/sqlite.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-scrub-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -196,21 +197,31 @@ test('a scrub of the service\'s data leaves out the mail password, the data sour
   for (const table of ['share_link', 'share_code', 'share_try', 'share_opening', 'secret']) assert.deepEqual(rowsOf(file, `SELECT * FROM ${table}`), [], table);
 });
 
-// The statistics ANALYZE writes, `sqlite_stat1` and `sqlite_stat4`, which samples an index's keys.
+// The statistics ANALYZE writes: `sqlite_stat1`, each index's counts, and, where SQLite is built
+// with STAT4, `sqlite_stat4`, which samples an index's keys.
 const statisticsOf = (file) => rowsOf(file, "SELECT name FROM sqlite_master WHERE name LIKE 'sqlite\\_stat%' ESCAPE '\\'").map(({ name }) => name);
 function analysed(file) {
   const database = new DatabaseSync(file);
   database.exec('ANALYZE');
   database.close();
-  assert.ok(statisticsOf(file).includes('sqlite_stat4'), 'the statistics are there to begin with');
+  assert.ok(statisticsOf(file).includes('sqlite_stat1'), 'the statistics are there to begin with');
+  if (STAT4) assert.ok(statisticsOf(file).includes('sqlite_stat4'), 'the samples are there to begin with');
 }
 
-test('a scrub leaves out the statistics ANALYZE writes, whose samples of an index\'s keys may hold a secret', () => {
+test('a scrub leaves out the statistics ANALYZE writes', () => {
   const forgejo = forgejoDatabase();
   analysed(forgejo);
   assert.deepEqual(scrubForgejoDatabase(forgejo), { unknown: [] });
   assert.deepEqual(statisticsOf(forgejo), []);
   assert.deepEqual(secretsIn(readFileSync(forgejo), SECRETS), []);
+  const { file, key } = serviceData();
+  analysed(file);
+  assert.deepEqual(scrubServiceData(file, { sources: SOURCES }), { unknown: [] });
+  assert.deepEqual(statisticsOf(file), []);
+  assert.deepEqual(secretsIn(readFileSync(file), { ...SERVICE_SECRETS, key }), []);
+});
+
+test('a scrub leaves out sqlite_stat4, whose samples of an index\'s keys may hold a secret', { skip: STAT4 ? false : WITHOUT_STAT4 }, () => {
   const { file, key } = serviceData();
   analysed(file);
   assert.ok(rowsOf(file, 'SELECT sample FROM sqlite_stat4').some(({ sample }) => Buffer.from(sample).includes(SERVICE_SECRETS.share)), 'a share link\'s secret among the samples');
