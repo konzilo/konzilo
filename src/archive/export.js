@@ -12,8 +12,8 @@
 //
 // A scrubbed archive's two databases are then scrubbed (scrub.js), by the data sources the site's
 // folder declares, and refused where either holds a table the scrub does not know. Where asked,
-// visitors' submissions and consent records are then left on the server, out of the copy of the
-// service's data, whole or scrubbed.
+// visitors' data, each form's submissions and the consent records, is left on the server, out of
+// the copy of the service's data, whole or scrubbed, in the same pass as the scrub.
 // While the site's parts are taken, the builds are held back by the mark a purge holds them by
 // (ADR 0078), and an export is refused while a purge waits, runs or is unfinished, or where one
 // began while it copied. It reaches each volume through a throwaway container of the core's own
@@ -81,8 +81,16 @@ const json = (text) => JSON.parse(text.trim().split('\n').at(-1));
 const ORDER = ['site.bundle', 'forgejo/forgejo.db', 'forgejo/', 'service/', 'state/', 'release/'];
 const rank = (path) => ORDER.findIndex((start) => (start.endsWith('/') ? path.startsWith(start) : path === start));
 
+// What a table of the service's the list does not name is given there: both its classes.
+const SERVICE_CLASSES = 'each table with what a scrub does with it, kept, emptied or with what holds a secret blanked, and whether it holds visitors\' data';
+
+// The refusal of an export whose copy of `database` holds `unknown`, tables or places in a table's
+// rows that `list` does not name, which may hold `mayHold`, so that no `archive` is written; `add`
+// what each is given in the list.
+const unknownRefusal = ({ database, list, unknown, mayHold, archive, add }) => new ExportRefusal(`${database} holds ${unknown.join(', ')}, which ${list} does not name, and which may hold ${mayHold}, so no ${archive} is written. Add ${unknown.length === 1 ? 'it' : 'them'} to ${list} in Konzilo's src/archive/scrub.js, ${add}, and export again`);
+
 // The steps that take the parts, each into `parts`, the folder of parts, from `context`:
-// { folder, docker, project, parts, kind, onPaused, guard }, `guard(undo)` keeping what undoes
+// { folder, docker, project, parts, kind, visitorsLeftOnServer, onPaused, guard }, `guard(undo)` keeping what undoes
 // what a step holds should the export be stopped, until the remover it gives is called.
 export const steps = {
   async siteRepository({ folder, parts }) {
@@ -127,24 +135,22 @@ export const steps = {
     await Promise.all([pipeline(child.stdout, createWriteStream(join(parts, 'service/service.sqlite'))), ended(child, 'Copying the service\'s data')]);
   },
 
-  // What logs in, resets a login or opens something, taken out of the databases taken.
-  async scrub({ folder, parts }) {
+  // What logs in, resets a login or opens something, taken out of the databases taken, and, where
+  // `visitorsLeftOnServer`, visitors' data too, so that the service's copy is written anew once.
+  async scrub({ folder, parts, visitorsLeftOnServer = false }) {
     const { sources } = readSiteDescriptionWithoutTakenComponents(join(folder, 'site-description.json'));
-    for (const [what, part, scrubbed] of [['Forgejo\'s database', 'forgejo/forgejo.db', scrubForgejoDatabase], ['the service\'s data', 'service/service.sqlite', (file) => scrubServiceData(file, { sources })]]) {
-      const { unknown } = scrubbed(join(parts, part));
-      if (unknown.length > 0) {
-        throw new ExportRefusal(`${what} holds ${unknown.join(', ')}, which the scrub's list does not name, and which may hold a secret, so no scrubbed archive is written. Add ${unknown.length === 1 ? 'it' : 'them'} to the scrub's list in Konzilo's src/archive/scrub.js, kept, emptied or with what holds a secret blanked, and export again`);
-      }
-    }
+    const archive = visitorsLeftOnServer ? 'scrubbed archive that leaves visitors\' data on the server' : 'scrubbed archive';
+    const forgejo = scrubForgejoDatabase(join(parts, 'forgejo/forgejo.db'));
+    if (forgejo.unknown.length > 0) throw unknownRefusal({ database: 'Forgejo\'s database', list: 'the scrub\'s list', unknown: forgejo.unknown, mayHold: 'a secret', archive, add: 'kept, emptied or with what holds a secret blanked' });
+    const service = scrubServiceData(join(parts, 'service/service.sqlite'), { sources, visitorsLeftOnServer });
+    if (service.unknown.length > 0) throw unknownRefusal({ database: 'the service\'s data', list: 'the service\'s list', unknown: service.unknown, mayHold: visitorsLeftOnServer ? 'a secret or visitors\' data' : 'a secret', archive, add: SERVICE_CLASSES });
   },
 
-  // Visitors' submissions and consent records taken out of the copy of the service's data, as
-  // the service forgets what it erases, so that no free page holds them (ADR 0044).
+  // Visitors' data taken out of the copy of the service's data of a whole archive, as the service
+  // forgets what it erases, so that no free page holds it (ADR 0044).
   async visitors({ parts }) {
     const { unknown } = leaveVisitorsOut(join(parts, 'service/service.sqlite'));
-    if (unknown.length > 0) {
-      throw new ExportRefusal(`the service's data holds ${unknown.join(', ')}, ${unknown.length === 1 ? 'a table' : 'tables'} Konzilo does not know, which may hold what visitors gave, so no archive that leaves visitors' data on the server is written. Add ${unknown.length === 1 ? 'it' : 'them'} to the service's list in Konzilo's src/archive/scrub.js, and export again`);
-    }
+    if (unknown.length > 0) throw unknownRefusal({ database: 'the service\'s data', list: 'the service\'s list', unknown, mayHold: 'visitors\' data', archive: 'archive that leaves visitors\' data on the server', add: SERVICE_CLASSES });
   },
 
   async state({ docker, project, parts }) {
@@ -253,9 +259,8 @@ export async function targetOf(file, site, made, locked) {
 
 // Writes an archive of the site in `folder`, its Compose project's, and gives { file, manifest }.
 // `holds`: ['site'], ['release'] or both. `kind`: `whole` or `scrubbed`, where the site is held.
-// `visitorsLeftOnServer`: where the site is held, whether visitors' submissions and consent records
-// stay out of the archive. `file`: where
-// it goes, as targetOf() takes it. `lock`: where the site is held, { recipients } or
+// `visitorsLeftOnServer`: where the site is held, whether visitors' data stays out of the archive.
+// `file`: where it goes, as targetOf() takes it. `lock`: where the site is held, { recipients } or
 // { passphrase }, as writeArchive() takes it, or null where it is left unlocked; the release alone
 // is never locked. `onPaused`: what runs while Forgejo is paused, before its data is copied. `log`:
 // a line for whoever runs the command.
@@ -288,7 +293,7 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
   };
   process.once('SIGINT', stopped);
   process.once('SIGTERM', stopped);
-  const context = { folder, docker, project, parts, kind, onPaused, guard };
+  const context = { folder, docker, project, parts, kind, visitorsLeftOnServer, onPaused, guard };
   try {
     await mkdir(parts);
     if (site) {
@@ -303,14 +308,10 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
         held.unchanged();
         log('copying the service\'s data');
         await steps.service(context);
-        if (kind === 'scrubbed') {
-          log('taking every secret out');
-          await steps.scrub(context);
-        }
-        if (visitorsLeftOnServer) {
-          log('leaving visitors\' submissions and consent records on the server');
-          await steps.visitors(context);
-        }
+        if (kind === 'scrubbed') log('taking every secret out');
+        if (visitorsLeftOnServer) log('leaving visitors\' data, each form\'s submissions and the consent records, on the server');
+        if (kind === 'scrubbed') await steps.scrub(context);
+        else if (visitorsLeftOnServer) await steps.visitors(context);
         if (kind === 'whole') await steps.state(context);
         if (holds.includes('release')) await steps.release(context);
       } finally {

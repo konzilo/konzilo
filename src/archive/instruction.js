@@ -8,8 +8,30 @@ import { LOCAL_NAMES } from '../local-names.js';
 const CORE_REPOSITORY = 'https://github.com/konzilo/konzilo.git';
 const CORE_PAGE = 'https://github.com/konzilo/konzilo';
 
-// The parts, by where they lie in the archive, one path or several, each with what it is, and
-// what it is where the export left visitors' data on the server, where that differs.
+const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+
+// What the service's data holds in the archive whose manifest is `manifest`, from its parts, each
+// there or not by the archive's kind and whether visitors' data was left on the server.
+function serviceData(manifest) {
+  const whole = isWhole(manifest);
+  const visitors = !manifest.visitorsLeftOnServer;
+  const held = [
+    visitors && 'each form\'s submissions',
+    'each form\'s recipients and retention',
+    visitors && 'the consent records',
+    'the consent revisions and the days\' counts of records not stored',
+    whole ? 'the mail settings, the mail server\'s password among them' : 'the mail settings without the mail server\'s password',
+    'the incoming feeds',
+    whole ? 'the data sources\' settings, state and posts' : 'the data sources\' settings that are not secret, their state and posts',
+    'who pushed each save',
+    'the policy\'s counts of what it blocked',
+    whole && 'the share links',
+  ].filter(Boolean);
+  return `The service's data, SQLite: ${LIST.format(held)}.${visitors ? '' : ' Visitors\' data is not in it: the export left it on the server.'}`;
+}
+
+// The parts, by where they lie in the archive, one path or several, each with what it is, or
+// what gives that from the manifest.
 const PARTS = [
   ['konzilo-archive.json', 'The manifest: what this archive is, the versions of Konzilo and of Forgejo that made it, the hosts the site answered on, and every part\'s path, size and SHA-256. Check a part against it with `sha256sum <part>` on Linux, or `shasum -a 256 <part>` on macOS.'],
   ['site.bundle', 'The site repository, the site\'s own code, with every branch and tag, as a Git bundle. `git clone site.bundle <folder>` makes a working copy of it.'],
@@ -19,7 +41,7 @@ const PARTS = [
   [['forgejo/avatars/', 'forgejo/repo-avatars/'], 'The accounts\' and the repositories\' pictures.'],
   ['forgejo/keys/', 'Only in a whole archive: the keys Forgejo generated in its settings, `app.ini`, and the key it signs OAuth\'s tokens with, `jwt/private.pem`, without which the second factors and the tokens in its database do not work.'],
   ['state/', 'Only in a whole archive: the second-factor keys of the instance\'s account, of the machine accounts and of a local copy\'s people, and the instance\'s token, as Konzilo\'s seed keeps them.'],
-  ['service/service.sqlite', 'The service\'s data, SQLite: the forms\' submissions, their recipients and retention, the consent records, the mail settings, the incoming feeds, the data sources\' settings, state and posts, who pushed each save, and the share links.', 'The service\'s data, SQLite: the forms\' recipients and retention, the consent revisions and the days\' counts of records not stored, the mail settings, the incoming feeds, the data sources\' settings, state and posts, who pushed each save, and the share links. Visitors\' submissions and consent records are not in it: the export left them on the server.'],
+  ['service/service.sqlite', serviceData],
   ['release/', 'The release in use: `release/pages/` holds the site\'s pages as visitors got them, beside the web server\'s rules, `web-rules.caddy`, its redirects, `_redirects`, and its consent revision, `consent.json`.'],
 ];
 
@@ -32,7 +54,7 @@ function partsOf(manifest) {
     if (path === 'forgejo/keys/' || path === 'state/') return holds(manifest, 'site') && isWhole(manifest);
     if (path === 'konzilo-archive.json') return true;
     return holds(manifest, 'site');
-  }).map(([path, what, withoutVisitors]) => `- ${[path].flat().map((one) => `\`${one}\``).join(' and ')}: ${(manifest.visitorsLeftOnServer && withoutVisitors) || what}`);
+  }).map(([path, what]) => `- ${[path].flat().map((one) => `\`${one}\``).join(' and ')}: ${typeof what === 'function' ? what(manifest) : what}`);
 }
 
 const staticHost = [
@@ -133,7 +155,7 @@ export function instructionOf(manifest) {
     '- What this machine sets: its hosts, ports, addresses and secrets.',
     '- Git\'s hooks and settings, which never travel with a repository: Forgejo writes its own.',
     ...(manifest.visitorsLeftOnServer ? [
-      '- Visitors\' data: the export left visitors\' submissions and consent records on the server, as for a copy of a live site on a developer\'s own machine, so that the *Submissions* and *Consent records* pages are empty after an import, and the service takes new ones as on a new site. What changes on such a copy goes back to the live site as code, through the site repository, never as an archive.',
+      '- Visitors\' data, each form\'s submissions and the consent records: the export left it on the server, as for a copy of a live site on a developer\'s own machine, so that the *Submissions* and *Consent records* pages are empty after an import, and the service takes new ones as on a new site. What changes on such a copy goes back to the live site as code, through the site repository, never as an archive.',
     ] : []),
     '',
   );

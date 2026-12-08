@@ -14,7 +14,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 
 import { ExportRefusal, steps } from '../src/archive/export.js';
-import { FORGEJO_SCRUB, scrubForgejoDatabase, scrubServiceData, SERVICE_SCRUB, SERVICE_SETTINGS } from '../src/archive/scrub.js';
+import { FORGEJO_SCRUB, scrubForgejoDatabase, scrubServiceData, SERVICE_SETTINGS, SERVICE_TABLES } from '../src/archive/scrub.js';
 import { checkMailSettings } from '../src/service/mail-settings.js';
 import { ADAPTERS, FAILURE_SETTING, MAIL_SETTING } from '../src/service/mail.js';
 import { openStore } from '../src/service/store.js';
@@ -138,13 +138,18 @@ test('a scrub refuses a table of Forgejo\'s its list does not know, changing not
   assert.ok(readFileSync(file).equals(before));
 });
 
-test('every table of the service\'s data is in its scrub\'s list, and no list names a table twice or names a way it does not know', () => {
+const isWay = (how) => ['keep', 'empty'].includes(how) || (how !== null && typeof how === 'object') || typeof how === 'function';
+
+test('every table of the service\'s data is classified on both axes, what a scrub does with it and whether it holds visitors\' data, and no list names a way it does not know', () => {
   const file = fileIn('service.sqlite');
   openStore(file).close();
-  assert.deepEqual(Object.keys(SERVICE_SCRUB).sort(), tablesOf(file));
-  for (const list of [FORGEJO_SCRUB, SERVICE_SCRUB]) {
-    for (const [table, how] of Object.entries(list)) assert.ok(['keep', 'empty'].includes(how) || typeof how === 'object' || typeof how === 'function', table);
+  assert.deepEqual(Object.keys(SERVICE_TABLES).sort(), tablesOf(file));
+  for (const [table, classes] of Object.entries(SERVICE_TABLES)) {
+    assert.ok(isWay(classes.secret), `${table}: what a scrub does with it`);
+    assert.equal(typeof classes.visitors, 'boolean', `${table}: whether it holds visitors' data`);
   }
+  for (const [table, how] of Object.entries(FORGEJO_SCRUB)) assert.ok(isWay(how), table);
+  assert.deepEqual(Object.keys(SERVICE_TABLES).filter((table) => SERVICE_TABLES[table].visitors), ['consent_record', 'submission'], 'visitors\' data: each form\'s submissions and the consent records');
 });
 
 const SERVICE_SECRETS = {
@@ -189,6 +194,29 @@ test('a scrub of the service\'s data leaves out the mail password, the data sour
   assert.deepEqual(scrubServiceData(file, { sources: SOURCES }), { unknown: [] });
   assert.deepEqual(secretsIn(readFileSync(file), secrets), []);
   for (const table of ['share_link', 'share_code', 'share_try', 'share_opening', 'secret']) assert.deepEqual(rowsOf(file, `SELECT * FROM ${table}`), [], table);
+});
+
+// The statistics ANALYZE writes, `sqlite_stat1` and `sqlite_stat4`, which samples an index's keys.
+const statisticsOf = (file) => rowsOf(file, "SELECT name FROM sqlite_master WHERE name LIKE 'sqlite\\_stat%' ESCAPE '\\'").map(({ name }) => name);
+function analysed(file) {
+  const database = new DatabaseSync(file);
+  database.exec('ANALYZE');
+  database.close();
+  assert.ok(statisticsOf(file).includes('sqlite_stat4'), 'the statistics are there to begin with');
+}
+
+test('a scrub leaves out the statistics ANALYZE writes, whose samples of an index\'s keys may hold a secret', () => {
+  const forgejo = forgejoDatabase();
+  analysed(forgejo);
+  assert.deepEqual(scrubForgejoDatabase(forgejo), { unknown: [] });
+  assert.deepEqual(statisticsOf(forgejo), []);
+  assert.deepEqual(secretsIn(readFileSync(forgejo), SECRETS), []);
+  const { file, key } = serviceData();
+  analysed(file);
+  assert.ok(rowsOf(file, 'SELECT sample FROM sqlite_stat4').some(({ sample }) => Buffer.from(sample).includes(SERVICE_SECRETS.share)), 'a share link\'s secret among the samples');
+  assert.deepEqual(scrubServiceData(file, { sources: SOURCES }), { unknown: [] });
+  assert.deepEqual(statisticsOf(file), []);
+  assert.deepEqual(secretsIn(readFileSync(file), { ...SERVICE_SECRETS, key }), []);
 });
 
 test('a scrub of the service\'s data keeps the mail\'s other settings, each source\'s settings that are not secret, its state and posts, who pushed what and the submissions, and the service makes a new key', () => {
@@ -279,4 +307,31 @@ test('the export refuses a table either list does not know, naming it and what t
   database.exec('CREATE TABLE mystery_credential (value TEXT)');
   database.close();
   await assert.rejects(steps.scrub({ folder: site, parts }), (error) => error instanceof ExportRefusal && /^Forgejo's database holds mystery_credential, which the scrub's list does not name/.test(error.message) && /src\/archive\/scrub\.js/.test(error.message) && !error.message.endsWith('.'));
+});
+
+test('the export refuses a table of the service\'s its list does not know, telling the developer to classify it on both axes', async () => {
+  for (const visitorsLeftOnServer of [false, true]) {
+    const { folder: site, parts } = exported();
+    const database = new DatabaseSync(join(parts, 'service/service.sqlite'));
+    database.exec('CREATE TABLE token_cache (value TEXT)');
+    database.close();
+    await assert.rejects(steps.scrub({ folder: site, parts, visitorsLeftOnServer }), (error) => error instanceof ExportRefusal
+      && /^the service's data holds token_cache, which the service's list does not name/.test(error.message)
+      && /what a scrub does with it/.test(error.message) && /whether it holds visitors' data/.test(error.message)
+      && /src\/archive\/scrub\.js/.test(error.message) && !error.message.endsWith('.'), String(visitorsLeftOnServer));
+  }
+});
+
+test('with visitors\' data left on the server, the export\'s scrub also empties each form\'s submissions and the consent records', async () => {
+  const { folder: site, parts } = exported();
+  const file = join(parts, 'service/service.sqlite');
+  const database = new DatabaseSync(file);
+  database.prepare("INSERT INTO consent_record (consent_id, chosen, revision, categories, services, how, control, path, language) VALUES ('0c3e1f8a-4711-4b6e-9d2a-7f1e2d3c4b5a', '2026-12-08T10:02:00Z', 'r1', '{}', '{}', 'banner', 'accept', '/', 'en-GB')").run();
+  database.close();
+  await steps.scrub({ folder: site, parts, visitorsLeftOnServer: true });
+  assert.deepEqual(rowsOf(file, 'SELECT count(*) AS n FROM submission'), [{ n: 0 }]);
+  assert.deepEqual(rowsOf(file, 'SELECT count(*) AS n FROM consent_record'), [{ n: 0 }]);
+  assert.deepEqual(secretsIn(readFileSync(file), { consent: '0c3e1f8a-4711-4b6e-9d2a-7f1e2d3c4b5a' }), []);
+  assert.deepEqual(rowsOf(file, 'SELECT * FROM share_link'), []);
+  assert.deepEqual(rowsOf(file, 'SELECT login FROM push'), [{ login: 'anna' }]);
 });

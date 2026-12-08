@@ -1,7 +1,7 @@
 // An archive whose export left visitors' data on the server (ADR 0006): each form's submissions and
-// the consent records are not in it at any depth, not in a free page or a log, as the service
-// forgets what it erases (ADR 0044), searched as the test of a scrubbed archive searches it; the
-// rest of the service's data is, whole or scrubbed; and the service opens it as a fresh site's.
+// the consent records are not in it at any depth, not in a free page, a log or the statistics
+// ANALYZE writes, as the service forgets what it erases (ADR 0044), searched as the test of a
+// scrubbed archive searches it; and every other table's rows are, whole or scrubbed.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -90,7 +90,7 @@ test('an archive whose export left visitors\' data on the server holds none of i
   assert.equal((await readArchive(archive, { into: fresh('read'), core: '0.32.0', forgejo: '17.0.2' })).visitorsLeftOnServer, true);
 });
 
-test('the rest of the service\'s data stays, and the service opens it as a fresh site\'s, with no submission and no consent record', async () => {
+test('leaving visitors\' data out empties each form\'s submissions and the consent records, and keeps every other table\'s rows as they were, the mail password among them in a whole archive', async () => {
   const { parts: at, file } = parts();
   const before = rows(file);
   await steps.visitors({ parts: at });
@@ -110,8 +110,7 @@ test('the rest of the service\'s data stays, and the service opens it as a fresh
 
 test('a scrubbed archive whose export left visitors\' data on the server holds neither a secret nor what visitors gave', async () => {
   const { parts: at, file } = parts();
-  assert.deepEqual(scrubServiceData(file, { sources: {} }), { unknown: [] });
-  await steps.visitors({ parts: at });
+  assert.deepEqual(scrubServiceData(file, { sources: {}, visitorsLeftOnServer: true }), { unknown: [] });
   const archive = await archived(at, 'scrubbed');
   assert.deepEqual(secretsInFile(archive, { ...VISITORS, MAIL_PASSWORD }), []);
   assert.equal(rows(join(at, 'service/service.sqlite')).push.length, 1, 'who pushed what kept');
@@ -122,5 +121,23 @@ test('the export refuses a table of the service\'s it does not know, which may h
   const database = new DatabaseSync(file);
   database.exec('CREATE TABLE visitor_notes (value TEXT)');
   database.close();
-  await assert.rejects(steps.visitors({ parts: at }), (error) => error instanceof ExportRefusal && /visitor_notes/.test(error.message) && /src\/archive\/scrub\.js/.test(error.message));
+  await assert.rejects(steps.visitors({ parts: at }), (error) => error instanceof ExportRefusal
+    && /^the service's data holds visitor_notes, which the service's list does not name, and which may hold visitors' data/.test(error.message)
+    && /whether it holds visitors' data/.test(error.message) && /src\/archive\/scrub\.js/.test(error.message) && !error.message.endsWith('.'));
+});
+
+test('leaving visitors\' data out leaves out the statistics ANALYZE writes, whose samples hold consent IDs', async () => {
+  const { parts: at, file } = parts();
+  const database = new DatabaseSync(file);
+  database.exec('ANALYZE');
+  assert.ok(database.prepare('SELECT sample FROM sqlite_stat4').all().some(({ sample }) => Buffer.from(sample).includes(VISITORS.consent)), 'a consent ID among the samples');
+  database.close();
+  await steps.visitors({ parts: at });
+  const left = new DatabaseSync(file, { readOnly: true });
+  try {
+    assert.deepEqual(left.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'sqlite\\_stat%' ESCAPE '\\'").all(), []);
+  } finally {
+    left.close();
+  }
+  assert.deepEqual(secretsInFile(file, VISITORS), []);
 });

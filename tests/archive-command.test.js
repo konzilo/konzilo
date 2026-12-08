@@ -36,8 +36,8 @@ test('an archive of the site names its kind and its lock, and the release alone 
   assert.deepEqual(exportRequest(['--whole', '--passphrase', 'here/']), { holds: ['site', 'release'], kind: 'whole', visitorsLeftOnServer: false, lock: { by: 'passphrase' }, file: 'here/' });
   assert.deepEqual(exportRequest(['--release-only', 'pages.konzilo']), { holds: ['release'], kind: 'release', lock: null, file: 'pages.konzilo' });
   assert.throws(() => exportRequest(['--unlocked']), (error) => error instanceof UsageError && /--whole/.test(error.message));
-  assert.throws(() => exportRequest(['--release-only', '--unlocked']), /neither whole nor locked/);
-  assert.throws(() => exportRequest(['--release-only', '--recipient', KEY]), /neither whole nor locked/);
+  assert.throws(() => exportRequest(['--release-only', '--unlocked']), { name: 'UsageError', message: 'the release alone holds only what visitors see. It is never locked. Leave out --unlocked' });
+  assert.throws(() => exportRequest(['--release-only', '--recipient', KEY]), /It is never locked\. Leave out --recipient$/);
   assert.throws(() => exportRequest(['--release-only', '--site-only']), /not both/);
   assert.throws(() => exportRequest(['--whole', '--unlocked', '--encrypt']), { name: 'UsageError', message: "unknown option '--encrypt'" });
   assert.throws(() => exportRequest(['--whole', '--unlocked', 'a.konzilo', 'b.konzilo']), /export takes one file or folder, and was given 2: a\.konzilo, b\.konzilo$/);
@@ -87,15 +87,16 @@ test('a scrubbed archive is asked for as a whole one is, with its lock, and neve
   assert.throws(() => exportRequest(['--scrubbed']), /--recipient <public key>.*--passphrase.*--unlocked/s);
   assert.throws(() => exportRequest(['--whole', '--scrubbed', '--unlocked']), (error) => error instanceof UsageError && /--whole or --scrubbed, not both/.test(error.message));
   assert.throws(() => exportRequest(['--unlocked']), /--whole, which keeps every secret, or --scrubbed, which keeps none/);
-  assert.throws(() => exportRequest(['--release-only', '--scrubbed']), /neither whole nor locked/);
+  assert.throws(() => exportRequest(['--release-only', '--scrubbed']), { name: 'UsageError', message: 'the release alone holds only what visitors see. It is neither whole nor scrubbed. Leave out --scrubbed' });
 });
 
-test('leaves visitors\' submissions and consent records on the server by a choice of its own, never by default, and only where the site is held', () => {
+test('leaves visitors\' data on the server by a choice of its own, never by default, and only where the site is held', () => {
   assert.deepEqual(exportRequest(['--whole', '--unlocked', '--no-visitor-data']), { holds: ['site', 'release'], kind: 'whole', visitorsLeftOnServer: true, lock: { by: 'none' }, file: undefined });
   assert.deepEqual(exportRequest(['--scrubbed', '--recipient', KEY, '--site-only', '--no-visitor-data']), { holds: ['site'], kind: 'scrubbed', visitorsLeftOnServer: true, lock: { by: 'key', recipients: [KEY], files: [] }, file: undefined });
   assert.equal(exportRequest(['--scrubbed', '--unlocked']).visitorsLeftOnServer, false);
-  assert.throws(() => exportRequest(['--release-only', '--no-visitor-data']), (error) => error instanceof UsageError && /the release alone holds only what visitors see.*leave out --no-visitor-data/.test(error.message));
-  assert.match(usageOf('export'), /--no-visitor-data/);
+  assert.throws(() => exportRequest(['--release-only', '--no-visitor-data']), { name: 'UsageError', message: 'the release alone holds only what visitors see. It holds no visitors\' data. Leave out --no-visitor-data' });
+  assert.throws(() => exportRequest(['--release-only', '--whole', '--passphrase', '--no-visitor-data']), { name: 'UsageError', message: 'the release alone holds only what visitors see. It is neither whole nor scrubbed. It is never locked. It holds no visitors\' data. Leave out --whole, --passphrase and --no-visitor-data' });
+  assert.match(usageOf('export'), /^ {11}--no-visitor-data {10}leaves visitors' data, each form's submissions and the consent$/m, 'a row of its own in the option column');
 });
 
 test('gives one person a first password, by their name alone', () => {
@@ -127,17 +128,18 @@ test('takes no passphrase on the command line', () => {
 });
 
 test('warns of what a passphrase opens, and of what lies open in an unlocked archive of each kind, as a command line warns', () => {
-  assert.equal(lockWarning({ by: 'passphrase' }, 'whole'), 'warning: whoever has the passphrase can open this archive and read every login and key of the site in it: the accounts\' password hashes, their second factors\' keys, Forgejo\'s keys and the instance\'s token. Give the passphrase only to whoever is to open the archive, and never send it with the file');
-  assert.match(lockWarning({ by: 'passphrase' }, 'scrubbed'), /^warning: whoever has the passphrase can open this archive and read the personal data in it/);
-  assert.equal(lockWarning({ by: 'none' }, 'whole'), 'warning: this archive is not locked, so whoever has the file can read every login and key of the site in it: the accounts\' password hashes, their second factors\' keys, Forgejo\'s keys and the instance\'s token. Keep the file as safe as a password, or lock it with --recipient or --passphrase');
-  assert.equal(lockWarning({ by: 'none' }, 'scrubbed'), 'warning: this archive is not locked, so whoever has the file can read the personal data in it: visitors\' submissions and consent records, and the names and e-mail addresses of the site\'s people. Keep the file as safe as personal data, or lock it with --recipient or --passphrase');
-  assert.equal(lockWarning({ by: 'key', recipients: [KEY], files: [] }, 'whole'), null);
+  assert.equal(lockWarning({ lock: { by: 'passphrase' }, kind: 'whole' }), 'warning: whoever has the passphrase can open this archive and read every login and key of the site in it: the accounts\' password hashes, their second factors\' keys, Forgejo\'s keys and the instance\'s token. Give the passphrase only to whoever is to open the archive, and never send it with the file');
+  assert.match(lockWarning({ lock: { by: 'passphrase' }, kind: 'scrubbed' }), /^warning: whoever has the passphrase can open this archive and read the personal data in it/);
+  assert.equal(lockWarning({ lock: { by: 'none' }, kind: 'whole' }), 'warning: this archive is not locked, so whoever has the file can read every login and key of the site in it: the accounts\' password hashes, their second factors\' keys, Forgejo\'s keys and the instance\'s token. Keep the file as safe as a password, or lock it with --recipient or --passphrase');
+  assert.equal(lockWarning({ lock: { by: 'none' }, kind: 'scrubbed' }), 'warning: this archive is not locked, so whoever has the file can read the personal data in it: visitors\' data, each form\'s submissions and the consent records, and the names and e-mail addresses of the site\'s people. Keep the file as safe as personal data, or lock it with --recipient or --passphrase');
+  assert.equal(lockWarning({ lock: { by: 'key', recipients: [KEY], files: [] }, kind: 'whole' }), null);
+  assert.equal(lockWarning({ holds: ['release'], kind: 'release', lock: null }), null, 'the release alone');
 });
 
 test('warns of no visitors\' data where the export left it on the server', () => {
-  assert.equal(lockWarning({ by: 'none' }, 'scrubbed', { visitorsLeftOnServer: true }), 'warning: this archive is not locked, so whoever has the file can read the personal data in it: the names and e-mail addresses of the site\'s people. Keep the file as safe as personal data, or lock it with --recipient or --passphrase');
-  assert.match(lockWarning({ by: 'passphrase' }, 'scrubbed', { visitorsLeftOnServer: true }), /read the personal data in it: the names and e-mail addresses of the site's people\. Give/);
-  assert.equal(lockWarning({ by: 'none' }, 'whole', { visitorsLeftOnServer: true }), lockWarning({ by: 'none' }, 'whole'));
+  assert.equal(lockWarning({ lock: { by: 'none' }, kind: 'scrubbed', visitorsLeftOnServer: true }), 'warning: this archive is not locked, so whoever has the file can read the personal data in it: the names and e-mail addresses of the site\'s people. Keep the file as safe as personal data, or lock it with --recipient or --passphrase');
+  assert.match(lockWarning({ lock: { by: 'passphrase' }, kind: 'scrubbed', visitorsLeftOnServer: true }), /read the personal data in it: the names and e-mail addresses of the site's people\. Give/);
+  assert.equal(lockWarning({ lock: { by: 'none' }, kind: 'whole', visitorsLeftOnServer: true }), lockWarning({ lock: { by: 'none' }, kind: 'whole' }));
 });
 
 // `konzilo` itself, run in `cwd` with `args`: { status, stdout, stderr }.
@@ -306,10 +308,27 @@ test('the instruction of a scrubbed archive says how people get in, and what an 
 test('the instruction of an archive that left visitors\' data on the server says so, and that changes go back to live as code', () => {
   for (const kind of ['whole', 'scrubbed']) {
     const text = instructionOf(manifest({ kind, visitorsLeftOnServer: true }));
-    for (const said of ['left visitors\' submissions and consent records on the server', '*Submissions*', '*Consent records*', 'as code, through the site repository, never as an archive']) assert.ok(text.includes(said), `${kind}: ${said}`);
-    assert.ok(!/`service\/service\.sqlite`: [^\n]*the forms' submissions/.test(text), `${kind}: the service's data without the submissions`);
+    for (const said of ['Visitors\' data, each form\'s submissions and the consent records: the export left it on the server', '*Submissions*', '*Consent records*', 'as code, through the site repository, never as an archive']) assert.ok(text.includes(said), `${kind}: ${said}`);
   }
   assert.ok(!instructionOf(manifest()).includes('on the server'), 'an archive that holds them says nothing of it');
+});
+
+test('the instruction says what the service\'s data holds, true of each kind of archive, with visitors\' data or without', () => {
+  const service = (more) => instructionOf(manifest(more)).split('\n').find((line) => line.startsWith('- `service/service.sqlite`: '));
+  const kept = ['each form\'s recipients and retention', 'the consent revisions', 'the days\' counts of records not stored', 'the incoming feeds', 'who pushed each save', 'the policy\'s counts'];
+  for (const kind of ['whole', 'scrubbed']) {
+    for (const visitorsLeftOnServer of [false, true]) {
+      const said = service({ kind, visitorsLeftOnServer });
+      const of = `${kind}${visitorsLeftOnServer ? ', visitors\' data left on the server' : ''}`;
+      for (const one of kept) assert.ok(said.includes(one), `${of}: ${one}`);
+      assert.equal(said.includes('each form\'s submissions'), !visitorsLeftOnServer, `${of}: the submissions`);
+      assert.equal(said.includes('the consent records'), !visitorsLeftOnServer, `${of}: the consent records`);
+      assert.equal(said.includes('Visitors\' data is not in it: the export left it on the server.'), visitorsLeftOnServer, of);
+      assert.equal(said.includes('the share links'), kind === 'whole', `${of}: the share links, which a scrub empties`);
+      assert.equal(said.includes('the mail server\'s password among them'), kind === 'whole', `${of}: the mail password`);
+      assert.equal(said.includes('the data sources\' settings that are not secret'), kind === 'scrubbed', `${of}: the data sources' secret settings`);
+    }
+  }
 });
 
 test('a new site keeps an archive written in its folder out of its repository', () => {
