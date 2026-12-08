@@ -94,60 +94,84 @@ function scrubbedValue(value, keys, at) {
   return { value: kept, unknown };
 }
 
-// The service's tables, as its steps make them (src/service/store.js). Emptied: its key, which its
-// first start makes again, so that a timing token given before is refused, and the share links,
-// which open a draft, with their codes, tries and openings. Each setting is scrubbed by
-// SERVICE_SETTINGS, which takes the mail adapter's password out, and each data source keeps only
-// the settings its declaration in the site description says are not secret, so that an Admin
-// enters the secret ones again on *Sources*; one no longer declared keeps none, since nothing says
-// whether it was secret.
-export const SERVICE_SCRUB = Object.freeze({
-  consent_record: 'keep',
-  consent_revision: 'keep',
-  consent_unstored: 'keep',
-  feed: 'keep',
-  feed_item: 'keep',
-  form: 'keep',
-  privacy_copy: 'keep',
-  push: 'keep',
-  push_feed: 'keep',
-  secret: 'empty',
-  setting(database) {
-    const change = database.prepare('UPDATE setting SET value = ? WHERE name = ?');
-    const unknown = [];
-    for (const { name, value } of database.prepare('SELECT name, value FROM setting ORDER BY name').all()) {
-      if (!Object.hasOwn(SERVICE_SETTINGS, name)) {
-        unknown.push(`setting.${name}`);
-        continue;
+// The service's tables, as its steps make them (src/service/store.js), each classified on two
+// axes: `secret`, what a scrub does with it, as FORGEJO_SCRUB says it, and `visitors`, whether it
+// holds visitors' data, which an export leaves on the server where asked to. A scrub empties the
+// service's key, which its first start makes again, so that a timing token given before is
+// refused, and the share links, which open a draft, with their codes, tries and openings. Each
+// setting is scrubbed by SERVICE_SETTINGS, which takes the mail adapter's password out, and each
+// data source keeps only the settings its declaration in the site description says are not
+// secret, so that an Admin enters the secret ones again on *Sources*; one no longer declared
+// keeps none, since nothing says whether it was secret. Visitors' data is each form's
+// submissions and the consent records; each form's recipients and retention, the consent
+// revisions, the days' counts of records not stored and the policy's counts are no visitor's.
+export const SERVICE_TABLES = Object.freeze({
+  consent_record: { secret: 'keep', visitors: true },
+  consent_revision: { secret: 'keep', visitors: false },
+  consent_unstored: { secret: 'keep', visitors: false },
+  feed: { secret: 'keep', visitors: false },
+  feed_item: { secret: 'keep', visitors: false },
+  form: { secret: 'keep', visitors: false },
+  privacy_copy: { secret: 'keep', visitors: false },
+  push: { secret: 'keep', visitors: false },
+  push_feed: { secret: 'keep', visitors: false },
+  secret: { secret: 'empty', visitors: false },
+  setting: {
+    secret(database) {
+      const change = database.prepare('UPDATE setting SET value = ? WHERE name = ?');
+      const unknown = [];
+      for (const { name, value } of database.prepare('SELECT name, value FROM setting ORDER BY name').all()) {
+        if (!Object.hasOwn(SERVICE_SETTINGS, name)) {
+          unknown.push(`setting.${name}`);
+          continue;
+        }
+        const scrubbed = scrubbedValue(JSON.parse(value), SERVICE_SETTINGS[name], `setting.${name}`);
+        unknown.push(...scrubbed.unknown);
+        change.run(JSON.stringify(scrubbed.value), name);
       }
-      const scrubbed = scrubbedValue(JSON.parse(value), SERVICE_SETTINGS[name], `setting.${name}`);
-      unknown.push(...scrubbed.unknown);
-      change.run(JSON.stringify(scrubbed.value), name);
-    }
-    return { unknown };
+      return { unknown };
+    },
+    visitors: false,
   },
-  share_code: 'empty',
-  share_link: 'empty',
-  share_opening: 'empty',
-  share_try: 'empty',
-  source(database, { sources = {} }) {
-    const change = database.prepare('UPDATE source SET settings = ? WHERE name = ?');
-    for (const { name, settings: stored } of database.prepare('SELECT name, settings FROM source').all()) {
-      const kept = new Set((sources[name]?.settings ?? []).filter((one) => one.secret !== true).map((one) => one.name));
-      const settings = JSON.parse(stored ?? '{}');
-      change.run(JSON.stringify(Object.fromEntries(Object.entries(isObject(settings) ? settings : {}).filter(([key]) => kept.has(key)))), name);
-    }
+  share_code: { secret: 'empty', visitors: false },
+  share_link: { secret: 'empty', visitors: false },
+  share_opening: { secret: 'empty', visitors: false },
+  share_try: { secret: 'empty', visitors: false },
+  source: {
+    secret(database, { sources = {} }) {
+      const change = database.prepare('UPDATE source SET settings = ? WHERE name = ?');
+      for (const { name, settings: stored } of database.prepare('SELECT name, settings FROM source').all()) {
+        const kept = new Set((sources[name]?.settings ?? []).filter((one) => one.secret !== true).map((one) => one.name));
+        const settings = JSON.parse(stored ?? '{}');
+        change.run(JSON.stringify(Object.fromEntries(Object.entries(isObject(settings) ? settings : {}).filter(([key]) => kept.has(key)))), name);
+      }
+    },
+    visitors: false,
   },
-  source_item: 'keep',
-  submission: 'keep',
-  violation: 'keep',
+  source_item: { secret: 'keep', visitors: false },
+  submission: { secret: 'keep', visitors: true },
+  violation: { secret: 'keep', visitors: false },
 });
+
+// The list scrub() takes for the service's data: what a scrub does with each table where
+// `scrubbed`, else `keep`, and a table that holds visitors' data emptied where
+// `visitorsLeftOnServer`. A table not classified on both axes is not in it, so that scrub()
+// refuses it as a table it does not know.
+function serviceList({ scrubbed, visitorsLeftOnServer }) {
+  return Object.fromEntries(Object.entries(SERVICE_TABLES)
+    .filter(([, { secret, visitors }]) => secret !== undefined && typeof visitors === 'boolean')
+    .map(([table, { secret, visitors }]) => [table, visitorsLeftOnServer && visitors ? 'empty' : scrubbed ? secret : 'keep']));
+}
 
 const quoted = (name) => `"${name.replaceAll('"', '""')}"`;
 
 // Scrubs the SQLite file `file` in place by `list`, `context` handed to a table's own function,
 // which may give { unknown }, the places in its rows its own list does not name: gives { unknown },
-// the tables `list` does not name and those places, in which case nothing is changed.
+// the tables `list` does not name and those places, in which case nothing is changed. The
+// statistics ANALYZE writes go too, since `VACUUM INTO` keeps them: `sqlite_stat1`, and
+// `sqlite_stat4` where the SQLite that ran ANALYZE was built with STAT4, which holds samples of
+// each index's keys, which may be what a table lost. Each is dropped by its name's prefix, so that
+// a file analysed by one build of SQLite is scrubbed by any.
 function scrub(file, list, context = {}) {
   const database = new DatabaseSync(file);
   const written = `${file}.scrubbed`;
@@ -163,6 +187,7 @@ function scrub(file, list, context = {}) {
       else if (typeof how === 'function') unknown.push(...(how(database, context)?.unknown ?? []));
       else database.prepare(`UPDATE ${quoted(table)} SET ${Object.keys(how).map((column) => `${quoted(column)} = ?`).join(', ')}`).run(...Object.values(how));
     }
+    for (const { name } of database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'sqlite\\_stat%' ESCAPE '\\'").all()) database.exec(`DROP TABLE ${quoted(name)}`);
     if (unknown.length > 0) {
       database.exec('ROLLBACK');
       return { unknown };
@@ -182,22 +207,16 @@ function scrub(file, list, context = {}) {
   return { unknown: [] };
 }
 
-// The service's tables that hold what visitors gave, each form's submissions and the consent
-// records, which an export leaves on the server where asked to. The rest stays: each form's
-// recipients and retention, the consent revisions, the days' counts of records not stored and
-// the policy's counts, which are no visitor's, and everything an Admin or an editor keeps.
-export const VISITOR_TABLES = Object.freeze(['consent_record', 'submission']);
-
-// Leaves visitors' data out of the service's data in the file `file`, its tables VISITOR_TABLES
-// emptied, every other table SERVICE_SCRUB names kept, and the file written anew, so that no free
-// page holds what went: { unknown }, as scrub() gives it, since a table the service's list does
-// not know may hold what visitors gave.
-export const leaveVisitorsOut = (file) => scrub(file, Object.fromEntries(Object.keys(SERVICE_SCRUB).map((table) => [table, VISITOR_TABLES.includes(table) ? 'empty' : 'keep'])));
+// Leaves visitors' data out of the service's data in the file `file`, the tables SERVICE_TABLES
+// says hold it emptied, every other kept, and the file written anew, so that no free page holds
+// what went: { unknown }, as scrub() gives it.
+export const leaveVisitorsOut = (file) => scrub(file, serviceList({ scrubbed: false, visitorsLeftOnServer: true }));
 
 // Scrubs Forgejo's database in the file `file`, by FORGEJO_SCRUB: { unknown }, as scrub() gives it.
 export const scrubForgejoDatabase = (file) => scrub(file, FORGEJO_SCRUB);
 
-// Scrubs the service's data in the file `file`, by SERVICE_SCRUB, with `sources` the data sources
+// Scrubs the service's data in the file `file`, by SERVICE_TABLES, with `sources` the data sources
 // the site description declares, by name, each with its `settings` as readSiteDescription() gives
-// them: { unknown }, as scrub() gives it.
-export const scrubServiceData = (file, { sources }) => scrub(file, SERVICE_SCRUB, { sources });
+// them, and leaves visitors' data out too where `visitorsLeftOnServer`, so that the file is
+// written anew once: { unknown }, as scrub() gives it.
+export const scrubServiceData = (file, { sources, visitorsLeftOnServer = false }) => scrub(file, serviceList({ scrubbed: true, visitorsLeftOnServer }), { sources });

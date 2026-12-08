@@ -3,8 +3,8 @@
 // left unlocked by an explicit choice each time, with no default: to a key pair's public half, by a
 // passphrase typed when asked, never on the command line, or unlocked; and its kind is named each
 // time. The release alone asks for neither, since it holds only what visitors see. The flags are
-// `age`'s own words for the same choices. Visitors' submissions and consent records come along
-// with the site unless `--no-visitor-data` leaves them on the server.
+// `age`'s own words for the same choices. Visitors' data, each form's submissions and the consent
+// records, comes along with the site unless `--no-visitor-data` leaves it on the server.
 
 import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -32,8 +32,10 @@ const USAGES = {
                                       makes it; --recipients-file <file> reads them from a file
            --passphrase               locks it by a passphrase, typed twice when asked
            --unlocked                 leaves it open to whoever has the file
-         --no-visitor-data leaves visitors' submissions and consent records on the server, out
-         of the archive, as for a copy of a live site on a developer's own machine.`,
+         and, beside either kind:
+           --no-visitor-data          leaves visitors' data, each form's submissions and the consent
+                                      records, on the server, out of the archive, as for a copy of
+                                      a live site on a developer's own machine`,
   },
   import: {
     lines: ['konzilo import [--replace] [--identity <file>] <file>'],
@@ -114,6 +116,15 @@ function split(args, flags, valued = {}) {
 const LOCKS = ['--recipient', '--recipients-file', '--passphrase', '--unlocked'];
 const LOCKS_SAID = '--recipient <public key> locks it to a key pair, so that only its secret key opens it; --passphrase locks it by a passphrase, typed when asked; --unlocked leaves it open to whoever has the file';
 
+// The choices of an archive that holds the site, each with why the release alone takes none.
+const FOR_THE_SITE = [
+  [['--whole', '--scrubbed'], 'It is neither whole nor scrubbed'],
+  [LOCKS, 'It is never locked'],
+  [['--no-visitor-data'], 'It holds no visitors\' data'],
+];
+
+const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+
 // Whether `path` is a folder that is there.
 const isExistingFolder = (path) => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 
@@ -131,8 +142,8 @@ function fileFault(file, locked, isFolder) {
 }
 
 // What `konzilo export <args>` asks: { holds, kind, visitorsLeftOnServer, lock, file },
-// `visitorsLeftOnServer` where the site is held, whether visitors' submissions and consent records
-// stay out of the archive, `lock` { by: 'key', recipients, files }, the public keys given and the
+// `visitorsLeftOnServer` where the site is held, whether visitors' data stays out of the archive,
+// `lock` { by: 'key', recipients, files }, the public keys given and the
 // files of them, { by: 'passphrase' } or { by: 'none' }, and null for the release alone.
 // `isFolder(path)`: whether `path` is a folder that is there.
 export function exportRequest(args, { isFolder = isExistingFolder } = {}) {
@@ -147,8 +158,8 @@ export function exportRequest(args, { isFolder = isExistingFolder } = {}) {
     return request;
   };
   if (given.has('--release-only')) {
-    const kinds = ['--whole', '--scrubbed', '--no-visitor-data'].filter((flag) => given.has(flag));
-    if (kinds.length > 0 || locks.length > 0) throw new UsageError(`the release alone holds only what visitors see, and is neither whole nor locked, and holds no visitors' data: leave out ${[...kinds, ...locks].join(' and ')}`);
+    const forTheSite = FOR_THE_SITE.map(([flags, why]) => [flags.filter((flag) => given.has(flag)), why]).filter(([flags]) => flags.length > 0);
+    if (forTheSite.length > 0) throw new UsageError(['the release alone holds only what visitors see', ...forTheSite.map(([, why]) => why), `Leave out ${LIST.format(forTheSite.flatMap(([flags]) => flags))}`].join('. '));
     return named({ holds: ['release'], kind: 'release', lock: null, file });
   }
   if (given.has('--whole') && given.has('--scrubbed')) throw new UsageError('ask for --whole or --scrubbed, not both: a whole archive keeps every secret, and a scrubbed one keeps none');
@@ -228,14 +239,15 @@ export async function unlockFor(file, identities, { ask = askPassphrase } = {}) 
   return { identities: keys };
 }
 
-// The warning an archive of the site of `kind` is written with where its lock asks for one, as a
-// command line's warning is: what lies open, to whom, and what to do about it. Null for a key pair.
-// `visitorsLeftOnServer`: whether visitors' data stays out of it.
-export function lockWarning(lock, kind, { visitorsLeftOnServer = false } = {}) {
+// The warning the archive an export's `request` asks for, as exportRequest() gives it, is written
+// with where its lock asks for one, as a command line's warning is: what lies open, to whom, and
+// what to do about it. Null for a key pair, and for the release alone, which has no lock.
+export function lockWarning({ lock, kind, visitorsLeftOnServer = false }) {
+  if (lock === null) return null;
   const people = 'the names and e-mail addresses of the site\'s people';
   const open = kind === 'whole'
     ? 'every login and key of the site in it: the accounts\' password hashes, their second factors\' keys, Forgejo\'s keys and the instance\'s token'
-    : `the personal data in it: ${visitorsLeftOnServer ? people : `visitors' submissions and consent records, and ${people}`}`;
+    : `the personal data in it: ${visitorsLeftOnServer ? people : `visitors' data, each form's submissions and the consent records, and ${people}`}`;
   if (lock.by === 'passphrase') return `warning: whoever has the passphrase can open this archive and read ${open}. Give the passphrase only to whoever is to open the archive, and never send it with the file`;
   if (lock.by !== 'none') return null;
   return `warning: this archive is not locked, so whoever has the file can read ${open}. Keep the file as safe as ${kind === 'whole' ? 'a password' : 'personal data'}, or lock it with --recipient or --passphrase`;

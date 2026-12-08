@@ -23,10 +23,12 @@
 // the `code` command gives, a colleague the copy's settings do not list among them, and a person
 // given a first password by `konzilo first-password`
 // chooses their own, sets up a second factor, publishes and sends a form (ADR 0006's exit test).
-// Exported once more, leaving visitors' data on the server, it holds nothing a visitor gave at any
-// depth and the rest of the service's data as it was, and imported in place of the second
-// project's data, that one starts with no submission or consent record and takes a form. One
-// project's start serves every export (ADR 0014).
+// Exported once more, leaving visitors' data on the server, whole and scrubbed, it holds nothing a
+// visitor gave at any depth and the rest of the service's data as it was, and imported in place of
+// the second project's data, that one starts with no submission or consent record, not even in the
+// consent records' day view, reads back each form's recipients and retention, the data source,
+// the policy's counts, who pushed each save and the consent revisions, and takes a consent and a
+// form. One project's start serves every export (ADR 0014).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -308,6 +310,23 @@ function storedIn(file, columns) {
     database.close();
   }
 }
+
+// Every row of each of `tables` of the service's data in `site`'s running project, by table, as
+// rows() gives them, read by `editors` itself, which keeps the data open.
+const SERVICE_TABLES_READ = `
+import { DatabaseSync } from 'node:sqlite';
+const database = new DatabaseSync('/service-data/service.sqlite', { readOnly: true });
+const shown = (value) => (value instanceof Uint8Array ? Buffer.from(value).toString('hex') : typeof value === 'bigint' ? String(value) : value);
+const held = {};
+for (const table of process.argv.slice(1)) {
+  const statement = database.prepare(\`SELECT * FROM "\${table}"\`);
+  statement.setReadBigInts(true);
+  held[table] = statement.all().map((row) => JSON.stringify(Object.fromEntries(Object.entries(row).map(([name, value]) => [name, shown(value)])))).sort();
+}
+database.close();
+process.stdout.write(JSON.stringify(held));
+`;
+const serviceTables = (site, tables) => JSON.parse(site.compose('exec', '-T', 'editors', 'node', '--input-type=module', '-e', SERVICE_TABLES_READ, ...tables));
 
 // Where each secret lies, in Forgejo's database and the service's, as each stores it.
 const FORGEJO_SECRETS = {
@@ -900,12 +919,39 @@ describe('the archive', () => {
     assert.equal(mail.smtp?.host, 'smtp.invalid', 'the mail\'s other settings kept');
   }, { timeout: 1_200_000 });
 
-  test('an export that leaves visitors\' data on the server holds none of it at any depth, and the second project, given it, starts with none and takes new ones', async () => {
+  test('an export that leaves visitors\' data on the server holds none of it at any depth, whole or scrubbed, and the second project, given it, starts with none of it, the rest of the service\'s data there, and takes new data from visitors', async () => {
     // What a visitor gives, as typed, which the site repository and Forgejo never hold.
     const visitor = { name: 'Vera Visitor-4711', email: 'vera.visitor-4711@example.com', message: 'visitor-message-4711-quayside', consent: randomUUID() };
     assert.equal((await a.sendForm(visitor.message, visitor)).outcome, 'sent');
     await a.keepConsent(visitor.consent, '/the-harbour/');
     const given = { ...visitor, before: 'Before the move', consentBefore: held.consent };
+    assert.equal((await a.service(`/_konzilo/consent-records?id=${held.consent}`)).body.records.length, 1, 'the consent record planted before the move');
+    // The days of the consent records' view, which, in the site's zone or in UTC, hold today's.
+    const today = Date.now();
+    const span = `from=${new Date(today - 2 * 86_400_000).toISOString().slice(0, 10)}&to=${new Date(today + 86_400_000).toISOString().slice(0, 10)}`;
+    const chosen = ({ day, notStored, ...controls }) => Object.values(controls).reduce((sum, count) => sum + count, 0);
+    assert.ok((await a.service(`/_konzilo/consent-records?${span}`)).body.days.some((day) => chosen(day) > 0), 'the day view of the consent records holds them');
+
+    // What is no visitor's, which the import brings: each form's recipients and retention, and the
+    // policy's counts of what it blocked.
+    const mail = { adapter: 'smtp', smtp: { host: 'smtp.invalid', port: 587, security: 'starttls', username: 'site', password: MAIL_PASSWORD, sender: 'site@example.com' }, forms: { contact: { recipients: ['office@example.com'], retention: 90 } } };
+    assert.equal((await a.service('/_konzilo/mail', { method: 'PUT', body: mail })).status, 200);
+    const page = `${first.origin.site}/the-harbour/`;
+    const reported = await get(`${first.origin.site}/_konzilo/violations`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/reports+json', origin: first.origin.site },
+      body: JSON.stringify([{ age: 0, type: 'csp-violation', url: page, body: { documentURL: page, effectiveDirective: 'script-src-elem', blockedURL: 'https://tracker.example.com/tag.js' } }]),
+    });
+    assert.equal(reported.status, 204, await reported.text());
+    const blocked = (counts) => counts.violations.find((one) => one.page === '/the-harbour/' && one.directive === 'script-src-elem' && one.blocked === 'https://tracker.example.com');
+    const counted = blocked((await a.service('/_konzilo/violations')).body);
+    assert.ok(counted, 'the policy\'s count');
+    const register = (shown) => shown.sources.find(({ name }) => name === 'register');
+    const source = register((await a.service('/_konzilo/sources')).body);
+    assert.ok(source.successAt && source.settings.find(({ name }) => name === 'apiKey').set, 'the data source, run, with its secret setting');
+    const historyOf = async (reached) => (await reached.service(`/_konzilo/revisions?path=${encodeURIComponent(held.published)}`)).body.revisions.map(({ account }) => account?.login);
+    const history = await historyOf(a);
+    assert.deepEqual(history, ['ebba', 'anna'], 'who pushed each save');
 
     const kept = konzilo(first, 'export', '--whole', '--unlocked', '--site-only', join(work, 'with-visitors.konzilo'));
     assert.equal(kept.status, 0, kept.stderr);
@@ -913,7 +959,7 @@ describe('the archive', () => {
 
     const made = konzilo(first, 'export', '--whole', '--unlocked', '--no-visitor-data', join(work, 'without-visitors.konzilo'));
     assert.equal(made.status, 0, made.stderr);
-    assert.match(made.stderr, /leaving visitors' submissions and consent records on the server/);
+    assert.match(made.stderr, /^konzilo: leaving visitors' data, each form's submissions and the consent records, on the server$/m);
     const without = join(work, 'without-visitors.konzilo');
     assert.deepEqual(secretsInFile(without, given), [], 'nothing a visitor gave, at any depth');
 
@@ -934,19 +980,55 @@ describe('the archive', () => {
     delete service.submission;
     delete service.consent_record;
     assert.deepEqual(service, reference, 'the rest of the service\'s data');
-    assert.ok(reference.consent_revision.length > 0 && reference.feed.length === 1 && reference.source.length === 1 && reference.push.length > 0, 'what the comparison holds');
+    assert.ok(reference.consent_revision.length > 0 && reference.feed.length === 1 && reference.source.length === 1 && reference.push.length > 0 && reference.violation.length > 0 && reference.form.length > 0, 'what the comparison holds');
 
-    // Imported, in place of the second project's data, which starts with no visitor's submission
-    // or consent record, and takes new ones.
+    // The same choice beside a scrubbed archive, through the export's own steps: neither a secret
+    // nor what a visitor gave, and the rest kept as a scrubbed archive keeps it.
+    const scrubbedWithout = konzilo(first, 'export', '--scrubbed', '--unlocked', '--no-visitor-data', '--site-only', join(work, 'scrubbed-without-visitors.konzilo'));
+    assert.equal(scrubbedWithout.status, 0, scrubbedWithout.stderr);
+    assert.match(scrubbedWithout.stderr, /^konzilo: taking every secret out$/m);
+    assert.match(scrubbedWithout.stderr, /^konzilo: leaving visitors' data, each form's submissions and the consent records, on the server$/m);
+    assert.match(scrubbedWithout.stderr, /can read the personal data in it: the names and e-mail addresses of the site's people\. /);
+    assert.deepEqual(secretsInFile(join(work, 'scrubbed-without-visitors.konzilo'), { ...given, 'the mail password': MAIL_PASSWORD, 'the data source\'s secret setting': KEY }), [], 'neither a secret nor what a visitor gave, at any depth');
+    const both = await opened(join(work, 'scrubbed-without-visitors.konzilo'), join(work, 'scrubbed-without-visitors'));
+    assert.equal(both.manifest.kind, 'scrubbed');
+    assert.equal(both.manifest.visitorsLeftOnServer, true);
+    const bothService = rows(join(both.folder, 'service/service.sqlite'));
+    for (const table of ['submission', 'consent_record', 'share_link', 'secret']) assert.deepEqual(bothService[table], [], table);
+    for (const table of ['form', 'consent_revision', 'violation', 'push', 'feed', 'source_item']) assert.deepEqual(bothService[table], reference[table], table);
+
+    // Imported, in place of the second project's data, which starts with no visitors' data, and
+    // takes new data from visitors.
     const imported = konzilo(second, 'import', '--replace', without);
     assert.equal(imported.status, 0, imported.stderr);
-    assert.match(imported.stderr, /held no visitor's submission or consent record/);
+    assert.match(imported.stderr, /held no visitors' data/);
     second.up('--build');
     b.token = second.state('instance-token');
     assert.deepEqual(await b.submissions(), []);
-    assert.equal((await b.service(`/_konzilo/consent-records?id=${visitor.consent}`)).body.records.length, 0);
-    assert.equal((await b.service('/_konzilo/mail')).body.smtp?.password, true, 'the mail settings kept');
+    for (const id of [visitor.consent, held.consent]) assert.deepEqual((await b.service(`/_konzilo/consent-records?id=${id}`)).body.records, [], id);
+    const days = (await b.service(`/_konzilo/consent-records?${span}`)).body.days;
+    assert.ok(days.length > 0 && days.every((day) => chosen(day) === 0), `the day view of the consent records is empty: ${JSON.stringify(days)}`);
+
+    // The rest, read back from the service: the mail settings with each form's recipients and
+    // retention, the feed, the data source, the policy's counts and who pushed each save.
+    const mailNow = (await b.service('/_konzilo/mail')).body;
+    assert.equal(mailNow.smtp?.password, true, 'the mail settings kept');
+    const contact = mailNow.forms.find(({ name }) => name === 'contact');
+    assert.deepEqual([contact.recipients, contact.retention], [['office@example.com'], 90], 'the form\'s recipients and retention');
     assert.equal((await b.service('/_konzilo/feeds')).body.feeds.length, 1, 'the feed kept');
+    const sourceNow = register((await b.service('/_konzilo/sources')).body);
+    assert.deepEqual([sourceNow.successAt, sourceNow.settings], [source.successAt, source.settings], 'the data source, its last run and its settings');
+    assert.deepEqual(blocked((await b.service('/_konzilo/violations')).body), counted, 'the policy\'s count');
+    assert.deepEqual(await historyOf(b), history, 'who pushed each save');
+    // And as the service keeps them: every row of the consent revisions, the days' counts of
+    // records not stored, each form's settings, the policy's counts and the pushes the archive held.
+    const live = serviceTables(second, ['consent_revision', 'consent_unstored', 'form', 'violation', 'push']);
+    for (const [table, there] of Object.entries(live)) assert.deepEqual(reference[table].filter((row) => !there.includes(row)), [], table);
+
+    // A new site's: a visitor's consent and form are taken.
+    const consentAfter = randomUUID();
+    await b.keepConsent(consentAfter);
+    assert.equal((await b.service(`/_konzilo/consent-records?id=${consentAfter}`)).body.records.length, 1, 'a consent kept after the import');
     assert.equal((await b.sendForm('After the copy')).outcome, 'sent');
     assert.deepEqual(await b.submissions(), ['After the copy']);
   }, { timeout: 1_200_000 });
