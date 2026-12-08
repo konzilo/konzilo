@@ -14,9 +14,9 @@ import { headerOf } from '../../format/datasets.js';
 import { placeIn } from '../../refusals.js';
 import { latestSaveOf } from '../history/client.js';
 import { interfaceLanguage, languageName, languageTag, say } from '../interface-language.js';
-import { datasetBroughtForward } from '../steps/forward.js';
+import { codeStepOf, datasetBroughtForward, sourceStepOf } from '../steps/forward.js';
 import { wordsShown } from '../refusals.js';
-import { sourceOf as sourceIn } from '../source.js';
+import { sourceOf as sourceIn, sourceReader } from '../source.js';
 import { browserTimeZone, zoneNote } from '../time-zone.js';
 import { readDatasetFile, saveDataset } from './client.js';
 import { AT_ONCE, formOf, importOf, momentShown, pageOf, rowKey, rowShown, rowsFound, rowsWithForm, rowsWithout, shownCells, takenMoment } from './rows.js';
@@ -232,7 +232,7 @@ function DatasetView({ dataset, languages, siteTimeZone, source, credential, loc
     setTold({ words: say('datasets.saving'), alert: false });
     try {
       const refusal = await lock?.purgeRefusal();
-      const answer = refusal ? { refusal } : await saveDataset({ ...source, credential, dataset, languages, sha: file.sha, rows: next, message, latestSave: (path) => latestSaveOf({ path, credential }), forward: (path, text) => datasetBroughtForward({ path, text, own: steps, credential, ask: (...args) => globalThis.fetch(...args) }) });
+      const answer = refusal ? { refusal } : await saveDataset({ ...source, credential, dataset, languages, sha: file.sha, rows: next, message, latestSave: (path) => latestSaveOf({ path, credential }), forward: (path, text) => datasetBroughtForward({ path, text, own: steps, credential, ask: (...args) => globalThis.fetch(...args), code: codeStepOf((...args) => globalThis.fetch(...args)), source: sourceStepOf(sourceReader({ ...source, credential })) }) });
       if (answer.refusal) {
         setTold({ words: wordsShown(answer.refusal), alert: true });
         setFile(await read());
@@ -349,8 +349,10 @@ function DatasetView({ dataset, languages, siteTimeZone, source, credential, loc
  * the page names beside the browser's where they differ, every moment being shown and taken in the
  * browser's. `lock`:
  * what registerLock() gives, which refuses a save while an Admin's purge waits or runs (ADR 0078).
+ * `steps`: the last migration step of the editor's own code, as its configuration names it (ADR
+ * 0091).
  */
-export function datasetsPage({ config, datasets, timeZone = 'UTC', credential = signedInCredential, lock = null }) {
+export function datasetsPage({ config, datasets, timeZone = 'UTC', credential = signedInCredential, lock = null, steps = 0 }) {
   const source = sourceIn(config);
   return function KonziloDatasetsPage() {
     const { createElement: h, useState } = react();
@@ -362,6 +364,6 @@ export function datasetsPage({ config, datasets, timeZone = 'UTC', credential = 
         h('ul', { className: 'konzilo-datasets-list' }, datasets.declared.map((dataset) => h('li', { key: dataset.name },
           h('button', { type: 'button', className: 'konzilo-datasets-button', 'aria-current': open === dataset.name ? 'true' : undefined, onClick: () => setOpen(dataset.name) }, dataset.label),
           dataset.source === null ? null : h('span', { className: 'konzilo-datasets-note' }, ` ${say('datasets.bySource', { source: dataset.source.label })}`))))),
-      opened === null ? null : h(DatasetView, { key: opened.name, dataset: opened, languages: datasets.languages, siteTimeZone: timeZone, source, credential, lock, steps: config.konzilo?.steps ?? 0 }));
+      opened === null ? null : h(DatasetView, { key: opened.name, dataset: opened, languages: datasets.languages, siteTimeZone: timeZone, source, credential, lock, steps }));
   };
 }

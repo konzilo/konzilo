@@ -1,8 +1,9 @@
 // A form across a change of the site's code (ADR 0091): at Save, after every other check, what it
 // saves is brought to the shape of the code in use (forward.js), and once the save has gone in, its
 // editor is asked, once, to load the page again, so that the form shows its fields as they are now.
-// A save the steps cannot bring forward, or one the service cannot be asked about, is refused, and
-// nothing is saved in an older shape. A form whose file only the steps' save changed since it
+// A save the steps cannot bring forward, or one with something to bring forward that the service
+// cannot be asked about, is refused, and nothing is saved in an older shape; on a site with no
+// steps, or where the form and the source are at the code's last step, the service is not asked. A form whose file only the steps' save changed since it
 // opened is not refused as older than the latest (alone.js). It draws its question as the lock's
 // are drawn (lock/lock.css).
 
@@ -11,11 +12,20 @@ import { made, madeButton } from '../elements.js';
 import { revisionsPage } from '../history/client.js';
 import { say } from '../interface-language.js';
 import { refuseAtSave, wordsShown } from '../refusals.js';
+import { sourceOf, sourceReader } from '../source.js';
 import { savedByStepsAlone } from './alone.js';
-import { broughtForward, NotBrought } from './forward.js';
+import { broughtForward, codeStepOf, NotBrought, sourceStepOf } from './forward.js';
 
-export function registerSteps(CMS, config, { ask = (...args) => globalThis.fetch(...args), credential = signedInCredential } = {}) {
-  const own = config.konzilo?.steps ?? 0;
+// `config`: Sveltia's configuration, which names the source. `own`: the last step of the editor's
+// own code, as its configuration names it. `code()` and `source()`: the last step of the code in
+// use and the source's record, as codeStepOf() and sourceStepOf() give them.
+export function registerSteps(CMS, config, {
+  own = 0,
+  ask = (...args) => globalThis.fetch(...args),
+  credential = signedInCredential,
+  code = codeStepOf((...args) => globalThis.fetch(...args)),
+  source = sourceStepOf(sourceReader({ ...sourceOf(config), credential })),
+} = {}) {
   let asked = false;
   // Whether the save under way was brought forward, which the question waits for.
   let brought = false;
@@ -72,7 +82,7 @@ export function registerSteps(CMS, config, { ask = (...args) => globalThis.fetch
       openedAt.clear();
       let made;
       try {
-        made = await broughtForward(entry, { own, at, ask, credential });
+        made = await broughtForward(entry, { own, at, ask, credential, code, source });
       } catch (error) {
         if (error instanceof NotBrought) refuseAtSave(wordsShown(error.refusal), say(error.above));
         throw error;

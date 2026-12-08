@@ -1,17 +1,19 @@
-// A form, or the *Datasets* page, across a change of the site's code (ADR 0091): at Save it asks the
-// service which migration step the code in use has reached, and which the source had reached as the
-// form opened its files, and where either is behind the code in use, what it saves, in each
-// language, is brought through the steps after the earlier before it is written, and its editor is
-// asked, once the save has gone in, to load the page again. Where the service cannot be asked, or a
-// step cannot bring it forward, the save is refused. A form whose files only the steps' save changed
-// since it opened is not refused as older than the latest.
+// A form, or the *Datasets* page, across a change of the site's code (ADR 0091): at Save it tells,
+// from the configuration it loads and the source's record, whether its own code, or the source, is
+// behind the code in use, and only then asks the service which step each has reached, and what it
+// saves, in each language, is brought through the steps after the earlier before it is written, and
+// its editor is asked, once the save has gone in, to load the page again. Where there is something
+// to bring forward and the service cannot be asked, or a step cannot bring it forward, the save is
+// refused; a site with no steps, or a form and a source at the code's last step, never asks it. A
+// form whose files only the steps' save changed since it opened is not refused as older than the
+// latest.
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { fromJS } from 'immutable';
 
 import { savedByStepsAlone } from '../src/cms/steps/alone.js';
-import { broughtForward, datasetBroughtForward } from '../src/cms/steps/forward.js';
+import { broughtForward, codeStepOf, datasetBroughtForward, sourceStepOf } from '../src/cms/steps/forward.js';
 import { registerSteps } from '../src/cms/steps/register.js';
 
 // An entry as Sveltia hands one to `preSave`.
@@ -32,6 +34,13 @@ const serviceOf = ({ step, reached = step, reachedAt = {}, answer = (body) => ({
   return { asked, ask };
 };
 const credential = () => 'token mine';
+
+// A service that cannot be asked.
+const offline = async () => {
+  throw new Error('offline');
+};
+// What the page tells by itself: the last step of the code in use, and the source's record.
+const told = (step) => async () => step;
 
 describe('a form\'s save across a change of the site\'s code', () => {
   test('is left as it is where the form\'s code is the code in use, and the source has been through its steps', async () => {
@@ -97,6 +106,70 @@ describe('a form\'s save across a change of the site\'s code', () => {
   });
 });
 
+describe('whether a save asks the service at all', () => {
+  const entry = entryOf({ path: 'articles/aaaaaaaaaaaa.md', data: { title: 'Lamps', body: '' } });
+
+  test('never asks it on a site with no steps, and so is never refused for want of it', async () => {
+    const { asked, ask } = serviceOf({ step: 0 });
+    assert.equal(await broughtForward(entry, { own: 0, ask, credential, code: told(0), source: told(0) }), null);
+    assert.equal(await broughtForward(entry, { own: 0, ask: offline, credential, code: told(0), source: offline }), null);
+    assert.deepEqual(await datasetBroughtForward({ path: 'datasets/prices.csv', text: 'x\n', own: 0, ask: offline, credential, code: told(0), source: offline }), { text: 'x\n' });
+    assert.equal(asked.length, 0);
+  });
+
+  test('never asks it where the form\'s code and the source are at the code\'s last step', async () => {
+    assert.equal(await broughtForward(entry, { own: 2, ask: offline, credential, code: told(2), source: told(2) }), null);
+    assert.equal(await broughtForward(entry, { own: 2, ask: offline, credential, code: told(2), source: told(3) }), null, 'a source past the code waits at the build');
+    assert.deepEqual(await datasetBroughtForward({ path: 'datasets/prices.csv', text: 'x\n', own: 2, ask: offline, credential, code: told(2), source: told(2) }), { text: 'x\n' });
+  });
+
+  test('asks it, and is refused where it cannot be asked, where the form\'s code is behind the code in use', async () => {
+    const { ask } = serviceOf({ step: 2 });
+    assert.equal((await broughtForward(entry, { own: 1, ask, credential, code: told(2), source: told(2) })).toJS().data.title, 'LAMPS');
+    await assert.rejects(broughtForward(entry, { own: 1, ask: offline, credential, code: told(2), source: told(2) }), (error) => error.refusal?.name === 'steps.notAsked');
+    assert.deepEqual(await datasetBroughtForward({ path: 'datasets/prices.csv', text: 'x\n', own: 1, ask: offline, credential, code: told(2), source: told(2) }), { refusal: { name: 'steps.datasetNotAsked', values: {} } });
+  });
+
+  test('asks it, and is refused where it cannot be asked, where the source\'s record is behind the code in use', async () => {
+    const { asked, ask } = serviceOf({ step: 2, reached: 1 });
+    assert.equal((await broughtForward(entry, { own: 2, ask, credential, code: told(2), source: told(1) })).toJS().data.title, 'LAMPS');
+    assert.equal(asked[1].body.from, 1);
+    await assert.rejects(broughtForward(entry, { own: 2, ask: offline, credential, code: told(2), source: told(1) }), (error) => error.refusal?.name === 'steps.notAsked');
+    assert.deepEqual(await datasetBroughtForward({ path: 'datasets/prices.csv', text: 'x\n', own: 2, ask: offline, credential, code: told(2), source: told(1) }), { refusal: { name: 'steps.datasetNotAsked', values: {} } });
+  });
+
+  test('asks it where the page cannot tell the code\'s last step or the source\'s record', async () => {
+    for (const [code, source] of [[offline, told(2)], [told(2), offline], [told(undefined), told(2)]]) {
+      const { asked, ask } = serviceOf({ step: 2 });
+      assert.equal(await broughtForward(entry, { own: 2, ask, credential, code, source }), null);
+      assert.equal(asked.length, 1);
+    }
+  });
+
+  test('asks it where only the steps\' save changed the form\'s files since it opened', async () => {
+    const { asked, ask } = serviceOf({ step: 2, reached: 2, reachedAt: { [COMMIT]: 1 } });
+    await broughtForward(entry, { own: 2, at: [COMMIT], ask, credential, code: told(2), source: told(2) });
+    assert.equal(asked[0].address, `/_konzilo/steps?at=${COMMIT}`);
+    assert.equal(asked[1].body.from, 1);
+  });
+
+  test('reads the code\'s last step from the configuration as it now stands, and the source\'s from its record', async () => {
+    const configs = [];
+    const get = (konzilo, ok = true) => async (address, init) => {
+      configs.push([address, init.cache]);
+      return { ok, status: ok ? 200 : 404, json: async () => ({ backend: {}, konzilo }) };
+    };
+    assert.equal(await codeStepOf(get({ steps: 3 }))(), 3);
+    assert.equal(await codeStepOf(get({}))(), 0, 'a configuration names no step where the code has none');
+    await assert.rejects(codeStepOf(get({ steps: 3 }, false))());
+    assert.deepEqual(configs[0], ['./config.json', 'no-store']);
+    const reader = (text) => ({ text: async (path) => (path === 'migrations.json' ? text : null) });
+    assert.equal(await sourceStepOf(reader('{ "step": 2 }\n'))(), 2);
+    assert.equal(await sourceStepOf(reader(null))(), 0, 'a source with no record has been through no step');
+    await assert.rejects(sourceStepOf(reader('{ "step": "two" }'))());
+  });
+});
+
 describe('the Datasets page\'s save across a change of the site\'s code', () => {
   test('brings the file\'s text through the steps after the earlier of its own code\'s and the source\'s', async () => {
     const { asked, ask } = serviceOf({ step: 2, reached: 1 });
@@ -158,7 +231,7 @@ describe('the question to load the page again', () => {
   test('opens only once the save has gone in, with the words in focus and no button', async () => {
     const { shown, handlers, CMS } = pageOf();
     const { ask } = serviceOf({ step: 2 });
-    registerSteps(CMS, { konzilo: { steps: 1 } }, { ask, credential });
+    registerSteps(CMS, {}, { own: 1, ask, credential, code: told(2), source: told(2) });
     const brought = await handlers.preSave({ entry: entryOf({ path: 'articles/aaaaaaaaaaaa.md', data: { title: 'Lamps', body: '' } }) });
     assert.equal(brought.toJS().data.title, 'LAMPS');
     await new Promise((go) => setTimeout(go, 10));
@@ -174,7 +247,16 @@ describe('the question to load the page again', () => {
   test('is not asked after a save that needed nothing brought forward', async () => {
     const { shown, handlers, CMS } = pageOf();
     const { ask } = serviceOf({ step: 2 });
-    registerSteps(CMS, { konzilo: { steps: 2 } }, { ask, credential });
+    registerSteps(CMS, {}, { own: 2, ask, credential, code: told(2), source: told(2) });
+    assert.equal(await handlers.preSave({ entry: entryOf({ path: 'articles/aaaaaaaaaaaa.md', data: { title: 'Lamps', body: '' } }) }), undefined);
+    handlers.postSave({});
+    assert.equal(shown.length, 0);
+    delete globalThis.document;
+  });
+
+  test('is not asked, nor the save refused, on a site with no steps where the service cannot be asked', async () => {
+    const { shown, handlers, CMS } = pageOf();
+    registerSteps(CMS, {}, { ask: offline, credential, code: told(0), source: offline });
     assert.equal(await handlers.preSave({ entry: entryOf({ path: 'articles/aaaaaaaaaaaa.md', data: { title: 'Lamps', body: '' } }) }), undefined);
     handlers.postSave({});
     assert.equal(shown.length, 0);
