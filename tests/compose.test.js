@@ -94,6 +94,22 @@ test('says what every volume holds, and lists none that is gone', () => {
   assert.deepEqual([...listed].sort(), [...declared].sort());
 });
 
+// What an archive holds of each volume, a whole one and a scrubbed one (ADR 0006), so that a
+// volume added asks that question too.
+test('says what an archive holds of every volume', () => {
+  const table = read('compose/README.md').split('\n').filter((line) => /^\| `[a-z-]+` \|/.test(line) && line.split(' | ').length >= 4 && /^\| `[a-z-]+` \| (Authoritative|Derived|Transient|Secret)/.test(line));
+  assert.ok(table.length > 0);
+  for (const row of table) {
+    const cells = row.replace(/^\| | \|$/g, '').split(' | ');
+    assert.equal(cells.length, 5, row.slice(0, 40));
+    assert.match(cells[4], /^(Whole: |Nothing|The release in use)/, cells[0]);
+  }
+  const archive = (volume) => table.find((row) => row.startsWith(`| \`${volume}\` |`)).replace(/ \|$/, '').split(' | ').at(-1);
+  assert.match(archive('forgejo-data'), /^Whole: .*scrubbed: /);
+  assert.match(archive('service-data'), /^Whole: .*scrubbed: /);
+  assert.match(archive('state'), /^Whole: all of it; scrubbed: nothing$/);
+});
+
 // The data sources' settings, a secret one among them, their state, runs and failures are in the
 // service's data alone, which the archive carries (ADR 0006), so the guide says so where it says
 // what the archive must carry.

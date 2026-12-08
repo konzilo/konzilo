@@ -1,0 +1,99 @@
+// A site's Compose project, as the `konzilo` command sees it from the machine whose Docker runs it:
+// what `docker compose config` resolves in the site's folder, with the machine's own settings, and
+// the few things the command asks of Docker. It reaches a volume only through a throwaway container
+// with no network, which mounts what it needs, and no container gets Docker's socket (ADR 0005).
+
+import { spawn, spawnSync } from 'node:child_process';
+
+import { isLocalName } from '../local-names.js';
+
+// The volumes an archive takes something of (compose/README.md, What each volume holds): Forgejo's
+// data and the service's, which are authoritative, the seed's `state`, which a whole archive
+// carries, and the releases, of which it carries the one in use.
+export const CARRIED = Object.freeze(['forgejo-data', 'service-data', 'state', 'site-public']);
+
+// The origins the site answers on, as its builder is given them, in the order of its hosts.
+const ORIGINS = ['KONZILO_SITE_ORIGIN', 'KONZILO_ADMIN_ORIGIN', 'KONZILO_FORGEJO_ORIGIN', 'KONZILO_PREVIEW_ORIGIN'];
+
+// What the resolved configuration `config`, as `docker compose config --format json` gives it,
+// says of the project: its name, the site's, each volume's name in Docker by its name in the
+// project, the core's image and Forgejo's, the version of Forgejo it pins, the hosts the site
+// answers on and whether they are a local copy's (ADR 0002), and the file the instance's password
+// is read from.
+export function projectOf(config) {
+  const { builder, forgejo, seed } = config.services ?? {};
+  if (!builder || !forgejo || !seed) throw new Error('This folder\'s Compose project is not a Konzilo site: it has no builder, Forgejo or seed. Run the command in the site\'s folder.');
+  const volumes = Object.fromEntries(Object.entries(config.volumes ?? {}).map(([name, volume]) => [name, volume?.name ?? `${config.name}_${name}`]));
+  const forgejoVersion = /:(\d+\.\d+\.\d+)(?:-[a-z]+)?(?:@|$)/.exec(forgejo.image)?.[1];
+  if (!forgejoVersion) throw new Error(`Forgejo's image, ${forgejo.image}, names no version`);
+  const hosts = [...new Set(ORIGINS.map((name) => builder.environment?.[name]).filter(Boolean).map((origin) => new URL(origin).hostname))];
+  return {
+    name: config.name,
+    site: seed.environment?.KONZILO_SITE ?? config.name,
+    volumes,
+    images: { core: builder.image, forgejo: forgejo.image },
+    forgejo: forgejoVersion,
+    hosts,
+    local: hosts.length > 0 && hosts.every(isLocalName),
+    instancePassword: config.secrets?.['instance-password']?.file ?? null,
+  };
+}
+
+// A command's failure, with what it said.
+const failed = (what, { status, stderr }) => new Error(`${what} failed (${status}): ${String(stderr ?? '').trim()}`);
+
+// Docker, as the command uses it, from the site's folder `folder` with the environment `env`: the
+// project's own commands, and throwaway containers.
+export function dockerOf({ folder, env = process.env }) {
+  const sync = (args, { input } = {}) => {
+    const done = spawnSync('docker', args, { cwd: folder, env, input, maxBuffer: 1 << 28 });
+    if (done.error) throw done.error;
+    return done;
+  };
+  const must = (args, options) => {
+    const done = sync(args, options);
+    if (done.status !== 0) throw failed(`docker ${args.slice(0, 2).join(' ')}`, done);
+    return done.stdout.toString();
+  };
+  // The arguments of a throwaway container: removed when it ends, with no network, with each of
+  // `volumes`, by its name in Docker, at its path.
+  const throwaway = ({ image, volumes = {}, user, entrypoint, interactive = false, command }) => [
+    'run', '--rm', '--network', 'none', ...(interactive ? ['-i'] : []),
+    ...(user ? ['--user', user] : []),
+    ...(entrypoint !== undefined ? ['--entrypoint', entrypoint] : []),
+    ...Object.entries(volumes).flatMap(([volume, path]) => ['--volume', `${volume}:${path}`]),
+    image, ...command,
+  ];
+  return {
+    // The project as `docker compose config` resolves it.
+    project: () => projectOf(JSON.parse(must(['compose', 'config', '--format', 'json']))),
+    compose: (...args) => must(['compose', ...args]),
+    // The volumes of `names` that Docker has.
+    existing(names) {
+      const listed = new Set(must(['volume', 'ls', '--format', '{{.Name}}']).split('\n'));
+      return names.filter((name) => listed.has(name));
+    },
+    // A volume of the project, made as Compose makes one, so that `docker compose down --volumes`
+    // removes it.
+    createVolume: (project, volume, name) => must(['volume', 'create', '--label', `com.docker.compose.project=${project}`, '--label', `com.docker.compose.volume=${volume}`, name]),
+    removeVolume: (name) => must(['volume', 'rm', name]),
+    // Runs a throwaway container to its end, `input` its standard input, and gives what it wrote.
+    run: (options) => must(throwaway({ ...options, interactive: options.input !== undefined }), { input: options.input }),
+    // Starts a throwaway container, and gives the child process, its streams piped.
+    start: (options) => spawn('docker', throwaway({ ...options, interactive: true }), { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] }),
+  };
+}
+
+// Waits for `child` to end, and gives what it wrote on its standard error, or throws, saying it.
+export function ended(child, what) {
+  const said = [];
+  child.stderr.on('data', (chunk) => said.push(chunk));
+  return new Promise((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', (status) => {
+      const text = Buffer.concat(said).toString();
+      if (status === 0) resolve(text);
+      else reject(new Error(`${what} failed (${status}): ${text.trim()}`));
+    });
+  });
+}

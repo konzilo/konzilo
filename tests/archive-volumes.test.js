@@ -1,0 +1,104 @@
+// What an export and an import do inside a throwaway container, against folders as the volumes
+// hold them: a purge that waits, runs or is unfinished named; the builds held as a purge holds them,
+// waiting for a build that runs, and let go only where the export held them; the service's data
+// copied whole while it is written in WAL mode; and a release made the one in use.
+
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { after, test } from 'node:test';
+
+import { buildControl } from '../src/build/record.js';
+import { purgeControl } from '../src/purge/control.js';
+import { copyServiceData, holdBuilds, purgeStanding, releaseBuilds, releaseInUse, useRelease } from '../src/archive/volumes.js';
+
+const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-volumes-'));
+after(() => rmSync(folder, { recursive: true, force: true }));
+let made = 0;
+const fresh = () => {
+  const path = join(folder, String((made += 1)));
+  mkdirSync(path);
+  return path;
+};
+
+test('names a purge that waits, runs or is unfinished, and none where none does', () => {
+  const shared = fresh();
+  const control = purgeControl(shared);
+  assert.equal(purgeStanding(shared).standing, null);
+  control.writePurgeState({ id: 'p0', state: 'done', at: '2026-12-08T09:00:00Z' });
+  assert.equal(purgeStanding(shared).standing, null, 'one done is none');
+  const before = purgeStanding(shared).snapshot;
+  control.askPurge({ id: 'p1', path: 'articles/gone.md', course: 'anyway' });
+  assert.deepEqual({ ...purgeStanding(shared), snapshot: undefined }, { standing: 'waits', what: 'articles/gone.md', snapshot: undefined });
+  assert.notEqual(purgeStanding(shared).snapshot, before, 'a purge since is told by the snapshot');
+  control.writePurgeState({ id: 'p1', state: 'running', at: '2026-12-08T09:01:00Z' });
+  assert.equal(purgeStanding(shared).standing, 'runs');
+  control.writeProgress({ id: 'p1', request: { id: 'p1', path: 'articles/gone.md' }, steps: ['planned', 'source'] });
+  control.takePurgeRequest('p1');
+  control.writePurgeState({ id: 'p1', state: 'unfinished', at: '2026-12-08T09:02:00Z' });
+  assert.deepEqual({ ...purgeStanding(shared), snapshot: undefined }, { standing: 'unfinished', what: 'articles/gone.md', snapshot: undefined });
+  const passage = fresh();
+  purgeControl(passage).askPurge({ id: 'p2', passage: 'a secret', course: 'wait' });
+  assert.equal(purgeStanding(passage).what, 'a passage');
+});
+
+test('holds the builds, waits for the one that runs, and lets go only of its own mark', async () => {
+  const shared = fresh();
+  const control = buildControl(shared);
+  control.building(true);
+  let waited = 0;
+  const { held } = await holdBuilds(shared, { every: 1, sleep: async () => {
+    waited += 1;
+    if (waited === 3) control.building(false);
+  } });
+  assert.equal(held, true);
+  assert.equal(waited, 3);
+  assert.equal(control.buildsHeld(), true);
+  releaseBuilds(shared);
+  assert.equal(control.buildsHeld(), false);
+
+  control.holdBuilds();
+  assert.deepEqual(await holdBuilds(shared), { held: false }, 'a purge\'s mark is the purge\'s');
+  assert.equal(control.buildsHeld(), true);
+});
+
+test('gives up on a build that runs too long, and takes its mark away', async () => {
+  const shared = fresh();
+  const control = buildControl(shared);
+  control.building(true);
+  let clock = 0;
+  await assert.rejects(holdBuilds(shared, { within: 10, sleep: async () => {
+    clock += 6;
+  }, now: () => clock }), /longer than an export waits/);
+  assert.equal(control.buildsHeld(), false);
+});
+
+test('copies the service\'s data whole while it is written in WAL mode', async () => {
+  const data = fresh();
+  const database = new DatabaseSync(join(data, 'service.sqlite'));
+  database.exec('PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; CREATE TABLE submission (id INTEGER PRIMARY KEY, fields TEXT) STRICT;');
+  database.exec("INSERT INTO submission (fields) VALUES ('[{\"name\":\"message\",\"value\":\"Hello\"}]')");
+  database.exec('PRAGMA user_version = 12');
+  await copyServiceData(join(data, 'service.sqlite'), join(data, 'copy.sqlite'));
+  database.close();
+  const copy = new DatabaseSync(join(data, 'copy.sqlite'), { readOnly: true });
+  assert.equal(copy.prepare('SELECT count(*) AS n FROM submission').get().n, 1);
+  assert.equal(copy.prepare('PRAGMA user_version').get().user_version, 12);
+  copy.close();
+});
+
+test('makes a release the one in use, with the link its rules name its pages by', () => {
+  const public_ = fresh();
+  assert.equal(releaseInUse(public_), null);
+  const release = join(public_, 'releases/20261208T093805Z-imported');
+  mkdirSync(join(release, 'pages'), { recursive: true });
+  writeFileSync(join(release, 'pages/index.html'), '<!doctype html>');
+  writeFileSync(join(release, 'web-rules.caddy'), 'root * {args[0]}/by-rules/394aaed9f70ea6c3/pages\nheader {\n}\n');
+  assert.equal(useRelease(public_, '20261208T093805Z-imported'), '394aaed9f70ea6c3');
+  assert.equal(releaseInUse(public_), '20261208T093805Z-imported');
+  assert.equal(readlinkSync(join(public_, 'by-rules/394aaed9f70ea6c3')), '../releases/20261208T093805Z-imported');
+  assert.equal(readFileSync(join(public_, 'current/pages/index.html'), 'utf8'), '<!doctype html>');
+  assert.equal(existsSync(join(public_, 'current.new')), false);
+});

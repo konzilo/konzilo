@@ -1,0 +1,258 @@
+// `konzilo export` (ADR 0006): one archive of a site's Compose project while it runs, its site, its
+// release in use or both. Each part is taken by a step of its own, into a folder of parts, and the
+// archive is written from that folder once every part is there:
+//
+//   the site repository   the site's folder, by `git bundle`, refused with changes Git tracks
+//   Forgejo's data        copied while Forgejo is paused, so that a save waits rather than fails,
+//                         then its database written by `VACUUM INTO` and each repository bundled
+//                         (forgejo-data.js) once it runs again
+//   the service's data    copied by SQLite's backup API while both its roles run
+//   `state`               the seed's keys and the instance's token, in a whole archive
+//   the release in use    what `current` points to
+//
+// While the site's parts are taken, the builds are held back by the mark a purge holds them by
+// (ADR 0078), and an export is refused while a purge waits, runs or is unfinished, or where one
+// began while it copied. It reaches each volume through a throwaway container of the core's own
+// image with no network (compose-project.js, in-container.js).
+
+import { createWriteStream } from 'node:fs';
+import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+
+import { dockerOf, ended } from './compose-project.js';
+import { extractTar, walk } from './files.js';
+import { forgejoParts } from './forgejo-data.js';
+import { archiveName, writeArchive } from './index.js';
+import { instructionOf } from './instruction.js';
+import { bundleSite, trackedChanges } from './site-repository.js';
+import { CORE_VERSION } from './version.js';
+
+// An export the operator can act on, said in plain words.
+export class ExportRefusal extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'ExportRefusal';
+  }
+}
+
+// The command of in-container.js in the core's image.
+const inContainer = (...args) => ['node', '/konzilo/src/archive/in-container.js', ...args];
+
+// What of Forgejo's volume is copied while it is paused: its database with its log, its
+// repositories, its LFS objects, its pictures, its settings for its keys and its OAuth signing key.
+// What it makes again, its indexes, queues and hooks, is left.
+const FORGEJO_COPIED = ['data/gitea.db', 'data/gitea.db-wal', 'data/gitea.db-shm', 'data/gitea.db-journal', 'git/repositories', 'git/lfs', 'data/avatars', 'data/repo-avatars', 'custom/conf/app.ini', 'jwt'];
+const FORGEJO_COPY = [
+  'set -eu',
+  'echo ready >&2',
+  'read go',
+  'mkdir /tmp/copy',
+  'cd /var/lib/gitea',
+  `for path in ${FORGEJO_COPIED.join(' ')}; do if [ -e "$path" ]; then cp -a --parents "$path" /tmp/copy/; fi; done`,
+  'echo copied >&2',
+  'tar --format=pax -c -C /tmp/copy .',
+].join('\n');
+
+// Resolves once `child` has written `line` on its standard error, and refuses where it ends first.
+function said(child, line) {
+  return new Promise((resolve_, reject) => {
+    let text = '';
+    const listen = (chunk) => {
+      text += chunk.toString();
+      if (text.split('\n').includes(line)) {
+        child.stderr.off('data', listen);
+        resolve_();
+      }
+    };
+    child.stderr.on('data', listen);
+    child.on('close', () => reject(new Error(`Copying Forgejo's data stopped: ${text.trim()}`)));
+  });
+}
+
+const json = (text) => JSON.parse(text.trim().split('\n').at(-1));
+
+// The order the parts go into the archive in, by where they lie: the site's code, Forgejo's data,
+// the service's, `state`, then the release.
+const ORDER = ['site.bundle', 'forgejo/forgejo.db', 'forgejo/', 'service/', 'state/', 'release/'];
+const rank = (path) => ORDER.findIndex((start) => (start.endsWith('/') ? path.startsWith(start) : path === start));
+
+// The steps that take the parts, each into `parts`, the folder of parts, from `context`:
+// { folder, docker, project, parts, kind, onPaused, guard }, `guard(undo)` keeping what undoes
+// what a step holds should the export be stopped, until the remover it gives is called.
+export const steps = {
+  async siteRepository({ folder, parts }) {
+    await bundleSite(folder, join(parts, 'site.bundle'));
+  },
+
+  async forgejo({ docker, project, parts, kind, onPaused, guard }) {
+    const raw = join(parts, '..', 'forgejo-copy');
+    const child = docker.start({ image: project.images.core, volumes: { [project.volumes['forgejo-data']]: '/var/lib/gitea:ro' }, entrypoint: 'sh', command: ['-c', FORGEJO_COPY] });
+    const done = ended(child, 'Copying Forgejo\'s data');
+    const unpacked = extractTar(child.stdout, raw);
+    // Each is waited for below, or its failure is the one thrown.
+    done.catch(() => {});
+    unpacked.catch(() => {});
+    const running = docker.compose('ps', '--status', 'running', '--services').split('\n').includes('forgejo');
+    try {
+      await said(child, 'ready');
+      if (running) docker.compose('pause', 'forgejo');
+      const unpause = () => docker.compose('unpause', 'forgejo');
+      const unguard = running ? guard(unpause) : () => {};
+      try {
+        if (running) await onPaused();
+        child.stdin.end('go\n');
+        await said(child, 'copied');
+      } finally {
+        unguard();
+        if (running) unpause();
+      }
+    } catch (error) {
+      child.kill();
+      throw error;
+    }
+    await Promise.all([done, unpacked]);
+    await forgejoParts(raw, parts, { keys: kind === 'whole' });
+    await rm(raw, { recursive: true, force: true });
+  },
+
+  async service({ docker, project, parts }) {
+    const child = docker.start({ image: project.images.core, volumes: { [project.volumes['service-data']]: '/service-data' }, command: inContainer('service-copy') });
+    child.stdin.end();
+    await mkdir(join(parts, 'service'), { recursive: true });
+    await Promise.all([pipeline(child.stdout, createWriteStream(join(parts, 'service/service.sqlite'))), ended(child, 'Copying the service\'s data')]);
+  },
+
+  async state({ docker, project, parts }) {
+    await tarOf(docker, project, { [project.volumes.state]: '/state' }, '/state', join(parts, 'state'), 'Copying the seed\'s state');
+  },
+
+  async release({ docker, project, parts }) {
+    const { name } = json(docker.run({ image: project.images.core, volumes: { [project.volumes['site-public']]: '/public' }, command: inContainer('release-name') }));
+    if (name === null) throw new ExportRefusal('The site has no release yet: start it, and export once its first build is done.');
+    await tarOf(docker, project, { [project.volumes['site-public']]: '/public' }, `/public/releases/${name}`, join(parts, 'release'), 'Copying the release in use');
+  },
+};
+
+// Unpacks, into `into`, what the folder `from` holds in a throwaway container with `volumes`.
+async function tarOf(docker, project, volumes, from, into, what) {
+  const child = docker.start({ image: project.images.core, volumes, command: ['tar', '--format=pax', '-c', '-C', from, '.'] });
+  child.stdin.end();
+  await Promise.all([extractTar(child.stdout, into), ended(child, what)]);
+}
+
+// Holds the builds back, refusing where a purge waits, runs or is unfinished, and gives what lets
+// them go again and checks that no purge began meanwhile.
+function holdBuilds(docker, project) {
+  const volumes = { [project.volumes['build-control']]: '/control', [project.volumes['purge-control']]: '/purge-control' };
+  const answer = json(docker.run({ image: project.images.core, volumes, command: inContainer('hold') }));
+  if (answer.refused) throw new ExportRefusal(purgeRefusal(answer.refused));
+  return {
+    unchanged() {
+      const now = json(docker.run({ image: project.images.core, volumes, command: inContainer('standing') }));
+      if (now.snapshot !== answer.snapshot) throw new ExportRefusal(now.standing ? purgeRefusal(now) : 'A purge ran while the archive was made, so the archive may hold what it took. Export again.');
+    },
+    release() {
+      if (answer.held) docker.run({ image: project.images.core, volumes, command: inContainer('release-builds') });
+    },
+  };
+}
+
+function purgeRefusal({ standing, what }) {
+  const purge = what === 'a passage' ? 'The purge of a passage' : `The purge of ${what}`;
+  if (standing === 'waits') return `${purge} waits to run, and an archive made now would hold what it is to take. Export once it is done, as the Purge page says.`;
+  if (standing === 'runs') return `${purge} runs, and an archive made now would hold half of it. Export once it is done, as the Purge page says.`;
+  return `${purge} is unfinished, and an archive made now would hold a purge no import can finish. Finish it on the Purge page, and export then.`;
+}
+
+// Where the archive goes: `file`, or, where it names a folder or nothing, a file in that folder,
+// or the current one, by the archive's own name.
+async function targetOf(file, site, made) {
+  if (file === undefined) return resolve(archiveName(site, made));
+  const found = await stat(file).catch(() => null);
+  if (found?.isDirectory()) return resolve(file, archiveName(site, made));
+  if (found) throw new ExportRefusal(`${file} exists already, and an export never writes over a file.`);
+  return resolve(file);
+}
+
+// Writes an archive of the site in `folder`, its Compose project's, and gives { file, manifest }.
+// `holds`: ['site'], ['release'] or both. `kind`: `whole`, where the site is held. `file`: where
+// it goes, as targetOf() takes it. `onPaused`: what runs while Forgejo is paused, before its data
+// is copied. `log`: a line for the operator.
+export async function exportSite({ folder, file, holds, kind, docker = dockerOf({ folder }), made = new Date(), onPaused = async () => {}, log = () => {} }) {
+  const site = holds.includes('site');
+  const project = docker.project();
+  if (site) {
+    const changes = await trackedChanges(folder);
+    if (changes.length > 0) throw new ExportRefusal(`The site's folder has changes Git tracks and no commit holds, which an archive would leave out: ${changes.join(', ')}. Commit them, or set them aside, and export again.`);
+  }
+  const target = await targetOf(file, project.site, made);
+  const work = await mkdtemp(join(tmpdir(), 'konzilo-export-'));
+  const parts = join(work, 'parts');
+  // What undoes what the export holds, Forgejo paused and the builds held back, should it be
+  // stopped by a signal, so that a stopped export leaves neither.
+  const undoing = new Set();
+  const guard = (undo) => {
+    undoing.add(undo);
+    return () => undoing.delete(undo);
+  };
+  const stopped = (signal) => {
+    for (const undo of [...undoing].reverse()) {
+      try {
+        undo();
+      } catch {
+        // The next goes on.
+      }
+    }
+    process.kill(process.pid, signal);
+  };
+  process.once('SIGINT', stopped);
+  process.once('SIGTERM', stopped);
+  const context = { folder, docker, project, parts, kind, onPaused, guard };
+  try {
+    await mkdir(parts);
+    if (site) {
+      log('Holding the builds back');
+      const held = holdBuilds(docker, project);
+      const unguard = guard(() => held.release());
+      try {
+        log('Bundling the site repository');
+        await steps.siteRepository(context);
+        log('Copying Forgejo\'s data, with Forgejo paused');
+        await steps.forgejo(context);
+        held.unchanged();
+        log('Copying the service\'s data');
+        await steps.service(context);
+        if (kind === 'whole') await steps.state(context);
+        if (holds.includes('release')) await steps.release(context);
+      } finally {
+        unguard();
+        held.release();
+      }
+    } else {
+      await steps.release(context);
+    }
+    const listed = [];
+    for await (const entry of walk(parts)) if (!entry.folder) listed.push({ path: entry.path, file: join(parts, entry.path) });
+    listed.sort((a, b) => rank(a.path) - rank(b.path) || (a.path < b.path ? -1 : 1));
+    log(`Writing ${target}`);
+    const manifest = await writeArchive(target, {
+      kind: site ? kind : 'release',
+      holds,
+      ...(site ? { visitorsLeftOnServer: false } : {}),
+      site: project.site,
+      made,
+      core: CORE_VERSION,
+      forgejo: project.forgejo,
+      hosts: project.hosts,
+      instruction: instructionOf,
+      parts: listed,
+    });
+    return { file: target, manifest };
+  } finally {
+    process.off('SIGINT', stopped);
+    process.off('SIGTERM', stopped);
+    await rm(work, { recursive: true, force: true });
+  }
+}

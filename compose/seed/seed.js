@@ -27,6 +27,7 @@ import { enrolSecondFactor, must } from '../../src/forgejo.js';
 import { FEED_READER } from '../../src/format/feed-post.js';
 import { sourceAccount } from '../../src/format/source-post.js';
 import { ACCOUNT_NAME, CORE_ACCOUNTS, passwordFilesOf, peopleOf, seedPeople, sourceTokenFile } from '../../src/people.js';
+import { keepMachineAccount } from '../../src/machine-account.js';
 import { keepPurgesProtected } from '../../src/purge/record.js';
 import { keepClient, keepHook } from '../../src/seed-addresses.js';
 import { GIT_ATTRIBUTES, keepLfsAttributes } from '../../src/source-attributes.js';
@@ -174,23 +175,16 @@ async function pushDemoContent(token) {
 }
 
 // A machine's account and credential, in a volume of its own, so that it holds nothing else of
-// what the seed knows. Its password nobody keeps, since this token is all it is for.
-async function machineAccount(call, { name, tokenFile, scopes, keyFile = `${name}-totp`, grant }) {
-  if (existsSync(tokenFile)) return;
-  const password = randomBytes(24).toString('base64url');
-  must(`making the account ${name}`, await call('POST', '/admin/users', {
-    username: name,
-    email: `${name}@localhost.invalid`,
-    password,
-    must_change_password: false,
-    send_notify: false,
-    visibility: 'private',
-  }), 201);
-  const key = await enrol(name, password, keyFile);
-  await grant();
-  const { sha1 } = must(`making the token of ${name}`, await request(`/users/${name}/tokens`, { name, scopes }, basic(name, password), totp(key)), 201);
-  writeFileSync(tokenFile, `${sha1}\n`, { mode: 0o600 });
-}
+// what the seed knows (src/machine-account.js): made once, and made again for an account Forgejo
+// has already where its token is gone, as after an import.
+const machineAccount = (call, options) => keepMachineAccount({
+  call,
+  enrol,
+  // Named apart from any the account had, since Forgejo takes a token's name once per account.
+  token: async (name, password, key, scopes) => must(`making the token of ${name}`, await request(`/users/${name}/tokens`, { name: `${name}-${randomBytes(4).toString('hex')}`, scopes }, basic(name, password), totp(key)), 201).sha1,
+  exists: existsSync,
+  write: (file, text) => writeFileSync(file, text, { mode: 0o600 }),
+}, options);
 
 // A team that has this one repository and no other, so that the people in it never reach the
 // content repository, which only a build writes (ADR 0001).

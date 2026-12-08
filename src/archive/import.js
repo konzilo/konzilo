@@ -1,0 +1,151 @@
+// `konzilo import` (ADR 0006): makes a site's Compose project, the one of the folder it is run in,
+// the site an archive holds, under the importing machine's own settings, its hosts, ports and
+// secrets. It reads the archive whole and refuses what it cannot take before it changes anything:
+// an archive it cannot read (index.js), one of the release alone, one of another site, a whole
+// archive of a local copy on a host that is not one, and a project that holds data, unless told to
+// replace it. Then each volume is filled by a step of its own, through a throwaway container with
+// no network:
+//
+//   Forgejo's data   its database, each repository made bare from its bundle, its LFS objects,
+//                    its pictures and, in a whole archive, its keys (forgejo-data.js); then
+//                    Forgejo's own setup writes its settings and its database is brought up to
+//                    date, and the instance's account takes this machine's instance password
+//   the service's    its SQLite, which its first start brings up to date (src/service/store.js)
+//   `state`          the seed's keys and the instance's token, in a whole archive
+//   the release      made the one in use, so that the site answers before its first build
+//
+// No hook comes from the archive: Forgejo writes its own as it starts.
+
+import { readFile, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
+import { isLocalName } from '../local-names.js';
+import { CARRIED, dockerOf, ended } from './compose-project.js';
+import { folderTar } from './files.js';
+import { forgejoVolume, IMPORT_FOLDER } from './forgejo-data.js';
+import { readArchive } from './index.js';
+import { bundleHead, holdsCommit } from './site-repository.js';
+import { CORE_VERSION } from './version.js';
+
+// An import the operator can act on, said in plain words.
+export class ImportRefusal extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'ImportRefusal';
+  }
+}
+
+// Forgejo's setup of the volume it is handed as a tar: its settings written as its first start
+// writes them, with the archive's keys, its database brought up to date, and the instance's
+// account given this machine's instance password, by Forgejo's own commands, as init.sh makes it.
+// What it says goes where a failure is told.
+const FORGEJO_SETUP = [
+  'set -eu',
+  'exec >&2',
+  'cd /var/lib/gitea',
+  'tar -x -f -',
+  `for key in ${IMPORT_FOLDER}/keys/*; do if [ -e "$key" ]; then export "FORGEJO__$(basename "$key")__FILE=/var/lib/gitea/$key"; fi; done`,
+  // Installed, as the project's own settings say at every start.
+  'export FORGEJO__security__INSTALL_LOCK=true',
+  '/usr/local/bin/docker-setup.sh',
+  'forgejo migrate',
+  `forgejo admin user change-password --username konzilo --password "$(cat ${IMPORT_FOLDER}/instance-password)" --must-change-password=false`,
+  `rm -rf ${IMPORT_FOLDER}`,
+].join('\n');
+
+// The name the release in use takes, by the moment the archive was made, before any build's.
+const releaseName = (made) => `${made.replaceAll(/[-:]/g, '')}-imported`;
+
+// Hands what `from` holds, as a tar, to a throwaway container with `options`, and waits for it.
+async function fill(docker, options, from, what) {
+  const child = docker.start(options);
+  child.stdout.resume();
+  // The container's own failure says more than the pipe it broke.
+  const [handed, done] = await Promise.allSettled([pipeline(Readable.from(folderTar(from)), child.stdin), ended(child, what)]);
+  if (done.status === 'rejected') throw done.reason;
+  if (handed.status === 'rejected') throw handed.reason;
+}
+
+// The steps that fill the volumes, with `context`: { docker, project, read, work, manifest },
+// `read` the folder the archive was read into, and `work` the folder Forgejo's volume was made in.
+export const steps = {
+  async forgejo({ docker, project, work }) {
+    await fill(docker, { image: project.images.forgejo, volumes: { [project.volumes['forgejo-data']]: '/var/lib/gitea' }, entrypoint: 'sh', command: ['-c', FORGEJO_SETUP] }, join(work, 'forgejo-data'), 'Making Forgejo\'s data');
+  },
+
+  async service({ docker, project, read }) {
+    await fill(docker, { image: project.images.core, volumes: { [project.volumes['service-data']]: '/service-data' }, command: ['tar', '-x', '-f', '-', '-C', '/service-data'] }, join(read, 'service'), 'Putting the service\'s data back');
+  },
+
+  async state({ docker, project, read }) {
+    await fill(docker, { image: project.images.core, volumes: { [project.volumes.state]: '/state' }, command: ['sh', '-c', 'tar -x -f - -C /state && chmod -R go= /state'] }, join(read, 'state'), 'Putting the seed\'s state back');
+  },
+
+  async release({ docker, project, read, manifest }) {
+    const name = releaseName(manifest.made);
+    const script = `mkdir -p /public/releases/${name} && tar -x -f - -C /public/releases/${name} && node /konzilo/src/archive/in-container.js use-release ${name}`;
+    await fill(docker, { image: project.images.core, volumes: { [project.volumes['site-public']]: '/public' }, command: ['sh', '-c', script] }, join(read, 'release'), 'Putting the release in use back');
+  },
+};
+
+// What refuses `manifest`, as read, for `project`, the importing folder's, or null. `bundled`:
+// whether the folder holds the commit the archive's site repository is at.
+export function refusalOf(manifest, project, { bundled }) {
+  if (!manifest.holds.includes('site')) return 'This archive holds the release in use alone, the site\'s published pages, and cannot be imported. Put release/pages on any static web host, as its README.md says.';
+  if (manifest.site !== project.site) return `This archive is of the site ${manifest.site}, and this folder is the site ${project.site}'s. Clone the archive's own site repository, git clone site.bundle, and import it there.`;
+  if (!bundled) return `This folder's site repository is not the one the archive was made of: it lacks the commit the archive's is at. Clone the archive's own, git clone site.bundle, and import it there.`;
+  if (manifest.kind === 'whole' && manifest.hosts.every(isLocalName) && !project.local) {
+    return `This whole archive is of a local copy, whose passwords are in its site repository for anyone to read, and this site answers on ${project.hosts.join(', ')}, which is no local copy. Export the local copy scrubbed, so that people set new passwords here.`;
+  }
+  return null;
+}
+
+// Imports the archive `file` into the Compose project of the site's folder `folder`, and gives its
+// manifest. `replace`: whether a project that holds data is stopped and its volumes removed first.
+export async function importSite({ folder, file, replace = false, docker = dockerOf({ folder }), log = () => {} }) {
+  const project = docker.project();
+  const work = await mkdtemp(join(tmpdir(), 'konzilo-import-'));
+  try {
+    const read = join(work, 'archive');
+    log(`Reading ${file}`);
+    const manifest = await readArchive(resolve(file), { into: read, core: CORE_VERSION, forgejo: project.forgejo });
+    const bundled = manifest.holds.includes('site') && await holdsCommit(folder, await bundleHead(join(read, 'site.bundle'), work));
+    const refusal = refusalOf(manifest, project, { bundled });
+    if (refusal) throw new ImportRefusal(refusal);
+    const volumes = Object.values(project.volumes);
+    const existing = docker.existing(volumes);
+    if (existing.length > 0 && !replace) {
+      throw new ImportRefusal(`This site's Compose project, ${project.name}, holds data already, in ${existing.join(', ')}. Give --replace to stop it and replace its data with the archive's, or import into a project of its own.`);
+    }
+    if (!project.instancePassword) throw new ImportRefusal('This site\'s Compose project names no instance password, instance-password, among its secrets.');
+    const instancePassword = await readFile(project.instancePassword, 'utf8').then((text) => text.trim(), () => null);
+    if (!instancePassword) throw new ImportRefusal(`The instance password, ${project.instancePassword}, cannot be read. Put it there, and import again.`);
+    const forgejo = join(work, 'forgejo-data');
+    await forgejoVolume(read, forgejo);
+    await mkdir(join(forgejo, IMPORT_FOLDER), { recursive: true });
+    await writeFile(join(forgejo, IMPORT_FOLDER, 'instance-password'), instancePassword);
+
+    // Nothing is changed before this point.
+    if (existing.length > 0) {
+      log(`Stopping ${project.name} and removing its data`);
+      docker.compose('down', '--volumes', '--remove-orphans');
+      for (const name of docker.existing(volumes)) docker.removeVolume(name);
+    }
+    log('Building the core\'s image');
+    docker.compose('build', 'seed');
+    for (const volume of CARRIED) docker.createVolume(project.name, volume, project.volumes[volume]);
+    const context = { docker, project, read, work, manifest };
+    log('Making Forgejo\'s data');
+    await steps.forgejo(context);
+    log('Putting the service\'s data back');
+    await steps.service(context);
+    if (manifest.kind === 'whole') await steps.state(context);
+    if (manifest.holds.includes('release')) await steps.release(context);
+    return manifest;
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}
