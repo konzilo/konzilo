@@ -220,6 +220,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Scrubbed archive**: An archive with nothing in it that logs in, resets a login or opens something, so that people set new passwords where it is imported: for leaving, handover and a move to a server. It keeps the customer's data, visitors' submissions and consent records among them unless the export leaves them on the server. _Avoid_: clean export, anonymised archive.
 
+**Manifest**: An archive's first member, `konzilo-archive.json`, which says the archive's format, its kind, what it holds, the core and the Forgejo that made it, and every part's size and SHA-256, by which a reading checks the archive whole before it takes anything from it. _Avoid_: index, table of contents.
+
 ## Body elements
 
 **Internal link**: A link to another post, or to a term's page, that an editor chooses by search; held by ID in source, written as its target's current public address. _Avoid_: relative link.
