@@ -168,8 +168,10 @@ const quoted = (name) => `"${name.replaceAll('"', '""')}"`;
 // Scrubs the SQLite file `file` in place by `list`, `context` handed to a table's own function,
 // which may give { unknown }, the places in its rows its own list does not name: gives { unknown },
 // the tables `list` does not name and those places, in which case nothing is changed. The
-// statistics ANALYZE writes, `sqlite_stat1` and `sqlite_stat4`, go too, since `VACUUM INTO` keeps
-// them, and `sqlite_stat4` holds samples of each index's keys, which may be what a table lost.
+// statistics ANALYZE writes go too, since `VACUUM INTO` keeps them: `sqlite_stat1`, and
+// `sqlite_stat4` where the SQLite that ran ANALYZE was built with STAT4, which holds samples of
+// each index's keys, which may be what a table lost. Each is dropped by its name's prefix, so that
+// a file analysed by one build of SQLite is scrubbed by any.
 function scrub(file, list, context = {}) {
   const database = new DatabaseSync(file);
   const written = `${file}.scrubbed`;

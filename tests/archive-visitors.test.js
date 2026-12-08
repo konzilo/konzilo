@@ -15,6 +15,7 @@ import { readArchive, writeArchive } from '../src/archive/index.js';
 import { scrubServiceData } from '../src/archive/scrub.js';
 import { openStore } from '../src/service/store.js';
 import { secretsInFile } from './lib/secrets.js';
+import { STAT4, WITHOUT_STAT4 } from './lib/sqlite.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-visitors-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -126,18 +127,34 @@ test('the export refuses a table of the service\'s it does not know, which may h
     && /whether it holds visitors' data/.test(error.message) && /src\/archive\/scrub\.js/.test(error.message) && !error.message.endsWith('.'));
 });
 
-test('leaving visitors\' data out leaves out the statistics ANALYZE writes, whose samples hold consent IDs', async () => {
+// The statistics ANALYZE writes, by name, in the SQLite in `file`.
+function statisticsOf(file) {
+  const database = new DatabaseSync(file, { readOnly: true });
+  try {
+    return database.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'sqlite\\_stat%' ESCAPE '\\'").all().map(({ name }) => name);
+  } finally {
+    database.close();
+  }
+}
+
+test('leaving visitors\' data out leaves out the statistics ANALYZE writes', async () => {
+  const { parts: at, file } = parts();
+  const database = new DatabaseSync(file);
+  database.exec('ANALYZE');
+  database.close();
+  assert.ok(statisticsOf(file).includes('sqlite_stat1'), 'the statistics are there to begin with');
+  await steps.visitors({ parts: at });
+  assert.deepEqual(statisticsOf(file), []);
+  assert.deepEqual(secretsInFile(file, VISITORS), []);
+});
+
+test('leaving visitors\' data out leaves out sqlite_stat4, whose samples hold consent IDs', { skip: STAT4 ? false : WITHOUT_STAT4 }, async () => {
   const { parts: at, file } = parts();
   const database = new DatabaseSync(file);
   database.exec('ANALYZE');
   assert.ok(database.prepare('SELECT sample FROM sqlite_stat4').all().some(({ sample }) => Buffer.from(sample).includes(VISITORS.consent)), 'a consent ID among the samples');
   database.close();
   await steps.visitors({ parts: at });
-  const left = new DatabaseSync(file, { readOnly: true });
-  try {
-    assert.deepEqual(left.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'sqlite\\_stat%' ESCAPE '\\'").all(), []);
-  } finally {
-    left.close();
-  }
+  assert.deepEqual(statisticsOf(file), []);
   assert.deepEqual(secretsInFile(file, VISITORS), []);
 });
