@@ -102,8 +102,10 @@ test('tells the mark of an export that was stopped, by SIGKILL among others, fro
   assert.equal(processStart(process.pid, { ps: () => ({ stdout: '' }) }), undefined);
   const gone = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' }).stdout;
   assert.equal(processStart(Number(gone)), null, 'a process that has ended');
+  // A slim container has no `ps`, and a process it cannot tell the start of is never taken for gone.
   const own = processStart(process.pid);
-  assert.ok(Math.abs(own - (Date.now() - process.uptime() * 1000)) < 3000, 'this process, by the real ps');
+  if (spawnSync('ps', ['-o', 'etime=', '-p', String(process.pid)]).status === 0) assert.ok(Math.abs(own - (Date.now() - process.uptime() * 1000)) < 3000, 'this process, by the real ps');
+  else assert.equal(own, undefined, 'no ps to tell it by');
 });
 
 test('copies the service\'s data whole while it is written in WAL mode', async () => {
