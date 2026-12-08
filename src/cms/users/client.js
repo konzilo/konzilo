@@ -1,9 +1,10 @@
 // What the *Users* page asks of the service (ADR 0008), and what it makes of the answers: the
 // people with a role, and the removed accounts where the page shows them, a colleague added, a new
-// link sent, a role changed, a colleague removed, a removed account given a role or deleted, each
+// link sent, to one person or to everyone who has not signed in yet, and what that did said, a role
+// changed, a colleague removed, a removed account given a role or deleted, each
 // problem beside its field, and each refusal by its reason. It holds no React.
 
-import { say } from '../interface-language.js';
+import { languageTag, say } from '../interface-language.js';
 import { askAsAdmin, fetching } from '../service.js';
 
 const USERS_PATH = '/_konzilo/users';
@@ -60,6 +61,44 @@ export const deleteAccount = ({ credential, login, confirmation, removed = false
 // A new link to choose a password, mailed to `login`, who has not signed in yet: { sent }.
 export const sendLink = ({ credential, login, ask = fetching() }) => answered(addressOf(ofPerson(login, 'link'), false), { method: 'POST' }, { credential, ask, ok: ({ sent }) => ({ sent: sent === true }) });
 
+// A new link to choose a password, mailed to each person listed who has not signed in yet, in one
+// request: { sent, notSent }, the logins it went to, and each other { login, refused } by why it
+// did not; or { refused }, `allSignedIn` where nobody is waiting for one, or `noMail`.
+export const sendLinks = ({ credential, ask = fetching() }) => answered(addressOf('/links', false), { method: 'POST' }, {
+  credential,
+  ask,
+  ok: ({ sent, notSent }) => ({ sent: Array.isArray(sent) ? sent : [], notSent: Array.isArray(notSent) ? notSent : [] }),
+});
+
+// How many of `people` the button that sends everyone a new link sends one to: each who has not
+// signed in yet, or none where Forgejo cannot send mail, `mail`, and the button is not offered.
+export const waitingForLinks = ({ people, mail }) => (mail ? people.filter((person) => !person.removed && !person.signedIn).length : 0);
+
+// What sending everyone a new link did, as the page says it, `people` naming each by their full name
+// and address: `said`, how many went out of how many, and `notSent`, a line for each person none
+// went to, with why.
+const LINKS_SENT = { one: 'users.linksSent.one', other: 'users.linksSent.other' };
+const LINKS_NONE = { one: 'users.linksNone.one', other: 'users.linksNone.other' };
+
+export function linksShown({ sent, notSent }, people) {
+  const total = sent.length + notSent.length;
+  const counted = (count) => new Intl.NumberFormat(languageTag()).format(count);
+  const plural = new Intl.PluralRules(languageTag()).select(total) === 'one' ? 'one' : 'other';
+  const values = { count: counted(total), total: counted(total), sent: counted(sent.length) };
+  let said;
+  if (notSent.length === 0) said = say(LINKS_SENT[plural], values);
+  else if (sent.length === 0) said = say(LINKS_NONE[plural], values);
+  else said = say('users.linksSome', values);
+  return {
+    said,
+    notSent: notSent.map(({ login, refused }) => {
+      const person = people.find((one) => one.login === login);
+      const why = refusalShown(refused);
+      return person ? say('users.linkNotSent', { name: person.name, email: person.email, why }) : say('users.linkNotSentLogin', { login, why });
+    }),
+  };
+}
+
 const ROLES = { admin: 'users.roleAdmin', editor: 'users.roleEditor', reviewer: 'users.roleReviewer' };
 
 // A role's name in the interface language.
@@ -92,6 +131,8 @@ const REFUSALS = {
   unanswered: 'users.refusedUnanswered',
   lastAdmin: 'users.refusedLastAdmin',
   holds: 'users.refusedHolds',
+  allSignedIn: 'users.refusedAllSignedIn',
+  unknown: 'users.refusedUnknown',
 };
 
 // What the service would not do, by its reason, in the interface language.

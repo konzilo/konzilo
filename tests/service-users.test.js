@@ -2,7 +2,7 @@
 // for the accounts' program: who is listed, each in the role the build counts, and who is left out,
 // the instance administrator and the machine accounts among them; a colleague added through the
 // accounts' program, alone of what the service holds, and what it refuses with its reason by name;
-// a new link for whoever has not signed in yet; what is said where Forgejo cannot send mail; a role
+// a new link for whoever has not signed in yet, one by one or to everyone at once; what is said where Forgejo cannot send mail; a role
 // changed and the last Admin kept, by a new role and by removing; a person removed and given a role
 // again; a removed account deleted once its username is typed, after the feed is learnt; the
 // removed accounts hidden unless asked for, and then marked; and the page for an Admin alone. The
@@ -54,8 +54,11 @@ describe('the Users page', () => {
   // accounts' program, which answers as `accounts` does, or not at all where it is null; with the
   // names the seed puts back at every start, `people`. The repository's feed answers as `feed`
   // says: 'empty', or 'broken' where it cannot be read. `mailProtocol`: Forgejo's mailer's
-  // protocol, as Compose gives it, and `local`, whether this is a local copy.
-  const running = async ({ mail = true, mailProtocol = '', local = false, accounts = {}, people = ['anna', 'Ebba'], rolesToken = 'roles-token', feed = 'empty' } = {}) => {
+  // protocol, as Compose gives it, and `local`, whether this is a local copy. `notSignedIn`: the
+  // accounts that have never signed in, beside those that never have, and `signedIn` those that
+  // have, in place of what ACCOUNTS says.
+  const running = async ({ mail = true, mailProtocol = '', local = false, accounts = {}, people = ['anna', 'Ebba'], rolesToken = 'roles-token', feed = 'empty', notSignedIn = [], signedIn = [] } = {}) => {
+    const lastLogin = ({ login, last_login: last }) => (notSignedIn.includes(login) ? NEVER : signedIn.includes(login) ? LATELY : last);
     const asked = [];
     const get = async (url, init = {}) => {
       const { pathname, searchParams } = new URL(url);
@@ -74,7 +77,7 @@ describe('the Users page', () => {
       const team = /^\/api\/v1\/teams\/(\d+)\/members$/.exec(pathname);
       if (team) {
         const { name } = TEAMS.find(({ id }) => id === Number(team[1]));
-        return answerOf(ACCOUNTS.filter(({ teams }) => teams.includes(name)).map(({ teams, ...user }) => user));
+        return answerOf(ACCOUNTS.filter(({ teams }) => teams.includes(name)).map(({ teams, ...user }) => ({ ...user, last_login: lastLogin(user) })));
       }
       throw new Error(`nothing to say of ${pathname}`);
     };
@@ -102,7 +105,7 @@ describe('the Users page', () => {
       token: 'read-token',
       rolesToken,
       control: buildControl(join(folder, `control-${count}`)),
-      accounts: { control, people: () => people, mailProtocol, answeredWithin: 300, lookEvery: 2 },
+      accounts: { control, people: () => people, mailProtocol, answeredWithin: 300, linkWithin: 50, lookEvery: 2 },
       local,
       get,
       warn: () => {},
@@ -125,6 +128,7 @@ describe('the Users page', () => {
       erase: (login, confirmation, who = 'anna', query = '') => call('POST', `/_konzilo/users/${encodeURIComponent(login)}/delete${query}`, who, { confirmation }),
       add: (body, who = 'anna') => call('POST', '/_konzilo/users', who, body),
       link: (login, who = 'anna') => call('POST', `/_konzilo/users/${encodeURIComponent(login)}/link`, who),
+      links: (who = 'anna') => call('POST', '/_konzilo/users/links', who),
       call,
       close: async () => {
         going = false;
@@ -184,6 +188,7 @@ describe('the Users page', () => {
           if (sends) continue;
           assert.deepEqual(await one.add(EBBE), { status: 409, body: { refused: 'noMail' } }, what);
           assert.deepEqual(await one.link('olle'), { status: 409, body: { refused: 'noMail' } }, what);
+          assert.deepEqual(await one.links(), { status: 409, body: { refused: 'noMail' } }, what);
           assert.deepEqual(one.asked, [], what);
         } finally {
           await one.close();
@@ -197,8 +202,8 @@ describe('the Users page', () => {
   });
 
   describe('for an Admin alone', () => {
-    test('an Editor is told only that the page is an Admin\'s, and a Reviewer and anyone signed out nothing', withService({}, async ({ shown, add, link, role, remove, restore, erase, asked }) => {
-      for (const ask of [shown, (who) => shown(who, '?removed'), (who) => add(EBBE, who), (who) => link('olle', who), (who) => role('olle', 'editor', who), (who) => remove('olle', who), (who) => restore('stig', 'editor', who), (who) => erase('stig', 'stig', who)]) {
+    test('an Editor is told only that the page is an Admin\'s, and a Reviewer and anyone signed out nothing', withService({}, async ({ shown, add, link, links, role, remove, restore, erase, asked }) => {
+      for (const ask of [shown, (who) => shown(who, '?removed'), (who) => add(EBBE, who), (who) => link('olle', who), links, (who) => role('olle', 'editor', who), (who) => remove('olle', who), (who) => restore('stig', 'editor', who), (who) => erase('stig', 'stig', who)]) {
         const asEditor = await ask('ebba');
         assert.equal(asEditor.status, 403);
         assert.deepEqual(asEditor.body, {});
@@ -211,6 +216,8 @@ describe('the Users page', () => {
     test('answers no other method', withService({}, async ({ call }) => {
       assert.equal((await call('DELETE', '/_konzilo/users', 'anna')).status, 405);
       assert.equal((await call('GET', '/_konzilo/users/olle/link', 'anna')).status, 405);
+      assert.equal((await call('GET', '/_konzilo/users/links', 'anna')).status, 405);
+      assert.equal((await call('POST', '/_konzilo/users/other', 'anna')).status, 404);
       for (const action of ['role', 'remove', 'restore', 'delete']) assert.equal((await call('GET', `/_konzilo/users/olle/${action}`, 'anna')).status, 405, action);
       assert.equal((await call('POST', '/_konzilo/users/olle/purge', 'anna')).status, 404);
     }));
@@ -302,6 +309,36 @@ describe('the Users page', () => {
     test('is sent nowhere while Forgejo cannot send mail', withService({ mail: false }, async ({ link, asked }) => {
       assert.deepEqual(await link('olle'), { status: 409, body: { refused: 'noMail' } });
       assert.deepEqual(asked, []);
+    }));
+  });
+
+  describe('new links to everyone who has not signed in yet', () => {
+    test('are asked of the program in one request, one for each listed person who has not signed in, and say whom they went to', withService({ notSignedIn: ['ebba', 'rut'] }, async ({ links, asked }) => {
+      const answer = await links();
+      assert.equal(answer.status, 202);
+      assert.deepEqual(answer.body, { sent: ['ebba', 'olle', 'rut'], notSent: [] });
+      assert.deepEqual(asked, [['link', 'ebba'], ['link', 'olle'], ['link', 'rut']]);
+    }));
+
+    test('name each person no link went to, and why: Forgejo sent one minutes ago, they signed in meanwhile, or it broke', withService({
+      notSignedIn: ['ebba', 'rut', 'ivar'],
+      accounts: { sendLink: (login) => ({ ebba: { refused: 'tooSoon' }, rut: { refused: 'signedIn' } })[login] ?? (login === 'ivar' ? assert.fail('Forgejo answered 500') : { sent: true }) },
+    }, async ({ links }) => {
+      assert.deepEqual(await links(), { status: 202, body: { sent: ['olle'], notSent: [{ login: 'ebba', refused: 'tooSoon' }, { login: 'ivar', refused: 'failed' }, { login: 'rut', refused: 'signedIn' }] } });
+    }));
+
+    test('are refused where everyone listed has signed in, and nothing is asked of the program', withService({ signedIn: ['olle'] }, async ({ links, asked }) => {
+      assert.deepEqual(await links(), { status: 409, body: { refused: 'allSignedIn' } });
+      assert.deepEqual(asked, []);
+    }));
+
+    test('are sent nowhere while Forgejo cannot send mail', withService({ mail: false, notSignedIn: ['ebba'] }, async ({ links, asked }) => {
+      assert.deepEqual(await links(), { status: 409, body: { refused: 'noMail' } });
+      assert.deepEqual(asked, []);
+    }));
+
+    test('say so where the program does not answer', withService({ accounts: null }, async ({ links }) => {
+      assert.deepEqual(await links(), { status: 503, body: { refused: 'unanswered' } });
     }));
   });
 
