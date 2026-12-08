@@ -9,3 +9,8 @@
 /dist/
 
 .DS_Store
+
+# An archive of the site, which `konzilo export` writes here where it is given no other place, and
+# which a whole one holds every login and key in: never the site repository's.
+*.konzilo
+*.konzilo.age

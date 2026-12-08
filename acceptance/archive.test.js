@@ -1,0 +1,558 @@
+// The archive's round trip (ADR 0006), against real Compose projects: a site holding every kind of
+// data, a published post, a draft, a scheduled post, a deleted post, a purge's record, a
+// submission, a consent record, mail settings with a password, an incoming feed's post, a data
+// source with a secret setting and the post it wrote, an open share link, redirects, an image and
+// a document, is exported whole and unlocked by `konzilo export`, while a save that comes as
+// Forgejo is paused waits and goes through, after the export is refused while a purge waits and
+// with changes Git tracks; the release alone, exported, serves its pages from a plain static web
+// server and is refused by an import; the archive is refused by an import into another site's
+// folder and into a project that holds data, and imported, with `--replace`, into a second project
+// under another name and other ports, cloned from the archive's own site repository. Exporting
+// that one again gives the same refs and objects, LFS objects and rows, but for what a start
+// writes; and there a person signs in with the same password and second factor, a save publishes,
+// a form is taken, the History names who saved each revision, the consent record is found by its
+// ID, the scheduled post is still scheduled, and the data source's next run changes its post
+// rather than writing another. One project's start serves every export (ADR 0014).
+
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { extname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { dockerOf } from '../src/archive/compose-project.js';
+import { exportSite } from '../src/archive/export.js';
+import { readArchive } from '../src/archive/index.js';
+import { sourcePost } from '../tests/lib/intake.js';
+import { openEditor, seeded, signIn } from './lib/editor.js';
+import { makeSite, siteIn } from './lib/site.js';
+
+const core = fileURLToPath(new URL('../', import.meta.url));
+const version = (key) => execFileSync(join(core, 'scripts/versions'), [key], { encoding: 'utf8' }).trim();
+const CORE_VERSION = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version;
+const USER = 'sveltia-cms.user';
+const KEY = 'register-key-4711';
+const MAIL_PASSWORD = 'smtp-password-4711';
+const FEED = 'http://feed-stand-in:8080/news.rss';
+const PDF = Buffer.from('%PDF-1.7\n% the annual report\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
+
+// A data source of the site's own, which needs its key, and writes one post, saying how many
+// times it was read, so that each run changes it.
+const REGISTER = `export async function read({ settings, state }) {
+  if (settings.apiKey !== ${JSON.stringify(KEY)}) throw new Error('the register refused the key');
+  const runs = (state?.runs ?? 0) + 1;
+  return { posts: [{ key: 'annual-1', type: 'report', title: 'Annual figures', date: '2026-11-03T07:00:00Z', body: \`Read \${runs} times.\` }], state: { runs } };
+}
+`;
+const rss = (...items) => `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>News</title><link>https://news.example.com/</link>${items.map(({ id, title, date }) => `<item><title>${title}</title><guid isPermaLink="false">${id}</guid><link>https://news.example.com/${id}</link><pubDate>${date.toUTCString()}</pubDate><description><![CDATA[<p>The text of ${title}.</p>]]></description></item>`).join('')}</channel></rss>\n`;
+const OLD_ITEM = { id: 'release-a', title: 'Release A', date: new Date('2026-11-01T08:00:00Z') };
+
+const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+async function until(what, check, within = 180_000) {
+  const deadline = Date.now() + within;
+  for (;;) {
+    const found = await check();
+    if (found) return found;
+    if (Date.now() > deadline) throw new Error(`waited in vain for ${what}`);
+    await wait(1000);
+  }
+}
+const get = async (url, init) => {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    if (!['ECONNRESET', 'UND_ERR_SOCKET'].includes(error.cause?.code)) throw error;
+    return fetch(url, init);
+  }
+};
+const base64 = (contents) => Buffer.from(contents).toString('base64');
+// The ID of a category the seed made, which every article names.
+let category;
+const article = (slug, fields = {}, body = 'Plain words.') => sourcePost({ title: slug, slug, status: 'published', date: '2026-01-01T10:00:00Z', headline: slug, category: [category], ...fields }, body);
+
+// What a site gives, with its instance's token and its people's credentials.
+function reach(site) {
+  const reached = {
+    token: null,
+    sessions: {},
+    credentialOf: (login) => `token ${JSON.parse(reached.sessions[login]).token}`,
+    async api(path, init = {}, expect = [200, 201, 204]) {
+      const answer = await get(`${site.origin.git}/api/v1${path}`, { ...init, headers: { authorization: `token ${reached.token}`, ...(init.body ? { 'content-type': 'application/json' } : {}), ...init.headers } });
+      const text = await answer.text();
+      assert.ok(expect.includes(answer.status), `${path}: ${answer.status} ${text}`);
+      return text ? JSON.parse(text) : null;
+    },
+    // One commit of `files` as `login`, each { operation, path, content?, sha? }.
+    change: (login, message, files) => reached.api(`/repos/${site.name}/source/contents?sudo=${login}`, { method: 'POST', body: JSON.stringify({ branch: 'main', message, files }) }),
+    fileOf: async (path) => {
+      const answer = await get(`${site.origin.git}/api/v1/repos/${site.name}/source/contents/${path}`, { headers: { authorization: `token ${reached.token}` } });
+      if (answer.status === 404) return null;
+      const { content, sha } = await answer.json();
+      return { text: Buffer.from(content, 'base64').toString(), sha };
+    },
+    async filesIn(folder) {
+      const answer = await get(`${site.origin.git}/api/v1/repos/${site.name}/source/contents/${folder}`, { headers: { authorization: `token ${reached.token}` } });
+      return answer.status === 200 ? (await answer.json()).map(({ path }) => path) : [];
+    },
+    async service(path, { credential = `token ${reached.token}`, method = 'GET', body } = {}) {
+      const answer = await get(`${site.origin.admin}${path}`, { method, headers: { authorization: credential, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+      const text = await answer.text();
+      let json = null;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        // Not JSON.
+      }
+      return { status: answer.status, body: json ?? text };
+    },
+    head: async () => (await reached.api(`/repos/${site.name}/source/branches/main`)).commit.id,
+    record: () => JSON.parse(site.compose('exec', '-T', 'builder', 'cat', '/control/published.json')),
+    // The build of the source as it is now, done.
+    async built() {
+      const head = await reached.head();
+      const record = await until(`a build of ${head.slice(0, 12)}`, () => {
+        try {
+          const found = reached.record();
+          return found.source === head && site.compose('exec', '-T', 'builder', 'sh', '-c', 'test ! -e /control/building && echo idle').trim() === 'idle' && found;
+        } catch {
+          return false;
+        }
+      }, 600_000);
+      const refused = Object.entries(record.posts ?? {}).filter(([, post]) => post.refusals?.length > 0).map(([file, post]) => `${file}: ${JSON.stringify(post.refusals)}`);
+      assert.deepEqual([...refused, ...(record.refusals ?? []).map((one) => JSON.stringify(one))], [], 'nothing refused');
+      assert.equal(record.outcome, 'live', JSON.stringify({ reason: record.reason, stopped: record.stopped }));
+      return record;
+    },
+    async onTheSite(address) {
+      const answer = await get(`${site.origin.site}${address}`);
+      return answer.status === 200 ? answer.text() : null;
+    },
+    async signIn(login, person = seeded(site, login)) {
+      const session = await openEditor('chromium', site);
+      try {
+        await signIn(session, site, person);
+        await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+        reached.sessions[login] = await session.page.evaluate((key) => localStorage.getItem(key), USER);
+        return session.seen;
+      } finally {
+        await session.browser.close();
+      }
+    },
+    // A form sent as a page of the site sends it: { status, outcome }.
+    async sendForm(message) {
+      const fromThePage = { 'Sec-Fetch-Site': 'same-origin', Origin: site.origin.site, Accept: 'application/json' };
+      const { token } = await (await get(`${site.origin.site}/_konzilo/forms/contact/token`, { headers: fromThePage })).json();
+      await wait(3500);
+      const sent = await get(`${site.origin.site}/_konzilo/forms/contact`, {
+        method: 'POST',
+        headers: { ...fromThePage, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ _page: '/pages/contact/', _website: '', _token: token, name: 'Ada Lovelace', email: 'ada@example.com', message, privacy: true }),
+      });
+      return { status: sent.status, ...(await sent.json()) };
+    },
+    async submissions() {
+      const { body } = await reached.service('/_konzilo/submissions/contact');
+      return body.submissions.map(({ fields }) => fields.find(({ name }) => name === 'message').value);
+    },
+  };
+  return reached;
+}
+
+// `konzilo` in the site's folder, as its operator runs it: { status, stdout, stderr }.
+const konzilo = (site, ...args) => spawnSync(process.execPath, [join(core, 'bin/konzilo.js'), ...args], { cwd: site.directory, env: site.env, encoding: 'utf8', maxBuffer: 1 << 26 });
+
+// The archive in `file`, read into a folder of its own: { manifest, folder }.
+async function opened(file, into) {
+  const manifest = await readArchive(file, { into, core: CORE_VERSION, forgejo: version('FORGEJO') });
+  return { manifest, folder: into };
+}
+
+// What a bundle holds: its refs, and every object they reach.
+function bundled(file, work) {
+  const repository = mkdtempSync(join(work, 'bundle-'));
+  execFileSync('git', ['init', '-q', '--bare', repository]);
+  execFileSync('git', ['fetch', '-q', file, 'refs/*:refs/*'], { cwd: repository });
+  const refs = execFileSync('git', ['for-each-ref', '--format=%(refname) %(objectname)'], { cwd: repository, encoding: 'utf8' }).trim();
+  const objects = execFileSync('git', ['cat-file', '--batch-all-objects', '--batch-check=%(objectname)'], { cwd: repository, encoding: 'utf8' }).trim().split('\n').sort();
+  return { refs, objects };
+}
+
+// Every row of every table of the SQLite in `file`, but `left`'s, by table, each as JSON, sorted.
+function rows(file, left = {}) {
+  const database = new DatabaseSync(file, { readOnly: true });
+  try {
+    const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map(({ name }) => name);
+    const held = {};
+    for (const table of tables) {
+      if (left[table] === true) continue;
+      const columns = new Set(left[table] ?? []);
+      const statement = database.prepare(`SELECT * FROM "${table}"`);
+      // Forgejo's IDs and moments are larger than a number holds.
+      statement.setReadBigInts(true);
+      const shown = (value) => (value instanceof Uint8Array ? Buffer.from(value).toString('hex') : typeof value === 'bigint' ? String(value) : value);
+      held[table] = statement.all().map((row) => JSON.stringify(Object.fromEntries(Object.entries(row).filter(([name]) => !columns.has(name)).map(([name, value]) => [name, shown(value)])))).sort();
+    }
+    return held;
+  } finally {
+    database.close();
+  }
+}
+
+// The rows only one of `before` and `after` holds, by table, as rows() gives them: none where
+// they hold the same.
+function differences(before, after) {
+  const found = {};
+  for (const table of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const [was, is] = [new Set(before[table] ?? []), new Set(after[table] ?? [])];
+    const gone = [...was].filter((row) => !is.has(row));
+    const come = [...is].filter((row) => !was.has(row));
+    if (gone.length > 0 || come.length > 0) found[table] = { gone, come };
+  }
+  return found;
+}
+
+// A plain static web server of the folder `root`, on a port free just now: { origin, close() }.
+function staticServer(root) {
+  const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
+  const server = createServer((incoming, outgoing) => {
+    let path = decodeURIComponent(new URL(incoming.url, 'http://static').pathname);
+    if (path.endsWith('/')) path += 'index.html';
+    const file = join(root, path);
+    if (!file.startsWith(root) || !existsSync(file)) {
+      outgoing.writeHead(404);
+      return outgoing.end();
+    }
+    outgoing.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
+    return outgoing.end(readFileSync(file));
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ origin: `http://127.0.0.1:${server.address().port}`, close: () => server.close() })));
+}
+
+describe('the archive', () => {
+  let first;
+  let second;
+  let other;
+  let a;
+  let b;
+  const work = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-archive-')));
+  // What the first site holds, as the tests find it again.
+  const held = {};
+  let whole;
+  let saveWhilePaused;
+
+  before(async () => {
+    first = await makeSite({ name: `accept-archive-${process.pid}`, people: 'anna:admin,ebba:editor' });
+    a = reach(first);
+    const described = join(first.directory, 'site-description.json');
+    const description = JSON.parse(readFileSync(described, 'utf8'));
+    description.sources = { register: { label: 'Register', module: 'sources/register.js', types: ['report'], every: 1440, staleAfter: 1440, settings: { apiKey: { label: 'API key', secret: true } } } };
+    writeFileSync(described, `${JSON.stringify(description, null, 2)}\n`);
+    mkdirSync(join(first.directory, 'sources'));
+    writeFileSync(join(first.directory, 'sources/register.js'), REGISTER);
+    // The feed's stand-in, of this machine alone, which the site repository does not hold.
+    const standIn = join(first.directory, 'feed-stand-in');
+    mkdirSync(join(standIn, 'feeds'), { recursive: true });
+    copyFileSync(join(core, 'acceptance/lib/feed-stand-in.mjs'), join(standIn, 'serve.mjs'));
+    writeFileSync(join(standIn, 'asked.log'), '');
+    writeFileSync(join(standIn, 'feeds/news.rss'), rss(OLD_ITEM));
+    writeFileSync(join(first.directory, 'compose.override.yaml'), [
+      'services:',
+      '  feed-stand-in:',
+      `    image: node:${version('NODE_RELEASE')}-bookworm-slim@sha256:${version('NODE_DIGEST')}`,
+      '    command: ["node", "/stand-in/serve.mjs"]',
+      '    volumes:',
+      '      - ./feed-stand-in:/stand-in',
+      '  editors:',
+      '    environment:',
+      '      KONZILO_FEED_PRIVATE_HOSTS: feed-stand-in',
+      '',
+    ].join('\n'));
+    appendFileSync(join(first.directory, '.git/info/exclude'), 'compose.override.yaml\nfeed-stand-in/\n');
+    execFileSync('git', ['add', '--all'], { cwd: first.directory });
+    execFileSync('git', ['-c', 'user.name=Developer', '-c', 'user.email=developer@example.com', 'commit', '-q', '-m', 'A data source and reports with documents'], { cwd: first.directory });
+    first.up('--build');
+    a.token = first.state('instance-token');
+    await a.signIn('anna');
+    await a.signIn('ebba');
+    category = (await a.filesIn('categories'))[0].split('/').pop().replace(/\.json$/, '');
+
+    // Posts, saved by people: a published one, a draft, one scheduled, one deleted, and one deleted
+    // and purged; a document and a report that names it, an image, and redirects.
+    held.published = 'articles/a0c000000001.md';
+    held.draft = 'articles/a0c000000002.md';
+    held.scheduled = 'articles/a0c000000003.md';
+    held.deleted = 'articles/a0c000000004.md';
+    held.purged = 'articles/a0c000000005.md';
+    await a.change('anna', 'Write the harbour', [
+      { operation: 'create', path: held.published, content: base64(article('the-harbour')) },
+      { operation: 'create', path: held.deleted, content: base64(article('deleted-later')) },
+      { operation: 'create', path: held.purged, content: base64(article('purged-later', {}, 'A secret that goes.')) },
+      { operation: 'create', path: 'documents/annual-report-0123456789.pdf', content: base64(PDF) },
+      { operation: 'create', path: 'document-library/d0c000000001.json', content: base64(JSON.stringify({ title: 'Annual report', slug: 'annual-report', file: '/documents/annual-report-0123456789.pdf', pages: 1 })) },
+      { operation: 'create', path: 'reports/b0c000000001.md', content: base64('---\ntitle: The annual report\nslug: the-annual-report\nstatus: published\ndate: 2026-11-01T08:00:00Z\ndocuments: ["d0c000000001"]\n---\n\nRead it.\n') },
+      { operation: 'create', path: 'media/harbour-at-dusk.svg', content: base64('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#246"/></svg>') },
+      { operation: 'create', path: 'image-library/1ac000000001.json', content: base64(JSON.stringify({ src: '/media/harbour-at-dusk.svg', alt: 'The harbour at dusk' })) },
+    ]);
+    await a.change('ebba', 'Change the harbour', [{ operation: 'update', path: held.published, sha: (await a.fileOf(held.published)).sha, content: base64(article('the-harbour', {}, 'Plain words, changed.')) }]);
+    await a.change('ebba', 'Draft and schedule', [
+      { operation: 'create', path: held.draft, content: base64(sourcePost({ title: 'A draft', slug: 'a-draft', status: 'draft', headline: 'A draft', category: [category] }, 'Not yet.')) },
+      { operation: 'create', path: held.scheduled, content: base64(article('comes-out-later', { status: 'scheduled', date: '2036-01-01T10:00:00Z' })) },
+    ]);
+    const redirects = JSON.parse((await a.fileOf('redirects.json')).text);
+    redirects.rules.push({ from: '/old-harbour/', to: '/the-harbour/', status: 301 });
+    await a.change('anna', 'Redirect the old harbour', [{ operation: 'update', path: 'redirects.json', sha: (await a.fileOf('redirects.json')).sha, content: base64(`${JSON.stringify(redirects, null, 2)}\n`) }]);
+    await a.built();
+    await a.change('anna', 'Delete two', [
+      { operation: 'delete', path: held.deleted, sha: (await a.fileOf(held.deleted)).sha },
+      { operation: 'delete', path: held.purged, sha: (await a.fileOf(held.purged)).sha },
+    ]);
+    await a.built();
+    const anna = a.credentialOf('anna');
+    const asked = await a.service('/_konzilo/purge', { credential: anna, method: 'POST', body: { path: held.purged, course: 'anyway' } });
+    assert.equal(asked.status, 202, JSON.stringify(asked.body));
+    const purge = asked.body.purge.id;
+    const done = await until('the purge', async () => {
+      const { body } = await a.service('/_konzilo/purge', { credential: anna });
+      return body.purge?.id === purge && ['done', 'failed'].includes(body.purge.state) && body.purge;
+    }, 600_000);
+    assert.equal(done.state, 'done', JSON.stringify(done));
+    await a.built();
+
+    // The service's data: a submission, a consent record, mail settings with a password, a feed's
+    // post, a data source's post with its secret setting, and an open share link.
+    assert.equal((await a.sendForm('Before the move')).outcome, 'sent');
+    const consent = JSON.parse(first.compose('exec', '-T', 'visitors', 'cat', '/public/current/consent.json'));
+    held.consent = randomUUID();
+    const services = [...new Set(Object.values(consent.categories).flat())];
+    const kept = await get(`${first.origin.site}/_konzilo/consent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: first.origin.site, 'Sec-Fetch-Site': 'same-origin' },
+      body: JSON.stringify({ id: held.consent, chosen: new Date().toISOString(), revision: consent.revision, categories: Object.fromEntries(Object.keys(consent.categories).map((name) => [name, true])), services: Object.fromEntries(services.map((name) => [name, true])), how: 'banner', control: 'accept', path: '/', language: 'en-GB' }),
+    });
+    assert.ok([200, 204].includes(kept.status), `${kept.status} ${await kept.text()}`);
+    const mail = { adapter: 'smtp', smtp: { host: 'smtp.invalid', port: 587, security: 'starttls', username: 'site', password: MAIL_PASSWORD, sender: 'site@example.com' }, forms: {} };
+    assert.equal((await a.service('/_konzilo/mail', { method: 'PUT', body: mail })).status, 200);
+
+    const feed = await a.service('/_konzilo/feeds', { credential: anna, method: 'POST', body: { address: FEED, type: 'article', every: 1 } });
+    assert.equal(feed.status, 201, JSON.stringify(feed.body));
+    await until('the feed read', async () => (await a.service('/_konzilo/feeds', { credential: anna })).body.feeds.every(({ readAt }) => readAt !== null));
+    writeFileSync(join(standIn, 'feeds/news.rss'), rss({ id: 'release-b', title: 'Harbour opens', date: new Date() }, OLD_ITEM));
+    held.feedPost = await until('the feed\'s post', async () => {
+      for (const path of await a.filesIn('articles')) if ((await a.fileOf(path))?.text.includes('"item":"release-b"')) return path;
+      return null;
+    });
+    const { id: feedId } = (await a.service('/_konzilo/feeds', { credential: anna })).body.feeds[0];
+    assert.equal((await a.service(`/_konzilo/feeds/${feedId}`, { credential: anna, method: 'PUT', body: { address: FEED, type: 'article', every: 1440 } })).status, 200);
+
+    assert.equal((await a.service('/_konzilo/sources/register', { credential: anna, method: 'PUT', body: { settings: { apiKey: KEY } } })).status, 200);
+    const ran = await a.service('/_konzilo/sources/register/run', { credential: anna, method: 'POST' });
+    assert.equal(ran.body.ran, 'succeeded', JSON.stringify(ran.body));
+    held.sourcePost = await until('the source\'s post', async () => {
+      for (const path of await a.filesIn('reports')) if ((await a.fileOf(path))?.text.includes('"name":"register","item":"annual-1"')) return path;
+      return null;
+    });
+    const shared = await a.service('/_konzilo/shares', { credential: a.credentialOf('ebba'), method: 'POST', body: { path: held.draft } });
+    assert.equal(shared.status, 201, JSON.stringify(shared.body));
+    await a.built();
+    await until('the harbour on the site', () => a.onTheSite('/the-harbour/'));
+  }, { timeout: 2_400_000 });
+
+  after(async () => {
+    second?.remove();
+    other?.remove();
+    first?.remove();
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test('refuses an export while a purge waits, and with changes Git tracks, naming them', () => {
+    appendFileSync(join(first.directory, '.env'), 'KONZILO_PEOPLE=anna:admin,ebba:editor,ines:reviewer\n');
+    let refused = konzilo(first, 'export', '--whole', '--unlocked', work);
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.match(refused.stderr, /changes Git tracks and no commit holds, which an archive would leave out: \.env\./);
+    execFileSync('git', ['checkout', '.env'], { cwd: first.directory });
+
+    // The purge's program stopped, so that the purge asked for waits.
+    first.compose('stop', 'purge');
+    try {
+      first.compose('run', '--rm', '--no-deps', '-T', '--entrypoint', 'sh', 'purge', '-c', `echo '{"id":"waiting-1","path":"articles/a0c000000002.md","course":"anyway"}' > /purge-control/purge-request.json`);
+      refused = konzilo(first, 'export', '--whole', '--unlocked', work);
+      assert.equal(refused.status, 1, refused.stderr);
+      assert.match(refused.stderr, /The purge of articles\/a0c000000002\.md waits to run/);
+      assert.equal(first.compose('exec', '-T', 'builder', 'sh', '-c', 'test -e /control/purging && echo held || echo free').trim(), 'free', 'the builds go on');
+    } finally {
+      first.compose('run', '--rm', '--no-deps', '-T', '--entrypoint', 'rm', 'purge', '-f', '/purge-control/purge-request.json');
+      first.compose('start', 'purge');
+    }
+    assert.deepEqual(readdirSync(work), [], 'no archive written');
+  });
+
+  test('exports the site whole while a save waits for Forgejo, paused, and goes through', async () => {
+    const path = 'articles/a0c000000006.md';
+    let pausedFor = null;
+    const { file, manifest } = await exportSite({
+      folder: first.directory,
+      file: work,
+      holds: ['site', 'release'],
+      kind: 'whole',
+      docker: dockerOf({ folder: first.directory, env: first.env }),
+      async onPaused() {
+        const started = Date.now();
+        saveWhilePaused = a.change('anna', 'A save while Forgejo is paused', [{ operation: 'create', path, content: base64(article('saved-while-paused')) }]).then(() => Date.now() - started);
+        await wait(3000);
+        pausedFor = 3000;
+      },
+    });
+    assert.ok(pausedFor);
+    const took = await saveWhilePaused;
+    assert.ok(took >= 2500, `the save waited, ${took} ms`);
+    assert.ok(await a.fileOf(path), 'and went through');
+    assert.equal(manifest.kind, 'whole');
+    assert.deepEqual(manifest.holds, ['site', 'release']);
+    assert.match(file, new RegExp(`/${first.name}-\\d{8}T\\d{6}Z\\.konzilo$`));
+    whole = await opened(file, join(work, 'whole'));
+    const paths = manifest.parts.map((part) => part.path);
+    for (const expected of ['README.md', 'site.bundle', 'forgejo/forgejo.db', `forgejo/repositories/${first.name}/source.bundle`, `forgejo/repositories/${first.name}/content.bundle`, 'forgejo/keys/app.ini', 'forgejo/keys/jwt/private.pem', 'state/instance-totp', 'state/instance-token', 'service/service.sqlite', 'release/web-rules.caddy', 'release/pages/the-harbour/index.html']) {
+      assert.ok(paths.includes(expected), expected);
+    }
+    assert.ok(paths.some((one) => one.startsWith('forgejo/lfs/')), 'LFS objects');
+    assert.ok(!paths.some((one) => /hooks\//.test(one)), 'no hook');
+    assert.ok(!existsSync(join(whole.folder, 'forgejo/forgejo.db-wal')));
+    assert.equal(first.compose('exec', '-T', 'builder', 'sh', '-c', 'test -e /control/purging && echo held || echo free').trim(), 'free', 'the builds go on');
+    const service = rows(join(whole.folder, 'service/service.sqlite'));
+    assert.ok(service.setting.some((row) => row.includes(MAIL_PASSWORD)), 'the mail password, kept in a whole archive');
+    assert.ok(service.source.some((row) => row.includes(KEY)), 'the data source\'s secret setting');
+  }, { timeout: 600_000 });
+
+  test('exports the release alone, which a plain static web server serves, and which no import takes', async () => {
+    const made = konzilo(first, 'export', '--release-only', join(work, 'release.konzilo'));
+    assert.equal(made.status, 0, made.stderr);
+    assert.doesNotMatch(made.stderr, /not locked/);
+    const { manifest, folder } = await opened(join(work, 'release.konzilo'), join(work, 'release'));
+    assert.equal(manifest.kind, 'release');
+    assert.deepEqual(manifest.holds, ['release']);
+    const server = await staticServer(join(folder, 'release/pages'));
+    try {
+      const page = await get(`${server.origin}/the-harbour/`);
+      assert.equal(page.status, 200);
+      assert.match(await page.text(), /Plain words, changed\./);
+      const redirect = await get(`${server.origin}/old-harbour/`);
+      assert.equal(redirect.status, 200, 'a redirect, as a page');
+      assert.match(await redirect.text(), /\/the-harbour\//);
+      assert.equal((await get(`${server.origin}/`)).status, 200);
+    } finally {
+      server.close();
+    }
+  });
+
+  test('refuses an import of the release alone, into another site\'s folder, and into a project that holds data, each before it changes anything', async () => {
+    const clone = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-acceptance-')));
+    execFileSync('git', ['clone', '-q', join(whole.folder, 'site.bundle'), join(clone, first.name)]);
+    second = await siteIn({ folder: clone, directory: join(clone, first.name), name: first.name, project: `${first.name}-b`, images: false });
+    b = reach(second);
+    const archive = join(work, readdirSync(work).find((name) => name.endsWith('.konzilo') && name.startsWith(first.name)));
+
+    let refused = konzilo(second, 'import', join(work, 'release.konzilo'));
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /holds the release in use alone/);
+
+    const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-acceptance-')));
+    execFileSync(join(core, 'bin/new-site'), [first.name], { cwd: elsewhere, stdio: 'pipe' });
+    other = await siteIn({ folder: elsewhere, directory: join(elsewhere, first.name), name: first.name, project: `${first.name}-c`, images: false });
+    refused = konzilo(other, 'import', archive);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /lacks the commit the archive's is at/);
+
+    const volumes = () => execFileSync('docker', ['volume', 'ls', '--format', '{{.Name}}'], { encoding: 'utf8' }).split('\n').filter((name) => name.startsWith(`${first.name}-`));
+    assert.deepEqual(volumes(), [], 'nothing made');
+
+    let imported = konzilo(second, 'import', archive);
+    assert.equal(imported.status, 0, imported.stderr);
+    refused = konzilo(second, 'import', archive);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, new RegExp(`holds data already, in ${first.name}-b_`));
+    imported = konzilo(second, 'import', '--replace', archive);
+    assert.equal(imported.status, 0, imported.stderr);
+    assert.match(imported.stderr, /Imported the site/);
+    // The release in use, put back, which the web server serves before the first build.
+    const current = execFileSync('docker', ['run', '--rm', '--network', 'none', '--volume', `${second.project}_site-public:/public`, `konzilo-builder:${first.name}`, 'readlink', '/public/current'], { encoding: 'utf8' }).trim();
+    assert.match(current, /^releases\/\d{8}T\d{6}Z-imported$/);
+  }, { timeout: 900_000 });
+
+  test('the second project starts from the archive, and exporting it again gives the same content', async () => {
+    second.up('--build');
+    b.token = second.state('instance-token');
+    assert.equal(b.token, a.token, 'the instance\'s token, from the archive');
+    const again = konzilo(second, 'export', '--whole', '--unlocked', '--site-only', join(work, 'again.konzilo'));
+    assert.equal(again.status, 0, again.stderr);
+    assert.match(again.stderr, /not locked/);
+    const copy = await opened(join(work, 'again.konzilo'), join(work, 'again'));
+
+    const repositories = (folder) => readdirSync(join(folder, 'forgejo/repositories', first.name)).sort();
+    assert.deepEqual(repositories(copy.folder), repositories(whole.folder));
+    for (const name of repositories(whole.folder)) {
+      assert.deepEqual(bundled(join(copy.folder, 'forgejo/repositories', first.name, name), work), bundled(join(whole.folder, 'forgejo/repositories', first.name, name), work), name);
+    }
+    assert.deepEqual(readdirSync(join(copy.folder, 'forgejo/lfs')).sort(), readdirSync(join(whole.folder, 'forgejo/lfs')).sort());
+
+    // What a start writes: the passwords the import and the seed give the instance's account and
+    // the machine accounts, their new tokens, the OAuth clients moved to this copy's addresses, and
+    // when each was last changed or used.
+    const forgejo = { user: ['passwd', 'salt', 'updated_unix', 'last_login_unix'], access_token: ['updated_unix'], oauth2_application: ['client_secret', 'redirect_uris', 'updated_unix'] };
+    const found = {
+      service: differences(rows(join(whole.folder, 'service/service.sqlite')), rows(join(copy.folder, 'service/service.sqlite'))),
+      forgejo: differences(rows(join(whole.folder, 'forgejo/forgejo.db'), forgejo), rows(join(copy.folder, 'forgejo/forgejo.db'), forgejo)),
+    };
+    const madeByTheStart = /^(?:builder|preview-reader|service-reader|feed-reader|source-[a-z0-9-]+|roles|service-roles|service-pushes|purge|accounts)-[0-9a-f]{8}$/;
+    const tokens = found.forgejo.access_token;
+    if (tokens) {
+      assert.deepEqual(tokens.gone, [], 'no token gone');
+      assert.deepEqual(tokens.come.map((row) => JSON.parse(row).name).filter((name) => !madeByTheStart.test(name)), [], 'no token but the start\'s new');
+      delete found.forgejo.access_token;
+    }
+    assert.deepEqual(found, { service: {}, forgejo: {} });
+    // The site repository, a clone of the archive's, at its commit with the same objects.
+    const headOf = (file) => execFileSync('git', ['bundle', 'list-heads', file, 'HEAD'], { encoding: 'utf8' }).split(' ')[0];
+    assert.equal(headOf(join(copy.folder, 'site.bundle')), headOf(join(whole.folder, 'site.bundle')));
+    assert.deepEqual(bundled(join(copy.folder, 'site.bundle'), work).objects, bundled(join(whole.folder, 'site.bundle'), work).objects);
+  }, { timeout: 1_200_000 });
+
+  test('there a person signs in with the same password and second factor, a save publishes, a form is taken, and what the site held is there', async () => {
+    const seen = await b.signIn('anna', { ...seeded(second, 'anna'), code: () => first.code('anna') });
+    assert.deepEqual(seen.outside, []);
+    const anna = b.credentialOf('anna');
+
+    const { revisions } = (await b.service(`/_konzilo/revisions?path=${encodeURIComponent(held.published)}`, { credential: anna })).body;
+    assert.deepEqual(revisions.map(({ account }) => account?.login), ['ebba', 'anna'], 'the History names who saved each revision');
+    assert.equal((await b.service('/_konzilo/status')).body.posts.find(({ file }) => file === held.scheduled)?.status, 'scheduled');
+    const records = await b.service(`/_konzilo/consent-records?id=${held.consent}`, { credential: anna });
+    assert.equal(records.status, 200);
+    assert.equal(records.body.records.length, 1, 'the consent record, by its ID');
+    assert.deepEqual(await b.submissions(), ['Before the move']);
+    assert.equal((await b.service('/_konzilo/mail')).body.smtp?.password, true, 'the mail password kept');
+    assert.ok((await b.service('/_konzilo/deleted', { credential: anna })).body.deleted.some(({ path }) => path === held.deleted));
+    const { purges } = (await b.service('/_konzilo/purge', { credential: anna })).body;
+    assert.equal(purges.length, 1, 'the purge\'s record');
+
+    await b.change('anna', 'A save after the move', [{ operation: 'update', path: held.published, sha: (await b.fileOf(held.published)).sha, content: base64(article('the-harbour', {}, 'Moved, and saved again.')) }]);
+    await until('the save on the site', async () => (await b.onTheSite('/the-harbour/'))?.includes('Moved, and saved again.'), 300_000);
+    assert.equal((await b.sendForm('After the move')).outcome, 'sent');
+    assert.deepEqual((await b.submissions()).sort(), ['After the move', 'Before the move']);
+
+    const before = (await b.fileOf(held.sourcePost)).text;
+    const ran = await b.service('/_konzilo/sources/register/run', { credential: anna, method: 'POST' });
+    assert.equal(ran.body.ran, 'succeeded', JSON.stringify(ran.body));
+    const after_ = await until('the source\'s post changed', async () => {
+      const now = (await b.fileOf(held.sourcePost))?.text;
+      return now !== before && now;
+    }, 120_000);
+    assert.match(after_, /Read 2 times\./);
+    const written = [];
+    for (const path of await b.filesIn('reports')) if ((await b.fileOf(path))?.text.includes('"name":"register"')) written.push(path);
+    assert.deepEqual(written, [held.sourcePost], 'its post changed, and no other written');
+  }, { timeout: 900_000 });
+});

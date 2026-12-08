@@ -31,6 +31,15 @@ export async function makeSite({ name = `accept-${process.pid}`, people, localHo
   const set = (setting, value) => appendFileSync(join(directory, '.env'), `${setting}=${value}\n`);
   if (people) set('KONZILO_PEOPLE', people);
   if (localHost) set('KONZILO_LOCAL_HOST', localHost);
+  return siteIn({ folder, directory, name, localHost });
+}
+
+// A site whose folder is there already, `directory`, in `folder`, which goes with it, such as a
+// clone of a site repository, in a Compose project named `project`, else the site's own name,
+// so that a second copy of one site runs beside the first. `images`: whether its removal takes
+// the site's images, which a second copy shares with the first.
+export async function siteIn({ folder, directory, name, project, localHost, images = true }) {
+  const set = (setting, value) => appendFileSync(join(directory, '.env'), `${setting}=${value}\n`);
   const host = localHost ?? 'localhost';
   const ports = { site: await freePort(), admin: await freePort(), git: await freePort(), preview: await freePort() };
   const env = {
@@ -46,6 +55,8 @@ export async function makeSite({ name = `accept-${process.pid}`, people, localHo
   delete env.KONZILO_PEOPLE;
   delete env.KONZILO_ACCOUNT;
   delete env.KONZILO_LOCAL_HOST;
+  delete env.COMPOSE_PROJECT_NAME;
+  if (project) env.COMPOSE_PROJECT_NAME = project;
 
   const compose = (...args) => {
     const run = spawnSync('docker', ['compose', ...args], { cwd: directory, env, encoding: 'utf8' });
@@ -63,7 +74,9 @@ export async function makeSite({ name = `accept-${process.pid}`, people, localHo
 
   return {
     name,
+    project: project ?? name,
     directory,
+    env,
     origin,
     compose,
     up: (...args) => compose('up', '--wait', '--wait-timeout', '600', ...args),
@@ -81,7 +94,7 @@ export async function makeSite({ name = `accept-${process.pid}`, people, localHo
     remove() {
       spawnSync('docker', ['compose', 'down', '--volumes', '--remove-orphans', '--timeout', '2'], { cwd: directory, env });
       // A site's images go by its name, and Docker's cache keeps what they are made of.
-      spawnSync('docker', ['image', 'rm', `konzilo-web:${name}`, `konzilo-builder:${name}`, `konzilo-typesense:${name}`], { env });
+      if (images) spawnSync('docker', ['image', 'rm', `konzilo-web:${name}`, `konzilo-builder:${name}`, `konzilo-typesense:${name}`], { env });
       rmSync(folder, { recursive: true, force: true });
     },
   };

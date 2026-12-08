@@ -91,6 +91,10 @@ What the site template gained between the two releases, the changelog says; a ra
 
 **In Compose,** such a site runs from a checkout of the core at the same tag, since Compose builds its images from the core's source and the package holds no `compose/`. `new-site` names the checkout it ran from, in `.env`'s `KONZILO_CORE` and the two paths in `compose.yaml`. On another machine, or after raising the pin, clone the core at the pinned tag, `git clone --branch vX.Y.Z https://github.com/konzilo/konzilo.git`, and name that folder in those three places.
 
+## A site brought from an archive
+
+An archive that `konzilo export` wrote holds the site repository as `site.bundle` beside everything else of the site ([ADR 0006](../docs/adr/0006-move-a-site-with-one-archive.md)). To run it on another machine, clone the site from it, `git clone site.bundle <name>`, name the core's checkout as [A site that pins a release](#a-site-that-pins-a-release) says, set this machine's ports and secrets, install it, and run `npx konzilo import <archive>` in its folder before its first `docker compose up --wait`. The archive's own `README.md` says each step.
+
 ## A site's own demo content
 
 A site that shows itself with posts of its own keeps them in its repository, in `demo-content/` at its root, which Git tracks. They are fictional, as the core's are, and never a live site's content.

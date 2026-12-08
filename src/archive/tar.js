@@ -12,13 +12,13 @@ const USTAR_LARGEST = 0o77777777777;
 
 const padding = (size) => (BLOCK - (size % BLOCK)) % BLOCK;
 
-// ustar's header of a member, `type` '0' for a file, 'x' for a pax header.
-function header({ name, prefix = '', size, type, mtime }) {
+// ustar's header of a member, `type` '0' for a file, '5' for a folder, 'x' for a pax header.
+function header({ name, prefix = '', size, type, mtime, mode = 0o644 }) {
   const block = Buffer.alloc(BLOCK);
   const put = (text, at, length) => block.write(text, at, length, 'utf8');
   const octal = (value, at, length) => put(`${value.toString(8).padStart(length - 1, '0')}\0`, at, length);
   put(name, 0, 100);
-  octal(0o644, 100, 8);
+  octal(mode, 100, 8);
   octal(0, 108, 8);
   octal(0, 116, 8);
   octal(size, 124, 12);
@@ -61,6 +61,18 @@ export function fileHeaders(path, size, mtime) {
   const own = header({ ...(fits ?? { name: 'long-path' }), size: Math.min(size, USTAR_LARGEST), type: '0', mtime });
   if (records === '') return [own];
   const pax = Buffer.from(records);
+  return [header({ name: 'PaxHeaders/member', size: pax.length, type: 'x', mtime }), pax, Buffer.alloc(padding(pax.length)), own];
+}
+
+// The headers of a folder, its path ending in `/`, with a pax header where ustar cannot hold its
+// path: what a tar that fills a volume holds, so that an empty folder, such as a bare Git
+// repository's, is there after it is unpacked.
+export function folderHeaders(path, mtime) {
+  const named = path.endsWith('/') ? path : `${path}/`;
+  const fits = ustarName(named.slice(0, -1));
+  const own = header({ ...(fits ? { ...fits, name: `${fits.name}/` } : { name: 'long-path/' }), size: 0, type: '5', mtime, mode: 0o755 });
+  if (fits && Buffer.byteLength(fits.name) < 100) return [own];
+  const pax = Buffer.from(paxRecord('path', named));
   return [header({ name: 'PaxHeaders/member', size: pax.length, type: 'x', mtime }), pax, Buffer.alloc(padding(pax.length)), own];
 }
 

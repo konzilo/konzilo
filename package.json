@@ -28,6 +28,7 @@
     "./search": "./src/search.js"
   },
   "bin": {
+    "konzilo": "./bin/konzilo.js",
     "konzilo-search": "./bin/konzilo-search.js",
     "konzilo-intake": "./bin/konzilo-intake.js",
     "konzilo-demo-content": "./bin/konzilo-demo-content.js"
