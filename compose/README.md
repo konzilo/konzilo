@@ -165,10 +165,13 @@ Each volume's data is one of: *authoritative*, the one record of something; *der
 One archive moves a site ([ADR 0006](../docs/adr/0006-move-a-site-with-one-archive.md)), made and taken by the `konzilo` command, run in the site's folder on the machine whose Docker runs its project, with Git and Node.js there:
 
 ```bash
-npx konzilo export --whole --unlocked            # the site and the release in use
+npx konzilo export --whole --recipient age1…     # the site and the release in use, locked to a key pair
+npx konzilo export --whole --passphrase          # locked by a passphrase, typed twice when asked
 npx konzilo export --whole --unlocked --site-only
 npx konzilo export --release-only                # the pages alone, for any static web host
-npx konzilo import <archive>                     # in a clone of the archive's site.bundle
+npx konzilo import --identity key.txt <archive>  # in a clone of the archive's site.bundle
 ```
 
-The export takes each volume the table above says, through a throwaway container of the core's image with no network, holds the builds back by a purge's mark while it copies, and pauses Forgejo for the seconds its data is copied. The import makes the four volumes it takes, gives the instance's account this machine's instance password, and leaves the start to `docker compose up --wait`; the seed then makes each machine account a new credential. A whole archive keeps every secret, so that people sign in as before; whoever has its file has them all.
+An archive of the site is locked, or left unlocked, by a choice made every time, and the export refuses without one: `--recipient <public key>` locks it to a key pair, so that a machine that makes backups holds the public half alone, `--recipients-file <file>` reads the public keys from a file, `--passphrase` locks it by a passphrase, typed when asked and never on the command line, and `--unlocked` leaves it open, with a warning of what lies open. A locked archive is the age format, https://age-encryption.org/, its file ending in `.age`; `age-keygen -o key.txt` makes a key pair, and prints its public half. The import opens it with the secret key in the file `--identity` names, or asks for its passphrase, and refuses a wrong key, a wrong passphrase and a changed byte before it changes anything. To clone the site repository from a locked archive, open it first with the standard `age` command, `age --decrypt --identity key.txt --output site.konzilo <archive>`, then `tar -x -f site.konzilo site.bundle`. The release alone is never locked.
+
+The export takes each volume the table above says, through a throwaway container of the core's image with no network, holds the builds back by a purge's mark while it copies, and pauses Forgejo for the seconds its data is copied. The import makes the four volumes it takes, gives the instance's account this machine's instance password, and leaves the start to `docker compose up --wait`; the seed then makes each machine account a new credential. A whole archive keeps every secret, so that people sign in as before; whoever opens its file has them all.

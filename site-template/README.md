@@ -93,7 +93,7 @@ What the site template gained between the two releases, the changelog says; a ra
 
 ## A site brought from an archive
 
-An archive that `konzilo export` wrote holds the site repository as `site.bundle` beside everything else of the site ([ADR 0006](../docs/adr/0006-move-a-site-with-one-archive.md)). To run it on another machine, clone the site from it, `git clone site.bundle <name>`, name the core's checkout as [A site that pins a release](#a-site-that-pins-a-release) says, set this machine's ports and secrets, install it, and run `npx konzilo import <archive>` in its folder before its first `docker compose up --wait`. The archive's own `README.md` says each step.
+An archive that `konzilo export` wrote holds the site repository as `site.bundle` beside everything else of the site ([ADR 0006](../docs/adr/0006-move-a-site-with-one-archive.md)). To run it on another machine, clone the site from it, `git clone site.bundle <name>`, name the core's checkout as [A site that pins a release](#a-site-that-pins-a-release) says, set this machine's ports and secrets, install it, and run `npx konzilo import <archive>` in its folder before its first `docker compose up --wait`, with `--identity <key file>` for an archive locked to a key pair; one locked by a passphrase asks for it. The archive's own `README.md` says each step. A locked archive, whose file ends in `.age`, is opened first to clone the site from it, with the standard `age` command: `age --decrypt --identity <key file> --output <name>.konzilo <archive>`, or without `--identity` where it asks for the passphrase, and then `tar -x -f <name>.konzilo site.bundle`.
 
 ## A site's own demo content
 

@@ -172,6 +172,12 @@ Every package that `package-lock.json` names, on every platform, with the versio
 | [`@napi-rs/canvas-win32-x64-msvc`](https://www.npmjs.com/package/@napi-rs/canvas-win32-x64-msvc) | 1.1.0 | MIT |
 | [`@napi-rs/wasm-runtime`](https://www.npmjs.com/package/@napi-rs/wasm-runtime) | 1.2.6 | MIT |
 | [`@napi-rs/wasm-runtime`](https://www.npmjs.com/package/@napi-rs/wasm-runtime) | 1.2.7 | MIT |
+| [`@noble/ciphers`](https://www.npmjs.com/package/@noble/ciphers) | 2.4.0 | MIT |
+| [`@noble/curves`](https://www.npmjs.com/package/@noble/curves) | 2.0.1 | MIT |
+| [`@noble/curves`](https://www.npmjs.com/package/@noble/curves) | 2.5.0 | MIT |
+| [`@noble/hashes`](https://www.npmjs.com/package/@noble/hashes) | 2.0.1 | MIT |
+| [`@noble/hashes`](https://www.npmjs.com/package/@noble/hashes) | 2.5.0 | MIT |
+| [`@noble/post-quantum`](https://www.npmjs.com/package/@noble/post-quantum) | 0.5.4 | MIT |
 | [`@ocavue/utils`](https://www.npmjs.com/package/@ocavue/utils) | 1.11.0 | MIT |
 | [`@oslojs/encoding`](https://www.npmjs.com/package/@oslojs/encoding) | 1.1.0 | MIT |
 | [`@oxc-project/types`](https://www.npmjs.com/package/@oxc-project/types) | 0.156.0 | MIT |
@@ -209,6 +215,7 @@ Every package that `package-lock.json` names, on every platform, with the versio
 | [`@rolldown/binding-win32-x64-msvc`](https://www.npmjs.com/package/@rolldown/binding-win32-x64-msvc) | 1.2.19 | MIT |
 | [`@rolldown/binding-win32-x64-msvc`](https://www.npmjs.com/package/@rolldown/binding-win32-x64-msvc) | 1.3.3 | MIT |
 | [`@rolldown/pluginutils`](https://www.npmjs.com/package/@rolldown/pluginutils) | 1.1.1 | MIT |
+| [`@scure/base`](https://www.npmjs.com/package/@scure/base) | 2.4.0 | MIT |
 | [`@shikijs/core`](https://www.npmjs.com/package/@shikijs/core) | 4.6.0 | MIT |
 | [`@shikijs/engine-javascript`](https://www.npmjs.com/package/@shikijs/engine-javascript) | 4.6.0 | MIT |
 | [`@shikijs/engine-oniguruma`](https://www.npmjs.com/package/@shikijs/engine-oniguruma) | 4.6.0 | MIT |
@@ -242,6 +249,7 @@ Every package that `package-lock.json` names, on every platform, with the versio
 | [`@vue/runtime-dom`](https://www.npmjs.com/package/@vue/runtime-dom) | 3.5.44 | MIT |
 | [`@vue/server-renderer`](https://www.npmjs.com/package/@vue/server-renderer) | 3.5.44 | MIT |
 | [`@vue/shared`](https://www.npmjs.com/package/@vue/shared) | 3.5.44 | MIT |
+| [`age-encryption`](https://www.npmjs.com/package/age-encryption) | 0.3.1 | BSD-3-Clause |
 | [`am-i-vibing`](https://www.npmjs.com/package/am-i-vibing) | 0.5.0 | MIT |
 | [`anymatch`](https://www.npmjs.com/package/anymatch) | 3.1.3 | ISC |
 | [`aria-query`](https://www.npmjs.com/package/aria-query) | 5.3.2 | Apache-2.0 |

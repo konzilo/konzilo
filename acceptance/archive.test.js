@@ -2,14 +2,14 @@
 // data, a published post, a draft, a scheduled post, a deleted post, a purge's record, a
 // submission, a consent record, mail settings with a password, an incoming feed's post, a data
 // source with a secret setting and the post it wrote, an open share link, redirects, an image and
-// a document, is exported whole and unlocked by `konzilo export`, while a save that comes as
-// Forgejo is paused waits and goes through, after the export is refused while a purge waits and
-// with changes Git tracks; the release alone, exported, serves its pages from a plain static web
-// server and is refused by an import; the archive is refused by an import into another site's
-// folder and into a project that holds data, and imported, with `--replace`, into a second project
-// under another name and other ports, cloned from the archive's own site repository. Exporting
-// that one again gives the same refs and objects, LFS objects and rows, but for what a start
-// writes; and there a person signs in with the same password and second factor, a save publishes,
+// a document, is exported whole by `konzilo export`, locked to a key pair, while a save that
+// comes as Forgejo is paused waits and goes through, after the export is refused while a purge
+// waits and with changes Git tracks; the release alone, exported, serves its pages from a plain
+// static web server and is refused by an import; the archive is refused by an import without its
+// secret key, into another site's folder and into a project that holds data, and imported, with
+// its secret key and `--replace`, into a second project under another name and other ports,
+// cloned from the archive's own site repository. Exporting that one again, unlocked, gives the
+// same refs and objects, LFS objects and rows, but for what a start writes; and there a person signs in with the same password and second factor, a save publishes,
 // a form is taken, the History names who saved each revision, the consent record is found by its
 // ID, the scheduled post is still scheduled, and the data source's next run changes its post
 // rather than writing another. One project's start serves every export (ADR 0014).
@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { dockerOf } from '../src/archive/compose-project.js';
 import { exportSite } from '../src/archive/export.js';
 import { readArchive } from '../src/archive/index.js';
+import { makeKeyPair } from '../src/archive/lock.js';
 import { sourcePost } from '../tests/lib/intake.js';
 import { openEditor, seeded, signIn } from './lib/editor.js';
 import { makeSite, siteIn } from './lib/site.js';
@@ -166,9 +167,10 @@ function reach(site) {
 // `konzilo` in the site's folder, as its operator runs it: { status, stdout, stderr }.
 const konzilo = (site, ...args) => spawnSync(process.execPath, [join(core, 'bin/konzilo.js'), ...args], { cwd: site.directory, env: site.env, encoding: 'utf8', maxBuffer: 1 << 26 });
 
-// The archive in `file`, read into a folder of its own: { manifest, folder }.
-async function opened(file, into) {
-  const manifest = await readArchive(file, { into, core: CORE_VERSION, forgejo: version('FORGEJO') });
+// The archive in `file`, read into a folder of its own, unlocked by `unlock` where it is locked:
+// { manifest, folder }.
+async function opened(file, into, unlock) {
+  const manifest = await readArchive(file, { into, core: CORE_VERSION, forgejo: version('FORGEJO'), unlock });
   return { manifest, folder: into };
 }
 
@@ -243,6 +245,9 @@ describe('the archive', () => {
   // What the first site holds, as the tests find it again.
   const held = {};
   let whole;
+  // The key pair the whole archive is locked to, its secret half in a file as age-keygen writes it.
+  let keys;
+  const identity = join(work, 'identity.txt');
   let saveWhilePaused;
 
   before(async () => {
@@ -394,11 +399,14 @@ describe('the archive', () => {
   test('exports the site whole while a save waits for Forgejo, paused, and goes through', async () => {
     const path = 'articles/a0c000000006.md';
     let pausedFor = null;
+    keys = await makeKeyPair();
+    writeFileSync(identity, `# public key: ${keys.publicKey}\n${keys.secretKey}\n`, { mode: 0o600 });
     const { file, manifest } = await exportSite({
       folder: first.directory,
       file: work,
       holds: ['site', 'release'],
       kind: 'whole',
+      lock: { recipients: [keys.publicKey] },
       docker: dockerOf({ folder: first.directory, env: first.env }),
       async onPaused() {
         const started = Date.now();
@@ -413,8 +421,9 @@ describe('the archive', () => {
     assert.ok(await a.fileOf(path), 'and went through');
     assert.equal(manifest.kind, 'whole');
     assert.deepEqual(manifest.holds, ['site', 'release']);
-    assert.match(file, new RegExp(`/${first.name}-\\d{8}T\\d{6}Z\\.konzilo$`));
-    whole = await opened(file, join(work, 'whole'));
+    assert.match(file, new RegExp(`/${first.name}-\\d{8}T\\d{6}Z\\.konzilo\\.age$`));
+    assert.equal(readFileSync(file).subarray(0, 22).toString('latin1'), 'age-encryption.org/v1\n', 'locked in the age format');
+    whole = await opened(file, join(work, 'whole'), { identities: [keys.secretKey] });
     const paths = manifest.parts.map((part) => part.path);
     for (const expected of ['README.md', 'site.bundle', 'forgejo/forgejo.db', `forgejo/repositories/${first.name}/source.bundle`, `forgejo/repositories/${first.name}/content.bundle`, 'forgejo/keys/app.ini', 'forgejo/keys/jwt/private.pem', 'state/instance-totp', 'state/instance-token', 'service/service.sqlite', 'release/web-rules.caddy', 'release/pages/the-harbour/index.html']) {
       assert.ok(paths.includes(expected), expected);
@@ -454,7 +463,7 @@ describe('the archive', () => {
     execFileSync('git', ['clone', '-q', join(whole.folder, 'site.bundle'), join(clone, first.name)]);
     second = await siteIn({ folder: clone, directory: join(clone, first.name), name: first.name, project: `${first.name}-b`, images: false });
     b = reach(second);
-    const archive = join(work, readdirSync(work).find((name) => name.endsWith('.konzilo') && name.startsWith(first.name)));
+    const archive = join(work, readdirSync(work).find((name) => name.endsWith('.konzilo.age') && name.startsWith(first.name)));
 
     let refused = konzilo(second, 'import', join(work, 'release.konzilo'));
     assert.equal(refused.status, 1);
@@ -463,19 +472,23 @@ describe('the archive', () => {
     const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-acceptance-')));
     execFileSync(join(core, 'bin/new-site'), [first.name], { cwd: elsewhere, stdio: 'pipe' });
     other = await siteIn({ folder: elsewhere, directory: join(elsewhere, first.name), name: first.name, project: `${first.name}-c`, images: false });
-    refused = konzilo(other, 'import', archive);
+    refused = konzilo(second, 'import', archive);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /locked to a key pair, and opens with its secret key: give the file that holds it with --identity/);
+
+    refused = konzilo(other, 'import', '--identity', identity, archive);
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /lacks the commit the archive's is at/);
 
     const volumes = () => execFileSync('docker', ['volume', 'ls', '--format', '{{.Name}}'], { encoding: 'utf8' }).split('\n').filter((name) => name.startsWith(`${first.name}-`));
     assert.deepEqual(volumes(), [], 'nothing made');
 
-    let imported = konzilo(second, 'import', archive);
+    let imported = konzilo(second, 'import', '--identity', identity, archive);
     assert.equal(imported.status, 0, imported.stderr);
-    refused = konzilo(second, 'import', archive);
+    refused = konzilo(second, 'import', '--identity', identity, archive);
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, new RegExp(`holds data already, in ${first.name}-b_`));
-    imported = konzilo(second, 'import', '--replace', archive);
+    imported = konzilo(second, 'import', '--replace', '--identity', identity, archive);
     assert.equal(imported.status, 0, imported.stderr);
     assert.match(imported.stderr, /Imported the site/);
     // The release in use, put back, which the web server serves before the first build.
