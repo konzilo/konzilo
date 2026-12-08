@@ -214,7 +214,11 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Purge**: Removing something from both repositories' histories for good, and from backups as they expire: a deleted post, term, image library entry or document library entry, with every revision of it, the content files built from it, the rules that led to it and, for an image library entry, its original, and for a document library entry, its PDFs and covers, where nothing else names them, which an Admin purges from the *Deleted* page; or a passage, such as a person's name and telephone number, from every old revision of every file and from every save's message, with nothing in its place, once no current version holds it, which an Admin finds and purges on the *Purge a passage* page, in Swedish *Rensa textavsnitt*. Every save after the oldest one rewritten gets a new identity, and the record of purges names who pushed it. _Avoid_: erasure (a person's submissions'), delete, unpublish, redact.
 
-**Archive**: The one file that moves a site: Forgejo's data, the source repository with its LFS objects, the code, the content repository, the service's data and the accounts. _Avoid_: dump, backup (one use of it).
+**Archive**: The one file that moves a site: the site, that is Forgejo's data, the source repository with its LFS objects, the code, the content repository, the service's data and the accounts, and the release in use, both unless one alone is asked for. One that holds the site is a whole archive or a scrubbed archive, locked to a key pair or a passphrase or left unlocked, by an explicit choice each time; one that holds the release alone is neither, and is never locked. _Avoid_: dump, backup (one use of it).
+
+**Whole archive**: An archive that keeps every secret, so that a restore gives back the logins people had: for backups, restores and a move that keeps them. _Avoid_: full backup, complete export.
+
+**Scrubbed archive**: An archive with nothing in it that logs in, resets a login or opens something, so that people set new passwords where it is imported: for leaving, handover and a move to a server. It keeps the customer's data, visitors' submissions and consent records among them unless the export leaves them on the server. _Avoid_: clean export, anonymised archive.
 
 ## Body elements
 
