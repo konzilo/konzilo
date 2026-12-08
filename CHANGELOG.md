@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.34.0] – 2026-12-08
+
 ### Added
 
 - A change of a site's code that changes its content's shape, a field renamed, removed, split in two or computed, brings the content with it by a migration step: a numbered module of the site's own in `migrations/`, such as `migrations/0001-rename-summary.js`, given each current post, term, menu, the settings and each dataset's rows one file at a time, in every language, that returns its new content (ADR 0091, `site-template/README.md`, *A site's migration steps*). Every copy, local and live, runs each step it has not run yet at its first build with the new code, over published posts, drafts and scheduled posts alike, and saves what they change as one save by a machine account of its own, `migrator`, which a form's *History* names as "the site's migration steps", leaving every earlier revision as it was. The step reached is recorded in the source's `migrations.json`, so an archive and a restore carry it, and an archive from older code is brought forward at its first start (`content-format.md`, *Source files*). The new code is published only once every step has succeeded: a step that throws, or leaves a file the build refuses, saves nothing, keeps the live release, and *Publishing* names the step, the file and why, while editors go on saving; once the step is fixed and deployed, what was saved meanwhile goes out. A step runs in a process that reads a copy of its own folder alone and reaches no network; a link in the folder stops the build, naming it. At most two such processes run at once, and a step that uses more memory than it may fails, naming itself.
