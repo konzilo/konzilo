@@ -26,7 +26,7 @@ import { INTERFACE_LANGUAGES } from '../src/catalogues.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { designRatios } from '../src/design-ratios.js';
 import { fieldBodyStyles } from '../src/field-body-styles.js';
-import { StepsRefused, stepsIn } from '../src/migrations/steps.js';
+import { lastStep, StepsRefused, stepsIn } from '../src/migrations/steps.js';
 import { shareServerSettings } from '../src/share-settings.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
@@ -56,9 +56,9 @@ try {
 const description = readSiteDescription(join(resolve(site), SITE_DESCRIPTION_FILE));
 // The last of the site's migration steps; none where they cannot be read, which the build says on
 // *Publishing* (ADR 0091).
-const lastStep = () => {
+const lastStepOfSite = () => {
   try {
-    return stepsIn(resolve(site)).at(-1)?.number ?? 0;
+    return lastStep(stepsIn(resolve(site)));
   } catch (error) {
     if (error instanceof StepsRefused) return 0;
     throw error;
@@ -76,7 +76,7 @@ const place = {
   shareLinks,
   ratios: designRatios(astro),
   bodyStyles: bodyStyles && { stylesheet: BODY_STYLES, bodyClass: bodyStyles.bodyClass },
-  steps: lastStep(),
+  steps: lastStepOfSite(),
 };
 const write = (file, config) => writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
 

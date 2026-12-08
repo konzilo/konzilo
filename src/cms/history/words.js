@@ -5,8 +5,11 @@ import { MIGRATOR } from '../../migrations/migrator.js';
 import { momentValue, wordsShown } from '../refusals.js';
 
 // An account as a revision names it: by its name, but the migrator's, which is named as what made
-// its save, the site's migration steps (ADR 0091).
-const named = (account) => (account.login === MIGRATOR ? wordsShown({ name: 'history.migrationSteps' }) : account.name);
+// its save, the site's migration steps (ADR 0091), `first` where the words start a sentence. Every
+// refusal that names a save's account names it so.
+export const named = (account, { first = false } = {}) => (account.login === MIGRATOR
+  ? wordsShown({ name: first ? 'history.migrationStepsFirst' : 'history.migrationSteps' })
+  : account.name);
 
 export const savedWords = (at) => wordsShown({ name: 'history.saved', values: { moment: momentValue(at) } });
 

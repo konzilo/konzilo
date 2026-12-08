@@ -3,12 +3,12 @@
 // numbers' order and only forward, in a process of their own that reads nothing but the steps.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { reachedIn, recordText, stepRunner, StepsRefused, stepsIn } from '../src/migrations/steps.js';
+import { lastStep, reachedIn, recordText, stepRunner, stepRuns, StepsRefused, stepsIn } from '../src/migrations/steps.js';
 import { siteDescription } from '../src/site-description.js';
 import { declared } from './lib/two-languages.js';
 import { sourcePost } from './lib/intake.js';
@@ -164,6 +164,59 @@ describe('a site\'s migration steps', () => {
     assert.equal(net.failed.step, '0001-net');
   });
 
+  test('a link in the steps\' folder is refused by its name, and what it leads to is never read', async () => {
+    const outside = join(folder, 'secret');
+    writeFileSync(outside, 'the pushes token');
+    const siteFolder = siteWith({ '0001-leak.js': `import { readFileSync } from 'node:fs';
+      export const settings = (given) => ({ ...given, leaked: readFileSync(new URL('./leak.txt', import.meta.url), 'utf8') });` });
+    symlinkSync(outside, join(siteFolder, 'migrations', 'leak.txt'));
+    await assert.rejects(stepRunner({ siteFolder }).forward([{ path: 'settings.json', text: '{}\n', from: 0 }], site), (error) => error instanceof StepsRefused && /migrations\/leak\.txt is a link/.test(error.message));
+    const inFolder = siteWith({ '0001-leak.js': `import { readFileSync } from 'node:fs';
+      export const settings = (given) => ({ ...given, leaked: readFileSync(new URL('./more/leak.txt', import.meta.url), 'utf8') });` });
+    mkdirSync(join(inFolder, 'migrations', 'more'));
+    symlinkSync(outside, join(inFolder, 'migrations', 'more', 'leak.txt'));
+    await assert.rejects(stepRunner({ siteFolder: inFolder }).forward([{ path: 'settings.json', text: '{}\n', from: 0 }], site), /migrations\/more\/leak\.txt is a link/);
+    const linked = siteWith({});
+    symlinkSync(outside, join(linked, 'migrations', '0001-linked.js'));
+    await assert.rejects(stepRunner({ siteFolder: linked }).forward([{ path: 'settings.json', text: '{}\n', from: 0 }], site), /migrations\/0001-linked\.js is a link/);
+  });
+
+  test('a step\'s helpers in folders of the steps\' folder are read as the step reads them', async () => {
+    const siteFolder = siteWith({ '0001-shout.js': 'import { shout } from \'./lib/shout.js\'; export const settings = (given) => ({ ...given, title: shout(given.title) });' });
+    mkdirSync(join(siteFolder, 'migrations', 'lib'));
+    writeFileSync(join(siteFolder, 'migrations', 'lib', 'shout.js'), 'export const shout = (text) => text.toUpperCase();');
+    const result = await stepRunner({ siteFolder }).forward([{ path: 'settings.json', text: '{"title":"a"}\n', from: 0 }], site);
+    assert.equal(result.changed[0].text, '{\n  "title": "A"\n}\n');
+  });
+
+  test('a step runs in a Node that loads the core\'s exit module first, as every Node the builder starts does', async () => {
+    const result = await forward({ '0001-args.js': 'export const settings = (given) => ({ ...given, first: process.execArgv.find((one) => one.startsWith(\'--import\')) ?? null });' }, [{ path: 'settings.json', text: '{}\n' }]);
+    assert.match(JSON.parse(result.changed[0].text).first, /node-exit\.js$/);
+  });
+
+  test('a step whose module cannot be read is named by its own file, with its own extension', async () => {
+    const result = await forward({ '0001-broken.mjs': 'export const settings = (' }, [{ path: 'settings.json', text: '{}\n' }]);
+    assert.equal(result.failed.step, '0001-broken');
+    assert.equal(result.failed.file, 'migrations/0001-broken.mjs');
+  });
+
+  test('a step that uses more memory than a step may fails, naming itself and the file', async () => {
+    const result = await stepRunner({ siteFolder: siteWith({ '0001-greedy.js': 'export const settings = (given) => { const held = []; for (;;) held.push(new Array(1e6).fill(Math.random())); };' }), memory: 32 })
+      .forward([{ path: 'settings.json', text: '{}\n', from: 0 }], site);
+    assert.deepEqual(result, { failed: { step: '0001-greedy', file: 'settings.json', message: 'the step used more than the 32 MB of memory a step may' } });
+  });
+
+  test('at most two runs of the steps are under way at once, and the others wait their turn', async () => {
+    const siteFolder = siteWith({ '0001-slow.js': 'export const settings = async (given) => { await new Promise((go) => setTimeout(go, 300)); return { ...given, slow: true }; };' });
+    const runner = stepRunner({ siteFolder });
+    const runs = [1, 2, 3].map(() => runner.forward([{ path: 'settings.json', text: '{}\n', from: 0 }], site));
+    await new Promise((go) => setImmediate(go));
+    assert.deepEqual(stepRuns(), { running: 2, waiting: 1 });
+    const results = await Promise.all(runs);
+    assert.ok(results.every(({ changed }) => changed.length === 1));
+    assert.deepEqual(stepRuns(), { running: 0, waiting: 0 });
+  });
+
   test('a step\'s helper in its folder is no step, and may be imported', async () => {
     const result = await forward({
       'shared.js': 'export const shout = (text) => text.toUpperCase();',
@@ -178,6 +231,8 @@ describe('a site\'s migration steps', () => {
     assert.throws(() => stepsIn(siteWith({ '0001-a.js': '', '1-b.js': '' })), (error) => error instanceof StepsRefused && /0001-a\.js and 1-b\.js/.test(error.message));
     assert.throws(() => stepsIn(siteWith({ '0001_Rename.js': '' })), (error) => error instanceof StepsRefused && /0001_Rename\.js/.test(error.message));
     assert.throws(() => stepsIn(siteWith({ '0-zero.js': '' })), StepsRefused);
+    assert.equal(lastStep(stepsIn(siteWith({ '0010-b.js': '', '2-a.mjs': '' }))), 10);
+    assert.equal(lastStep([]), 0);
   });
 
   test('the step a copy has reached is a record of its own, none where it has none', () => {

@@ -64,10 +64,11 @@ import { documentsIn } from '../src/source-checkout.js';
 import { imagesFrom, namedOriginals } from '../src/intake/images.js';
 import { foresee } from '../src/intake/foresee.js';
 import { deletion, intake } from '../src/intake/index.js';
+import { STOPPED_BY_GUARD } from '../src/intake/guard.js';
 import { postParts } from '../src/intake/source.js';
 import { askVideoFacts, videosToAsk } from '../src/intake/videos.js';
 import { exitOnceWritten } from '../src/exit-once-written.js';
-import { MIGRATOR } from '../src/people.js';
+import { MIGRATOR } from '../src/migrations/migrator.js';
 import { grantedOf, NOTHING_GRANTED } from '../src/granted.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
@@ -208,7 +209,7 @@ try {
   const guard = deletion(postFiles(content, site), result, { confirmed: parsed.values.confirm ?? null, datasets, declared: site.datasets, granted });
   if (guard.stop) {
     console.log(JSON.stringify({ stopped: { reason: guard.reason, count: guard.count, total: guard.total, paths: guard.paths, datasets: guard.datasets, code: guard.code }, refusals: result.refusals, warnings: result.warnings, posts: result.posts, next: result.next }, null, 2));
-    await exitOnceWritten(3);
+    await exitOnceWritten(STOPPED_BY_GUARD);
   }
 
   const { written, removed } = writeContent(content, site, result);

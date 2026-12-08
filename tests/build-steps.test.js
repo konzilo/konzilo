@@ -6,7 +6,8 @@
 
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -17,7 +18,7 @@ import { intakeCommand, siteBuild } from '../src/build/build.js';
 import { buildControl } from '../src/build/record.js';
 import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
-import { contentSteps, intakeCheck } from '../src/build/steps.js';
+import { contentSteps, forgejoStepSave, intakeCheck } from '../src/build/steps.js';
 import { stepRunner } from '../src/migrations/steps.js';
 import { siteDescription } from '../src/site-description.js';
 import { ENDS_WITHIN } from './lib/astro.js';
@@ -38,6 +39,11 @@ const description = {
       fields: { city: { label: 'City', type: 'string', control: 'text' }, country: { label: 'Country', type: 'string', control: 'text' } },
     },
   },
+};
+// The same site in two languages, each language's posts in a folder of its own.
+const inTwo = {
+  languages: ['en_GB', 'sv_SE'],
+  types: { story: { ...description.types.story, address: { en_GB: '/{slug}/', sv_SE: '/sv/{slug}/' } } },
 };
 const noLfs = async (program, args, options) => (args[0] === 'lfs' ? { stdout: '' } : run(program, args, options));
 const story = (slug, fields = {}, body = 'Text.') => sourcePost({ title: slug, slug, status: 'published', ...fields }, body);
@@ -60,7 +66,7 @@ describe('a build with migration steps', () => {
   after(() => rmSync(folder, { recursive: true, force: true }));
 
   // A site whose source holds `files`, pushed by an Admin, and whose code holds `steps`, by name.
-  const newSite = (files, steps = {}) => {
+  const newSite = (files, steps = {}, declared = description) => {
     const root = join(folder, `site-${(count += 1)}`);
     mkdirSync(root);
     const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: ENV });
@@ -98,7 +104,7 @@ describe('a build with migration steps', () => {
 
     const siteFolder = join(root, 'site');
     mkdirSync(join(siteFolder, 'migrations'), { recursive: true });
-    writeFileSync(join(siteFolder, 'site-description.json'), JSON.stringify(description));
+    writeFileSync(join(siteFolder, 'site-description.json'), JSON.stringify(declared));
     const code = (given) => {
       rmSync(join(siteFolder, 'migrations'), { recursive: true, force: true });
       mkdirSync(join(siteFolder, 'migrations'));
@@ -136,7 +142,13 @@ describe('a build with migration steps', () => {
     // where the branch holds another, as its contents API refuses one.
     const saves = [];
     let conflicts = 0;
+    let beforeSave = null;
     const save = async ({ files, message }) => {
+      if (beforeSave) {
+        const once = beforeSave;
+        beforeSave = null;
+        once();
+      }
       git(writing, 'pull', '--quiet', 'origin', 'main');
       if (conflicts > 0) {
         conflicts -= 1;
@@ -156,12 +168,21 @@ describe('a build with migration steps', () => {
       saves.push({ sha: made, message, paths: files.map(({ path }) => path) });
       return { saved: true };
     };
-    const site = siteDescription(description);
+    const site = siteDescription(declared);
     const migrate = contentSteps({ runner: stepRunner({ siteFolder }), site: () => site, check: intakeCheck({ source, content, roles, intake, folder: join(root, 'check') }), save });
     const build = () => siteBuild({ site: 'a-site', origin: 'http://localhost:1', code: 'the code', source, content, roles, control, live, astro, intake, steps: migrate, warn: () => {} })();
     const shown = (ref, path) => git(remote.source, 'show', `${ref}:${path}`);
-    return { build, control, live, commit, code, saves, shown, conflictOnce: () => {
+    const remove = (who, path) => {
+      git(writing, 'pull', '--quiet', 'origin', 'main');
+      git(writing, 'rm', '--quiet', path);
+      git(writing, '-c', 'user.name=Someone', '-c', 'user.email=someone@example.com', 'commit', '--quiet', '--message=A deletion');
+      git(writing, 'push', '--quiet', 'origin', 'main');
+      pushers[git(writing, 'rev-parse', 'HEAD').trim()] = who;
+    };
+    return { build, control, live, commit, code, saves, shown, siteFolder, remove, conflictOnce: () => {
       conflicts += 1;
+    }, beforeSave: (act) => {
+      beforeSave = act;
     }, head: () => git(remote.source, 'rev-parse', 'main').trim(), published: (path) => execFileSync('cat', [join(siteFolder, 'content', path)], { encoding: 'utf8' }) };
   };
 
@@ -188,6 +209,19 @@ describe('a build with migration steps', () => {
 
     await site.build();
     assert.equal(site.saves.length, 1, 'a step already run is not run again');
+  });
+
+  test('a step runs over every language\'s posts, each in its own language\'s folder', async () => {
+    const site = newSite({
+      'stories/en-GB/aaaaaaaaaaaa.md': story('quay', { place: 'Gothenburg, Sweden' }),
+      'stories/sv-SE/aaaaaaaaaaaa.md': story('kajen', { place: 'Göteborg, Sverige' }),
+    }, { '0001-split-place.js': SPLIT }, inTwo);
+    const record = await site.build();
+    assert.equal(record.reason, null);
+    assert.deepEqual(site.saves[0].paths.sort(), ['migrations.json', 'stories/en-GB/aaaaaaaaaaaa.md', 'stories/sv-SE/aaaaaaaaaaaa.md']);
+    assert.match(site.shown('main', 'stories/en-GB/aaaaaaaaaaaa.md'), /^city: Gothenburg$/m);
+    assert.match(site.shown('main', 'stories/sv-SE/aaaaaaaaaaaa.md'), /^city: Göteborg$/m);
+    assert.match(site.shown('main', 'stories/sv-SE/aaaaaaaaaaaa.md'), /^country: Sverige$/m);
   });
 
   test('a copy whose source records a step reached runs only the steps after it, as after an archive\'s import', async () => {
@@ -252,5 +286,116 @@ describe('a build with migration steps', () => {
     assert.equal(record.reason, null);
     assert.equal(site.saves.length, 1);
     assert.match(site.shown('main', 'stories/aaaaaaaaaaaa.md'), /^city: Gothenburg$/m);
+  });
+
+  test('a file deleted between the checkout and the steps\' save runs the steps again over the source as it then stands', async () => {
+    const site = newSite({
+      'stories/aaaaaaaaaaaa.md': story('quay', { place: 'Gothenburg, Sweden' }),
+      'stories/bbbbbbbbbbbb.md': story('gone', { place: 'Oslo, Norway' }),
+    }, { '0001-split-place.js': SPLIT });
+    site.beforeSave(() => site.remove('admin', 'stories/bbbbbbbbbbbb.md'));
+    const record = await site.build();
+    assert.equal(record.reason, null);
+    assert.equal(site.saves.length, 1);
+    assert.deepEqual(site.saves[0].paths.sort(), ['migrations.json', 'stories/aaaaaaaaaaaa.md']);
+  });
+
+  test('a link in the steps\' folder fails the build, naming it, and saves nothing', async () => {
+    const site = newSite({ 'stories/aaaaaaaaaaaa.md': story('quay', { place: 'Gothenburg, Sweden' }) }, { '0001-split-place.js': SPLIT });
+    symlinkSync('/etc/hosts', join(site.siteFolder, 'migrations', 'hosts.txt'));
+    const head = site.head();
+    const record = await site.build();
+    assert.equal(record.reason.name, 'failure.migration-steps');
+    assert.match(record.reason.values.detail, /migrations\/hosts\.txt is a link/);
+    assert.equal(site.head(), head);
+  });
+});
+
+describe('the steps\' failures as a build names them', () => {
+  const failed = (told) => contentSteps({
+    runner: { steps: () => [{ number: 1, name: '0001-a', file: '/x/0001-a.mjs' }], forward: async () => ({ failed: told }) },
+    site: () => ({}),
+    check: async () => [],
+    save: async () => ({ saved: true }),
+  })({ folder: mkdtempSync(join(tmpdir(), 'konzilo-steps-named-')), versions: {}, previous: null });
+
+  test('a step is named with the file it failed on, or its own file', async () => {
+    const { failure } = await failed({ step: '0001-a', file: 'migrations/0001-a.mjs', message: 'Unexpected end of input' });
+    assert.equal(failure.name, 'failure.migration-step');
+    assert.deepEqual(failure.values, { step: '0001-a', file: 'migrations/0001-a.mjs', message: 'Unexpected end of input' });
+  });
+
+  test('steps whose process ended before it named one are named as the steps, with why', async () => {
+    const { failure } = await failed({ step: null, file: 'migrations', message: 'the steps\' process ended without an answer' });
+    assert.equal(failure.name, 'failure.migration-steps');
+    assert.deepEqual(failure.values, { detail: 'the steps\' process ended without an answer' });
+    assert.doesNotMatch(failure.reason, /null/);
+  });
+});
+
+describe('the migrator\'s save through Forgejo', () => {
+  // A Forgejo that answers each save with the next of `statuses`, and keeps what it was sent.
+  const forgejoOf = async (statuses) => {
+    const asked = [];
+    const server = createServer((incoming, outgoing) => {
+      let body = '';
+      incoming.on('data', (chunk) => {
+        body += chunk;
+      });
+      incoming.on('end', () => {
+        asked.push({ method: incoming.method, url: incoming.url, authorization: incoming.headers.authorization, body: JSON.parse(body) });
+        outgoing.writeHead(statuses.shift() ?? 201, { 'content-type': 'application/json' });
+        outgoing.end('{}');
+      });
+    });
+    await new Promise((go) => server.listen(0, '127.0.0.1', go));
+    return { asked, address: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((go) => server.close(go)) };
+  };
+  const files = [{ path: 'stories/aaaaaaaaaaaa.md', text: 'Brought forward.', sha: 'abc' }, { path: 'migrations.json', text: '{"step":1}\n', sha: null }];
+
+  test('saves every file in one commit, each against the version the steps read, with the migrator\'s credential', async () => {
+    const forgejo = await forgejoOf([201]);
+    try {
+      const answer = await forgejoStepSave({ forgejo: forgejo.address, repository: 'org/source', token: 'migrator-token', pause: async () => {} })({ files, message: 'Bring the content forward by migration step 0001-a' });
+      assert.deepEqual(answer, { saved: true });
+      assert.equal(forgejo.asked.length, 1);
+      const [{ method, url, authorization, body }] = forgejo.asked;
+      assert.deepEqual([method, url, authorization], ['POST', '/api/v1/repos/org/source/contents', 'token migrator-token']);
+      assert.equal(body.branch, 'main');
+      assert.equal(body.message, 'Bring the content forward by migration step 0001-a');
+      assert.deepEqual(body.files, [
+        { operation: 'update', path: 'stories/aaaaaaaaaaaa.md', sha: 'abc', content: Buffer.from('Brought forward.').toString('base64') },
+        { operation: 'create', path: 'migrations.json', content: Buffer.from('{"step":1}\n').toString('base64') },
+      ]);
+    } finally {
+      await forgejo.close();
+    }
+  });
+
+  test('a version out of date, a file made since and a file deleted since are another save that came first', async () => {
+    for (const status of [404, 409, 422]) {
+      const forgejo = await forgejoOf([status]);
+      try {
+        assert.deepEqual(await forgejoStepSave({ forgejo: forgejo.address, repository: 'org/source', token: 't', pause: async () => {} })({ files, message: 'm' }), { conflict: true }, String(status));
+      } finally {
+        await forgejo.close();
+      }
+    }
+  });
+
+  test('a save Forgejo could not take just now is made again, and one it never takes says so', async () => {
+    const again = await forgejoOf([503, 201]);
+    try {
+      assert.deepEqual(await forgejoStepSave({ forgejo: again.address, repository: 'org/source', token: 't', pause: async () => {} })({ files, message: 'm' }), { saved: true });
+      assert.equal(again.asked.length, 2);
+    } finally {
+      await again.close();
+    }
+    const never = await forgejoOf([500, 500, 500, 500]);
+    try {
+      await assert.rejects(forgejoStepSave({ forgejo: never.address, repository: 'org/source', token: 't', pause: async () => {} })({ files, message: 'm' }), /Forgejo answered 500 to the migrator's save of stories\/aaaaaaaaaaaa\.md, migrations\.json/);
+    } finally {
+      await never.close();
+    }
   });
 });

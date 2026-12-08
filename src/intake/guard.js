@@ -12,6 +12,9 @@ import { failure } from './words.js';
 // An unusually large share: more than half of what there is, when that is more than one.
 const large = (count, total) => count > 1 && count * 2 > total;
 
+// What the intake exits with where the guard stops the build until the deletion is confirmed.
+export const STOPPED_BY_GUARD = 3;
+
 // Why the guard stopped a build, `stopped` what deletion() gave, or the report's `stopped`, which
 // holds the same: what would go, the posts by how many of how many, and each dataset that would lose
 // rows by its label with how many of how many rows; shaped as every reason a build made no release

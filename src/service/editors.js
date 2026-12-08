@@ -68,6 +68,8 @@ const PURGE_SEARCH = '/_konzilo/purge/search';
 const PURGE_LIMIT = 4096;
 // A form's save brought through the migration steps, its translations and their bodies (ADR 0091).
 const STEPS_LIMIT = 4_000_000;
+// A commit by its name, as Forgejo gives one.
+const COMMIT = /^[0-9a-f]{40,64}$/;
 // A form's submissions are shown this many at a time, newest first.
 const SUBMISSIONS_AT_ONCE = 50;
 
@@ -359,11 +361,14 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     }
   };
 
-  // The site's migration steps (ADR 0091), to whoever may write: the last step of the code in use,
-  // which a form holds its own code's against before it saves, and what a form opened before the
-  // code changed saves, brought through every step after its own code's, so that it reaches the
-  // source in the shape of the code in use; 422 with the step that fails.
-  const answerSteps = async (incoming, outgoing) => {
+  // The site's migration steps (ADR 0091), to whoever may write. GET: { step, reached }, the last
+  // step of the code in use, and the step the source had been brought through at the commit `at`
+  // names, or as it stands now, which a form and the *Datasets* page hold their own code's against
+  // before they save. POST: what a form or the page saves, brought through every step after the one
+  // it names, so that it reaches the source in the shape of the code in use; 422 with the step that
+  // fails, which *Publishing* lists, and the service's log says, for a developer to read.
+  const stepFailures = new Map();
+  const answerSteps = async (incoming, outgoing, searchParams) => {
     if (!['GET', 'POST'].includes(incoming.method)) {
       incoming.resume();
       return answerMethods(incoming, outgoing, ['GET', 'POST']);
@@ -374,8 +379,12 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     }
     if (incoming.method === 'GET') {
       incoming.resume();
+      const at = searchParams.get('at');
+      if (at !== null && !COMMIT.test(at)) return answerJson(outgoing, 400, {});
       try {
-        return answerJson(outgoing, 200, { step: steps === null ? 0 : steps.highest() });
+        const step = steps === null ? 0 : steps.highest();
+        const reached = step === 0 ? 0 : await history.reached(at);
+        return answerJson(outgoing, 200, { step, reached: Number.isFinite(reached) ? reached : step });
       } catch (error) {
         warn(`The migration steps could not be read: ${error.message}`);
         return answerJson(outgoing, 502, {});
@@ -387,7 +396,14 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     if (steps === null) return answerJson(outgoing, 200, { files: given.files });
     try {
       const brought = await forwardContents(steps, given);
-      return brought.failed ? answerJson(outgoing, 422, brought) : answerJson(outgoing, 200, brought);
+      if (brought.failed) {
+        const { step, file, message } = brought.failed;
+        warn(`The migration step ${step} could not bring a save of ${file} forward, so the save was refused: ${message}`);
+        stepFailures.set(file, { step, file, message, at: now().toISOString() });
+        return answerJson(outgoing, 422, {});
+      }
+      for (const { path } of given.files) stepFailures.delete(path);
+      return answerJson(outgoing, 200, brought);
     } catch (error) {
       warn(`The migration steps could not bring a save forward: ${error.message}`);
       return answerJson(outgoing, 502, {});
@@ -668,7 +684,8 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
         // Each data source that fails or is stale, until it succeeds, and each with a post or a
         // dataset the build refused as the source wrote it, but none an Admin turned off.
         const failingSources = store && site() ? sourcesFailing({ records: sourceRecords(store), site: site(), record, now: now(), since: started }) : [];
-        return answerJson(outgoing, 200, { posts, others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [] }, feeds: failing, sources: failingSources, reason: record?.reason ?? null, at: record?.at ?? null });
+        // Each save a migration step could not bring forward, by its file, until one is (ADR 0091).
+        return answerJson(outgoing, 200, { posts, others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [] }, feeds: failing, sources: failingSources, steps: [...stepFailures.values()], reason: record?.reason ?? null, at: record?.at ?? null });
       }
       if (pathname === '/_konzilo/thumbnail') return answerPicture(incoming, outgoing, searchParams.get('of'));
       if (pathname === SUBMISSIONS || pathname.startsWith(`${SUBMISSIONS}/`)) return answerSubmissions(incoming, outgoing, pathname.slice(SUBMISSIONS.length), searchParams);
@@ -676,7 +693,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       if (pathname === LOCKS || pathname.startsWith(`${LOCKS}/`)) return answerLocks(incoming, outgoing, pathname.slice(LOCKS.length), searchParams);
       if (pathname === REVISIONS) return answerRevisions(incoming, outgoing, searchParams);
       if (pathname === DELETED) return answerDeleted(incoming, outgoing, searchParams);
-      if (pathname === STEPS) return answerSteps(incoming, outgoing);
+      if (pathname === STEPS) return answerSteps(incoming, outgoing, searchParams);
       if (pathname === TITLES) return answerTitles(incoming, outgoing, searchParams);
       if (pathname === DOCUMENTS) return answerDocuments(incoming, outgoing);
       if (pathname === PURGE) return answerPurge(incoming, outgoing);

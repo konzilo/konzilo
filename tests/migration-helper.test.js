@@ -1,17 +1,21 @@
 // The core's helper for a site's own tests of its migration steps (ADR 0091): it runs the site's
 // steps over its demo content as the source holds it, or over files a test gives, and the intake
-// over what they give, so that a step is proved before it goes out.
+// over what they give, so that a step is proved before it goes out. A site imports it by the
+// package's name, as this test does, through the package's own `exports`.
 
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { runSteps } from '../src/migrations/testing.js';
+import { runSteps } from '@kntnt/konzilo/migrations';
 
 const template = fileURLToPath(new URL('../site-template/files/', import.meta.url));
+// The example step of site-template/README.md, *A site's migration steps*, as the guide gives it.
+const guide = readFileSync(fileURLToPath(new URL('../site-template/README.md', import.meta.url)), 'utf8');
+const exampleStep = /```js\n {3}\/\/ migrations\/0001-rename-summary\.js\n([\s\S]*?) {3}```/.exec(guide)[1].replace(/^ {3}/gm, '');
 
 describe('the helper a site\'s tests run its migration steps with', () => {
   let folder;
@@ -53,5 +57,23 @@ describe('the helper a site\'s tests run its migration steps with', () => {
     const site = siteWith({ '0001-throws.js': 'export const settings = () => { throw new Error(\'not yet\'); };' });
     const { failed } = await runSteps({ site });
     assert.deepEqual(failed, { step: '0001-throws', file: 'settings.json', message: 'not yet' });
+  });
+
+  test('the guide\'s example step brings a file in the old shape, the new or both forward, and the intake takes each', async () => {
+    const site = siteWith({ '0001-rename-summary.js': exampleStep });
+    const article = (slug, fields) => `---\ntitle: "Lamps"\nheadline: "Lamps"\nslug: ${slug}\nstatus: published\ndate: 2026-11-01T08:00:00Z\n${fields}---\n\nText.\n`;
+    const given = [
+      { path: 'articles/aaaaaaaaaaaa.md', text: article('lamps', 'summary: Lit at dusk.\n') },
+      { path: 'articles/bbbbbbbbbbbb.md', text: article('lanterns', 'standfirst: Typed after the change.\nsummary: Lit at dusk.\n') },
+      { path: 'articles/cccccccccccc.md', text: article('torches', 'standfirst: Already new.\n') },
+    ];
+    const { failed, files, refusals } = await runSteps({ site, files: given });
+    assert.equal(failed, undefined);
+    const text = (path) => files.find((one) => one.path === path).text;
+    assert.match(text('articles/aaaaaaaaaaaa.md'), /^standfirst: Lit at dusk\.$/m);
+    assert.match(text('articles/bbbbbbbbbbbb.md'), /^standfirst: Typed after the change\.$/m);
+    for (const path of ['articles/aaaaaaaaaaaa.md', 'articles/bbbbbbbbbbbb.md']) assert.doesNotMatch(text(path), /summary/);
+    assert.equal(text('articles/cccccccccccc.md'), given[2].text);
+    assert.deepEqual(refusals, []);
   });
 });

@@ -99,6 +99,9 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
     // Each data source that fails or is stale, until it succeeds, and each post or dataset the build
     // refused as the source wrote it, but none an Admin turned off (ADR 0079).
     const sources = status.sources ?? [];
+    // Each save a migration step could not bring forward, with the step, the file and why, for a
+    // developer to read (ADR 0091).
+    const stepFailures = status.steps ?? [];
     const entryOf = (post) => `#/collections/${collectionOf(post.file.split('/')[0])}/entries/${post.file.split('/').at(-1).replace(/\.md$/, '')}`;
     // Each waiting post the check after the last build found would be refused at its moment, or as
     // the site stands now, with each refusal, which its editor may still put right (ADR 0031).
@@ -124,6 +127,9 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
           ];
         })),
         sources.some(({ failure, stale, successAt }) => failure || (stale && successAt)) ? h('p', { style: { ...LINE, display: 'block' } }, zoneNote(timeZone, undefined, { alike: 'publishing.sourcesZone', other: 'publishing.sourcesZoneNotSite' })) : null) : null,
+      stepFailures.length > 0 ? h('section', { 'data-steps': '' },
+        h('h3', { style: { margin: '12px 0 4px', font: '600 15px/1.3 system-ui, sans-serif' } }, say('publishing.steps')),
+        h('ul', { style: LIST }, stepFailures.map(({ step, file, message, at }) => h('li', { key: file, style: { color: TONES.bad } }, say('publishing.stepFailed', { step, file, message, at: momentShown(at) }))))) : null,
       foreseen.length > 0 ? h('section', { 'data-foreseen': '' },
         h('h3', { style: { margin: '12px 0 4px', font: '600 15px/1.3 system-ui, sans-serif' } }, say('publishing.foreseen')),
         h('ul', { style: { ...LIST, listStyle: 'none', marginInlineStart: 0 } }, foreseen.map((post) => h('li', { key: post.file },
