@@ -145,7 +145,7 @@ function start() {
   // server now allows none lists the personal links' records still kept (ADR 0032).
   if (konzilo.shares) registerSharesPage(CMS);
   // Last, so that every other check at Save reads what the form holds, and what it then saves is
-  // brought to the shape of the code in use where the form was opened before the code changed
+  // brought to the shape of the code in use where the form, or the file it opened, is behind it
   // (ADR 0091).
   registerSteps(CMS, config);
   CMS.init({ config });

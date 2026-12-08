@@ -11,8 +11,6 @@ import { isSourceAccount, sourceAccount } from './format/source-post.js';
 import { INSTANCE_ACCOUNT, must } from './forgejo.js';
 import { MIGRATOR } from './migrations/migrator.js';
 
-export { MIGRATOR };
-
 // The machine accounts the seed makes (ADR 0007): the builder's, the live preview's, the service's,
 // which read the source, the feed reader's, which writes the posts made from a feed, and the
 // migrator's, which saves what a site's migration steps bring forward.

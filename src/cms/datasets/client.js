@@ -57,14 +57,18 @@ function refusalOf(latest) {
 /**
  * Saves `rows` as the source file of `dataset`, in the exact form, by one commit with `message`,
  * over the version `sha` the page read, null for no file. `latestSave(path)`: the account and moment
- * of the file's latest save, as its history has them, or null, which a refusal names. Gives
- * { saved: true }, or { refusal }, by its name and values, where the branch holds another version;
- * throws where Forgejo cannot be asked or answers otherwise.
+ * of the file's latest save, as its history has them, or null, which a refusal names. `forward(path,
+ * text)`: the file's text in the shape of the code in use, { text }, or { refusal } where it cannot
+ * be brought there (ADR 0091). Gives { saved: true }, or { refusal }, by its name and values, where
+ * the branch holds another version, or the text cannot be brought forward; throws where Forgejo
+ * cannot be asked or answers otherwise.
  */
-export async function saveDataset({ api, repository, branch, credential, ask = (...args) => globalThis.fetch(...args), pause = (ms) => new Promise((go) => setTimeout(go, ms)), dataset, languages, sha, rows, message, latestSave }) {
+export async function saveDataset({ api, repository, branch, credential, ask = (...args) => globalThis.fetch(...args), pause = (ms) => new Promise((go) => setTimeout(go, ms)), dataset, languages, sha, rows, message, latestSave, forward = async (_, given) => ({ text: given }) }) {
   const forgejo = forgejoOf({ api, repository, credential, ask });
   const path = datasetFile(dataset.name);
-  const text = sourceText(dataset, languages, rows);
+  const brought = await forward(path, sourceText(dataset, languages, rows));
+  if (brought.refusal) return { refusal: brought.refusal };
+  const { text } = brought;
   for (let tried = 1; ; tried += 1) {
     const file = await fileOf(forgejo, path, branch);
     if ((file?.sha ?? null) !== sha) {

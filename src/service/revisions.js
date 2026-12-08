@@ -16,7 +16,7 @@ import { addPushers, eventsAfter } from '../build/pushers.js';
 import { accountName, commitsFrom } from '../forgejo.js';
 import { PURGES_BRANCH, PURGES_FILE, purgeRecord } from '../purge/record.js';
 import { reachedIn, STEPS_RECORD } from '../migrations/steps.js';
-import { deletions } from './deleted.js';
+import { BRANCH, deletions } from './deleted.js';
 import { pushRecord } from './pushes.js';
 import { forwardTexts } from './steps.js';
 import { openStore } from './store.js';
@@ -151,16 +151,17 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
 
   // The step each commit had brought the source through, by its record (ADR 0091), learned once,
   // since a commit never changes; one whose record names no step is taken as needing none.
+  const recorded = (text) => {
+    try {
+      return reachedIn(text);
+    } catch {
+      return Infinity;
+    }
+  };
   const reached = new Map();
   const reachedAt = (commit) => {
     if (!reached.has(commit)) {
-      reached.set(commit, textAt(STEPS_RECORD, commit).then((text) => {
-        try {
-          return reachedIn(text);
-        } catch {
-          return Infinity;
-        }
-      }, (error) => {
+      reached.set(commit, textAt(STEPS_RECORD, commit).then(recorded, (error) => {
         reached.delete(commit);
         throw error;
       }));
@@ -199,6 +200,10 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
 
     // The deleted entry at `path`, { path, collection, kind }, or null.
     deletedOne: (path, deletable) => removed.find(path, { deletable }),
+
+    // The step the source had been brought through at `commit`, or as its branch stands now where
+    // it is null, by its record (ADR 0091): Infinity where the record names no step.
+    reached: async (commit = null) => (commit === null ? recorded(await textAt(STEPS_RECORD, BRANCH)) : reachedAt(commit)),
 
     // Learns from the feed what is new, and keeps it, as before an account is deleted, after which
     // Forgejo's feed no longer names it.

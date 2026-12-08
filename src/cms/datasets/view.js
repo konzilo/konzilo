@@ -4,8 +4,9 @@
 // browser's time zone, named, with the site's beside it where it is another (ADR 0083). An Admin or
 // an Editor adds, changes and removes a row in its form, and takes in a CSV file to replace the rows
 // or add to them by key; each save is one commit of the dataset's source file by the editor's own
-// credential, checked first as the intake checks it, and refused where the file was saved since the
-// page read it. A dataset a data source writes opens read-only, naming the source. It is React,
+// credential, checked first as the intake checks it, refused where the file was saved since the
+// page read it, and brought forward by the site's migration steps where the page was opened before
+// the code changed, or refused where they cannot bring it forward (ADR 0091). A dataset a data source writes opens read-only, naming the source. It is React,
 // since that is what Sveltia takes.
 
 import { signedInCredential } from '../credential.js';
@@ -13,6 +14,7 @@ import { headerOf } from '../../format/datasets.js';
 import { placeIn } from '../../refusals.js';
 import { latestSaveOf } from '../history/client.js';
 import { interfaceLanguage, languageName, languageTag, say } from '../interface-language.js';
+import { datasetBroughtForward } from '../steps/forward.js';
 import { wordsShown } from '../refusals.js';
 import { sourceOf as sourceIn } from '../source.js';
 import { browserTimeZone, zoneNote } from '../time-zone.js';
@@ -172,7 +174,7 @@ function CsvTake({ dataset, languages, zone, rows, free, busy, onTake, onTold })
 }
 
 // One dataset, opened.
-function DatasetView({ dataset, languages, siteTimeZone, source, credential, lock }) {
+function DatasetView({ dataset, languages, siteTimeZone, source, credential, lock, steps }) {
   const { createElement: h, useEffect, useMemo, useRef, useState } = react();
   const timeZone = browserTimeZone();
   const zone = zoneNote(siteTimeZone, timeZone);
@@ -230,7 +232,7 @@ function DatasetView({ dataset, languages, siteTimeZone, source, credential, loc
     setTold({ words: say('datasets.saving'), alert: false });
     try {
       const refusal = await lock?.purgeRefusal();
-      const answer = refusal ? { refusal } : await saveDataset({ ...source, credential, dataset, languages, sha: file.sha, rows: next, message, latestSave: (path) => latestSaveOf({ path, credential }) });
+      const answer = refusal ? { refusal } : await saveDataset({ ...source, credential, dataset, languages, sha: file.sha, rows: next, message, latestSave: (path) => latestSaveOf({ path, credential }), forward: (path, text) => datasetBroughtForward({ path, text, own: steps, credential, ask: (...args) => globalThis.fetch(...args) }) });
       if (answer.refusal) {
         setTold({ words: wordsShown(answer.refusal), alert: true });
         setFile(await read());
@@ -360,6 +362,6 @@ export function datasetsPage({ config, datasets, timeZone = 'UTC', credential = 
         h('ul', { className: 'konzilo-datasets-list' }, datasets.declared.map((dataset) => h('li', { key: dataset.name },
           h('button', { type: 'button', className: 'konzilo-datasets-button', 'aria-current': open === dataset.name ? 'true' : undefined, onClick: () => setOpen(dataset.name) }, dataset.label),
           dataset.source === null ? null : h('span', { className: 'konzilo-datasets-note' }, ` ${say('datasets.bySource', { source: dataset.source.label })}`))))),
-      opened === null ? null : h(DatasetView, { key: opened.name, dataset: opened, languages: datasets.languages, siteTimeZone: timeZone, source, credential, lock }));
+      opened === null ? null : h(DatasetView, { key: opened.name, dataset: opened, languages: datasets.languages, siteTimeZone: timeZone, source, credential, lock, steps: config.konzilo?.steps ?? 0 }));
   };
 }

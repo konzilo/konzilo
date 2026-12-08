@@ -534,6 +534,25 @@ describe('konzilo-intake', () => {
     assert.match(readFileSync(join(site.content, 'articles/quay.md'), 'utf8'), /Brought forward\./);
   });
 
+  // The role check where a step rewrote a Reviewer's change held back: still the Reviewer's, held
+  // back, and the content file the last build accepted kept as it was (ADR 0008, ADR 0091).
+  test('holds back a Reviewer\'s change a migration step rewrote, and keeps the content file accepted before it', () => {
+    const site = newSite({ 'menus/main.json': '{"items":[]}', 'articles/aaaaaaaaaaaa.md': post('accepted', {}, 'Accepted.') });
+    const { admins, commit } = inGit(site);
+    commit('admin');
+    assert.deepEqual(intake(site, '--admins', admins).report.refusals, []);
+    put(site.checkout, { 'articles/aaaaaaaaaaaa.md': post('accepted', {}, 'Held.') });
+    commit('reviewer');
+    assert.deepEqual(intake(site, '--admins', admins).report.refusals.map(({ file }) => file), ['articles/aaaaaaaaaaaa.md']);
+    put(site.checkout, { 'articles/aaaaaaaaaaaa.md': post('accepted', { standfirst: 'Brought forward.' }, 'Held.'), 'migrations.json': '{"step":1}\n' });
+    commit('migrator');
+    const { report } = intake(site, '--admins', admins);
+    assert.deepEqual(report.refusals.map(({ file, reason }) => [file, reason.split(',')[0]]), [['articles/aaaaaaaaaaaa.md', 'reviewer is a Reviewer']]);
+    const published = readFileSync(join(site.content, 'articles/accepted.md'), 'utf8');
+    assert.match(published, /Accepted\./);
+    assert.doesNotMatch(published, /Held\.|Brought forward\./);
+  });
+
   test('believes nothing a commit says of who made it', () => {
     const site = newSite({ 'menus/main.json': '{"items":[]}' });
     const { admins, commit } = inGit(site);

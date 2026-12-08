@@ -10,7 +10,8 @@ import { describe, test } from 'node:test';
 
 import { enrolSecondFactor } from '../src/forgejo.js';
 import { FEED_READER } from '../src/format/feed-post.js';
-import { CORE_ACCOUNTS, forgetKey, keyFileOf, MACHINE_ACCOUNTS, MIGRATOR, passwordFilesOf, peopleOf, putInRoleTeam, seedPeople } from '../src/people.js';
+import { MIGRATOR } from '../src/migrations/migrator.js';
+import { CORE_ACCOUNTS, forgetKey, keyFileOf, MACHINE_ACCOUNTS, passwordFilesOf, peopleOf, putInRoleTeam, seedPeople } from '../src/people.js';
 import { totp } from '../src/totp.js';
 
 // The accounts the seed makes for its programs, which no person may take, and which the *Users*

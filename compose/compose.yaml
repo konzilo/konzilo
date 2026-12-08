@@ -330,7 +330,9 @@ services:
   # Users page, and asks `accounts`, in a folder only the two of them share, to add a colleague
   # (ADR 0008). It has a credential that can only read the source repository, one that can only
   # read who is an Admin, and the feed reader's, which writes the posts made from a feed and
-  # nothing else may change.
+  # nothing else may change. It runs the site's migration steps over a form's save and a page of
+  # revisions, two processes at most at once, each held to 64 MB of memory, which its own limit
+  # makes room for (ADR 0091).
   editors:
     <<: *hardened
     build: *builder
@@ -340,7 +342,7 @@ services:
       seed: { condition: service_completed_successfully }
     restart: unless-stopped
     stop_grace_period: 1s
-    mem_limit: 256m
+    mem_limit: 384m
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/health').then((a) => process.exit(a.ok ? 0 : 1), () => process.exit(1))"]
       interval: 2s

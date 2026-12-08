@@ -1,6 +1,6 @@
 // The process the migration steps run in (ADR 0091), which steps.js starts under Node's permission
-// model, reading this file and the steps' folder alone: so it imports nothing but Node's own
-// modules. It takes the steps and the files from its parent, imports each step in its number's
+// model, reading this file, the core's src/node-exit.js and a copy of the steps' folder alone: so it
+// imports nothing but Node's own modules. It takes the steps and the files from its parent, imports each step in its number's
 // order, hands it each file of a kind it exports a function for, not yet brought past it, and tells
 // its parent each file a step changed, or the first step that threw or gave back what no file of
 // its kind holds, with the file and why. Before each step and file it tells its parent which, so

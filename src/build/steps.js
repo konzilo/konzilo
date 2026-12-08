@@ -12,14 +12,15 @@ import { dirname, join } from 'node:path';
 
 import { saveAgain } from '../forgejo-saves.js';
 import { sourceFilesIn } from '../intake/content-folder.js';
-import { stopReason } from '../intake/guard.js';
+import { stopReason, STOPPED_BY_GUARD } from '../intake/guard.js';
 import { failure } from '../intake/words.js';
-import { reachedIn, recordText, STEPS_FOLDER, STEPS_RECORD, StepsRefused } from '../migrations/steps.js';
+import { lastStep, reachedIn, recordText, STEPS_RECORD, StepsRefused } from '../migrations/steps.js';
 
-const STOPPED_BY_GUARD = 3;
-
-// Why a build that ran the steps made no release, by the step and the file where there is one.
-const stepFailed = ({ step, file, message }) => failure('failure.migration-step', { step: step ?? '', file: file ?? `${STEPS_FOLDER}/${step}.js`, message });
+// Why a build that ran the steps made no release, by the step and the file, or by why their
+// process ended where it ended before it named a step.
+const stepFailed = ({ step, file, message }) => (step === null
+  ? failure('failure.migration-steps', { detail: message })
+  : failure('failure.migration-step', { step, file, message }));
 const stepRefused = (step, file, refusal) => failure('failure.migration-refused', { step, file, reason: refusal.name ? { name: refusal.name, values: refusal.values ?? {} } : refusal.reason });
 const stepsStopped = (steps, reason) => failure('failure.migration-stopped', { steps: { and: steps }, reason: { name: reason.name, values: reason.values } });
 const stepsAhead = (reached, highest) => failure('failure.migration-ahead', { reached, highest });
@@ -53,11 +54,17 @@ export function contentSteps({ runner, site, check, save }) {
       if (error instanceof StepsRefused) return { failure: stepsRefused(error.message) };
       throw error;
     }
-    const highest = steps.at(-1)?.number ?? 0;
+    const highest = lastStep(steps);
     if (reached === highest) return { ran: false };
     if (reached > highest) return { failure: stepsAhead(reached, highest) };
     const files = sourceFilesIn(folder).map(({ path, contents }) => ({ path, text: contents, from: reached }));
-    const forwarded = await runner.forward(files, site());
+    let forwarded;
+    try {
+      forwarded = await runner.forward(files, site());
+    } catch (error) {
+      if (error instanceof StepsRefused) return { failure: stepsRefused(error.message) };
+      throw error;
+    }
     if (forwarded.failed) return { failure: stepFailed(forwarded.failed) };
     const ran = steps.filter(({ number }) => number > reached).map(({ name }) => name);
     if (forwarded.changed.length > 0) {
@@ -121,8 +128,9 @@ export function forgejoStepSave({ forgejo, repository, token, get = fetch, pause
       const answer = await get(`${forgejo}/api/v1/repos/${repository}/contents`, { method: 'POST', headers: { authorization: `token ${token}`, 'content-type': 'application/json' }, body });
       await answer.arrayBuffer().catch(() => {});
       if (answer.ok) return { saved: true };
-      // A version out of date, or a file made since, is another save that came first.
-      if ([409, 422].includes(answer.status)) return { conflict: true };
+      // A version out of date, a file made since, or one deleted since, is another save that came
+      // first.
+      if ([404, 409, 422].includes(answer.status)) return { conflict: true };
       if (!await saveAgain(answer.status, tried, pause)) throw new Error(`Forgejo answered ${answer.status} to the migrator's save of ${files.map(({ path }) => path).slice(0, 3).join(', ')}${files.length > 3 ? ', …' : ''}`);
     }
   };

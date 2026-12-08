@@ -28,8 +28,9 @@ import { FEED_READER } from '../../src/format/feed-post.js';
 import { sourceAccount } from '../../src/format/source-post.js';
 import { letImportedPeopleIn, SCRUBBED_IMPORT, SCRUBBED_IMPORT_MAILED } from '../../src/imported-people.js';
 import { isLocalOrigin } from '../../src/local-names.js';
-import { recordText, STEPS_RECORD, stepsIn } from '../../src/migrations/steps.js';
-import { ACCOUNT_NAME, CORE_ACCOUNTS, MIGRATOR, passwordFilesOf, peopleOf, seedPeople, sourceTokenFile } from '../../src/people.js';
+import { MIGRATOR } from '../../src/migrations/migrator.js';
+import { lastStep, recordText, STEPS_RECORD, stepsIn } from '../../src/migrations/steps.js';
+import { ACCOUNT_NAME, CORE_ACCOUNTS, passwordFilesOf, peopleOf, seedPeople, sourceTokenFile } from '../../src/people.js';
 import { keepMachineAccount } from '../../src/machine-account.js';
 import { keepPurgesProtected } from '../../src/purge/record.js';
 import { keepClient, keepHook } from '../../src/seed-addresses.js';
@@ -175,7 +176,7 @@ async function pushDemoContent(token) {
   }
   // The demo content is in the shape of the code that holds it, which `npm run dev` copies as it
   // is: so it has been through every migration step the code has (ADR 0091).
-  const highest = stepsIn(SITE).at(-1)?.number ?? 0;
+  const highest = lastStep(stepsIn(SITE));
   if (highest > 0) writeFileSync(join(folder, STEPS_RECORD), recordText(highest));
   git('add', '--all');
   git('commit', '--quiet', '--message=Start with the demo content');

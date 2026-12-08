@@ -74,18 +74,21 @@ A site may bring content from outside, such as a distributor's press releases or
 
 ## A site's migration steps
 
-A change of the site's code that changes its content's shape, a field renamed, removed, split in two or computed, comes with a migration step that brings the content to the new shape: a module of the site's own in `migrations/` at the root of its repository, written beside the change it belongs to, named by its number, a hyphen and words in lowercase, `migrations/0001-rename-summary.js` ([ADR 0091](../docs/adr/0091-bring-a-sites-content-forward-by-numbered-migration-steps-when-its-code-changes-its-shape.md)). Every copy, local and live, runs each step it has not run yet, in order, at its first build with the new code, over every current source file, and saves what they change as one save by the account `migrator`, with the step reached in the source's `migrations.json` ([`content-format.md`](../content-format.md#source-files)).
+A change of the site's code that changes its content's shape, a field renamed, removed, split in two or computed, comes with a migration step that brings the content to the new shape: a module of the site's own in `migrations/` at the root of its repository, written beside the change it belongs to, named by its number, a hyphen and words in lowercase, ending in `.js` or `.mjs`, `migrations/0001-rename-summary.js` ([ADR 0091](../docs/adr/0091-bring-a-sites-content-forward-by-numbered-migration-steps-when-its-code-changes-its-shape.md)). Every copy, local and live, runs each step it has not run yet, in order, at its first build with the new code, over every current source file, and saves what they change as one save by the account `migrator`, with the step reached in the source's `migrations.json` ([`content-format.md`](../content-format.md#source-files)).
 
-1. **Write the step.** Export a function for each kind of file it changes: `posts` and `terms` by type and taxonomy, `datasets` by dataset, and `menus` and `settings` themselves. Each is given one file at a time and returns its new content: a post as `{ data, body }`, its frontmatter and its body; a term, a menu or the settings as their JSON holds them; and a dataset as `{ columns, rows }`, each row by its columns, as text. Leave a file that has the new shape already as it is, since one saved after the code changed reaches the step too.
+1. **Write the step.** Export a function for each kind of file it changes: `posts` and `terms` by type and taxonomy, `datasets` by dataset, and `menus` and `settings` themselves. Each is given one file at a time and returns its new content: a post as `{ data, body }`, its frontmatter and its body; a term, a menu or the settings as their JSON holds them; and a dataset as `{ columns, rows }`, each row by its columns, as text. Make the step safe on a file in either shape, or in both at once: a file saved after the code changed and before the step ran is in the new shape already, or holds both, and the step reaches it too, as it reaches a save from a form opened before the change. Leave what has the new shape as it is.
 
    ```js
    // migrations/0001-rename-summary.js
    export const posts = {
-     article: ({ data: { summary, ...data }, body }) => ({ data: summary === undefined ? data : { ...data, standfirst: summary }, body }),
+     article: ({ data: { summary, ...data }, body }) => ({
+       data: summary === undefined || (data.standfirst ?? '') !== '' ? data : { ...data, standfirst: summary },
+       body,
+     }),
    };
    ```
 
-   A step runs in a process that reads its folder alone, so import Node's own modules and files in `migrations/`, never a package. Give each new step a number after every step already shipped; a step is never undone, so going back is a new step.
+   This step moves `summary` into `standfirst` only where `standfirst` is empty, and takes `summary` out either way. A step runs in a process that reads a copy of its folder alone, so import Node's own modules and files in `migrations/`, never a package, and keep the folder to files and folders: a link in it stops the build, naming it. Give each new step a number after every step already shipped; a step is never undone, so going back is a new step.
 2. **Test it** in the site's own tests, with the core's helper, which runs the steps over the demo content as the source holds it, or over files the test gives, and the intake over what they give:
 
    ```js
@@ -94,7 +97,7 @@ A change of the site's code that changes its content's shape, a field renamed, r
    import { runSteps } from '@kntnt/konzilo/migrations';
 
    test('the steps bring an old article forward, and the intake takes it', async () => {
-     const files = [{ path: 'articles/aaaaaaaaaaaa.md', text: '---\ntitle: "Lamps"\nslug: lamps\nstatus: published\ndate: 2026-11-01T08:00:00Z\nsummary: Lit at dusk.\n---\n\nText.\n' }];
+     const files = [{ path: 'articles/aaaaaaaaaaaa.md', text: '---\ntitle: "Lamps"\nheadline: "Lamps"\nslug: lamps\nstatus: published\ndate: 2026-11-01T08:00:00Z\nsummary: Lit at dusk.\n---\n\nText.\n' }];
      const { failed, files: brought, refusals } = await runSteps({ files });
      assert.equal(failed, undefined);
      assert.match(brought[0].text, /^standfirst: Lit at dusk\.$/m);
@@ -103,7 +106,7 @@ A change of the site's code that changes its content's shape, a field renamed, r
    ```
 
    Then run them on a local copy holding a scrubbed archive of the live site, whose first build runs them as the live site's will ([A site brought from an archive](#a-site-brought-from-an-archive)). Keep the demo content in the code's shape, since `npm run dev` copies it as it is, and a new copy records it as through every step.
-3. **Ship it** with the change of code. A step that throws, or leaves a file the build refuses, saves nothing: the live release stays, and *Publishing* names the step, the file and why, while editors go on saving. Fix the step, and the next start of the builder runs it and publishes what was saved meanwhile.
+3. **Ship it** with the change of code. A step that throws, or leaves a file the build refuses, saves nothing: the live release stays, and *Publishing* names the step, the file and why, while editors go on saving. Fix the step, and the next deploy runs it and publishes what was saved meanwhile.
 
 ## A site that pins a release
 

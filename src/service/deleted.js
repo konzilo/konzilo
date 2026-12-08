@@ -14,7 +14,7 @@ import { DOCUMENT_LIBRARY_FOLDER, documentEntryFiles } from '../format/documents
 import { IMAGE_LIBRARY_FOLDER, mediaOriginal } from '../format/masters.js';
 
 // The branch the editor saves to.
-const BRANCH = 'main';
+export const BRANCH = 'main';
 
 // Whether a source file is a post, a term, an image library entry or a document library entry of
 // the site `site` describes: { collection, kind } where it is, `kind` one of `post`, `term`,

@@ -121,7 +121,8 @@ describe('a site\'s migration steps', () => {
     assert.doesNotMatch(entry.last.text, /^standfirst:/m);
     assert.match(entry.last.text, /^subheadline: /m);
 
-    assert.deepEqual((await service('/_konzilo/steps')).body, { step: 1 });
+    assert.deepEqual((await service('/_konzilo/steps')).body, { step: 1, reached: 1 });
+    assert.deepEqual((await service(`/_konzilo/steps?at=${before}`)).body, { step: 1, reached: 0 }, 'the source had been through no step before the steps\' save');
     const stale = await service('/_konzilo/steps', { method: 'POST', body: JSON.stringify({ from: 0, files: [{ path: golden, content: { title: 'Golden harbours', standfirst: 'Still old.', body: 'Text.' } }] }) });
     assert.equal(stale.status, 200);
     assert.deepEqual(stale.body.files[0].content, { title: 'Golden harbours', subheadline: 'Still old.', body: 'Text.' });

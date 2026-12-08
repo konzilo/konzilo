@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { DOCUMENTS_FOLDER } from '../format/documents.js';
 import { keyOfPath, POST_IDS_FILE } from '../format/write.js';
 import { grantsAny, mergedGranted } from '../granted.js';
-import { stopReason } from '../intake/guard.js';
+import { stopReason, STOPPED_BY_GUARD } from '../intake/guard.js';
 import { failure } from '../intake/words.js';
 import { commandWithin, TookTooLong } from './command.js';
 import { SHARE_PATH } from '../share-builds.js';
@@ -18,7 +18,6 @@ import { SOURCE_SUCCESSES } from '../source-successes.js';
 import { FOR_THE_WEB_SERVER } from './release.js';
 import { markdownMarks, releaseDocuments, releaseHeaders, webRules } from './web-server.js';
 
-const STOPPED_BY_GUARD = 3;
 // How many times a build runs the migration steps where another save keeps coming before theirs.
 const STEP_TRIES = 3;
 
