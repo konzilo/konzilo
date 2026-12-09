@@ -8,7 +8,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { headTags } from '../src/astro/search-and-sharing.js';
-import { structuredData } from '../src/astro/structured-data.js';
+import { questionsMark, withDrawnQuestions } from '../src/astro/drawn-questions.js';
+import { graphScript, structuredData } from '../src/astro/structured-data.js';
 import { isQuestion } from '../src/format/questions.js';
 import { siteDescription } from '../src/site-description.js';
 
@@ -128,5 +129,49 @@ describe('a component\'s declaration', () => {
     assert.equal(site.components.panel.questions, undefined);
     assert.throws(() => siteDescription(declared({ accordion: { ...accordion, questions: 'yes' } })), /components\.accordion\.questions: must be true or false/);
     assert.throws(() => siteDescription(declared({ label: { label: 'Label', form: 'leaf', body: 'text', questions: true } })), /components\.label\.questions: only a container holds questions and answers/);
+  });
+});
+
+// Questions a template draws outside the body, handed over by their mark (drawn-questions.js): a
+// page's HTML, once drawn, keeps one FAQPage.
+describe('the questions a template draws', () => {
+  const base = { page: { title: 'Lighthouse keeper', schema: 'WebPage' }, url: PAGE, origin: ORIGIN, languageTag: 'en-GB', siteTitle: 'The Quiet Lantern' };
+  const page = (graph, drawn) => `<html><head><script type="application/ld+json">${graphScript(graph)}</script></head><body>${drawn}</body></html>`;
+  const graphOf = (html) => [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(([, json]) => JSON.parse(json));
+  const pageNodeOf = (html) => graphOf(html)[0]['@graph'].find((one) => one['@id'] === `${PAGE}#webpage`);
+
+  test('follow what the page is about, around the body\'s questions, in the order they stand', () => {
+    const job = { '@type': 'JobPosting', '@id': `${PAGE}#jobposting`, title: 'Lighthouse keeper' };
+    const graph = structuredData({ ...base, mainEntity: job, questions: [{ name: 'Why apply?', answer: 'For the light.' }] });
+    const drawn = [questionsMark([{ question: 'Who may apply?', answer: 'Anyone.' }], { beforeBody: true }), questionsMark([{ question: 'When does it start?', answer: '<p>In May.</p>' }]), questionsMark([{ question: 'Is there a house?', answer: 'Yes.' }])].join('<p>Between.</p>');
+    const html = withDrawnQuestions(page(graph, drawn));
+    assert.deepEqual(pageNodeOf(html).mainEntity, [{ '@id': `${PAGE}#jobposting` }, question('Who may apply?', 'Anyone.'), question('Why apply?', 'For the light.'), question('When does it start?', '<p>In May.</p>'), question('Is there a house?', 'Yes.')]);
+    assert.deepEqual(pageNodeOf(html)['@type'], ['WebPage', 'FAQPage']);
+    assert.equal(graphOf(html).length, 1);
+    assert.match(html, /<body><p>Between\.<\/p><p>Between\.<\/p><\/body>/);
+  });
+
+  test('are taken from a mark a design writes itself, its attribute anywhere among the script\'s', () => {
+    const html = withDrawnQuestions(page(structuredData(base), `<script data-konzilo-questions='before-body' type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":{"@type":"Question","name":"Open?","acceptedAnswer":{"@type":"Answer","text":"Yes."}}}</script>`));
+    assert.deepEqual(pageNodeOf(html).mainEntity, [question('Open?', 'Yes.')]);
+    assert.equal(graphOf(html).length, 1);
+  });
+
+  test('keep one FAQPage, in place of the first mark, on a page without the head\'s graph', () => {
+    const html = withDrawnQuestions(`<body>${questionsMark([{ question: 'Open?', answer: 'Yes.' }])}<hr>${questionsMark([{ question: 'Closed?', answer: 'No.' }])}</body>`);
+    assert.equal(html, `<body><script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Open?","acceptedAnswer":{"@type":"Answer","text":"Yes."}},{"@type":"Question","name":"Closed?","acceptedAnswer":{"@type":"Answer","text":"No."}}]}</script><hr></body>`);
+  });
+
+  test('write no mark without a question, and leave a mark that is no JSON as it is', () => {
+    assert.equal(questionsMark([]), '');
+    assert.equal(questionsMark([{ question: ' ', answer: 'Nothing.' }]), '');
+    const broken = '<script type="application/ld+json" data-konzilo-questions>{</script>';
+    const graph = structuredData(base);
+    assert.equal(withDrawnQuestions(page(graph, broken)), page(graph, broken));
+  });
+
+  test('keep a question\'s answer that could end its script within its script', () => {
+    const html = withDrawnQuestions(page(structuredData(base), questionsMark([{ question: 'Script?', answer: '</script><p>No.</p>' }])));
+    assert.deepEqual(pageNodeOf(html).mainEntity, [question('Script?', '</script><p>No.</p>')]);
   });
 });

@@ -162,9 +162,15 @@ export function structuredData({ page, url, origin, languageTag, siteTitle, sear
 // as a list; the node as it is where there are none (ADR 0090).
 export function withQuestions(node, questions = []) {
   if (questions.length === 0) return node;
-  const asked = questions.map(({ name, answer }) => ({ '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text: answer } }));
+  const asked = questionNodes(questions);
   const before = node.mainEntity === undefined ? [] : [node.mainEntity].flat();
   return { ...node, '@type': [...[node['@type']].flat().filter((type) => type !== FAQ_PAGE), FAQ_PAGE], mainEntity: [...before, ...asked] };
+}
+
+// Questions and answers, each { name, answer }, as Question nodes, each answer the text of its
+// Answer.
+export function questionNodes(questions) {
+  return questions.map(({ name, answer }) => ({ '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text: answer } }));
 }
 
 // The graph as the text of its script in the page: JSON, with every `<`

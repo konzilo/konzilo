@@ -1,0 +1,19 @@
+---
+// Questions and answers a template draws outside a page's body, handed to the core so that the
+// page's one graph holds them with the body's in one FAQPage, in the page's order (ADR 0090). A
+// template, or a design's component, places it where it draws them, beside its own markup:
+//
+//   import Questions from '@kntnt/konzilo/astro/Questions.astro';
+//   <Questions items={[{ question: 'Is there parking?', answer: '<p>By the harbour.</p>' }]} />
+//
+// `items`, each { question, answer }, its question's plain text and its answer's text or HTML, in
+// the order the page shows them; `beforeBody` where they stand before the page's body, whose
+// questions they then come before, else after. It draws nothing a visitor sees: it writes a mark,
+// which the integration takes out of the page once it is drawn (drawn-questions.js). Items without
+// a question write none.
+import { questionsMark } from './drawn-questions.js';
+
+const { items = [], beforeBody = false } = Astro.props;
+const mark = questionsMark(items, { beforeBody });
+---
+{mark && <Fragment set:html={mark} />}
