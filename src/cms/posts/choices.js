@@ -1,8 +1,9 @@
 // What the editor's field of the type `post` offers and shows (ADR 0088), from the service's list of
 // titles with every post in it (src/service/titles.js, `?posts=every`): the posts of the types the
 // field chooses among, one by ID, since a field holds the same ID in each language; what words
-// typed find, as an internal link's search finds titles (body/link-targets.js); and each chosen post,
-// a deleted one as none. It holds no editor.
+// typed find, as an internal link's search finds titles (body/link-targets.js), by a post's name
+// in breadcrumbs as well; how each is named, by that name; and each chosen post, a deleted one as
+// none. It holds no editor.
 
 import { matchingTitles, stateOf } from '../body/link-targets.js';
 
@@ -19,12 +20,16 @@ export function postsAmong(titles, types, language = null) {
   return among;
 }
 
-// The posts of `among` (postsAmong()) whose title holds every word of `query`, or every post where
-// nothing is typed, leaving out those `chosen`, by ID, at most `most`.
+// The name a listed post is shown by: its name in breadcrumbs, as the service gives it with every
+// post (src/service/titles.js), the name the site's breadcrumbs show it by, else its title.
+export const postName = (entry) => entry.breadcrumb ?? entry.title;
+
+// The posts of `among` (postsAmong()) whose name in breadcrumbs or title holds each word of
+// `query`, or every post where nothing is typed, leaving out those `chosen`, by ID, at most `most`.
 export function postsMatching(among, query, chosen, { most = 50 } = {}) {
   const offered = [...among.values()].filter((entry) => !chosen.includes(entry.id));
   if (query.trim() === '') return offered.slice(0, most);
-  return matchingTitles(offered, query, { most });
+  return matchingTitles(offered, query, { most, textsOf: (entry) => [postName(entry), entry.title] });
 }
 
 // What a listed post is: its type, by its label of `labels`, its language where it is another than
@@ -32,6 +37,26 @@ export function postsMatching(among, query, chosen, { most = 50 } = {}) {
 export function aboutPost(entry, labels, language = null) {
   const other = entry.language !== undefined && entry.language !== null && entry.language !== language ? entry.language : null;
   return [labels[entry.type] ?? entry.type, other, stateOf(entry)].filter(Boolean).join(' · ');
+}
+
+// A post's name by its ID (postName()), of the posts of `titles` of the types named `types`, in the
+// language `language` where it has one (postsAmong()), or null for one not listed; by which a post
+// list's sentence names the post a condition chooses (body/post-list.js).
+export function postNames(titles, types, language = null) {
+  const among = postsAmong(titles, types, language);
+  return (id) => {
+    const entry = among.get(id);
+    return entry ? postName(entry) : null;
+  };
+}
+
+// How a listed post is shown: { name, about, detail }, `name` its name (postName()), `about` what it
+// is (aboutPost()), and `detail` that with its title before it where the title is another than its
+// name, so that two posts of one name can be told apart.
+export function postShown(entry, labels, language = null) {
+  const name = postName(entry);
+  const about = aboutPost(entry, labels, language);
+  return { name, about, detail: entry.title === name ? about : [entry.title, about].filter(Boolean).join(' · ') };
 }
 
 // Each chosen post, by its ID in `ids`, in their order: { id, entry }, its entry of `among`, null for

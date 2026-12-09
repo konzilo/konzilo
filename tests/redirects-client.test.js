@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { readSiteRules, saveChange } from '../src/cms/redirects/client.js';
-import { AT_ONCE, changedOld, formOf, pageOf, ruleOf, rowsFound, rowsOf, withoutRule, withPatternOrder, withRelease, withRule } from '../src/cms/redirects/rules.js';
+import { AT_ONCE, changedOld, formOf, pageOf, releaseOf, ruleOf, rowsFound, rowsOf, withoutRule, withPatternOrder, withRelease, withRule } from '../src/cms/redirects/rules.js';
 import { pause, rulesForgejo, SIGNED_IN, SOURCE } from './lib/rules-forgejo.js';
 
 const HARBOUR = { id: 'aaaaaaaaaaaa', type: 'article', collection: 'articles', title: 'The harbour', status: 'published', published: true, address: '/the-harbour/', others: [{ address: '/campaign/', answer: 302 }, { address: '/harbour-sale/', answer: 'show' }], old: ['/harbour/', '/gone-elsewhere/'] };
@@ -191,9 +191,28 @@ describe('an automatic old address', () => {
     assert.deepEqual(withRelease([other, { post: 'aaaaaaaaaaaa', address: '/harbour/' }], { post: 'aaaaaaaaaaaa', address: '/harbour/' }, held), { unchanged: true }, 'one removed already');
   });
 
-  test('whose earlier removal lapsed is not removed by the same entry again, which would read as the lapsed one, but the lapsed entry is taken out, saying so', () => {
+  test('is removed with the moment it was removed, to the second in UTC, which tells it from an earlier removal of the same address', () => {
+    const row = rowsOf({ rules: [], ...held }).find((one) => one.source === '/harbour/');
+    assert.deepEqual(releaseOf(row, new Date('2026-12-09T10:15:42.731Z')), { post: 'aaaaaaaaaaaa', address: '/harbour/', removed: '2026-12-09T10:15:42Z' });
+  });
+
+  test('whose earlier removal lapsed is removed by one save: the lapsed entry is taken out and the new one added in its place', () => {
     const lapsed = { post: 'aaaaaaaaaaaa', address: '/harbour-once/' };
-    assert.deepEqual(withRelease([lapsed], lapsed, held), { released: [], again: true });
+    const anew = { post: 'aaaaaaaaaaaa', address: '/harbour-once/', removed: '2026-12-09T10:15:42Z' };
+    assert.deepEqual(withRelease([lapsed], anew, held), { released: [anew] });
+    const old = (released, posts) => rowsOf({ rules: [], released, posts, terms: TERMS }).filter((row) => row.kind === 'old').map((row) => row.source);
+    const listedAgain = [{ ...harbour, old: [...harbour.old, '/harbour-once/'] }, FERRY];
+    assert.deepEqual(old([anew], listedAgain), ['/boat/', '/gone-elsewhere/', '/harbour/', '/topics/harbours/'], 'the page lists it no more, though the last build still names the earlier removal as lapsed');
+    const other = { post: 'cccccccccccc', address: '/old-ferry/' };
+    assert.deepEqual(withRelease([anew, other], { post: 'cccccccccccc', address: '/gone/', removed: '2026-12-09T10:16:00Z' }, held).released, [anew, other, { post: 'cccccccccccc', address: '/gone/', removed: '2026-12-09T10:16:00Z' }], 'a later save before the build keeps it');
+  });
+
+  test('whose second removal lapsed in turn is told by its moment, and removed again in one save', () => {
+    const second = { post: 'aaaaaaaaaaaa', address: '/harbour-once/', removed: '2026-12-09T10:15:42Z' };
+    const third = { ...second, removed: '2026-12-10T08:00:00Z' };
+    const posts = [{ ...HARBOUR, lapsed: [{ address: '/harbour-once/', removed: '2026-12-09T10:15:42Z' }] }, FERRY];
+    assert.deepEqual(withRelease([second], third, { posts }), { released: [third] });
+    assert.deepEqual(withRelease([second, { post: 'cccccccccccc', address: '/old-ferry/' }], { post: 'cccccccccccc', address: '/x/', removed: '2026-12-10T08:00:00Z' }, { posts }).released.map((one) => one.address), ['/old-ferry/', '/x/']);
   });
 });
 
@@ -238,8 +257,9 @@ describe('what the page reads and saves', () => {
     assert.deepEqual(await saveChange({ ...SOURCE, ask: again.ask, pause, held, change: { rule: { from: '/new/', status: 410 } } }), { saved: true });
     assert.deepEqual(JSON.parse(again.file().text), { rules: [{ from: '/new/', status: 410 }] }, 'an empty list is left out');
     const once = rulesForgejo({ text: `${JSON.stringify({ rules: [], released: [lapsed] })}\n` });
-    assert.deepEqual(await saveChange({ ...SOURCE, ask: once.ask, pause, held, change: { release: lapsed } }), { saved: true, again: true });
-    assert.deepEqual(JSON.parse(once.file().text), { rules: [] });
+    const anew = { ...lapsed, removed: '2026-12-09T10:15:42Z' };
+    assert.deepEqual(await saveChange({ ...SOURCE, ask: once.ask, pause, held, change: { release: anew } }), { saved: true });
+    assert.deepEqual(JSON.parse(once.file().text), { rules: [], released: [anew] }, 'an address whose removal lapsed is removed again by one save');
   });
 
   test('refuses before saving a rule the intake refuses, with the intake\'s reason', async () => {

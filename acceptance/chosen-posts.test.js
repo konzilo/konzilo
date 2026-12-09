@@ -1,7 +1,8 @@
 // A post's field of the type `post` (ADR 0088), in a site in Compose, in Chromium (ADR 0014): the
 // site template's report given a field that chooses a page, `about`, which its page links to; an
-// Admin finds the page by its title in the report's form and saves the choice, which the source
-// holds by the page's ID; the report's built page links to the page; and once an editor renames the
+// Admin finds the page by its title in the report's form, sees it offered and chosen by its name in
+// breadcrumbs, with its title beside, and saves the choice, which the source holds by the page's
+// ID; the report's built page links to the page; and once an editor renames the
 // page and changes its slug in its form, the report's page links to it under its new title and at
 // its new address, with nothing of the report saved again.
 
@@ -86,13 +87,13 @@ describe('a field that chooses a post', () => {
     writeFileSync(template, page.replace(heading, `${heading}\n    {report.data.about && <p><a class="about" href={report.data.about.url}>{report.data.about.title}</a></p>}`));
     site.up('--build');
     token = site.state('instance-token');
-    await push(PAGE, sourcePost({ title: 'Harbour guide', slug: 'harbour-guide', status: 'published' }, 'Where the boats are.'));
+    await push(PAGE, sourcePost({ title: 'Harbour guide', breadcrumb: 'Guide', slug: 'harbour-guide', status: 'published' }, 'Where the boats are.'));
     await push(REPORT, sourcePost({ title: 'Harbour report', slug: 'harbour-report', status: 'published', date: '2026-01-01T10:00:00Z' }, 'The year at the harbour.'));
   }, { timeout: 1_200_000 });
 
   after(() => site?.remove());
 
-  test('an editor chooses a page by its title, and the report links to it under its new title and address once an editor renames it', async () => {
+  test('an editor finds a page by its title and chooses it by its name in breadcrumbs, and the report links to it under its new title and address once an editor renames it', async () => {
     await inEditor(async (page) => {
       await openEntry(page, 'reports', REPORT_ID);
       const box = page.getByRole('combobox', { name: 'About' });
@@ -100,9 +101,13 @@ describe('a field that chooses a post', () => {
       await box.fill('harbour gui');
       const option = page.locator('.konzilo-posts-option').filter({ hasText: 'Harbour guide' });
       await option.waitFor({ timeout: 30_000 });
-      assert.match(await option.textContent(), /Page · /);
+      assert.equal(await option.locator('.konzilo-chips-title').textContent(), 'Guide', 'offered by its name in breadcrumbs');
+      assert.match(await option.locator('.konzilo-chips-about').textContent(), /^Harbour guide · Page · /, 'with its title beside');
       await option.click();
-      await page.locator('.konzilo-posts-chip').filter({ hasText: 'Harbour guide' }).waitFor();
+      const chip = page.locator('.konzilo-posts-chip');
+      await chip.waitFor();
+      assert.equal(await chip.locator('.konzilo-chips-name').textContent(), 'Guide', 'the chip shows its name in breadcrumbs');
+      assert.match(await chip.getAttribute('title'), /^Harbour guide · Page · /, 'and gives its title on hover');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await until('the report saved with its choice', async () => /^about: "?p0p0p0p0p0p0"?$/m.test(await fileOf(REPORT)), 60_000);
     });

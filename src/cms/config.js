@@ -12,7 +12,7 @@ import { addressTemplate, addressTermFields, CANONICAL_PATTERN } from '../format
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER } from '../format/documents.js';
 import { isOwnField, POST } from '../format/field-kinds.js';
 import { IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
-import { MENU_DESCRIPTION_LENGTH } from '../format/menus.js';
+import { MENU_DESCRIPTION_LENGTH, menuFile } from '../format/menus.js';
 import { DRAFT, POST_STATUSES } from '../format/post-status.js';
 import { PUBLISHED_WITH, TRANSLATIONS_TOGETHER } from '../format/publishing-sets.js';
 import { DATASET_ATTRIBUTE } from '../format/components.js';
@@ -422,16 +422,14 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     ],
   });
 
-  // The site's menus, and the source file of each in a language, or, `language` null, on a site
-  // in one.
+  // The site's menus, each with a source file in each language on a site in several (menuFile()).
   const menus = Object.values(description.menus);
-  const menuFile = (menu, language) => (language ? `menus/${language.tag}/${menu.name}.json` : `menus/${menu.name}.json`);
   // The menus' files in the order the site description declares the menus, from which the name in
   // breadcrumbs shows the label of the first entry that leads to the post while it is empty, as
   // the site names the post by it (parts/menu-label.js): one list, or one by language's tag.
   const menuFiles = several
-    ? Object.fromEntries(description.languages.map((language) => [language.tag, menus.map((menu) => menuFile(menu, language))]))
-    : menus.map((menu) => menuFile(menu, null));
+    ? Object.fromEntries(description.languages.map((language) => [language.tag, menus.map((menu) => menuFile(menu.name, language.tag))]))
+    : menus.map((menu) => menuFile(menu.name));
 
   // A part of an article that is a text: its field, which shows what it falls back to, or is
   // a button until it is wanted. An optional part of the headline stands above or below it, with
@@ -1097,7 +1095,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
               files: menus.flatMap((menu) => (several ? description.languages : [null]).map((language) => ({
                 name: language ? `${menu.name}-${language.tag}` : menu.name,
                 label: language ? say('menuInLanguage', { menu: own(menu.label), language: language.tag }) : own(menu.label),
-                file: menuFile(menu, language),
+                file: menuFile(menu.name, language?.tag),
                 format: 'json',
                 fields: [entriesField(MENU_DEPTH)],
               }))),
