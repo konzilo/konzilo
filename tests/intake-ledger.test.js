@@ -145,6 +145,60 @@ describe('an old address an Admin removed', () => {
     assert.equal(frontmatter(written(fourth)['articles/second.md']).oldAddresses, undefined, 'a removed address stays removed when its entry goes');
   });
 
+  test('a removal whose earlier removal lapsed counts from the build that reads it, and lapses in turn', () => {
+    const again = removing([{ post: 'aaaaaaaaaaaa', address: '/first/', removed: '2026-11-05T09:30:00Z' }]);
+    const [, , , fourth, fifth, sixth, seventh, eighth] = history(
+      { [THE_POST]: post() },
+      { [THE_POST]: post({ slug: 'second' }) },
+      { [THE_POST]: post({ slug: 'second' }), ...firstRemoved },
+      { [THE_POST]: post(), ...firstRemoved },
+      { [THE_POST]: post({ slug: 'second' }), ...firstRemoved },
+      { [THE_POST]: post({ slug: 'second' }), ...again },
+      { [THE_POST]: post(), ...again },
+      { [THE_POST]: post({ slug: 'third' }), ...again },
+    );
+    assert.deepEqual(fourth.posts[0].lapsed, ['/first/']);
+    assert.equal(frontmatter(written(fifth)['articles/second.md']).oldAddresses, '["/first/"]', 'the lapsed removal still listed keeps nothing away');
+    assert.equal(frontmatter(written(sixth)['articles/second.md']).oldAddresses, undefined, 'the second removal removes it in one save');
+    assert.equal(sixth.posts[0].oldAddresses, undefined, 'the Redirects page lists it no more');
+    assert.equal(sixth.posts[0].lapsed, undefined, 'the second removal has not lapsed');
+    assert.deepEqual(entry(sixth).released, [{ address: '/first/', removed: '2026-11-05T09:30:00Z' }]);
+    assert.deepEqual(seventh.posts[0].lapsed, [{ address: '/first/', removed: '2026-11-05T09:30:00Z' }], 'the report names the second removal as lapsed');
+    assert.equal(frontmatter(written(eighth)['articles/third.md']).oldAddresses, '["/first/","/second/"]', 'it comes back once the post was live there again and left');
+  });
+
+  test('an entry whose moment of removal is not a moment in UTC refuses the file', () => {
+    for (const removed of ['2026-11-05', '2026-11-05T09:30:00+01:00', '2026-13-05T09:30:00Z', 5]) {
+      const [, , third] = history(
+        { [THE_POST]: post() },
+        { [THE_POST]: post({ slug: 'second' }) },
+        { [THE_POST]: post({ slug: 'second' }), ...removing([{ post: 'aaaaaaaaaaaa', address: '/first/', removed }]) },
+      );
+      assert.deepEqual(third.refusals.map(({ setting, entry: one }) => [setting, one]), [['released', '1']], String(removed));
+      assert.equal(frontmatter(written(third)['articles/second.md']).oldAddresses, '["/first/"]');
+    }
+  });
+
+  test('a ledger and a file an earlier release wrote, with a taken and a lapsed entry, build as before', () => {
+    const OTHER_ID = 'bbbbbbbbbbbb';
+    const files = {
+      [THE_POST]: post({ slug: 'third' }),
+      [OTHER_POST]: post({ title: 'Other', slug: 'fourth' }),
+      ...removing([{ post: 'aaaaaaaaaaaa', address: '/first/' }, { post: OTHER_ID, address: '/fifth/' }]),
+    };
+    const earlier = run({ [THE_POST]: post({ slug: 'third' }), [OTHER_POST]: post({ title: 'Other', slug: 'fourth' }) }, site, { now: at('01') });
+    const ledger = JSON.parse(written(earlier)['.post-ids.json']);
+    ledger.posts.aaaaaaaaaaaa = { ...ledger.posts.aaaaaaaaaaaa, addresses: ['/second/', '/third/'], released: ['/first/'] };
+    ledger.posts[OTHER_ID] = { ...ledger.posts[OTHER_ID], addresses: ['/fifth/', '/fourth/'], released: ['/fifth/'] };
+    const result = run(files, site, { ledger, now: at('02') });
+    assert.equal(frontmatter(written(result)['articles/third.md']).oldAddresses, '["/second/"]', 'a taken entry keeps its address away');
+    assert.equal(frontmatter(written(result)['articles/fourth.md']).oldAddresses, '["/fifth/"]', 'a lapsed entry keeps nothing away');
+    assert.deepEqual(entry(result).released, ['/first/']);
+    assert.deepEqual(entry(result, OTHER_ID).released, ['/fifth/']);
+    assert.deepEqual(result.posts.find((one) => one.id === OTHER_ID).lapsed, ['/fifth/']);
+    assert.equal(result.posts.find((one) => one.id === 'aaaaaaaaaaaa').lapsed, undefined);
+  });
+
   test('an entry for the address the post is live at counts no more from the first', () => {
     const [, second, third] = history(
       { [THE_POST]: post() },
@@ -175,6 +229,28 @@ describe('an old address an Admin removed', () => {
     const third = written(results[2]);
     assert.equal(frontmatter(third['articles/sv-SE/andra.md']).oldAddresses, undefined);
     assert.match(frontmatter(third['articles/en-GB/second.md']).oldAddresses, /"\/en\/first\/"/);
+  });
+
+  test('on a site in several languages, a translation\'s removal by its key that lapsed is removed again in one save', () => {
+    const { language: _, ...inOne } = site;
+    const several = { ...inOne, languages: ['en_GB', 'sv_SE'] };
+    const english = 'articles/en-GB/aaaaaaaaaaaa.md';
+    const swedish = 'articles/sv-SE/aaaaaaaaaaaa.md';
+    const both = (slug) => ({ [english]: post({ slug: 'second' }), [swedish]: post({ slug }) });
+    const first = removing([{ post: 'sv-SE/aaaaaaaaaaaa', address: '/sv/forsta/' }]);
+    const again = removing([{ post: 'sv-SE/aaaaaaaaaaaa', address: '/sv/forsta/', removed: '2026-11-05T09:30:00Z' }]);
+    const steps = [{ [english]: post(), [swedish]: post({ slug: 'forsta' }) }, both('andra'), { ...both('andra'), ...first }, { ...both('forsta'), ...first }, { ...both('andra'), ...first }, { ...both('andra'), ...again }];
+    let ledger = null;
+    const results = steps.map((files, index) => {
+      const result = run(files, several, { ledger, now: at(String(index + 1).padStart(2, '0')) });
+      ledger = JSON.parse(written(result)['.post-ids.json']);
+      return result;
+    });
+    const swedishOld = (result) => frontmatter(written(result)['articles/sv-SE/andra.md']).oldAddresses;
+    assert.equal(swedishOld(results[2]), undefined);
+    assert.equal(swedishOld(results[4]), '["/sv/forsta/"]', 'the first removal lapsed');
+    assert.equal(swedishOld(results[5]), undefined, 'the second removal removes it in one save');
+    assert.match(frontmatter(written(results[5])['articles/en-GB/second.md']).oldAddresses, /"\/en\/first\/"/, 'the other translation keeps its own');
   });
 
   test('a rule of the site\'s at it answers before the automatic one, which is then not made', () => {

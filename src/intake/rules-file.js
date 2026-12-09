@@ -13,8 +13,9 @@ const MOST_PARAMETERS = 10;
 
 // The rules of a source file: { exact, patterns, released, problems, warnings }, each exact rule
 // { from, to, post, term, status }, each pattern { pattern, to, status }, and each entry of
-// `released` { post, address }, an automatic old address an Admin removed (ADR 0036). A problem of
-// a rule names it as its `entry`, and one of `released` names that list as its `setting` too.
+// `released` { post, address, removed }, an automatic old address an Admin removed, `removed` left
+// out where the file has none (ADR 0036). A problem of a rule names it as its `entry`, and one of
+// `released` names that list as its `setting` too.
 export function readRules(given) {
   const problems = [];
   const warnings = [];
@@ -44,10 +45,14 @@ export function problemsGained(before, after) {
   return after.filter((problem) => !had.has(said(problem)));
 }
 
-// The list of the automatic old addresses an Admin removed, each { post, address }: the post's ID,
-// or its key on a site in several languages, and an address on the site as a browser sends it,
-// each once. What is not so is a problem, as a rule's is.
+// The list of the automatic old addresses an Admin removed, each { post, address, removed }: the
+// post's ID, or its key on a site in several languages, an address on the site as a browser sends
+// it, each once, and the moment in UTC the Admin removed it, which tells a removal from an earlier
+// one of the same address and which an entry an earlier release wrote lacks. What is not so is a
+// problem, as a rule's is.
 const RELEASED = 'released';
+export const REMOVED_MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const isRemoved = (value) => typeof value === 'string' && REMOVED_MOMENT.test(value) && !Number.isNaN(Date.parse(value));
 
 function readReleased(list, problems) {
   if (list === undefined) return [];
@@ -60,7 +65,7 @@ function readReleased(list, problems) {
   list.forEach((one, index) => {
     const entry = String(index + 1);
     const post = isObject(one) && (typeof one.post === 'string' || Number.isInteger(one.post)) ? String(one.post) : '';
-    if (!isObject(one) || !/^[^\s/]+(?:\/[^\s/]+)?$/.test(post) || !isSource(one.address) || Object.keys(one).some((key) => key !== 'post' && key !== 'address')) {
+    if (!isObject(one) || !/^[^\s/]+(?:\/[^\s/]+)?$/.test(post) || !isSource(one.address) || (one.removed !== undefined && !isRemoved(one.removed)) || Object.keys(one).some((key) => key !== 'post' && key !== 'address' && key !== 'removed')) {
       problems.push({ setting: RELEASED, entry, reason: say('refusal.released-entry') });
       return;
     }
@@ -70,7 +75,7 @@ function readReleased(list, problems) {
       return;
     }
     seen.add(key);
-    released.push({ post, address: one.address });
+    released.push({ post, address: one.address, ...(one.removed === undefined ? {} : { removed: one.removed }) });
   });
   return released;
 }

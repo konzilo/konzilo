@@ -70,11 +70,11 @@ const CHANGES = {
  * patterns in that order by their sources; { imported: { rows, replace, verdicts } }, a CSV's
  * rows, as readCsv() gives them, imported as importOf() makes them, which is refused where the file
  * has changed meanwhile so that a row would do other than `verdicts`, what the preview showed of
- * each; or { release }, { post, address }, an automatic old address removed. Each takes out of the
- * file's `released` the entries that lapsed. `api`, `repository`, `branch`, `credential`: as
- * saveRules() takes them. `held`: { posts, terms }, as the service lists them. Gives { saved:
- * true }, with `again` where an old address whose earlier removal lapsed was not removed yet
- * (withRelease()), or { refusal }; throws where Forgejo cannot be asked or answers otherwise.
+ * each; or { release }, { post, address, removed }, an automatic old address removed, as
+ * releaseOf() gives it. Each takes out of the file's `released` the entries that lapsed. `api`,
+ * `repository`, `branch`, `credential`: as saveRules() takes them. `held`: { posts, terms }, as the
+ * service lists them. Gives { saved: true }, or { refusal }; throws where Forgejo cannot be asked
+ * or answers otherwise.
  */
 export function saveChange({ api, repository, branch, credential, change, held, ask, pause }) {
   const kind = CHANGES[Object.keys(CHANGES).find((name) => change[name] !== undefined)];
