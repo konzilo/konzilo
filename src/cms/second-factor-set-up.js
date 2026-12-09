@@ -15,8 +15,10 @@
 export const ASK_MESSAGE = 'konzilo-sign-in-ask';
 export const WORDS_MESSAGE = 'konzilo-sign-in-words';
 
-// `target`: the window that hears Forgejo's page.
+// `target`: the window that hears Forgejo's page. An editor with no Forgejo, on Sveltia's test
+// repository, has no page to answer, and starts all the same.
 export function giveGoOnWords({ forgejo, words, lang, target = window }) {
+  if (typeof forgejo !== 'string' || !URL.canParse(forgejo)) return;
   const { origin } = new URL(forgejo);
   target.addEventListener('message', ({ data, origin: from, source }) => {
     if (from !== origin || !source || data === null || typeof data !== 'object' || data.type !== ASK_MESSAGE) return;

@@ -29,69 +29,76 @@ const NAME = Object.freeze({ 'en-GB': 'English (UK)', 'sv-SE': 'Swedish (Sweden)
 async function editorFor(description) {
   const config = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: PREVIEW });
   const site = await openFieldPage({ config: { ...config, backend: { name: 'test-repo' } } });
-  const { page, seen, context, watch } = await site.newPage({ viewport: { width: 1600, height: 1000 } });
-  const drafts = [];
-  await context.route(`${PREVIEW}/**`, (route) => {
-    const asked = route.request();
-    const origin = new URL(page.url()).origin;
-    const headers = { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'POST' };
-    if (asked.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-    if (asked.url().endsWith('/session')) return route.fulfill({ status: 200, headers, json: {} });
-    if (asked.url().endsWith('/draft')) {
-      drafts.push(asked.postDataJSON().path);
-      const address = JSON.stringify(asked.postDataJSON()).includes(WINDOW_TITLE) ? '/lamps-in-the-window/' : '/a-page/';
-      return route.fulfill({ status: 200, headers, json: { address, refusals: [] } });
-    }
-    const heading = new URL(asked.url()).pathname.startsWith('/lamps-in-the-window/') ? WINDOW_TITLE : 'The page';
-    return route.fulfill({ status: 200, contentType: 'text/html', body: `<h1>${heading}</h1>`, headers: { 'content-security-policy': `frame-ancestors ${origin}` } });
-  });
-  await page.getByRole('button', { name: 'Work with Test Repository' }).click();
-  await page.locator('.main-sidebar, nav').getByText(/^(Articles|Pages)$/).first().waitFor();
-  // The test repository signs in with no token, and the preview needs one to show.
-  await page.evaluate(() => {
-    const user = JSON.parse(localStorage.getItem('sveltia-cms.user'));
-    localStorage.setItem('sveltia-cms.user', JSON.stringify({ ...user, token: 'a-token' }));
-  });
+  // A site that does not come up is closed here, since no test's `after` holds it, and its browser
+  // and its server would keep the run from ever ending.
+  try {
+    const { page, seen, context, watch } = await site.newPage({ viewport: { width: 1600, height: 1000 } });
+    const drafts = [];
+    await context.route(`${PREVIEW}/**`, (route) => {
+      const asked = route.request();
+      const origin = new URL(page.url()).origin;
+      const headers = { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'POST' };
+      if (asked.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      if (asked.url().endsWith('/session')) return route.fulfill({ status: 200, headers, json: {} });
+      if (asked.url().endsWith('/draft')) {
+        drafts.push(asked.postDataJSON().path);
+        const address = JSON.stringify(asked.postDataJSON()).includes(WINDOW_TITLE) ? '/lamps-in-the-window/' : '/a-page/';
+        return route.fulfill({ status: 200, headers, json: { address, refusals: [] } });
+      }
+      const heading = new URL(asked.url()).pathname.startsWith('/lamps-in-the-window/') ? WINDOW_TITLE : 'The page';
+      return route.fulfill({ status: 200, contentType: 'text/html', body: `<h1>${heading}</h1>`, headers: { 'content-security-policy': `frame-ancestors ${origin}` } });
+    });
+    await page.getByRole('button', { name: 'Work with Test Repository' }).click();
+    await page.locator('.main-sidebar, nav').getByText(/^(Articles|Pages)$/).first().waitFor();
+    // The test repository signs in with no token, and the preview needs one to show.
+    await page.evaluate(() => {
+      const user = JSON.parse(localStorage.getItem('sveltia-cms.user'));
+      localStorage.setItem('sveltia-cms.user', JSON.stringify({ ...user, token: 'a-token' }));
+    });
 
-  // The panes, first and second, each as `mode:locale`, `preview:sv-SE` showing Swedish.
-  const layout = () => page.locator('.content-editor .pane').evaluateAll((all) => all.map((one) => `${one.dataset.mode}:${one.dataset.locale}`));
-  const shows = async (expected) => {
-    await page.waitForFunction((wanted) => JSON.stringify([...document.querySelectorAll('.content-editor .pane')].map((one) => `${one.dataset.mode}:${one.dataset.locale}`)) === wanted, JSON.stringify(expected), { timeout: 15_000 }).catch(() => {});
-    assert.deepEqual(await layout(), expected);
-  };
-  // What a pane's header offers to hold, by the names its switcher shows.
-  const header = (position) => page.locator(`#${position}-pane-header`);
-  const offers = (position) => header(position).getByRole('radio').evaluateAll((all) => all.map((one) => one.textContent.trim()));
-  const choose = (position, name) => header(position).getByRole('radio', { name, exact: false }).click();
-  const swap = () => page.getByRole('button', { name: 'Swap Panes' }).click();
-  // A new post of the collection, opened from its list, as an editor opens one. What an earlier
-  // new post held is kept by Sveltia as a draft backup, which it offers, the form read-only until
-  // the editor answers; this one starts afresh.
-  const opened = async (collection) => {
-    await page.evaluate((to) => {
-      window.location.hash = to;
-    }, `#/collections/${collection}`);
-    await page.getByRole('button', { name: 'Create New Entry' }).first().waitFor();
-    await openNew(page, collection);
-    const offered = page.getByRole('dialog', { name: 'Restore Draft' });
-    if (await offered.waitFor({ timeout: 3_000 }).then(() => true, () => false)) {
-      await offered.getByRole('button', { name: 'Discard' }).click();
-      await offered.waitFor({ state: 'hidden' });
-    }
-  };
-  const view = async (words) => {
-    await page.getByRole('button', { name: 'Show Editor Options' }).click();
-    const choice = page.getByRole('menuitemradio', { name: words });
-    await choice.click();
-    return choice;
-  };
-  const viewChecked = async (words) => {
-    await page.getByRole('button', { name: 'Show Editor Options' }).click();
-    const checked = await page.getByRole('menuitemradio', { name: words }).getAttribute('aria-checked');
-    await page.keyboard.press('Escape');
-    return checked;
-  };
-  return { site, page, seen, watch, drafts, layout, shows, offers, choose, swap, opened, view, viewChecked };
+    // The panes, first and second, each as `mode:locale`, `preview:sv-SE` showing Swedish.
+    const layout = () => page.locator('.content-editor .pane').evaluateAll((all) => all.map((one) => `${one.dataset.mode}:${one.dataset.locale}`));
+    const shows = async (expected) => {
+      await page.waitForFunction((wanted) => JSON.stringify([...document.querySelectorAll('.content-editor .pane')].map((one) => `${one.dataset.mode}:${one.dataset.locale}`)) === wanted, JSON.stringify(expected), { timeout: 15_000 }).catch(() => {});
+      assert.deepEqual(await layout(), expected);
+    };
+    // What a pane's header offers to hold, by the names its switcher shows.
+    const header = (position) => page.locator(`#${position}-pane-header`);
+    const offers = (position) => header(position).getByRole('radio').evaluateAll((all) => all.map((one) => one.textContent.trim()));
+    const choose = (position, name) => header(position).getByRole('radio', { name, exact: false }).click();
+    const swap = () => page.getByRole('button', { name: 'Swap Panes' }).click();
+    // A new post of the collection, opened from its list, as an editor opens one. What an earlier
+    // new post held is kept by Sveltia as a draft backup, which it offers, the form read-only until
+    // the editor answers; this one starts afresh.
+    const opened = async (collection) => {
+      await page.evaluate((to) => {
+        window.location.hash = to;
+      }, `#/collections/${collection}`);
+      await page.getByRole('button', { name: 'Create New Entry' }).first().waitFor();
+      await openNew(page, collection);
+      const offered = page.getByRole('dialog', { name: 'Restore Draft' });
+      if (await offered.waitFor({ timeout: 3_000 }).then(() => true, () => false)) {
+        await offered.getByRole('button', { name: 'Discard' }).click();
+        await offered.waitFor({ state: 'hidden' });
+      }
+    };
+    const view = async (words) => {
+      await page.getByRole('button', { name: 'Show Editor Options' }).click();
+      const choice = page.getByRole('menuitemradio', { name: words });
+      await choice.click();
+      return choice;
+    };
+    const viewChecked = async (words) => {
+      await page.getByRole('button', { name: 'Show Editor Options' }).click();
+      const checked = await page.getByRole('menuitemradio', { name: words }).getAttribute('aria-checked');
+      await page.keyboard.press('Escape');
+      return checked;
+    };
+    return { site, page, seen, watch, drafts, layout, shows, offers, choose, swap, opened, view, viewChecked };
+  } catch (error) {
+    await site.close();
+    throw error;
+  }
 }
 
 describe('the panes on the site in two languages', () => {
