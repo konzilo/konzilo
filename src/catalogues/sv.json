@@ -556,7 +556,7 @@
   "posts.added": "{name} är valt.",
   "posts.gone": "Ett raderat inlägg ({id})",
   "posts.goneHint": "Inlägget har raderats, så webbplatsen utelämnar det. Ta bort det här, eller återställ inlägget.",
-  "posts.search": "Skriv en titel",
+  "posts.search": "Skriv ett namn eller en titel",
   "posts.showAll": "Visa alla inlägg",
   "posts.loading": "Hämtar inläggen…",
   "posts.unread": "Inläggen kunde inte läsas just nu. De valda står kvar som de är.",

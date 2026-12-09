@@ -3,7 +3,9 @@
 // box finds the posts of the types the field chooses among whose names in breadcrumbs or titles
 // hold what is typed, and opens to list them all, each by its name in breadcrumbs, the name the
 // site's breadcrumbs show it by, with its title where that is another, its type and its state
-// (choices.js); a chip shows the name, and gives the title on hover. A field of one post at most
+// (choices.js); a chip shows the name and, beside it, the same line as its offer, its title first
+// where that is another, which its name and its control to remove it are described by, so that the
+// keyboard, a touch screen and a screen reader reach it as the eye does. A field of one post at most
 // holds one chip, which a choice replaces. A chosen post since deleted shows as such, so that the
 // editor removes it or has it restored.
 //
@@ -14,7 +16,7 @@
 import { mountChips } from '../chips/field.js';
 import { say } from '../interface-language.js';
 import { plain } from '../plain.js';
-import { choicesShown, postName, postShown, postsAmong, postsMatching } from './choices.js';
+import { choicesShown, nameAmong, postShown, postsAmong, postsMatching } from './choices.js';
 
 // The field's own words in the catalogues (chips/field.js).
 const WORDS = { inOrder: 'posts.inOrder', moveHint: 'posts.moveHint', moved: 'posts.moved', remove: 'posts.remove', removed: 'posts.removed', added: 'posts.added', search: 'posts.search', showAll: 'posts.showAll' };
@@ -44,16 +46,13 @@ export function mountPostsField(host, { value, changed, titles, label, types, si
     single,
     max,
     readOnly,
-    nameOf: (id) => {
-      const entry = among?.get(id);
-      return entry ? postName(entry) : null;
-    },
+    nameOf: (id) => nameAmong(among, id),
     chipOf: (id) => {
       const [{ entry }] = choicesShown([id], among);
       if (entry === null) return { name: say('posts.gone', { id }), missing: true, title: say('posts.goneHint') };
       if (entry === undefined) return { name: id };
-      const { name, about, detail } = postShown(entry, labels, language);
-      return { name, title: detail, about };
+      const { name, detail } = postShown(entry, labels, language);
+      return { name, about: detail };
     },
     offered: (typed, chosen) => (among === null ? [] : postsMatching(among, typed, chosen).map((entry) => {
       const { name, detail } = postShown(entry, labels, language);

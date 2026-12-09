@@ -1,7 +1,8 @@
 // A post's field of the type `post` (ADR 0088), in a site in Compose, in Chromium (ADR 0014): the
 // site template's report given a field that chooses a page, `about`, which its page links to; an
 // Admin finds the page by its title in the report's form, sees it offered and chosen by its name in
-// breadcrumbs, with its title beside, and saves the choice, which the source holds by the page's
+// breadcrumbs, with its title beside, on the chip too, where it describes the chip's name and its
+// control to remove it to a screen reader, and saves the choice, which the source holds by the page's
 // ID; the report's built page links to the page; and once an editor renames the
 // page and changes its slug in its form, the report's page links to it under its new title and at
 // its new address, with nothing of the report saved again.
@@ -61,6 +62,17 @@ describe('a field that chooses a post', () => {
       await session.browser.close();
     }
   };
+  // What Chromium tells a screen reader of the first element `selector` finds: { name, description }.
+  const accessible = async (page, selector) => {
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      const { result } = await cdp.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(selector)})` });
+      const { nodes: [node] } = await cdp.send('Accessibility.getPartialAXTree', { objectId: result.objectId, fetchRelatives: false });
+      return { name: node.name?.value ?? '', description: node.description?.value ?? '' };
+    } finally {
+      await cdp.detach();
+    }
+  };
   // Opens the form of the entry `id` of `collection`.
   const openEntry = (page, collection, id) => page.evaluate((hash) => {
     window.location.hash = hash;
@@ -93,7 +105,7 @@ describe('a field that chooses a post', () => {
 
   after(() => site?.remove());
 
-  test('an editor finds a page by its title and chooses it by its name in breadcrumbs, and the report links to it under its new title and address once an editor renames it', async () => {
+  test('an editor finds a page by its title and chooses it by its name in breadcrumbs, its title beside, and the report links to it under its new title and address once an editor renames it', async () => {
     await inEditor(async (page) => {
       await openEntry(page, 'reports', REPORT_ID);
       const box = page.getByRole('combobox', { name: 'About' });
@@ -107,7 +119,12 @@ describe('a field that chooses a post', () => {
       const chip = page.locator('.konzilo-posts-chip');
       await chip.waitFor();
       assert.equal(await chip.locator('.konzilo-chips-name').textContent(), 'Guide', 'the chip shows its name in breadcrumbs');
-      assert.match(await chip.getAttribute('title'), /^Harbour guide · Page · /, 'and gives its title on hover');
+      const about = chip.locator('.konzilo-chips-about');
+      assert.match(await about.textContent(), /^Harbour guide · Page · /, 'and its title beside');
+      assert.ok(await about.isVisible(), 'on the chip, for the eye, a touch screen and the keyboard alike');
+      const line = await about.textContent();
+      assert.equal((await accessible(page, '.konzilo-posts-chip .konzilo-chips-name')).description, line, 'which describes the chip\'s name to a screen reader');
+      assert.deepEqual(await accessible(page, '.konzilo-posts-chip .konzilo-chips-remove'), { name: 'Remove Guide', description: line }, 'and its control to remove it');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await until('the report saved with its choice', async () => /^about: "?p0p0p0p0p0p0"?$/m.test(await fileOf(REPORT)), 60_000);
     });
