@@ -23,7 +23,7 @@ x-forgejo: &forgejo
     - forgejo-data:/var/lib/gitea
     - ${KONZILO_CORE}/compose/forgejo/templates:/konzilo/templates:ro
     - ${KONZILO_CORE}/compose/forgejo/init.sh:/konzilo/init.sh:ro
-  environment:
+  environment: &forgejo-environment
     FORGEJO__server__ROOT_URL: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_GIT}/
     FORGEJO__server__HTTP_PORT: "3000"
     FORGEJO__server__DISABLE_SSH: "true"
@@ -93,6 +93,11 @@ services:
   forgejo-init:
     <<: *forgejo
     command: ["sh", "/konzilo/init.sh"]
+    # The editor's origin, which it writes into the template that, beside a recovery key, asks the
+    # editor alone for its link on (ADR 0007).
+    environment:
+      <<: *forgejo-environment
+      KONZILO_ADMIN_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_ADMIN}
     restart: "no"
     secrets: [instance-password, forgejo-smtp-password]
 

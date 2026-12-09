@@ -1,20 +1,22 @@
 {{if .PageIsSettingsSecurity}}{{if .TOTPEnrolled}}{{if .Flash}}{{if .Flash.SuccessMsg}}
-{{/* Forgejo's security settings, once a second factor is set up, show the recovery key once, as their message of success, and do not go back to the sign-in the enrolment interrupted. In the window the editor's sign-in opened, a link beside the key goes on to the editor, in the editor's own words, which the editor gives (ADR 0007, src/cms/second-factor-set-up.js): Forgejo's root, which the proxy sends on to the editor, where Sveltia goes on with the sign-in that waits. A window nothing opened, or one whose opener does not answer, shows Forgejo's page as it is. */}}
+{{/* Forgejo's security settings, once a second factor is set up, show the recovery key once, as their message of success, and do not go back to the sign-in the enrolment interrupted. After any message of success on the security settings once a second factor is set up, the recovery key's among them, and in the window the editor's sign-in opened, a link beside it goes on to the editor, in the editor's own words and their language, which the editor gives (ADR 0007, src/cms/second-factor-set-up.js): Forgejo's root, which the proxy sends on to the editor, where the window goes on with the sign-in that waits (src/cms/sign-in-window.js). The page asks the editor's origin alone, which Forgejo's start writes in place of its mark (init.sh), and draws what that origin alone answers. A window nothing opened, or one whose opener does not answer, shows Forgejo's page as it is. */}}
 <script>
 (() => {
+	const editor = '@KONZILO_ADMIN_ORIGIN@';
 	const told = document.querySelector('#flash-message.flash-success');
 	if (!window.opener || !told) return;
-	window.addEventListener('message', ({ source, data }) => {
-		if (source !== window.opener || data === null || typeof data !== 'object' || data.type !== 'konzilo-go-on-to-the-editor' || typeof data.words !== 'string' || told.querySelector('.konzilo-go-on')) return;
+	window.addEventListener('message', ({ origin, source, data }) => {
+		if (origin !== editor || source !== window.opener || data === null || typeof data !== 'object' || data.type !== 'konzilo-sign-in-words' || typeof data.words !== 'string' || told.querySelector('.konzilo-go-on')) return;
 		const link = document.createElement('a');
 		link.className = 'ui primary button konzilo-go-on';
 		link.href = '{{AppSubUrl}}/';
 		link.textContent = data.words;
+		if (typeof data.lang === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(data.lang)) link.lang = data.lang;
 		const line = document.createElement('p');
 		line.append(link);
 		told.append(line);
 	});
-	window.opener.postMessage({ type: 'konzilo-second-factor-set-up' }, '*');
+	window.opener.postMessage({ type: 'konzilo-sign-in-ask' }, editor);
 })();
 </script>
 {{end}}{{end}}{{end}}{{end}}
