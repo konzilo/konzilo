@@ -24,22 +24,23 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone } = 
 
   // `closing`: a page that closes itself, the sign-in's popup, which loads the editor as
   // Forgejo sends it back and closes at once; Firefox then reports each font the editor was still
-  // loading there as stopped (NS_BINDING_ABORTED), which is the page going, not a fault.
-  const watch = (page, { closing = false } = {}) => {
+  // loading there as stopped (NS_BINDING_ABORTED), which is the page going, not a fault. `into`:
+  // where what the page reports is noted, the browser's `seen` where none is given.
+  const watch = (page, { closing = false, into = seen } = {}) => {
     page.on('console', (message) => {
       if (message.type() !== 'error') return;
       const text = message.text();
       if (closing && /downloadable font: download failed .*status=2152398850 /.test(text)) return;
-      if (/content.security.policy|refused to/i.test(text)) seen.refused.push(text);
-      else if (!/^Failed to load resource/.test(text)) seen.errors.push(text);
+      if (/content.security.policy|refused to/i.test(text)) into.refused.push(text);
+      else if (!/^Failed to load resource/.test(text)) into.errors.push(text);
     });
-    page.on('pageerror', (error) => seen.errors.push(error.message));
+    page.on('pageerror', (error) => into.errors.push(error.message));
     // WebKit reports a refused address only as a line with no address, so note it here.
     // Forgejo's pages link a web app manifest, which WebKit alone asks for, and which
     // the proxy rightly leaves closed.
     page.on('response', (response) => {
       if (response.status() >= 400 && new URL(response.url()).pathname !== '/manifest.json') {
-        seen.errors.push(`${response.status()} ${response.url()}`);
+        into.errors.push(`${response.status()} ${response.url()}`);
       }
     });
   };

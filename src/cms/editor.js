@@ -2,7 +2,7 @@
 // site was given (ADR 0029), in the editor's interface language (ADR 0066). Importing it
 // comes after the flag that stops it starting by itself, and after the preferences it
 // reads as it loads, the interface language among them, which is why each has a module
-// of its own.
+// of its own. The page loads it through main.js (sign-in-window.js).
 
 import './manual-start.js';
 import './set-preferences.js';
