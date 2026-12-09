@@ -484,6 +484,33 @@ test('refuses making tokens and keys before anything else reaches Forgejo', () =
   assert.equal((host.match(/reverse_proxy/g) ?? []).length, (host.match(/header_up -X-Real-IP/g) ?? []).length);
 });
 
+// What reaches Forgejo is what ADR 0007 lists, and nothing more: the link beside a recovery key
+// that goes on to the editor leads to the root, which the proxy sends on to the editor, and opens
+// no path of its own.
+test('lets through to Forgejo the paths ADR 0007 lists, and no other', () => {
+  const caddyfile = read('compose/web/Caddyfile');
+  const host = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_GIT}'));
+  const open = /^\t\t@open \{\n([\s\S]*?)\n\t\t\}$/m.exec(host)?.[1];
+  assert.ok(open, 'one list of what is open');
+  const paths = [...open.matchAll(/^\t+path (.+)$/gm)].flatMap(([, line]) => line.split(' '));
+  assert.deepEqual(paths, [
+    '/user/login', '/user/login/*', '/user/two_factor', '/user/two_factor/*', '/user/webauthn', '/user/webauthn/*', '/user/logout',
+    '/user/forgot_password', '/user/recover_account',
+    '/user/settings/change_password',
+    '/user/settings/security', '/user/settings/security/*',
+    '/login/oauth/*', '/assets/*', '/avatars/*', '/api/v1/*', '/api/forgejo/*', '/api/healthz',
+  ]);
+  const adr = read('docs/adr/0007-sign-in-through-the-customers-own-forgejo-with-two-factors-and-close-the-rest-at-the-proxy.md');
+  const listed = /\*\*Only these paths reach Forgejo:\*\* (.*?), the source repository's/.exec(adr)?.[1];
+  const bare = (path) => path.replace(/\/?\*$/, '');
+  const named = [...listed.matchAll(/`([^`]+)`/g)].map(([, path]) => bare(path));
+  for (const path of paths) assert.ok(named.includes(bare(path)), `${path} in ADR 0007`);
+  // Besides these, the source repository's media, the content repository's LFS objects and the
+  // root's way on to the editor, which the tests above hold, and nothing else is passed on.
+  assert.equal((host.match(/reverse_proxy/g) ?? []).length, 3);
+  assert.deepEqual([...host.matchAll(/^\t\thandle (@\w+) \{$/gm)].map(([, name]) => name), ['@refused', '@root', '@open', '@repository', '@contentObjects']);
+});
+
 test('reads a release\'s rules from beside its pages, where no visitor reaches them', () => {
   const caddyfile = read('compose/web/Caddyfile');
   const host = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_SITE}'), caddyfile.indexOf(':{$KONZILO_PORT_ADMIN}'));

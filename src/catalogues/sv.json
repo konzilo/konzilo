@@ -2599,6 +2599,7 @@
   "privacyTexts.changed": "Ändrad sedan den senast kopierades",
   "privacyTexts.copied": "Oförändrad sedan den kopierades {moment}",
   "privacyTexts.gap": "Att fylla i: {gap}",
+  "signIn.goOnToEditor": "Jag har sparat min återställningsnyckel – gå till redigeraren",
   "privacy.gap.publisher": "utgivarens namn",
   "privacy.gap.backupPlace": "var säkerhetskopiorna sparas",
   "privacy.gap.backupPeriod": "hur länge de sparas",
