@@ -162,6 +162,22 @@ describe('the questions a template draws', () => {
     assert.equal(html, `<body><script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Open?","acceptedAnswer":{"@type":"Answer","text":"Yes."}},{"@type":"Question","name":"Closed?","acceptedAnswer":{"@type":"Answer","text":"No."}}]}</script><hr></body>`);
   });
 
+  test('go into the head\'s graph, found by its page node, past a site\'s own JSON-LD before it, which stays as it was', () => {
+    const own = '<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"The Quiet Lantern"}</script>';
+    const broken = '<script type="application/ld+json">{</script>';
+    const html = withDrawnQuestions(`${own}${broken}${page(structuredData(base), questionsMark([{ question: 'Open?', answer: 'Yes.' }]))}`);
+    assert.ok(html.startsWith(`${own}${broken}<html>`));
+    const graph = JSON.parse(/<head><script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1]);
+    assert.deepEqual(graph['@graph'].find((one) => one['@id'] === `${PAGE}#webpage`).mainEntity, [question('Open?', 'Yes.')]);
+    assert.doesNotMatch(html, /data-konzilo-questions/);
+  });
+
+  test('keep one FAQPage on a page whose only plain JSON-LD is not the head\'s graph, which stays as it was', () => {
+    const own = '<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":{"@type":"Question","name":"Closed?","acceptedAnswer":{"@type":"Answer","text":"No."}}}</script>';
+    const html = withDrawnQuestions(`<body>${own}<hr>${questionsMark([{ question: 'Open?', answer: 'Yes.' }])}</body>`);
+    assert.equal(html, `<body>${own}<hr><script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Open?","acceptedAnswer":{"@type":"Answer","text":"Yes."}}]}</script></body>`);
+  });
+
   test('write no mark without a question, and leave a mark that is no JSON as it is', () => {
     assert.equal(questionsMark([]), '');
     assert.equal(questionsMark([{ question: ' ', answer: 'Nothing.' }]), '');
