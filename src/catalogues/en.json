@@ -2600,6 +2600,7 @@
   "privacyTexts.changed": "Changed since it was last copied",
   "privacyTexts.copied": "Unchanged since it was copied on {moment}",
   "privacyTexts.gap": "To fill in: {gap}",
+  "signIn.goOnToEditor": "I have kept my recovery key – go to the editor",
   "privacy.gap.publisher": "the publisher’s name",
   "privacy.gap.backupPlace": "where the backups are kept",
   "privacy.gap.backupPeriod": "how long they are kept",

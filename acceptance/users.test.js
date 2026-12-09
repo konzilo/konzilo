@@ -2,10 +2,10 @@
 // people with a role, a person the local copy puts back at every start marked, and adds a colleague
 // as an Editor; Forgejo writes the one mail it sends them to its log, as a local copy does; its
 // link leads to choosing a password, the proxy leads on from Forgejo's closed root to the editor,
-// whose sign-in through Forgejo has them set up a second factor first, and the new Editor, signed
-// in again, is in the editor and saves, which the source holds and the page then shows as signed
-// in. The Admin then removes the
-// Editor, who is listed again only among the removed accounts; the Editor's next save is refused,
+// whose sign-in through Forgejo has them set up a second factor first, and the new Editor, by one
+// click beside their recovery key, is in the editor and saves, with no second sign-in, which the
+// source holds and the page then shows as signed in. The Admin then removes the Editor, who is
+// listed again only among the removed accounts; the Editor's next save is refused,
 // and their earlier save still names them in the form's *History*. The Admin then deletes the
 // removed account, which a wrong typed name does not, after which the save still names them, also
 // once the service has started again, and the username and the address make a new account.
@@ -167,8 +167,8 @@ describe('the Users page', () => {
 
       // The new colleague, in a browser of their own, chooses a password, and Forgejo's closed root
       // leads them to the editor, whose sign-in through Forgejo has them set up a second factor
-      // first; they close Forgejo's window once they have kept their recovery key, sign in again,
-      // and are in the editor.
+      // first; beside their recovery key, one click goes on to the editor, signed in, with no
+      // second sign-in.
       erik = await openEditor('chromium', site);
       await erik.page.goto(link.href);
       await erik.page.locator('#password').fill(PASSWORD);
@@ -178,7 +178,16 @@ describe('the Users page', () => {
       await signInButton.waitFor({ timeout: 30_000 });
       await erik.page.waitForTimeout(1000);
       const [enrolling] = await Promise.all([erik.context.waitForEvent('page'), signInButton.click()]);
+      erik.watch(enrolling, { closing: true });
       await landed(enrolling, `${site.origin.git}/user/settings/security`);
+      const goOn = enrolling.getByRole('link', { name: 'I have kept my recovery key – go to the editor' });
+      assert.equal(await goOn.count(), 0, 'no way on before a second factor is set up');
+      // The way on, Forgejo's root, which the proxy sends on to the editor, where the sign-in that
+      // waits goes on: without a second factor it leads back to setting one up, and signs no one in.
+      await enrolling.goto(`${site.origin.git}/`);
+      await landed(enrolling, `${site.origin.git}/user/settings/security`);
+      assert.match(await enrolling.locator('body').innerText(), /two-factor authentication/i, 'Forgejo asks for a second factor still');
+      assert.equal(await erik.page.getByText('Articles').count(), 0, 'and the editor is not signed in');
       await enrolling.goto(`${site.origin.git}/user/settings/security/two_factor/enroll`);
       const key = /Or enter the secret: ([A-Z2-7]+)/.exec(await enrolling.content())?.[1];
       assert.ok(key, 'Forgejo shows the key to enrol with');
@@ -187,17 +196,17 @@ describe('the Users page', () => {
       await enrolling.locator('input[name=passcode]').fill(code);
       await enrolling.locator('input[name=passcode]').press('Enter');
       await landed(enrolling, `${site.origin.git}/user/settings/security`);
-      assert.match(await enrolling.locator('body').innerText(), /recovery key/i, 'Forgejo shows the recovery key once');
-      await enrolling.close();
-      // Sveltia may still wait for the closed window, until its sign-in is cancelled.
-      const cancel = erik.page.getByRole('button', { name: 'Cancel' });
-      await Promise.race([signInButton.waitFor({ timeout: 30_000 }), cancel.waitFor({ timeout: 30_000 })]);
-      if (await cancel.isVisible()) await cancel.click();
-      await signInButton.waitFor({ timeout: 30_000 });
-      await erik.page.waitForTimeout(1000);
-      const [again] = await Promise.all([erik.context.waitForEvent('page'), signInButton.click()]);
-      erik.watch(again, { closing: true });
-      await again.waitForEvent('close', { timeout: 120_000 }).catch(async () => assert.fail(`the second sign-in stayed at ${again.url()}: ${(await again.locator('body').innerText()).slice(0, 1500)}`));
+      assert.match(await enrolling.locator('body').innerText(), /recovery key \([^)]+\)/i, 'Forgejo shows the recovery key once');
+      // The window stays until the colleague has had the key in front of them, and goes on at their
+      // click alone.
+      await goOn.waitFor({ timeout: 30_000 });
+      await enrolling.waitForTimeout(2000);
+      assert.equal(enrolling.isClosed(), false, 'the window waits for the click');
+      await Promise.all([
+        enrolling.waitForEvent('close', { timeout: 120_000 }).catch(async () => assert.fail(`the way on stayed at ${enrolling.url()}: ${(await enrolling.locator('body').innerText()).slice(0, 1500)}`)),
+        goOn.click(),
+      ]);
+      assert.equal(await erik.page.getByRole('button', { name: 'Cancel' }).count(), 0, 'no sign-in to cancel');
       await erik.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
       const [article] = (await api(`/repos/${site.name}/source/contents/articles`)).filter(({ name }) => name.endsWith('.md')).map(({ name }) => name.replace(/\.md$/, ''));
       await erik.page.evaluate((to) => {

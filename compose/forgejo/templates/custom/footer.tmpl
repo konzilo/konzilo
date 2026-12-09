@@ -1,0 +1,20 @@
+{{if .PageIsSettingsSecurity}}{{if .TOTPEnrolled}}{{if .Flash}}{{if .Flash.SuccessMsg}}
+{{/* Forgejo's security settings, once a second factor is set up, show the recovery key once, as their message of success, and do not go back to the sign-in the enrolment interrupted. In the window the editor's sign-in opened, a link beside the key goes on to the editor, in the editor's own words, which the editor gives (ADR 0007, src/cms/second-factor-set-up.js): Forgejo's root, which the proxy sends on to the editor, where Sveltia goes on with the sign-in that waits. A window nothing opened, or one whose opener does not answer, shows Forgejo's page as it is. */}}
+<script>
+(() => {
+	const told = document.querySelector('#flash-message.flash-success');
+	if (!window.opener || !told) return;
+	window.addEventListener('message', ({ source, data }) => {
+		if (source !== window.opener || data === null || typeof data !== 'object' || data.type !== 'konzilo-go-on-to-the-editor' || typeof data.words !== 'string' || told.querySelector('.konzilo-go-on')) return;
+		const link = document.createElement('a');
+		link.className = 'ui primary button konzilo-go-on';
+		link.href = '{{AppSubUrl}}/';
+		link.textContent = data.words;
+		const line = document.createElement('p');
+		line.append(link);
+		told.append(line);
+	});
+	window.opener.postMessage({ type: 'konzilo-second-factor-set-up' }, '*');
+})();
+</script>
+{{end}}{{end}}{{end}}{{end}}

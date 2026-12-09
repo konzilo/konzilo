@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A colleague added on the *Users* page reaches the editor by one click once they have set up their second factor, without signing in again (ADR 0007). Forgejo still shows the recovery key once, and beside it now a link, *I have kept my recovery key – go to the editor* (in Swedish, *Jag har sparat min återställningsnyckel – gå till redigeraren*), in the editor's language; the window waits for that click, then closes with the editor signed in, or a Reviewer told where the preview is. Before, the editor waited with *Signing in…* until the window was closed, and the colleague cancelled and signed in again. Someone who opens their security settings themselves sees Forgejo's page as before. The second factor is still required before any sign-in completes, and nothing new reaches Forgejo. Thomas may veto: a link drawn as a button rather than a button that submits, drawn from the footer Forgejo leaves empty rather than a copy of its security page, its words given by the editor's window, and that it leads to Forgejo's root, which the proxy sends on to the editor.
+
 ## [0.34.0] – 2026-12-08
 
 ### Added
