@@ -2,12 +2,13 @@
 // is written before its body's post lists are evaluated, and a template may call listedPosts()
 // anywhere, so what a page's lists show is known once the page is drawn. A list in a body is
 // evaluated before anything is drawn, and its offices count once Body draws it, so that a list in
-// a component that draws nothing of its body, and one with `firstPage` on a later page, add none. The integration's
-// middleware (middleware.js) draws each page of a site with an office's type within a record of its
-// own, which every list on the page adds its offices to; the head leaves in the record how it writes
-// an office's node, and which offices its graph holds; and once the page is drawn, the middleware
-// adds each office the lists showed that the graph does not yet hold. What the page shows is
-// learnt from its source alone, its lists and its template's calls, never from its HTML.
+// a component that draws nothing of its body, and one with `firstPage` on a later page, add none.
+// The integration's middleware (middleware.js) draws every page of every site within a record of
+// its own, which every list on the page adds its offices to, though only a site with an office's
+// type has offices to add; the head leaves in the record how it writes an office's node, and which
+// offices its graph holds; and once the page is drawn, the middleware adds each office the lists
+// showed that the graph does not yet hold. What the page shows is learnt from its source alone,
+// its lists and its template's calls, never from its HTML.
 //
 // The build's log names a published office that no page's graph holds, from what every page's
 // graph held (placedOffices()), so that a template that lists offices in a way of its own does not
@@ -17,7 +18,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SOURCE_LANGUAGE, text } from '../catalogues.js';
-import { graphScript } from './structured-data.js';
+import { headGraph } from './structured-data.js';
 
 // One store for the whole process, whichever copy of this module the build's bundle loads, so that
 // the integration reads what the pages wrote.
@@ -69,12 +70,9 @@ export async function withListedOffices(html, record) {
     shared.placed.add(file);
     nodes.push(node);
   }
-  if (nodes.length === 0) return html;
-  return html.replace(/(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/, (whole, open, json, close) => {
-    const graph = JSON.parse(json);
-    graph['@graph'].push(...nodes);
-    return `${open}${graphScript(graph)}${close}`;
-  });
+  const head = headGraph(html);
+  if (nodes.length === 0 || head === null) return html;
+  return head.replacedBy({ ...head.graph, '@graph': [...head.graph['@graph'], ...nodes] });
 }
 
 // The content files of the offices some page's graph holds, by every page drawn in this process.

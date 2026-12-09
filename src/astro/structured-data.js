@@ -179,6 +179,33 @@ export function graphScript(graph) {
   return JSON.stringify(graph).replace(/</g, '\\u003c');
 }
 
+// Whether a node of a graph is its page's node, `<page address>#webpage`.
+export const isPageNode = (node) => String(node?.['@id']).endsWith('#webpage');
+
+// A JSON-LD script with no other attribute, as the head writes its graph.
+const PLAIN_SCRIPT = /(<script type="application\/ld\+json">)([\s\S]*?)<\/script>/g;
+
+// The head's graph in a page's HTML `html`, found by what it holds: the first JSON-LD script with
+// no other attribute whose `@graph` holds a page node, its `@id` ending in `#webpage`. It gives
+// { graph, replacedBy(graph) }, the graph parsed and the page's HTML with the graph given in its
+// place, or null where the page has none. A site's own JSON-LD, or a script that is no JSON, is
+// passed over and left as it is.
+export function headGraph(html) {
+  for (const { 0: whole, 1: open, 2: json, index } of html.matchAll(PLAIN_SCRIPT)) {
+    let graph;
+    try {
+      graph = JSON.parse(json);
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(graph?.['@graph']) || !graph['@graph'].some(isPageNode)) continue;
+    const start = index + open.length;
+    const end = index + whole.length - '</script>'.length;
+    return { graph, replacedBy: (changed) => `${html.slice(0, start)}${graphScript(changed)}${html.slice(end)}` };
+  }
+  return null;
+}
+
 // The publisher, as the Search and sharing settings give it, an
 // Organization unless they say Person, with `@id` and `url`, `named`.
 function publisherNode(publisher, named, logo) {

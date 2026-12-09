@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { aboutPost, choicesShown, postShown, postsAmong, postsMatching } from '../src/cms/posts/choices.js';
+import { aboutPost, choicesShown, nameAmong, postNames, postShown, postsAmong, postsMatching } from '../src/cms/posts/choices.js';
 
 const titles = [
   { id: 'aaaaaaaaaaa1', language: 'en-GB', type: 'industry', title: 'Energy', breadcrumb: 'Energy', status: 'published', published: true, address: '/en/industries/energy/' },
@@ -47,6 +47,14 @@ describe('the choice of posts in the editor', () => {
     assert.deepEqual(postShown(among.get('ccccccccccc2'), labels, 'en-GB'), { name: 'Logistics', about: 'Case study · published', detail: 'Distribution centres and their fleets · Case study · published' });
     assert.deepEqual(postShown(among.get('aaaaaaaaaaa1'), labels, 'en-GB'), { name: 'Energy', about: 'Industry · published', detail: 'Industry · published' }, 'a post whose name is its title looks as it did');
     assert.equal(postShown({ ...among.get('aaaaaaaaaaa2'), breadcrumb: undefined }, labels, 'en-GB').name, 'Retail', 'by its title, in a list that gives no name');
+  });
+
+  test('names a post by its ID by its name in breadcrumbs, the same in the field and in a post list\'s sentence', () => {
+    const among = postsAmong(titles, ['study'], 'en-GB');
+    assert.equal(nameAmong(among, 'ccccccccccc2'), 'Logistics');
+    assert.equal(nameAmong(among, 'gggggggggggg'), null, 'none for a post not listed');
+    assert.equal(nameAmong(null, 'ccccccccccc2'), null, 'nor before the list has come');
+    assert.equal(postNames(titles, ['study'], 'en-GB')('ccccccccccc2'), 'Logistics');
   });
 
   test('says of each its type, by its label, its language where it is another than the pane\'s, and its state', () => {

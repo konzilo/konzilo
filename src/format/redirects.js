@@ -108,6 +108,14 @@ export function keyOf(source) {
   return query === null ? trimmed : `${trimmed}?${query.split('&').sort().join('&')}`;
 }
 
+// Whether `a` and `b` name the same removal of an automatic old address,
+// each an address alone or { address, removed }: the same address, by its
+// key, removed at the same moment, an address alone having none.
+export function sameRemoval(a, b) {
+  const [first, second] = [a, b].map((one) => (typeof one === 'string' ? { address: one } : one));
+  return isSource(first?.address) && isSource(second?.address) && keyOf(first.address) === keyOf(second.address) && first.removed === second.removed;
+}
+
 // The reserved address a source falls under, as the rule data lists it, or
 // null. An entry ending in `/*` reserves every address below it, whatever
 // its query; any other entry its own address without a query, so `/` is the

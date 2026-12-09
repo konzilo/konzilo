@@ -374,4 +374,16 @@ describe('an office', () => {
       rmSync(folder, { recursive: true, force: true });
     }
   });
+
+  test('a page\'s lists put the offices they show in the head\'s graph, past a site\'s own JSON-LD before it, which stays as it was', async () => {
+    const own = '<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Lantern"}</script>';
+    const html = await withPageRecord(async (record) => {
+      const { tags } = await graphOf({ id: 'tide', collection: 'notes', body: 'The tide.', data: { title: 'Tide', date: new Date('2026-10-05T06:00:00Z') } }, '/notes/tide/');
+      listedOffices([{ entry: stockholm, type: site.types.office }]);
+      return withListedOffices(`<html><head>${own}<script type="application/ld+json">${tags.at(-1).text}</script></head></html>`, record);
+    });
+    assert.ok(html.startsWith(`<html><head>${own}`));
+    const graph = JSON.parse(/<\/script><script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)[1])['@graph'];
+    assert.deepEqual(graph.filter((one) => one['@type'] === 'LocalBusiness').map((one) => one['@id']), [`${HOME}#office-stockholm`]);
+  });
 });

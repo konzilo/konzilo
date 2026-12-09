@@ -16,8 +16,9 @@
 // the page read, so each finds the rule it changes by its source as the page read it. It holds no
 // React.
 
+import { momentOf } from '../../format/moment.js';
 import { isPattern } from '../../format/patterns.js';
-import { inOrder, isSource, keyOf, onSite, REDIRECT_STATUSES } from '../../format/redirects.js';
+import { inOrder, isSource, keyOf, onSite, REDIRECT_STATUSES, sameRemoval } from '../../format/redirects.js';
 import { readRules } from '../../intake/rules-file.js';
 
 // How many rows the page shows at a time.
@@ -58,14 +59,12 @@ const releasedKey = (entry) => (entry !== null && typeof entry === 'object' && i
 // was taken. The service names each lapsed removal as the intake's ledger does, by its address, or
 // as { address, removed } where the entry has a moment, which must be the entry's own.
 const lapsed = (entry, posts) => {
-  const key = releasedKey(entry);
-  const same = (one) => (typeof one === 'string' ? keyOf(one) === key && entry.removed === undefined : isSource(one?.address) && keyOf(one.address) === key && one.removed === entry.removed);
-  return key !== null && posts.some((post) => names(String(entry.post), post) && (post.lapsed ?? []).some(same));
+  return releasedKey(entry) !== null && posts.some((post) => names(String(entry.post), post) && (post.lapsed ?? []).some((one) => sameRemoval(one, entry)));
 };
 
 /**
  * The rows of the page. `rules`: the source's rules, as its redirects.json holds them. `released`:
- * its automatic old addresses an Admin removed, each { post, address }. `posts`,
+ * its automatic old addresses an Admin removed, each { post, address, removed }. `posts`,
  * `terms`: as the service gives them. Each row is { kind, source, answer, target, shadowedBy,
  * waiting, problem, rule }: `kind` 'other', 'site', 'old' or 'pattern'; `answer` a status or
  * 'show'; `target` { post }, { term }, { to } or null; `shadowedBy` null, or what holds the
@@ -194,7 +193,7 @@ export const withoutLapsed = (released, posts) => released.filter((entry) => !la
 
 // The entry of `released` that removes the automatic old address of `row`, a row of the page that
 // leads to a post, at the moment `now`, to the second in UTC.
-export const releaseOf = (row, now = new Date()) => ({ post: row.target.post.id, address: row.source, removed: now.toISOString().replace(/\.\d+Z$/, 'Z') });
+export const releaseOf = (row, now = new Date()) => ({ post: row.target.post.id, address: row.source, removed: momentOf(now) });
 
 /**
  * The automatic old address `entry`, { post, address, removed }, as releaseOf() gives it, removed:

@@ -7,8 +7,9 @@
 // replaces, and a field that holds all it takes shows no box.
 //
 // The field says what each item is: `nameOf(id)`, its name, or null where it is not known;
-// `chipOf(id, { movable })`, what its chip shows, { name, title, missing, about }, `movable` whether
-// it can be dragged; `offered(typed, chosen)`, the
+// `chipOf(id, { movable })`, what its chip shows, { name, title, missing, about }, `title` on hover
+// alone, `about` beside the name, which describes the name and the control to remove it to whoever
+// cannot see it, and `movable` whether it can be dragged; `offered(typed, chosen)`, the
 // items not chosen that `typed` finds, each { id, name, about }; and `emptyWords(typed)`, what the
 // list says where it lists none. `words` names its own words in the catalogues, each whole, so that
 // the catalogues' check finds it: `inOrder`, `moveHint`, `moved`, `remove`, `removed`, `added`,
@@ -133,10 +134,11 @@ export function mountChips(host, { value, changed, label, kind, words, nameOf, c
   const movable = () => !readOnly && !single && chosen.length > 1;
 
   // Each chip: its name, which takes the keys that move and remove it, what the item is where the
-  // field says, and its control to remove it. A click on the name does nothing, so it is no button.
+  // field says, which describes both the name and its control to remove it, and that control. A
+  // click on the name does nothing, so it is no button.
   function drawChips() {
     chips.replaceChildren();
-    for (const id of chosen) {
+    for (const [at, id] of chosen.entries()) {
       const { name, title, missing = false, about = null } = chipOf(id, { movable: movable() });
       const chip = made('li', `konzilo-chips-chip konzilo-${kind}-chip`, chips);
       chip.dataset.id = id;
@@ -145,10 +147,15 @@ export function mountChips(host, { value, changed, label, kind, words, nameOf, c
       if (title) chip.title = title;
       const shownName = made('span', 'konzilo-chips-name', chip);
       shownName.textContent = name;
-      if (about) made('span', 'konzilo-chips-about', chip).textContent = about;
+      const described = about ? made('span', 'konzilo-chips-about', chip) : null;
+      if (described) {
+        described.id = `${own}-about-${at}`;
+        described.textContent = about;
+      }
       if (readOnly) continue;
       shownName.tabIndex = 0;
-      if (movable()) shownName.setAttribute('aria-describedby', hint.id);
+      const descriptions = [described?.id, movable() ? hint.id : null].filter(Boolean);
+      if (descriptions.length > 0) shownName.setAttribute('aria-describedby', descriptions.join(' '));
       shownName.addEventListener('keydown', (event) => {
         const at = chosen.indexOf(id);
         const moves = { ArrowLeft: at - 1, ArrowUp: at - 1, ArrowRight: at + 1, ArrowDown: at + 1, Home: 0, End: chosen.length - 1 };
@@ -163,6 +170,7 @@ export function mountChips(host, { value, changed, label, kind, words, nameOf, c
       const removing = button('konzilo-chips-remove', '✕', chip);
       removing.setAttribute('aria-label', said('remove', { name }));
       removing.title = said('remove', { name });
+      if (described) removing.setAttribute('aria-describedby', described.id);
       removing.addEventListener('click', () => remove(id, 'remove'));
       chip.addEventListener('dragstart', (event) => {
         dragged = id;
