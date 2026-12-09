@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A page holds at most one `FAQPage` in its structured data, with the questions and answers of its body and those its template draws outside the body, in the page's order (ADR 0090, `docs/site-design.md`). A template, or a design's component such as Konzilo Design's standalone accordion with `faq`, hands the core the questions it draws with `Questions.astro` from `@kntnt/konzilo/astro/Questions.astro`, placed where it draws them, `<Questions items={items} />`, each item `{ question, answer }`, the answer text or HTML, and `beforeBody` where they stand before the body; or, where it does not depend on the core, writes the same mark itself, a JSON-LD script of an `FAQPage` with `data-konzilo-questions`. The page is then an `FAQPage` beside its own type, its questions after what it is about: a template's before the body first, then the body's, then the rest of the template's. A template's questions alone make the page an `FAQPage`; a page with none is as it was. It holds on a site in several languages and in the live preview. Every site's pages now pass through the integration's middleware, which leaves a page without such a mark as it was. Thomas may veto the component's name and props, the mark and its attribute, a template's questions after the body's where it says nothing, and the other choices ADR 0090's status names for 2026-12-09.
+
 ## [0.34.0] – 2026-12-08
 
 ### Added

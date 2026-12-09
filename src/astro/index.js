@@ -171,8 +171,9 @@ const isOwn = (base, feeds, address) => ownAt(base, feeds).includes(address) || 
 // The route that answers each of the site's feeds, at the
 // feed's address, which its type or taxonomy declares.
 const FEED_ROUTE = new URL('./routes/feed.js', import.meta.url);
-// The middleware that puts the offices a page's lists show in its structured data.
-const OFFICES_MIDDLEWARE = new URL('./middleware.js', import.meta.url);
+// The middleware that puts the offices a page's lists show, and the questions its template draws,
+// in its structured data.
+const PAGE_MIDDLEWARE = new URL('./middleware.js', import.meta.url);
 
 // Each language's 404 page in the build's output folder `dir` (a path), as
 // Astro writes the page at `/<prefix>/404`, moved to `<prefix>/404.html`,
@@ -535,10 +536,11 @@ export default function konzilo({ directives = {}, presentations = {}, emptyList
         languages = described?.languages ?? [];
         // Without a description, there is nothing to hold them against.
         if (described) checkPresentations(described, presentations);
-        // On a site with offices, each page's structured data gains the offices its lists show
-        // once it is drawn (page-graph.js, ADR 0089); no other site's pages pass through it.
+        // Each page's structured data gains, once it is drawn, the offices its lists show on a site
+        // with offices (page-graph.js, ADR 0089), and the questions its template draws outside its
+        // body (drawn-questions.js, ADR 0090).
         offices = described ? Object.values(described.types).filter(isOfficeType) : [];
-        if (offices.length > 0) addMiddleware({ entrypoint: OFFICES_MIDDLEWARE, order: 'pre' });
+        addMiddleware({ entrypoint: PAGE_MIDDLEWARE, order: 'pre' });
         parallel = Boolean(config.experimental?.parallelPrerender);
         // The site's directives: the core's, and the components its description declares.
         const known = registryOf(described);
