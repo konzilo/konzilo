@@ -35,5 +35,6 @@ export const labelOf = (entry) => (typeof entry?.title === 'string' ? entry.titl
 // back to it (breadcrumbOf() of article-parts.js).
 export const labelLeadingTo = (menus, id) => labelOf(firstEntry(menus, (entry) => entry.post !== undefined && entry.post !== null && String(entry.post) === String(id)));
 
-// A menu's source file, by its name, in the language tagged `tag` on a site in several, else null.
+// A menu's source file, by its name, in the language tagged `tag` on a site in several languages;
+// `tag` null on a site in one.
 export const menuFile = (name, tag = null) => (tag ? `menus/${tag}/${name}.json` : `menus/${name}.json`);

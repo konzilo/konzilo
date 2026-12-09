@@ -556,7 +556,7 @@
   "posts.added": "{name} is chosen.",
   "posts.gone": "A deleted post ({id})",
   "posts.goneHint": "This post has been deleted, so the site leaves it out. Remove it here, or restore the post.",
-  "posts.search": "Type a title",
+  "posts.search": "Type a name or a title",
   "posts.showAll": "Show all posts",
   "posts.loading": "Fetching the posts…",
   "posts.unread": "The posts could not be read just now. Those chosen stay as they are.",

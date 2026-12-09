@@ -39,15 +39,19 @@ export function aboutPost(entry, labels, language = null) {
   return [labels[entry.type] ?? entry.type, other, stateOf(entry)].filter(Boolean).join(' · ');
 }
 
-// A post's name by its ID (postName()), of the posts of `titles` of the types named `types`, in the
-// language `language` where it has one (postsAmong()), or null for one not listed; by which a post
-// list's sentence names the post a condition chooses (body/post-list.js).
+// The name of the post `id` of `among` (postsAmong()), by postName(), or null for one not listed or
+// while no list has come, `among` null.
+export function nameAmong(among, id) {
+  const entry = among?.get(id);
+  return entry ? postName(entry) : null;
+}
+
+// A post's name by its ID (nameAmong()), of the posts of `titles` of the types named `types`, in the
+// language `language` where it has one (postsAmong()); by which a post list's sentence names the
+// post a condition chooses (body/post-list.js).
 export function postNames(titles, types, language = null) {
   const among = postsAmong(titles, types, language);
-  return (id) => {
-    const entry = among.get(id);
-    return entry ? postName(entry) : null;
-  };
+  return (id) => nameAmong(among, id);
 }
 
 // How a listed post is shown: { name, about, detail }, `name` its name (postName()), `about` what it
