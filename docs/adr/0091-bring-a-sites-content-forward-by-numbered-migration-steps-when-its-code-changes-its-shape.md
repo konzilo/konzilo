@@ -23,7 +23,7 @@ Technical choices Thomas may veto, each checked against the convention of its cr
 - **A step runs over files in the new shape too:** a file saved after the code changed and before the steps ran, as while a failed step waits, is in the code's shape already, or holds both shapes, so a step leaves what has the new shape as it is, and the guide's example moves a field only where its new one is empty.
 - **An archive carries the record:** `migrations.json` is a file of the source repository, so the archive's bundle of it carries it, as the round trip of an archive through export and import proves (#246), and a first start with an older record is proved at build level, where a copy whose source records a step reached runs only the steps after it. A step numbered below the step a copy has reached is never run there, so a new step takes a number after every step already shipped.
 
-Left open for Thomas, since each departs from what he settled:
+Departing from what he settled, and let stand by Thomas on 2026-12-09, to be taken up again once a site needs a package in a step:
 
 - **A step imports only Node's own modules and files in `migrations/`, no package.** The sandbox narrows "a step may do anything" for the sake of the secrets in the service for editors, which runs the steps too: a step that needs a package's code has it copied into `migrations/`.
 
