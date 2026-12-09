@@ -130,6 +130,25 @@ A post's meta line, the line between its standfirst and its body that shows its 
 
 A post's select, a field of the site's own shown as a `select`, holds the value of the option the editor chose in the post's `data`, which a template compares and filters on, and is told the option's label in the page's language by `optionLabel(entry, field, Astro.url)` from the helpers: the label the site description gives the option in that language, the option itself where it is given as a string, and null where the post holds no value (`content-format.md`, *The site description*). A name that is no select of the post's type stops the build, naming it.
 
+Questions and answers a template draws outside the body, such as an accordion of a page's own questions below its body, join the page's structured data through `Questions.astro` from `@kntnt/konzilo/astro/Questions.astro`, so that the page holds one `FAQPage` with the body's questions and the template's (ADR 0090). The template, or a design's component, places it where it draws them, beside its own markup, which it leaves as it is: `items`, each `{ question, answer }`, the question's plain text and the answer's text or HTML, kept as given, in the order the page shows them; and `beforeBody` where they stand before the page's body. An item whose question is empty is left out, and no items write nothing.
+
+```astro
+---
+import Questions from '@kntnt/konzilo/astro/Questions.astro';
+const { items = [], faq = false } = Astro.props;
+---
+<div class="…">{items.map(({ question, answer }) => <details><summary>{question}</summary><Fragment set:html={answer} /></details>)}</div>
+{faq && <Questions items={items} />}
+```
+
+The page node of its structured data is then an `FAQPage` beside its own type, its `mainEntity` holding, after what the page is about, the questions of every `Questions` with `beforeBody` in the order they stand, then the body's, then those of every other `Questions` in the order they stand. A template's questions alone make the page an `FAQPage`; a page with none is as it was. It holds on a site in several languages, and in the live preview as on the built page. A component writes no `FAQPage` of its own beside it.
+
+What `Questions` writes is a mark: a `<script type="application/ld+json">` holding an `FAQPage` of those questions, with the attribute `data-konzilo-questions`, given the value `before-body` for questions before the body. Once the page is drawn, the integration takes every mark out and adds its questions to the page's graph; a page without the head's graph keeps one `FAQPage`, in place of its first mark. A design's component that does not depend on the core may write the same mark itself, each question a `Question` with its answer as its `acceptedAnswer`'s `text`, the JSON's `<` written `\u003c` so that no answer ends the script; on a site without Konzilo it is then a plain `FAQPage`:
+
+```html
+<script type="application/ld+json" data-konzilo-questions>{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is there parking?","acceptedAnswer":{"@type":"Answer","text":"\u003cp>By the harbour.\u003c/p>"}}]}</script>
+```
+
 A menu reaches a site's layout as a list of entries, each `{ title, url, items }`, `items` being the entries below it. A design with names of its own takes them through an adapter of its own: the core does not know a design's names.
 
 ## Custom properties the core reads
