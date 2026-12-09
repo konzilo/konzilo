@@ -16,6 +16,7 @@
 // the page read, so each finds the rule it changes by its source as the page read it. It holds no
 // React.
 
+import { momentOf } from '../../format/moment.js';
 import { isPattern } from '../../format/patterns.js';
 import { inOrder, isSource, keyOf, onSite, REDIRECT_STATUSES } from '../../format/redirects.js';
 import { readRules } from '../../intake/rules-file.js';
@@ -194,7 +195,7 @@ export const withoutLapsed = (released, posts) => released.filter((entry) => !la
 
 // The entry of `released` that removes the automatic old address of `row`, a row of the page that
 // leads to a post, at the moment `now`, to the second in UTC.
-export const releaseOf = (row, now = new Date()) => ({ post: row.target.post.id, address: row.source, removed: now.toISOString().replace(/\.\d+Z$/, 'Z') });
+export const releaseOf = (row, now = new Date()) => ({ post: row.target.post.id, address: row.source, removed: momentOf(now) });
 
 /**
  * The automatic old address `entry`, { post, address, removed }, as releaseOf() gives it, removed:
