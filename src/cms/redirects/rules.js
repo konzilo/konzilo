@@ -18,7 +18,7 @@
 
 import { momentOf } from '../../format/moment.js';
 import { isPattern } from '../../format/patterns.js';
-import { inOrder, isSource, keyOf, onSite, REDIRECT_STATUSES } from '../../format/redirects.js';
+import { inOrder, isSource, keyOf, onSite, REDIRECT_STATUSES, sameRemoval } from '../../format/redirects.js';
 import { readRules } from '../../intake/rules-file.js';
 
 // How many rows the page shows at a time.
@@ -59,9 +59,7 @@ const releasedKey = (entry) => (entry !== null && typeof entry === 'object' && i
 // was taken. The service names each lapsed removal as the intake's ledger does, by its address, or
 // as { address, removed } where the entry has a moment, which must be the entry's own.
 const lapsed = (entry, posts) => {
-  const key = releasedKey(entry);
-  const same = (one) => (typeof one === 'string' ? keyOf(one) === key && entry.removed === undefined : isSource(one?.address) && keyOf(one.address) === key && one.removed === entry.removed);
-  return key !== null && posts.some((post) => names(String(entry.post), post) && (post.lapsed ?? []).some(same));
+  return releasedKey(entry) !== null && posts.some((post) => names(String(entry.post), post) && (post.lapsed ?? []).some((one) => sameRemoval(one, entry)));
 };
 
 /**

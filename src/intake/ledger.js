@@ -22,7 +22,7 @@
 
 import { isObject } from '../checks.js';
 import { documentAddress, documentOfName } from '../format/documents.js';
-import { isSource, keyOf } from '../format/redirects.js';
+import { isSource, keyOf, sameRemoval } from '../format/redirects.js';
 import { entriesLedger } from './source-accounts.js';
 import { slugIn, termLedgerKey } from './terms.js';
 import { videosLedger } from './videos.js';
@@ -69,17 +69,17 @@ export function withReleased(ledger, released) {
     const wanted = keyOf(one.address);
     for (const [key, entry] of Object.entries(posts)) {
       if (key !== post && (post.includes('/') || key.slice(key.indexOf('/') + 1) !== post)) continue;
-      if (!listed.has(key)) listed.set(key, new Set());
-      listed.get(key).add(identityOf(one));
+      if (!listed.has(key)) listed.set(key, []);
+      listed.get(key).push(one);
       const taken = takenOf(entry);
-      if (taken.some((record) => identityOf(record) === identityOf(one))) continue;
+      if (taken.some((record) => sameRemoval(record, one))) continue;
       const others = taken.filter((record) => keyOf(addressOf(record)) !== wanted);
       posts[key] = { ...entry, addresses: (entry.addresses ?? []).filter((address) => typeof address !== 'string' || !isSource(address) || keyOf(address) !== wanted), released: [...others, recordOf(one)].sort(byAddress) };
     }
   }
   for (const [key, entry] of Object.entries(posts)) {
     if (entry.released === undefined) continue;
-    posts[key] = withTaken(entry, takenOf(entry).filter((record) => listed.get(key)?.has(identityOf(record))));
+    posts[key] = withTaken(entry, takenOf(entry).filter((record) => (listed.get(key) ?? []).some((one) => sameRemoval(record, one))));
   }
   return { ...ledger, posts };
 }
@@ -87,8 +87,6 @@ export function withReleased(ledger, released) {
 // A taken entry as the ledger names it: its address, or { address, removed } where it has a moment.
 const recordOf = ({ address, removed }) => (removed === undefined ? address : { address, removed });
 const addressOf = (record) => (typeof record === 'string' ? record : record.address);
-// What tells one removal from another, of an entry of the file or a taken one of the ledger.
-const identityOf = (one) => (typeof one === 'string' ? `${keyOf(one)} ` : `${keyOf(one.address)} ${one.removed ?? ''}`);
 const byAddress = (a, b) => {
   const [first, second] = [a, b].map((record) => `${addressOf(record)} ${record.removed ?? ''}`);
   return first < second ? -1 : first > second ? 1 : 0;
