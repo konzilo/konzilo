@@ -185,10 +185,10 @@ function fieldName(type, field) {
 }
 
 // A condition's value, as the sentence names it: a select's option by its label in the interface
-// language, as the configuration gives it, a post a field of the type `post` chooses by its title,
-// `title(id)`, its ID where it is not known, and `this` as this post; any other value as written.
-function valueShown(type, field, value, title) {
-  if (type?.fields?.[field]?.type === 'post') return value === 'this' ? say('body.listThisPost') : title(value) ?? value;
+// language, as the configuration gives it, a post a field of the type `post` chooses by its name,
+// `post(id)`, its ID where it is not known, and `this` as this post; any other value as written.
+function valueShown(type, field, value, post) {
+  if (type?.fields?.[field]?.type === 'post') return value === 'this' ? say('body.listThisPost') : post(value) ?? value;
   const labels = type?.fields?.[field]?.optionLabels;
   return labels && Object.hasOwn(labels, value) ? labels[value] : value;
 }
@@ -201,9 +201,10 @@ function optionShown(option, value) {
 
 // A list as the body shows it, a sentence in the interface language, such as *10 articles in
 // News and not in Sport, by title, from the 2nd, as Cards (Columns: 3).* `name(id)` gives a
-// term's name, or null where it is not known, which names it by its ID, and `title(id)` a post's
-// title in the same way, which a condition on a field of the type `post` names.
-export function listSentence(settings, lists, name, title = () => null) {
+// term's name, or null where it is not known, which names it by its ID, and `post(id)` a post's
+// name in the same way, its name in breadcrumbs as the field of the type `post` shows it
+// (postNames() of posts/choices.js), which a condition on such a field names.
+export function listSentence(settings, lists, name, post = () => null) {
   const type = lists.types?.[settings.type];
   const tag = languageTag();
   const one = new Intl.PluralRules(tag).select(settings.number) === 'one';
@@ -218,7 +219,7 @@ export function listSentence(settings, lists, name, title = () => null) {
     const conditions = settings.where.map(({ field, op, value }) => {
       const declared = type?.fields?.[field];
       const among = declared?.type === 'post' && declared.most !== 1;
-      return { name: (among ? AMONG : OPERATORS)[op], values: { field: fieldName(type, field), value: valueShown(type, field, value, title) } };
+      return { name: (among ? AMONG : OPERATORS)[op], values: { field: fieldName(type, field), value: valueShown(type, field, value, post) } };
     });
     narrowed.push(wordsShown({ name: 'body.listWhere', values: { conditions: { and: conditions } } }));
   }

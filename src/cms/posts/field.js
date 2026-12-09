@@ -1,9 +1,11 @@
 // The field of the type `post` (ADR 0088): the posts a post chooses, as chips, in the order the
 // editor gives them, which is the order saved and published, a field of chips (chips/field.js). A
-// box finds the posts of the types the field chooses among whose titles hold what is typed, and
-// opens to list them all, each by its title, its type and its state, as an internal link's search
-// lists them (choices.js). A field of one post at most holds one chip, which a choice replaces. A
-// chosen post since deleted shows as such, so that the editor removes it or has it restored.
+// box finds the posts of the types the field chooses among whose names in breadcrumbs or titles
+// hold what is typed, and opens to list them all, each by its name in breadcrumbs, the name the
+// site's breadcrumbs show it by, with its title where that is another, its type and its state
+// (choices.js); a chip shows the name, and gives the title on hover. A field of one post at most
+// holds one chip, which a choice replaces. A chosen post since deleted shows as such, so that the
+// editor removes it or has it restored.
 //
 // Its value is the posts' IDs, a list, or the one ID where the field takes one post at most. `titles`
 // reads the list of titles with every post in it (body/titles.js), or is null where there is none to
@@ -12,7 +14,7 @@
 import { mountChips } from '../chips/field.js';
 import { say } from '../interface-language.js';
 import { plain } from '../plain.js';
-import { aboutPost, choicesShown, postsAmong, postsMatching } from './choices.js';
+import { choicesShown, postName, postShown, postsAmong, postsMatching } from './choices.js';
 
 // The field's own words in the catalogues (chips/field.js).
 const WORDS = { inOrder: 'posts.inOrder', moveHint: 'posts.moveHint', moved: 'posts.moved', remove: 'posts.remove', removed: 'posts.removed', added: 'posts.added', search: 'posts.search', showAll: 'posts.showAll' };
@@ -42,15 +44,21 @@ export function mountPostsField(host, { value, changed, titles, label, types, si
     single,
     max,
     readOnly,
-    nameOf: (id) => among?.get(id)?.title ?? null,
+    nameOf: (id) => {
+      const entry = among?.get(id);
+      return entry ? postName(entry) : null;
+    },
     chipOf: (id) => {
       const [{ entry }] = choicesShown([id], among);
       if (entry === null) return { name: say('posts.gone', { id }), missing: true, title: say('posts.goneHint') };
       if (entry === undefined) return { name: id };
-      const about = aboutPost(entry, labels, language);
-      return { name: entry.title, title: about, about };
+      const { name, about, detail } = postShown(entry, labels, language);
+      return { name, title: detail, about };
     },
-    offered: (typed, chosen) => (among === null ? [] : postsMatching(among, typed, chosen).map((entry) => ({ id: entry.id, name: entry.title, about: aboutPost(entry, labels, language) }))),
+    offered: (typed, chosen) => (among === null ? [] : postsMatching(among, typed, chosen).map((entry) => {
+      const { name, detail } = postShown(entry, labels, language);
+      return { id: entry.id, name, about: detail };
+    })),
     emptyWords: (typed) => (among === null ? say(readable ? 'posts.loading' : 'posts.unread') : among.size === 0 ? say('posts.noPosts') : typed === '' ? say('posts.allChosen') : say('posts.none')),
   });
 
