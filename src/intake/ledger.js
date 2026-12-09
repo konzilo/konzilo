@@ -52,35 +52,50 @@ export function normalLedger(given) {
 }
 
 // The ledger with the automatic old addresses an Admin removed taken in: `released`, the entries of
-// the source's redirects.json, each { post, address }, `post` a post's ID, which is every
-// translation's, or its key. An entry is taken once: the address leaves the addresses the post was
-// live at, so that no automatic rule is made of it, and the post's entry names it as `released`.
+// the source's redirects.json, each { post, address, removed }, `post` a post's ID, which is every
+// translation's, or its key, and `removed` the moment the Admin removed it, which an entry an
+// earlier release wrote lacks. An entry is taken once: the address leaves the addresses the post
+// was live at, so that no automatic rule is made of it, and the post's entry names it as
+// `released`, by its address alone where it has no `removed`, else as { address, removed }.
 // Should the post be live there again, the address is among those it was live at once more, and
 // the entry, still taken, counts no more, so that the rule comes back when the post leaves. An
-// address the file no longer lists is forgotten.
+// entry for the same address with another `removed` is a removal of its own, taken in place of the
+// one taken before. An entry the file no longer lists is forgotten.
 export function withReleased(ledger, released) {
   const posts = { ...ledger.posts };
   const listed = new Map();
-  for (const { post, address } of released) {
-    const wanted = keyOf(address);
+  for (const one of released) {
+    const { post } = one;
+    const wanted = keyOf(one.address);
     for (const [key, entry] of Object.entries(posts)) {
       if (key !== post && (post.includes('/') || key.slice(key.indexOf('/') + 1) !== post)) continue;
       if (!listed.has(key)) listed.set(key, new Set());
-      listed.get(key).add(wanted);
+      listed.get(key).add(identityOf(one));
       const taken = takenOf(entry);
-      if (taken.some((one) => keyOf(one) === wanted)) continue;
-      posts[key] = { ...entry, addresses: (entry.addresses ?? []).filter((one) => typeof one !== 'string' || !isSource(one) || keyOf(one) !== wanted), released: [...taken, address].sort() };
+      if (taken.some((record) => identityOf(record) === identityOf(one))) continue;
+      const others = taken.filter((record) => keyOf(addressOf(record)) !== wanted);
+      posts[key] = { ...entry, addresses: (entry.addresses ?? []).filter((address) => typeof address !== 'string' || !isSource(address) || keyOf(address) !== wanted), released: [...others, recordOf(one)].sort(byAddress) };
     }
   }
   for (const [key, entry] of Object.entries(posts)) {
     if (entry.released === undefined) continue;
-    posts[key] = withTaken(entry, takenOf(entry).filter((one) => listed.get(key)?.has(keyOf(one))));
+    posts[key] = withTaken(entry, takenOf(entry).filter((record) => listed.get(key)?.has(identityOf(record))));
   }
   return { ...ledger, posts };
 }
 
+// A taken entry as the ledger names it: its address, or { address, removed } where it has a moment.
+const recordOf = ({ address, removed }) => (removed === undefined ? address : { address, removed });
+const addressOf = (record) => (typeof record === 'string' ? record : record.address);
+// What tells one removal from another, of an entry of the file or a taken one of the ledger.
+const identityOf = (one) => (typeof one === 'string' ? `${keyOf(one)} ` : `${keyOf(one.address)} ${one.removed ?? ''}`);
+const byAddress = (a, b) => {
+  const [first, second] = [a, b].map((record) => `${addressOf(record)} ${record.removed ?? ''}`);
+  return first < second ? -1 : first > second ? 1 : 0;
+};
+
 // The removed old addresses a post's entry names, those the intake can read.
-const takenOf = (entry) => (Array.isArray(entry?.released) ? entry.released.filter((one) => typeof one === 'string' && isSource(one)) : []);
+const takenOf = (entry) => (Array.isArray(entry?.released) ? entry.released.filter((record) => (typeof record === 'string' ? isSource(record) : isObject(record) && isSource(record.address) && typeof record.removed === 'string')) : []);
 
 const withTaken = (entry, taken) => {
   const { released: _released, ...rest } = entry;
@@ -91,14 +106,14 @@ const withTaken = (entry, taken) => {
 // been live at since they were taken.
 export function releasedOf(entry) {
   const live = new Set((entry?.addresses ?? []).filter((one) => typeof one === 'string' && isSource(one)).map(keyOf));
-  return new Set(takenOf(entry).map(keyOf).filter((key) => !live.has(key)));
+  return new Set(takenOf(entry).map((record) => keyOf(addressOf(record))).filter((key) => !live.has(key)));
 }
 
-// The removed old addresses whose entry counts no more, since the post has been live there again,
-// which the Redirects page takes out of the source's redirects.json at its next save.
+// The removals whose entry counts no more, since the post has been live there again, as the ledger
+// names them, which the Redirects page takes out of the source's redirects.json at its next save.
 export function lapsedOf(entry) {
   const counting = releasedOf(entry);
-  return takenOf(entry).filter((one) => !counting.has(keyOf(one)));
+  return takenOf(entry).filter((record) => !counting.has(keyOf(addressOf(record))));
 }
 
 const sortedKeys = (object) => Object.fromEntries(Object.entries(object).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));

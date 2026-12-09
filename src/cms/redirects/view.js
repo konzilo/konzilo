@@ -19,7 +19,7 @@ import { sourceOf as sourceIn } from '../source.js';
 import { offeredSeparator, saveInBrowser } from '../submissions/client.js';
 import { readHolders, readSiteRules, saveChange } from './client.js';
 import { csvOf, importOf, readCsv } from './csv.js';
-import { AT_ONCE, changedOld, formOf, pageOf, ruleOf, rowsFound, rowsOf, sourceOf, withPatternOrder } from './rules.js';
+import { AT_ONCE, changedOld, formOf, pageOf, releaseOf, ruleOf, rowsFound, rowsOf, sourceOf, withPatternOrder } from './rules.js';
 import './redirects.css';
 
 const react = () => globalThis.__SVELTIA_CMS_REACT__;
@@ -234,8 +234,7 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
     const shown = pageOf(found, page);
     const patterns = rows.filter((row) => row.kind === 'pattern').map((row) => row.source);
 
-    // A change saved, the rules read again, and the page told: `done`, the words, or what gives
-    // them from what the save answered.
+    // A change saved, the rules read again, and the page told `done`, the words.
     const save = async (change, done) => {
       setBusy(true);
       setTold({ words: say('redirects.saving'), alert: false });
@@ -251,7 +250,7 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
         setEditing(null);
         setOrder(null);
         if (change.imported) setCsv(null);
-        setTold({ words: typeof done === 'function' ? done(answer) : done, alert: false });
+        setTold({ words: done, alert: false });
       } catch (error) {
         console.warn(`The redirect rules could not be saved: ${error.message}`);
         setTold({ words: say('redirects.failed'), alert: true });
@@ -365,7 +364,7 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
                 ? [
                     h('button', { type: 'button', key: 'c', className: 'konzilo-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.changeOld', { source: row.source }), onClick: () => setEditing({ was: null, old: key, initial: formFor(changedOld(row)) }) }, say('redirects.change')),
                     row.target?.post
-                      ? h('button', { type: 'button', key: 'r', className: 'konzilo-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.removeOld', { source: row.source }), onClick: () => save({ release: { post: row.target.post.id, address: row.source } }, (answer) => say(answer.again ? 'redirects.releaseAgain' : 'redirects.released', { source: row.source })) }, say('redirects.remove'))
+                      ? h('button', { type: 'button', key: 'r', className: 'konzilo-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.removeOld', { source: row.source }), onClick: () => save({ release: releaseOf(row) }, say('redirects.released', { source: row.source })) }, say('redirects.remove'))
                       : null,
                   ]
                 : []),

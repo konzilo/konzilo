@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- One save on the *Redirects* page removes an automatic old address, also where an earlier removal of it lapsed because the post was live there again; the page says the address is removed, and the next build no longer answers it (ADR 0036). Such a removal still lapses, as any does, once the post is live at the address again. Each entry of `released` in the source's `redirects.json` that the page writes now holds `removed`, the moment the Admin removed it, which tells it from an earlier removal of the same address, and the ledger names such an entry by its address and that moment; an entry or a ledger without one reads as before (`content-format.md`, *Written against read* and *The post IDs*). Thomas may veto (ADR 0036): the moment, in UTC to the second from the browser's clock, written on every new removal; and the ledger's `{ "address", "removed" }` beside a bare address.
+
 ## [0.34.0] – 2026-12-08
 
 ### Added

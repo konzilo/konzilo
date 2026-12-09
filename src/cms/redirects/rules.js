@@ -6,9 +6,11 @@
 // it. The site's rules are the source's redirects.json, the posts' other addresses their source
 // files, and the old addresses what the last build wrote, as the service gives them
 // (src/service/redirects-admin.js). An automatic old address an Admin removed is in the file's
-// `released`, each { post, address }, and is not listed while that entry counts; one whose entry
-// lapsed, since the post was live there again, is listed again, and each save of the page takes
-// such entries out of the file, which the intake never writes.
+// `released`, each { post, address, removed }, and is not listed while that entry counts; one whose
+// entry lapsed, since the post was live there again, is listed again, and each save of the page
+// takes such entries out of the file, which the intake never writes. `removed`, the moment the
+// Admin removed it, tells a removal from an earlier one of the same address, so that an address
+// whose earlier removal lapsed is removed again by one save.
 //
 // A change is made to the rules as the file holds them when it is saved, which may be newer than
 // the page read, so each finds the rule it changes by its source as the page read it. It holds no
@@ -52,10 +54,13 @@ const names = (name, post) => name === post.id || (post.language ? name === `${p
 // The key of an address of an entry of `released`, or null for none the intake reads.
 const releasedKey = (entry) => (entry !== null && typeof entry === 'object' && isSource(entry.address) ? keyOf(entry.address) : null);
 
-// Whether an entry of `released` lapsed: the post it names has been live at its address since.
+// Whether an entry of `released` lapsed: the post it names has been live at its address since it
+// was taken. The service names each lapsed removal as the intake's ledger does, by its address, or
+// as { address, removed } where the entry has a moment, which must be the entry's own.
 const lapsed = (entry, posts) => {
   const key = releasedKey(entry);
-  return key !== null && posts.some((post) => names(String(entry.post), post) && (post.lapsed ?? []).some((address) => keyOf(address) === key));
+  const same = (one) => (typeof one === 'string' ? keyOf(one) === key && entry.removed === undefined : isSource(one?.address) && keyOf(one.address) === key && one.removed === entry.removed);
+  return key !== null && posts.some((post) => names(String(entry.post), post) && (post.lapsed ?? []).some(same));
 };
 
 /**
@@ -187,16 +192,18 @@ export function changedOld(row) {
 // The entries of `released` without those that lapsed, by the posts as the service gives them.
 export const withoutLapsed = (released, posts) => released.filter((entry) => !lapsed(entry, posts));
 
+// The entry of `released` that removes the automatic old address of `row`, a row of the page that
+// leads to a post, at the moment `now`, to the second in UTC.
+export const releaseOf = (row, now = new Date()) => ({ post: row.target.post.id, address: row.source, removed: now.toISOString().replace(/\.\d+Z$/, 'Z') });
+
 /**
- * The automatic old address `entry`, { post, address }, removed: `released` with it added, and
- * without each entry that lapsed. { released }; { unchanged: true } where it is removed already;
- * or, where it is one whose entry lapsed, { released, again: true }, without that entry, since the
- * same entry written again would read as the lapsed one: it is removed by its own entry once a
- * build has read the file without it. `posts`: as the service gives them.
+ * The automatic old address `entry`, { post, address, removed }, as releaseOf() gives it, removed:
+ * `released` with it added, and without each entry that lapsed, an earlier removal of the same
+ * address among them. { released }, or { unchanged: true } where it is removed already. `posts`: as
+ * the service gives them.
  */
 export function withRelease(released, entry, { posts }) {
   const kept = withoutLapsed(released, posts);
-  if (lapsed(entry, posts)) return { released: kept, again: true };
   const key = keyOf(entry.address);
   if (kept.some((one) => releasedKey(one) === key && String(one.post) === entry.post)) return kept.length === released.length ? { unchanged: true } : { released: kept };
   return { released: [...kept, entry] };
