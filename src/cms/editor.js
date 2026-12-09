@@ -2,7 +2,7 @@
 // site was given (ADR 0029), in the editor's interface language (ADR 0066). Importing it
 // comes after the flag that stops it starting by itself, and after the preferences it
 // reads as it loads, the interface language among them, which is why each has a module
-// of its own.
+// of its own. The page loads it through main.js (sign-in-window.js).
 
 import './manual-start.js';
 import './set-preferences.js';
@@ -50,9 +50,9 @@ import { registerUsers } from './users/register.js';
 import { registerServices } from './services/register.js';
 import { registerShares, registerSharesPage } from './shares/register.js';
 import { registerSteps } from './steps/register.js';
-import { answerForgejo } from './second-factor-set-up.js';
+import { giveGoOnWords } from './second-factor-set-up.js';
 import { notedMoments, zoneNote } from './time-zone.js';
-import { chosenLanguage, followSite, languageChanged, loadedWith, say, useInterfaceLanguage } from './interface-language.js';
+import { chosenLanguage, followSite, languageChanged, languageTag, loadedWith, say, useInterfaceLanguage } from './interface-language.js';
 import './form.css';
 // The preview's window hides its pane by these; template.js, which shows it, is read by tests too.
 import './preview-window/window.css';
@@ -87,9 +87,9 @@ function start() {
   // Reviewer's, which it signs out: what the account is for, and where (patches.json, ADR 0008).
   globalThis.__KONZILO_READS_ONLY__ = konzilo.preview ? say('preview.readsOnlyAt', { address: konzilo.preview.origin }) : say('preview.readsOnly');
   // Forgejo's security settings, once a person whose sign-in they interrupted has set up a second
-  // factor, ask for the words of the link beside the recovery key that goes on to the editor
-  // (ADR 0007).
-  answerForgejo({ forgejo: given.backend.base_url, words: say('signIn.goOnToEditor') });
+  // factor, ask for the words of the link beside the recovery key that goes on to the editor, and
+  // their language, which may not be the page's (ADR 0007).
+  giveGoOnWords({ forgejo: given.backend.base_url, words: say('signIn.goOnToEditor'), lang: languageTag() });
   useComponents(konzilo.components);
   useBodyStyles(konzilo.bodyStyles);
   // First, so that its check of the lock comes before every other check at Save (ADR 0073).

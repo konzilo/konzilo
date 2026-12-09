@@ -2599,7 +2599,6 @@
   "privacyTexts.changed": "Ändrad sedan den senast kopierades",
   "privacyTexts.copied": "Oförändrad sedan den kopierades {moment}",
   "privacyTexts.gap": "Att fylla i: {gap}",
-  "signIn.goOnToEditor": "Jag har sparat min återställningsnyckel – gå till redigeraren",
   "privacy.gap.publisher": "utgivarens namn",
   "privacy.gap.backupPlace": "var säkerhetskopiorna sparas",
   "privacy.gap.backupPeriod": "hur länge de sparas",
@@ -2650,5 +2649,6 @@
   "privacy.search.heading": "Sökning",
   "privacy.search.text": "När du söker på webbplatsen skickas det du söker efter vidare till dess söktjänst utan din IP-adress eller något annat som din webbläsare skickar.",
   "privacy.search.unfound": "När en sökning inte hittar något räknar webbplatsen orden som söktes, utan något om vem som sökte. Orden glöms {period} efter att de senast söktes.",
-  "privacy.search.explanation": "Visas eftersom webbplatsen har sökning. Webbplatsen räknar orden i sökningar som inte hittar något, vilka en Admin eller Redaktör läser på sidan Sökningar utan träff."
+  "privacy.search.explanation": "Visas eftersom webbplatsen har sökning. Webbplatsen räknar orden i sökningar som inte hittar något, vilka en Admin eller Redaktör läser på sidan Sökningar utan träff.",
+  "signIn.goOnToEditor": "Jag har sparat min engångskod för återställning – gå till redigeraren"
 }

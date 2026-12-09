@@ -257,7 +257,7 @@ const resolved = (environment) => {
 // names: every origin Compose writes, so that one left out of the local name shows here.
 const ORIGINS = {
   forgejo: { FORGEJO__server__ROOT_URL: 'git', FORGEJO__cors__ALLOW_DOMAIN: 'admin' },
-  'forgejo-init': { FORGEJO__server__ROOT_URL: 'git', FORGEJO__cors__ALLOW_DOMAIN: 'admin' },
+  'forgejo-init': { FORGEJO__server__ROOT_URL: 'git', FORGEJO__cors__ALLOW_DOMAIN: 'admin', KONZILO_ADMIN_ORIGIN: 'admin' },
   web: { KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview', KONZILO_ADMIN_ORIGIN: 'admin' },
   seed: { KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_PREVIEW_ORIGIN: 'preview' },
   builder: { KONZILO_ORIGIN: 'site', KONZILO_SITE_ORIGIN: 'site', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview' },
@@ -471,10 +471,14 @@ test('mounts Docker\'s socket nowhere', () => {
   assert.doesNotMatch(compose, /docker\.sock/);
 });
 
-test('refuses making tokens and keys before anything else reaches Forgejo', () => {
+// The git host's part of the Caddyfile, Forgejo's, whose handles run in order.
+const forgejoHost = () => {
   const caddyfile = read('compose/web/Caddyfile');
-  const host = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_GIT}'));
-  assert.ok(host.indexOf('handle @refused') < host.indexOf('handle @open'), 'first, since handles run in order');
+  return caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_GIT}'));
+};
+
+test('refuses making tokens and keys before anything else reaches Forgejo', () => {
+  const host = forgejoHost();
   // The root, closed, where a colleague's account recovery ends, leads on to the editor, whose
   // sign-in has them set up a second factor first.
   assert.match(host, /^\t\t@root path \/\n\t\thandle @root \{\n\t\t\tredir \{\$KONZILO_ADMIN_ORIGIN\}\/ 303\n\t\t\}$/m);
@@ -484,12 +488,11 @@ test('refuses making tokens and keys before anything else reaches Forgejo', () =
   assert.equal((host.match(/reverse_proxy/g) ?? []).length, (host.match(/header_up -X-Real-IP/g) ?? []).length);
 });
 
-// What reaches Forgejo is what ADR 0007 lists, and nothing more: the link beside a recovery key
-// that goes on to the editor leads to the root, which the proxy sends on to the editor, and opens
-// no path of its own.
+// What reaches Forgejo is what ADR 0007 lists, and nothing more, nor less: the link beside a
+// recovery key that goes on to the editor leads to the root, which the proxy sends on to the editor,
+// and opens no path of its own.
 test('lets through to Forgejo the paths ADR 0007 lists, and no other', () => {
-  const caddyfile = read('compose/web/Caddyfile');
-  const host = caddyfile.slice(caddyfile.indexOf(':{$KONZILO_PORT_GIT}'));
+  const host = forgejoHost();
   const open = /^\t\t@open \{\n([\s\S]*?)\n\t\t\}$/m.exec(host)?.[1];
   assert.ok(open, 'one list of what is open');
   const paths = [...open.matchAll(/^\t+path (.+)$/gm)].flatMap(([, line]) => line.split(' '));
@@ -500,13 +503,18 @@ test('lets through to Forgejo the paths ADR 0007 lists, and no other', () => {
     '/user/settings/security', '/user/settings/security/*',
     '/login/oauth/*', '/assets/*', '/avatars/*', '/api/v1/*', '/api/forgejo/*', '/api/healthz',
   ]);
+  assert.match(host, /^\t\t@repository path_regexp \^\/\{\$KONZILO_REPOSITORY\}\(\\\.git\/info\/lfs\|\/media\|\/raw\)\/$/m);
+  assert.match(host, /^\t\t@contentObjects path \/\{\$KONZILO_CONTENT_REPOSITORY\}\.git\/info\/lfs\/\*$/m);
   const adr = read('docs/adr/0007-sign-in-through-the-customers-own-forgejo-with-two-factors-and-close-the-rest-at-the-proxy.md');
-  const listed = /\*\*Only these paths reach Forgejo:\*\* (.*?), the source repository's/.exec(adr)?.[1];
+  const listed = /\*\*Only these paths reach Forgejo:\*\* (.*?), since Forgejo's LFS answers/.exec(adr)?.[1];
+  assert.ok(listed, 'ADR 0007 lists the paths that reach Forgejo');
   const bare = (path) => path.replace(/\/?\*$/, '');
-  const named = [...listed.matchAll(/`([^`]+)`/g)].map(([, path]) => bare(path));
-  for (const path of paths) assert.ok(named.includes(bare(path)), `${path} in ADR 0007`);
-  // Besides these, the source repository's media, the content repository's LFS objects and the
-  // root's way on to the editor, which the tests above hold, and nothing else is passed on.
+  const sorted = (list) => [...new Set(list.map(bare))].sort();
+  const named = [...listed.matchAll(/`([^`]+)`/g)].map(([, path]) => path);
+  assert.deepEqual(sorted(named.filter((path) => !path.startsWith('/<org>/'))), sorted(paths), 'what @open passes on');
+  assert.deepEqual(sorted(named.filter((path) => path.startsWith('/<org>/'))), sorted(['/<org>/<repo>.git/info/lfs/*', '/<org>/<repo>/media/*', '/<org>/<repo>/raw/*', '/<org>/content.git/info/lfs/*']), 'what @repository and @contentObjects pass on');
+  // Besides `@open`, only the source repository's media and LFS and the content repository's LFS
+  // objects are passed on; the root is a redirect (the test above).
   assert.equal((host.match(/reverse_proxy/g) ?? []).length, 3);
   assert.deepEqual([...host.matchAll(/^\t\thandle (@\w+) \{$/gm)].map(([, name]) => name), ['@refused', '@root', '@open', '@repository', '@contentObjects']);
 });

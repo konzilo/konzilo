@@ -2599,7 +2599,6 @@
   "privacyTexts.changed": "Changed since it was last copied",
   "privacyTexts.copied": "Unchanged since it was copied on {moment}",
   "privacyTexts.gap": "To fill in: {gap}",
-  "signIn.goOnToEditor": "I have kept my recovery key – go to the editor",
   "privacy.gap.publisher": "the publisher’s name",
   "privacy.gap.backupPlace": "where the backups are kept",
   "privacy.gap.backupPeriod": "how long they are kept",
@@ -2650,5 +2649,6 @@
   "privacy.search.heading": "Search",
   "privacy.search.text": "When you search the site, what you search for is passed to its search service without your IP address or anything else your browser sends.",
   "privacy.search.unfound": "When a search finds nothing, the site counts the words searched for, with nothing about who searched. The words are forgotten {period} after they were last searched.",
-  "privacy.search.explanation": "Shown since the site has search. The site counts the words of searches that find nothing, which an Admin or an Editor reads on the Searches without results page."
+  "privacy.search.explanation": "Shown since the site has search. The site counts the words of searches that find nothing, which an Admin or an Editor reads on the Searches without results page.",
+  "signIn.goOnToEditor": "I have kept my single-use recovery key – go to the editor"
 }

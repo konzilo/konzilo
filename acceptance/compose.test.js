@@ -310,16 +310,19 @@ describe('a site in Compose', () => {
   // Each template of Forgejo's that the core overrides, the consent page that answers itself and the
   // footer that, beside a recovery key, leads on to the editor (ADR 0007), is one Forgejo still has
   // at that path, so that a raise that moves one shows here rather than as a page Forgejo no longer
-  // draws; and Forgejo has the core's in its custom folder. The sign-ins below, and the *Users*
-  // page's, prove what each does.
+  // draws; and Forgejo has the core's in its custom folder, the footer with the editor's origin in
+  // place of its mark, as Forgejo's start writes it. The sign-ins below, and the *Users* page's,
+  // prove what each does.
   test('overrides only templates Forgejo has, each with the core\'s own', () => {
     const folder = fileURLToPath(new URL('../compose/forgejo/templates/', import.meta.url));
     const overrides = readdirSync(folder, { recursive: true }).filter((one) => one.endsWith('.tmpl')).sort();
     assert.deepEqual(overrides, ['custom/footer.tmpl', 'user/auth/grant.tmpl']);
     const forgejos = new Set(site.compose('exec', '-T', 'forgejo', 'forgejo', 'embedded', 'list', 'templates/**').split('\n').map((line) => line.trim()));
+    const written = { 'custom/footer.tmpl': (text) => text.replace('@KONZILO_ADMIN_ORIGIN@', site.origin.admin) };
     for (const one of overrides) {
       assert.ok(forgejos.has(`templates/${one}`), `Forgejo has templates/${one}`);
-      assert.equal(site.compose('exec', '-T', 'forgejo', 'cat', `/var/lib/gitea/custom/templates/${one}`), readFileSync(join(folder, one), 'utf8'), one);
+      const core = readFileSync(join(folder, one), 'utf8');
+      assert.equal(site.compose('exec', '-T', 'forgejo', 'cat', `/var/lib/gitea/custom/templates/${one}`), (written[one] ?? String)(core), one);
     }
   });
 
