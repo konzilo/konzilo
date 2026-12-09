@@ -54,6 +54,19 @@ test('answers no other origin, and nothing else Forgejo posts', () => {
   assert.deepEqual(forgejo.told, []);
 });
 
+// The editor on Sveltia's test repository, as the acceptance suite opens it, has no Forgejo; it
+// starts all the same, and answers no one.
+test('hears no one, and throws nothing, where the editor has no Forgejo', () => {
+  const editor = editorWindow();
+  for (const forgejo of [undefined, null, '', 'not an address']) {
+    assert.doesNotThrow(() => giveGoOnWords({ forgejo, words: 'Go on', lang: 'en-GB', target: editor.target }));
+  }
+  const anyone = sender();
+  editor.post({ type: ASK_MESSAGE }, FORGEJO, anyone);
+  editor.post({ type: ASK_MESSAGE }, 'null', anyone);
+  assert.deepEqual(anyone.told, []);
+});
+
 // Forgejo's page is a template of the core's, which Forgejo renders, and into which Forgejo's own
 // start writes the editor's origin, as Compose gives it, in place of its mark (compose/forgejo/init.sh).
 const FOOTER = read('compose/forgejo/templates/custom/footer.tmpl');
