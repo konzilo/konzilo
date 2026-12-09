@@ -11,7 +11,7 @@ import { say } from '../interface-language.js';
 import { made } from './dialog.js';
 import { answered, directiveNode, putAtCursor } from './nodes.js';
 import { editPostList } from './post-list-edit.js';
-import { postsAmong } from '../posts/choices.js';
+import { postNames } from '../posts/choices.js';
 import { listLine, listSentence, listSettings, withoutGone } from './post-list.js';
 
 export const POST_LIST = 'konzilo_post_list';
@@ -77,8 +77,7 @@ function postListControls(initial, view, getPos, lists, reader, within) {
     const byId = new Map(Object.values(names).flatMap((list) => list ?? []).map(({ id, name }) => [id, name]));
     const read = Object.fromEntries(Object.entries(names).filter(([, list]) => list !== null));
     const { settings, gone } = withoutGone(settingsOf(), lists, read);
-    const titled = postsAmong(reader.posts?.held() ?? [], Object.keys(lists.types ?? {}), reader.language);
-    sentence.textContent = listSentence(settings, lists, (id) => byId.get(id) ?? null, (id) => titled.get(id)?.title ?? null);
+    sentence.textContent = listSentence(settings, lists, (id) => byId.get(id) ?? null, postNames(reader.posts?.held() ?? [], Object.keys(lists.types ?? {}), reader.language));
     warnings.replaceChildren();
     for (const { plural, id } of gone) made('li', '', warnings).textContent = say('body.listTermGone', { taxonomy: plural, term: id });
   };
@@ -87,7 +86,7 @@ function postListControls(initial, view, getPos, lists, reader, within) {
     const type = settingsOf().type;
     if (type === asked) return;
     asked = type;
-    // The posts a condition names, by their titles, once the list of them has come.
+    // The posts a condition names, by their names in breadcrumbs, once the list of them has come.
     if (reader.posts && settingsOf().where.some(({ field }) => lists.types?.[type]?.fields?.[field]?.type === 'post')) {
       void reader.posts.read().then(() => {
         if (!view.isDestroyed) show();

@@ -8,6 +8,7 @@ import { afterEach, describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { listLine, listSentence, listSettings, postChoices, withoutGone } from '../src/cms/body/post-list.js';
+import { postNames } from '../src/cms/posts/choices.js';
 
 // What the generated configuration gives the field, in British English.
 const lists = {
@@ -175,10 +176,10 @@ describe('a post list as a sentence', () => {
     }
   });
 
-  // A condition on a field of the type `post` names the post it chooses by its title, or this post,
-  // and reads as a filter does: *is* where the field takes one post, *is among* where it takes
-  // several (ADR 0088).
-  test('names the post a field of the type post chooses by its title, its ID where it is not known, and this post', () => {
+  // A condition on a field of the type `post` names the post it chooses by its name in breadcrumbs,
+  // or this post, and reads as a filter does: *is* where the field takes one post, *is among* where
+  // it takes several (ADR 0088).
+  test('names the post a field of the type post chooses by its name, its ID where it is not known, and this post', () => {
     const studies = { ...lists, types: { ...lists.types, study: { label: 'Case study', plural: 'Case studies', taxonomies: [], fields: { industry: { type: 'post', postTypes: ['page'], most: 1, label: 'Industry' }, speakers: { type: 'post', postTypes: ['page'], most: null, label: 'Speakers' } } } } };
     const titles = new Map([['aaaaaaaaaaa1', 'Energy'], ['bbbbbbbbbbb1', 'Ada Lind']]);
     const said = (line, model = studies) => listSentence(listSettings(line), model, name, (id) => titles.get(id) ?? null);
@@ -194,6 +195,22 @@ describe('a post list as a sentence', () => {
     assert.equal(said('::post-list{type="study" where="industry!=this" presentation="list"}', studier), '10 fallstudier där bransch inte är detta inlägg, som Lista.');
     assert.equal(said('::post-list{type="study" where="speakers=bbbbbbbbbbb1" presentation="list"}', studier), '10 fallstudier där Ada Lind finns bland talare, som Lista.');
     assert.equal(said('::post-list{type="study" where="speakers!=this" presentation="list"}', studier), '10 fallstudier där detta inlägg inte finns bland talare, som Lista.');
+  });
+
+  // The name is the post's name in breadcrumbs, as the field of the type `post` shows it, in the
+  // language being edited, from the service's list of titles with every post in it.
+  test('names a chosen post by its name in breadcrumbs, as the field shows it', () => {
+    const studies = { ...lists, types: { ...lists.types, study: { label: 'Case study', plural: 'Case studies', taxonomies: [], fields: { industry: { type: 'post', postTypes: ['industry'], most: 1, label: 'Industry' } } }, industry: { label: 'Industry', plural: 'Industries', taxonomies: [], fields: {} } } };
+    const listed = [
+      { id: 'aaaaaaaaaaa1', language: 'en-GB', type: 'industry', title: 'Energy for distribution centres and their fleets', breadcrumb: 'Energy', status: 'published', published: true, address: null },
+      { id: 'aaaaaaaaaaa1', language: 'sv-SE', type: 'industry', title: 'Energi för distributionscentraler och deras fordonsflottor', breadcrumb: 'Energi', status: 'published', published: true, address: null },
+      { id: 'aaaaaaaaaaa2', language: 'en-GB', type: 'industry', title: 'Retail', status: 'published', published: true, address: null },
+    ];
+    const said = (line, language) => listSentence(listSettings(line), studies, name, postNames(listed, Object.keys(studies.types), language));
+    assert.equal(said('::post-list{type="study" where="industry=aaaaaaaaaaa1" presentation="list"}', 'en-GB'), '10 case studies where industry is Energy, as List.');
+    assert.equal(said('::post-list{type="study" where="industry=aaaaaaaaaaa1" presentation="list"}', 'sv-SE'), '10 case studies where industry is Energi, as List.', 'in the language being edited');
+    assert.equal(said('::post-list{type="study" where="industry=aaaaaaaaaaa2" presentation="list"}', 'en-GB'), '10 case studies where industry is Retail, as List.', 'by its title, in a list that gives no name');
+    assert.equal(said('::post-list{type="study" where="industry=gggggggggggg" presentation="list"}', 'en-GB'), '10 case studies where industry is gggggggggggg, as List.');
   });
 
   test('says what it shows, in Swedish', () => {

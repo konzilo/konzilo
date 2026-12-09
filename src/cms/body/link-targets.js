@@ -56,16 +56,17 @@ const folded = (text) => String(text).normalize('NFD').replace(/\p{M}/gu, '').to
 
 // The listed posts and terms whose title holds every word of `query`, at most `most`: those in the
 // language being edited first, then those whose title starts with what is typed, and otherwise in
-// the list's order.
-export function matchingTitles(titles, query, { language = null, most = 8 } = {}) {
+// the list's order. `textsOf(entry)`: what an entry is found by, its title unless it says more,
+// each word typed in one of them.
+export function matchingTitles(titles, query, { language = null, most = 8, textsOf = (entry) => [entry.title] } = {}) {
   const typed = folded(query).trim();
   const words = typed.split(/\s+/).filter((word) => word !== '');
   if (words.length === 0) return [];
-  const rank = (entry) => (language !== null && entry.language !== undefined && entry.language !== language ? 2 : 0) + (folded(entry.title).startsWith(typed) ? 0 : 1);
+  const rank = (entry, texts) => (language !== null && entry.language !== undefined && entry.language !== language ? 2 : 0) + (texts.some((text) => text.startsWith(typed)) ? 0 : 1);
   return (titles ?? [])
-    .map((entry, at) => ({ entry, at, title: folded(entry.title) }))
-    .filter(({ title }) => words.every((word) => title.includes(word)))
-    .sort((one, other) => rank(one.entry) - rank(other.entry) || one.at - other.at)
+    .map((entry, at) => ({ entry, at, texts: textsOf(entry).filter((text) => text !== undefined && text !== null).map(folded) }))
+    .filter(({ texts }) => words.every((word) => texts.some((text) => text.includes(word))))
+    .sort((one, other) => rank(one.entry, one.texts) - rank(other.entry, other.texts) || one.at - other.at)
     .slice(0, most)
     .map(({ entry }) => entry);
 }

@@ -172,6 +172,68 @@ describe('the list of titles', () => {
     assert.equal((await titles('ebba')).body.titles.some((one) => one.type === 'note'), false, 'and only then');
   }));
 
+  // The name a field of the type `post` shows a post by (ADR 0088): its name in breadcrumbs, by the
+  // site's one rule (breadcrumbOf() of article-parts.js), its own, else the label of the first menu
+  // entry that leads to it, of the menus in the order the site description declares them, else its
+  // title.
+  test('gives each post its name in breadcrumbs where every post is asked for: its own, else a menu entry\'s label, else its title', withService({
+    site: siteDescription({
+      language: 'en_GB',
+      images: IMAGES,
+      types: { article: { collection: 'articles', address: '/{slug}/', elements: ['paragraph'] }, industry: { label: 'Industry', plural: 'Industries', collection: 'industries', elements: ['paragraph'], fields: {} } },
+      taxonomies: {},
+      menus: { main: { label: 'Main' }, footer: { label: 'Footer' } },
+    }),
+    files: {
+      'articles/aaaaaaaaaaaa.md': post({ title: 'Energy for distribution centres and their fleets', breadcrumb: 'Energy', status: 'published' }),
+      'articles/bbbbbbbbbbbb.md': post({ title: 'The harbour opens at dawn', breadcrumb: '""' }),
+      'articles/cccccccccccc.md': post({ title: 'The ferry' }),
+      'articles/eeeeeeeeeeee.md': post({ title: 'The quay' }),
+      'industries/dddddddddddd.md': post({ title: 'Retail', breadcrumb: 'Shops' }),
+      'menus/footer.json': JSON.stringify({ items: [{ title: 'Port', post: 'bbbbbbbbbbbb' }, { title: 'Energy news', post: 'aaaaaaaaaaaa' }] }),
+      'menus/main.json': JSON.stringify({ items: [{ title: 'About', url: '/about/', items: [{ title: ' Harbour ', post: 'bbbbbbbbbbbb' }] }, { post: 'cccccccccccc' }, { title: 'Quay', url: '/the-quay/' }] }),
+    },
+    record: {},
+  }, async ({ titles, save }) => {
+    const names = async (query) => (await titles('ebba', 'GET', query)).body.titles.map(({ id, title, breadcrumb }) => [id, title, breadcrumb]);
+    assert.deepEqual(await names('?posts=every'), [
+      ['aaaaaaaaaaaa', 'Energy for distribution centres and their fleets', 'Energy'],
+      ['bbbbbbbbbbbb', 'The harbour opens at dawn', 'Harbour'],
+      ['cccccccccccc', 'The ferry', 'The ferry'],
+      ['eeeeeeeeeeee', 'The quay', 'The quay'],
+      ['dddddddddddd', 'Retail', 'Retail'],
+    ], 'by its own, by the first menu\'s entry before the next menu\'s, by its title where the entry has no label, and by its title where an entry only links to its address or its type has no name in breadcrumbs');
+    assert.deepEqual((await names('')).map(([, , breadcrumb]) => breadcrumb), [undefined, undefined, undefined, undefined], 'a list of titles not for choosing posts gives none');
+    save({ 'menus/main.json': JSON.stringify({ items: [{ title: 'Ports', post: 'bbbbbbbbbbbb' }] }) });
+    assert.deepEqual((await names('?posts=every')).map(([, , breadcrumb]) => breadcrumb), ['Energy', 'Ports', 'The ferry', 'The quay', 'Retail'], 'a menu\'s new label shows once the list is read again');
+  }));
+
+  test('gives each post its name in breadcrumbs in its own language on a site in several', withService({
+    site: siteDescription({
+      languages: ['en_GB', 'sv_SE'],
+      images: IMAGES,
+      types: { page: { collection: 'pages', address: '/{slug}/', elements: ['paragraph'] } },
+      taxonomies: {},
+      menus: { main: { label: 'Main' } },
+    }),
+    files: {
+      'pages/en-GB/aaaaaaaaaaaa.md': post({ title: 'About the company and its people' }),
+      'pages/sv-SE/aaaaaaaaaaaa.md': post({ title: 'Om företaget och dess folk', breadcrumb: 'Om oss' }),
+      'pages/en-GB/bbbbbbbbbbbb.md': post({ title: 'Contact the company' }),
+      'pages/sv-SE/bbbbbbbbbbbb.md': post({ title: 'Kontakta företaget' }),
+      'menus/en-GB/main.json': JSON.stringify({ items: [{ title: 'About us', post: 'aaaaaaaaaaaa' }] }),
+      'menus/sv-SE/main.json': JSON.stringify({ items: [{ title: 'Kontakt', post: 'bbbbbbbbbbbb' }, { title: 'Företaget', post: 'aaaaaaaaaaaa' }] }),
+    },
+    record: {},
+  }, async ({ titles }) => {
+    assert.deepEqual((await titles('ebba', 'GET', '?posts=every')).body.titles.map(({ id, language, breadcrumb }) => [id, language, breadcrumb]), [
+      ['aaaaaaaaaaaa', 'en-GB', 'About us'],
+      ['bbbbbbbbbbbb', 'en-GB', 'Contact the company'],
+      ['aaaaaaaaaaaa', 'sv-SE', 'Om oss'],
+      ['bbbbbbbbbbbb', 'sv-SE', 'Kontakt'],
+    ]);
+  }));
+
   test('answers a Reviewer, who may read the source, and tells whoever may not nothing', withService({}, async ({ titles }) => {
     assert.equal((await titles('rut')).status, 200);
     assert.equal((await titles('anna')).body.titles.length, 5);

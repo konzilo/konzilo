@@ -1,18 +1,19 @@
 // What the editor's field of the type `post` offers and shows (ADR 0088), from the service's list
 // of titles with every post in it: the posts of the types the field chooses among, one by ID, in
 // the language of the pane where it has one; what words typed find; and each chosen post by its
-// title, a deleted one as such.
+// name in breadcrumbs, a deleted one as such.
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { aboutPost, choicesShown, postsAmong, postsMatching } from '../src/cms/posts/choices.js';
+import { aboutPost, choicesShown, postShown, postsAmong, postsMatching } from '../src/cms/posts/choices.js';
 
 const titles = [
-  { id: 'aaaaaaaaaaa1', language: 'en-GB', type: 'industry', title: 'Energy', status: 'published', published: true, address: '/en/industries/energy/' },
-  { id: 'aaaaaaaaaaa1', language: 'sv-SE', type: 'industry', title: 'Energi', status: 'draft', published: false, address: null },
-  { id: 'aaaaaaaaaaa2', language: 'en-GB', type: 'industry', title: 'Retail', status: 'scheduled', published: false, address: null },
-  { id: 'bbbbbbbbbbb1', language: 'en-GB', type: 'speaker', title: 'Ada Lind', status: 'published', published: true, address: null },
-  { id: 'ccccccccccc1', language: 'en-GB', type: 'study', title: 'Energy at sea', status: 'published', published: true, address: '/en/cases/energy-at-sea/' },
+  { id: 'aaaaaaaaaaa1', language: 'en-GB', type: 'industry', title: 'Energy', breadcrumb: 'Energy', status: 'published', published: true, address: '/en/industries/energy/' },
+  { id: 'aaaaaaaaaaa1', language: 'sv-SE', type: 'industry', title: 'Energi', breadcrumb: 'Energi', status: 'draft', published: false, address: null },
+  { id: 'aaaaaaaaaaa2', language: 'en-GB', type: 'industry', title: 'Retail', breadcrumb: 'Retail', status: 'scheduled', published: false, address: null },
+  { id: 'bbbbbbbbbbb1', language: 'en-GB', type: 'speaker', title: 'Ada Lind', breadcrumb: 'Ada Lind', status: 'published', published: true, address: null },
+  { id: 'ccccccccccc1', language: 'en-GB', type: 'study', title: 'Energy at sea', breadcrumb: 'Energy at sea', status: 'published', published: true, address: '/en/cases/energy-at-sea/' },
+  { id: 'ccccccccccc2', language: 'en-GB', type: 'study', title: 'Distribution centres and their fleets', breadcrumb: 'Logistics', status: 'published', published: true, address: '/en/cases/logistics/' },
   { id: 'eeeeeeeeeeee', language: 'en-GB', taxonomy: 'topics', title: 'Energy topic', published: true, address: '/en/topics/energy/' },
   { id: 'd0c000000001', kind: 'document', title: 'Energy report', address: '/documents/energy.pdf' },
 ];
@@ -29,7 +30,23 @@ describe('the choice of posts in the editor', () => {
     const among = postsAmong(titles, ['industry', 'speaker', 'study'], 'en-GB');
     assert.deepEqual(postsMatching(among, 'energy', []).map(({ id }) => id), ['aaaaaaaaaaa1', 'ccccccccccc1']);
     assert.deepEqual(postsMatching(among, 'energy', ['aaaaaaaaaaa1']).map(({ id }) => id), ['ccccccccccc1']);
-    assert.deepEqual(postsMatching(among, '', []).map(({ id }) => id), ['aaaaaaaaaaa1', 'aaaaaaaaaaa2', 'bbbbbbbbbbb1', 'ccccccccccc1'], 'every post, where nothing is typed');
+    assert.deepEqual(postsMatching(among, '', []).map(({ id }) => id), ['aaaaaaaaaaa1', 'aaaaaaaaaaa2', 'bbbbbbbbbbb1', 'ccccccccccc1', 'ccccccccccc2'], 'every post, where nothing is typed');
+  });
+
+  test('finds a post by a word of its name in breadcrumbs or of its title', () => {
+    const among = postsAmong(titles, ['study'], 'en-GB');
+    assert.deepEqual(postsMatching(among, 'logist', []).map(({ id }) => id), ['ccccccccccc2'], 'by its name');
+    assert.deepEqual(postsMatching(among, 'fleets', []).map(({ id }) => id), ['ccccccccccc2'], 'by its title');
+    assert.deepEqual(postsMatching(among, 'logistics fleets', []).map(({ id }) => id), ['ccccccccccc2'], 'by words of both');
+    assert.deepEqual(postsMatching(among, 'logistics sea', []).map(({ id }) => id), [], 'but each word typed is in it');
+  });
+
+  test('shows a post by its name in breadcrumbs, with its title beside where the two differ', () => {
+    const among = postsAmong(titles, ['industry', 'study'], 'en-GB');
+    const labels = { industry: 'Industry', study: 'Case study' };
+    assert.deepEqual(postShown(among.get('ccccccccccc2'), labels, 'en-GB'), { name: 'Logistics', about: 'Case study · published', detail: 'Distribution centres and their fleets · Case study · published' });
+    assert.deepEqual(postShown(among.get('aaaaaaaaaaa1'), labels, 'en-GB'), { name: 'Energy', about: 'Industry · published', detail: 'Industry · published' }, 'a post whose name is its title looks as it did');
+    assert.equal(postShown({ ...among.get('aaaaaaaaaaa2'), breadcrumb: undefined }, labels, 'en-GB').name, 'Retail', 'by its title, in a list that gives no name');
   });
 
   test('says of each its type, by its label, its language where it is another than the pane\'s, and its state', () => {

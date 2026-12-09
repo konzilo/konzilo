@@ -2,13 +2,14 @@
 // while it is empty, as the site names the post by it (breadcrumbOf() of article-parts.js): of
 // the menus' source files, in the order the site description declares the menus, the first that
 // has an entry whose `post` is the post's ID, and in it the first such entry, an entry before
-// those under it (firstEntry() of menus.js). They are asked of Forgejo with the credential of
+// those under it (labelLeadingTo() of menus.js), as the service names a post in its list of titles
+// with every post (src/service/titles.js). They are asked of Forgejo with the credential of
 // whoever is signed in, since a field of Sveltia's cannot read another collection's entries, each
 // time a form shows the field, so that a menu changed since shows as it now is. An entry with no
 // label of its own is labelled with the post's title, which the name falls back to anyway, so it
 // gives none here.
 
-import { firstEntry, labelOf } from '../../format/menus.js';
+import { labelLeadingTo } from '../../format/menus.js';
 import { sourceReader } from '../source.js';
 
 // The source as sourceOf() names it, and `credential()`, the signed-in editor's. Gives
@@ -27,7 +28,6 @@ export function menuLabelReader({ api, repository, branch, credential, get }) {
   };
   return async (id, files) => {
     if (!api || !credential() || !id || files.length === 0) return '';
-    const menus = await Promise.all(files.map(entriesIn));
-    return labelOf(firstEntry(menus, (entry) => entry.post !== undefined && entry.post !== null && String(entry.post) === id));
+    return labelLeadingTo(await Promise.all(files.map(entriesIn)), id);
   };
 }

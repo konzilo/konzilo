@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- A field of the type `post` names each post by its name in breadcrumbs, the name the site's breadcrumbs show it by: its own, else the label of the menu entry that leads to it, else its title, so that a case study's industry reads "Energy" rather than its headline (ADR 0088). Its search finds a post by a word of that name or of its title, and where the two differ, an offer gives the title on the line under the name, and a chip gives it on hover. A post list's sentence names the post a condition chooses by the same name, *Case studies where industry is Energy*. A name changed in a post or a menu shows once the list is read again, as a changed title does. The internal link's search is unchanged. Thomas may veto: the title on the offer's line and on the chip's hover, rather than on the chip itself; a word typed found in either the name or the title; and the service reading the menus' files with the posts, for the list with every post alone.
+
 ## [0.34.0] – 2026-12-08
 
 ### Added

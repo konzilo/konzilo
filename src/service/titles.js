@@ -11,7 +11,9 @@
 // (intake/resolve.js), never one worked out beside it.
 
 import { headingAnchorOf } from '../format/body.js';
+import { breadcrumbOf } from '../format/article-parts.js';
 import { DOCUMENT, documentAddress, entryOriginals, entrySlug, entryTitle, originalType } from '../format/documents.js';
+import { labelLeadingTo, menuFile } from '../format/menus.js';
 import { otherAddressesIn } from '../intake/post-file.js';
 import { postParts } from '../intake/source.js';
 import { reader as siteReader } from '../intake/reader.js';
@@ -42,13 +44,14 @@ export function headingAnchors(body, reader = siteReader) {
   return found;
 }
 
-// What a post's source file says of it: { title, status, anchors, others }, `others` its other
-// addresses as its source gives them, each { address, answer }, none where it gives them in a form
-// the intake refuses.
+// What a post's source file says of it: { title, status, breadcrumb, anchors, others },
+// `breadcrumb` its own name in breadcrumbs, or null, and `others` its other addresses as its source
+// gives them, each { address, answer }, none where it gives them in a form the intake refuses.
 function postIn(text) {
   const { fields = {}, body = '' } = postParts(text);
   return {
     ...postHead(fields),
+    breadcrumb: textOf(fields.breadcrumb),
     anchors: headingAnchors(body),
     others: otherAddressesIn({ fields }).list ?? [],
   };
@@ -61,6 +64,16 @@ function termIn(text) {
     return { title: textOf(name) };
   } catch {
     return { title: null };
+  }
+}
+
+// What a menu's source file says of it: its entries, none where it cannot be read.
+function menuIn(text) {
+  try {
+    const items = JSON.parse(text)?.items;
+    return Array.isArray(items) ? items : [];
+  } catch {
+    return [];
   }
 }
 
@@ -86,10 +99,15 @@ function documentIn(text, locales) {
 // link may lead to: { id, language, type }, { id, language, taxonomy } or { id, document: true },
 // `language` its tag on a site in several, else null; or null for any other file, a post of a type
 // and a term of a taxonomy without an address among them, but, with `every`, a post of any type,
-// which a field of the type `post` may choose (ADR 0088).
+// which a field of the type `post` may choose (ADR 0088), and a menu's file, { menu, language, at },
+// `at` the menu's place among those the site description declares, from which a post's name in
+// breadcrumbs is read.
 function linkablesIn(site, { every = false } = {}) {
   const placed = placesIn(site);
+  const several = site.languages.length > 1;
+  const menus = new Map(every ? Object.values(site.menus ?? {}).flatMap(({ name }, at) => (several ? site.languages.map(({ tag }) => tag) : [null]).map((language) => [menuFile(name, language), { menu: name, language, at }])) : []);
   return (path) => {
+    if (menus.has(path)) return menus.get(path);
     const place = placed(path);
     if (place?.entry) return { id: place.entry, document: true };
     if (place?.post && (every || site.types[place.post.type].address != null)) return place.post;
@@ -109,19 +127,26 @@ export function titleList({ ask, site, record }) {
     keyOf: ({ version, place }) => (place.document ? `${version}:${locales.join(',')}` : version),
     said: (bytes, { place }) => {
       const text = bytes?.toString('utf8') ?? '';
-      return place.type ? postIn(text) : place.document ? documentIn(text, locales) : termIn(text);
+      return place.type ? postIn(text) : place.document ? documentIn(text, locales) : place.menu ? menuIn(text) : termIn(text);
     },
   });
 
-  // Each post and term a link may lead to, by `shown(path, place, said, language, built)`, in the
-  // order of their files.
+  // Each post and term a link may lead to, by `shown(path, place, said, language, built, described,
+  // labelFor)`, in the order of their files; with `every`, each post of any type, and
+  // `labelFor(id, language)` the label of the menu entry that leads to the post by its ID in its
+  // language (labelLeadingTo()), else ''.
   const entries = async (shown, { every = false } = {}) => {
     const described = site();
     const several = described.languages.length > 1;
     const main = described.languages.find((language) => language.main) ?? described.languages[0];
     const wanted = await read(linkablesIn(described, { every }), [main, ...described.languages].filter(Boolean).map(({ locale }) => locale));
     const built = record();
-    return wanted.sort((a, b) => (a.path < b.path ? -1 : 1)).map(({ path, place, said }) => shown(path, place, said, several ? { language: place.language } : {}, built, described));
+    const menus = wanted.filter(({ place }) => place.menu).sort((a, b) => a.place.at - b.place.at);
+    const labelFor = (id, language) => labelLeadingTo(menus.filter(({ place }) => place.language === language).map(({ said }) => said), id);
+    return wanted
+      .filter(({ place }) => !place.menu)
+      .sort((a, b) => (a.path < b.path ? -1 : 1))
+      .map(({ path, place, said }) => shown(path, place, said, several ? { language: place.language } : {}, built, described, labelFor));
   };
 
   return {
@@ -133,14 +158,22 @@ export function titleList({ ask, site, record }) {
     // it now, and `address` its public address while it does, else null. A document's `address` is
     // the one it is published at once a published post names it, which its slug gives. With
     // `every`, a post of a type without an address is listed too, with no address and no headings,
-    // which a field of the type `post` chooses among, and a link never leads to.
-    list: ({ every = false } = {}) => entries((path, place, said, language, built, described) => {
+    // which a field of the type `post` chooses among, and a link never leads to; and each post
+    // gains `breadcrumb`, the name such a field shows it by, its name in breadcrumbs by the site's
+    // one rule (breadcrumbOf()): its own where its type has one, else the label of the menu entry
+    // that leads to it, else its title.
+    list: ({ every = false } = {}) => entries((path, place, said, language, built, described, labelFor) => {
       if (place.document) return { id: place.id, kind: DOCUMENT, title: said.title ?? place.id, address: said.address };
       if (place.type) {
         const about = built?.posts?.[path];
         const published = about?.shown === true;
-        const anchors = described.types[place.type].address == null ? [] : said.anchors;
-        return { id: place.id, ...language, type: place.type, title: said.title ?? place.id, status: said.status, published, address: published ? about.address ?? null : null, anchors };
+        const type = described.types[place.type];
+        const anchors = type.address == null ? [] : said.anchors;
+        const title = said.title ?? place.id;
+        const listed = { id: place.id, ...language, type: place.type, title, status: said.status, published, address: published ? about.address ?? null : null, anchors };
+        if (!every) return listed;
+        const own = type.fields.some(({ kind }) => kind === 'breadcrumb') ? said.breadcrumb : null;
+        return { ...listed, breadcrumb: breadcrumbOf({ breadcrumb: own, title }, labelFor(place.id, place.language)) };
       }
       const address = built?.terms?.[path] ?? null;
       return { id: place.id, ...language, taxonomy: place.taxonomy, title: said.title ?? place.id, published: address !== null, address };

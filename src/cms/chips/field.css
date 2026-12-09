@@ -30,7 +30,7 @@
 .konzilo-chips-options { margin: 0; padding: 4px 0; list-style: none; }
 .konzilo-chips-options:empty { display: none; }
 .konzilo-chips-option { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 6px 10px; cursor: pointer; }
-.konzilo-chips-option .konzilo-chips-about { margin: 0; }
+.konzilo-chips-option .konzilo-chips-about { margin: 0; white-space: normal; }
 .konzilo-chips-option:hover { background: var(--sui-hover-background-color); }
 .konzilo-chips-option[aria-selected='true'] { background: var(--sui-selected-background-color, var(--sui-hover-background-color)); outline: 1px solid var(--sui-control-border-color); outline-offset: -1px; }
 .konzilo-chips-empty { margin: 0; padding: 8px 10px; color: var(--sui-secondary-foreground-color); }
