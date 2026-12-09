@@ -1792,7 +1792,7 @@
   "refusal.rule-patterns": "webbplatsen tar högst {most} mönster; ta bort några",
   "refusal.rule-source": "webbplatsen kan inte använda \"{source}\" som källa: den är en sökväg så som en webbläsare skickar den, med ett snedstreck först",
   "refusal.released-shape": "webbplatsen kan inte läsa listan över gamla adresser som tagits bort från sidan för omdirigeringar; spara reglerna igen därifrån",
-  "refusal.released-entry": "webbplatsen läser en gammal adress som tagits bort från sidan för omdirigeringar bara som { \"post\", \"address\", \"removed\" }: ett inläggs ID, en sökväg så som en webbläsare skickar den och, där den anges, tidpunkten i UTC då den togs bort, till exempel 2026-12-09T10:15:42Z; ta bort posten, eller ta bort den gamla adressen igen från sidan för omdirigeringar",
+  "refusal.released-entry": "webbplatsen läser en gammal adress som tagits bort från sidan för omdirigeringar bara som { \"post\", \"address\" } eller { \"post\", \"address\", \"removed\" }: ett inläggs ID, en sökväg så som en webbläsare skickar den och tidpunkten i UTC då den togs bort, till exempel 2026-12-09T10:15:42Z; ta bort posten, eller ta bort den gamla adressen igen från sidan för omdirigeringar",
   "refusal.released-twice": "den gamla adressen {address} står som borttagen två gånger för samma inlägg; ta bort en av dem",
   "refusal.rule-reserved": "webbplatsen håller adressen {source} för egen del; en regel kan inte svara där",
   "refusal.rule-parameters": "källan {source} innehåller fler än {most} frågeparametrar; korta den",

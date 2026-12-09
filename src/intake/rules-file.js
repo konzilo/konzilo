@@ -4,6 +4,7 @@
 // is refused whole, and its last file stays.
 
 import { isObject } from '../checks.js';
+import { momentOf } from '../format/moment.js';
 import { PATTERN_LENGTH, PATTERNS } from '../format/patterns.js';
 import { isSource, keyOf, onSite, patternProblem, REDIRECT_STATUSES, reservedBy, STATUSES, targetProblem } from '../format/redirects.js';
 import { quoted } from '../refusals.js';
@@ -51,8 +52,7 @@ export function problemsGained(before, after) {
 // one of the same address and which an entry an earlier release wrote lacks. What is not so is a
 // problem, as a rule's is.
 const RELEASED = 'released';
-export const REMOVED_MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
-const isRemoved = (value) => typeof value === 'string' && REMOVED_MOMENT.test(value) && !Number.isNaN(Date.parse(value));
+const isRemoved = (value) => typeof value === 'string' && momentOf(value) === value;
 
 function readReleased(list, problems) {
   if (list === undefined) return [];

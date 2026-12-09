@@ -168,7 +168,7 @@ describe('an old address an Admin removed', () => {
   });
 
   test('an entry whose moment of removal is not a moment in UTC refuses the file', () => {
-    for (const removed of ['2026-11-05', '2026-11-05T09:30:00+01:00', '2026-13-05T09:30:00Z', 5]) {
+    for (const removed of ['2026-11-05', '2026-11-05T09:30:00+01:00', '2026-13-05T09:30:00Z', '2026-02-30T10:00:00Z', 5]) {
       const [, , third] = history(
         { [THE_POST]: post() },
         { [THE_POST]: post({ slug: 'second' }) },
