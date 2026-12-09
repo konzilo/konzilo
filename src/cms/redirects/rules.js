@@ -64,7 +64,7 @@ const lapsed = (entry, posts) => {
 
 /**
  * The rows of the page. `rules`: the source's rules, as its redirects.json holds them. `released`:
- * its automatic old addresses an Admin removed, each { post, address }. `posts`,
+ * its automatic old addresses an Admin removed, each { post, address, removed }. `posts`,
  * `terms`: as the service gives them. Each row is { kind, source, answer, target, shadowedBy,
  * waiting, problem, rule }: `kind` 'other', 'site', 'old' or 'pattern'; `answer` a status or
  * 'show'; `target` { post }, { term }, { to } or null; `shadowedBy` null, or what holds the

@@ -1792,7 +1792,7 @@
   "refusal.rule-patterns": "the site takes at most {most} patterns; remove some",
   "refusal.rule-source": "the site cannot use ‘{source}’ as a source: it is a path as a browser sends it, starting with a slash",
   "refusal.released-shape": "the site cannot read the list of old addresses removed from the Redirects page; save the rules again from there",
-  "refusal.released-entry": "the site reads an old address removed from the Redirects page only as { \"post\", \"address\", \"removed\" }: a post’s ID, a path as a browser sends it, and, where it is given, the moment in UTC it was removed, such as 2026-12-09T10:15:42Z; remove the entry, or remove the old address again from the Redirects page",
+  "refusal.released-entry": "the site reads an old address removed from the Redirects page only as { \"post\", \"address\" } or { \"post\", \"address\", \"removed\" }: a post’s ID, a path as a browser sends it, and the moment in UTC it was removed, such as 2026-12-09T10:15:42Z; remove the entry, or remove the old address again from the Redirects page",
   "refusal.released-twice": "the old address {address} is listed as removed twice for the same post; remove one of them",
   "refusal.rule-reserved": "the site keeps the address {source} for itself; a rule cannot answer there",
   "refusal.rule-parameters": "the source {source} holds more than {most} query parameters; shorten it",
