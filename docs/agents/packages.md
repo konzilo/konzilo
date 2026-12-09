@@ -57,11 +57,12 @@ Use the `mattpocock-skills:implement-spec` skill on the package issue. It is bui
   - **Against what:** the core's release, never its branch.
   - **Released by** that repository's own guide. Konzilo Design has none yet, so it is released as its last release was:
     - `package.json`, `CHANGELOG.md` and the `generator-version` in `examples/example.design.json` in one commit, `Release X.Y.Z: <what>`;
-    - `npm test`, and its build test against the core's release, `KONZILO_CORE=<a checkout of that release> node --test test/konzilo-build.test.js`;
+    - `npm test`, and its tests against the core's release, `KONZILO_CORE=<a checkout of that release> node --test test/konzilo-build.test.js test/wire.test.js`: the build test, and `wire` on a site that release's `new-site` makes and on one from each earlier release it knows, the checkout's git history giving them, so that a stale `wire/template.json` is caught before the release;
     - an annotated tag;
     - a GitHub release with the same kinds of files as the last one (`gh release view --json assets`).
   - **Thomas's command to build a package is his asking** under those repositories' rules ("commit, push or publish only when Thomas asks"), for that package's issues, their commits, pushes and releases included (`autonomy.md`).
 - **Lockstep.** When a package has released the core or the design system, the demo takes the releases up and publishes its image, as its `docs/agents/releasing.md` says, so that the four repositories stay in step.
+  - **A core release that changes a file of `site-template/files/` that Konzilo Design's `wire/template.json` names** is followed by a design release that adds that file's new digest and the core's release to `releases`, removing none, proved by `test/wire.test.js` against the core's release, before the demo takes the releases up. Where the change is more than a comment or whitespace, that release also brings the file `wire` writes in its place up to what the template now holds.
 - **A sub-issue still `needs-info` or `ready-for-human`** is left open with a comment, and the rest is built. The package stays open until it is done.
 - **When everything is closed,** close the package issue with a comment naming the releases, and drop its number from its title. Then bring `docs/agents/status.md` up to what is so.
 
