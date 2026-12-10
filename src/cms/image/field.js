@@ -27,7 +27,7 @@
 // the file is added, for the entry's own field of it.
 //
 // Beside the library's own entry's file stands *Download*, which saves it under its name: a saved
-// entry's original as the source holds it, read by `original(path)`, and an unsaved entry's file as
+// entry's original as the source holds it, read by `fromSource(path)`, and an unsaved entry's file as
 // it was converted (download.js).
 
 import '../body/field.css';
@@ -58,7 +58,7 @@ const fileNameOf = (address) => {
 
 const samePoint = (one, other) => one?.x === other?.x && one?.y === other?.y;
 
-export function mountImageField(host, { value, changed, addFile, library, exists, alt: withAlt = true, text = false, upload = false, smallestWidth = null, fallback = false, crop = null, safe = null, frames = null, lossless: savedLossless = false, chosenLossless = () => {}, chosenDisplayWidth = () => {}, original = null }) {
+export function mountImageField(host, { value, changed, addFile, library, exists, alt: withAlt = true, text = false, upload = false, smallestWidth = null, fallback = false, crop = null, safe = null, frames = null, lossless: savedLossless = false, chosenLossless = () => {}, chosenDisplayWidth = () => {}, fromSource = null }) {
   const hasAlt = withAlt && !text;
   const hasPoint = frames !== null && !text;
   let src = '';
@@ -106,7 +106,7 @@ export function mountImageField(host, { value, changed, addFile, library, exists
   status.setAttribute('role', 'status');
   const note = made('p', 'konzilo-pick-note', side);
   note.setAttribute('role', 'alert');
-  const download = upload ? downloadButton(buttons, { current: () => (src === '' ? null : { address: src, name: uploadedNames.get(src) ?? fileNameOf(src) }), original, status, note }) : null;
+  const download = upload ? downloadButton(buttons, { current: () => (src === '' ? null : { address: src, name: uploadedNames.get(src) ?? fileNameOf(src) }), fromSource, status, note }) : null;
   const altRow = hasAlt ? made('label', 'konzilo-pick-alt', root) : null;
   const altInput = altRow ? made('input', '', altRow) : null;
   if (altRow) {
@@ -160,7 +160,7 @@ export function mountImageField(host, { value, changed, addFile, library, exists
       pick.hidden = shown && !unsaved;
       pick.textContent = say(unsaved ? 'image.pickOther' : 'image.pickFile');
     }
-    if (download) download.hidden = !offered(src, original);
+    if (download) download.hidden = !offered(src, fromSource);
     // Changed only while the file chosen is in hand, which a saved entry's is not.
     if (lossless) {
       const inHand = original !== null && uploadedNames.has(src);

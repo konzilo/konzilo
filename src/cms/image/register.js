@@ -37,7 +37,7 @@ export function registerImageField(CMS, config) {
   const exists = (path) => (api ? source.exists(path).catch(() => false) : Promise.resolve(false));
   // A saved file's original, as the source holds it, which the library's own entry downloads; where
   // the source cannot be read, none is offered.
-  const original = api ? (path) => source.file(path) : null;
+  const fromSource = api ? (path) => source.file(path) : null;
 
   CMS.registerFieldType(IMAGE_WIDGET, function KonziloImage(props) {
     const React = window.__SVELTIA_CMS_REACT__;
@@ -70,7 +70,7 @@ export function registerImageField(CMS, config) {
           addFile: (...given) => latest.current.addFile(...given),
           library,
           exists,
-          original,
+          fromSource,
           alt: plain(field.get('alt')) !== false,
           text: plain(field.get('text')) === true,
           upload: plain(field.get('upload')) === true,

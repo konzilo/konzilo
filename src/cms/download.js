@@ -34,11 +34,11 @@ export function saveAs(address, name) {
 
 /**
  * The button, in `parent`, with an icon and its words. `current()`: the file shown, { address, name },
- * or null for none. `original(path)`: the file the source holds at `path`, as a Blob, or null where
+ * or null for none. `fromSource(path)`: the file the source holds at `path`, as a Blob, or null where
  * it holds none; a field with none offers no download of a saved file. `status` and `note`: where the
  * field says what it is busy with, and what went wrong. Gives the button, which the field shows.
  */
-export function downloadButton(parent, { current, original = null, status, note }) {
+export function downloadButton(parent, { current, fromSource = null, status, note }) {
   const button = madeButton('konzilo-pick-download', undefined, parent, async () => {
     const file = current();
     if (file === null) return;
@@ -51,7 +51,7 @@ export function downloadButton(parent, { current, original = null, status, note 
     status.textContent = say('image.downloading');
     try {
       const path = sourcePathOf(file.address);
-      const read = path === null || original === null ? null : await original(path);
+      const read = path === null || fromSource === null ? null : await fromSource(path);
       if (read === null) throw new Error(`the source holds no ${file.address}`);
       const address = URL.createObjectURL(read);
       saveAs(address, file.name);
@@ -71,4 +71,4 @@ export function downloadButton(parent, { current, original = null, status, note 
 
 // Whether a field offers to download `address`: an unsaved file always, and a saved one where the
 // source can be read.
-export const offered = (address, original) => address !== '' && (address.startsWith('blob:') || (original !== null && sourcePathOf(address) !== null));
+export const offered = (address, fromSource) => address !== '' && (address.startsWith('blob:') || (fromSource !== null && sourcePathOf(address) !== null));
