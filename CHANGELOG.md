@@ -10,6 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - An image library entry's form and a document library entry's have a *Download* button beside the file, which saves the original under its own name, a document's PDF or image as it was uploaded and an image as it was converted at upload, for every role that may open the library. An entry not yet saved saves the file chosen as it stands. The libraries' lists are unchanged. Thomas may veto (ADR 0063): the button in the entry's form alone; the original alone, not the versions the build makes of an image; Material Symbols' `download` icon before its words, *Download* and *Ladda ner*; and the file read through Forgejo with the editor's own sign-in, through Git LFS, into the browser before it is saved.
 
+### Fixed
+
+- An SVG whose style is too complex for the optimiser, SVGO, to get through, such as one whose selectors nest a thousand deep, is refused with that reason, as the intake's other refusals of an SVG are, rather than stopping the build or the preview that takes it in (ADR 0023). Thomas may veto: any failure of the optimiser refused with that one reason.
+
+### Security
+
+- The optimiser an uploaded SVG goes through reads the selectors of its style with `css-what` 8.1.0, past three advisories in 7.0.0: a structural delimiter in a selector accepted and written out again, and a selector nested deeply enough to exhaust the call stack as it is read or written (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff). The masters it makes are the same as before. Thomas may veto: `css-what` and `css-select`, the selector engine SVGO reaches it through, held at 8.1.0 and 7.0.0 by the core's overrides, until an SVGO release asks for them itself.
+
 ## [0.36.0] – 2026-12-10
 
 ### Added

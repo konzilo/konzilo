@@ -258,7 +258,7 @@ Every package that `package-lock.json` names, on every platform, with the versio
 | [`bail`](https://www.npmjs.com/package/bail) | 2.0.2 | MIT |
 | [`bcp-47`](https://www.npmjs.com/package/bcp-47) | 2.1.2 | MIT |
 | [`bcp-47-match`](https://www.npmjs.com/package/bcp-47-match) | 2.0.3 | MIT |
-| [`boolbase`](https://www.npmjs.com/package/boolbase) | 1.0.0 | ISC |
+| [`boolbase`](https://www.npmjs.com/package/boolbase) | 2.0.0 | ISC |
 | [`ccount`](https://www.npmjs.com/package/ccount) | 2.0.1 | MIT |
 | [`character-entities`](https://www.npmjs.com/package/character-entities) | 2.0.2 | MIT |
 | [`character-entities-html4`](https://www.npmjs.com/package/character-entities-html4) | 2.1.0 | MIT |
@@ -275,10 +275,10 @@ Every package that `package-lock.json` names, on every platform, with the versio
 | [`cookie-es`](https://www.npmjs.com/package/cookie-es) | 1.2.3 | MIT |
 | [`crelt`](https://www.npmjs.com/package/crelt) | 1.0.7 | MIT |
 | [`crossws`](https://www.npmjs.com/package/crossws) | 0.3.5 | MIT |
-| [`css-select`](https://www.npmjs.com/package/css-select) | 6.0.0 | BSD-2-Clause |
+| [`css-select`](https://www.npmjs.com/package/css-select) | 7.0.0 | BSD-2-Clause |
 | [`css-tree`](https://www.npmjs.com/package/css-tree) | 2.2.1 | MIT |
 | [`css-tree`](https://www.npmjs.com/package/css-tree) | 3.2.1 | MIT |
-| [`css-what`](https://www.npmjs.com/package/css-what) | 7.0.0 | BSD-2-Clause |
+| [`css-what`](https://www.npmjs.com/package/css-what) | 8.1.0 | BSD-2-Clause |
 | [`csso`](https://www.npmjs.com/package/csso) | 5.0.5 | MIT |
 | [`csstype`](https://www.npmjs.com/package/csstype) | 3.2.3 | MIT |
 | [`data-urls`](https://www.npmjs.com/package/data-urls) | 8.0.0 | MIT |
@@ -292,13 +292,12 @@ Every package that `package-lock.json` names, on every platform, with the versio
 | [`devalue`](https://www.npmjs.com/package/devalue) | 6.0.3 | MIT |
 | [`devlop`](https://www.npmjs.com/package/devlop) | 1.1.0 | MIT |
 | [`diff`](https://www.npmjs.com/package/diff) | 9.0.0 | BSD-3-Clause |
-| [`dom-serializer`](https://www.npmjs.com/package/dom-serializer) | 2.0.0 | MIT |
-| [`domelementtype`](https://www.npmjs.com/package/domelementtype) | 2.3.0 | BSD-2-Clause |
-| [`domhandler`](https://www.npmjs.com/package/domhandler) | 5.0.3 | BSD-2-Clause |
+| [`dom-serializer`](https://www.npmjs.com/package/dom-serializer) | 3.2.0 | MIT |
+| [`domelementtype`](https://www.npmjs.com/package/domelementtype) | 3.0.0 | BSD-2-Clause |
+| [`domhandler`](https://www.npmjs.com/package/domhandler) | 6.0.1 | BSD-2-Clause |
 | [`dompurify`](https://www.npmjs.com/package/dompurify) | 3.5.1 | (MPL-2.0 OR Apache-2.0) |
-| [`domutils`](https://www.npmjs.com/package/domutils) | 3.2.2 | BSD-2-Clause |
+| [`domutils`](https://www.npmjs.com/package/domutils) | 4.1.2 | BSD-2-Clause |
 | [`dset`](https://www.npmjs.com/package/dset) | 3.1.4 | MIT |
-| [`entities`](https://www.npmjs.com/package/entities) | 4.5.0 | BSD-2-Clause |
 | [`entities`](https://www.npmjs.com/package/entities) | 7.0.1 | BSD-2-Clause |
 | [`entities`](https://www.npmjs.com/package/entities) | 9.0.0 | BSD-2-Clause |
 | [`es-module-lexer`](https://www.npmjs.com/package/es-module-lexer) | 3.0.4 | MIT |
@@ -411,7 +410,7 @@ Every package that `package-lock.json` names, on every platform, with the versio
 | [`node-fetch-native`](https://www.npmjs.com/package/node-fetch-native) | 1.6.7 | MIT |
 | [`node-mock-http`](https://www.npmjs.com/package/node-mock-http) | 1.0.5 | MIT |
 | [`normalize-path`](https://www.npmjs.com/package/normalize-path) | 3.0.0 | MIT |
-| [`nth-check`](https://www.npmjs.com/package/nth-check) | 2.1.1 | BSD-2-Clause |
+| [`nth-check`](https://www.npmjs.com/package/nth-check) | 3.0.1 | BSD-2-Clause |
 | [`obug`](https://www.npmjs.com/package/obug) | 3.0.0 | MIT |
 | [`ofetch`](https://www.npmjs.com/package/ofetch) | 1.5.1 | MIT |
 | [`oniguruma-parser`](https://www.npmjs.com/package/oniguruma-parser) | 0.12.2 | MIT |
