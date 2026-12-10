@@ -673,3 +673,36 @@ describe('the search page\'s and a feed\'s address in each language', () => {
     assert.throws(() => one({ types: types({ sv_SE: '/flode/' }) }), /types\.post\.feed: only a site with several languages gives a feed an address in each language; give it one address/);
   });
 });
+
+describe('the admin path', () => {
+  const types = { post: { label: 'Post', plural: 'Posts', collection: 'posts', address: '/{slug}/', elements: ['paragraph'], fields: { date: {} }, feed: '/feed/' } };
+  const read = (declared) => siteDescription({ language: 'en_GB', types, ...declared });
+
+  test('is /admin where the site declares none, the one it declares, or none where it is switched off', () => {
+    assert.equal(read({}).adminPath, '/admin');
+    assert.equal(read({ adminPath: '/editor' }).adminPath, '/editor');
+    assert.equal(read({ adminPath: '/sign_in-2' }).adminPath, '/sign_in-2');
+    assert.equal(read({ adminPath: false }).adminPath, null);
+  });
+
+  test('is refused where it is not a path of one plain segment, with the reason', () => {
+    for (const given of ['admin', '/admin/', '/Admin', '/ad min', '/a/b', '/', '', '/admin.php', '/%61dmin', true, null, 42, ['/admin']]) {
+      assert.throws(() => read({ adminPath: given }), (error) => /adminPath: .* is not a path of one segment, such as \/admin, of a to z in lowercase, digits, hyphens and underscores, or false/.test(error.message), JSON.stringify(given));
+    }
+  });
+
+  test('is refused where the site holds the address itself', () => {
+    for (const [given, problem] of [
+      ['/_konzilo', /adminPath: \/_konzilo is an address the core keeps for the site's own files/],
+      ['/_redirects', /adminPath: \/_redirects is an address the core keeps/],
+      ['/feed', /adminPath: \/feed is the address of the feed of posts/],
+    ]) assert.throws(() => read({ adminPath: given }), (error) => problem.test(error.message), given);
+    assert.throws(() => read({ adminPath: '/search', search: { address: '/search/' } }), /adminPath: \/search is the site's search page/);
+  });
+
+  test('is refused where it is a language\'s prefix on a site in several languages', () => {
+    const several = { languages: ['sv_SE', 'en_GB'], types: { post: { ...types.post, address: { sv_SE: '/{slug}/', en_GB: '/{slug}/' } } } };
+    assert.throws(() => siteDescription({ ...several, adminPath: '/en' }), /adminPath: \/en is the prefix of the language en_GB/);
+    assert.equal(siteDescription(several).adminPath, '/admin');
+  });
+});

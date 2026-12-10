@@ -5,7 +5,7 @@
 // page is shown, and what it may save.
 
 import { isEmailAddress } from './email-address.js';
-import { ADAPTERS, FAILURE_SETTING, MAIL_OFF, MAIL_SETTING } from './mail.js';
+import { ADAPTERS, FAILURE_SETTING, MAIL_SETTING, mailSettingsIn } from './mail.js';
 import { RETENTION_DAYS, RETENTION_LEAST, RETENTION_MOST } from './retention.js';
 import { SECURITIES } from './smtp.js';
 
@@ -29,15 +29,16 @@ const wholeOf = (value) => {
 
 // What the page is shown: the adapter and its settings, the password by whether there is one;
 // each form the site declares, by its name and label, with its recipients and the days its
-// submissions are kept; whether this is a local copy, which writes each mail to its log and sends
-// none; and the last mail that could not be sent, { at, kind, reply }, why by its kind and the
-// server's reply where it gave one (mail.js), or null.
-export function mailSettingsShown({ store, forms, local }) {
-  const mail = store.setting(MAIL_SETTING) ?? MAIL_OFF;
+// submissions are kept; the address of the local mailbox's page where mail goes there, else null;
+// and the last mail that could not be sent, { at, kind, reply }, why by its kind and the server's
+// reply where it gave one (mail.js), or null. `mailbox`: a local copy's mailbox, as
+// local-mailbox.js gives it, whose settings are those in use until an Admin keeps any, or null.
+export function mailSettingsShown({ store, forms, mailbox = null }) {
+  const mail = mailSettingsIn(store, mailbox?.start);
   const smtp = { ...SMTP_UNSET, ...mail.smtp };
   const kept = store.formSettings();
   return {
-    local,
+    mailbox: mailbox !== null && mail.adapter === 'smtp' && mailbox.receives(smtp) ? mailbox.page : null,
     adapter: mail.adapter,
     smtp: { ...smtp, password: smtp.password !== '' },
     forms: Object.values(forms).map(({ name, label }) => ({ name, label, recipients: kept[name]?.recipients ?? [], retention: kept[name]?.retention ?? RETENTION_DAYS })),

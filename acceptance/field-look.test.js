@@ -96,8 +96,9 @@ describe('the site\'s body styles in the body field', () => {
         for (let presses = 0; presses < 40 && await text.locator('.konzilo-table-note').count() > 0; presses += 1) await page.keyboard.press('ControlOrMeta+z');
         assert.equal(await text.locator('.konzilo-table-note').count(), 0, 'the note undone');
 
-        // The frame keeps the room for the block handle, and a kept block its own look.
-        assert.equal(await text.evaluate((element) => getComputedStyle(element).paddingLeft), '80px');
+        // The frame keeps its padding, the same at either side, with the block handle outside it,
+        // and a kept block its own look.
+        assert.deepEqual(await text.evaluate((element) => [getComputedStyle(element).paddingLeft, getComputedStyle(element).paddingRight]), ['20px', '20px']);
         const kept = text.locator('.konzilo-kept pre').first();
         assert.deepEqual(await kept.evaluate((element) => [getComputedStyle(element).fontSize, getComputedStyle(element).fontFamily.split(',')[0]]), ['13px', 'Menlo']);
 

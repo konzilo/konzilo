@@ -205,14 +205,17 @@ function CsvTransfer({ rules, held, free, busy, csv, setCsv, onImport, onTold })
 
 // `config`: Sveltia's configuration, which names the source the rules are saved to. `lock`: what
 // registerLock() gives, which refuses a change while an Admin's purge waits or runs (ADR 0078).
-export function redirectsPage({ config, credential = signedInCredential, lock = null } = {}) {
+// `adminPaths`: the addresses of the site's admin path, which hold them before every rule, so that
+// a rule there is refused as the intake refuses it (ADR 0093).
+export function redirectsPage({ config, credential = signedInCredential, lock = null, adminPaths = [] } = {}) {
   const source = sourceIn(config);
   return function KonziloRedirectsPage() {
     const { createElement: h, useMemo, useState } = react();
     const [tried, setTried] = useState(0);
     // What the service lists, and the site's rules: undefined until told, null where they cannot
     // be told; read again at each *Try again*.
-    const [held] = useAnswer(() => readHolders({ credential }), [tried]);
+    const [listed] = useAnswer(() => readHolders({ credential }), [tried]);
+    const held = useMemo(() => (listed?.posts ? { ...listed, adminPaths } : listed), [listed]);
     const [file, setFile] = useAnswer(() => readSiteRules({ ...source, credential }).catch(() => null), [tried]);
     const [sought, setSought] = useState('');
     const [page, setPage] = useState(0);
@@ -229,7 +232,7 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
 
     const rules = file?.rules ?? [];
     const shownRules = useMemo(() => (order ? withPatternOrder(rules, order).rules ?? rules : rules), [file, order]);
-    const rows = useMemo(() => (held?.posts ? rowsOf({ rules: shownRules, released: file?.released ?? [], posts: held.posts, terms: held.terms }) : []), [held, shownRules]);
+    const rows = useMemo(() => (held?.posts ? rowsOf({ rules: shownRules, released: file?.released ?? [], posts: held.posts, terms: held.terms, adminPaths }) : []), [held, shownRules]);
     const found = useMemo(() => rowsFound(rows, sought), [rows, sought]);
     const shown = pageOf(found, page);
     const patterns = rows.filter((row) => row.kind === 'pattern').map((row) => row.source);

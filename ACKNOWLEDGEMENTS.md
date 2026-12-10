@@ -23,6 +23,7 @@ A Compose project runs these as programs of their own. Konzilo talks to them and
 | [Forgejo](https://forgejo.org) | Holds the source repository and the accounts, and signs people in | GPL-3.0-or-later |
 | [Caddy](https://caddyserver.com) | Serves the public site and the editor's application | Apache-2.0 |
 | [Typesense](https://typesense.org) | Searches a site's posts, on a site that has search | GPL-3.0 |
+| [Mailpit](https://mailpit.axllent.org) | Keeps the mail a local copy sends, and shows it on a page of its own | MIT |
 | [Git](https://git-scm.com) and [Git LFS](https://git-lfs.com) | Keep the content, its history and the originals | GPL-2.0 and MIT |
 
 The images are built on those of Node.js, Caddy and Forgejo, and on Debian and Alpine Linux below them, each with the licenses of what it holds.

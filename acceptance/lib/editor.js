@@ -7,8 +7,9 @@ import { isLocalName } from '../../src/local-names.js';
 
 export const ENGINES = { chromium, firefox, webkit };
 
-// `timeZone`: the browser's, by its IANA name, this machine's where none is given.
-export async function openEditor(engine, site, { locale = 'en-GB', timeZone } = {}) {
+// `timeZone`: the browser's, by its IANA name, this machine's where none is given. `start`: the
+// address the page first goes to, the editor's own by default.
+export async function openEditor(engine, site, { locale = 'en-GB', timeZone, start = `${site.origin.admin}/` } = {}) {
   const browser = await ENGINES[engine].launch();
   const context = await browser.newContext({ locale, viewport: { width: 1400, height: 900 }, ...(timeZone ? { timezoneId: timeZone } : {}) });
   const seen = { outside: [], refused: [], errors: [] };
@@ -47,7 +48,7 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone } = 
 
   const page = await context.newPage();
   watch(page);
-  await page.goto(`${site.origin.admin}/`);
+  await page.goto(start);
 
   // A browser closed at once leaves its tabs no moment to let their forms go, whose locks then
   // stand for two minutes (ADR 0073), in the way of the next test that opens one: each tab with a

@@ -633,6 +633,19 @@ describe('a build', () => {
     assert.equal(statusOf(site, 'articles/aaaaaaaaaaaa.md').status, 'failed');
   });
 
+  // ADR 0093: the release's rules lead the site's admin path to the editor, and a site that has
+  // switched it off has none.
+  test('writes the rules of the site\'s admin path into the release, and none where it is off', async () => {
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
+    await site.build({ adminPaths: ['/admin', '/sv/admin'] })();
+    const rules = readFileSync(join(site.root, 'public/current/web-rules.caddy'), 'utf8');
+    assert.match(rules, /in \["\/admin", "\/admin\/", "\/sv\/admin", "\/sv\/admin\/"\]/);
+    assert.match(rules, /redir @konzilo-admin-path \{env\.KONZILO_ADMIN_ORIGIN\}\/ 302/);
+    site.save({ 'articles/aaaaaaaaaaaa.md': post('first', {}, 'New words.') });
+    await site.build()();
+    assert.doesNotMatch(readFileSync(join(site.root, 'public/current/web-rules.caddy'), 'utf8'), /admin/);
+  });
+
   // ADR 0047: the release's list of its Markdown alternates becomes the web server's marks, each
   // line checked before the release is current.
   test('marks the pages the release has Markdown alternates of, and keeps the release when a line names no file of the new one', async () => {

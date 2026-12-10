@@ -70,12 +70,13 @@ const lapsed = (entry, posts) => {
  * 'show'; `target` { post }, { term }, { to } or null; `shadowedBy` null, or what holds the
  * address first, { post }, { term }, or a row; `waiting` whether it answers only once what it
  * leads to is published; `problem` the intake's reason for refusing a rule of the file, or null;
- * and `rule`, a rule of the file's own.
+ * and `rule`, a rule of the file's own. `adminPaths`: the addresses of the site's admin path, at
+ * which a rule of the file is refused (ADR 0093).
  */
-export function rowsOf({ rules, released = [], posts, terms }) {
+export function rowsOf({ rules, released = [], posts, terms, adminPaths = [] }) {
   const postById = new Map(posts.map((post) => [post.id, post]));
   const termById = new Map(terms.map((term) => [term.id, term]));
-  const problems = new Map(readRules({ rules }).problems.filter(({ entry }) => entry).map(({ entry, reason }) => [Number(entry) - 1, reason]));
+  const problems = new Map(readRules({ rules }, { adminPaths }).problems.filter(({ entry }) => entry).map(({ entry, reason }) => [Number(entry) - 1, reason]));
   const row = (fields) => ({ target: null, shadowedBy: null, waiting: false, problem: null, ...fields });
 
   const others = posts.flatMap((post) => post.others.map(({ address, answer }) => row({ kind: 'other', source: address, answer, target: { post }, waiting: !post.published }))).sort(bySource);

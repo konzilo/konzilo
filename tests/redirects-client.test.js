@@ -271,3 +271,21 @@ describe('what the page reads and saves', () => {
     assert.equal(source.commits.length, 0);
   });
 });
+
+// ADR 0093: the site's admin path, which the editor's configuration names, holds its addresses
+// before every rule, so the page refuses a rule there before saving, as the intake would.
+describe('the admin path', () => {
+  const ADMIN = { ...HELD, adminPaths: ['/admin', '/sv/admin'] };
+
+  test('marks a rule of the file at it with the intake\'s reason, and none below it', () => {
+    const rows = rowsOf({ rules: [{ from: '/sv/admin/', to: '/x/', status: 302 }, { from: '/admin/old/', to: '/x/', status: 302 }], ...ADMIN });
+    assert.deepEqual(rows.filter((row) => row.kind === 'site').map((row) => [row.source, row.problem?.name ?? null]), [['/admin/old/', null], ['/sv/admin/', 'refusal.rule-admin']]);
+  });
+
+  test('refuses a rule added at it, naming the address, and saves nothing', async () => {
+    const source = rulesForgejo({ text: '{ "rules": [] }' });
+    assert.deepEqual(await saveChange({ ...SOURCE, ask: source.ask, pause, held: ADMIN, change: { rule: { from: '/admin', to: '/x/', status: 301 } } }), { refusal: { name: 'refusal.rule-admin', values: { source: '/admin' } } });
+    assert.equal(source.commits.length, 0);
+    assert.deepEqual(await saveChange({ ...SOURCE, ask: source.ask, pause, held: HELD, change: { rule: { from: '/admin', to: '/x/', status: 301 } } }), { saved: true });
+  });
+});

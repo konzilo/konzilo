@@ -449,6 +449,7 @@ const cases = {
   'term-image-none': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }), 'categories/tttttttttttt.json': { name: 'News', image: { src: '/media/news-aaaaaaaaaa.jpg', alt: 'News' } } }), { field: 'categories' }],
   'term-image-alt': [() => run({ 'articles/aaaaaaaaaaaa.md': article({ headline: 'A', authors: ['tttttttttttt'] }), 'authors/tttttttttttt.json': { name: 'Ada', image: { src: '/media/ada-aaaaaaaaaa.jpg' } } }, withAuthors), { field: 'authors' }],
   'term-image': [() => run({ 'articles/aaaaaaaaaaaa.md': article({ headline: 'A', authors: ['tttttttttttt'] }), 'authors/tttttttttttt.json': { name: 'Ada', image: { src: '/media/gone.jpg', alt: 'Ada' } } }, withAuthors, { images: () => null }), { field: 'authors' }],
+  'term-admin': [() => run({ 'articles/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }), 'categories/tttttttttttt.json': { name: 'Admin' } }, { language: 'en_GB', taxonomies: { category: { label: 'C', plural: 'Cs', collection: 'categories', address: '/{slug}/' } }, types: { story: { label: 'A', plural: 'As', collection: 'articles', address: '/a/{slug}/', elements: ['paragraph'], fields: { categories: { taxonomy: 'category' } } } } }), { field: 'categories' }],
   'term-slug': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({ categories: ['tttttttttttt'] }), 'categories/tttttttttttt.json': { name: 'News', slug: 'Bad Slug' } }), { field: 'categories' }],
   'term-slug-twice': [() => withFiles({
     'articles/aaaaaaaaaaaa.md': article({ categories: ['uuuuuuuuuuuu'] }),
@@ -515,6 +516,7 @@ const cases = {
   'address-reserved': [() => onePost({ slug: '_astro' }), { field: 'slug' }],
   'address-feed': [() => onePost({ slug: 'feed' }), { field: 'slug' }],
   'address-search': [() => onePost({ slug: 'search' }), { field: 'slug' }],
+  'address-admin': [() => onePost({ slug: 'admin' }), { field: 'slug' }],
   'address-list': [() => withFiles(Object.fromEntries([
     pagePost('cccccccccccc', { slug: 'news' }, '::post-list{type="story" pages="true" presentation="list"}'),
     pagePost('dddddddddddd', { slug: 'page' }),
@@ -576,6 +578,7 @@ const cases = {
   'released-entry': [() => withFiles({ 'redirects.json': { rules: [], released: [{ post: 'aaaaaaaaaaaa', address: '/a/' }, { post: 'aaaaaaaaaaaa', address: 'not a path' }] } }), { setting: 'released', entry: '2' }],
   'released-twice': [() => withFiles({ 'redirects.json': { rules: [], released: [{ post: 'aaaaaaaaaaaa', address: '/a/' }, { post: 'aaaaaaaaaaaa', address: '/a' }] } }), { setting: 'released', entry: '2' }],
   'rule-reserved': [() => withFiles({ 'redirects.json': { rules: [{ from: '/_konzilo/a/', to: '/x/', status: 301 }] } }), { entry: '1' }],
+  'rule-admin': [() => withFiles({ 'redirects.json': { rules: [{ from: '/admin', to: '/x/', status: 301 }] } }), { entry: '1' }],
   'rule-parameters': [() => withFiles({ 'redirects.json': { rules: [{ from: `/a/?${Array.from({ length: 11 }, (_, i) => `p${i}=1`).join('&')}`, to: '/x/', status: 301 }] } }), { entry: '1' }],
   'rule-status': [() => withFiles({ 'redirects.json': { rules: [{ from: '/a/', to: '/x/', status: 200 }] } }), { entry: '1' }],
   'rule-target': [() => withFiles({ 'redirects.json': { rules: [{ from: '/a/', to: 'http://example.com/', status: 301 }] } }), { entry: '1' }],

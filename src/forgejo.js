@@ -186,17 +186,10 @@ export async function askRecoveryMail({ forgejo, get = fetch }, email) {
   return !holdsMailForm(await answer.text());
 }
 
-// Forgejo's mailer's protocol that writes each mail to Forgejo's log and sends none.
-const TO_LOG = 'dummy';
-
 // Whether Forgejo at `forgejo` can send mail, as its page of a forgotten password says: with no
-// mailer set, it shows a notice in place of the form. Forgejo's API says nothing of its mailer, so
-// `protocol` is its mailer's, as the arrangement gives it to both: a mail written to Forgejo's log
-// counts as sent in a local copy alone, `local`, where whoever reads the log is the person it is
-// for, and never on a server, where it would hand whoever reads the log the person's account
-// (ADR 0007).
-export async function forgejoSendsMail({ forgejo, get = fetch, protocol = '', local = false }) {
-  if (protocol.trim().toLowerCase() === TO_LOG && !local) return false;
+// mailer set, it shows a notice in place of the form, since Forgejo's API says nothing of its
+// mailer (ADR 0007).
+export async function forgejoSendsMail({ forgejo, get = fetch }) {
   const answer = await get(`${forgejo}${FORGOT_PASSWORD}`, { redirect: 'manual' });
   if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} to ${FORGOT_PASSWORD}`);
   return holdsMailForm(await answer.text());

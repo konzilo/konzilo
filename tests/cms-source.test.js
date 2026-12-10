@@ -62,3 +62,23 @@ test('reads the names of what a folder holds, and none where the branch holds no
   assert.deepEqual(await source.names('pages/sv-SE'), ['b04b12f03adf.md', 'aaaaaaaaaaaa.md']);
   assert.equal(await source.names('pages/de-DE'), null);
 });
+
+test('reads a file\'s bytes as the source holds them, through Git LFS where it keeps them there, with the credential of whoever is signed in, and none where the branch holds none', async () => {
+  const asked = [];
+  const held = { 'documents/annual report-0123456789.pdf': Buffer.from('%PDF-1.7 the bytes') };
+  const get = async (url, { headers = {} } = {}) => {
+    const { pathname, searchParams } = new URL(url);
+    asked.push({ pathname, ref: searchParams.get('ref'), authorization: headers.authorization });
+    const path = decodeURIComponent(pathname.slice('/api/v1/repos/org/source/media/'.length));
+    if (path === 'media/broken.webp') return { ok: false, status: 500 };
+    if (!Object.hasOwn(held, path)) return { ok: false, status: 404 };
+    return { ok: true, status: 200, blob: async () => new Blob([held[path]], { type: 'application/pdf' }) };
+  };
+  const source = sourceReader({ ...sourceOf(config), credential: () => 'token mine', get });
+  const file = await source.file('documents/annual report-0123456789.pdf');
+  assert.ok(Buffer.from(await file.arrayBuffer()).equals(held['documents/annual report-0123456789.pdf']));
+  assert.equal(await source.file('documents/gone.pdf'), null);
+  await assert.rejects(source.file('media/broken.webp'), (error) => error.status === 500);
+  assert.deepEqual(asked.map(({ pathname }) => pathname), ['/api/v1/repos/org/source/media/documents/annual%20report-0123456789.pdf', '/api/v1/repos/org/source/media/documents/gone.pdf', '/api/v1/repos/org/source/media/media/broken.webp']);
+  assert.ok(asked.every(({ ref, authorization }) => ref === 'drafts' && authorization === 'token mine'));
+});

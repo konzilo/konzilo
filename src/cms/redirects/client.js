@@ -73,7 +73,7 @@ const CHANGES = {
  * each; or { release }, { post, address, removed }, an automatic old address removed, as
  * releaseOf() gives it. Each takes out of the file's `released` the entries that lapsed. `api`,
  * `repository`, `branch`, `credential`: as saveRules() takes them. `held`: { posts, terms }, as the
- * service lists them. Gives { saved: true }, or { refusal }; throws where Forgejo cannot be asked
+ * service lists them, with `adminPaths`, the addresses of the site's admin path, where it has one. Gives { saved: true }, or { refusal }; throws where Forgejo cannot be asked
  * or answers otherwise.
  */
 export function saveChange({ api, repository, branch, credential, change, held, ask, pause }) {
@@ -87,7 +87,7 @@ export function saveChange({ api, repository, branch, credential, change, held, 
     if (kept.length === released.length) return changed;
     return { rules: changed.rules ?? rules, released: kept };
   };
-  return saveRules({ api, repository, branch, credential, ask, pause, message: kind.message(change), change: made });
+  return saveRules({ api, repository, branch, credential, ask, pause, adminPaths: held.adminPaths ?? [], message: kind.message(change), change: made });
 }
 
 // The rules as a CSV's import makes them, as saveRules() takes a change: refused where a row would

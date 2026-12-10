@@ -29,7 +29,7 @@ import { BEFORE_CONSENT, tagManagerIds, WITHOUT_STORAGE } from '../format/tag-ma
 import { KEPT as NOT_FOUND_KEPT } from '../not-found-counts.js';
 import { answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { RECORD_MONTHS } from './consent-records.js';
-import { MAIL_OFF, MAIL_SETTING } from './mail.js';
+import { MAIL_OFF, mailSettingsIn } from './mail.js';
 import { RETENTION_DAYS, SPAM_DAYS } from './retention.js';
 import { SEARCHES_KEPT } from './searches-without-results.js';
 import { VIOLATION_DAYS } from './violations.js';
@@ -226,12 +226,13 @@ const holdsRegistry = (held) => isObject(held) && isObject(held.registry) && Arr
 // found. `personalShares()`: the figures personal share links keep a record by, as
 // privacySections() takes them, where one can be made now, the server allowing them and the site
 // sending mail, or a record of one is still kept, else null; it throws where they cannot be read.
-// Where it is null, there is none.
+// Where it is null, there is none. `mailStart`: the mail settings in use until an Admin keeps any,
+// as mail.js's mailSettingsIn() takes them.
 // `adminOf(credential)`: as answers.js's asAdmin() takes it. `now()`: the moment. `warn`: the
 // service's log.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname, searchParams) }.
-export function privacyTextsPage({ store, site, forms, releases, notFound, personalShares = null, adminOf, now = () => new Date(), warn = console.error }) {
+export function privacyTextsPage({ store, site, forms, releases, notFound, personalShares = null, mailStart = MAIL_OFF, adminOf, now = () => new Date(), warn = console.error }) {
   const copies = store && {
     all: store.prepare('SELECT section, language, digest, copied_at FROM privacy_copy'),
     keep: store.prepare('INSERT INTO privacy_copy (section, language, digest, copied_at) VALUES (?, ?, ?, ?) ON CONFLICT (section, language) DO UPDATE SET digest = excluded.digest, copied_at = excluded.copied_at'),
@@ -268,7 +269,7 @@ export function privacyTextsPage({ store, site, forms, releases, notFound, perso
       site: described,
       forms: forms(),
       retention: (form) => kept[form]?.retention ?? RETENTION_DAYS,
-      mailed: (store.setting(MAIL_SETTING) ?? MAIL_OFF).adapter !== MAIL_OFF.adapter,
+      mailed: mailSettingsIn(store, mailStart).adapter !== MAIL_OFF.adapter,
       personalShares: shareFigures,
       notFound,
       language,

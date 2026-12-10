@@ -940,11 +940,12 @@ describe('the live preview', () => {
   }
 
   // The pane beside a post's form shows the moment the post goes out, follows a moment changed in
-  // the form before it is saved, and its form's button opens its page in a tab at that moment, the
-  // preview beside the form or in a window of its own (ADR 0032).
+  // the form before it is saved, and the editor's link to the live preview leads to its page at that
+  // moment, here in a new tab by the browser's own means, the preview beside the form or in a window
+  // of its own (ADR 0032).
   for (const engine of Object.keys(ENGINES)) {
     describe(`the pane at its post's moment, in ${engine}`, () => {
-      test('shows a scheduled post\'s page at its moment, follows its moment as it changes, and opens it in a tab at it', async () => {
+      test('shows a scheduled post\'s page at its moment, follows its moment as it changes, and leads to it at that moment', async () => {
         await savedAhead();
         // The form takes a moment in the browser's time zone (ADR 0083): in UTC, 09:00 is 09:00Z.
         const session = await openEditor(engine, site, { timeZone: 'UTC' });
@@ -964,11 +965,11 @@ describe('the live preview', () => {
           await date.fill('2099-08-01T09:00');
           await frameOf(page).locator('aside.recommended-reading').getByText(FURTHER, { exact: true }).waitFor({ timeout: ON_THE_PAGE * 2 });
           assert.equal(await momentInPane(), '2099-08-01T09:00:00Z');
-          // The button is in the post's form, beside its History, wherever the preview stands.
-          const inTab = page.getByRole('button', { name: 'Open in a tab of its own' });
-          assert.equal(await paneOf(page).getByRole('button', { name: 'Open in a tab of its own' }).count(), 0, 'not in the pane');
+          // The link is in the form's toolbar, wherever the preview stands.
+          const live = page.getByRole('link', { name: 'Live preview', exact: true });
+          assert.equal(await paneOf(page).getByRole('link', { name: 'Live preview', exact: true }).count(), 0, 'not in the pane');
           const openedAt = async () => {
-            const [tab] = await Promise.all([page.context().waitForEvent('page'), inTab.click()]);
+            const [tab] = await Promise.all([page.context().waitForEvent('page'), live.click({ modifiers: ['ControlOrMeta'] })]);
             await tab.getByRole('heading', { level: 1, name: SCHEDULED }).waitFor({ timeout: ON_THE_PAGE * 2 });
             await momentChoice(tab).waitFor({ timeout: ON_THE_PAGE });
             assert.equal(await momentChoice(tab).inputValue(), '2099-08-01T09:00:00Z');

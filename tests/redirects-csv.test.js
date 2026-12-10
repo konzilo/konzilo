@@ -201,3 +201,10 @@ describe('an import saved', () => {
     assert.equal(source.commits.length, 0);
   });
 });
+
+describe('an import at the admin path', () => {
+  test('refuses the row, with the intake\'s reason', () => {
+    const plan = importOf([row(2, '/admin/', '/x/', '302'), row(3, '/admin/old/', '/x/', '302')], { rules: [], ...HELD, adminPaths: ['/admin'] }, { replace: false });
+    assert.deepEqual(plan.rows.map(({ verdict, reason }) => [verdict, reason?.name ?? null]), [['refused', 'refusal.rule-admin'], ['added', null]]);
+  });
+});

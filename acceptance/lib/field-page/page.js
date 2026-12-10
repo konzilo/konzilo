@@ -14,6 +14,7 @@ import { coverDrawn, pagesRead } from '../../../src/cms/document/channels.js';
 import { mountDocumentCover, mountDocumentFile } from '../../../src/cms/document/field.js';
 import { focalPointPicker } from '../../../src/cms/image/focal-point.js';
 import { handsFor, loadFormulas, loadReader } from '../../../src/cms/body/check.js';
+import { useBodyStyles } from '../../../src/cms/body/body-styles.js';
 import { useComponents } from '../../../src/cms/body/components.js';
 import { blockAt, bodyBlocks } from '../../../src/cms/body/place.js';
 import { mountBodyField } from '../../../src/cms/body/field.js';
@@ -96,13 +97,15 @@ const titlesOf = (titles) => {
 
 // `answering` keeps what the field writes, as an owner would hold it on its way back, until
 // the test lets the answers come. `language` is the interface language, which the editor
-// names from its configuration, and `components` the site's own, as the configuration gives them.
+// names from its configuration, `components` the site's own, and `bodyStyles` the site's body
+// styles, { stylesheet, bodyClass }, each as the configuration gives them.
 // `lists` is what a post list may name, as the configuration gives it, and `terms` the terms of
 // each taxonomy's folder, each { id, name }, which `termsHeld` may change while the field is open.
 let termsHeld = {};
-const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FORM_LABELS, editable = EDITABLE, countsWithoutStorage = true, answering = false, library = null, smallestWidth = null, language = 'en', frames = [], lists = null, terms = null, components = {}, titles = null, editing = null } = {}) => {
+const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FORM_LABELS, editable = EDITABLE, countsWithoutStorage = true, answering = false, library = null, smallestWidth = null, language = 'en', frames = [], lists = null, terms = null, components = {}, titles = null, editing = null, bodyStyles = null } = {}) => {
   useInterfaceLanguage(language);
   useComponents(components);
+  useBodyStyles(bodyStyles);
   const changes = [];
   const answers = [];
   const host = document.createElement('div');
@@ -513,15 +516,16 @@ globalThis.fieldPage = {
   notes: () => [...current().field.frame.querySelectorAll('.konzilo-body-note')].filter((note) => !note.hidden).map((note) => note.textContent),
 };
 
-// The structure field alone (ADR 0065), with the site's forms and its own components, as the
-// configuration gives them, and the body field it writes a paragraph in.
+// The structure field alone (ADR 0065), with the site's forms, its own components and its body
+// styles, as the configuration gives them, and the body field it writes a paragraph in.
 let structureField = null;
 globalThis.structurePage = {
-  open(value, { elements = EVERY_ELEMENT, components = {} } = {}) {
+  open(value, { elements = EVERY_ELEMENT, components = {}, bodyStyles = null } = {}) {
     globalThis.structurePage.close();
     clear();
     useInterfaceLanguage('en');
     useComponents(components);
+    useBodyStyles(bodyStyles);
     const host = document.createElement('div');
     document.body.append(host);
     structureField = { host, field: mountStructureField(host, { value, changed: () => {}, key: `structure-${Date.now()}`, forms: FORMS, editable: EDITABLE, elements }) };
@@ -579,18 +583,24 @@ globalThis.authorsPage = {
 
 // The image library entry's own file field (ADR 0063), on a library and a draft with nothing
 // behind them: what it added, as Sveltia's `addFile` would take it, with its bytes as base64, what
-// it wrote, and each choice of Lossless compression it told.
+// it wrote, and each choice of Lossless compression it told. `originals`: the files the source
+// holds, by their paths, each as base64, which its Download reads, and records the paths it read.
+const originalsOf = (originals, record) => async (path) => {
+  record.read.push(path);
+  if (!Object.hasOwn(originals, path)) return null;
+  return new Blob([Uint8Array.from(atob(originals[path]), (character) => character.charCodeAt(0))]);
+};
 let imageField = null;
 let displayWidth = null;
 globalThis.imagePage = {
-  open({ value = '', lossless = false, settings = { longestSide: 3840, quality: 90 }, smallestWidth = null } = {}) {
+  open({ value = '', lossless = false, settings = { longestSide: 3840, quality: 90 }, smallestWidth = null, originals = {} } = {}) {
     imageField?.field.destroy();
     imageField?.host.remove();
     useInterfaceLanguage('en');
     const host = document.createElement('div');
     host.className = 'the-image-field';
     document.body.append(host);
-    const record = { added: [], values: [], told: [], widths: [] };
+    const record = { added: [], values: [], told: [], widths: [], read: [] };
     const field = mountImageField(host, {
       value,
       changed: (next) => record.values.push(next),
@@ -600,6 +610,7 @@ globalThis.imagePage = {
       },
       library: { uploadSettings: async () => settings, picture: async () => null },
       exists: async () => false,
+      fromSource: originalsOf(originals, record),
       text: true,
       upload: true,
       smallestWidth,
@@ -677,10 +688,11 @@ globalThis.focalPage = {
 
 // The document library entry's own fields (ADR 0063), its file and its cover, on a draft with
 // nothing behind it: what each added, as Sveltia's `addFile` would take it, with its bytes as base64,
-// what each wrote, and the page count told. `cover` is the entry's cover to start with.
+// what each wrote, and the page count told. `cover` is the entry's cover to start with, and
+// `originals` the files the source holds, as the image page's are.
 let documentFields = null;
 globalThis.documentPage = {
-  open({ value = '', pages = null, cover = null, settings = { longestSide: 1600, quality: 90 } } = {}) {
+  open({ value = '', pages = null, cover = null, settings = { longestSide: 1600, quality: 90 }, originals = {} } = {}) {
     documentFields?.file.destroy();
     documentFields?.cover.destroy();
     documentFields?.host.remove();
@@ -688,7 +700,7 @@ globalThis.documentPage = {
     const host = document.createElement('div');
     host.className = 'the-document-fields';
     document.body.append(host);
-    const record = { added: [], files: [], covers: [], pages: [] };
+    const record = { added: [], files: [], covers: [], pages: [], read: [] };
     const adding = (into) => async (file) => {
       record.added.push({ into, name: file.name, type: file.type, bytes: base64(new Uint8Array(await file.arrayBuffer())) });
       return URL.createObjectURL(file);
@@ -704,6 +716,7 @@ globalThis.documentPage = {
       changed: (next) => record.files.push(next),
       addFile: adding('file'),
       exists: async () => false,
+      fromSource: originalsOf(originals, record),
       library,
       tellPages: (count) => pagesRead.tell(count),
       tellCover: (drawn) => coverDrawn.tell(drawn),

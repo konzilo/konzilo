@@ -77,31 +77,35 @@
   resize: vertical;
 }
 
+/* The text box holds the text alone. The block handle, two buttons of 32 px with 2 px between,
+   stands in the margin before it, 6 px from its edge (crepe.js), so the box starts that far in. */
 .konzilo-body-visual {
-  min-height: 200px;
+  --konzilo-handle-room: 72px;
+  margin-left: var(--konzilo-handle-room);
   border: 1px solid #a8a8a8;
   border-radius: 4px;
 }
 
-/* On the left, room for the block handle: two buttons of 32 px with 2 px between, 6 px to its
-   block, and 8 px to the field's edge. */
+/* The same room on either side of the text, and about three of its lines at the least, from where
+   the box grows with what it holds: a paragraph's line in the editor's theme is 1.5em. */
 .konzilo-body-visual .milkdown .ProseMirror {
-  padding: 16px 20px 16px 80px;
-  min-height: 200px;
+  padding: 16px 20px;
+  min-height: calc(4.5em + 32px);
   white-space: pre-wrap;
 }
 
-/* The site's body styles reach the text and not its frame: the room for the block handle, and what
+/* The site's body styles reach the text and not its frame: its padding, its least height, and what
    the editor needs of its text, stay the field's own, whatever the site gives the class its templates
-   wrap a body in. */
+   wrap a body in. Its line, `lh`, is the site's. */
 .konzilo-body-visual .milkdown .ProseMirror.konzilo-site-body {
   margin: 0 !important;
-  padding: 16px 20px 16px 80px !important;
-  min-height: 200px !important;
+  padding: 16px 20px !important;
+  min-height: calc(3lh + 32px) !important;
   white-space: pre-wrap !important;
 }
 
-/* Its colours are the theme's, since the field stays light whatever the machine is set to. */
+/* Its colours are the editor's own frame theme, as a component's frame is, on whatever background
+   the site's body styles give the text. */
 .konzilo-kept {
   margin: 12px 0;
   padding: 8px 10px;
@@ -125,8 +129,8 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
   pointer-events: none;
 }
 
-/* Sveltia lifts whatever has focus above what stands beside it. A block's handle stands beside the
-   text, over its margin, so the text would take every click meant for the handle. */
+/* Sveltia lifts whatever has focus above what stands beside it, and the editor's text has focus
+   while what the field draws beside it, its menus and its block handle, is used. */
 .milkdown .ProseMirror:focus,
 .milkdown .ProseMirror:focus-visible {
   z-index: auto;

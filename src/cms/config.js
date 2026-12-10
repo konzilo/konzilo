@@ -7,6 +7,7 @@
 // ID. Empty optional fields are left out, since the intake's schemas refuse an
 // empty string.
 
+import { adminPaths } from '../format/admin-path.js';
 import { ARTICLE, AUTHORS, BUILT_IN_TYPES, CATEGORY, descriptionLabel, followsParts, imageLabel, keepsOrder, pageTypeOf, TOPICS } from '../format/built-in-types.js';
 import { addressTemplate, addressTermFields, CANONICAL_PATTERN } from '../format/addresses.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER } from '../format/documents.js';
@@ -1059,7 +1060,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // The site's languages, which the settings page's save brings the settings through the core's
       // own migration steps in (settings/register.js, ADR 0091).
       languages: description.languages.map(({ locale, tag }) => ({ locale, tag })),
-      ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).map((type) => type.collection) } }),
+      // The link to the live preview leads elsewhere than a post's form to the start page, in the
+      // editor's language where the site has it, else in the main language, the first (ADR 0032).
+      ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).map((type) => type.collection), starts: Object.fromEntries(description.languages.map(({ locale, prefix }) => [locale, prefix === null ? '/' : `/${prefix}/`])) } }),
       ...(Object.keys(components).length === 0 ? {} : { components }),
       ...(Object.keys(description.forms ?? {}).length === 0 ? {} : { forms: true }),
       // The datasets the site declares, which the *Datasets* page shows and saves (ADR 0077): each
@@ -1072,6 +1075,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // Whether the site has search, whose searches without results the page of that name shows
       // (ADR 0053).
       ...(description.search ? { search: true } : {}),
+      // The addresses of the site's admin path, at which the *Redirects* page and *Addresses not
+      // found* refuse a rule, as the intake does (ADR 0093); none where it is switched off.
+      ...(description.adminPath === null ? {} : { adminPaths: adminPaths(description) }),
       // The *Share links* page is wherever links open, even where the server now allows none,
       // since a personal link's record outlives the setting, which the service lists.
       ...(preview === null ? {} : { shares: true }),

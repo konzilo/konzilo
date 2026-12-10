@@ -7,6 +7,7 @@
 // Compose has the upload through Forgejo.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 
 import { ENGINES } from './lib/editor.js';
@@ -149,6 +150,37 @@ for (const [name, engine] of Object.entries(ENGINES)) {
       assert.deepEqual(seen.errors, []);
       assert.deepEqual(seen.refused, []);
       assert.deepEqual(seen.outside, []);
+    });
+
+    test('saves a saved entry\'s file under its name, read from the source, and an unsaved entry\'s as it stands', async () => {
+      const download = () => fileField().getByRole('button', { name: 'Download', exact: true });
+      const downloaded = async () => {
+        const [saved] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), download().click()]);
+        return { name: saved.suggestedFilename(), bytes: readFileSync(await saved.path()) };
+      };
+      const pdf = pdfOf({ pages: 2, first: BLUE });
+      await call('open', { value: '/documents/annual-report-0123456789.pdf', pages: 2, originals: { 'documents/annual-report-0123456789.pdf': pdf.toString('base64') } });
+      let saved = await downloaded();
+      assert.equal(saved.name, 'annual-report-0123456789.pdf');
+      assert.ok(saved.bytes.equals(pdf), 'the PDF, byte for byte');
+      assert.deepEqual((await record()).read, ['documents/annual-report-0123456789.pdf']);
+      assert.equal(await coverField().getByRole('button', { name: 'Download' }).count(), 0, 'the cover offers none');
+
+      await call('open');
+      assert.equal(await download().isVisible(), false, 'nothing to download before a file is chosen');
+      const photo = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#2060a0' } }).png().toBuffer();
+      await fileField().locator('input[type=file]').setInputFiles({ name: 'Price chart.png', mimeType: 'image/png', buffer: photo });
+      await until(() => globalThis.documentPage.record().files.length === 1);
+      saved = await downloaded();
+      assert.match(saved.name, /^price-chart-[0-9a-f]{10}\.png$/, 'under the name it was given');
+      assert.ok(saved.bytes.equals(photo), 'the file as it was chosen');
+      assert.deepEqual((await record()).read, [], 'nothing asked of the source');
+
+      await call('open', { value: '/documents/gone-0123456789.pdf' });
+      await download().click();
+      await fileField().getByRole('alert').filter({ hasText: 'The file could not be downloaded just now.' }).waitFor();
+      assert.deepEqual(seen.errors, []);
+      assert.deepEqual(seen.refused, []);
     });
   });
 }

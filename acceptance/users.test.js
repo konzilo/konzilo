@@ -1,6 +1,7 @@
 // The *Users* page (ADR 0008), in a site in Compose, in Chromium (ADR 0014): an Admin sees the
 // people with a role, a person the local copy puts back at every start marked, and adds a colleague
-// as an Editor; Forgejo writes the one mail it sends them to its log, as a local copy does; its
+// as an Editor; Forgejo's one mail to them lands in the local copy's mailbox, which the page links
+// to, as does its notice once they have set up a second factor; its
 // link leads to choosing a password, the proxy leads on from Forgejo's closed root to the editor,
 // whose sign-in through Forgejo has them set up a second factor first, and the new Editor, by one
 // click beside their recovery key, is in the editor and saves, with no second sign-in, which the
@@ -11,7 +12,7 @@
 // once the service has started again, and the username and the address make a new account.
 // Before that, the button that sends a new link to everyone who has not signed in yet is not
 // offered while everyone has, and once three people who have not are given a role, it sends each of
-// them one, which Forgejo writes to its log, and says so. The way on beside the recovery key goes
+// them one, which lands in the mailbox, and says so. The way on beside the recovery key goes
 // in WebKit and Firefox too, an Editor in one and a Reviewer, told where the preview is, in the
 // other.
 
@@ -20,18 +21,11 @@ import { after, before, describe, test } from 'node:test';
 
 import { totp } from '../src/totp.js';
 import { ENGINES, openEditor, seeded, signIn, usedCode } from './lib/editor.js';
+import { mailsTo as mailboxMailsTo } from './lib/mailbox.js';
 import { makeSite } from './lib/site.js';
 
 const ERIK = { login: 'erik', name: 'Erik Editor', email: 'erik@example.org' };
 const PASSWORD = 'A-new-colleague-chose-this-1';
-
-// Each mail Forgejo wrote to its log, as its writer of mail writes one, with its address and its
-// plain text undone from quoted-printable.
-const mailsIn = (log) => [...log.replace(/\r\n/g, '\n').matchAll(/Mail From: \S+ To: \[([^\]]*)\] Body: ([\s\S]*?)(?=\n\S*\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2} |$)/g)].map(([, to, body]) => {
-  const plain = /Content-Type: text\/plain; charset=UTF-8\n\n([\s\S]*?)\n--/.exec(body)?.[1] ?? '';
-  const text = Buffer.from(plain.replace(/=\n/g, '').replace(/=([0-9A-F]{2})/g, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16))), 'latin1').toString('utf8');
-  return { to, subject: /^Subject: (.*)$/m.exec(body)?.[1] ?? '', text };
-});
 
 describe('the Users page', () => {
   let site;
@@ -74,7 +68,9 @@ describe('the Users page', () => {
       assert.fail(`at ${page.url()} rather than ${to}: ${(await page.locator('body').innerText()).slice(0, 1500)}`);
     }
   };
-  const mailsTo = (address) => mailsIn(site.compose('logs', '--no-log-prefix', 'forgejo')).filter(({ to }) => to.includes(address));
+  // Each mail to `address` in the local copy's mailbox; and those with the link of account recovery.
+  const mailsTo = (address) => mailboxMailsTo(site.origin.mail, address);
+  const recoveryMailsTo = async (address) => (await mailsTo(address)).filter(({ text }) => text.includes('/user/recover_account?code='));
 
   // The words of the link beside the recovery key, which the editor gives (ADR 0007).
   const GO_ON = 'I have kept my single-use recovery key – go to the editor';
@@ -147,10 +143,10 @@ describe('the Users page', () => {
   const added = async (person, role) => {
     const answer = await get(`${site.origin.admin}/_konzilo/users`, { method: 'POST', headers: { authorization: `token ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ ...person, role }) });
     assert.ok(answer.ok, `${person.login}: ${answer.status} ${await answer.text()}`);
-    const [mail] = await until(() => {
-      const found = mailsTo(person.email);
+    const [mail] = await until(async () => {
+      const found = await recoveryMailsTo(person.email);
       return found.length > 0 && found;
-    }, `mail to ${person.login} in Forgejo's log`);
+    }, `mail to ${person.login} in the mailbox`);
     return new URL(/http\S+\/user\/recover_account\?code=\S+/.exec(mail.text)?.[0]);
   };
 
@@ -190,10 +186,10 @@ describe('the Users page', () => {
       const said = (await told.allTextContents()).join(' | ');
       assert.equal(said, 'A new link to choose a password is on its way to each of the 3 who have not signed in yet.', `${said}\n${site.compose('logs', '--no-log-prefix', 'accounts', 'editors').slice(-4000)}`);
       for (const [login] of waiting) {
-        const [mail] = await until(() => {
-          const found = mailsTo(`${login}@example.org`);
+        const [mail] = await until(async () => {
+          const found = await recoveryMailsTo(`${login}@example.org`);
           return found.length > 0 && found;
-        }, `mail to ${login} in Forgejo's log`);
+        }, `mail to ${login} in the mailbox`);
         assert.match(mail.text, /\/user\/recover_account\?code=/, login);
       }
       assert.deepEqual(anna.seen, { outside: [], refused: [], errors: [] });
@@ -235,12 +231,16 @@ describe('the Users page', () => {
       assert.match(await erikRow.textContent(), /Not yet/);
       assert.deepEqual(anna.seen, { outside: [], refused: [], errors: [] });
 
-      // One mail, written to Forgejo's log, whose link leads straight to choosing a password.
-      const [mail] = await until(() => {
-        const found = mailsTo(ERIK.email);
+      // One mail, in the local copy's mailbox, which the page links to, whose link leads straight to
+      // choosing a password.
+      const mailbox = anna.page.locator('.konzilo-users a', { hasText: 'Open the local mailbox' });
+      assert.equal(await mailbox.getAttribute('href'), site.origin.mail);
+      assert.equal(await mailbox.getAttribute('target'), '_blank');
+      const [mail] = await until(async () => {
+        const found = await mailsTo(ERIK.email);
         return found.length > 0 && found;
-      }, 'mail in Forgejo\'s log');
-      assert.equal(mailsTo(ERIK.email).length, 1, 'one mail');
+      }, 'mail in the mailbox');
+      assert.equal((await mailsTo(ERIK.email)).length, 1, 'one mail');
       const link = new URL(/http\S+\/user\/recover_account\?code=\S+/.exec(mail.text)?.[0]);
       assert.equal(link.origin, site.origin.git);
       assert.equal(link.pathname, '/user/recover_account');
@@ -249,6 +249,9 @@ describe('the Users page', () => {
       // their recovery key is in the editor, with no second sign-in.
       erik = await goOnFromRecoveryKey('chromium', ERIK, link);
       await erik.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
+      // Forgejo's notice of the second factor just set up, in the mailbox too.
+      const notice = await until(async () => (await mailsTo(ERIK.email)).find(({ subject, text }) => !text.includes('recover_account') && /\bTOTP\b|two-factor|\b2FA\b/i.test(subject)), 'notice of the second factor in the mailbox');
+      assert.ok(notice.subject, 'a notice of its own');
       assert.deepEqual(erik.seen, { outside: [], refused: [], errors: [] });
       const [article] = (await api(`/repos/${site.name}/source/contents/articles`)).filter(({ name }) => name.endsWith('.md')).map(({ name }) => name.replace(/\.md$/, ''));
       await erik.page.evaluate((to) => {

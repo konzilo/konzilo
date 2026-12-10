@@ -4,8 +4,8 @@
 //
 // - `editors`: it takes Forgejo's webhook, keeps time, says how publishing stands, shows small
 //   pictures of images, shows Admins and Editors the forms' submissions from the service's data,
-//   mails each to its form's recipients through the adapter an Admin chooses (ADR 0003), or, in a
-//   local copy, writes it to its log, forgets each once its form's retention has passed, and lets
+//   mails each to its form's recipients through the adapter an Admin chooses (ADR 0003), in a local
+//   copy with a mailbox to it until then, forgets each once its form's retention has passed, and lets
 //   an Admin find, export and erase a person's, and lists a form's revisions and the deleted
 //   posts, terms and image library entries from the source history, and keeps an Admin's purge of
 //   one, or of a passage, until the purge's own program has made it. It shows an Admin the
@@ -55,6 +55,7 @@ import { editorsService, nextMinute } from '../src/service/editors.js';
 import { feedReader } from '../src/service/feeds.js';
 import { sourceDuty } from '../src/service/sources.js';
 import { liveDescription } from '../src/service/live-description.js';
+import { localMailbox } from '../src/service/local-mailbox.js';
 import { mailDuty } from '../src/service/mail.js';
 import { mailDelivery } from '../src/service/mail-delivery.js';
 import { notFoundLog } from '../src/service/not-found.js';
@@ -142,8 +143,10 @@ function editors(store) {
   const PUSHES_TOKEN = join(secrets, 'pushes-token');
   const pushesToken = existsSync(PUSHES_TOKEN) ? readFileSync(PUSHES_TOKEN, 'utf8').trim() : null;
   if (pushesToken === null) console.error(`The service has no ${PUSHES_TOKEN}, so it cannot tell who pushed what a private account pushed`);
-  // A local copy sends no mail, and writes each to the log instead.
-  const local = process.env.KONZILO_MAIL_TO_LOG === 'true';
+  // A local copy's mailbox, by the address of its page, where Compose says the copy has one: the
+  // forms' mail and a personal share link go there until an Admin keeps settings of their own, and
+  // the Mail and Users pages link to it while mail goes there (ADR 0003).
+  const mailbox = localMailbox(process.env.KONZILO_LOCAL_MAILBOX);
   // The kinds of share link the server allows and its ceilings, which no Admin can change; one it
   // sets wrong stops the service, rather than share more than the server meant (ADR 0032).
   let sharing;
@@ -206,8 +209,8 @@ function editors(store) {
   setInterval(foldSearches, FOLD_EVERY).unref();
 
   // What hands each mail to the adapter an Admin chose, the forms' submissions and a personal share
-  // link alike, or, in a local copy, writes it to the log.
-  const deliver = mailDelivery({ toLog: local });
+  // link alike.
+  const deliver = mailDelivery();
   const service = editorsService({
     forgejo: FORGEJO,
     repository,
@@ -216,12 +219,12 @@ function editors(store) {
     pushesToken,
     control: builds,
     purgeControl: purgeControl('/purge-control'),
-    // Forgejo's mail written to its log counts as sent in a local copy alone (ADR 0007).
-    accounts: { control: accountsControl('/accounts-control'), people, mailProtocol: process.env.KONZILO_FORGEJO_MAIL_PROTOCOL ?? '' },
+    // Forgejo's SMTP server, by which the Users page tells whether its mail lands in the mailbox.
+    accounts: { control: accountsControl('/accounts-control'), people, forgejoSmtp: { host: process.env.KONZILO_FORGEJO_SMTP_ADDR ?? '', port: process.env.KONZILO_FORGEJO_SMTP_PORT ?? '' } },
     pictures: thumbnails({ forgejo: FORGEJO, repository, token, folder: '/thumbnails' }),
     store,
     forms: () => described().forms,
-    local,
+    mailbox,
     deliver,
     isPost: (file) => file.endsWith('.md') && collections.includes(file.split('/')[0]),
     deletable: () => deletableIn(described()),
@@ -252,7 +255,7 @@ function editors(store) {
   }, 1000).unref();
 
   // Each submission whose mail is due, a moment after it is kept, one look after another.
-  const mail = mailDuty({ store, forms: () => described().forms, deliver });
+  const mail = mailDuty({ store, forms: () => described().forms, deliver, start: mailbox?.start });
   const mailInAMoment = () => {
     setTimeout(async () => {
       await mail.run().catch((error) => console.error(`The service's mail broke: ${error.stack ?? error.message}`));

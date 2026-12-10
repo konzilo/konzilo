@@ -14,6 +14,7 @@ import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
 
 import { buildControl } from '../src/build/record.js';
 import { editorsService } from '../src/service/editors.js';
+import { localMailbox } from '../src/service/local-mailbox.js';
 import { MAIL_SETTING } from '../src/service/mail.js';
 import { PRIVACY_COPIES_BY_LANGUAGE_STEP } from '../src/service/privacy-texts.js';
 import { SEARCHES_KEPT } from '../src/service/searches-without-results.js';
@@ -123,14 +124,14 @@ describe('the Privacy texts page, for Admins', () => {
   // revision, or none, whether there is a log of addresses not found, whether share links are on,
   // with the kinds and ceilings the server sets, and whether the site sends mail, by SMTP, which a
   // personal link needs, as where share links are on unless said.
-  const start = async ({ description = site('en_GB', { search: { address: '/search/' } }), forms = FORMS, revision = revisionOf([CONSENT, YOUTUBE, MATOMO, CHAT]), notFound = true, shares = false, kinds, ceilings, mail = shares } = {}) => {
+  const start = async ({ description = site('en_GB', { search: { address: '/search/' } }), forms = FORMS, revision = revisionOf([CONSENT, YOUTUBE, MATOMO, CHAT]), notFound = true, shares = false, kinds, ceilings, mail = shares, mailbox = null } = {}) => {
     if (server) {
       server.closeAllConnections();
       await new Promise((go) => server.close(go));
       server = null;
     }
     count += 1;
-    store.setSetting(MAIL_SETTING, mail ? MAIL_ON : { adapter: 'none' });
+    store.setSetting(MAIL_SETTING, mail === null ? null : mail ? MAIL_ON : { adapter: 'none' });
     const releases = join(folder, `public-${count}`);
     mkdirSync(join(releases, 'releases', 'one'), { recursive: true });
     if (revision !== null) {
@@ -149,6 +150,7 @@ describe('the Privacy texts page, for Admins', () => {
       releases,
       notFound: notFound ? { fold() {}, shown: () => ({}) } : null,
       deliver: async () => ({ refused: [] }),
+      mailbox,
       shares: shares ? { previewOrigin: 'http://localhost:4004', releases: join(folder, `shares-${count}`), ...(kinds ? { kinds } : {}), ...(ceilings ? { ceilings } : {}) } : null,
       get: forgejo,
     });
@@ -341,6 +343,14 @@ describe('the Privacy texts page, for Admins', () => {
     assert.equal(section(await sectionsOf(), 'personal-shares'), undefined);
     store.setSetting(MAIL_SETTING, MAIL_ON);
     assert.ok(section(await sectionsOf(), 'personal-shares'), 'as an Admin turns mail on, with no new start');
+  });
+
+  // A local copy's mailbox (ADR 0003) is the mail in use until an Admin keeps settings of their own.
+  test('says a form\'s submissions are mailed on a local copy whose mailbox is the mail in use', async () => {
+    await start({ shares: true, mail: null, mailbox: localMailbox('http://localhost:20005') });
+    const sections = await sectionsOf();
+    assert.match(section(sections, 'forms').text, /It is also sent by e-mail to those who handle it\./);
+    assert.ok(section(sections, 'personal-shares'));
   });
 
   test('leaves out what the site does not use', async () => {

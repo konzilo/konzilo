@@ -85,6 +85,7 @@ import { siteComponents } from './components.js';
 import { editEmbed } from './embed-edit.js';
 import { editForm } from './form-edit.js';
 import { formNode, formView, insertForm, insertObjection, objectionNode, objectionView } from './form-nodes.js';
+import { handleAtCursor, handlePlace } from './handle.js';
 import { internalLinks } from './internal-links.js';
 import { readFormat, writerOptions } from './format.js';
 import { linkOptions } from './link-options.js';
@@ -206,8 +207,8 @@ const menu = (takes, blocks, components) => {
   const headings = takes('heading') ? {} : null;
   const item = (name) => ({ label: say(name) });
   return {
-    // Close to its block, so that the field's left margin need not be wider than it is.
-    blockHandle: { getOffset: () => 6 },
+    // In the margin before the text box, level with its block.
+    blockHandle: handlePlace,
     textGroup: {
       label: say('body.textGroup'),
       text: item('body.text'),
@@ -447,7 +448,7 @@ export async function makeEditor({ root, value, elements, directives = true, cha
   // Formulas, read by the rule: `$…$` too where the type takes inline formulas.
   if (formulas) editor.use(formulas.remarkFormulas(takes('inline-math'))).use(formulas.formulaReading);
   if (takes('inline-math')) editor.use(formulas.inlineFormula).use(formulas.inlineFormulaView).use(formulas.insertFormula).use(formulas.formulaInputRule);
-  editor.use(noLevelOne).use(fieldKeys).use(fieldMarks(takes('heading'))).use(onDocumentChange(changed));
+  editor.use(handleAtCursor).use(noLevelOne).use(fieldKeys).use(fieldMarks(takes('heading'))).use(onDocumentChange(changed));
   // Last among the transforms, so that it reads what Milkdown's own have made of the tree.
   editor.use($remark('konziloFormat', () => readFormat(policy)));
 

@@ -354,6 +354,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Reserved path**: A path below `/_konzilo/`, which no page may take, through which visitors' browsers reach a site's services. _Avoid_: API.
 
+**Admin path**: The path on the public host, `/admin` unless the site description's `adminPath` names another or switches it off, which leads to the admin host with a temporary redirect, at the site's root and under each language's prefix; no post, term page, other address or rule may take it. _Avoid_: login URL, backdoor.
+
 **Start page**: The page at a site's root, or at each language's prefix: the page an Admin chooses in the site settings, which an editor writes as any page, or else the site's own design's. _Avoid_: home page, front page.
 
 **404 page**: The page an Admin chooses in the site settings, which the site shows with `404` or `410` wherever nothing else answers, with no address of its own. _Avoid_: error page.
@@ -402,7 +404,9 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Recipients list**: The email addresses a form's submissions are mailed to, which an Admin keeps in the service for each form, on the *Mail* page, and no file holds. _Avoid_: mailing list.
 
-**Mail adapter**: How the Node service sends the forms' mail, which an Admin chooses on the *Mail* page: none, which is how a site starts, or SMTP, through a mail server the Admin names. A local copy writes each mail to the service's log instead, and sends none. _Avoid_: mailer, mail provider.
+**Mail adapter**: How the Node service sends the forms' mail, which an Admin chooses on the *Mail* page: none, which is how a site starts, or SMTP, through a mail server the Admin names; a local copy with a local mailbox starts with SMTP to it. _Avoid_: mailer, mail provider.
+
+**Local mailbox**: The mail catcher a local copy runs, Mailpit, as its SMTP server: it keeps every mail the site sends, the forms' and Forgejo's, sends none on, and shows them on a page of its own on the local machine, at the port `KONZILO_PORT_MAIL` names. A server never runs one. _Avoid_: mail catcher (alone), fake SMTP, mail log.
 
 **Submission**: One sent form, kept in the service for its form's retention. _Avoid_: entry, lead.
 

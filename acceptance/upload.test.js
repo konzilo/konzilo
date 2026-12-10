@@ -5,6 +5,7 @@
 // Compose has the upload through Forgejo into the library.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 
 import { ENGINES } from './lib/editor.js';
@@ -206,6 +207,48 @@ for (const [name, engine] of Object.entries(ENGINES)) {
         assert.equal(await pixels.evaluate((element) => element === document.activeElement), true);
         await page.keyboard.press('ArrowUp');
         assert.deepEqual(await call('displayWidthTold'), [null, { width: 632 }, { width: 633 }]);
+      });
+    });
+
+    describe('downloaded from the image library entry\'s own form', () => {
+      const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.imagePage[one](...values), [method, args]);
+      const field = () => page.locator('.the-image-field');
+      const download = () => field().getByRole('button', { name: 'Download', exact: true });
+      // What one click on Download saves: its name, and its bytes.
+      const downloaded = async () => {
+        const [saved] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), download().click()]);
+        return { name: saved.suggestedFilename(), bytes: readFileSync(await saved.path()) };
+      };
+
+      test('saves a saved entry\'s original under its name, read from the source, and nothing before a file is chosen', async () => {
+        const original = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#2060a0' } }).webp().toBuffer();
+        await call('open', { originals: { 'media/harbour-0123456789.webp': original.toString('base64') } });
+        assert.equal(await download().isVisible(), false, 'nothing to download before a file is chosen');
+        await call('open', { value: '/media/harbour-0123456789.webp', originals: { 'media/harbour-0123456789.webp': original.toString('base64') } });
+        const { name, bytes } = await downloaded();
+        assert.equal(name, 'harbour-0123456789.webp');
+        assert.ok(bytes.equals(original), 'the original, byte for byte');
+        assert.deepEqual((await call('record')).read, ['media/harbour-0123456789.webp']);
+        assert.deepEqual(seen.errors, []);
+        assert.deepEqual(seen.refused, []);
+      });
+
+      test('saves an unsaved entry\'s file as it stands in the browser, converted, under the name it was given', async () => {
+        await call('open');
+        await field().locator('input[type=file]').setInputFiles({ name: 'From the form.jpg', mimeType: 'image/jpeg', buffer: await sharp({ create: { width: 640, height: 400, channels: 3, background: '#208060' } }).jpeg().toBuffer() });
+        await page.waitForFunction(() => globalThis.imagePage.record().values.length === 1, null, { timeout: 60_000 });
+        const { name, bytes } = await downloaded();
+        const [added] = (await call('record')).added;
+        assert.equal(name, added.name);
+        assert.ok(bytes.equals(Buffer.from(added.bytes, 'base64')), 'the file converted, as the Save would add it');
+        assert.deepEqual((await call('record')).read, [], 'nothing asked of the source');
+      });
+
+      test('says so where the source cannot give the file', async () => {
+        await call('open', { value: '/media/gone-0123456789.webp' });
+        await download().click();
+        await field().getByRole('alert').filter({ hasText: 'The file could not be downloaded just now.' }).waitFor();
+        assert.equal(await download().isEnabled(), true, 'and may be asked again');
       });
     });
 
