@@ -2050,6 +2050,7 @@
   "about.svg-animation": "an animation that sets a reference or a handler",
   "about.svg-root": "no <svg> at its root",
   "about.svg-proportions": "no proportions: give it a viewBox, or a width and a height",
+  "about.svg-unoptimisable": "styles or markup too complex to optimise, such as selectors nested too deeply",
   "about.image-format": "a {format}",
   "about.this-file": "this file",
   "about.someone": "this person",

@@ -76,7 +76,9 @@
     "vite": "8.3.8"
   },
   "overrides": {
-    "katex": "0.19.1"
+    "katex": "0.19.1",
+    "css-select": "7.0.0",
+    "css-what": "8.1.0"
   },
   "engines": {
     "node": ">=26"

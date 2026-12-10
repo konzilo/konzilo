@@ -187,6 +187,26 @@ describe('an SVG', () => {
     });
   }
 
+  // Whatever the optimiser makes of a style, the intake goes on: the SVG is optimised or refused.
+  const optimisedOrRefused = (facts) => {
+    if (facts.reason) assert.match(british(facts.reason), words('svg'));
+    else assert.equal(facts.extension, 'svg');
+  };
+
+  for (const depth of [500, 1000, 5000]) {
+    test(`with a selector nested ${depth} deep in its style is optimised or refused, and the intake goes on`, async () => {
+      const selector = `${':not('.repeat(depth)}.a${')'.repeat(depth)}`;
+      optimisedOrRefused(await originalFacts(svg(`<style>${selector} { fill: red; }</style><rect class="a" width="10" height="10"/>`)));
+    });
+  }
+
+  test('with a structural delimiter escaped in a selector is optimised or refused, and lets no rule out of it', async () => {
+    const facts = await originalFacts(svg('<style>.b:hover, .a\\7d rect\\7b fill\\3a red { fill: blue; } .a\\}rect\\{fill\\:red:hover { fill: blue; }</style><rect class="a}rect{fill:red" width="10" height="10"/><rect class="b" width="1" height="1"/>'));
+    optimisedOrRefused(facts);
+    const styles = [...(facts.contents?.toString() ?? '').matchAll(/<style>([\s\S]*?)<\/style>/g)].map(([, css]) => css.replace(/&quot;[^&]*&quot;|"[^"]*"/g, '""')).join('');
+    assert.doesNotMatch(styles, /rect\{fill:red/);
+  });
+
   test('is refused through the seam too, named by its first bytes', async () => {
     assert.match(british((await originalFacts(svg('<script>alert(1)</script>'))).reason), words('svg'));
     assert.match(british((await originalFacts(gzipSync(svg('<rect/>')))).reason), words('svg'));
