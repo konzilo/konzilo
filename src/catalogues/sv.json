@@ -2068,7 +2068,7 @@
   "about.svg-animation": "en animering som sätter en referens eller en händelsehanterare",
   "about.svg-root": "inget <svg> som sin rot",
   "about.svg-proportions": "inga proportioner: ge den en viewBox, eller en bredd och en höjd",
-  "about.svg-unoptimisable": "stilar eller element för komplexa för att optimeras, som för djupt nästlade selektorer",
+  "about.svg-unoptimisable": "stilar eller kod för komplexa för att optimeras, som för djupt nästlade selektorer",
   "about.image-format": "en {format}",
   "about.this-file": "den här filen",
   "about.someone": "den här personen",
