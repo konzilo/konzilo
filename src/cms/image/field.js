@@ -25,12 +25,17 @@
 // (`lossless`), and changes nothing. What was chosen is told to `chosenLossless`. The display width
 // a file's name gives, `@2x` or `@3x`, or null for any other, is told to `chosenDisplayWidth` once
 // the file is added, for the entry's own field of it.
+//
+// Beside the library's own entry's file stands *Download*, which saves it under its name: a saved
+// entry's original as the source holds it, read by `fromSource(path)`, and an unsaved entry's file as
+// it was converted (download.js).
 
 import '../body/field.css';
 import { chooseImage } from '../body/chooser.js';
 import { uploadProblem } from '../body/chooser-check.js';
 import { button, made } from '../body/dialog.js';
 import { pictureAddress } from '../body/library.js';
+import { downloadButton, offered } from '../download.js';
 import { say } from '../interface-language.js';
 import { MEDIA_FOLDER, uploadedName } from '../../format/masters.js';
 import { wordsShown } from '../refusals.js';
@@ -53,7 +58,7 @@ const fileNameOf = (address) => {
 
 const samePoint = (one, other) => one?.x === other?.x && one?.y === other?.y;
 
-export function mountImageField(host, { value, changed, addFile, library, exists, alt: withAlt = true, text = false, upload = false, smallestWidth = null, fallback = false, crop = null, safe = null, frames = null, lossless: savedLossless = false, chosenLossless = () => {}, chosenDisplayWidth = () => {} }) {
+export function mountImageField(host, { value, changed, addFile, library, exists, alt: withAlt = true, text = false, upload = false, smallestWidth = null, fallback = false, crop = null, safe = null, frames = null, lossless: savedLossless = false, chosenLossless = () => {}, chosenDisplayWidth = () => {}, fromSource = null }) {
   const hasAlt = withAlt && !text;
   const hasPoint = frames !== null && !text;
   let src = '';
@@ -101,6 +106,7 @@ export function mountImageField(host, { value, changed, addFile, library, exists
   status.setAttribute('role', 'status');
   const note = made('p', 'konzilo-pick-note', side);
   note.setAttribute('role', 'alert');
+  const download = upload ? downloadButton(buttons, { current: () => (src === '' ? null : { address: src, name: uploadedNames.get(src) ?? fileNameOf(src) }), fromSource, status, note }) : null;
   const altRow = hasAlt ? made('label', 'konzilo-pick-alt', root) : null;
   const altInput = altRow ? made('input', '', altRow) : null;
   if (altRow) {
@@ -154,6 +160,7 @@ export function mountImageField(host, { value, changed, addFile, library, exists
       pick.hidden = shown && !unsaved;
       pick.textContent = say(unsaved ? 'image.pickOther' : 'image.pickFile');
     }
+    if (download) download.hidden = !offered(src, fromSource);
     // Changed only while the file chosen is in hand, which a saved entry's is not.
     if (lossless) {
       const inHand = original !== null && uploadedNames.has(src);
