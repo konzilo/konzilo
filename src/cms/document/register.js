@@ -29,9 +29,6 @@ export function registerDocumentLibrary(CMS, config, { lock }) {
   const library = api ? imageLibrary({ api, repository, branch, credential: signedInCredential }) : { uploadSettings: async () => uploadSettingsOf({}), picture: async () => null };
   const source = sourceReader({ api, repository, branch, credential: signedInCredential });
   const exists = (path) => (api ? source.exists(path).catch(() => false) : Promise.resolve(false));
-  // A saved file as the source holds it, through Git LFS, which the entry's file downloads; where the
-  // source cannot be read, none is offered.
-  const fromSource = api ? (path) => source.file(path) : null;
   const documents = documentsFrom({ credential: signedInCredential });
 
   // Where nothing can be asked whether a post names a document, it is not deleted.
@@ -90,7 +87,7 @@ export function registerDocumentLibrary(CMS, config, { lock }) {
       changed: (next) => latest.current.onChange(next),
       addFile: (...given) => latest.current.addFile(...given),
       exists,
-      fromSource,
+      source: api ? source : null,
       library,
       tellPages: (count) => pagesRead.tell(count),
       tellCover: (drawn) => coverDrawn.tell(drawn),

@@ -12,7 +12,7 @@
 // Admin alone sees it. It is React, since that is what Sveltia takes, with its styles on the
 // elements.
 
-import { CELL as PLAIN_CELL, heldBack, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
+import { CELL as PLAIN_CELL, heldBack, LINE, newTabLink, pageOf, TEXT, useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
 import { addColleague, changeRole, colleagueProblemsShown, deleteAccount, linksShown, readUsers, refusalShown, removeColleague, restoreAccount, roleShown, sendLink, sendLinks, sendLinksShown, waitingForLinks } from './client.js';
@@ -256,7 +256,7 @@ export function usersPage({ credential = signedInCredential } = {}) {
     return pageOf([
       h('p', { style: LINE }, say('users.intro')),
       // Where Forgejo's mail lands in a local copy's mailbox (ADR 0003), which keeps each mail.
-      mailbox ? h('p', { style: LINE }, say('users.mailbox'), ' ', h('a', { href: mailbox, target: '_blank', rel: 'noopener' }, say('users.mailboxOpen'))) : null,
+      mailbox ? h('p', { style: LINE }, say('users.mailbox'), ' ', newTabLink(mailbox, say('users.mailboxOpen'), say('users.newTab'))) : null,
       told ? h('div', { role: told.role, style: LINE },
         h('p', { style: { margin: 0 } }, told.words),
         told.items.length > 0 ? h('ul', { style: { margin: '4px 0 0' } }, told.items.map((item) => h('li', { key: item }, item))) : null) : null,

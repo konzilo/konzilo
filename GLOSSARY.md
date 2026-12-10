@@ -138,7 +138,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **ID**: A source file's generated name, by which every reference holds its target.
 
-**List group**: One run of the editor's navigation under a heading that names it, or, where a row of icons has no room for one, after a line, named for a screen reader; the core's alone and the same on every site, such as *Content*, *Inserts*, *Terms*, *Libraries* and *Settings* in the list of collections, and *Publishing*, *Forms*, *Addresses and search*, *Data*, *Privacy* and *People* among the editor's own pages; one with nothing a person may open is left out, heading and all. _Avoid_: section, category (a taxonomy's), divider (Sveltia's line, which names nothing).
+**List group**: One run of the editor's navigation under a heading that names it, or, where a row of icons has no room for one, after a line, named for a screen reader; the core's alone and the same on every site, such as *Content*, *Inserts*, *Terms*, *Libraries* and *Settings* in the list of collections, and *Publishing*, *Forms*, *Addresses and search*, *Data*, *Privacy* and *People* among the editor's own pages; one with nothing a person may open is left out, with its heading or line. _Avoid_: section, category (a taxonomy's), divider (Sveltia's line, which names nothing).
 
 **Crepe field**: The body field in Sveltia, built on Milkdown's Crepe with Konzilo's own nodes. _Avoid_: block editor, rich text editor.
 
@@ -406,7 +406,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Mail adapter**: How the Node service sends the forms' mail, which an Admin chooses on the *Mail* page: none, which is how a site starts, or SMTP, through a mail server the Admin names; a local copy with a local mailbox starts with SMTP to it. _Avoid_: mailer, mail provider.
 
-**Local mailbox**: The mail catcher a local copy runs, Mailpit, as its SMTP server: it keeps every mail the site sends, the forms' and Forgejo's, sends none on, and shows them on a page of its own on the local machine, at the port `KONZILO_PORT_MAIL` names. A server never runs one. _Avoid_: mail catcher (alone), fake SMTP, mail log.
+**Local mailbox**: The SMTP server a local copy runs, Mailpit: it keeps every mail the site sends, the forms' and Forgejo's, sends none on, and shows them on a page of its own on the local machine, at the port `KONZILO_PORT_MAIL` names. A server never runs one. _Avoid_: mail catcher (alone), fake SMTP, mail log.
 
 **Submission**: One sent form, kept in the service for its form's retention. _Avoid_: entry, lead.
 

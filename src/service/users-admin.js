@@ -51,8 +51,9 @@ const COUNTED = ['reviewer', 'admin', 'editor'];
 // revisions.js's learn() does, which a deletion waits for, since Forgejo's feed no longer names a
 // deleted account. `mailbox`: a local copy's mailbox, as local-mailbox.js gives it, or null, and
 // `forgejoSmtp`, the SMTP server Forgejo sends its mail through, { host, port }, as Compose gives
-// it, by which the page tells whether Forgejo's mail lands in the mailbox. `answeredWithin`: how long the program is waited
-// for, and `linkWithin`, how much longer for each person a link is sent to at once.
+// it, by which the page tells whether Forgejo's mail lands in the mailbox. `answeredWithin`: how
+// long the program is waited for, and `linkWithin`, how much longer for each person a link is sent
+// to at once.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname) }.
 export function usersPage({ forgejo, organisation, rolesToken, control, people = () => [], adminOf, learnPushes = async () => {}, mailbox = null, forgejoSmtp = null, get = fetch, warn = console.error, answeredWithin = ANSWERED_WITHIN, linkWithin = LINK_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {

@@ -230,21 +230,21 @@ const results = new WeakSet();
 //     componentChecks: <path or package specifier> or null,
 //     groups: [ { name, label, description, settings, types, each } ] }
 //
-// The language is the one the site's content is written in, a locale,
-// or null for a site that declares none; on a site with several languages, its
-// main language. The languages are the site's, in the order declared, the main
-// language first: each by its locale (`sv_SE`), its
-// language tag (`sv-SE`, languageTag()), its prefix, the first segment of its
-// pages' addresses, and whether it is the main language. A prefix is the
-// language subtag (`sv`), or the whole tag in lowercase
-// (`en-gb`) where another of the site's locales starts with the same subtag,
-// as two variants of one language do. A site with one language gives it with
-// no prefix (null), and a site that declares none gives none. The interface
-// language is the one the editor's interface takes where an editor has chosen
-// none (interfaceLanguageOf()). The time zone is the one every day and time a visitor reads is
-// reckoned in, and a type's address's date, by its IANA name, `UTC` for a site that declares
-// none (format/time-zone.js). The admin path is the path the public site leads to the editor,
-// `/admin` for a site that declares none, or null for one that declares false (adminPathOf()). A type named `canvas`, `page` or `article` is the
+// The language is the one the site's content is written in, a locale, or null for a
+// site that declares none; on a site with several languages, its main language. The
+// languages are the site's, in the order declared, the main language first: each by its
+// locale (`sv_SE`), its language tag (`sv-SE`, languageTag()), its prefix, the first
+// segment of its pages' addresses, and whether it is the main language. A prefix is the
+// language subtag (`sv`), or the whole tag in lowercase (`en-gb`) where another of the
+// site's locales starts with the same subtag, as two variants of one language do. A
+// site with one language gives it with no prefix (null), and a site that declares none
+// gives none. The interface language is the one the editor's interface takes where an
+// editor has chosen none (interfaceLanguageOf()). The time zone is the one every day
+// and time a visitor reads is reckoned in, and a type's address's date, by its IANA
+// name, `UTC` for a site that declares none (format/time-zone.js). The admin path is
+// the path the public site leads to the editor, `/admin` for a site that declares none,
+// or null for one that declares false (adminPathOf()). A type named `canvas`, `page` or
+// `article` is the
 // core's own, built in (format/built-in-types.js), and `builtIn` names it, null on a
 // type of the site's own: the site gives it what it gives any type but its fields, its
 // label and plural where it wants its own, and fields of its own, and the type has the

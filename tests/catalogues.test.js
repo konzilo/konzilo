@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { CATALOGUES, catalogueFor, INTERFACE_LANGUAGES, labelIn, SOURCE_LANGUAGE, text, textParts, textsOf } from '../src/catalogues.js';
+import { COLLECTION_GROUPS, PAGE_GROUPS } from '../src/cms/list-groups.js';
 
 const folder = fileURLToPath(new URL('../src/catalogues/', import.meta.url));
 const files = readdirSync(folder).filter((name) => name.endsWith('.json')).sort();
@@ -54,17 +55,17 @@ for (const name of files.filter((one) => one !== `${SOURCE_LANGUAGE}.json`)) {
 }
 
 // The editor's own code in the browser, the body field's, the image field's, the document
-// library's, the structure field's, the preview's, the publish status's, the Submissions page's,
-// the Mail page's, the Personal data page's, the Policy violations page's, the article parts'
-// fields', the authors field's, the field groups', the lock's, the History's, the Deleted page's,
-// the Purge a passage page's, a scheduled post's triggers', the Addresses not found page's, the
-// Searches without results page's, the
-// Redirects page's, the Feeds page's, the Sources page's, the Services form's check at Save, the Share links field's,
-// the Users page's, the Privacy texts page's, the list groups' headings and the link beside a recovery key that goes on to the editor,
-// names each text whole, as `say('body.loading')`, so that a name it asks for and the source can
-// be held side by side: a name the source lacks would throw in the editor, and a text no code
-// names is dead.
-const EDITOR_AREAS = ['body', 'listGroups', 'image', 'document', 'structure', 'preview', 'publishing', 'submissions', 'mail', 'personalData', 'violations', 'parts', 'authors', 'groups', 'lock', 'history', 'deleted', 'passage', 'schedule', 'notFound', 'searchesWithoutResults', 'redirects', 'datasets', 'feeds', 'sources', 'serviceCheck', 'shares', 'users', 'privacyTexts', 'signIn'];
+// library's, the download of either library's file, the structure field's, the preview's, the
+// publish status's, the Submissions page's, the Mail page's, the Personal data page's, the Policy
+// violations page's, the article parts' fields', the authors field's, the field groups', the
+// lock's, the History's, the Deleted page's, the Purge a passage page's, a scheduled post's
+// triggers', the Addresses not found page's, the Searches without results page's, the Redirects
+// page's, the Feeds page's, the Sources page's, the Services form's check at Save, the Share links
+// field's, the Users page's, the Privacy texts page's and the link beside a recovery key that goes
+// on to the editor, names each text whole, as `say('body.loading')`, so that a name it asks for and
+// the source can be held side by side: a name the source lacks would throw in the editor, and a
+// text no code names is dead.
+const EDITOR_AREAS = ['body', 'image', 'document', 'library', 'structure', 'preview', 'publishing', 'submissions', 'mail', 'personalData', 'violations', 'parts', 'authors', 'groups', 'lock', 'history', 'deleted', 'passage', 'schedule', 'notFound', 'searchesWithoutResults', 'redirects', 'datasets', 'feeds', 'sources', 'serviceCheck', 'shares', 'users', 'privacyTexts', 'signIn'];
 const editorCode = fileURLToPath(new URL('../src/cms/', import.meta.url));
 const namedInCode = () => {
   const name = new RegExp(String.raw`(['"\`])((?:${EDITOR_AREAS.join('|')})\.[a-zA-Z0-9.-]+)\1`, 'g');
@@ -80,6 +81,13 @@ test('every text the editor\'s own code names is in the source, and every text o
   for (const area of EDITOR_AREAS) assert.ok(Object.keys(source).some((key) => key.startsWith(`${area}.`)), `the source has the area ${area}`);
   assert.deepEqual([...named].filter((key) => !Object.hasOwn(source, key)), [], 'names the source does not have');
   assert.deepEqual(Object.keys(source).filter((key) => EDITOR_AREAS.includes(key.split('.')[0]) && !named.has(key)), [], 'texts no code names');
+});
+
+// The list groups' headings (ADR 0092), each named by its group's name, `listGroups.<group>`.
+test('every list group has its heading in the source, and every heading of the area names a group', () => {
+  const named = new Set([...COLLECTION_GROUPS, ...PAGE_GROUPS.map(({ name }) => name)].map((name) => `listGroups.${name}`));
+  assert.deepEqual([...named].filter((key) => !Object.hasOwn(source, key)), [], 'names the source does not have');
+  assert.deepEqual(Object.keys(source).filter((key) => key.startsWith('listGroups.') && !named.has(key)), [], 'texts no group names');
 });
 
 // The live preview's own pages in a tab of its own, which its gate shows in place of the site's,
@@ -151,6 +159,11 @@ test('every suggested privacy text speaks of the site, never as we', () => {
 test('the source is written in British English, not American', () => {
   const american = /\b(?:colors?|centers?|behaviors?|favorites?|gray|catalogs?|canceled|canceling|organizations?|organize[ds]?|recognize[ds]?|customize[ds]?|optimize[ds]?|analyze[ds]?|labeled|labeling|modeled|traveled)\b/i;
   for (const [name, value] of Object.entries(source)) assert.doesNotMatch(value, american, name);
+});
+
+// Swedish has two words for download, ladda ner and ladda ned; the interface says one, ladda ner.
+test('the Swedish catalogue says ladda ner, never ladda ned', () => {
+  for (const [name, value] of Object.entries(read('sv.json'))) assert.doesNotMatch(value, /\b(?:ladda|laddar|laddas|laddades|laddat|laddade)\s+ned\b/i, name);
 });
 
 // Code a text shows, which keeps the straight marks its language has: a JSON fragment,

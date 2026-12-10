@@ -29,16 +29,20 @@ afterEach(() => {
   delete globalThis.__SVELTIA_CMS_REACT__;
 });
 
-test('says that mail lands in the local mailbox where it does, and links to its page in a tab of its own', async () => {
+// The link says to a screen reader, in words unseen, that it opens a new tab (WCAG G201).
+test('says that mail lands in the local mailbox where it does, and links to its page in a tab of its own, saying so', async () => {
   for (const [language, said, open] of [
-    ['en', /The site’s mail lands in this local copy’s mailbox, which keeps it and sends it no further\./, 'Open the local mailbox'],
-    ['sv', /Webbplatsens e-post hamnar i den här lokala kopians brevlåda, som behåller den och inte skickar den vidare\./, 'Öppna den lokala brevlådan'],
+    ['en', /The site’s mail lands in this local copy’s mailbox, which keeps it and sends it no further\./, 'Open the local mailbox (opens in a new tab)'],
+    ['sv', /Webbplatsens e-post hamnar i den här lokala kopians brevlåda, som behåller den och inte skickar den vidare\./, 'Öppna den lokala brevlådan (öppnas i en ny flik)'],
   ]) {
     useInterfaceLanguage(language);
     const tree = await drawn({ ...SETTINGS, mailbox: 'http://localhost:20005' });
     const links = find(tree, (element) => element.type === 'a');
     assert.equal(links.length, 1, language);
     assert.deepEqual([links[0].props.href, links[0].props.target, links[0].props.rel, textOf(links[0])], ['http://localhost:20005', '_blank', 'noopener', open]);
+    const [unseen] = find(links[0], (element) => element.type === 'span');
+    assert.equal(unseen?.props.style?.position, 'absolute', `${language}: the note is unseen`);
+    assert.equal(unseen.props.style.clip, 'rect(0 0 0 0)', language);
     assert.match(textOf(tree), said);
   }
 });

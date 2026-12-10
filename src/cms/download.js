@@ -32,15 +32,31 @@ export function saveAs(address, name) {
   link.remove();
 }
 
+// The last part of a file's address, decoded, which names the file where nothing else does.
+export const fileNameOf = (address) => {
+  const last = address.split(/[?#]/)[0].split('/').pop() ?? '';
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return last;
+  }
+};
+
+// The file a field shows at `src`, { address, name }, or null for none: named as it was added in
+// this form, in `names` by its address, else by its address's last part.
+export const shownFile = (src, names) => (src === '' ? null : { address: src, name: names.get(src) ?? fileNameOf(src) });
+
 /**
- * The button, in `parent`, with an icon and its words. `current()`: the file shown, { address, name },
- * or null for none. `fromSource(path)`: the file the source holds at `path`, as a Blob, or null where
- * it holds none; a field with none offers no download of a saved file. `status` and `note`: where the
- * field says what it is busy with, and what went wrong. Gives the button, which the field shows.
+ * The button, in `parent`, with an icon and its words. `src()`: the address of the file the field
+ * shows, '' for none; `names`: the names its files added in this form were added under, by address.
+ * `source`: what reads a file the source holds, `file(path)` giving it as a Blob, or null where it
+ * holds none; null where the source cannot be read, and a field offers no download of a saved file.
+ * `status` and `note`: where the field says what it is busy with, and what went wrong. Gives the
+ * button, which the field shows.
  */
-export function downloadButton(parent, { current, fromSource = null, status, note }) {
+export function downloadButton(parent, { src, names, source = null, status, note }) {
   const button = madeButton('konzilo-pick-download', undefined, parent, async () => {
-    const file = current();
+    const file = shownFile(src(), names);
     if (file === null) return;
     note.textContent = '';
     if (file.address.startsWith('blob:')) {
@@ -48,27 +64,27 @@ export function downloadButton(parent, { current, fromSource = null, status, not
       return;
     }
     button.disabled = true;
-    status.textContent = say('image.downloading');
+    status.textContent = say('library.downloading');
     try {
       const path = sourcePathOf(file.address);
-      const read = path === null || fromSource === null ? null : await fromSource(path);
+      const read = path === null || source === null ? null : await source.file(path);
       if (read === null) throw new Error(`the source holds no ${file.address}`);
       const address = URL.createObjectURL(read);
       saveAs(address, file.name);
       setTimeout(() => URL.revokeObjectURL(address), KEPT_MS);
     } catch (error) {
       console.warn(`The file was not downloaded: ${error.message}`);
-      note.textContent = say('image.notDownloaded');
+      note.textContent = say('library.downloadFailed');
     } finally {
       button.disabled = false;
       status.textContent = '';
     }
   });
   made('span', 'material-symbols-outlined', button, 'download').setAttribute('aria-hidden', 'true');
-  made('span', '', button, say('image.download'));
+  made('span', '', button, say('library.download'));
   return button;
 }
 
 // Whether a field offers to download `address`: an unsaved file always, and a saved one where the
 // source can be read.
-export const offered = (address, fromSource) => address !== '' && (address.startsWith('blob:') || (fromSource !== null && sourcePathOf(address) !== null));
+export const offered = (address, source) => address !== '' && (address.startsWith('blob:') || (source !== null && sourcePathOf(address) !== null));

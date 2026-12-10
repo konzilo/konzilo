@@ -5,6 +5,7 @@
 // own: every value lies in backticks, and neither a backtick nor a placeholder gets through.
 
 import { ACCEPT_LENGTH, ACCEPT_RANGES, markdownAddress } from '../markdown-negotiation.js';
+import { ADMIN_ADDRESS_SHAPE } from '../format/admin-path.js';
 import { CONSENT_SCRIPTS } from '../consent/registry.js';
 import { DOCUMENT_HASH, DOCUMENT_HEADERS, DOCUMENT_TYPES, documentAddress, documentOfAddress, documentTag, documentTypeHeaders, SPLAT } from '../format/documents.js';
 
@@ -241,10 +242,6 @@ const answering = (name, to, status, keeps) => [
   ]),
 ];
 
-// An admin path as adminPaths() gives it (format/admin-path.js): one plain segment, at the root or
-// under a language's prefix.
-const ADMIN_ADDRESS = /^(?:\/[a-z0-9-]+)?\/[a-z0-9_-]+$/;
-
 // The rules of the site's admin path (ADR 0093), from the addresses the site answers it at,
 // `paths`, as adminPaths() gives them, none where it is switched off: each, with and without its
 // last slash, exactly and in its case, as Caddy has decoded it, is led to the editor's address,
@@ -254,7 +251,7 @@ const ADMIN_ADDRESS = /^(?:\/[a-z0-9-]+)?\/[a-z0-9_-]+$/;
 // behind.
 function adminPathRules(paths) {
   if (paths.length === 0) return [];
-  const bad = paths.find((path) => !ADMIN_ADDRESS.test(String(path)));
+  const bad = paths.find((path) => !ADMIN_ADDRESS_SHAPE.test(String(path)));
   if (bad !== undefined) refuse('the admin path', null, `${JSON.stringify(bad)} is no path of one plain segment, at the root or under a language's prefix`);
   const asked = paths.flatMap((path) => [path, `${path}/`]).map((path) => `"${path}"`).join(', ');
   return [

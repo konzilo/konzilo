@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { inGroups, menuPages, PAGE_GROUPS, shownInGroups, switcherPages } from '../src/cms/list-groups.js';
+import { inGroups, menuPages, PAGE_GROUPS, pageStep, shownInGroups, switcherPages } from '../src/cms/list-groups.js';
 
 afterEach(() => useInterfaceLanguage('en'));
 
@@ -86,9 +86,29 @@ test('leaves out of the switcher a group with no page a person may open, and kee
   assert.deepEqual(rest.map(({ key }) => key), ['collections', 'pages/elsewhere', 'menu']);
   assert.deepEqual(groups.map(({ name, items }) => [name, items.map(({ key }) => key)]), [
     ['publishing', ['pages/publishing', 'pages/deleted']],
-    ['addresses', ['pages/redirects', 'pages/not-found']],
+    ['addresses-and-search', ['pages/redirects', 'pages/not-found']],
     ['data', ['pages/feeds']],
   ]);
+});
+
+test('steps through the switcher\'s pages as one run, across every group, as the arrow keys, Home and End go', () => {
+  // Five pages in all, the third focused: the arrows one on either way, Home and End to the ends.
+  assert.equal(pageStep('ArrowRight', 2, 5), 3);
+  assert.equal(pageStep('ArrowDown', 2, 5), 3);
+  assert.equal(pageStep('ArrowLeft', 2, 5), 1);
+  assert.equal(pageStep('ArrowUp', 2, 5), 1);
+  assert.equal(pageStep('Home', 2, 5), 0);
+  assert.equal(pageStep('End', 2, 5), 4);
+  // From either end round to the other, as Sveltia's radio group goes.
+  assert.equal(pageStep('ArrowRight', 4, 5), 0);
+  assert.equal(pageStep('ArrowLeft', 0, 5), 4);
+  // Written right to left, the left arrow goes on and the right one back.
+  assert.equal(pageStep('ArrowLeft', 2, 5, { rtl: true }), 3);
+  assert.equal(pageStep('ArrowRight', 2, 5, { rtl: true }), 1);
+  assert.equal(pageStep('ArrowDown', 2, 5, { rtl: true }), 3);
+  // Any other key is not the switcher's to take.
+  assert.equal(pageStep('Tab', 2, 5), -1);
+  assert.equal(pageStep(' ', 2, 5), -1);
 });
 
 test('lists the custom pages of Sveltia\'s menu in the same groups, each under its heading, a page in no group under Sveltia\'s own heading first', () => {
@@ -102,11 +122,53 @@ test('lists the custom pages of Sveltia\'s menu in the same groups, each under i
   assert.deepEqual(menuPages(pages.filter(({ id }) => id !== 'elsewhere'), 'Custom Pages').map(({ heading }) => heading), ['Publishing', 'Forms', 'People']);
 });
 
-test('places every page the editor registers in one group of its kind, and names no page it does not register', () => {
+// Where the parenthesis opened just before `from` in `code` closes, past what is quoted in it.
+const closing = (code, from) => {
+  let depth = 1;
+  let quote = null;
+  for (let at = from; at < code.length; at += 1) {
+    const one = code[at];
+    if (quote) {
+      if (one === '\\') at += 1;
+      else if (one === quote) quote = null;
+    } else if ('\'"`'.includes(one)) quote = one;
+    else if (one === '(') depth += 1;
+    else if (one === ')') {
+      depth -= 1;
+      if (depth === 0) return at;
+    }
+  }
+  return code.length;
+};
+
+// The ids of the pages `code` registers, by every call of Sveltia's registerCustomPage in it,
+// whatever its layout or the place of `id` among the keys; a call whose id is not written out in
+// it, a literal, fails, since no group could be checked for it.
+const registeredIn = (code, path = 'the code') => [...code.matchAll(/\bregisterCustomPage\s*\(/g)].map(({ index, 0: start }) => {
+  const call = code.slice(index, closing(code, index + start.length));
+  const id = call.match(/[{,]\s*id\s*:\s*(['"`])([^'"`$]+)\1/);
+  assert.ok(id, `${path}: a page registered without its id written out: ${call.slice(0, 80)}`);
+  return id[2];
+});
+
+// The id of each page the editor's code registers.
+const registeredPages = () => {
   const folder = new URL('../src/cms/', import.meta.url);
-  const registered = readdirSync(folder, { recursive: true })
-    .filter((path) => path.endsWith('.js'))
-    .flatMap((path) => [...readFileSync(new URL(path, folder), 'utf8').matchAll(/registerCustomPage\(\{ id: '([^']+)'/g)].map(([, id]) => id));
+  return readdirSync(folder, { recursive: true }).filter((path) => path.endsWith('.js'))
+    .flatMap((path) => registeredIn(readFileSync(new URL(path, folder), 'utf8'), path));
+};
+
+test('reads a page\'s id from its registration however it is written, and refuses one it cannot read', () => {
+  assert.deepEqual(registeredIn("CMS.registerCustomPage({ id: 'mail', label })"), ['mail']);
+  assert.deepEqual(registeredIn('cms.registerCustomPage(\n  {\n    label: say(\'x\'),\n    icon: \'x\',\n    id: "feeds",\n  },\n);\nregisterCustomPage({id:`users`})'), ['feeds', 'users']);
+  assert.deepEqual(registeredIn('// registered with (CMS.registerCustomPage), in their order'), []);
+  assert.throws(() => registeredIn('CMS.registerCustomPage({ id: name, label })'), /without its id written out/);
+  assert.throws(() => registeredIn("CMS.registerCustomPage(page); later({ id: 'other' })"), /without its id written out/);
+  assert.deepEqual(registeredIn("CMS.registerCustomPage({ label: say('a (b)'), id: 'deleted' })"), ['deleted']);
+});
+
+test('places every page the editor registers in one group of its kind, and names no page it does not register', () => {
+  const registered = registeredPages();
   const placed = PAGE_GROUPS.flatMap(({ members }) => members);
   assert.deepEqual([...registered].sort(), [...placed].sort());
   assert.equal(new Set(placed).size, placed.length);
