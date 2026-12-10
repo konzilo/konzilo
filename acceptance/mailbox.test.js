@@ -1,8 +1,8 @@
 // A local copy's mailbox (ADR 0003), in a site in Compose as new-site makes it: Mailpit starts with
 // the copy, its page answers on the loopback and nowhere else, and its SMTP port is published
 // nowhere. A form with a recipient, sent on the public site, shows its mail there within the mail
-// duty's interval, with no mail settings an Admin saved; the *Mail* and *Users* pages link to the
-// mailbox while mail goes there, and an Admin's own saved settings go before it and survive a
+// duty's interval, with no mail settings saved at all, the settings the copy starts with at work;
+// the *Mail* and *Users* pages link to the mailbox while mail goes there, and an Admin's own saved settings go before it and survive a
 // restart. A copy whose `.env` leaves the mailbox out runs none, and its mail is off, as a server's
 // that names no mail server.
 
@@ -53,6 +53,13 @@ describe('a local copy\'s mailbox', () => {
     });
     return { status: answer.status, body: await answer.json() };
   };
+  // What `editors` does with the service's data, in its own container, by the core's own store.
+  const inStore = (work) => JSON.parse(site.compose('exec', '-T', 'editors', 'node', '--input-type=module', '-e', `
+    import { join } from 'node:path';
+    import { openStore, STORE_FILE } from '/konzilo/src/service/store.js';
+    const store = openStore(join('/service-data', STORE_FILE));
+    process.stdout.write(JSON.stringify((${work})(store) ?? null));
+  `));
   // The demo's contact form, sent as its page sends it.
   const sendForm = async (message) => {
     const fromThePage = { 'Sec-Fetch-Site': 'same-origin', Origin: site.origin.site, Accept: 'application/json' };
@@ -88,16 +95,16 @@ describe('a local copy\'s mailbox', () => {
     assert.deepEqual(published.map(({ URL: address, TargetPort, PublishedPort }) => `${address} ${TargetPort} ${PublishedPort}`).sort(), [`127.0.0.1 8025 ${port}`, `::1 8025 ${port}`].sort());
   });
 
-  test('shows a form\'s mail within the mail duty\'s interval, with no mail settings an Admin saved, and the Mail page links to it', async () => {
+  test('shows a form\'s mail within the mail duty\'s interval, with no mail settings saved at all, and the Mail page links to it', async () => {
+    // The form's recipient alone, in the service's data, and no mail settings kept there: those the
+    // copy starts with are at work.
+    inStore("(store) => store.setFormSettings('contact', { recipients: ['office@example.com'] })");
+    assert.equal(inStore("(store) => store.setting('mail')"), null, 'no mail settings kept');
     const start = await service('/_konzilo/mail');
     assert.equal(start.status, 200);
     assert.equal(start.body.mailbox, site.origin.mail);
     assert.deepEqual([start.body.adapter, start.body.smtp.host, start.body.smtp.port], ['smtp', 'mailbox', 1025]);
-    // The form's recipient, as the page saves it, with the settings as they start.
-    const { adapter, smtp } = start.body;
-    const saved = await service('/_konzilo/mail', { method: 'PUT', body: { adapter, smtp: { ...smtp, password: '' }, forms: { contact: { recipients: ['office@example.com'] } } } });
-    assert.equal(saved.status, 200, JSON.stringify(saved.body));
-    assert.equal(saved.body.mailbox, site.origin.mail);
+    assert.deepEqual(start.body.forms.find(({ name }) => name === 'contact')?.recipients, ['office@example.com']);
 
     assert.equal((await sendForm('A message for the local mailbox')).outcome, 'sent');
     const [mail] = await until('the form\'s mail in the mailbox', async () => {
@@ -105,6 +112,7 @@ describe('a local copy\'s mailbox', () => {
       return found.length > 0 && found;
     }, 30_000);
     assert.match(mail.text, /A message for the local mailbox/);
+    assert.equal(inStore("(store) => store.setting('mail')"), null, 'still none kept');
 
     const users = await service('/_konzilo/users');
     assert.equal(users.status, 200);

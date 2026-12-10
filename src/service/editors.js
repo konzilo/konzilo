@@ -92,27 +92,26 @@ const PICTURE_HOLDS = 3600;
 // forms' submissions and how the site mails them, and `forms()`: the forms the site description in
 // use declares. `mailbox`: a local copy's mailbox, as local-mailbox.js gives it, which the forms'
 // mail and a personal share link go to until an Admin keeps settings of their own, or null.
-// `deliver(settings,
-// mail)`: hands a mail to the adapter an Admin chose, as mail-delivery.js gives it, which a
-// personal share link is mailed by, or null where the service sends none. `locks`: how the locks of
-// the editor's forms wait, { waitAtMost }, the longest a tab's call for them is held open until
-// they change, and { alive }, as locks.js has it. `revisions`: how a form's revisions are given, {
-// perPage }, as revisions.js has it. `deletable()`: whether a file in the source is a post, a term
-// or a library entry, by the site description in use, as deleted.js's deletableIn() tells
-// it. `notFound`: the log of addresses not found, as not-found.js gives it, or null where there is
-// none. `searches`: the log of searches without results, as searches-without-results.js gives it,
-// or null where there is none. `site()`: the site description in use, as checked, which the *Feeds* page chooses a feed's
-// type and language from. `feeds`: the feed reader, as feeds.js gives it, or null. `sources`: the
-// data sources' duty, as sources.js gives it, or null. `purge`: how an
-// Admin's purge waits, as purge.js has it. `shares`: where share links open and are built (ADR
-// 0032), { previewOrigin, siteOrigin, releases, requests }, and the server's { kinds, ceilings },
-// as shares.js takes them, or null for none. `accounts`: what the *Users* page asks of the
-// accounts' program, { control }, as accounts/control.js gives it, else nothing, { people() }, the
-// names of the people the seed puts back in their role's team at every start, Forgejo's SMTP
-// server, { forgejoSmtp }, and how long and how often it is waited for, { answeredWithin,
-// lookEvery }, as users-admin.js has them. `releases`: the folder of the releases the web server
-// serves, read-only, whose release in use the *Privacy texts* page reads the registry from, or
-// null.
+// `deliver(settings, mail)`: hands a mail to the adapter an Admin chose, as mail-delivery.js gives
+// it, which a personal share link is mailed by, or null where the service sends none. `locks`: how
+// the locks of the editor's forms wait, { waitAtMost }, the longest a tab's call for them is held
+// open until they change, and { alive }, as locks.js has it. `revisions`: how a form's revisions
+// are given, { perPage }, as revisions.js has it. `deletable()`: whether a file in the source is a
+// post, a term or a library entry, by the site description in use, as deleted.js's deletableIn()
+// tells it. `notFound`: the log of addresses not found, as not-found.js gives it, or null where
+// there is none. `searches`: the log of searches without results, as searches-without-results.js
+// gives it, or null where there is none. `site()`: the site description in use, as checked, which
+// the *Feeds* page chooses a feed's type and language from. `feeds`: the feed reader, as feeds.js
+// gives it, or null. `sources`: the data sources' duty, as sources.js gives it, or null. `purge`:
+// how an Admin's purge waits, as purge.js has it. `shares`: where share links open and are built
+// (ADR 0032), { previewOrigin, siteOrigin, releases, requests }, and the server's
+// { kinds, ceilings }, as shares.js takes them, or null for none. `accounts`: what the *Users* page
+// asks of the accounts' program, { control }, as accounts/control.js gives it, else nothing,
+// { people() }, the names of the people the seed puts back in their role's team at every start,
+// Forgejo's SMTP server, { forgejoSmtp }, and how long and how often it is waited for,
+// { answeredWithin, lookEvery }, as users-admin.js has them. `releases`: the folder of the releases
+// the web server serves, read-only, whose release in use the *Privacy texts* page reads the
+// registry from, or null.
 // `steps`: the site's migration steps, as steps.js's siteSteps() gives them, which bring a form's
 // revisions, a deleted entry's last revision and what a form opened before the code changed saves
 // to the shape of the code in use (ADR 0091), or null where the service runs none.

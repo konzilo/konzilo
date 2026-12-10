@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { adminPathAt, adminPaths } from '../src/format/admin-path.js';
+import { ADMIN_ADDRESS_SHAPE, adminPathAt, adminPaths } from '../src/format/admin-path.js';
 import { readRules } from '../src/intake/rules-file.js';
 import { siteDescription } from '../src/site-description.js';
 import { run, sourcePost } from './lib/intake.js';
@@ -22,6 +22,11 @@ describe('the addresses of the admin path', () => {
     assert.deepEqual(adminPaths(siteDescription(one())), ['/admin']);
     assert.deepEqual(adminPaths(siteDescription(two({ adminPath: '/editor' }))), ['/editor', '/sv/editor', '/en/editor']);
     assert.deepEqual(adminPaths(siteDescription(two({ adminPath: false }))), []);
+  });
+
+  test('each have the shape of an admin address, one plain segment at the root or under a prefix', () => {
+    for (const address of [...adminPaths(siteDescription(one())), ...adminPaths(siteDescription(two({ adminPath: '/the_editor-2' })))]) assert.match(address, ADMIN_ADDRESS_SHAPE, address);
+    for (const address of ['/admin/', '/Admin', '/a b', 'admin', '/a/b/c', '/sv/a_b/c']) assert.doesNotMatch(address, ADMIN_ADDRESS_SHAPE, address);
   });
 
   test('hold an address at the path, with or without its last slash, whatever its query, and nothing below it', () => {

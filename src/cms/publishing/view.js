@@ -3,6 +3,7 @@
 // elements, and both write nothing: the field never calls its owner's `onChange`, so it leaves
 // nothing in a post's file.
 
+import { UNSEEN } from '../admin-page.js';
 import { languageName, say, sayParts } from '../interface-language.js';
 import { signedInCredential } from '../credential.js';
 import { fileRefusalShown, wordsShown } from '../refusals.js';
@@ -20,8 +21,7 @@ const DOT = (tone) => ({ flex: 'none', width: 10, height: 10, borderRadius: '50%
 const LIST = { margin: '4px 0 8px 18px', padding: 0, font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
 const CELL = { padding: '8px 12px', verticalAlign: 'top', textAlign: 'start', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
 const ORDER = { failed: 0, 'being-published': 1, scheduled: 2, 'held-back': 2, live: 3, draft: 4 };
-// What a screen reader reads and the eye does not, and a trigger's tick, which says it in words too.
-const UNSEEN = { position: 'absolute', width: 1, height: 1, margin: -1, padding: 0, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 };
+// A trigger's tick, which says it in words too, unseen.
 const TICK = (happened) => ({ display: 'inline-block', width: '1.2em', color: happened ? TONES.good : TONES.quiet, fontWeight: 600 });
 
 const react = () => globalThis.__SVELTIA_CMS_REACT__;

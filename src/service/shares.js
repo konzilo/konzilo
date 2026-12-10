@@ -18,9 +18,9 @@
 // each browser it opens in is recorded with its moment, which the post's form lists. The store
 // holds a secret's SHA-256 alone, so that neither a copy nor a backup opens a draft; an open
 // link's secret is shown once, as the link, and a personal link's only to its recipient. Nothing
-// here writes a secret, a code, a cookie or a post to the log itself; but a local copy's mail goes
-// to the service's log (mail-delivery.js), so there a personal link, with its secret, and each of
-// its codes are written to the log of `editors`, as the forms' mails are.
+// here writes a secret, a code, a cookie or a post to the log. A local copy's mail lands in its
+// local mailbox (local-mailbox.js), so there a personal link, with its secret, and each of its
+// codes are read in the mailbox, as the forms' mails are.
 
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { createReadStream, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';

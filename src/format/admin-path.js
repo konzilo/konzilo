@@ -10,6 +10,10 @@ export const ADMIN_PATH = '/admin';
 // A path of one plain segment: a slash, then a to z in lowercase, digits, hyphens and underscores.
 export const ADMIN_PATH_SHAPE = /^\/[a-z0-9_-]+$/;
 
+// An address adminPaths() gives: an admin path, at the root or under a language's prefix, which is
+// a language subtag or a whole language tag in lowercase.
+export const ADMIN_ADDRESS_SHAPE = new RegExp(`^(?:\\/[a-z0-9-]+)?${ADMIN_PATH_SHAPE.source.slice(1)}`);
+
 // The addresses at which a site, as checked (site-description.js), answers its admin path: at its
 // root, and on a site in several languages under each language's prefix too, in the order of its
 // languages; none where the path is switched off.

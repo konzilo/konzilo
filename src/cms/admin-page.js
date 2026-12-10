@@ -1,14 +1,16 @@
 // What the editor's Admin pages share: what the service answers a page, asked as the page is first
 // shown; what the page shows while that answer is none to show, before the service has told it,
-// where the service cannot tell, and to one who is no Admin; and the styles of its text, a line of
-// it and a table's cell. It is React, since that is what Sveltia takes, with its styles on the
-// elements.
+// where the service cannot tell, and to one who is no Admin; the styles of its text, a line of it,
+// a table's cell and words a screen reader reads but nobody sees; and a link that opens a new tab.
+// It is React, since that is what Sveltia takes, with its styles on the elements.
 
 import { say } from './interface-language.js';
 
 export const TEXT = { font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
 export const LINE = { ...TEXT, margin: '4px 0 12px', maxWidth: '60em' };
 export const CELL = { ...TEXT, padding: '4px 12px 4px 0', textAlign: 'start', verticalAlign: 'top' };
+// Words a screen reader reads and nobody sees.
+export const UNSEEN = { position: 'absolute', width: 1, height: 1, margin: -1, padding: 0, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 };
 const FRAME = { padding: 16, overflow: 'auto', height: '100%', boxSizing: 'border-box' };
 
 const react = () => globalThis.__SVELTIA_CMS_REACT__;
@@ -31,6 +33,10 @@ export function useAnswer(read, deps = []) {
   }, deps);
   return [answer, setAnswer];
 }
+
+// A link to `href` that opens it in a new tab, `words` its text, followed by `note`, unseen, which
+// tells a screen reader that it opens a new tab (WCAG G201).
+export const newTabLink = (href, words, note) => react().createElement('a', { href, target: '_blank', rel: 'noopener' }, words, ' ', react().createElement('span', { style: UNSEEN }, note));
 
 // The page, around `children`, with `className` where it has one.
 export const pageOf = (children, className = undefined) => react().createElement('div', { className, style: FRAME }, ...children);

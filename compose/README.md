@@ -87,6 +87,8 @@ Both of what sends mail send there, as they would to a server's:
 - `editors` sends each form's submission, and a personal share link and its code, through the SMTP settings on the *Mail* page, which on a local copy with a mailbox start at the mailbox, from `konzilo@localhost.invalid`, so that a form with recipients is mailed there with no Admin's action. An Admin's own settings, once saved, go before it, and are kept through a restart. The *Mail* page says, while mail goes to the mailbox, that it lands there, and links to its page.
 - Forgejo sends its own mail, such as the link to choose a password that a colleague an Admin adds gets, and the notices of a second factor set up or removed, to the SMTP server the local copy's `.env` names, `mailbox` at port `1025`. The *Users* page says, while Forgejo's mail goes there, that it lands there, and links to its page.
 
+The mailbox takes three settings together, which `new-site` writes together into a local copy's `.env`: the profile that starts it, `COMPOSE_PROFILES=local-mailbox`; the port of its page, `KONZILO_PORT_MAIL`, by which `editors` takes it as the copy's; and Forgejo's SMTP server, `KONZILO_FORGEJO_SMTP_ADDR=mailbox`, with its port, `KONZILO_FORGEJO_SMTP_PORT=1025`, its protocol, `KONZILO_FORGEJO_MAIL_PROTOCOL=smtp`, and its mailer on, `KONZILO_FORGEJO_MAIL=true`. Set them all, or none: the port without the profile has `editors` mail a mailbox that does not run, and the profile without Forgejo's SMTP server leaves Forgejo's mail off.
+
 A copy whose `.env` leaves out the lines runs no mailbox: the *Mail* page's mail is off until an Admin names a mail server, and Forgejo sends none, as on a server that names no SMTP server.
 
 ## What a server sets

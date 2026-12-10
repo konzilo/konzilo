@@ -1330,7 +1330,7 @@ describe('a site in Compose', () => {
         await read({ name: 'Submissions', form: 'Form', separator: 'Commas', by: ',', download: 'Download as CSV', sentAt: 'Sent at', formColumn: 'Form', yes: 'Yes' });
         await page.evaluate(() => localStorage.setItem('sveltia-cms.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.prefs') ?? '{}'), locale: 'sv' })));
         await page.reload();
-        await read({ name: 'Inskick', form: 'Formulär', separator: 'Semikolon', by: ';', download: 'Ladda ned som CSV', sentAt: 'Skickat', formColumn: 'Formulär', yes: 'Ja' });
+        await read({ name: 'Inskick', form: 'Formulär', separator: 'Semikolon', by: ';', download: 'Ladda ner som CSV', sentAt: 'Skickat', formColumn: 'Formulär', yes: 'Ja' });
         assert.deepEqual(session.seen.outside, []);
         assert.deepEqual(session.seen.refused, []);
         assert.deepEqual(session.seen.errors, []);
