@@ -9,13 +9,16 @@
 // The editor's own pages in Sveltia's page switcher in their list groups (ADR 0092): on a site
 // shaped as the demo, after Sveltia's Contents and Assets, Publishing, Forms, Addresses and search,
 // Data, Privacy and People, each a group of radio buttons named by its group's name, after a line,
-// with its pages in order, each opened by mouse and by keyboard, in English and in Swedish, and on
-// a small screen, Sveltia's menu, which lists them there, in the same groups under their headings;
-// a site with no forms and no search without the Forms group and Searches without results; and in a
-// site in Compose, an Admin and an Editor each see the groups of the pages they may open.
+// with its pages in order, each opened by mouse and by keyboard, the switcher one stop of the Tab
+// key with the arrow keys, Home and End through every page of every group, in English and in
+// Swedish, and on a small screen, Sveltia's menu, which lists them there, in the same groups under
+// their headings; a site with no forms and no search without the Forms group and Searches without
+// results; and in a site in Compose with a dataset and a data source, an Admin sees Datasets, Feeds
+// and Sources in Data, and an Editor, who is never given Sources, Data without it.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -203,22 +206,56 @@ describe('the editor\'s own pages in the page switcher, on a site shaped as the 
     }
   });
 
-  test('opens a page by mouse, and by keyboard: the arrows within a group, Tab to the next group, and Sveltia\'s keys', async () => {
+  test('opens a page by mouse, and by keyboard: the switcher one stop of the Tab key, the arrows, Home and End across the groups\' ends, and Sveltia\'s keys', async () => {
     const toolbar = page.getByRole('toolbar', { name: 'Global', exact: true });
+    const focused = () => page.evaluate(() => document.activeElement.getAttribute('aria-label'));
+    const stops = () => toolbar.evaluate((element) => [...element.querySelectorAll('[role="radio"]')].filter((radio) => radio.tabIndex === 0).map((radio) => radio.getAttribute('aria-label')));
     await toolbar.getByRole('radio', { name: 'Mail' }).click();
     await page.waitForFunction(() => window.location.hash === '#/pages/mail');
     assert.equal(await toolbar.getByRole('radio', { name: 'Mail' }).getAttribute('aria-checked'), 'true');
-    await toolbar.getByRole('radio', { name: 'Mail' }).focus();
+    // One stop for the whole switcher, the page open, whichever group it stands in.
+    await page.waitForFunction(() => document.querySelectorAll('[role="toolbar"] [role="radio"][tabindex="0"]').length === 1);
+    assert.deepEqual(await stops(), ['Mail']);
+    // The arrows from a group's last page on to the next group's first, and back, each opened.
+    await toolbar.getByRole('radio', { name: 'Personal data' }).focus();
     await page.keyboard.press('ArrowRight');
-    await page.waitForFunction(() => window.location.hash === '#/pages/personal-data');
-    await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Redirects');
-    await page.keyboard.press('Space');
     await page.waitForFunction(() => window.location.hash === '#/pages/redirects');
+    assert.equal(await focused(), 'Redirects');
+    assert.equal(await toolbar.getByRole('radio', { name: 'Redirects' }).getAttribute('aria-checked'), 'true');
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(() => window.location.hash === '#/pages/personal-data');
+    await page.keyboard.press('ArrowDown');
+    await page.waitForFunction(() => window.location.hash === '#/pages/redirects');
+    await page.keyboard.press('ArrowUp');
+    await page.waitForFunction(() => window.location.hash === '#/pages/personal-data');
+    // End to the last page of the last group, Home to the first of all, Sveltia's Contents.
+    await page.keyboard.press('End');
+    await page.waitForFunction(() => window.location.hash === '#/pages/users');
+    assert.equal(await focused(), 'Users');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => window.location.hash.startsWith('#/collections'));
+    assert.equal(await focused(), 'Contents');
+    await page.keyboard.press('End');
+    await page.waitForFunction(() => window.location.hash === '#/pages/users');
+    await page.keyboard.press('Home');
+    await page.waitForFunction(() => window.location.hash.startsWith('#/collections'));
+    assert.equal(await focused(), 'Contents');
+    // Tab leaves the switcher at once, and Shift+Tab comes back to the page open.
+    await page.keyboard.press('End');
+    await page.waitForFunction(() => window.location.hash === '#/pages/users');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('[role="radiogroup"]'))), false);
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await focused(), 'Users');
+    assert.deepEqual(await stops(), ['Users']);
+    // Space opens the page focused, and Sveltia's keys theirs.
     await page.keyboard.press('Alt+3');
     await page.waitForFunction(() => window.location.hash === '#/pages/shares');
     await page.keyboard.press('Alt+1');
     await page.waitForFunction(() => window.location.hash.startsWith('#/collections'));
+    await toolbar.getByRole('radio', { name: 'Feeds' }).focus();
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.location.hash === '#/pages/feeds');
   });
 
   test('lists the pages in the same groups, each under its heading, in Sveltia\'s menu on a small screen', async () => {
@@ -269,6 +306,14 @@ describe('the list of collections in a site in Compose, for an Admin and an Edit
 
   before(async () => {
     site = await makeSite({ name: `accept-list-groups-${process.pid}`, people: 'anna:admin,ebba:editor' });
+    // A dataset, and a data source that writes it, whose module reaches nothing and fails.
+    const file = join(site.directory, 'site-description.json');
+    const description = JSON.parse(readFileSync(file, 'utf8'));
+    description.datasets = { prices: { label: 'Prices', columns: [{ name: 'date', type: 'date', required: true, label: 'Date' }], key: 'date', source: 'ticker' } };
+    description.sources = { ticker: { label: 'Ticker', module: 'sources/ticker.js', types: ['report'], datasets: ['prices'], every: 1440, staleAfter: 1440 } };
+    writeFileSync(file, `${JSON.stringify(description, null, 2)}\n`);
+    mkdirSync(join(site.directory, 'sources'), { recursive: true });
+    writeFileSync(join(site.directory, 'sources/ticker.js'), 'export function read() { throw new Error(\'the ticker is down\'); }\n');
     site.up('--build');
   }, { timeout: 900_000 });
 
@@ -284,17 +329,23 @@ describe('the list of collections in a site in Compose, for an Admin and an Edit
         const english = await groupsOf(page);
         assert.deepEqual(english.map(([heading]) => heading), ['Content', 'Terms', 'Libraries', 'Settings']);
         assert.deepEqual(english.find(([heading]) => heading === 'Terms')[1], ['Authors', 'Categories', 'Topics']);
-        // The site declares no dataset and no data source, so Data holds Feeds alone.
+        // Data holds Datasets, Feeds and, for an Admin alone, Sources, given once she is known.
+        if (login === 'anna') await page.getByRole('radio', { name: 'Sources', exact: true }).waitFor({ timeout: 60_000 });
         const pages = await switcherOf(page);
         assert.equal(pages[0][1][0], 'Contents');
-        assert.deepEqual(pages.slice(1), SWITCHER.slice(1).map(([name, held]) => [name, held.filter((one) => one !== 'Datasets')]));
+        assert.deepEqual(pages.slice(1), SWITCHER.slice(1).map(([name, held]) => [name, name === 'Data' && login === 'anna' ? [...held, 'Sources'] : held]));
+        if (login === 'ebba') {
+          await new Promise((wait) => setTimeout(wait, 3000));
+          assert.equal(await page.getByRole('radio', { name: 'Sources', exact: true }).count(), 0);
+        }
         await page.evaluate(() => localStorage.setItem('sveltia-cms.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.prefs') ?? '{}'), locale: 'sv' })));
         await page.reload();
         await page.getByRole('treeitem', { name: 'Artiklar' }).waitFor({ timeout: 60_000 });
         assert.deepEqual((await groupsOf(page)).map(([heading]) => heading), ['Innehåll', 'Termer', 'Bibliotek', 'Inställningar']);
         assert.deepEqual((await switcherOf(page)).slice(1).map(([name]) => name), ['Publicering', 'Formulär', 'Adresser och sök', 'Data', 'Integritet', 'Personer']);
         assert.deepEqual(session.seen.outside, []);
-        assert.deepEqual(session.seen.errors, []);
+        // The service refuses an Editor the sources, which is what keeps Sources from her.
+        assert.deepEqual(session.seen.errors.filter((error) => !(login === 'ebba' && /^403 \S+\/_konzilo\/sources$/.test(error))), []);
       } finally {
         await session.browser.close();
       }
