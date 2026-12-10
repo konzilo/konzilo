@@ -10,7 +10,7 @@ import { JSDOM } from 'jsdom';
 
 import { isLivePreview, isPublicBuild } from '../src/astro/public-site.js';
 import { text } from '../src/catalogues.js';
-import { DRAFT_PATH, HEALTH_PATH, SESSION_PATH, SIGN_IN_PATH, WHERE_PATH } from '../src/cms/preview/paths.js';
+import { DRAFT_PATH, HEALTH_PATH, postPageAddress, SESSION_PATH, SIGN_IN_PATH, WHERE_PATH } from '../src/cms/preview/paths.js';
 import { documentHeaders, documentTag } from '../src/format/documents.js';
 import { previewGate } from '../src/preview/gate.js';
 
@@ -75,6 +75,8 @@ describe('the preview\'s gate', () => {
   let built;
   // The post an Admin chose as the 404 page, as the runner knows it, or null.
   let notFoundChosen;
+  // Each saved post's page, by its source file, as the runner gives it.
+  let postPages;
   // The timeline's later moments, the moment the content folder shows, each moment's version,
   // each moment the folder was made to show in turn, and the moment a draft is taken at.
   let timeline;
@@ -224,6 +226,10 @@ describe('the preview\'s gate', () => {
           if (readFails) throw new Error('the runner broke');
           return notFoundChosen;
         },
+        postPage: async (file) => {
+          if (readFails) throw new Error('the runner broke');
+          return postPages[file] ?? null;
+        },
       },
       dev: {
         port: innerPort,
@@ -264,6 +270,7 @@ describe('the preview\'s gate', () => {
     readFails = false;
     built = {};
     notFoundChosen = null;
+    postPages = {};
     warned = [];
     timeline = [];
     waiting = [];
@@ -630,6 +637,46 @@ describe('the preview\'s gate', () => {
       assert.doesNotMatch(page.replace(/<script>\(function previewToolbar\([\s\S]*?<\/script>/, ''), /<script|<b>/);
       assert.deepEqual(asked.map(({ url }) => url), [], 'the dev server is asked nothing');
       assert.equal(refreshes, 1, 'what is saved is read first');
+    });
+
+    // The editor's link to the live preview from a saved post's form, whether or not the pane
+    // beside it has shown its page (ADR 0032).
+    test('leads from a saved post\'s own address to its page at the moment it goes out, with what is saved read first', async () => {
+      const { back } = await signInAs('/', 'code-writer');
+      const held = pairOf(back, 'a_preview=');
+      postPages['pages/a-page.md'] = { address: '/a-page/', moment: null, title: 'A page', refusals: [] };
+      postPages['pages/sv/ahead.md'] = { address: '/ahead/', moment: '2099-01-01T00:00:00Z', title: 'Ahead', refusals: [] };
+      refreshes = 0;
+      const now = await visit(postPageAddress('pages/a-page.md'), held);
+      assert.equal(now.status, 303);
+      assert.equal(now.headers.get('location'), '/a-page/?konzilo-moment=now');
+      assert.equal(refreshes, 1, 'what is saved is read first');
+      const ahead = await visit(postPageAddress('pages/sv/ahead.md'), held);
+      assert.equal(ahead.headers.get('location'), '/ahead/?konzilo-moment=2099-01-01T00%3A00%3A00Z');
+      assert.deepEqual(asked, [], 'the dev server is asked nothing');
+    });
+
+    test('leads to the sign-in and back to a saved post\'s own address, as to any page', async () => {
+      const { back } = await signInAs(postPageAddress('pages/a-page.md'), 'code-writer');
+      assert.equal(back.status, 303);
+      assert.equal(back.headers.get('location'), postPageAddress('pages/a-page.md'));
+    });
+
+    test('names a saved post\'s refusal at its own address where its page has no address at all, and says so of a post it does not hold', async () => {
+      const { back } = await signInAs('/', 'code-writer');
+      const held = pairOf(back, 'a_preview=');
+      postPages['pages/broken.md'] = { address: null, moment: null, title: broken.title, refusals: broken.refusals };
+      const refused = await visit(postPageAddress('pages/broken.md'), held);
+      assert.equal(refused.status, 200);
+      const page = await refused.text();
+      assert.ok(page.includes(text('sv', 'previewTab.postRefusedTitle')), page);
+      assert.ok(page.includes(`<li>${text('sv', 'about.field', { field: 'Titel' })}: ${text('sv', 'refusal.title-markup')}</li>`), page);
+      for (const path of [postPageAddress('pages/nowhere.md'), '/_konzilo/preview/post/pages/', '/_konzilo/preview/post/a/b/c/d/', '/_konzilo/preview/post/pages/..%2Fsettings/']) {
+        const missing = await visit(path, held);
+        assert.equal(missing.status, 404, path);
+        assert.ok((await missing.text()).includes(text('sv', 'previewTab.postMissingTitle')), path);
+      }
+      assert.deepEqual(asked, [], 'the dev server is asked nothing');
     });
 
     test('lets a frame show the last good page at a refused post\'s address, which its pane names the refusal above', async () => {

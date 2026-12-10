@@ -14,6 +14,14 @@ export const INSERT_PATH = '/_konzilo/preview/insert/';
 
 // The address of the preview's own page of the post whose content file is `file`.
 export const insertAddress = (file) => `${INSERT_PATH}${file.replace(/\.md$/, '')}/`;
+// Where the live preview leads to the page of a saved post, in a tab, whether or not a pane has
+// shown it: below it, the post's content file without `.md`, `<collection>/<entry>/`, or
+// `<collection>/<language>/<entry>/` on a site in several, which the gate sends on to the post's
+// page at the moment it goes out, as what is saved stands (ADR 0032).
+export const POST_PAGE_PATH = '/_konzilo/preview/post/';
+
+// The address that leads to the page of the saved post whose content file is `file`.
+export const postPageAddress = (file) => `${POST_PAGE_PATH}${file.replace(/\.md$/, '')}/`;
 // Where Forgejo sends a browser back once its person has signed in to the preview's tab, which
 // the seed gives the preview's OAuth client as its one address.
 export const SIGN_IN_PATH = '/_konzilo/preview/sign-in';

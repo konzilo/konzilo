@@ -1,11 +1,12 @@
 // The live preview's runner, as a suite that runs the real gate before a small site of its own
 // has it: nothing to read, a timeline of now and the moments in `timeline`, each one's
 // `{ at, posts }`, the posts in `waiting` waiting off it, every page built from what `built` holds at its path, as the real runner's
-// at() gives it, or from nothing, at every moment, the 404 page from `notFound`, and every draft
-// taken, with no address. The content folder shows whichever moment it was last told to, which
-// `shown` lists in turn. tests/preview-runner.test.js holds it to the real runner's calls, all of
-// which the gate may make.
-export const runnerStandIn = ({ built = {}, notFound = null, timeline = [], waiting = [], shown = [] } = {}) => {
+// at() gives it, or from nothing, at every moment, the 404 page from `notFound`, every draft
+// taken, with no address, and a saved post's page from what `posts` holds by its source file, as
+// the real runner's postPage() gives it, or none. The content folder shows whichever moment it
+// was last told to, which `shown` lists in turn. tests/preview-runner.test.js holds it to the real
+// runner's calls, all of which the gate may make.
+export const runnerStandIn = ({ built = {}, posts = {}, notFound = null, timeline = [], waiting = [], shown = [] } = {}) => {
   // A dev server starts showing now.
   let held = 'now';
   return {
@@ -26,5 +27,6 @@ export const runnerStandIn = ({ built = {}, notFound = null, timeline = [], wait
     },
     at: (path) => built[path] ?? null,
     notFoundAt: () => notFound,
+    postPage: async (file) => posts[file] ?? null,
   };
 };

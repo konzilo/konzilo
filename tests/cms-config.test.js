@@ -343,14 +343,16 @@ test('shows the live preview beside the form of every type, those without an add
 });
 
 // The editor's link to the live preview leads elsewhere than a post's form to the start page, in
-// each language under its prefix, the main language's first (ADR 0032, ADR 0042).
-test('gives the link to the live preview the start page of each language, the main language\'s first', () => {
+// each language under its prefix, the main language's first, and from a saved post's form to the
+// post in a language's folder (ADR 0032, ADR 0042).
+test('gives the link to the live preview the start page and the folder of each language, the main language\'s first', () => {
   const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
   delete declared.language;
   declared.languages = ['sv_SE', 'en_GB', 'en_US'];
   const made = cmsConfig(siteDescription(declared), { ...place, preview: 'http://localhost:4404' });
   assert.deepEqual(made.konzilo.preview.starts, { sv_SE: '/sv/', en_GB: '/en-gb/', en_US: '/en-us/' });
   assert.deepEqual(Object.keys(made.konzilo.preview.starts), ['sv_SE', 'en_GB', 'en_US']);
+  assert.deepEqual(Object.entries(made.konzilo.preview.folders), [['sv_SE', 'sv-SE'], ['en_GB', 'en-GB'], ['en_US', 'en-US']]);
 });
 
 // An insert setting chooses among the posts of its one type without an address, by title, and

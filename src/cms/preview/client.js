@@ -20,15 +20,16 @@ export function atMoment(address, moment) {
 }
 
 // `origin`: the preview's. `credential()`: the editor's own, for Forgejo. `changed(state)`:
-// { phase, address, refusals, leads, stopped, moment }, where `phase` is `starting`, `preparing`
-// while the first page waits for the preview's dev server to start, `shown` or `off`;
+// { phase, address, refusals, leads, stopped, moment }, where `phase` is `opening` while the
+// session and the first page are asked for, `starting` while the first page waits for the
+// preview's dev server to start, `shown` or `off`;
 // `address` is the page the frame may show, which is never one that redirects; `leads` says
 // where the draft's own address leads when it does: { address, status, to, loop }; `stopped`
 // says what the page last tried to load instead: { to, how, where }, as the gate's answer; and
 // `moment` is the moment of the site's timeline the page is shown at, the one the post goes out
 // at, or null, now.
 export function previewClient({ origin, credential, changed, send = (...args) => fetch(...args), pause = PAUSE, later = setTimeout, cancel = clearTimeout }) {
-  let state = { phase: 'starting', address: null, refusals: [], leads: null, stopped: null, moment: null };
+  let state = { phase: 'opening', address: null, refusals: [], leads: null, stopped: null, moment: null };
   let session = null;
   // The last address looked at. It is looked at once, since each look renders a page and a
   // redirect there changes only with its rules, so nothing here can go round.
@@ -53,7 +54,7 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       if (!answer.ok) throw new Error(`the session: ${answer.status}`);
       // The first page waits for the dev server to start, which takes a while.
       const { starting = false } = await answer.json().catch(() => ({}));
-      if (starting === true && state.phase === 'starting') become({ phase: 'preparing' });
+      if (starting === true && state.phase === 'opening') become({ phase: 'starting' });
     })().catch((error) => {
       session = null;
       throw error;

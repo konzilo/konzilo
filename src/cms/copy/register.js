@@ -9,10 +9,9 @@
 // and its notice of a copy, `konziloCopyHands`, through which a field group's menu copies too
 // (patches.json). Sveltia's *Translate from* is left as it is.
 
-import { made, madeButton } from '../elements.js';
 import { interfaceLanguage, languageName, say } from '../interface-language.js';
+import { ask } from '../question.js';
 import { applyCopy, copyPlan } from './plan.js';
-import './copy.css';
 
 const hands = () => globalThis.konziloCopyHands;
 
@@ -27,43 +26,20 @@ function planOf(draft, { sourceLanguage, targetLanguage, keyPath = '' }) {
 const listed = (labels) => new Intl.ListFormat(interfaceLanguage(), { type: 'conjunction' }).format(labels);
 
 // The question before a copy writes over what a language holds: whether to write over it, or,
-// where the copy fills empty fields too, to fill those alone. Gives 'over', 'empty' or null.
-let question = null;
-let actions = null;
-function questionDialog() {
-  if (question) return question;
-  question = made('dialog', 'konzilo-copy-question');
-  question.setAttribute('aria-labelledby', 'konzilo-copy-heading');
-  question.setAttribute('aria-describedby', 'konzilo-copy-words');
-  made('h2', null, question, '').id = 'konzilo-copy-heading';
-  made('p', null, question, '').id = 'konzilo-copy-words';
-  actions = made('div', 'konzilo-copy-actions', question);
-  return question;
-}
-function ask({ over, fills, sourceLanguage, targetLanguage }) {
-  const dialog = questionDialog();
-  return new Promise((answer) => {
-    const language = languageName(targetLanguage);
-    const source = languageName(sourceLanguage);
-    const fields = listed(over.map((unit) => unit.label));
-    dialog.querySelector('h2').textContent = say('copy.title');
-    dialog.querySelector('p').textContent = `${say(over.length === 1 ? 'copy.heldOne' : 'copy.heldMany', { fields, language })} ${say(fills > 0 ? 'copy.fillsEmpty' : 'copy.writesOver', { source })}`;
-    actions.replaceChildren();
-    let answered = false;
-    const done = (chosen) => {
-      if (answered) return;
-      answered = true;
-      if (dialog.open) dialog.close();
-      answer(chosen);
-    };
-    const cancel = madeButton('konzilo-copy-button', say('copy.cancel'), actions, () => done(null));
-    const empty = fills > 0 ? madeButton('konzilo-copy-button', say('copy.emptyOnly'), actions, () => done('empty')) : null;
-    madeButton('konzilo-copy-button konzilo-copy-button-over', say(fills > 0 ? 'copy.overToo' : 'copy.over'), actions, () => done('over'));
-    dialog.onclose = () => done(null);
-    if (!dialog.isConnected) document.body.append(dialog);
-    dialog.showModal();
-    // What changes nothing written is where the focus starts.
-    (empty ?? cancel).focus();
+// where the copy fills empty fields too, to fill those alone. Gives 'over', 'empty' or null, the
+// focus starting on what changes nothing written.
+function askOver({ over, fills, sourceLanguage, targetLanguage }) {
+  const language = languageName(targetLanguage);
+  const source = languageName(sourceLanguage);
+  const fields = listed(over.map((unit) => unit.label));
+  return ask({
+    title: say('copy.title'),
+    words: `${say(over.length === 1 ? 'copy.heldOne' : 'copy.heldMany', { fields, language })} ${say(fills > 0 ? 'copy.fillsEmpty' : 'copy.writesOver', { source })}`,
+    answers: [
+      { words: say('copy.cancel'), answer: null, first: fills === 0 },
+      ...(fills > 0 ? [{ words: say('copy.emptyOnly'), answer: 'empty', first: true }] : []),
+      { words: say(fills > 0 ? 'copy.overToo' : 'copy.over'), answer: 'over', danger: true },
+    ],
   });
 }
 
@@ -86,7 +62,7 @@ export async function copyFrom({ draft, options, told = hands()?.told }) {
   const over = plan.filter((unit) => unit.over);
   let answer = 'over';
   if (over.length > 0) {
-    answer = await ask({ over, fills: plan.length - over.length, ...options });
+    answer = await askOver({ over, fills: plan.length - over.length, ...options });
     if (answer === null) return;
   }
   // The form as it stands once the question is answered.

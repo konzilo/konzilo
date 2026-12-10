@@ -377,6 +377,38 @@ describe('the runs', () => {
     assert.deepEqual(preview.at('/_konzilo/preview/insert/notes/join-us/'), { kind: 'post', file: 'notes/new-note.md', title: 'Join us', status: 'draft', at: null, refusals: [] });
   });
 
+  // The editor's link to the live preview leads from a saved post's form to its page, whether or
+  // not the pane beside the form has shown it (ADR 0032).
+  test('gives a saved post\'s page at the moment it goes out, where it would be for one it refuses, and none for a post it does not hold', async () => {
+    files['pages/ahead.md'] = sourcePost({ title: 'Ahead', status: 'scheduled', date: '2026-12-24T09:00:00Z' }, 'Words.');
+    files['pages/broken.md'] = sourcePost({ title: 'A <b>bold</b> title', slug: 'broken', status: 'draft' }, 'Words.');
+    files['notes/a-note.md'] = sourcePost({ title: 'Join us', status: 'published' }, 'Words.');
+    const preview = runner();
+    await preview.refresh();
+    assert.deepEqual(await preview.postPage('pages/live.md'), { address: '/pages/live/', moment: null, title: 'Live', refusals: [] });
+    assert.deepEqual(await preview.postPage('pages/ahead.md'), { address: '/pages/ahead/', moment: '2026-12-24T09:00:00Z', title: 'Ahead', refusals: [] });
+    const refused = await preview.postPage('pages/broken.md');
+    assert.equal(refused.address, '/pages/broken/');
+    assert.deepEqual(refused.refusals.map(({ field, name }) => [field?.name, name]), [['title', 'refusal.title-markup']]);
+    assert.equal((await preview.postPage('notes/a-note.md')).address, '/_konzilo/preview/insert/notes/join-us/');
+    assert.equal(await preview.postPage('pages/nowhere.md'), null);
+  });
+
+  test('gives a saved post\'s page in the language asked for where it is written in it, else in the main language', async () => {
+    const two = siteDescription(several);
+    const [main, other] = two.languages.map(({ tag }) => tag);
+    files = {
+      [`pages/${main}/both.md`]: sourcePost({ title: 'Båda', slug: 'bada', status: 'published' }, 'Ord.'),
+      [`pages/${other}/both.md`]: sourcePost({ title: 'Both', slug: 'both', status: 'published' }, 'Words.'),
+      [`pages/${main}/alone.md`]: sourcePost({ title: 'Ensam', slug: 'ensam', status: 'published' }, 'Ord.'),
+    };
+    const preview = runner(several);
+    await preview.refresh();
+    assert.match((await preview.postPage(`pages/${other}/both.md`)).address, /\/both\/$/);
+    assert.match((await preview.postPage(`pages/${main}/both.md`)).address, /\/bada\/$/);
+    assert.match((await preview.postPage(`pages/${other}/alone.md`)).address, /\/ensam\/$/);
+  });
+
   // The 404 page is built from the one post an Admin chose for it, which the toolbar leads to.
   test('knows the 404 page by the post an Admin chose for it, whatever its status, in each language, and none where none is chosen', async () => {
     files['pages/gone.md'] = sourcePost({ title: 'Not here', slug: 'gone', status: 'draft' }, 'Words.');

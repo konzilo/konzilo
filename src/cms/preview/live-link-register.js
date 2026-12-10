@@ -6,58 +6,29 @@
 
 import { interfaceLanguage, say } from '../interface-language.js';
 import { formOf } from '../lock/keeper.js';
-import { liveLink, pageShown, startOf } from './live.js';
+import { ask } from '../question.js';
+import { folderOf, isNewEntry, liveLink, pageShown, startOf } from './live.js';
 import { liveLinkIn } from './live-link.js';
 import './live-link.css';
 
-const formIsOpen = (hash) => formOf(hash) !== null || /^#\/collections\/[^/?]+\/new(?:[/?]|$)/.test(hash);
+const formIsOpen = (hash) => formOf(hash) !== null || isNewEntry(hash);
 
-// The question before a form with unsaved changes is left, answered.
-const asked = () => new Promise((answer) => {
-  const question = document.createElement('dialog');
-  question.className = 'konzilo-live-link-question';
-  question.setAttribute('aria-labelledby', 'konzilo-live-link-question-heading');
-  question.setAttribute('aria-describedby', 'konzilo-live-link-question-words');
-  const heading = document.createElement('h2');
-  heading.id = 'konzilo-live-link-question-heading';
-  heading.textContent = say('preview.leaveTitle');
-  const words = document.createElement('p');
-  words.id = 'konzilo-live-link-question-words';
-  words.textContent = say('preview.leaveWords');
-  const actions = document.createElement('div');
-  actions.className = 'konzilo-live-link-actions';
-  let answered = false;
-  const done = (yes) => {
-    if (answered) return;
-    answered = true;
-    if (question.open) question.close();
-    question.remove();
-    answer(yes);
-  };
-  const button = (text, yes) => {
-    const made = document.createElement('button');
-    made.type = 'button';
-    made.textContent = text;
-    made.addEventListener('click', () => done(yes));
-    actions.append(made);
-    return made;
-  };
-  const stay = button(say('preview.stay'), false);
-  button(say('preview.leave'), true);
-  question.append(heading, words, actions);
-  question.addEventListener('close', () => done(false));
-  document.body.append(question);
-  question.showModal();
-  stay.focus();
-});
+// The question before a form with unsaved changes is left: whether to leave, the focus starting on
+// staying.
+const asked = async () => (await ask({
+  title: say('preview.leaveTitle'),
+  words: say('preview.leaveWords'),
+  answers: [{ words: say('preview.stay'), answer: false, first: true }, { words: say('preview.leave'), answer: true }],
+})) === true;
 
 // The draft of the form the link stands in, by Sveltia's own way to it from an element.
 const draftAt = (element) => globalThis.konziloCopyHands?.draftAt(element) ?? null;
 
-export function registerLiveLink({ origin, collections, starts }) {
+export function registerLiveLink({ origin, collections, starts, folders }) {
   const start = startOf(starts, interfaceLanguage());
+  const folder = folderOf(folders, interfaceLanguage());
   const words = { name: say('preview.live'), post: say('preview.livePost'), start: say('preview.liveStart'), unsaved: say('preview.liveUnsaved'), refused: say('preview.liveRefused') };
-  const link = () => liveLink({ hash: globalThis.location.hash, origin, start, posts: collections, shown: pageShown.get() });
+  const link = () => liveLink({ hash: globalThis.location.hash, origin, start, posts: collections, folder, shown: pageShown.get() });
 
   // A link that draws itself anew as the view and the preview's page change, until it is gone with
   // the bar it stands in, once it has been in it.

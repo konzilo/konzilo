@@ -47,7 +47,7 @@ describe('copying from the other pane\'s language, in chromium', () => {
   };
   const text = (tag, name) => pane(tag).getByRole('textbox', { name, exact: true });
   const body = (tag) => field(tag, 'body').locator('.konzilo-body-visual .ProseMirror');
-  const question = () => page.locator('dialog.konzilo-copy-question');
+  const question = () => page.locator('dialog.konzilo-question');
 
   before(async () => {
     site = await openFieldPage({ config: { ...cmsConfig(twoLanguages(), where), backend: { name: 'test-repo' } } });
@@ -80,7 +80,7 @@ describe('copying from the other pane\'s language, in chromium', () => {
 
   // Nothing a test leaves open stands in the next one's way.
   afterEach(async () => {
-    await page.evaluate(() => document.querySelector('dialog.konzilo-copy-question[open]')?.close());
+    await page.evaluate(() => document.querySelector('dialog.konzilo-question[open]')?.close());
     if (await page.getByRole('menu').count() > 0) await page.keyboard.press('Escape');
   });
 

@@ -382,6 +382,25 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       return notFound.get(language === null || language.main ? NOT_FOUND_FILE : `${NOT_FOUND_FOLDER}/${language.tag}.md`) ?? null;
     },
 
+    // The page of the saved post whose source file is `file`, as what is saved was last read, in
+    // the main language's file where the post is not written in the language of `file`: { address,
+    // moment, title, refusals }, as take() gives them, `address` the one its page would have where
+    // the site cannot publish it, or null where it has none; or null where nothing saved is there.
+    postPage: (file) => inTurn(async () => {
+      const now = await prepared(null);
+      const main = site.languages.find((language) => language.main) ?? site.languages[0];
+      const parts = file.split('/');
+      const inMain = site.languages.length > 1 && parts.length === 3 ? `${parts[0]}/${main.tag}/${parts[2]}` : file;
+      const own = [file, inMain].map((one) => now.result.posts.find((post) => post.file === one)).find(Boolean);
+      if (!own) return null;
+      const moment = WAITS.has(own.state) && own.at ? own.at : null;
+      const { result } = moment === null ? now : runAt(moment);
+      const at = result.posts.find((post) => post.file === own.file) ?? own;
+      const refusals = at.state === 'refused' ? result.refusals.filter((one) => one.file === own.file).map(shownRefusal) : [];
+      const address = previewAddress(result.ledger.posts[keyOfPath(own.file)], addresslessFile(site, own.file)) ?? at.wanted ?? null;
+      return { address, moment, title: at.title, refusals };
+    }),
+
     // Takes one draft, and gives what its pane shows: { address, refusals, moment }, its page's
     // address, the preview's own page of it for a post of a type without an address, or null
     // while it has none, and each reason it cannot be published, by its field
@@ -410,7 +429,8 @@ export function previewRunner({ site: described, source, content, adminHost = nu
 // site's code is in `folder`, with its packages installed, from where its description is read
 // again, with the components it takes, and the check of what they hold, as the builder reads them,
 // and the runs begin. The rest as previewRunner() takes it. Until then a draft's problem is
-// answered by `described`, take() and refresh() wait, and at() and notFoundAt() know no page.
+// answered by `described`, take(), refresh() and postPage() wait, and at() and notFoundAt() know no
+// page.
 // `ready` gives the runs, or why there are none.
 export function runnerOncePrepared({ described, prepared, folder, ...options }) {
   let runner = null;
@@ -433,5 +453,6 @@ export function runnerOncePrepared({ described, prepared, folder, ...options }) 
     shows: (moment) => (runner === null ? false : runner.shows(moment)),
     at: (path, moment) => (runner === null ? null : runner.at(path, moment)),
     notFoundAt: (path, moment) => (runner === null ? null : runner.notFoundAt(path, moment)),
+    postPage: async (file) => (await ready).postPage(file),
   };
 }
