@@ -82,9 +82,10 @@ describe('a local copy\'s mailbox', () => {
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/v1/messages`)).status, 200);
     const outside = Object.values(networkInterfaces()).flat().filter(({ internal, family }) => !internal && family === 'IPv4').map(({ address }) => address);
     for (const address of outside) assert.equal(await answers(address, port), false, `not at ${address}`);
-    const published = site.compose('port', 'mailbox', '8025').trim().split('\n');
-    assert.deepEqual(published.map((line) => line.replace(/:\d+$/, '')).sort(), ['127.0.0.1', '[::1]'].sort());
-    assert.equal(site.compose('port', 'mailbox', '1025').trim(), '', 'SMTP is reached in the site\'s own network alone');
+    // What Docker publishes of the mailbox: its page alone, on the loopback's two addresses.
+    const [{ Publishers }] = site.compose('ps', '--format', 'json', 'mailbox').trim().split('\n').map((line) => JSON.parse(line));
+    const published = Publishers.filter(({ PublishedPort }) => PublishedPort > 0);
+    assert.deepEqual(published.map(({ URL: address, TargetPort, PublishedPort }) => `${address} ${TargetPort} ${PublishedPort}`).sort(), [`127.0.0.1 8025 ${port}`, `::1 8025 ${port}`].sort());
   });
 
   test('shows a form\'s mail within the mail duty\'s interval, with no mail settings an Admin saved, and the Mail page links to it', async () => {
