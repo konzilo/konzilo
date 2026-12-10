@@ -108,6 +108,19 @@ describe('the migration steps a form asks the service for', () => {
     assert.deepEqual(current.body.files[0].content, { title: 'Lamps', summary: 'Kept.', body: '' }, 'a form of the code in use is left as it is');
   });
 
+  // The core's own steps (migrations/core-settings.js) run before the site's, whatever step the form
+  // names, as at a build: a form opened before the core changed the publisher's country saves its
+  // code, never refused for its shape.
+  test('brings the settings a form saves through the core\'s steps, before the site\'s, whatever step the form names', async () => {
+    for (const from of [0, 2]) {
+      const answer = await ask('ebba', { from, files: [{ path: 'settings.json', content: { title: 'Lanterns', search: { publisher: { name: 'Lyktgillet AB', country: { en_GB: 'Sweden', sv_SE: 'Sverige' }, email: 'hej@lyktgillet.example' } } } }] });
+      assert.equal(answer.status, 200, `from ${from}`);
+      assert.deepEqual(answer.body, { files: [{ path: 'settings.json', content: { title: 'Lanterns', search: { publisher: { name: 'Lyktgillet AB', country: 'SE', email: 'hej@lyktgillet.example' } } } }] }, `from ${from}`);
+    }
+    const unknown = await ask('ebba', { from: 2, files: [{ path: 'settings.json', content: { search: { publisher: { name: 'Lyktgillet AB', country: { sv_SE: 'Lyktland' } } } } }] });
+    assert.deepEqual(unknown, { status: 200, body: { files: [{ path: 'settings.json', content: { search: { publisher: { name: 'Lyktgillet AB' } } } }] } }, 'a name the step cannot turn is left empty');
+  });
+
   test('refuses a save a step cannot bring forward, telling the editor nothing of the step, and lists it on Publishing until a save of the file is brought forward', async () => {
     const answer = await ask('ebba', { from: 0, files: [{ path: 'articles/en-GB/aaaaaaaaaaaa.md', content: { title: 'Bad', body: '' } }] });
     assert.deepEqual(answer, { status: 422, body: {} });

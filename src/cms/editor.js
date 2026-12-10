@@ -34,7 +34,7 @@ import { registerPersonalData } from './personal-data/register.js';
 import { registerConsentRecords } from './consent-records/register.js';
 import { registerViolations } from './violations/register.js';
 import { registerPrivacyTexts } from './privacy-texts/register.js';
-import { registerGivenOnce, registerSettings } from './settings/register.js';
+import { registerCoreSteps, registerGivenOnce, registerSettings } from './settings/register.js';
 import { registerStartPage } from './start-page/register.js';
 import { registerLock } from './lock/register.js';
 import { registerHistory } from './history/register.js';
@@ -140,6 +140,8 @@ function start() {
   registerStructureField(CMS, config);
   registerSettings(CMS);
   registerGivenOnce(CMS, config);
+  // Before the site's steps, as at a build (ADR 0091).
+  registerCoreSteps(CMS, konzilo.languages ?? []);
   registerStartPage(CMS, config);
   registerServices(CMS, config, konzilo.services);
   if (konzilo.preview) {
