@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - An SVG whose style is too complex for the optimiser, SVGO, to get through, such as one whose selectors nest a thousand deep, is refused with that reason, as the intake's other refusals of an SVG are, rather than stopping the build or the preview that takes it in (ADR 0023). Thomas may veto: any failure of the optimiser refused with that one reason.
+- The live preview's toolbar no longer follows the pointer after a moment is chosen in its drop-down. A press on the drop-down, or on any other control of the bar's own, starts no drag; a move with no button held ends a drag whose release the page never heard; and Escape ends a drag and puts the toolbar back where it stood when the drag began (ADR 0032).
 
 ### Security
 

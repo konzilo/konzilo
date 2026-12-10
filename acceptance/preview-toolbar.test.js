@@ -135,6 +135,15 @@ describe('the toolbar in the preview\'s tab', () => {
         for (let step = 1; step <= 10; step += 1) await page.mouse.move(inside(from.x + (dx * step) / 10, width), inside(from.y + (dy * step) / 10, height));
         await page.mouse.up();
       };
+      // The release of the press that comes next, taken before the page hears it, as a drop-down's
+      // own list of options takes it where the list opens over the page.
+      const releaseTaken = (page) => page.evaluate(() => {
+        window.addEventListener('pointerup', (event) => event.stopImmediatePropagation(), { capture: true, once: true });
+      });
+      const middleOf = async (locator) => {
+        const box = await locator.boundingBox();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      };
       // The moment the toolbar names, once the page has settled on it: a page shown at another
       // tab's moment asks for itself again at its own.
       const namesMoment = async (page, value) => {
@@ -203,6 +212,100 @@ describe('the toolbar in the preview\'s tab', () => {
           const visited = await barBox(again);
           near(visited.x, after.x, 'at another visit, across');
           near(visited.y, after.y, 'at another visit, down');
+        } finally {
+          await context.close();
+        }
+      });
+
+      test('is followed by its link on a press that moves less than a drag', async () => {
+        const { context, page } = await opened();
+        try {
+          await at(page);
+          const from = await middleOf(toolbar(page).getByRole('link', { name: 'Edit this page' }));
+          await page.mouse.move(from.x, from.y);
+          await page.mouse.down();
+          await page.mouse.move(from.x + 2, from.y + 1);
+          await page.mouse.up();
+          await page.waitForURL(`${adminOrigin}/#/collections/pages/entries/aaaaaaaaaaaa`);
+        } finally {
+          await context.close();
+        }
+      });
+
+      // A drop-down's list takes the release of the press that opened it, and the page never hears
+      // it: a press on a control of the bar's own starts no drag.
+      test('starts no drag from its drop-down: with a moment chosen, a move with no button down leaves it where it was', async () => {
+        const { context, page } = await opened();
+        try {
+          await at(page);
+          const start = await barBox(page);
+          const choice = toolbar(page).getByRole('combobox', { name: 'The site at' });
+          const from = await middleOf(choice);
+          await page.mouse.move(from.x, from.y);
+          await releaseTaken(page);
+          await page.mouse.down();
+          await page.mouse.up();
+          await choice.selectOption('2099-01-01T00:00:00Z');
+          await page.mouse.move(from.x - 200, from.y - 300, { steps: 10 });
+          const after = await barBox(page);
+          near(after.x, start.x, 'across');
+          near(after.y, start.y, 'down');
+          assert.equal(await choice.inputValue(), '2099-01-01T00:00:00Z');
+        } finally {
+          await context.close();
+        }
+      });
+
+      test('ends a press whose release it never heard at the next move with no button down', async () => {
+        const { context, page } = await opened();
+        try {
+          await at(page);
+          const start = await barBox(page);
+          const from = await middleOf(toolbar(page).getByText('Draft'));
+          await page.mouse.move(from.x, from.y);
+          await releaseTaken(page);
+          await page.mouse.down();
+          await page.mouse.up();
+          await page.mouse.move(from.x - 200, from.y - 300, { steps: 10 });
+          const after = await barBox(page);
+          near(after.x, start.x, 'across');
+          near(after.y, start.y, 'down');
+          // And it is dragged as before.
+          await dragged(page, -100, -100);
+          near((await barBox(page)).x, start.x - 100, 'dragged after');
+        } finally {
+          await context.close();
+        }
+      });
+
+      test('is put back where a drag began by Escape, which ends the drag', async () => {
+        const { context, page } = await opened();
+        try {
+          await at(page);
+          const start = await barBox(page);
+          const from = await middleOf(toolbar(page).getByText('Draft'));
+          await page.mouse.move(from.x, from.y);
+          await page.mouse.down();
+          await page.mouse.move(from.x - 150, from.y - 200, { steps: 10 });
+          near((await barBox(page)).y, start.y - 200, 'dragged');
+          await page.keyboard.press('Escape');
+          const back = await barBox(page);
+          near(back.x, start.x, 'back, across');
+          near(back.y, start.y, 'back, down');
+          await page.mouse.move(from.x - 300, from.y - 300, { steps: 10 });
+          await page.mouse.up();
+          near((await barBox(page)).y, start.y, 'no longer dragged');
+          await page.reload();
+          await toolbar(page).getByText('Draft').waitFor();
+          near((await barBox(page)).y, start.y, 'kept where it began');
+          // A press on its link that Escape ends follows nothing.
+          const link = await middleOf(toolbar(page).getByRole('link', { name: 'Edit this page' }));
+          await page.mouse.move(link.x, link.y);
+          await page.mouse.down();
+          await page.keyboard.press('Escape');
+          await page.mouse.up();
+          await page.waitForTimeout(300);
+          assert.equal(page.url(), `${preview}/one/`);
         } finally {
           await context.close();
         }
@@ -298,8 +401,10 @@ describe('the toolbar in the preview\'s tab', () => {
             reached = await focused() === 'moment';
           }
           assert.ok(reached, 'Tab reaches the list');
+          const resting = await barBox(page);
           await choice.selectOption('2099-01-01T00:00:00Z');
           assert.equal(page.url(), `${preview}/one/`, 'choosing alone takes the reader nowhere');
+          near((await barBox(page)).y, resting.y, 'where it was, with a moment chosen');
           await page.keyboard.press(engine === 'webkit' ? 'Alt+Tab' : 'Tab');
           assert.equal(await focused(), 'Show');
           await Promise.all([page.waitForEvent('load'), page.keyboard.press('Enter')]);
@@ -359,7 +464,7 @@ describe('the toolbar in the preview\'s tab', () => {
             }
             await toolbar(page).getByText('Draft').evaluate((says, [start, by]) => {
               const bar = says.parentElement;
-              const send = (type, x, y) => bar.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, button: type === 'pointermove' ? -1 : 0, clientX: x, clientY: y }));
+              const send = (type, x, y) => bar.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y }));
               send('pointerdown', start.x, start.y);
               for (let step = 1; step <= 10; step += 1) send('pointermove', start.x + (by.dx * step) / 10, start.y + (by.dy * step) / 10);
               send('pointerup', start.x + by.dx, start.y + by.dy);
@@ -377,6 +482,15 @@ describe('the toolbar in the preview\'s tab', () => {
           await page.touchscreen.tap(left.x + left.width / 2, left.y + left.height / 2);
           await handle(page).waitFor();
           near((await barBox(page)).x, 16, 'back by the left edge');
+          // A tap on the drop-down starts no drag, and a moment is chosen in it.
+          const resting = await barBox(page);
+          const choice = toolbar(page).getByRole('combobox', { name: 'The site at' });
+          const list = await middleOf(choice);
+          await page.touchscreen.tap(list.x, list.y);
+          await choice.selectOption('2099-01-01T00:00:00Z');
+          assert.equal(await choice.inputValue(), '2099-01-01T00:00:00Z');
+          await page.mouse.move(list.x + 40, list.y - 200, { steps: 5 });
+          near((await barBox(page)).y, resting.y, 'where it was, with a moment chosen');
           // A tap on its link follows it.
           const link = await toolbar(page).getByRole('link', { name: 'Edit this page' }).boundingBox();
           await page.touchscreen.tap(link.x + link.width / 2, link.y + link.height / 2);
