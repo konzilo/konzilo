@@ -12,6 +12,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A post, a term's page, an other address or a redirect rule at the admin path is refused, naming the address, by the build, on the *Redirects* page and from *Addresses not found*, which offers no rule there.
 - Thomas may veto (ADR 0093): the key's name, `adminPath`, and `false` to switch it off; `302` rather than `307`, with `Cache-Control: no-store`; the path at the root and under every prefix, matched exactly and in its case, with and without its last slash, its query left behind; the editor's address the web server's own, `KONZILO_ADMIN_ORIGIN`, as the root of Forgejo's host already leads there; a path of one segment of `a` to `z` in lowercase, digits, hyphens and underscores, and one that the core reserves, a type's feed, the search page or a language's prefix refused in the description.
 
+### Fixed
+
+- An SVG whose style is too complex for the optimiser, SVGO, to get through, such as one whose selectors nest a thousand deep, is refused with that reason, as the intake's other refusals of an SVG are, rather than stopping the build or the preview that takes it in (ADR 0023). Thomas may veto: any failure of the optimiser refused with that one reason.
+
+### Security
+
+- The optimiser an uploaded SVG goes through reads the selectors of its style with `css-what` 8.1.0, past three advisories in 7.0.0: a structural delimiter in a selector accepted and written out again, and a selector nested deeply enough to exhaust the call stack as it is read or written (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff). The masters it makes are the same as before. Thomas may veto: `css-what` and `css-select`, the selector engine SVGO reaches it through, held at 8.1.0 and 7.0.0 by the core's overrides, until an SVGO release asks for them itself.
+
 ## [0.36.0] – 2026-12-10
 
 ### Added
