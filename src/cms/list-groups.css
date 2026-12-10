@@ -1,0 +1,8 @@
+/* The line before each list group of the editor's own pages in Sveltia's page switcher (ADR 0092),
+   Sveltia's own divider, drawn as Sveltia draws one in a toolbar, the height of its row less 4px
+   above and below: the switcher's row is centred, so a height of 100% would come to nothing. */
+.sui.toolbar .sui.divider.konzilo-page-line[aria-orientation] {
+  align-self: stretch;
+  height: auto;
+  margin: 4px;
+}
