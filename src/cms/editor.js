@@ -50,6 +50,7 @@ import { registerUsers } from './users/register.js';
 import { registerServices } from './services/register.js';
 import { registerShares, registerSharesPage } from './shares/register.js';
 import { registerSteps } from './steps/register.js';
+import { shownInGroups } from './list-groups.js';
 import { giveGoOnWords } from './second-factor-set-up.js';
 import { notedMoments, zoneNote } from './time-zone.js';
 import { chosenLanguage, followSite, languageChanged, languageTag, loadedWith, say, useInterfaceLanguage } from './interface-language.js';
@@ -80,6 +81,10 @@ function start() {
   const config = notedAlike(notedMoments(given, zoneNote(konzilo.timeZone)));
   // The words of the editor's choice of where the preview stands, which the patched menu reads.
   globalThis.__KONZILO_VIEW_WORDS__ = { beside: say('preview.viewBeside'), window: say('preview.viewWindow'), toggle: say('preview.viewToggle'), off: say('preview.viewOff') };
+  // The list of collections in its list groups, each under its heading, with the collections shown
+  // to the person in it, which the patched list reads as it draws (list-groups.js, ADR 0092).
+  const collectionGroups = konzilo.collectionGroups.map(({ name, collections }) => ({ name, members: collections }));
+  globalThis.__KONZILO_COLLECTION_GROUPS__ = (shown) => shownInGroups(collectionGroups, shown);
   // Whether the site is in several languages, where the menu's *off* leaves the second pane to
   // another language's form instead of taking it away (ADR 0064).
   globalThis.__KONZILO_SEVERAL_LANGUAGES__ = Boolean(config.i18n);

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The editor's list of collections is shown in five groups, each under a heading of its own, *Content* (the post types with an address), *Inserts* (the post types without one), *Terms* (the taxonomies, Authors among them), *Libraries* (the image library and the document library) and *Settings* (the site's settings and the menus), in that order, by the same rule on every site, with the collections in each in the order they had (ADR 0092). A screen reader hears each heading as its group's name. A group with nothing in it is left out, so a site with no type without an address shows no *Inserts*. The headings are in the editor's interface language, *Innehåll*, *Inslag*, *Termer*, *Bibliotek* and *Inställningar* in Swedish. Thomas may veto: the groups the core's alone, with no group of a site's own; a group with nothing to open left out, heading and all; the order within a group the one it had; the heading Sveltia's own small and muted label of a group, which names the group for a screen reader as WAI-ARIA names a group in a tree, rather than a heading of its own, which a tree may not hold.
+
 ### Fixed
 
 - An SVG whose style is too complex for the optimiser, SVGO, to get through, such as one whose selectors nest a thousand deep, is refused with that reason, as the intake's other refusals of an SVG are, rather than stopping the build or the preview that takes it in (ADR 0023). Thomas may veto: any failure of the optimiser refused with that one reason.

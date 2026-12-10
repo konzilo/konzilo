@@ -60,11 +60,11 @@ for (const name of files.filter((one) => one !== `${SOURCE_LANGUAGE}.json`)) {
 // the Purge a passage page's, a scheduled post's triggers', the Addresses not found page's, the
 // Searches without results page's, the
 // Redirects page's, the Feeds page's, the Sources page's, the Services form's check at Save, the Share links field's,
-// the Users page's, the Privacy texts page's and the link beside a recovery key that goes on to the editor,
+// the Users page's, the Privacy texts page's, the list groups' headings and the link beside a recovery key that goes on to the editor,
 // names each text whole, as `say('body.loading')`, so that a name it asks for and the source can
 // be held side by side: a name the source lacks would throw in the editor, and a text no code
 // names is dead.
-const EDITOR_AREAS = ['body', 'image', 'document', 'structure', 'preview', 'publishing', 'submissions', 'mail', 'personalData', 'violations', 'parts', 'authors', 'groups', 'lock', 'history', 'deleted', 'passage', 'schedule', 'notFound', 'searchesWithoutResults', 'redirects', 'datasets', 'feeds', 'sources', 'serviceCheck', 'shares', 'users', 'privacyTexts', 'signIn'];
+const EDITOR_AREAS = ['body', 'listGroups', 'image', 'document', 'structure', 'preview', 'publishing', 'submissions', 'mail', 'personalData', 'violations', 'parts', 'authors', 'groups', 'lock', 'history', 'deleted', 'passage', 'schedule', 'notFound', 'searchesWithoutResults', 'redirects', 'datasets', 'feeds', 'sources', 'serviceCheck', 'shares', 'users', 'privacyTexts', 'signIn'];
 const editorCode = fileURLToPath(new URL('../src/cms/', import.meta.url));
 const namedInCode = () => {
   const name = new RegExp(String.raw`(['"\`])((?:${EDITOR_AREAS.join('|')})\.[a-zA-Z0-9.-]+)\1`, 'g');
