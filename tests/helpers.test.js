@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { authorsOf, builtInType, countOf, legalPages, longDate, longMoment, metaLine, oneLine, ordered, postalAddress, summary, termPath } from '@kntnt/konzilo/astro/helpers';
+import { authorsOf, builtInType, countOf, countryName, legalPages, longDate, longMoment, metaLine, oneLine, ordered, postalAddress, summary, termPath } from '@kntnt/konzilo/astro/helpers';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -68,16 +68,30 @@ test('termPath writes a term after its parents', async () => {
   assert.deepEqual(shown, ['Food', 'Food › Fruit', 'Food › Fruit › Apples & pears', 'Loop']);
 });
 
-test('postalAddress writes a publisher\'s address on one line from what is filled', () => {
+test('postalAddress writes a publisher\'s address on one line from what is filled, its country by name in the page\'s language', () => {
   const publishers = [
-    { street: 'Storgatan 1', postalCode: '111 22', locality: 'Stockholm', country: 'Sverige' },
+    { street: 'Storgatan 1', postalCode: '111 22', locality: 'Stockholm', country: 'SE' },
     { street: 'Storgatan 1', locality: 'Stockholm' },
-    { postalCode: '111 22', country: 'Sverige' },
+    { postalCode: '111 22', country: 'SE' },
     { street: '  ', postalCode: '', locality: ' Lund ', country: undefined },
     {},
   ];
-  const shown = publishers.map((publisher) => postalAddress(publisher));
+  const shown = publishers.map((publisher) => postalAddress(publisher, 'sv-SE'));
   assert.deepEqual(shown, ['Storgatan 1, 111 22 Stockholm, Sverige', 'Storgatan 1, Stockholm', '111 22, Sverige', 'Lund', '']);
+  assert.equal(postalAddress(publishers[0], 'en-GB'), 'Storgatan 1, 111 22 Stockholm, Sweden', 'the same code by its English name on an English page');
+  assert.equal(postalAddress({ locality: 'Oslo', country: 'NO' }, 'de-DE'), 'Oslo, Norwegen', 'in any language Intl names countries in');
+});
+
+test('postalAddress shows a country that is no code as it is written, and needs the page\'s language', () => {
+  assert.equal(postalAddress({ locality: 'Göteborg', country: ' Sverige ' }, 'sv-SE'), 'Göteborg, Sverige', 'a name kept from before the upgrade');
+  assert.throws(() => postalAddress({ country: 'SE' }), /postalAddress\(\)/);
+});
+
+test('countryName names a country\'s code in the page\'s language, and gives what is no code back as it is', () => {
+  assert.equal(countryName('NO', 'sv-SE'), 'Norge');
+  assert.equal(countryName('NO', 'en-GB'), 'Norway');
+  assert.equal(countryName('Norge', 'en-GB'), 'Norge');
+  assert.throws(() => countryName('NO'), /countryName\(\) take/);
 });
 
 test('oneLine writes a text of lines on one line', () => {
@@ -260,8 +274,8 @@ describe('metaLine writes a post\'s meta line by its type\'s format in the page\
   });
 
   test('says what it takes for the page\'s language, naming itself, when it is given none', async () => {
-    await assert.rejects(metaLine(article(), undefined, { site: siteDescription(declared), settings: formats('By {authors}'), getEntries, getEntry, getCollection }), /metaLine\(\) take/);
-    assert.throws(() => longDate(new Date(), undefined), /longDate\(\), longMoment\(\), ordered\(\), documentOf\(\) and metaLine\(\) take the page's language/);
+    await assert.rejects(metaLine(article(), undefined, { site: siteDescription(declared), settings: formats('By {authors}'), getEntries, getEntry, getCollection }), /metaLine\(\), postalAddress\(\) and countryName\(\) take/);
+    assert.throws(() => longDate(new Date(), undefined), /longDate\(\), longMoment\(\), ordered\(\), documentOf\(\), metaLine\(\), postalAddress\(\) and countryName\(\) take the page's language/);
   });
 
   test('gives the last change only where it is on a later day than the date', async () => {

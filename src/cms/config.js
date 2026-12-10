@@ -28,7 +28,8 @@ import { AUTHORS_WIDGET } from './authors/widget.js';
 import { POSTS_WIDGET } from './posts/widget.js';
 import { SCHEMA_WIDGET, SLUG_WIDGET, TEXT_WIDGET } from './parts/widgets.js';
 import { TRANSLATED_SETTING } from './settings/given-once.js';
-import { inCatalogue, labelIn, labelInPhrase, localeTextIn, text } from '../catalogues.js';
+import { inCatalogue, interfaceLanguageTag, labelIn, labelInPhrase, localeTextIn, text } from '../catalogues.js';
+import { COUNTRY, countryOptions } from '../format/countries.js';
 import { BODY_WIDGET } from './body/widget.js';
 import { PUBLISHING_WIDGET } from './publishing/widget.js';
 import { SHARES_FIELD, SHARES_WIDGET } from './shares/widget.js';
@@ -246,6 +247,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
           const options = setting.optionLabels ? setting.options.map((value) => ({ value, label: labelShown(setting.optionLabels[value]) })) : setting.options;
           return { ...common, ...given, widget: 'select', options };
         }
+        // A country is chosen among every country, each named in the interface language and
+        // ordered by that name, and stored as its two-letter code (format/countries.js).
+        if (setting.control === COUNTRY) return { ...common, ...given, widget: 'select', options: countryOptions(interfaceLanguageTag(interfaceLanguage)) };
         return { ...common, ...given, widget: setting.control === 'textarea' ? 'text' : 'string' };
     }
   };

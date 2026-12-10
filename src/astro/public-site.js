@@ -90,5 +90,5 @@ export function publicSite(url = null) {
 export function languageTagOf(language) {
   if (language instanceof URL) return publicSite(language).languageTag;
   if (typeof language === 'string' && language !== '') return languageTag(language);
-  throw new Error('longDate(), longMoment(), ordered(), documentOf() and metaLine() take the page\'s language as its address, Astro.url, or a language tag, such as sv-SE');
+  throw new Error('longDate(), longMoment(), ordered(), documentOf(), metaLine(), postalAddress() and countryName() take the page\'s language as its address, Astro.url, or a language tag, such as sv-SE');
 }

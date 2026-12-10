@@ -68,8 +68,7 @@
           },
           "country": {
             "type": "string",
-            "control": "text",
-            "translated": true
+            "control": "country"
           },
           "email": {
             "type": "string",

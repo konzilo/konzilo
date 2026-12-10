@@ -314,7 +314,7 @@ describe('the site template, built by Astro', () => {
   test('shows the publisher\'s name, organisation number, postal address, email, VAT number, trade register and supervisory authority in every page\'s footer, after the footer text', () => {
     const publisher = {
       name: 'Lantern Bay AB', organisationNumber: '556677-8899', vatNumber: 'SE556677889901', tradeRegister: demoPublisher.tradeRegister,
-      supervisoryAuthority: 'Finansinspektionen\nBox 7821\n103 97 Stockholm', street: 'Harbour Road 1', postalCode: '123 45', locality: 'Lantern Bay', country: 'Sweden',
+      supervisoryAuthority: 'Finansinspektionen\nBox 7821\n103 97 Stockholm', street: 'Harbour Road 1', postalCode: '123 45', locality: 'Lantern Bay', country: 'SE',
       email: 'hello@example.com', telephone: '+46 8 123 456',
     };
     const page = build(repository, { title: 'Lantern', logo: null, icon: null }, { settings: { search: { publisher } } });

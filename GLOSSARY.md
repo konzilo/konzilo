@@ -194,7 +194,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Build log**: The file where each build adds one line of JSON as it ends. _Avoid_: build history.
 
-**Migration step**: A module of a site's own, in Swedish *migreringssteg*, numbered, in `migrations/` of its repository, that brings the site's content from the shape the code before it read to the shape the code with it reads; every copy runs each step it has not run yet at its first build with the new code, over every current source file, saved as one save by `migrator`, and records the step reached in its source's `migrations.json`. It goes forward only. _Avoid_: migration (alone, which also names Forgejo's and the service's own), upgrade, schema change.
+**Migration step**: A module of a site's own, in Swedish *migreringssteg*, numbered, in `migrations/` of its repository, that brings the site's content from the shape the code before it read to the shape the code with it reads; every copy runs each step it has not run yet at its first build with the new code, over every current source file, saved as one save by `migrator`, and records the step reached in its source's `migrations.json`. It goes forward only. The core has steps of its own, which bring forward what a release of the core changes the shape of, such as the publisher's country, run at every build before the site's, in the same save, with no record. _Avoid_: migration (alone, which also names Forgejo's and the service's own), upgrade, schema change.
 
 **Mass-deletion guard**: The stop of a build that would take more than half of a site's posts off it, or of a dataset's rows, and more than one, until confirmed by its code; a data source's run that would withdraw more than half of its posts, or remove more than half of a dataset's rows, is held in the same way until an Admin confirms it, which is also the build's yes for what it removes. _Avoid_: deletion limit.
 
@@ -374,7 +374,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Metadata template**: Text with variables, edited by an Admin, that decides a page's title tag, description or sharing tags. _Avoid_: SEO template.
 
-**Publisher**: The organisation or person behind a site, entered once, its place, country, trade register and supervisory authority in each language on a site in several. _Avoid_: owner.
+**Publisher**: The organisation or person behind a site, entered once, its place, trade register and supervisory authority in each language on a site in several, and its country chosen from a list, held as its two-letter code. _Avoid_: owner.
 
 **Search and sharing fields**: The values with which an editor departs, for one post, from its type's templates. _Avoid_: SEO box.
 

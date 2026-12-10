@@ -309,6 +309,61 @@ describe('a build with migration steps', () => {
     assert.match(record.reason.values.detail, /migrations\/hosts\.txt is a link/);
     assert.equal(site.head(), head);
   });
+
+  // The core's own step (src/migrations/core-steps.js): the publisher's country, once a text in each
+  // language, becomes its two-letter code, one in every language, at the first build with the core
+  // that holds it, in the migrator's save, whether or not the site has steps of its own; what no name
+  // gives is left empty and named in the build's warnings and the save's message.
+  describe('the core\'s step for the publisher\'s country', () => {
+    const settings = (country) => `${JSON.stringify({ title: 'The Lantern', search: { publisher: { name: 'The Lantern AB', locality: 'Gothenburg', country } } }, null, 2)}\n`;
+    const country = (site) => JSON.parse(site.shown('main', 'settings.json')).search.publisher.country;
+
+    test('turns a name into its code at the first build, saved by the migrator, and never again', async () => {
+      const site = newSite({ 'stories/aaaaaaaaaaaa.md': story('quay'), 'settings.json': settings('Sweden') });
+      const record = await site.build();
+      assert.equal(record.reason, null);
+      assert.equal(site.saves.length, 1);
+      assert.deepEqual(site.saves[0].paths, ['settings.json'], 'the record of the site\'s steps is the site\'s own');
+      assert.match(site.saves[0].message, /publisher-country/);
+      assert.equal(country(site), 'SE');
+      assert.equal(JSON.parse(site.shown('main', 'settings.json')).search.publisher.locality, 'Gothenburg', 'and the rest as it was');
+      assert.match(site.published('settings.json'), /"country": "SE"/);
+      assert.deepEqual(record.warnings, []);
+      await site.build();
+      assert.equal(site.saves.length, 1, 'a code is left as it is');
+    });
+
+    test('turns each language\'s name into the one code they give, stored once, beside the site\'s own steps in one save', async () => {
+      const site = newSite({ 'stories/en-GB/aaaaaaaaaaaa.md': story('quay', { place: 'Gothenburg, Sweden' }), 'settings.json': settings({ en_GB: 'Sweden', sv_SE: ' sverige ' }) }, { '0001-split-place.js': SPLIT }, inTwo);
+      const record = await site.build();
+      assert.equal(record.reason, null);
+      assert.equal(site.saves.length, 1);
+      assert.deepEqual(site.saves[0].paths.sort(), ['migrations.json', 'settings.json', 'stories/en-GB/aaaaaaaaaaaa.md']);
+      assert.match(site.saves[0].message, /publisher-country/);
+      assert.match(site.saves[0].message, /0001-split-place/);
+      assert.equal(country(site), 'SE');
+    });
+
+    for (const [what, given, values] of [
+      ['a name that gives no code', 'Lantern Bay', 'Lantern Bay'],
+      ['two languages that give different codes', { en_GB: 'Norway', sv_SE: 'Sverige' }, 'Norway’ and ‘Sverige'],
+    ]) {
+      test(`leaves the country empty for ${what}, naming it in the build's warnings and the save's message`, async () => {
+        const site = newSite({ 'stories/en-GB/aaaaaaaaaaaa.md': story('quay'), 'settings.json': settings(given) }, {}, inTwo);
+        const record = await site.build();
+        assert.equal(record.reason, null);
+        assert.equal(site.saves.length, 1);
+        assert.equal(country(site), undefined);
+        assert.equal(JSON.parse(site.shown('main', 'settings.json')).search.publisher.name, 'The Lantern AB');
+        const warning = record.warnings.find(({ name }) => name === 'migration.publisher-country');
+        assert.ok(warning, JSON.stringify(record.warnings));
+        assert.equal(warning.setting, 'search.publisher.country');
+        assert.equal(warning.file, 'settings.json');
+        assert.match(warning.reason, new RegExp(values));
+        assert.match(site.saves[0].message, new RegExp(values));
+      });
+    }
+  });
 });
 
 describe('the steps\' failures as a build names them', () => {

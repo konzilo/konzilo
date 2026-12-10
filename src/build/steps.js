@@ -13,7 +13,8 @@ import { dirname, join } from 'node:path';
 import { saveAgain } from '../forgejo-saves.js';
 import { sourceFilesIn } from '../intake/content-folder.js';
 import { stopReason, STOPPED_BY_GUARD } from '../intake/guard.js';
-import { failure } from '../intake/words.js';
+import { failure, named, say } from '../intake/words.js';
+import { coreSteps } from '../migrations/core-steps.js';
 import { lastStep, reachedIn, recordText, STEPS_RECORD, StepsRefused } from '../migrations/steps.js';
 
 // Why a build that ran the steps made no release, by the step and the file, or by why their
@@ -26,11 +27,26 @@ const stepsStopped = (steps, reason) => failure('failure.migration-stopped', { s
 const stepsAhead = (reached, highest) => failure('failure.migration-ahead', { reached, highest });
 const stepsRefused = (detail) => failure('failure.migration-steps', { detail });
 
+// The source's settings, which the core's steps bring forward.
+const SETTINGS = 'settings.json';
+
 // Whether the last build's record had the file refused already, which a step then did not do.
 const refusedBefore = (previous, file) => (previous?.posts?.[file]?.refusals?.length ?? 0) > 0 || (previous?.refusals ?? []).some((one) => one.file === file);
 
-// The message of the steps' save, naming each step run.
-const messageOf = (names) => `Bring the content forward by migration ${names.length === 1 ? 'step' : 'steps'} ${names.join(', ')}`;
+// The message of the steps' save, naming each step run, the core's (core-steps.js) and the site's,
+// and, below, what the core's steps could not bring forward, `notes`, in British English.
+const messageOf = (core, own, notes) => {
+  const by = [
+    ...(core.length === 0 ? [] : [`the core's migration ${core.length === 1 ? 'step' : 'steps'} ${core.join(', ')}`]),
+    ...(own.length === 0 ? [] : [`migration ${own.length === 1 ? 'step' : 'steps'} ${own.join(', ')}`]),
+  ];
+  const head = `Bring the content forward by ${by.join(' and ')}`;
+  return notes.length === 0 ? head : `${head}\n\n${notes.map(({ setting, reason }) => `${setting}: ${reason}`).join('\n')}`;
+};
+
+// What a core's step could not bring forward, as a warning of the build, naming the file and the
+// setting, as the intake names one (named()).
+const noteOf = ({ file, setting, name, values }) => named({ file, setting, reason: say(name, values) });
 
 // `runner`: the site's steps, as stepRunner() gives them. `site()`: the site description of the code
 // in use, as checked. `check(changed)`: what the intake refuses with `changed`, each { path, text },
@@ -38,9 +54,14 @@ const messageOf = (names) => `Bring the content forward by migration ${names.len
 // commit of `files`, each { path, text, sha }, `sha` the version it was read at, null for a file to
 // make, giving { saved: true }, or { conflict: true } where another save came first.
 //
+// The core's own steps (core-steps.js) run first, at every build, over the settings alone where the
+// site's steps have nothing to run, and their changes go in the same save; the record of the step
+// reached is the site's steps' alone.
+//
 // Gives a function of { folder, versions, previous }, the source's checkout, each file's version in
 // it and the last build's record, which gives { ran: false } where there is no step to run,
-// { saved: true } once the steps' save is made, { conflict: true } where another save came first,
+// { saved: true, warnings } once the steps' save is made, `warnings` what the core's steps could
+// not bring forward, as the intake's warnings are, { conflict: true } where another save came first,
 // which a build meets by running the steps again over the source as it then stands, or { failure },
 // why the build makes no release.
 export function contentSteps({ runner, site, check, save }) {
@@ -55,32 +76,46 @@ export function contentSteps({ runner, site, check, save }) {
       throw error;
     }
     const highest = lastStep(steps);
-    if (reached === highest) return { ran: false };
     if (reached > highest) return { failure: stepsAhead(reached, highest) };
-    const files = sourceFilesIn(folder).map(({ path, contents }) => ({ path, text: contents, from: reached }));
-    let forwarded;
-    try {
-      forwarded = await runner.forward(files, site());
-    } catch (error) {
-      if (error instanceof StepsRefused) return { failure: stepsRefused(error.message) };
-      throw error;
+    const own = reached < highest;
+    const settingsFile = join(folder, SETTINGS);
+    const files = own
+      ? sourceFilesIn(folder).map(({ path, contents }) => ({ path, text: contents, from: reached }))
+      : existsSync(settingsFile) ? [{ path: SETTINGS, text: readFileSync(settingsFile, 'utf8'), from: reached }] : [];
+    const core = coreSteps(files, site());
+    if (!own && core.changed.length === 0) return { ran: false };
+    const given = files.map((file, at) => ({ ...file, text: core.changed.find((one) => one.at === at)?.text ?? file.text }));
+    let forwarded = { changed: [] };
+    if (own) {
+      try {
+        forwarded = await runner.forward(given, site());
+      } catch (error) {
+        if (error instanceof StepsRefused) return { failure: stepsRefused(error.message) };
+        throw error;
+      }
+      if (forwarded.failed) return { failure: stepFailed(forwarded.failed) };
     }
-    if (forwarded.failed) return { failure: stepFailed(forwarded.failed) };
-    const ran = steps.filter(({ number }) => number > reached).map(({ name }) => name);
-    if (forwarded.changed.length > 0) {
-      const changedBy = new Map(forwarded.changed.map(({ path, by }) => [path, by.at(-1)]));
-      const refusals = await check(forwarded.changed);
+    // Each file changed, by the core's steps, the site's, or both, with its text at the end and the
+    // steps that changed it, in order.
+    const changed = new Map(core.changed.map(({ path, text, by }) => [path, { path, text, by }]));
+    for (const { path, text, by } of forwarded.changed) changed.set(path, { path, text, by: [...(changed.get(path)?.by ?? []), ...by] });
+    const coreRan = [...new Set(core.changed.flatMap(({ by }) => by))];
+    const ownRan = own ? steps.filter(({ number }) => number > reached).map(({ name }) => name) : [];
+    if (changed.size > 0) {
+      const changedBy = new Map([...changed.values()].map(({ path, by }) => [path, by.at(-1)]));
+      const refusals = await check([...changed.values()]);
       const stopped = refusals.find(({ stopped }) => stopped);
-      if (stopped) return { failure: stepsStopped(ran, stopped.reason) };
+      if (stopped) return { failure: stepsStopped([...coreRan, ...ownRan], stopped.reason) };
       const refused = refusals.find(({ file }) => changedBy.has(file) && !refusedBefore(previous, file));
       if (refused) return { failure: stepRefused(changedBy.get(refused.file), refused.file, refused) };
     }
+    const warnings = core.notes.map(noteOf);
     const changes = [
-      ...forwarded.changed.map(({ path, text }) => ({ path, text, sha: versions[path] ?? null })),
-      { path: STEPS_RECORD, text: recordText(highest), sha: versions[STEPS_RECORD] ?? null },
+      ...[...changed.values()].map(({ path, text }) => ({ path, text, sha: versions[path] ?? null })),
+      ...(own ? [{ path: STEPS_RECORD, text: recordText(highest), sha: versions[STEPS_RECORD] ?? null }] : []),
     ];
-    const answer = await save({ files: changes, message: messageOf(ran) });
-    return answer.conflict ? { conflict: true } : { saved: true };
+    const answer = await save({ files: changes, message: messageOf(coreRan, ownRan, warnings) });
+    return answer.conflict ? { conflict: true } : { saved: true, warnings };
   };
 }
 

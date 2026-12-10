@@ -72,7 +72,7 @@ const settings = (await siteSettings(Astro.url)) ?? {};
 const main = (await siteMenu('main', Astro.url)) ?? [];
 const siteTitle = settings.title ?? '';
 const publisher = settings.search?.publisher ?? {};
-const postalAddress = postalAddressOf(publisher);
+const postalAddress = postalAddressOf(publisher, Astro.url);
 const supervisoryAuthority = oneLine(publisher.supervisoryAuthority);
 const legalPages = chosenLegalPages(settings).map((page) => ({ ...page, items: [] }));
 const { frame } = pageTexts(Astro.url);

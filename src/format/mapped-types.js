@@ -25,6 +25,7 @@
 // This module imports nothing but the rule data and the kinds of fields, none of which reads a
 // file, so that the description's checker, the intake, the build and the editor read it alike.
 
+import { COUNTRY, isCountryCode } from './countries.js';
 import { MOMENT } from './field-kinds.js';
 import rules from './rules.json' with { type: 'json' };
 
@@ -56,8 +57,9 @@ export const isOfficeType = (type) => type?.structuredData?.schema === OFFICE;
 
 // What a field must be to give a property or a part of each kind, as the site description reads
 // it, by the kind's name: a text, a number, a yes or no, a day or a moment, a moment, a select
-// whose options name their schema.org values, a text of countries, a choice of offices, a choice
-// of posts, or the core's featured image. `offices(field)` says whether a choice of posts chooses
+// whose options name their schema.org values, a country, by its two-letter code, a field shown as
+// a country or a select whose every option's value is a code, a text of countries, a choice of
+// offices, a choice of posts, or the core's featured image. `offices(field)` says whether a choice of posts chooses
 // among offices alone.
 const FIELD_KINDS = Object.freeze({
   text: { fits: (field) => field.kind === 'meta' && field.type === 'string', is: 'a text' },
@@ -67,6 +69,10 @@ const FIELD_KINDS = Object.freeze({
   day: { fits: (field) => field.type === 'date' || field.type === MOMENT, is: 'a date or a moment' },
   moment: { fits: (field) => field.type === MOMENT, is: `of the type ${MOMENT}` },
   choice: { fits: (field) => field.kind === 'meta' && field.type === 'string' && field.control === 'select', is: 'a select' },
+  country: {
+    fits: (field) => field.kind === 'meta' && field.type === 'string' && (field.control === COUNTRY || (field.control === 'select' && (field.options ?? []).every(isCountryCode))),
+    is: 'a country, a field shown as a country or a select whose every option\'s value is a country\'s two-letter code, such as SE',
+  },
   countries: { fits: (field) => field.kind === 'meta' && field.type === 'string' && field.control !== 'select', is: 'a text' },
   office: { fits: (field, offices) => field.kind === 'post' && offices(field), is: `a choice of posts among types that offer ${OFFICE} alone` },
   people: { fits: (field) => field.kind === 'post', is: 'a choice of posts' },

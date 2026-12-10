@@ -10,7 +10,7 @@
       "street": "Kajen 1",
       "postalCode": "411 04",
       "locality": "Göteborg",
-      "country": "Sverige"
+      "country": "SE"
     },
     "home": {
       "title": "{{ site.title }}",
