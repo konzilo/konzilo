@@ -50,7 +50,7 @@ import { registerUsers } from './users/register.js';
 import { registerServices } from './services/register.js';
 import { registerShares, registerSharesPage } from './shares/register.js';
 import { registerSteps } from './steps/register.js';
-import { menuPages, shownInGroups, switcherPages } from './list-groups.js';
+import { menuPages, shownInGroups, switcherKeys, switcherPages } from './list-groups.js';
 import './list-groups.css';
 import { giveGoOnWords } from './second-factor-set-up.js';
 import { notedMoments, zoneNote } from './time-zone.js';
@@ -87,8 +87,9 @@ function start() {
   const collectionGroups = konzilo.collectionGroups.map(({ name, collections }) => ({ name, members: collections }));
   globalThis.__KONZILO_COLLECTION_GROUPS__ = (shown) => shownInGroups(collectionGroups, shown);
   // The editor's own pages in their list groups, in Sveltia's page switcher and, where it has no
-  // room for them, in its menu, which the patched switcher and menu read as they draw them.
-  globalThis.__KONZILO_PAGE_GROUPS__ = { switcher: switcherPages, menu: menuPages };
+  // room for them, in its menu, which the patched switcher and menu read as they draw them; and the
+  // switcher's keyboard, one toolbar's across its groups, which the patched switcher is given to.
+  globalThis.__KONZILO_PAGE_GROUPS__ = { switcher: switcherPages, menu: menuPages, keys: switcherKeys };
   // Whether the site is in several languages, where the menu's *off* leaves the second pane to
   // another language's form instead of taking it away (ADR 0064).
   globalThis.__KONZILO_SEVERAL_LANGUAGES__ = Boolean(config.i18n);

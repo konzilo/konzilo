@@ -4,25 +4,13 @@
 // what a person may open in each, a group with nothing left out, heading and all (shownInGroups()),
 // through the core's patch of Sveltia's list, each group as Sveltia's own group of options, whose
 // label names it for a screen reader too. The editor's own pages stand in groups of their own,
-// PAGE_GROUPS, in Sveltia's page switcher (switcherPages()) and in its menu (menuPages()).
+// PAGE_GROUPS, in Sveltia's page switcher (switcherPages()), whose keyboard runs across them
+// (switcherKeys()), and in its menu (menuPages()).
 
 import { say } from './interface-language.js';
 
-// Each group's heading in the interface language, by the group's name, named whole for the
-// catalogues' test.
-const HEADINGS = {
-  content: 'listGroups.content',
-  inserts: 'listGroups.inserts',
-  terms: 'listGroups.terms',
-  libraries: 'listGroups.libraries',
-  settings: 'listGroups.settings',
-  publishing: 'listGroups.publishing',
-  forms: 'listGroups.forms',
-  addresses: 'listGroups.addresses',
-  data: 'listGroups.data',
-  privacy: 'listGroups.privacy',
-  people: 'listGroups.people',
-};
+// Each group's heading in the interface language, `listGroups.<group>` in the catalogues.
+const headingOf = (name) => say(`listGroups.${name}`);
 
 // The groups of the list of collections, in their order: the post types with an address, those
 // without, which a template places (inserts), the taxonomies, the image and the document library,
@@ -35,7 +23,7 @@ export const COLLECTION_GROUPS = ['content', 'inserts', 'terms', 'libraries', 's
 export const PAGE_GROUPS = [
   { name: 'publishing', members: ['publishing', 'shares', 'deleted'] },
   { name: 'forms', members: ['submissions', 'mail', 'personal-data'] },
-  { name: 'addresses', members: ['redirects', 'not-found', 'searches-without-results'] },
+  { name: 'addresses-and-search', members: ['redirects', 'not-found', 'searches-without-results'] },
   { name: 'data', members: ['datasets', 'feeds', 'sources'] },
   { name: 'privacy', members: ['privacy-texts', 'consent-records', 'violations', 'purge-passage'] },
   { name: 'people', members: ['users'] },
@@ -55,7 +43,7 @@ export const inGroups = (order, placed) => order
 export function shownInGroups(groups, shown, keyOf = (item) => item.name) {
   const byKey = new Map(shown.map((item) => [keyOf(item), item]));
   return groups
-    .map(({ name, members }) => ({ name, heading: say(HEADINGS[name]), items: members.filter((key) => byKey.has(key)).map((key) => byKey.get(key)) }))
+    .map(({ name, members }) => ({ name, heading: headingOf(name), items: members.filter((key) => byKey.has(key)).map((key) => byKey.get(key)) }))
     .filter(({ items }) => items.length > 0);
 }
 
@@ -87,4 +75,54 @@ export function menuPages(pages, heading) {
     ...(rest.length === 0 ? [] : [{ name: 'rest', heading, items: rest }]),
     ...shownInGroups(PAGE_GROUPS, pages, (page) => page.id),
   ];
+}
+
+// Where a key `key` takes the focus in a run of `count` pages, from the page at `at`, by WAI-ARIA's
+// toolbar (the Authoring Practices): an arrow on to the next page or back to the one before, round
+// from either end to the other, as Sveltia's radio group goes, the left and the right arrow the
+// other way round where the run is written right to left; Home and End to the first and the last.
+// -1 for a key that is not the run's.
+export function pageStep(key, at, count, { rtl = false } = {}) {
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  const on = ['ArrowDown', rtl ? 'ArrowLeft' : 'ArrowRight'];
+  const back = ['ArrowUp', rtl ? 'ArrowRight' : 'ArrowLeft'];
+  if (on.includes(key)) return (at + 1) % count;
+  if (back.includes(key)) return (at - 1 + count) % count;
+  return -1;
+}
+
+// The keyboard of Sveltia's page switcher, `switcher`, the element that holds its run and the list
+// groups after it, each a group of radio buttons: one stop of the Tab key for all of it, the page
+// open or else the first, and the arrow keys, Home and End through every page of every group, as
+// one toolbar's (pageStep()), each page opened as it is reached, as a radio button is chosen. The
+// keys are taken before the group a page stands in sees them, and the stop is set again whenever
+// Sveltia's own groups set theirs, each its own.
+export function switcherKeys(switcher) {
+  const radios = () => [...switcher.querySelectorAll('[role="radio"]')].filter((radio) => !radio.matches('[aria-disabled="true"], [aria-hidden="true"]'));
+  switcher.addEventListener('keydown', (event) => {
+    if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    const pages = radios();
+    const at = pages.findIndex((radio) => radio === event.target);
+    if (at === -1) return;
+    const to = pageStep(event.key, at, pages.length, { rtl: getComputedStyle(event.target).direction === 'rtl' });
+    if (to === -1) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (to === at) return;
+    pages[to].focus();
+    pages[to].click();
+  }, { capture: true });
+  const oneStop = () => {
+    const pages = radios();
+    const stop = pages.find((radio) => radio.contains(document.activeElement))
+      ?? pages.find((radio) => radio.getAttribute('aria-checked') === 'true')
+      ?? pages[0];
+    for (const radio of switcher.querySelectorAll('[role="radio"]')) {
+      const index = String(radio === stop ? 0 : -1);
+      if (radio.getAttribute('tabindex') !== index) radio.setAttribute('tabindex', index);
+    }
+  };
+  new MutationObserver(oneStop).observe(switcher, { subtree: true, childList: true, attributes: true, attributeFilter: ['tabindex', 'aria-checked', 'aria-disabled', 'aria-hidden'] });
+  oneStop();
 }
