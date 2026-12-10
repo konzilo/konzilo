@@ -339,7 +339,18 @@ test('shows the live preview beside the form of every type, those without an add
   const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
   declared.types.callout = { label: 'Callout', plural: 'Callouts', collection: 'callouts', elements: ['paragraph'] };
   const made = cmsConfig(siteDescription(declared), { ...place, preview: 'http://localhost:4404' });
-  assert.deepEqual(made.konzilo.preview, { origin: 'http://localhost:4404', collections: ['articles', 'pages', 'canvases', 'reports', 'callouts'] });
+  assert.deepEqual(made.konzilo.preview, { origin: 'http://localhost:4404', collections: ['articles', 'pages', 'canvases', 'reports', 'callouts'], starts: { en_GB: '/' } });
+});
+
+// The editor's link to the live preview leads elsewhere than a post's form to the start page, in
+// each language under its prefix, the main language's first (ADR 0032, ADR 0042).
+test('gives the link to the live preview the start page of each language, the main language\'s first', () => {
+  const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
+  delete declared.language;
+  declared.languages = ['sv_SE', 'en_GB', 'en_US'];
+  const made = cmsConfig(siteDescription(declared), { ...place, preview: 'http://localhost:4404' });
+  assert.deepEqual(made.konzilo.preview.starts, { sv_SE: '/sv/', en_GB: '/en-gb/', en_US: '/en-us/' });
+  assert.deepEqual(Object.keys(made.konzilo.preview.starts), ['sv_SE', 'en_GB', 'en_US']);
 });
 
 // An insert setting chooses among the posts of its one type without an address, by title, and
@@ -912,7 +923,7 @@ test('says where the live preview is, and which collections have pages to show t
   const given = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: 'http://localhost:3' });
   const withPages = Object.values(description.types).filter((type) => type.address).map((type) => type.collection);
   const { groups: _groups, forms: _forms, search: _search, services: _services, languages: _languages, ...konzilo } = given.konzilo;
-  assert.deepEqual(konzilo, { language: 'en', timeZone: 'UTC', preview: { origin: 'http://localhost:3', collections: withPages }, shares: true });
+  assert.deepEqual(konzilo, { language: 'en', timeZone: 'UTC', preview: { origin: 'http://localhost:3', collections: withPages, starts: { en_GB: '/' } }, shares: true });
   assert.ok(withPages.length > 0);
   const { groups: _none, forms: _taken, search: _searched, services: _declared, languages: _named, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
   assert.deepEqual(without, { language: 'en', timeZone: 'UTC' });

@@ -14,7 +14,7 @@ import { useBodyStyles } from './body/body-styles.js';
 import { useComponents } from './body/components.js';
 import { registerBodyField } from './body/register.js';
 import { registerPreview } from './preview/template.js';
-import { registerOpenInTab } from './preview/open-in-tab.js';
+import { registerLiveLink } from './preview/live-link-register.js';
 import { registerImageField } from './image/register.js';
 import { registerTermImage } from './term-image.js';
 import { registerDocumentLibrary } from './document/register.js';
@@ -146,7 +146,8 @@ function start() {
   registerServices(CMS, config, konzilo.services);
   if (konzilo.preview) {
     registerPreview(CMS, config, konzilo.preview);
-    registerOpenInTab(konzilo.preview);
+    // A link to the live preview on every view, in the same place (ADR 0032).
+    registerLiveLink(konzilo.preview);
   }
   // Share links open on the preview's host, so a copy without one has none to list; one whose
   // server now allows none lists the personal links' records still kept (ADR 0032).

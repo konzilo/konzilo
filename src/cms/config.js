@@ -1012,7 +1012,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // The site's languages, which the settings page's save brings the settings through the core's
       // own migration steps in (settings/register.js, ADR 0091).
       languages: description.languages.map(({ locale, tag }) => ({ locale, tag })),
-      ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).map((type) => type.collection) } }),
+      // The link to the live preview leads elsewhere than a post's form to the start page, in the
+      // editor's language where the site has it, else in the main language, the first (ADR 0032).
+      ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).map((type) => type.collection), starts: Object.fromEntries(description.languages.map(({ locale, prefix }) => [locale, prefix === null ? '/' : `/${prefix}/`])) } }),
       ...(Object.keys(components).length === 0 ? {} : { components }),
       ...(Object.keys(description.forms ?? {}).length === 0 ? {} : { forms: true }),
       // The datasets the site declares, which the *Datasets* page shows and saves (ADR 0077): each
