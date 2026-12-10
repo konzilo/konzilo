@@ -4,7 +4,7 @@
 // retention, all kept in the service and none in Git. Where mail goes to a local copy's mailbox, it
 // says so and links to the mailbox's page. It is React, since that is what Sveltia takes, with its styles on the elements.
 
-import { LINE, TEXT } from '../admin-page.js';
+import { LINE, newTabLink, TEXT } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
 import { momentShown } from '../submissions/client.js';
@@ -139,7 +139,7 @@ export function mailPage({ credential = signedInCredential } = {}) {
     return page(
       h('p', { style: LINE }, say('mail.intro')),
       // Where the mail server in use is a local copy's mailbox (ADR 0003), which keeps each mail.
-      settings.mailbox ? h('p', { style: LINE }, say('mail.mailbox'), ' ', h('a', { href: settings.mailbox, target: '_blank', rel: 'noopener' }, say('mail.mailboxOpen'))) : null,
+      settings.mailbox ? h('p', { style: LINE }, say('mail.mailbox'), ' ', newTabLink(settings.mailbox, say('mail.mailboxOpen'), say('mail.newTab'))) : null,
       settings.failure ? h('p', { role: 'alert', style: { ...LINE, ...PROBLEM } }, say('mail.failure', { at: momentShown(settings.failure.at), reason: failureShown(settings.failure) })) : null,
       h('form', { onSubmit: save, noValidate: true },
         h(Choices, {
