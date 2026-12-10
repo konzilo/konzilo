@@ -13,6 +13,7 @@ import { freeze, interfaceLanguagesNamed, isLinkAddress, isObject, label, onlyKe
 import { addressSteps, DATE_TOKENS, stepsGive, takesSteps } from './format/addresses.js';
 import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STRUCTURED_DATA_TYPE, fieldsWith, relatedPoints } from './format/built-in-types.js';
 import { isMappedKind, MAPPED, MAPPED_KINDS, mappingOf, OPTION_SCHEMA, requiredGroups, STRUCTURED_DATA, withArticle } from './format/mapped-types.js';
+import { COUNTRY } from './format/countries.js';
 import { datasetsOf, DATASETS_FOLDER } from './format/datasets.js';
 import { sourcesOf } from './format/sources.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from './format/documents.js';
@@ -81,10 +82,12 @@ export const TEXT_FIELDS = Object.freeze(['excerpt', 'breadcrumb', 'eyebrow', 'h
 // written as the post's title and current address; the choice of an insert, a
 // published post of the one type without an address the setting names, which
 // a template places, written as the post's title and its content file; and the
-// choice of an image, written as its master's address with its alt text. The
-// content format document names each type (content-format.md).
+// choice of an image, written as its master's address with its alt text. A
+// text shown as a country is the choice of one, written as its two-letter code
+// (format/countries.js). The content format document names each type
+// (content-format.md).
 export const SETTING_TYPES = Object.freeze({
-  string: Object.freeze(['text', 'textarea', 'select']),
+  string: Object.freeze(['text', 'textarea', 'select', COUNTRY]),
   number: Object.freeze(['number']),
   integer: Object.freeze(['number']),
   boolean: Object.freeze(['toggle']),

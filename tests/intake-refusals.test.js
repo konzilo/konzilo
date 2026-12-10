@@ -393,6 +393,7 @@ const cases = {
   'field-value': [() => onePost({ readingTime: { a: 1 } }), { field: 'readingTime' }],
   'value-choice': [() => onePost({ tone: 'quiet' }), { field: 'tone' }],
   'value-integer': [() => onePost({ readingTime: 'many' }), { field: 'readingTime' }],
+  'value-country': [() => withFiles({ 'settings.json': { ...settled, search: { publisher: { country: 'Sweden' } } } }), { setting: 'search.publisher.country' }],
   'value-number': [() => withFiles({ 'settings.json': { ...settled, ratio: 'a half' } }), { setting: 'ratio' }],
   'value-boolean': [() => withFiles({ 'settings.json': { ...settled, open: 'perhaps' } }), { setting: 'open' }],
   'value-date': [() => withFiles({ 'settings.json': { ...settled, opens: 'soon' } }), { setting: 'opens' }],

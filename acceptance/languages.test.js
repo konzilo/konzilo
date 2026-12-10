@@ -12,9 +12,10 @@
 // given some on its report and its article, and one held the same in each is written in the English
 // pane, read-only in the Swedish, and saved into both files. A term's description and its image's
 // alt text are each language's own, read on the author's pages in each engine, and its image is
-// chosen in the English pane, its alt text written in each. The publisher's place, country,
-// register and supervisory authority are written in each language on the settings page, one given
-// once becoming each language's at a save, and each language's footer shows its own. tests/two-languages.test.js holds the same content to the intake
+// chosen in the English pane, its alt text written in each. The publisher's place, register and
+// supervisory authority are written in each language on the settings page, one given once becoming
+// each language's at a save, and each language's footer shows its own, and its country, chosen once,
+// by its own name in each. tests/two-languages.test.js holds the same content to the intake
 // and Astro.
 
 import assert from 'node:assert/strict';
@@ -647,11 +648,11 @@ describe('a site in two languages, in Compose', () => {
     });
   });
 
-  // The publisher's place, country, register and supervisory authority are written in each language
-  // on the settings page, and its other details once; each language's footer shows its own, and one
-  // given once, as settings saved before hold it, becomes each language's at a save, which the page
-  // then draws in each (ADR 0052).
-  test('offers the publisher\'s place, country, register and supervisory authority in each language, makes one given once each language\'s at a save, and shows each language\'s in its footer', async () => {
+  // The publisher's place, register and supervisory authority are written in each language on the
+  // settings page, and its country and other details once; each language's footer shows its own,
+  // the country by its name in that language, and one given once, as settings saved before hold it,
+  // becomes each language's at a save, which the page then draws in each (ADR 0052).
+  test('offers the publisher\'s place, register and supervisory authority in each language and its country once, makes one given once each language\'s at a save, and shows each language\'s in its footer', async () => {
     const { page } = session;
     const footer = async (address, words) => {
       const html = await onTheSite(address, words);
@@ -696,18 +697,20 @@ describe('a site in two languages, in Compose', () => {
       // the form, as a person scrolls it, until the last of the publisher's details is drawn.
       const top = await at('name').boundingBox();
       await page.mouse.move(top.x + top.width / 2, Math.min(Math.max(top.y + 5, 10), page.viewportSize().height - 10));
-      for (let tries = 0; tries < 40 && (await at('country.sv_SE').count()) === 0; tries += 1) {
+      for (let tries = 0; tries < 40 && (await at('country').count()) === 0; tries += 1) {
         await page.mouse.wheel(0, 400);
         await page.waitForTimeout(250);
       }
-      await at('country.sv_SE').waitFor();
+      await at('country').waitFor();
     };
     await settingsPage();
-    for (const name of ['supervisoryAuthority', 'locality', 'country']) {
+    for (const name of ['supervisoryAuthority', 'locality']) {
       for (const locale of ['en_GB', 'sv_SE']) assert.equal(await at(`${name}.${locale}`).count(), 1, `${name} in ${locale}`);
     }
-    assert.equal(await at('name').count(), 1);
-    assert.equal(await at('name.sv_SE').count(), 0, 'the name once');
+    for (const name of ['name', 'country']) {
+      assert.equal(await at(name).count(), 1, name);
+      assert.equal(await at(`${name}.sv_SE`).count(), 0, `the ${name} once`);
+    }
     const swedishAuthority = 'Göteborgs hamnmyndighet';
     await at('supervisoryAuthority.sv_SE').locator('textarea').fill(swedishAuthority);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -715,7 +718,7 @@ describe('a site in two languages, in Compose', () => {
     const after = JSON.parse(await sourceText('settings.json')).search.publisher;
     assert.deepEqual(after.supervisoryAuthority, { en_GB: PUBLISHER.en_GB.supervisoryAuthority, sv_SE: swedishAuthority });
     assert.deepEqual(after.tradeRegister, { en_GB: 'Bolagsverket', sv_SE: 'Bolagsverket' }, 'a register given once becomes each language\'s');
-    assert.deepEqual(after.country, { en_GB: PUBLISHER.en_GB.country, sv_SE: PUBLISHER.sv_SE.country });
+    assert.equal(after.country, 'SE', 'the country once, by its code');
     const swedish = await footer(POSTS.page.sv_SE.address, swedishAuthority);
     assert.match(swedish, new RegExp(`<p>Tillsynsmyndighet ${swedishAuthority}</p>`));
     assert.match(swedish, /<p>Registrerad i Bolagsverket<\/p>/);

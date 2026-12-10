@@ -1,7 +1,7 @@
 // The helpers, reached as `@kntnt/konzilo/astro/helpers`: the common ways a
 // site's templates work on their data.
 //
-//   import { longDate, longMoment, termPath, postalAddress, oneLine, legalPages, summary, ordered, countOf, builtInType, authorsOf, metaLine, optionLabel } from '@kntnt/konzilo/astro/helpers';
+//   import { longDate, longMoment, termPath, postalAddress, countryName, oneLine, legalPages, summary, ordered, countOf, builtInType, authorsOf, metaLine, optionLabel } from '@kntnt/konzilo/astro/helpers';
 //   <time datetime={article.data.date.toISOString()}>{longDate(article.data.date, Astro.url)}</time>
 //   <time datetime={event.data.starts.toISOString()}>{longMoment(event.data.starts, Astro.url)}</time>
 //   const authors = await authorsOf(article);
@@ -10,6 +10,8 @@
 //   {line.map(({ text, url, datetime }) => (url ? <a href={url}>{text}</a> : datetime ? <time datetime={datetime}>{text}</time> : text))}
 //   {builtInType(entry) !== 'canvas' && <header>…</header>}
 //   <dd>{optionLabel(lamp, 'power', Astro.url)}</dd>
+//   <p>{postalAddress(settings.search.publisher, Astro.url)}</p>
+//   <dd>{countryName(office.data.country, Astro.url)}</dd>
 //   <p>{summary(article.data.excerpt, 20)}</p>
 //   <p>{countOf(categories)} categories</p>
 //   {ordered(categories, (category) => category.data.name, { language: Astro.url, descending: true }).map(...)}
@@ -18,6 +20,7 @@
 // needs no helper.
 
 import { localeTextIn } from '../catalogues.js';
+import { countryName as countryNameIn } from '../format/countries.js';
 import { writeMetaLine } from '../meta-line.js';
 import { articleAuthors } from './authors.js';
 import { longDateIn, longMomentIn } from '../format/time-zone.js';
@@ -72,13 +75,26 @@ export async function termPath(term, { getEntry } = {}) {
 // A publisher's postal address on one line: its street, its
 // postal code and locality, and its country, each that is filled, the
 // postal code and locality with a space between, the parts with a comma.
-// `publisher`: the publisher of the Search and sharing settings, as the
-// site settings hold it.
-export function postalAddress(publisher = {}) {
+// The country is named in the page's language, `Sverige` for `SE` on a
+// Swedish page and `Sweden` on an English one; a country that is no code is
+// shown as it is written. `publisher`: the publisher of the Search and
+// sharing settings, as the site settings hold it. `language`: the page's
+// address, Astro.url, whose language it takes, or a language tag such as
+// `sv-SE`.
+export function postalAddress(publisher, language) {
+  const tag = languageTagOf(language);
+  const given = publisher ?? {};
   const filled = (value) => (typeof value === 'string' ? value.trim() : '') !== '';
   const text = (value) => (filled(value) ? value.trim() : '');
-  const locality = [text(publisher.postalCode), text(publisher.locality)].filter(Boolean).join(' ');
-  return [text(publisher.street), locality, text(publisher.country)].filter(Boolean).join(', ');
+  const locality = [text(given.postalCode), text(given.locality)].filter(Boolean).join(' ');
+  return [text(given.street), locality, countryNameIn(text(given.country), tag)].filter(Boolean).join(', ');
+}
+
+// A country's name in the page's language by its two-letter code, as a field shown as a country
+// holds it: `Sverige` for `SE` on a Swedish page, `Sweden` on an English one, as Intl names it. A
+// value that is no code is given back as it is. `language` as postalAddress() takes it.
+export function countryName(code, language) {
+  return countryNameIn(code, languageTagOf(language));
 }
 
 // A text of lines on one line: each line trimmed, the empty ones left out,

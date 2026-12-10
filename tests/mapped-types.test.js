@@ -154,6 +154,24 @@ describe('the checker refuses, naming the type and the property', () => {
     refused(site({ vacancy: vacancy({ fields }), office: office(), page }), 'types.vacancy.structuredData.jobLocation.office: the field office must be a choice of posts among types that offer LocalBusiness alone');
   });
 
+  // A postal address's country is a country's two-letter code, as search engines read it: a field
+  // shown as a country, or a select whose every option's value is a code.
+  test('an address\'s country mapped to a free text, or to a select of an option that is no code, naming the type, the property and the field', () => {
+    const country = (field) => office({ fields: { ...office().fields, country: field }, structuredData: { ...office().structuredData, address: { addressLocality: 'city', addressCountry: 'country' } } });
+    refused(site({ office: country({ label: 'Country', type: 'string', control: 'text' }) }), 'types.office.structuredData.address.addressCountry: the field country must be a country, a field shown as a country or a select whose every option\'s value is a country\'s two-letter code');
+    refused(site({ office: country({ label: 'Country', type: 'string', control: 'select', options: ['SE', 'Norway'] }) }), 'types.office.structuredData.address.addressCountry: the field country must be a country');
+    refused(site({ office: country({ label: 'Country', type: 'string', control: 'select', options: ['se', 'NO'] }) }), 'types.office.structuredData.address.addressCountry: the field country must be a country');
+    const place = vacancy({ fields: { ...vacancy().fields, land: { label: 'Country', type: 'string', control: 'textarea' }, city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { jobLocation: { address: { addressLocality: 'city', addressCountry: 'land' } } } });
+    refused(site({ vacancy: place }), 'types.vacancy.structuredData.jobLocation.address.addressCountry: the field land must be a country');
+  });
+
+  test('an address\'s country mapped to a field shown as a country, or to a select of codes, is taken', () => {
+    const country = (field) => office({ fields: { ...office().fields, country: field }, structuredData: { ...office().structuredData, address: { addressLocality: 'city', addressCountry: 'country' } } });
+    for (const field of [{ label: 'Country', type: 'string', control: 'country' }, { label: 'Country', type: 'string', control: 'select', options: ['SE', 'NO'] }, { label: 'Country', type: 'string', control: 'select', options: [{ value: 'SE', label: { en_GB: 'Sweden' } }, { value: 'DK', label: { en_GB: 'Denmark' } }] }]) {
+      assert.deepEqual(siteDescription(site({ office: country(field) })).types.office.structuredData.properties.address, { addressLocality: 'city', addressCountry: 'country' }, field.control);
+    }
+  });
+
   test('an event\'s performer chosen among a type given a job posting, an event or an office', () => {
     const speaker = { label: 'Speaker', plural: 'Speakers', collection: 'speakers', address: '/speakers/{slug}/', elements: ['paragraph'] };
     const event = (postTypes) => ({

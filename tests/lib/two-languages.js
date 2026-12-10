@@ -118,12 +118,12 @@ export const FEEDS = Object.freeze({
 });
 export const MOVED_FEED = Object.freeze({ from: '/sv/feed/', to: FEEDS.article.sv_SE });
 
-// Its publisher, in each language's settings, by locale: its name and street the same in each, and
-// its place, country and register in each language's words; its supervisory authority is given in
+// Its publisher, in each language's settings, by locale: its name, street and country, by its code,
+// the same in each, and its place and register in each language's words; its supervisory authority is given in
 // English alone, so the Swedish pages have none (ADR 0052).
 export const PUBLISHER = Object.freeze({
-  en_GB: { name: 'The Quay Lamplighters\' Guild', street: 'Kajen 1', postalCode: '411 04', locality: 'Gothenburg', country: 'Sweden', tradeRegister: 'the Swedish Companies Registration Office’s trade register', supervisoryAuthority: 'The Harbour Authority of Gothenburg' },
-  sv_SE: { name: 'The Quay Lamplighters\' Guild', street: 'Kajen 1', postalCode: '411 04', locality: 'Göteborg', country: 'Sverige', tradeRegister: 'Bolagsverkets handelsregister' },
+  en_GB: { name: 'The Quay Lamplighters\' Guild', street: 'Kajen 1', postalCode: '411 04', locality: 'Gothenburg', country: 'SE', tradeRegister: 'the Swedish Companies Registration Office’s trade register', supervisoryAuthority: 'The Harbour Authority of Gothenburg' },
+  sv_SE: { name: 'The Quay Lamplighters\' Guild', street: 'Kajen 1', postalCode: '411 04', locality: 'Göteborg', country: 'SE', tradeRegister: 'Bolagsverkets handelsregister' },
 });
 
 // Its contact form, which its page (POSTS.page) places in each language: in each language, by

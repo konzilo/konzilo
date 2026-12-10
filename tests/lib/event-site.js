@@ -48,7 +48,7 @@ export const eventType = Object.freeze({
     street: text('Street'),
     postcode: text('Postcode'),
     city: text('City'),
-    country: text('Country'),
+    country: { label: 'Country', type: 'string', control: 'country' },
     stream: text('Online address'),
     price: { label: 'Price', type: 'number', control: 'number' },
     currency: text('Currency'),

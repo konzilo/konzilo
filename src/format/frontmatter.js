@@ -1,3 +1,4 @@
+import { COUNTRY, isCountryCode } from './countries.js';
 import { momentOf } from './moment.js';
 
 // A value of a setting or a field, given as text, to the type it declares:
@@ -11,10 +12,12 @@ export function ownValue(stored, field) {
 const not = (name, given) => ({ reason: { name: `refusal.${name}`, values: { value: given } } });
 
 const metaReaders = {
-  string: (stored, { options }) => {
+  // A text shown as a country holds a country's two-letter code (countries.js).
+  string: (stored, { options, control }) => {
     const value = stored.trim();
     if (value === '') return {};
     if (options && !options.includes(value)) return not('value-choice', value);
+    if (control === COUNTRY && !isCountryCode(value)) return not('value-country', value);
     return { value, yaml: JSON.stringify(value) };
   },
   number: (stored) => {

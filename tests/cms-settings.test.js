@@ -44,18 +44,16 @@ describe('a translated setting given once', () => {
 
   test('is found by its path among the settings page\'s fields, the site\'s own and the core\'s', () => {
     const names = paths.map(({ path }) => path.join('.'));
-    for (const name of ['footerText', 'search.publisher.locality', 'search.publisher.country', 'search.publisher.tradeRegister', 'search.publisher.supervisoryAuthority', 'consent.bannerTitle']) assert.ok(names.includes(name), name);
-    for (const name of ['title', 'search.publisher.name', 'search.publisher.street']) assert.equal(names.includes(name), false, name);
+    for (const name of ['footerText', 'search.publisher.locality', 'search.publisher.tradeRegister', 'search.publisher.supervisoryAuthority', 'consent.bannerTitle']) assert.ok(names.includes(name), name);
+    for (const name of ['title', 'search.publisher.name', 'search.publisher.street', 'search.publisher.country']) assert.equal(names.includes(name), false, name);
   });
 
   test('is kept as each language\'s the form leaves empty, every language\'s where it gives the setting nothing', () => {
-    const stored = { search: { publisher: { name: 'Lyktgillet', locality: 'Göteborg', country: 'Sverige', tradeRegister: 'Bolagsverket', supervisoryAuthority: { en_GB: 'The Harbour Authority' } } } };
-    const data = { search: { publisher: { name: 'Lyktgillet', country: { sv_SE: 'Sverige', en_GB: '' }, tradeRegister: { sv_SE: 'Bolagsverkets handelsregister' }, supervisoryAuthority: { en_GB: 'The Harbour Authority' } } } };
+    const stored = { search: { publisher: { name: 'Lyktgillet', locality: 'Göteborg', tradeRegister: 'Bolagsverket', supervisoryAuthority: { en_GB: 'The Harbour Authority' } } } };
+    const data = { search: { publisher: { name: 'Lyktgillet', locality: { sv_SE: 'Göteborg', en_GB: '' }, tradeRegister: { sv_SE: 'Bolagsverkets handelsregister' }, supervisoryAuthority: { en_GB: 'The Harbour Authority' } } } };
     assert.deepEqual(keptGivenOnce(data, stored, paths), [
       [['search', 'publisher', 'tradeRegister', 'en_GB'], 'Bolagsverket'],
       [['search', 'publisher', 'locality', 'en_GB'], 'Göteborg'],
-      [['search', 'publisher', 'locality', 'sv_SE'], 'Göteborg'],
-      [['search', 'publisher', 'country', 'en_GB'], 'Sverige'],
     ]);
   });
 

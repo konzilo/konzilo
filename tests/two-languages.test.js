@@ -113,7 +113,7 @@ describe('the site in two languages the suites share', () => {
       street: english.street,
       postalCode: english.postalCode,
       locality: { en_GB: english.locality, sv_SE: swedish.locality },
-      country: { en_GB: english.country, sv_SE: swedish.country },
+      country: 'SE',
     }, 'and the publisher\'s details written in each language by locale, the others once');
     assert.equal(source.some(({ path }) => path.startsWith('settings/')), false);
   });
@@ -326,10 +326,11 @@ describe('the site in two languages the suites share', () => {
       assert.match(at(POSTS.child.sv_SE.address), /href="\/sv\/sidor\/om-oss\/"/);
     });
 
-    // The publisher's place, country, register and supervisory authority are each language's own,
-    // in the footer and in the structured data's postal address, and one missing in a language is
-    // absent there (ADR 0052).
-    test('shows the publisher\'s place, country, register and supervisory authority in each language\'s footer and structured data, and none where the language has none', () => {
+    // The publisher's place, register and supervisory authority are each language's own, in the
+    // footer and in the structured data's postal address, and one missing in a language is absent
+    // there (ADR 0052); its country is one code, named in each page's language in the footer and
+    // written as the code in the structured data.
+    test('shows the publisher\'s place, register and supervisory authority in each language\'s footer and structured data, and none where the language has none, and its country by name in the footer and by its code in the structured data', () => {
       const footer = (html) => /<address class="publisher">([\s\S]*?)<\/address>/.exec(html)?.[1] ?? '';
       const address = (html) => JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1])['@graph'].find((node) => node['@id']?.endsWith('#publisher')).address;
       const english = at(POSTS.page.en_GB.address);
@@ -340,8 +341,8 @@ describe('the site in two languages the suites share', () => {
       assert.match(footer(swedish), /<p>Kajen 1, 411 04 Göteborg, Sverige<\/p>/);
       assert.match(footer(swedish), /<p>Registrerad i Bolagsverkets handelsregister<\/p>/);
       assert.doesNotMatch(footer(swedish), /Tillsynsmyndighet|Harbour Authority/, 'no other language\'s supervisory authority');
-      assert.deepEqual(address(english), { '@type': 'PostalAddress', streetAddress: 'Kajen 1', postalCode: '411 04', addressLocality: 'Gothenburg', addressCountry: 'Sweden' });
-      assert.deepEqual(address(swedish), { '@type': 'PostalAddress', streetAddress: 'Kajen 1', postalCode: '411 04', addressLocality: 'Göteborg', addressCountry: 'Sverige' });
+      assert.deepEqual(address(english), { '@type': 'PostalAddress', streetAddress: 'Kajen 1', postalCode: '411 04', addressLocality: 'Gothenburg', addressCountry: 'SE' });
+      assert.deepEqual(address(swedish), { '@type': 'PostalAddress', streetAddress: 'Kajen 1', postalCode: '411 04', addressLocality: 'Göteborg', addressCountry: 'SE' });
     });
 
     test('draws the contact form on each language\'s page in that language: its name, its fields\' labels, help texts and options, and a label\'s link to a page in that language', () => {

@@ -1372,16 +1372,16 @@ describe('a site in several languages', () => {
     assert.equal(written(result)['settings.json'], undefined);
   });
 
-  // The publisher's place, country, register and supervisory authority are words a language
-  // translates, so each language's settings hold its own; the name and every other detail are one
-  // fact in every language (ADR 0052).
-  test('each language\'s settings hold the publisher\'s place, country, register and supervisory authority in its language, a plain one every language\'s and a missing one absent, without a word', () => {
+  // The publisher's place, register and supervisory authority are words a language translates, so
+  // each language's settings hold its own; the name, the country, by its two-letter code, and every
+  // other detail are one fact in every language (ADR 0052).
+  test('each language\'s settings hold the publisher\'s place, register and supervisory authority in its language, a plain one every language\'s and a missing one absent, without a word', () => {
     const publisher = {
       name: 'Lyktgillet AB',
       street: 'Kajen 1',
       postalCode: '411 04',
       locality: { sv_SE: 'Göteborg', en_GB: 'Gothenburg' },
-      country: { sv_SE: 'Sverige', en_GB: 'Sweden' },
+      country: 'SE',
       tradeRegister: 'Bolagsverket',
       supervisoryAuthority: { en_GB: 'The Harbour Authority' },
       telephone: '+46 31 123 45 67',
@@ -1391,11 +1391,18 @@ describe('a site in several languages', () => {
     assert.deepEqual(given.warnings.filter(({ setting }) => setting?.startsWith('search')), []);
     const swedish = settingsOf(given, 'settings/sv-SE.json').search.publisher;
     const english = settingsOf(given, 'settings/en-GB.json').search.publisher;
-    const shared = { kind: 'Organization', name: 'Lyktgillet AB', street: 'Kajen 1', postalCode: '411 04', tradeRegister: 'Bolagsverket', telephone: '+46 31 123 45 67' };
-    assert.deepEqual(swedish, { ...shared, locality: 'Göteborg', country: 'Sverige' });
-    assert.deepEqual(english, { ...shared, supervisoryAuthority: 'The Harbour Authority', locality: 'Gothenburg', country: 'Sweden' });
-    const byLocale = run({ ...files, 'settings.json': { ...files['settings.json'], search: { publisher: { name: { sv_SE: 'Lyktgillet AB', en_GB: 'The Lantern Guild' } } } } }, several);
-    assert.deepEqual(byLocale.refusals.map(({ setting }) => setting), ['search.publisher.name', 'search.publisher.name'], 'the name is one in every language');
+    const shared = { kind: 'Organization', name: 'Lyktgillet AB', street: 'Kajen 1', postalCode: '411 04', country: 'SE', tradeRegister: 'Bolagsverket', telephone: '+46 31 123 45 67' };
+    assert.deepEqual(swedish, { ...shared, locality: 'Göteborg' });
+    assert.deepEqual(english, { ...shared, supervisoryAuthority: 'The Harbour Authority', locality: 'Gothenburg' });
+    const byLocale = run({ ...files, 'settings.json': { ...files['settings.json'], search: { publisher: { name: { sv_SE: 'Lyktgillet AB', en_GB: 'The Lantern Guild' }, country: { sv_SE: 'Sverige', en_GB: 'Sweden' } } } } }, several);
+    assert.deepEqual(byLocale.refusals.map(({ setting }) => setting), ['search.publisher.name', 'search.publisher.country', 'search.publisher.name', 'search.publisher.country'], 'the name and the country are each one in every language');
+  });
+
+  test('the publisher\'s country is a country\'s two-letter code, and anything else is refused, naming the setting', () => {
+    for (const country of ['Sweden', 'se', 'XX', 'SWE']) {
+      const given = run({ ...files, 'settings.json': { ...files['settings.json'], search: { publisher: { country } } } }, several);
+      assert.deepEqual(given.refusals.map(({ setting, name }) => [setting, name]), [['search.publisher.country', 'refusal.value-country'], ['search.publisher.country', 'refusal.value-country']], country);
+    }
   });
 
   test('a post\'s key in its language: one ledger entry for each translation', () => {

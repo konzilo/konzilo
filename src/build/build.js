@@ -158,6 +158,8 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
     // that still waits, at the same version and for the same moment, keeps the refusals the last
     // check of the waiting posts foresaw for it, whatever the build's outcome, until the next check
     // replaces or clears them (waiting.js).
+    // What the core's migration steps could not bring forward (steps.js), at this build.
+    let stepWarnings = [];
     const finish = ({ source: read = previous?.source ?? null, reason = null, stopped = null, report = null, versions = {}, release = previous?.release ?? null, unindexed = false }) => {
       const posts = report ? stillForeseen(postsFrom(report, versions), previous?.posts ?? {}) : previous?.posts ?? {};
       const refusals = report?.refusals ?? previous?.refusals ?? [];
@@ -175,7 +177,9 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
         terms: reason === null && report ? termPagesFrom(report) : previous?.terms ?? {},
         termOldAddresses: reason === null && report ? termOldFrom(report) : previous?.termOldAddresses ?? {},
         refusals: refusals.filter(({ post }) => !post),
-        warnings: (report?.warnings ?? previous?.warnings ?? []).filter(({ post }) => !post),
+        // What the core's migration steps could not bring forward, at the build that ran them, before
+        // the intake's own.
+        warnings: [...stepWarnings, ...(report?.warnings ?? previous?.warnings ?? [])].filter(({ post }) => !post),
       };
       control.writeRecord(record);
       control.log({
@@ -230,6 +234,10 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
         return finish({ source: head, reason: brought.failure });
       }
       if (brought.ran === false) break;
+      if (brought.saved) {
+        stepWarnings = brought.warnings ?? [];
+        for (const warning of stepWarnings) warn(`The migration steps left something for an Admin: ${warning.message}`);
+      }
       if (brought.conflict && tried >= STEP_TRIES) {
         warn('The migration steps could not be saved, since other saves kept coming first');
         return finish({ source: head, reason: CHECK_BROKE });

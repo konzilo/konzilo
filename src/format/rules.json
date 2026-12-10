@@ -734,7 +734,7 @@
         "kind": "text"
       },
       "addressCountry": {
-        "kind": "text"
+        "kind": "country"
       }
     },
     "place": {

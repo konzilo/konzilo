@@ -11,6 +11,7 @@ import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { cmsConfig } from '../src/cms/config.js';
+import { countryOptions } from '../src/format/countries.js';
 import { siteAstroConfig } from '../src/astro/site-config.js';
 import { designRatios } from '../src/design-ratios.js';
 import { demoSource } from '../src/demo-source.js';
@@ -673,7 +674,9 @@ describe('the interface language', () => {
     // Or a hint of the catalogue's that names the server's ceiling in the catalogue's words.
     const ceiling = new RegExp(`^${catalogue('sv')['form.shareLinksCeiling'].replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace('{days}', '[0-9]+')}$`);
     const withCeiling = (one) => [...swedish].some((text) => one.startsWith(`${text} `) && ceiling.test(one.slice(text.length + 1)));
-    assert.deepEqual([...shown(groupsIn('sv'))].filter((one) => !swedish.has(one) && !own.has(one) && !withCeiling(one)), [], 'texts in neither the Swedish catalogue nor the site description');
+    // Or a country's name, which Intl gives in Swedish (format/countries.js).
+    const countries = new Set(countryOptions('sv').map(({ label }) => label));
+    assert.deepEqual([...shown(groupsIn('sv'))].filter((one) => !swedish.has(one) && !own.has(one) && !withCeiling(one) && !countries.has(one)), [], 'texts in neither the Swedish catalogue nor the site description');
   });
 
   test('labels a select\'s options in the interface language and keeps their values, and keeps each default visitors read in the content\'s language', () => {
@@ -1657,16 +1660,16 @@ describe('the aspect ratios of a site\'s design, as the editor\'s configuration 
   });
 });
 
-// The publisher's place, country, register and supervisory authority are written in each
-// language, and its name and other details once, in the site settings (ADR 0052).
+// The publisher's place, register and supervisory authority are written in each language, and its
+// name, its country and other details once, in the site settings (ADR 0052).
 describe('the publisher on the settings page', () => {
   const publisherOf = (made) => {
     const search = field(made.collections.find((one) => one.name === 'settings').files[0].fields, 'search');
     return field(search.fields, 'publisher').fields;
   };
-  const PER_LANGUAGE = ['tradeRegister', 'supervisoryAuthority', 'locality', 'country'];
+  const PER_LANGUAGE = ['tradeRegister', 'supervisoryAuthority', 'locality'];
 
-  test('offers the place, country, register and supervisory authority in each language, and the other details once, on a site in several languages', () => {
+  test('offers the place, register and supervisory authority in each language, and the country and the other details once, on a site in several languages', () => {
     const fields = publisherOf(cmsConfig(twoLanguages(), place));
     for (const name of PER_LANGUAGE) {
       const one = field(fields, name);
@@ -1674,11 +1677,25 @@ describe('the publisher on the settings page', () => {
       assert.deepEqual(one.fields.map(({ name: locale, label }) => [locale, label]), [['en_GB', 'en-GB'], ['sv_SE', 'sv-SE']], name);
     }
     assert.equal(field(field(fields, 'supervisoryAuthority').fields, 'sv_SE').widget, 'text', 'a text area in each language');
-    for (const name of ['name', 'organisationNumber', 'vatNumber', 'street', 'postalCode', 'email', 'telephone', 'profiles']) assert.notEqual(field(fields, name).widget, 'object', name);
+    for (const name of ['name', 'organisationNumber', 'vatNumber', 'street', 'postalCode', 'country', 'email', 'telephone', 'profiles']) assert.notEqual(field(fields, name).widget, 'object', name);
   });
 
   test('offers each detail once on a site in one language', () => {
     const fields = publisherOf(config);
     for (const name of PER_LANGUAGE) assert.notEqual(field(fields, name).widget, 'object', name);
+  });
+
+  test('offers the country as a choice of every country, each named in the Admin\'s language and ordered by that name, which stores its code', () => {
+    for (const [language, sweden, first] of [['en', 'Sweden', 'Afghanistan'], ['sv', 'Sverige', 'Afghanistan']]) {
+      const country = field(publisherOf(cmsConfig(twoLanguages(), { ...place, language })), 'country');
+      assert.equal(country.widget, 'select', language);
+      assert.equal(country.required, false, language);
+      assert.equal(country.options.length, 249, `${language}: every country ISO 3166-1 gives a code`);
+      assert.deepEqual(country.options.find(({ value }) => value === 'SE'), { value: 'SE', label: sweden }, language);
+      assert.equal(country.options[0].label, first, language);
+    }
+    const swedish = field(publisherOf(cmsConfig(twoLanguages(), { ...place, language: 'sv' })), 'country').options.map(({ label }) => label);
+    assert.ok(swedish.indexOf('Österrike') > swedish.indexOf('Zimbabwe'), 'ordered as Swedish orders text, Ö after Z');
+    assert.ok(swedish.indexOf('Åland') < swedish.indexOf('Österrike') && swedish.indexOf('Åland') > swedish.indexOf('Zimbabwe'));
   });
 });
