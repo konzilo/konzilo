@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 
+import { localMailbox } from '../src/service/local-mailbox.js';
 import { mailDuty } from '../src/service/mail.js';
 import { MailFailure } from '../src/service/smtp.js';
 import { openStore } from '../src/service/store.js';
@@ -32,8 +33,9 @@ describe('mailing a form\'s submissions', () => {
   let failing;
   let warned;
 
-  const duty = () => mailDuty({
+  const duty = ({ start } = {}) => mailDuty({
     store,
+    start,
     forms: () => forms,
     now: () => clock,
     warn: (line) => warned.push(line),
@@ -127,6 +129,23 @@ describe('mailing a form\'s submissions', () => {
     store.keep(submission('2026-11-12T09:59:50Z'));
     await duty().run();
     assert.equal(delivered.length, 1, 'what comes once it is on');
+  });
+
+  // A local copy's mailbox (ADR 0003): where Compose says the copy has one, the forms' mail goes there
+  // by SMTP until an Admin keeps settings of their own, which then go before it.
+  test('mails through the local mailbox where the copy has one and no Admin has kept settings, and through an Admin\'s once kept', async () => {
+    const mailbox = localMailbox('http://localhost:20005');
+    store.setFormSettings('contact', { recipients: ['anna@example.com'] });
+    store.keep(submission('2026-11-12T09:59:50Z'));
+    await duty({ start: mailbox.start }).run();
+    assert.equal(delivered.length, 1);
+    assert.deepEqual(delivered[0].settings, { adapter: 'smtp', smtp: { host: 'mailbox', port: 1025, security: 'none', username: '', password: '', sender: 'konzilo@localhost.invalid' } });
+    assert.equal(delivered[0].mail.from, 'konzilo@localhost.invalid');
+    assert.equal(store.setting('mail'), null, 'nothing kept for the Admin');
+    store.setSetting('mail', SMTP);
+    store.keep(submission('2026-11-12T09:59:55Z'));
+    await duty({ start: mailbox.start }).run();
+    assert.deepEqual(delivered[1].settings, SMTP);
   });
 
   test('mails spam to no one, nor a submission of a form with no recipients, then or later', async () => {

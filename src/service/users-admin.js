@@ -49,17 +49,18 @@ const COUNTED = ['reviewer', 'admin', 'editor'];
 // `KONZILO_PEOPLE` lists. `adminOf(credential)`: as answers.js's asAdmin() takes it.
 // `learnPushes()`: learns from the repository's feed who pushed each save and keeps it, as
 // revisions.js's learn() does, which a deletion waits for, since Forgejo's feed no longer names a
-// deleted account. `mailProtocol`: Forgejo's mailer's protocol, and `local`, whether this is a
-// local copy, as forgejoSendsMail() takes them. `answeredWithin`: how long the program is waited
+// deleted account. `mailbox`: a local copy's mailbox, as local-mailbox.js gives it, or null, and
+// `forgejoSmtp`, the SMTP server Forgejo sends its mail through, { host, port }, as Compose gives
+// it, by which the page tells whether Forgejo's mail lands in the mailbox. `answeredWithin`: how long the program is waited
 // for, and `linkWithin`, how much longer for each person a link is sent to at once.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname) }.
-export function usersPage({ forgejo, organisation, rolesToken, control, people = () => [], adminOf, learnPushes = async () => {}, mailProtocol = '', local = false, get = fetch, warn = console.error, answeredWithin = ANSWERED_WITHIN, linkWithin = LINK_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
+export function usersPage({ forgejo, organisation, rolesToken, control, people = () => [], adminOf, learnPushes = async () => {}, mailbox = null, forgejoSmtp = null, get = fetch, warn = console.error, answeredWithin = ANSWERED_WITHIN, linkWithin = LINK_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
   // The names no colleague may have, the accounts Konzilo makes, a data source's among them, and the
   // site's organisation.
   const reserved = { has: (name) => name.toLowerCase() === organisation.toLowerCase() || isCoreAccount(name) };
   // Whether Forgejo can send mail, without which nobody is added and no link is sent.
-  const sendsMail = () => forgejoSendsMail({ forgejo, get, protocol: mailProtocol, local });
+  const sendsMail = () => forgejoSendsMail({ forgejo, get });
 
   // Everyone with a role, each { login, name, email, role, signedIn, seeded }, by login.
   const listed = async () => {
@@ -130,10 +131,12 @@ export function usersPage({ forgejo, organisation, rolesToken, control, people =
         .map(({ login, name, email }) => ({ login, name: typeof name === 'string' ? name : login, email: typeof email === 'string' ? email : '', removed: true, seeded: seeded.has(login.toLowerCase()) })),
     };
   };
-  // The page's people, { people, mail }, and with `removed` where the page shows them; or the
-  // program's trouble, as removedAccounts() gives it.
+  // The page's people, { people, mail, mailbox }, `mailbox` the address of the local mailbox's page
+  // where Forgejo sends its mail there, else null, and with `removed` where the page shows them; or
+  // the program's trouble, as removedAccounts() gives it.
   const shown = async (withRemoved = false) => {
-    const listing = { people: await listed(), mail: await sendsMail() };
+    const mail = await sendsMail();
+    const listing = { people: await listed(), mail, mailbox: mail && mailbox !== null && mailbox.receives(forgejoSmtp) ? mailbox.page : null };
     if (!withRemoved) return listing;
     const removed = await removedAccounts();
     return removed.removed ? { ...listing, removed: removed.removed } : removed;

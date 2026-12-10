@@ -3,6 +3,7 @@
 // by its digest, every volume says what it holds, and the proxy's list stands.
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { dirname, resolve } from 'node:path';
@@ -50,7 +51,7 @@ test('names every image by a digest from versions.env, and holds no version of i
     assert.match(reference, /@sha256:\$\{[A-Z_]+_DIGEST\}$/, reference);
   }
   assert.doesNotMatch(compose, /sha256:[0-9a-f]{8}/);
-  for (const [, key] of compose.matchAll(/\$\{([A-Z_]+_DIGEST|FORGEJO|CADDY|NODE_RELEASE|TYPESENSE)\}/g)) {
+  for (const [, key] of compose.matchAll(/\$\{([A-Z_]+_DIGEST|FORGEJO|CADDY|NODE_RELEASE|TYPESENSE|MAILPIT)\}/g)) {
     assert.match(versions, new RegExp(`^${key}=`, 'm'), key);
   }
   for (const dockerfile of ['compose/web/Dockerfile', 'compose/builder/Dockerfile', 'compose/typesense/Dockerfile']) {
@@ -128,7 +129,7 @@ test('says that the service\'s data holds the data sources, their settings, secr
 // code span cannot be empty.
 test('names every variable it has a default for in the guide, with that default', () => {
   const defaults = Object.fromEntries([...compose.matchAll(/\$\{([A-Z_]+):-((?:[^${}]|\$\{[A-Z_]+\})*)\}/g)].map(([, name, value]) => [name, value === '' ? null : value]));
-  assert.ok(Object.hasOwn(defaults, 'KONZILO_MAIL_TO_LOG'));
+  assert.ok(Object.hasOwn(defaults, 'KONZILO_FORGEJO_MAIL'));
   const arranged = tableOf('What another arrangement sets');
   assert.deepEqual(tableOf('What a server sets'), Object.fromEntries(Object.entries(defaults).filter(([name]) => !Object.hasOwn(arranged, name))));
   for (const [name, value] of Object.entries(defaults)) if (Object.hasOwn(arranged, name)) assert.equal(arranged[name], value, name);
@@ -217,7 +218,8 @@ test('tells the seed its people, and lets the code command, alone with their key
 
 // Compose's file as Compose reads it with `environment` as the site's `.env` and the shell give it:
 // read, with each `<<:` merged, and in each value each `${NAME}`, `${NAME:-default}` and
-// `${NAME-default}` put in, a default within a default too, and `$$` as one `$`.
+// `${NAME-default}` put in, a default within a default too, `${NAME:+other}` as `other` where NAME
+// is set, and `$$` as one `$`.
 const resolved = (environment) => {
   const put = (text) => {
     let out = '';
@@ -232,10 +234,11 @@ const resolved = (environment) => {
           if (text.startsWith('${', end)) depth += 1;
           else if (text[end] === '}' && (depth -= 1) === 0) break;
         }
-        const [, name, colon, sign, fallback] = /^([A-Za-z_][A-Za-z0-9_]*)(?:(:?)([-?])([\s\S]*))?$/.exec(text.slice(at + 2, end));
+        const [, name, colon, sign, fallback] = /^([A-Za-z_][A-Za-z0-9_]*)(?:(:?)([-?+])([\s\S]*))?$/.exec(text.slice(at + 2, end));
         const value = environment[name];
         const missing = value === undefined || (colon === ':' && value === '');
-        out += sign === '-' && missing ? put(fallback) : value ?? '';
+        if (sign === '+') out += missing ? '' : put(fallback);
+        else out += sign === '-' && missing ? put(fallback) : value ?? '';
         at = end + 1;
       } else {
         out += text[at];
@@ -261,11 +264,13 @@ const ORIGINS = {
   web: { KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview', KONZILO_ADMIN_ORIGIN: 'admin' },
   seed: { KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_PREVIEW_ORIGIN: 'preview' },
   builder: { KONZILO_ORIGIN: 'site', KONZILO_SITE_ORIGIN: 'site', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview' },
-  editors: { KONZILO_PREVIEW_ORIGIN: 'preview', KONZILO_SITE_ORIGIN: 'site' },
+  editors: { KONZILO_PREVIEW_ORIGIN: 'preview', KONZILO_SITE_ORIGIN: 'site', KONZILO_LOCAL_MAILBOX: 'mail' },
   visitors: { KONZILO_SITE_ORIGIN: 'site' },
   preview: { KONZILO_SITE_ORIGIN: 'site', KONZILO_ADMIN_ORIGIN: 'admin', KONZILO_FORGEJO_ORIGIN: 'git', KONZILO_PREVIEW_ORIGIN: 'preview' },
 };
-const PORTS = { site: '4401', admin: '4402', git: '4403', preview: '4404' };
+const PORTS = { site: '4401', admin: '4402', git: '4403', preview: '4404', mail: '4405' };
+// The four hosts the web server answers on, beside the local mailbox's page.
+const HOSTS = ['site', 'admin', 'git', 'preview'];
 const aSite = { KONZILO_SITE: 'acme', ...Object.fromEntries(Object.entries(PORTS).map(([host, port]) => [`KONZILO_PORT_${host.toUpperCase()}`, port])) };
 
 // A local copy goes by one local name, `localhost` where its `.env` sets none (ADR 0002): each of its
@@ -330,15 +335,16 @@ test('names Forgejo and the live preview in the editor\'s policy as a policy can
 });
 
 // On the loopback's two addresses, so that each host answers at http://[::1]:<port> as at
-// http://127.0.0.1:<port>, whichever local name the copy goes by, and on nothing beyond.
-test('publishes ports on the web server alone, and on this machine alone', () => {
+// http://127.0.0.1:<port>, whichever local name the copy goes by, and on nothing beyond: the web
+// server's four hosts, and a local copy's mailbox's page.
+test('publishes ports on the web server and the local mailbox alone, and on this machine alone', () => {
   const blocks = compose.split(/^ {2}(?=[a-z-]+:\n)/m);
   const withPorts = blocks.filter((block) => /^ {4}ports:/m.test(block));
-  assert.equal(withPorts.length, 1);
-  assert.match(withPorts[0], /^web:/);
+  assert.deepEqual(withPorts.map((block) => block.slice(0, block.indexOf(':'))).sort(), ['mailbox', 'web']);
+  assert.deepEqual(resolved(aSite).services.mailbox.ports, ['127.0.0.1:4405:8025', '[::1]:4405:8025']);
   for (const setting of [{}, { KONZILO_LOCAL_HOST: '[::1]' }, { KONZILO_LOCAL_HOST: 'acme.localhost' }]) {
     const { ports } = resolved({ ...aSite, ...setting }).services.web;
-    const wanted = Object.values(PORTS).flatMap((port) => [`127.0.0.1:${port}:${port}`, `[::1]:${port}:${port}`]);
+    const wanted = HOSTS.map((host) => PORTS[host]).flatMap((port) => [`127.0.0.1:${port}:${port}`, `[::1]:${port}:${port}`]);
     assert.deepEqual([...ports].sort(), wanted.sort());
   }
 });
@@ -859,11 +865,10 @@ test('runs data sources in a container of their own, with a way out, nothing of 
 });
 
 // Forgejo's own mail (ADR 0003): off unless a site turns it on, so that a server that names no SMTP
-// server sends none and adds no one; a local copy's settings have Forgejo write each mail to its
-// log, by a writer of its own that takes the mail alone, and send none; a server names an SMTP
-// server, its password in a file, which a local copy has empty; the service tells whether Forgejo
-// sends from Forgejo's own page and the protocol, which counts a mail written to the log as sent in
-// a local copy alone (ADR 0007).
+// server sends none and adds no one; a server names an SMTP server, its password in a file, which a
+// local copy has empty, and a local copy names its mailbox; the service tells whether Forgejo sends
+// from Forgejo's own page (ADR 0007), and whether its mail lands in the mailbox from its SMTP
+// server.
 test('sends no mail from Forgejo unless a site turns it on, and lets a server give it an SMTP server, its password as a file', () => {
   for (const line of [
     'FORGEJO__mailer__ENABLED: ${KONZILO_FORGEJO_MAIL:-false}',
@@ -874,18 +879,48 @@ test('sends no mail from Forgejo unless a site turns it on, and lets a server gi
     'FORGEJO__mailer__USER: ${KONZILO_FORGEJO_SMTP_USER:-}',
     'FORGEJO__mailer__PASSWD__FILE: /run/secrets/forgejo-smtp-password',
     'FORGEJO__log__LEVEL: Warn',
-    'FORGEJO__log__MODE: console,mail',
-    'FORGEJO__log_0X2E_mail__MODE: console',
-    'FORGEJO__log_0X2E_mail__LEVEL: Info',
-    'FORGEJO__log_0X2E_mail__EXPRESSION: "^Mail From: "',
   ]) assert.ok(compose.includes(`\n    ${line}\n`), line);
   const blocks = servicesOf(compose);
   for (const name of ['forgejo', 'forgejo-init']) assert.match(blocks[name], /^ {4}secrets: \[[^\]]*\bforgejo-smtp-password\b[^\]]*\]$/m, name);
   assert.match(compose, /^ {2}forgejo-smtp-password:\n {4}file: \$\{KONZILO_FORGEJO_SMTP_PASSWORD_FILE:-\$\{KONZILO_CORE\}\/compose\/forgejo\/no-password\}$/m);
   assert.equal(read('compose/forgejo/no-password'), '');
-  assert.doesNotMatch(compose, /dummy/, 'never a server\'s default');
-  assert.match(blocks.editors, /^ {6}KONZILO_FORGEJO_MAIL_PROTOCOL: \$\{KONZILO_FORGEJO_MAIL_PROTOCOL:-\}$/m);
-  assert.match(read('bin/konzilo-service.js'), /mailProtocol: process\.env\.KONZILO_FORGEJO_MAIL_PROTOCOL/);
+  assert.doesNotMatch(compose, /dummy|log_0X2E_mail/, 'no mail written to a log');
+  assert.match(blocks.editors, /^ {6}KONZILO_FORGEJO_SMTP_ADDR: \$\{KONZILO_FORGEJO_SMTP_ADDR:-\}\n {6}KONZILO_FORGEJO_SMTP_PORT: \$\{KONZILO_FORGEJO_SMTP_PORT:-\}$/m);
+});
+
+// A local copy's mailbox (ADR 0003, ADR 0005): Mailpit, the vendor's image, locked down as every
+// other, started by its profile alone, which a local copy's `.env` names and a server never does,
+// so that Compose with no adapters starts as before. It keeps the mail in memory, in no volume, asks
+// nothing of the network, and nothing waits for it.
+test('runs a local copy\'s mailbox only where the copy\'s settings choose it, locked down, keeping nothing', () => {
+  const blocks = servicesOf(compose);
+  const mailbox = blocks.mailbox;
+  assert.ok(mailbox, 'a service of its own');
+  assert.match(mailbox, /^ {4}image: axllent\/mailpit:\$\{MAILPIT\}@sha256:\$\{MAILPIT_DIGEST\}$/m);
+  assert.match(mailbox, /^ {4}<<: \*hardened$/m);
+  assert.match(mailbox, /^ {4}user: "1000:1000"$/m);
+  assert.match(mailbox, /^ {4}mem_limit: /m);
+  assert.match(mailbox, /^ {4}profiles: \[local-mailbox\]$/m);
+  assert.match(mailbox, /^ {6}MP_DISABLE_VERSION_CHECK: "true"$/m);
+  assert.match(mailbox, /^ {4}healthcheck:/m);
+  assert.doesNotMatch(mailbox, /^ {4}(volumes|secrets|depends_on|network_mode):/m);
+  for (const [name, block] of Object.entries(blocks)) {
+    if (name !== 'mailbox') assert.doesNotMatch(block, /^ {4}profiles: \[[^\]]*local-mailbox/m, name);
+    assert.doesNotMatch(block.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n'), /^ {6}mailbox:/m, `${name} waits for no mailbox`);
+  }
+  const settings = read('site-template/files/.env');
+  assert.match(settings, /^COMPOSE_PROFILES=local-mailbox$/m);
+  assert.match(settings, /^KONZILO_PORT_MAIL=@PORT_MAIL@$/m);
+});
+
+// The mail a local copy once wrote to a log is gone, with whatever read its settings (compass X19):
+// no file but the record of releases names them.
+test('names no mail written to a log anywhere', () => {
+  // Written in pieces, so that this file names neither.
+  const gone = new RegExp(`${['KONZILO', 'MAIL', 'TO', 'LOG'].join('_')}|PROTOCOL=${'dum'}my\\b|\`${'dum'}my\``);
+  const files = spawnSync('git', ['ls-files'], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' }).stdout.split('\n').filter((file) => file !== '' && file !== 'CHANGELOG.md' && existsSync(fileURLToPath(new URL(`../${file}`, import.meta.url))));
+  const naming = files.filter((file) => /\.(js|mjs|json|md|yaml|yml|sh|env)$|^\.env$|\/\.env$|^bin\//.test(file)).filter((file) => gone.test(read(file)));
+  assert.deepEqual(naming, []);
 });
 
 // The search for a passage an Admin is shown before its purge (ADR 0078), asked of the service for
@@ -910,16 +945,17 @@ test('lets the service for editors read who pushed each commit', () => {
 });
 
 // Mail (ADR 0003, ADR 0045): the service in its role for editors mails the forms' submissions, so
-// the role for visitors keeps no way out; a local copy writes each mail to the service's log and
-// sends none; and who is an Admin, which only an Admin may set mail by, the service asks Forgejo
-// by a credential of its own that reads the teams and nothing else.
-test('mails from the service for editors alone, writes a local copy\'s mail to its log, and lets it read who is an Admin', () => {
+// the role for visitors keeps no way out; it is told the local mailbox's page where the copy has
+// one; and who is an Admin, which only an Admin may set mail by, the service asks Forgejo by a
+// credential of its own that reads the teams and nothing else.
+test('mails from the service for editors alone, tells it of a local mailbox, and lets it read who is an Admin', () => {
   const blocks = servicesOf(compose);
-  // Off by default, so that a server never takes a mail written to the log as sent, and turned on
-  // by a local copy's own `.env`, as new-site writes it.
-  assert.match(blocks.editors, /^ {6}KONZILO_MAIL_TO_LOG: \$\{KONZILO_MAIL_TO_LOG:-false\}$/m);
+  assert.equal(resolved(aSite).services.editors.environment.KONZILO_LOCAL_MAILBOX, 'http://localhost:4405');
+  const withoutMailbox = { ...aSite };
+  delete withoutMailbox.KONZILO_PORT_MAIL;
+  assert.equal(resolved(withoutMailbox).services.editors.environment.KONZILO_LOCAL_MAILBOX, '', 'none where the copy has no mailbox');
   for (const [name, block] of Object.entries(blocks)) {
-    if (name !== 'editors') assert.doesNotMatch(block, /KONZILO_MAIL/, name);
+    if (name !== 'editors') assert.doesNotMatch(block, /KONZILO_LOCAL_MAILBOX/, name);
   }
   assert.match(blocks.editors, /^ {6}- editors-secret:\/secret:ro$/m);
   const seed = read('compose/seed/seed.js');

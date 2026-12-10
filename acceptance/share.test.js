@@ -3,20 +3,19 @@
 // own build on the preview's host, holding the share's cookie for the share's own address alone, in
 // Chromium, Firefox and WebKit, whose handling of a cookie's name and path on http://localhost is
 // what differs (ADR 0002); the editor revokes it, and the next request gets 403. An editor then
-// makes a personal link for one address, once an Admin has turned mail on, and this local copy
-// writes its mail to the service's log; a browser with no session follows it, asks for a code,
-// which reaches the log too, types it in and reads the draft, and the post's form names the
-// opening. An Editor makes a link of her own and is told that the *Share links* page is an Admin's,
+// makes a personal link for one address, which this local copy mails to its mailbox, as its mail
+// settings start; a browser with no session follows it, asks for a code, which reaches the mailbox
+// too, types it in and reads the draft, and the post's form names the opening. An Editor makes a link of her own and is told that the *Share links* page is an Admin's,
 // and the Admin finds every link there, the personal one with its recipient and opening, and
 // revokes the Editor's, which then answers 403. Neither the web server's log nor the service's
-// holds an open link's secret, a cookie or the post, and the web server's holds neither a personal
-// link's secret nor its code.
+// holds a link's secret, a personal link's code, a cookie or the post.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { idOf } from '../src/demo-source.js';
 import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
+import { mailsTo } from './lib/mailbox.js';
 import { makeSite } from './lib/site.js';
 
 const ID = 'a5a4e000000a';
@@ -34,9 +33,8 @@ describe('share links', () => {
   const strangers = new Map();
   // The personal link as mailed, its code, and the cookie of the browser it opened in.
   let personal;
-  // What this local copy wrote of each mail it would have sent, from the service's log.
-  const LOCAL = 'A local copy sends no mail.';
-  const mailsLogged = () => site.compose('logs', '--no-color', 'editors').split('\n').map((line) => line.replace(/^[^|]*\| ?/, '')).join('\n').split(LOCAL).slice(1);
+  // Each mail to the personal link's address in this local copy's mailbox, oldest first.
+  const mailed = () => mailsTo(site.origin.mail, 'adviser@example.org');
 
   before(async () => {
     site = await makeSite({ name: `accept-share-${process.pid}`, people: 'anna:admin,ebba:editor' });
@@ -122,12 +120,8 @@ describe('share links', () => {
     }
   }, { timeout: 120_000 });
 
-  test('an editor makes a personal link for one address, which the service mails, here to its log', async () => {
+  test('an editor makes a personal link for one address, which the service mails, here to the local mailbox', async () => {
     assert.ok(editor, 'the editor is open');
-    const token = site.state('instance-token');
-    const mail = { adapter: 'smtp', smtp: { host: 'smtp.invalid', port: 587, security: 'starttls', username: '', password: '', sender: 'site@example.com' }, forms: {} };
-    const on = await fetch(`${site.origin.admin}/_konzilo/mail`, { method: 'PUT', headers: { authorization: `token ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(mail) });
-    assert.equal(on.status, 200);
     await editor.page.reload();
     const kind = editor.page.getByRole('radio', { name: 'Personal link, for one e-mail address' });
     await kind.waitFor({ timeout: 60_000 });
@@ -138,11 +132,11 @@ describe('share links', () => {
     await editor.page.getByText(/^The link was mailed to adviser@example\.org\./).waitFor({ timeout: 30_000 });
     await editor.page.getByText(/^For adviser@example\.org: Open until/).waitFor();
     await editor.page.getByText('Not opened yet').waitFor();
-    const mailed = mailsLogged().find((one) => one.includes('To: adviser@example.org') && one.includes('shared a draft with you'));
-    assert.ok(mailed, 'the mail reached the log');
-    const found = mailed.match(new RegExp(`${site.origin.preview}/share/#[A-Za-z0-9_-]{43}`));
+    const mail = (await mailed()).find(({ text }) => text.includes('shared a draft with you'));
+    assert.ok(mail, 'the mail reached the mailbox');
+    const found = mail.text.match(new RegExp(`${site.origin.preview}/share/#[A-Za-z0-9_-]{43}`));
     assert.ok(found, 'with the link');
-    assert.ok(!mailed.includes(TITLE), 'and nothing of the draft');
+    assert.ok(!`${mail.subject}\n${mail.text}`.includes(TITLE), 'and nothing of the draft');
     personal = { link: found[0] };
   }, { timeout: 180_000 });
 
@@ -156,12 +150,12 @@ describe('share links', () => {
     await page.getByRole('heading', { level: 1, name: 'This link is for one person' }).waitFor({ timeout: 30_000 });
     assert.equal(await page.getByText('adviser').count(), 0, 'the page shows no address');
     assert.equal(await page.getByText(TITLE).count(), 0, 'nor anything of the draft');
-    const before = mailsLogged().length;
+    const before = (await mailed()).length;
     await page.getByRole('button', { name: 'Mail me a code' }).click();
     await page.getByRole('textbox', { name: 'Code' }).waitFor({ timeout: 30_000 });
-    const coded = mailsLogged().slice(before).find((one) => one.includes('To: adviser@example.org'));
-    assert.ok(coded, 'the code reached the log');
-    personal.code = coded.match(/Your code is ([0-9]{6})/)[1];
+    const coded = (await mailed()).slice(before).find(({ text }) => /Your code is [0-9]{6}/.test(text));
+    assert.ok(coded, 'the code reached the mailbox');
+    personal.code = coded.text.match(/Your code is ([0-9]{6})/)[1];
     await page.getByRole('textbox', { name: 'Code' }).fill(personal.code);
     await page.getByRole('button', { name: 'Open', exact: true }).click();
     await page.getByRole('heading', { level: 1, name: TITLE }).waitFor({ timeout: BUILT_WITHIN });
@@ -224,11 +218,9 @@ describe('share links', () => {
     const logs = site.compose('logs', '--no-color', 'web', 'editors');
     const secret = link.split('#')[1];
     for (const held of [secret, `konzilo-share=${secret}`, PATH, ID, TITLE, SLUG]) assert.ok(!logs.includes(held), held);
-    // A local copy writes the mails it would have sent to the service's log, a personal link's and
-    // its code among them; nothing else holds them, nor the cookie of the browser it opened in.
+    // Nor a personal link's secret, its code or the cookie of the browser it opened in, which the
+    // mailbox alone holds of the mails.
     assert.ok(personal?.cookie, 'a personal link was opened');
-    const web = site.compose('logs', '--no-color', 'web');
-    for (const held of [personal.link.split('#')[1], personal.code, personal.cookie]) assert.ok(!web.includes(held), 'the web server\'s log');
-    assert.ok(!logs.includes(personal.cookie), 'the browser\'s cookie');
+    for (const held of [personal.link.split('#')[1], personal.code, personal.cookie]) assert.ok(!logs.includes(held), 'the logs');
   });
 });

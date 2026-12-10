@@ -17,8 +17,12 @@ export const ADAPTERS = Object.freeze(['none', 'smtp']);
 export const MAIL_SETTING = 'mail';
 export const FAILURE_SETTING = 'mail-failure';
 
-// The settings there are before an Admin keeps any.
+// The settings there are before an Admin keeps any, but on a local copy with a mailbox of its own,
+// which starts with that (local-mailbox.js).
 export const MAIL_OFF = Object.freeze({ adapter: 'none', smtp: null });
+
+// The settings in use: those an Admin kept, else `start`, those the site starts with.
+export const mailSettingsIn = (store, start = MAIL_OFF) => store.setting(MAIL_SETTING) ?? start;
 
 // A mail that could not be sent is tried again after a minute, then after twice as long each
 // time, an hour at most, until a day after its submission was sent, when it is given up.
@@ -60,13 +64,14 @@ const failureOf = (error, at) => ({
 // The duty. `store`: as store.js opens it. `forms()`: the forms the site description in use
 // declares. `deliver(settings, mail)`: hands a mail to the adapter `settings` name, and gives
 // { refused }, the recipients it was not given to, or throws, saying why it was given to none, by
-// a `kind` and a `reply` where it can (smtp.js).
+// a `kind` and a `reply` where it can (smtp.js). `start`: the settings in use until an Admin keeps
+// any, MAIL_OFF but on a local copy with a mailbox (local-mailbox.js).
 //
 // Gives { run() }, which mails each submission whose mail is due, one after another.
-export function mailDuty({ store, forms, deliver, now = () => new Date(), warn = console.error }) {
+export function mailDuty({ store, forms, deliver, start = MAIL_OFF, now = () => new Date(), warn = console.error }) {
   return {
     async run() {
-      const settings = store.setting(MAIL_SETTING) ?? MAIL_OFF;
+      const settings = mailSettingsIn(store, start);
       const kept = store.formSettings();
       const declared = forms();
       for (const submission of store.mailDue(now())) {

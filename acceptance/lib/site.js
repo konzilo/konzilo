@@ -3,7 +3,7 @@
 // only what it made, by name (ADR 0002).
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,13 +41,15 @@ export async function makeSite({ name = `accept-${process.pid}`, people, localHo
 export async function siteIn({ folder, directory, name, project, localHost, images = true }) {
   const set = (setting, value) => appendFileSync(join(directory, '.env'), `${setting}=${value}\n`);
   const host = localHost ?? 'localhost';
-  const ports = { site: await freePort(), admin: await freePort(), git: await freePort(), preview: await freePort() };
+  const ports = { site: await freePort(), admin: await freePort(), git: await freePort(), preview: await freePort(), mail: await freePort() };
   const env = {
     ...process.env,
     KONZILO_PORT_SITE: String(ports.site),
     KONZILO_PORT_ADMIN: String(ports.admin),
     KONZILO_PORT_GIT: String(ports.git),
     KONZILO_PORT_PREVIEW: String(ports.preview),
+    // The local mailbox's page, where the site's `.env` has a mailbox, as new-site writes it.
+    ...(/^KONZILO_PORT_MAIL=/m.test(readFileSync(join(directory, '.env'), 'utf8')) ? { KONZILO_PORT_MAIL: String(ports.mail) } : {}),
     // A test's copy asks no video's service anything, so that nothing reaches the network (ADR 0090).
     KONZILO_VIDEO_SERVICES: 'off',
   };
@@ -69,6 +71,7 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     admin: `http://${host}:${ports.admin}`,
     git: `http://${host}:${ports.git}`,
     preview: `http://${host}:${ports.preview}`,
+    mail: `http://${host}:${ports.mail}`,
   };
   const state = (file) => compose('run', '--rm', '--entrypoint', 'cat', 'code', `/state/${file}`).trim();
 
@@ -84,7 +87,7 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
     code: (login) => compose('run', '--rm', 'code', ...(login ? [login] : [])).trim().split('\n').at(-1),
     state,
     set,
-    // Gives a host, `site`, `admin`, `git` or `preview`, a port of its own, free just now, which
+    // Gives a host, `site`, `admin`, `git`, `preview` or `mail`, a port of its own, free just now, which
     // the next start takes, as a developer's copy does whose port was taken.
     async move(which) {
       ports[which] = await freePort();

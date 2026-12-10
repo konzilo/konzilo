@@ -1,0 +1,51 @@
+// The editor's *Mail* page as it is drawn, on a React of a few lines: where the mail server in use
+// is a local copy's mailbox (ADR 0003), it says so and links to the mailbox's page; elsewhere it
+// says nothing of it. What the page asks of the service is proved in mail-client.test.js.
+
+import assert from 'node:assert/strict';
+import { afterEach, test } from 'node:test';
+
+import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { mailPage } from '../src/cms/mail/view.js';
+import { aReact, find, textOf } from './lib/react.js';
+
+const SETTINGS = {
+  mailbox: null,
+  adapter: 'smtp',
+  smtp: { host: 'mailbox', port: 1025, security: 'none', username: '', password: false, sender: 'konzilo@localhost.invalid' },
+  forms: [{ name: 'contact', label: 'Contact us', recipients: [], retention: 30 }],
+  failure: null,
+};
+
+async function drawn(settings) {
+  const { react, draw } = aReact();
+  globalThis.__SVELTIA_CMS_REACT__ = react;
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => settings });
+  return draw(mailPage({ credential: () => 'token anna' }));
+}
+
+afterEach(() => {
+  delete globalThis.fetch;
+  delete globalThis.__SVELTIA_CMS_REACT__;
+});
+
+test('says that mail lands in the local mailbox where it does, and links to its page in a tab of its own', async () => {
+  for (const [language, said, open] of [
+    ['en', /The site’s mail lands in this local copy’s mailbox, which keeps it and sends it no further\./, 'Open the local mailbox'],
+    ['sv', /Webbplatsens e-post hamnar i den här lokala kopians brevlåda, som behåller den och inte skickar den vidare\./, 'Öppna den lokala brevlådan'],
+  ]) {
+    useInterfaceLanguage(language);
+    const tree = await drawn({ ...SETTINGS, mailbox: 'http://localhost:20005' });
+    const links = find(tree, (element) => element.type === 'a');
+    assert.equal(links.length, 1, language);
+    assert.deepEqual([links[0].props.href, links[0].props.target, links[0].props.rel, textOf(links[0])], ['http://localhost:20005', '_blank', 'noopener', open]);
+    assert.match(textOf(tree), said);
+  }
+});
+
+test('says nothing of a mailbox where mail goes elsewhere', async () => {
+  useInterfaceLanguage('en');
+  const tree = await drawn({ ...SETTINGS, smtp: { ...SETTINGS.smtp, host: 'smtp.example.com' } });
+  assert.deepEqual(find(tree, (element) => element.type === 'a'), []);
+  assert.doesNotMatch(textOf(tree), /mailbox/);
+});

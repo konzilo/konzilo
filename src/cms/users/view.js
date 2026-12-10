@@ -7,8 +7,9 @@
 // good once the Admin has typed its username; and the form that adds a colleague as an Admin, an
 // Editor or a Reviewer, who gets a mail from Forgejo with the link to choose their own password,
 // and which offers a removed account's username a role again in place of a new account. Where
-// Forgejo cannot send mail, it says that no colleague can be added until it can, and has no form.
-// An Admin alone sees it. It is React, since that is what Sveltia takes, with its styles on the
+// Forgejo cannot send mail, it says that no colleague can be added until it can, and has no form;
+// where its mail lands in a local copy's mailbox, it says so and links to the mailbox's page. An
+// Admin alone sees it. It is React, since that is what Sveltia takes, with its styles on the
 // elements.
 
 import { CELL as PLAIN_CELL, heldBack, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
@@ -245,7 +246,7 @@ export function usersPage({ credential = signedInCredential } = {}) {
     const [told, setTold] = useState(null);
     const held = heldBack(answer, { unknown: 'users.unknown', adminOnly: 'users.adminOnly', className: 'konzilo-users' });
     if (held !== undefined) return held;
-    const { people, mail, removed = [] } = answer.users;
+    const { people, mail, mailbox = null, removed = [] } = answer.users;
     const onTold = (words, role, items = []) => setTold({ words, role, items });
     const onShown = (shown) => setAnswer({ users: shown });
     // A change to `login`, by what is done, asked with the removed accounts where the page shows
@@ -254,6 +255,8 @@ export function usersPage({ credential = signedInCredential } = {}) {
     const rows = [...people, ...(showRemoved ? removed : [])];
     return pageOf([
       h('p', { style: LINE }, say('users.intro')),
+      // Where Forgejo's mail lands in a local copy's mailbox (ADR 0003), which keeps each mail.
+      mailbox ? h('p', { style: LINE }, say('users.mailbox'), ' ', h('a', { href: mailbox, target: '_blank', rel: 'noopener' }, say('users.mailboxOpen'))) : null,
       told ? h('div', { role: told.role, style: LINE },
         h('p', { style: { margin: 0 } }, told.words),
         told.items.length > 0 ? h('ul', { style: { margin: '4px 0 0' } }, told.items.map((item) => h('li', { key: item }, item))) : null) : null,

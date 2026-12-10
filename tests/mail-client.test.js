@@ -11,7 +11,7 @@ import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { failureShown, passwordKeptFor, problemsShown, readMail, recipientsOf, recipientsText, saveMail } from '../src/cms/mail/client.js';
 
 const SETTINGS = {
-  local: false,
+  mailbox: null,
   adapter: 'none',
   smtp: { host: '', port: 587, security: 'starttls', username: '', password: false, sender: '' },
   forms: [{ name: 'contact', label: 'Contact us', recipients: [], retention: 30 }],

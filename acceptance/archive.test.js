@@ -50,6 +50,7 @@ import { totp } from '../src/totp.js';
 import { sourcePost } from '../tests/lib/intake.js';
 import { secretsInFile } from '../tests/lib/secrets.js';
 import { openEditor, seeded, signIn, usedCode } from './lib/editor.js';
+import { mailsTo } from './lib/mailbox.js';
 import { makeSite, siteIn } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -736,25 +737,30 @@ describe('the archive', () => {
     const editors = (await a.api(`/orgs/${first.name}/teams`)).find(({ name }) => name === 'editors');
     await a.api(`/teams/${editors.id}/members/ines`, { method: 'PUT' });
 
-    // A personal share link, mailed, as a local copy mails, to the service's log, opened with the
-    // one-time code it mailed there too, which leaves a browser's own cookie.
-    const mailsLogged = () => first.compose('logs', '--no-color', 'editors').split('\n').map((line) => line.replace(/^[^|]*\| ?/, '')).join('\n').split('A local copy sends no mail.').slice(1);
+    // A personal share link, mailed to the local copy's mailbox, which the mail settings name for
+    // the while, opened with the one-time code mailed there too, which leaves a browser's own
+    // cookie; and the settings with their password back.
+    const mailbox = { adapter: 'smtp', smtp: { host: 'mailbox', port: 1025, security: 'none', username: '', password: '', sender: 'konzilo@localhost.invalid' }, forms: {} };
+    assert.equal((await a.service('/_konzilo/mail', { method: 'PUT', body: mailbox })).status, 200);
+    const mailsHeld = async () => (await mailsTo(first.origin.mail, 'adviser@example.org')).map(({ text }) => text);
     const madePersonal = await a.service('/_konzilo/shares', { credential: a.credentialOf('ebba'), method: 'POST', body: { path: held.draft, kind: 'personal', address: 'adviser@example.org' } });
     assert.equal(madePersonal.status, 201, JSON.stringify(madePersonal.body));
-    const personalSecret = await until('the personal link in the log', () => mailsLogged().map((one) => new RegExp(`${first.origin.preview}/share/#([A-Za-z0-9_-]{43})`).exec(one)?.[1]).filter(Boolean).at(-1), 60_000);
+    const personalSecret = await until('the personal link in the mailbox', async () => (await mailsHeld()).map((one) => new RegExp(`${first.origin.preview}/share/#([A-Za-z0-9_-]{43})`).exec(one)?.[1]).filter(Boolean).at(-1), 60_000);
     const fromThePreview = { 'content-type': 'application/x-www-form-urlencoded', origin: first.origin.preview };
     const opening = await get(`${first.origin.preview}/share/`, { method: 'POST', redirect: 'manual', headers: fromThePreview, body: new URLSearchParams({ secret: personalSecret }) });
     assert.equal(opening.status, 303, await opening.text());
     const shareId = /\/share\/([A-Za-z0-9_-]+)\//.exec(opening.headers.get('location'))[1];
     const asking = opening.headers.getSetCookie()[0].split(';')[0];
-    const mailedBefore = mailsLogged().length;
+    const mailedBefore = (await mailsHeld()).length;
     const asked = await get(`${first.origin.preview}/share/${shareId}/`, { method: 'POST', headers: { ...fromThePreview, cookie: asking }, body: '' });
     assert.equal(asked.status, 200, await asked.text());
-    const personalCode = await until('the one-time code in the log', () => mailsLogged().slice(mailedBefore).map((one) => /Your code is ([0-9]{6})/.exec(one)?.[1]).find(Boolean), 60_000);
+    const personalCode = await until('the one-time code in the mailbox', async () => (await mailsHeld()).slice(mailedBefore).map((one) => /Your code is ([0-9]{6})/.exec(one)?.[1]).find(Boolean), 60_000);
     const typedIn = await get(`${first.origin.preview}/share/${shareId}/`, { method: 'POST', redirect: 'manual', headers: { ...fromThePreview, cookie: asking }, body: new URLSearchParams({ code: personalCode }) });
     assert.equal(typedIn.status, 303, await typedIn.text());
     const personalCookie = typedIn.headers.getSetCookie().find((one) => one.startsWith('konzilo-share='))?.split(';')[0].slice('konzilo-share='.length);
     assert.ok(personalCookie, 'the browser\'s own cookie');
+    const withPassword = { adapter: 'smtp', smtp: { host: 'smtp.invalid', port: 587, security: 'starttls', username: 'site', password: MAIL_PASSWORD, sender: 'site@example.com' }, forms: {} };
+    assert.equal((await a.service('/_konzilo/mail', { method: 'PUT', body: withPassword })).status, 200);
 
     // What Forgejo would not keep by itself, planted while it is stopped, through a throwaway
     // container of the core's image as the owner of Forgejo's files.

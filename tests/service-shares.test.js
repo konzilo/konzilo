@@ -18,6 +18,7 @@ import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
 
 import { buildControl } from '../src/build/record.js';
 import { editorsService } from '../src/service/editors.js';
+import { localMailbox } from '../src/service/local-mailbox.js';
 import { MAIL_SETTING } from '../src/service/mail.js';
 import { SHARE_MAILS, shareMail } from '../src/service/share-pages.js';
 import { shareLinks } from '../src/service/shares.js';
@@ -99,8 +100,9 @@ describe('share links', () => {
     throw new Error(`nothing to say of ${url}`);
   };
 
-  const start = async ({ preview = PREVIEW, kinds, ceilings } = {}) => {
+  const start = async ({ preview = PREVIEW, kinds, ceilings, mailbox = null } = {}) => {
     service = editorsService({
+      mailbox,
       forgejo: 'http://forgejo',
       repository: 'org/source',
       token: 'read-token',
@@ -499,6 +501,16 @@ describe('share links', () => {
     assert.deepEqual(mails, []);
     assert.ok(!existsSync(requests) || listed().length === 0, 'and the builder builds nothing');
   });
+  // A local copy's mailbox (ADR 0003) is the mail in use until an Admin keeps settings of their own.
+  test('a local copy with a mailbox mails a personal link there before an Admin has kept any mail settings', async () => {
+    store.setSetting(MAIL_SETTING, null);
+    await restart({ mailbox: localMailbox('http://localhost:20005') });
+    const made = await makePersonal(DRAFT);
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    assert.deepEqual(mails.map(({ from, to }) => [from, to]), [['konzilo@localhost.invalid', ['adviser@example.org']]]);
+    assert.equal(store.setting(MAIL_SETTING), null);
+  });
+
   test('a personal link whose mail fails leaves the builder\'s list at once, though the timed duty named it while the mail was sent', async () => {
     let named = null;
     duringMail = async () => {

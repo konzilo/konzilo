@@ -17,15 +17,15 @@ const PEOPLE = [
   { login: 'rut', name: 'Rut Reviewer', email: 'rut@example.org', role: 'reviewer', signedIn: false, seeded: false },
 ];
 
-// A service that answers the page's listing with `people` and `mail`.
-function service(people, mail) {
-  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ people, mail }) });
+// A service that answers the page's listing with `people`, `mail` and `mailbox`.
+function service(people, mail, mailbox) {
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ people, mail, mailbox }) });
 }
 
-async function drawn(people, mail) {
+async function drawn(people, mail, mailbox = null) {
   const { react, draw } = aReact();
   globalThis.__SVELTIA_CMS_REACT__ = react;
-  service(people, mail);
+  service(people, mail, mailbox);
   return draw(usersPage({ credential: () => 'token anna' }));
 }
 
@@ -51,4 +51,19 @@ test('offers no link and no form where Forgejo sends no mail, and says why', asy
   assert.equal(find(tree, (element) => element.type === 'form').length, 0, 'no form to add a colleague');
   const alerts = find(tree, (element) => element.props.role === 'alert').map(textOf);
   assert.ok(alerts.some((said) => /mail/i.test(said)), alerts.join(' | '));
+});
+
+// A local copy's mailbox (ADR 0003): where Forgejo's mail lands there, the page says so and links
+// to its page, in a tab of its own; elsewhere it says nothing of it.
+test('says that mail lands in the local mailbox where it does, and links to its page', async () => {
+  useInterfaceLanguage('en');
+  const tree = await drawn(PEOPLE, true, 'http://localhost:20005');
+  const [link] = find(tree, (element) => element.type === 'a');
+  assert.equal(link?.props.href, 'http://localhost:20005');
+  assert.equal(link.props.target, '_blank');
+  assert.equal(textOf(link), 'Open the local mailbox');
+  assert.match(textOf(tree), /The mail to colleagues lands in this local copy’s mailbox, which keeps it and sends it no further\./);
+  const none = await drawn(PEOPLE, true);
+  assert.deepEqual(find(none, (element) => element.type === 'a'), []);
+  assert.doesNotMatch(textOf(none), /mailbox/);
 });

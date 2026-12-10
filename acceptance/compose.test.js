@@ -20,6 +20,7 @@ import { readCsv } from '../tests/lib/csv.js';
 import { DEMO_SET, OWN_DEMO, writeDemoSet, writeOwnDemoContent } from '../tests/lib/demo-content.js';
 import { namedImages, NOW, sourcePost } from '../tests/lib/intake.js';
 import { ENGINES, freshCode, openEditor, seeded, signIn } from './lib/editor.js';
+import { mailsTo } from './lib/mailbox.js';
 import { makeSite } from './lib/site.js';
 
 const inspect = (id) => JSON.parse(execFileSync('docker', ['inspect', id], { encoding: 'utf8' }))[0];
@@ -266,12 +267,14 @@ describe('a site in Compose', () => {
   });
 
   // Each of the four on the loopback's two addresses, and on nothing beyond (ADR 0002).
-  test('has ports on the web server alone, on this machine alone', () => {
+  // The web server's four hosts, and the local mailbox's page (ADR 0003).
+  test('has ports on the web server and the local mailbox alone, on this machine alone', () => {
     const services = site.compose('ps', '--format', 'json').trim().split('\n').map((line) => JSON.parse(line));
     const published = services.flatMap((service) => service.Publishers.filter((one) => one.PublishedPort > 0).map((one) => ({ ...one, service: service.Service })));
-    assert.equal(published.length, 8);
+    assert.equal(published.length, 10);
+    assert.deepEqual(published.filter((one) => one.service !== 'web').map((one) => `${one.service} ${one.TargetPort}`), ['mailbox 8025', 'mailbox 8025']);
     for (const one of published) {
-      assert.equal(one.service, 'web');
+      assert.ok(['web', 'mailbox'].includes(one.service), one.service);
       assert.ok(['127.0.0.1', '::1'].includes(one.URL), one.URL);
     }
     assert.deepEqual(published.filter((one) => one.URL === '::1').map((one) => one.PublishedPort).sort(), published.filter((one) => one.URL === '127.0.0.1').map((one) => one.PublishedPort).sort());
@@ -1336,14 +1339,13 @@ describe('a site in Compose', () => {
       }
     }, { timeout: 300_000 });
 
-    // Mail (ADR 0003, ADR 0045): off until an Admin turns it on, on the Mail page, with each form's
-    // recipients, which the service keeps and no file of the source holds; and then each
-    // submission once, in its page's language, which this local copy writes to the service's log
-    // and sends nowhere.
-    test('mails nothing until an Admin turns mail on, on the Mail page, and then each submission to its form\'s recipients, which a local copy writes to its log and sends nowhere', async () => {
+    // Mail (ADR 0003, ADR 0045): a local copy's settings start at its mailbox, which the Mail page
+    // links to, and each submission is mailed there once, in its page's language, once an Admin
+    // gives its form recipients, which the service keeps and no file of the source holds; nothing
+    // kept while the form had none is mailed. An Admin's own mail server then goes before it, its
+    // password never given back.
+    test('mails each submission to its form\'s recipients, in the local mailbox the copy starts with, once an Admin gives it recipients on the Mail page, and lets an Admin name another server', async () => {
       const RECIPIENTS = ['recipient-one@example.com', 'recipient-two@example.com'];
-      const LOCAL = 'A local copy sends no mail.';
-      const mailLog = () => site.compose('logs', '--no-color', 'editors').split('\n').map((line) => line.replace(/^[^|]*\| ?/, '')).join('\n');
       // How each of the contact form's submissions stands, read from the service's data.
       const mailOf = () => JSON.parse(site.compose('exec', '-T', 'editors', 'node', '--no-warnings', '--input-type=module', '-e', [
         "import { DatabaseSync } from 'node:sqlite';",
@@ -1357,34 +1359,59 @@ describe('a site in Compose', () => {
           await wait(500);
         }
       };
+      const mailed = async () => (await mailsTo(site.origin.mail, RECIPIENTS[0]));
 
       assert.equal((await get(`${site.origin.admin}/_konzilo/mail`)).status, 401);
       assert.equal((await get(`${site.origin.site}/_konzilo/mail`, { headers: { authorization: `token ${token}` } })).status, 404, 'on the editor\'s host alone');
-      const off = await (await get(`${site.origin.admin}/_konzilo/mail`, { headers: { authorization: `token ${token}` } })).json();
-      assert.deepEqual([off.local, off.adapter, off.forms], [true, 'none', [{ name: 'contact', label: 'Contact us', recipients: [], retention: 30 }]]);
+      const start = await (await get(`${site.origin.admin}/_konzilo/mail`, { headers: { authorization: `token ${token}` } })).json();
+      assert.deepEqual([start.mailbox, start.adapter, start.smtp.host, start.smtp.port, start.forms], [site.origin.mail, 'smtp', 'mailbox', 1025, [{ name: 'contact', label: 'Contact us', recipients: [], retention: 30 }]]);
 
       const formToken = await tokenOf();
       await wait(3500);
-      assert.equal((await sendJson({ ...filledIn, _token: formToken, message: 'Sent before mail was on.' })).json.outcome, 'sent');
+      assert.equal((await sendJson({ ...filledIn, _token: formToken, message: 'Sent before the form had recipients.' })).json.outcome, 'sent');
       const before = await settled((held) => held.every(({ mail }) => mail !== 'pending'));
-      assert.equal(before.at(-1).message, 'Sent before mail was on.');
-      for (const { message: words, spam, mail } of before) assert.equal(mail, spam === null ? 'off' : null, `${words}: mailed to no one while mail is off, and spam never`);
-      assert.ok(!mailLog().includes(LOCAL));
+      assert.equal(before.at(-1).message, 'Sent before the form had recipients.');
+      for (const { message: words, spam, mail } of before) assert.equal(mail, spam === null ? 'unaddressed' : null, `${words}: mailed to no one while the form has no recipients, and spam never`);
 
       const session = await openEditor('chromium', site);
+      const recipients = () => session.page.getByRole('group', { name: 'Contact us', exact: true }).getByLabel('Recipients', { exact: true });
       try {
         await signIn(session, site);
         const { page } = session;
         await page.getByRole('radio', { name: 'Mail', exact: true }).click();
-        await page.getByText('This is a local copy: it sends no mail').waitFor();
-        await page.getByRole('radio', { name: 'By SMTP, through a mail server' }).check();
+        await page.getByText('The site’s mail lands in this local copy’s mailbox').waitFor();
+        assert.equal(await page.getByRole('link', { name: 'Open the local mailbox' }).getAttribute('href'), site.origin.mail);
+        await recipients().fill(RECIPIENTS.join('\n'));
+        await page.getByRole('button', { name: 'Save' }).click();
+        await page.getByText('Saved.', { exact: true }).waitFor();
+        assert.deepEqual(session.seen.outside, []);
+        assert.deepEqual(session.seen.refused, []);
+        assert.deepEqual(session.seen.errors, []);
+      } catch (error) {
+        await session.browser.close();
+        throw error;
+      }
+
+      const sent = { ...filledIn, name: 'Ada Lovelace', message: 'Sent once the form had recipients.\nOn two lines.' };
+      assert.equal((await sendJson({ ...sent, _token: formToken })).json.outcome, 'sent');
+      const after = await settled((held) => held.at(-1).mail === 'sent');
+      assert.equal(after.at(-1).mail, 'sent');
+      assert.deepEqual(after.slice(0, -1).map(({ mail }) => mail), before.map(({ mail }) => mail), 'nothing kept while the form had no recipients is mailed once it has');
+      const [mail, ...more] = await mailed();
+      assert.deepEqual(more, [], 'one mail');
+      assert.deepEqual([mail.from, mail.to, mail.replyTo, mail.subject], ['konzilo@localhost.invalid', RECIPIENTS, ['ada@example.com'], 'New submission: Contact us']);
+      assert.match(mail.text.replace(/\r\n/g, '\n'), /^This was sent with the form Contact us\.\n\nName\nAda Lovelace\n\nEmail\nada@example\.com\n\nMessage\nSent once the form had recipients\.\nOn two lines\.\n\nI have read the privacy policy\nYes\n\nEvery submission is on the Submissions page in the editor\.\n?$/);
+      assert.doesNotMatch(site.compose('logs', '--no-color', 'editors'), /could not mail|gave up mailing/);
+
+      // An Admin's own mail server, which then goes before the mailbox, its password kept.
+      try {
+        const { page } = session;
         await page.getByLabel('Mail server', { exact: true }).fill('smtp.invalid');
         await page.getByLabel('Port', { exact: true }).fill('587');
+        await page.getByRole('radio', { name: /STARTTLS/ }).check();
         await page.getByLabel('Username', { exact: true }).fill('site@example.com');
         await page.getByLabel('Password', { exact: true }).fill('a secret');
         await page.getByLabel('Sender’s address', { exact: true }).fill('site@example.com');
-        const recipients = () => page.getByRole('group', { name: 'Contact us', exact: true }).getByLabel('Recipients', { exact: true });
-        await recipients().fill(RECIPIENTS.join('\n'));
         await page.getByRole('button', { name: 'Save' }).click();
         await page.getByText('Saved.', { exact: true }).waitFor();
         await page.reload();
@@ -1393,23 +1420,13 @@ describe('a site in Compose', () => {
         assert.equal(await recipients().inputValue(), RECIPIENTS.join('\n'));
         assert.equal(await page.getByLabel('Password', { exact: true }).getAttribute('placeholder'), 'Kept: leave it empty to keep it');
         assert.equal(await page.getByLabel('Password', { exact: true }).inputValue(), '', 'never given back');
+        assert.equal(await page.getByText('The site’s mail lands in this local copy’s mailbox').count(), 0, 'no mailbox while mail goes elsewhere');
         assert.deepEqual(session.seen.outside, []);
         assert.deepEqual(session.seen.refused, []);
         assert.deepEqual(session.seen.errors, []);
       } finally {
         await session.browser.close();
       }
-
-      const sent = { ...filledIn, name: 'Ada Lovelace', message: 'Sent once mail was on.\nOn two lines.' };
-      assert.equal((await sendJson({ ...sent, _token: formToken })).json.outcome, 'sent');
-      const after = await settled((held) => held.at(-1).mail === 'sent');
-      assert.equal(after.at(-1).mail, 'sent');
-      assert.deepEqual(after.slice(0, -1).map(({ mail }) => mail), before.map(({ mail }) => mail), 'nothing kept while mail was off is mailed once it is on');
-      const log = mailLog();
-      assert.equal(log.split(LOCAL).length - 1, 1, 'one mail');
-      const mail = log.slice(log.indexOf(LOCAL));
-      assert.match(mail, /^A local copy sends no mail\. This is what it would have sent through smtp\.invalid:587:\nFrom: site@example\.com\nTo: recipient-one@example\.com, recipient-two@example\.com\nReply-To: ada@example\.com\nSubject: New submission: Contact us\nDate: [A-Z][a-z]{2}, \d\d [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d \+0000\nContent-Language: en-GB\n\nThis was sent with the form Contact us\.\n\nName\nAda Lovelace\n\nEmail\nada@example\.com\n\nMessage\nSent once mail was on\.\nOn two lines\.\n\nI have read the privacy policy\nYes\n\nEvery submission is on the Submissions page in the editor\.\n/);
-      assert.doesNotMatch(log, /could not mail|gave up mailing/);
 
       // What the Admin set is in no file of the source.
       const { tree } = await api(`${repository()}/git/trees/main?recursive=true`);
