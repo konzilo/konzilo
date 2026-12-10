@@ -15,11 +15,11 @@ import { stepRunner } from '../migrations/steps.js';
 const MEMORY = 64;
 
 // `siteFolder`: the site's code, whose `migrations/` holds the steps. `site()`: the site description
-// in use, as checked. Gives { highest(), place(path), forward(files), core(files) }: `highest` and
-// `forward` as stepRunner() gives them, `forward` with the site description in use, `place` where a
-// source file stands in it, as placeOf() of files.js gives it, and `core` the core's own steps over
-// files, each { path, text }, as coreSteps() gives them, which run whatever steps the site has, and
-// before them, as at a build.
+// in use, as checked. Gives { highest(), place(path), forward(files), core(files) }: `highest`
+// and `forward` as stepRunner() gives them, `forward` with the site description in use, `place`
+// where a source file stands in it, as placeOf() of files.js gives it, and `core` the core's own
+// steps over files, each { path, text }, as coreSteps() gives them, which run whatever steps the
+// site has, and before them, as at a build.
 export function siteSteps({ siteFolder, site }) {
   const runner = stepRunner({ siteFolder, memory: MEMORY });
   return {

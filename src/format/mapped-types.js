@@ -59,8 +59,8 @@ export const isOfficeType = (type) => type?.structuredData?.schema === OFFICE;
 // it, by the kind's name: a text, a number, a yes or no, a day or a moment, a moment, a select
 // whose options name their schema.org values, a country, by its two-letter code, a field shown as
 // a country or a select whose every option's value is a code, a text of countries, a choice of
-// offices, a choice of posts, or the core's featured image. `offices(field)` says whether a choice of posts chooses
-// among offices alone.
+// offices, a choice of posts, or the core's featured image. `offices(field)` says whether a choice
+// of posts chooses among offices alone.
 const FIELD_KINDS = Object.freeze({
   text: { fits: (field) => field.kind === 'meta' && field.type === 'string', is: 'a text' },
   number: { fits: (field) => field.kind === 'meta' && (field.type === 'number' || field.type === 'integer'), is: 'a number' },
