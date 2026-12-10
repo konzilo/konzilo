@@ -362,7 +362,7 @@ describe('the public host\'s web server', () => {
 
     test('answers an address below it, or in another case, as any address', async () => {
       assert.equal((await answer('/admin/anything')).status, 301, 'the release\'s pattern, which nothing holds before it');
-      assert.equal((await answer('/admin/anything')).location, '/landedmin/anything');
+      assert.equal((await answer('/admin/anything')).location, '/landeddmin/anything');
       for (const address of ['/sv/admin/anything/', '/Admin', '/de/admin']) assert.equal((await answer(address)).status, 404, address);
     });
 
@@ -375,7 +375,7 @@ describe('the public host\'s web server', () => {
     test('leads nothing to the editor where the site has switched it off', async () => {
       await released([], '/editor', (one) => one.status !== 302);
       assert.equal((await answer('/editor')).status, 404);
-      assert.equal((await answer('/admin')).location, '/landedmin');
+      assert.equal((await answer('/admin')).location, '/landeddmin');
     });
   });
 });
