@@ -8,7 +8,9 @@
 // an uploaded image is (ADR 0022), and the page count and the picture are told to the entry's other
 // fields (channels.js); an image is a file to open, never drawn, and has neither, which they are told
 // too. A saved entry takes a corrected file the same way, of its own type alone, since its address
-// ends in it: the entry, its slug and its address stay, and a PDF's cover is drawn again.
+// ends in it: the entry, its slug and its address stay, and a PDF's cover is drawn again. Beside the
+// file stands *Download*, which saves it under its name: a saved entry's as the source holds it, read
+// through Git LFS by `original(path)`, and an unsaved entry's as it was chosen (download.js).
 //
 // *Cover* shows the entry's cover, `{ src, alt, own }`. It adds the picture of a PDF's first page as
 // the cover, unless the editor has chosen an image of their own, `own`, which it keeps, saying so.
@@ -21,6 +23,7 @@ import '../image/field.css';
 import { uploadProblem } from '../body/chooser-check.js';
 import { button, made } from '../body/dialog.js';
 import { pictureAddress } from '../body/library.js';
+import { downloadButton, offered } from '../download.js';
 import { say } from '../interface-language.js';
 import { documentOriginalName, originalType, PDF } from '../../format/documents.js';
 import { MEDIA_FOLDER, stemOf, uploadedName } from '../../format/masters.js';
@@ -61,9 +64,10 @@ async function addedImage(bytes, stem, type, { addFile, exists }) {
  * `pages`: the page count the entry holds. `readPdf(file, { longestSide })`: what PDF.js reads of a PDF,
  * { pages, picture }, pdf.js's readPdf by default. `library`: what reads the site's upload settings.
  * `tellPages(pages)` and `tellCover({ file, stem })`: what the entry's other fields are told, a page
- * count of null and a cover of null for an image, which has neither.
+ * count of null and a cover of null for an image, which has neither. `original(path)`: the file the
+ * source holds at `path`, as a Blob, or null, which *Download* saves.
  */
-export function mountDocumentFile(host, { value, pages = null, changed, addFile, exists, library, readPdf = async (...given) => (await import('./pdf.js')).readPdf(...given), tellPages = () => {}, tellCover = () => {} }) {
+export function mountDocumentFile(host, { value, pages = null, changed, addFile, exists, library, original = null, readPdf = async (...given) => (await import('./pdf.js')).readPdf(...given), tellPages = () => {}, tellCover = () => {} }) {
   let src = typeof value === 'string' ? value : '';
   let count = Number.isSafeInteger(pages) ? pages : null;
   let working = false;
@@ -89,11 +93,13 @@ export function mountDocumentFile(host, { value, pages = null, changed, addFile,
   status.setAttribute('role', 'status');
   const note = made('p', 'konzilo-pick-note', side);
   note.setAttribute('role', 'alert');
+  const download = downloadButton(buttons, { current: () => (src === '' ? null : { address: src, name: addedNames.get(src) ?? fileNameOf(src) }), original, status, note });
 
   const render = () => {
     const shown = src !== '';
     const unsaved = src.startsWith('blob:');
     const named = shown ? addedNames.get(src) ?? fileNameOf(src) : '';
+    download.hidden = !offered(src, original);
     const type = originalType(named);
     kind.textContent = type === null ? '' : documentTypeWord(type);
     name.textContent = shown ? named : say('image.noFile');

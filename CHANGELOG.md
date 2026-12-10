@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- An image library entry's form and a document library entry's have a *Download* button beside the file, which saves the original under its own name, a document's PDF or image as it was uploaded and an image as it was converted at upload, for every role that may open the library. An entry not yet saved saves the file chosen as it stands. The libraries' lists are unchanged. Thomas may veto (ADR 0063): the button in the entry's form alone; the original alone, not the versions the build makes of an image; Material Symbols' `download` icon before its words, *Download* and *Ladda ner*; and the file read through Forgejo with the editor's own sign-in, through Git LFS, into the browser before it is saved.
+
 ## [0.36.0] – 2026-12-10
 
 ### Added

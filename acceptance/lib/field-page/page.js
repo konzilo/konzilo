@@ -579,18 +579,24 @@ globalThis.authorsPage = {
 
 // The image library entry's own file field (ADR 0063), on a library and a draft with nothing
 // behind them: what it added, as Sveltia's `addFile` would take it, with its bytes as base64, what
-// it wrote, and each choice of Lossless compression it told.
+// it wrote, and each choice of Lossless compression it told. `originals`: the files the source
+// holds, by their paths, each as base64, which its Download reads, and records the paths it read.
+const originalsOf = (originals, record) => async (path) => {
+  record.read.push(path);
+  if (!Object.hasOwn(originals, path)) return null;
+  return new Blob([Uint8Array.from(atob(originals[path]), (character) => character.charCodeAt(0))]);
+};
 let imageField = null;
 let displayWidth = null;
 globalThis.imagePage = {
-  open({ value = '', lossless = false, settings = { longestSide: 3840, quality: 90 }, smallestWidth = null } = {}) {
+  open({ value = '', lossless = false, settings = { longestSide: 3840, quality: 90 }, smallestWidth = null, originals = {} } = {}) {
     imageField?.field.destroy();
     imageField?.host.remove();
     useInterfaceLanguage('en');
     const host = document.createElement('div');
     host.className = 'the-image-field';
     document.body.append(host);
-    const record = { added: [], values: [], told: [], widths: [] };
+    const record = { added: [], values: [], told: [], widths: [], read: [] };
     const field = mountImageField(host, {
       value,
       changed: (next) => record.values.push(next),
@@ -600,6 +606,7 @@ globalThis.imagePage = {
       },
       library: { uploadSettings: async () => settings, picture: async () => null },
       exists: async () => false,
+      original: originalsOf(originals, record),
       text: true,
       upload: true,
       smallestWidth,
@@ -677,10 +684,11 @@ globalThis.focalPage = {
 
 // The document library entry's own fields (ADR 0063), its file and its cover, on a draft with
 // nothing behind it: what each added, as Sveltia's `addFile` would take it, with its bytes as base64,
-// what each wrote, and the page count told. `cover` is the entry's cover to start with.
+// what each wrote, and the page count told. `cover` is the entry's cover to start with, and
+// `originals` the files the source holds, as the image page's are.
 let documentFields = null;
 globalThis.documentPage = {
-  open({ value = '', pages = null, cover = null, settings = { longestSide: 1600, quality: 90 } } = {}) {
+  open({ value = '', pages = null, cover = null, settings = { longestSide: 1600, quality: 90 }, originals = {} } = {}) {
     documentFields?.file.destroy();
     documentFields?.cover.destroy();
     documentFields?.host.remove();
@@ -688,7 +696,7 @@ globalThis.documentPage = {
     const host = document.createElement('div');
     host.className = 'the-document-fields';
     document.body.append(host);
-    const record = { added: [], files: [], covers: [], pages: [] };
+    const record = { added: [], files: [], covers: [], pages: [], read: [] };
     const adding = (into) => async (file) => {
       record.added.push({ into, name: file.name, type: file.type, bytes: base64(new Uint8Array(await file.arrayBuffer())) });
       return URL.createObjectURL(file);
@@ -704,6 +712,7 @@ globalThis.documentPage = {
       changed: (next) => record.files.push(next),
       addFile: adding('file'),
       exists: async () => false,
+      original: originalsOf(originals, record),
       library,
       tellPages: (count) => pagesRead.tell(count),
       tellCover: (drawn) => coverDrawn.tell(drawn),
