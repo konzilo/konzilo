@@ -48,7 +48,7 @@ export function downloadButton(parent, { current, fromSource = null, status, not
       return;
     }
     button.disabled = true;
-    status.textContent = say('image.downloading');
+    status.textContent = say('library.downloading');
     try {
       const path = sourcePathOf(file.address);
       const read = path === null || fromSource === null ? null : await fromSource(path);
@@ -58,14 +58,14 @@ export function downloadButton(parent, { current, fromSource = null, status, not
       setTimeout(() => URL.revokeObjectURL(address), KEPT_MS);
     } catch (error) {
       console.warn(`The file was not downloaded: ${error.message}`);
-      note.textContent = say('image.notDownloaded');
+      note.textContent = say('library.downloadFailed');
     } finally {
       button.disabled = false;
       status.textContent = '';
     }
   });
   made('span', 'material-symbols-outlined', button, 'download').setAttribute('aria-hidden', 'true');
-  made('span', '', button, say('image.download'));
+  made('span', '', button, say('library.download'));
   return button;
 }
 
