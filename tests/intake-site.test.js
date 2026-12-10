@@ -1405,6 +1405,20 @@ describe('a site in several languages', () => {
     }
   });
 
+  // A postal address without its country is incomplete for search engines, and is what an upgrade
+  // leaves where it could not tell which country a name was: a warning at every build, until the
+  // Admin chooses one.
+  test('a publisher\'s postal address without its country is a warning at every build, naming the setting, until a country is chosen', () => {
+    const warned = (publisher) => run({ ...files, 'settings.json': { ...files['settings.json'], search: { publisher: { name: 'Lyktgillet AB', ...publisher } } } }, several).warnings
+      .filter(({ setting }) => setting === 'search.publisher.country').map(({ file, name }) => [file, name]);
+    for (const part of [{ street: 'Kajen 1' }, { postalCode: '411 04' }, { locality: { sv_SE: 'Göteborg' } }, { locality: 'Göteborg' }]) {
+      assert.deepEqual(warned(part), [['settings.json', 'warning.publisher-country-missing']], JSON.stringify(part));
+    }
+    assert.deepEqual(warned({ street: 'Kajen 1', country: 'SE' }), [], 'a country chosen');
+    assert.deepEqual(warned({}), [], 'no postal address');
+    assert.deepEqual(warned({ street: ' ', locality: { sv_SE: '' } }), [], 'parts left empty');
+  });
+
   test('a post\'s key in its language: one ledger entry for each translation', () => {
     assert.equal(result.ledger.posts['sv-SE/lantern00000'].path, 'articles/sv-SE/om-lyktorna.md');
     assert.equal(result.ledger.posts['en-GB/lantern00000'].path, 'articles/en-GB/about-the-lanterns.md');

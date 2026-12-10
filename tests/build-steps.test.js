@@ -313,7 +313,8 @@ describe('a build with migration steps', () => {
   // The core's own step (src/migrations/core-steps.js): the publisher's country, once a text in each
   // language, becomes its two-letter code, one in every language, at the first build with the core
   // that holds it, in the migrator's save, whether or not the site has steps of its own; what no name
-  // gives is left empty and named in the build's warnings and the save's message.
+  // gives is left empty and named in the save's message, and the intake warns of a postal address
+  // without its country at every build until one is chosen.
   describe('the core\'s step for the publisher\'s country', () => {
     const settings = (country) => `${JSON.stringify({ title: 'The Lantern', search: { publisher: { name: 'The Lantern AB', locality: 'Gothenburg', country } } }, null, 2)}\n`;
     const country = (site) => JSON.parse(site.shown('main', 'settings.json')).search.publisher.country;
@@ -348,19 +349,18 @@ describe('a build with migration steps', () => {
       ['a name that gives no code', 'Lantern Bay', 'Lantern Bay'],
       ['two languages that give different codes', { en_GB: 'Norway', sv_SE: 'Sverige' }, 'Norway’ and ‘Sverige'],
     ]) {
-      test(`leaves the country empty for ${what}, naming it in the build's warnings and the save's message`, async () => {
+      test(`leaves the country empty for ${what}, naming it in the save's message, and warns at every build until a country is chosen`, async () => {
         const site = newSite({ 'stories/en-GB/aaaaaaaaaaaa.md': story('quay'), 'settings.json': settings(given) }, {}, inTwo);
         const record = await site.build();
         assert.equal(record.reason, null);
         assert.equal(site.saves.length, 1);
         assert.equal(country(site), undefined);
         assert.equal(JSON.parse(site.shown('main', 'settings.json')).search.publisher.name, 'The Lantern AB');
-        const warning = record.warnings.find(({ name }) => name === 'migration.publisher-country');
-        assert.ok(warning, JSON.stringify(record.warnings));
-        assert.equal(warning.setting, 'search.publisher.country');
-        assert.equal(warning.file, 'settings.json');
-        assert.match(warning.reason, new RegExp(values));
         assert.match(site.saves[0].message, new RegExp(values));
+        const warned = (one) => one.warnings.filter(({ setting }) => setting === 'search.publisher.country').map(({ file, name }) => [file, name]);
+        assert.deepEqual(warned(record), [['settings.json', 'warning.publisher-country-missing']], 'once, as the intake warns at every build');
+        assert.deepEqual(warned(await site.build()), [['settings.json', 'warning.publisher-country-missing']], 'and at the next');
+        assert.equal(site.saves.length, 1);
       });
     }
   });

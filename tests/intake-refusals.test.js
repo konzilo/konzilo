@@ -660,6 +660,7 @@ const cases = {
   'service-host-site': [() => hosting('https://www.example.com', { publicHosts: ['www.example.com'] }), { setting: 'pixel.hosts.images.1' }],
   'service-host-site-under': [() => hosting('https://*.example.com', { publicHosts: ['www.example.com'] }), { setting: 'pixel.hosts.images.1' }],
   'publisher-missing': [() => withFiles({}), { setting: 'search.publisher.name' }, 'warning'],
+  'publisher-country-missing': [() => withFiles({ 'settings.json': { ...settled, search: { publisher: { name: 'The Lantern AB', street: 'Quay 1' } } } }), { setting: 'search.publisher.country' }, 'warning'],
   'schema-not-offered': [() => withFiles({ 'settings.json': { ...settled, search: { types: { brief: { schema: 'WebPage' } } } } }), { setting: 'search.types.brief.schema' }, 'warning'],
   'legal-missing': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({}, 'https://vimeo.com/76979871') }), { setting: 'legalPages.privacyPolicy' }, 'warning'],
   'key-undeclared': [() => onePost({ colour: 'red' }), { file: 'articles/aaaaaaaaaaaa.md', values: { key: 'colour' } }, 'warning'],
