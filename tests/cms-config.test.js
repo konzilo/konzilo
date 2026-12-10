@@ -922,10 +922,10 @@ describe('the canonical address', () => {
 test('says where the live preview is, and which collections have pages to show there', () => {
   const given = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: 'http://localhost:3' });
   const withPages = Object.values(description.types).filter((type) => type.address).map((type) => type.collection);
-  const { groups: _groups, forms: _forms, search: _search, services: _services, languages: _languages, ...konzilo } = given.konzilo;
+  const { groups: _groups, collectionGroups: _listed, forms: _forms, search: _search, services: _services, languages: _languages, ...konzilo } = given.konzilo;
   assert.deepEqual(konzilo, { language: 'en', timeZone: 'UTC', preview: { origin: 'http://localhost:3', collections: withPages, starts: { en_GB: '/' } }, shares: true });
   assert.ok(withPages.length > 0);
-  const { groups: _none, forms: _taken, search: _searched, services: _declared, languages: _named, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
+  const { groups: _none, collectionGroups: _shown, forms: _taken, search: _searched, services: _declared, languages: _named, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
   assert.deepEqual(without, { language: 'en', timeZone: 'UTC' });
 });
 
@@ -1716,5 +1716,39 @@ describe('the publisher on the settings page', () => {
     assert.deepEqual(cmsConfig(twoLanguages(), place).konzilo.languages, [{ locale: 'en_GB', tag: 'en-GB' }, { locale: 'sv_SE', tag: 'sv-SE' }]);
     assert.deepEqual(config.konzilo.languages, description.languages.map(({ locale, tag }) => ({ locale, tag })));
     assert.equal(config.konzilo.languages.length, 1);
+  });
+});
+
+// The editor's list of collections in its list groups, under a heading each (ADR 0092): a post
+// type with an address under Content, one without under Inserts, every taxonomy under Terms, the
+// two libraries, then the site's settings and its menus, each group's in the order they had.
+describe('the list groups of the editor\'s collections', () => {
+  // A site shaped as the demo is: types with an address and inserts, declared in among each other.
+  const demoShaped = () => {
+    const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
+    const { article, page, canvas, report } = declared.types;
+    const insert = (singular, plural, collection) => ({ label: singular, plural, collection, elements: ['paragraph'] });
+    declared.types = { page, canvas, band: insert('Band', 'Bands', 'bands'), article, office: insert('Office', 'Offices', 'offices'), report };
+    return cmsConfig(siteDescription(declared), place);
+  };
+
+  test('gives a site shaped as the demo five groups, Content, Inserts, Terms, Libraries and Settings, in that order', () => {
+    assert.deepEqual(demoShaped().konzilo.collectionGroups, [
+      { name: 'content', collections: ['pages', 'canvases', 'articles', 'reports'] },
+      { name: 'inserts', collections: ['bands', 'offices'] },
+      { name: 'terms', collections: ['authors', 'categories', 'topics'] },
+      { name: 'libraries', collections: ['image-library', 'document-library'] },
+      { name: 'settings', collections: ['settings', 'menus'] },
+    ]);
+  });
+
+  test('gives Sveltia the collections in the order of their groups, so that every list of them it draws has it', () => {
+    const made = demoShaped();
+    assert.deepEqual(made.collections.map(({ name }) => name), made.konzilo.collectionGroups.flatMap(({ collections }) => collections));
+  });
+
+  test('leaves out a group with nothing in it, Inserts on a site with no type without an address', () => {
+    assert.deepEqual(config.konzilo.collectionGroups.map(({ name }) => name), ['content', 'terms', 'libraries', 'settings']);
+    assert.deepEqual(config.collections.map(({ name }) => name), config.konzilo.collectionGroups.flatMap(({ collections }) => collections));
   });
 });

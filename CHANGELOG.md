@@ -11,9 +11,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - One link, *Live preview*, in the same place on every view of the editor, at the right of Sveltia's top bar and, in a form, before its Save, takes an Admin or an Editor to the live preview in the same window: from a post's form to the post's page, at the moment the form's preview shows it, and from a collection's list, *Publishing*, the settings or any other view to the site's start page, now, in the editor's language where the site has it. Its toolbar's *Edit this page* leads back to the form. As a link, it opens in a new tab by a middle click, a click with the key for it or its menu. A form with unsaved changes asks before it is left, *Stay* or *Leave*, and keeps the changes as a draft backup, which the form offers when it is opened again. In a post never saved, and in one the site cannot publish, the link is greyed, and says beside it, in words, why (ADR 0032).
 - Thomas may veto (ADR 0032): the link's place, first among the right-hand buttons of the top bar and before Save in a form; its name, *Live preview*, beside the icon `visibility`; the start page shown at *now*, whatever moment the tab chose before; a post's form leading to the start page until its preview has shown the post's page; the question before unsaved changes are left being the core's own, since Sveltia asks nothing when a form is left, and the changes kept as a draft backup before the link is followed.
 
+### Changed
+
+- The editor's list of collections is shown in five groups, each under a heading of its own, *Content* (the post types with an address), *Inserts* (the post types without one), *Terms* (the taxonomies, Authors among them), *Libraries* (the image library and the document library) and *Settings* (the site's settings and the menus), in that order, by the same rule on every site, with the collections in each in the order they had (ADR 0092). A screen reader hears each heading as its group's name. A group with nothing in it is left out, so a site with no type without an address shows no *Inserts*. The headings are in the editor's interface language, *Innehåll*, *Inslag*, *Termer*, *Bibliotek* and *Inställningar* in Swedish. Thomas may veto: the groups the core's alone, with no group of a site's own; a group with nothing to open left out, heading and all; the order within a group the one it had; the heading Sveltia's own small and muted label of a group, which names the group for a screen reader as WAI-ARIA names a group in a tree, rather than a heading of its own, which a tree may not hold.
+
 ### Removed
 
 - The button *Open in a tab of its own* under the buttons of a post's form's panels, which the link to the live preview replaces (ADR 0032).
+
+### Fixed
+
+- An SVG whose style is too complex for the optimiser, SVGO, to get through, such as one whose selectors nest a thousand deep, is refused with that reason, as the intake's other refusals of an SVG are, rather than stopping the build or the preview that takes it in (ADR 0023). Thomas may veto: any failure of the optimiser refused with that one reason.
+
+### Security
+
+- The optimiser an uploaded SVG goes through reads the selectors of its style with `css-what` 8.1.0, past three advisories in 7.0.0: a structural delimiter in a selector accepted and written out again, and a selector nested deeply enough to exhaust the call stack as it is read or written (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff). The masters it makes are the same as before. Thomas may veto: `css-what` and `css-select`, the selector engine SVGO reaches it through, held at 8.1.0 and 7.0.0 by the core's overrides, until an SVGO release asks for them itself.
 
 ## [0.36.0] – 2026-12-10
 

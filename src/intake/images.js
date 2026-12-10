@@ -47,11 +47,21 @@ async function rasterFacts(bytes, hash, existing) {
   return { hash, extension: 'webp', width, height, contents: master };
 }
 
+// An SVG the optimiser cannot get through, such as one whose style nests its selectors past
+// what its parsers' call stacks hold, is refused, so that one file never stops the intake.
 function svgFacts(bytes, hash, existing) {
   const problem = svgProblem(bytes);
   if (problem) return { reason: problem };
   const { width, height } = svgSize(bytes.toString('utf8'));
-  return { hash, extension: 'svg', svg: true, width, height, contents: existing ?? svgMaster(bytes.toString('utf8')) };
+  let contents = existing;
+  if (!contents) {
+    try {
+      contents = svgMaster(bytes.toString('utf8'));
+    } catch {
+      return { reason: say('refusal.svg', { what: { name: 'about.svg-unoptimisable', values: {} } }) };
+    }
+  }
+  return { hash, extension: 'svg', svg: true, width, height, contents };
 }
 
 // What one original is: { hash, extension, width, height, svg, contents }, the width
