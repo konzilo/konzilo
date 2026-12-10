@@ -1,8 +1,9 @@
-// The *Mail* page (ADR 0003, ADR 0045): how the site mails each form's submissions, to whom, and how
-// long it keeps them, which an Admin alone sees and sets: the adapter, off until an Admin turns it
-// on, or on a local copy's mailbox until then, its SMTP settings, and each form's recipients and
+// The *Mail* page (ADR 0003, ADR 0045): how the site mails each form's submissions, to whom, and
+// how long it keeps them, which an Admin alone sees and sets: the adapter, off until an Admin turns
+// it on, or on a local copy's mailbox until then, its SMTP settings, and each form's recipients and
 // retention, all kept in the service and none in Git. Where mail goes to a local copy's mailbox, it
-// says so and links to the mailbox's page. It is React, since that is what Sveltia takes, with its styles on the elements.
+// says so and links to the mailbox's page. It is React, since that is what Sveltia takes, with its
+// styles on the elements.
 
 import { LINE, newTabLink, TEXT } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';

@@ -380,9 +380,8 @@ describe('a release\'s documents', () => {
   });
 });
 
-// The route to the site's search, which a build writes for the web server outside every release
-// (ADR 0053): the same answers as the dev server's (src/astro/search.js), and real Caddy and
-// Typesense take it in the Compose acceptance suite.
+// The site's admin path (ADR 0093), which the web server leads to the editor's address before any
+// rule of the release answers.
 describe('a release\'s admin path', () => {
   test('leads the path, at the root and under each prefix, with and without its last slash, to the editor\'s address with 302, kept by no cache', () => {
     const rules = webRules({ adminPaths: ['/admin', '/sv/admin', '/en-gb/admin'] });
@@ -408,6 +407,9 @@ describe('a release\'s admin path', () => {
   });
 });
 
+// The route to the site's search, which a build writes for the web server outside every release
+// (ADR 0053): the same answers as the dev server's (src/astro/search.js), and real Caddy and
+// Typesense take it in the Compose acceptance suite.
 describe('the route to search', () => {
   const KEY = 'c2NvcGVkLWtleQ+/=';
   const route = searchRoute({ collection: 'gentle-garden', key: KEY, upstream: 'http://typesense:8108' });
