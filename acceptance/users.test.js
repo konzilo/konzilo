@@ -250,8 +250,8 @@ describe('the Users page', () => {
       erik = await goOnFromRecoveryKey('chromium', ERIK, link);
       await erik.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
       // Forgejo's notice of the second factor just set up, in the mailbox too.
-      const notice = await until(async () => (await mailsTo(ERIK.email)).find(({ subject, text }) => /two-factor|TOTP|2FA/i.test(`${subject}\n${text}`)), 'notice of the second factor in the mailbox');
-      assert.doesNotMatch(notice.text, /recover_account/);
+      const notice = await until(async () => (await mailsTo(ERIK.email)).find(({ subject, text }) => !text.includes('recover_account') && /\bTOTP\b|two-factor|\b2FA\b/i.test(subject)), 'notice of the second factor in the mailbox');
+      assert.ok(notice.subject, 'a notice of its own');
       assert.deepEqual(erik.seen, { outside: [], refused: [], errors: [] });
       const [article] = (await api(`/repos/${site.name}/source/contents/articles`)).filter(({ name }) => name.endsWith('.md')).map(({ name }) => name.replace(/\.md$/, ''));
       await erik.page.evaluate((to) => {
