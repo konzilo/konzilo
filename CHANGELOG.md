@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The live preview's toolbar no longer follows the pointer after a moment is chosen in its drop-down. A press on the drop-down, or on any other control of the bar's own, starts no drag; a move with no button held ends a drag whose release the page never heard; and Escape ends a drag and puts the toolbar back where it stood when the drag began (ADR 0032).
+
 ## [0.36.0] – 2026-12-10
 
 ### Added
