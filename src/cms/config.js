@@ -1009,6 +1009,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     konzilo: {
       language: interfaceLanguage,
       timeZone: description.timeZone,
+      // The site's languages, which the settings page's save brings the settings through the core's
+      // own migration steps in (settings/register.js, ADR 0091).
+      languages: description.languages.map(({ locale, tag }) => ({ locale, tag })),
       ...(preview === null ? {} : { preview: { origin: preview, collections: Object.values(description.types).map((type) => type.collection) } }),
       ...(Object.keys(components).length === 0 ? {} : { components }),
       ...(Object.keys(description.forms ?? {}).length === 0 ? {} : { forms: true }),

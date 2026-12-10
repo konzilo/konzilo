@@ -911,10 +911,10 @@ describe('the canonical address', () => {
 test('says where the live preview is, and which collections have pages to show there', () => {
   const given = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: 'http://localhost:3' });
   const withPages = Object.values(description.types).filter((type) => type.address).map((type) => type.collection);
-  const { groups: _groups, forms: _forms, search: _search, services: _services, ...konzilo } = given.konzilo;
+  const { groups: _groups, forms: _forms, search: _search, services: _services, languages: _languages, ...konzilo } = given.konzilo;
   assert.deepEqual(konzilo, { language: 'en', timeZone: 'UTC', preview: { origin: 'http://localhost:3', collections: withPages }, shares: true });
   assert.ok(withPages.length > 0);
-  const { groups: _none, forms: _taken, search: _searched, services: _declared, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
+  const { groups: _none, forms: _taken, search: _searched, services: _declared, languages: _named, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
   assert.deepEqual(without, { language: 'en', timeZone: 'UTC' });
 });
 
@@ -1697,5 +1697,13 @@ describe('the publisher on the settings page', () => {
     const swedish = field(publisherOf(cmsConfig(twoLanguages(), { ...place, language: 'sv' })), 'country').options.map(({ label }) => label);
     assert.ok(swedish.indexOf('Österrike') > swedish.indexOf('Zimbabwe'), 'ordered as Swedish orders text, Ö after Z');
     assert.ok(swedish.indexOf('Åland') < swedish.indexOf('Österrike') && swedish.indexOf('Åland') > swedish.indexOf('Zimbabwe'));
+  });
+
+  // The settings page brings what it saves through the core's own steps, which read a name in each
+  // of the site's languages (cms/settings/register.js).
+  test('names the site\'s languages, which the settings page\'s save brings the settings through the core\'s steps in', () => {
+    assert.deepEqual(cmsConfig(twoLanguages(), place).konzilo.languages, [{ locale: 'en_GB', tag: 'en-GB' }, { locale: 'sv_SE', tag: 'sv-SE' }]);
+    assert.deepEqual(config.konzilo.languages, description.languages.map(({ locale, tag }) => ({ locale, tag })));
+    assert.equal(config.konzilo.languages.length, 1);
   });
 });

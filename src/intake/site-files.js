@@ -61,6 +61,17 @@ export function notFoundFiles(run, files) {
   }
 }
 
+// Whether the publisher's postal address, in any language's settings of `results`, has a part but
+// no country, which search engines take as incomplete, and which an upgrade leaves where it could
+// not tell which country a name was (migrations/core-settings.js): a warning at every build until
+// the Admin chooses one.
+const ADDRESS_PARTS = ['street', 'postalCode', 'locality'];
+function addressWithoutCountry(results) {
+  const filled = (value) => typeof value === 'string' && value.trim() !== '';
+  const publishers = results.map(({ values }) => values.search?.publisher ?? {});
+  return !publishers.some(({ country }) => filled(country)) && publishers.some((publisher) => ADDRESS_PARTS.some((part) => filled(publisher[part])));
+}
+
 // The settings of each language, and what a choice of a post, an insert and an image lead to.
 export function settingsFiles(run, files) {
   const { site } = run;
@@ -106,6 +117,7 @@ export function settingsFiles(run, files) {
   if (problems.length > 0) return { refused: true, masters: new Map(), values: null };
   for (const { warnings } of results) for (const { setting, reason } of warnings) run.warnings.push(named({ file: 'settings.json', setting, reason }));
   for (const { setting, reason } of undeclaredSettings(site, run.settingsSource)) run.warnings.push(named({ file: 'settings.json', setting, reason }));
+  if (addressWithoutCountry(results)) run.warnings.push(named({ file: 'settings.json', setting: 'search.publisher.country', reason: say('warning.publisher-country-missing') }));
   for (const { language, values } of results) files.set(settingsPath(language ?? {}), json(values));
   return { refused: false, masters, values: results[0].values };
 }

@@ -22,17 +22,20 @@ const CODES = new Set(COUNTRY_CODES);
 // around it.
 export const isCountryCode = (value) => typeof value === 'string' && CODES.has(value);
 
+// Intl's names of countries in a language, a language tag such as `sv-SE`.
+const namesIn = (language) => new Intl.DisplayNames([language], { type: 'region' });
+
 // A country's name by its code in a language, `language` a language tag such as `sv-SE`: `Sverige`
 // for `SE` in Swedish, `Sweden` in English. A value that is no code is given back as it is.
 export function countryName(code, language) {
   if (!isCountryCode(code)) return code;
-  return new Intl.DisplayNames([language], { type: 'region' }).of(code) ?? code;
+  return namesIn(language).of(code) ?? code;
 }
 
 // Every country as a choice offers it in a language: { value, label }, its code and its name in
 // that language, ordered by the name as the language orders text.
 export function countryOptions(language) {
-  const names = new Intl.DisplayNames([language], { type: 'region' });
+  const names = namesIn(language);
   const collator = new Intl.Collator(language);
   return COUNTRY_CODES.map((value) => ({ value, label: names.of(value) ?? value })).sort((one, other) => collator.compare(one.label, other.label));
 }
@@ -47,7 +50,7 @@ export function countryCodeOf(name, languages) {
   if (isCountryCode(wanted.toUpperCase())) return wanted.toUpperCase();
   const found = new Set();
   for (const language of languages) {
-    const names = new Intl.DisplayNames([language], { type: 'region' });
+    const names = namesIn(language);
     const folded = wanted.toLocaleLowerCase(language);
     for (const code of COUNTRY_CODES) if ((names.of(code) ?? '').toLocaleLowerCase(language) === folded) found.add(code);
   }

@@ -15,7 +15,8 @@ import { postParts } from '../intake/source.js';
 // The kinds of file a step may ask for, each by the name its module exports for it.
 export const KINDS = Object.freeze(['posts', 'terms', 'menus', 'settings', 'datasets']);
 
-const SETTINGS = 'settings.json';
+// The settings' file, at the source's root.
+export const SETTINGS = 'settings.json';
 const MENUS = 'menus';
 
 // Where a source file stands in `site` (as checked), as a step asks for it: { kind, of, language,

@@ -21,7 +21,7 @@ COPY src/astro/reader-features.js src/astro/
 COPY src/consent/consent-id.js src/consent/lists.js src/consent/
 COPY src/feeds/failures.js src/feeds/
 COPY src/intake/rules-file.js src/intake/words.js src/intake/
-COPY src/migrations/migrator.js src/migrations/record.js src/migrations/
+COPY src/migrations/core-settings.js src/migrations/migrator.js src/migrations/record.js src/migrations/
 COPY src/purge/passage-text.js src/purge/
 COPY src/service/source-settings.js src/service/
 COPY src/sources/failures.js src/sources/

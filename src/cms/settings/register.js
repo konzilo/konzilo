@@ -11,6 +11,7 @@
 // A setting nobody touches keeps no value, so a save leaves it out of the file, and a closed bar
 // with nothing else in it stays closed.
 
+import { coreSettings } from '../../migrations/core-settings.js';
 import { signedInCredential } from '../credential.js';
 import { plain } from '../plain.js';
 import { sourceOf, sourceReader } from '../source.js';
@@ -90,6 +91,26 @@ export function registerGivenOnce(CMS, config) {
         const room = held === undefined || typeof held?.setIn === 'function' ? saved : saved.deleteIn(setting);
         return room.setIn(['data', ...path], value);
       }, entry);
+    },
+  });
+}
+
+// At Save of the site settings, what they hold is brought through the core's own migration steps
+// (migrations/core-settings.js), as a build brings the source's settings through them, so that a
+// form opened over settings in an older shape, or given a revision of them from before, saves them
+// in the code's: a publisher's country written in each language is saved as its code, or left
+// empty where the step cannot tell which country it is, which the build then warns of. The steps
+// need no record, and tell by the settings themselves whether there is anything to do, so the page
+// runs them itself and never asks the service, nor refuses a save, for them. `languages`: the
+// site's, each { locale, tag }, as the editor's configuration names them.
+export function registerCoreSteps(CMS, languages) {
+  CMS.registerEventListener({
+    name: 'preSave',
+    handler: ({ entry }) => {
+      if (entry.get('path') !== SETTINGS_FILE) return undefined;
+      const brought = coreSettings(plain(entry.get('data')), { languages });
+      if (brought.by.length === 0) return undefined;
+      return entry.set('data', entry.get('data').clear().merge(brought.value));
     },
   });
 }

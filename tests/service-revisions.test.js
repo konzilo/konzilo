@@ -194,6 +194,35 @@ describe('a form\'s revisions', () => {
     ]);
   }));
 
+  // The core's own steps (migrations/core-settings.js) need no record and run whatever the site's
+  // code holds: a revision of the settings from before the publisher's country was a code shows its
+  // code, so that it compares and restores in the code's shape.
+  test('brings each revision of the settings through the core\'s steps, on a site with no steps of its own', withService({
+    source: (() => {
+      const source = history();
+      const settings = (country) => `${JSON.stringify({ title: 'The Lantern', search: { publisher: { name: 'The Lantern AB', country, email: 'hello@lantern.example' } } }, null, 2)}\n`;
+      source.commits = [
+        { sha: 'c1', says: 'Someone Else', date: '2026-11-01T08:00:00Z', files: { 'settings.json': settings({ en_GB: 'Sweden' }) } },
+        { sha: 'c2', says: 'Someone Else', date: '2026-11-02T08:00:00Z', files: { 'settings.json': settings('Lantern Bay') } },
+        { sha: 'c3', says: 'Anna Admin', date: '2026-11-03T08:00:00Z', files: { 'settings.json': settings('NO') } },
+      ];
+      return source;
+    })(),
+    steps: () => {
+      const siteFolder = join(folder, `steps-${(count += 1)}`);
+      mkdirSync(siteFolder, { recursive: true });
+      const site = { languages: [{ locale: 'en_GB', tag: 'en-GB', main: true }], types: {}, taxonomies: {}, datasets: {} };
+      return siteSteps({ siteFolder, site: () => site });
+    },
+  }, async ({ revisions }) => {
+    const { body } = await revisions('ebba', { path: 'settings.json' });
+    assert.deepEqual(body.revisions.map(({ commit, text }) => [commit, Object.entries(JSON.parse(text).search.publisher)]), [
+      ['c3', [['name', 'The Lantern AB'], ['country', 'NO'], ['email', 'hello@lantern.example']]],
+      ['c2', [['name', 'The Lantern AB'], ['email', 'hello@lantern.example']]],
+      ['c1', [['name', 'The Lantern AB'], ['country', 'SE'], ['email', 'hello@lantern.example']]],
+    ]);
+  }));
+
   test('learns a push recorded after an earlier answer, and asks the feed only for what is new', withService({}, async ({ revisions, source, asked }) => {
     await revisions('ebba', { path: FILE });
     source.feed.push({ id: 4, op_type: 'commit_repo', act_user: { login: 'anna', full_name: 'Anna Admin' }, created: '2026-11-04T08:00:03Z', content: JSON.stringify({ HeadCommit: { Sha1: 'c4' }, CompareURL: 'org/source/compare/c3...c4' }) });
