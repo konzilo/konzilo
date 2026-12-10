@@ -635,6 +635,25 @@ describe('the body field, alone', () => {
       await page.keyboard.press('Escape');
       assert.deepEqual(await page.locator('.ProseMirror > p').allTextContents(), ['One', '', 'Two']);
     });
+
+    test('a block is moved from the handle the cursor brought', async () => {
+      await page.mouse.move(1, 1);
+      await call('open', 'One\n\nTwo\n\nThree');
+      await call('focusParagraphEnd', 0);
+      await shownHandle();
+      const drag = page.locator('.milkdown-block-handle[data-show="true"] .operation-item').last();
+      const from = await drag.boundingBox();
+      const to = await page.locator('.ProseMirror > p', { hasText: 'Three' }).boundingBox();
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 8 });
+      await page.mouse.move(to.x + 40, to.y + to.height, { steps: 4 });
+      await page.mouse.up();
+      await call('flush');
+      assert.equal(await call('value'), 'Two\n\nThree\n\nOne');
+      // A drag's last events come a moment after, and a person is not gone that soon.
+      await page.waitForTimeout(100);
+    });
   });
 
   describe('a link', () => {
