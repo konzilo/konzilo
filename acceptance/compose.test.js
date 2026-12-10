@@ -252,12 +252,14 @@ describe('a site in Compose', () => {
   });
 
   // Each of the four on the loopback's two addresses, and on nothing beyond (ADR 0002).
-  test('has ports on the web server alone, on this machine alone', () => {
+  // The web server's four hosts, and the local mailbox's page (ADR 0003).
+  test('has ports on the web server and the local mailbox alone, on this machine alone', () => {
     const services = site.compose('ps', '--format', 'json').trim().split('\n').map((line) => JSON.parse(line));
     const published = services.flatMap((service) => service.Publishers.filter((one) => one.PublishedPort > 0).map((one) => ({ ...one, service: service.Service })));
-    assert.equal(published.length, 8);
+    assert.equal(published.length, 10);
+    assert.deepEqual(published.filter((one) => one.service !== 'web').map((one) => `${one.service} ${one.TargetPort}`), ['mailbox 8025', 'mailbox 8025']);
     for (const one of published) {
-      assert.equal(one.service, 'web');
+      assert.ok(['web', 'mailbox'].includes(one.service), one.service);
       assert.ok(['127.0.0.1', '::1'].includes(one.URL), one.URL);
     }
     assert.deepEqual(published.filter((one) => one.URL === '::1').map((one) => one.PublishedPort).sort(), published.filter((one) => one.URL === '127.0.0.1').map((one) => one.PublishedPort).sort());
