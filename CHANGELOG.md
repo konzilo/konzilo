@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A job posting whose place is an office the editor chose is taken by Google's Rich Results Test, which refused it with *Invalid object type for field jobLocation* and kept the vacancy out of the job posting result (ADR 0089). Its `jobLocation` now gives the office as a `Place` with the office's name and postal address, the form Google's guide for job postings gives, rather than by the office's `@id`, and an event's `location` at an office does the same, as Google's guide for events asks. The office keeps its own `LocalBusiness` node, with the same `@id`, on every page it stood on; a place written in the post's own fields and an online address are written as before, in the same order, offices first. A site that offers neither a job posting nor an event builds as before. Thomas may veto: the `Place`'s name and address taken from the office's own node, its name the field mapped to it, else its title, and nothing else on it, no `@id` and no `url`.
+
 ## [0.35.0] – 2026-12-09
 
 ### Changed

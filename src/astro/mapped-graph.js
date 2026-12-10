@@ -25,8 +25,10 @@
 //   it: a vacancy or an event whose place it is, its own page, which names it as its
 //   `mainEntity`, and a page whose post lists or template list it (page-graph.js).
 //
-// A place is an office chosen by a field, by its `@id`; a Place with a PostalAddress written in
-// the post's own fields; or an online address, a VirtualLocation, where its property takes one.
+// A place is an office chosen by a field, a Place with the office's name and postal address as its
+// node gives them, since Google's guides take a Place there and refuse a LocalBusiness; a Place
+// with a PostalAddress written in the post's own fields; or an online address, a VirtualLocation,
+// where its property takes one.
 // An optional property whose field is empty is left out, as the graph leaves out every value the
 // site has not got.
 
@@ -190,9 +192,10 @@ async function jobPosting({ entry, type, mapping, url, page }, known) {
 }
 
 // The places a place's mapping `mapped` gives a post: { places, nodes, offices }, each place as its
-// property holds it, an office by its `@id`, a Place with its PostalAddress, or a VirtualLocation;
-// the offices' nodes, which the page holds beside it; and their content files. An office its field
-// chose that the build has not, since it is not published, gives nothing. An event shares it.
+// property holds it, an office as a Place with its name and postal address, a Place with its
+// PostalAddress, or a VirtualLocation; the offices' own nodes, which the page holds beside it; and
+// their content files. An office its field chose that the build has not, since it is not
+// published, gives nothing. An event shares it.
 async function placesOf(mapped, entry, type, known) {
   const data = entry.data;
   const places = [];
@@ -201,7 +204,7 @@ async function placesOf(mapped, entry, type, known) {
   if (mapped.office) {
     for (const office of await chosenEntries(data[mapped.office], known, isOfficeType)) {
       const node = await officeNode(office.entry, office.type, known);
-      places.push({ '@id': node['@id'] });
+      places.push(present({ '@type': 'Place', name: node.name, address: node.address }));
       nodes.push(node);
       offices.push(fileOfEntry(office.type, office.entry.id, known.site.languages));
     }
