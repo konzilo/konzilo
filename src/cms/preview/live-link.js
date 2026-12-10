@@ -50,7 +50,15 @@ export function liveLinkIn(document, { link, words, modified, ask, keep, go }) {
     }
   };
 
+  // Sveltia's routes change the address without a word at times, as a new post saved takes its own.
+  anchor.addEventListener('pointerenter', follow);
+  anchor.addEventListener('focus', follow);
   anchor.addEventListener('click', (event) => {
+    follow();
+    // The editor marks a link to another origin, as it is pressed, to open in a new tab, which this
+    // one leaves to the browser's own means.
+    anchor.removeAttribute('target');
+    anchor.removeAttribute('rel');
     if (shown.href === null) {
       event.preventDefault();
       return;

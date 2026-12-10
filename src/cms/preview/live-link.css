@@ -1,6 +1,7 @@
 /* The link to the live preview, in Sveltia's top bar and in a form's, before the bar's main action,
-   in words beside an icon of the size of Sveltia's own, greyed with its reason beside it where it
-   leads nowhere; and the question before a form with unsaved changes is left (ADR 0032). */
+   in underlined words, as a link is told from a button, beside an icon of the size of Sveltia's
+   own, greyed with its reason beside it where it leads nowhere; and the question before a form with
+   unsaved changes is left (ADR 0032). */
 
 .konzilo-live-link {
   display: inline-flex;
@@ -25,12 +26,11 @@
   font: inherit;
   font-size: var(--sui-font-size-default, 14px);
   white-space: nowrap;
-  text-decoration: none;
+  text-decoration: underline;
 }
 
 .konzilo-live-link-anchor[href]:hover {
   background: var(--sui-hover-background-color, rgb(0 0 0 / 6%));
-  text-decoration: underline;
 }
 
 .konzilo-live-link-anchor:focus-visible {
@@ -43,7 +43,9 @@
   cursor: not-allowed;
 }
 
+/* An inline block, so that the words' underline, a link's mark, runs under the words alone. */
 .konzilo-live-link-anchor .material-symbols-outlined {
+  display: inline-block;
   font-family: 'Material Symbols Outlined', sans-serif;
   font-size: 20px;
   font-weight: 400;

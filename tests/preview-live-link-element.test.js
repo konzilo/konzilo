@@ -74,6 +74,29 @@ test('is greyed where it leads nowhere, with its reason beside it in words, and 
   assert.equal(anchor.title, 'The start page in the live preview');
 });
 
+test('is followed in the same window, though the editor marks a link to another origin to open in a new tab as it is pressed', () => {
+  const { anchor, click } = page();
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  assert.equal(click(), false);
+  assert.equal(anchor.hasAttribute('target'), false);
+  assert.equal(anchor.hasAttribute('rel'), false);
+});
+
+test('looks again where it leads as it is pointed at, focused or clicked, for a view whose address changed unannounced', () => {
+  const { window, anchor, click, state, done } = page({ link: { href: null, to: 'post', why: 'unsaved' } });
+  state.link = { href: PAGE, to: 'post', why: null };
+  anchor.dispatchEvent(new window.Event('pointerenter'));
+  assert.equal(anchor.getAttribute('href'), PAGE);
+  state.link = { href: null, to: 'post', why: 'refused' };
+  anchor.dispatchEvent(new window.FocusEvent('focus'));
+  assert.equal(anchor.hasAttribute('href'), false);
+  state.link = { href: PAGE, to: 'post', why: null };
+  assert.equal(click(), false, 'followed, where it leads now');
+  assert.equal(anchor.getAttribute('href'), PAGE);
+  assert.deepEqual(done, []);
+});
+
 test('asks first where the form holds unsaved changes, and keeps them before it leaves', async () => {
   const { click, done } = page({ modified: true });
   assert.equal(click(), true);

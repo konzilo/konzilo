@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- One link, *Live preview*, in the same place on every view of the editor, at the right of Sveltia's top bar and, in a form, before its Save, takes an Admin or an Editor to the live preview in the same window: from a post's form to the post's page, at the moment the form's preview shows it, and from a collection's list, *Publishing*, the settings or any other view to the site's start page, now, in the editor's language where the site has it. Its toolbar's *Edit this page* leads back to the form. As a link, it opens in a new tab by a middle click, a click with the key for it or its menu. A form with unsaved changes asks before it is left, *Stay* or *Leave*, and keeps the changes as a draft backup, which the form offers when it is opened again. In a post never saved, and in one the site cannot publish, the link is greyed, and says beside it, in words, why (ADR 0032).
+- Thomas may veto (ADR 0032): the link's place, first among the right-hand buttons of the top bar and before Save in a form; its name, *Live preview*, beside the icon `visibility`; the start page shown at *now*, whatever moment the tab chose before; a post's form leading to the start page until its preview has shown the post's page; the question before unsaved changes are left being the core's own, since Sveltia asks nothing when a form is left, and the changes kept as a draft backup before the link is followed.
+
+### Removed
+
+- The button *Open in a tab of its own* under the buttons of a post's form's panels, which the link to the live preview replaces (ADR 0032).
+
 ## [0.36.0] – 2026-12-10
 
 ### Added

@@ -61,7 +61,7 @@ export function registerLiveLink({ origin, collections, starts }) {
 
   // A link that draws itself anew as the view and the preview's page change, until it is gone with
   // the bar it stands in, once it has been in it.
-  const placed = (shownHere = () => true) => {
+  const placed = (shownHere) => {
     const element = liveLinkIn(document, {
       link,
       words,
@@ -100,11 +100,12 @@ export function registerLiveLink({ origin, collections, starts }) {
     return element;
   };
 
-  // The top bar's link stands behind a form, which has its own.
+  // The top bar's link stands behind a form, which has its own; and a form's, which Sveltia keeps a
+  // moment after the form is left, goes with it.
   globalThis.konziloTopBar = (buttons) => {
     buttons.prepend(placed(() => !formIsOpen(globalThis.location.hash)));
   };
   globalThis.konziloFormBar = (afterIt) => {
-    afterIt.before(placed());
+    afterIt.before(placed(() => formIsOpen(globalThis.location.hash)));
   };
 }
