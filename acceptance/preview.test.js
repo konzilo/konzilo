@@ -514,13 +514,23 @@ describe('the live preview', () => {
       session = await openEditor('chromium', site);
       ({ page } = session);
       await signIn(session, site);
+      // A fresh start of the preview, whose dev server the tests before have started.
+      site.compose('restart', 'preview');
+      for (let tries = 0; (await fetchAgain(`${site.origin.preview}/_konzilo/preview/health`).catch(() => null))?.status !== 200; tries += 1) {
+        assert.ok(tries < 120, 'the preview stands again');
+        await page.waitForTimeout(500);
+      }
       await openPost(page);
     }, { timeout: 300_000 });
 
     after(() => session?.browser.close());
 
+    // The form is opened and touched by nothing: the pane says what it is doing while the dev
+    // server starts, and shows the page by itself once it is there.
     test('shows the page itself, on an origin of its own, in the pane', async () => {
+      await paneOf(page).getByRole('status').filter({ hasText: 'Preparing the preview' }).waitFor({ timeout: ON_THE_PAGE });
       await frameOf(page).getByRole('heading', { level: 1, name: POST }).waitFor({ timeout: 240_000 });
+      assert.equal(await paneOf(page).getByText('Preparing the preview').count(), 0);
       const frame = paneOf(page).locator('iframe');
       assert.ok((await frame.getAttribute('src')).startsWith(`${site.origin.preview}/`));
       assert.doesNotMatch(await frame.getAttribute('sandbox'), /allow-top-navigation/);

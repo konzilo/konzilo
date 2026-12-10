@@ -96,6 +96,33 @@ describe('the pane\'s client', () => {
     assert.equal(atMoment('/a/?page=2#top', '2099-01-01T00:00:00Z'), '/a/?page=2&konzilo-moment=2099-01-01T00%3A00%3A00Z#top');
   });
 
+  // The first page after the dev server stopped takes a while, which the pane says.
+  test('says the preview is being prepared while its first page waits for the dev server to start', async () => {
+    let release;
+    answers.session = [json(200, { lasts: 3_600_000, starting: true })];
+    answers.draft = [new Promise((resolve) => {
+      release = () => resolve(json(200, { address: '/a/', refusals: [] }));
+    })];
+    const one = client();
+    one.update(draft('A'));
+    const waited = run();
+    await new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+    assert.equal(states.at(-1).phase, 'preparing');
+    release();
+    await waited;
+    assert.equal(states.at(-1).phase, 'shown');
+  });
+
+  test('says nothing of preparing where the dev server is running', async () => {
+    answers.session = [json(200, { lasts: 3_600_000, starting: false })];
+    const one = client();
+    one.update(draft('A'));
+    await run();
+    assert.deepEqual(states.map(({ phase }) => phase), ['shown']);
+  });
+
   test('waits for a pause, and sends only the newest', async () => {
     const one = client();
     one.update(draft('A'));

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The first live preview beside a form after the preview has been stopped, as after a fresh start, which waits some 20 to 30 seconds for the preview to start, says that the preview is being prepared, that this takes up to a minute the first time in a while, and that the page shows by itself while the editor goes on writing, in place of *Starting the preview…*, which read as if it waited for the editor. The page shows as soon as it is ready; later previews show within about a second, as before (ADR 0032).
+
 ## [0.36.0] – 2026-12-10
 
 ### Added

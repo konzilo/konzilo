@@ -263,7 +263,10 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     }
     // The pane is the editor's, which a Reviewer never opens.
     if (!access.writes) return answer(outgoing, 403, { message: 'Only someone who may write to this site has a preview beside the form.' }, forTheEditor);
-    return answer(outgoing, 200, { lasts: SESSION_LIFE }, { ...forTheEditor, 'Set-Cookie': opened(incoming, true) });
+    // `starting`: whether the pane's first page waits for the dev server to start, which takes a
+    // while, so that the pane can say so.
+    const set = opened(incoming, true);
+    return answer(outgoing, 200, { lasts: SESSION_LIFE, starting: !dev.ready() }, { ...forTheEditor, 'Set-Cookie': set });
   };
 
   // A browser back from Forgejo's sign-in: to the page it set out for, with a session, where its

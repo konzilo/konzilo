@@ -447,17 +447,22 @@ describe('the preview\'s pane, on a site in two languages', () => {
   });
 });
 
-// Until the preview's page is in the frame, the frame holds an empty document of the editor's own
-// origin, and a message meant for the preview's origin would be refused there, which WebKit and
-// Firefox say in the console. So a block a field shows is asked of the page only once it is there.
+// In each engine: the first page of a form, which may wait for the dev server to start, and a
+// block a field shows. Until the preview's page is in the frame, the frame holds an empty document
+// of the editor's own origin, and a message meant for the preview's origin would be refused there,
+// which WebKit and Firefox say in the console. So a block a field shows is asked of the page only
+// once it is there.
 for (const [name, engine] of Object.entries(ENGINES)) {
-  describe(`a block a field shows, in ${name}`, () => {
+  describe(`the pane, in ${name}`, () => {
     let site;
     let page;
     let seen;
     let answer;
     let arrived;
     let arrive;
+    // Whether the session says the dev server is starting, and what a draft's answer waits for.
+    let starting;
+    let drafted;
 
     before(async () => {
       const declared = JSON.parse(readFileSync(join(core, 'site-template/files/site-description.json'), 'utf8'));
@@ -471,8 +476,11 @@ for (const [name, engine] of Object.entries(ENGINES)) {
         const origin = new URL(page.url()).origin;
         const headers = { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'POST' };
         if (asked.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-        if (asked.url().endsWith('/session')) return route.fulfill({ status: 200, headers, json: {} });
-        if (asked.url().endsWith('/draft')) return route.fulfill({ status: 200, headers, json: answer });
+        if (asked.url().endsWith('/session')) return route.fulfill({ status: 200, headers, json: { lasts: 3_600_000, starting } });
+        if (asked.url().endsWith('/draft')) {
+          await drafted;
+          return route.fulfill({ status: 200, headers, json: answer });
+        }
         if (asked.url().includes('/where?')) return route.fulfill({ status: 200, headers, json: { status: 200, redirect: null, loop: false } });
         // The page, once the test lets it arrive, as a dev server's page arrives after a while.
         await arrived;
@@ -492,6 +500,28 @@ for (const [name, engine] of Object.entries(ENGINES)) {
       arrived = new Promise((resolve) => {
         arrive = resolve;
       });
+      starting = false;
+      drafted = Promise.resolve();
+    });
+
+    // A form opened while the dev server starts, and then touched by nothing: the pane says what it
+    // is doing for as long as that takes, and shows the page by itself as soon as it is there.
+    test('says the preview is being prepared while its first page waits for the dev server, and shows the page with nothing done', async () => {
+      starting = true;
+      let started;
+      drafted = new Promise((resolve) => {
+        started = resolve;
+      });
+      answer = { address: '/blocks/', refusals: [] };
+      arrive();
+      await openNew(page, 'articles');
+      const pane = page.frameLocator('iframe.preview');
+      const preparing = pane.getByRole('status').filter({ hasText: 'Preparing the preview' });
+      await preparing.waitFor();
+      assert.match(await preparing.textContent(), /shows here by itself/);
+      started();
+      await pane.frameLocator('iframe').getByText('Första stycket').waitFor({ timeout: 10_000 });
+      assert.equal(await preparing.count(), 0, 'and says no more of it');
     });
 
     // An article whose body has the page's blocks.
