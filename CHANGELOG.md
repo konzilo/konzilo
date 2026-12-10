@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.36.0] – 2026-12-10
+
 ### Added
 
 - A site's developer may declare a field of their own shown as a country, `{ "type": "string", "control": "country" }`, on any type that takes fields of its own: the same list of every country, named in the editor's interface language, the code stored, the same in every language unless it declares `translated`, and anything but a code refused, naming the field. A template names it in the page's language with the helper `countryName(code, Astro.url)` (`content-format.md`).
