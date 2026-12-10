@@ -1,6 +1,7 @@
 // The public host's web server with the Markdown alternates of a release (ADR 0047): real Caddy of
 // the pinned build, with the core's own Caddyfile, serving releases as the host makes them, from
-// a build's pages, its `_markdown` and the rules a build gives. A page with an alternate links it
+// a build's pages, its `_markdown` and the rules a build gives. The site's admin path leads to the
+// editor's address, at the root and under each language's prefix (ADR 0093). A page with an alternate links it
 // and the files its row has on, varies by Accept, and answers with the alternate where the request
 // prefers Markdown, by the dev server's rule, prefersMarkdown(); a publish that adds or removes an
 // alternate needs no reload. One container, without Compose, removed by its name.
@@ -25,6 +26,8 @@ const pinned = (key) => execFileSync('sh', [join(core, 'scripts/versions'), key]
 const IMAGE = `caddy:${pinned('CADDY')}-alpine@sha256:${pinned('CADDY_DIGEST')}`;
 const ORIGIN = 'https://www.example.com';
 const NAME = `konzilo-web-server-${process.pid}`;
+// The editor's address, as Compose gives the web server it.
+const ADMIN_ORIGIN = 'http://localhost:9001';
 
 const freePort = () => new Promise((resolve, reject) => {
   const probe = createServer().listen(0, '127.0.0.1', () => {
@@ -88,8 +91,9 @@ describe('the public host\'s web server', () => {
   // A release made of a build's files, as the builder makes it (src/build/build.js), and then made
   // what the web server serves, in a volume of Docker's, as in Compose: a folder this machine
   // shares with a container shows a link replaced by a rename late, if at all.
-  // `documents`: its `_documents`, with `headers` and `redirects`, its `_headers` and `_redirects`.
-  const publish = (files, list, { headers = '', redirects = '', documents = '' } = {}) => {
+  // `documents`: its `_documents`, with `headers` and `redirects`, its `_headers` and `_redirects`;
+  // `adminPaths`: the addresses of the site's admin path, as the builder hands them over.
+  const publish = (files, list, { headers = '', redirects = '', documents = '', adminPaths = [] } = {}) => {
     const built = join(folder, `built-${(count += 1)}`);
     for (const [path, contents] of Object.entries({ ...files, _markdown: list })) {
       mkdirSync(dirname(join(built, path)), { recursive: true });
@@ -98,7 +102,7 @@ describe('the public host\'s web server', () => {
     const holds = (path) => statSync(join(built, path), { throwIfNoEntry: false })?.isFile() === true;
     const name = `release-${count}`;
     const listed = releaseDocuments(documents, holds);
-    live.publish(built, name, webRules({ origin: ORIGIN, headers, redirects, documents: listed }), markdownMarks(list, holds), { documents: listed });
+    live.publish(built, name, webRules({ origin: ORIGIN, headers, redirects, documents: listed, adminPaths }), markdownMarks(list, holds), { documents: listed });
     execFileSync('docker', ['exec', NAME, 'mkdir', '-p', '/srv/site/releases', '/srv/site/by-rules'], { stdio: 'pipe' });
     execFileSync('docker', ['cp', join(folder, 'site/releases', name), `${NAME}:/srv/site/releases/${name}`], { stdio: 'pipe' });
     // The link by which its rules name its pages, as the release made it, before `current`.
@@ -113,7 +117,7 @@ describe('the public host\'s web server', () => {
     live = releases(join(folder, 'site'));
     const port = await freePort();
     site = `http://127.0.0.1:${port}`;
-    const ports = ['SITE', 'ADMIN', 'GIT', 'PREVIEW'].flatMap((host, at) => ['--env', `KONZILO_PORT_${host}=${at === 0 ? port : 9000 + at}`]);
+    const ports = [...['SITE', 'ADMIN', 'GIT', 'PREVIEW'].flatMap((host, at) => ['--env', `KONZILO_PORT_${host}=${at === 0 ? port : 9000 + at}`]), '--env', `KONZILO_ADMIN_ORIGIN=${ADMIN_ORIGIN}`];
     execFileSync('docker', ['run', '--detach', '--rm', '--name', NAME, '--publish', `127.0.0.1:${port}:${port}`, ...ports,
       '--volume', `${NAME}:/srv/site`, '--volume', `${join(core, 'compose/web/Caddyfile')}:/etc/caddy/Caddyfile:ro`,
       IMAGE, 'caddy', 'run', '--config', '/etc/caddy/Caddyfile', '--adapter', 'caddyfile', '--watch'], { stdio: 'pipe' });
@@ -329,6 +333,49 @@ describe('the public host\'s web server', () => {
       assert.equal(response.status, 200);
       assert.equal(await response.text(), CORRECTED);
       assert.equal((await fetch(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': `"${NEW_HASH}"` } })).status, 304);
+    });
+  });
+  // ADR 0093: the site's admin path, from the release's rules, before the release's own redirects.
+  describe('with the site\'s admin path', () => {
+    const answer = async (address) => {
+      const response = await fetch(`${site}${address}`, { redirect: 'manual' });
+      await response.arrayBuffer();
+      return { status: response.status, location: response.headers.get('location'), cache: response.headers.get('cache-control') };
+    };
+    // A release with the admin path at `paths`, once the web server has taken its rules, which
+    // `taken(answer)` tells of the answer at `address`.
+    const released = async (paths, address, taken) => {
+      publish(BUILT, LIST, { adminPaths: paths, redirects: '^/a(.*)$ /landed$1 301\n' });
+      const deadline = Date.now() + 30_000;
+      for (;;) {
+        if (taken(await answer(address))) return;
+        assert.ok(Date.now() < deadline, 'the web server did not take the release');
+        await new Promise((go) => setTimeout(go, 250));
+      }
+    };
+    const toEditor = { status: 302, location: `${ADMIN_ORIGIN}/`, cache: 'no-store' };
+
+    test('leads the path to the editor with 302, kept by no cache, at the root and under each prefix, with and without its last slash, before any rule', async () => {
+      await released(['/admin', '/sv/admin', '/en/admin'], '/admin', (one) => one.status === 302);
+      for (const address of ['/admin', '/admin/', '/sv/admin', '/sv/admin/', '/en/admin', '/admin?from=a-link']) assert.deepEqual(await answer(address), toEditor, address);
+    });
+
+    test('answers an address below it, or in another case, as any address', async () => {
+      assert.equal((await answer('/admin/anything')).status, 301, 'the release\'s pattern, which nothing holds before it');
+      assert.equal((await answer('/admin/anything')).location, '/landedmin/anything');
+      for (const address of ['/sv/admin/anything/', '/Admin', '/de/admin']) assert.equal((await answer(address)).status, 404, address);
+    });
+
+    test('answers another path a site names, and /admin as any address', async () => {
+      await released(['/editor'], '/editor', (one) => one.status === 302);
+      assert.deepEqual(await answer('/editor/'), toEditor);
+      assert.equal((await answer('/admin')).status, 301, 'the release\'s pattern');
+    });
+
+    test('leads nothing to the editor where the site has switched it off', async () => {
+      await released([], '/editor', (one) => one.status !== 302);
+      assert.equal((await answer('/editor')).status, 404);
+      assert.equal((await answer('/admin')).location, '/landedmin');
     });
   });
 });

@@ -3,6 +3,7 @@
 // which of its old addresses still answer.
 
 import { addressTermFields, feedAt, feedWords, listPageOwners, publicAddress, searchPages, termIdOf, unprefixedAddress } from '../format/addresses.js';
+import { adminPathAt, adminPaths } from '../format/admin-path.js';
 import { momentOf } from '../format/moment.js';
 import { keyOf, REDIRECTS_FILE, reservedBy, SHOW } from '../format/redirects.js';
 import { startAddressIn, startFile } from '../format/start-page.js';
@@ -260,6 +261,7 @@ export function copiedOthers(run) {
 function siteHolder(address, site) {
   const reserved = reservedBy(address);
   if (reserved !== null) return say('refusal.address-reserved', { address });
+  if (adminPathAt(address, adminPaths(site)) !== null) return say('refusal.address-admin', { address });
   const feed = feedAt(address.split('?')[0], site);
   if (feed) return say('refusal.address-feed', { address, feed: feedWords(feed) });
   if (searchPages(site).some((page) => keyOf(page) === keyOf(address))) return say('refusal.address-search', { address });

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The public site leads `/admin` to the editor with a temporary redirect, `302`, which no cache keeps, at its root and, on a site in several languages, under each language's prefix too, such as `/sv/admin`, on a local copy, in the demo's image and on a server alike; `/admin/` does the same, and an address below it, such as `/admin/anything/`, is answered as any address the site does not have. A site's developer names another path in the site description, `"adminPath": "/editor"`, or switches it off with `"adminPath": false`, which leaves `/admin` to the site (`content-format.md`, ADR 0093).
+- A post, a term's page, an other address or a redirect rule at the admin path is refused, naming the address, by the build, on the *Redirects* page and from *Addresses not found*, which offers no rule there.
+- Thomas may veto (ADR 0093): the key's name, `adminPath`, and `false` to switch it off; `302` rather than `307`, with `Cache-Control: no-store`; the path at the root and under every prefix, matched exactly and in its case, with and without its last slash, its query left behind; the editor's address the web server's own, `KONZILO_ADMIN_ORIGIN`, as the root of Forgejo's host already leads there; a path of one segment of `a` to `z` in lowercase, digits, hyphens and underscores, and one that the core reserves, a type's feed, the search page or a language's prefix refused in the description.
+
 ## [0.36.0] – 2026-12-10
 
 ### Added

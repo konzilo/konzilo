@@ -215,6 +215,21 @@ describe('a site in Compose', () => {
     assert.equal((await fetch(`${site.origin.git}/api/healthz`)).status, 200);
   });
 
+  // The public site's admin path (ADR 0093): /admin leads to the editor, whose page it then is,
+  // with a temporary redirect that no cache keeps, and nothing below it does.
+  test('leads /admin on the public site to the editor, and nothing below it', async () => {
+    for (const path of ['/admin', '/admin/']) {
+      const answer = await fetch(`${site.origin.site}${path}`, { redirect: 'manual' });
+      assert.equal(answer.status, 302, path);
+      assert.equal(answer.headers.get('location'), `${site.origin.admin}/`, path);
+      assert.equal(answer.headers.get('cache-control'), 'no-store', path);
+    }
+    assert.equal((await fetch(`${site.origin.site}/admin/anything/`, { redirect: 'manual' })).status, 404);
+    const followed = await fetch(`${site.origin.site}/admin`);
+    assert.equal(followed.url, `${site.origin.admin}/`);
+    assert.match(await followed.text(), /<title>Konzilo<\/title>/);
+  });
+
   // What the web server answers for (ADR 0002): a local copy's the loopback's names alone, which
   // never leave this machine. A page elsewhere that makes a name of its own lead here, to read
   // what answers as its own, gets nothing of any of the four hosts, with the port and without.
@@ -411,14 +426,16 @@ describe('a site in Compose', () => {
     describe(engine, () => {
       let session;
 
+      // From the public site's admin path, which leads to the editor (ADR 0093).
       before(async () => {
-        session = await openEditor(engine, site);
+        session = await openEditor(engine, site, { start: `${site.origin.site}/admin` });
       });
 
       after(() => session?.browser.close());
 
       test('offers no sign-in with a token', async () => {
         await session.page.getByRole('button', { name: /Forgejo/ }).waitFor();
+        assert.equal(session.page.url(), `${site.origin.admin}/`);
         assert.equal(await session.page.getByRole('button', { name: /token/i }).count(), 0);
       });
 

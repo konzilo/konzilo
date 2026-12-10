@@ -8,6 +8,7 @@
 
 import { saveRules } from '../rules-save.js';
 import { askAsAdmin, fetching } from '../service.js';
+import { adminPathAt } from '../../format/admin-path.js';
 import { isSource, keyOf, reservedBy } from '../../format/redirects.js';
 import { isPattern } from '../../format/patterns.js';
 
@@ -31,8 +32,8 @@ export const readNotFound = ({ credential, ask = fetching() }) => listedBy(NOT_F
 export const hideNotFound = ({ credential, address, ask = fetching() }) => listedBy(`${NOT_FOUND}/hidden`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address }) }, { credential, ask });
 
 // Whether a rule may have an address as its source: a path as a browser sends it, which the core
-// keeps for no file of its own.
-export const ruleMayBeMade = (address) => isSource(address) && !address.includes('?') && reservedBy(address) === null;
+// keeps for no file of its own, nor as the site's admin path, at any of `adminPaths` (ADR 0093).
+export const ruleMayBeMade = (address, adminPaths = []) => isSource(address) && !address.includes('?') && reservedBy(address) === null && adminPathAt(address, adminPaths) === null;
 
 // Whether a rule of the source answers an address already: an exact rule, without a query, at it,
 // or at it with a last slash, which also answers without. One at it without its last slash answers
@@ -48,9 +49,10 @@ const holds = (rule, address) => {
  * editor's one save of them (rules-save.js). `api`, `repository` and `branch`: the source, as
  * sourceOf() names it. `credential()`: what Sveltia signed in with. Gives { saved: true }, also
  * where a rule holds the address already, or { refusal }, by its name and values; throws where
- * Forgejo cannot be asked or answers otherwise.
+ * Forgejo cannot be asked or answers otherwise. `adminPaths`: the addresses of the site's admin
+ * path, at which no rule may answer (ADR 0093).
  */
-export function saveRule({ api, repository, branch, credential, address, to, ask, pause }) {
+export function saveRule({ api, repository, branch, credential, address, to, adminPaths = [], ask, pause }) {
   const made = to === undefined ? { from: address, status: GONE } : { from: address, to, status: REDIRECT };
   return saveRules({
     api,
@@ -59,6 +61,7 @@ export function saveRule({ api, repository, branch, credential, address, to, ask
     credential,
     ask,
     pause,
+    adminPaths,
     message: to === undefined ? `Answer ${address} with 410` : `Redirect ${address} to ${to}`,
     change: (rules) => (rules.some((rule) => holds(rule, address)) ? { unchanged: true } : { rules: [...rules, made] }),
   });

@@ -183,14 +183,15 @@ function rulesWith(rules, changing) {
 
 /**
  * What an import would do. `rows`: as readCsv() gives them. `rules`: the site's rules as the
- * source's redirects.json holds them. `posts`, `terms`: as the service lists them. `replace`:
+ * source's redirects.json holds them. `posts`, `terms`: as the service lists them. `adminPaths`:
+ * the addresses of the site's admin path, at which a row is refused (ADR 0093). `replace`:
  * whether a row may replace the rule that has its source. Gives { rows, rules, refusal }: each row
  * { row, from, to, status, verdict, reason, rule }, `verdict` 'added', 'unchanged', 'replaces' or
  * 'refused', `reason` a refused row's, by its name and values; `rules` the rules as the import
  * leaves them, or null where it changes nothing; and `refusal`, null, or why nothing may be
  * imported where the rows together would give the file a problem no row can be blamed for.
  */
-export function importOf(rows, { rules, posts, terms }, { replace }) {
+export function importOf(rows, { rules, posts, terms, adminPaths = [] }, { replace }) {
   const lookups = lookupsOf({ posts, terms });
   const holders = holdersOf({ posts, terms });
   const existing = new Map();
@@ -203,7 +204,7 @@ export function importOf(rows, { rules, posts, terms }, { replace }) {
     const told = (verdict, { reason = null, rule = null, at = -1 } = {}) => ({ row: given.row, from: given.from, to: given.to, status: given.status, verdict, reason, rule, at });
     if (given.extra) return told('refused', { reason: { name: 'redirects.csvExtra', values: {} } });
     const rule = ruleOfRow(given, lookups);
-    const [problem] = readRules({ rules: [rule] }).problems;
+    const [problem] = readRules({ rules: [rule] }, { adminPaths }).problems;
     if (problem) return told('refused', { reason: problem.reason });
     const key = sourceKey(given.from);
     if (seen.has(key)) return told('refused', { reason: { name: 'redirects.csvTwice', values: { source: given.from, row: seen.get(key) } } });
@@ -219,12 +220,12 @@ export function importOf(rows, { rules, posts, terms }, { replace }) {
 
   // The rows together, checked as the intake checks the file: a problem the file did not have is
   // the row's whose rule it lies in, which is refused, and the rest are checked again.
-  const before = readRules({ rules }).problems;
+  const before = readRules({ rules }, { adminPaths }).problems;
   for (;;) {
     const changing = planned.filter((one) => one.verdict === 'added' || one.verdict === 'replaces');
     if (changing.length === 0) return { rows: planned, rules: null, refusal: null };
     const next = rulesWith(rules, changing);
-    const fresh = problemsGained(before, readRules({ rules: next.rules }).problems);
+    const fresh = problemsGained(before, readRules({ rules: next.rules }, { adminPaths }).problems);
     if (fresh.length === 0) return { rows: planned, rules: next.rules, refusal: null };
     const blamed = fresh.filter(({ entry }) => entry && next.rows[Number(entry) - 1]);
     if (blamed.length === 0) return { rows: planned, rules: null, refusal: fresh[0].reason };

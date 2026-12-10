@@ -10,7 +10,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { catalogueFor, INTERFACE_LANGUAGES, labelIn, localeTextIn, SOURCE_LANGUAGE } from './catalogues.js';
 import { freeze, interfaceLanguagesNamed, isLinkAddress, isObject, label, onlyKeys as checkedKeys, SERVICE_ID, text } from './checks.js';
-import { addressSteps, DATE_TOKENS, stepsGive, takesSteps } from './format/addresses.js';
+import { addressSteps, DATE_TOKENS, feedAt, feedName, searchPages, stepsGive, takesSteps } from './format/addresses.js';
+import { ADMIN_PATH, ADMIN_PATH_SHAPE, adminPathAt, adminPaths } from './format/admin-path.js';
+import { reservedBy } from './format/redirects.js';
 import { ARTICLE, BUILT_IN_TAXONOMIES, BUILT_IN_TYPES, catalogueLabel, EVERY_STRUCTURED_DATA_TYPE, fieldsWith, relatedPoints } from './format/built-in-types.js';
 import { isMappedKind, MAPPED, MAPPED_KINDS, mappingOf, OPTION_SCHEMA, requiredGroups, STRUCTURED_DATA, withArticle } from './format/mapped-types.js';
 import { COUNTRY } from './format/countries.js';
@@ -211,6 +213,7 @@ const results = new WeakSet();
 //     languages: [ { locale, tag, prefix, main } ],
 //     interfaceLanguage: <interface language>,
 //     timeZone: <IANA name of a time zone>,
+//     adminPath: <path> or null,
 //     types: { <post type>: { name, builtIn, label, plural, collection, address, feed, hierarchical, search, elements, fields, editor, structuredDataTypes } },
 //     taxonomies: { <taxonomy>: { name, builtIn, label, plural, collection, hierarchical, image, address, feed } },
 //     images: { smallestWidth, displayWidth } or null,
@@ -240,7 +243,8 @@ const results = new WeakSet();
 // language is the one the editor's interface takes where an editor has chosen
 // none (interfaceLanguageOf()). The time zone is the one every day and time a visitor reads is
 // reckoned in, and a type's address's date, by its IANA name, `UTC` for a site that declares
-// none (format/time-zone.js). A type named `canvas`, `page` or `article` is the
+// none (format/time-zone.js). The admin path is the path the public site leads to the editor,
+// `/admin` for a site that declares none, or null for one that declares false (adminPathOf()). A type named `canvas`, `page` or `article` is the
 // core's own, built in (format/built-in-types.js), and `builtIn` names it, null on a
 // type of the site's own: the site gives it what it gives any type but its fields, its
 // label and plural where it wants its own, and fields of its own, and the type has the
@@ -445,7 +449,7 @@ function description(declared, groups, fromSite, problems) {
     problems.push('the site description must be a JSON object');
     return null;
   }
-  onlyKeys(declared, ['language', 'languages', 'interfaceLanguage', 'timeZone', 'images', 'types', 'taxonomies', 'presentations', 'menus', 'settings', 'consent', 'security', 'forms', 'datasets', 'sources', 'search', 'components', 'componentsFrom', 'componentLabels', 'componentChecks'], '', problems);
+  onlyKeys(declared, ['language', 'languages', 'interfaceLanguage', 'timeZone', 'adminPath', 'images', 'types', 'taxonomies', 'presentations', 'menus', 'settings', 'consent', 'security', 'forms', 'datasets', 'sources', 'search', 'components', 'componentsFrom', 'componentLabels', 'componentChecks'], '', problems);
   const { components, componentsFrom } = componentsOf(declared, fromSite, problems);
   const known = components === null ? null : withComponents(rules, components);
   const componentChecks = componentChecksOf(declared.componentChecks, components, problems);
@@ -481,6 +485,7 @@ function description(declared, groups, fromSite, problems) {
     presentations[name] = presentationOf(name, presentation, `presentations.${name}`, optionTypes, problems);
   }
   const search = searchOf(declared.search, { types, taxonomies, languages }, problems);
+  const adminPath = adminPathOf(declared.adminPath, { types, languages, search }, problems);
   const images = imagesOf(declared.images, types, problems);
   const menus = {};
   for (const [name, menu] of entries(declared.menus, 'menus', problems, false)) {
@@ -499,7 +504,7 @@ function description(declared, groups, fromSite, problems) {
   }
   const datasets = datasetsOf(declared.datasets, { sources: isObject(declared.sources) ? Object.keys(declared.sources) : [] }, problems);
   const sources = sourcesOf(declared.sources, { types, datasets }, problems);
-  return freeze({ language, languages, interfaceLanguage, timeZone, types, taxonomies, presentations, images, menus, settings, consent, security, forms, datasets, sources, search, components, componentsFrom, componentChecks, groups: groupsFor(declared, types, groups, language, forms) });
+  return freeze({ language, languages, interfaceLanguage, timeZone, adminPath, types, taxonomies, presentations, images, menus, settings, consent, security, forms, datasets, sources, search, components, componentsFrom, componentChecks, groups: groupsFor(declared, types, groups, language, forms) });
 }
 
 // The site's components: those it takes from a package or a file of its repository, named by
@@ -1058,6 +1063,30 @@ function timeZoneOf(declared, problems) {
   if (zone !== null) return zone;
   problems.push(`timeZone: ${JSON.stringify(declared)} is not a time zone by its IANA name, such as Europe/Stockholm`);
   return UTC;
+}
+
+// The site's admin path (format/admin-path.js, ADR 0093): the one it declares, a path of one plain
+// segment, else /admin, or null where it declares false. It may not be an address the site holds
+// itself: one the core reserves, a type's feed, the search page, or a language's prefix.
+function adminPathOf(declared, { types, languages, search }, problems) {
+  if (declared === undefined) return ADMIN_PATH;
+  if (declared === false) return null;
+  if (typeof declared !== 'string' || !ADMIN_PATH_SHAPE.test(declared)) {
+    problems.push(`adminPath: ${JSON.stringify(declared)} is not a path of one segment, such as /admin, of a to z in lowercase, digits, hyphens and underscores, or false, which switches it off`);
+    return null;
+  }
+  const held = (why) => {
+    problems.push(`adminPath: ${declared} ${why}; give the editor another path, or switch it off with false`);
+    return null;
+  };
+  if (reservedBy(declared) !== null) return held("is an address the core keeps for the site's own files");
+  const language = languages.length > 1 ? languages.find(({ prefix }) => `/${prefix}` === declared) : undefined;
+  if (language) return held(`is the prefix of the language ${language.locale}`);
+  const at = adminPaths({ adminPath: declared, languages });
+  const feed = at.map((path) => feedAt(path, { types, languages })).find(Boolean);
+  if (feed) return held(`is the address of ${feedName(feed)}`);
+  if (search !== null && searchPages({ search, languages }).some((page) => adminPathAt(page, at) !== null)) return held("is the site's search page");
+  return declared;
 }
 
 // Several languages, locales in order, the main language first.

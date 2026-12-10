@@ -100,10 +100,12 @@ function start() {
   registerShares(CMS);
   registerDeleted(CMS, config, { history, lock });
   registerPassage(CMS, config);
-  registerNotFound(CMS, config, { lock });
+  // The site's admin path, at which no rule may answer (ADR 0093).
+  const adminPaths = konzilo.adminPaths ?? [];
+  registerNotFound(CMS, config, { lock, adminPaths });
   // A site with search counts the searches that find nothing (ADR 0053).
   if (konzilo.search) registerSearchesWithoutResults(CMS, { timeZone: konzilo.timeZone });
-  registerRedirects(CMS, config, { lock });
+  registerRedirects(CMS, config, { lock, adminPaths });
   // A site that declares a dataset has a page for its rows (ADR 0077).
   if (konzilo.datasets) registerDatasets(CMS, config, { datasets: konzilo.datasets, timeZone: konzilo.timeZone, lock, steps: konzilo.steps ?? 0 });
   registerFeeds(CMS);

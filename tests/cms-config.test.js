@@ -911,10 +911,10 @@ describe('the canonical address', () => {
 test('says where the live preview is, and which collections have pages to show there', () => {
   const given = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: 'http://localhost:3' });
   const withPages = Object.values(description.types).filter((type) => type.address).map((type) => type.collection);
-  const { groups: _groups, forms: _forms, search: _search, services: _services, languages: _languages, ...konzilo } = given.konzilo;
+  const { groups: _groups, forms: _forms, search: _search, services: _services, languages: _languages, adminPaths: _adminPaths, ...konzilo } = given.konzilo;
   assert.deepEqual(konzilo, { language: 'en', timeZone: 'UTC', preview: { origin: 'http://localhost:3', collections: withPages }, shares: true });
   assert.ok(withPages.length > 0);
-  const { groups: _none, forms: _taken, search: _searched, services: _declared, languages: _named, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
+  const { groups: _none, forms: _taken, search: _searched, services: _declared, languages: _named, adminPaths: _paths, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
   assert.deepEqual(without, { language: 'en', timeZone: 'UTC' });
 });
 
@@ -1701,6 +1701,14 @@ describe('the publisher on the settings page', () => {
 
   // The settings page brings what it saves through the core's own steps, which read a name in each
   // of the site's languages (cms/settings/register.js).
+  // ADR 0093: the Redirects page and Addresses not found refuse a rule at the site's admin path.
+  test('names the addresses of the site\'s admin path, and none where it is switched off', () => {
+    assert.deepEqual(config.konzilo.adminPaths, ['/admin']);
+    assert.deepEqual(cmsConfig(twoLanguages(), place).konzilo.adminPaths, ['/admin', '/en/admin', '/sv/admin']);
+    const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
+    assert.equal(cmsConfig(siteDescription({ ...declared, adminPath: false }), place).konzilo.adminPaths, undefined);
+  });
+
   test('names the site\'s languages, which the settings page\'s save brings the settings through the core\'s steps in', () => {
     assert.deepEqual(cmsConfig(twoLanguages(), place).konzilo.languages, [{ locale: 'en_GB', tag: 'en-GB' }, { locale: 'sv_SE', tag: 'sv-SE' }]);
     assert.deepEqual(config.konzilo.languages, description.languages.map(({ locale, tag }) => ({ locale, tag })));
