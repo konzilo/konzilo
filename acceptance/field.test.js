@@ -18,12 +18,14 @@ import { formulaReason } from '../src/format/mathml.js';
 import { reader } from '../src/intake/reader.js';
 import { british } from '../src/refusals.js';
 import { readSiteDescription, siteDescription } from '../src/site-description.js';
+import { fieldStyles } from '../src/field-body-styles.js';
 import { contentFormat, exampleFile, markedExamples } from '../tests/lib/content-format.js';
 import { everyElement, pageFile, pagePath, pageSource, run, written } from '../tests/lib/intake.js';
 import { ENGINES } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
 import { sharp } from '../tests/lib/images.js';
 import { JSDOM } from 'jsdom';
+import postcss from 'postcss';
 import { markdownToHtml } from 'satteri';
 import { blockMarks } from '../src/astro/block-marks.js';
 import { directiveReader, registryOf } from '../src/astro/directives.js';
@@ -368,17 +370,6 @@ describe('the body field, alone', () => {
       assert.equal((await call('value')).split('## A heading').length, 2);
     });
 
-    test('the block handle stands inside the field, with a margin', async () => {
-      for (const [body, block] of [['A paragraph', 'p'], ['## A heading', 'h2'], ['- An item', 'li'], ['> A quote', 'blockquote'], ['| A |\n| --- |\n| 1 |', 'td']]) {
-        await call('open', body);
-        await page.locator(`.ProseMirror ${block}`).first().hover();
-        const handle = page.locator('.milkdown-block-handle[data-show="true"]');
-        await handle.waitFor();
-        const [box, frame] = await Promise.all([handle.boundingBox(), page.locator('.konzilo-body-visual').boundingBox()]);
-        assert.ok(box.x >= frame.x + 4, `${body}: the handle starts ${box.x - frame.x} px inside the field`);
-      }
-    });
-
     test('text and a formatted run reach the file as the format has them', async () => {
       await call('open', '');
       await typeAtTheEnd('Plain bold plain');
@@ -534,6 +525,115 @@ describe('the body field, alone', () => {
       await page.keyboard.press('Backspace');
       await call('flush');
       assert.equal(await call('value'), 'One');
+    });
+  });
+
+  describe('the text box and its block handle', () => {
+    // The site template's body styles, as konzilo-cms builds them for the field.
+    const BODY_STYLES = { stylesheet: 'site-body.css', bodyClass: 'body-text' };
+    const BLOCKS = [['A paragraph', 'p'], ['## A heading', 'h2'], ['- An item', 'li'], ['> A quote', 'blockquote'], ['| A |\n| --- |\n| 1 |', 'td']];
+
+    before(async () => {
+      const css = fieldStyles(readFileSync(join(core, 'site-template/files/src/styles/body.css'), 'utf8'), { postcss });
+      await page.route('**/site-body.css', (route) => route.fulfill({ status: 200, contentType: 'text/css', body: css }));
+    });
+
+    // The box, its text's padding, the line of its first paragraph, and whether it scrolls within.
+    const box = (within = 'body') => page.evaluate((root) => {
+      const visual = document.querySelector(`${root} .konzilo-body-visual`);
+      const text = visual.querySelector('.ProseMirror');
+      const style = getComputedStyle(text);
+      const { x, y, width, height } = visual.getBoundingClientRect();
+      const line = Number.parseFloat(getComputedStyle(text.querySelector('p')).lineHeight);
+      return { x, y, width, height, line, padding: [style.paddingLeft, style.paddingRight], scrolls: [visual, visual.firstElementChild, text].some((one) => ['auto', 'scroll'].includes(getComputedStyle(one).overflowY) && one.scrollHeight > one.clientHeight + 1) };
+    }, within);
+
+    // The handle while it shows, once it has slid to its block.
+    const shownHandle = async () => {
+      const handle = page.locator('.milkdown-block-handle[data-show="true"]');
+      await handle.waitFor();
+      await page.waitForTimeout(300);
+      return handle.boundingBox();
+    };
+
+    const level = (handle, block, name) => {
+      assert.ok(handle.y < block.y + block.height && handle.y + handle.height > block.y, `${name}: the handle at ${handle.y}, its block from ${block.y} to ${block.y + block.height}`);
+      assert.ok(Math.abs(handle.y - block.y) <= 16, `${name}: the handle ${handle.y - block.y} px from its block's top`);
+    };
+
+    test('holds no band for the handle, and starts at about three lines of its text, with the site\'s body styles and without', async () => {
+      for (const bodyStyles of [null, BODY_STYLES]) {
+        await call('open', 'A paragraph', { bodyStyles });
+        const { padding, height, line, scrolls } = await box();
+        assert.equal(padding[0], padding[1], `the same padding at either side, ${bodyStyles?.bodyClass}`);
+        assert.ok(height >= 3 * line + 32 && height <= 4 * line + 34, `${height} px for a line of ${line} px, ${bodyStyles?.bodyClass}`);
+        assert.equal(scrolls, false);
+      }
+    });
+
+    test('in the structure field\'s paragraph, a box as small, with no band', async () => {
+      await page.evaluate(([value, options]) => globalThis.structurePage.open(value, options), ['A paragraph', { bodyStyles: BODY_STYLES }]);
+      try {
+        await page.locator('.konzilo-tree-name', { hasText: 'A paragraph' }).click();
+        await page.locator('.konzilo-tree-body .ProseMirror.body-text').waitFor();
+        const { padding, height, line } = await box('.konzilo-tree-body');
+        assert.equal(padding[0], padding[1]);
+        assert.ok(height <= 4 * line + 34, `${height} px for a line of ${line} px`);
+      } finally {
+        await page.evaluate(() => globalThis.structurePage.close());
+      }
+    });
+
+    test('grows with a long body rather than scrolling within it', async () => {
+      const body = Array.from({ length: 40 }, (_, index) => `Paragraph ${index + 1}`).join('\n\n');
+      await call('open', body, { bodyStyles: BODY_STYLES });
+      const { height, line, scrolls } = await box();
+      assert.ok(height > 40 * line, `${height} px for 40 lines of ${line} px`);
+      assert.equal(scrolls, false);
+    });
+
+    test('the handle stands outside the box, level with the block under the pointer', async () => {
+      for (const [body, block] of BLOCKS) {
+        await call('open', `Before\n\n${body}`);
+        const target = page.locator(`.ProseMirror ${block}`).first();
+        await target.hover();
+        // The block at the top of the body it stands in, which for a table is Crepe's frame round it.
+        const top = target.locator('xpath=ancestor-or-self::*[parent::*[contains(concat(" ", @class, " "), " ProseMirror ")]]');
+        const [handle, frame, place] = await Promise.all([shownHandle(), page.locator('.konzilo-body-visual').boundingBox(), top.boundingBox()]);
+        assert.ok(handle.x + handle.width <= frame.x - 2, `${body}: the handle ends ${frame.x - handle.x - handle.width} px before the box`);
+        assert.ok(handle.x >= 0, `${body}: the handle starts at ${handle.x}`);
+        level(handle, place, body);
+      }
+    });
+
+    test('the handle shows for the block the cursor is in, with no pointer over the field, and goes when neither is', async () => {
+      await page.mouse.move(1, 1);
+      await call('open', 'One\n\nTwo\n\nThree');
+      const paragraphs = page.locator('.ProseMirror > p');
+      await call('focusParagraphEnd', 1);
+      level(await shownHandle(), await paragraphs.nth(1).boundingBox(), 'the cursor in Two');
+      await page.keyboard.press('ArrowDown');
+      level(await shownHandle(), await paragraphs.nth(2).boundingBox(), 'the cursor in Three');
+      // A key that moves nothing keeps it.
+      await page.keyboard.press('Shift');
+      level(await shownHandle(), await paragraphs.nth(2).boundingBox(), 'after Shift');
+      await page.keyboard.type('s', { delay: KEY_DELAY });
+      level(await shownHandle(), await paragraphs.nth(2).boundingBox(), 'after a letter typed');
+      await page.evaluate(() => document.activeElement.blur());
+      await page.locator('.milkdown-block-handle[data-show="false"]').waitFor();
+    });
+
+    test('a block is added from the handle the cursor brought', async () => {
+      await page.mouse.move(1, 1);
+      await call('open', 'One\n\nTwo');
+      await call('focusParagraphEnd', 0);
+      await shownHandle();
+      const add = page.locator('.milkdown-block-handle[data-show="true"] .operation-item').first();
+      const { x, y, width, height } = await add.boundingBox();
+      await page.mouse.click(x + width / 2, y + height / 2);
+      await page.locator('.milkdown-slash-menu[data-show="true"]').waitFor({ timeout: 2000 });
+      await page.keyboard.press('Escape');
+      assert.deepEqual(await page.locator('.ProseMirror > p').allTextContents(), ['One', '', 'Two']);
     });
   });
 
