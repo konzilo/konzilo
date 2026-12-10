@@ -319,21 +319,15 @@
   },
   {
     "module": "@sveltia/cms/npm/index.js",
-    "why": "A post's form opens its page in a tab of its own by a button of the core's under the buttons of its panels, its History among them, wherever the preview stands (ADR 0032): the rail of the buttons is held in an element of its own, which the core is handed.",
-    "find": "qje=V(`<div role=\"none\" class=\"sidebar svelte-19e8zut\"><!> <!></div>`)",
-    "replace": "qje=V(`<div role=\"none\" class=\"sidebar svelte-19e8zut\"><div role=\"none\" class=\"konzilo-sidebar-rail\"><!></div> <!></div>`)"
+    "why": "A link to the live preview stands in the same place on every view of the editor (ADR 0032): the top bar's right-hand buttons are handed to the core, which puts the link first among them.",
+    "find": "var o=I(a,2),s=D(o);u5(s,{});",
+    "replace": "var o=I(a,2),s=D(o);globalThis.konziloTopBar?.(o);u5(s,{});"
   },
   {
     "module": "@sveltia/cms/npm/index.js",
-    "why": "As above: the buttons of the panels in the rail, and the core's after them.",
-    "find": "var c=qje(),l=D(c);",
-    "replace": "var c=qje(),konziloRail=D(c),l=D(konziloRail);"
-  },
-  {
-    "module": "@sveltia/cms/npm/index.js",
-    "why": "As above.",
-    "find": "var u=I(l,2),d=e=>{var t=Kje();",
-    "replace": "globalThis.konziloRail?.(konziloRail);var u=I(konziloRail,2),d=e=>{var t=Kje();"
+    "why": "As above, in a form, which covers the top bar: its toolbar's word of a save under way, just before its Save, is handed to the core, which puts the link before it.",
+    "find": "K(ee,e=>{B(h)&&zm.current&&e(E)}),N(T);",
+    "replace": "K(ee,e=>{B(h)&&zm.current&&e(E)}),N(T);globalThis.konziloFormBar?.(T);"
   },
   {
     "module": "@sveltia/cms/npm/index.js",
