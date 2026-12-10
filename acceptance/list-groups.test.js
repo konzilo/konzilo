@@ -22,7 +22,7 @@ const where = { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c',
 
 // Each group of the list, by its name as a screen reader hears it, with the names of the
 // collections it holds, in the order shown.
-const groupsOf = (page) => page.getByRole('tree', { name: /^(?:Collection list|Samlingslista)$/ }).evaluate((tree) => [...tree.querySelectorAll('[role="group"]')]
+const groupsOf = (page) => page.getByRole('tree', { name: /^(?:collection list|samlingslista)$/i }).evaluate((tree) => [...tree.querySelectorAll('[role="group"]')]
   .map((group) => [document.getElementById(group.getAttribute('aria-labelledby')).textContent.trim(), [...group.querySelectorAll('[role="treeitem"]')].map((item) => item.querySelector('.row .label').textContent.trim())]));
 
 // The headings as they stand, each with the words of a group, in English and in Swedish.
@@ -58,12 +58,12 @@ describe('the list of collections on a site shaped as the demo, in chromium', ()
       ['Settings', ['Site settings', 'Menus']],
     ]);
     // Each a group a screen reader hears by its heading.
-    for (const heading of ENGLISH) await page.getByRole('tree', { name: 'Collection list' }).getByRole('group', { name: heading, exact: true }).waitFor();
+    for (const heading of ENGLISH) await page.getByRole('tree', { name: 'Collection List', exact: true }).getByRole('group', { name: heading, exact: true }).waitFor();
     assert.deepEqual(seen.errors, []);
   });
 
   test('draws each heading small and muted, as Sveltia labels a group, and as no link nor anything to choose', async () => {
-    const tree = page.getByRole('tree', { name: 'Collection list' });
+    const tree = page.getByRole('tree', { name: 'Collection List', exact: true });
     const heading = tree.getByText('Inserts', { exact: true });
     assert.equal(await tree.getByRole('treeitem', { name: 'Inserts' }).count(), 0);
     assert.equal(await tree.getByRole('link', { name: 'Inserts' }).count(), 0);
@@ -89,7 +89,7 @@ describe('the list of collections on a site shaped as the demo, in chromium', ()
   });
 
   test('opens a collection chosen by mouse, and by keyboard from one group into the next', async () => {
-    const tree = page.getByRole('tree', { name: 'Collection list' });
+    const tree = page.getByRole('tree', { name: 'Collection List', exact: true });
     await tree.getByRole('treeitem', { name: 'Offices' }).click();
     await page.waitForFunction(() => window.location.hash === '#/collections/offices');
     await tree.getByRole('treeitem', { name: 'Offices' }).focus();
