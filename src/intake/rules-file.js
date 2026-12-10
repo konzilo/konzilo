@@ -4,6 +4,7 @@
 // is refused whole, and its last file stays.
 
 import { isObject } from '../checks.js';
+import { adminPathAt } from '../format/admin-path.js';
 import { momentOf } from '../format/moment.js';
 import { PATTERN_LENGTH, PATTERNS } from '../format/patterns.js';
 import { isSource, keyOf, onSite, patternProblem, REDIRECT_STATUSES, reservedBy, STATUSES, targetProblem } from '../format/redirects.js';
@@ -16,8 +17,9 @@ const MOST_PARAMETERS = 10;
 // { from, to, post, term, status }, each pattern { pattern, to, status }, and each entry of
 // `released` { post, address, removed }, an automatic old address an Admin removed, `removed` left
 // out where the file has none (ADR 0036). A problem of a rule names it as its `entry`, and one of
-// `released` names that list as its `setting` too.
-export function readRules(given) {
+// `released` names that list as its `setting` too. `adminPaths`: the addresses of the site's admin
+// path, as adminPaths() of format/admin-path.js gives them, at which no rule may answer (ADR 0093).
+export function readRules(given, { adminPaths = [] } = {}) {
   const problems = [];
   const warnings = [];
   const exact = [];
@@ -30,7 +32,7 @@ export function readRules(given) {
   }
   const seen = new Set();
   (list ?? []).forEach((rule, index) => {
-    const reason = readRule(rule, { exact, patterns, seen });
+    const reason = readRule(rule, { exact, patterns, seen, adminPaths });
     if (reason) problems.push({ entry: String(index + 1), reason });
   });
   if (problems.length === 0) loopsAndChains(exact, problems, warnings);
@@ -81,7 +83,7 @@ function readReleased(list, problems) {
 }
 
 // One rule into `exact` or `patterns`, or why the site cannot publish it.
-function readRule(rule, { exact, patterns, seen }) {
+function readRule(rule, { exact, patterns, seen, adminPaths }) {
   if (!isObject(rule)) return say('refusal.rule-shape');
   const status = /^\d+$/.test(String(rule.status)) ? Number(rule.status) : rule.status ?? 301;
   const pattern = rule.pattern ?? (typeof rule.from === 'string' && rule.from.startsWith('^') ? rule.from : undefined);
@@ -98,6 +100,7 @@ function readRule(rule, { exact, patterns, seen }) {
   const { from } = rule;
   if (!isSource(from)) return say('refusal.rule-source', { source: String(from) });
   if (reservedBy(from) !== null) return say('refusal.rule-reserved', { source: from });
+  if (adminPathAt(from, adminPaths) !== null) return say('refusal.rule-admin', { source: from });
   if (from.includes('?') && from.slice(from.indexOf('?') + 1).split('&').length > MOST_PARAMETERS) return say('refusal.rule-parameters', { source: from, most: MOST_PARAMETERS });
   if (!STATUSES.includes(status)) return say('refusal.rule-status', { source: from, status: String(status), statuses: { or: STATUSES.map(quoted) } });
   const key = keyOf(from);

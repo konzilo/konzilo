@@ -383,6 +383,31 @@ describe('a release\'s documents', () => {
 // The route to the site's search, which a build writes for the web server outside every release
 // (ADR 0053): the same answers as the dev server's (src/astro/search.js), and real Caddy and
 // Typesense take it in the Compose acceptance suite.
+describe('a release\'s admin path', () => {
+  test('leads the path, at the root and under each prefix, with and without its last slash, to the editor\'s address with 302, kept by no cache', () => {
+    const rules = webRules({ adminPaths: ['/admin', '/sv/admin', '/en-gb/admin'] });
+    assert.equal(rules, [
+      '@konzilo-admin-path expression `{http.request.orig_uri.path} in ["/admin", "/admin/", "/sv/admin", "/sv/admin/", "/en-gb/admin", "/en-gb/admin/"]`',
+      'header @konzilo-admin-path Cache-Control no-store',
+      'redir @konzilo-admin-path {env.KONZILO_ADMIN_ORIGIN}/ 302',
+      '',
+    ].join('\n'));
+  });
+
+  test('comes before the release\'s own redirects, which never answer there', () => {
+    const rules = webRules({ adminPaths: ['/admin'], redirects: '^/a(.*)$ /b$1 301\n/old/ /new/ 301\n' });
+    assert.ok(rules.indexOf('redir @konzilo-admin-path') < rules.indexOf('redir @path-goes'));
+  });
+
+  test('is none where the site has switched it off', () => {
+    assert.equal(webRules({ adminPaths: [] }), '');
+  });
+
+  test('is refused where a path is not one the site description takes', () => {
+    for (const path of ['/admin/', '/Admin', '/a"b', '/a b', '/{env.X}', 'admin', '/a/b/c']) refused({ adminPaths: [path] }, /the admin path/);
+  });
+});
+
 describe('the route to search', () => {
   const KEY = 'c2NvcGVkLWtleQ+/=';
   const route = searchRoute({ collection: 'gentle-garden', key: KEY, upstream: 'http://typesense:8108' });

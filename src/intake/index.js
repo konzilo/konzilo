@@ -9,6 +9,7 @@
 
 import { isObject, MARKUP } from '../checks.js';
 import { canonicalAddress } from '../format/addresses.js';
+import { adminPaths } from '../format/admin-path.js';
 import { FEED_ITEM, isFeedPost, ORIGINAL_ADDRESS } from '../format/feed-post.js';
 import { sourceOfPost } from '../format/source-post.js';
 import { DRAFT, POST_STATUSES, PUBLISHED, SCHEDULED } from '../format/post-status.js';
@@ -221,7 +222,7 @@ function readAdminFiles(run) {
   run.chosen = unusable ? run.ledger.chosen : chosenIn(run.settingsSource);
   // A file an Admin has not accepted says nothing here: the rules go on as they were.
   const rulesUsable = source.redirects && !source.redirects.refused && !run.gated.has('redirects.json');
-  const read = readRules(rulesUsable ? source.redirects.value : { rules: [] });
+  const read = readRules(rulesUsable ? source.redirects.value : { rules: [] }, { adminPaths: adminPaths(run.site) });
   run.rules = read;
   run.rulesRefused = Boolean(source.redirects?.refused || run.gated.has('redirects.json') || read.problems.length > 0);
   for (const { setting, entry, reason } of read.problems) run.refusals.push(named({ file: REDIRECTS_FILE, setting, entry, reason }));

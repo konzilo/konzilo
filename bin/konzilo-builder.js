@@ -33,6 +33,7 @@ import { INSTANCE_ACCOUNT } from '../src/forgejo.js';
 import { walk } from '../src/intake/content-folder.js';
 import { purgeMarks, purgeRecordReader } from '../src/purge/mark.js';
 import { stepRunner } from '../src/migrations/steps.js';
+import { adminPaths } from '../src/format/admin-path.js';
 import { prepareSiteCode } from '../src/site-code.js';
 import { readSiteDescription } from '../src/site-description.js';
 
@@ -158,6 +159,8 @@ const build = siteBuild({
   live,
   intake,
   astro,
+  // The site's admin path, which the release's rules lead to the editor (ADR 0093).
+  adminPaths: adminPaths(described),
   steps,
   forgetShares: () => shares.forget(),
   // Of the site's code as it stands, which is the same for this builder's life; its documents by

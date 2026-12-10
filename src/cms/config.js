@@ -7,6 +7,7 @@
 // ID. Empty optional fields are left out, since the intake's schemas refuse an
 // empty string.
 
+import { adminPaths } from '../format/admin-path.js';
 import { ARTICLE, AUTHORS, BUILT_IN_TYPES, CATEGORY, descriptionLabel, followsParts, imageLabel, keepsOrder, pageTypeOf, TOPICS } from '../format/built-in-types.js';
 import { addressTemplate, addressTermFields, CANONICAL_PATTERN } from '../format/addresses.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER } from '../format/documents.js';
@@ -1072,6 +1073,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // Whether the site has search, whose searches without results the page of that name shows
       // (ADR 0053).
       ...(description.search ? { search: true } : {}),
+      // The addresses of the site's admin path, at which the *Redirects* page and *Addresses not
+      // found* refuse a rule, as the intake does (ADR 0093); none where it is switched off.
+      ...(description.adminPath === null ? {} : { adminPaths: adminPaths(description) }),
       // The *Share links* page is wherever links open, even where the server now allows none,
       // since a personal link's record outlives the setting, which the service lists.
       ...(preview === null ? {} : { shares: true }),

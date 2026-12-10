@@ -42,7 +42,8 @@ function RedirectForm({ address, busy, onSave, onCancel }) {
 
 // `config`: Sveltia's configuration, which names the source the rules are saved to. `lock`: what
 // registerLock() gives, which refuses a rule while an Admin's purge waits or runs (ADR 0078).
-export function notFoundPage({ config, credential = signedInCredential, lock = null } = {}) {
+// `adminPaths`: the addresses of the site's admin path, at which no rule is offered (ADR 0093).
+export function notFoundPage({ config, credential = signedInCredential, lock = null, adminPaths = [] } = {}) {
   const { api, repository, branch } = sourceOf(config);
   return function KonziloNotFoundPage() {
     const { createElement: h, useState } = react();
@@ -62,7 +63,7 @@ export function notFoundPage({ config, credential = signedInCredential, lock = n
       setTold({ words: say('notFound.saving'), alert: false });
       try {
         const refusal = await lock?.purgeRefusal();
-        const answer = refusal ? { refusal } : await saveRule({ api, repository, branch, credential, address, to });
+        const answer = refusal ? { refusal } : await saveRule({ api, repository, branch, credential, address, to, adminPaths });
         if (answer.refusal) {
           setTold({ words: wordsShown(answer.refusal), alert: true });
           return;
@@ -120,7 +121,7 @@ export function notFoundPage({ config, credential = signedInCredential, lock = n
             h('td', null, redirecting === address
               ? h(RedirectForm, { address, busy, onSave: (to) => makeRule(address, to), onCancel: () => setRedirecting(null) })
               : h('div', { className: 'konzilo-not-found-ways' },
-                ...(ruleMayBeMade(address)
+                ...(ruleMayBeMade(address, adminPaths)
                   ? [
                       h('button', { type: 'button', className: 'konzilo-not-found-button', disabled: busy, 'aria-label': say('notFound.redirectOne', { address }), onClick: () => setRedirecting(address) }, say('notFound.redirect')),
                       h('button', { type: 'button', className: 'konzilo-not-found-button', disabled: busy, 'aria-label': say('notFound.answer410One', { address }), onClick: () => makeRule(address) }, say('notFound.answer410')),

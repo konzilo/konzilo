@@ -241,17 +241,42 @@ const answering = (name, to, status, keeps) => [
   ]),
 ];
 
+// An admin path as adminPaths() gives it (format/admin-path.js): one plain segment, at the root or
+// under a language's prefix.
+const ADMIN_ADDRESS = /^(?:\/[a-z0-9-]+)?\/[a-z0-9_-]+$/;
+
+// The rules of the site's admin path (ADR 0093), from the addresses the site answers it at,
+// `paths`, as adminPaths() gives them, none where it is switched off: each, with and without its
+// last slash, exactly and in its case, as Caddy has decoded it, is led to the editor's address,
+// which the web server knows as KONZILO_ADMIN_ORIGIN, as the root of Forgejo's host is, with a
+// temporary redirect that no cache keeps, since the path may change or go. Nothing below it is
+// led on. It answers before every rule of the release, as the site's own, and leaves the query
+// behind.
+function adminPathRules(paths) {
+  if (paths.length === 0) return [];
+  const bad = paths.find((path) => !ADMIN_ADDRESS.test(String(path)));
+  if (bad !== undefined) refuse('the admin path', null, `${JSON.stringify(bad)} is no path of one plain segment, at the root or under a language's prefix`);
+  const asked = paths.flatMap((path) => [path, `${path}/`]).map((path) => `"${path}"`).join(', ');
+  return [
+    `@konzilo-admin-path expression \`{http.request.orig_uri.path} in [${asked}]\``,
+    'header @konzilo-admin-path Cache-Control no-store',
+    'redir @konzilo-admin-path {env.KONZILO_ADMIN_ORIGIN}/ 302',
+  ];
+}
+
 // The rules of a release for Caddy, from what its `_headers` and `_redirects` hold, and, given
-// the public host's origin, `origin`, those of its Markdown alternates, or a RefusedRules that
-// says what is wrong. A rule lies in the address the browser asked for, the whole of it for a
-// source with a query, and the path Caddy has decoded for the others.
-export function webRules({ headers = '', redirects = '', origin = null, documents = [] }) {
+// the public host's origin, `origin`, those of its Markdown alternates, and, given the addresses
+// of the site's admin path, `adminPaths`, those that lead them to the editor, or a RefusedRules
+// that says what is wrong. A rule lies in the address the browser asked for, the whole of it for
+// a source with a query, and the path Caddy has decoded for the others.
+export function webRules({ headers = '', redirects = '', origin = null, documents = [], adminPaths = [] }) {
   const header = releaseHeaders(headers);
   if (documents.length > 0 && header.documents.length === 0) refuse('_headers', null, `${DOCUMENTS_SECTION} has no headers, and the release holds documents`);
   const untyped = documents.find(({ type }) => !header.types.has(type));
   if (untyped) refuse('_headers', null, `${documentTypeHeaders(untyped.type).path} has no headers, and the release holds a document of that type`);
   const { path, address } = redirectRows(redirects);
   return [
+    ...adminPathRules(adminPaths),
     ...pageAndDocumentRules(header.every, header.documents, header.types, documents),
     ...(header.consent.length > 0 ? [`@konzilo-consent path ${CONSENT_SECTION}`, 'header @konzilo-consent {', ...header.consent.map(headerRule), '}'] : []),
     ...(address.length > 0 ? [...mapOf('{http.request.orig_uri}', ['konzilo.asked', 'konzilo.asked_status', 'konzilo.asked_keeps'], address), ...answering('asked', 'konzilo.asked', 'konzilo.asked_status', 'konzilo.asked_keeps')] : []),

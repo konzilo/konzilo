@@ -96,6 +96,15 @@ describe('a rule made from an address not found', () => {
     for (const address of ['/old/', '/old', '/caf%C3%A9/', '/a/b.html']) assert.equal(ruleMayBeMade(address), true, address);
     for (const address of ['/_astro/x.js', '/sitemap-2.xml', '/robots.txt', '/a//b/', '/a b/', '/"quoted"/']) assert.equal(ruleMayBeMade(address), false, address);
   });
+
+  test('may not be made at the site\'s admin path, which leads to the editor, and is refused there at save', async () => {
+    assert.equal(ruleMayBeMade('/admin/', ['/admin']), false);
+    assert.equal(ruleMayBeMade('/admin/old/', ['/admin']), true);
+    assert.equal(ruleMayBeMade('/admin/'), true);
+    const source = forgejo({ text: '{ "rules": [] }' });
+    assert.deepEqual(await saveRule({ ...SOURCE, address: '/admin', ask: source.ask, pause, adminPaths: ['/admin'] }), { refusal: { name: 'refusal.rule-admin', values: { source: '/admin' } } });
+    assert.equal(source.commits.length, 0);
+  });
 });
 
 describe('the addresses not found, from the service', () => {

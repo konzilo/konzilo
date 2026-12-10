@@ -6,6 +6,7 @@
 
 import { MARKUP } from '../checks.js';
 import { addressTemplate, madeSlug, termChain, termSlug } from '../format/addresses.js';
+import { adminPathAt, adminPaths } from '../format/admin-path.js';
 import { focalPointOf } from '../format/focal-point.js';
 import { climb, masterFor } from './hands.js';
 import { imageGiven, readImage } from './post-file.js';
@@ -88,6 +89,7 @@ export function readTerms(run) {
     if (missing !== undefined) term.problems.push(say('refusal.term-parent', { term: term.label, parent: missing }));
     if (loop) term.problems.push(say('refusal.term-loop', { term: term.label }));
   }
+  adminPagesHeld(run);
 }
 
 // A term's slug in each of the site's languages, `term.slugs` by tag: the one its file in the
@@ -125,6 +127,23 @@ function slugsHeld(run) {
       const holder = holders.get(at);
       if (!holder) holders.set(at, term);
       else term.slugProblems.set(tag, say('refusal.term-slug-twice', { term: term.label, slug: slugIn(term, tag), holder: holder.label }));
+    }
+  }
+}
+
+// A term whose page would be at the site's admin path in a language refuses the posts in that
+// language that use it, naming the address (ADR 0093).
+function adminPagesHeld(run) {
+  const paths = adminPaths(run.site);
+  if (paths.length === 0) return;
+  const languages = run.several ? run.site.languages : [null];
+  for (const term of run.terms.values()) {
+    if (!term.taxonomy.address || term.name === '') continue;
+    for (const language of languages) {
+      const tag = language?.tag ?? null;
+      if (term.slugProblems.has(tag)) continue;
+      const address = addressTemplate(term.taxonomy, language).replace('{slug}', slugIn(term, tag)).replace('{path}', pathIn(term, tag));
+      if (adminPathAt(address, paths) !== null) term.slugProblems.set(tag, say('refusal.term-admin', { term: term.label, address }));
     }
   }
 }

@@ -44,9 +44,10 @@ export function rulesFileOf(text) {
  * either left out where it stays as it is, { unchanged: true }, or { refusal }, by its name and
  * values; it is called again for each try, with the file as it is then. `message`: the commit's.
  * Gives { saved: true }, also where nothing needed saving, or { refusal }; throws where Forgejo
- * cannot be asked or answers otherwise.
+ * cannot be asked or answers otherwise. `adminPaths`: the addresses of the site's admin path, at
+ * which no rule may answer (ADR 0093).
  */
-export async function saveRules({ api, repository, branch, credential, change, message, ask = (...args) => globalThis.fetch(...args), pause = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
+export async function saveRules({ api, repository, branch, credential, change, message, adminPaths = [], ask = (...args) => globalThis.fetch(...args), pause = (ms) => new Promise((go) => setTimeout(go, ms)) }) {
   const forgejo = async (path, init = {}) => {
     const signedIn = credential();
     if (!signedIn) throw new Error('nobody is signed in');
@@ -65,7 +66,7 @@ export async function saveRules({ api, repository, branch, credential, change, m
     if (changed.unchanged) return { saved: true };
     const next = changed.rules ?? rules;
     const released = changed.released ?? listed;
-    const [refused] = problemsGained(readRules({ rules, released: listed }).problems, readRules({ rules: next, released }).problems);
+    const [refused] = problemsGained(readRules({ rules, released: listed }, { adminPaths }).problems, readRules({ rules: next, released }, { adminPaths }).problems);
     if (refused) return { refusal: refused.reason };
     const { released: _listed, ...rest } = Array.isArray(given) ? {} : given;
     const kept = released === undefined || (Array.isArray(released) && released.length === 0) ? {} : { released };

@@ -94,13 +94,15 @@ const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { 
 // `purges`: { take(), done() }, `take()` whether a purge has been made since the last build that
 // took one in, and `done()` called once a build has (ADR 0078). `forgetShares()`: removes every
 // share link's build and what it was made in, which a build that takes a purge in calls, as they
-// may hold what the purge took (ADR 0032).
+// may hold what the purge took (ADR 0032). `adminPaths`: the addresses of the site's admin path, as
+// adminPaths() of format/admin-path.js gives them, which the release's rules lead to the editor
+// (ADR 0093); none where it is switched off.
 //
 // A build whose intake or site's build took too long runs once more from the start, since what
 // holds a command up, Node's deadlock as it exits (nodejs/node#67596), comes by chance; its line in
 // the build log says why. One that takes too long again fails, with a reason of its own, and the
 // release in use stays. A build that fails otherwise is not tried again.
-export function siteBuild({ site, origin, code, source, content, roles, control, live, intake, astro, steps = null, index = async () => {}, purges = { take: async () => false, done: () => {} }, forgetShares = () => {}, now = () => new Date(), warn = console.error }) {
+export function siteBuild({ site, origin, code, source, content, roles, control, live, intake, astro, adminPaths = [], steps = null, index = async () => {}, purges = { take: async () => false, done: () => {} }, forgetShares = () => {}, now = () => new Date(), warn = console.error }) {
   const stamp = (date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 
   // The content repository is a copy here until this has worked. A push that fails goes with
@@ -306,7 +308,7 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
       const holds = (path) => statSync(join(built, path), { throwIfNoEntry: false })?.isFile() === true;
       const marks = markdownMarks(given('_markdown'), holds);
       const documents = releaseDocuments(given('_documents'), holds);
-      live.publish(built, name, webRules({ headers: given('_headers'), redirects: given('_redirects'), origin, documents }), marks, { alone: purged, documents });
+      live.publish(built, name, webRules({ headers: given('_headers'), redirects: given('_redirects'), origin, documents, adminPaths }), marks, { alone: purged, documents });
     } catch (error) {
       warn(`The release could not be put in place: ${error.message}`);
       return finish({ source: head, reason: NOT_RELEASED, report, versions });
