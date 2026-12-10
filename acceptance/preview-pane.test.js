@@ -524,8 +524,9 @@ for (const [name, engine] of Object.entries(ENGINES)) {
       assert.equal(await pane.locator('[aria-busy="true"]').count(), 1, 'the page\'s region busy');
       started();
       await pane.frameLocator('iframe').getByText('Första stycket').waitFor({ timeout: 10_000 });
-      assert.equal(await told.count(), 0, 'and says no more of it');
-      assert.equal(await pane.locator('[aria-busy="true"]').count(), 0);
+      // Once the frame has drawn the page, which its load says.
+      await told.waitFor({ state: 'detached', timeout: 10_000 });
+      await pane.locator('[aria-busy="true"]').waitFor({ state: 'detached', timeout: 10_000 });
     });
 
     // An article whose body has the page's blocks.

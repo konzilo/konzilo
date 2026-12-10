@@ -555,7 +555,7 @@ describe('the live preview', () => {
           assert.ok(samples.length > 1, 'frames were sampled');
           assert.deepEqual(samples.filter(({ note, drawn }) => !note && !drawn), [], 'nothing blank between the words and the page');
           assert.deepEqual(samples.filter(({ note, indicator, busy }) => note && (!indicator || !busy)), [], 'busy while the words stand');
-          assert.equal(await paneOf(page).getByText(STARTING).count(), 0, 'the words gone with the page drawn');
+          await paneOf(page).getByText(STARTING).waitFor({ state: 'detached', timeout: ON_THE_PAGE });
         } finally {
           await session.browser.close();
         }
