@@ -95,6 +95,9 @@ export function mountImageField(host, { value, changed, addFile, library, exists
   status.setAttribute('role', 'status');
   const note = made('p', 'konzilo-pick-note', side);
   note.setAttribute('role', 'alert');
+  // An uploaded file has a blob: address until the entry is saved. The name it gets is kept
+  // here, so that the field shows it and not the address.
+  const uploadedNames = new Map();
   const download = upload ? downloadButton(buttons, { src: () => src, names: uploadedNames, source, status, note }) : null;
   const altRow = hasAlt ? made('label', 'konzilo-pick-alt', root) : null;
   const altInput = altRow ? made('input', '', altRow) : null;
@@ -121,9 +124,6 @@ export function mountImageField(host, { value, changed, addFile, library, exists
   };
   picture.addEventListener('load', placeCrop);
 
-  // An uploaded file has a blob: address until the entry is saved. The name it gets is kept
-  // here, so that the field shows it and not the address.
-  const uploadedNames = new Map();
   // The file chosen, kept while the entry is unsaved, so that it can be converted again.
   let original = null;
   let working = false;
