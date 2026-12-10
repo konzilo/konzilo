@@ -506,6 +506,63 @@ describe('the live preview', () => {
     });
   }
 
+  // A fresh start of the preview, whose dev server the tests before have started, and a form opened
+  // and touched by nothing: the pane says the preview is starting, beside a busy indicator, and
+  // shows the page by itself once it is there, the words standing until the frame has drawn it.
+  const STARTING = 'The preview is starting';
+  for (const engine of Object.keys(ENGINES)) {
+    describe(`a fresh start, in ${engine}`, () => {
+      test('says the preview is starting until the page is drawn, with nothing blank between, and nothing done', async () => {
+        const session = await openEditor(engine, site);
+        try {
+          const { page } = session;
+          await signIn(session, site);
+          site.compose('restart', 'preview');
+          for (let tries = 0; (await fetchAgain(`${site.origin.preview}/_konzilo/preview/health`).catch(() => null))?.status !== 200; tries += 1) {
+            assert.ok(tries < 120, 'the preview stands again');
+            await page.waitForTimeout(500);
+          }
+          await openPost(page);
+          // What the pane shows at each frame the browser draws: its words that it waits, the busy
+          // indicator beside them, the region of the page marked busy, and whether the frame
+          // there has drawn its page, as its own load says.
+          await paneOf(page).locator('body').evaluate((body, words) => {
+            const pane = body.ownerDocument;
+            const view = pane.defaultView;
+            const drawn = new WeakSet();
+            const watched = new WeakSet();
+            const watch = () => {
+              for (const frame of pane.querySelectorAll('iframe')) {
+                if (watched.has(frame)) continue;
+                watched.add(frame);
+                frame.addEventListener('load', () => drawn.add(frame));
+              }
+            };
+            watch();
+            new view.MutationObserver(watch).observe(pane, { childList: true, subtree: true });
+            view.konziloSamples = [];
+            const sample = () => {
+              const note = [...pane.querySelectorAll('[role="status"]')].find((one) => words.some((said) => one.textContent.includes(said)));
+              const frame = pane.querySelector('iframe');
+              view.konziloSamples.push({ note: Boolean(note), indicator: Boolean(note?.querySelector('[aria-hidden="true"]')), busy: pane.querySelector('[aria-busy="true"]') !== null, drawn: Boolean(frame && drawn.has(frame)) });
+              if (!frame || !drawn.has(frame)) view.requestAnimationFrame(sample);
+            };
+            sample();
+          }, ['Opening the preview', STARTING]);
+          await paneOf(page).getByRole('status').filter({ hasText: STARTING }).waitFor({ timeout: ON_THE_PAGE });
+          await frameOf(page).getByRole('heading', { level: 1, name: POST }).waitFor({ timeout: 240_000 });
+          const samples = await paneOf(page).locator('body').evaluate((body) => body.ownerDocument.defaultView.konziloSamples);
+          assert.ok(samples.length > 1, 'frames were sampled');
+          assert.deepEqual(samples.filter(({ note, drawn }) => !note && !drawn), [], 'nothing blank between the words and the page');
+          assert.deepEqual(samples.filter(({ note, indicator, busy }) => note && (!indicator || !busy)), [], 'busy while the words stand');
+          assert.equal(await paneOf(page).getByText(STARTING).count(), 0, 'the words gone with the page drawn');
+        } finally {
+          await session.browser.close();
+        }
+      });
+    });
+  }
+
   describe('to an editor', () => {
     let session;
     let page;
@@ -514,23 +571,13 @@ describe('the live preview', () => {
       session = await openEditor('chromium', site);
       ({ page } = session);
       await signIn(session, site);
-      // A fresh start of the preview, whose dev server the tests before have started.
-      site.compose('restart', 'preview');
-      for (let tries = 0; (await fetchAgain(`${site.origin.preview}/_konzilo/preview/health`).catch(() => null))?.status !== 200; tries += 1) {
-        assert.ok(tries < 120, 'the preview stands again');
-        await page.waitForTimeout(500);
-      }
       await openPost(page);
     }, { timeout: 300_000 });
 
     after(() => session?.browser.close());
 
-    // The form is opened and touched by nothing: the pane says what it is doing while the dev
-    // server starts, and shows the page by itself once it is there.
     test('shows the page itself, on an origin of its own, in the pane', async () => {
-      await paneOf(page).getByRole('status').filter({ hasText: 'Preparing the preview' }).waitFor({ timeout: ON_THE_PAGE });
       await frameOf(page).getByRole('heading', { level: 1, name: POST }).waitFor({ timeout: 240_000 });
-      assert.equal(await paneOf(page).getByText('Preparing the preview').count(), 0);
       const frame = paneOf(page).locator('iframe');
       assert.ok((await frame.getAttribute('src')).startsWith(`${site.origin.preview}/`));
       assert.doesNotMatch(await frame.getAttribute('sandbox'), /allow-top-navigation/);
