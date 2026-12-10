@@ -41,6 +41,7 @@ import { SETTING_WIDGET } from './settings/widget.js';
 import { SERVICE_ID_WIDGET, SERVICES_FILE } from './services/widget.js';
 import { HOST_KINDS, SAFEGUARDS, STORAGE_KINDS } from '../consent/lists.js';
 import { isLocalName, LOOPBACK } from '../local-names.js';
+import { COLLECTION_GROUPS, inGroups } from './list-groups.js';
 
 // How deep a menu's entries go in the form. Sveltia has no recursive field.
 const MENU_DEPTH = 3;
@@ -993,6 +994,52 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     })),
   };
 
+  // Each collection in its list group, which the editor's list shows it under (ADR 0092), and in
+  // the groups' order, each group's in the order it had: a type with an address under Content, one
+  // without under Inserts, every taxonomy under Terms, the two libraries, and the site's settings
+  // with its menus.
+  const collectionGroups = inGroups(COLLECTION_GROUPS, [
+    ...Object.values(description.types).map((type, at) => [type.address === null ? 'inserts' : 'content', postCollections[at]]),
+    ...Object.values(description.taxonomies).map((taxonomy) => ['terms', taxonomyCollection(taxonomy)]),
+    // Every image field chooses from it, the site's logo among them.
+    ['libraries', imageLibraryCollection()],
+    // Every field of kind `document` chooses from it.
+    ['libraries', documentLibraryCollection()],
+    ['settings', {
+      name: 'settings',
+      label: say('settings'),
+      files: [
+        {
+          name: 'settings',
+          label: say('settings'),
+          file: 'settings.json',
+          format: 'json',
+          fields: [
+            { name: 'title', label: say('siteTitle'), widget: 'string', required: false },
+            imageField('logo', say('logo'), { required: false }),
+            imageField('icon', say('icon'), { required: false }, false),
+            ...settingFields(description.settings),
+            ...settingsGroups.map(groupField),
+          ],
+        },
+        servicesFile(),
+      ],
+    }],
+    ...(menus.length === 0
+      ? []
+      : [['settings', {
+          name: 'menus',
+          label: say('menus'),
+          files: menus.flatMap((menu) => (several ? description.languages : [null]).map((language) => ({
+            name: language ? `${menu.name}-${language.tag}` : menu.name,
+            label: language ? say('menuInLanguage', { menu: own(menu.label), language: language.tag }) : own(menu.label),
+            file: menuFile(menu.name, language?.tag),
+            format: 'json',
+            fields: [entriesField(MENU_DEPTH)],
+          }))),
+        }]]),
+  ]);
+
   return {
     load_config_file: false,
     // Konzilo's own, which the editor takes out before Sveltia sees the rest: the interface
@@ -1029,6 +1076,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // since a personal link's record outlives the setting, which the service lists.
       ...(preview === null ? {} : { shares: true }),
       groups: groupsOf(postCollections),
+      // The list groups the editor's list of collections shows them in, each by its name, with
+      // its collections, by theirs (list-groups.js, ADR 0092).
+      collectionGroups: collectionGroups.map(({ name, items }) => ({ name, collections: items.map((one) => one.name) })),
       // On a site in several languages, the fields of the site's own held the same in every
       // language, by the collection of their type, which the check at Save holds alike (alike.js).
       ...(Object.keys(alikeFields).length === 0 ? {} : { alike: alikeFields }),
@@ -1066,48 +1116,6 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
           },
         }
       : {}),
-    collections: [
-      ...postCollections,
-      ...Object.values(description.taxonomies).map(taxonomyCollection),
-      // Every image field chooses from it, the site's logo among them.
-      imageLibraryCollection(),
-      // Every field of kind `document` chooses from it.
-      documentLibraryCollection(),
-      {
-        name: 'settings',
-        label: say('settings'),
-        files: [
-          {
-            name: 'settings',
-            label: say('settings'),
-            file: 'settings.json',
-            format: 'json',
-            fields: [
-              { name: 'title', label: say('siteTitle'), widget: 'string', required: false },
-              imageField('logo', say('logo'), { required: false }),
-              imageField('icon', say('icon'), { required: false }, false),
-              ...settingFields(description.settings),
-              ...settingsGroups.map(groupField),
-            ],
-          },
-          servicesFile(),
-        ],
-      },
-      ...(menus.length === 0
-        ? []
-        : [
-            {
-              name: 'menus',
-              label: say('menus'),
-              files: menus.flatMap((menu) => (several ? description.languages : [null]).map((language) => ({
-                name: language ? `${menu.name}-${language.tag}` : menu.name,
-                label: language ? say('menuInLanguage', { menu: own(menu.label), language: language.tag }) : own(menu.label),
-                file: menuFile(menu.name, language?.tag),
-                format: 'json',
-                fields: [entriesField(MENU_DEPTH)],
-              }))),
-            },
-          ]),
-    ],
+    collections: collectionGroups.flatMap(({ items }) => items),
   };
 }

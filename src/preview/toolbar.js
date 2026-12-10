@@ -364,11 +364,29 @@ select { max-width: 12rem; margin: 0; padding: 2px 4px; border: 1px solid #64748
   };
 
   // A drag, by a mouse, a finger or a pen, which starts once a press on the bar has moved a little,
-  // wherever the pointer then is, so that a click or a tap on the link still follows it.
+  // wherever the pointer then is, so that a click or a tap on the link still follows it. A press
+  // on a control of the bar's own, but for its handle, is the control's, and starts none: a
+  // drop-down's own list takes the release of the press that opened it, which the page never
+  // hears. A move with no button down ends a press, as a cancel does, should its release have
+  // gone unheard all the same; and Escape ends a press or a drag, and puts the bar back where it
+  // stood when the press began, as a drag is cancelled in an operating system and on the web.
+  const CONTROLS = 'select, input, button';
   let press = null;
   let dragged = false;
+  const listeners = () => [['pointermove', moved], ['pointerup', released], ['pointercancel', released], ['keydown', cancelled]];
+  const ended = () => {
+    const was = press;
+    press = null;
+    for (const [type, listener] of listeners()) window.removeEventListener(type, listener, true);
+    bar.classList.remove('dragged', 'tucking');
+    return was;
+  };
   const moved = (event) => {
     if (press === null || event.pointerId !== press.id) return;
+    if (event.buttons === 0) {
+      released(event);
+      return;
+    }
     const dx = event.clientX - press.from.x;
     const dy = event.clientY - press.from.y;
     if (!press.dragging) {
@@ -396,24 +414,38 @@ select { max-width: 12rem; margin: 0; padding: 2px 4px; border: 1px solid #64748
   };
   const released = (event) => {
     if (press === null || event.pointerId !== press.id) return;
-    const ended = press;
-    press = null;
-    for (const [type, listener] of [['pointermove', moved], ['pointerup', released], ['pointercancel', released]]) window.removeEventListener(type, listener, true);
-    bar.classList.remove('dragged', 'tucking');
-    if (!ended.dragging) return;
+    const was = ended();
+    if (!was.dragging) return;
     dragged = true;
-    const edge = event.type === 'pointerup' ? pushedPast(ended.wanted.x, ended.pointer) : null;
+    const edge = event.type === 'pointerup' ? pushedPast(was.wanted.x, was.pointer) : null;
     if (edge) tuck(edge);
     else settleAt(corner());
+  };
+  // Escape: the bar back where it stood, which it is kept as until a drag ends, and the click the
+  // press still ends in follows nothing.
+  const cancelled = (event) => {
+    if (event.key !== 'Escape' || press === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const was = ended();
+    try {
+      bar.releasePointerCapture?.(was.id);
+    } catch {
+      // A pointer not held.
+    }
+    dragged = true;
+    draw();
   };
   bar.addEventListener('dragstart', (event) => event.preventDefault());
   bar.addEventListener('pointerdown', (event) => {
     if (!event.isPrimary || event.button !== 0 || press !== null) return;
     dragged = false;
+    const control = event.target.closest?.(CONTROLS);
+    if (control && control !== grip) return;
     press = { id: event.pointerId, from: { x: event.clientX, y: event.clientY }, at: corner(), dragging: false, wanted: null, pointer: event.clientX };
-    for (const [type, listener] of [['pointermove', moved], ['pointerup', released], ['pointercancel', released]]) window.addEventListener(type, listener, true);
+    for (const [type, listener] of listeners()) window.addEventListener(type, listener, true);
   });
-  // The click that ends a drag follows nothing.
+  // The click that ends a drag, or a press Escape ended, follows nothing.
   bar.addEventListener('click', (event) => {
     if (!dragged) return;
     dragged = false;
