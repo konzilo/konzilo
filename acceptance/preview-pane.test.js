@@ -505,8 +505,9 @@ for (const [name, engine] of Object.entries(ENGINES)) {
     });
 
     // A form opened while the dev server starts, and then touched by nothing: the pane says what it
-    // is doing for as long as that takes, and shows the page by itself as soon as it is there.
-    test('says the preview is being prepared while its first page waits for the dev server, and shows the page with nothing done', async () => {
+    // is doing for as long as that takes, beside a busy indicator, and shows the page by itself as
+    // soon as it is there.
+    test('says the preview is starting while its first page waits for the dev server, and shows the page with nothing done', async () => {
       starting = true;
       let started;
       drafted = new Promise((resolve) => {
@@ -516,12 +517,16 @@ for (const [name, engine] of Object.entries(ENGINES)) {
       arrive();
       await openNew(page, 'articles');
       const pane = page.frameLocator('iframe.preview');
-      const preparing = pane.getByRole('status').filter({ hasText: 'Preparing the preview' });
-      await preparing.waitFor();
-      assert.match(await preparing.textContent(), /shows here by itself/);
+      const told = pane.getByRole('status').filter({ hasText: 'The preview is starting' });
+      await told.waitFor();
+      assert.match(await told.textContent(), /shows here by itself/);
+      assert.equal(await told.locator('[aria-hidden="true"]').count(), 1, 'a busy indicator beside the words');
+      assert.equal(await pane.locator('[aria-busy="true"]').count(), 1, 'the page\'s region busy');
       started();
       await pane.frameLocator('iframe').getByText('Första stycket').waitFor({ timeout: 10_000 });
-      assert.equal(await preparing.count(), 0, 'and says no more of it');
+      // Once the frame has drawn the page, which its load says.
+      await told.waitFor({ state: 'detached', timeout: 10_000 });
+      await pane.locator('[aria-busy="true"]').waitFor({ state: 'detached', timeout: 10_000 });
     });
 
     // An article whose body has the page's blocks.

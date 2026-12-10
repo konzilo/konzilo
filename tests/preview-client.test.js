@@ -61,7 +61,7 @@ describe('the pane\'s client', () => {
   });
 
   test('starts by saying so', () => {
-    assert.equal(client().state().phase, 'starting');
+    assert.equal(client().state().phase, 'opening');
   });
 
   test('opens a session with the editor\'s credential, and sends a draft with its cookie', async () => {
@@ -97,7 +97,7 @@ describe('the pane\'s client', () => {
   });
 
   // The first page after the dev server stopped takes a while, which the pane says.
-  test('says the preview is being prepared while its first page waits for the dev server to start', async () => {
+  test('says the preview is starting while its first page waits for the dev server to start', async () => {
     let release;
     answers.session = [json(200, { lasts: 3_600_000, starting: true })];
     answers.draft = [new Promise((resolve) => {
@@ -109,13 +109,13 @@ describe('the pane\'s client', () => {
     await new Promise((resolve) => {
       setImmediate(resolve);
     });
-    assert.equal(states.at(-1).phase, 'preparing');
+    assert.equal(states.at(-1).phase, 'starting');
     release();
     await waited;
     assert.equal(states.at(-1).phase, 'shown');
   });
 
-  test('says nothing of preparing where the dev server is running', async () => {
+  test('says nothing of starting where the dev server is running', async () => {
     answers.session = [json(200, { lasts: 3_600_000, starting: false })];
     const one = client();
     one.update(draft('A'));

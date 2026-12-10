@@ -21,7 +21,8 @@ import { request } from 'node:http';
 import { connect } from 'node:net';
 
 import { policySource } from '../local-names.js';
-import { DRAFT_PATH, HEALTH_PATH, MOMENT_PARAMETER, momentKey, NOW, SESSION_PATH, SIGN_IN_PATH, WHERE_PATH } from '../cms/preview/paths.js';
+import { atMoment } from '../cms/preview/client.js';
+import { DRAFT_PATH, HEALTH_PATH, MOMENT_PARAMETER, momentKey, NOW, POST_PAGE_PATH, SESSION_PATH, SIGN_IN_PATH, WHERE_PATH } from '../cms/preview/paths.js';
 import { cookieIn } from '../cookies.js';
 import { documentHeaders, documentOfAddress } from '../format/documents.js';
 import { accessTo, CREDENTIAL } from '../forgejo.js';
@@ -263,10 +264,9 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     }
     // The pane is the editor's, which a Reviewer never opens.
     if (!access.writes) return answer(outgoing, 403, { message: 'Only someone who may write to this site has a preview beside the form.' }, forTheEditor);
-    // `starting`: whether the pane's first page waits for the dev server to start, which takes a
-    // while, so that the pane can say so.
-    const set = opened(incoming, true);
-    return answer(outgoing, 200, { lasts: SESSION_LIFE, starting: !dev.ready() }, { ...forTheEditor, 'Set-Cookie': set });
+    // `starting`: true while the dev server is not ready, so that the pane's first page waits for
+    // it to start, which takes a while, and the pane can say so.
+    return answer(outgoing, 200, { lasts: SESSION_LIFE, starting: !dev.ready() }, { ...forTheEditor, 'Set-Cookie': opened(incoming, true) });
   };
 
   // A browser back from Forgejo's sign-in: to the page it set out for, with a session, where its
@@ -515,6 +515,29 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     return answerDrawn(incoming, outgoing, drawnPage, toolbarFor, more);
   };
 
+  // A saved post's own address (POST_PAGE_PATH), in a tab: on to its page at the moment it goes
+  // out, as what is saved stands, read first; its refusal, where the site cannot publish it and its
+  // page has no address at all; or a page that says the preview holds no such post.
+  const toPostPage = async (incoming, outgoing) => {
+    const below = new URL(incoming.url, origin).pathname.slice(POST_PAGE_PATH.length).replace(/\/$/, '').split('/');
+    const missing = () => page(outgoing, 404, TAB_PAGES.postMissing);
+    if (below.length < 2 || below.length > 3 || !below.every((part) => /^[A-Za-z0-9_-]+$/.test(part))) return missing();
+    await readSaved();
+    let found;
+    try {
+      found = await runner.postPage(`${below.join('/')}.md`);
+    } catch (error) {
+      warn(`The preview could not find the page of ${below.join('/')}: ${error.message}`);
+      found = null;
+    }
+    if (found?.address) {
+      outgoing.writeHead(303, { ...own, Location: atMoment(found.address, momentKey(found.moment)) });
+      return outgoing.end();
+    }
+    if (found?.refusals.length > 0) return page(outgoing, 200, TAB_PAGES.postRefused, { values: { title: found.title }, items: found.refusals.map((one) => refusalIn(language, one)) });
+    return missing();
+  };
+
   // A frame's page, the pane's, at the moment its address names, which it waits for.
   const inFrame = async (incoming, outgoing) => {
     const { path, asked } = momentIn(new URL(incoming.url, origin));
@@ -555,6 +578,7 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       const sends = incoming.method === 'POST' && pathname.startsWith('/_konzilo/');
       if (incoming.method !== 'GET' && incoming.method !== 'HEAD' && !sends) return answer(outgoing, 405, { message: 'A preview only shows pages.' }, { Allow: 'GET, HEAD' });
       if (isPage(incoming) && !dev.ready()) return starting(incoming, outgoing);
+      if (isPage(incoming) && pathname.startsWith(POST_PAGE_PATH)) return toPostPage(incoming, outgoing);
       if (isPage(incoming)) return inTab(incoming, outgoing, held);
       try {
         await dev.ensure();

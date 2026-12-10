@@ -1,8 +1,9 @@
 // The editor's link to the live preview, in a site in Compose, as an Editor and an Admin meet it:
 // one link in the same place on every view, which leads in the same window from a post's form to
-// the post's page, and back by the preview's toolbar, and from anywhere else to the start page; in
-// a new tab by the browser's own means; with a question first where the form holds unsaved
-// changes; and greyed, saying why, for a post never saved (ADR 0032).
+// the post's page, and back by the preview's toolbar, whether or not the preview beside the form is
+// on or has shown the page, and from anywhere else to the start page; in a new tab by the browser's
+// own means; with a question first where the form holds unsaved changes; and greyed, saying why,
+// for a post never saved and one the site cannot publish (ADR 0032).
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -14,6 +15,8 @@ import { makeSite } from './lib/site.js';
 const ARTICLE = '/golden-harbours-and-the-harbour/';
 const ARTICLE_TITLE = 'Golden harbours and the harbour';
 const ON_THE_PAGE = 120_000;
+// A page saved as anna saves it, whose title the site cannot publish, holding markup.
+const REFUSED = 'a42d0000000c';
 
 describe('the link to the live preview', () => {
   let site;
@@ -21,12 +24,20 @@ describe('the link to the live preview', () => {
   before(async () => {
     site = await makeSite({ name: `accept-live-link-${process.pid}`, people: 'anna:admin,ebba:editor' });
     site.up('--build');
+    const token = site.state('instance-token');
+    const saved = await fetch(`${site.origin.git}/api/v1/repos/${site.name}/source/contents/pages/${REFUSED}.md?sudo=anna`, {
+      method: 'POST',
+      headers: { authorization: `token ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ content: Buffer.from('---\ntitle: "A <b>bold</b> page"\nslug: "a-refused-page"\nstatus: "draft"\n---\n\nWords of a page.\n').toString('base64'), message: 'A save' }),
+    });
+    assert.equal(saved.status, 201);
   }, { timeout: 900_000 });
 
   after(() => site?.remove());
 
   const linkIn = (page) => page.getByRole('link', { name: 'Live preview', exact: true });
-  const frameOf = (page) => page.frameLocator('iframe.preview').frameLocator('iframe');
+  const paneOf = (page) => page.frameLocator('iframe.preview');
+  const frameOf = (page) => paneOf(page).frameLocator('iframe');
   const formAddress = () => `${site.origin.admin}/#/collections/articles/entries/${idOf('articles', 'golden-harbours-and-the-harbour')}`;
   // The article's form, once the preview beside it shows its page.
   const openArticle = async (page) => {
@@ -35,6 +46,42 @@ describe('the link to the live preview', () => {
     await frameOf(page).getByRole('heading', { level: 1, name: ARTICLE_TITLE }).waitFor({ timeout: ON_THE_PAGE });
   };
   const toolbarOf = (page) => page.getByRole('region', { name: 'Live preview' });
+  const START = () => `${site.origin.preview}/?konzilo-moment=now`;
+  // The live preview's own address of the article, which leads on to its page.
+  const ownAddress = () => `${site.origin.preview}/_konzilo/preview/post/articles/${idOf('articles', 'golden-harbours-and-the-harbour')}/`;
+  // From the article's form to its page in the same window, and back to the form by the preview's
+  // toolbar.
+  const thereAndBack = async (session) => {
+    const { page } = session;
+    await linkIn(page).click();
+    await page.waitForURL(`${site.origin.preview}${ARTICLE}`, { timeout: ON_THE_PAGE * 2 });
+    await page.getByRole('heading', { level: 1, name: ARTICLE_TITLE }).waitFor({ timeout: ON_THE_PAGE });
+    assert.equal(session.context.pages().length, 1, 'in the same window');
+    await toolbarOf(page).getByRole('link', { name: 'Edit this page' }).click();
+    await page.waitForURL(formAddress());
+    const headline = page.getByRole('textbox', { name: 'Main headline', exact: true });
+    await headline.waitFor({ timeout: 60_000 });
+    assert.equal(await headline.inputValue(), ARTICLE_TITLE);
+  };
+  // The editor's choice of where the preview stands, from its menu.
+  const viewIn = async (page, words) => {
+    await page.getByRole('button', { name: 'Show Editor Options' }).click();
+    await page.getByRole('menuitemradio', { name: words }).click();
+  };
+  // A list of the editor, `hash`, until `shown(page)` finds what it shows.
+  const leadsToTheStart = async (session, hash, shown) => {
+    const { page } = session;
+    await page.goto(`${site.origin.admin}/${hash}`);
+    await shown(page).waitFor({ timeout: 60_000 });
+    const link = linkIn(page);
+    await link.waitFor({ timeout: 30_000 });
+    assert.equal(await link.count(), 1, 'one link');
+    assert.equal(await link.getAttribute('href'), START());
+    await link.click();
+    await page.waitForURL(`${site.origin.preview}/`, { timeout: ON_THE_PAGE });
+    await toolbarOf(page).waitFor({ timeout: ON_THE_PAGE });
+    assert.equal(session.context.pages().length, 1, 'in the same window');
+  };
 
   describe('to an Editor', () => {
     let session;
@@ -48,19 +95,44 @@ describe('the link to the live preview', () => {
 
     after(() => session?.browser.close());
 
+    // A fresh start of the preview, so that the pane beside the form has shown nothing yet.
+    test('leads from a post\'s form to its page before the preview beside it has shown it', async () => {
+      site.compose('restart', 'preview');
+      for (let tries = 0; (await fetch(`${site.origin.preview}/_konzilo/preview/health`).catch(() => null))?.status !== 200; tries += 1) {
+        assert.ok(tries < 120, 'the preview stands again');
+        await page.waitForTimeout(500);
+      }
+      await page.goto(formAddress());
+      await page.getByRole('textbox', { name: 'Main headline', exact: true }).waitFor({ timeout: 60_000 });
+      await linkIn(page).waitFor();
+      assert.equal(await frameOf(page).getByRole('heading', { level: 1 }).count(), 0, 'the pane has shown nothing yet');
+      assert.equal(await linkIn(page).getAttribute('href'), ownAddress());
+      await thereAndBack(session);
+    });
+
     test('leads from a post\'s form to its page in the same window, and back to the form by the preview\'s toolbar', async () => {
       await openArticle(page);
       assert.equal(await linkIn(page).getAttribute('href'), `${site.origin.preview}${ARTICLE}?konzilo-moment=now`);
-      await linkIn(page).click();
-      await page.waitForURL(`${site.origin.preview}${ARTICLE}`, { timeout: ON_THE_PAGE });
-      await page.getByRole('heading', { level: 1, name: ARTICLE_TITLE }).waitFor({ timeout: ON_THE_PAGE });
-      assert.equal(session.context.pages().length, 1, 'in the same window');
-      await toolbarOf(page).getByRole('link', { name: 'Edit this page' }).click();
-      await page.waitForURL(formAddress());
-      const headline = page.getByRole('textbox', { name: 'Main headline', exact: true });
-      await headline.waitFor({ timeout: 60_000 });
-      assert.equal(await headline.inputValue(), ARTICLE_TITLE);
+      await thereAndBack(session);
     });
+
+    test('leads from a post\'s form to its page with the preview beside the form switched off', async () => {
+      await page.goto(formAddress());
+      await page.getByRole('textbox', { name: 'Main headline', exact: true }).waitFor({ timeout: 60_000 });
+      await viewIn(page, 'Preview: off');
+      try {
+        await page.goto(`${site.origin.admin}/#/collections/articles`);
+        await page.goto(formAddress());
+        await page.getByRole('textbox', { name: 'Main headline', exact: true }).waitFor({ timeout: 60_000 });
+        assert.equal(await page.locator('iframe.preview').count(), 0, 'no preview beside the form');
+        assert.equal(await linkIn(page).getAttribute('href'), ownAddress());
+        await thereAndBack(session);
+      } finally {
+        await viewIn(page, 'Preview: beside');
+      }
+    });
+
+    test('leads from a collection\'s list to the site\'s start page in the same window', () => leadsToTheStart(session, '#/collections/articles', (one) => one.getByText(ARTICLE_TITLE).first()));
 
     test('asks first where the form holds unsaved changes, stays where told to, and keeps them as a draft backup where it leaves', async () => {
       await openArticle(page);
@@ -97,6 +169,21 @@ describe('the link to the live preview', () => {
       await link.click({ force: true });
       assert.equal(new URL(page.url()).origin, site.origin.admin, 'leads nowhere');
     });
+
+    test('is greyed in the form of a post the site cannot publish, and says why in words', async () => {
+      await page.goto(`${site.origin.admin}/#/collections/pages/entries/${REFUSED}`);
+      // The preview beside the form finds what the site refuses.
+      await paneOf(page).getByRole('alert').waitFor({ timeout: ON_THE_PAGE });
+      const link = linkIn(page);
+      for (let waited = 0; await link.getAttribute('aria-disabled') !== 'true'; waited += 250) {
+        assert.ok(waited < 30_000, 'greyed once the preview has found it');
+        await page.waitForTimeout(250);
+      }
+      assert.equal(await link.getAttribute('href'), null);
+      assert.equal(await page.getByText('The site cannot publish this yet, so the live preview has no page for it. The form’s preview says what to change.').filter({ visible: true }).count(), 1);
+      await link.click({ force: true });
+      assert.equal(new URL(page.url()).origin, site.origin.admin, 'leads nowhere');
+    });
   });
 
   describe('to an Admin', () => {
@@ -111,7 +198,10 @@ describe('the link to the live preview', () => {
 
     after(() => session?.browser.close());
 
-    const START = () => `${site.origin.preview}/?konzilo-moment=now`;
+    test('leads from a post\'s form to its page in the same window, and back to the form by the preview\'s toolbar', async () => {
+      await openArticle(page);
+      await thereAndBack(session);
+    });
 
     for (const [view, hash, shown] of [
       ['a collection\'s list', '#/collections/articles', (page) => page.getByText(ARTICLE_TITLE).first()],
@@ -119,18 +209,7 @@ describe('the link to the live preview', () => {
       ['Publishing', '#/pages/publishing', (page) => page.getByText(ARTICLE_TITLE).first()],
       ['a settings page', '#/collections/settings/entries/settings', (page) => page.locator('[data-key-path="title"]').first()],
     ]) {
-      test(`leads from ${view} to the site's start page in the same window`, async () => {
-        await page.goto(`${site.origin.admin}/${hash}`);
-        await shown(page).waitFor({ timeout: 60_000 });
-        const link = linkIn(page);
-        await link.waitFor({ timeout: 30_000 });
-        assert.equal(await link.count(), 1, 'one link');
-        assert.equal(await link.getAttribute('href'), START());
-        await link.click();
-        await page.waitForURL(`${site.origin.preview}/`, { timeout: ON_THE_PAGE });
-        await toolbarOf(page).waitFor({ timeout: ON_THE_PAGE });
-        assert.equal(session.context.pages().length, 1, 'in the same window');
-      });
+      test(`leads from ${view} to the site's start page in the same window`, () => leadsToTheStart(session, hash, shown));
     }
 
     test('opens in a new tab by a middle click or a click with the key for it, leaving the editor where it is', async () => {

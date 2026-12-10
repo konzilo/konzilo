@@ -1,7 +1,6 @@
 /* The link to the live preview, in Sveltia's top bar and in a form's, before the bar's main action,
    in underlined words, as a link is told from a button, beside an icon of the size of Sveltia's
-   own, greyed with its reason beside it where it leads nowhere; and the question before a form with
-   unsaved changes is left (ADR 0032). */
+   own, greyed with its reason beside it where it leads nowhere (ADR 0032). */
 
 .konzilo-live-link {
   display: inline-flex;
@@ -61,51 +60,4 @@
 
 .konzilo-live-link-why[hidden] {
   display: none;
-}
-
-.konzilo-live-link-question {
-  box-sizing: border-box;
-  width: min(520px, calc(100vw - 32px));
-  padding: 16px 20px;
-  border: 1px solid #a8a8a8;
-  border-radius: 8px;
-  background: #fff;
-  color: #222;
-  font: 14px/1.5 system-ui, sans-serif;
-}
-
-.konzilo-live-link-question::backdrop {
-  background: rgb(0 0 0 / 35%);
-}
-
-.konzilo-live-link-question h2 {
-  margin: 0 0 8px;
-  font-size: 18px;
-}
-
-.konzilo-live-link-question p {
-  margin: 0;
-}
-
-.konzilo-live-link-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.konzilo-live-link-actions button {
-  padding: 3px 10px;
-  border: 1px solid #a8a8a8;
-  border-radius: 4px;
-  background: #f5f5f5;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.konzilo-live-link-actions button:focus-visible {
-  outline: 2px solid #1a56c4;
-  outline-offset: 2px;
 }

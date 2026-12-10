@@ -85,11 +85,11 @@ function start() {
   // The list of collections in its list groups, each under its heading, with the collections shown
   // to the person in it, which the patched list reads as it draws (list-groups.js, ADR 0092).
   const collectionGroups = konzilo.collectionGroups.map(({ name, collections }) => ({ name, members: collections }));
-  globalThis.__KONZILO_COLLECTION_GROUPS__ = (shown) => shownInGroups(collectionGroups, shown);
+  globalThis.konziloCollectionGroups = (shown) => shownInGroups(collectionGroups, shown);
   // The editor's own pages in their list groups, in Sveltia's page switcher and, where it has no
   // room for them, in its menu, which the patched switcher and menu read as they draw them; and the
   // switcher's keyboard, one toolbar's across its groups, which the patched switcher is given to.
-  globalThis.__KONZILO_PAGE_GROUPS__ = { switcher: switcherPages, menu: menuPages, keys: switcherKeys };
+  globalThis.konziloPageGroups = { switcher: switcherPages, menu: menuPages, keys: switcherKeys };
   // Whether the site is in several languages, where the menu's *off* leaves the second pane to
   // another language's form instead of taking it away (ADR 0064).
   globalThis.__KONZILO_SEVERAL_LANGUAGES__ = Boolean(config.i18n);

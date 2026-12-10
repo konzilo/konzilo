@@ -29,6 +29,13 @@ const NOTE = { ...BAR, background: '#fff3cd', color: '#3d2f00' };
 const QUIET = { ...BAR, background: '#f0f0f0', color: '#1c1c1c' };
 // Over the page, so that nothing on it moves, and nothing on it is kept from a click.
 const PASSING = { position: 'absolute', left: 12, bottom: 12, maxWidth: 'calc(100% - 24px)', boxSizing: 'border-box', margin: 0, padding: '8px 12px', borderRadius: 6, background: 'rgba(28, 28, 28, 0.92)', color: '#fff', font: '13px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere', pointerEvents: 'none', boxShadow: '0 2px 8px rgba(0, 0, 0, 0.3)' };
+// A wait of more than a moment shows that something is under way beside its words: a ring that
+// turns, or, for someone who has asked for less motion, one that fades in and out in place.
+const BUSY_CLASS = 'konzilo-preview-busy';
+const SPINNER = { display: 'inline-block', boxSizing: 'border-box', width: '1em', height: '1em', marginInlineEnd: 8, verticalAlign: '-0.125em', border: '2px solid currentColor', borderInlineEndColor: 'transparent', borderRadius: '50%', animation: 'konzilo-preview-turn 0.9s linear infinite' };
+const BUSY_STYLE = `@keyframes konzilo-preview-turn { to { transform: rotate(1turn); } }
+@keyframes konzilo-preview-fade { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .${BUSY_CLASS} { animation: konzilo-preview-fade 2s ease-in-out infinite !important; } }`;
 const STOPPED_WORDS = { link: 'preview.stoppedLink', window: 'preview.stoppedWindow', form: 'preview.stoppedForm', script: 'preview.stoppedScript', history: 'preview.stoppedHistory' };
 
 const freshId = () => globalThis.crypto.randomUUID().replaceAll('-', '').slice(0, 12);
@@ -53,7 +60,13 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
   return function KonziloPreview({ entry, document: paneDocument, window: paneWindow }) {
     const React = globalThis.__SVELTIA_CMS_REACT__;
     const { createElement: h } = React;
-    const [state, setState] = React.useState({ phase: 'starting', address: null, refusals: [], leads: null, stopped: null, moment: null });
+    const [state, setState] = React.useState({ phase: 'opening', address: null, refusals: [], leads: null, stopped: null, moment: null });
+    // Whether the frame has drawn its first page, until when the pane says it is waiting, so that
+    // nothing blank stands between those words and the page.
+    const [drawn, setDrawn] = React.useState(false);
+    // Whether the preview's dev server has been starting, which the words waiting say till then.
+    const started = React.useRef(false);
+    if (state.phase === 'starting') started.current = true;
     const [size, setSize] = React.useState({ width: WIDTH, height: 800 });
     const holder = React.useRef(null);
     const shown = React.useRef(null);
@@ -132,8 +145,8 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
     if (state.phase === 'off') notes.push({ key: 'off', role: 'alert', look: NOTE, text: say('preview.off') });
     if (state.refusals.length > 0) notes.push({ key: 'refused', role: 'alert', look: NOTE, text: say(state.address === null ? 'preview.refusedNoPage' : 'preview.refused'), items: state.refusals.map((refusal) => ({ key: `${refusal.field?.name ?? refusal.field}:${refusal.name ?? refusal.reason}`, text: refusalShown(refusal) })) });
     if (state.leads !== null) notes.push({ key: 'leads', role: 'status', look: QUIET, text: state.leads.loop ? say('preview.leadsRound', state.leads) : say('preview.leads', state.leads) });
-    if (state.phase === 'starting') notes.push({ key: 'starting', role: 'status', look: QUIET, text: say('preview.starting') });
-    if (state.phase === 'preparing') notes.push({ key: 'preparing', role: 'status', look: QUIET, text: say('preview.preparing') });
+    const waiting = state.phase === 'opening' || state.phase === 'starting' || (state.phase === 'shown' && state.address !== null && !drawn && !away);
+    if (waiting) notes.push({ key: 'waiting', role: 'status', look: QUIET, busy: true, text: say(started.current ? 'preview.starting' : 'preview.opening') });
     if (state.phase === 'shown' && state.address === null && state.refusals.length === 0 && state.leads === null) notes.push({ key: 'none', role: 'status', look: QUIET, text: say('preview.noPage') });
     const passing = state.stopped ? { text: stoppedWords(state.stopped), look: PASSING } : null;
 
@@ -159,17 +172,19 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
       src: `${origin}${atMoment(state.address, state.moment)}`,
       sandbox: SANDBOX,
       style: { display: 'block', border: 0, width: Math.max(WIDTH, size.width), height: size.height / scale, transform: `scale(${scale})`, transformOrigin: '0 0', background: '#fff' },
+      onLoad: () => setDrawn(true),
     });
-    const noteIn = ({ key, role, look, text, items }) => (items
+    const noteIn = ({ key, role, look, text, items, busy }) => (items
       ? h('div', { key, role, style: look }, text, h('ul', { style: { margin: '4px 0 0', paddingInlineStart: 20 } }, items.map((item) => h('li', { key: item.key }, item.text))))
-      : h('p', { key, role, style: look }, text));
+      : h('p', { key, role, style: look }, busy && h('span', { className: BUSY_CLASS, 'aria-hidden': 'true', style: SPINNER }), text));
     // Chosen, but not open: the window has been closed, or the browser would not open it.
     const closed = previewWindow.wanted() && !away && h('p', { role: 'status', style: QUIET }, say('preview.windowClosed'), ' ', h('button', { type: 'button', onClick: () => previewWindow.open() }, say('preview.windowOpen')));
 
     return h('div', { style: { display: 'flex', flexDirection: 'column', height: '100vh' } },
+      h('style', null, BUSY_STYLE),
       closed,
       away ? null : notes.map(noteIn),
-      h('div', { ref: holder, style: { position: 'relative', flex: '1 1 auto', overflow: 'hidden', minHeight: 0, background: '#fff' } }, frame, !away && passing && h('p', { role: 'status', style: PASSING }, passing.text)));
+      h('div', { ref: holder, 'aria-busy': waiting ? 'true' : 'false', style: { position: 'relative', flex: '1 1 auto', overflow: 'hidden', minHeight: 0, background: '#fff' } }, frame, !away && passing && h('p', { role: 'status', style: PASSING }, passing.text)));
   };
 }
 
