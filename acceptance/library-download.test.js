@@ -98,6 +98,9 @@ describe('a library entry\'s file, downloaded from its form', () => {
           await page().evaluate(([key, user]) => localStorage.setItem(key, user), [USER, sessions[login]]);
           await page().reload();
           await page().getByText('Articles').first().waitFor({ timeout: 60_000 });
+          // The reload stops what the first load was still reading, which Firefox and WebKit report;
+          // what counts is what the downloads bring.
+          session.seen.errors.length = 0;
         }, { timeout: 300_000 });
 
         after(() => session?.browser.close());
