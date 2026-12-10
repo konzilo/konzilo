@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The body field's text box holds the text alone. Its block handle stands in the margin to the left of the box, level with the block under the pointer or the block the cursor is in, on a touch screen too, and goes when neither is; blocks are moved and added from it as before. The box starts at about three lines of its text and grows with what it holds, at the top of a body and in a paragraph of the structure field alike, where it kept a tall empty box and a wide empty band at its left. The text keeps the site's body styles, its background included, so a dark design shows a dark box. Thomas may veto (ADR 0030): the box's least height of three lines of its text; the same padding, 20 px, at either side of the text; the handle shown for the cursor's block while a key is typed; and the handle gone 400 ms after the pointer leaves a field the cursor is not in.
+
 ## [0.36.0] – 2026-12-10
 
 ### Added

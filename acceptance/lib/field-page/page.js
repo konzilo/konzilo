@@ -14,6 +14,7 @@ import { coverDrawn, pagesRead } from '../../../src/cms/document/channels.js';
 import { mountDocumentCover, mountDocumentFile } from '../../../src/cms/document/field.js';
 import { focalPointPicker } from '../../../src/cms/image/focal-point.js';
 import { handsFor, loadFormulas, loadReader } from '../../../src/cms/body/check.js';
+import { useBodyStyles } from '../../../src/cms/body/body-styles.js';
 import { useComponents } from '../../../src/cms/body/components.js';
 import { blockAt, bodyBlocks } from '../../../src/cms/body/place.js';
 import { mountBodyField } from '../../../src/cms/body/field.js';
@@ -96,13 +97,15 @@ const titlesOf = (titles) => {
 
 // `answering` keeps what the field writes, as an owner would hold it on its way back, until
 // the test lets the answers come. `language` is the interface language, which the editor
-// names from its configuration, and `components` the site's own, as the configuration gives them.
+// names from its configuration, `components` the site's own, and `bodyStyles` the site's body
+// styles, { stylesheet, bodyClass }, each as the configuration gives them.
 // `lists` is what a post list may name, as the configuration gives it, and `terms` the terms of
 // each taxonomy's folder, each { id, name }, which `termsHeld` may change while the field is open.
 let termsHeld = {};
-const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FORM_LABELS, editable = EDITABLE, countsWithoutStorage = true, answering = false, library = null, smallestWidth = null, language = 'en', frames = [], lists = null, terms = null, components = {}, titles = null, editing = null } = {}) => {
+const mount = (value, { elements = EVERY_ELEMENT, forms = FORMS, formLabels = FORM_LABELS, editable = EDITABLE, countsWithoutStorage = true, answering = false, library = null, smallestWidth = null, language = 'en', frames = [], lists = null, terms = null, components = {}, titles = null, editing = null, bodyStyles = null } = {}) => {
   useInterfaceLanguage(language);
   useComponents(components);
+  useBodyStyles(bodyStyles);
   const changes = [];
   const answers = [];
   const host = document.createElement('div');
@@ -513,15 +516,16 @@ globalThis.fieldPage = {
   notes: () => [...current().field.frame.querySelectorAll('.konzilo-body-note')].filter((note) => !note.hidden).map((note) => note.textContent),
 };
 
-// The structure field alone (ADR 0065), with the site's forms and its own components, as the
-// configuration gives them, and the body field it writes a paragraph in.
+// The structure field alone (ADR 0065), with the site's forms, its own components and its body
+// styles, as the configuration gives them, and the body field it writes a paragraph in.
 let structureField = null;
 globalThis.structurePage = {
-  open(value, { elements = EVERY_ELEMENT, components = {} } = {}) {
+  open(value, { elements = EVERY_ELEMENT, components = {}, bodyStyles = null } = {}) {
     globalThis.structurePage.close();
     clear();
     useInterfaceLanguage('en');
     useComponents(components);
+    useBodyStyles(bodyStyles);
     const host = document.createElement('div');
     document.body.append(host);
     structureField = { host, field: mountStructureField(host, { value, changed: () => {}, key: `structure-${Date.now()}`, forms: FORMS, editable: EDITABLE, elements }) };
