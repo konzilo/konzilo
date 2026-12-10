@@ -37,7 +37,7 @@ import { OPEN, PERSONAL, shareFigures, shareServerSettings } from '../share-sett
 import { languageTag } from '../site-description.js';
 import { answerJson, answerMethods, jsonOf } from './answers.js';
 import { isEmailAddress } from './email-address.js';
-import { ADAPTERS, MAIL_OFF, MAIL_SETTING } from './mail.js';
+import { ADAPTERS, MAIL_OFF, mailSettingsIn } from './mail.js';
 import { bodyOf } from './request-body.js';
 import { minutesIn, SHARE_MAILS, SHARE_PAGE_POLICY, SHARE_PAGES, shareMail, sharePage } from './share-pages.js';
 
@@ -247,7 +247,8 @@ export function shareStore(store) {
 // a source file is a post. `readSource(path, { signal })`: a file of the source as it stands, its
 // text, or null where there is none, given up as `signal` aborts. `settingsWait`: how long the site
 // settings are waited for, in milliseconds. `deliver(settings, mail)`: hands a mail to the adapter
-// an Admin chose, as mail-delivery.js gives it, or null where the service sends none.
+// an Admin chose, as mail-delivery.js gives it, or null where the service sends none. `mailStart`:
+// the mail settings in use until an Admin keeps any, as mail.js's mailSettingsIn() takes them.
 // `postTitles()`: each post's title, by its source file, a Map, which the *Share links* page names
 // a post by; it throws where the source cannot be read. `kinds`: the kinds the server allows, OPEN
 // and PERSONAL, and `ceilings`: its { days, recordDays }, the latter null where it sets none, as
@@ -255,7 +256,7 @@ export function shareStore(store) {
 // page's list of the records still kept, and the timed duty ends every open link. `now()`: the
 // moment. `newSecret()`, `newId()`: 32 and 16 random bytes. `newCode()`: a one-time code's number,
 // below a million.
-export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, timeZone = () => UTC, personOf, isPost = () => true, readSource, deliver = null, postTitles = async () => new Map(), kinds = SERVER_DEFAULTS.kinds, ceilings = SERVER_DEFAULTS.ceilings, settingsWait = SETTINGS_WAIT, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16), newCode = () => randomInt(0, 1_000_000) }) {
+export function shareLinks({ store, record = () => null, releases, requests = null, previewOrigin, siteOrigin = null, language = () => null, timeZone = () => UTC, personOf, isPost = () => true, readSource, deliver = null, mailStart = MAIL_OFF, postTitles = async () => new Map(), kinds = SERVER_DEFAULTS.kinds, ceilings = SERVER_DEFAULTS.ceilings, settingsWait = SETTINGS_WAIT, now = () => new Date(), warn = console.error, newSecret = () => randomBytes(32), newId = () => randomBytes(16), newCode = () => randomInt(0, 1_000_000) }) {
   const links = shareStore(store);
   // Whether the server allows a kind of link; a link of a kind it does not is no link at all.
   const allowed = (kind) => kinds.includes(kind);
@@ -270,10 +271,10 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
   const at = () => now().toISOString();
   const pageLanguage = () => catalogueFor(language());
 
-  // How the site sends mail, as an Admin set it on the *Mail* page, and whether it sends any, which
-  // a personal link needs; and whether a personal link can be made now, which takes both the
-  // server's leave and the site's mail.
-  const mailSettings = () => store.setting(MAIL_SETTING) ?? MAIL_OFF;
+  // How the site sends mail, as an Admin set it on the *Mail* page, or as the site starts, and
+  // whether it sends any, which a personal link needs; and whether a personal link can be made now,
+  // which takes both the server's leave and the site's mail.
+  const mailSettings = () => mailSettingsIn(store, mailStart);
   const mails = () => deliver !== null && mailSettings().adapter !== MAIL_OFF.adapter && ADAPTERS.includes(mailSettings().adapter);
   const personalNow = () => allowed(PERSONAL) && mails();
   // Mails `written`, { subject, text }, to `to`, in the site's language, or throws, saying why.

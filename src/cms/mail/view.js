@@ -1,7 +1,8 @@
 // The *Mail* page (ADR 0003, ADR 0045): how the site mails each form's submissions, to whom, and how
 // long it keeps them, which an Admin alone sees and sets: the adapter, off until an Admin turns it
-// on, its SMTP settings, and each form's recipients and retention, all kept in the service and
-// none in Git. It is React, since that is what Sveltia takes, with its styles on the elements.
+// on, or on a local copy's mailbox until then, its SMTP settings, and each form's recipients and
+// retention, all kept in the service and none in Git. Where mail goes to a local copy's mailbox, it
+// says so and links to the mailbox's page. It is React, since that is what Sveltia takes, with its styles on the elements.
 
 import { LINE, TEXT } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
@@ -137,7 +138,8 @@ export function mailPage({ credential = signedInCredential } = {}) {
 
     return page(
       h('p', { style: LINE }, say('mail.intro')),
-      settings.local ? h('p', { style: LINE }, say('mail.local')) : null,
+      // Where the mail server in use is a local copy's mailbox (ADR 0003), which keeps each mail.
+      settings.mailbox ? h('p', { style: LINE }, say('mail.mailbox'), ' ', h('a', { href: settings.mailbox, target: '_blank', rel: 'noopener' }, say('mail.mailboxOpen'))) : null,
       settings.failure ? h('p', { role: 'alert', style: { ...LINE, ...PROBLEM } }, say('mail.failure', { at: momentShown(settings.failure.at), reason: failureShown(settings.failure) })) : null,
       h('form', { onSubmit: save, noValidate: true },
         h(Choices, {

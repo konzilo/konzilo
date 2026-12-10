@@ -47,7 +47,6 @@ const {
   KONZILO_ADMIN_ORIGIN: adminOrigin,
   KONZILO_PREVIEW_ORIGIN: previewOrigin,
   KONZILO_FORGEJO_ORIGIN: forgejoOrigin,
-  KONZILO_FORGEJO_MAIL_PROTOCOL: mailProtocol = '',
 } = process.env;
 // Whether this is a local copy, by its hosts alone (ADR 0002).
 const local = [adminOrigin, previewOrigin, forgejoOrigin].every(isLocalOrigin);
@@ -359,7 +358,6 @@ async function people(call, listed) {
       call,
       local,
       forgejo: FORGEJO,
-      protocol: mailProtocol,
       passwordOf,
       enrol: (name, password) => enrolSecondFactor({ forgejo: FORGEJO }, name, password),
       known,

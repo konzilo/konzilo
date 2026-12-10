@@ -111,18 +111,22 @@ describe('new-site', () => {
     }
   });
 
-  test('gives the site its own ports, with the same three every time, and points Compose at this core', () => {
+  test('gives the site its own ports, the same every time, a local mailbox, and points Compose at this core', () => {
     const settings = readFileSync(join(site, '.env'), 'utf8');
     const port = (key) => Number(new RegExp(`^KONZILO_PORT_${key}=(\\d+)$`, 'm').exec(settings)[1]);
     assert.ok(port('SITE') >= 20000 && port('SITE') < 30000);
     assert.equal(port('ADMIN'), port('SITE') + 1);
     assert.equal(port('GIT'), port('SITE') + 2);
+    assert.equal(port('PREVIEW'), port('SITE') + 3);
+    assert.equal(port('MAIL'), port('SITE') + 4, 'the local mailbox\'s page, in the same row');
     assert.match(settings, /^KONZILO_SITE=lantern$/m);
-    // A local copy, by its own settings, has Forgejo and the service write each mail to their logs
-    // (ADR 0003).
+    // A local copy, by its own settings, runs its local mailbox, which Forgejo sends its mail to as it
+    // would to a server's, by SMTP, and the service the forms' (ADR 0003).
+    assert.match(settings, /^COMPOSE_PROFILES=local-mailbox$/m);
     assert.match(settings, /^KONZILO_FORGEJO_MAIL=true$/m);
-    assert.match(settings, /^KONZILO_FORGEJO_MAIL_PROTOCOL=dummy$/m);
-    assert.match(settings, /^KONZILO_MAIL_TO_LOG=true$/m);
+    assert.match(settings, /^KONZILO_FORGEJO_MAIL_PROTOCOL=smtp$/m);
+    assert.match(settings, /^KONZILO_FORGEJO_SMTP_ADDR=mailbox$/m);
+    assert.match(settings, /^KONZILO_FORGEJO_SMTP_PORT=1025$/m);
     // A fresh copy goes by localhost, and its `.env` shows the name it may go by instead (ADR 0002).
     assert.doesNotMatch(settings, /^KONZILO_LOCAL_HOST=/m);
     assert.match(settings, /^#KONZILO_LOCAL_HOST=lantern\.localhost$/m);

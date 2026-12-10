@@ -186,29 +186,4 @@ describe('a mail handed to its adapter', () => {
     await mailDelivery({ tls: trusted })(settings(server.port), { ...mail, replyTo: null });
     assert.equal(readMessage(server.received[0].data).headers['reply-to'], undefined);
   });
-
-  test('in a local copy, is written to the log as it would have been sent, and goes nowhere', async () => {
-    server = await smtpServer({ tls: certificate, account });
-    const written = [];
-    const deliver = mailDelivery({ toLog: true, write: (line) => written.push(line), tls: trusted });
-    assert.deepEqual(await deliver(settings(server.port), mail), { refused: [] });
-    assert.deepEqual(server.commands, [], 'nothing asked of the server');
-    assert.equal(written.length, 1);
-    assert.equal(written[0], [
-      `A local copy sends no mail. This is what it would have sent through localhost:${server.port}:`,
-      'From: site@example.com',
-      'To: anna@example.com, bo@example.com',
-      'Reply-To: ada@example.com',
-      `Subject: ${mail.subject}`,
-      'Date: Thu, 12 Nov 2026 09:59:50 +0000',
-      'Content-Language: sv-SE',
-      '',
-      'Det här skickades med formuläret Kontakta oss.',
-      '',
-      'Meddelande',
-      'Hej',
-      '.och hå',
-      '',
-    ].join('\n'));
-  });
 });

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A local copy has a mailbox of its own, Mailpit, which keeps every mail the site sends and sends none on, and shows them in the browser at the copy's fifth port, `KONZILO_PORT_MAIL`, on this machine alone: a form's submission, a personal share link and its code, and Forgejo's mail, such as the link to choose a password that a colleague added on the *Users* page gets. `new-site` gives a new copy the mailbox, and prints its address. An older local copy adds the lines `COMPOSE_PROFILES=local-mailbox`, `KONZILO_PORT_MAIL=<a free port>`, `KONZILO_FORGEJO_MAIL=true`, `KONZILO_FORGEJO_MAIL_PROTOCOL=smtp`, `KONZILO_FORGEJO_SMTP_ADDR=mailbox` and `KONZILO_FORGEJO_SMTP_PORT=1025` to its `.env`, in place of the lines that wrote mail to a log (`compose/README.md`, ADR 0003).
+- On a local copy with a mailbox, the *Mail* page starts with SMTP to the mailbox, so that a form with recipients is mailed there with no Admin's action, and an Admin's own saved settings go before it. The *Mail* page says, while the site's mail goes to the mailbox, that it lands there and links to the mailbox's page, and the *Users* page says the same of Forgejo's mail.
+- Thomas may veto (ADR 0003): the mailbox's page on the loopback's two addresses, as the web server's hosts are, at the fifth port of the copy's row that `new-site` gives it, after the four hosts', rather than one port every copy shares; its SMTP port, 1025, reached only in the site's own network; the mailbox started by the Compose profile `local-mailbox` and nothing else, so that a server never runs it; the mail kept in memory alone, a restart emptying it; the mailbox's settings in use until an Admin saves settings of their own, without being kept, so that a copy that leaves the mailbox out is off again, from `konzilo@localhost.invalid`; the link to the mailbox in a tab of its own; the term *local mailbox*.
+
+### Removed
+
+- A local copy no longer writes the mail it would send to a log, `docker compose logs editors` and `docker compose logs forgejo`: the setting that had the service do so and Forgejo's protocol that wrote to its log are gone from Compose and from `new-site`'s `.env`, and nothing reads them. Its mail lands in its mailbox instead.
+
 ## [0.36.0] – 2026-12-10
 
 ### Added

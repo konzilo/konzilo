@@ -28,7 +28,6 @@ const isPerson = (user) => !isCoreAccount(user.login) && user.prohibit_login !==
 //   call          Forgejo's API as the instance's account: (method, path, body) => { status, body }
 //   local         whether this is a local copy (ADR 0002)
 //   forgejo       where to reach Forgejo, and `get`, how, for its page of a forgotten password
-//   protocol      Forgejo's mailer's protocol, as forgejoSendsMail() of forgejo.js takes it
 //   sendsMail     () => whether Forgejo sends mail, by forgejoSendsMail() unless given
 //   passwordOf    a person's known password on a local copy, by their name
 //   enrol         (name, password) => { key } or { refused }, as enrolSecondFactor() of forgejo.js
@@ -39,8 +38,8 @@ const isPerson = (user) => !isCoreAccount(user.login) && user.prohibit_login !==
 //                 askRecoveryMail() of forgejo.js unless given
 //   log           a line of the seed's log
 export async function letImportedPeopleIn({
-  call, local, forgejo, protocol = '', get = fetch, passwordOf, enrol, known, remember, account, log,
-  sendsMail = () => forgejoSendsMail({ forgejo, get, protocol }),
+  call, local, forgejo, get = fetch, passwordOf, enrol, known, remember, account, log,
+  sendsMail = () => forgejoSendsMail({ forgejo, get }),
   recoveryMail = (email) => askRecoveryMail({ forgejo, get }, email),
 }) {
   const users = await everyListed('/admin/users', async (path) => must('listing the accounts', await call('GET', path), 200));

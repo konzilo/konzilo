@@ -171,20 +171,11 @@ function forgejoPages({ mail = true } = {}) {
 test('the seed\'s mail branch asks Forgejo for each person\'s mail of account recovery on its page of a forgotten password', async () => {
   const site = forgejo();
   const pages = forgejoPages();
-  const run = options(site, { sendsMail: undefined, recoveryMail: undefined, forgejo: 'http://forgejo:3000', protocol: 'smtp', get: pages.get });
+  const run = options(site, { sendsMail: undefined, recoveryMail: undefined, forgejo: 'http://forgejo:3000', get: pages.get });
   await letImportedPeopleIn(run.given);
   assert.deepEqual(pages.asked.filter(({ method }) => method === 'POST').map(({ pathname, body }) => [pathname, body]), [
     [FORGOT_PASSWORD, 'email=anna%40example.com'],
     [FORGOT_PASSWORD, 'email=ebba%40example.com'],
   ]);
   assert.match(run.lines.join('\n'), /sent a link to choose a password to Anna, ebba/);
-});
-
-test('the seed\'s mail branch mails no one where Forgejo writes its mail to its log, on a server', async () => {
-  const site = forgejo();
-  const pages = forgejoPages();
-  const run = options(site, { sendsMail: undefined, recoveryMail: undefined, forgejo: 'http://forgejo:3000', protocol: 'dummy', get: pages.get });
-  await letImportedPeopleIn(run.given);
-  assert.deepEqual(pages.asked, []);
-  assert.match(run.lines.join('\n'), /konzilo first-password <name>/);
 });

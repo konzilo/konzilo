@@ -13,6 +13,7 @@ import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
 
 import { buildControl } from '../src/build/record.js';
 import { editorsService } from '../src/service/editors.js';
+import { localMailbox } from '../src/service/local-mailbox.js';
 import { openStore } from '../src/service/store.js';
 
 const forms = {
@@ -81,8 +82,8 @@ describe('the mail settings, for Admins', () => {
     return { status: answer.status, body: await answer.json() };
   };
 
-  const serving = async ({ local = false } = {}) => {
-    const service = editorsService({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', rolesToken: 'roles', control: buildControl(join(folder, 'control')), store, forms: () => forms, local, get: forgejo, now: () => new Date('2026-11-12T10:00:00Z') });
+  const serving = async ({ mailbox = null } = {}) => {
+    const service = editorsService({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', rolesToken: 'roles', control: buildControl(join(folder, 'control')), store, forms: () => forms, mailbox, get: forgejo, now: () => new Date('2026-11-12T10:00:00Z') });
     server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
     await new Promise((go) => server.listen(0, '127.0.0.1', go));
     origin = `http://127.0.0.1:${server.address().port}`;
@@ -112,7 +113,7 @@ describe('the mail settings, for Admins', () => {
     const { status, body } = await read();
     assert.equal(status, 200);
     assert.deepEqual(body, {
-      local: false,
+      mailbox: null,
       adapter: 'none',
       smtp: { host: '', port: 587, security: 'starttls', username: '', password: false, sender: '' },
       forms: [{ name: 'contact', label: 'Contact us', recipients: [], retention: 30 }, { name: 'note', label: 'A note', recipients: [], retention: 30 }],
@@ -149,7 +150,7 @@ describe('the mail settings, for Admins', () => {
       forms: { contact: { recipients: [' anna@example.com', 'bo@example.com', 'anna@example.com'], retention: ' 90 ' }, note: { recipients: [], retention: 7 } },
     });
     assert.equal(status, 200, JSON.stringify(body));
-    const shown = { local: false, adapter: 'smtp', smtp: { ...SMTP, port: 465, security: 'tls', password: true }, forms: [{ name: 'contact', label: 'Contact us', recipients: ['anna@example.com', 'bo@example.com'], retention: 90 }, { name: 'note', label: 'A note', recipients: [], retention: 7 }], failure: null };
+    const shown = { mailbox: null, adapter: 'smtp', smtp: { ...SMTP, port: 465, security: 'tls', password: true }, forms: [{ name: 'contact', label: 'Contact us', recipients: ['anna@example.com', 'bo@example.com'], retention: 90 }, { name: 'note', label: 'A note', recipients: [], retention: 7 }], failure: null };
     assert.deepEqual(body, shown);
     assert.deepEqual((await read()).body, shown);
     assert.doesNotMatch(JSON.stringify((await read()).body), /a secret/);
@@ -252,13 +253,37 @@ describe('the mail settings, for Admins', () => {
     assert.equal(store.setting('mail'), null);
   });
 
-  test('says that a local copy writes each mail to its log, and shows the last mail that could not be sent, and why, by its kind and the server\'s reply', async () => {
-    await stop();
-    await serving({ local: true });
+  test('shows the last mail that could not be sent, and why, by its kind and the server\'s reply', async () => {
     store.setSetting('mail-failure', { at: '2026-11-12T09:00:00.000Z', kind: 'sign-in', reply: '535 Wrong' });
     const { body } = await read();
-    assert.equal(body.local, true);
     assert.deepEqual(body.failure, { at: '2026-11-12T09:00:00.000Z', kind: 'sign-in', reply: '535 Wrong' });
+  });
+
+  // A local copy's mailbox (ADR 0003): the settings start with it, and the page links to it wherever
+  // the mail server in use is the mailbox, until an Admin keeps another; nothing is kept for them.
+  test('starts a local copy with a mailbox on it, links to its page while mail goes there, and keeps what an Admin saves', async () => {
+    await stop();
+    await serving({ mailbox: localMailbox('http://localhost:20005') });
+    const MAILBOX = { host: 'mailbox', port: 1025, security: 'none', username: '', sender: 'konzilo@localhost.invalid' };
+    const first = (await read()).body;
+    assert.equal(first.mailbox, 'http://localhost:20005');
+    assert.equal(first.adapter, 'smtp');
+    assert.deepEqual(first.smtp, { ...MAILBOX, password: false });
+    assert.equal(store.setting('mail'), null, 'nothing kept until an Admin saves');
+
+    const elsewhere = await save({ adapter: 'smtp', smtp: SMTP, forms: {} });
+    assert.equal(elsewhere.status, 200);
+    assert.equal(elsewhere.body.mailbox, null, 'no link while mail goes elsewhere');
+    assert.equal(elsewhere.body.smtp.host, 'smtp.example.com');
+    const off = await save({ adapter: 'none', smtp: { ...MAILBOX, password: '' }, forms: {} });
+    assert.equal(off.body.mailbox, null, 'nor while mail is off');
+
+    const back = await save({ adapter: 'smtp', smtp: { ...MAILBOX, password: '' }, forms: { contact: { recipients: ['office@example.com'] } } });
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.equal(back.body.mailbox, 'http://localhost:20005');
+    await stop();
+    await serving({ mailbox: localMailbox('http://localhost:20005') });
+    assert.deepEqual((await read()).body, back.body, 'what an Admin saved, after a restart');
   });
 
   test('tries at once, after a save, a mail that waits to be tried again', async () => {

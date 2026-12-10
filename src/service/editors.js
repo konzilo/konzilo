@@ -90,7 +90,9 @@ const PICTURE_HOLDS = 3600;
 // it, else nothing. `isPost(file)`: whether a file in the source is a post. `pictures`: as
 // thumbnails.js gives them. `store`: the service's data, as store.js opens it, which holds the
 // forms' submissions and how the site mails them, and `forms()`: the forms the site description in
-// use declares. `local`: whether this is a local copy, which sends no mail. `deliver(settings,
+// use declares. `mailbox`: a local copy's mailbox, as local-mailbox.js gives it, which the forms'
+// mail and a personal share link go to until an Admin keeps settings of their own, or null.
+// `deliver(settings,
 // mail)`: hands a mail to the adapter an Admin chose, as mail-delivery.js gives it, which a
 // personal share link is mailed by, or null where the service sends none. `locks`: how the locks of
 // the editor's forms wait, { waitAtMost }, the longest a tab's call for them is held open until
@@ -106,15 +108,15 @@ const PICTURE_HOLDS = 3600;
 // 0032), { previewOrigin, siteOrigin, releases, requests }, and the server's { kinds, ceilings },
 // as shares.js takes them, or null for none. `accounts`: what the *Users* page asks of the
 // accounts' program, { control }, as accounts/control.js gives it, else nothing, { people() }, the
-// names of the people the seed puts back in their role's team at every start, Forgejo's mailer's
-// protocol, { mailProtocol }, and how long and how often it is waited for, { answeredWithin,
+// names of the people the seed puts back in their role's team at every start, Forgejo's SMTP
+// server, { forgejoSmtp }, and how long and how often it is waited for, { answeredWithin,
 // lookEvery }, as users-admin.js has them. `releases`: the folder of the releases the web server
 // serves, read-only, whose release in use the *Privacy texts* page reads the registry from, or
 // null.
 // `steps`: the site's migration steps, as steps.js's siteSteps() gives them, which bring a form's
 // revisions, a deleted entry's last revision and what a form opened before the code changed saves
 // to the shape of the code in use (ADR 0091), or null where the service runs none.
-export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), local = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, steps = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
+export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), mailbox = null, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, steps = null, now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // When the service started, from which a data source that has never succeeded is counted stale.
   const started = now();
   // What Forgejo answers `ask(credential)` for the one holding a credential, which an answer holds
@@ -192,8 +194,8 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // *Policy violations* (ADR 0051), *Feeds* (ADR 0079), *Users* (ADR 0008) and *Privacy texts*
   // (ADR 0052).
   const adminPages = [
-    usersPage({ forgejo, organisation, rolesToken, control: accounts, adminOf, learnPushes: () => history.learn(), local, get, warn, ...accountsOptions }),
-    mailPage({ store, forms, local, adminOf, now }),
+    usersPage({ forgejo, organisation, rolesToken, control: accounts, adminOf, learnPushes: () => history.learn(), mailbox, get, warn, ...accountsOptions }),
+    mailPage({ store, forms, mailbox, adminOf, now }),
     consentRecordsPage({ store, adminOf, warn, timeZone: () => site()?.timeZone ?? UTC }),
     notFoundPage({ notFound, adminOf, forgejo, repository, token, get, warn }),
     // Admins' and Editors', who may write, as the forms' submissions are.
@@ -202,7 +204,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     violationsPage({ store, adminOf }),
     feedsPage({ store, feeds, site, record: () => control.record(), adminOf, now, warn }),
     sourcesPage({ store, sources, site, record: () => control.record(), adminOf, personOf: (credential) => personOf(credential), now, since: started }),
-    privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: async () => (shareLinksOf ? shareLinksOf.privacyFigures() : null), adminOf, now, warn }),
+    privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: async () => (shareLinksOf ? shareLinksOf.privacyFigures() : null), mailStart: mailbox?.start, adminOf, now, warn }),
   ];
 
   // Who is asking, for the locks, which a tab asks about again and again: { login, name, admin },
@@ -248,7 +250,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // Share links (ADR 0032): made, listed and revoked by whoever may edit the post, and opened on
   // the preview's host by whoever holds one. The *Share links* page names each link's post by its
   // title, as the list of titles has it.
-  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, timeZone: () => site()?.timeZone ?? UTC, personOf, isPost, readSource, deliver, postTitles: () => titles.postTitles(), now, warn }) : null;
+  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, timeZone: () => site()?.timeZone ?? UTC, personOf, isPost, readSource, deliver, mailStart: mailbox?.start, postTitles: () => titles.postTitles(), now, warn }) : null;
 
   // The forms of the posts made from a feed's item, which only the feed reader changes (ADR 0079):
   // `<collection>/<ID>`, as the lock names a form, a translation's its entry's.

@@ -3,8 +3,8 @@
 # up --wait` in the site repository brings it up and returns when its hosts answer.
 #
 # Every service runs with no capabilities, a read-only file system and limits
-# (ADR 0005), and only the web server has ports. compose/README.md lists what each
-# volume holds.
+# (ADR 0005), and only the web server has ports, beside a local copy's mailbox, whose
+# page is on this machine alone. compose/README.md lists what each volume holds.
 
 name: ${KONZILO_SITE}
 
@@ -59,8 +59,7 @@ x-forgejo: &forgejo
     # Forgejo's own mail (ADR 0003), which sends a colleague an Admin adds on the Users page the
     # link to choose a password (ADR 0008), off unless a site turns it on: a server names an SMTP
     # server, its password in a file (README.md, What a server sets), and a local copy's own
-    # settings have Forgejo write each mail to its log, by a writer of its own that takes nothing
-    # but the mail, and send none, which is never a server's default (ADR 0007).
+    # settings name its mailbox, by SMTP, plain, with no password.
     FORGEJO__mailer__ENABLED: ${KONZILO_FORGEJO_MAIL:-false}
     FORGEJO__mailer__PROTOCOL: ${KONZILO_FORGEJO_MAIL_PROTOCOL:-}
     FORGEJO__mailer__FROM: ${KONZILO_FORGEJO_MAIL_FROM:-konzilo@localhost.invalid}
@@ -68,10 +67,6 @@ x-forgejo: &forgejo
     FORGEJO__mailer__SMTP_PORT: ${KONZILO_FORGEJO_SMTP_PORT:-}
     FORGEJO__mailer__USER: ${KONZILO_FORGEJO_SMTP_USER:-}
     FORGEJO__mailer__PASSWD__FILE: /run/secrets/forgejo-smtp-password
-    FORGEJO__log__MODE: console,mail
-    FORGEJO__log_0X2E_mail__MODE: console
-    FORGEJO__log_0X2E_mail__LEVEL: Info
-    FORGEJO__log_0X2E_mail__EXPRESSION: "^Mail From: "
     FORGEJO__metrics__ENABLED: "false"
     FORGEJO__packages__ENABLED: "false"
     FORGEJO__actions__ENABLED: "false"
@@ -218,8 +213,6 @@ services:
       KONZILO_FORGEJO_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_GIT}
       KONZILO_ADMIN_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_ADMIN}
       KONZILO_PREVIEW_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_PREVIEW}
-      # Whether Forgejo's mail counts as sent, for the links after a scrubbed import.
-      KONZILO_FORGEJO_MAIL_PROTOCOL: ${KONZILO_FORGEJO_MAIL_PROTOCOL:-}
     secrets: [instance-password, account-password]
     volumes:
       - state:/state
@@ -319,8 +312,8 @@ services:
   # for a build, and the editor asks how publishing stands, and reads the forms' submissions from
   # the service's data, which the role for visitors keeps (ADR 0045), through the web server. It
   # mails each submission to its form's recipients through the adapter an Admin chooses on the
-  # Mail page, off until then (ADR 0003): a local copy writes each mail to its log instead, and
-  # sends none, until a server turns that off (README.md, What a server sets). It forgets each
+  # Mail page, off until then (ADR 0003), but on a local copy with a mailbox, which it mails until
+  # then, and whose page the Mail and Users pages link to while mail goes there. It forgets each
   # submission once its form's retention has passed, and a person's that an Admin erases. It shows
   # an Admin the consent records, and forgets each after 13 months (ADR 0049). It folds the web
   # server's log of addresses not found into its counts every five minutes, in a volume of their
@@ -359,12 +352,12 @@ services:
     networks: [default, search]
     environment:
       KONZILO_REPOSITORY: ${KONZILO_SITE}/source
-      # Off unless a local copy's `.env` turns it on, so that a server never takes a mail written to
-      # a log as sent to its recipient (ADR 0003).
-      KONZILO_MAIL_TO_LOG: ${KONZILO_MAIL_TO_LOG:-false}
-      # Forgejo's mailer's protocol: a mail it writes to its log counts as sent on the Users page
-      # in a local copy alone (ADR 0007).
-      KONZILO_FORGEJO_MAIL_PROTOCOL: ${KONZILO_FORGEJO_MAIL_PROTOCOL:-}
+      # The local mailbox's page, where the copy has one, and none on a server (ADR 0003); and the
+      # SMTP server Forgejo sends its mail through, by which the Users page tells whether that mail
+      # lands in the mailbox.
+      KONZILO_LOCAL_MAILBOX: ${KONZILO_PORT_MAIL:+http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_MAIL}}
+      KONZILO_FORGEJO_SMTP_ADDR: ${KONZILO_FORGEJO_SMTP_ADDR:-}
+      KONZILO_FORGEJO_SMTP_PORT: ${KONZILO_FORGEJO_SMTP_PORT:-}
       KONZILO_FEED_PRIVATE_HOSTS: ${KONZILO_FEED_PRIVATE_HOSTS:-}
       # Where a share link opens, and where one ended by publishing leads, and which share links the
       # server allows, and how long at most (ADR 0032).
@@ -542,6 +535,32 @@ services:
       - accounts-secret:/secret:ro
       - accounts-control:/accounts-control
 
+  # A local copy's mailbox (ADR 0003): Mailpit, the vendor's image, which the profile
+  # `local-mailbox` starts, as a local copy's `.env` names it and a server never does. It takes the
+  # mail `editors` and Forgejo send it by SMTP, plain, at mailbox:1025 in the site's own network, the
+  # port published nowhere, keeps each in memory alone, sends none on, and shows them on a page of
+  # its own, published on the loopback's two addresses at KONZILO_PORT_MAIL and nothing beyond, as
+  # the web server's hosts are. It asks the network nothing, not even for a newer version, and
+  # nothing waits for it, since a mail sent while it starts is tried again.
+  mailbox:
+    <<: *hardened
+    image: axllent/mailpit:${MAILPIT}@sha256:${MAILPIT_DIGEST}
+    profiles: [local-mailbox]
+    user: "1000:1000"
+    restart: unless-stopped
+    stop_grace_period: 1s
+    mem_limit: 128m
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      - 127.0.0.1:${KONZILO_PORT_MAIL:-}:8025
+      - "[::1]:${KONZILO_PORT_MAIL:-}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
   # `docker compose run --rm code` prints the current code of the account KONZILO_ACCOUNT
   # names, and `docker compose run --rm code <name>` that of the person named. The program is
   # its entrypoint, so that a name given to `run` is its argument.
@@ -566,8 +585,8 @@ secrets:
     file: ${KONZILO_SECRETS:-./local-secrets}/instance-password
   account-password:
     file: ${KONZILO_SECRETS:-./local-secrets}/account-password
-  # The password of the SMTP server Forgejo sends its mail through, which a local copy, writing
-  # each mail to Forgejo's log, has empty.
+  # The password of the SMTP server Forgejo sends its mail through, which a local copy, sending its
+  # mail to its mailbox, has empty.
   forgejo-smtp-password:
     file: ${KONZILO_FORGEJO_SMTP_PASSWORD_FILE:-${KONZILO_CORE}/compose/forgejo/no-password}
 

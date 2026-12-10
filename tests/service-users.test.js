@@ -20,6 +20,7 @@ import { accountsControl } from '../src/accounts/control.js';
 import { accountsOnRequest } from '../src/accounts/program.js';
 import { buildControl } from '../src/build/record.js';
 import { editorsService } from '../src/service/editors.js';
+import { localMailbox } from '../src/service/local-mailbox.js';
 
 const NEVER = '1970-01-01T00:00:00Z';
 const LATELY = '2026-11-30T08:00:00Z';
@@ -53,11 +54,12 @@ describe('the Users page', () => {
   // The service with a stand-in for Forgejo, which sends mail where `mail` says so, and for the
   // accounts' program, which answers as `accounts` does, or not at all where it is null; with the
   // names the seed puts back at every start, `people`. The repository's feed answers as `feed`
-  // says: 'empty', or 'broken' where it cannot be read. `mailProtocol`: Forgejo's mailer's
-  // protocol, as Compose gives it, and `local`, whether this is a local copy. `notSignedIn`: the
+  // says: 'empty', or 'broken' where it cannot be read. `mailbox`: a local copy's mailbox, as
+  // local-mailbox.js gives it, and `forgejoSmtp`, Forgejo's SMTP server, { host, port }, as Compose
+  // gives it. `notSignedIn`: the
   // accounts that have never signed in, beside those that never have, and `signedIn` those that
   // have, in place of what ACCOUNTS says.
-  const running = async ({ mail = true, mailProtocol = '', local = false, accounts = {}, people = ['anna', 'Ebba'], rolesToken = 'roles-token', feed = 'empty', notSignedIn = [], signedIn = [] } = {}) => {
+  const running = async ({ mail = true, mailbox = null, forgejoSmtp = { host: '', port: '' }, accounts = {}, people = ['anna', 'Ebba'], rolesToken = 'roles-token', feed = 'empty', notSignedIn = [], signedIn = [] } = {}) => {
     const lastLogin = ({ login, last_login: last }) => (notSignedIn.includes(login) ? NEVER : signedIn.includes(login) ? LATELY : last);
     const asked = [];
     const get = async (url, init = {}) => {
@@ -105,8 +107,8 @@ describe('the Users page', () => {
       token: 'read-token',
       rolesToken,
       control: buildControl(join(folder, `control-${count}`)),
-      accounts: { control, people: () => people, mailProtocol, answeredWithin: 300, linkWithin: 50, lookEvery: 2 },
-      local,
+      accounts: { control, people: () => people, forgejoSmtp, answeredWithin: 300, linkWithin: 50, lookEvery: 2 },
+      mailbox,
       get,
       warn: () => {},
     });
@@ -179,17 +181,20 @@ describe('the Users page', () => {
       }
     });
 
-    test('counts Forgejo\'s mail written to its log as sent in a local copy alone, so that a server whose Forgejo was left so adds no one', async () => {
-      for (const [mailProtocol, local, sends] of [['dummy', false, false], ['dummy', true, true], ['smtps', false, true], ['', false, true]]) {
-        const one = await running({ mailProtocol, local });
+    // A local copy's mailbox (ADR 0003): the page links to it where Forgejo's mail goes there, and
+    // says nothing of it where it does not.
+    test('links to the local mailbox\'s page where Forgejo sends its mail there, and nowhere else', async () => {
+      const MAILBOX = localMailbox('http://localhost:20005');
+      for (const [given, shown] of [
+        [{ mailbox: MAILBOX, forgejoSmtp: { host: 'mailbox', port: '1025' } }, 'http://localhost:20005'],
+        [{ mailbox: MAILBOX, forgejoSmtp: { host: 'smtp.example.com', port: '587' } }, null],
+        [{ mailbox: MAILBOX, forgejoSmtp: { host: 'mailbox', port: '1025' }, mail: false }, null],
+        [{ mailbox: null, forgejoSmtp: { host: 'mailbox', port: '1025' } }, null],
+        [{}, null],
+      ]) {
+        const one = await running(given);
         try {
-          const what = `${mailProtocol || 'no protocol named'}, ${local ? 'a local copy' : 'a server'}`;
-          assert.equal((await one.shown()).body.mail, sends, what);
-          if (sends) continue;
-          assert.deepEqual(await one.add(EBBE), { status: 409, body: { refused: 'noMail' } }, what);
-          assert.deepEqual(await one.link('olle'), { status: 409, body: { refused: 'noMail' } }, what);
-          assert.deepEqual(await one.links(), { status: 409, body: { refused: 'noMail' } }, what);
-          assert.deepEqual(one.asked, [], what);
+          assert.equal((await one.shown()).body.mailbox, shown, JSON.stringify(given));
         } finally {
           await one.close();
         }
