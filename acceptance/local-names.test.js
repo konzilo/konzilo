@@ -184,12 +184,14 @@ describe('a local copy that goes by [::1]', () => {
     assert.match(await (await fetch(`${site.origin.preview}/_konzilo/preview/health`)).text(), /The gate stands/);
   });
 
+  // The web server's four hosts and the local mailbox's page (ADR 0002, ADR 0003).
   test('has its ports on the loopback alone', () => {
     const services = site.compose('ps', '--format', 'json').trim().split('\n').map((line) => JSON.parse(line));
     const published = services.flatMap((service) => service.Publishers.filter((one) => one.PublishedPort > 0).map((one) => ({ ...one, service: service.Service })));
-    assert.equal(published.length, 8);
+    assert.equal(published.length, 10);
+    assert.deepEqual(published.filter((one) => one.service !== 'web').map((one) => `${one.service} ${one.TargetPort}`), ['mailbox 8025', 'mailbox 8025']);
     for (const one of published) {
-      assert.equal(one.service, 'web');
+      assert.ok(['web', 'mailbox'].includes(one.service), one.service);
       assert.ok(['127.0.0.1', '::1'].includes(one.URL), one.URL);
     }
   });
