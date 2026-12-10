@@ -1,7 +1,7 @@
 // The nodes of a page's structured data that a type's mapped fields give (ADR 0089): a vacancy's
 // JobPosting, which its page names as its main entity, with every property a field may give, its
-// place an office by its `@id`, a Place in the post's own fields or remote work; an office's
-// LocalBusiness, on the vacancy's page and on its own; what is left out when a field is empty or a
+// place an office as a Place with its name and postal address, a Place in the post's own fields
+// or remote work; an office's LocalBusiness, on the vacancy's page and on its own; what is left out when a field is empty or a
 // chosen office is not there; and the offices a page's lists show joining its graph once it is
 // drawn, with the build log's line for an office no page's graph holds.
 
@@ -146,6 +146,11 @@ async function graphOf(entry, path, { publisher } = {}) {
 
 const node = (graph, type) => graph.find((one) => one['@type'] === type);
 
+// An office as a place, as Google's guides ask of a job posting's and an event's place: a Place
+// with the office's name and postal address, as its own node gives them.
+const STOCKHOLM_PLACE = { '@type': 'Place', name: 'Konzilo Stockholm', address: { '@type': 'PostalAddress', streetAddress: 'Sveavägen 1', postalCode: '111 57', addressLocality: 'Stockholm', addressRegion: 'Stockholms län', addressCountry: 'SE' } };
+const LUND_PLACE = { '@type': 'Place', name: 'Lund', address: { '@type': 'PostalAddress', addressLocality: 'Lund' } };
+
 describe('a vacancy whose type offers JobPosting', () => {
   test('gives a JobPosting its page names as its main entity, at its office, with what the core fills and its fields give', async () => {
     const { graph, tags } = await graphOf(vacancy({ lastDay: new Date('2027-01-31T00:00:00Z'), employment: 'full', office: chosen(stockholm) }), '/jobs/engineer/');
@@ -160,7 +165,7 @@ describe('a vacancy whose type offers JobPosting', () => {
       validThrough: '2027-01-31T22:59:59Z',
       employmentType: 'FULL_TIME',
       hiringOrganization: PUBLISHER,
-      jobLocation: { '@id': `${HOME}#office-stockholm` },
+      jobLocation: STOCKHOLM_PLACE,
     });
     assert.deepEqual(node(graph, 'LocalBusiness'), {
       '@type': 'LocalBusiness',
@@ -179,8 +184,8 @@ describe('a vacancy whose type offers JobPosting', () => {
     const { graph } = await graphOf(vacancy({ office: [chosen(stockholm), chosen(lund, '/branches/lund/')], hall: 'Hall A', city: 'Lund', country: 'SE', currency: 'SEK', lowest: 40000, highest: 50000, per: 'month', reference: 'J-12', direct: true, employment: 'part' }), '/jobs/engineer/');
     const posting = node(graph, 'JobPosting');
     assert.deepEqual(posting.jobLocation, [
-      { '@id': `${HOME}#office-stockholm` },
-      { '@id': `${HOME}#office-lund` },
+      STOCKHOLM_PLACE,
+      LUND_PLACE,
       { '@type': 'Place', name: 'Hall A', address: { '@type': 'PostalAddress', addressLocality: 'Lund', addressCountry: 'SE' } },
     ]);
     assert.deepEqual(posting.baseSalary, { '@type': 'MonetaryAmount', currency: 'SEK', value: { '@type': 'QuantitativeValue', minValue: 40000, maxValue: 50000, unitText: 'MONTH' } });
@@ -191,6 +196,15 @@ describe('a vacancy whose type offers JobPosting', () => {
     assert.deepEqual(node(graph.filter((one) => one['@id'] === `${HOME}#office-lund`), 'LocalBusiness'), {
       '@type': 'LocalBusiness', '@id': `${HOME}#office-lund`, name: 'Lund', url: `${ORIGIN}/branches/lund/`, address: { '@type': 'PostalAddress', addressLocality: 'Lund' }, parentOrganization: PUBLISHER,
     }, 'an office with no field mapped to its name takes its title');
+    assert.deepEqual(graph.filter((one) => one['@type'] === 'LocalBusiness').map((one) => one['@id']), [`${HOME}#office-stockholm`, `${HOME}#office-lund`], 'each office keeps its own node beside the job posting');
+  });
+
+  test('at an office and remote gives the office as a Place beside TELECOMMUTE, its own node on the page', async () => {
+    const { graph } = await graphOf(vacancy({ office: chosen(malmo), remote: true, countries: 'Sweden' }), '/jobs/engineer/');
+    const posting = node(graph, 'JobPosting');
+    assert.deepEqual(posting.jobLocation, { '@type': 'Place', name: 'Malmö', address: { '@type': 'PostalAddress', addressLocality: 'Malmö' } });
+    assert.equal(posting.jobLocationType, 'TELECOMMUTE');
+    assert.equal(node(graph, 'LocalBusiness')['@id'], `${HOME}#office-malmo`);
   });
 
   test('a remote vacancy gives TELECOMMUTE with the countries it accepts applicants from', async () => {
@@ -289,11 +303,11 @@ describe('an event whose type offers Event', () => {
     assert.deepEqual(posted.location, { '@type': 'VirtualLocation', url: 'https://stream.example.com/lanterns' });
   });
 
-  test('at an office is offline, its place the office by its @id, whose node the page holds', async () => {
+  test('at an office is offline, its place the office as a Place with its name and address, whose own node the page holds', async () => {
     const { graph } = await graphOf(event({ office: chosen(stockholm), speakers: [chosen(ada)] }), '/events/lanterns/');
     const posted = node(graph, 'Event');
     assert.equal(posted.eventAttendanceMode, `${SCHEMA}OfflineEventAttendanceMode`);
-    assert.deepEqual(posted.location, { '@id': `${HOME}#office-stockholm` });
+    assert.deepEqual(posted.location, STOCKHOLM_PLACE);
     assert.deepEqual(posted.performer, { '@type': 'Person', name: 'Ada Lind', url: `${ORIGIN}/speakers/ada/` }, 'one performer, by its title as it is now, and its page');
     assert.equal(node(graph, 'LocalBusiness')['@id'], `${HOME}#office-stockholm`);
   });
@@ -312,7 +326,19 @@ describe('an event whose type offers Event', () => {
     const posted = node(graph, 'Event');
     assert.equal(posted.eventStatus, `${SCHEMA}EventMovedOnline`);
     assert.equal(posted.eventAttendanceMode, `${SCHEMA}OfflineEventAttendanceMode`);
-    assert.deepEqual(posted.location, { '@id': `${HOME}#office-stockholm` });
+    assert.deepEqual(posted.location, STOCKHOLM_PLACE);
+    assert.equal(node(graph, 'LocalBusiness')['@id'], `${HOME}#office-stockholm`);
+  });
+
+  test('at an office, in a hall and online is mixed, its places the office first, then the hall, then the online address', async () => {
+    const { graph } = await graphOf(event({ office: chosen(stockholm), hall: 'The Glasshouse', city: 'Stockholm', stream: 'https://stream.example.com/lanterns' }), '/events/lanterns/');
+    const posted = node(graph, 'Event');
+    assert.equal(posted.eventAttendanceMode, `${SCHEMA}MixedEventAttendanceMode`);
+    assert.deepEqual(posted.location, [
+      STOCKHOLM_PLACE,
+      { '@type': 'Place', name: 'The Glasshouse', address: { '@type': 'PostalAddress', addressLocality: 'Stockholm' } },
+      { '@type': 'VirtualLocation', url: 'https://stream.example.com/lanterns' },
+    ]);
     assert.equal(node(graph, 'LocalBusiness')['@id'], `${HOME}#office-stockholm`);
   });
 

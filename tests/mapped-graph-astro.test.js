@@ -1,5 +1,6 @@
 // A small site's static build with vacancies and offices (ADR 0089): a vacancy's page holds its
-// JobPosting and the office it chooses; a contact page whose post list lists offices, and a page
+// JobPosting, its place the office it chooses as a Place with the office's name and address, and
+// that office's own node; a contact page whose post list lists offices, and a page
 // of the site's own whose template lists them by listedPosts(), hold each office they show; an
 // office of a type with an address is its own page's main entity; a list's offices are in the
 // graph of a page that draws the list alone, not of a later page of a list drawn on the first page
@@ -150,6 +151,7 @@ function builtSite(given) {
 
 const officesIn = (graph) => graph.filter((node) => node['@type'] === 'LocalBusiness').map((node) => node['@id']);
 const office = (slug) => `${HOME}#office-${slug}`;
+const STOCKHOLM_PLACE = { '@type': 'Place', name: 'Stockholm', address: { '@type': 'PostalAddress', addressLocality: 'Stockholm' } };
 
 describe('a site with vacancies and offices, built', () => {
   const built = builtSite(files);
@@ -158,14 +160,14 @@ describe('a site with vacancies and offices, built', () => {
     assert.equal(built.result.status, 0, built.result.stderr + built.result.stdout);
   });
 
-  test('a vacancy\'s page holds its JobPosting, named as the page\'s main entity, and the office it chooses', () => {
+  test('a vacancy\'s page holds its JobPosting, named as the page\'s main entity, its place the office it chooses as a Place, and that office\'s own node', () => {
     const graph = built.graph('jobs/engineer');
     const posting = graph.find((node) => node['@type'] === 'JobPosting');
     assert.deepEqual(graph.find((node) => node['@type'] === 'WebPage').mainEntity, { '@id': posting['@id'] });
     assert.equal(posting.validThrough, '2027-01-31T22:59:59Z');
     assert.equal(posting.datePosted, '2026-12-01T08:00:00Z');
     assert.equal(posting.description, '<p>Text.</p>');
-    assert.deepEqual(posting.jobLocation, { '@id': office('stockholm') });
+    assert.deepEqual(posting.jobLocation, STOCKHOLM_PLACE);
     assert.deepEqual(officesIn(graph), [office('stockholm')]);
     assert.deepEqual(graph.find((node) => node['@type'] === 'LocalBusiness'), { '@type': 'LocalBusiness', '@id': office('stockholm'), name: 'Stockholm', address: { '@type': 'PostalAddress', addressLocality: 'Stockholm' }, parentOrganization: { '@id': `${HOME}#publisher` } });
   });
@@ -204,7 +206,7 @@ describe('a site with vacancies and offices, built', () => {
     const page = graph.find((node) => node['@id'] === `${ORIGIN}/jobs/keeper/#webpage`);
     const posting = graph.find((node) => node['@type'] === 'JobPosting');
     assert.equal(posting['@id'], `${ORIGIN}/jobs/keeper/#jobposting`);
-    assert.deepEqual(posting.jobLocation, { '@id': office('stockholm') });
+    assert.deepEqual(posting.jobLocation, STOCKHOLM_PLACE);
     assert.deepEqual(page['@type'], ['WebPage', 'FAQPage']);
     assert.deepEqual(page.mainEntity, [{ '@id': posting['@id'] }, { '@type': 'Question', name: 'Why apply?', acceptedAnswer: { '@type': 'Answer', text: 'For the light.' } }]);
     assert.deepEqual(officesIn(graph), [office('stockholm')]);

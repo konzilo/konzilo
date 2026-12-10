@@ -1,7 +1,7 @@
 // The event fixture's static build (tests/lib/event-site.js, ADR 0089), in a zone far from the
 // site's: an event's page holds its Event, named as the page's main entity, in a hall a Place with
-// its PostalAddress and offline, online a VirtualLocation, at an office the office's `@id` with the
-// office's node; its start and end in UTC; and none where its chosen office was left out. Its page
+// its PostalAddress and offline, online a VirtualLocation, at an office a Place with the office's
+// name and postal address, beside the office's own node; its start and end in UTC; and none where its chosen office was left out. Its page
 // shows its start by longMoment() in the site's zone, whatever zone the build runs in.
 
 import assert from 'node:assert/strict';
@@ -53,10 +53,10 @@ describe('the event fixture, built in Los Angeles', () => {
     assert.equal(event.startDate, '2027-06-10T11:00:00Z');
   });
 
-  test('an event at an office gives the office\'s @id, offline, and the page holds the office', () => {
+  test('an event at an office gives the office as a Place with its name and address, offline, and the page holds the office\'s own node', () => {
     const graph = built.graph('events/open-house');
     const event = node(graph, 'Event');
-    assert.deepEqual(event.location, { '@id': `${HOME}#office-stockholm` });
+    assert.deepEqual(event.location, { '@type': 'Place', name: 'Stockholm', address: { '@type': 'PostalAddress', streetAddress: 'Sveavägen 1', addressLocality: 'Stockholm' } });
     assert.equal(event.eventAttendanceMode, `${SCHEMA}OfflineEventAttendanceMode`);
     assert.deepEqual(node(graph, 'LocalBusiness'), { '@type': 'LocalBusiness', '@id': `${HOME}#office-stockholm`, name: 'Stockholm', address: { '@type': 'PostalAddress', streetAddress: 'Sveavägen 1', addressLocality: 'Stockholm' }, parentOrganization: { '@id': `${HOME}#publisher` } });
   });

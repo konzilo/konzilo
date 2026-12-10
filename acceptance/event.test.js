@@ -183,12 +183,12 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.equal(event.eventAttendanceMode, 'https://schema.org/OnlineEventAttendanceMode');
     });
 
-    test('an event at an office holds the office by its @id, and the office\'s node', async () => {
+    test('an event at an office holds the office as a Place with its name and address, and the office\'s own node', async () => {
       await page.goto(`${served.origin}/events/open-house/`);
       assert.equal(await page.locator('time.starts').textContent(), '1 March 2027 at 09:00');
       const graph = await graphOf();
       const office = graph.find((one) => one['@type'] === 'LocalBusiness');
-      assert.deepEqual(eventIn(graph).location, { '@id': office['@id'] });
+      assert.deepEqual(eventIn(graph).location, { '@type': 'Place', name: office.name, address: office.address });
     });
   });
 }
