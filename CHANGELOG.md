@@ -12,9 +12,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On a local copy with a mailbox, the *Mail* page starts with SMTP to the mailbox, so that a form with recipients is mailed there with no Admin's action, and an Admin's own saved settings go before it. The *Mail* page says, while the site's mail goes to the mailbox, that it lands there and links to the mailbox's page, and the *Users* page says the same of Forgejo's mail.
 - Thomas may veto (ADR 0003): the mailbox's page on the loopback's two addresses, as the web server's hosts are, at the fifth port of the copy's row that `new-site` gives it, after the four hosts', rather than one port every copy shares; its SMTP port, 1025, reached only in the site's own network; the mailbox started by the Compose profile `local-mailbox` and nothing else, so that a server never runs it; the mail kept in memory alone, a restart emptying it; the mailbox's settings in use until an Admin saves settings of their own, without being kept, so that a copy that leaves the mailbox out is off again, from `konzilo@localhost.invalid`; the link to the mailbox in a tab of its own; the term *local mailbox*.
 
+### Changed
+
+- The editor's list of collections is shown in five groups, each under a heading of its own, *Content* (the post types with an address), *Inserts* (the post types without one), *Terms* (the taxonomies, Authors among them), *Libraries* (the image library and the document library) and *Settings* (the site's settings and the menus), in that order, by the same rule on every site, with the collections in each in the order they had (ADR 0092). A screen reader hears each heading as its group's name. A group with nothing in it is left out, so a site with no type without an address shows no *Inserts*. The headings are in the editor's interface language, *Innehåll*, *Inslag*, *Termer*, *Bibliotek* and *Inställningar* in Swedish. Thomas may veto: the groups the core's alone, with no group of a site's own; a group with nothing to open left out, heading and all; the order within a group the one it had; the heading Sveltia's own small and muted label of a group, which names the group for a screen reader as WAI-ARIA names a group in a tree, rather than a heading of its own, which a tree may not hold.
+
 ### Removed
 
 - A local copy no longer writes the mail it would send to a log, `docker compose logs editors` and `docker compose logs forgejo`: the setting that had the service do so and Forgejo's protocol that wrote to its log are gone from Compose and from `new-site`'s `.env`, and nothing reads them. Its mail lands in its mailbox instead.
+
+### Fixed
+
+- An SVG whose style is too complex for the optimiser, SVGO, to get through, such as one whose selectors nest a thousand deep, is refused with that reason, as the intake's other refusals of an SVG are, rather than stopping the build or the preview that takes it in (ADR 0023). Thomas may veto: any failure of the optimiser refused with that one reason.
+- The live preview's toolbar no longer follows the pointer after a moment is chosen in its drop-down. A press on the drop-down, or on any other control of the bar's own, starts no drag; a move with no button held ends a drag whose release the page never heard; and Escape ends a drag and puts the toolbar back where it stood when the drag began (ADR 0032).
+
+### Security
+
+- The optimiser an uploaded SVG goes through reads the selectors of its style with `css-what` 8.1.0, past three advisories in 7.0.0: a structural delimiter in a selector accepted and written out again, and a selector nested deeply enough to exhaust the call stack as it is read or written (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff). The masters it makes are the same as before. Thomas may veto: `css-what` and `css-select`, the selector engine SVGO reaches it through, held at 8.1.0 and 7.0.0 by the core's overrides, until an SVGO release asks for them itself.
 
 ## [0.36.0] – 2026-12-10
 

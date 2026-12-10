@@ -394,5 +394,17 @@
     "why": "Sveltia's Swedish says *Återställ standard* in the menu of a field that is Sveltia's own, a required term's, where the core's groups say *Återställ standardvärde*; an editor meets one word for one act (ADR 0066).",
     "find": "\"restore_default\":\"Återställ standard\"",
     "replace": "\"restore_default\":\"Återställ standardvärde\""
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "The list of collections is drawn in the core's list groups, Content, Inserts, Terms, Libraries and Settings, each as Sveltia's own group of options under its label, which names it for a screen reader too, in place of one group named Collections; the editor gives the groups, each with the collections shown to the person in it and a group with none left out (list-groups.js, ADR 0092).",
+    "find": "s=e=>{{let t=k(()=>J(`collections`));ph(e,{get label(){return B(t)},children:(e,t)=>{var i=q(),a=H(i);rn(a,19,()=>B(r),",
+    "replace": "s=e=>{var konziloGroups=q(),konziloStart=H(konziloGroups);rn(konziloStart,17,()=>globalThis.__KONZILO_COLLECTION_GROUPS__(B(r)),e=>e.name,(e,konziloGroup)=>{ph(e,{get label(){return B(konziloGroup).heading},children:(e,t)=>{var i=q(),a=H(i);rn(a,19,()=>B(konziloGroup).items,"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "As above: the end of each group, and of the run of groups.",
+    "find": "U(e,i)},$$slots:{default:!0}})}};K(o,e=>{B(r).length&&e(s)})",
+    "replace": "U(e,i)},$$slots:{default:!0}})}),U(e,konziloGroups)};K(o,e=>{B(r).length&&e(s)})"
   }
 ]

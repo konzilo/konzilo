@@ -138,6 +138,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **ID**: A source file's generated name, by which every reference holds its target.
 
+**List group**: One run of the editor's navigation under a heading that names it, the core's alone and the same on every site, such as *Content*, *Inserts*, *Terms*, *Libraries* and *Settings* in the list of collections; one with nothing a person may open is left out, heading and all. _Avoid_: section, category (a taxonomy's), divider (Sveltia's line, which names nothing).
+
 **Crepe field**: The body field in Sveltia, built on Milkdown's Crepe with Konzilo's own nodes. _Avoid_: block editor, rich text editor.
 
 **Structure field**: The body field of a type that chooses it, a tree of the body's levels, cards within cards, the selected one as a small form, led to by a click on the preview. _Avoid_: page builder, block editor.
