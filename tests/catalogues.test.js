@@ -153,6 +153,11 @@ test('the source is written in British English, not American', () => {
   for (const [name, value] of Object.entries(source)) assert.doesNotMatch(value, american, name);
 });
 
+// Swedish has two words for download, ladda ner and ladda ned; the interface says one, ladda ner.
+test('the Swedish catalogue says ladda ner, never ladda ned', () => {
+  for (const [name, value] of Object.entries(read('sv.json'))) assert.doesNotMatch(value, /\b(?:ladda|laddar|laddas|laddades|laddat|laddade)\s+ned\b/i, name);
+});
+
 // Code a text shows, which keeps the straight marks its language has: a JSON fragment,
 // { "post", "address" }, and a call, setSiteId('3').
 const withoutCode = (value) => value.replace(/\{ "[^{}]*\}/g, '').replace(/\w+\('[^']*'\)/g, '');
