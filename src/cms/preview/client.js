@@ -20,7 +20,8 @@ export function atMoment(address, moment) {
 }
 
 // `origin`: the preview's. `credential()`: the editor's own, for Forgejo. `changed(state)`:
-// { phase, address, refusals, leads, stopped, moment }, where `phase` is `starting`, `shown` or `off`;
+// { phase, address, refusals, leads, stopped, moment }, where `phase` is `starting`, `preparing`
+// while the first page waits for the preview's dev server to start, `shown` or `off`;
 // `address` is the page the frame may show, which is never one that redirects; `leads` says
 // where the draft's own address leads when it does: { address, status, to, loop }; `stopped`
 // says what the page last tried to load instead: { to, how, where }, as the gate's answer; and
@@ -50,6 +51,9 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       if (!given) throw new Error('no credential');
       const answer = await send(`${origin}${SESSION_PATH}`, { method: 'POST', credentials: 'include', headers: { authorization: given } });
       if (!answer.ok) throw new Error(`the session: ${answer.status}`);
+      // The first page waits for the dev server to start, which takes a while.
+      const { starting = false } = await answer.json().catch(() => ({}));
+      if (starting === true && state.phase === 'starting') become({ phase: 'preparing' });
     })().catch((error) => {
       session = null;
       throw error;

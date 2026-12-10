@@ -616,6 +616,7 @@
   "structure.markdownLabel": "Brödtexten som Markdown",
   "preview.title": "Sidan så som den skulle se ut",
   "preview.starting": "Startar förhandsvisningen…",
+  "preview.preparing": "Förhandsvisningen förbereds, vilket tar upp till en minut första gången på ett tag. Sidan visas här av sig själv, och du kan skriva vidare under tiden.",
   "preview.off": "Förhandsvisningen svarar inte. Det gäller bara förhandsvisningen: din text finns kvar och går att spara.",
   "preview.refused": "Webbplatsen kan inte publicera det här än, så sidan nedan är den senaste som gick. Det här behöver ändras:",
   "preview.refusedNoPage": "Webbplatsen kan inte publicera det här än, så det finns ingen sida att visa. Det här behöver ändras:",

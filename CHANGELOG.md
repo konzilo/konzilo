@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The first live preview beside a form after the preview has been stopped, as after a fresh start, which waits some 20 to 30 seconds for the preview to start, says that the preview is being prepared, that this takes up to a minute the first time in a while, and that the page shows by itself while the editor goes on writing, in place of *Starting the preview…*, which read as if it waited for the editor. The page shows as soon as it is ready; later previews show within about a second, as before (ADR 0032).
 - An SVG whose style is too complex for the optimiser, SVGO, to get through, such as one whose selectors nest a thousand deep, is refused with that reason, as the intake's other refusals of an SVG are, rather than stopping the build or the preview that takes it in (ADR 0023). Thomas may veto: any failure of the optimiser refused with that one reason.
 - The live preview's toolbar no longer follows the pointer after a moment is chosen in its drop-down. A press on the drop-down, or on any other control of the bar's own, starts no drag; a move with no button held ends a drag whose release the page never heard; and Escape ends a drag and puts the toolbar back where it stood when the drag began (ADR 0032).
 

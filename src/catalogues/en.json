@@ -616,6 +616,7 @@
   "structure.markdownLabel": "The body as Markdown",
   "preview.title": "The page as it would look",
   "preview.starting": "Starting the preview…",
+  "preview.preparing": "Preparing the preview, which takes up to a minute the first time in a while. The page shows here by itself, and you can go on writing meanwhile.",
   "preview.off": "The preview is not answering. This is about the preview alone: your text is still here, and can be saved.",
   "preview.refused": "The site cannot publish this yet, so the page below is the last good one. What to change:",
   "preview.refusedNoPage": "The site cannot publish this yet, so there is no page to show. What to change:",
