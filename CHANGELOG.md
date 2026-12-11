@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The group of *Redirects*, *Addresses not found* and *Searches without results* in the bar at the top of the editor, and under its heading in the editor's menu on a small screen, is named *Addresses and searches*, *Adresser och sökningar* in Swedish, as it holds searches, not a search function (ADR 0092).
+
 ## [0.37.0] – 2026-12-10
 
 ### Added
