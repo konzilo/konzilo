@@ -164,8 +164,10 @@ test('reaches each peer in the web server where a setting says, by default where
 // arrangement again.
 test('names no peer and no folder of a program\'s own but through the settings', () => {
   const code = (path) => read(path).split('\n').filter((line) => !/^\s*(\/\/|#)/.test(line)).join('\n');
-  const peers = Object.entries(ARRANGEMENT).filter(([name]) => name.startsWith('KONZILO_PEER_')).map(([, origin]) => new URL(origin).host);
-  for (const path of ['compose/seed/seed.js', 'bin/konzilo-builder.js', 'bin/konzilo-preview.js', 'bin/konzilo-service.js', 'src/build/web-server.js', 'src/build/search-index.js', 'compose/web/Caddyfile']) {
+  // Each peer's host and port, from an origin, or as the mailbox's is given, by SMTP.
+  const peers = Object.entries(ARRANGEMENT).filter(([name]) => name.startsWith('KONZILO_PEER_')).map(([, address]) => (URL.canParse(address) && address.includes('//') ? new URL(address).host : address));
+  assert.ok(peers.includes('mailbox:1025'));
+  for (const path of ['compose/seed/seed.js', 'bin/konzilo-builder.js', 'bin/konzilo-preview.js', 'bin/konzilo-service.js', 'src/service/local-mailbox.js', 'src/build/web-server.js', 'src/build/search-index.js', 'compose/web/Caddyfile']) {
     const text = code(path).replace(/\{\$KONZILO_PEER_[A-Z]+:[^}]+\}/g, '');
     for (const host of peers) assert.ok(!text.includes(host), `${path} names ${host}`);
   }

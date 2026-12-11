@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { arrangement, commandTimeLimit } from '../src/arrangement.js';
+import { arrangement, commandTimeLimit, mailboxPeer } from '../src/arrangement.js';
+import { localMailbox } from '../src/service/local-mailbox.js';
 
 test('gives what Compose arranges where nothing is set', () => {
   assert.deepEqual(arrangement({}), {
@@ -57,6 +58,32 @@ test('refuses a time limit that is not a positive whole number of seconds or min
 // and the live preview, which read the same arrangement, start whatever it holds.
 test('leaves the time limit to the builder, so that the service and the preview start with one it refuses', () => {
   assert.deepEqual(arrangement({ KONZILO_COMMAND_TIME_LIMIT: 'ten minutes' }), arrangement({}));
+});
+
+// Where the service reaches a local copy's mailbox by SMTP (ADR 0003): where Compose puts it unless
+// another arrangement names it, such as one container with every program on the loopback.
+test('takes the mailbox\'s address as a host and a port, where Compose puts it unless one is given', () => {
+  assert.deepEqual(mailboxPeer({}), { host: 'mailbox', port: 1025 });
+  assert.deepEqual(mailboxPeer({ KONZILO_PEER_MAILBOX: '' }), { host: 'mailbox', port: 1025 });
+  for (const [value, host, port] of [['127.0.0.1:1025', '127.0.0.1', 1025], ['mail.internal:2525', 'mail.internal', 2525], ['localhost:65535', 'localhost', 65535]]) {
+    assert.deepEqual(mailboxPeer({ KONZILO_PEER_MAILBOX: value }), { host, port }, value);
+  }
+});
+
+// The address goes into the forms' mail settings, which name a host as an Admin names one on the
+// Mail page, and a port, and nothing more.
+test('refuses a mailbox\'s address that is no host and port, naming the setting, and only where a local copy has a mailbox', () => {
+  for (const value of ['mailbox', 'mailbox:', ':1025', 'mailbox:0', 'mailbox:65536', 'mailbox:01025', 'smtp://mailbox:1025', 'mailbox:1025/', 'some one:1025', '[::1]:1025', 'mailbox:1025:1', '-mailbox:1025']) {
+    assert.throws(() => mailboxPeer({ KONZILO_PEER_MAILBOX: value }), /^Error: KONZILO_PEER_MAILBOX is ".*", which is no host and port, such as mailbox:1025$/, value);
+    assert.throws(() => localMailbox('http://localhost:20005', { KONZILO_PEER_MAILBOX: value }), /KONZILO_PEER_MAILBOX/, value);
+    assert.equal(localMailbox(undefined, { KONZILO_PEER_MAILBOX: value }), null, `a copy with no mailbox starts with ${value}`);
+  }
+});
+
+// A server has no mailbox, so the service's role for visitors, the builder, the preview and the
+// others never read the address, and start whatever it holds.
+test('leaves the mailbox\'s address to a local copy with a mailbox, so that a program starts with one it refuses', () => {
+  assert.deepEqual(arrangement({ KONZILO_PEER_MAILBOX: 'no address' }), arrangement({}));
 });
 
 test('reads an empty setting as none, as Compose reads one', () => {
