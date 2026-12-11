@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- An arrangement other than Compose, such as one container with every program on the loopback, may now say where the service reaches a local copy's mailbox, by the setting `KONZILO_PEER_MAILBOX`, a host and a port, such as `127.0.0.1:1025`, `mailbox:1025` by default, where Compose puts it. A local copy's forms' mail and personal share links go there until an Admin saves settings of their own, and the *Users* page says Forgejo's mail lands in the mailbox where Forgejo's SMTP server is that same host and port. Compose and a local copy's `.env` set nothing new. A value that is no host and port stops the service as it starts, naming the setting, on a copy with a mailbox; a server, which has none, never reads it (ADR 0002, ADR 0003). Thomas may veto: the name, as the peers are named; the value as a host and a port, not an origin, since SMTP has no scheme; a host only as a name or an IPv4 address, as the *Mail* page takes one, so not an IPv6 address; and the setting read, and refused, only where the copy has a mailbox.
+
 ### Changed
 
 - The group of *Redirects*, *Addresses not found* and *Searches without results* in the bar at the top of the editor, and under its heading in the editor's menu on a small screen, is named *Addresses and searches*, *Adresser och sökningar* in Swedish, as it holds searches, not a search function (ADR 0092).

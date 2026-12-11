@@ -148,6 +148,16 @@ describe('mailing a form\'s submissions', () => {
     assert.deepEqual(delivered[1].settings, SMTP);
   });
 
+  // An arrangement other than Compose, such as one container with every program in it, names where
+  // its mailbox takes mail (ADR 0002).
+  test('mails through the local mailbox at the address the arrangement names', async () => {
+    const mailbox = localMailbox('http://localhost:20005', { KONZILO_PEER_MAILBOX: '127.0.0.1:2525' });
+    store.setFormSettings('contact', { recipients: ['anna@example.com'] });
+    store.keep(submission('2026-11-12T09:59:50Z'));
+    await duty({ start: mailbox.start }).run();
+    assert.deepEqual(delivered[0].settings, { adapter: 'smtp', smtp: { host: '127.0.0.1', port: 2525, security: 'none', username: '', password: '', sender: 'konzilo@localhost.invalid' } });
+  });
+
   test('mails spam to no one, nor a submission of a form with no recipients, then or later', async () => {
     store.setSetting('mail', SMTP);
     store.keep(submission('2026-11-12T09:59:00Z', { spam: 'trap' }));

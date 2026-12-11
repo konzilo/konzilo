@@ -201,6 +201,24 @@ describe('the Users page', () => {
       }
     });
 
+    // An arrangement other than Compose names where its mailbox takes mail (ADR 0002), and Forgejo's
+    // mail lands there where Forgejo's SMTP server is that address, not Compose's.
+    test('takes Forgejo\'s mail to land in the local mailbox where its SMTP server is the address the arrangement names', async () => {
+      const MAILBOX = localMailbox('http://localhost:20005', { KONZILO_PEER_MAILBOX: '127.0.0.1:2525' });
+      for (const [forgejoSmtp, shown] of [
+        [{ host: '127.0.0.1', port: '2525' }, 'http://localhost:20005'],
+        [{ host: 'mailbox', port: '1025' }, null],
+        [{ host: '127.0.0.1', port: '1025' }, null],
+      ]) {
+        const one = await running({ mailbox: MAILBOX, forgejoSmtp });
+        try {
+          assert.equal((await one.shown()).body.mailbox, shown, JSON.stringify(forgejoSmtp));
+        } finally {
+          await one.close();
+        }
+      }
+    });
+
     test('tells nothing where the service cannot read the teams', withService({ rolesToken: null }, async ({ shown }) => {
       assert.equal((await shown()).status, 404);
     }));

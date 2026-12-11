@@ -145,8 +145,15 @@ function editors(store) {
   if (pushesToken === null) console.error(`The service has no ${PUSHES_TOKEN}, so it cannot tell who pushed what a private account pushed`);
   // A local copy's mailbox, by the address of its page, where Compose says the copy has one: the
   // forms' mail and a personal share link go there until an Admin keeps settings of their own, and
-  // the Mail and Users pages link to it while mail goes there (ADR 0003).
-  const mailbox = localMailbox(process.env.KONZILO_LOCAL_MAILBOX);
+  // the Mail and Users pages link to it while mail goes there (ADR 0003). It takes mail where the
+  // arrangement says, which only such a copy reads; one that is no host and port stops the service.
+  let mailbox;
+  try {
+    mailbox = localMailbox(process.env.KONZILO_LOCAL_MAILBOX, process.env);
+  } catch (error) {
+    console.error(`konzilo-service: ${error.message}`);
+    process.exit(2);
+  }
   // The kinds of share link the server allows and its ceilings, which no Admin can change; one it
   // sets wrong stops the service, rather than share more than the server meant (ADR 0032).
   let sharing;

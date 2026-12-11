@@ -8,6 +8,7 @@ import { posix } from 'node:path';
 
 // Each setting by its name, with its default: a peer address, where a program reaches Forgejo,
 // Typesense, the service's two roles or the live preview inside the site's network, as an origin;
+// where the service reaches a local copy's mailbox by SMTP, as a host and a port;
 // a program's own folders; the address the service's roles listen on, every address where none is
 // given; and how long the builder waits for the intake, the site's build or its search documents
 // before it stops it, in whole seconds or minutes.
@@ -17,6 +18,7 @@ export const ARRANGEMENT = Object.freeze({
   KONZILO_PEER_EDITORS: 'http://editors:4100',
   KONZILO_PEER_VISITORS: 'http://visitors:4200',
   KONZILO_PEER_PREVIEW: 'http://127.0.0.1:4000',
+  KONZILO_PEER_MAILBOX: 'mailbox:1025',
   KONZILO_FOLDER_SECRET: '/secret',
   KONZILO_FOLDER_WORK: '/work',
   KONZILO_LISTEN: null,
@@ -29,6 +31,15 @@ const ORIGIN = /^https?:\/\/[^/?#@\s]+$/;
 const peer = (name, value) => {
   if (!ORIGIN.test(value) || !URL.canParse(value)) throw new Error(`${name} is "${value}", which is no origin, such as ${ARRANGEMENT[name]}`);
   return value;
+};
+
+// A host, as a name or an IPv4 address, as an Admin names an SMTP server on the *Mail* page, a
+// colon, and a port.
+const HOST_AND_PORT = /^((?=[^:]{1,253}:)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*):([1-9]\d{0,4})$/;
+const hostAndPort = (name, value) => {
+  const [, host, port] = HOST_AND_PORT.exec(value) ?? [];
+  if (host === undefined || Number(port) > 65_535) throw new Error(`${name} is "${value}", which is no host and port, such as ${ARRANGEMENT[name]}`);
+  return Object.freeze({ host, port: Number(port) });
 };
 
 const folder = (name, value) => {
@@ -49,8 +60,9 @@ const timeLimit = (name, value) => {
 const settingIn = (environment, name) => environment[name] || ARRANGEMENT[name];
 
 // The settings as `environment` gives them, each in its default's place where it gives none or
-// an empty one, but the time limit, which the builder alone reads (commandTimeLimit()), so that
-// the others start whatever it holds. Throws, naming the setting, where one is not what it may be.
+// an empty one, but the time limit, which the builder alone reads (commandTimeLimit()), and the
+// mailbox's address, which only a local copy with a mailbox reads (mailboxPeer()), so that the
+// others start whatever they hold. Throws, naming the setting, where one is not what it may be.
 export function arrangement(environment = process.env) {
   const setting = (name) => settingIn(environment, name);
   return {
@@ -68,3 +80,8 @@ export function arrangement(environment = process.env) {
 // How long the builder waits for a command of a build, in milliseconds, as `environment` gives
 // it, read as the builder starts. Throws, naming the setting, where it is not what it may be.
 export const commandTimeLimit = (environment = process.env) => timeLimit('KONZILO_COMMAND_TIME_LIMIT', settingIn(environment, 'KONZILO_COMMAND_TIME_LIMIT'));
+
+// Where the service reaches a local copy's mailbox by SMTP, { host, port }, as `environment` gives
+// it, read only where the copy has a mailbox, as the service's role for editors starts; a server has
+// none, and never reaches it. Throws, naming the setting, where it is not what it may be.
+export const mailboxPeer = (environment = process.env) => hostAndPort('KONZILO_PEER_MAILBOX', settingIn(environment, 'KONZILO_PEER_MAILBOX'));
