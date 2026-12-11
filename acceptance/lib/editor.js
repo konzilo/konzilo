@@ -72,6 +72,24 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone, sta
   return { browser, context, page, seen, watch };
 }
 
+// How an icon of the core's own beside its words, in `control`, is drawn: its font, its size, its
+// box, a glyph's and not its name's in words, whether it stands before the words, and whether its
+// stroke is that of Sveltia's own icons. DRAWN is how each is drawn.
+export const iconOf = (control) => control.evaluate((element) => {
+  const icon = element.querySelector('[aria-hidden="true"]');
+  const style = getComputedStyle(icon);
+  const box = icon.getBoundingClientRect();
+  const sveltia = getComputedStyle(document.querySelector('.sui.icon.material-symbols-outlined'));
+  return {
+    font: style.fontFamily.replaceAll('"', ''),
+    size: style.fontSize,
+    box: [Math.round(box.width), Math.round(box.height)],
+    before: box.right <= icon.nextElementSibling.getBoundingClientRect().left,
+    stroke: style.fontVariationSettings === sveltia.fontVariationSettings,
+  };
+});
+export const DRAWN = { font: 'Material Symbols Outlined, sans-serif', size: '20px', box: [20, 20], before: true, stroke: true };
+
 const lastCodes = new Map();
 
 // A code once used is refused until the next one, so wait for a new one, each person's own.

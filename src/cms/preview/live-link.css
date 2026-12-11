@@ -42,16 +42,6 @@
   cursor: not-allowed;
 }
 
-/* An inline block, so that the words' underline, a link's mark, runs under the words alone. */
-.konzilo-live-link-anchor .material-symbols-outlined {
-  display: inline-block;
-  font-family: 'Material Symbols Outlined', sans-serif;
-  font-size: 20px;
-  font-weight: 400;
-  line-height: 1;
-  font-feature-settings: 'liga';
-}
-
 .konzilo-live-link-why {
   max-width: 28em;
   font-size: var(--sui-font-size-small, 12px);

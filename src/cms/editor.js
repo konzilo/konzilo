@@ -56,6 +56,8 @@ import { giveGoOnWords } from './second-factor-set-up.js';
 import { notedMoments, zoneNote } from './time-zone.js';
 import { chosenLanguage, followSite, languageChanged, languageTag, loadedWith, say, useInterfaceLanguage } from './interface-language.js';
 import './form.css';
+// The look of every icon of the core's own.
+import './icons.css';
 // The preview's window hides its pane by these; template.js, which shows it, is read by tests too.
 import './preview-window/window.css';
 
