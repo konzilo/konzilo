@@ -7,7 +7,7 @@
 // an address, an Admin and an Editor each see its four groups, in English and in Swedish.
 //
 // The editor's own pages in Sveltia's page switcher in their list groups (ADR 0092): on a site
-// shaped as the demo, after Sveltia's Contents and Assets, Publishing, Forms, Addresses and search,
+// shaped as the demo, after Sveltia's Contents and Assets, Publishing, Forms, Addresses and searches,
 // Data, Privacy and People, each a group of radio buttons named by its group's name, after a line,
 // with its pages in order, each opened by mouse and by keyboard, the switcher one stop of the Tab
 // key with the arrow keys, Home and End through every page of every group, in English and in
@@ -48,7 +48,7 @@ const SWITCHER = [
   ['Switch Page', ['Contents']],
   ['Publishing', ['Publishing', 'Share links', 'Deleted']],
   ['Forms', ['Submissions', 'Mail', 'Personal data']],
-  ['Addresses and search', ['Redirects', 'Addresses not found', 'Searches without results']],
+  ['Addresses and searches', ['Redirects', 'Addresses not found', 'Searches without results']],
   ['Data', ['Datasets', 'Feeds']],
   ['Privacy', ['Privacy texts', 'Consent records', 'Policy violations', 'Purge a passage']],
   ['People', ['Users']],
@@ -176,7 +176,7 @@ describe('the editor\'s own pages in the page switcher, on a site shaped as the 
   test('shows the pages after Contents in the six groups, in order, each named for a screen reader', async () => {
     assert.deepEqual(await switcherOf(page), SWITCHER);
     const toolbar = page.getByRole('toolbar', { name: 'Global', exact: true });
-    await toolbar.getByRole('radiogroup', { name: 'Addresses and search', exact: true }).getByRole('radio', { name: 'Addresses not found' }).waitFor();
+    await toolbar.getByRole('radiogroup', { name: 'Addresses and searches', exact: true }).getByRole('radio', { name: 'Addresses not found' }).waitFor();
     assert.deepEqual(seen.errors, []);
   });
 
@@ -283,7 +283,7 @@ describe('the editor\'s own pages in the page switcher, on a site shaped as the 
     await page.evaluate(() => localStorage.setItem('sveltia-cms.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.prefs') ?? '{}'), locale: 'sv' })));
     await page.reload();
     await page.getByRole('radiogroup', { name: 'Personer', exact: true }).waitFor();
-    assert.deepEqual((await switcherOf(page)).slice(1).map(([name]) => name), ['Publicering', 'Formulär', 'Adresser och sök', 'Data', 'Integritet', 'Personer']);
+    assert.deepEqual((await switcherOf(page)).slice(1).map(([name]) => name), ['Publicering', 'Formulär', 'Adresser och sökningar', 'Data', 'Integritet', 'Personer']);
   });
 
   test('shows no Forms group, and no Searches without results, on a site with no forms and no search', async () => {
@@ -342,7 +342,7 @@ describe('the list of collections in a site in Compose, for an Admin and an Edit
         await page.reload();
         await page.getByRole('treeitem', { name: 'Artiklar' }).waitFor({ timeout: 60_000 });
         assert.deepEqual((await groupsOf(page)).map(([heading]) => heading), ['Innehåll', 'Termer', 'Bibliotek', 'Inställningar']);
-        assert.deepEqual((await switcherOf(page)).slice(1).map(([name]) => name), ['Publicering', 'Formulär', 'Adresser och sök', 'Data', 'Integritet', 'Personer']);
+        assert.deepEqual((await switcherOf(page)).slice(1).map(([name]) => name), ['Publicering', 'Formulär', 'Adresser och sökningar', 'Data', 'Integritet', 'Personer']);
         assert.deepEqual(session.seen.outside, []);
         // The service refuses an Editor the sources, which is what keeps Sources from her.
         assert.deepEqual(session.seen.errors.filter((error) => !(login === 'ebba' && /^403 \S+\/_konzilo\/sources$/.test(error))), []);

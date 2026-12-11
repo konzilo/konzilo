@@ -403,7 +403,7 @@
   },
   {
     "module": "@sveltia/cms/npm/index.js",
-    "why": "Sveltia's page switcher shows the editor's own pages in the core's list groups, Publishing, Forms, Addresses and search, Data, Privacy and People, after its own pages: each group Sveltia's own group of radio buttons, a radiogroup named by its group's name for a screen reader, after a line, as the switcher, a row of icons, has no room for a heading; the editor gives the groups, each with the pages shown to the person in it and a group with none left out (list-groups.js, ADR 0092). Its wrapper takes a third place, for the groups, and the core's own fragment of a line and a group.",
+    "why": "Sveltia's page switcher shows the editor's own pages in the core's list groups, Publishing, Forms, Addresses and searches, Data, Privacy and People, after its own pages: each group Sveltia's own group of radio buttons, a radiogroup named by its group's name for a screen reader, after a line, as the switcher, a row of icons, has no room for a heading; the editor gives the groups, each with the pages shown to the person in it and a group with none left out (list-groups.js, ADR 0092). Its wrapper takes a third place, for the groups, and the core's own fragment of a line and a group.",
     "find": "xIe=V(`<div role=\"none\" class=\"wrapper svelte-t2r4ty\"><!> <!></div>`)",
     "replace": "xIe=V(`<div role=\"none\" class=\"wrapper svelte-t2r4ty\"><!> <!> <!></div>`),konziloPageGroup=V(`<!> <!>`,1)"
   },
