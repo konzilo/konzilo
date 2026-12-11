@@ -1,8 +1,9 @@
 /* A field of chips (field.js): the chosen items as chips in a row, the box that finds more under
    them, in Sveltia's colours, so that it follows light and dark mode, with what an item is beside
    its name where the field says, which wraps within the chip rather than widen it past the field,
-   and no handle on a chip that does not move. */
-.konzilo-chips { position: relative; display: flex; flex-direction: column; gap: 8px; font: 14px/1.4 var(--sui-font-family-default, system-ui, sans-serif); color: var(--sui-primary-foreground-color); }
+   and no handle on a chip that does not move. It stands in by the width of Sveltia's focus ring,
+   as each of Sveltia's controls does, so that it lines up with the form's other fields. */
+.konzilo-chips { position: relative; display: flex; flex-direction: column; gap: 8px; margin: var(--sui-focus-ring-width, 0); font: 14px/1.4 var(--sui-font-family-default, system-ui, sans-serif); color: var(--sui-primary-foreground-color); }
 .konzilo-chips * { box-sizing: border-box; }
 .konzilo-chips [hidden] { display: none; }
 .konzilo-chips-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
