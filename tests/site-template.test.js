@@ -24,7 +24,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { astroEnvironment, nodeSync } from './lib/astro.js';
+import { astroEnvironment, nodeSync, watchingConfig } from './lib/astro.js';
 import { paragraphs, post, term, writeContent } from './lib/content.js';
 import { drawing, plainImage, sharp, shortHash } from './lib/images.js';
 import { run, sourcePost } from './lib/intake.js';
@@ -55,7 +55,9 @@ const posts = [
 ];
 
 // A site repository as `new-site` makes one from the template, its node
-// modules the core's, with the core itself as the Konzilo package.
+// modules the core's, with the core itself as the Konzilo package. The core's
+// hidden folders in node_modules stay out, Vite's cache of a dev server among
+// them, which each repository keeps for itself (lib/astro.js).
 function siteRepository() {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-template-'));
   for (const file of ['astro.config.mjs', 'site-description.json']) cpSync(join(template, file), join(repository, file));
@@ -66,7 +68,9 @@ function siteRepository() {
   }
   const modules = join(repository, 'node_modules');
   mkdirSync(join(modules, '@kntnt'), { recursive: true });
-  for (const name of readdirSync(join(core, 'node_modules'))) symlinkSync(join(core, 'node_modules', name), join(modules, name));
+  for (const name of readdirSync(join(core, 'node_modules'))) {
+    if (!name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(modules, name));
+  }
   symlinkSync(core, join(modules, '@kntnt/konzilo'));
   mkdirSync(join(repository, 'content'));
   return repository;
@@ -773,8 +777,8 @@ describe('the live preview\'s page of an insert', () => {
     });
     origin = `http://127.0.0.1:${port}`;
     // In the foreground, which Astro leaves for the background when it finds itself run by an
-    // agent, unless told to ignore its lock file.
-    const args = [astro, 'dev', '--host', '127.0.0.1', '--port', String(port), '--ignore-lock'];
+    // agent, unless told to ignore its lock file, with the suite's watcher (lib/astro.js).
+    const args = [astro, 'dev', '--host', '127.0.0.1', '--port', String(port), '--ignore-lock', ...watchingConfig(repository, `${repository}.config.mjs`)];
     server = spawn(process.execPath, args, { cwd: repository, env: { ...astroEnvironment, KONZILO_PREVIEW: '1' }, stdio: 'ignore', detached: true });
     const end = Date.now() + 90_000;
     for (;;) {
@@ -796,6 +800,7 @@ describe('the live preview\'s page of an insert', () => {
       // It has ended already.
     }
     rmSync(repository, { recursive: true, force: true });
+    rmSync(`${repository}.config.mjs`, { force: true });
   });
 
   test('draws the insert\'s body alone, with its links and lists, in the body class, with its blocks marked for the pane', async () => {

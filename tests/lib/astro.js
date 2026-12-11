@@ -26,11 +26,25 @@
 // only for what happens after the watching starts.
 
 import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export const CACHE_DIR = '.astro-cache';
 
 // How Vite's watcher learns of a change, as its `server.watch`.
 export const WATCH = { usePolling: process.platform === 'darwin' };
+
+// The arguments that give the dev server of the site at `site`, which keeps the site's own
+// configuration, the suite's watcher where that is not Vite's own: a configuration at `beside`,
+// outside the site, so no file of the site's, which is the site's own with the watcher set. Astro
+// takes its path from the site's folder, and restarts then for a change of that file alone, never
+// for one of the site's astro.config.mjs.
+export function watchingConfig(site, beside) {
+  if (!WATCH.usePolling) return [];
+  writeFileSync(beside, `import config from ${JSON.stringify(pathToFileURL(join(site, 'astro.config.mjs')).href)};\n\nexport default { ...config, vite: { ...config.vite, server: { ...config.vite?.server, watch: ${JSON.stringify(WATCH)} } } };\n`);
+  return ['--config', relative(site, beside)];
+}
 
 // The public host every build of the suite is made for.
 export const ORIGIN = 'https://www.example.com';
