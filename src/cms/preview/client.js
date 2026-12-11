@@ -20,16 +20,17 @@ export function atMoment(address, moment) {
 }
 
 // `origin`: the preview's. `credential()`: the editor's own, for Forgejo. `changed(state)`:
-// { phase, address, refusals, leads, stopped, moment, waited }, where `phase` is `opening` while
-// the session and the first page are asked for, `shown` or `off`;
+// { phase, address, refusals, leads, stopped, moment, longWait, drawn }, where `phase` is
+// `opening` while the session and the first page are asked for, `shown` or `off`;
 // `address` is the page the frame may show, which is never one that redirects; `leads` says
 // where the draft's own address leads when it does: { address, status, to, loop }; `stopped`
 // says what the page last tried to load instead: { to, how, where }, as the gate's answer; and
 // `moment` is the moment of the site's timeline the page is shown at, the one the post goes out
-// at, or null, now; and `waited` says that the first page has been waited for longer than
-// WAITS_LONG and is not drawn yet, which drawn() says it is.
+// at, or null, now; `longWait` says that the first page, not drawn yet, is a long wait: the
+// session has said that the dev server is starting, or it has been waited for longer than
+// WAITS_LONG; and `drawn` that the frame has drawn its first page, as drawn() says.
 export function previewClient({ origin, credential, changed, send = (...args) => fetch(...args), pause = PAUSE, later = setTimeout, cancel = clearTimeout }) {
-  let state = { phase: 'opening', address: null, refusals: [], leads: null, stopped: null, moment: null, waited: false };
+  let state = { phase: 'opening', address: null, refusals: [], leads: null, stopped: null, moment: null, longWait: false, drawn: false };
   let session = null;
   // The last address looked at. It is looked at once, since each look renders a page and a
   // redirect there changes only with its rules, so nothing here can go round.
@@ -40,8 +41,7 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
   let waiting = null;
   let sending = false;
   let closed = false;
-  // Whether the frame has drawn its first page, and the timer until the wait for it is long.
-  let drawnOnce = false;
+  // The timer until the wait for the first page is long.
   let longTimer = null;
 
   const become = (next) => {
@@ -55,6 +55,9 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       if (!given) throw new Error('no credential');
       const answer = await send(`${origin}${SESSION_PATH}`, { method: 'POST', credentials: 'include', headers: { authorization: given } });
       if (!answer.ok) throw new Error(`the session: ${answer.status}`);
+      // The first page waits for the dev server to start, which takes a while.
+      const { starting = false } = await answer.json().catch(() => ({}));
+      if (starting === true) long();
     })().catch((error) => {
       session = null;
       throw error;
@@ -81,12 +84,16 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
     return { address: state.address, leads: { address, status: where.redirect?.status ?? null, to: where.redirect?.to ?? null, loop: where.loop === true } };
   };
 
-  // The first page is waited for from the first draft on, until the frame has drawn it.
+  // The first page is waited for from the first draft on, until the frame has drawn it, and the
+  // wait is long from when the dev server is known to be starting or WAITS_LONG has passed.
+  const long = () => {
+    if (!state.drawn && !state.longWait && state.phase !== 'off') become({ longWait: true });
+  };
   const awaitFirst = () => {
-    if (drawnOnce || longTimer !== null || closed) return;
+    if (state.drawn || longTimer !== null || closed) return;
     longTimer = later(() => {
       longTimer = null;
-      if (!drawnOnce && state.phase !== 'off') become({ waited: true });
+      long();
     }, WAITS_LONG);
   };
   const stopWaiting = () => {
@@ -118,7 +125,7 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
     } catch (error) {
       console.warn(`The preview: ${error.message}`);
       stopWaiting();
-      become({ phase: 'off', waited: false });
+      become({ phase: 'off', longWait: false });
     } finally {
       sending = false;
       if (waiting !== null) flush();
@@ -159,10 +166,9 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
 
     // The frame has drawn its first page.
     drawn() {
-      if (drawnOnce) return;
-      drawnOnce = true;
+      if (state.drawn) return;
       stopWaiting();
-      if (state.waited) become({ waited: false });
+      become({ drawn: true, longWait: false });
     },
 
     close() {

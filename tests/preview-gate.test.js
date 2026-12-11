@@ -1112,6 +1112,14 @@ describe('the preview\'s gate', () => {
     assert.equal(starts, 1);
   });
 
+  // So that the pane says the longer words of a start at once, rather than after a moment.
+  test('tells the pane whether its first page waits for the dev server to start', async () => {
+    ready = false;
+    assert.equal((await (await signedIn()).json()).starting, true);
+    ready = true;
+    assert.equal((await (await signedIn()).json()).starting, false);
+  });
+
   test('the pane is asked again for its credential at intervals', async () => {
     await signedIn();
     clock += CHECK_EVERY + 1;
