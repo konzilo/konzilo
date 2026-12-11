@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- On a site in several languages, a document library entry whose title is one text, as Compose's seed and a data source write it, is listed by that title, named by it in a choice of documents, the History and *Deleted*, and shows it in every language's title field of its form, where all of them showed none and a save was refused for a missing title. Saved, the title is written by locale, with the text in each language the editor left it in. A translated site setting given once, as settings saved before it was written per language hold it, is likewise shown in every language's field as soon as the settings page opens, where it showed empty until the first save (ADR 0081, ADR 0052). Thomas may veto: the library's and the settings' files read in a format of the core's that makes a value given once each language's, rather than a value given once refused; the file written as Sveltia writes JSON, two spaces deep; and the settings page no longer reading the source again at Save to keep a value given once, since its form now holds it in each language, so that a language's field the Admin empties stays empty.
+
 ## [0.37.0] – 2026-12-10
 
 ### Added
