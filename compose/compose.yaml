@@ -418,9 +418,10 @@ services:
       # The site's folder, for its site description, as for the role for editors.
       - ${KONZILO_SITE_DIR:-.}:/site:ro
 
-  # The live preview (ADR 0032): its gate stands from the first moment, and starts the dev
-  # server when an editor opens an entry or someone visits it in a tab of its own, signed in
-  # through Forgejo as its own OAuth client. It shares the web server's network, so that the
+  # The live preview (ADR 0032): its gate stands from the first moment, it makes its first run
+  # over the site once the site's code is prepared, and it starts the dev server when an editor
+  # opens an entry or someone visits it in a tab of its own, signed in through Forgejo as its own
+  # OAuth client. It shares the web server's network, so that the
   # web server alone reaches it, and it reaches Forgejo as the seed does. It has a credential
   # that can only read, and a copy of the site's code of its own.
   preview:

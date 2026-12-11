@@ -21,7 +21,7 @@ import { request } from 'node:http';
 import { connect } from 'node:net';
 
 import { policySource } from '../local-names.js';
-import { atMoment } from '../cms/preview/client.js';
+import { atMoment, WAITS_LONG } from '../cms/preview/client.js';
 import { DRAFT_PATH, HEALTH_PATH, MOMENT_PARAMETER, momentKey, NOW, POST_PAGE_PATH, SESSION_PATH, SIGN_IN_PATH, WHERE_PATH } from '../cms/preview/paths.js';
 import { cookieIn } from '../cookies.js';
 import { documentHeaders, documentOfAddress } from '../format/documents.js';
@@ -70,6 +70,19 @@ function isDocument(path, status, headers) {
 
 const digest = (secret) => createHash('sha256').update(secret).digest('hex');
 
+// What `work` gives within `ms`, or LONG once that has passed.
+const LONG = Symbol('long');
+const withinMoment = (work, ms) => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => resolve(LONG), Math.max(0, ms));
+  work.then((value) => {
+    clearTimeout(timer);
+    resolve(value);
+  }, (error) => {
+    clearTimeout(timer);
+    reject(error);
+  });
+});
+
 // A page asked for in a tab of its own, which may be led to a sign-in and back: not a frame's,
 // and not what a page asks for itself. A browser too old to say so says it takes HTML.
 const isPage = (incoming) => incoming.method === 'GET' && (incoming.headers['sec-fetch-dest'] !== undefined
@@ -109,7 +122,9 @@ async function bodyOf(incoming) {
 // credential may do with `repository`, and `forgejoOrigin` where a browser signs in to it, as
 // the OAuth client `clientId`; without one, the preview is the pane's alone. `language`: the
 // interface language its own pages are in. `runner`, `dev`: runner.js's and dev-server.js's.
-export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null, clientId = null, language = 'en', repository, runner, dev, cookieName, now = Date.now, warn = console.error }) {
+// `waitsLong`: how long a page in a tab is waited for before it says that the preview is starting,
+// as the pane says it after as long.
+export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null, clientId = null, language = 'en', repository, runner, dev, cookieName, now = Date.now, waitsLong = WAITS_LONG, warn = console.error }) {
   const secure = new URL(origin).protocol === 'https:';
   const cookie = secure ? '__Host-konzilo-preview' : cookieName;
   // The moment a tab has chosen, which its toolbar writes, and a page's script may read.
@@ -264,9 +279,7 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     }
     // The pane is the editor's, which a Reviewer never opens.
     if (!access.writes) return answer(outgoing, 403, { message: 'Only someone who may write to this site has a preview beside the form.' }, forTheEditor);
-    // `starting`: true while the dev server is not ready, so that the pane's first page waits for
-    // it to start, which takes a while, and the pane can say so.
-    return answer(outgoing, 200, { lasts: SESSION_LIFE, starting: !dev.ready() }, { ...forTheEditor, 'Set-Cookie': opened(incoming, true) });
+    return answer(outgoing, 200, { lasts: SESSION_LIFE }, { ...forTheEditor, 'Set-Cookie': opened(incoming, true) });
   };
 
   // A browser back from Forgejo's sign-in: to the page it set out for, with a session, where its
@@ -477,8 +490,11 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
   };
 
   // A page asked for in a tab of its own, at the moment the tab has chosen, with what is saved
-  // read first, and the toolbar.
+  // read first, and the toolbar. A page not drawn within a moment of being asked for says that the
+  // preview is starting, as a page asked for while the dev server starts does, and loads itself
+  // again, by when the dev server has drawn it once and draws it again at once.
   const inTab = async (incoming, outgoing, held) => {
+    const began = performance.now();
     const url = new URL(incoming.url, origin);
     const { pathname } = url;
     const { path, asked: named } = momentIn(url);
@@ -510,7 +526,13 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       warn(`The preview did not start: ${error.message}`);
       return answer(outgoing, 503, { message: 'The preview did not start.' });
     }
-    const drawnPage = await pageAt(incoming, path, { moment, version, waits: false });
+    const drawing = pageAt(incoming, path, { moment, version, waits: false });
+    const drawnPage = await withinMoment(drawing, waitsLong - (performance.now() - began));
+    if (drawnPage === LONG) {
+      // Drawn all the same, and let go of.
+      drawing.then((late) => late?.stream?.destroy(), () => {});
+      return page(outgoing, 503, TAB_PAGES.starting, { refresh: LOOKS_AGAIN, headers: { ...more, 'Retry-After': String(LOOKS_AGAIN) } });
+    }
     if (drawnPage === null) return page(outgoing, 503, TAB_PAGES.preparing, { refresh: LOOKS_AGAIN, headers: { ...more, 'Retry-After': String(LOOKS_AGAIN) } });
     return answerDrawn(incoming, outgoing, drawnPage, toolbarFor, more);
   };

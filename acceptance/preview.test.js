@@ -506,22 +506,44 @@ describe('the live preview', () => {
     });
   }
 
-  // A fresh start of the preview, whose dev server the tests before have started, and a form opened
-  // and touched by nothing: the pane says the preview is starting, beside a busy indicator, and
-  // shows the page by itself once it is there, the words standing until the frame has drawn it.
-  const STARTING = 'The preview is starting';
+  // A fresh start of the preview, whose dev server the tests before have started: the service makes
+  // its first run over the site as it starts, and its dev server waits for someone to look, so that
+  // a form opened once that run is done shows its page within a few seconds. The pane says that it
+  // waits, beside a busy indicator, in longer words once the wait has lasted a moment, until the
+  // frame has drawn the page (ADR 0032).
+  const FIRST_RUN = /The preview made its first run over the site in (\d+\.\d) s\./g;
+  const WAITED = ['Opening the preview', 'The preview is starting'];
+  // Whether a dev server runs in the preview's container.
+  const devServerRuns = () => site.compose('exec', '-T', 'preview', 'node', '-e', `
+    const { readdirSync, readFileSync } = require('node:fs');
+    console.log(readdirSync('/proc').filter((name) => /^[0-9]+$/.test(name)).some((id) => {
+      try {
+        return id !== String(process.pid) && readFileSync(\`/proc/\${id}/cmdline\`, 'utf8').includes('.bin/astro');
+      } catch {
+        return false;
+      }
+    }));`).trim() === 'true';
   for (const engine of Object.keys(ENGINES)) {
     describe(`a fresh start, in ${engine}`, () => {
-      test('says the preview is starting until the page is drawn, with nothing blank between, and nothing done', async () => {
+      test('makes its first run as it starts, starts no dev server until a form is opened, then shows the page within a few seconds, saying that it waits until it is drawn', async () => {
         const session = await openEditor(engine, site);
         try {
           const { page } = session;
           await signIn(session, site);
+          const runsBefore = [...site.compose('logs', '--no-log-prefix', 'preview').matchAll(FIRST_RUN)].length;
           site.compose('restart', 'preview');
           for (let tries = 0; (await fetchAgain(`${site.origin.preview}/_konzilo/preview/health`).catch(() => null))?.status !== 200; tries += 1) {
             assert.ok(tries < 120, 'the preview stands again');
             await page.waitForTimeout(500);
           }
+          let runs = [];
+          for (let tries = 0; runs.length <= runsBefore; tries += 1) {
+            assert.ok(tries < 240, 'the preview makes its first run');
+            await page.waitForTimeout(500);
+            runs = [...site.compose('logs', '--no-log-prefix', 'preview').matchAll(FIRST_RUN)];
+          }
+          assert.equal(devServerRuns(), false, 'no dev server before anyone looks');
+          const opened = Date.now();
           await openPost(page);
           // What the pane shows at each frame the browser draws: its words that it waits, the busy
           // indicator beside them, the region of the page marked busy, and whether the frame
@@ -548,14 +570,22 @@ describe('the live preview', () => {
               if (!frame || !drawn.has(frame)) view.requestAnimationFrame(sample);
             };
             sample();
-          }, ['Opening the preview', STARTING]);
-          await paneOf(page).getByRole('status').filter({ hasText: STARTING }).waitFor({ timeout: ON_THE_PAGE });
-          await frameOf(page).getByRole('heading', { level: 1, name: POST }).waitFor({ timeout: 240_000 });
+          }, WAITED);
+          await frameOf(page).getByRole('heading', { level: 1, name: POST }).waitFor({ timeout: ON_THE_PAGE });
+          const shownAfter = (Date.now() - opened) / 1000;
+          console.log(`# ${engine}: first run ${runs.at(-1)[1]} s at the start; the page shown ${shownAfter.toFixed(1)} s after the form was opened`);
+          assert.ok(shownAfter < 8, `the page shown within a few seconds, not ${shownAfter.toFixed(1)} s`);
           const samples = await paneOf(page).locator('body').evaluate((body) => body.ownerDocument.defaultView.konziloSamples);
           assert.ok(samples.length > 1, 'frames were sampled');
           assert.deepEqual(samples.filter(({ note, drawn }) => !note && !drawn), [], 'nothing blank between the words and the page');
           assert.deepEqual(samples.filter(({ note, indicator, busy }) => note && (!indicator || !busy)), [], 'busy while the words stand');
-          await paneOf(page).getByText(STARTING).waitFor({ state: 'detached', timeout: ON_THE_PAGE });
+          for (const said of WAITED) await paneOf(page).getByText(said).waitFor({ state: 'detached', timeout: ON_THE_PAGE });
+          // A later form shows its page within about a second.
+          await page.goto(`${site.origin.admin}/#/collections/articles`);
+          const later = Date.now();
+          await openPost(page, ARTICLE_TITLE);
+          await frameOf(page).getByRole('heading', { level: 1, name: ARTICLE_TITLE }).waitFor({ timeout: ON_THE_PAGE });
+          console.log(`# ${engine}: a later form's page shown ${((Date.now() - later) / 1000).toFixed(1)} s after it was opened`);
         } finally {
           await session.browser.close();
         }

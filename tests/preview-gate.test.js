@@ -28,6 +28,10 @@ const CODES = { 'code-writer': 'oauth.may-write', 'code-reviewer': 'oauth.may-re
 // was last asked, for what is not a page of its own.
 const CHECK_EVERY = 10 * 60 * 1000;
 const SESSION_LIFE = 60 * 60 * 1000;
+// The moment after which a page in a tab says the preview is starting, short here, and how long a
+// slow page takes to draw, well past it.
+const WAITS_LONG = 200;
+const SLOW_DRAW = 600;
 // A code that reaches Forgejo while it does not answer.
 const DOWN = 'code-while-down';
 // A page of the site, as the dev server answers it, and what shows that it is there.
@@ -64,6 +68,8 @@ describe('the preview\'s gate', () => {
   let takeFails;
   let startFails;
   let ready;
+  // How many of the next draws of /slow/ take SLOW_DRAW.
+  let slowDraws;
   let exchanged;
   let removed;
   // The runner's refreshes, whether one breaks, whether it breaks when asked what a page is built
@@ -166,6 +172,15 @@ describe('the preview\'s gate', () => {
         halfway.rest = () => outgoing.end(LARGE[1]);
         return undefined;
       }
+      // A page whose first draws take a while, as a dev server's first page of a kind does.
+      if (incoming.url === '/slow/' && slowDraws > 0) {
+        slowDraws -= 1;
+        setTimeout(() => {
+          outgoing.writeHead(200, { 'Content-Type': 'text/html' });
+          outgoing.end(A_PAGE);
+        }, SLOW_DRAW);
+        return undefined;
+      }
       if (incoming.url === '/style.css') {
         outgoing.writeHead(200, { 'Content-Type': 'text/css' });
         return outgoing.end('p { color: red; }');
@@ -195,6 +210,7 @@ describe('the preview\'s gate', () => {
       repository: 'a/source',
       cookieName: 'a_preview',
       now: () => clock,
+      waitsLong: WAITS_LONG,
       warn: (message) => warned.push(message),
       runner: {
         problem: ({ path } = {}) => (path === 'wrong' ? 'not a path' : null),
@@ -263,6 +279,7 @@ describe('the preview\'s gate', () => {
     takeFails = false;
     startFails = false;
     ready = true;
+    slowDraws = 0;
     exchanged = [];
     removed = false;
     refreshes = 0;
@@ -542,6 +559,27 @@ describe('the preview\'s gate', () => {
       assert.deepEqual(asked, []);
       ready = true;
       const shown = await visit('/a-page/', held);
+      assert.equal(shown.status, 200);
+      assert.ok(showsThePage(await shown.text()));
+    });
+
+    // A page the dev server takes long to draw, as its first of a kind after it starts, says what
+    // a start says, so that a long wait has the same words whatever the dev server's state.
+    test('says a page the dev server answers but takes more than a moment to draw is starting, as at a start, and shows it once drawn', async () => {
+      const { back } = await signInAs('/', 'code-writer');
+      const held = pairOf(back, 'a_preview=');
+      slowDraws = 1;
+      const notice = await visit('/slow/', held);
+      assert.equal(notice.status, 503);
+      assert.equal(notice.headers.get('retry-after'), '2');
+      const page = await notice.text();
+      assert.ok(page.includes(text('sv', 'previewTab.startingTitle')));
+      assert.ok(page.includes(text('sv', 'previewTab.starting')));
+      assert.match(page, /<meta http-equiv="refresh" content="2">/);
+      await new Promise((resolve) => {
+        setTimeout(resolve, SLOW_DRAW);
+      });
+      const shown = await visit('/slow/', held);
       assert.equal(shown.status, 200);
       assert.ok(showsThePage(await shown.text()));
     });
@@ -1055,13 +1093,6 @@ describe('the preview\'s gate', () => {
   test('starts the dev server when someone opens an entry', async () => {
     await signedIn();
     assert.equal(starts, 1);
-  });
-
-  test('tells the pane whether its first page waits for the dev server to start', async () => {
-    ready = false;
-    assert.equal((await (await signedIn()).json()).starting, true);
-    ready = true;
-    assert.equal((await (await signedIn()).json()).starting, false);
   });
 
   test('the pane is asked again for its credential at intervals', async () => {

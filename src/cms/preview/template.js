@@ -60,13 +60,10 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
   return function KonziloPreview({ entry, document: paneDocument, window: paneWindow }) {
     const React = globalThis.__SVELTIA_CMS_REACT__;
     const { createElement: h } = React;
-    const [state, setState] = React.useState({ phase: 'opening', address: null, refusals: [], leads: null, stopped: null, moment: null });
+    const [state, setState] = React.useState({ phase: 'opening', address: null, refusals: [], leads: null, stopped: null, moment: null, waited: false });
     // Whether the frame has drawn its first page, until when the pane says it is waiting, so that
     // nothing blank stands between those words and the page.
     const [drawn, setDrawn] = React.useState(false);
-    // Whether the preview's dev server has been starting, which the words waiting say till then.
-    const started = React.useRef(false);
-    if (state.phase === 'starting') started.current = true;
     const [size, setSize] = React.useState({ width: WIDTH, height: 800 });
     const holder = React.useRef(null);
     const shown = React.useRef(null);
@@ -145,8 +142,9 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
     if (state.phase === 'off') notes.push({ key: 'off', role: 'alert', look: NOTE, text: say('preview.off') });
     if (state.refusals.length > 0) notes.push({ key: 'refused', role: 'alert', look: NOTE, text: say(state.address === null ? 'preview.refusedNoPage' : 'preview.refused'), items: state.refusals.map((refusal) => ({ key: `${refusal.field?.name ?? refusal.field}:${refusal.name ?? refusal.reason}`, text: refusalShown(refusal) })) });
     if (state.leads !== null) notes.push({ key: 'leads', role: 'status', look: QUIET, text: state.leads.loop ? say('preview.leadsRound', state.leads) : say('preview.leads', state.leads) });
-    const waiting = state.phase === 'opening' || state.phase === 'starting' || (state.phase === 'shown' && state.address !== null && !drawn && !away);
-    if (waiting) notes.push({ key: 'waiting', role: 'status', look: QUIET, busy: true, text: say(started.current ? 'preview.starting' : 'preview.opening') });
+    // Waiting for the first page, in longer words once it has taken more than a moment.
+    const waiting = state.phase === 'opening' || (state.phase === 'shown' && state.address !== null && !drawn && !away);
+    if (waiting) notes.push({ key: 'waiting', role: 'status', look: QUIET, busy: true, text: say(state.waited ? 'preview.starting' : 'preview.opening') });
     if (state.phase === 'shown' && state.address === null && state.refusals.length === 0 && state.leads === null) notes.push({ key: 'none', role: 'status', look: QUIET, text: say('preview.noPage') });
     const passing = state.stopped ? { text: stoppedWords(state.stopped), look: PASSING } : null;
 
@@ -172,7 +170,10 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
       src: `${origin}${atMoment(state.address, state.moment)}`,
       sandbox: SANDBOX,
       style: { display: 'block', border: 0, width: Math.max(WIDTH, size.width), height: size.height / scale, transform: `scale(${scale})`, transformOrigin: '0 0', background: '#fff' },
-      onLoad: () => setDrawn(true),
+      onLoad: () => {
+        setDrawn(true);
+        client.current.drawn();
+      },
     });
     const noteIn = ({ key, role, look, text, items, busy }) => (items
       ? h('div', { key, role, style: look }, text, h('ul', { style: { margin: '4px 0 0', paddingInlineStart: 20 } }, items.map((item) => h('li', { key: item.key }, item.text))))

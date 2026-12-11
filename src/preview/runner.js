@@ -6,6 +6,7 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join, relative } from 'node:path';
 
 import { pageLanguage } from '../astro/languages.js';
@@ -31,6 +32,10 @@ const KEPT = 15 * 60 * 1000;
 // library commits it at once, and the draft that names it comes right after.
 const JUST_UPLOADED = 1000;
 const NAMED_IMAGE = /\/media\/([^\s)"'>?#\\]+)/g;
+// How many masters are made at once: a few, as the machine has room for, so that the first run of
+// a site with many images is a matter of seconds, while their originals, up to 30 MB each, stay
+// few in memory.
+const MASTERS_AT_ONCE = Math.min(4, availableParallelism());
 
 // The IDs a draft at `path` names, `fields` its form's values, its body among them: each document
 // its fields of kind `document` name, each post its fields of the type `post` choose, and whatever
@@ -172,7 +177,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     if (images.key === key) return images.of;
     const media = join(content, 'media');
     const masters = new Map(walk(media).map((path) => [relative(media, path), () => readFileSync(path)]));
-    images = { key, of: await imagesOf(originals, masters) };
+    images = { key, of: await imagesOf(originals, masters, { atOnce: MASTERS_AT_ONCE }) };
     return images.of;
   };
 
@@ -420,6 +425,23 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       });
     },
   };
+}
+
+// The preview's first run over the site, as it stands now, made as its service starts and before
+// anyone looks, so that the first form opened waits for the dev server's start alone (ADR 0032):
+// the source fetched, the originals' masters made, the intake run and the content folder written,
+// as runner.show() does them. A draft or a page asked for meanwhile waits for it in turn, rather
+// than making it again. How long it took is told by `told`; a run that breaks is told by `warn`,
+// and the next one shown, as the dev server's start asks for, makes it again. Never rejects.
+export async function firstRun(runner, { told = console.log, warn = console.error, clock = () => performance.now() } = {}) {
+  const began = clock();
+  try {
+    await runner.show(null);
+  } catch (error) {
+    warn(`The preview could not make its first run over the site, and makes it when someone looks: ${error.message}`);
+    return;
+  }
+  told(`The preview made its first run over the site in ${((clock() - began) / 1000).toFixed(1)} s.`);
 }
 
 // The runs of a preview whose gate stands before the site's code is prepared, as the preview's

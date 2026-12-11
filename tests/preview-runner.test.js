@@ -12,7 +12,7 @@ import { parse } from 'yaml';
 import { runnerStandIn } from '../acceptance/lib/runner.js';
 import { keyOfPath } from '../src/format/write.js';
 import { draftFile, pathProblem, unsavedImage } from '../src/preview/draft.js';
-import { previewRunner } from '../src/preview/runner.js';
+import { firstRun, previewRunner } from '../src/preview/runner.js';
 import { gitSource } from '../src/preview/source.js';
 import { siteDescription } from '../src/site-description.js';
 import { namedImages, run, sourcePost, written } from './lib/intake.js';
@@ -660,6 +660,35 @@ describe('the runs', () => {
     });
     await preview.take({ path: 'pages/one.md', fields: { title: 'One', body: '![A](/media/used.webp)' } });
     assert.deepEqual(imageRuns, [['media/used.webp']]);
+  });
+
+  // The preview's service makes its first run as it starts, before anyone looks, so that the first
+  // form opened waits for its dev server alone (ADR 0032).
+  test('makes its first run over the site as the service starts, which a draft taken meanwhile waits for rather than making again', async () => {
+    const preview = runner();
+    const told = [];
+    const first = firstRun(preview, { told: (line) => told.push(line), warn: (line) => told.push(line) });
+    const draft = preview.take({ path: 'pages/one.md', fields: { title: 'One' } });
+    await first;
+    assert.match(read('pages/live.md'), /title: "Live"/);
+    assert.equal((await draft).address, '/pages/one/');
+    assert.equal(imageRuns.length, 1, 'the originals are read once');
+    assert.deepEqual(await preview.show(null), { changed: true }, 'the draft goes in after the first run');
+    assert.equal(told.length, 1);
+    assert.match(told[0], /^The preview made its first run over the site in \d+\.\d s\.$/);
+  });
+
+  test('tells of a first run that breaks, which the next one shown makes again', async () => {
+    const preview = runner();
+    const real = files;
+    files = null;
+    const warned = [];
+    await firstRun(preview, { told: () => assert.fail('nothing to tell of'), warn: (line) => warned.push(line) });
+    assert.equal(warned.length, 1);
+    assert.match(warned[0], /^The preview could not make its first run over the site, and makes it when someone looks: /);
+    files = real;
+    await preview.show(null);
+    assert.match(read('pages/live.md'), /title: "Live"/);
   });
 
   test('checks what it is given before anything runs', () => {

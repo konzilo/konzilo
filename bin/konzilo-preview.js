@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The preview container's one program (ADR 0032): the gate, which stands at once, and behind
-// it the runs of the intake and Astro's dev server, which wait until someone opens an entry or
-// a page.
+// it the runs of the intake, the first of which it makes once the site's code is prepared, and
+// Astro's dev server, which waits until someone opens an entry or a page.
 // It takes its settings from the environment, as Compose gives them, and finds Forgejo, its
 // credentials and the folder it works in where the arrangement says (src/arrangement.js), by
 // default the container's own. The dev server gets none of this environment, and the credential
@@ -16,7 +16,7 @@ import { prepareSiteCode } from '../src/site-code.js';
 import { readSiteDescriptionWithoutTakenComponents, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 import { devServer } from '../src/preview/dev-server.js';
 import { previewGate } from '../src/preview/gate.js';
-import { runnerOncePrepared } from '../src/preview/runner.js';
+import { firstRun, runnerOncePrepared } from '../src/preview/runner.js';
 import { gitSource } from '../src/preview/source.js';
 import { purgeMarks, purgeRecordReader } from '../src/purge/mark.js';
 
@@ -87,7 +87,9 @@ const source = gitSource({
 // intake, once the site's code is prepared, with the components it takes.
 const described = readSiteDescriptionWithoutTakenComponents(`/site/${SITE_DESCRIPTION_FILE}`);
 const runner = runnerOncePrepared({ described, prepared, folder: SITE_FOLDER, source, content: `${SITE_FOLDER}/content`, adminHost, publicHosts: [new URL(siteOrigin).host] });
-runner.ready.catch((error) => console.error(`The preview could not read the site: ${error.message}`));
+// The first run over the site as it stands now, made once the site's code is prepared, while the
+// dev server waits for someone to look (ADR 0032).
+runner.ready.then(() => firstRun(runner), (error) => console.error(`The preview could not read the site: ${error.message}`));
 
 const dev = devServer({
   root: SITE_FOLDER,
