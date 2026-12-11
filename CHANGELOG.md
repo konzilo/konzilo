@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
-- A site that `new-site` makes resolves `css-what` 8.1.0, past three advisories in 7.0.0 (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff), through the core's SVGO and Astro's alike, and its repository raises no alert for them. npm reads overrides from a site's own `package.json` alone, so the template now carries the core's two, `css-what` 8.1.0 and `css-select` 7.0.0, held equal to the core's by a test. A site made before keeps 7.0.0 until its developer adds the same two to its `package.json` and installs again. Thomas may veto: the two overrides alone in the template, not the core's `katex`, which no site reaches through the core; their versions written in the template, as the core's are, rather than filled in by `new-site` from the core's.
+- A site that `new-site` makes resolves `css-what` 8.1.0, past three advisories in 7.0.0 (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff), through the core's SVGO and Astro's alike, and its repository raises no alert for them. npm reads overrides from a site's own `package.json` alone, so the template carries the core's two, `css-what` 8.1.0 and `css-select` 7.0.0, held equal to the core's by a test. A site whose `package.json` lacks the two resolves 7.0.0 until its developer adds them and installs again. Thomas may veto: the two overrides alone in the template, not the core's `katex`, which no site reaches through the core; their versions written in the template, as the core's are, rather than filled in by `new-site` from the core's.
 
 ## [0.37.0] – 2026-12-10
 
