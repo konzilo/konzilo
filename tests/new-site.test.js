@@ -111,6 +111,19 @@ describe('new-site', () => {
     }
   });
 
+  // npm reads overrides from the root package alone, so the core's own do not reach a site. The
+  // template carries those that keep a site past an advisory, held equal to the core's, to be
+  // raised and dropped together: css-what and css-select, until an svgo release asks for
+  // css-what 8.1.0 or later itself.
+  test('gives the site the core\'s overrides of css-what and css-select', () => {
+    const own = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).overrides ?? {};
+    const pinned = JSON.parse(readFileSync(join(site, 'package.json'), 'utf8')).overrides ?? {};
+    for (const name of ['css-what', 'css-select']) {
+      assert.ok(own[name], `the core overrides ${name}`);
+      assert.equal(pinned[name], own[name], name);
+    }
+  });
+
   test('gives the site its own ports, the same every time, a local mailbox, and points Compose at this core', () => {
     const settings = readFileSync(join(site, '.env'), 'utf8');
     const port = (key) => Number(new RegExp(`^KONZILO_PORT_${key}=(\\d+)$`, 'm').exec(settings)[1]);
@@ -352,6 +365,12 @@ describe('new-site --release', () => {
     assert.equal(locked.resolved, `file:vendor/${file}`);
     assert.match(locked.integrity, /^sha512-/);
     assert.equal(existsSync(join(site, 'node_modules/@kntnt/konzilo/tests')), false, 'the package, not the checkout');
+    // Only css-what 8.1.0 or later, past three advisories in 7.0.0 (GHSA-4x64-245j-54h4,
+    // GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff), through the core's svgo and Astro's alike.
+    const listed = run('npm', ['ls', 'css-what', '--all', '--parseable', '--long'], site);
+    const versions = [...listed.stdout.matchAll(/:css-what@(\d+)\.(\d+)\.(\d+)/g)].map(([, ...parts]) => parts.map(Number));
+    assert.ok(versions.length > 0, listed.stdout);
+    for (const [major, minor] of versions) assert.ok(major > 8 || (major === 8 && minor >= 1), listed.stdout);
     const built = run('npm', ['run', 'build'], site);
     assert.equal(built.status, 0, `${built.stdout}\n${built.stderr}`);
     assert.match(readFileSync(join(site, 'dist/index.html'), 'utf8'), /The Gentle Garden/);
