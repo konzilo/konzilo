@@ -4,7 +4,7 @@
 
 ## Decision
 
-- **A task list is a list.** An item may begin with GFM's box, `[ ] ` or `[x] `, after its marker, in a bulleted or a numbered list, and a list may hold tasks and plain items both. The model keeps each item's box, ticked, unticked or none, and writes it back exactly. A plain item whose text begins as a box would is written with its brackets escaped, as before. The site shows a task with a checkbox the visitor cannot change, as the reader renders it, and its Markdown alternate keeps the box.
+- **A task list is a list.** An item may begin with GFM's box, `[ ] ` or `[x] `, after its marker, in a bulleted or a numbered list, and a list may hold tasks and plain items both. The model keeps each item's box, ticked, unticked or none, and writes it back exactly. A plain item whose text begins as a box would is written with its brackets escaped, so that it stays a plain item. The site shows a task with a checkbox the visitor cannot change, as the reader renders it, and its Markdown alternate keeps the box.
 - **A list's item may hold an image,** or an image that is a link: `image` is among a list's inline elements in the rule data. It resolves to its master as a figure does, with the same reasons and warnings, at the item's path. It never goes without alt text, as ADR 0022 has it, and a linked image's refusal says that the alt text names the link.
 - **Nowhere else.** A paragraph's text, a quote and a table still refuse an image that does not stand alone as a figure.
 
