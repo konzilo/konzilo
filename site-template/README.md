@@ -125,6 +125,8 @@ The core names the one Astro it runs with, so where the release raises Astro, as
 
 What the site template gained between the two releases, the changelog says; a raised pin does not bring it.
 
+npm reads `overrides` from the site's own `package.json` alone, never from the core's, so the template carries those of the core's that keep a site past an advisory, `css-what` and `css-select` for now, held equal to the core's. Where a release's changelog raises or drops one, raise or drop the site's with it.
+
 **In Compose,** such a site runs from a checkout of the core at the same tag, since Compose builds its images from the core's source and the package holds no `compose/`. `new-site` names the checkout it ran from, in `.env`'s `KONZILO_CORE` and the two paths in `compose.yaml`. On another machine, or after raising the pin, clone the core at the pinned tag, `git clone --branch vX.Y.Z https://github.com/konzilo/konzilo.git`, and name that folder in those three places.
 
 ## A site brought from an archive
