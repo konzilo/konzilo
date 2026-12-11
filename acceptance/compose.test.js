@@ -501,7 +501,7 @@ describe('a site in Compose', () => {
         await page.getByRole('radio', { name: 'Publishing' }).click();
         await page.getByRole('row', { name: new RegExp(title) }).getByText('Live on the site.').waitFor({ timeout: 30_000 });
         await openArticle(page, title);
-        const link = page.getByRole('link', { name: 'Show the page ↗', exact: true });
+        const link = page.getByRole('link', { name: 'Show the page ↗ (opens in a new tab)', exact: true });
         assert.equal(await link.getAttribute('href'), `${site.origin.site}${addressOf(saved.text)}`);
         assert.equal(await page.locator('section.field[data-key-path="publishing"]').count(), 0, 'with no publishing row in its form');
         assert.doesNotMatch((await fileNamed('articles', title)).text, /publishing/, 'and nothing of it in the file');

@@ -2,8 +2,9 @@
 // for in what it drew.
 
 // A React of a few lines: elements as plain objects, a component's own elements drawn in place,
-// and the hooks `useState` and `useEffect`, each held by the order it is called in, as a page
-// whose components are drawn in the same order each time calls them.
+// and the hooks `useState`, `useRef` and `useEffect`, each held by the order it is called in, as a
+// page whose components are drawn in the same order each time calls them. A ref is never set,
+// since nothing is drawn in a document: it holds what it was first given.
 export function aReact() {
   const slots = [];
   const effects = [];
@@ -19,6 +20,12 @@ export function aReact() {
         slots[slot] = typeof next === 'function' ? next(slots[slot]) : next;
         changed = true;
       }];
+    },
+    useRef(first) {
+      const slot = at;
+      at += 1;
+      if (!(slot in slots)) slots[slot] = { current: first };
+      return slots[slot];
     },
     useEffect(run, keys) {
       const slot = at;

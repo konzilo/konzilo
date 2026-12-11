@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The link to a post's page on the *Publishing* page, *Show the page*, and the one beside the slug in a post's form, *Show the page ↗*, say to a screen reader that they open a new tab, as the link to the local mailbox does: their words are followed by *(opens in a new tab)*, *(öppnas i en ny flik)* in Swedish, which a screen reader reads and the eye does not (WCAG G201). Both still open the page in a new tab, which keeps the editor's place, and look as they did. Every link of the editor's own that opens a new tab now says so; a link written in a body opens one only where its editor ticks *Open in new tab*, as before (ADR 0031). Thomas may veto: the link beside the slug keeping its look as a button, its note unseen.
+
 ## [0.37.0] – 2026-12-10
 
 ### Added
