@@ -62,13 +62,13 @@ test('shows the editor\'s own pages in the switcher in six groups, after Sveltia
   assert.deepEqual(groups.map(({ heading, items }) => [heading, items.map(({ key }) => key.slice('pages/'.length))]), [
     ['Publishing', ['publishing', 'shares', 'deleted']],
     ['Forms', ['submissions', 'mail', 'personal-data']],
-    ['Addresses and search', ['redirects', 'not-found', 'searches-without-results']],
+    ['Addresses and searches', ['redirects', 'not-found', 'searches-without-results']],
     ['Data', ['datasets', 'feeds', 'sources']],
     ['Privacy', ['privacy-texts', 'consent-records', 'violations', 'purge-passage']],
     ['People', ['users']],
   ]);
   useInterfaceLanguage('sv');
-  assert.deepEqual(switcherPages(EVERY_PAGE.map((id) => switcherItem(`pages/${id}`))).groups.map(({ heading }) => heading), ['Publicering', 'Formulär', 'Adresser och sök', 'Data', 'Integritet', 'Personer']);
+  assert.deepEqual(switcherPages(EVERY_PAGE.map((id) => switcherItem(`pages/${id}`))).groups.map(({ heading }) => heading), ['Publicering', 'Formulär', 'Adresser och sökningar', 'Data', 'Integritet', 'Personer']);
 });
 
 test('gives the first nine pages of the switcher, in the order shown, Sveltia\'s keys Alt+1 to Alt+9, and the rest none', () => {
@@ -86,7 +86,7 @@ test('leaves out of the switcher a group with no page a person may open, and kee
   assert.deepEqual(rest.map(({ key }) => key), ['collections', 'pages/elsewhere', 'menu']);
   assert.deepEqual(groups.map(({ name, items }) => [name, items.map(({ key }) => key)]), [
     ['publishing', ['pages/publishing', 'pages/deleted']],
-    ['addresses-and-search', ['pages/redirects', 'pages/not-found']],
+    ['addresses-and-searches', ['pages/redirects', 'pages/not-found']],
     ['data', ['pages/feeds']],
   ]);
 });
