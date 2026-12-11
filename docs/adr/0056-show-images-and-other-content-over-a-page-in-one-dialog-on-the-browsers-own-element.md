@@ -18,7 +18,7 @@
 
 - A `<dialog>` has what a modal library was for: a page a screen reader and a keyboard cannot leave, and the focus back where it came from. A library would now mostly add weight.
 - The stepping needs no code at all in the three engines, so the code that remains is short, and a failure in it leaves a working page.
-- Writing the markup at the build keeps the page's script out of the way until it is needed, and the body's HTML as it has been.
+- Writing the markup at the build keeps the page's script out of the way until it is needed, and leaves every other byte of the body's HTML alone.
 - Later uses need no second mechanism: a form, a text or a player is another thing for the shell to hold.
 
 ## Considered and rejected
