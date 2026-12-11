@@ -207,7 +207,7 @@ const menu = (takes, blocks, components) => {
   const headings = takes('heading') ? {} : null;
   const item = (name) => ({ label: say(name) });
   return {
-    // In the margin before the text box, level with its block.
+    // Before the text, over the form's margin and the text's padding, level with its block.
     blockHandle: handlePlace,
     textGroup: {
       label: say('body.textGroup'),

@@ -77,13 +77,40 @@
   resize: vertical;
 }
 
-/* The text box holds the text alone. The block handle, two buttons of 32 px with 2 px between,
-   stands in the margin before it, 6 px from its edge (crepe.js), so the box starts that far in. */
+/* The field lines up with the form's other fields: Sveltia sets each control in by the width of
+   its focus ring, and the field's frame, its bar and its Markdown stand where theirs do. */
+.konzilo-body {
+  margin-inline: var(--sui-focus-ring-width, 0);
+}
+
+/* The text box holds the text alone. The block handle floats over the room before its text
+   (handle.js), and the box keeps no margin of its own for it. */
 .konzilo-body-visual {
-  --konzilo-handle-room: 72px;
-  margin-left: var(--konzilo-handle-room);
   border: 1px solid #a8a8a8;
   border-radius: 4px;
+}
+
+/* The block handle's two buttons, *add* above *drag*, each the least target a pointer may be
+   given (WCAG 2.5.8), 24 px, so that they fit in the room between the form's edge and the text's
+   first letter: the form's margin, the frame and the text's padding. */
+.milkdown .milkdown-block-handle {
+  flex-direction: column;
+  gap: 2px;
+}
+
+.milkdown .milkdown-block-handle .operation-item {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+.milkdown .milkdown-block-handle .operation-item svg {
+  width: 20px;
+  height: 20px;
 }
 
 /* The same room on either side of the text, and about three of its lines at the least, from where
