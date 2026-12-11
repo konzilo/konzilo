@@ -6,9 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The group of *Redirects*, *Addresses not found* and *Searches without results* in the bar at the top of the editor, and under its heading in the editor's menu on a small screen, is named *Addresses and searches*, *Adresser och sökningar* in Swedish, as it holds searches, not a search function (ADR 0092).
+
 ### Fixed
 
 - The link to a post's page on the *Publishing* page, *Show the page*, and the one beside the slug in a post's form, *Show the page ↗*, say to a screen reader that they open a new tab, as the link to the local mailbox does: their words are followed by *(opens in a new tab)*, *(öppnas i en ny flik)* in Swedish, which a screen reader reads and the eye does not (WCAG G201). Both still open the page in a new tab, which keeps the editor's place, and look as they did. Every link of the editor's own that opens a new tab now says so; a link written in a body opens one only where its editor ticks *Open in new tab*, as before (ADR 0031). Thomas may veto: the link beside the slug keeping its look as a button, its note unseen.
+
+### Security
+
+- A site that `new-site` makes resolves `css-what` 8.1.0, past three advisories in 7.0.0 (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff), through the core's SVGO and Astro's alike, and its repository raises no alert for them. npm reads overrides from a site's own `package.json` alone, so the template now carries the core's two, `css-what` 8.1.0 and `css-select` 7.0.0, held equal to the core's by a test. A site made before keeps 7.0.0 until its developer adds the same two to its `package.json` and installs again. Thomas may veto: the two overrides alone in the template, not the core's `katex`, which no site reaches through the core; their versions written in the template, as the core's are, rather than filled in by `new-site` from the core's.
 
 ## [0.37.0] – 2026-12-10
 
