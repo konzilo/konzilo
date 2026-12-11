@@ -1,7 +1,9 @@
-// The block handle (ADR 0030): Crepe's, standing in the margin before the field's text box, level
-// with its block, so that the box holds the text alone. It shows for the block under the pointer,
-// as Crepe has it, and for the block the cursor is in, as on a touch screen, where nothing hovers;
-// it goes once neither the pointer is over the field nor the cursor in it.
+// The block handle (ADR 0030): Crepe's two buttons, *add* above *drag*, standing in the room
+// between the form's edge and the field's text, over the form's margin, the frame and the text's
+// padding, its top level with its block, so that the field lines up with the form's other fields
+// and the handle covers no letter. It shows for the block under the pointer, as Crepe has it, and
+// for the block the cursor is in, as on a touch screen, where nothing hovers; it goes once neither
+// the pointer is over the field nor the cursor in it.
 //
 // Crepe's block service is what knows the block a handle is for, and moves and adds from it: the
 // cursor's block is handed to it as the pointer's is, by the height of a point on it.
@@ -10,17 +12,19 @@ import { blockServiceInstance } from '@milkdown/kit/plugin/block';
 import { NodeSelection, Plugin, PluginKey } from '@milkdown/kit/prose/state';
 import { $prose } from '@milkdown/kit/utils';
 
-// Between the handle and the box's edge; field.css gives the box the margin the handle takes.
-const GAP = 6;
+// Between the handle and the text's first letter.
+const GAP = 4;
 // How long the pointer may be off the field, crossing from the text to the handle, before the
 // handle goes.
 const LEAVING = 400;
 
-// Where the handle stands: before the box, `.konzilo-body-visual`, at the height of its block.
+// Where the handle stands: before the text, where its padding starts it, whatever block, at
+// whatever depth, it is for, and its top at its block's, however short the block.
 export const handlePlace = {
   getOffset: () => GAP,
+  getPlacement: () => 'left-start',
   getPosition: ({ active, editorDom }) => {
-    const { left } = (editorDom.closest('.konzilo-body-visual') ?? editorDom).getBoundingClientRect();
+    const left = editorDom.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(editorDom).paddingLeft);
     const { top, bottom, height } = active.el.getBoundingClientRect();
     return { x: left, y: top, left, right: left, top, bottom, width: 0, height };
   },

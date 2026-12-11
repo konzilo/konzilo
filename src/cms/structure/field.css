@@ -72,7 +72,8 @@
 .konzilo-tree-add select { font: 13px var(--sui-font-family-default, system-ui, sans-serif); padding: 4px 6px; border: 1px dashed var(--sui-control-border-color); border-radius: 5px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); cursor: pointer; max-width: 100%; }
 .konzilo-tree-source { width: 100%; min-height: 620px; margin-top: 8px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--sui-control-foreground-color); background: var(--sui-control-background-color); border: 1px solid var(--sui-control-border-color); border-radius: 6px; padding: 10px; white-space: pre; overflow: auto; tab-size: 2; }
 .konzilo-tree-problem { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--sui-warning-background-color); color: var(--sui-warning-foreground-color); font-size: 13px; }
-.konzilo-tree-body .konzilo-body { border: 1px solid var(--sui-control-border-color); border-radius: 5px; }
+/* The body field lines up with the item's other fields, its frame its own. */
+.konzilo-tree-body .konzilo-body { margin-inline: 0; }
 .konzilo-tree-form .konzilo-body-source[hidden] { display: none; }
 .konzilo-tree-form label[hidden] { display: none; }
 .konzilo-tree-body .ProseMirror { font-size: 15px !important; }

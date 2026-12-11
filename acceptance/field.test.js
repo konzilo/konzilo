@@ -592,17 +592,22 @@ describe('the body field, alone', () => {
       assert.equal(scrolls, false);
     });
 
-    test('the handle stands outside the box, level with the block under the pointer', async () => {
+    test('the handle stands before the text, covering no letter, its top level with the block under the pointer', async () => {
       for (const [body, block] of BLOCKS) {
         await call('open', `Before\n\n${body}`);
         const target = page.locator(`.ProseMirror ${block}`).first();
         await target.hover();
         // The block at the top of the body it stands in, which for a table is Crepe's frame round it.
         const top = target.locator('xpath=ancestor-or-self::*[parent::*[contains(concat(" ", @class, " "), " ProseMirror ")]]');
-        const [handle, frame, place] = await Promise.all([shownHandle(), page.locator('.konzilo-body-visual').boundingBox(), top.boundingBox()]);
-        assert.ok(handle.x + handle.width <= frame.x - 2, `${body}: the handle ends ${frame.x - handle.x - handle.width} px before the box`);
+        const [handle, place] = await Promise.all([shownHandle(), top.boundingBox()]);
+        const letters = await target.evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return range.getBoundingClientRect().left;
+        });
+        assert.ok(handle.x + handle.width <= letters, `${body}: the handle ends ${letters - handle.x - handle.width} px before the text`);
         assert.ok(handle.x >= 0, `${body}: the handle starts at ${handle.x}`);
-        level(handle, place, body);
+        assert.ok(Math.abs(handle.y - place.y) <= 2, `${body}: the handle's top ${handle.y - place.y} px from its block's`);
       }
     });
 
@@ -4207,6 +4212,122 @@ describe('a block\'s handle in Sveltia', () => {
         await page.mouse.up();
         await page.locator('.milkdown-slash-menu[data-show="true"]').waitFor({ timeout: 2000 });
         assert.equal(await editor.locator('> p').count(), 3, 'with a new block to fill');
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
+// The body field lines up with the form's other fields, and its block handle floats in the room
+// between the pane's edge and the text, over the form's margin, the field's frame and the text's
+// padding (ADR 0030): in each engine and at each size the editor is used at, in a page's form and
+// in a paragraph of the structure field.
+describe('the body field\'s frame and handle in Sveltia\'s form', () => {
+  const SIZES = [[1600, 900], [1280, 800], [1024, 768]];
+
+  // Where a frame's left and right edges stand.
+  const edges = (locator) => locator.evaluate((element) => {
+    const { left, right } = element.getBoundingClientRect();
+    return { left, right };
+  });
+  // The handle beside the block under the pointer, once it has slid there, its buttons and the
+  // pane it stands in, with where the text's first letter in the field starts.
+  const handleBeside = async (page, block) => {
+    await block.hover();
+    const items = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
+    await items.nth(1).waitFor();
+    await page.waitForTimeout(400);
+    return block.evaluate((element) => {
+      const rect = (one) => {
+        const { left, right, top, bottom, width, height } = one.getBoundingClientRect();
+        return { left, right, top, bottom, width, height };
+      };
+      const handle = document.querySelector('.milkdown-block-handle[data-show="true"]');
+      const words = document.createRange();
+      words.selectNodeContents(element);
+      const covered = [...handle.querySelectorAll('.operation-item')].every((item) => {
+        const { x, y, width, height } = item.getBoundingClientRect();
+        return item.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      });
+      return {
+        handle: rect(handle),
+        items: [...handle.querySelectorAll('.operation-item')].map(rect),
+        pane: rect(element.closest('.content')),
+        block: rect(element),
+        letters: Math.min(...[...element.closest('.ProseMirror').querySelectorAll('p, h2, li')].map((one) => {
+          const range = document.createRange();
+          range.selectNodeContents(one);
+          return range.getBoundingClientRect().left;
+        })),
+        covered,
+      };
+    });
+  };
+  const holds = (seen, where) => {
+    const [add, drag] = seen.items;
+    for (const item of seen.items) assert.ok(item.width >= 24 && item.height >= 24, `${where}: a button of ${item.width} × ${item.height} px`);
+    assert.ok(add.bottom <= drag.top, `${where}: add, ${add.top}–${add.bottom}, above drag, ${drag.top}–${drag.bottom}`);
+    assert.ok(seen.handle.left >= seen.pane.left, `${where}: the handle starts at ${seen.handle.left}, the pane at ${seen.pane.left}`);
+    assert.ok(seen.handle.right <= seen.letters, `${where}: the handle ends at ${seen.handle.right}, the text starts at ${seen.letters}`);
+    assert.ok(Math.abs(seen.handle.top - seen.block.top) <= 2, `${where}: the handle's top ${seen.handle.top - seen.block.top} px from its block's`);
+    assert.ok(seen.covered, `${where}: nothing stands over its buttons`);
+  };
+
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`lines up with the title and a field of the site's own, and its handle stands before the text, in ${name}`, async () => {
+      const declared = JSON.parse(readFileSync(join(core, 'site-template/files/site-description.json'), 'utf8'));
+      declared.types.page.fields = { note: { label: { en: 'Note', sv: 'Anteckning' }, type: 'string', control: 'textarea' } };
+      declared.types.landing = { label: 'Landing', plural: 'Landings', collection: 'landings', address: '/landings/{slug}/', elements: ['paragraph', 'heading', 'list'], editor: 'structure', fields: {} };
+      const config = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
+      const site = await openFieldPage({ engine, config: { ...config, backend: { name: 'test-repo' } } });
+      try {
+        for (const [width, height] of SIZES) {
+          const where = `${width} × ${height}`;
+          const { page, seen } = await site.newPage({ viewport: { width, height } });
+          await page.getByRole('button', { name: 'Work with Test Repository' }).click();
+          await page.getByText('Pages', { exact: true }).first().click();
+          await page.getByRole('button', { name: 'Create New Entry' }).first().click();
+          const editor = page.locator('.konzilo-body-visual .ProseMirror');
+          await editor.waitFor();
+          await editor.click();
+          await page.keyboard.type('One', { delay: KEY_DELAY });
+          await page.keyboard.press('Enter');
+          await page.keyboard.type('## Two', { delay: KEY_DELAY });
+          await page.keyboard.press('Enter');
+          await page.keyboard.type('Three', { delay: KEY_DELAY });
+          const frame = await edges(page.locator('.konzilo-body-visual'));
+          // Sveltia's own fields, each control's frame where its field holds it.
+          const control = (name, kind) => edges(page.getByRole('textbox', { name, exact: true }).locator(`xpath=ancestor::*[contains(concat(" ", @class, " "), " ${kind} ")][1]`));
+          assert.deepEqual(frame, await control('Title', 'text-input'), `${where}: the body's frame and the title's`);
+          assert.deepEqual(frame, await control('Note', 'text-area'), `${where}: the body's frame and the note's`);
+
+          for (const block of [editor.locator('> p').first(), editor.locator('> h2'), editor.locator('> p').last()]) {
+            // In the middle of the pane: at its lower edge the handle rises to stay in sight.
+            await block.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+            holds(await handleBeside(page, block), `${where}, ${await block.textContent()}`);
+          }
+          assert.deepEqual(seen.errors, []);
+          await page.context().close();
+        }
+
+        // A paragraph of the structure field, beside a heading's field in the same tree.
+        const { page, seen } = await site.newPage({ viewport: { width: 1280, height: 800 } });
+        await page.getByRole('button', { name: 'Work with Test Repository' }).click();
+        await page.getByText('Landings', { exact: true }).first().click();
+        await page.getByRole('button', { name: 'Create New Entry' }).first().click();
+        const add = page.locator('.konzilo-tree > div > .konzilo-tree-add select');
+        await add.selectOption('heading');
+        await add.selectOption('paragraph');
+        await page.locator('.konzilo-tree-leaf[data-kind="heading"] .konzilo-tree-name').click();
+        const heading = await edges(page.locator('.konzilo-tree-form textarea'));
+        await page.locator('.konzilo-tree-leaf[data-kind="paragraph"] .konzilo-tree-name').click();
+        const text = page.locator('.konzilo-tree-body .konzilo-body-visual .ProseMirror > p').first();
+        await text.waitFor();
+        assert.deepEqual(await edges(page.locator('.konzilo-tree-body .konzilo-body-visual')), heading, 'the paragraph\'s frame and the heading\'s field');
+        assert.equal(await page.locator('.konzilo-tree-body .konzilo-body').evaluate((element) => getComputedStyle(element).borderLeftWidth), '0px', 'one frame, the field\'s own');
+        holds(await handleBeside(page, text), 'a paragraph in the structure field');
+        assert.deepEqual(seen.errors, []);
       } finally {
         await site.close();
       }
