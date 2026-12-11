@@ -10,6 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - An arrangement other than Compose, such as one container with every program on the loopback, may now say where the service reaches a local copy's mailbox, by the setting `KONZILO_PEER_MAILBOX`, a host and a port, such as `127.0.0.1:1025`, `mailbox:1025` by default, where Compose puts it. A local copy's forms' mail and personal share links go there until an Admin saves settings of their own, and the *Users* page says Forgejo's mail lands in the mailbox where Forgejo's SMTP server is that same host and port. Compose and a local copy's `.env` set nothing new. A value that is no host and port stops the service as it starts, naming the setting, on a copy with a mailbox; a server, which has none, never reads it (ADR 0002, ADR 0003). Thomas may veto: the name, as the peers are named; the value as a host and a port, not an origin, since SMTP has no scheme; a host only as a name or an IPv4 address, as the *Mail* page takes one, so not an IPv6 address; and the setting read, and refused, only where the copy has a mailbox.
 
+### Changed
+
+- The group of *Redirects*, *Addresses not found* and *Searches without results* in the bar at the top of the editor, and under its heading in the editor's menu on a small screen, is named *Addresses and searches*, *Adresser och sökningar* in Swedish, as it holds searches, not a search function (ADR 0092).
+
+### Security
+
+- A site that `new-site` makes resolves `css-what` 8.1.0, past three advisories in 7.0.0 (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff), through the core's SVGO and Astro's alike, and its repository raises no alert for them. npm reads overrides from a site's own `package.json` alone, so the template now carries the core's two, `css-what` 8.1.0 and `css-select` 7.0.0, held equal to the core's by a test. A site made before keeps 7.0.0 until its developer adds the same two to its `package.json` and installs again. Thomas may veto: the two overrides alone in the template, not the core's `katex`, which no site reaches through the core; their versions written in the template, as the core's are, rather than filled in by `new-site` from the core's.
+
 ## [0.37.0] – 2026-12-10
 
 ### Added
