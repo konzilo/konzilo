@@ -504,7 +504,7 @@ describe('share links', () => {
   // A local copy's mailbox (ADR 0003) is the mail in use until an Admin keeps settings of their own.
   test('a local copy with a mailbox mails a personal link there before an Admin has kept any mail settings', async () => {
     store.setSetting(MAIL_SETTING, null);
-    await restart({ mailbox: localMailbox('http://localhost:20005') });
+    await restart({ mailbox: localMailbox({ KONZILO_LOCAL_MAILBOX: 'http://localhost:20005' }) });
     const made = await makePersonal(DRAFT);
     assert.equal(made.status, 201, JSON.stringify(made.body));
     assert.deepEqual(mails.map(({ from, to }) => [from, to]), [['konzilo@localhost.invalid', ['adviser@example.org']]]);

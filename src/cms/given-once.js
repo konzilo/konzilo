@@ -1,7 +1,7 @@
 // A value by locale that a file may give once, as one value for every language, on a site in
 // several languages: a document library entry's title and a translated site setting. The content
-// format and the intake read such a value as every language's (content-format.md), as files written
-// by a data source, by Compose's seed or before a setting was written per language hold it. The
+// format and the intake read such a value as every language's (content-format.md), as a data
+// source, Compose's seed and a site in one language write it, the last in its settings' files. The
 // form draws such a field as an object of a value per language, and Sveltia shows a plain value
 // there as none, so an entry named by it would be listed without a name and its form would show
 // every language's field empty. So the editor reads the file in a format of its own, Sveltia's JSON

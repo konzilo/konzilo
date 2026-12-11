@@ -11,7 +11,8 @@ section.field[data-field-type='konzilo-group'] > header { display: none; }
 .konzilo-group-field :is(input[type='text'], textarea) { width: 100%; }
 /* A field with no label of its own first in its group leaves the label's line to the menu. */
 .konzilo-group-menu + .konzilo-group-unlabelled { padding-inline-end: 32px; }
-.konzilo-group-menu { position: absolute; inset-block-start: 0; inset-inline-end: 0; z-index: 2; }
+/* Where Sveltia's own menu of a field stands, in by the width of its focus ring. */
+.konzilo-group-menu { position: absolute; inset-block-start: 0; inset-inline-end: var(--sui-focus-ring-width, 0); z-index: 2; }
 .konzilo-group-options { display: inline-flex; align-items: center; justify-content: center; width: var(--sui-button-small-height, 24px); height: var(--sui-button-small-height, 24px); padding: 0; border: 0; border-radius: var(--sui-control-medium-border-radius, 4px); background: transparent; color: var(--sui-secondary-foreground-color); font: inherit; font-size: 16px; cursor: pointer; }
 .konzilo-group-options:hover, .konzilo-group-options[aria-expanded='true'] { background: var(--sui-hover-background-color); }
 .konzilo-group-popup { position: absolute; inset-block-start: calc(100% + 4px); inset-inline-end: 0; display: flex; flex-direction: column; min-width: 200px; padding: 4px; border: 1px solid var(--sui-secondary-border-color); border-radius: var(--sui-control-medium-border-radius, 4px); background: var(--sui-secondary-background-color, var(--sui-primary-background-color)); box-shadow: 0 8px 16px rgb(0 0 0 / 20%); }

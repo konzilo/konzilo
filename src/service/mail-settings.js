@@ -4,6 +4,7 @@
 // password, the other where visitors' messages go, and the last how long they are kept. What the
 // page is shown, and what it may save.
 
+import { HOST } from '../checks.js';
 import { isEmailAddress } from './email-address.js';
 import { ADAPTERS, FAILURE_SETTING, MAIL_SETTING, mailSettingsIn } from './mail.js';
 import { RETENTION_DAYS, RETENTION_LEAST, RETENTION_MOST } from './retention.js';
@@ -13,9 +14,6 @@ import { SECURITIES } from './smtp.js';
 const RECIPIENTS_AT_MOST = 50;
 // The longest a text of the settings may be.
 const TEXT_AT_MOST = 256;
-
-// A host as a name or an IPv4 address.
-const HOST = /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/;
 
 const SMTP_UNSET = Object.freeze({ host: '', port: SECURITIES.starttls, security: 'starttls', username: '', password: '', sender: '' });
 

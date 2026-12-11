@@ -347,7 +347,7 @@ describe('the Privacy texts page, for Admins', () => {
 
   // A local copy's mailbox (ADR 0003) is the mail in use until an Admin keeps settings of their own.
   test('says a form\'s submissions are mailed on a local copy whose mailbox is the mail in use', async () => {
-    await start({ shares: true, mail: null, mailbox: localMailbox('http://localhost:20005') });
+    await start({ shares: true, mail: null, mailbox: localMailbox({ KONZILO_LOCAL_MAILBOX: 'http://localhost:20005' }) });
     const sections = await sectionsOf();
     assert.match(section(sections, 'forms').text, /It is also sent by e-mail to those who handle it\./);
     assert.ok(section(sections, 'personal-shares'));

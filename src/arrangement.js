@@ -6,6 +6,8 @@
 
 import { posix } from 'node:path';
 
+import { HOST } from './checks.js';
+
 // Each setting by its name, with its default: a peer address, where a program reaches Forgejo,
 // Typesense, the service's two roles or the live preview inside the site's network, as an origin;
 // where the service reaches a local copy's mailbox by SMTP, as a host and a port;
@@ -33,12 +35,10 @@ const peer = (name, value) => {
   return value;
 };
 
-// A host, as a name or an IPv4 address, as an Admin names an SMTP server on the *Mail* page, a
-// colon, and a port.
-const HOST_AND_PORT = /^((?=[^:]{1,253}:)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*):([1-9]\d{0,4})$/;
+// A host, as an Admin names an SMTP server on the *Mail* page (HOST), a colon, and a port.
 const hostAndPort = (name, value) => {
-  const [, host, port] = HOST_AND_PORT.exec(value) ?? [];
-  if (host === undefined || Number(port) > 65_535) throw new Error(`${name} is "${value}", which is no host and port, such as ${ARRANGEMENT[name]}`);
+  const [, host, port] = /^([^:]*):([1-9]\d{0,4})$/.exec(value) ?? [];
+  if (host === undefined || !HOST.test(host) || Number(port) > 65_535) throw new Error(`${name} is "${value}", which is no host and port, such as ${ARRANGEMENT[name]}`);
   return Object.freeze({ host, port: Number(port) });
 };
 

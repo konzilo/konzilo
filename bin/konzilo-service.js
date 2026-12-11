@@ -149,7 +149,7 @@ function editors(store) {
   // arrangement says, which only such a copy reads; one that is no host and port stops the service.
   let mailbox;
   try {
-    mailbox = localMailbox(process.env.KONZILO_LOCAL_MAILBOX, process.env);
+    mailbox = localMailbox();
   } catch (error) {
     console.error(`konzilo-service: ${error.message}`);
     process.exit(2);

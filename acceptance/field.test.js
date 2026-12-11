@@ -4221,8 +4221,8 @@ describe('a block\'s handle in Sveltia', () => {
 
 // The body field lines up with the form's other fields, and its block handle floats in the room
 // between the pane's edge and the text, over the form's margin, the field's frame and the text's
-// padding (ADR 0030): in each engine and at each size the editor is used at, in a page's form and
-// in a paragraph of the structure field.
+// padding (ADR 0030): in each engine and at each size the editor is used at, in a page's form, in
+// an article's beside the fields the core draws itself, and in a paragraph of the structure field.
 describe('the body field\'s frame and handle in Sveltia\'s form', () => {
   const SIZES = [[1600, 900], [1280, 800], [1024, 768]];
 
@@ -4275,7 +4275,7 @@ describe('the body field\'s frame and handle in Sveltia\'s form', () => {
   };
 
   for (const [name, engine] of Object.entries(ENGINES)) {
-    test(`lines up with the title and a field of the site's own, and its handle stands before the text, in ${name}`, async () => {
+    test(`lines up with the title, a field of the site's own and an article's fields of the core's own, and its handle stands before the text, in ${name}`, async () => {
       const declared = JSON.parse(readFileSync(join(core, 'site-template/files/site-description.json'), 'utf8'));
       declared.types.page.fields = { note: { label: { en: 'Note', sv: 'Anteckning' }, type: 'string', control: 'textarea' } };
       declared.types.landing = { label: 'Landing', plural: 'Landings', collection: 'landings', address: '/landings/{slug}/', elements: ['paragraph', 'heading', 'list'], editor: 'structure', fields: {} };
@@ -4309,6 +4309,25 @@ describe('the body field\'s frame and handle in Sveltia\'s form', () => {
           }
           assert.deepEqual(seen.errors, []);
           await page.context().close();
+
+          // An article's form, where the core draws fields of its own: its main headline, its
+          // slug's row, its breadcrumb and its authors stand where the body and Sveltia's
+          // standfirst do.
+          const article = await site.newPage({ viewport: { width, height } });
+          await article.page.getByRole('button', { name: 'Work with Test Repository' }).click();
+          await article.page.getByText('Articles', { exact: true }).first().click();
+          await article.page.getByRole('button', { name: 'Create New Entry' }).first().click();
+          await article.page.locator('.konzilo-body-visual .ProseMirror').waitFor();
+          const body = await edges(article.page.locator('.konzilo-body-visual'));
+          const own = (label) => edges(article.page.getByRole('textbox', { name: label, exact: true }));
+          assert.deepEqual(await own('Main headline'), body, `${where}: an article's main headline and its body`);
+          assert.deepEqual(await own('Breadcrumb'), body, `${where}: an article's breadcrumb and its body`);
+          const slug = article.page.locator('.konzilo-part-slug');
+          assert.deepEqual({ left: (await own('Slug')).left, right: (await edges(slug)).right }, body, `${where}: an article's slug, from its field to its last button, and its body`);
+          assert.deepEqual(await edges(article.page.locator('.konzilo-authors-input').locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " konzilo-chips-box ")][1]')), body, `${where}: an article's authors and its body`);
+          assert.deepEqual(await edges(article.page.locator('section.field[data-key-path="standfirst"] .text-area')), body, `${where}: an article's standfirst and its body`);
+          assert.deepEqual(article.seen.errors, []);
+          await article.page.context().close();
         }
 
         // A paragraph of the structure field, beside a heading's field in the same tree.

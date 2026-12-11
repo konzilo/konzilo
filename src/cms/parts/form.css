@@ -9,5 +9,12 @@
 .konzilo-part-slug { display: flex; gap: 8px; align-items: center; }
 .konzilo-part-slug .konzilo-part-input { flex: 1 1 auto; min-width: 0; }
 .konzilo-part-select { appearance: auto; cursor: pointer; }
+/* The core's own controls stand in by the width of Sveltia's focus ring, as each of Sveltia's
+   controls does, so that every field of a form lines up, the body field among them: a field, a
+   slug's row with its buttons, and a button that adds a part. A field is kept from its margin by
+   its greatest width, since Sveltia gives a text field in a widget of another's its whole width. */
+.konzilo-part-input, .konzilo-part-slug, .konzilo-part-add { margin: var(--sui-focus-ring-width, 0); }
+.konzilo-part-input { max-width: calc(100% - 2 * var(--sui-focus-ring-width, 0px)); }
+.konzilo-part-slug .konzilo-part-input { max-width: none; margin: 0; }
 /* A closed teaser is a bar with its name, without a line of what it holds. */
 section.field[data-key-path="teaser"] .item-list > .summary { display: none; }

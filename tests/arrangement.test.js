@@ -7,6 +7,7 @@ import { test } from 'node:test';
 
 import { arrangement, commandTimeLimit, mailboxPeer } from '../src/arrangement.js';
 import { localMailbox } from '../src/service/local-mailbox.js';
+import { checkMailSettings } from '../src/service/mail-settings.js';
 
 test('gives what Compose arranges where nothing is set', () => {
   assert.deepEqual(arrangement({}), {
@@ -70,13 +71,49 @@ test('takes the mailbox\'s address as a host and a port, where Compose puts it u
   }
 });
 
+// A local copy's mailbox is read from the environment alone, its page's address and where it takes
+// mail, the process's where none is given, as each of the arrangement's settings is.
+test('reads a local copy\'s mailbox from the environment, the process\'s where none is given', () => {
+  const mailbox = localMailbox({ KONZILO_LOCAL_MAILBOX: ' http://localhost:20005 ', KONZILO_PEER_MAILBOX: '127.0.0.1:2525' });
+  assert.equal(mailbox.page, 'http://localhost:20005');
+  assert.deepEqual({ host: mailbox.start.smtp.host, port: mailbox.start.smtp.port }, { host: '127.0.0.1', port: 2525 });
+  assert.equal(localMailbox({}), null, 'none where Compose names no page');
+  assert.equal(localMailbox({ KONZILO_LOCAL_MAILBOX: '' }), null, 'none where it names an empty one');
+  const kept = { page: process.env.KONZILO_LOCAL_MAILBOX, peer: process.env.KONZILO_PEER_MAILBOX };
+  try {
+    process.env.KONZILO_LOCAL_MAILBOX = 'http://localhost:20006';
+    process.env.KONZILO_PEER_MAILBOX = 'mail.internal:2526';
+    assert.equal(localMailbox().page, 'http://localhost:20006');
+    assert.deepEqual(mailboxPeer(), { host: 'mail.internal', port: 2526 });
+    assert.equal(localMailbox().start.smtp.host, 'mail.internal');
+  } finally {
+    for (const [name, value] of [['KONZILO_LOCAL_MAILBOX', kept.page], ['KONZILO_PEER_MAILBOX', kept.peer]]) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
 // The address goes into the forms' mail settings, which name a host as an Admin names one on the
 // Mail page, and a port, and nothing more.
 test('refuses a mailbox\'s address that is no host and port, naming the setting, and only where a local copy has a mailbox', () => {
   for (const value of ['mailbox', 'mailbox:', ':1025', 'mailbox:0', 'mailbox:65536', 'mailbox:01025', 'smtp://mailbox:1025', 'mailbox:1025/', 'some one:1025', '[::1]:1025', 'mailbox:1025:1', '-mailbox:1025']) {
     assert.throws(() => mailboxPeer({ KONZILO_PEER_MAILBOX: value }), /^Error: KONZILO_PEER_MAILBOX is ".*", which is no host and port, such as mailbox:1025$/, value);
-    assert.throws(() => localMailbox('http://localhost:20005', { KONZILO_PEER_MAILBOX: value }), /KONZILO_PEER_MAILBOX/, value);
-    assert.equal(localMailbox(undefined, { KONZILO_PEER_MAILBOX: value }), null, `a copy with no mailbox starts with ${value}`);
+    assert.throws(() => localMailbox({ KONZILO_LOCAL_MAILBOX: 'http://localhost:20005', KONZILO_PEER_MAILBOX: value }), /KONZILO_PEER_MAILBOX/, value);
+    assert.equal(localMailbox({ KONZILO_PEER_MAILBOX: value }), null, `a copy with no mailbox starts with ${value}`);
+  }
+});
+
+// The mailbox's host is a host as an Admin names an SMTP server on the Mail page, and the one is
+// taken where the other is.
+test('takes as the mailbox\'s host what the Mail page takes as an SMTP server\'s, and no other', () => {
+  const store = { setting: () => null, formSettings: () => ({}) };
+  const label = (length) => 'a'.repeat(length);
+  for (const host of ['mailbox', 'MAILBOX', '127.0.0.1', 'mail.internal', 'a-b.c-d', `${label(63)}.example`, `${label(64)}.example`, '-mailbox', 'mailbox-', 'mail..box', '.mailbox', 'mailbox.', 'mail_box', 'mail box', `${[label(63), label(63), label(63), label(61)].join('.')}`, `${[label(63), label(63), label(63), label(62)].join('.')}`]) {
+    const { problems } = checkMailSettings({ adapter: 'smtp', smtp: { host, port: 1025, security: 'none', sender: 'konzilo@localhost.invalid' } }, { store, forms: {} });
+    const taken = problems === undefined;
+    if (taken) assert.deepEqual(mailboxPeer({ KONZILO_PEER_MAILBOX: `${host}:1025` }), { host, port: 1025 }, host);
+    else assert.throws(() => mailboxPeer({ KONZILO_PEER_MAILBOX: `${host}:1025` }), /no host and port/, host);
   }
 });
 

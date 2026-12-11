@@ -134,7 +134,7 @@ describe('mailing a form\'s submissions', () => {
   // A local copy's mailbox (ADR 0003): where Compose says the copy has one, the forms' mail goes there
   // by SMTP until an Admin keeps settings of their own, which then go before it.
   test('mails through the local mailbox where the copy has one and no Admin has kept settings, and through an Admin\'s once kept', async () => {
-    const mailbox = localMailbox('http://localhost:20005');
+    const mailbox = localMailbox({ KONZILO_LOCAL_MAILBOX: 'http://localhost:20005' });
     store.setFormSettings('contact', { recipients: ['anna@example.com'] });
     store.keep(submission('2026-11-12T09:59:50Z'));
     await duty({ start: mailbox.start }).run();
@@ -151,7 +151,7 @@ describe('mailing a form\'s submissions', () => {
   // An arrangement other than Compose, such as one container with every program in it, names where
   // its mailbox takes mail (ADR 0002).
   test('mails through the local mailbox at the address the arrangement names', async () => {
-    const mailbox = localMailbox('http://localhost:20005', { KONZILO_PEER_MAILBOX: '127.0.0.1:2525' });
+    const mailbox = localMailbox({ KONZILO_LOCAL_MAILBOX: 'http://localhost:20005', KONZILO_PEER_MAILBOX: '127.0.0.1:2525' });
     store.setFormSettings('contact', { recipients: ['anna@example.com'] });
     store.keep(submission('2026-11-12T09:59:50Z'));
     await duty({ start: mailbox.start }).run();
