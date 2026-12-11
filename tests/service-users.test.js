@@ -184,7 +184,7 @@ describe('the Users page', () => {
     // A local copy's mailbox (ADR 0003): the page links to it where Forgejo's mail goes there, and
     // says nothing of it where it does not.
     test('links to the local mailbox\'s page where Forgejo sends its mail there, and nowhere else', async () => {
-      const MAILBOX = localMailbox('http://localhost:20005');
+      const MAILBOX = localMailbox({ KONZILO_LOCAL_MAILBOX: 'http://localhost:20005' });
       for (const [given, shown] of [
         [{ mailbox: MAILBOX, forgejoSmtp: { host: 'mailbox', port: '1025' } }, 'http://localhost:20005'],
         [{ mailbox: MAILBOX, forgejoSmtp: { host: 'smtp.example.com', port: '587' } }, null],
@@ -204,7 +204,7 @@ describe('the Users page', () => {
     // An arrangement other than Compose names where its mailbox takes mail (ADR 0002), and Forgejo's
     // mail lands there where Forgejo's SMTP server is that address, not Compose's.
     test('takes Forgejo\'s mail to land in the local mailbox where its SMTP server is the address the arrangement names', async () => {
-      const MAILBOX = localMailbox('http://localhost:20005', { KONZILO_PEER_MAILBOX: '127.0.0.1:2525' });
+      const MAILBOX = localMailbox({ KONZILO_LOCAL_MAILBOX: 'http://localhost:20005', KONZILO_PEER_MAILBOX: '127.0.0.1:2525' });
       for (const [forgejoSmtp, shown] of [
         [{ host: '127.0.0.1', port: '2525' }, 'http://localhost:20005'],
         [{ host: 'mailbox', port: '1025' }, null],

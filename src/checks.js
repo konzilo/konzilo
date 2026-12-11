@@ -22,6 +22,10 @@ export function onlyKeys(object, allowed, path, problems, whole) {
   }
 }
 
+// A host as a name or an IPv4 address, as an Admin names an SMTP server on the *Mail* page and an
+// arrangement names where the service reaches a local copy's mailbox.
+export const HOST = /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/;
+
 // Whether a value is a text that holds more than spaces.
 export const filled = (value) => typeof value === 'string' && value.trim() !== '';
 

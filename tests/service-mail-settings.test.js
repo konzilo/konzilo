@@ -263,7 +263,7 @@ describe('the mail settings, for Admins', () => {
   // the mail server in use is the mailbox, until an Admin keeps another; nothing is kept for them.
   test('starts a local copy with a mailbox on it, links to its page while mail goes there, and keeps what an Admin saves', async () => {
     await stop();
-    await serving({ mailbox: localMailbox('http://localhost:20005') });
+    await serving({ mailbox: localMailbox({ KONZILO_LOCAL_MAILBOX: 'http://localhost:20005' }) });
     const MAILBOX = { host: 'mailbox', port: 1025, security: 'none', username: '', sender: 'konzilo@localhost.invalid' };
     const first = (await read()).body;
     assert.equal(first.mailbox, 'http://localhost:20005');
@@ -282,7 +282,7 @@ describe('the mail settings, for Admins', () => {
     assert.equal(back.status, 200, JSON.stringify(back.body));
     assert.equal(back.body.mailbox, 'http://localhost:20005');
     await stop();
-    await serving({ mailbox: localMailbox('http://localhost:20005') });
+    await serving({ mailbox: localMailbox({ KONZILO_LOCAL_MAILBOX: 'http://localhost:20005' }) });
     assert.deepEqual((await read()).body, back.body, 'what an Admin saved, after a restart');
   });
 
