@@ -13,15 +13,17 @@
 // pane, read-only in the Swedish, and saved into both files. A term's description and its image's
 // alt text are each language's own, read on the author's pages in each engine, and its image is
 // chosen in the English pane, its alt text written in each. The publisher's place, register and
-// supervisory authority are written in each language on the settings page, one given once becoming
-// each language's at a save, and each language's footer shows its own, and its country, chosen once,
-// by its own name in each. tests/two-languages.test.js holds the same content to the intake
-// and Astro.
+// supervisory authority are written in each language on the settings page, one given once read as
+// each language's and saved so, and each language's footer shows its own, and its country, chosen
+// once, by its own name in each. A document whose title is one text is listed by it, and its form
+// shows it in each language's field. tests/two-languages.test.js holds the same content to the
+// intake and Astro.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { readCsv } from '../tests/lib/csv.js';
+import { pdfOf } from '../tests/lib/pdf.js';
 import { declared, FORM, POSTS, PUBLISHER, TERMS, TITLE, translated, writeTwoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
@@ -651,8 +653,8 @@ describe('a site in two languages, in Compose', () => {
   // The publisher's place, register and supervisory authority are written in each language on the
   // settings page, and its country and other details once; each language's footer shows its own,
   // the country by its name in that language, and one given once, as settings saved before hold it,
-  // becomes each language's at a save, which the page then draws in each (ADR 0052).
-  test('offers the publisher\'s place, register and supervisory authority in each language and its country once, makes one given once each language\'s at a save, and shows each language\'s in its footer', async () => {
+  // is each language's, which the page draws in each and a save writes so (ADR 0052).
+  test('offers the publisher\'s place, register and supervisory authority in each language and its country once, reads one given once as each language\'s and saves it so, and shows each language\'s in its footer', async () => {
     const { page } = session;
     const footer = async (address, words) => {
       const html = await onTheSite(address, words);
@@ -711,6 +713,8 @@ describe('a site in two languages, in Compose', () => {
       assert.equal(await at(name).count(), 1, name);
       assert.equal(await at(`${name}.sv_SE`).count(), 0, `the ${name} once`);
     }
+    // The register given once is drawn in each language's field before anything is saved.
+    for (const locale of ['en_GB', 'sv_SE']) assert.equal(await at(`tradeRegister.${locale}`).locator('input, textarea').first().inputValue(), 'Bolagsverket', `the register given once, in ${locale}`);
     const swedishAuthority = 'Göteborgs hamnmyndighet';
     await at('supervisoryAuthority.sv_SE').locator('textarea').fill(swedishAuthority);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -728,6 +732,39 @@ describe('a site in two languages, in Compose', () => {
     for (const locale of ['en_GB', 'sv_SE']) {
       assert.equal(await at(`tradeRegister.${locale}`).count(), 1, `tradeRegister in ${locale}`);
       assert.equal(await at(`tradeRegister.${locale}`).locator('input, textarea').first().inputValue(), 'Bolagsverket', locale);
+    }
+  });
+
+  // A document library entry whose title is one text, as Compose's seed and a data source write
+  // it, has that title in every language (content-format.md): the library lists the entry by it,
+  // and its form shows it in each language's field.
+  test('lists a document whose title is one text by that title, and shows it in each language\'s field of its form', async () => {
+    const { page } = session;
+    const title = 'The lamp-oil ledger';
+    const id = 'd0c0000000aa';
+    const original = 'documents/lamp-oil-ledger-0123456789.pdf';
+    const files = [
+      [`document-library/${id}.json`, Buffer.from(`${JSON.stringify({ title, slug: 'lamp-oil-ledger', file: `/${original}`, pages: 1 }, null, 2)}\n`)],
+      [original, pdfOf({ pages: 1 })],
+    ];
+    const put = await get(`${site.origin.git}/api/v1/repos/${site.name}/source/contents`, {
+      method: 'POST',
+      headers: { authorization: `token ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ message: 'A document titled once', files: files.map(([path, bytes]) => ({ operation: 'create', path, content: bytes.toString('base64') })) }),
+    });
+    assert.ok(put.ok, `the save: ${put.status}`);
+    await page.evaluate(() => {
+      window.location.hash = '#/collections/document-library';
+    });
+    await page.reload();
+    await page.locator('[role=row]').filter({ hasText: title }).first().waitFor({ timeout: 60_000 });
+    await page.evaluate((entry) => {
+      window.location.hash = `#/collections/document-library/entries/${entry}`;
+    }, id);
+    for (const locale of ['en_GB', 'sv_SE']) {
+      const input = page.locator(`section.field[data-key-path="title.${locale}"] input`);
+      await input.waitFor({ timeout: 30_000 });
+      assert.equal(await input.inputValue(), title, locale);
     }
   });
 

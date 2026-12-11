@@ -28,7 +28,7 @@ import { STRUCTURE_WIDGET } from './structure/widget.js';
 import { AUTHORS_WIDGET } from './authors/widget.js';
 import { POSTS_WIDGET } from './posts/widget.js';
 import { SCHEMA_WIDGET, SLUG_WIDGET, TEXT_WIDGET } from './parts/widgets.js';
-import { TRANSLATED_SETTING } from './settings/given-once.js';
+import { formatOf, GIVEN_ONCE } from './given-once.js';
 import { inCatalogue, interfaceLanguageTag, labelIn, labelInPhrase, localeTextIn, text } from '../catalogues.js';
 import { COUNTRY, countryOptions } from '../format/countries.js';
 import { BODY_WIDGET } from './body/widget.js';
@@ -267,7 +267,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
 
   // A setting that is translated holds a text per language on a site in several, which Sveltia
   // offers as "Lägg till {label}", so its label is as it stands there. It is marked, so that a
-  // save keeps a value a file gives once (settings/given-once.js).
+  // value the file gives once is read as each language's (given-once.js).
   const settingField = (setting) => {
     if (!setting.translated || !several) return withDefault(valueField(setting));
     return {
@@ -275,7 +275,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       label: inPhrase(setting.label),
       widget: 'object',
       required: false,
-      [TRANSLATED_SETTING]: true,
+      [GIVEN_ONCE]: true,
       fields: description.languages.map((language) => withDefault(valueField({
         ...setting,
         name: language.locale,
@@ -835,12 +835,14 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // locale on a site in several. Its file is a PDF, a JPEG, a PNG or a WebP in `documents/`, saved
   // with the entry in one commit, a PDF's page count and cover as the file's field reads and draws
   // them, the cover an image original in `media/` as any image's.
+  // A title given once, as one text, is the title in every language, as the intake reads it, and
+  // the library's files are read so (given-once.js).
   const documentLibraryCollection = () => ({
     name: DOCUMENT_LIBRARY_FOLDER,
     label: say('documentLibrary'),
     label_singular: say('inPhrase.libraryDocument'),
     folder: DOCUMENT_LIBRARY_FOLDER,
-    format: 'json',
+    format: several ? formatOf(DOCUMENT_LIBRARY_FOLDER) : 'json',
     extension: 'json',
     create: true,
     identifier_field: DOCUMENT_TITLE,
@@ -855,7 +857,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // Its `src`, as Sveltia shows the entry's picture in the list by; the core's field writes it all.
       { name: 'cover', label: say('cover'), widget: DOCUMENT_COVER_WIDGET, required: false, ...smallest, fields: [{ name: 'src', label: say('cover'), widget: 'image', required: false }] },
       several
-        ? { name: 'title', label: say('title'), widget: 'object', required: true, fields: description.languages.map((language) => ({ name: language.locale, label: language.tag, widget: 'string', required: language.main === true })) }
+        ? { name: 'title', label: say('title'), widget: 'object', required: true, [GIVEN_ONCE]: true, fields: description.languages.map((language) => ({ name: language.locale, label: language.tag, widget: 'string', required: language.main === true })) }
         : { name: 'title', label: say('title'), widget: 'string', required: true },
       { name: 'slug', label: say('slug'), widget: 'string', required: true, hint: say('documentSlugHint'), pattern: [DOCUMENT_SLUG.source, say('documentSlugPattern')] },
     ],
@@ -1014,7 +1016,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
           name: 'settings',
           label: say('settings'),
           file: 'settings.json',
-          format: 'json',
+          // A translated setting given once is each language's (given-once.js).
+          format: several ? formatOf('settings') : 'json',
           fields: [
             { name: 'title', label: say('siteTitle'), widget: 'string', required: false },
             imageField('logo', say('logo'), { required: false }),

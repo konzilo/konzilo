@@ -12,10 +12,7 @@
 // with nothing else in it stays closed.
 
 import { coreSettings } from '../../migrations/core-settings.js';
-import { signedInCredential } from '../credential.js';
 import { plain } from '../plain.js';
-import { sourceOf, sourceReader } from '../source.js';
-import { keptGivenOnce, translatedPaths } from './given-once.js';
 import { keptValue, sameValue, shownValue } from './value.js';
 import { SETTING_WIDGET } from './widget.js';
 
@@ -56,42 +53,6 @@ export function registerSettings(CMS) {
         onChange(written.current);
       },
     });
-  });
-}
-
-// At Save of the site settings, a translated setting the source's file gives once, as a plain
-// value, which Sveltia's form has dropped, is kept as each language's the form leaves empty
-// (given-once.js): read through Forgejo, as the
-// editor reads what a field of Sveltia's cannot (source.js). A configuration that names no Forgejo,
-// as a test repository's, or that has no translated setting, leaves the settings as the form holds
-// them.
-export function registerGivenOnce(CMS, config) {
-  const settings = (config.collections ?? []).find((one) => one.name === 'settings')?.files?.find((one) => one.file === SETTINGS_FILE);
-  const paths = translatedPaths(settings?.fields);
-  const source = sourceOf(config);
-  if (paths.length === 0 || !source.api) return;
-  const reader = sourceReader({ ...source, credential: signedInCredential });
-  CMS.registerEventListener({
-    name: 'preSave',
-    handler: async ({ entry }) => {
-      if (entry.get('path') !== SETTINGS_FILE) return undefined;
-      const text = await reader.text(SETTINGS_FILE);
-      let stored = null;
-      try {
-        stored = text === null ? null : JSON.parse(text);
-      } catch {
-        return undefined;
-      }
-      const kept = keptGivenOnce(plain(entry.get('data')), stored, paths);
-      // Each language's value goes into the setting's object, made where the form holds none, or
-      // holds a value that is no object.
-      return kept.reduce((saved, [path, value]) => {
-        const setting = ['data', ...path.slice(0, -1)];
-        const held = saved.getIn(setting);
-        const room = held === undefined || typeof held?.setIn === 'function' ? saved : saved.deleteIn(setting);
-        return room.setIn(['data', ...path], value);
-      }, entry);
-    },
   });
 }
 
