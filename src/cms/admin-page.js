@@ -35,8 +35,9 @@ export function useAnswer(read, deps = []) {
 }
 
 // A link to `href` that opens it in a new tab, `words` its text, followed by `note`, unseen, which
-// tells a screen reader that it opens a new tab (WCAG G201).
-export const newTabLink = (href, words, note) => react().createElement('a', { href, target: '_blank', rel: 'noopener' }, words, ' ', react().createElement('span', { style: UNSEEN }, note));
+// tells a screen reader that it opens a new tab (WCAG G201); `props`, any the link has besides, as
+// its class. The editor's own code opens a new tab by this alone.
+export const newTabLink = (href, words, note, props = {}) => react().createElement('a', { ...props, href, target: '_blank', rel: 'noopener' }, words, ' ', react().createElement('span', { style: UNSEEN }, note));
 
 // The page, around `children`, with `className` where it has one.
 export const pageOf = (children, className = undefined) => react().createElement('div', { className, style: FRAME }, ...children);
