@@ -3,7 +3,7 @@
 // elements, and both write nothing: the field never calls its owner's `onChange`, so it leaves
 // nothing in a post's file.
 
-import { UNSEEN } from '../admin-page.js';
+import { newTabLink, UNSEEN } from '../admin-page.js';
 import { languageName, say, sayParts } from '../interface-language.js';
 import { signedInCredential } from '../credential.js';
 import { fileRefusalShown, wordsShown } from '../refusals.js';
@@ -59,7 +59,7 @@ function PostStatus({ post, site, withLanguage }) {
     h('p', { style: LINE },
       h('span', { 'aria-hidden': true, style: DOT(tone) }),
       h('span', null, language ? `${languageName(language, { alone: true })}: ${words}` : words, post.status === 'live' && post.address ? ' ' : null,
-        post.status === 'live' && post.address ? h('a', { href: new URL(post.address, site).href, target: '_blank', rel: 'noopener' }, say('publishing.showPage')) : null)),
+        post.status === 'live' && post.address ? newTabLink(new URL(post.address, site).href, say('publishing.showPage'), say('publishing.newTab')) : null)),
     rows ? h(TriggerRows, { rows }) : null,
     details.length > 0 ? h('ul', { style: LIST }, details.map((detail) => h('li', { key: detail }, detail))) : null);
 }
