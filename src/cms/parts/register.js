@@ -33,6 +33,7 @@ import { structuredDataTypeText } from '../../format/built-in-types.js';
 import { breadcrumbOf, searchDescriptionOf, searchTitleOf, slugFrom, socialDescriptionOf, socialTitleOf, teaserHeadlineOf, teaserTextOf } from '../../format/article-parts.js';
 import { paneLocaleOf } from '../form-language.js';
 import { say } from '../interface-language.js';
+import { newTabLink } from '../admin-page.js';
 import { computedDefault } from '../groups/menu.js';
 import { postValues } from '../groups/values.js';
 import { signedInCredential } from '../credential.js';
@@ -283,7 +284,7 @@ export function registerParts(CMS, config, { timeZone } = {}) {
         },
       }),
       h('button', { type: 'button', className: 'konzilo-part-button', onClick: press }, say(editing ? 'parts.slugSave' : 'parts.slugChange')),
-      page ? h('a', { className: 'konzilo-part-button', href: page, target: '_blank', rel: 'noopener' }, say('parts.slugShow')) : null);
+      page ? newTabLink(page, say('parts.slugShow'), say('parts.newTab'), { className: 'konzilo-part-button' }) : null);
   });
 
   // The structured data type, among those the post's type offers, each named as the Admin's setting
