@@ -4,8 +4,9 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 
-import { atMoment, previewClient, WAITS_LONG } from '../src/cms/preview/client.js';
+import { atMoment, previewClient } from '../src/cms/preview/client.js';
 import { draftOf } from '../src/cms/preview/draft.js';
+import { WAITS_LONG } from '../src/cms/preview/paths.js';
 
 const ORIGIN = 'http://localhost:7004';
 

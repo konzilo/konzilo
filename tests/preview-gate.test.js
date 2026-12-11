@@ -584,6 +584,23 @@ describe('the preview\'s gate', () => {
       assert.ok(showsThePage(await shown.text()));
     });
 
+    // The moment is waited for once: the page that loads itself again waits for the page, however
+    // long it takes, so that a page that always takes longer is shown in the end.
+    test('shows a page that always takes more than a moment to draw at the next look, waiting for it', async () => {
+      const { back } = await signInAs('/', 'code-writer');
+      const held = pairOf(back, 'a_preview=');
+      slowDraws = 10;
+      assert.equal((await visit('/slow/', held)).status, 503);
+      const shown = await visit('/slow/', held);
+      assert.equal(shown.status, 200);
+      assert.ok(showsThePage(await shown.text()));
+      // Waited for once alone: the next look after that has the moment again.
+      assert.equal((await visit('/slow/', held)).status, 503);
+      await new Promise((resolve) => {
+        setTimeout(resolve, SLOW_DRAW);
+      });
+    });
+
     test('says so when the preview did not start, and starts it anew at the next try', async () => {
       const { back } = await signInAs('/', 'code-writer');
       const held = pairOf(back, 'a_preview=');

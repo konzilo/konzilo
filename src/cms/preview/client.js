@@ -1,14 +1,10 @@
 // What the preview's pane says to the service, with no React in it: one session, drafts sent
 // after a pause, the newest alone, and what the pane should show, as one state (ADR 0032).
 
-import { DRAFT_PATH, MOMENT_PARAMETER, SESSION_PATH, WHERE_PATH } from './paths.js';
+import { DRAFT_PATH, MOMENT_PARAMETER, SESSION_PATH, WAITS_LONG, WHERE_PATH } from './paths.js';
 
 // A pause in typing, not a pause in thought: long enough to skip the keys between words.
 const PAUSE = 500;
-// How long the first page is waited for before the pane says more of the wait: a second, the limit
-// of a wait that keeps someone's flow of thought (Nielsen), whether the dev server is starting or
-// already answers.
-export const WAITS_LONG = 1000;
 // Long enough to read, and gone without anyone having to do anything about it.
 const STOPPED_FOR = 8000;
 const LONGEST_ADDRESS = 4096;
