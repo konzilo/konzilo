@@ -1,6 +1,7 @@
 // Where the preview's gate takes a session and a draft and says where an address leads, which
-// the gate and the editor share, and what a page in the pane says when it has been kept from
-// leaving. It holds nothing else, since the editor must not load what the gate imports.
+// the gate and the editor share, what a page in the pane says when it has been kept from leaving,
+// and how long a first page is waited for before the wait is told of as a long one. It holds
+// nothing else, since the editor must not load what the gate imports.
 
 export const SESSION_PATH = '/_konzilo/preview/session';
 export const DRAFT_PATH = '/_konzilo/preview/draft';
@@ -45,3 +46,7 @@ export const MOMENT_PARAMETER = 'konzilo-moment';
 export const NOW = 'now';
 // What a moment is known by, null being now.
 export const momentKey = (moment) => moment ?? NOW;
+// How long a page is waited for before the pane, and a tab of the live preview, say more of the
+// wait: a second, the limit of a wait that keeps someone's flow of thought (Nielsen), whether the
+// dev server is starting or already answers.
+export const WAITS_LONG = 1000;

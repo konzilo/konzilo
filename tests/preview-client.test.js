@@ -4,8 +4,9 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 
-import { atMoment, previewClient, WAITS_LONG } from '../src/cms/preview/client.js';
+import { atMoment, previewClient } from '../src/cms/preview/client.js';
 import { draftOf } from '../src/cms/preview/draft.js';
+import { WAITS_LONG } from '../src/cms/preview/paths.js';
 
 const ORIGIN = 'http://localhost:7004';
 
@@ -33,7 +34,7 @@ describe('the pane\'s client', () => {
       if (next instanceof Error) throw next;
       return next;
     },
-    // The moment after which the pane says it has waited is the timed tests' own.
+    // The moment after which the pane says the wait is long is the timed tests' own.
     later: (work, ms) => {
       timers.push(ms === WAITS_LONG ? null : work);
       return timers.length;
@@ -75,7 +76,7 @@ describe('the pane\'s client', () => {
     assert.equal(calls[1].url, `${ORIGIN}/_konzilo/preview/draft`);
     assert.equal(calls[1].init.credentials, 'include');
     assert.equal(calls[1].init.headers.authorization, undefined, 'a draft carries no token');
-    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [], leads: null, stopped: null, moment: null, waited: false });
+    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [], leads: null, stopped: null, moment: null, longWait: false, drawn: false });
   });
 
   // The pane shows the moment the post being edited goes out, and asks at it where a link leads
@@ -97,8 +98,8 @@ describe('the pane\'s client', () => {
     assert.equal(atMoment('/a/?page=2#top', '2099-01-01T00:00:00Z'), '/a/?page=2&konzilo-moment=2099-01-01T00%3A00%3A00Z#top');
   });
 
-  // A first page that takes a while, the dev server starting or already answering, the pane says
-  // so in longer words, once it has waited a moment (ADR 0032).
+  // A first page that takes a while the pane says so of in longer words: at once where the dev
+  // server is starting, and else once it has waited a moment (ADR 0032).
   describe('while the first page is waited for', () => {
     const LONG = WAITS_LONG;
     let clocks;
@@ -140,28 +141,39 @@ describe('the pane\'s client', () => {
       await pass(500);
       one.drawn();
       await pass(LONG);
-      assert.equal(states.some(({ waited }) => waited), false);
+      assert.equal(states.some(({ longWait }) => longWait), false);
       assert.equal(states.at(-1).phase, 'shown');
+      assert.equal(states.at(-1).drawn, true);
     });
 
-    test('says it has waited once a moment passes with the page not drawn, whether the dev server starts or answers', async () => {
-      for (const starting of [true, false]) {
-        states = [];
-        answers.session = [json(200, { lasts: 3_600_000, starting })];
-        answers.draft = [json(200, { address: '/a/', refusals: [] })];
-        const one = timed();
-        one.update(draft('A'));
-        await pass(500);
-        assert.equal(states.at(-1).phase, 'shown');
-        assert.equal(states.at(-1).waited, false, 'the page answered, and is being drawn');
-        await pass(LONG);
-        assert.equal(states.at(-1).waited, true, `starting: ${starting}`);
-        one.drawn();
-        assert.equal(states.at(-1).waited, false, 'the page is drawn');
-      }
+    test('says the wait is long at once where the session says the dev server is starting', async () => {
+      answers.session = [json(200, { lasts: 3_600_000, starting: true })];
+      answers.draft = [json(200, { address: '/a/', refusals: [] })];
+      const one = timed();
+      one.update(draft('A'));
+      await pass(500);
+      assert.equal(states.at(-1).phase, 'shown');
+      assert.equal(states.at(-1).longWait, true, 'before a moment has passed');
+      one.drawn();
+      assert.equal(states.at(-1).longWait, false, 'the page is drawn');
+      assert.equal(states.at(-1).drawn, true);
     });
 
-    test('says it has waited while the draft is not answered yet', async () => {
+    test('says the wait is long once a moment passes with the page not drawn, where the dev server already answers', async () => {
+      answers.session = [json(200, { lasts: 3_600_000, starting: false })];
+      answers.draft = [json(200, { address: '/a/', refusals: [] })];
+      const one = timed();
+      one.update(draft('A'));
+      await pass(500);
+      assert.equal(states.at(-1).phase, 'shown');
+      assert.equal(states.at(-1).longWait, false, 'the page answered, and is being drawn');
+      await pass(LONG);
+      assert.equal(states.at(-1).longWait, true);
+      one.drawn();
+      assert.equal(states.at(-1).longWait, false, 'the page is drawn');
+    });
+
+    test('says the wait is long while the draft is not answered yet', async () => {
       let release;
       answers.draft = [new Promise((resolve) => {
         release = () => resolve(json(200, { address: '/a/', refusals: [] }));
@@ -174,11 +186,11 @@ describe('the pane\'s client', () => {
       });
       await pass(LONG);
       assert.equal(states.at(-1).phase, 'opening');
-      assert.equal(states.at(-1).waited, true);
+      assert.equal(states.at(-1).longWait, true);
       release();
       await sent;
       assert.equal(states.at(-1).phase, 'shown');
-      assert.equal(states.at(-1).waited, true, 'until the page is drawn');
+      assert.equal(states.at(-1).longWait, true, 'until the page is drawn');
     });
 
     test('says no more of waiting once the preview is off', async () => {
@@ -191,7 +203,7 @@ describe('the pane\'s client', () => {
         await pass(500);
         await pass(LONG);
         assert.equal(states.at(-1).phase, 'off');
-        assert.equal(states.at(-1).waited, false);
+        assert.equal(states.at(-1).longWait, false);
       } finally {
         console.warn = warned;
       }
@@ -260,7 +272,7 @@ describe('the pane\'s client', () => {
     answers.draft = [json(200, { address: null, refusals: [{ field: 'title', reason: 'a title' }] })];
     one.update(draft(''));
     await run();
-    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [{ field: 'title', reason: 'a title' }], leads: null, stopped: null, moment: null, waited: false });
+    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [{ field: 'title', reason: 'a title' }], leads: null, stopped: null, moment: null, longWait: false, drawn: false });
   });
 
   test('opens a new session when one has ended, and sends the draft again', async () => {

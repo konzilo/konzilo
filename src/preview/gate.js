@@ -21,8 +21,8 @@ import { request } from 'node:http';
 import { connect } from 'node:net';
 
 import { policySource } from '../local-names.js';
-import { atMoment, WAITS_LONG } from '../cms/preview/client.js';
-import { DRAFT_PATH, HEALTH_PATH, MOMENT_PARAMETER, momentKey, NOW, POST_PAGE_PATH, SESSION_PATH, SIGN_IN_PATH, WHERE_PATH } from '../cms/preview/paths.js';
+import { atMoment } from '../cms/preview/client.js';
+import { DRAFT_PATH, HEALTH_PATH, MOMENT_PARAMETER, momentKey, NOW, POST_PAGE_PATH, SESSION_PATH, SIGN_IN_PATH, WAITS_LONG, WHERE_PATH } from '../cms/preview/paths.js';
 import { cookieIn } from '../cookies.js';
 import { documentHeaders, documentOfAddress } from '../format/documents.js';
 import { accessTo, CREDENTIAL } from '../forgejo.js';
@@ -43,6 +43,9 @@ const SESSION_LIFE = 60 * 60 * 1000;
 const LOOKS_AGAIN = 2;
 // How long a start that failed is told of to the next page asked for: while someone waits for it.
 const FAILURE_TOLD = 60 * 1000;
+// How long a page in a tab that said the preview is starting is waited for in full at its next
+// look, which its own reload makes within LOOKS_AGAIN: while someone waits for it.
+const WAITED_FOR = 60 * 1000;
 // A draft with its unsaved images, each at most what an original may be, in base64.
 const MOST_BYTES = 64 * 1024 * 1024;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
@@ -141,6 +144,9 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
   const cookieOf = (name, value, { path = '/', lasts }) => [`${name}=${value}`, `Path=${path}`, 'HttpOnly', 'SameSite=Lax', `Max-Age=${lasts / 1000}`, ...(secure ? ['Secure'] : [])].join('; ');
   const signIn = clientId && forgejoOrigin ? forgejoSignIn({ forgejo, forgejoOrigin, clientId, redirectUri: `${origin}${SIGN_IN_PATH}`, now }) : null;
   const sessions = new Map();
+  // The pages in a tab that said the preview is starting since they took more than `waitsLong`,
+  // each by its session, moment and path, and when: each is waited for in full at its next look.
+  const waitedOnce = new Map();
   // When the dev server last failed to start, while a page waiting for it may tell of it.
   let failedAt = null;
   // The editor, as this host's policy names what may frame it (local-names.js).
@@ -175,6 +181,9 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     });
     outgoing.end(tabPage(which, language, { again, refresh, values, items, script }));
   };
+  // One of them that says the preview is starting, or preparing a moment, and loads itself again
+  // a little later, as its Retry-After says too.
+  const looksAgain = (outgoing, which, headers = {}) => page(outgoing, 503, which, { refresh: LOOKS_AGAIN, headers: { ...headers, 'Retry-After': String(LOOKS_AGAIN) } });
 
   // What the page at `path` is built from, as `read` asks the runner, or null where the runner
   // cannot say, which is told of: the page is shown either way, as one not edited in one place,
@@ -225,7 +234,7 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     failedAt = null;
     if (failed) return page(outgoing, 503, TAB_PAGES.notStarted, { again: pathOn(new URL(incoming.url, origin)) });
     start();
-    return page(outgoing, 503, TAB_PAGES.starting, { refresh: LOOKS_AGAIN, headers: { 'Retry-After': String(LOOKS_AGAIN) } });
+    return looksAgain(outgoing, TAB_PAGES.starting);
   };
 
   // To Forgejo's sign-in, to come back to the page asked for.
@@ -279,7 +288,9 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     }
     // The pane is the editor's, which a Reviewer never opens.
     if (!access.writes) return answer(outgoing, 403, { message: 'Only someone who may write to this site has a preview beside the form.' }, forTheEditor);
-    return answer(outgoing, 200, { lasts: SESSION_LIFE }, { ...forTheEditor, 'Set-Cookie': opened(incoming, true) });
+    // `starting`: true while the dev server is not ready, so that the pane says at once that its
+    // first page waits for a start, which takes a while.
+    return answer(outgoing, 200, { lasts: SESSION_LIFE, starting: !dev.ready() }, { ...forTheEditor, 'Set-Cookie': opened(incoming, true) });
   };
 
   // A browser back from Forgejo's sign-in: to the page it set out for, with a session, where its
@@ -492,7 +503,8 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
   // A page asked for in a tab of its own, at the moment the tab has chosen, with what is saved
   // read first, and the toolbar. A page not drawn within a moment of being asked for says that the
   // preview is starting, as a page asked for while the dev server starts does, and loads itself
-  // again, by when the dev server has drawn it once and draws it again at once.
+  // again, which waits for the page however long it takes, so that a page that always takes
+  // longer than a moment is shown in the end.
   const inTab = async (incoming, outgoing, held) => {
     const began = performance.now();
     const url = new URL(incoming.url, origin);
@@ -527,13 +539,17 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       return answer(outgoing, 503, { message: 'The preview did not start.' });
     }
     const drawing = pageAt(incoming, path, { moment, version, waits: false });
-    const drawnPage = await withinMoment(drawing, waitsLong - (performance.now() - began));
+    const looked = `${held.key} ${momentKey(moment)} ${path}`;
+    for (const [one, at] of waitedOnce) if (at + WAITED_FOR <= now()) waitedOnce.delete(one);
+    const waited = waitedOnce.delete(looked);
+    const drawnPage = waited ? await drawing : await withinMoment(drawing, waitsLong - (performance.now() - began));
     if (drawnPage === LONG) {
       // Drawn all the same, and let go of.
       drawing.then((late) => late?.stream?.destroy(), () => {});
-      return page(outgoing, 503, TAB_PAGES.starting, { refresh: LOOKS_AGAIN, headers: { ...more, 'Retry-After': String(LOOKS_AGAIN) } });
+      waitedOnce.set(looked, now());
+      return looksAgain(outgoing, TAB_PAGES.starting, more);
     }
-    if (drawnPage === null) return page(outgoing, 503, TAB_PAGES.preparing, { refresh: LOOKS_AGAIN, headers: { ...more, 'Retry-After': String(LOOKS_AGAIN) } });
+    if (drawnPage === null) return looksAgain(outgoing, TAB_PAGES.preparing, more);
     return answerDrawn(incoming, outgoing, drawnPage, toolbarFor, more);
   };
 
