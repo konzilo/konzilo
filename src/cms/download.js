@@ -80,7 +80,7 @@ export function downloadButton(parent, { src, names, source = null, status, note
       status.textContent = '';
     }
   });
-  made('span', 'material-symbols-outlined', button, 'download').setAttribute('aria-hidden', 'true');
+  made('span', 'konzilo-icon', button, 'download').setAttribute('aria-hidden', 'true');
   made('span', '', button, say('library.download'));
   return button;
 }

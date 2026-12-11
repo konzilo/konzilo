@@ -17,7 +17,7 @@ export function liveLinkIn(document, { link, words, modified, ask, keep, go }) {
   const anchor = document.createElement('a');
   anchor.className = 'konzilo-live-link-anchor';
   const icon = document.createElement('span');
-  icon.className = 'material-symbols-outlined';
+  icon.className = 'konzilo-icon';
   icon.setAttribute('aria-hidden', 'true');
   icon.textContent = 'visibility';
   const name = document.createElement('span');

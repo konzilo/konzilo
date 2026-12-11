@@ -2,13 +2,14 @@
 // engine, by an Admin and an Editor: one click on Download in an image library entry's form saves
 // its original, and in a document library entry's its file, a PDF and an image the source keeps in
 // Git LFS, each under its own name, its bytes those uploaded, read through Forgejo with the editor's
-// own sign-in. The libraries' lists offer no download.
+// own sign-in, beside its icon, drawn as Sveltia draws its own. The libraries' lists offer no
+// download.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 
-import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
+import { DRAWN, ENGINES, iconOf, openEditor, seeded, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
 import { sharp } from '../tests/lib/images.js';
 import { pdfOf } from '../tests/lib/pdf.js';
@@ -104,6 +105,13 @@ describe('a library entry\'s file, downloaded from its form', () => {
         }, { timeout: 300_000 });
 
         after(() => session?.browser.close());
+
+        test('draws its icon before its words, a glyph of Material Symbols, as Sveltia draws its own', { timeout: 120_000 }, async () => {
+          await go('#/collections/image-library/entries/d1a000000001');
+          const download = page().locator('.field[data-key-path="src"]').getByRole('button', { name: 'Download', exact: true });
+          await download.waitFor({ timeout: 60_000 });
+          assert.deepEqual(await iconOf(download), DRAWN);
+        });
 
         test('saves an image\'s original under its name', { timeout: 120_000 }, async () => {
           const { name, bytes } = await downloaded('image-library/entries/d1a000000001', 'src');

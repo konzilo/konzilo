@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { idOf } from '../src/demo-source.js';
-import { openEditor, openNew, seeded, signIn } from './lib/editor.js';
+import { DRAWN, iconOf, openEditor, openNew, seeded, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
 
 const ARTICLE = '/golden-harbours-and-the-harbour/';
@@ -157,6 +157,12 @@ describe('the link to the live preview', () => {
       const restored = page.getByRole('textbox', { name: 'Main headline', exact: true });
       for (let tries = 0; tries < 60 && await restored.inputValue() !== `${ARTICLE_TITLE}, not saved`; tries += 1) await page.waitForTimeout(500);
       assert.equal(await restored.inputValue(), `${ARTICLE_TITLE}, not saved`);
+    });
+
+    test('draws its icon before its words, a glyph of Material Symbols, as Sveltia draws its own', async () => {
+      await page.goto(`${site.origin.admin}/#/collections/articles`);
+      await linkIn(page).waitFor({ timeout: 60_000 });
+      assert.deepEqual(await iconOf(linkIn(page)), DRAWN);
     });
 
     test('is greyed in a post never saved, and says why in words', async () => {
