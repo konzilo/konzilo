@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The first live preview after the preview starts shows its page in a few seconds, where it took 20 to 30. The preview now does its first run over the site as it starts, before anyone opens a form: it fetches the source, makes each image's master, takes the content in and writes it, and says in its log how long that took, `The preview made its first run over the site in 0.4 s.` Its dev server still starts only when someone opens a form or a tab of the live preview, and stops after a while with nobody looking. A form opened before that run is done waits for it, and the run is made once. The run itself is cheaper too: the masters are made four at a time, which took the demo's 76 images from about 22 to about 6 seconds on a fresh start; a start with the preview's checkout and content folder kept, as a restart has, makes none again and takes under a second. The site's code is prepared and installed first, as before. A site pays some processor time at each start of its preview, and holds the run's memory from then on, but nothing more while nobody edits. Later previews show within about a second, as before (ADR 0032).
+- A first page of the live preview that takes more than a second says that the preview is starting, *The preview is starting…*, *Förhandsvisningen startar…*, whether the dev server is starting or already answers: in the pane, which says *Opening the preview…* until then, and in a tab, which shows the same page as at a start and loads itself again for the page (ADR 0032). Thomas may veto: the same words for any long wait, by how long it has lasted rather than by the dev server's state; the second after which they show, Nielsen's limit of a wait that keeps someone's flow of thought; a tab whose dev server is not answering saying them at once, as before; the masters made four at a time, or as many as the machine has processors where it has fewer; the first run's time in the log.
+
 ## [0.37.0] – 2026-12-10
 
 ### Added

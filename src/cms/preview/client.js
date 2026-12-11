@@ -5,6 +5,10 @@ import { DRAFT_PATH, MOMENT_PARAMETER, SESSION_PATH, WHERE_PATH } from './paths.
 
 // A pause in typing, not a pause in thought: long enough to skip the keys between words.
 const PAUSE = 500;
+// How long the first page is waited for before the pane says more of the wait: a second, the limit
+// of a wait that keeps someone's flow of thought (Nielsen), whether the dev server is starting or
+// already answers.
+export const WAITS_LONG = 1000;
 // Long enough to read, and gone without anyone having to do anything about it.
 const STOPPED_FOR = 8000;
 const LONGEST_ADDRESS = 4096;
@@ -20,16 +24,16 @@ export function atMoment(address, moment) {
 }
 
 // `origin`: the preview's. `credential()`: the editor's own, for Forgejo. `changed(state)`:
-// { phase, address, refusals, leads, stopped, moment }, where `phase` is `opening` while the
-// session and the first page are asked for, `starting` while the first page waits for the
-// preview's dev server to start, `shown` or `off`;
+// { phase, address, refusals, leads, stopped, moment, waited }, where `phase` is `opening` while
+// the session and the first page are asked for, `shown` or `off`;
 // `address` is the page the frame may show, which is never one that redirects; `leads` says
 // where the draft's own address leads when it does: { address, status, to, loop }; `stopped`
 // says what the page last tried to load instead: { to, how, where }, as the gate's answer; and
 // `moment` is the moment of the site's timeline the page is shown at, the one the post goes out
-// at, or null, now.
+// at, or null, now; and `waited` says that the first page has been waited for longer than
+// WAITS_LONG and is not drawn yet, which drawn() says it is.
 export function previewClient({ origin, credential, changed, send = (...args) => fetch(...args), pause = PAUSE, later = setTimeout, cancel = clearTimeout }) {
-  let state = { phase: 'opening', address: null, refusals: [], leads: null, stopped: null, moment: null };
+  let state = { phase: 'opening', address: null, refusals: [], leads: null, stopped: null, moment: null, waited: false };
   let session = null;
   // The last address looked at. It is looked at once, since each look renders a page and a
   // redirect there changes only with its rules, so nothing here can go round.
@@ -40,6 +44,9 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
   let waiting = null;
   let sending = false;
   let closed = false;
+  // Whether the frame has drawn its first page, and the timer until the wait for it is long.
+  let drawnOnce = false;
+  let longTimer = null;
 
   const become = (next) => {
     state = { ...state, ...next };
@@ -52,9 +59,6 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       if (!given) throw new Error('no credential');
       const answer = await send(`${origin}${SESSION_PATH}`, { method: 'POST', credentials: 'include', headers: { authorization: given } });
       if (!answer.ok) throw new Error(`the session: ${answer.status}`);
-      // The first page waits for the dev server to start, which takes a while.
-      const { starting = false } = await answer.json().catch(() => ({}));
-      if (starting === true && state.phase === 'opening') become({ phase: 'starting' });
     })().catch((error) => {
       session = null;
       throw error;
@@ -81,6 +85,19 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
     return { address: state.address, leads: { address, status: where.redirect?.status ?? null, to: where.redirect?.to ?? null, loop: where.loop === true } };
   };
 
+  // The first page is waited for from the first draft on, until the frame has drawn it.
+  const awaitFirst = () => {
+    if (drawnOnce || longTimer !== null || closed) return;
+    longTimer = later(() => {
+      longTimer = null;
+      if (!drawnOnce && state.phase !== 'off') become({ waited: true });
+    }, WAITS_LONG);
+  };
+  const stopWaiting = () => {
+    cancel(longTimer);
+    longTimer = null;
+  };
+
   const post = (draft) => send(`${origin}${DRAFT_PATH}`, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(draft) });
 
   const flush = async () => {
@@ -104,7 +121,8 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       become({ phase: 'shown', refusals, moment, ...await showing(address, moment) });
     } catch (error) {
       console.warn(`The preview: ${error.message}`);
-      become({ phase: 'off' });
+      stopWaiting();
+      become({ phase: 'off', waited: false });
     } finally {
       sending = false;
       if (waiting !== null) flush();
@@ -116,6 +134,7 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
 
     // A new draft: a function that gives it, since an unsaved image takes reading.
     update(making) {
+      awaitFirst();
       waiting = making;
       cancel(timer);
       timer = later(flush, pause);
@@ -142,8 +161,17 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       });
     },
 
+    // The frame has drawn its first page.
+    drawn() {
+      if (drawnOnce) return;
+      drawnOnce = true;
+      stopWaiting();
+      if (state.waited) become({ waited: false });
+    },
+
     close() {
       closed = true;
+      stopWaiting();
       cancel(timer);
       cancel(stoppedTimer);
     },

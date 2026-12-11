@@ -99,9 +99,10 @@ export function namedOriginals(originals, files) {
 // The seam for a set of originals, each { path, contents }: a function of a path below
 // `media/`. `masters`, the content folder's, name to its bytes, so that a master already
 // there is left alone, by the hash its name holds. Either's contents may be a function
-// that reads them, so that a site's originals are in memory one at a time, as they can
-// be 30 MB each, and a master only when its original is at hand.
-export async function imagesFrom(originals, masters = new Map()) {
+// that reads them, so that a site's originals are in memory `atOnce` at a time, one by default,
+// as they can be 30 MB each, and a master only when its original is at hand. Several at once
+// make a site's masters in a fraction of the time, since sharp encodes each WebP on one thread.
+export async function imagesFrom(originals, masters = new Map(), { atOnce = 1 } = {}) {
   const read = (contents) => (typeof contents === 'function' ? contents() : Buffer.from(contents));
   const byHash = new Map();
   for (const [name, contents] of masters) {
@@ -109,11 +110,16 @@ export async function imagesFrom(originals, masters = new Map()) {
     if (hash) byHash.set(hash, contents);
   }
   const facts = new Map();
-  for (const { path, contents } of originals) {
-    const bytes = read(contents);
-    const existing = byHash.get(hashDigits(createHash('sha256').update(bytes).digest('hex')));
-    // One at a time: sharp keeps its own pool of threads, and a site has many images.
-    facts.set(path, await originalFacts(bytes, existing === undefined ? null : read(existing)));
-  }
+  let next = 0;
+  const work = async () => {
+    while (next < originals.length) {
+      const { path, contents } = originals[next];
+      next += 1;
+      const bytes = read(contents);
+      const existing = byHash.get(hashDigits(createHash('sha256').update(bytes).digest('hex')));
+      facts.set(path, await originalFacts(bytes, existing === undefined ? null : read(existing)));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(atOnce, originals.length)) }, work));
   return (path) => facts.get(path) ?? null;
 }

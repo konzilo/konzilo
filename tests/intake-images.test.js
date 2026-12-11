@@ -93,6 +93,29 @@ describe('a raster original', () => {
     assert.ok(images('media/a.jpg').contents.equals(existing));
     assert.equal(images('media/gone.jpg'), null);
   });
+
+  // The live preview's first run makes a master of every original a post names, which takes a
+  // while one at a time on a site with many (ADR 0032).
+  test('masters made several at a time are each the one made alone, and no more originals are read at once', async () => {
+    let reading = 0;
+    let most = 0;
+    const originals = await Promise.all(['#a33', '#3a3', '#33a', '#aa3', '#3aa'].map(async (background, place) => {
+      const bytes = await sharp({ create: { width: 300 + place, height: 200, channels: 3, background } }).png().toBuffer();
+      return { path: `media/${place}.png`, contents: () => {
+        reading += 1;
+        most = Math.max(most, reading);
+        setImmediate(() => {
+          reading -= 1;
+        });
+        return bytes;
+      } };
+    }));
+    const alone = await imagesFrom(originals);
+    most = 0;
+    const together = await imagesFrom(originals, new Map(), { atOnce: 3 });
+    for (const { path } of originals) assert.ok(together(path).contents.equals(alone(path).contents), path);
+    assert.ok(most > 1 && most <= 3, `read ${most} at once`);
+  });
 });
 
 describe('what is refused, saying what to do instead', () => {
