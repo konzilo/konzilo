@@ -11,5 +11,9 @@
   "dependencies": {
     "@kntnt/konzilo": "@CORE@",
     "astro": "@ASTRO@"
+  },
+  "overrides": {
+    "css-select": "7.0.0",
+    "css-what": "8.1.0"
   }
 }
