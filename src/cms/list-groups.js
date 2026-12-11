@@ -23,7 +23,7 @@ export const COLLECTION_GROUPS = ['content', 'inserts', 'terms', 'libraries', 's
 export const PAGE_GROUPS = [
   { name: 'publishing', members: ['publishing', 'shares', 'deleted'] },
   { name: 'forms', members: ['submissions', 'mail', 'personal-data'] },
-  { name: 'addresses-and-search', members: ['redirects', 'not-found', 'searches-without-results'] },
+  { name: 'addresses-and-searches', members: ['redirects', 'not-found', 'searches-without-results'] },
   { name: 'data', members: ['datasets', 'feeds', 'sources'] },
   { name: 'privacy', members: ['privacy-texts', 'consent-records', 'violations', 'purge-passage'] },
   { name: 'people', members: ['users'] },
