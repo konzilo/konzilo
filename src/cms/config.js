@@ -980,7 +980,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     ...(setting.label === undefined ? {} : { label: own(setting.label) }),
     ...(setting.type === DATASET_ATTRIBUTE ? datasetValues : {}),
   });
-  const components = Object.fromEntries(Object.entries(description.components).map(([name, component]) => [name, {
+  // The texts of a component's reasons are left out: each refusal carries its own to whoever
+  // shows it (refusals.js), so the editor needs none from here.
+  const components = Object.fromEntries(Object.entries(description.components).map(([name, { reasons, ...component }]) => [name, {
     ...component,
     label: own(component.label),
     attributes: Object.fromEntries(Object.entries(component.attributes).map(([attribute, setting]) => [attribute, attributeOf(setting)])),

@@ -22,7 +22,13 @@
 //              put it right, `acts`, each done to the directive (acts.js); optional
 //   components (name, values, blocks) gives the reasons the site cannot publish
 //              what one of its components holds, `blocks` the model's blocks of a
-//              container; optional, and run on a source alone
+//              container; optional, and run on a source alone. A reason is the
+//              site's own words, which stand on the component, or one by name,
+//              `{ name, values, texts }`, which may say more: `attribute`, the
+//              setting it is about; `block`, the block within the component it is
+//              about, by its place among `blocks`, where it then stands; and `acts`,
+//              each done to the component, or to the block its `path` names by its
+//              place among `blocks` (componentProblem())
 //   link       (id, fragment) gives { href }, { text: true, warning } or { reason }
 //              for a link `konzilo:<id>#<fragment>`, whose warning's `text` the
 //              check fills with the link's text
@@ -36,7 +42,8 @@
 // A problem is { path, name, line, reason }: the block by its path, `2.1`, and its
 // element's name, the line in `source`, and the reason an editor can act on, by its
 // name in the core's catalogues and the values that fill it, `{ name, values }`
-// (refusals.js), or in the site's own words where its own check gives them. Every
+// (refusals.js), or, where the site's own check gives them, in the site's own words, or
+// by a name of the site's with the texts it is told by, `{ name, values, texts }`. Every
 // problem in a body is named, in the order of its blocks. It stands on the block it is
 // about: a block within a component, at any depth, has its own path.
 //
@@ -107,7 +114,7 @@ function at(node, where) {
 // of their marks.
 export function readBody(source, hands) {
   const { rules } = hands;
-  const scope = { ...hands, source, written: false, problems: [], warnings: [], anchors: new Map(), marks: [], definitions: [] };
+  const scope = { ...hands, source, written: false, problems: [], warnings: [], anchors: new Map(), marks: [], definitions: [], places: new WeakMap() };
   const blocks = [];
   let path = 0;
   const children = hands.reader.tree(source, { math: formulasIn(hands.elements) }).children ?? [];
@@ -195,8 +202,16 @@ function taken(scope, node, element) {
   return false;
 }
 
-// A top-level or a quoted node as its blocks, none where it is left out.
+// A top-level or a quoted node as its blocks, none where it is left out, each kept by where it
+// stands, `scope.places`: its path, the node it was read from, and its element's name, for a
+// reason that names a block by its place in the model (blockWithin()).
 function blockOf(node, scope) {
+  const blocks = readBlock(node, scope);
+  for (const block of blocks) scope.places?.set(block, { path: scope.path, node, name: nameOf(block) });
+  return blocks;
+}
+
+function readBlock(node, scope) {
   switch (node.type) {
     case 'paragraph': return paragraphOf(node, scope);
     case 'heading': return headingOf(node, scope);
@@ -834,7 +849,9 @@ function listOf(node, scope) {
       return null;
     }
     const nested = second ? listOf(second, inner)[0] ?? null : null;
-    return { checked: typeof item.checked === 'boolean' ? item.checked : null, children, list: nested };
+    const read = { checked: typeof item.checked === 'boolean' ? item.checked : null, children, list: nested };
+    scope.places?.set(read, { path: inner.path, node: item, name: element });
+    return read;
   });
   return [{ type: 'list', ordered: node.ordered === true, items: items.filter(Boolean) }];
 }
@@ -1248,8 +1265,69 @@ function directiveOf(node, scope) {
   if ((checked.reasons ?? []).length > 0) return [];
   const content = contentOf(node, directive, element, scope);
   // The site's own check of what one of its components holds.
-  for (const reason of scope.components?.(node.name, checked.values ?? values, content.children ?? []) ?? []) scope.problems.push(problemAt(scope, node, element, reason));
+  const blocks = content.children ?? [];
+  for (const reason of scope.components?.(node.name, checked.values ?? values, blocks) ?? []) scope.problems.push(componentProblem(scope, node, element, reason, blocks));
   return [{ type: 'directive', element, name: node.name, attributes: writtenAttributes(checked.values ?? values, directive), ...content }];
+}
+
+// A place within a component, as a reason of its check names a block: the block's place among
+// the component's blocks, from 1, and below it, after a `.`, its place among what that block
+// holds, at any depth, `2.1`. It is counted in the model the check is handed, which leaves out
+// what a path counts and the model does not hold, such as a block refused already.
+const PLACE = /^[1-9][0-9]*(?:\.[1-9][0-9]*)*$/;
+
+// What a block of the model holds that has a place below it: a container's blocks, a quote's, a
+// list's items, and an item's own list's items. A table's rows and cells have none.
+export function blocksHeldBy(block) {
+  if (block?.type === 'directive' || block?.type === 'quote') return block.children ?? [];
+  if (block?.type === 'list') return block.items;
+  return block?.type === undefined ? block?.list?.items ?? [] : [];
+}
+
+// The block at a place among a component's blocks, as the model holds them, or null where the
+// place is none or the component holds no block there.
+export function blockWithin(blocks, place) {
+  if (typeof place !== 'string' || !PLACE.test(place)) return null;
+  let held = blocks;
+  let found = null;
+  for (const step of place.split('.')) {
+    found = held[Number(step) - 1] ?? null;
+    if (found === null) return null;
+    held = blocksHeldBy(found);
+  }
+  return found;
+}
+
+// A reason of the site's check of a component as a problem. One in the site's own words stands
+// on the component. One by name stands on the block it names within the component, by that
+// block's own path, name and line, or on the component where it names none or one the component
+// does not hold; names the setting it is about, a directive's, with where that is written; and
+// carries its acts, each done to the component, or to the block its `path` names.
+function componentProblem(scope, node, element, given, blocks) {
+  if (given === null || typeof given !== 'object') return problemAt(scope, node, element, given);
+  const { attribute, block, acts = [], ...reason } = given;
+  const about = scope.places.get(blockWithin(blocks, block)) ?? { path: scope.path, node, name: element };
+  const places = attribute === undefined || !/Directive$/.test(about.node.type) ? new Map() : attributePlaces(about.node, scope);
+  return problemAt({ ...scope, path: about.path }, about.node, about.name, reason, { ...(attribute === undefined ? {} : settingAt(places, attribute)), acts: acts.map((act) => actWithin(scope, blocks, act)) });
+}
+
+// An act of such a reason as a problem carries it: with the path of the block it is done to, the
+// component's, or that of the block its own `path` names by its place among the component's
+// blocks; and a block it adds at a place among the model's blocks, at that place as the body
+// counts it.
+function actWithin(scope, blocks, { act, path, ...rest }) {
+  const block = path === undefined ? null : blockWithin(blocks, path);
+  const at = act === 'add' && Number.isInteger(rest.at) ? { at: placeAmong(scope, block === null ? blocks : blocksHeldBy(block), rest.at) } : {};
+  return { act, path: scope.places.get(block)?.path ?? scope.path, ...rest, ...at };
+}
+
+// The place a block takes among a container's blocks, as a path counts them, where it is added
+// before the block the model holds at `place`: that block's own place, or, past the last block
+// the model holds, as many places after the last one's.
+function placeAmong(scope, held, place) {
+  const stepOf = (block, fallback) => Number(scope.places.get(block)?.path.split('.').at(-1)) || fallback;
+  if (place <= held.length) return stepOf(held[place - 1], place);
+  return held.length === 0 ? place : stepOf(held.at(-1), held.length) + place - held.length;
 }
 
 // What a directive holds: a container's blocks, each with its path below the

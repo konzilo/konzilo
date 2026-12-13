@@ -14,9 +14,12 @@ import { fileURLToPath } from 'node:url';
 import { handsFor, refusalsOf } from '../src/cms/body/check.js';
 import { useComponents } from '../src/cms/body/components.js';
 import { cmsConfig } from '../src/cms/config.js';
+import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { partsShown, refusalShown } from '../src/cms/refusals.js';
 import { componentChecksOf } from '../src/intake/component-checks.js';
 import { reader } from '../src/intake/reader.js';
 import { runnerOncePrepared } from '../src/preview/runner.js';
+import { partsIn, reasonIn } from '../src/refusals.js';
 import { liveDescription } from '../src/service/live-description.js';
 import { readSiteDescription, readSiteDescriptionWithoutTakenComponents, siteDescription, siteRules } from '../src/site-description.js';
 import { everyElement, namedImages, pagePath, pageSource, run } from './lib/intake.js';
@@ -89,6 +92,14 @@ describe('a site description that takes its components from a package', () => {
     assert.deepEqual(swedish.section.attributes.surface.values, ['page', 'raised']);
   });
 
+  test('takes the texts of a component\'s reasons with it, and gives texts of its own over them, by language', () => {
+    const taken = read(siteRepository(taking())).components.section.reasons['raised-empty'];
+    assert.deepEqual(taken.short, { en: 'Raised and empty', sv: 'Upphöjd och tom' });
+    const site = read(siteRepository(taking({ componentLabels: { section: { reasons: { 'raised-empty': { short: { sv: 'Upphöjd utan innehåll' }, how: 'Fill it.' } } } } })));
+    assert.deepEqual(site.components.section.reasons['raised-empty'], { short: { en: 'Raised and empty', sv: 'Upphöjd utan innehåll' }, what: taken.what, how: 'Fill it.' });
+    assert.deepEqual(site.components.list.reasons, {});
+  });
+
   test('takes the site\'s own components beside the package\'s, after them', () => {
     const declared = taking({ components: { booking: { label: 'Booking', form: 'leaf', body: 'none' } } });
     declared.types.page.elements.push('booking');
@@ -101,6 +112,9 @@ describe('a site description that takes its components from a package', () => {
     ['a component of its own named as one it takes', { components: { section: { label: 'Section', form: 'leaf', body: 'none' } } }, /components\.section: @fixture\/design\/directives\/components\.json declares section too, and a site gives a component it takes its labels alone, under componentLabels/],
     ['labels for a component the package does not declare', { componentLabels: { hero: { label: 'Hero' } } }, /componentLabels\.hero: @fixture\/design\/directives\/components\.json declares no component hero/],
     ['a label for an attribute the component does not have', { componentLabels: { section: { attributes: { tone: { label: 'Tone' } } } } }, /componentLabels\.section\.attributes\.tone: section, as @fixture\/design\/directives\/components\.json declares it, has no attribute tone/],
+    ['texts for a reason the component does not have', { componentLabels: { section: { reasons: { 'no-such': { short: 'None' } } } } }, /componentLabels\.section\.reasons\.no-such: section, as @fixture\/design\/directives\/components\.json declares it, has no reason no-such/],
+    ['a text of a reason that is none of its texts', { componentLabels: { section: { reasons: { 'raised-empty': { why: 'Because' } } } } }, /componentLabels\.section\.reasons\.raised-empty\.why: is not part of the texts of a reason of a component the site takes; it takes short, what, how/],
+    ['a text of a reason in a language the interface does not come in', { componentLabels: { section: { reasons: { 'raised-empty': { how: { xx: 'Fill it.' } } } } } }, /componentLabels\.section\.reasons\.raised-empty\.how\.xx: xx is not a language Konzilo's interface comes in/],
     ['more than labels', { componentLabels: { section: { form: 'leaf' } } }, /componentLabels\.section\.form: is not part of the labels of a component the site takes/],
     ['a label by language without British English where the package gives none', { componentLabels: { section: { attributes: { anchor: { label: { sv: 'Ankare' } } } } } }, /componentLabels\.section\.attributes\.anchor\.label: gives no en/],
     ['a label in a language the interface does not come in', { componentLabels: { section: { label: { xx: 'Section' } } } }, /componentLabels\.section\.label\.xx: xx is not a language Konzilo's interface comes in/],
@@ -193,6 +207,30 @@ describe('the check of what the components hold, from a package', () => {
     const components = await componentChecksOf(site, root);
     assert.deepEqual(out(site, components, ':::list\n- One\n:::'), []);
     assert.ok(out(site, components, ':::list\nNo list\n:::').some((one) => /a series holds one list/.test(one)));
+  });
+
+  test('tells a reason the package gives by name from the package\'s texts, in Swedish and in British English, the site\'s text over the package\'s, and the source language\'s where a language has none', async () => {
+    const refusedIn = async (declared) => {
+      const root = siteRepository(declared);
+      const site = read(root);
+      const [refusal, ...rest] = run({ [pagePath]: pageSource(':::section{surface="raised"}\n:::') }, site, { components: await componentChecksOf(site, root) }).refusals;
+      assert.deepEqual(rest, []);
+      return refusal;
+    };
+    const taken = await refusedIn(taking({ componentChecks: CHECKS }));
+    assert.equal(taken.name, 'raised-empty');
+    assert.equal(taken.attribute, 'surface');
+    assert.deepEqual(taken.acts, [{ act: 'unset', path: '1', attribute: 'surface' }]);
+    assert.deepEqual(partsIn('en', taken), { short: 'Raised and empty', what: 'A section on the surface ‘raised’ shows nothing while it is empty.', how: 'Add a block to the section, or take the surface out.' });
+    // The package gives what to do in British English alone.
+    assert.deepEqual(partsIn('sv', taken), { short: 'Upphöjd och tom', what: 'En sektion med ytan ”raised” visar ingenting så länge den är tom.', how: 'Add a block to the section, or take the surface out.' });
+    assert.equal(taken.reason, 'A section on the surface ‘raised’ shows nothing while it is empty. Add a block to the section, or take the surface out.');
+    assert.equal(reasonIn('sv', taken), 'En sektion med ytan ”raised” visar ingenting så länge den är tom. Add a block to the section, or take the surface out.');
+    assert.match(taken.message, /block 1 \(section\), line 7: A section on the surface ‘raised’ shows nothing while it is empty\. Add a block/);
+
+    const own = await refusedIn(taking({ componentChecks: CHECKS, componentLabels: { section: { reasons: { 'raised-empty': { short: { sv: 'Tom upphöjd sektion' }, how: { sv: 'Lägg till ett block i sektionen, eller ta bort ytan.' } } } } } }));
+    assert.deepEqual(partsIn('sv', own), { short: 'Tom upphöjd sektion', what: 'En sektion med ytan ”raised” visar ingenting så länge den är tom.', how: 'Lägg till ett block i sektionen, eller ta bort ytan.' });
+    assert.deepEqual(partsIn('en', own), partsIn('en', taken));
   });
 
   test('checks the site\'s own components by its own module, which may ask the package\'s', async () => {
@@ -328,6 +366,36 @@ describe('the live preview, whose gate stands before the site\'s code is prepare
     assert.match(readFileSync(join(content, 'pages/hello-world.md'), 'utf8'), /:::section\n\n::eyebrow\[Over\]\n\n:::/);
     const { refusals } = await runner.take({ path: pagePath, fields: { title: 'Hello world', slug: 'hello-world', status: 'published', body: ':::list\nNo list\n:::' } });
     assert.ok(refusals.some(({ reason }) => /a series holds one list/.test(reason)), JSON.stringify(refusals));
+  });
+
+  test('answers a draft with a reason the package gives by name, which the editor tells in its interface language from the answer alone', async () => {
+    const work = siteRepository(taking({ componentChecks: CHECKS }));
+    const content = join(work, 'content');
+    mkdirSync(content);
+    const source = { refresh: async () => {}, head: () => 'a-commit', files: () => [], originals: () => [] };
+    const runner = runnerOncePrepared({ described: readForNoBody(work), prepared: Promise.resolve(), folder: work, content, source, images: async () => namedImages() });
+    const answer = await runner.take({ path: pagePath, fields: { title: 'Hello world', slug: 'hello-world', status: 'published', body: 'Before\n\n:::section{surface="raised"}\n:::' } });
+    // As the gate sends it to the pane, which loads nothing of the site's.
+    const [refusal, ...rest] = JSON.parse(JSON.stringify(answer)).refusals;
+    assert.deepEqual(rest, []);
+    assert.deepEqual({ block: refusal.block, line: refusal.line, attribute: refusal.attribute, written: refusal.written, acts: refusal.acts, name: refusal.name, values: refusal.values }, {
+      block: { path: '2', name: 'section' },
+      line: 3,
+      attribute: 'surface',
+      written: { line: 3, column: 12, length: 16 },
+      acts: [{ act: 'unset', path: '2', attribute: 'surface' }],
+      name: 'raised-empty',
+      values: { surface: 'raised' },
+    });
+    try {
+      useInterfaceLanguage('sv');
+      assert.deepEqual(partsShown(refusal), { short: 'Upphöjd och tom', what: 'En sektion med ytan ”raised” visar ingenting så länge den är tom.', how: 'Add a block to the section, or take the surface out.' });
+      assert.equal(refusalShown(refusal), 'block 2 (section): En sektion med ytan ”raised” visar ingenting så länge den är tom. Add a block to the section, or take the surface out.');
+      useInterfaceLanguage('en');
+      assert.deepEqual(partsShown(refusal), { short: 'Raised and empty', what: 'A section on the surface ‘raised’ shows nothing while it is empty.', how: 'Add a block to the section, or take the surface out.' });
+    } finally {
+      useInterfaceLanguage('en');
+    }
   });
 
   test('says what the package lacks once the code is prepared, and answers a draft all the same', async () => {
