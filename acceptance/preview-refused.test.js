@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
+import { framesWhile, isBlank } from './lib/frames.js';
 import { makeSite } from './lib/site.js';
 
 const ON_THE_PAGE = 60_000;
@@ -33,10 +34,12 @@ const CHECKS = "export function componentProblems(name, attributes, blocks) {\n 
 
 const section = (words, setting = '') => `:::section${setting}\n\n${words}\n\n:::`;
 // A canvas the site takes; then the same with its first section's setting refused, its second
-// changed and a third written refused from the start; then with a card refused in the first
-// section, which then holds nothing the site takes, and is refused for it too.
+// changed, and grown long enough for the page to scroll, and a third written refused from the
+// start; then with a card refused in the first section, which then holds nothing the site takes,
+// and is refused for it too.
 const TAKEN = [section('First words.', '{surface="raised"}'), section('Second words.')].join('\n\n');
-const REFUSED = [section('First words, written on.', '{surface="dark"}'), section('Second words, changed.'), section('Third words.', '{surface="dim"}')].join('\n\n');
+const LINES = Array.from({ length: 160 }, (_, at) => `Line ${at + 1}.`);
+const REFUSED = [section('First words, written on.', '{surface="dark"}'), section(['Second words, changed.', ...LINES].join('\n\n')), section('Third words.', '{surface="dim"}')].join('\n\n');
 const NESTED = ['::::section{surface="raised"}\n\n:::card{tone="odd"}\n\nCard words.\n\n:::\n\n::::', section('Second words, changed again.')].join('\n\n');
 
 describe('a refused block in the live preview', () => {
@@ -47,7 +50,7 @@ describe('a refused block in the live preview', () => {
     const described = join(site.directory, 'site-description.json');
     const description = JSON.parse(readFileSync(described, 'utf8'));
     description.components = COMPONENTS;
-    description.componentChecks = './component-checks.mjs';
+    description.componentChecks = 'component-checks.mjs';
     // A canvas is written in the structure field, and an article in the body field; both take a
     // section.
     description.types.canvas = { ...description.types.canvas, editor: 'structure', elements: [...description.types.canvas.elements, 'section', 'card'] };
@@ -141,6 +144,30 @@ describe('a refused block in the live preview', () => {
         assert.equal(await paneOf(page).getByRole('alert').count(), 0, 'no note above the page');
       }, { timeout: 600_000 });
 
+      // The redraw keeps its view transition and its scroll with marked blocks on the page
+      // (ADR 0067).
+      test('draws the page again with its marks, with no empty frame, and keeps the scroll', async () => {
+        const shown = frameOf(page).locator('html');
+        await shown.evaluate(() => new Promise((resolve) => {
+          if (document.readyState === 'complete') resolve();
+          else window.addEventListener('load', resolve, { once: true });
+        }));
+        await shown.evaluate(() => window.scrollTo(0, 300));
+        const scrolled = await shown.evaluate(() => window.scrollY);
+        assert.ok(scrolled > 0, 'the page could be scrolled');
+        const frames = await framesWhile(page, paneOf(page).locator('iframe'), async () => {
+          await write(REFUSED.replace('Line 160.', 'Line 160, drawn again.'));
+          await onPage('Line 160, drawn again.').waitFor({ timeout: ON_THE_PAGE });
+          await page.waitForTimeout(800);
+        });
+        assert.ok(frames.length > 0, 'frames were caught');
+        const blank = frames.filter(isBlank);
+        if (await shown.evaluate(() => 'CSSViewTransitionRule' in window)) assert.deepEqual(blank, []);
+        else assert.deepEqual(blank.filter(({ brightness }) => brightness < 250), []);
+        assert.equal(await shown.evaluate(() => window.scrollY), scrolled);
+        await marked(frameOf(page), [mark('0', '1 problem', true), mark('2', '1 problem', false)]);
+      }, { timeout: 300_000 });
+
       test('a click on a marked component selects its block in the field, and its line is whole while that block or one within it is selected', async () => {
         const marks = frameOf(page).locator('konzilo-preview-marks .layer');
         await marks.first().click();
@@ -158,6 +185,9 @@ describe('a refused block in the live preview', () => {
         // The other marked one, from the page.
         await marks.nth(1).click();
         await marked(frameOf(page), [mark('0', '1 problem', true), mark('2', '1 problem', false, 'solid')]);
+        // And a block that is not marked again, which leaves both lines dashed.
+        await tree().locator('.konzilo-tree-tree > li').nth(1).locator('.konzilo-tree-name').first().click();
+        await marked(frameOf(page), [mark('0', '1 problem', true), mark('2', '1 problem', false)]);
       }, { timeout: 300_000 });
 
       test('a card refused within a refused section gives one mark, on the section, counting both', async () => {

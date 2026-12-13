@@ -22,7 +22,7 @@ export const STAND_IN = '⁠';
 // How many times the site is asked whether it takes a body with blocks stood in for.
 const ROUNDS = 6;
 // How alike two blocks of one kind are, at least, for one to be the other changed, where blocks
-// were added or taken out beside them: the share of the longer that the two begin and end alike.
+// of that kind were added or taken out beside them (alike()).
 const ALIKE = 0.5;
 
 const DIRECTIVES = new Set(['containerDirective', 'leafDirective']);
@@ -65,27 +65,37 @@ function blockAt(root, path) {
   return at;
 }
 
-// How much of the longer of two texts they begin and end alike, from 0 to 1.
+// A text's words, the first few hundred, which tell two blocks of a kind apart.
+const WORDS = 300;
+const wordsOf = (text) => (text.match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, WORDS);
+
+// How many of the steps of two lists are the same, in the same order, taking `gain(a, b)` for a
+// step of one with a step of the other, nothing where it gives none: the most that can be taken,
+// as a table from each place of the two on.
+function mostFrom(one, other, gain) {
+  const most = Array.from({ length: one.length + 1 }, () => new Array(other.length + 1).fill(0));
+  for (let a = one.length - 1; a >= 0; a -= 1) {
+    for (let b = other.length - 1; b >= 0; b -= 1) {
+      most[a][b] = Math.max(most[a + 1][b], most[a][b + 1], most[a + 1][b + 1] + gain(one[a], other[b]));
+    }
+  }
+  return most;
+}
+
+// How alike two texts are, from 0 to 1: the share of their words that both hold, in the same
+// order.
 function alike(one, other) {
-  const most = Math.min(one.length, other.length);
-  let head = 0;
-  while (head < most && one[head] === other[head]) head += 1;
-  let tail = 0;
-  while (tail < most - head && one[one.length - 1 - tail] === other[other.length - 1 - tail]) tail += 1;
-  return (head + tail) / Math.max(one.length, other.length, 1);
+  const [words, others] = [wordsOf(one), wordsOf(other)];
+  if (words.length + others.length === 0) return 1;
+  return (2 * mostFrom(words, others, (word, another) => (word === another ? 1 : 0))[0][0]) / (words.length + others.length);
 }
 
 // Which of the blocks `then` each of the blocks `now` was, by its place in `now`: the same text
 // first, in the same order, and between two such, a block changed where it stood: where as many
 // blocks of its kind stand there as stood, each in its turn, and else, as where one of its kind
-// was added or taken out there, the one of its kind most alike.
+// was added or taken out there, those most alike taken together, in the order they stand.
 function pairs(then, now) {
-  const longest = Array.from({ length: then.length + 1 }, () => new Array(now.length + 1).fill(0));
-  for (let a = then.length - 1; a >= 0; a -= 1) {
-    for (let b = now.length - 1; b >= 0; b -= 1) {
-      longest[a][b] = then[a].text === now[b].text ? longest[a + 1][b + 1] + 1 : Math.max(longest[a + 1][b], longest[a][b + 1]);
-    }
-  }
+  const longest = mostFrom(then, now, (one, other) => (one.text === other.text ? 1 : -Infinity));
   const was = new Array(now.length).fill(null);
   const between = (fromA, toA, fromB, toB) => {
     const [stood, stand] = [then.slice(fromA, toA), now.slice(fromB, toB)];
@@ -97,18 +107,22 @@ function pairs(then, now) {
         });
         continue;
       }
-      const candidates = before.flatMap((one) => after.map((other) => ({ one, other, score: alike(one.text, other.text) }))).filter(({ score }) => score >= ALIKE);
-      const taken = new Set();
-      for (const { one, other } of candidates.sort((first, second) => second.score - first.score)) {
-        if (taken.has(one) || was[now.indexOf(other)] !== null) continue;
-        taken.add(one);
-        was[now.indexOf(other)] = one;
+      const scores = new Map(before.map((one) => [one, new Map(after.map((other) => [other, alike(one.text, other.text)]))]));
+      const gain = (one, other) => (scores.get(one).get(other) >= ALIKE ? scores.get(one).get(other) : -Infinity);
+      const most = mostFrom(before, after, gain);
+      for (let [a, b] = [0, 0]; a < before.length && b < after.length;) {
+        if (most[a][b] === most[a + 1][b + 1] + gain(before[a], after[b])) {
+          was[now.indexOf(after[b])] = before[a];
+          a += 1;
+          b += 1;
+        } else if (most[a][b] === most[a + 1][b]) a += 1;
+        else b += 1;
       }
     }
   };
   let [a, b, gapA, gapB] = [0, 0, 0, 0];
   while (a < then.length && b < now.length) {
-    if (then[a].text === now[b].text) {
+    if (then[a].text === now[b].text && longest[a][b] === longest[a + 1][b + 1] + 1) {
       between(gapA, a, gapB, b);
       was[b] = then[a];
       a += 1;

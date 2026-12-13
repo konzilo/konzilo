@@ -5,7 +5,9 @@
 // with a cookie for this host alone, and is asked again at intervals; nothing here holds the
 // token it was shown. A session remembers whether its person may write, and only one that may
 // sends a draft. Every page it shows in a tab of its own has the toolbar, which says what the
-// page is built from and leads someone who may write to its form. Its answers frame for the admin
+// page is built from and leads someone who may write to its form. The page of a draft drawn with
+// blocks of its body stood in for has what marks those blocks written into it, in a frame and in
+// a tab alike (refused-marks.js). Its answers frame for the admin
 // host alone and are never indexed or shared by a cache, whatever the dev server behind it would
 // have said.
 //
