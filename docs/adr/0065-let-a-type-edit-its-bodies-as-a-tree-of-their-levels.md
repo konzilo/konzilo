@@ -29,4 +29,4 @@
 ## Consequences
 
 - A component needs a label for the tree, which the site description already asks for (ADR 0060).
-- The field's top, its search, its choice of view and the line that says where one is, stays in sight while Sveltia's form scrolls. It stands at the very top of what scrolls, since the pane that scrolls has no padding of its own there, so no row shows above it, in Chromium, Firefox and WebKit, with the preview beside the form or another language's form, which the acceptance suite holds.
+- The field's top, its search, its choice of view and the line that says where one is, stays in sight while Sveltia's form scrolls. It stands at the very top of what scrolls, since the pane that scrolls has no padding of its own there, so no row shows above it, in Chromium, Firefox and WebKit: the acceptance suite holds it for a form on its own, and it was seen to stand so with the preview beside the form and with another language's form beside it.
