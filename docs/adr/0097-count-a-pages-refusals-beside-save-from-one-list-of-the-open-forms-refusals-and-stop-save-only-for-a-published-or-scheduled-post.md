@@ -49,7 +49,7 @@ A body's refusals reached an editor in two places that did not agree. The early 
 - A draft with refusals is saved, and its form shows them again when it is opened. Its publish status says a draft and nothing more.
 - A published page with a refusal cannot be saved until it is put right or made a draft.
 - With the preview off, a refusal only the site's own check gives is not counted and does not stop a Save; the build refuses the post, and its publish status says why.
-- A field that marks its blocks reads the list for its own language and watches it; one that has done an act asks for the refusals anew.
+- A field that marks its blocks reads the list for its own language and watches it; one that has done an act asks for the refusals anew, and the list says whether what it holds for a body is the answer to that body as it stands, the preview's where one answers for its language and else the early check's, and tells whoever watches when it comes to be, so that the field does the act of a refusal once ([ADR 0065](0065-let-a-type-edit-its-bodies-as-a-tree-of-their-levels.md)).
 
 ## What practice has shown
 
