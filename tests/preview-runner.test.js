@@ -553,6 +553,33 @@ describe('the runs', () => {
     assert.equal(read('pages/new-one.md'), before);
   });
 
+  // What the body check gave of a refusal reaches the pane whole: the block it stands on, the
+  // setting it is about, where that is written, counted in the body as the form holds it, whatever
+  // the draft's other fields take of lines, and what would put it right.
+  test('a refused draft keeps what the body check gave: its block, its setting with where it is written in the body, and its acts', async () => {
+    const section = { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } };
+    const described = { ...site, components: { section }, types: { ...site.types, post: { ...site.types.post, elements: ['paragraph', 'heading', 'section'], fields: { excerpt: {} } } } };
+    const preview = runner(described);
+    const fields = { title: 'New one', excerpt: 'Its excerpt,\non two lines.\n' };
+    const setting = await preview.take({ path: 'pages/new-one.md', fields: { ...fields, body: 'Words.\n\n:::section{surface="dark"}\n\nMore.\n\n:::' } });
+    assert.deepEqual(setting.refusals, [{
+      field: null,
+      block: { path: '2', name: 'section' },
+      line: 3,
+      attribute: 'surface',
+      written: { line: 3, column: 12, length: 14 },
+      acts: [{ act: 'set', path: '2', attribute: 'surface', value: 'page' }, { act: 'set', path: '2', attribute: 'surface', value: 'raised' }, { act: 'unset', path: '2', attribute: 'surface' }],
+      name: 'refusal.directive-value',
+      values: { attribute: 'surface', value: 'dark' },
+      reason: 'the site cannot publish the setting ‘surface’ with the value ‘dark’; choose another',
+    }]);
+    const within = await preview.take({ path: 'pages/new-one.md', fields: { ...fields, body: 'Words.\n\n:::section\n\nMore.\n\n# Deep\n\n:::' } });
+    assert.deepEqual(within.refusals.map(({ block, line, acts, name }) => ({ block, line, acts, name })), [
+      { block: { path: '2.2', name: 'heading' }, line: 7, acts: [{ act: 'level', path: '2.2', level: 2 }], name: 'refusal.heading-level' },
+    ]);
+    assert.deepEqual(JSON.parse(JSON.stringify(setting)), setting, 'it travels as JSON');
+  });
+
   test('tells a draft nothing of another post\'s refusal', async () => {
     files['pages/broken.md'] = sourcePost({ title: '', status: 'published' }, 'Words.');
     const shown = await runner().take({ path: 'pages/new-one.md', fields: { title: 'New one' } });

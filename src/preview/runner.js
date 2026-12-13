@@ -24,7 +24,7 @@ import { imagesFrom, namedOriginals } from '../intake/images.js';
 import { intake } from '../intake/index.js';
 import { idsNamed } from '../intake/post-names.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE, siteDescription } from '../site-description.js';
-import { draftFile, pathProblem, unsavedImage } from './draft.js';
+import { draftBodyLine, draftFile, pathProblem, unsavedImage } from './draft.js';
 
 // How long a draft nobody has touched stays on the preview.
 const KEPT = 15 * 60 * 1000;
@@ -60,8 +60,23 @@ const idOfPath = (path) => path.split('/').at(-1).replace(/\.[^.]*$/, '');
 const WAITS = new Set(['waiting', 'held-back']);
 
 // A refusal as the pane and a page of the gate's show it: by its field or its block, with its
-// name and values, which they show in the interface language.
-const shownRefusal = ({ field = null, block, name, values, reason }) => ({ field, ...(block ? { block } : {}), ...(name ? { name, values } : {}), reason });
+// name and values, which they show in the interface language, and with what the body check gave
+// of it (format/body.js): the setting it is about and what would put it right. A draft's, whose
+// body begins on the line `first` of its file, says where too, counted in the body as the form
+// holds it: the line it is about, and where its setting is written.
+const shownRefusal = ({ field = null, block, line, attribute, written, acts, name, values, reason }, first = null) => {
+  const inBody = (given) => given - first + 1;
+  return {
+    field,
+    ...(block ? { block } : {}),
+    ...(first !== null && block && line !== undefined ? { line: inBody(line) } : {}),
+    ...(attribute ? { attribute } : {}),
+    ...(first !== null && written ? { written: { ...written, line: inBody(written.line) } } : {}),
+    ...(acts ? { acts } : {}),
+    ...(name ? { name, values } : {}),
+    reason,
+  };
+};
 
 // A post's status as a page of the preview shows it, at whichever moment: a draft's, and else
 // `scheduled` while its moment has not come now, `at`, whatever it says, or while it waits for
@@ -95,7 +110,7 @@ function pagesOf(result, waiting, site) {
     const { file, title, state, address, wanted } = post;
     const waits = waiting.get(file) ?? {};
     const status = statusOf(post.status, waits.at ?? null, waits.untimed);
-    const about = { kind: 'post', file, title, status, at: status === SCHEDULED ? waits.at ?? null : null, ...(status === SCHEDULED && waits.assumed ? { assumed: true } : {}), refusals: state === 'refused' ? (refusals[file] ?? []).map(shownRefusal) : [], ...(post.heldBy ? { heldBy: post.heldBy } : {}) };
+    const about = { kind: 'post', file, title, status, at: status === SCHEDULED ? waits.at ?? null : null, ...(status === SCHEDULED && waits.assumed ? { assumed: true } : {}), refusals: state === 'refused' ? (refusals[file] ?? []).map((one) => shownRefusal(one)) : [], ...(post.heldBy ? { heldBy: post.heldBy } : {}) };
     const inserted = addresslessFile(site, file) ? [previewAddress(result.ledger.posts[keyOfPath(file)], true)] : [];
     for (const at of state === 'refused' ? [address, wanted, ...inserted] : state === 'live' ? [address, ...inserted] : []) if (at) pages.set(keyOf(at), about);
     if (post.notFound) notFound.set(post.notFound, about);
@@ -401,7 +416,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       const moment = WAITS.has(own.state) && own.at ? own.at : null;
       const { result } = moment === null ? now : runAt(moment);
       const at = result.posts.find((post) => post.file === own.file) ?? own;
-      const refusals = at.state === 'refused' ? result.refusals.filter((one) => one.file === own.file).map(shownRefusal) : [];
+      const refusals = at.state === 'refused' ? result.refusals.filter((one) => one.file === own.file).map((one) => shownRefusal(one)) : [];
       const address = previewAddress(result.ledger.posts[keyOfPath(own.file)], addresslessFile(site, own.file)) ?? at.wanted ?? null;
       return { address, moment, title: at.title, refusals };
     }),
@@ -409,7 +424,8 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     // Takes one draft, and gives what its pane shows: { address, refusals, moment }, its page's
     // address, the preview's own page of it for a post of a type without an address, or null
     // while it has none, and each reason it cannot be published, by its field
-    // or its block, with its name and values, which the pane shows in the interface language, at
+    // or its block, with its name and values, which the pane shows in the interface language, and
+    // with what the body check gave of it (shownRefusal()), at
     // `moment`, the one it goes out at, or null, now, where it is out already or has none.
     take({ path, fields, images: given = [] }) {
       return inTurn(async () => {
@@ -420,7 +436,8 @@ export function previewRunner({ site: described, source, content, adminHost = nu
         const own = runAt(null).result.posts.find(({ file }) => file === path);
         const moment = WAITS.has(own?.state) && own.at ? own.at : null;
         const { result } = moment === null ? runs.get(NOW) : runAt(moment);
-        const refusals = result.refusals.filter(({ file }) => file === path).map(shownRefusal);
+        const first = draftBodyLine(fields);
+        const refusals = result.refusals.filter(({ file }) => file === path).map((one) => shownRefusal(one, first));
         return { address: previewAddress(result.ledger.posts[keyOfPath(path)], addresslessFile(site, path)), refusals, moment };
       });
     },

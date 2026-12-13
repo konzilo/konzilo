@@ -16,12 +16,23 @@ function withoutEmpty(value) {
   return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, withoutEmpty(one)]).filter(([, one]) => !empty(one)));
 }
 
-// The source file of a draft, from its fields, the body among them.
-export function draftFile(fields) {
+// A draft's source file in its two parts: what stands before its body, its front matter and the
+// line after it, and its body.
+function partsOf(fields) {
   const { body = '', ...rest } = withoutEmpty(fields);
   const head = Object.keys(rest).length === 0 ? '' : stringify(rest);
-  return `---\n${head}---\n\n${body}${body === '' ? '' : '\n'}`;
+  return { before: `---\n${head}---\n\n`, body };
 }
+
+// The source file of a draft, from its fields, the body among them.
+export function draftFile(fields) {
+  const { before, body } = partsOf(fields);
+  return `${before}${body}${body === '' ? '' : '\n'}`;
+}
+
+// The line of a draft's source file its body begins on, so that a line of the file is told as a
+// line of the body the form holds.
+export const draftBodyLine = (fields) => partsOf(fields).before.split('\n').length;
 
 const NAME = /^[A-Za-z0-9_-]+$/;
 

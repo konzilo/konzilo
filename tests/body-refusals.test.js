@@ -4,9 +4,15 @@
 // intake's refusals, the early check's and the live preview's answer to a draft carry them alike.
 
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { after, describe, test } from 'node:test';
+import { handsFor, refusalsOf as earlyRefusalsOf } from '../src/cms/body/check.js';
+import { useComponents } from '../src/cms/body/components.js';
+import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { partsShown, refusalShown } from '../src/cms/refusals.js';
 import { actProblem } from '../src/format/acts.js';
+import { reader } from '../src/intake/reader.js';
 import { messageIn, placeIn } from '../src/refusals.js';
+import { siteDescription } from '../src/site-description.js';
 import { everyElement, pagePath, pageSource, run } from './lib/intake.js';
 
 const components = {
@@ -304,5 +310,67 @@ describe('a styled list is named by its label, never by the rule data\'s name fo
   test('a warning that names such a block shows its label too', () => {
     assert.equal(placeIn('en', { block: { path: '3', name: 'list-directive', label: 'Series' }, line: 9 }), 'block 3 (series), line 9');
     assert.equal(placeIn('en', { block: { path: '3', name: 'list-directive', label: { en: 'FAQ list', sv: 'FAQ-lista' } } }), 'block 3 (FAQ list)');
+  });
+});
+
+describe('the one message says what it said', () => {
+  test('a refusal about a setting names its block and its line, and neither its setting nor its acts', () => {
+    const refusal = only('::form{name="contact" colour="red"}');
+    assert.equal(refusal.message, `The page ‘Hello world’ (1a2b3c4d5e6f), block 1 (form), line ${BEFORE + 1}: the directive form takes no setting ‘colour’; take it out`);
+    assert.equal(refusal.reason, 'the directive form takes no setting ‘colour’; take it out');
+    assert.equal(refusalShown(refusal), 'block 1 (form): the directive form takes no setting ‘colour’; take it out');
+    assert.equal(messageIn('sv', refusal), `Inlägget "Hello world" (page, 1a2b3c4d5e6f), block 1 (form), rad ${BEFORE + 1}: direktivet form tar ingen inställning "colour"; ta bort den`);
+  });
+});
+
+describe('the early check carries what the intake\'s refusals carry', () => {
+  after(() => {
+    useComponents({});
+    useInterfaceLanguage('en');
+  });
+  const early = (body) => {
+    useComponents(siteDescription(site).components);
+    return earlyRefusalsOf(body, handsFor(reader, { elements: site.types.page.elements, forms: Object.keys(site.forms) }));
+  };
+
+  test('a problem\'s setting, where it is written in the body, and its acts', () => {
+    const body = 'First.\n\n:::section{surface="dark" tone="calm"}\n\n# Deep\n\n:::';
+    assert.deepEqual(early(body), [{
+      path: '2',
+      name: 'section',
+      line: 3,
+      reason: { name: 'refusal.directive-value', values: { attribute: 'surface', value: 'dark' } },
+      attribute: 'surface',
+      written: { line: 3, column: 12, length: 14 },
+      acts: [{ act: 'set', path: '2', attribute: 'surface', value: 'page' }, { act: 'set', path: '2', attribute: 'surface', value: 'raised' }, { act: 'unset', path: '2', attribute: 'surface' }],
+    }]);
+  });
+
+  test('a problem of a block within a component on that block\'s path, and a styled list\'s label', () => {
+    assert.deepEqual(early('::::section{tone="calm"}\n\n:::list{colour="red"}\n\n- One\n\n:::\n\n# Deep\n\n::::').map(({ path, name, label, attribute, acts }) => ({ path, name, label, attribute, acts })), [
+      { path: '1.1', name: 'list-directive', label: { en: 'Styled list', sv: 'Formaterad lista' }, attribute: 'colour', acts: [{ act: 'unset', path: '1.1', attribute: 'colour' }] },
+      { path: '1.2', name: 'heading', label: undefined, attribute: undefined, acts: [{ act: 'level', path: '1.2', level: 2 }] },
+    ]);
+  });
+
+  test('the editor tells a refusal in its three parts in the interface language, from the early check\'s reason and from the intake\'s refusal alike', () => {
+    const [problem] = early('# A title');
+    const refusal = only('# A title');
+    const told = { short: 'Heading on level 1', what: 'The heading is on level 1, which the site cannot publish: the post’s title is its level 1.', how: 'Put the heading on a level from 2 to 6.' };
+    assert.deepEqual(partsShown(problem.reason), told);
+    assert.deepEqual(partsShown(refusal), told);
+    useInterfaceLanguage('sv');
+    assert.deepEqual(partsShown(refusal), { short: 'Rubrik på nivå 1', what: 'Rubriken är på nivå 1, som webbplatsen inte kan publicera: inläggets titel är dess nivå 1.', how: 'Lägg rubriken på en nivå från 2 till 6.' });
+    useInterfaceLanguage('en');
+  });
+
+  test('a reason with no parts of its own is told by its one sentence: a site\'s own words, and a name these catalogues lack', () => {
+    const own = only(':::section{anchor="Opening Hours" tone="calm"}\n\nText.\n\n:::');
+    assert.deepEqual(partsShown(own), { short: null, what: '"Opening Hours" is no anchor; write lowercase letters and hyphens', how: null });
+    assert.deepEqual(partsShown('words of the site\'s own check'), { short: null, what: 'words of the site\'s own check', how: null });
+    assert.deepEqual(partsShown({ name: 'refusal.of-another-version', values: {}, reason: 'the words it came in' }), { short: null, what: 'the words it came in', how: null });
+    const [status] = run({ [pagePath]: pageSource('Text.').replace('status: "published"', 'status: "perhaps"') }, site).refusals;
+    assert.equal(status.name, 'refusal.status');
+    assert.deepEqual(partsShown(status), { short: null, what: status.reason, how: null });
   });
 });
