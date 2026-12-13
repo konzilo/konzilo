@@ -65,13 +65,17 @@ export function refusalTold(refusal, { root, tools = {}, about = {}, press = () 
 // The mark on a block's row for the refusals it stands for, as an element: the sign of a problem
 // and, in words, the short name of the one refusal, or how many problems they are where they are
 // more than one, or one with no short name. Its `data-count` is how many it stands for, so that
-// the marks of a field add up to the count beside Save.
+// the marks of a field add up to the count beside Save, and its title has its words where the row
+// cuts them short.
 export function rowMark(refusals, { document = globalThis.document } = {}) {
   const short = refusals.length === 1 ? partsShown(refusals[0]).short : null;
   const sign = el(document, 'span', 'konzilo-tree-mark-sign');
   sign.setAttribute('aria-hidden', 'true');
   sign.innerHTML = SIGN;
-  const mark = el(document, 'span', 'konzilo-tree-mark', sign, el(document, 'span', 'konzilo-tree-mark-words', short ?? (refusals.length === 1 ? say('structure.problemOne') : say('structure.problemsMany', { n: refusals.length }))));
+  const words = short ?? (refusals.length === 1 ? say('structure.problemOne') : say('structure.problemsMany', { n: refusals.length }));
+  const mark = el(document, 'span', 'konzilo-tree-mark', sign, el(document, 'span', 'konzilo-tree-mark-words', words));
   mark.dataset.count = String(refusals.length);
+  // Its words in full, where the row has no room for them.
+  mark.title = words;
   return mark;
 }

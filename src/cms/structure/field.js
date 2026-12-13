@@ -4,6 +4,12 @@
 // the file as it stands (markdown.js), and the two keep to the same block: the caret is put on the
 // block selected in the tree, and the block the caret is in is selected back in the tree. The
 // value is Markdown, so Sveltia saves it as it saves any field.
+//
+// The tree marks what the site refuses of the body, from the editor's one list of the open form's
+// refusals (form-refusals/list.js): a red line round the block a refusal is about and round the
+// component the page marks for it, a mark on the block's row, and in the block's form each
+// refusal in full, at the setting it is about, with a button for each act that puts it right
+// (refused.js, refusal-told.js, acts.js).
 
 import { withComponents } from '../../format/components.js';
 import rules from '../../format/rules.json' with { type: 'json' };
@@ -11,23 +17,19 @@ import { siteComponents } from '../body/components.js';
 import { labelInPhrase } from '../../catalogues.js';
 import { forPaneOf, paneLocaleOf } from '../form-language.js';
 import { caretAtLine } from '../form-refusals/caret.js';
-import { LEAD_EVENT } from '../form-refusals/list.js';
+import { LEAD_EVENT, openRefusals } from '../form-refusals/list.js';
 import { interfaceLanguage, say } from '../interface-language.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { tellSelected } from '../preview/selected.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
+import { blockOf, doAct, newBlock } from './acts.js';
 import { followPane, keepWrapping, mountMarkdownView, wrapsLines } from './markdown.js';
-import { everyNode, nearestLevel, nodeAt, parentOf, parseBody, pathTo, setAttribute, setLevel, summaryOf, writeBody } from './model.js';
+import { everyNode, nodeAt, parentOf, parseBody, pathTo, placeBlock, setAttribute, setLevel, summaryOf, writeBody } from './model.js';
+import { refusalTold, rowMark } from './refusal-told.js';
+import { refusedIn } from './refused.js';
 import './field.css';
 
 const KINDS = { heading: 'structure.heading', paragraph: 'structure.paragraph', list: 'structure.list', item: 'structure.item', image: 'structure.image', gallery: 'structure.gallery', embed: 'structure.embed', quote: 'structure.quote', other: 'structure.other' };
-// What a block the tree adds begins with: a heading on the third level, or the nearest of
-// `levels`, those a heading takes.
-const NEW_BLOCKS = {
-  paragraph: () => ({ kind: 'paragraph', text: say('structure.newText') }),
-  heading: (levels) => ({ kind: 'heading', level: nearestLevel(levels), text: say('structure.newHeading') }),
-  list: () => ({ kind: 'list', ordered: false, children: [{ kind: 'item', text: say('structure.newItem'), id: `new${Date.now()}` }] }),
-};
 // The blocks the tree adds, by the element a type takes for each.
 const BLOCK_ELEMENTS = { paragraph: 'paragraph', heading: 'heading', list: 'list' };
 
@@ -65,6 +67,23 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       return own[node.name]?.label ?? node.name;
     }
     return say(KINDS[node.kind] ?? 'structure.other');
+  };
+  // A directive's setting as it is declared: as the configuration gives one of the type `dataset`,
+  // the datasets the site declares by their labels (config.js), which the rule data has not, and
+  // any other as the rule data has it.
+  const settingOf = (node, name) => {
+    const given = own[node.name]?.attributes?.[name];
+    return given?.type === 'dataset' ? given : directiveRule(node.name)?.[1].directive?.attributes?.[name];
+  };
+  // What an act needs of the field (acts.js): a block the tree adds begins with these words, a
+  // heading on the third level or the nearest of those a heading takes.
+  const tools = { components: own, levels, words: { text: say('structure.newText'), heading: say('structure.newHeading'), item: say('structure.newItem') }, setting: settingOf };
+  // The field's labels, for the words on an act's button (refusal-told.js): a setting by the
+  // label its form has, a value as its menu names it, and a component by its label.
+  const about = {
+    setting: (node, name) => own[node?.name]?.attributes?.[name]?.label ?? name,
+    value: (node, name, value) => (node ? settingOf(node, name)?.valueLabels?.[value] : undefined) ?? String(value),
+    block: (element) => Object.values(own).find((component) => component.element === element)?.label ?? element,
   };
 
   const frame = el('div', { class: 'konzilo-tree' });
@@ -173,6 +192,102 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   };
   const cleanups = [];
 
+  // What the tree has drawn of each node: its item, its row, and its form where that is shown.
+  const drawn = new Map();
+  let boxes = 0;
+  // The refusals of this field's body, and the blocks the page marks for them: those of the
+  // language of the field's pane, and every one on a site in one language.
+  const refusalsHere = () => openRefusals.refusals().filter((one) => forPaneOf(frame, one.locale));
+  const markedHere = () => openRefusals.marked().filter((one) => forPaneOf(frame, one.locale));
+
+  // An act of a refusal's, done by its button: through the tree's own changes, written at once,
+  // and the refusals asked for anew. The block stays selected, so that what is still wrong with it
+  // goes on being told, and the focus goes to the control of the setting the act was about, or to
+  // the block's name where it was about none, since the button it was on is gone.
+  const press = (act) => {
+    // What a text's own field still holds is written first.
+    for (const clean of cleanups.splice(0)) clean();
+    if (!doAct(root, act, tools)) {
+      render();
+      return;
+    }
+    const node = blockOf(root, act.path);
+    if (act.act === 'add' && node) open.add(node);
+    edited();
+    flush();
+    remember();
+    render();
+    openRefusals.again();
+    const { form, row } = drawn.get(selected) ?? {};
+    const control = act.attribute === undefined || node !== selected ? null : [...(form?.children ?? [])].find((field) => field.dataset.setting === act.attribute && !field.hidden)?.querySelector('select, textarea, input');
+    (control ?? row?.querySelector('.konzilo-tree-name'))?.focus({ preventScroll: true });
+  };
+
+  // Where the form tells a refusal: at the label of the setting it is about, a heading's level
+  // among them, or at the top of the form, where it is about none the form has.
+  const placeIn = (form, refusal) => {
+    const fields = [...form.children].filter((field) => !field.hidden);
+    if (refusal.attribute !== undefined) return fields.find((field) => field.dataset.setting === refusal.attribute) ?? null;
+    if ((refusal.acts ?? []).some((act) => act.act === 'level' && blockOf(root, act.path) === selected)) return fields.find((field) => field.dataset.level !== undefined) ?? null;
+    return null;
+  };
+
+  // The selected block's refusals, told in its form, in the list's order: those about a setting
+  // under its label, whose control says that it is not right and by what, and the others at the
+  // top. A block folded away has no form, and its row's mark alone.
+  const tellRefusals = (refused) => {
+    const { form } = drawn.get(selected) ?? {};
+    if (!form) return;
+    // A button of a refusal that has the focus keeps it, where the refusal is told again.
+    const before = [...form.querySelectorAll('.konzilo-refusal-acts button')];
+    const focused = before.indexOf(document.activeElement);
+    for (const old of form.querySelectorAll(':scope > .konzilo-tree-refusals')) old.remove();
+    for (const field of form.querySelectorAll(':scope > [data-refused]')) {
+      delete field.dataset.refused;
+      for (const control of field.querySelectorAll('[aria-invalid]')) {
+        control.removeAttribute('aria-invalid');
+        control.removeAttribute('aria-describedby');
+      }
+    }
+    const places = new Map();
+    for (const refusal of refused.told.get(selected) ?? []) {
+      const place = placeIn(form, refusal);
+      places.set(place, [...(places.get(place) ?? []), refusal]);
+    }
+    for (const [place, refusals] of places) {
+      boxes += 1;
+      const box = el('div', { class: 'konzilo-tree-refusals', id: `konzilo-tree-refusals-${boxes}` }, refusals.map((refusal) => refusalTold(refusal, { root, tools, about, press })));
+      if (place === null) form.prepend(box);
+      else {
+        place.after(box);
+        place.dataset.refused = '';
+        for (const control of place.querySelectorAll('select, textarea, input')) {
+          control.setAttribute('aria-invalid', 'true');
+          control.setAttribute('aria-describedby', box.id);
+        }
+      }
+    }
+    if (focused !== -1) (form.querySelectorAll('.konzilo-refusal-acts button')[focused] ?? drawn.get(selected).row.querySelector('.konzilo-tree-name')).focus({ preventScroll: true });
+  };
+
+  // The tree's marks of what the site refuses, drawn over the rows as they stand, so that a
+  // refusal that comes or goes while a form is written in leaves the form as it is: the line
+  // round a row, the mark on it, and the selected block's refusals in its form (refused.js).
+  const drawRefused = () => {
+    if (mode !== 'tree') return;
+    const refused = refusedIn(root, { refusals: refusalsHere(), marked: markedHere(), open, selected });
+    for (const [node, { item, row }] of drawn) {
+      const line = refused.lines.get(node);
+      if (line === undefined) delete item.dataset.refused;
+      else item.dataset.refused = line;
+      row.querySelector(':scope > .konzilo-tree-mark')?.remove();
+      const held = refused.marks.get(node);
+      if (held !== undefined) row.querySelector('.konzilo-tree-actions').before(rowMark(held));
+    }
+    tellRefusals(refused);
+  };
+  const unwatch = openRefusals.watch(drawRefused);
+
   const textField = (labelText, read, write, { rows = 1 } = {}) => {
     const input = el('textarea', { rows });
     input.value = read();
@@ -205,7 +320,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
         else node.attrs[name] = String(input.checked);
         edited();
       });
-      return el('label', { class: 'konzilo-tree-check' }, input, label);
+      return el('label', { class: 'konzilo-tree-check', 'data-setting': name }, input, label);
     }
     if (setting.values) {
       const listed = setting.values.map(String);
@@ -224,9 +339,11 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       ]);
       choice.value = String(current);
       choice.addEventListener('change', () => write(choice.value));
-      return el('label', {}, label, choice);
+      return el('label', { 'data-setting': name }, label, choice);
     }
-    return textField(label, () => node.attrs[name] ?? '', write);
+    const field = textField(label, () => node.attrs[name] ?? '', write);
+    field.dataset.setting = name;
+    return field;
   };
 
   const imageFields = (node) => {
@@ -317,7 +434,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
           refreshSummary();
           edited();
         });
-        fields.push(el('label', {}, say('structure.level'), level));
+        fields.push(el('label', { 'data-level': true }, say('structure.level'), level));
         break;
       }
       case 'paragraph':
@@ -361,6 +478,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
             if (text.trim() === '') delete node.attrs.button;
             else node.attrs.button = text;
           });
+          button.dataset.setting = 'button';
           // A text the form no longer allows shows too, so that the editor can take it out.
           button.hidden = !allowsButton() && node.attrs.button === undefined;
           choice.addEventListener('change', () => {
@@ -372,20 +490,19 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
             button.hidden = !allowsButton();
             edited();
           });
-          fields.push(el('label', {}, say('structure.whichForm'), choice), button);
+          fields.push(el('label', { 'data-setting': 'name' }, say('structure.whichForm'), choice), button);
           note(say('structure.formNote'));
         } else if (node.name === 'post-list') {
           note(say('structure.postListNote'));
-          fields.push(textField(say('structure.number'), () => node.attrs.number ?? '10', (next) => {
+          const number = textField(say('structure.number'), () => node.attrs.number ?? '10', (next) => {
             node.attrs.number = next.trim();
-          }));
+          });
+          number.dataset.setting = 'number';
+          fields.push(number);
         } else {
           // An attribute of the type `dataset` is offered as the configuration gives it, the
           // datasets the site declares by their labels (config.js), which the rule data has not.
-          for (const [name, setting] of Object.entries(declared?.attributes ?? {})) {
-            const given = own[node.name]?.attributes?.[name];
-            fields.push(attributeField(node, name, given?.type === 'dataset' ? given : setting, given?.label ?? name));
-          }
+          for (const name of Object.keys(declared?.attributes ?? {})) fields.push(attributeField(node, name, settingOf(node, name), about.setting(node, name)));
           if (fields.length === 0) note(node.kind === 'container' ? say('structure.nothingHere') : say('structure.nothingToSet'));
         }
         break;
@@ -405,14 +522,8 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   };
 
   const add = (parent, choice) => {
-    let node;
-    if (choice === 'item') node = { kind: 'item', text: say('structure.newItem'), id: `new${Date.now()}` };
-    else if (choice.startsWith('c:')) {
-      const component = own[choice.slice(2)];
-      const text = component.form === 'container' ? `:::${component.name}\n\n${say('structure.newText')}\n\n:::` : component.body === 'text' ? `::${component.name}[${say('structure.newText')}]` : `::${component.name}`;
-      [node] = parseBody(text).children;
-    } else node = { ...NEW_BLOCKS[choice](levels), id: `new${Date.now()}` };
-    parent.children.push(node);
+    const node = choice === 'item' ? { kind: 'item', text: tools.words.item } : newBlock(choice.startsWith('c:') ? own[choice.slice(2)].element : BLOCK_ELEMENTS[choice], tools);
+    placeBlock(parent, node);
     edited();
     select(node);
   };
@@ -482,7 +593,9 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     // A block folded away is its row alone, selected or not: its form, and where to add to it,
     // open with what it holds.
     const folded = hasKids && !isOpen;
-    if (isSelected && !folded) item.append(formOf(node));
+    const form = isSelected && !folded ? formOf(node) : null;
+    drawn.set(node, { item, row, form });
+    if (form) item.append(form);
     if (hasKids && isOpen) item.append(el('ul', { class: 'konzilo-tree-kids' }, node.children.map((child, at) => rowOf(child, depth + 1, at))));
     if (isSelected && box && !folded) item.append(addRow(node));
     return item;
@@ -591,6 +704,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     for (const clean of cleanups.splice(0)) clean();
     settle(root);
     summaries.clear();
+    drawn.clear();
     const search = el('input', { class: 'konzilo-tree-search', type: 'search', placeholder: say('structure.find'), 'aria-label': say('structure.find'), value: query, oninput: (event) => {
       query = event.target.value;
       searchFocus = true;
@@ -634,6 +748,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       leaveMarkdown();
       frame.replaceChildren(top, note, el('ul', { class: 'konzilo-tree-tree' }, root.children.map((node, at) => rowOf(node, 0, at))), el('div', {}, addRow(root)));
     }
+    drawRefused();
     if (searchFocus) {
       search.focus();
       search.setSelectionRange(query.length, query.length);
@@ -724,6 +839,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       remember();
       globalThis.removeEventListener(PLACE_EVENT, picked);
       globalThis.removeEventListener(LEAD_EVENT, led);
+      unwatch();
       leaveMarkdown();
       for (const clean of cleanups.splice(0)) clean();
       tellSelected(null, paneLocaleOf(frame));

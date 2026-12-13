@@ -19,6 +19,8 @@ import { useComponents } from '../../../src/cms/body/components.js';
 import { blockAt, bodyBlocks } from '../../../src/cms/body/place.js';
 import { mountBodyField } from '../../../src/cms/body/field.js';
 import { tellPreview } from '../../../src/cms/body/tell.js';
+import { problemsOf } from '../../../src/cms/body/pre-save.js';
+import { openRefusals } from '../../../src/cms/form-refusals/list.js';
 import { useInterfaceLanguage } from '../../../src/cms/interface-language.js';
 import { mountStructureField } from '../../../src/cms/structure/field.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../../../src/cms/preview/paths.js';
@@ -521,8 +523,10 @@ globalThis.fieldPage = {
 let structureField = null;
 globalThis.structurePage = {
   // `pane`: the field in a pane of that width and height, which scrolls as a form's does in
-  // Sveltia, with a field above it and one below. `language`: the interface language.
-  open(value, { elements = EVERY_ELEMENT, components = {}, bodyStyles = null, language = 'en', pane = null } = {}) {
+  // Sveltia, with a field above it and one below. `language`: the interface language. `checked`:
+  // the editor's list of the open form's refusals is told of the body as it stands, with the
+  // early check of it, as a form in Sveltia tells it.
+  open(value, { elements = EVERY_ELEMENT, components = {}, bodyStyles = null, language = 'en', pane = null, checked = false } = {}) {
     globalThis.structurePage.close();
     clear();
     useInterfaceLanguage(language);
@@ -541,8 +545,35 @@ globalThis.structurePage = {
     }
     document.body.append(holder ?? host);
     const changes = [];
-    structureField = { host, holder, changes, field: mountStructureField(host, { value, changed: (next) => changes.push(next), key: `structure-${Date.now()}`, forms: FORMS, editable: EDITABLE, elements }) };
+    const body = { elements, forms: FORMS, editable: EDITABLE };
+    const listed = (text) => {
+      if (checked) openRefusals.form({ bodies: [{ locale: null, body: text }], check: (one) => problemsOf(one, body) });
+    };
+    const told = (next) => {
+      changes.push(next);
+      listed(next);
+    };
+    listed(value);
+    const held = { host, holder, changes, checked, preview: null, asked: 0 };
+    held.unasked = openRefusals.asked(() => {
+      held.asked += 1;
+    });
+    held.field = mountStructureField(host, { value, changed: told, key: `structure-${Date.now()}`, forms: FORMS, editable: EDITABLE, elements });
+    structureField = held;
   },
+  // A live preview's answer to the body as it stands: its refusals, a site's own among them, and
+  // the blocks its page marks; or that the preview is off, with none.
+  answer(answered) {
+    if (answered === null) {
+      structureField.preview?.close();
+      structureField.preview = null;
+      return;
+    }
+    structureField.preview ??= openRefusals.preview();
+    structureField.preview.answered({ locale: null, body: structureField.changes.at(-1) ?? null, refusals: answered.refusals, marked: answered.marked });
+  },
+  // How many times the field has asked for its refusals anew.
+  asked: () => structureField.asked,
   // What the field last told its owner, with what it still held told first, or null where it has
   // told nothing.
   value() {
@@ -560,6 +591,9 @@ globalThis.structurePage = {
   close() {
     structureField?.field.destroy();
     (structureField?.holder ?? structureField?.host)?.remove();
+    structureField?.preview?.close();
+    structureField?.unasked();
+    if (structureField?.checked) openRefusals.form(null);
     structureField = null;
   },
 };
