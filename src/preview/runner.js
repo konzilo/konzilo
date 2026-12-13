@@ -258,7 +258,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     const inDrafts = new Map([...drafts].map(([path, { contents }]) => [path, contents]));
     const files = [...saved().filter(({ path }) => !inDrafts.has(path)), ...[...inDrafts].map(([path, contents]) => ({ path, contents }))];
     // What a draft names is what its form holds, whatever of its body is stood in for, so that
-    // an image or a document of a block stood in for is at hand as before.
+    // an image or a document named in a block stood in for is at hand all the same.
     const naming = [...saved().filter(({ path }) => !inDrafts.has(path)), ...[...drafts].map(([path, { written }]) => ({ path, contents: written }))];
     const unsaved = [...drafts.values()].flatMap(({ images: own }) => own.map((image) => ({ ...image, unsaved: true })));
     const named = new Set(unsaved.map(({ path }) => path));
@@ -465,15 +465,16 @@ export function previewRunner({ site: described, source, content, adminHost = nu
         const body = typeof fields.body === 'string' ? fields.body : '';
         const first = draftBodyLine(fields);
         const kept = { written: draftFile(fields), images: given.map(unsavedImage), named: draftNames(site, path, fields), touched: now() };
-        // What the preview last drew of the body while the form has been open, and the blocks its
-        // page marks, which stand for as long as that page does.
+        // What the preview remembers of the body's blocks while the form has been open
+        // (refused-draft.js), and the blocks its page marks, which stand for as long as that page
+        // does.
         const earlier = drafts.get(path);
-        let drawn = opened === true ? null : earlier?.drawn ?? null;
+        let remembered = opened === true ? null : earlier?.remembered ?? null;
         const onPage = earlier?.marked ?? [];
         // The site's answer to the draft with `shown` for its body.
         let read = false;
         const answered = async (shown) => {
-          drafts.set(path, { ...kept, contents: shown === body ? kept.written : draftFile({ ...fields, body: shown }), drawn, marked: onPage });
+          drafts.set(path, { ...kept, contents: shown === body ? kept.written : draftFile({ ...fields, body: shown }), remembered, marked: onPage });
           changes += 1;
           await gather({ asRead: read });
           read = true;
@@ -484,31 +485,40 @@ export function previewRunner({ site: described, source, content, adminHost = nu
           return { address: previewAddress(result.ledger.posts[keyOfPath(path)], addresslessFile(site, path)), refusals, moment };
         };
         const asWritten = await answered(body);
-        if (asWritten.refusals.length === 0) {
-          Object.assign(drafts.get(path), { drawn: body, marked: [] });
-          return asWritten;
-        }
-        // Should drawing it break, the draft stands as written, as one that cannot be drawn does.
-        let around = null;
+        // The site's answer to the body last asked about, and whether that was the draft's own, as
+        // the draft is to stand where it is not drawn.
+        let around = asWritten;
+        let standsAsWritten = true;
+        // Should drawing it break, the draft stands as written, as one that cannot be drawn does,
+        // or is drawn as written where the site takes it, and what is remembered of its blocks
+        // stays as it was.
+        const taken = asWritten.refusals.length === 0;
         const stoodIn = await drawnAround({
           body,
           refusals: asWritten.refusals,
-          before: drawn,
+          remembered,
           tree: treeFor(site, path),
           check: async (shown) => {
+            standsAsWritten = false;
             around = await answered(shown);
             return around.refusals;
           },
         }).catch((error) => {
-          warn(`The preview could not draw a refused draft with its blocks marked, and shows its last good page: ${error.message}`);
-          around = {};
-          return { body: null, marked: [], refusals: asWritten.refusals };
+          warn(taken
+            ? `The preview could not remember how the blocks of a draft look: ${error.message}`
+            : `The preview could not draw a refused draft with its blocks marked, and shows its last good page: ${error.message}`);
+          return { body: taken ? body : null, marked: [], refusals: asWritten.refusals, remembered };
         });
-        // Not drawn so: the draft stands as written, refused, and its last good page stays.
-        if (stoodIn.body === null) return { ...(around === null ? asWritten : await answered(body)), refusals: stoodIn.refusals };
-        drawn = stoodIn.body;
-        Object.assign(drafts.get(path), { drawn, marked: stoodIn.marked });
-        return { ...around, refusals: stoodIn.refusals, marked: stoodIn.marked };
+        ({ remembered } = stoodIn);
+        // Not drawn so: the draft stands as written, refused, and its last good page stays, with
+        // the marks it has.
+        if (stoodIn.body === null) {
+          const refused = standsAsWritten ? asWritten : await answered(body);
+          drafts.get(path).remembered = remembered;
+          return { ...refused, refusals: stoodIn.refusals };
+        }
+        Object.assign(drafts.get(path), { remembered, marked: stoodIn.marked });
+        return { ...around, refusals: stoodIn.refusals, ...(stoodIn.marked.length > 0 ? { marked: stoodIn.marked } : {}) };
       });
     },
   };

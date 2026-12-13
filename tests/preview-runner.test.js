@@ -590,6 +590,26 @@ describe('the runs', () => {
       assert.equal(preview.at('/pages/new-one/').marked, undefined);
     });
 
+    test('draws each refused component as itself last looked, wherever it is moved while the form is open', async () => {
+      const preview = runner(described);
+      const part = (words, surface) => `:::section{surface="${surface}"}\n\n${words}\n\n:::`;
+      const take = (...parts) => preview.take({ path, fields: { title: 'New one', body: parts.join('\n\n') } });
+      await take(part('First.', 'raised'), part('Second.', 'page'));
+      await take(part('First.', 'dark'), part('Second.', 'page'));
+      assert.deepEqual((await take(part('First.', 'dark'), part('Second.', 'dim'))).marked, [{ path: '1', count: 1, before: true }, { path: '2', count: 1, before: true }]);
+      // Changed places, each is drawn as itself, and never as the other last looked.
+      const swapped = await take(part('Second.', 'dim'), part('First.', 'dark'));
+      assert.deepEqual(swapped.marked, [{ path: '1', count: 1, before: true }, { path: '2', count: 1, before: true }]);
+      await preview.show(null);
+      // As the content folder holds them, a setting at its default left out.
+      const second = ':::section\n\nSecond.\n\n:::';
+      assert.equal(bodyOf(read(path)), [second, part('First.', 'raised')].join('\n\n'));
+      // And back, with its last look still.
+      assert.deepEqual((await take(part('First.', 'dark'), part('Second.', 'dim'))).marked, [{ path: '1', count: 1, before: true }, { path: '2', count: 1, before: true }]);
+      await preview.show(null);
+      assert.equal(bodyOf(read(path)), [part('First.', 'raised'), second].join('\n\n'));
+    });
+
     test('remembers how a component last looked only while its form has been open', async () => {
       const preview = runner(described);
       await preview.take({ path, fields: { title: 'New one', body: ':::section{surface="raised"}\n\nMore.\n\n:::' } });
