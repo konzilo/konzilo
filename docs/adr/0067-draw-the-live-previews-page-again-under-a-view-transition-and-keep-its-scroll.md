@@ -1,6 +1,6 @@
 # ADR 0067: Draw the live preview's page again under a view transition, and keep its scroll
 
-**Date:** 2026-11-10, amended 2026-11-11 · **Status:** Accepted. Settled by Thomas: the preview draws a page again without an empty frame, keeping the scroll, on every site with no script of its own, and a browser without view transitions reloads it on a white frame, with the scroll kept (2026-11-10). The rest is a technical choice; Thomas may veto.
+**Date:** 2026-11-10, amended 2026-11-11 and 2026-12-13 · **Status:** Accepted. Settled by Thomas: the preview draws a page again without an empty frame, keeping the scroll, on every site with no script of its own, and a browser without view transitions reloads it on a white frame, with the scroll kept (2026-11-10). The rest is a technical choice; Thomas may veto.
 
 ## Decision
 
@@ -9,6 +9,7 @@
 - **The scroll is kept** in the frame's session storage, with the address, as the page goes. The new page, the next in the frame, reads it once, and where the browser says the page came by a replace, or does not say, goes back to it when it is revealed, and again when it is read and when it has loaded, until it is there, since it may be shorter when first drawn than when it is whole.
 - **The guard lets a page replace itself with its own address,** the same path and query, sent by no form, and stops all else as [ADR 0032](0032-preview-live-beside-the-form-and-share-a-draft-through-a-secret-link.md) has it.
 - **A browser without view transitions across documents,** or whose session storage is closed to the frame, reloads on the white behind the frame ([ADR 0064](0064-let-the-preview-stand-where-an-editor-wants-it-and-show-a-field-its-block-and-back.md)), and a reload keeps the scroll.
+- **A page with refused blocks marked is drawn again as any other** (2026-12-13). What marks them is in the page as it is read, last in its body ([ADR 0032](0032-preview-live-beside-the-form-and-share-a-draft-through-a-secret-link.md)), and runs before the page has been read whole: the marks are drawn, and what stands in for a block never drawn has its height, by the time the page goes back to where it was scrolled to.
 - **Every site has it,** with no script of its own, in the pane and in a window of its own alike, since both frame the same page.
 
 ## Why
@@ -29,6 +30,7 @@
 - Chromium 156 and WebKit 27.2 draw the transition in the preview's sandboxed frame. Firefox 157 has none across documents, and reloads, keeping the scroll.
 - A picture the new page shows may not be decoded when the transition begins, and fades in with it.
 - WebKit 27.2 does not say how a page came (`navigation.activation`) in the frame of the window of its own, a page another window opened, though it does in the pane's. A page that waited for it there lost its scroll.
+- A page of a site in Compose with two refused blocks marked, scrolled 300 pixels down, was drawn again after a change to its body with no empty frame and at the same scroll, its marks over their blocks, in Chromium, Firefox and WebKit.
 
 ## Consequences
 
