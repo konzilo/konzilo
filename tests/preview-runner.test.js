@@ -590,6 +590,43 @@ describe('the runs', () => {
       assert.equal(preview.at('/pages/new-one/').marked, undefined);
     });
 
+    test('draws each refused component as itself last looked, wherever it is moved while the form is open', async () => {
+      const preview = runner(described);
+      const part = (words, surface) => `:::section{surface="${surface}"}\n\n${words}\n\n:::`;
+      const take = (...parts) => preview.take({ path, fields: { title: 'New one', body: parts.join('\n\n') } });
+      await take(part('First.', 'raised'), part('Second.', 'page'));
+      await take(part('First.', 'dark'), part('Second.', 'page'));
+      assert.deepEqual((await take(part('First.', 'dark'), part('Second.', 'dim'))).marked, [{ path: '1', count: 1, before: true }, { path: '2', count: 1, before: true }]);
+      // Changed places, each is drawn as itself, and never as the other last looked.
+      const swapped = await take(part('Second.', 'dim'), part('First.', 'dark'));
+      assert.deepEqual(swapped.marked, [{ path: '1', count: 1, before: true }, { path: '2', count: 1, before: true }]);
+      await preview.show(null);
+      // As the content folder holds them, a setting at its default left out.
+      const second = ':::section\n\nSecond.\n\n:::';
+      assert.equal(bodyOf(read(path)), [second, part('First.', 'raised')].join('\n\n'));
+      // And back, with its last look still.
+      assert.deepEqual((await take(part('First.', 'dark'), part('Second.', 'dim'))).marked, [{ path: '1', count: 1, before: true }, { path: '2', count: 1, before: true }]);
+      await preview.show(null);
+      assert.equal(bodyOf(read(path)), [part('First.', 'raised'), second].join('\n\n'));
+    });
+
+    // The dev server draws a page again only where the content folder changes, so the blocks to
+    // mark reach the page by the answer too, which the pane tells it.
+    test('answers with the blocks to mark where a draft changes only within a marked block, which leaves the content folder as it is', async () => {
+      const preview = runner(described);
+      const take = (setting) => preview.take({ path, fields: { title: 'New one', body: `:::section${setting}\n\nMore.\n\n:::\n\nLast words.` } });
+      await take('{surface="raised"}');
+      await preview.show(null);
+      const steps = [];
+      for (const setting of ['{surface="dark"}', '{surface="dark" mood="odd"}', '{surface="dark"}', '{surface="raised"}']) {
+        const { marked, refusals } = await take(setting);
+        steps.push([marked ?? null, refusals.length, (await preview.show(null)).changed, preview.at('/pages/new-one/').marked ?? null]);
+      }
+      const one = [{ path: '1', count: 1, before: true }];
+      const two = [{ path: '1', count: 2, before: true }];
+      assert.deepEqual(steps, [[one, 1, false, one], [two, 2, false, two], [one, 1, false, one], [null, 0, false, null]]);
+    });
+
     test('remembers how a component last looked only while its form has been open', async () => {
       const preview = runner(described);
       await preview.take({ path, fields: { title: 'New one', body: ':::section{surface="raised"}\n\nMore.\n\n:::' } });
@@ -650,7 +687,7 @@ describe('the runs', () => {
     });
 
     // What stands in for a refused block is the live preview's alone: the build and a share link's
-    // build read the source as it is saved, and refuse the post as before.
+    // build read the source as it is saved, and refuse the post.
     test('is refused by a build of the same source, and by a share link\'s, with nothing stood in for', async () => {
       const source = { [path]: sourcePost({ title: 'New one', status: 'published' }, 'Words.\n\n:::section{surface="dark"}\n\nMore.\n\n:::') };
       for (const options of [{}, { share: path }]) {

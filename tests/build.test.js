@@ -20,6 +20,7 @@ import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
 import { DOCUMENT_HEADERS, documentTypeHeaders } from '../src/format/documents.js';
 import { publishStatus } from '../src/build/status.js';
+import { STAND_IN } from '../src/preview/refused-draft.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { statusWords } from '../src/cms/publishing/status.js';
 import { publishingPage } from '../src/cms/publishing/view.js';
@@ -971,6 +972,43 @@ describe('a build', () => {
     assert.deepEqual(readdirSync(made.pages).sort(), ['shared']);
     assert.deepEqual(readdirSync(join(site.siteFolder, 'content', 'articles')), ['first.md'], 'the public content holds no draft');
     assert.equal(existsSync(join(site.siteFolder, 'share-content', '.git')), false);
+  });
+
+  // What stands in for a refused block is the live preview's alone (ADR 0032): a share link's
+  // build reads its post as it is saved, the intake refuses the post for the block, and nothing
+  // of the post is built, neither as written nor with anything in the block's place.
+  test('a share link\'s build of a post with a refused component has the post refused, as a build has it, and nothing built of it', async () => {
+    const section = { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } };
+    const described = { ...description, components: { section }, types: { story: { ...description.types.story, elements: ['paragraph', 'section'] } } };
+    const shared = 'articles/bbbbbbbbbbbb.md';
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first'), [shared]: post('shared', { status: 'draft' }, 'Words before.\n\n:::section{surface="dark"}\n\nWords within.\n\n:::\n\nWords after.') }, { described });
+    await site.build()();
+    const everyFile = (folder) => readdirSync(folder, { withFileTypes: true, recursive: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
+    let ran;
+    let held;
+    const make = shareBuild({
+      source: site.source,
+      content: site.content,
+      siteFolder: site.siteFolder,
+      roles: site.roles,
+      intake: async (...asked) => {
+        ran = await site.intake(...asked);
+        return ran;
+      },
+      astro: async (given) => {
+        held = Object.fromEntries(everyFile(join(site.siteFolder, given.environment.KONZILO_CONTENT)).map((file) => [file.slice(join(site.siteFolder, given.environment.KONZILO_CONTENT).length + 1), readFileSync(file, 'utf8')]));
+        rmSync(given.built, { recursive: true, force: true });
+        mkdirSync(given.built, { recursive: true });
+        writeFileSync(join(given.built, '_headers'), '');
+        return given.built;
+      },
+    });
+    const made = await make({ id: 'AAAAAAAAAAAAAAAAAAAAAA', path: shared });
+    assert.deepEqual(ran.report.posts.filter(({ file }) => file === shared).map(({ state }) => state), ['refused']);
+    assert.deepEqual(ran.report.refusals.filter(({ file }) => file === shared).map(({ block, name, attribute }) => [block?.path, name, attribute]), [['2', 'refusal.directive-value', 'surface']]);
+    assert.equal(made.address, null, 'the post has no page');
+    assert.deepEqual(Object.keys(held).filter((file) => file.startsWith('articles/')), ['articles/first.md']);
+    assert.doesNotMatch(Object.values(held).join('\n'), new RegExp(`Words (before|within|after)|${STAND_IN}|konzilo-preview-marks`));
   });
 
   // A share link's build holds the documents its post names, as its published posts' are held

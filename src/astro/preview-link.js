@@ -7,16 +7,12 @@
 // the page scrolls to it and marks it, opens the `<details>` it stands in, and tells the design,
 // by the event `konzilo-preview-show` on the block, so that a design's own tab or panel can open
 // too. The page says it is there, once it listens, since the pane asks nothing of a frame that has
-// not said so. The pane says too which marks of refused blocks the page should have, and a page
-// drawn with others loads itself again: a page is drawn again by itself only when what it shows
-// changes, and its marks are written into it as it is drawn (preview/refused-marks.js). It is
-// written into the page as it stands, so it holds all it needs, and it is on the live preview's
-// pages alone.
+// not said so. It is written into the page as it stands, so it holds all it needs, and it is on the
+// live preview's pages alone.
 
 // `kind`: what the pane knows a click by; `showKind`: what the page knows a block to show by;
-// `readyKind`: what the pane knows the page to be there by; `markedKind`: what the page knows the
-// marks it should have by.
-export function previewLink(kind, showKind, readyKind, markedKind) {
+// `readyKind`: what the pane knows the page to be there by.
+export function previewLink(kind, showKind, readyKind) {
   if (window.parent === window) return;
 
   const BLOCK = '[data-konzilo-block]';
@@ -91,17 +87,6 @@ export function previewLink(kind, showKind, readyKind, markedKind) {
       return source === window.parent || source === window.top;
     }
   };
-  // The marks the page should have, against those it was drawn with, which its marks say for
-  // themselves once the whole page is read; none where it has no marks.
-  const sameMarks = (marks) => JSON.stringify(marks) === (document.querySelector('konzilo-preview-marks')?.dataset.marks ?? '[]');
-  window.addEventListener('message', ({ source, data }) => {
-    if (!fromEditor(source) || data?.type !== markedKind || !Array.isArray(data.marks)) return;
-    const look = () => {
-      if (!sameMarks(data.marks)) window.location.reload();
-    };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', look, { once: true });
-    else look();
-  });
   window.addEventListener('message', ({ source, data }) => {
     if (!fromEditor(source) || data?.type !== showKind || typeof data.path !== 'string' || !/^\d+(?:\.\d+)*$/.test(data.path)) return;
     const block = found(data.path, data.text);
