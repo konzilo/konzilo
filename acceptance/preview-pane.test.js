@@ -311,6 +311,9 @@ describe('the preview\'s pane, on a site in two languages', () => {
       await tree.locator('.konzilo-tree-modes button').nth(1).click();
       await tree.locator('.konzilo-tree-source').fill(BLOCKS_BODY);
       await tree.locator('.konzilo-tree-modes button').nth(0).click();
+      // Back in the tree, the block the caret was in is selected: the last one, where the text was
+      // written to. Nothing is selected, as in a form just opened.
+      await tree.locator('.konzilo-tree-crumbs button').first().click();
       await page.getByRole('textbox', { name: 'Title' }).first().fill('Block');
       const selected = () => tree.locator('li[data-selected="true"]');
 
@@ -399,7 +402,12 @@ describe('the preview\'s pane, on a site in two languages', () => {
         host: '.konzilo-tree-host',
         name: 'Title',
         toSource: (field) => field.locator('.konzilo-tree-modes button').nth(1).click(),
-        toVisual: (field) => field.locator('.konzilo-tree-modes button').nth(0).click(),
+        // Back in the tree, the block the caret was in is selected: the image, where the text was
+        // written to. Nothing is selected, as in a form just opened.
+        toVisual: async (field) => {
+          await field.locator('.konzilo-tree-modes button').nth(0).click();
+          await field.locator('.konzilo-tree-crumbs button').first().click();
+        },
       });
       for (const locale of ['en-GB', 'sv-SE']) {
         if (locale === 'sv-SE') await formOf('en-GB').getByRole('radio', { name: /Swedish/ }).click();
