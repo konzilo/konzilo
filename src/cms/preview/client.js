@@ -43,6 +43,16 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
   let closed = false;
   // The timer until the wait for the first page is long.
   let longTimer = null;
+  // Who follows the answers beside the pane: each is told of a draft answered, with every refusal
+  // it was answered with, and of nothing, `(null, null)`, once the preview is off.
+  const followers = new Set();
+  const tell = (draft, refusals) => {
+    for (const follower of [...followers]) follower(draft, refusals);
+  };
+  // While hurried, a draft is sent with no pause.
+  let hurried = false;
+  let hurryTimer = null;
+  const pauseNow = () => (hurried ? 0 : pause);
 
   const become = (next) => {
     state = { ...state, ...next };
@@ -121,11 +131,13 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       if (!answer.ok) throw new Error(`the draft: ${answer.status}`);
       const { address, refusals, moment = null } = await answer.json();
       if (!Array.isArray(refusals)) throw new Error('the draft: no answer to read');
+      tell(draft, refusals);
       become({ phase: 'shown', refusals, moment, ...await showing(address, moment) });
     } catch (error) {
       console.warn(`The preview: ${error.message}`);
       stopWaiting();
       become({ phase: 'off', longWait: false });
+      tell(null, null);
     } finally {
       sending = false;
       if (waiting !== null) flush();
@@ -140,7 +152,7 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       awaitFirst();
       waiting = making;
       cancel(timer);
-      timer = later(flush, pause);
+      timer = later(flush, pauseNow());
     },
 
     // A page in the frame was kept from leaving, as its guard says. Whatever the page says
@@ -176,6 +188,27 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       stopWaiting();
       cancel(timer);
       cancel(stoppedTimer);
+      cancel(hurryTimer);
+    },
+
+    // `follower(draft, refusals)` is told of each draft answered, the draft as it was sent and
+    // every refusal of the answer, and `(null, null)` once the preview is off. Gives what stops it.
+    follow(follower) {
+      followers.add(follower);
+      return () => followers.delete(follower);
+    },
+
+    // The draft that waits is sent at once, and for `span` milliseconds whatever comes is sent
+    // with no pause: a Save waits for the answer to the draft as it stands.
+    hurry(span) {
+      hurried = true;
+      cancel(hurryTimer);
+      hurryTimer = later(() => {
+        hurried = false;
+      }, span);
+      if (waiting === null) return;
+      cancel(timer);
+      flush();
     },
   };
 }

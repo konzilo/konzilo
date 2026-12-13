@@ -17,6 +17,8 @@ import { PLACE_EVENT, PLACE_MESSAGE, SHOW_EVENT, SHOW_MESSAGE, STOPPED_MESSAGE }
 import { previewWindow } from '../preview-window/window.js';
 import { formOf } from '../lock/keeper.js';
 import { pageShown } from './live.js';
+import { answersInto } from './answers.js';
+import { openRefusals } from '../form-refusals/list.js';
 
 // The narrowest the page is laid out at. A narrower pane shows it smaller; a wider one shows it
 // at its own size, as wide as the pane, as a browser window that wide would: never larger.
@@ -81,6 +83,8 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
     client.current ??= previewClient({ origin, credential, changed: setState });
     unsavedId.current ??= freshId();
     React.useEffect(() => () => client.current.close(), []);
+    // The editor's list of the open form's refusals follows each answer to a draft (answers.js).
+    React.useEffect(() => answersInto(openRefusals, client.current), []);
 
     // Only the page in this frame, from where it is served, has anything to say here.
     React.useEffect(() => {
