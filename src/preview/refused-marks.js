@@ -22,17 +22,20 @@
 
 import { CATALOGUES, interfaceLanguageTag, text } from '../catalogues.js';
 import { marksOnPage } from '../cms/preview/marked-blocks.js';
+import { REFUSAL_SIGN } from '../refusals.js';
 import { MARKED_MESSAGE, PLACE_MESSAGE, READY_MESSAGE, SELECTED_MESSAGE } from '../cms/preview/paths.js';
 
 // What the page is given to mark the blocks `marked`, as the preview's runner gives them: each
 // [mark, count, before], the block by its mark on the page, how many refusals it holds and
 // whether it is drawn as it last looked, as the pane tells them too (marksOnPage()); the label's
-// words in each interface language, of which `language` is the one to begin in; and what the page
-// and the pane know their messages by.
+// words in each interface language, of which `language` is the one to begin in; the sign of a
+// refusal, which the label draws beside its words; and what the page and the pane know their
+// messages by.
 export function refusedMarksOf({ marked, language }) {
   return {
     marks: marksOnPage(marked),
     language,
+    sign: REFUSAL_SIGN,
     words: Object.fromEntries(Object.keys(CATALOGUES).map((one) => [one, {
       tag: interfaceLanguageTag(one),
       one: text(one, 'previewTab.problems.one', { count: '{count}' }),
@@ -73,7 +76,6 @@ export function refusedMarks(given) {
   // How long a page that is being drawn again may take to go: the marks it is told meanwhile are
   // those of the page that comes, and are its own only if it is still there after as long.
   const GOES_WITHIN = 5000;
-  const TRIANGLE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1z" fill="#c53030"/><path d="M8 6v4M8 11.7v.3" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
 
   let language = Object.hasOwn(given.words, given.language) ? given.language : Object.keys(given.words)[0];
   let scale = 1;
@@ -136,7 +138,7 @@ button.layer:focus-visible { outline: calc(3px * var(--k)) solid #1d4ed8; outlin
     layer.dataset.block = block;
     const label = document.createElement('span');
     label.className = 'label';
-    label.innerHTML = TRIANGLE;
+    label.innerHTML = given.sign;
     const words = document.createElement('span');
     label.append(words);
     layer.append(label);

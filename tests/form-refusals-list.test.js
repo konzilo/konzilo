@@ -219,6 +219,31 @@ describe('the open form\'s list of refusals', () => {
     });
   });
 
+  test('says whether what it holds is the answer to a body as it stands, and tells whoever watches when it comes to be', async () => {
+    const list = refusalsList();
+    const told = [];
+    list.watch(() => told.push(list.answeredFor('B')));
+    const check = checking({ A: [refused('1', 1)], B: [refused('1', 1)] });
+    list.form({ bodies: [{ locale: null, body: 'A' }], check });
+    assert.equal(list.answeredFor('A'), false, 'not before the early check has run');
+    await settled();
+    assert.equal(list.answeredFor('A'), true);
+    assert.equal(list.answeredFor('B'), false, 'a body the form does not hold');
+    list.form({ bodies: [{ locale: null, body: 'B' }], check });
+    assert.equal(list.answeredFor('B'), false, 'the refusals it holds are still those of the body before');
+    await settled();
+    assert.equal(list.answeredFor('B'), true);
+    assert.equal(told.at(-1), true, 'told, though the refusals are the same as before');
+    // A preview that answers goes before the early check.
+    const preview = list.preview();
+    preview.answered({ locale: null, body: 'A', refusals: [] });
+    assert.equal(list.answeredFor('B'), false, 'the preview has answered the body before');
+    preview.answered({ locale: null, body: 'B', refusals: [] });
+    assert.equal(list.answeredFor('B'), true);
+    preview.off();
+    assert.equal(list.answeredFor('B'), true, 'the early check\'s answer again');
+  });
+
   test('asked anew, has the form read again and each preview send its newest draft with no pause', () => {
     const list = refusalsList();
     const done = [];

@@ -19,7 +19,7 @@ const TOOLS = {
   components: COMPONENTS,
   levels: [2, 3, 4, 5, 6],
   words: { text: 'New text', heading: 'New heading', item: 'New item' },
-  setting: (node, attribute) => COMPONENTS[node.name]?.attributes[attribute],
+  settingOf: (node, attribute) => COMPONENTS[node.name]?.attributes[attribute],
 };
 const after = (body, act) => {
   assert.equal(actProblem(act), null, 'an act of the closed set');
@@ -106,6 +106,17 @@ describe('a block added at its place', () => {
     assert.equal(after(section, { act: 'add', path: '1', block: 'list-directive', at: 'end', attributes: { type: 'actions' } }), '::::section\n\nFirst.\n\nSecond.\n\n:::list{type="actions"}\n\nNew text\n\n:::\n\n::::');
     assert.equal(after(section, { act: 'add', path: '1', block: 'eyebrow', at: 'start' }), ':::section\n\n::eyebrow[New text]\n\nFirst.\n\nSecond.\n\n:::');
     assert.equal(after(section, { act: 'add', path: '1', block: 'rule', at: 'end' }), ':::section\n\nFirst.\n\nSecond.\n\n::rule\n\n:::');
+  });
+
+  test('adds only a block the post\'s type takes, as the field\'s own menu offers no other', () => {
+    const taken = { ...TOOLS, elements: ['paragraph', 'list-directive'] };
+    const add = (block) => bodyAfter(section, { act: 'add', path: '1', block, at: 'end' }, taken);
+    assert.equal(add('paragraph'), ':::section\n\nFirst.\n\nSecond.\n\nNew text\n\n:::');
+    assert.equal(add('list-directive'), '::::section\n\nFirst.\n\nSecond.\n\n:::list\n\nNew text\n\n:::\n\n::::');
+    assert.equal(add('heading'), null);
+    assert.equal(add('list'), null);
+    assert.equal(add('eyebrow'), null, 'a component the type does not take');
+    assert.equal(canDo(parseBody(section), { act: 'add', path: '1', block: 'heading', at: 1 }, taken), false);
   });
 
   test('changes nothing where the path is no container, or the block is none the tree makes', () => {

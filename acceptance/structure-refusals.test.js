@@ -231,14 +231,14 @@ describe('a refused block in the structure field\'s tree', () => {
         assert.deepEqual(await toldIn(last), [{
           at: 'surface',
           parts: ['The setting ‘surface’ cannot be ‘odd’', 'The site cannot publish the setting ‘surface’ with the value ‘odd’.', 'What to do: Choose another value for the setting.'],
-          buttons: ['Change Surface to page', 'Change Surface to raised', 'Take out the setting Surface'],
+          buttons: ['Change Surface to page', 'Change Surface to raised', 'Remove the setting Surface'],
         }]);
         const surface = last.locator('> .konzilo-tree-form label[data-setting="surface"] select');
         assert.deepEqual([await surface.inputValue(), await surface.getAttribute('aria-invalid')], ['odd', 'true']);
 
         // A button puts it right: the row's mark goes, the count falls, and so does the page's
         // mark, though the page shows the section as it did, drawn as it last went through.
-        await act(last, 'Take out the setting Surface').click();
+        await act(last, 'Remove the setting Surface').click();
         await counts('1 problem on the page');
         await markOf(last).waitFor({ state: 'detached', timeout: ON_THE_PAGE });
         assert.equal(await lineOf(last), null);

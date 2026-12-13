@@ -25,10 +25,10 @@ import { nearestAbove } from '../preview/marked-blocks.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { tellSelected } from '../preview/selected.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
-import { blockOf, bodyAfter, doAct, newBlock } from './acts.js';
+import { blockOf, bodyAfter, doAct, isOffered, newBlock } from './acts.js';
 import { followPane, keepWrapping, mountMarkdownView, wrapsLines } from './markdown.js';
 import { everyNode, nodeAt, parentOf, parseBody, pathTo, placeBlock, setAttribute, setLevel, summaryOf, writeBody } from './model.js';
-import { refusalTold, rowMark, toldUnder } from './refusal-told.js';
+import { actAgain, actPlace, controlAfter, refusalTold, rowMark, toldUnder } from './refusal-told.js';
 import { refusedIn } from './refused.js';
 import './field.css';
 
@@ -52,6 +52,11 @@ const summary = (node) => summaryOf(node, counted);
 
 // What is open and selected lives on while the same entry is opened again.
 const remembered = new Map();
+
+// An id no other element of the document has, whichever structure field of it asks: `stem` and
+// a number of its own.
+let ids = 0;
+const freshId = (stem) => `${stem}-${(ids += 1)}`;
 
 // `elements`: what the post's type takes. `forms`: the site's forms by name. `editable`: what an
 // editor may change of each where it is placed, `{ forms: { <form>: ['button'] } }`. `frames`: those
@@ -78,15 +83,16 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     const given = own[node.name]?.attributes?.[name];
     return given?.type === 'dataset' ? given : directiveRule(node.name)?.[1].directive?.attributes?.[name];
   };
-  // What an act needs of the field (acts.js): a block the tree adds begins with these words, a
-  // heading on the third level or the nearest of those a heading takes.
-  const tools = { components: own, levels, words: { text: say('structure.newText'), heading: say('structure.newHeading'), item: say('structure.newItem') }, setting: settingOf };
+  // What an act needs of the field (acts.js): a block the tree adds is one the post's type takes,
+  // and begins with these words, a heading on the third level or the nearest of those a heading
+  // takes.
+  const tools = { components: own, elements, levels, words: { text: say('structure.newText'), heading: say('structure.newHeading'), item: say('structure.newItem') }, settingOf };
   // The field's labels, for the words on an act's button (refusal-told.js): a setting by the
   // label its form has, a value as its menu names it, and a component by its label.
   const about = {
-    setting: (node, name) => own[node?.name]?.attributes?.[name]?.label ?? name,
-    value: (node, name, value) => (node ? settingOf(node, name)?.valueLabels?.[value] : undefined) ?? String(value),
-    block: (element) => Object.values(own).find((component) => component.element === element)?.label ?? element,
+    settingLabel: (node, name) => own[node?.name]?.attributes?.[name]?.label ?? name,
+    valueLabel: (node, name, value) => (node ? settingOf(node, name)?.valueLabels?.[value] : undefined) ?? String(value),
+    blockLabel: (element) => Object.values(own).find((component) => component.element === element)?.label ?? element,
   };
 
   const frame = el('div', { class: 'konzilo-tree' });
@@ -197,41 +203,60 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
 
   // What the tree has drawn of each node: its item, its row, and its form where that is shown.
   const drawn = new Map();
-  let boxes = 0;
   // The refusals of this field's body, and the blocks the page marks for them: those of the
   // language of the field's pane, and every one on a site in one language.
   const refusalsHere = () => openRefusals.refusals().filter((one) => forPaneOf(frame, one.locale));
   const markedHere = () => openRefusals.marked().filter((one) => forPaneOf(frame, one.locale));
 
+  // The body an act was last done to, as the act left it, until its refusals are answered: the
+  // field waits meanwhile, and a button of a refusal told does nothing, since what is told is of
+  // the body before, and an act done twice would be done to another body than it was given for.
+  // A body changed otherwise since is waited for no more.
+  let done = null;
+  const waits = () => {
+    if (done !== null && (done !== value || openRefusals.answeredFor(value))) done = null;
+    return done !== null;
+  };
+
+  // The focus after an act's button is gone or drawn anew, `place` where it stood in the block's
+  // form (refusal-told.js): on the button of the same act of the same refusal where that is still
+  // told, else on the control that stood next after it in the form, else on the block's name.
+  const focusFrom = (place) => {
+    const { form, row } = drawn.get(selected) ?? {};
+    const next = form && place ? actAgain(form, place) ?? controlAfter(form, place) : null;
+    (next ?? row?.querySelector('.konzilo-tree-name'))?.focus({ preventScroll: true });
+  };
+
   // An act of a refusal's, done by its button: through the tree's own changes, written at once,
   // and the refusals asked for anew. The block stays selected, so that what is still wrong with it
-  // goes on being told, and the focus goes to the control of the setting the act was about, or to
-  // the block's name where it was about none, since the button it was on is gone.
-  const press = (act) => {
+  // goes on being told.
+  const press = (act, refusal, button) => {
+    const place = actPlace(button, drawn.get(selected)?.form);
     // What a text's own field still holds is written first.
     for (const clean of cleanups.splice(0)) clean();
     if (!doAct(root, act, tools)) {
       render();
+      focusFrom(place);
       return;
     }
     const node = blockOf(root, act.path);
     if (act.act === 'add' && node) open.add(node);
     edited();
     flush();
+    done = value;
     remember();
     render();
     openRefusals.again();
-    const { form, row } = drawn.get(selected) ?? {};
-    const control = act.attribute === undefined || node !== selected ? null : [...(form?.children ?? [])].find((field) => field.dataset.setting === act.attribute && !field.hidden)?.querySelector('select, textarea, input');
-    (control ?? row?.querySelector('.konzilo-tree-name'))?.focus({ preventScroll: true });
+    focusFrom(place);
   };
 
   // Where the form tells a refusal: at the label of the setting it is about, a heading's level
-  // among them, or at the top of the form, where it is about none the form has.
-  const placeIn = (form, refusal) => {
+  // among them, or at the top of the form, where it is about none the form has. `acts`: its acts
+  // as they are done to the tree.
+  const placeIn = (form, refusal, acts) => {
     const fields = [...form.children].filter((field) => !field.hidden);
     if (refusal.attribute !== undefined) return fields.find((field) => field.dataset.setting === refusal.attribute) ?? null;
-    if ((refusal.acts ?? []).some((act) => act.act === 'level' && blockOf(root, act.path) === selected)) return fields.find((field) => field.dataset.level !== undefined) ?? null;
+    if (acts.some((act) => act?.act === 'level' && blockOf(root, act.path) === selected)) return fields.find((field) => field.dataset.level !== undefined) ?? null;
     return null;
   };
 
@@ -241,9 +266,8 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   const tellRefusals = (refused) => {
     const { form } = drawn.get(selected) ?? {};
     if (!form) return;
-    // A button of a refusal that has the focus keeps it, where the refusal is told again.
-    const before = [...form.querySelectorAll('.konzilo-refusal-acts button')];
-    const focused = before.indexOf(document.activeElement);
+    // A button of a refusal that has the focus keeps it, where its refusal is told again.
+    const focused = actPlace(document.activeElement, form);
     for (const old of form.querySelectorAll(':scope > .konzilo-tree-refusals')) old.remove();
     for (const field of form.querySelectorAll(':scope > [data-refused]')) {
       delete field.dataset.refused;
@@ -254,12 +278,12 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     }
     const places = new Map();
     for (const refusal of refused.told.get(selected) ?? []) {
-      const place = placeIn(form, refusal);
+      const place = placeIn(form, refusal, refused.acts.get(refusal));
       places.set(place, [...(places.get(place) ?? []), refusal]);
     }
+    const waiting = waits();
     for (const [place, refusals] of places) {
-      boxes += 1;
-      const box = el('div', { class: 'konzilo-tree-refusals', id: `konzilo-tree-refusals-${boxes}` }, refusals.map((refusal) => refusalTold(refusal, { root, tools, about, press })));
+      const box = el('div', { class: 'konzilo-tree-refusals', id: freshId('konzilo-tree-refusals') }, refusals.map((refusal) => refusalTold(refusal, { tree: { root, tools, about }, acts: refused.acts.get(refusal), press, waits: waiting })));
       if (place === null) form.prepend(box);
       else {
         place.after(box);
@@ -270,25 +294,32 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
         }
       }
     }
-    if (focused !== -1) (form.querySelectorAll('.konzilo-refusal-acts button')[focused] ?? drawn.get(selected).row.querySelector('.konzilo-tree-name')).focus({ preventScroll: true });
+    if (focused !== null) focusFrom(focused);
   };
 
   // The marks of what the site refuses, drawn over the view as it stands, so that a refusal that
   // comes or goes while the body is written in leaves the focus and the caret where they are. In
   // the Markdown the view draws itself, with its marks and what is told under its text
-  // (markdown.js). In the tree: the line round a row, the mark on it, and the selected block's
-  // refusals in its form (refused.js).
+  // (markdown.js). In the tree: the line round a row, the mark on it, by which the row's name is
+  // described, so that whoever goes from name to name is told of a refused block, and the
+  // selected block's refusals in its form (refused.js). The refusals are of the body the form
+  // holds, which the tree stands for but while a change of its own waits to be written.
   const drawRefused = () => {
     if (mode === 'markdown') markdown?.view.draw();
     if (mode !== 'tree') return;
-    const refused = refusedIn(root, { refusals: refusalsHere(), marked: markedHere(), open, selected });
+    const refused = refusedIn(root, { text: timer === null ? value : writeBody(root), refusals: refusalsHere(), marked: markedHere(), open, selected });
     for (const [node, { item, row }] of drawn) {
       const line = refused.lines.get(node);
       if (line === undefined) delete item.dataset.refused;
       else item.dataset.refused = line;
+      const name = row.querySelector('.konzilo-tree-name');
       row.querySelector(':scope > .konzilo-tree-mark')?.remove();
+      name.removeAttribute('aria-describedby');
       const held = refused.marks.get(node);
-      if (held !== undefined) row.querySelector('.konzilo-tree-actions').before(rowMark(held));
+      if (held === undefined) continue;
+      const mark = rowMark(held, { id: freshId('konzilo-tree-mark') });
+      row.querySelector('.konzilo-tree-actions').before(mark);
+      name.setAttribute('aria-describedby', mark.id);
     }
     tellRefusals(refused);
   };
@@ -506,7 +537,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
           number.dataset.setting = 'number';
           fields.push(number);
         } else {
-          for (const name of Object.keys(declared?.attributes ?? {})) fields.push(attributeField(node, name, settingOf(node, name), about.setting(node, name)));
+          for (const name of Object.keys(declared?.attributes ?? {})) fields.push(attributeField(node, name, settingOf(node, name), about.settingLabel(node, name)));
           if (fields.length === 0) note(node.kind === 'container' ? say('structure.nothingHere') : say('structure.nothingToSet'));
         }
         break;
@@ -520,8 +551,8 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   // type takes, but the core's own directives, which are added in the body field.
   const addChoices = (parent) => {
     if (parent.kind === 'list') return [['item', say('structure.item')]];
-    const blocks = Object.entries(BLOCK_ELEMENTS).filter(([, element]) => elements.includes(element)).map(([kind]) => [kind, say(KINDS[kind])]);
-    const components = Object.values(own).filter((component) => elements.includes(component.element)).map((component) => [`c:${component.name}`, component.label]);
+    const blocks = Object.entries(BLOCK_ELEMENTS).filter(([, element]) => isOffered(element, tools)).map(([kind]) => [kind, say(KINDS[kind])]);
+    const components = Object.values(own).filter((component) => isOffered(component.element, tools)).map((component) => [`c:${component.name}`, component.label]);
     return [...blocks, ...components];
   };
 
@@ -668,8 +699,8 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
 
   // The Markdown view lives for as long as it is shown, so that its caret and what it has scrolled
   // to stay where they are while the field draws its top again: `view`, with `told`, the place
-  // under its text for a block's refusals, and `does` and `text`, what the buttons there do and
-  // the text they were made for.
+  // under its text for a block's refusals, `said`, where what is told there is read out from, and
+  // `does` and `text`, what the buttons there do and the text they were made for.
   let markdown = null;
   const leaveMarkdown = () => {
     markdown?.unfollow();
@@ -694,6 +725,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     }
     value = text;
     ownValue = text;
+    done = text;
     markdown.view.setValue(text);
     changed(text);
     openRefusals.again();
@@ -715,16 +747,19 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   // What stands under the Markdown's text, above the field's hint: the refusals of the innermost
   // refused block the caret's line is in, or, where it is in none, the way to each block of the
   // page that has one (refusal-told.js). It is made again only where the text or what it tells
-  // of is another, and drawn again only where it then says or does something else, so that it
-  // is read out once, and a button of it that has the focus keeps it, or hands it to the text
-  // where the button is gone.
+  // of is another, and drawn again only where it then says or does something else. What it says
+  // is read out from a place of its own, which holds its words and no control, and is written
+  // anew only where the words are others, so that it is read out once. A button of it that has
+  // the focus keeps it where the same act of the same refusal is told again, and hands it to the
+  // text where it is not.
   const tellWritten = () => {
-    const { view, told } = markdown;
+    const { view, told, said } = markdown;
     const marks = view.marks();
     const here = marks.at(view.line());
-    // What its buttons do, beside what it shows: each refusal told with its acts, and each block
-    // led to.
-    const does = JSON.stringify(here ? [here.block.key, here.refusals] : marks.stands.map(({ block }) => block.key));
+    const waiting = waits();
+    // What its buttons do, beside what it shows: each refusal told with the acts that have a
+    // button, whether they wait, and each block led to.
+    const does = JSON.stringify([waiting, here ? [here.block.key, here.refusals, here.refusals.map((refusal) => marks.acts.get(refusal))] : marks.stands.map(({ block }) => block.key)]);
     const same = does === markdown.does;
     if (same && value === markdown.text) return;
     Object.assign(markdown, { does, text: value });
@@ -734,13 +769,14 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       const node = tree ? nodeAt(tree, block.path) : block.kind === 'text' ? null : block;
       return node ? labelOf(node) : null;
     };
-    const next = toldUnder({ told: here, stands: marks.stands, root: tree ?? parseBody(''), tools, about, label, press: pressWritten, lead: (block) => showWritten(block.key) });
+    const next = toldUnder({ told: here, stands: marks.stands, tree: { root: tree ?? parseBody(''), tools, about }, acts: marks.acts, label, press: pressWritten, lead: (block) => showWritten(block.key), waits: waiting });
+    if (next.words.length !== said.children.length || next.words.some((line, at) => !line.isEqualNode(said.children[at]))) said.replaceChildren(...next.words);
     const before = [...told.children];
-    if (same && next.length === before.length && next.every((part, at) => part.isEqualNode(before[at]))) return;
+    if (same && next.parts.length === before.length && next.parts.every((part, at) => part.isEqualNode(before[at]))) return;
     const seen = view.caretSeen();
-    const focused = [...told.querySelectorAll('button')].indexOf(document.activeElement);
-    told.replaceChildren(...next);
-    if (focused !== -1) (told.querySelectorAll('button')[focused] ?? view.textarea).focus({ preventScroll: true });
+    const focused = told.contains(document.activeElement) ? actPlace(document.activeElement, told) : undefined;
+    told.replaceChildren(...next.parts);
+    if (focused !== undefined) ((focused && actAgain(told, focused)) ?? view.textarea).focus({ preventScroll: true });
     // What is told takes its room from the text, so the caret's line is kept in sight.
     if (seen) view.seeCaret();
   };
@@ -752,10 +788,12 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       ownValue = next;
       changed(next);
     } });
-    const told = el('div', { class: 'konzilo-tree-told', 'aria-live': 'polite' });
-    view.under.append(told, el('p', { class: 'konzilo-tree-hint' }, say('structure.markdownHint')));
+    const told = el('div', { class: 'konzilo-tree-told' });
+    // A status message stands apart from what can be pressed: it is words, and is not seen.
+    const said = el('div', { class: 'konzilo-tree-said', role: 'status' });
+    view.under.append(told, said, el('p', { class: 'konzilo-tree-hint' }, say('structure.markdownHint')));
     frame.replaceChildren(view.element, view.under);
-    markdown = { view, told, does: null, text: null, unfollow: followPane(frame) };
+    markdown = { view, told, said, does: null, text: null, unfollow: followPane(frame) };
   };
   // The node at a path, or the nearest above it that the tree has.
   const nodeNear = (path) => nearestAbove(path, (steps) => nodeAt(root, steps));

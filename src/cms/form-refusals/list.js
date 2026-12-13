@@ -70,9 +70,9 @@ const ofCheck = ({ path, name, label, line, reason, attribute, written, acts }) 
 const downThePage = (refusals) => refusals.map((refusal, at) => ({ refusal, at })).sort((one, other) => (one.refusal.line ?? Infinity) - (other.refusal.line ?? Infinity) || one.at - other.at).map(({ refusal }) => refusal);
 
 export function refusalsList({ limit = SETTLES_WITHIN, later = (work, ms) => setTimeout(work, ms), cancel = (timer) => clearTimeout(timer) } = {}) {
-  // The open form's bodies as they stand, in its order: { locale, body, early }, `early` the
-  // early check's refusals of the body, or of the one before it until its own are known, and null
-  // where none are.
+  // The open form's bodies as they stand, in its order: { locale, body, early, checked }, `early`
+  // the early check's refusals of the body, or of the one before it until its own are known, and
+  // null where none are, and `checked` whether the early check of this very body has run.
   let held = [];
   // The previews open beside the form: { live, answer, hurry }, `answer` the last one,
   // { locale, body, refusals, marked }, or null.
@@ -82,6 +82,8 @@ export function refusalsList({ limit = SETTLES_WITHIN, later = (work, ms) => set
   const waiting = new Set();
   const askers = new Set();
   let told = '[[],[]]';
+  // The bodies whose refusals were the answer to them when the watchers were last told.
+  let answeredBodies = [];
 
   // The preview's last answer for a language, where one that still answers has given it.
   const answerFor = (locale) => [...previews].find((preview) => preview.live && preview.answer?.locale === locale)?.answer ?? null;
@@ -89,10 +91,21 @@ export function refusalsList({ limit = SETTLES_WITHIN, later = (work, ms) => set
   const refusals = () => held.flatMap(shown);
   const marked = () => held.flatMap(({ locale }) => (answerFor(locale)?.marked ?? []).map((block) => ({ locale, ...block })));
 
+  // Whether the refusals shown for a body are the answer to that very body: the preview's, where
+  // one answers for its language, and else the early check's.
+  const isAnswered = ({ locale, body, checked: early }) => {
+    const answer = answerFor(locale);
+    return answer === null ? early : answer.body === body;
+  };
+
   const changed = () => {
     for (const settle of [...waiting]) settle();
     const now = JSON.stringify([refusals(), marked()]);
-    if (now === told) return;
+    // A body answered with the refusals the one before it had changes nothing that is shown, and
+    // is told all the same, to whoever waits for the answer.
+    const before = answeredBodies;
+    answeredBodies = held.filter(isAnswered).map(({ body }) => body);
+    if (now === told && answeredBodies.every((body) => before.includes(body))) return;
     told = now;
     for (const watcher of [...watchers]) watcher();
   };
@@ -141,10 +154,10 @@ export function refusalsList({ limit = SETTLES_WITHIN, later = (work, ms) => set
       held = (form?.bodies ?? []).map(({ locale, body }) => {
         const was = before.find((one) => one.locale === locale);
         if (was?.body === body) return was;
-        const now = { locale, body, early: was?.early ?? null };
+        const now = { locale, body, early: was?.early ?? null, checked: false };
         void checked(form.check, body).then((early) => {
           if (!held.includes(now)) return;
-          now.early = early;
+          Object.assign(now, { early, checked: true });
           changed();
         });
         return now;
@@ -162,8 +175,13 @@ export function refusalsList({ limit = SETTLES_WITHIN, later = (work, ms) => set
     // marked.
     marked,
 
-    // `watcher()` is called whenever the list has changed, its refusals or the blocks the page
-    // marks. Gives what stops it.
+    // Whether the refusals the list holds for a body the form holds are the answer to that body
+    // as it stands, `body` its text: not while they are still those of the body before it, which
+    // a field that has done an act waits out.
+    answeredFor: (body) => held.some((one) => one.body === body && isAnswered(one)),
+
+    // `watcher()` is called whenever the list has changed: its refusals, the blocks the page
+    // marks, or whether a body's refusals are the answer to it as it stands. Gives what stops it.
     watch(watcher) {
       watchers.add(watcher);
       return () => watchers.delete(watcher);

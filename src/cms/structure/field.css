@@ -97,6 +97,10 @@
 .konzilo-refusal-acts button { border: 1px solid var(--sui-error-border-color, #cf222e); border-radius: 5px; padding: 3px 10px; background: var(--sui-control-background-color); color: var(--sui-error-foreground-color, #a12424); font: inherit; font-size: 13px; cursor: pointer; }
 .konzilo-refusal-acts button:hover { background: var(--sui-hover-background-color); }
 .konzilo-refusal-acts button:focus-visible { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: 1px; }
+/* A button that waits for the refusals to be answered anew does nothing, and looks it, with the
+   focus it has. */
+.konzilo-refusal-acts button[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+.konzilo-refusal-acts button[aria-disabled="true"]:hover { background: var(--sui-control-background-color); }
 .konzilo-tree-note { margin: 0; font-size: 12px; color: var(--sui-secondary-foreground-color); font-weight: 400; }
 .konzilo-tree-add { display: flex; gap: 6px; margin: 10px 0 2px; }
 .konzilo-tree-add select { font: 13px var(--sui-font-family-default, system-ui, sans-serif); padding: 4px 6px; border: 1px dashed var(--sui-control-border-color); border-radius: 5px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); cursor: pointer; max-width: 100%; }
@@ -140,8 +144,11 @@
 .konzilo-tree-told > * { margin: 8px 0 0; }
 .konzilo-tree-told-where, .konzilo-tree-told-none { font-size: 12px; color: var(--sui-secondary-foreground-color); }
 .konzilo-tree-told-where + .konzilo-tree-refusals { margin-top: 4px; }
+/* What is read out when what is told changes: its words, which the eye has above it. */
+.konzilo-tree-said { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .konzilo-tree-told-leads { list-style: none; display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; padding: 0; font-size: 12px; }
-.konzilo-tree-told-leads button { border: 0; background: none; padding: 0; font: inherit; color: #1565c0; cursor: pointer; text-align: left; text-decoration: underline; }
+/* A way to a block is as high as a pointer needs, and as wide. */
+.konzilo-tree-told-leads button { min-width: 24px; min-height: 24px; border: 0; background: none; padding: 0; font: inherit; color: #1565c0; cursor: pointer; text-align: left; text-decoration: underline; }
 .konzilo-tree-told-leads button:focus-visible { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: 2px; border-radius: 2px; }
 /* Whether long lines wrap: a switch, on or off, its state in where its knob stands. */
 .konzilo-tree-wrap { flex: none; display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; color: var(--sui-control-foreground-color); font: inherit; padding: 5px 2px; cursor: pointer; }
