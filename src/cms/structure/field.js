@@ -1,7 +1,9 @@
 // The structure field: every level of a body as a tree, cards within cards, and the selected one
 // as a small form. An editor need not know the structure: a click on a text in the preview opens
 // its row, and the line at the top, "Page › … › Item", says where one is. The Markdown mode shows
-// the file as it stands. The value is Markdown, so Sveltia saves it as it saves any field.
+// the file as it stands (markdown.js), and the two keep to the same block: the caret is put on the
+// block selected in the tree, and the block the caret is in is selected back in the tree. The
+// value is Markdown, so Sveltia saves it as it saves any field.
 
 import { withComponents } from '../../format/components.js';
 import rules from '../../format/rules.json' with { type: 'json' };
@@ -11,6 +13,7 @@ import { forPaneOf, paneLocaleOf } from '../form-language.js';
 import { interfaceLanguage, say } from '../interface-language.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
+import { followPane, keepWrapping, mountMarkdownView, wrapsLines } from './markdown.js';
 import { everyNode, nearestLevel, nodeAt, parentOf, parseBody, pathTo, setAttribute, setLevel, summaryOf, writeBody } from './model.js';
 import './field.css';
 
@@ -77,14 +80,17 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   const open = new Set();
   let timer = null;
 
+  // Whether the text could be read as a tree: one that cannot is shown as Markdown.
   const loadTree = (text) => {
     try {
       root = parseBody(text);
       problem = writeBody(root) === text.trim() ? null : say('structure.rewrites');
+      return true;
     } catch (error) {
       root = parseBody('');
       mode = 'markdown';
       problem = say('structure.unreadable', { reason: error.message });
+      return false;
     }
   };
 
@@ -529,6 +535,44 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     }
   };
 
+  // The Markdown view lives for as long as it is shown, so that its caret and what it has scrolled
+  // to stay where they are while the field draws its top again.
+  let markdown = null;
+  const leaveMarkdown = () => {
+    markdown?.unfollow();
+    markdown?.view.destroy();
+    markdown = null;
+  };
+  const showMarkdown = () => {
+    const view = mountMarkdownView({ value, wrap: wrapsLines(), label: say('structure.markdownLabel'), changed: (next) => {
+      value = next;
+      ownValue = next;
+      changed(next);
+    } });
+    view.under.append(el('p', { class: 'konzilo-tree-hint' }, say('structure.markdownHint')));
+    frame.replaceChildren(view.element, view.under);
+    markdown = { view, unfollow: followPane(frame) };
+  };
+  // The node at a path, or the nearest above it that the tree has.
+  const nodeNear = (path) => {
+    for (let length = path.length; length > 0; length -= 1) {
+      const node = nodeAt(root, path.slice(0, length));
+      if (node) return node;
+    }
+    return null;
+  };
+  // From the Markdown to the tree, where the text can be read as one, with the block the caret was
+  // in selected. Where it cannot, the Markdown stays as it is, and the field says why.
+  const toTree = () => {
+    const place = markdown?.view.place() ?? null;
+    if (!loadTree(value)) return false;
+    restore();
+    mode = 'tree';
+    const node = place ? nodeNear(place.path) : null;
+    if (node) selected = node;
+    return true;
+  };
+
   function render() {
     for (const clean of cleanups.splice(0)) clean();
     settle(root);
@@ -541,31 +585,41 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     const modes = el('div', { class: 'konzilo-tree-modes', role: 'group', 'aria-label': say('structure.showAs') },
       el('button', { type: 'button', 'aria-pressed': String(mode === 'tree'), onclick: () => {
         if (mode === 'tree') return;
-        loadTree(value);
-        restore();
-        mode = 'tree';
-        render();
+        if (toTree() && selected) select(selected);
+        else render();
       } }, say('structure.structure')),
       el('button', { type: 'button', 'aria-pressed': String(mode === 'markdown'), onclick: () => {
+        if (mode === 'markdown') return;
+        // What a text's own field still holds is written first, so that the Markdown has it.
+        for (const clean of cleanups.splice(0)) clean();
         flush();
         remember();
+        const path = selected ? pathTo(root, selected) : null;
         mode = 'markdown';
         render();
+        // The field is as high as its pane, and is brought to fill it.
+        frame.scrollIntoView({ block: 'start' });
+        markdown.view.putCaret(path);
       } }, 'Markdown'));
-    const top = el('div', { class: 'konzilo-tree-top' }, el('div', { class: 'konzilo-tree-tools' }, search, modes), mode === 'tree' ? crumbs() : null, mode === 'tree' ? hits() : null);
-    const body = mode === 'tree'
-      ? [el('ul', { class: 'konzilo-tree-tree' }, root.children.map((node, at) => rowOf(node, 0, at))), el('div', {}, addRow(root))]
-      : [(() => {
-        const source = el('textarea', { class: 'konzilo-tree-source', spellcheck: 'false', 'aria-label': say('structure.markdownLabel') });
-        source.value = value;
-        source.addEventListener('input', () => {
-          value = source.value;
-          ownValue = value;
-          changed(value);
-        });
-        return source;
-      })(), el('p', { class: 'konzilo-tree-hint' }, say('structure.markdownHint'))];
-    frame.replaceChildren(top, problem ? el('p', { class: 'konzilo-tree-problem' }, problem) : '', ...body);
+    // Whether long lines wrap, beside the choice of view, while the Markdown is shown.
+    const wrap = mode === 'markdown' ? el('button', { class: 'konzilo-tree-wrap', type: 'button', role: 'switch', 'aria-checked': String(wrapsLines()), onclick: ({ currentTarget }) => {
+      const on = !wrapsLines();
+      keepWrapping(on);
+      currentTarget.setAttribute('aria-checked', String(on));
+      markdown?.view.setWrap(on);
+    } }, say('structure.wrap'), el('span', { class: 'konzilo-tree-wrap-track', 'aria-hidden': 'true' })) : null;
+    const top = el('div', { class: 'konzilo-tree-top' }, el('div', { class: 'konzilo-tree-tools' }, search, modes, wrap), mode === 'tree' ? crumbs() : null, mode === 'tree' ? hits() : null);
+    const note = problem ? el('p', { class: 'konzilo-tree-problem' }, problem) : '';
+    frame.dataset.mode = mode;
+    if (mode === 'markdown') {
+      if (!markdown) showMarkdown();
+      while (frame.firstChild !== markdown.view.element) frame.firstChild.remove();
+      markdown.view.element.before(top, note);
+      markdown.view.draw();
+    } else {
+      leaveMarkdown();
+      frame.replaceChildren(top, note, el('ul', { class: 'konzilo-tree-tree' }, root.children.map((node, at) => rowOf(node, 0, at))), el('div', {}, addRow(root)));
+    }
     if (searchFocus) {
       search.focus();
       search.setSelectionRange(query.length, query.length);
@@ -584,11 +638,21 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   // on a site in several languages, in the field of the language the preview shows alone.
   const picked = ({ detail }) => {
     if (!frame.isConnected || !forPaneOf(frame, detail.locale)) return;
+    // What was written as Markdown is read first, and a text that cannot be read as a tree stays
+    // as Markdown.
+    const wasMarkdown = mode === 'markdown';
+    if (wasMarkdown && !toTree()) {
+      render();
+      return;
+    }
     // The page counts blocks by what is written, so the tree splits what a text holds first.
     for (const clean of cleanups.splice(0)) clean();
     settle(root);
     const node = nodeAt(root, String(detail.path ?? detail.block).split('.').map(Number));
-    if (!node) return;
+    if (!node) {
+      if (wasMarkdown) render();
+      return;
+    }
     mode = 'tree';
     select(node, { focus: false, show: false });
     frame.querySelector('.konzilo-tree-row[data-selected="true"]')?.scrollIntoView({ block: 'center' });
@@ -609,12 +673,14 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       ownValue = text;
       loadTree(text);
       restore();
-      if (mode === 'tree') render();
+      markdown?.view.setValue(text);
+      render();
     },
     destroy() {
       flush();
       remember();
       globalThis.removeEventListener(PLACE_EVENT, picked);
+      leaveMarkdown();
       for (const clean of cleanups.splice(0)) clean();
       frame.remove();
     },

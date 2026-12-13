@@ -272,7 +272,12 @@ describe('two languages\' forms side by side', () => {
         host: '.konzilo-tree-host',
         name: 'Title',
         toSource: (field) => field.locator('.konzilo-tree-modes button').nth(1).click(),
-        toVisual: (field) => field.locator('.konzilo-tree-modes button').nth(0).click(),
+        // Back in the tree, the block the caret was in is selected: the last row, where the text
+        // was written to. Nothing is selected, as in a form just opened.
+        toVisual: async (field) => {
+          await field.locator('.konzilo-tree-modes button').nth(0).click();
+          await field.locator('.konzilo-tree-crumbs button').first().click();
+        },
         bodies: ROWS,
       });
       await formOf('sv-SE').locator(ROW).nth(ROWS['sv-SE'].length - 1).waitFor();
