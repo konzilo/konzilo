@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The structure field's Markdown shows where each directive begins and ends: a line goes down the side of each container directive, from the line it opens on to the line it closes on, one step in for each level, and the directive the caret is in has a whole blue line, with a band of the same colour behind the lines it opens and closes on. The text is still a plain textarea, and nothing in it is coloured. Long lines now wrap, and a switch beside the choice of view, *Line wrapping*, *Radbrytning* in Swedish, turns that off and on; the choice is the editor's own, kept in the browser, and on at first. The Markdown fills its pane in both directions, where it had a height of its own and a handle to drag it to another size by, and going to it brings the field to fill the pane. The two views keep to the same block: going to the Markdown puts the caret on the block that was selected in the tree, its line in the middle of what is in sight, and going back selects the block the caret was in (ADR 0065). Thomas may veto: a line for a container directive and none for a leaf directive, which is one line; the grey of the other directives' lines, at three to one against the field or more; the lines and bands hidden from a screen reader, which reads the text; the switch shown only with the Markdown, and its English name; one choice of wrapping for every structure field in the browser; the pane as the nearest element round the field that scrolls, a form's pane in Sveltia; the focus put in the text, and the text scrolled at once; and which block a caret on a blank line is in, the directive round it, else the block that ends nearest above.
+
+### Fixed
+
+- The structure field no longer shows an empty tree for a body it cannot read as one, such as one whose fence is never closed: asked for the tree, by the choice of view or by a click on the page in the preview, it stays as Markdown with the caret where it was, and says why, where a block added to the empty tree would have written over the body. A click on the page in the preview while the Markdown is shown leads to the tree with what was written there, where the tree was the one read before the Markdown was shown and its next change wrote over what was written; and a value written elsewhere while the Markdown is shown, such as one copied from another language, shows in the text, where the text stayed as it was (ADR 0065). Thomas may veto: a body that cannot be read stays as Markdown, in place of a tree with nothing in it.
+
 ## [0.38.0] – 2026-12-11
 
 ### Added

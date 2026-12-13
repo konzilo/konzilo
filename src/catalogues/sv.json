@@ -612,6 +612,7 @@
   "structure.showAs": "Visa som",
   "structure.structure": "Struktur",
   "structure.markdownHint": "Så här ser filen ut i förrådet. Varje nivå är ett direktiv, och staketet blir längre ju fler nivåer det har inuti.",
+  "structure.wrap": "Radbrytning",
   "structure.alt": "Alternativtext",
   "structure.markdownLabel": "Brödtexten som Markdown",
   "preview.title": "Sidan så som den skulle se ut",

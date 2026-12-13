@@ -520,19 +520,42 @@ globalThis.fieldPage = {
 // styles, as the configuration gives them, and the body field it writes a paragraph in.
 let structureField = null;
 globalThis.structurePage = {
-  open(value, { elements = EVERY_ELEMENT, components = {}, bodyStyles = null } = {}) {
+  // `pane`: the field in a pane of that width and height, which scrolls as a form's does in
+  // Sveltia, with a field above it and one below. `language`: the interface language.
+  open(value, { elements = EVERY_ELEMENT, components = {}, bodyStyles = null, language = 'en', pane = null } = {}) {
     globalThis.structurePage.close();
     clear();
-    useInterfaceLanguage('en');
+    useInterfaceLanguage(language);
     useComponents(components);
     useBodyStyles(bodyStyles);
     const host = document.createElement('div');
-    document.body.append(host);
-    structureField = { host, field: mountStructureField(host, { value, changed: () => {}, key: `structure-${Date.now()}`, forms: FORMS, editable: EDITABLE, elements }) };
+    const holder = pane ? document.createElement('div') : null;
+    if (holder) {
+      holder.id = 'structure-pane';
+      holder.style.cssText = `width: ${pane.width}px; height: ${pane.height}px; overflow: auto; padding: 0 16px;`;
+      const above = document.createElement('p');
+      const below = document.createElement('p');
+      above.style.height = '240px';
+      below.style.height = '240px';
+      holder.append(above, host, below);
+    }
+    document.body.append(holder ?? host);
+    const changes = [];
+    structureField = { host, holder, changes, field: mountStructureField(host, { value, changed: (next) => changes.push(next), key: `structure-${Date.now()}`, forms: FORMS, editable: EDITABLE, elements }) };
   },
+  // What the field last told its owner, or null where it has told nothing.
+  value: () => structureField.changes.at(-1) ?? null,
+  // Another value from the field's owner, as Sveltia hands one written elsewhere.
+  setValue: (text) => structureField.field.setValue(text),
+  resizePane({ width, height }) {
+    structureField.holder.style.width = `${width}px`;
+    structureField.holder.style.height = `${height}px`;
+  },
+  // A click on the block at `path` of the page in the preview.
+  pick: (path) => globalThis.dispatchEvent(new CustomEvent(PLACE_EVENT, { detail: { path } })),
   close() {
     structureField?.field.destroy();
-    structureField?.host.remove();
+    (structureField?.holder ?? structureField?.host)?.remove();
     structureField = null;
   },
 };
