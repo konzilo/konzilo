@@ -10,7 +10,6 @@ import { useComponents } from '../src/cms/body/components.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { partsShown, refusalShown } from '../src/cms/refusals.js';
 import { actProblem } from '../src/format/acts.js';
-import { REASON_TEXTS } from '../src/format/components.js';
 import { reader } from '../src/intake/reader.js';
 import { messageIn, PARTS, partsIn, placeIn } from '../src/refusals.js';
 import { siteDescription } from '../src/site-description.js';
@@ -414,10 +413,6 @@ describe('a reason the site\'s check of a component gives by name', () => {
     assert.equal(messageIn('sv', refusal).split(': ').at(-1), 'Listans typ ”logos” kan inte ritas här. Take the type out.');
     assert.deepEqual(partsShown(refusal), partsIn('en', refusal));
     assert.equal(refusalShown(refusal), 'block 1 (section): The list’s type ‘logos’ cannot be drawn here. Take the type out.');
-  });
-
-  test('has the texts a component declares in the parts every refusal of the body check is told in', () => {
-    assert.deepEqual(REASON_TEXTS, PARTS);
   });
 });
 

@@ -22,7 +22,7 @@ import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from './format/do
 import { isOwnField, MOMENT, POST } from './format/field-kinds.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
 import { suffixTakenIn } from './format/public-suffixes.js';
-import { readComponents, REASON_TEXTS, withComponents } from './format/components.js';
+import { readComponents, withComponents } from './format/components.js';
 import rules from './format/rules.json' with { type: 'json' };
 import { resolvedZone, UTC } from './format/time-zone.js';
 import { TRANSLATIONS_TOGETHER } from './format/publishing-sets.js';
@@ -30,6 +30,7 @@ import { TRIGGERS } from './format/triggers.js';
 import { FEED_ITEM, ORIGINAL_ADDRESS } from './format/feed-post.js';
 import { VIDEO_FACTS } from './format/embeds.js';
 import { SOURCE_ITEM } from './format/source-post.js';
+import { PARTS } from './refusals.js';
 import { coreSettingsGroups, groupsFor, settingsGroups } from './settings-groups.js';
 import { isSiteFile, siteJson } from './site-repository.js';
 
@@ -612,11 +613,11 @@ function componentLabelsOf(declared, problems) {
     const reasons = {};
     for (const [reason, texts] of entries(given.reasons ?? {}, `${at}.reasons`, problems, false)) {
       if (!isObject(texts)) {
-        problems.push(`${at}.reasons.${reason}: must be an object of the reason's texts, ${REASON_TEXTS.join(', ')}`);
+        problems.push(`${at}.reasons.${reason}: must be an object of the reason's texts, ${PARTS.join(', ')}`);
         continue;
       }
-      onlyKeys(texts, REASON_TEXTS, `${at}.reasons.${reason}`, problems, `the texts of a reason of a component the site takes; it takes ${REASON_TEXTS.join(', ')}`);
-      reasons[reason] = Object.fromEntries(REASON_TEXTS.filter((part) => texts[part] !== undefined).map((part) => [part, overLabel(texts[part], `${at}.reasons.${reason}.${part}`, problems)]));
+      onlyKeys(texts, PARTS, `${at}.reasons.${reason}`, problems, `the texts of a reason of a component the site takes; it takes ${PARTS.join(', ')}`);
+      reasons[reason] = Object.fromEntries(PARTS.filter((part) => texts[part] !== undefined).map((part) => [part, overLabel(texts[part], `${at}.reasons.${reason}.${part}`, problems)]));
     }
     read[name] = { label: given.label, attributes, reasons };
   }

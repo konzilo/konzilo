@@ -66,7 +66,7 @@
 //   acts       what would put the problem right, where there is one plain way to:
 //              each an act of acts.js, with the path of the block it is done to
 
-import { actsAt, MARKS as UNMARKABLE, onLevel, setTo, takenOut, unmarked } from './acts.js';
+import { actsAt, MARKS as UNMARKABLE, nearestLevel, onLevel, settingActs, unmarked } from './acts.js';
 import { focalPointIn, focalPointText } from './focal-point.js';
 import { internalAddress, isInternal } from './internal-link.js';
 
@@ -779,8 +779,7 @@ function headingOf(node, scope) {
   const rule = scope.rules.elements[element];
   if (!scope.written && !rule.levels.includes(node.depth)) {
     // Put right on the nearest level a heading takes.
-    const nearest = rule.levels.reduce((best, level) => (Math.abs(level - node.depth) < Math.abs(best - node.depth) ? level : best));
-    refuse(scope, node, element, 'heading-level', { level: node.depth, levels: said('about.range', { from: rule.levels[0], to: rule.levels.at(-1) }) }, { acts: [onLevel(nearest)] });
+    refuse(scope, node, element, 'heading-level', { level: node.depth, levels: said('about.range', { from: rule.levels[0], to: rule.levels.at(-1) }) }, { acts: [onLevel(nearestLevel(rule.levels, node.depth))] });
     return [];
   }
   let { children } = node;
@@ -1364,20 +1363,18 @@ function attributesFrom(node, directive, element, scope) {
   };
   // What a setting may be set to in place of a value it does not take: each of the values it
   // declares, or of the names the site declares for it, such as its forms.
-  const choices = (name, setting) => (setting.values ?? (setting.declared ? scope.declared?.[setting.declared] ?? [] : [])).map((value) => setTo(name, value));
-  // Taking a setting out puts nothing right where the directive needs it.
-  const out = (name, setting) => (setting?.required ? [] : [takenOut(name)]);
+  const choices = (setting) => setting.values ?? (setting.declared ? scope.declared?.[setting.declared] ?? [] : []);
   for (const [name, text] of Object.entries(given)) {
     const setting = directive.attributes[name];
     const value = decode(text ?? '', scope);
     if (!setting) {
       if (directive.optionsOf) values[name] = value;
-      else fail('directive-attribute', { name: node.name, attribute: name }, about(name, out(name)));
+      else fail('directive-attribute', { name: node.name, attribute: name }, about(name, settingActs(name)));
       continue;
     }
     const typed = typedValue(setting.type, value);
     const allowed = typed !== undefined && (!setting.values || setting.values.includes(typed)) && (!setting.pattern || new RegExp(setting.pattern).test(String(typed)));
-    const ways = about(name, [...choices(name, setting), ...out(name, setting)]);
+    const ways = about(name, settingActs(name, { values: choices(setting), required: setting.required }));
     if (!allowed) {
       if (setting.refusal && !setting.declared) {
         scope.problems.push(problemAt(scope, node, element, refusalOf(setting.refusal, { value }), ways));
@@ -1394,7 +1391,7 @@ function attributesFrom(node, directive, element, scope) {
     values[name] = typed;
   }
   for (const [name, setting] of Object.entries(directive.attributes)) {
-    if (setting.required && !Object.hasOwn(given, name)) fail('directive-required', { name: node.name, attribute: name, label: labelOf(rules, element) }, about(name, choices(name, setting)));
+    if (setting.required && !Object.hasOwn(given, name)) fail('directive-required', { name: node.name, attribute: name, label: labelOf(rules, element) }, about(name, settingActs(name, { values: choices(setting), required: true })));
   }
   // A text an editor gives where what another attribute names lets an editor change it, such as
   // a form's button text: `editable` in the rule data, and what the site lets an editor change
@@ -1404,7 +1401,7 @@ function attributesFrom(node, directive, element, scope) {
     const named = values[setting.editable.of];
     const key = directive.attributes[setting.editable.of].declared;
     if ((scope.declared?.editable?.[key]?.[named] ?? []).includes(name)) continue;
-    scope.problems.push(problemAt(scope, node, element, said(setting.editable.refusal.name, { form: named, attribute: name }), about(name, out(name, setting))));
+    scope.problems.push(problemAt(scope, node, element, said(setting.editable.refusal.name, { form: named, attribute: name }), about(name, settingActs(name, { required: setting.required }))));
     wrong = true;
   }
   return wrong ? null : values;
