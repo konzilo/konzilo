@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
+import { askedOfPage } from './lib/pane-page.js';
 import { makeSite } from './lib/site.js';
 
 const ON_THE_PAGE = 60_000;
@@ -64,12 +65,12 @@ const CHECKS = `export function componentProblems(name, attributes, blocks) {
 
 const section = (words, setting = '') => `:::section${setting}\n\n${words}\n\n:::`;
 const LINES = Array.from({ length: 160 }, (_, at) => `Line ${at + 1}.`);
-// A canvas the site takes, whose second section is long enough for the page to scroll; then the
-// same with a setting the site does not take on its first section and on its last, each drawn as
-// it last went through, so that the page shows what it showed.
-const body = (first, last) => [section('## The first\n\nFirst words.', first), section(['## The long one', ...LINES].join('\n\n')), section('## The last\n\nLast words.', last)].join('\n\n');
-const TAKEN = body('{surface="raised"}', '');
-const REFUSED = body('{surface="loud"}', '{surface="odd"}');
+// A canvas the site takes, whose second section is long enough for the page to scroll; then its
+// first section, and then its last, with a setting the site does not take, each written alone and
+// so drawn as it last went through, so that the page shows what it showed.
+const FIRST = (setting) => section('## The first\n\nFirst words.', setting);
+const LAST = (setting) => section('## The last\n\nLast words.', setting);
+const TAKEN = [FIRST('{surface="raised"}'), section(['## The long one', ...LINES].join('\n\n')), LAST('')].join('\n\n');
 // One whose first section holds a heading the site's check finds too deep.
 const DEEP = [section('##### Deep down\n\nWords under it.'), section('## The other\n\nOther words.')].join('\n\n');
 // And one whose section holds no heading, and a list.
@@ -115,7 +116,7 @@ describe('a refused block in the structure field\'s tree', () => {
   };
   // Each mark on the page: the block it stands on, by the block's mark, what its label says, and
   // how its line is drawn.
-  const marksOn = (shown) => shown.locator('konzilo-preview-marks .layer').evaluateAll((layers) => layers.map((layer) => [layer.dataset.block, layer.textContent.trim(), getComputedStyle(layer).borderTopStyle]));
+  const marksOn = (shown) => askedOfPage(shown, () => shown.locator('konzilo-preview-marks .layer').evaluateAll((layers) => layers.map((layer) => [layer.dataset.block, layer.textContent.trim(), getComputedStyle(layer).borderTopStyle])));
   const marked = (shown, expected) => until(async () => assert.deepEqual(await marksOn(shown), expected));
 
   for (const engine of Object.keys(ENGINES)) {
@@ -165,13 +166,21 @@ describe('a refused block in the structure field\'s tree', () => {
       const onPage = (words) => frameOf(page).getByText(words, { exact: true });
       // The body written in the field's Markdown, and the tree shown again with nothing selected:
       // back from the Markdown the block the caret was in is, the last one.
-      const write = async (text) => {
+      const rewrite = async (change) => {
         await tree().locator('.konzilo-tree-modes button').nth(1).click();
-        await tree().locator('.konzilo-tree-source').fill(text);
+        const source = tree().locator('.konzilo-tree-source');
+        await source.fill(change(await source.inputValue()));
         await tree().locator('.konzilo-tree-modes button').nth(0).click();
         await tree().locator('.konzilo-tree-crumbs button').first().click();
         await selectedRow().waitFor({ state: 'detached' });
       };
+      const write = (text) => rewrite(() => text);
+      // One part of the body written anew, and the rest left as the field holds it: a block is
+      // known again for certain where it alone is changed (ADR 0032).
+      const change = (from, to) => rewrite((text) => {
+        assert.ok(text.includes(from), `the field holds ${JSON.stringify(from.slice(0, 60))}: ${JSON.stringify(text.slice(0, 200))}`);
+        return text.replace(from, to);
+      });
       // The body as the field holds it, read in its Markdown.
       const written = async () => {
         await tree().locator('.konzilo-tree-modes button').nth(1).click();
@@ -192,7 +201,10 @@ describe('a refused block in the structure field\'s tree', () => {
         await onPage('Last words.').waitFor({ timeout: 240_000 });
         assert.equal(await tree().locator('.konzilo-tree-mark, li[data-refused]').count(), 0, 'nothing is marked in a body the site takes');
 
-        await write(REFUSED);
+        await change(FIRST('{surface="raised"}'), FIRST('{surface="loud"}'));
+        await counts('1 problem on the page');
+        await marked(frameOf(page), [['0', '1 problem', 'dashed']]);
+        await change(LAST(''), LAST('{surface="odd"}'));
         await counts('2 problems on the page');
         await marked(frameOf(page), [['0', '1 problem', 'dashed'], ['2', '1 problem', 'dashed']]);
         // Each refused block's row has the line the page has, and a mark with the refusal in short;

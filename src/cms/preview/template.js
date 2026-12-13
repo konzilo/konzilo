@@ -4,7 +4,8 @@
 // would have gone when it tried to leave. A draft refused for blocks of its body alone is drawn
 // all the same, each such block marked on the page: the pane then says nothing above the page
 // of a body of the structure field, which tells each refusal in place, and what to change above
-// any other, and tells the page which block is selected in the field. The page is shown at the moment of the site's timeline
+// any other, and tells the page which blocks each answer marks and which block is selected in the
+// field. The page is shown at the moment of the site's timeline
 // the post goes out at, now for one out already or with none, and the editor's link to the live
 // preview leads to it at that moment (live.js), told of it here. It is a React component, since that
 // is what Sveltia takes, with its styles on the elements, since the pane is a document of Sveltia's
@@ -112,19 +113,25 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
       const page = framed()?.contentWindow;
       if (spokenFrom.has(page)) page.postMessage(selectedMessage(selectedPath.current, shownScale.current), origin);
     };
+    // The marks the page should have, which it draws (preview/refused-marks.js): the page is told
+    // them with each answer, since the dev server draws a page again only where what it shows
+    // changes, and a draft's marks may change while that does not, as for a block refused that
+    // is drawn as it last looked, and for a second refusal in a marked block; and a page that
+    // says it is there is told them again, as the client gives them (client.js, marksForPage()),
+    // since a page still being read hears nothing.
+    const tellMarked = (marks) => {
+      const page = framed()?.contentWindow;
+      if (marks !== null && spokenFrom.has(page)) page.postMessage({ type: MARKED_MESSAGE, marks }, origin);
+    };
 
     client.current ??= previewClient({ origin, credential, changed: setState });
     unsavedId.current ??= freshId();
     React.useEffect(() => () => client.current.close(), []);
     // The editor's list of the open form's refusals follows each answer to a draft (answers.js).
     React.useEffect(() => answersInto(openRefusals, client.current), []);
-    // With each answer the page is told which marks of refused blocks it should have, and one
-    // drawn with others loads itself again (preview-link.js): where a draft's marks change and
-    // nothing its page shows does, as for a block refused that is drawn as it last looked, the
-    // dev server tells no page to draw itself again.
+    // The marks are the draft's own, or those of its last good page where the draft is not drawn.
     React.useEffect(() => client.current.follow((draft, refusals, marked, onPage) => {
-      const page = framed()?.contentWindow;
-      if (draft !== null && spokenFrom.has(page)) page.postMessage({ type: MARKED_MESSAGE, marks: marksOnPage(onPage) }, origin);
+      if (draft !== null) tellMarked(marksOnPage(onPage));
     }), []);
 
     // Only the page in this frame, from where it is served, has anything to say here.
@@ -132,7 +139,10 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
       const heard = ({ origin: from, source, data }) => {
         if (from !== origin || source !== framed()?.contentWindow) return;
         spokenFrom.add(source);
-        if (data?.type === READY_MESSAGE) tellSelected();
+        if (data?.type === READY_MESSAGE) {
+          tellSelected();
+          tellMarked(client.current.marksForPage());
+        }
         if (data?.type === STOPPED_MESSAGE) client.current.stopped(data);
         // A click on a block of the body, for the field that holds it to frame it: `block`, its
         // place among the body's blocks, `path`, its place within them, and `locale`, the language

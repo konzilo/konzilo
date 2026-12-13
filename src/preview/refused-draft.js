@@ -6,6 +6,10 @@
 // drawn and follows the form, and the page's own layer draws each marked block as refused
 // (refused-marks.js). No build and no share link reads it: it is the preview's own.
 //
+// A block is known from one draft of an open form to the next by what it is, wherever it stands,
+// and its last good source is kept by that, apart from what the preview draws: a refused block is
+// drawn as itself last looked, or as a stand-in, and never as another block did.
+//
 // Whether the site takes what stands in for a block is asked of the site itself, `check`, since
 // only its intake can say. A block's last look it refuses where it stands now gives way to the
 // stand-in, and a stand-in it refuses where it stands, as a component that takes no paragraph
@@ -21,11 +25,6 @@ export const STAND_IN = '⁠';
 
 // How many times the site is asked whether it takes a body with blocks stood in for.
 const ROUNDS = 6;
-// How alike two blocks of one kind must be, more than this, for one to be the other changed,
-// where blocks of that kind were added or taken out beside them (alike()): a block taken for
-// another would be drawn as that other last looked, so a block is rather taken for new.
-const ALIKE = 0.5;
-
 const DIRECTIVES = new Set(['containerDirective', 'leafDirective']);
 
 // A body's blocks as a tree, as the body check counts them (format/body.js): each { path, name,
@@ -66,93 +65,86 @@ function blockAt(root, path) {
   return at;
 }
 
-// The words a block holds, the first few hundred, which tell two blocks of a kind apart: a
-// container's without the line it opens on, and a leaf directive's without its name, since every
-// block of the kind has those.
-const WORDS = 300;
-function wordsOf({ text, name, component, children }) {
-  const held = component && children.length > 0 ? text.slice(text.indexOf('\n') + 1) : text;
-  const words = held.match(/[\p{L}\p{N}]+/gu) ?? [];
-  return (component && children.length === 0 && words[0] === name ? words.slice(1) : words).slice(0, WORDS);
-}
-
-// How many of the steps of two lists are the same, in the same order, taking `gain(a, b)` for a
-// step of one with a step of the other, nothing where it gives none: the most that can be taken,
-// as a table from each place of the two on.
-function mostFrom(one, other, gain) {
-  const most = Array.from({ length: one.length + 1 }, () => new Array(other.length + 1).fill(0));
-  for (let a = one.length - 1; a >= 0; a -= 1) {
-    for (let b = other.length - 1; b >= 0; b -= 1) {
-      most[a][b] = Math.max(most[a + 1][b], most[a][b + 1], most[a + 1][b + 1] + gain(one[a], other[b]));
-    }
-  }
-  return most;
-}
-
-// How alike two blocks are, from 0 to 1: the share of the words of the one that holds fewer that
-// the other holds too, in the same order, so that a block written on is still the block it was;
-// 0 where either holds no word.
-function alike(one, other) {
-  const [words, others] = [wordsOf(one), wordsOf(other)];
-  if (words.length === 0 || others.length === 0) return 0;
-  return mostFrom(words, others, (word, another) => (word === another ? 1 : 0))[0][0] / Math.min(words.length, others.length);
-}
-
-// Which of the blocks `then` each of the blocks `now` was, by its place in `now`: the same text
-// first, in the same order, and between two such, a block changed where it stood: where as many
-// blocks of its kind stand there as stood, each in its turn, and else, as where one of its kind
-// was added or taken out there, those most alike taken together, in the order they stand.
-function pairs(then, now) {
-  const longest = mostFrom(then, now, (one, other) => (one.text === other.text ? 1 : -Infinity));
-  const was = new Array(now.length).fill(null);
-  const between = (fromA, toA, fromB, toB) => {
-    const [stood, stand] = [then.slice(fromA, toA), now.slice(fromB, toB)];
-    for (const name of new Set(stand.map((block) => block.name))) {
-      const [before, after] = [stood.filter((block) => block.name === name), stand.filter((block) => block.name === name)];
-      if (before.length === after.length) {
-        after.forEach((block, turn) => {
-          was[now.indexOf(block)] = before[turn];
-        });
-        continue;
-      }
-      const scores = new Map(before.map((one) => [one, new Map(after.map((other) => [other, alike(one, other)]))]));
-      const gain = (one, other) => (scores.get(one).get(other) > ALIKE ? scores.get(one).get(other) : -Infinity);
-      const most = mostFrom(before, after, gain);
-      for (let [a, b] = [0, 0]; a < before.length && b < after.length;) {
-        if (most[a][b] === most[a + 1][b + 1] + gain(before[a], after[b])) {
-          was[now.indexOf(after[b])] = before[a];
-          a += 1;
-          b += 1;
-        } else if (most[a][b] === most[a + 1][b]) a += 1;
-        else b += 1;
-      }
+// Every block of a tree of blocks, each before the blocks it holds.
+function everyBlock(root) {
+  const all = [];
+  const gather = (blocks) => {
+    for (const block of blocks) {
+      all.push(block);
+      gather(block.children);
     }
   };
-  let [a, b, gapA, gapB] = [0, 0, 0, 0];
-  while (a < then.length && b < now.length) {
-    if (then[a].text === now[b].text && longest[a][b] === longest[a + 1][b + 1] + 1) {
-      between(gapA, a, gapB, b);
-      was[b] = then[a];
-      a += 1;
-      b += 1;
-      [gapA, gapB] = [a, b];
-    } else if (longest[a + 1][b] >= longest[a][b + 1]) a += 1;
-    else b += 1;
-  }
-  between(gapA, then.length, gapB, now.length);
-  return was;
+  gather(root.children);
+  return all;
 }
 
-// What the block at `path` of the body `now` was in the body `then`, level by level, or null
-// where it was not there, or was a stand-in.
-function lastLook(then, now, path) {
-  let [before, after] = [then, now];
-  for (const step of path.split('.')) {
-    if (!before) return null;
-    before = pairs(before.children, after.children)[Number(step) - 1];
-    after = after.children[Number(step) - 1];
+// The body's blocks `now`, each known by what it was among the blocks `then`, as the form last
+// held them, each { id, name, text, children }, or new, with an id from `next` on: gives { blocks,
+// next }, the blocks as `then` has them, in the places of `now`, and the id the next new block
+// gets. Whichever is doubtful is new, since a block taken for another would be drawn as that
+// other last looked:
+// - a block whose source is unchanged is the block that had it, wherever it stands now, with
+//   every block it holds, the larger first, and of several with one source, each in its turn;
+// - of the blocks left in a container known so, and in the body itself, one changed alone among
+//   those of its kind is the one left of that kind where it stood, and so on within it;
+// - any other is new.
+function knownAgain(now, then, next) {
+  const ids = new Map();
+  const taken = new Set();
+  const pair = (block, was) => {
+    ids.set(block, was.id);
+    taken.add(was);
+    block.children.forEach((held, at) => {
+      if (was.children[at]) pair(held, was.children[at]);
+    });
+  };
+  // The blocks that had each source, in the body's order.
+  const bySource = Map.groupBy(everyBlock(then), ({ name, text }) => `${name}\n${text}`);
+  for (const block of everyBlock(now).sort((one, other) => other.text.length - one.text.length)) {
+    if (ids.has(block)) continue;
+    const was = bySource.get(`${block.name}\n${block.text}`)?.find((one) => !taken.has(one));
+    if (was) pair(block, was);
   }
-  return before && before.text.trim() !== STAND_IN ? before : null;
+  const changedAlone = (blocks, were) => {
+    const [left, leftThen] = [blocks.filter((block) => !ids.has(block)), were.filter((was) => !taken.has(was))];
+    for (const block of left) {
+      const [ofKind, ofKindThen] = [left.filter(({ name }) => name === block.name), leftThen.filter(({ name }) => name === block.name)];
+      if (ofKind.length !== 1 || ofKindThen.length !== 1) continue;
+      ids.set(block, ofKindThen[0].id);
+      taken.add(ofKindThen[0]);
+      changedAlone(block.children, ofKindThen[0].children);
+    }
+  };
+  changedAlone(now.children, then.children);
+  let fresh = next;
+  const known = (blocks) => blocks.map((block) => {
+    // A block's id before those of the blocks it holds, so that ids rise in the body's order.
+    const id = ids.get(block) ?? (fresh += 1) - 1;
+    return { id, name: block.name, text: block.text, children: known(block.children) };
+  });
+  const blocks = known(now.children);
+  return { blocks, next: fresh };
+}
+
+// What the preview remembers of a draft's blocks once it has looked at the body whose blocks are
+// `now`: `known`, those blocks known again, as knownAgain() gives them from `earlier`, what it
+// remembered before, or null, and `marked`, the paths of the blocks the page marks, or null where
+// the draft is not drawn. Gives { blocks, good, next }: the blocks as known; and each one's last
+// good source by its id, its text as the site last took it where it stood: its own where it is
+// drawn as written now, neither marked, nor within a marked block, nor around one, and else the
+// one remembered. Only the blocks the body holds are remembered, so that it grows no larger than
+// the body.
+function rememberedOf(now, { blocks, next }, earlier, marked) {
+  const good = new Map();
+  const keep = (known, read) => known.forEach((block, at) => {
+    const { path } = read[at];
+    const asWritten = marked !== null && !marked.some((one) => isWithin(one, path) || isWithin(path, one));
+    if (asWritten) good.set(block.id, block.text);
+    else if (earlier?.good.has(block.id)) good.set(block.id, earlier.good.get(block.id));
+    keep(block.children, read[at].children);
+  });
+  keep(blocks, now.children);
+  return { blocks, good, next };
 }
 
 // The component the block at `path` stands in, the nearest, or null.
@@ -166,11 +158,12 @@ function componentAround(root, path) {
 }
 
 const onBlock = ({ field = null, block }) => field === null && typeof block?.path === 'string';
-const sameAs = ({ field = null, block, attribute, name, values, reason }) => JSON.stringify([field?.name ?? field, block?.path, attribute, name ?? reason, values]);
+// What a refusal is known by among a draft's: two with one key are one refusal.
+const keyOfRefusal = ({ field = null, block, attribute, name, values, reason }) => JSON.stringify([field?.name ?? field, block?.path, attribute, name ?? reason, values]);
 
 // The body with each block at `looks` written as its look says, the block's text as it last went
 // through or the stand-in.
-function written(body, now, looks) {
+function stoodIn(body, now, looks) {
   let shown = body;
   for (const [path, text] of [...looks].sort(([one], [other]) => blockAt(now, other).from - blockAt(now, one).from)) {
     const { from, to } = blockAt(now, path);
@@ -207,29 +200,34 @@ function inForm(refusal, now, read) {
   return refusal;
 }
 
-// A refused draft's body as the preview draws it. `body`: as the form holds it. `refusals`: what
-// the site refuses it for, each as the pane is answered (runner.js), its block by its path.
-// `before`: the body as the preview last drew it while the form has been open, or null. `tree`:
-// the site's reader's tree of a body. `check(body)`: the refusals the site gives the draft with
-// that body in place of its own.
+// A draft's body as the preview draws it. `body`: as the form holds it. `refusals`: what the site
+// refuses it for, each as the pane is answered (runner.js), its block by its path, none for a
+// draft it takes, which is drawn as written. `remembered`: what the preview remembers of the
+// draft's blocks, as this gave it for the body the form held last while it has been open, or
+// null. `tree`: the site's reader's tree of a body. `check(body)`: the refusals the site gives the
+// draft with that body in place of its own.
 //
-// Gives { body, marked, refusals }: the body to draw, or null where the draft cannot be drawn;
-// `marked`, each block the page marks, { path, count, before }, its path, how many of the
-// refusals it holds, and whether it is drawn as it last looked, rather than as a stand-in; and
-// `refusals`, those given with any the site found only once blocks were stood in for.
-export async function drawnAround({ body, refusals, before = null, tree, check }) {
+// Gives { body, marked, refusals, remembered }: the body to draw, or null where the draft cannot
+// be drawn; `marked`, each block the page marks, { path, count, before }, its path, how many of
+// the refusals it holds, and whether it is drawn as it last looked, rather than as a stand-in;
+// `refusals`, those given with any the site found only once blocks were stood in for; and
+// `remembered`, what to remember of the blocks from here on.
+export async function drawnAround({ body, refusals, remembered = null, tree, check }) {
   const all = [...refusals];
-  const known = new Set(all.map(sameAs));
-  const notDrawn = () => ({ body: null, marked: [], refusals: all });
+  const known = new Set(all.map(keyOfRefusal));
   const now = bodyBlocks(body, tree);
-  const then = before === null ? null : bodyBlocks(before, tree);
+  // Each block as the preview knows it again.
+  const blocksNow = knownAgain(now, { children: remembered?.blocks ?? [] }, remembered?.next ?? 1);
+  const rememberedWith = (marked) => rememberedOf(now, blocksNow, remembered, marked);
+  const notDrawn = () => ({ body: null, marked: [], refusals: all, remembered: rememberedWith(null) });
+  if (refusals.length === 0) return { body, marked: [], refusals: all, remembered: rememberedWith([]) };
   const isComponent = (path) => blockAt(now, path)?.component === true;
-  // Each marked block's look: its own text as it last went through, or the stand-in, as for a
-  // block refused as it was last drawn, which the site would refuse again.
+  // A marked block's look: its last good source, or the stand-in, as for a block the preview has
+  // none of, and for one refused as it last went through, which the site would refuse again.
   const looks = new Map();
   const lookOf = (path) => {
-    const last = then === null ? null : lastLook(then, now, path);
-    return last && last.text !== blockAt(now, path).text ? last.text : STAND_IN;
+    const last = remembered?.good.get(blockAt({ children: blocksNow.blocks }, path).id);
+    return last !== undefined && last !== blockAt(now, path).text ? last : STAND_IN;
   };
   const mark = (path, look = lookOf(path)) => {
     for (const inner of [...looks.keys()]) if (isWithin(inner, path)) looks.delete(inner);
@@ -262,11 +260,11 @@ export async function drawnAround({ body, refusals, before = null, tree, check }
     }
     // A last look that reads otherwise where it stands now, as one fenced for another depth
     // does, gives way to the stand-in.
-    let shown = written(body, now, looks);
+    let shown = stoodIn(body, now, looks);
     const wrong = misread(shown, now, looks, tree);
     if (wrong.length > 0) {
       for (const path of wrong) looks.set(path, STAND_IN);
-      shown = written(body, now, looks);
+      shown = stoodIn(body, now, looks);
       if (misread(shown, now, looks, tree).length > 0) return notDrawn();
     }
     pending = await check(shown);
@@ -274,15 +272,15 @@ export async function drawnAround({ body, refusals, before = null, tree, check }
     for (const refusal of pending) {
       const ofStandIn = onBlock(refusal) && [...looks.keys()].some((path) => isWithin(refusal.block.path, path) || isWithin(path, refusal.block.path));
       const told = onBlock(refusal) ? inForm(refusal, now, read) : refusal;
-      if (ofStandIn || known.has(sameAs(told))) continue;
-      known.add(sameAs(told));
+      if (ofStandIn || known.has(keyOfRefusal(told))) continue;
+      known.add(keyOfRefusal(told));
       all.push(told);
     }
     if (pending.length === 0) {
       const marked = [...looks]
         .sort(([one], [other]) => blockAt(now, one).from - blockAt(now, other).from)
         .map(([path, look]) => ({ path, count: all.filter((one) => onBlock(one) && isWithin(one.block.path, path)).length, before: look !== STAND_IN }));
-      return { body: shown, marked, refusals: all };
+      return { body: shown, marked, refusals: all, remembered: rememberedWith(marked.map(({ path }) => path)) };
     }
   }
   return notDrawn();

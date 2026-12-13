@@ -15,9 +15,10 @@ const PATH = /^\d+(?:\.\d+)*$/;
 export const markOfPath = (path) => path.split('.').map((step) => Number(step) - 1).join('.');
 export const pathOfMark = (mark) => mark.split('.').map((step) => Number(step) + 1).join('.');
 
-// The marks a page is drawn with for the blocks `marked`, each { path, count, before }, as the
-// page itself names them (preview/refused-marks.js) and as the pane names those a page should
-// have: each [mark, count, before], the block by its mark on the page.
+// The marks of the blocks `marked`, each { path, count, before }, as the preview answers them
+// (preview/runner.js), as the page is told them, by the gate as it writes the page and by the
+// pane after each answer (preview/refused-marks.js): each [mark, count, before], the block by its
+// mark on the page, how many refusals it holds, and whether it is drawn as it last looked.
 export const marksOnPage = (marked) => marked.map(({ path, count, before }) => [markOfPath(path), count, before]);
 
 // Whether the block at `path` is the block at `outer`, or stands in it.
