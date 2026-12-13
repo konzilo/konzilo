@@ -184,8 +184,7 @@ describe('a refused block in the live preview', () => {
       test('a click on a marked component selects its block in the field, and its line is whole while that block or one within it is selected', async () => {
         const marks = frameOf(page).locator('konzilo-preview-marks .layer');
         await marks.first().click();
-        await selectedRow().waitFor();
-        assert.deepEqual([await selectedRow().getAttribute('data-name'), await tree().locator('.konzilo-tree-tree > li').first().getAttribute('data-selected')], ['section', 'true']);
+        await until(async () => assert.deepEqual([await selectedRow().getAttribute('data-name'), await tree().locator('.konzilo-tree-tree > li').first().getAttribute('data-selected')], ['section', 'true']));
         await marked(frameOf(page), [mark('0', '1 problem', true, 'solid'), mark('2', '1 problem', false)]);
         assert.equal(await page.evaluate(() => document.activeElement?.matches('iframe.preview') ?? false), true, 'the focus stays in the preview');
         // A block within it.
