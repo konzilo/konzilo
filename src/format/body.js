@@ -1,7 +1,7 @@
 // The body check: a post's body as its source file holds it, read through the
 // site's reader, against the rule data, and written in the exact form of the
 // content format, block by block, until the reader reads the written body as it
-// read the source. It imports nothing but focal-point.js and internal-link.js, which
+// read the source. It imports nothing but acts.js, focal-point.js and internal-link.js, which
 // import nothing either, and is handed its reader and the rule data, so that the field can run this
 // same implementation in the browser and give one verdict in one wording. Exact bytes are its job, not the editor's: table padding,
 // bullet characters or a bare address in angle brackets make no difference.
@@ -17,8 +17,9 @@
 //   declared   what an attribute may name, by its `declared` key: { forms: [...] }, and
 //              what an editor may change of each, { editable: { forms: { <form>: [...] } } }
 //   directive  (name, values) gives { reasons, warnings, values }, the site's own
-//              check of a directive, its values in the order they are written;
-//              optional
+//              check of a directive, its values in the order they are written; a
+//              reason may name the setting it is about, `attribute`, and what would
+//              put it right, `acts`, each done to the directive (acts.js); optional
 //   components (name, values, blocks) gives the reasons the site cannot publish
 //              what one of its components holds, `blocks` the model's blocks of a
 //              container; optional, and run on a source alone
@@ -36,8 +37,29 @@
 // element's name, the line in `source`, and the reason an editor can act on, by its
 // name in the core's catalogues and the values that fill it, `{ name, values }`
 // (refusals.js), or in the site's own words where its own check gives them. Every
-// problem in a body is named, in the order of its blocks.
+// problem in a body is named, in the order of its blocks. It stands on the block it is
+// about: a block within a component, at any depth, has its own path.
+//
+// A path counts from 1: a block's place among the body's blocks, a footnote's text
+// apart, and below it, after a `.`, its place among a container's blocks, a list's item
+// among its items, a quote's block among its blocks, and a table's row and then its
+// cell. A footnote's text is `footnote <label>`.
+//
+// A problem has more where there is more to say:
+//
+//   label      the element's label, where its name in the rule data is not the name it
+//              is written by, as a site's component named as an element of the core's
+//              is, `list-directive`, so that whoever shows the block names it by this
+//   attribute  the setting it is about, a directive's attribute by its name, where it
+//              is about one
+//   written    where that attribute is written in `source`, { line, column, length }:
+//              its line, the column it starts in, from 1, and how long it is with its
+//              value, both in UTF-16 code units, as a text field counts; left out
+//              where it is written nowhere, as one that is missing
+//   acts       what would put the problem right, where there is one plain way to:
+//              each an act of acts.js, with the path of the block it is done to
 
+import { actsAt, MARKS as UNMARKABLE, onLevel, setTo, takenOut, unmarked } from './acts.js';
 import { focalPointIn, focalPointText } from './focal-point.js';
 import { internalAddress, isInternal } from './internal-link.js';
 
@@ -143,8 +165,27 @@ function sorted(problems) {
   return problems.map((problem, index) => [problem, index]).sort(([a, i], [b, j]) => before(a, b) || i - j).map(([problem]) => problem);
 }
 
-function refuse(scope, node, name, key, values) {
-  scope.problems.push({ path: scope.path, name, line: lineOf(node), reason: said(`refusal.${key}`, values) });
+// The label of an element whose name in the rule data is not the name it is written by: a site's
+// component named as an element of the core's is, its `list` being `list-directive` there
+// (components.js). { label }, or nothing for any other element.
+function ownLabel(rules, name) {
+  const rule = rules.elements[name];
+  return rule?.label !== undefined && rule.directive && rule.directive.name !== name ? { label: rule.label } : {};
+}
+
+// A problem or a warning at a place: the block by its path and its element's name, with its
+// label where it has one of its own (ownLabel()), the line, and the reason.
+const entryAt = (rules, path, name, line, reason) => ({ path, name, ...ownLabel(rules, name), line, reason });
+
+// A problem or a warning at the block a scope stands on, with what more there is to say of it,
+// `about`: the setting it is about, `attribute`, where that is written, `written`, and what would
+// put it right, `acts`, each done to this block where it names no other.
+function problemAt(scope, node, name, reason, { acts = [], ...about } = {}) {
+  return { ...entryAt(scope.rules, scope.path, name, lineOf(node), reason), ...about, ...(acts.length > 0 ? { acts: actsAt(scope.path, acts) } : {}) };
+}
+
+function refuse(scope, node, name, key, values, about) {
+  scope.problems.push(problemAt(scope, node, name, said(`refusal.${key}`, values), about));
 }
 
 // The reason a block's element is not taken: its type names the elements it takes.
@@ -168,7 +209,7 @@ function blockOf(node, scope) {
     case 'leafDirective':
     case 'containerDirective': return directiveOf(node, scope);
     default:
-      scope.problems.push({ path: scope.path, name: node.type, line: lineOf(node), reason: constructWords(node.type) });
+      scope.problems.push(problemAt(scope, node, node.type, constructWords(node.type)));
       return [];
   }
 }
@@ -184,9 +225,10 @@ function inlineOf(children, allowed, scope, element, inLink = false) {
   const stack = [{ tag: null, children: root }];
   const push = (node) => stack.at(-1).children.push(node);
   const linked = () => inLink || stack.some(({ tag }) => tag === 'a');
+  // A mark the block does not take is put right by taking it out, where its words stay.
   const check = (name, node) => {
     if (allowed.includes(name)) return true;
-    refuse(scope, node, element, 'inline-element', { inline: inlineLabel(name), element: labelOf(scope.rules, element) });
+    refuse(scope, node, element, 'inline-element', { inline: inlineLabel(name), element: labelOf(scope.rules, element) }, { acts: UNMARKABLE.includes(name) ? [unmarked(name)] : [] });
     return false;
   };
   for (const node of children) {
@@ -259,7 +301,7 @@ function inlineOf(children, allowed, scope, element, inLink = false) {
         rawInline(node, { push, stack, check, allowed, scope, element, inLink });
         break;
       default:
-        scope.problems.push({ path: scope.path, name: element, line: lineOf(node), reason: constructWords(node.type) });
+        scope.problems.push(problemAt(scope, node, element, constructWords(node.type)));
     }
   }
   if (stack.length > 1) refuse(scope, children.at(-1), element, 'raw-unclosed', { tag: stack.at(-1).tag });
@@ -270,7 +312,7 @@ function inlineOf(children, allowed, scope, element, inLink = false) {
 function inlineFormula(node, scope, element) {
   const value = node.value.replace(/\n/g, ' ');
   const reason = scope.written ? null : scope.formula?.(value, false);
-  if (reason) scope.problems.push({ path: scope.path, name: element, line: lineOf(node), reason });
+  if (reason) scope.problems.push(problemAt(scope, node, element, reason));
   return { type: 'math', value };
 }
 
@@ -376,7 +418,7 @@ function rawLink(attributes, node, scope, element) {
       problems.push(said(values.rel.refusal.name, { value: rel, words: { and: values.rel.words.map(quoted) } }));
     }
   }
-  for (const problem of problems) scope.problems.push({ path: scope.path, name: element, line: lineOf(node), reason: problem });
+  for (const problem of problems) scope.problems.push(problemAt(scope, node, element, problem));
   const address = linkProblem(attributes.href, scope);
   if (address) refuse(scope, node, element, address.key, address.values);
   return at({ type: 'link', href: attributes.href, target, rel, children: [] }, { path: scope.path, line: lineOf(node), element });
@@ -581,7 +623,7 @@ function embedAt(node, address, scope) {
   if (!taken(scope, node, 'embed')) return [];
   const embed = scope.embedOf(address, scope.rules);
   if (embed.reason) {
-    scope.problems.push({ path: scope.path, name: 'embed', line: lineOf(node), reason: embed.reason });
+    scope.problems.push(problemAt(scope, node, 'embed', embed.reason));
     return [];
   }
   return [{ type: 'embed', address }];
@@ -721,7 +763,9 @@ function headingOf(node, scope) {
   if (!taken(scope, node, element)) return [];
   const rule = scope.rules.elements[element];
   if (!scope.written && !rule.levels.includes(node.depth)) {
-    refuse(scope, node, element, 'heading-level', { level: node.depth, levels: said('about.range', { from: rule.levels[0], to: rule.levels.at(-1) }) });
+    // Put right on the nearest level a heading takes.
+    const nearest = rule.levels.reduce((best, level) => (Math.abs(level - node.depth) < Math.abs(best - node.depth) ? level : best));
+    refuse(scope, node, element, 'heading-level', { level: node.depth, levels: said('about.range', { from: rule.levels[0], to: rule.levels.at(-1) }) }, { acts: [onLevel(nearest)] });
     return [];
   }
   let { children } = node;
@@ -857,7 +901,7 @@ function codeOf(node, scope) {
     refuse(scope, node, element, 'code-empty');
     return [];
   }
-  if (!scope.written && node.lang) scope.warnings.push({ path: scope.path, name: element, line: lineOf(node), reason: said('warning.code-language', { language: node.lang }) });
+  if (!scope.written && node.lang) scope.warnings.push(problemAt(scope, node, element, said('warning.code-language', { language: node.lang })));
   return [{ type: 'code', value }];
 }
 
@@ -879,7 +923,7 @@ function blockFormulaOf(node, value, scope) {
       return [];
     }
     const reason = scope.formula?.(latex, true);
-    if (reason) scope.problems.push({ path: scope.path, name: element, line: lineOf(node), reason });
+    if (reason) scope.problems.push(problemAt(scope, node, element, reason));
   }
   return [{ type: 'block-math', value: latex }];
 }
@@ -1193,12 +1237,16 @@ function directiveOf(node, scope) {
   const values = attributesFrom(node, directive, element, scope);
   if (values === null) return [];
   const checked = scope.directive?.(node.name, values, directive) ?? { reasons: [], warnings: [], values };
-  for (const reason of checked.reasons ?? []) scope.problems.push({ path: scope.path, name: element, line: lineOf(node), reason });
-  for (const reason of checked.warnings ?? []) scope.warnings.push({ path: scope.path, name: element, line: lineOf(node), reason });
+  // A reason that names the setting it is about says where that is written too.
+  const places = attributePlaces(node, scope);
+  for (const { attribute, acts, ...reason } of checked.reasons ?? []) {
+    scope.problems.push(problemAt(scope, node, element, reason, { ...(attribute === undefined ? {} : settingAt(places, attribute)), acts }));
+  }
+  for (const reason of checked.warnings ?? []) scope.warnings.push(problemAt(scope, node, element, reason));
   if ((checked.reasons ?? []).length > 0) return [];
   const content = contentOf(node, directive, element, scope);
   // The site's own check of what one of its components holds.
-  for (const reason of scope.components?.(node.name, checked.values ?? values, content.children ?? []) ?? []) scope.problems.push({ path: scope.path, name: element, line: lineOf(node), reason });
+  for (const reason of scope.components?.(node.name, checked.values ?? values, content.children ?? []) ?? []) scope.problems.push(problemAt(scope, node, element, reason));
   return [{ type: 'directive', element, name: node.name, attributes: writtenAttributes(checked.values ?? values, directive), ...content }];
 }
 
@@ -1227,37 +1275,46 @@ function attributesFrom(node, directive, element, scope) {
   const given = node.attributes ?? {};
   const values = {};
   let wrong = false;
-  const fail = (key, words) => {
-    refuse(scope, node, element, key, words);
+  const places = attributePlaces(node, scope);
+  // A problem of one attribute: the setting it is about, where that is written, and its acts.
+  const about = (name, acts = []) => ({ ...settingAt(places, name), acts });
+  const fail = (key, words, more) => {
+    refuse(scope, node, element, key, words, more);
     wrong = true;
   };
+  // What a setting may be set to in place of a value it does not take: each of the values it
+  // declares, or of the names the site declares for it, such as its forms.
+  const choices = (name, setting) => (setting.values ?? (setting.declared ? scope.declared?.[setting.declared] ?? [] : [])).map((value) => setTo(name, value));
+  // Taking a setting out puts nothing right where the directive needs it.
+  const out = (name, setting) => (setting?.required ? [] : [takenOut(name)]);
   for (const [name, text] of Object.entries(given)) {
     const setting = directive.attributes[name];
     const value = decode(text ?? '', scope);
     if (!setting) {
       if (directive.optionsOf) values[name] = value;
-      else fail('directive-attribute', { name: node.name, attribute: name });
+      else fail('directive-attribute', { name: node.name, attribute: name }, about(name, out(name)));
       continue;
     }
     const typed = typedValue(setting.type, value);
     const allowed = typed !== undefined && (!setting.values || setting.values.includes(typed)) && (!setting.pattern || new RegExp(setting.pattern).test(String(typed)));
+    const ways = about(name, [...choices(name, setting), ...out(name, setting)]);
     if (!allowed) {
       if (setting.refusal && !setting.declared) {
-        scope.problems.push({ path: scope.path, name: element, line: lineOf(node), reason: refusalOf(setting.refusal, { value }) });
+        scope.problems.push(problemAt(scope, node, element, refusalOf(setting.refusal, { value }), ways));
         wrong = true;
-      } else fail('directive-value', { attribute: name, value });
+      } else fail('directive-value', { attribute: name, value }, ways);
       continue;
     }
     if (setting.declared && !(scope.declared?.[setting.declared] ?? []).includes(typed)) {
       const names = scope.declared?.[setting.declared] ?? [];
-      scope.problems.push({ path: scope.path, name: element, line: lineOf(node), reason: said(setting.refusal.name, { value, declared: names.length === 0 ? said('about.none') : { and: names.map(quoted) } }) });
+      scope.problems.push(problemAt(scope, node, element, said(setting.refusal.name, { value, declared: names.length === 0 ? said('about.none') : { and: names.map(quoted) } }), ways));
       wrong = true;
       continue;
     }
     values[name] = typed;
   }
   for (const [name, setting] of Object.entries(directive.attributes)) {
-    if (setting.required && !Object.hasOwn(given, name)) fail('directive-required', { name: node.name, attribute: name, label: labelOf(rules, element) });
+    if (setting.required && !Object.hasOwn(given, name)) fail('directive-required', { name: node.name, attribute: name, label: labelOf(rules, element) }, about(name, choices(name, setting)));
   }
   // A text an editor gives where what another attribute names lets an editor change it, such as
   // a form's button text: `editable` in the rule data, and what the site lets an editor change
@@ -1267,10 +1324,50 @@ function attributesFrom(node, directive, element, scope) {
     const named = values[setting.editable.of];
     const key = directive.attributes[setting.editable.of].declared;
     if ((scope.declared?.editable?.[key]?.[named] ?? []).includes(name)) continue;
-    scope.problems.push({ path: scope.path, name: element, line: lineOf(node), reason: said(setting.editable.refusal.name, { form: named, attribute: name }) });
+    scope.problems.push(problemAt(scope, node, element, said(setting.editable.refusal.name, { form: named, attribute: name }), about(name, out(name, setting))));
     wrong = true;
   }
   return wrong ? null : values;
+}
+
+// The setting a problem is about, with where it is written where `places` has it
+// (attributePlaces()).
+const settingAt = (places, attribute) => ({ attribute, ...(places.has(attribute) ? { written: places.get(attribute) } : {}) });
+
+// One attribute between a directive's braces: `#id`, `.class`, or a name with its value where it
+// has one, between quotation marks or bare.
+const ATTRIBUTE_WRITTEN = /\s*(?:([#.])[^\s{}"'=]+|([a-zA-Z_:][-\w:.]*)(?:=(?:"[^"]*"|'[^']*'|[^\s{}"'=<>`]+))?)/y;
+
+// Where each attribute of a directive is written in the source, on the line it opens on, by the
+// attribute's name: { line, column, length }, the line, the column it starts in, from 1, and its
+// length with its value, in UTF-16 code units. One written twice is where it is written last,
+// whose value the reader keeps; `#x` is `id` and `.x` is `class`, as the reader reads them.
+function attributePlaces(node, scope) {
+  const places = new Map();
+  const start = node.position?.start;
+  if (!start || typeof scope.source !== 'string') return places;
+  const end = scope.source.indexOf('\n', start.offset);
+  const text = scope.source.slice(start.offset, end === -1 ? undefined : end);
+  let at = /^:+/.exec(text)?.[0].length ?? 0;
+  at += NAME_START.exec(text.slice(at))?.[0].length ?? 0;
+  // Past its label, whose brackets may hold others, and a backslash before one.
+  if (text[at] === '[') {
+    let depth = 0;
+    for (; at < text.length; at += 1) {
+      if (text[at] === '\\') at += 1;
+      else if (text[at] === '[') depth += 1;
+      else if (text[at] === ']' && (depth -= 1) === 0) break;
+    }
+    at += 1;
+  }
+  if (text[at] !== '{') return places;
+  ATTRIBUTE_WRITTEN.lastIndex = at + 1;
+  for (let match = ATTRIBUTE_WRITTEN.exec(text); match; match = ATTRIBUTE_WRITTEN.exec(text)) {
+    const length = match[0].trimStart().length;
+    const name = match[1] === '#' ? 'id' : match[1] === '.' ? 'class' : match[2];
+    places.set(name, { line: start.line, column: start.column + ATTRIBUTE_WRITTEN.lastIndex - length, length });
+  }
+  return places;
 }
 
 function typedValue(type, text) {
@@ -1306,13 +1403,13 @@ function footnotesOf(scope, rules) {
   for (const { mark, node, path, element } of marks) {
     const label = String(mark.n);
     if (numbers.has(label)) {
-      scope.problems.push({ path, name: element, line: lineOf(node), reason: said('refusal.footnote-twice', { label }) });
+      scope.problems.push(entryAt(rules, path, element, lineOf(node), said('refusal.footnote-twice', { label })));
       continue;
     }
     numbers.set(label, numbers.size + 1);
     mark.n = numbers.get(label);
   }
-  if (marks.length > 0 && !takesThem) scope.problems.push({ path: marks[0].path, name: 'footnotes', line: lineOf(marks[0].node), reason: said('refusal.element-not-taken', { element: labelOf(rules, 'footnotes') }) });
+  if (marks.length > 0 && !takesThem) scope.problems.push(entryAt(rules, marks[0].path, 'footnotes', lineOf(marks[0].node), said('refusal.element-not-taken', { element: labelOf(rules, 'footnotes') })));
   const blocks = [];
   for (const definition of definitions) {
     const label = definition.identifier;
@@ -1352,9 +1449,9 @@ function resolved(nodes, scope) {
     }
     const where = node.at ?? {};
     const target = scope.link(internal.reference, internal.fragment);
-    const entry = { path: where.path, name: where.element, line: where.line };
-    if (target.reason) scope.problems.push({ ...entry, reason: target.reason });
-    if (target.warning) scope.warnings.push({ ...entry, reason: { ...target.warning, values: { ...target.warning.values, text: plainText(node.children) } } });
+    const entry = (reason) => entryAt(scope.rules, where.path, where.element, where.line, reason);
+    if (target.reason) scope.problems.push(entry(target.reason));
+    if (target.warning) scope.warnings.push(entry({ ...target.warning, values: { ...target.warning.values, text: plainText(node.children) } }));
     if (target.href) {
       node.href = target.href;
       out.push(node);
@@ -1371,11 +1468,11 @@ const plainText = (nodes) => nodes.map((node) => node.value ?? node.alt ?? plain
 function resolveImage(node, scope, path, { displayWidth = null } = {}) {
   const given = scope.image(node.src, { displayWidth });
   const where = node.at ?? {};
-  const entry = { path: where.path ?? path, name: where.element ?? 'image', line: where.line };
-  if (given.reason) scope.problems.push({ ...entry, reason: given.reason });
+  const entry = (reason) => entryAt(scope.rules, where.path ?? path, where.element ?? 'image', where.line, reason);
+  if (given.reason) scope.problems.push(entry(given.reason));
   else {
     node.src = given.src;
-    if (given.warning) scope.warnings.push({ ...entry, reason: given.warning });
+    if (given.warning) scope.warnings.push(entry(given.warning));
   }
 }
 
@@ -1911,7 +2008,7 @@ export function writeBody(model, hands) {
     if (levels[wrong] === MOST) {
       failed.add(wrong);
       const { path, name, line } = blocks[wrong];
-      scope.problems.push({ path, name, line, reason: said('refusal.read-back', { element: labelOf(hands.rules, name) }) });
+      scope.problems.push(entryAt(hands.rules, path, name, line, said('refusal.read-back', { element: labelOf(hands.rules, name) })));
       continue;
     }
     // A level that writes the same bytes as the one below reads no better.
