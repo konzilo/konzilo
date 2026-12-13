@@ -4,7 +4,12 @@
 // editor in its interface language, the command line and the build log in British
 // English. A reason the site gives in words of its own, such as its components' check,
 // has no name, and is shown in those words. A refusal of the body check has three parts
-// beside its one sentence, for where there is room to tell it in full (partsIn()).
+// beside its one sentence, for where there is room to tell it in full (partsIn()). A reason a
+// site's check of a component gives by name (intake/component-checks.js) is by no name of the
+// catalogues: it carries its texts with it, `texts`, the three parts as the site or its package
+// declares them, { short, what, how }, each one text or texts by language, and is shown by them,
+// the language's own or else the source language's, its one sentence what is wrong and then what
+// to do. So whoever shows a refusal needs nothing of the site's but the refusal.
 //
 // A value is given as it is, a text or a number; or as a text by name of its own,
 // `{ name, values }`, in the same language; or as a label, one text or texts by language:
@@ -41,13 +46,26 @@ function valueIn(language, value) {
   return text(language, `about.${joint}`, { items: items.slice(0, -1).join(', '), last: items.at(-1) });
 }
 
+const valuesIn = (language, values) => Object.fromEntries(Object.entries(values ?? {}).map(([key, value]) => [key, valueIn(language, value)]));
+
+// Whether a reason carries texts of its own, as one a site's check gives by name does.
+const hasTexts = (about) => about?.texts !== null && typeof about?.texts === 'object';
+
+// One of the texts a reason carries, in a language, or in the source language where it has none
+// in that one, filled with the reason's values as a text of the catalogues is.
+function ownText(language, about, part) {
+  const values = valuesIn(language, about.values);
+  return String(labelIn(about.texts[part], language) ?? '').replace(/\{(\w+)\}/g, (_, placeholder) => String(values[placeholder] ?? ''));
+}
+
 // Words in a language: a text by name, `{ name, values }`, with its values filled in that
 // language, or words given as they are. A name the catalogues lack is a fault in the
-// core, so it throws.
+// core, so it throws. A reason with texts of its own, `{ name, values, texts }`, is what is
+// wrong and then what to do, by those.
 export function wordsIn(language, words) {
   if (words === null || typeof words !== 'object') return words ?? '';
-  const values = Object.fromEntries(Object.entries(words.values ?? {}).map(([key, value]) => [key, valueIn(language, value)]));
-  return text(language, words.name, values);
+  if (hasTexts(words)) return ['what', 'how'].map((part) => ownText(language, words, part)).filter(Boolean).join(' ');
+  return text(language, words.name, valuesIn(language, words.values));
 }
 
 // A refusal's or a warning's reason in a language: by its name and values, else its words.
@@ -61,8 +79,10 @@ export const PARTS = Object.freeze(['short', 'what', 'how']);
 // A refusal in its three parts in a language, { short, what, how }, each filled with the
 // refusal's values as its one sentence is; or null where the catalogues have no parts by its
 // name, as for a refusal that stands on no block of a body, or where it has no name, as a
-// reason in a site's own words, which are shown as its one sentence is (reasonIn()).
+// reason in a site's own words, which are shown as its one sentence is (reasonIn()). A reason
+// with texts of its own is told by those.
 export function partsIn(language, about) {
+  if (hasTexts(about)) return Object.fromEntries(PARTS.map((part) => [part, ownText(language, about, part)]));
   const name = about?.name;
   if (typeof name !== 'string' || !PARTS.every((part) => typeof CATALOGUES[SOURCE_LANGUAGE][`${name}.${part}`] === 'string')) return null;
   return Object.fromEntries(PARTS.map((part) => [part, wordsIn(language, { name: `${name}.${part}`, values: about.values })]));

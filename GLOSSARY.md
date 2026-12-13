@@ -142,7 +142,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Crepe field**: The body field in Sveltia, built on Milkdown's Crepe with Konzilo's own nodes. _Avoid_: block editor, rich text editor.
 
-**Structure field**: The body field of a type that chooses it, a tree of the body's levels, cards within cards, the selected one as a small form, led to by a click on the preview. _Avoid_: page builder, block editor.
+**Structure field**: The body field of a type that chooses it, a tree of the body's levels, cards within cards, the selected one as a small form, led to by a click on the preview, with a Markdown view of the same body, a textarea with a line down the side of each directive. _Avoid_: page builder, block editor.
 
 **Kept block**: A block in the Crepe field holding an element it has no form of yet, or one its post type does not take, as its own bytes, shown as source and moved whole. _Avoid_: protected block, raw block.
 
@@ -170,7 +170,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Deleted post**: A post whose source file a save removed, which the source history keeps until it is purged; an Editor finds it on the *Deleted* page, in Swedish *Raderat*, reads it with its revisions, and restores it as a draft under its own ID, its revisions following it back. A term, an image library entry or a document library entry is deleted and restored alike. _Avoid_: trashed, archived; trash, bin.
 
-**Refusal**: The intake's or `preSave`'s no to something it cannot publish, or to a save made from a form older than the latest save, naming the post, the block or the field, or the file and line, and the reason, by its name in the catalogues, which the editor shows in the interface language. One of a body stands on the block it is about, names the setting of a directive it is about where it is about one, and is told in three parts where there is room: a short name, what is wrong and what to do. Where the editor counts a page's refusals or marks a block with them, its label calls one a *problem*, in Swedish *problem*. _Avoid_: error, fault, validation failure.
+**Refusal**: The intake's or `preSave`'s no to something it cannot publish, or to a save made from a form older than the latest save, naming the post, the block or the field, or the file and line, and the reason, by its name in the catalogues, which the editor shows in the interface language, or, where a site's check of a component gives it, in the site's own words or by a name of the site's with texts by language that the refusal carries. One of a body stands on the block it is about, names the setting of a directive it is about where it is about one, and is told in three parts where there is room: a short name, what is wrong and what to do. Where the editor counts a page's refusals or marks a block with them, its label calls one a *problem*, in Swedish *problem*. _Avoid_: error, fault, validation failure.
 
 **Act**: What would put a refusal right, as data a field knows how to do, never code: one of a closed set, a setting set to a value or taken out, a block added, a heading's level changed or a mark taken out of a text, done to the block it names by its path. A refusal carries its acts where there is one plain way to put it right. _Avoid_: fix, quick fix, action.
 
@@ -260,7 +260,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Component**: A body element that the site renders with its own Astro component, written as a directive.
 
-**Site component**: A component a site declares in its site description, or takes from a package its description names, such as the design system's, beside the core's own post list and form, with its label, form, body and attributes, and checked for what it holds by the module its description names. _Avoid_: custom block, widget.
+**Site component**: A component a site declares in its site description, or takes from a package its description names, such as the design system's, beside the core's own post list and form, with its label, form, body and attributes, and checked for what it holds by the module its description names, whose reasons it may give by name, each with texts by language that the component declares. _Avoid_: custom block, widget.
 
 **Plain rendering**: The HTML the core gives a directive where the site gives it no component. _Avoid_: fallback.
 

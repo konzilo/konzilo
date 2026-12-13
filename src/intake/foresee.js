@@ -32,7 +32,7 @@ function foreseenIn(result, files, at, found) {
   for (const post of result.posts) {
     if (!files.has(post.file) || post.state !== 'held-back' || post.heldBy?.why !== 'refused') continue;
     const { file, title } = post.heldBy;
-    const refusals = result.refusals.filter((refusal) => refusal.file === file).map(({ field = null, block = null, name, values, reason }) => ({ field, block, name, values, reason }));
+    const refusals = result.refusals.filter((refusal) => refusal.file === file).map(({ field = null, block = null, name, values, texts, reason }) => ({ field, block, name, values, ...(texts ? { texts } : {}), reason }));
     (found[post.file] ??= []).push({ hold: true, foreseen: true, at, holder: { file, title }, refusals });
   }
 }

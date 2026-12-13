@@ -614,6 +614,7 @@
   "structure.showAs": "Show as",
   "structure.structure": "Structure",
   "structure.markdownHint": "This is the file as the repository holds it. Each level is a directive, and its fence is longer the more levels it holds.",
+  "structure.wrap": "Line wrapping",
   "structure.alt": "Alt text",
   "structure.markdownLabel": "The body as Markdown",
   "preview.title": "The page as it would look",

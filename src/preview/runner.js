@@ -71,11 +71,13 @@ const idOfPath = (path) => path.split('/').at(-1).replace(/\.[^.]*$/, '');
 const WAITS = new Set(['waiting', 'held-back']);
 
 // A refusal as the pane and a page of the gate's show it: by its field or its block, with its
-// name and values, which they show in the interface language, and with what the body check gave
+// name and values, which they show in the interface language, with the texts it carries where a
+// site's check of a component gave it by name, which they show it by with nothing else of the
+// site's (refusals.js), and with what the body check gave
 // of it (format/body.js): the setting it is about and what would put it right. A draft's, whose
 // body begins on the line `first` of its file, says where too, counted in the body as the form
 // holds it: the line it is about, and where its setting is written.
-const shownRefusal = ({ field = null, block, line, attribute, written, acts, name, values, reason }, first = null) => {
+const shownRefusal = ({ field = null, block, line, attribute, written, acts, name, values, texts, reason }, first = null) => {
   const inBody = (given) => given - first + 1;
   return {
     field,
@@ -85,6 +87,7 @@ const shownRefusal = ({ field = null, block, line, attribute, written, acts, nam
     ...(first !== null && written ? { written: { ...written, line: inBody(written.line) } } : {}),
     ...(acts ? { acts } : {}),
     ...(name ? { name, values } : {}),
+    ...(texts ? { texts } : {}),
     reason,
   };
 };

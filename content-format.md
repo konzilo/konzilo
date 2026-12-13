@@ -88,7 +88,7 @@ The site description, `site-description.json` in the site repository, declares t
 - **`images`**, the widths an image is checked against, which decide which images the site refuses, not how a file names them.
 - **`datasets`**, each a file of its own, `datasets/<name>.csv`, with its columns, its key and who writes it ([Datasets](#datasets)).
 - **`sources`**, the site's data sources, modules of its own that the core runs on a schedule, each with the post types and datasets it writes, and the contract its answer is held to ([Data sources](#data-sources)).
-- **`components`**, the site's own components, each a directive a body may hold beside the core's elements, **`componentsFrom`**, the components it takes from a package, with **`componentLabels`**, the labels it gives them, and **`componentChecks`**, the module that checks what they hold ([A site's own components](#a-sites-own-components)).
+- **`components`**, the site's own components, each a directive a body may hold beside the core's elements, **`componentsFrom`**, the components it takes from a package, with **`componentLabels`**, the labels it gives them and the texts it gives their reasons, and **`componentChecks`**, the module that checks what they hold ([A site's own components](#a-sites-own-components), [What a component's check gives](#what-a-components-check-gives)).
 
 What the description declares for the editors alone, such as `interfaceLanguage`, a type's `label` and `plural`, and a field's `label` and `control`, is not described here; nor are `security`, a form's fields and its own `button` text, which decide no content file.
 
@@ -890,9 +890,9 @@ A site declares components of its own in its site description, under `components
 
 A component is a body element by its name, or by `<name>-directive` where the core has an element of that name, as Markdown's list is `list`; a type's `elements` names it so, and the directive keeps the component's name. A leaf's label holds the inline elements of a heading. A container holds blocks, each an element the type takes, images and other components among them, a blank line after its opening fence and before its closing one, and its fence is one colon longer than the longest fence inside it. An attribute at its default is left out, the others are written in the order the site description declares them, and a value the component does not take is refused, in the site's words where it gives a `refusal`.
 
-A site may take its components from a package, such as its design system's, by `componentsFrom`: a package specifier, `@` and a scoped package's name and then the path of a JSON file the package exports, such as `@example/design/directives/components.json`, or the path of a JSON file in the site repository, from its root. The file holds components as `components` does, and the site takes them whole: their names, forms, bodies and attributes are the package's. Under `componentLabels`, by a component's name, the site gives one it takes labels of its own: the component's `label`, and an attribute's under `attributes`, each one text for every language, or one by interface language over the package's, which need not give British English where the package gives it. The site's own components, under `components`, stand beside those it takes, after them. A name both declare is refused, and so are labels for a component or an attribute the package does not declare.
+A site may take its components from a package, such as its design system's, by `componentsFrom`: a package specifier, `@` and a scoped package's name and then the path of a JSON file the package exports, such as `@example/design/directives/components.json`, or the path of a JSON file in the site repository, from its root. The file holds components as `components` does, and the site takes them whole: their names, forms, bodies and attributes are the package's. Under `componentLabels`, by a component's name, the site gives one it takes labels of its own: the component's `label`, and an attribute's under `attributes`, each one text for every language, or one by interface language over the package's, which need not give British English where the package gives it. It gives the texts of a component's reasons there too, under the component's `reasons` ([What a component's check gives](#what-a-components-check-gives)). The site's own components, under `components`, stand beside those it takes, after them. A name both declare is refused, and so are labels for a component or an attribute, and texts for a reason, that the package does not declare.
 
-`componentChecks` names the JavaScript module that checks what a component holds beyond its attributes, by its path in the site repository, from its root, such as `component-checks.js`, or by a package specifier, such as `@example/design/directives/checks`: its export `componentProblems(name, attributes, blocks)` gives the reasons the site cannot publish a component, in words an editor reads, and the post is refused for each. A site with components of its own beside a package's names a module of its own, which may ask the package's. A package specifier is found from the site repository's root, as Node finds a `require()` of it there, in the `node_modules` of that folder and then of each folder above it, so a package exports each file under `default` or by a plain path.
+`componentChecks` names the JavaScript module that checks what a component holds beyond its attributes, by its path in the site repository, from its root, such as `component-checks.js`, or by a package specifier, such as `@example/design/directives/checks`: its export `componentProblems(name, attributes, blocks)` gives the reasons the site cannot publish a component, and the post is refused for each ([What a component's check gives](#what-a-components-check-gives)). A site with components of its own beside a package's names a module of its own, which may ask the package's. A package specifier is found from the site repository's root, as Node finds a `require()` of it there, in the `node_modules` of that folder and then of each folder above it, so a package exports each file under `default` or by a plain path.
 
 A site with three components of its own:
 
@@ -969,6 +969,132 @@ The same components taken from a package that declares them, with their check, o
   }
 }
 ```
+
+#### What a component's check gives
+
+`componentProblems(name, attributes, blocks)` is called for each of the site's components a body holds: `name` is the directive's name, `attributes` the settings written on it, by name, each of its type, and `blocks` what a container holds, as the core's model of a body has it, none for a leaf. It gives a list of reasons, an empty one where the component can be published as it is.
+
+A reason is one of two shapes. A text is words an editor reads, shown as they are whatever the interface language, and its refusal stands on the component. An object gives the reason by name, with what it is about and what would put it right. Only its `name` is needed:
+
+- **`name`**, the reason's name: lowercase letters, digits and hyphens, starting with a letter, such as `numbered-picture`. The component declares the reason's texts by it, under `reasons`.
+- **`values`**, what fills those texts: an object of texts and numbers, by the key a text names as `{key}`.
+- **`attribute`**, the setting the reason is about, by the attribute's name. The refusal then names the setting and says where in the body it is written.
+- **`block`**, the block within the component the reason is about, by its place among `blocks`: a text of whole numbers, from 1, with a `.` between them. `"2"` is the second of `blocks`, and `"2.1"` the first of what that block holds, at any depth. A container holds its blocks, `children`, a quote its blocks, `children`, a list its items, `items`, and an item the items of the list within it, `list.items`. A table's rows and cells have no place of their own. The refusal then stands on that block, by the block's own path and line, where one in words alone stands on the component, and `attribute` is then a setting of that block's.
+- **`acts`**, what would put it right: a list of acts, each one of the five a field knows how to do, and never code. An act is done to the component, or to the block its **`path`** names, a place as `block` is:
+  - `{ "act": "set", "attribute": "surface", "value": "page" }` sets a setting to a value, a text, a whole number, or true or false.
+  - `{ "act": "unset", "attribute": "picture" }` takes a setting out.
+  - `{ "act": "add", "block": "heading", "at": 1 }` adds a block to what the component, or the block at `path`, holds. `block` is the new block's element, as a type's `elements` names it, so a component by its own name, or by `<name>-directive`. `at` is the place it takes among the blocks held there, counted as `block` counts, from 1 to one past the last, or `"start"` or `"end"`. `attributes` gives the settings of a component that needs them, by name.
+  - `{ "act": "level", "path": "2", "level": 2 }` puts a heading on a level, 1 to 6.
+  - `{ "act": "unmark", "path": "1", "mark": "strong" }` takes every mark of one kind out of a block's text, which keeps its words: `strong`, `em`, `s`, `sup`, `sub`, `a` or `code`.
+
+A place is counted among `blocks` as the check is handed them. A block the core has refused already, such as a heading on a level the type does not take, is not among them, and neither is an empty comment. The core gives each place as the body's own path, which counts those too, so a check needs to know nothing of them.
+
+Anything else breaks the build, with an error that names the component: a list that holds anything but texts and such objects; a reason with no name, or by a name the component declares no texts for; a key that is none of the five; a `block` or a `path` the component holds no block at; an act that is none of the five, or holds a key its kind does not have, a function among them; and an `add` of a block that is no element of the site's, or at a place further than one past the last.
+
+A component declares **`reasons`**, the texts of the reasons its check gives by name, each by the reason's name: **`short`**, a short name of a few words, with no full stop; **`what`**, what is wrong; and **`how`**, what to do. A reason has all three, each one text for every language, or one by interface language, British English, `en`, among them, as a label is. `{key}` in a text is where the reason's value by that key goes. The editor tells a reason by its texts in the interface language, each in British English where that language has none, and the command line and the build log tell it in British English, what is wrong and then what to do. A package gives its components' `reasons` in the file `componentsFrom` names, so a site that takes its components takes their reasons' texts. Under `componentLabels`, by the component's name and then `reasons`, a site gives a reason of a component it takes texts of its own over the package's, any of the three, as it gives labels: one text for every language, or one by interface language, which need not give British English.
+
+The editor runs no check of a site's, a package's no more than a site's. It has such a reason from the live preview's answer to each draft, and each refusal carries its reason's texts with it, so the editor tells it in the interface language with nothing else of the site's.
+
+A site whose cards have a check, with the texts of the two reasons it gives:
+
+```json site-description=reasons
+{
+  "language": "en_GB",
+  "images": { "smallestWidth": 400, "displayWidth": 1280 },
+  "components": {
+    "cards": {
+      "label": { "en": "Cards", "sv": "Kort" },
+      "form": "container",
+      "body": "blocks",
+      "attributes": {
+        "markers": { "type": "string", "label": { "en": "Markers", "sv": "Markörer" }, "values": ["numbers"] },
+        "picture": { "type": "string", "label": { "en": "Picture", "sv": "Bild" }, "values": ["behind"] }
+      },
+      "reasons": {
+        "numbered-picture": {
+          "short": { "en": "Picture behind numbered cards", "sv": "Bild bakom numrerade kort" },
+          "what": {
+            "en": "Numbered cards are drawn as steps, which have no picture behind them, so the picture of each of the {cards} cards would be left out.",
+            "sv": "Numrerade kort ritas som steg, som inte har någon bild bakom sig, så bilden i vart och ett av de {cards} korten skulle utelämnas."
+          },
+          "how": {
+            "en": "Take out the picture, or the markers.",
+            "sv": "Ta bort bilden eller markörerna."
+          }
+        },
+        "before-first-heading": {
+          "short": { "en": "Block before the first card", "sv": "Block före första kortet" },
+          "what": {
+            "en": "Each card begins at a heading. This block stands before the first heading, so it belongs to no card and would be left out.",
+            "sv": "Varje kort börjar vid en rubrik. Det här blocket står före den första rubriken, så det hör inte till något kort och skulle utelämnas."
+          },
+          "how": {
+            "en": "Add a heading above it, or move it into a card.",
+            "sv": "Lägg till en rubrik ovanför det, eller flytta in det i ett kort."
+          }
+        }
+      }
+    }
+  },
+  "componentChecks": "component-checks.js",
+  "types": {
+    "page": {
+      "collection": "pages",
+      "address": "/{slug}/",
+      "elements": ["paragraph", "heading", "cards"]
+    }
+  }
+}
+```
+
+Its check, `component-checks.js`:
+
+```js component-checks site=reasons
+export function componentProblems(name, attributes, blocks) {
+  if (name !== 'cards') return [];
+  const reasons = [];
+  const headings = blocks.filter((block) => block.type === 'heading').length;
+  if (attributes.markers === 'numbers' && attributes.picture === 'behind') {
+    reasons.push({
+      name: 'numbered-picture',
+      values: { cards: headings },
+      attribute: 'picture',
+      acts: [{ act: 'unset', attribute: 'picture' }, { act: 'unset', attribute: 'markers' }],
+    });
+  }
+  const first = blocks.findIndex((block) => block.type === 'heading');
+  blocks.slice(0, first === -1 ? blocks.length : first).forEach((block, at) => {
+    reasons.push({
+      name: 'before-first-heading',
+      block: String(at + 1),
+      acts: [{ act: 'add', block: 'heading', at: at + 1 }],
+    });
+  });
+  return reasons;
+}
+```
+
+A page of that site that is refused for both reasons:
+
+```markdown refused-body site=reasons
+Three steps.
+
+:::cards{markers="numbers" picture="behind"}
+
+How we work.
+
+## Listen
+
+We begin by listening.
+
+## Build
+
+Then we build.
+
+:::
+```
+
+The first refusal stands on the cards, block `2`, and is about the setting `picture`, written on line 3 from column 28, with two acts, each done to block `2`: `picture` taken out, or `markers`. The command line reads *Numbered cards are drawn as steps, which have no picture behind them, so the picture of each of the 2 cards would be left out. Take out the picture, or the markers.* The second stands on the paragraph within them, block `2.1`, on line 5, with one act: a heading added to block `2` at place 1. An editor whose interface is in Swedish reads its short name as *Block före första kortet*.
 
 ### Inline elements
 

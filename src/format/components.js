@@ -8,7 +8,7 @@
 // A component as declared:
 //
 //   { label, form, body, attributes: { <attribute>: { type, label, values, default,
-//     pattern, refusal, required } }, questions }
+//     pattern, refusal, required } }, questions, reasons: { <reason>: { short, what, how } } }
 //
 // An attribute's `type` is `string`, `integer`, `boolean` or `dataset`: the last takes as its
 // values the datasets the site declares, by name, and so has no values, pattern, default or
@@ -19,6 +19,12 @@
 // `body` is a leaf's `none` or `text`, its label, or a container's `blocks`.
 // `questions`, true or left out, says that a container holds questions and answers, which the
 // page's structured data then names (format/questions.js, ADR 0090).
+//
+// `reasons` holds the texts of the reasons the site's check of the component gives by name
+// (intake/component-checks.js), each by the reason's name: its `short` name of a few words, `what`
+// is wrong and `how` to put it right, each as a label is, one text for every language or one by
+// interface language, with `{key}` where a value of the reason's goes, as the catalogues' texts
+// have it.
 
 const NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const ATTRIBUTE = /^[a-z][a-zA-Z0-9]*$/;
@@ -31,7 +37,9 @@ const TYPES = Object.freeze(['string', 'integer', 'boolean', 'dataset']);
 export const DATASET_ATTRIBUTE = 'dataset';
 // What such an attribute takes of its own: no more than its label and whether it is required.
 const DATASET_KEYS = Object.freeze(['type', 'label', 'required']);
-const COMPONENT_KEYS = Object.freeze(['label', 'form', 'body', 'attributes', 'questions']);
+const COMPONENT_KEYS = Object.freeze(['label', 'form', 'body', 'attributes', 'questions', 'reasons']);
+// The texts a reason is told in: a short name, what is wrong, and what to do (refusals.js, PARTS).
+export const REASON_TEXTS = Object.freeze(['short', 'what', 'how']);
 const ATTRIBUTE_KEYS = Object.freeze(['type', 'label', 'values', 'default', 'pattern', 'refusal', 'required']);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -101,9 +109,39 @@ function readAttribute(name, setting, path, problems, readLabel) {
   return read;
 }
 
+// Whether a text names a reason of a component's check: a name as a component's own is, so that
+// none is taken for a name of the core's catalogues, which has a `.` in it.
+export const isReasonName = (name) => typeof name === 'string' && NAME.test(name);
+
+// The texts of a component's reasons as declared, at `path`: { <reason>: { short, what, how } },
+// each text checked as a label is, by `readLabel`.
+function readReasons(declared, path, problems, readLabel) {
+  if (declared === undefined) return {};
+  if (!isObject(declared)) {
+    problems.push(`${path}: must be an object of the texts of the component's reasons, by each reason's name`);
+    return {};
+  }
+  const read = {};
+  for (const [name, texts] of Object.entries(declared)) {
+    const at = `${path}.${name}`;
+    if (!isReasonName(name)) {
+      problems.push(`${at}: a reason's name is lowercase letters, digits and hyphens, starting with a letter`);
+      continue;
+    }
+    if (!isObject(texts)) {
+      problems.push(`${at}: must be an object of the reason's texts, ${REASON_TEXTS.join(', ')}`);
+      continue;
+    }
+    for (const key of Object.keys(texts)) if (!REASON_TEXTS.includes(key)) problems.push(`${at}.${key}: is no text of a reason; it takes ${REASON_TEXTS.join(', ')}`);
+    read[name] = Object.fromEntries(REASON_TEXTS.map((part) => [part, readLabel(texts[part], `${at}.${part}`, problems)]));
+  }
+  return read;
+}
+
 // The components a site declares, as read: { <name>: { name, element, label, form, body,
-// attributes, questions } } in the order declared, each attribute as declared, its keys checked,
-// `questions` true where a container holds questions and answers and left out otherwise.
+// attributes, questions, reasons } } in the order declared, each attribute as declared, its keys
+// checked, `questions` true where a container holds questions and answers and left out otherwise,
+// and `reasons` the texts of the reasons its check gives by name, none where it declares none.
 // `rules` is the core's rule data, whose directives no component may be named as. `path` names
 // where they are declared, each problem's path beginning with it, or with the component's name
 // where it is empty.
@@ -150,7 +188,8 @@ export function readComponents(declared, rules, path, problems, readLabel) {
       else if (component.questions && form === 'leaf') problems.push(`${at}.questions: only a container holds questions and answers`);
       else questions = component.questions;
     }
-    read[name] = { name, element: componentElement(name, rules), label: component.label, form, body: component.body, attributes, ...(questions ? { questions: true } : {}) };
+    const reasons = readReasons(component.reasons, `${at}.reasons`, problems, readLabel);
+    read[name] = { name, element: componentElement(name, rules), label: component.label, form, body: component.body, attributes, ...(questions ? { questions: true } : {}), reasons };
   }
   return read;
 }
