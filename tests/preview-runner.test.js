@@ -610,6 +610,23 @@ describe('the runs', () => {
       assert.equal(bodyOf(read(path)), [part('First.', 'raised'), second].join('\n\n'));
     });
 
+    // The dev server draws a page again only where the content folder changes, so the blocks to
+    // mark reach the page by the answer too, which the pane tells it.
+    test('answers with the blocks to mark where a draft changes only within a marked block, which leaves the content folder as it is', async () => {
+      const preview = runner(described);
+      const take = (setting) => preview.take({ path, fields: { title: 'New one', body: `:::section${setting}\n\nMore.\n\n:::\n\nLast words.` } });
+      await take('{surface="raised"}');
+      await preview.show(null);
+      const steps = [];
+      for (const setting of ['{surface="dark"}', '{surface="dark" mood="odd"}', '{surface="dark"}', '{surface="raised"}']) {
+        const { marked, refusals } = await take(setting);
+        steps.push([marked ?? null, refusals.length, (await preview.show(null)).changed, preview.at('/pages/new-one/').marked ?? null]);
+      }
+      const one = [{ path: '1', count: 1, before: true }];
+      const two = [{ path: '1', count: 2, before: true }];
+      assert.deepEqual(steps, [[one, 1, false, one], [two, 2, false, two], [one, 1, false, one], [null, 0, false, null]]);
+    });
+
     test('remembers how a component last looked only while its form has been open', async () => {
       const preview = runner(described);
       await preview.take({ path, fields: { title: 'New one', body: ':::section{surface="raised"}\n\nMore.\n\n:::' } });
