@@ -64,7 +64,7 @@
 - The refusals are those of the body a moment ago, as the count's are: between a change and its answer a mark may stand on the block that had the place before, in the tree and in the Markdown alike, and the buttons wait, paler, for as long, so they pale for a moment at each pause in writing.
 - A refusal of a block the field reads together with another, as a heading with a line of words straight under it, is told on that block with no button, and so is an act done to a block within the refused one past such a block. The content format writes a blank line between two blocks, so this is met in a text written by hand.
 - A live preview that takes long to answer keeps the buttons waiting as long, and one that is never handed the draft keeps them waiting until the body is changed again.
-- A directive whose settings are written in another spelling than the tree's is no longer written anew for that alone, and keeps its `class` and its `id` in shorthand when the tree writes the body.
+- A directive whose settings are written in another spelling than the tree's is not written anew for that alone, and keeps its `class` and its `id` in shorthand when the tree writes the body.
 - A button under the Markdown's text writes the whole body as the tree writes it, so a body written otherwise by hand is written anew by it, and the textarea's own undo does not take the button's change back.
 - A block is named under the text by the line it opens on, which the textarea does not number, and a line there is a line of the text, however many rows it wraps to.
 - While the Markdown is shown, the page's whole line stays on the block that was selected in the tree, whichever block the caret is in.
