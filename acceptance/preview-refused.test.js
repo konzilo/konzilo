@@ -155,12 +155,22 @@ describe('a refused block in the live preview', () => {
           if (document.readyState === 'complete') resolve();
           else window.addEventListener('load', resolve, { once: true });
         }));
+        // A paragraph of the second section, selected in the tree, which brings it into sight on
+        // the page; the page is scrolled from there, and the paragraph written on in its form.
+        const second = tree().locator('.konzilo-tree-tree > li').nth(1);
+        await second.locator('.konzilo-tree-name').first().click();
+        await second.locator('.konzilo-tree-kids .konzilo-tree-name').first().click();
+        const words = selectedRow().locator('.konzilo-tree-body .ProseMirror');
+        await words.waitFor();
+        await page.waitForTimeout(500);
         await shown.evaluate(() => window.scrollTo(0, 300));
         const scrolled = await shown.evaluate(() => window.scrollY);
         assert.ok(scrolled > 0, 'the page could be scrolled');
         const frames = await framesWhile(page, paneOf(page).locator('iframe'), async () => {
-          await write(REFUSED.replace('Line 160.', 'Line 160, drawn again.'));
-          await onPage('Line 160, drawn again.').waitFor({ timeout: ON_THE_PAGE });
+          await words.click();
+          await page.keyboard.press('End');
+          await page.keyboard.type(' And on.', { delay: 30 });
+          await onPage('Second words, changed. And on.').waitFor({ timeout: ON_THE_PAGE });
           await page.waitForTimeout(800);
         });
         assert.ok(frames.length > 0, 'frames were caught');
