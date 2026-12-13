@@ -1,6 +1,7 @@
 // A refusal as the structure field tells it (ADR 0065), in a page under jsdom: in full, its short
 // name, what is wrong and what to do, with one button for each act that would put it right, in
-// the interface language; and in short, as the mark on a block's row.
+// the interface language; in short, as the mark on a block's row; and under the Markdown's text,
+// the refusals of the block the caret is in, or the way to those the page has.
 
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -8,7 +9,7 @@ import { afterEach, describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { parseBody } from '../src/cms/structure/model.js';
-import { actWords, refusalTold, rowMark } from '../src/cms/structure/refusal-told.js';
+import { actWords, refusalTold, rowMark, toldUnder } from '../src/cms/structure/refusal-told.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const page = () => new JSDOM('<!doctype html><body></body>').window.document;
@@ -147,5 +148,57 @@ describe('the mark on a block\'s row', () => {
 
   test('says that it is one problem where the one it stands for has no short name, as a site\'s own words have none', () => {
     assert.equal(rowMark([site], { document: page() }).textContent, '1 problem');
+  });
+});
+
+describe('what is told under the Markdown\'s text', () => {
+  const site = { locale: null, field: null, block: { path: '1.2', name: 'paragraph' }, line: 5, reason: 'A section of this site takes no such words.' };
+  // Blocks as they are written (block-lines.js): the section, and the paragraph in it.
+  const SECTION = { path: [0], key: '0', line: 0, end: 6, depth: 0, kind: 'container', name: 'section' };
+  const WORDS = { path: [0, 1], key: '0.1', line: 4, end: 4, depth: 1, kind: 'text', name: null };
+  const LABELS = { 0: 'Section', 0.1: null };
+  const under = (given) => {
+    const holder = page().createElement('div');
+    holder.append(...toldUnder({ root: parseBody(BODY), tools: TOOLS, about: ABOUT, label: (block) => LABELS[block.key], document: holder.ownerDocument, ...given }));
+    return holder;
+  };
+
+  test('tells each refusal of the block the caret is in, in full with its buttons, under the line the block opens on and its label', () => {
+    const pressed = [];
+    const holder = under({ told: { block: SECTION, refusals: [VALUE, { ...site, block: { path: '1', name: 'section' } }] }, stands: [], press: (act, refusal, block) => pressed.push([act, refusal.name, block.key]) });
+    assert.deepEqual([...holder.children].map((part) => part.className), ['konzilo-tree-told-where', 'konzilo-tree-refusals']);
+    assert.equal(textOf(holder, '.konzilo-tree-told-where'), 'Line 1, section');
+    const told = [...holder.querySelectorAll('.konzilo-tree-refusals > .konzilo-refusal')];
+    assert.deepEqual(told.map((one) => one.firstElementChild.textContent), ['The setting ‘surface’ cannot be ‘loud’', 'A section of this site takes no such words.']);
+    assert.deepEqual([...told[0].querySelectorAll('button')].map((button) => button.textContent), ['Change Surface to page', 'Change Surface to Raised', 'Take out the setting Surface']);
+    told[0].querySelectorAll('button')[2].click();
+    assert.deepEqual(pressed, [[VALUE.acts[2], 'refusal.directive-value', '0']]);
+  });
+
+  test('names a block it has no label for by its line alone', () => {
+    assert.equal(textOf(under({ told: { block: WORDS, refusals: [site] }, stands: [] }), '.konzilo-tree-told-where'), 'Line 5');
+  });
+
+  test('says that the caret\'s line has no problem where it is in no refused block, and leads to each block that has one', () => {
+    const led = [];
+    const holder = under({ told: null, stands: [{ block: SECTION, refusals: [VALUE] }, { block: WORDS, refusals: [site] }], lead: (block) => led.push(block.key) });
+    assert.deepEqual([...holder.children].map((part) => [part.tagName, part.className]), [['P', 'konzilo-tree-told-none'], ['UL', 'konzilo-tree-told-leads']]);
+    assert.equal(textOf(holder, '.konzilo-tree-told-none'), 'The line you are on has no problem. Problems on the page:');
+    const leads = [...holder.querySelectorAll('.konzilo-tree-told-leads > li > button')];
+    assert.deepEqual(leads.map((button) => [button.type, button.textContent]), [['button', 'line 1 (section)'], ['button', 'line 5']]);
+    leads[1].click();
+    assert.deepEqual(led, ['0.1']);
+  });
+
+  test('tells nothing of a page with no problem', () => {
+    assert.equal(under({ told: null, stands: [] }).childNodes.length, 0);
+  });
+
+  test('is in the interface language', () => {
+    useInterfaceLanguage('sv');
+    assert.equal(textOf(under({ told: { block: SECTION, refusals: [VALUE] }, stands: [] }), '.konzilo-tree-told-where'), 'Rad 1, section');
+    const holder = under({ told: null, stands: [{ block: SECTION, refusals: [VALUE] }, { block: WORDS, refusals: [site] }] });
+    assert.equal(textOf(holder, '.konzilo-tree-told-none'), 'Raden du står på har inget problem. Problem på sidan:');
+    assert.deepEqual([...holder.querySelectorAll('button')].map((button) => button.textContent), ['rad 1 (section)', 'rad 5']);
   });
 });

@@ -104,7 +104,10 @@
    has what the field's top and what is told under the text leave of it. A line down the side for
    each directive, a level a step in, and bands behind the text, which is a textarea all the same;
    each is placed by a copy of the text that is never seen, laid out as the text is. The text is
-   put where it is to be at once, also in Sveltia, which scrolls everything smoothly. */
+   put where it is to be at once, also in Sveltia, which scrolls everything smoothly. What the
+   site refuses is in the red of the tree's line: a directive's line dashed, and whole where the
+   caret is in it, in place of the blue, with a band behind the lines it opens and closes on; and
+   a band with an edge behind a refused block that has no line of its own. */
 .konzilo-tree[data-mode="markdown"] { display: flex; flex-direction: column; height: var(--konzilo-tree-pane, 100vh); min-height: 20em; }
 .konzilo-tree[data-mode="markdown"] > * { flex: none; }
 .konzilo-tree[data-mode="markdown"] > .konzilo-tree-markdown { flex: 1; min-height: 0; }
@@ -113,18 +116,33 @@
 .konzilo-tree-gutter { position: relative; flex: none; width: 23px; overflow: hidden; }
 .konzilo-tree-rules { position: absolute; inset: 0 0 auto; }
 .konzilo-tree-rule { position: absolute; right: 0; border: solid var(--rule); border-width: 1.5px 0 1.5px 1.5px; border-radius: 4px 0 0 4px; }
-.konzilo-tree-rule[data-now] { border-color: #1565c0; border-width: 2px 0 2px 2px; }
-.konzilo-tree-text { position: relative; flex: 1; min-width: 0; display: flex; }
+.konzilo-tree-rule[data-refused] { border-color: #c53030; border-style: dashed; border-width: 2px 0 2px 2px; }
+.konzilo-tree-rule[data-now] { border-color: #1565c0; border-style: solid; border-width: 2px 0 2px 2px; }
+.konzilo-tree-rule[data-refused][data-now] { border-color: #c53030; }
+.konzilo-tree-written { position: relative; flex: 1; min-width: 0; display: flex; }
 .konzilo-tree-bands { position: absolute; inset: 0; overflow: hidden; }
 .konzilo-tree-bands > div { position: absolute; inset: 0 0 auto; }
 .konzilo-tree-band { position: absolute; left: 0; right: 0; }
 .konzilo-tree-band[data-now] { background: rgb(21 101 192 / 0.12); }
+.konzilo-tree-band[data-refused] { background: rgb(197 48 48 / 0.1); }
+.konzilo-tree-band[data-refused][data-now] { background: rgb(197 48 48 / 0.2); }
+.konzilo-tree-band[data-block] { box-shadow: inset 3px 0 0 #c53030; }
 .konzilo-tree-source, .konzilo-tree-ruler { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0; word-spacing: 0; text-indent: 0; text-transform: none; text-align: start; white-space: pre; word-break: normal; overflow-wrap: normal; tab-size: 2; }
 .konzilo-tree-markdown[data-wrap="true"] :is(.konzilo-tree-source, .konzilo-tree-ruler) { white-space: pre-wrap; overflow-wrap: anywhere; }
 .konzilo-tree-source { position: relative; flex: 1; min-width: 0; width: auto; height: auto; min-height: 0; margin: 0; padding: 10px; border: 0; border-radius: 0; outline: none; box-shadow: none; resize: none; color: var(--sui-control-foreground-color); background: transparent; overflow: auto; scrollbar-gutter: stable; scroll-behavior: auto; }
 .konzilo-tree-markdown[data-wrap="true"] .konzilo-tree-source { overflow-x: hidden; }
 .konzilo-tree-ruler { position: absolute; top: 0; left: 0; height: 0; padding: 0 10px; overflow: hidden; visibility: hidden; pointer-events: none; }
+/* Under the text: the refusals of the block the caret is in, as a block's form tells them, or the
+   way to those the page has, and the field's hint. It has at most half the field, and scrolls
+   within it. */
+.konzilo-tree-under { max-height: 50%; overflow: auto; }
 .konzilo-tree-under:empty { display: none; }
+.konzilo-tree-told > * { margin: 8px 0 0; }
+.konzilo-tree-told-where, .konzilo-tree-told-none { font-size: 12px; color: var(--sui-secondary-foreground-color); }
+.konzilo-tree-told-where + .konzilo-tree-refusals { margin-top: 4px; }
+.konzilo-tree-told-leads { list-style: none; display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; padding: 0; font-size: 12px; }
+.konzilo-tree-told-leads button { border: 0; background: none; padding: 0; font: inherit; color: #1565c0; cursor: pointer; text-align: left; text-decoration: underline; }
+.konzilo-tree-told-leads button:focus-visible { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: 2px; border-radius: 2px; }
 /* Whether long lines wrap: a switch, on or off, its state in where its knob stands. */
 .konzilo-tree-wrap { flex: none; display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; color: var(--sui-control-foreground-color); font: inherit; padding: 5px 2px; cursor: pointer; }
 .konzilo-tree-wrap-track { position: relative; width: 30px; height: 18px; border-radius: 999px; background: color-mix(in srgb, var(--sui-primary-foreground-color, #000) 55%, var(--sui-primary-background-color, #fff)); transition: background 0.15s; }

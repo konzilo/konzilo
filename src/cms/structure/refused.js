@@ -30,6 +30,12 @@ function chainTo(root, steps) {
   return chain;
 }
 
+// The path of the block the page marks for a refusal that stands on the block at the path
+// `stands`: by the preview's answer, `marked`, each { path }, where one of them holds the block,
+// else by the rule, which says what the page would mark (preview/marked-blocks.js); null where it
+// marks none. `isComponent(path)`: whether the block at a path is a directive. Paths count from 1.
+export const markedOf = (stands, marked, isComponent) => marked.find((one) => isWithin(stands, one.path))?.path ?? markedFor(stands, isComponent);
+
 // `refusals`: those of the body the tree holds, as the editor's list has them (form-refusals/
 // list.js). `marked`: the blocks the page marks, each { path }, as the preview answered, where it
 // has; the one rule says which the page would mark where it has not. `open`: the nodes that are
@@ -66,8 +72,7 @@ export function refusedIn(root, { refusals = [], marked = [], open = new Set(), 
     line(shown);
     // The component the page marks, where it is in sight: by the preview's answer, else by the
     // rule, of the block the refusal stands on.
-    const stands = pathOf(root, chain);
-    const outer = marked.find((one) => isWithin(stands, one.path))?.path ?? markedFor(stands, (at) => isComponent(nodeAt(root, markOfPath(at).split('.').map(Number))));
+    const outer = markedOf(pathOf(root, chain), marked, (at) => isComponent(nodeAt(root, markOfPath(at).split('.').map(Number))));
     if (outer === null) continue;
     const outerChain = chainTo(root, markOfPath(outer).split('.').map(Number));
     if (outerChain.length === outer.split('.').length && inSight(outerChain) === outerChain.at(-1)) line(outerChain.at(-1));

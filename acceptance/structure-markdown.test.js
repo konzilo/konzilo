@@ -1,7 +1,9 @@
 // The structure field's Markdown view, in a real browser of each engine and with no Compose: the
 // line down the side of each directive, placed by where the text's lines begin, which each engine
 // wraps its own way; the switch that wraps long lines; the field's size, which is its pane's; and
-// the place kept between the field's two views.
+// the place kept between the field's two views; and what the site refuses of the body, marked in
+// red where it is written and told under the text for the block the caret is in, with the buttons
+// that put it right (ADR 0065).
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import { cmsConfig } from '../src/cms/config.js';
 import { siteDescription } from '../src/site-description.js';
+import { everyElement } from '../tests/lib/intake.js';
 import { ENGINES } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
 
@@ -66,6 +69,7 @@ const BODY = LINES.join('\n');
 const DIRECTIVES = new Map([['0', [0, 28]], ['0.2', [6, 26]], ['0.2.0', [8, 15]], ['0.2.1', [17, 24]], ['41', [110, 114]]]);
 
 const BLUE = 'rgb(21, 101, 192)';
+const RED = 'rgb(197, 48, 48)';
 
 // Where each line of the Markdown's text begins and how high a row is, as the engine itself lays
 // the text out in a textarea of the field's own, alike in every way but its height: a textarea
@@ -112,7 +116,7 @@ const drawnIn = (page) => page.evaluate(async () => {
   const box = (element) => {
     const { top, bottom } = element.getBoundingClientRect();
     const styles = getComputedStyle(element);
-    return { path: element.dataset.path, now: element.hasAttribute('data-now'), top: top - origin, bottom: bottom - origin, line: styles.borderLeftStyle, colour: styles.borderLeftColor, ground: styles.backgroundColor };
+    return { path: element.dataset.path, now: element.hasAttribute('data-now'), refused: element.hasAttribute('data-refused'), top: top - origin, bottom: bottom - origin, line: styles.borderLeftStyle, colour: styles.borderLeftColor, ground: styles.backgroundColor };
   };
   return {
     rules: [...document.querySelectorAll('.konzilo-tree-rule')].map(box),
@@ -502,6 +506,294 @@ describe('the structure field\'s Markdown', () => {
           await page.evaluate(() => globalThis.structurePage.pick('0'));
           assert.equal(await source.count(), 0, 'the tree is shown');
           assert.equal(await page.locator('.konzilo-tree-row[data-selected="true"] .konzilo-tree-text').textContent(), 'Written Before');
+        });
+      });
+    });
+
+    // What the site refuses of the body: the early check's refusals of it as it stands, and what a
+    // live preview answers, in the editor's one list of the open form's refusals.
+    describe(`what the site refuses, in ${name}`, () => {
+      const declared = {
+        ...everyElement,
+        components: {
+          section: { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'] } } },
+          note: { label: 'Note', form: 'leaf', body: 'text', attributes: { tone: { type: 'string', label: 'Tone', values: ['calm', 'loud'] } } },
+        },
+        types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'section', 'note'] } },
+      };
+      const { components } = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
+      const { elements } = declared.types.page;
+      const withPage = async (run) => {
+        const site = await openFieldPage({ engine });
+        try {
+          const { page, seen } = await site.newPage({ viewport: { width: 1200, height: 900 } });
+          await run(page);
+          assert.deepEqual(seen.errors, [], 'the page reports nothing');
+          assert.deepEqual(seen.refused, [], 'and the policy refuses nothing');
+        } finally {
+          await site.close();
+        }
+      };
+      const checked = (page, value, options = {}) => open(page, value, { components, elements, checked: true, pane: { width: 900, height: 600 }, ...options });
+      const value = (page) => page.evaluate(() => globalThis.structurePage.value());
+      // What stands under the text: where the told block is, each refusal told with its parts and
+      // its buttons, the words that say the caret's line has none, and the ways to those the page
+      // has.
+      const under = (page) => page.locator('.konzilo-tree-under').evaluate((place) => ({
+        where: place.querySelector('.konzilo-tree-told-where')?.textContent ?? null,
+        told: [...place.querySelectorAll('.konzilo-tree-refusals > .konzilo-refusal')].map((told) => ({
+          parts: [...told.children].filter((part) => !part.matches('.konzilo-refusal-acts')).map((part) => part.textContent),
+          buttons: [...told.querySelectorAll('.konzilo-refusal-acts button')].map((button) => button.textContent),
+        })),
+        none: place.querySelector('.konzilo-tree-told-none')?.textContent ?? null,
+        leads: [...place.querySelectorAll('.konzilo-tree-told-leads button')].map((button) => button.textContent),
+      }));
+      const until = async (check) => {
+        const deadline = Date.now() + 20_000;
+        for (;;) {
+          try {
+            return await check();
+          } catch (error) {
+            if (Date.now() > deadline) throw error;
+            await new Promise((go) => setTimeout(go, 100));
+          }
+        }
+      };
+      const act = (page, words) => page.locator('.konzilo-tree-under .konzilo-refusal-acts').getByRole('button', { name: words, exact: true });
+      const focused = (page) => page.locator('.konzilo-tree-source').evaluate((source) => document.activeElement === source && source.selectionStart === source.selectionEnd);
+
+      // A section refused twice, whose opening line is wrapped; a section that holds a section
+      // that holds a refused block, a heading on the first level, which the tree reads as a
+      // paragraph; a refused leaf directive and one that is not; and a refused block at the top of
+      // the body, wrapped too.
+      const MARKED = [
+        `:::section{surface="loud" note="${words(30, 'note')}"}`, //  0
+        '',
+        'First words.', //                                            2
+        '',
+        ':::', //                                                     4
+        '',
+        '::::section', //                                             6
+        '',
+        ':::section', //                                              8
+        '',
+        '# A title', //                                              10
+        '',
+        words(60), //                                                12
+        '',
+        ':::', //                                                    14
+        '',
+        '::::', //                                                   16
+        '',
+        '::note[Words]{tone="odd"}', //                              18
+        '',
+        '::note[Fine]', //                                           20
+        '',
+        `# ${words(40, 'top')}`, //                                  22
+        '',
+        'After.', //                                                 24
+      ];
+
+      test('draws a dashed red line down a directive that has a refusal and down the one that holds a refused block, a whole red one with the caret in it, and a band behind each refused block that is none, a leaf directive among them, wrapped and not', async () => {
+        await withPage(async (page) => {
+          await checked(page, MARKED.join('\n'));
+          await toMarkdown(page);
+          assert.equal(await page.locator('.konzilo-tree-problem').count(), 0, 'the body is of the exact form');
+          await page.locator('.konzilo-tree-rule[data-refused]').first().waitFor();
+
+          // Every line and band stands at its lines, whichever way the lines are laid out.
+          const stands = async (where, now) => {
+            const { tops, row, same, padding } = await linesOf(page);
+            assert.ok(same, `${where}: the text is measured at the width it is shown at`);
+            const drawn = await drawnIn(page);
+            // A line for each container directive, and none for a leaf directive, refused or not.
+            assert.deepEqual(drawn.rules.map(({ path, refused, line, colour }) => [path, refused, line, colour === RED, colour === BLUE]), [
+              ['0', true, now === '0' ? 'solid' : 'dashed', true, false],
+              ['1', false, 'solid', false, now === '1'],
+              ['1.0', true, now === '1.0' ? 'solid' : 'dashed', true, false],
+            ], `${where}: the lines`);
+            for (const { path, top, bottom } of drawn.rules) {
+              const [opens, closes] = { 0: [0, 4], 1: [6, 16], '1.0': [8, 14] }[path];
+              near(top, padding + tops[opens] + row / 2 - 1, `${where}: the line of ${path} begins on the line it opens on`);
+              near(bottom, padding + tops[closes] + row / 2 + 1, `${where}: the line of ${path} ends on the line it closes on`);
+            }
+            // A band behind the lines each red directive opens and closes on, and the caret's, and
+            // behind every line of a refused block that is no container directive.
+            const expected = [['0', 0, 0, true], ['0', 4, 4, true], ...(now === '1' ? [['1', 6, 6, false], ['1', 16, 16, false]] : []), ['1.0', 8, 8, true], ['1.0', 14, 14, true], ['1.0.0', 10, 10, true], ['2', 18, 18, true], ['4', 22, 22, true]];
+            assert.deepEqual(drawn.bands.map(({ path, refused, now: caret }) => [path, refused, caret]), expected.map(([path, , , refused]) => [path, refused, path === now]), `${where}: the bands`);
+            drawn.bands.forEach(({ top, bottom, ground, refused }, at) => {
+              const [path, from, to] = expected[at];
+              near(top, padding + tops[from], `${where}: the band of ${path} begins with its first line`);
+              near(bottom, padding + tops[to + 1], `${where}: and ends with its last`);
+              assert.match(ground, refused ? /^rgba\(197, 48, 48, 0\.\d+\)$/ : /^rgba\(21, 101, 192, 0\.\d+\)$/, `${where}: a band of its line's colour, which the text reads through`);
+            });
+            return { tops, row };
+          };
+
+          await caretOn(page, 24);
+          const wrapped = await stands('wrapped, the caret in no directive', null);
+          assert.ok(wrapped.tops[1] - wrapped.tops[0] >= 2 * wrapped.row, 'the line the refused directive opens on is wrapped');
+          assert.ok(wrapped.tops[23] - wrapped.tops[22] >= 2 * wrapped.row, 'and so is the refused block at the top of the body');
+          await caretOn(page, 2);
+          await stands('wrapped, the caret in the refused directive', '0');
+          await caretOn(page, 12);
+          await stands('wrapped, the caret in the directive that holds a refused block', '1.0');
+          await caretOn(page, 6);
+          await stands('wrapped, the caret in a directive with no refusal', '1');
+          // A refused block's band is told from the caret's by more than its colour: it has an edge.
+          assert.deepEqual(await page.locator('.konzilo-tree-band').evaluateAll((bands) => bands.map((band) => [band.dataset.path, band.hasAttribute('data-block'), getComputedStyle(band).boxShadow !== 'none'])), [['0', false, false], ['0', false, false], ['1', false, false], ['1', false, false], ['1.0', false, false], ['1.0', false, false], ['1.0.0', true, true], ['2', true, true], ['4', true, true]]);
+
+          await page.evaluate(() => globalThis.structurePage.resizePane({ width: 560, height: 600 }));
+          await page.waitForFunction((width) => document.querySelector('.konzilo-tree-source').clientWidth < width, 560);
+          const narrow = await stands('wrapped, in a narrower pane', '1');
+          assert.ok(narrow.tops.at(-1) > wrapped.tops.at(-1), 'the narrower pane wraps to more rows');
+
+          await wrapSwitch(page).click();
+          const straight = await stands('not wrapped', '1');
+          assert.deepEqual(straight.tops, MARKED.map((_, at) => at * straight.row).concat(MARKED.length * straight.row), 'each line is one row');
+          await caretOn(page, 2);
+          await stands('not wrapped, the caret in the refused directive', '0');
+          await wrapSwitch(page).click();
+
+          // What a live preview answers moves the line to the directive its page marks, further out.
+          await page.evaluate(() => globalThis.structurePage.answer({
+            refusals: [{ field: null, block: { path: '2.1.2', name: 'paragraph' }, line: 13, reason: 'A section of ours takes fewer words.' }],
+            marked: [{ path: '2', count: 1, before: true }],
+          }));
+          await page.locator('.konzilo-tree-rule[data-path="1"][data-refused]').waitFor();
+          const answered = await drawnIn(page);
+          assert.deepEqual(answered.rules.map(({ path, refused }) => [path, refused]), [['0', false], ['1', true], ['1.0', false]]);
+          assert.deepEqual(answered.bands.map(({ path, refused }) => [path, refused]), [['0', false], ['0', false], ['1', true], ['1', true], ['1.0.1', true]]);
+        });
+      });
+
+      // A section refused twice, a paragraph with no refusal, and a heading on the first level.
+      const TOLD = ':::section{surface="loud" colour="red"}\n\nFirst words.\n\n:::\n\nBetween.\n\n# A title';
+      const VALUE_REFUSAL = { parts: ['The setting ‘surface’ cannot be ‘loud’', 'The site cannot publish the setting ‘surface’ with the value ‘loud’.', 'What to do: Choose another value for the setting.'], buttons: ['Change Surface to page', 'Change Surface to raised', 'Take out the setting Surface'] };
+      const SETTING_REFUSAL = { parts: ['No setting ‘colour’', 'The directive section takes no setting ‘colour’.', 'What to do: Take the setting out.'], buttons: ['Take out the setting colour'] };
+
+      test('tells the refusals of the block the caret is in under the text, with their buttons, and in a block with none says so and leads to those the page has', async () => {
+        await withPage(async (page) => {
+          await checked(page, TOLD);
+          await toMarkdown(page);
+          // The caret is at the start, on the line the refused section opens on.
+          await until(async () => assert.deepEqual(await under(page), { where: 'Line 1, section', told: [VALUE_REFUSAL, SETTING_REFUSAL], none: null, leads: [] }));
+          // In a paragraph within it that has no refusal, the section's are told still: the
+          // innermost refused block round the caret.
+          await caretOn(page, 2);
+          assert.equal((await under(page)).where, 'Line 1, section');
+
+          // In a block with none: it says so, and leads to each block that has one.
+          await caretOn(page, 6);
+          assert.deepEqual(await under(page), { where: null, told: [], none: 'The line you are on has no problem. Problems on the page:', leads: ['line 1 (section)', 'line 9 (paragraph)'] });
+          await page.locator('.konzilo-tree-told-leads').getByRole('button', { name: 'line 9 (paragraph)', exact: true }).click();
+          assert.equal(await caretLine(page), 8);
+          assert.ok(await focused(page), 'the caret is in the text');
+          const level = await under(page);
+          assert.deepEqual([level.where, level.told.map((told) => [told.parts[0], told.buttons]), level.none, level.leads], ['Line 9, paragraph', [['Heading on level 1', ['Put the heading on level 2']]], null, []]);
+          await caretOn(page, 6);
+          await page.locator('.konzilo-tree-told-leads').getByRole('button', { name: 'line 1 (section)', exact: true }).click();
+          assert.equal(await caretLine(page), 0);
+          assert.equal((await under(page)).where, 'Line 1, section');
+
+          // What is told is read out as it changes, and only it takes room from the text: the field
+          // is as high as its pane still, and what is told has at most half of it.
+          assert.equal(await page.locator('.konzilo-tree-under [aria-live="polite"] .konzilo-tree-refusals').count(), 1);
+          const boxes = await page.evaluate(() => {
+            const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+            const pane = document.querySelector('#structure-pane');
+            return { pane: pane.clientHeight, frame: box('.konzilo-tree').height, view: box('.konzilo-tree-markdown').bottom, under: [box('.konzilo-tree-under').top, box('.konzilo-tree-under').bottom, box('.konzilo-tree-under').height], bottom: box('.konzilo-tree').bottom };
+          });
+          near(boxes.frame, boxes.pane, 'the field is as high as its pane');
+          assert.ok(boxes.under[0] >= boxes.view && boxes.under[0] - boxes.view <= 12, 'what is told stands right under the text');
+          near(boxes.under[1], boxes.bottom, 'and ends where the field does');
+          assert.ok(boxes.under[2] > 100 && boxes.under[2] <= boxes.pane / 2 + 1, `what is told has room, and at most half the field: ${boxes.under[2]}`);
+
+          // In Swedish.
+          await checked(page, TOLD, { language: 'sv' });
+          await toMarkdown(page);
+          await until(async () => assert.deepEqual([(await under(page)).where, (await under(page)).told.map((told) => told.buttons)], ['Rad 1, section', [['Ändra Surface till page', 'Ändra Surface till raised', 'Ta bort inställningen Surface'], ['Ta bort inställningen colour']]]));
+          await caretOn(page, 6);
+          assert.deepEqual([(await under(page)).none, (await under(page)).leads], ['Raden du står på har inget problem. Problem på sidan:', ['rad 1 (section)', 'rad 9 (stycke)']]);
+        });
+      });
+
+      test('puts a refusal right by its button, with the change in the text and the caret left in the block it mended, where what is still wrong goes on being told', async () => {
+        await withPage(async (page) => {
+          await checked(page, TOLD);
+          await toMarkdown(page);
+          const source = page.locator('.konzilo-tree-source');
+          await until(async () => assert.equal((await under(page)).told.length, 2));
+          // From a paragraph within the section, whose refusals are told there.
+          await caretOn(page, 2);
+          const asked = await page.evaluate(() => globalThis.structurePage.asked());
+          await act(page, 'Take out the setting colour').click();
+          const mended = ':::section{surface="loud"}\n\nFirst words.\n\n:::\n\nBetween.\n\n# A title';
+          assert.equal(await source.inputValue(), mended, 'the text holds the change');
+          assert.equal(await value(page), mended, 'and the field\'s owner is told it');
+          assert.equal(await page.evaluate(() => globalThis.structurePage.asked()), asked + 1, 'the refusals are asked for anew');
+          assert.equal(await caretLine(page), 0, 'the caret is on the line the mended block opens on');
+          assert.ok(await focused(page), 'in the text');
+          // What is still wrong with the block goes on being told, and its line is whole and red.
+          await until(async () => assert.deepEqual(await under(page), { where: 'Line 1, section', told: [VALUE_REFUSAL], none: null, leads: [] }));
+          assert.deepEqual((await drawnIn(page)).rules.map(({ path, refused, now, line, colour }) => [path, refused, now, line, colour]), [['0', true, true, 'solid', RED]]);
+
+          // The last of the block's put right: its line is the caret's blue, and the way to what the
+          // page still has stands under the text.
+          await act(page, 'Change Surface to raised').click();
+          const right = ':::section{surface="raised"}\n\nFirst words.\n\n:::\n\nBetween.\n\n# A title';
+          assert.equal(await source.inputValue(), right);
+          assert.equal(await caretLine(page), 0);
+          await until(async () => assert.deepEqual(await under(page), { where: null, told: [], none: 'The line you are on has no problem. Problems on the page:', leads: ['line 9 (paragraph)'] }));
+          assert.deepEqual((await drawnIn(page)).rules.map(({ path, refused, now, line, colour }) => [path, refused, now, line, colour]), [['0', false, true, 'solid', BLUE]]);
+
+          // The heading put on a level a heading takes: nothing is left to tell but the field's hint.
+          await page.locator('.konzilo-tree-told-leads button').click();
+          await act(page, 'Put the heading on level 2').click();
+          assert.equal(await value(page), ':::section{surface="raised"}\n\nFirst words.\n\n:::\n\nBetween.\n\n## A title');
+          assert.equal(await caretLine(page), 8);
+          await until(async () => assert.deepEqual(await under(page), { where: null, told: [], none: null, leads: [] }));
+          assert.equal(await page.locator('.konzilo-tree-band[data-refused], .konzilo-tree-rule[data-refused]').count(), 0);
+          assert.equal(await page.locator('.konzilo-tree-under .konzilo-tree-hint').count(), 1, 'the hint stays under the text');
+
+          // Back in the tree, the block the caret was left in is selected.
+          await toTree(page);
+          assert.equal(await page.locator('.konzilo-tree-row[data-selected="true"] .konzilo-tree-text').textContent(), 'A title');
+        });
+      });
+
+      test('stays as it is at a click on a block of the page that the body does not hold, and leaves a tree row\'s long text cut short with an ellipsis', async () => {
+        await withPage(async (page) => {
+          const long = `Long ${words(80)}`;
+          await open(page, `:::section\n\n## ${long}\n\n${long}\n\n:::`, { components, elements, pane: { width: 520, height: 600 } });
+          // Each row's text is cut where its row ends, with an ellipsis, on one line.
+          const cut = () => page.locator('.konzilo-tree-row .konzilo-tree-text').evaluateAll((texts) => texts.map((text) => {
+            const styles = getComputedStyle(text);
+            const row = text.closest('.konzilo-tree-row').getBoundingClientRect();
+            const box = text.getBoundingClientRect();
+            return { overflow: styles.textOverflow, hidden: styles.overflowX, space: styles.whiteSpace, display: styles.display, longer: text.scrollWidth > text.clientWidth, within: box.right <= row.right + 0.5, oneLine: box.height < 2 * parseFloat(styles.fontSize) };
+          }));
+          const CUT = { overflow: 'ellipsis', hidden: 'hidden', space: 'nowrap', display: 'block', longer: true, within: true, oneLine: true };
+          await page.locator('.konzilo-tree-caret').first().click();
+          assert.deepEqual(await cut(), [CUT, CUT, CUT]);
+
+          await toMarkdown(page);
+          const source = page.locator('.konzilo-tree-source');
+          await caretOn(page, 4);
+          const before = await source.evaluate((element) => [element.value, element.selectionStart, element.scrollTop]);
+          // The page shows a block the body no longer holds: a click on it changes nothing here.
+          await page.evaluate(() => globalThis.structurePage.pick('3'));
+          await page.evaluate(() => globalThis.structurePage.pick('0.7'));
+          assert.equal(await source.count(), 1, 'still the Markdown');
+          assert.equal(await page.locator('.konzilo-tree-modes button').nth(1).getAttribute('aria-pressed'), 'true');
+          assert.equal(await page.locator('.konzilo-tree').getAttribute('data-mode'), 'markdown');
+          assert.deepEqual(await source.evaluate((element) => [element.value, element.selectionStart, element.scrollTop]), before, 'the text, the caret and what is in sight as they were');
+          assert.equal(await page.locator('.konzilo-tree-problem').count(), 0);
+          // A click on a block it holds leads to the tree, where the rows are cut as before.
+          await page.evaluate(() => globalThis.structurePage.pick('0.1'));
+          assert.equal(await source.count(), 0, 'the tree is shown');
+          assert.equal(await page.locator('.konzilo-tree-leaf[data-selected="true"]').getAttribute('data-kind'), 'paragraph');
+          assert.deepEqual(await cut(), [CUT, CUT, CUT]);
         });
       });
     });

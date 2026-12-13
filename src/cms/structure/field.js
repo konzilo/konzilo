@@ -5,11 +5,13 @@
 // block selected in the tree, and the block the caret is in is selected back in the tree. The
 // value is Markdown, so Sveltia saves it as it saves any field.
 //
-// The tree marks what the site refuses of the body, from the editor's one list of the open form's
-// refusals (form-refusals/list.js): a red line round the block a refusal is about and round the
-// component the page marks for it, a mark on the block's row, and in the block's form each
-// refusal in full, at the setting it is about, with a button for each act that puts it right
-// (refused.js, refusal-told.js, acts.js).
+// Both views mark what the site refuses of the body, from the editor's one list of the open
+// form's refusals (form-refusals/list.js). The tree: a red line round the block a refusal is
+// about and round the component the page marks for it, a mark on the block's row, and in the
+// block's form each refusal in full, at the setting it is about, with a button for each act that
+// puts it right (refused.js, refusal-told.js, acts.js). The Markdown: a red line down the side of
+// a refused directive and a band behind a refused block (refused-lines.js), and under the text
+// the refusals of the block the caret is in, told as a form tells them, with the same buttons.
 
 import { withComponents } from '../../format/components.js';
 import rules from '../../format/rules.json' with { type: 'json' };
@@ -22,10 +24,10 @@ import { interfaceLanguage, say } from '../interface-language.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { tellSelected } from '../preview/selected.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
-import { blockOf, doAct, newBlock } from './acts.js';
+import { blockOf, bodyAfter, doAct, newBlock } from './acts.js';
 import { followPane, keepWrapping, mountMarkdownView, wrapsLines } from './markdown.js';
 import { everyNode, nodeAt, parentOf, parseBody, pathTo, placeBlock, setAttribute, setLevel, summaryOf, writeBody } from './model.js';
-import { refusalTold, rowMark } from './refusal-told.js';
+import { refusalTold, rowMark, toldUnder } from './refusal-told.js';
 import { refusedIn } from './refused.js';
 import './field.css';
 
@@ -274,6 +276,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   // refusal that comes or goes while a form is written in leaves the form as it is: the line
   // round a row, the mark on it, and the selected block's refusals in its form (refused.js).
   const drawRefused = () => {
+    if (mode === 'markdown') markdown?.view.draw();
     if (mode !== 'tree') return;
     const refused = refusedIn(root, { refusals: refusalsHere(), marked: markedHere(), open, selected });
     for (const [node, { item, row }] of drawn) {
@@ -661,22 +664,91 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   };
 
   // The Markdown view lives for as long as it is shown, so that its caret and what it has scrolled
-  // to stay where they are while the field draws its top again.
+  // to stay where they are while the field draws its top again: `view`, with `told`, the place
+  // under its text for a block's refusals, and `does`, what the buttons there do.
   let markdown = null;
   const leaveMarkdown = () => {
     markdown?.unfollow();
     markdown?.view.destroy();
     markdown = null;
   };
+  // The block at a path of the Markdown's, shown there: the caret on the line it opens on, and the
+  // block brought into sight on the page.
+  const showWritten = (place, more) => {
+    markdown.view.putCaret(place, more);
+    globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: place, text: '', locale: paneLocaleOf(frame) } }));
+  };
+  // An act of a refusal's, done by its button under the Markdown's text: to the text as it stands,
+  // which is then written as the tree writes it, and the refusals are asked for anew. The caret is
+  // left in the text, on the line the block the refusal stands on opens on, so that what is still
+  // wrong with that block goes on being told.
+  const pressWritten = (act, refusal, block) => {
+    const text = bodyAfter(value, act, tools);
+    if (text === null) {
+      markdown.view.draw();
+      return;
+    }
+    value = text;
+    ownValue = text;
+    markdown.view.setValue(text);
+    changed(text);
+    openRefusals.again();
+    markdown.view.putCaret(block.key, { middle: false });
+  };
+  // The text read as a tree, or null where it cannot be, kept for as long as the text stands.
+  let read = null;
+  const treeOf = (text) => {
+    if (read?.text !== text) {
+      read = { text, root: null };
+      try {
+        read.root = parseBody(text);
+      } catch {
+        // No tree, then: a refusal is told with no button, and a block has the label its line gives.
+      }
+    }
+    return read.root;
+  };
+  // What stands under the Markdown's text, above the field's hint: the refusals of the innermost
+  // refused block the caret's line is in, or, where it is in none, the way to each block of the
+  // page that has one (refusal-told.js). It is drawn again only where it says or does something
+  // else, so that it is read out once, and a button of it that has the focus keeps it, or hands
+  // it to the text where the button is gone.
+  const tellWritten = () => {
+    const { view, told } = markdown;
+    const marks = view.marks();
+    const here = marks.at(view.line());
+    const tree = treeOf(value);
+    // A block's label as its row in the tree has it, or as its line says where the text is no tree.
+    const label = (block) => {
+      const node = tree ? nodeAt(tree, block.path) : block.kind === 'text' ? null : block;
+      return node ? labelOf(node) : null;
+    };
+    const next = toldUnder({ told: here, stands: marks.stands, root: tree ?? parseBody(''), tools, about, label, press: pressWritten, lead: (block) => showWritten(block.key) });
+    // What its buttons do, beside what it shows: each refusal told with its acts, and each block
+    // led to.
+    const does = JSON.stringify(here ? [here.block.key, here.refusals] : marks.stands.map(({ block }) => block.key));
+    const before = [...told.children];
+    if (does === markdown.does && next.length === before.length && next.every((part, at) => part.isEqualNode(before[at]))) return;
+    markdown.does = does;
+    const seen = view.caretSeen();
+    const focused = [...told.querySelectorAll('button')].indexOf(document.activeElement);
+    told.replaceChildren(...next);
+    if (focused !== -1) (told.querySelectorAll('button')[focused] ?? view.textarea).focus({ preventScroll: true });
+    // What is told takes its room from the text, so the caret's line is kept in sight.
+    if (seen) view.seeCaret();
+  };
   const showMarkdown = () => {
-    const view = mountMarkdownView({ value, wrap: wrapsLines(), label: say('structure.markdownLabel'), changed: (next) => {
+    const view = mountMarkdownView({ value, wrap: wrapsLines(), label: say('structure.markdownLabel'), refused: () => ({ refusals: refusalsHere(), marked: markedHere() }), drawn: () => {
+      if (markdown) tellWritten();
+    }, changed: (next) => {
       value = next;
       ownValue = next;
       changed(next);
     } });
-    view.under.append(el('p', { class: 'konzilo-tree-hint' }, say('structure.markdownHint')));
+    const told = el('div', { class: 'konzilo-tree-told', 'aria-live': 'polite' });
+    view.under.append(told, el('p', { class: 'konzilo-tree-hint' }, say('structure.markdownHint')));
     frame.replaceChildren(view.element, view.under);
-    markdown = { view, unfollow: followPane(frame) };
+    markdown = { view, told, does: null, unfollow: followPane(frame) };
   };
   // The node at a path, or the nearest above it that the tree has.
   const nodeNear = (path) => {
@@ -766,21 +838,19 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   // on a site in several languages, in the field of the language the preview shows alone.
   const picked = ({ detail }) => {
     if (!frame.isConnected || !forPaneOf(frame, detail.locale)) return;
-    // What was written as Markdown is read first, and a text that cannot be read as a tree stays
-    // as Markdown.
-    const wasMarkdown = mode === 'markdown';
-    if (wasMarkdown && !toTree()) {
-      render();
-      return;
+    const steps = String(detail.path ?? detail.block).split('.').map(Number);
+    // While the Markdown is shown, what is written there is read first, and the field stays as it
+    // is where that holds no such block, the page being of another body, or cannot be read as a
+    // tree.
+    if (mode === 'markdown') {
+      const written = treeOf(value);
+      if (!written || !nodeAt(written, steps) || !toTree()) return;
     }
     // The page counts blocks by what is written, so the tree splits what a text holds first.
     for (const clean of cleanups.splice(0)) clean();
     settle(root);
-    const node = nodeAt(root, String(detail.path ?? detail.block).split('.').map(Number));
-    if (!node) {
-      if (wasMarkdown) render();
-      return;
-    }
+    const node = nodeAt(root, steps);
+    if (!node) return;
     mode = 'tree';
     select(node, { focus: false, show: false });
     frame.querySelector('.konzilo-tree-row[data-selected="true"]')?.scrollIntoView({ block: 'center' });
@@ -800,10 +870,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     event.preventDefault();
     if (mode === 'markdown') {
       if (place === null) caretAtLine(markdown.view.textarea, line);
-      else {
-        markdown.view.putCaret(place);
-        globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: place, text: '', locale: paneLocaleOf(frame) } }));
-      }
+      else showWritten(place);
       return;
     }
     // A refusal counts blocks by what is written, so the tree splits what a text holds first.
