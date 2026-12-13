@@ -19,7 +19,7 @@ import { siteComponents } from '../body/components.js';
 import { labelInPhrase } from '../../catalogues.js';
 import { forPaneOf, paneLocaleOf } from '../form-language.js';
 import { caretAtLine } from '../form-refusals/caret.js';
-import { LEAD_EVENT, openRefusals } from '../form-refusals/list.js';
+import { LEAD_EVENT, nearestAbove, openRefusals } from '../form-refusals/list.js';
 import { interfaceLanguage, say } from '../interface-language.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { tellSelected } from '../preview/selected.js';
@@ -677,9 +677,9 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   };
   // The block at a path of the Markdown's, shown there: the caret on the line it opens on, and the
   // block brought into sight on the page.
-  const showWritten = (place) => {
-    markdown.view.putCaret(place);
-    globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: place, text: '', locale: paneLocaleOf(frame) } }));
+  const showWritten = (path) => {
+    markdown.view.putCaret(path);
+    globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path, text: '', locale: paneLocaleOf(frame) } }));
   };
   // An act of a refusal's, done by its button under the Markdown's text: to the text as it stands,
   // which is then written as the tree writes it, and the refusals are asked for anew. The caret is
@@ -757,13 +757,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     markdown = { view, told, does: null, text: null, unfollow: followPane(frame) };
   };
   // The node at a path, or the nearest above it that the tree has.
-  const nodeNear = (path) => {
-    for (let length = path.length; length > 0; length -= 1) {
-      const node = nodeAt(root, path.slice(0, length));
-      if (node) return node;
-    }
-    return null;
-  };
+  const nodeNear = (path) => nearestAbove(path, (steps) => nodeAt(root, steps));
   // From the Markdown to the tree, where the text can be read as one, with the block the caret was
   // in selected. Where it cannot, the Markdown stays as it is, and the field says why.
   const toTree = () => {
@@ -870,18 +864,18 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   // line the refusal is about where it stands on no block of the tree's. The page shows the block
   // too.
   const led = (event) => {
-    const { locale, place, line } = event.detail;
+    const { locale, path, line } = event.detail;
     if (!frame.isConnected || !forPaneOf(frame, locale)) return;
     event.preventDefault();
     if (mode === 'markdown') {
-      if (place === null) caretAtLine(markdown.view.textarea, line);
-      else showWritten(place);
+      if (path === null) caretAtLine(markdown.view.textarea, line);
+      else showWritten(path);
       return;
     }
     // A refusal counts blocks by what is written, so the tree splits what a text holds first.
     for (const clean of cleanups.splice(0)) clean();
     settle(root);
-    const node = place === null ? null : nodeNear(place.split('.').map(Number));
+    const node = path === null ? null : nodeNear(path.split('.').map(Number));
     if (node === null) frame.scrollIntoView({ block: 'nearest' });
     else select(node);
   };

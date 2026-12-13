@@ -77,7 +77,7 @@
 .konzilo-tree-box[data-refused] { border-color: transparent; }
 .konzilo-tree-box[data-refused="whole"] { box-shadow: 0 0 0 4px rgb(197 48 48 / 0.22); }
 .konzilo-tree-leaf[data-refused="whole"] > .konzilo-tree-row { box-shadow: none; }
-/* The mark on the row: the sign of a problem and its short name, cut short where the row has no
+/* The mark on the row: the sign of a refusal and its short name, cut short where the row has no
    room for it. */
 .konzilo-tree-mark { flex: 0 1 auto; min-width: 0; max-width: 55%; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 5px; border: 1px solid var(--sui-error-border-color, #cf222e); border-radius: 999px; background: var(--sui-error-background-color, #fff5f3); color: var(--sui-error-foreground-color, #a12424); font-size: 12px; font-weight: 600; line-height: 1.5; }
 .konzilo-tree-mark-sign { flex: none; display: inline-flex; }

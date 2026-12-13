@@ -122,6 +122,15 @@ describe('a block added at its place', () => {
     assert.equal(newBlock('section', TOOLS).kind, 'container');
     assert.equal(newBlock('image', TOOLS), null);
   });
+
+  test('makes a new heading on the third level, or the nearest one a heading takes, the higher of two as near', () => {
+    const level = (levels) => newBlock('heading', { ...TOOLS, levels }).level;
+    assert.equal(level([2, 3, 4, 5, 6]), 3);
+    assert.equal(level([4, 5, 6]), 4);
+    assert.equal(level([2]), 2);
+    assert.equal(level([2, 4]), 2);
+    assert.equal(level([]), 3);
+  });
 });
 
 describe('a mark taken out of a text', () => {

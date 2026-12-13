@@ -8,16 +8,14 @@
 
 import { forPaneOf, paneLocaleOf } from '../form-language.js';
 import { caretAtLine } from '../form-refusals/caret.js';
-import { LEAD_EVENT } from '../form-refusals/list.js';
+import { LEAD_EVENT, nearestAbove } from '../form-refusals/list.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
 import { blockByPath, bodyBlocks } from './place.js';
-import { tellPreview } from './tell.js';
+import { SHOWN_TEXT, tellPreview } from './tell.js';
 import { tellSelected } from '../preview/selected.js';
 
 const RING_FOR = 1600;
-// As much of a block's text as the preview is told of it by (tell.js).
-const SHOWN_TEXT = 300;
 
 // A frame around `block` for a moment, drawn in `frame`, outside the editor's document.
 function ring(frame, block) {
@@ -318,21 +316,19 @@ export function mountBodyField(host, { value: given, changed, elements, directiv
   // in the Markdown, with the focus in the text, and the page shows the block too. A field that
   // is still loading shows nothing, and is asked again.
   const led = (event) => {
-    const { locale, place, line } = event.detail;
+    const { locale, path, line } = event.detail;
     if (!frame.isConnected || !forPaneOf(frame, locale)) return;
-    const onThePage = (path, text) => globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path, text: text.slice(0, SHOWN_TEXT), locale: paneLocaleOf(frame) } }));
+    const onThePage = (shown, text) => globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: shown, text: text.slice(0, SHOWN_TEXT), locale: paneLocaleOf(frame) } }));
     if (mode === 'markdown') {
       event.preventDefault();
       caretAtLine(source, line);
-      if (place !== null) onThePage(place, '');
+      if (path !== null) onThePage(path, '');
       return;
     }
     if (mode !== 'editor' || editor === null) return;
     event.preventDefault();
     // The block, or the nearest block above it that the editor holds.
-    const steps = place === null ? [] : place.split('.');
-    let block = null;
-    for (let depth = steps.length; depth > 0 && block === null; depth -= 1) block = editor.caretIn(steps.slice(0, depth).join('.'));
+    const block = path === null ? null : nearestAbove(path.split('.'), (steps) => editor.caretIn(steps.join('.')));
     if (block === null) frame.scrollIntoView({ block: 'nearest' });
     else {
       onThePage(block.path, block.text);

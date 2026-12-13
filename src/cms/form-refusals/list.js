@@ -26,27 +26,48 @@
 // paint may import it: the early check is handed in.
 
 import { british } from '../../refusals.js';
+import { markOfPath } from '../preview/marked-blocks.js';
 
 // How long a Save waits for the preview's answer to the draft as it stands: longer than a draft
 // takes to be answered on a small site, and short enough that a preview that never answers
 // holds a Save up no longer than the save itself takes.
 export const SETTLES_WITHIN = 3000;
 
+// A block's path is written in two ways, and each has its name. A refusal's `block.path`, an
+// act's `path` and the `path` of a block the page marks count each step from 1, as the body check
+// does (format/body.js): `2.1` is the first block in the second. The block's mark counts each
+// step from 0, as the page marks its blocks and a field counts its own: `1.0` is the same block
+// (preview/marked-blocks.js), and is the `key` of the block as it is written
+// (structure/block-lines.js). An event that names a block names it by its mark, as `detail.path`:
+// this one, and those a field tells the preview by (SHOW_EVENT and SELECTED_EVENT,
+// preview/paths.js).
+//
 // What the count beside Save asks a field by, to show the block a refusal stands on, on the
 // editor's window: a CustomEvent, which may be cancelled, whose `detail` is
-// { refusal, locale, path, place, line }: the refusal as the list holds it, the language of its
-// body, its block's path from 1, the same path as the page's block marks and the fields count it,
-// from 0 (blockPlace()), or null, and the line of the body it is about. The field of that
-// language that holds the body shows the block in the view it has open and calls
-// `preventDefault()`, which tells the count that the block is shown.
+// { refusal, locale, path, line }: the refusal as the list holds it, the language of its body,
+// its block's mark (blockMark()), or null where it stands on no block of the page's, and the line
+// of the body it is about. The field of that language that holds the body shows the block in the
+// view it has open and calls `preventDefault()`, which tells the count that the block is shown.
 export const LEAD_EVENT = 'konzilo-refusal-lead';
 
-// A block's path as the page's block marks and the fields count it, each step from 0, of a path
-// as a refusal has it, each step from 1: `2.1` is `1.0`. Null for what is no block of the page's,
-// as a footnote's text is.
-export const blockPlace = (path) => (/^\d+(?:\.\d+)*$/.test(String(path)) ? String(path).split('.').map((step) => Number(step) - 1).join('.') : null);
+const PATH = /^\d+(?:\.\d+)*$/;
 
-// A problem of the early check's (format/body.js) as the list holds a refusal.
+// The mark of the block a refusal stands on, by the refusal's path: `2.1` gives `1.0`. Null for
+// what is no block of the page's, as a footnote's text is.
+export const blockMark = (path) => (typeof path === 'string' && PATH.test(path) ? markOfPath(path) : null);
+
+// What `found(steps)` gives for the block at a path, or for the nearest block above it that it
+// gives anything for, as a table for its cell; null where it gives nothing all the way up.
+// `steps`: the path's steps, the outermost first, handed on as they are.
+export function nearestAbove(steps, found) {
+  for (let depth = steps.length; depth > 0; depth -= 1) {
+    const block = found(steps.slice(0, depth));
+    if (block) return block;
+  }
+  return null;
+}
+
+// A refusal as the early check gives one (format/body.js), as the list holds one.
 const ofCheck = ({ path, name, label, line, reason, attribute, written, acts }) => ({
   field: null,
   block: { path, name, ...(label === undefined ? {} : { label }) },
@@ -103,11 +124,12 @@ export function refusalsList({ limit = SETTLES_WITHIN, later = (work, ms) => set
   // or null where no preview answers for the language, or none has within the limit.
   const answerTo = (locale, body) => new Promise((resolve) => {
     let timer = null;
+    let timedOut = false;
     const settle = () => {
       const exact = [...previews].find((preview) => preview.live && preview.answer?.locale === locale && preview.answer.body === body);
       // A preview that has answered nothing yet may be this language's.
       const may = [...previews].some((preview) => preview.live && (preview.answer === null || preview.answer.locale === locale));
-      if (!exact && may && timer !== undefined) return false;
+      if (!exact && may && !timedOut) return false;
       waiting.delete(settle);
       cancel(timer);
       resolve(exact ? exact.answer.refusals : null);
@@ -116,7 +138,7 @@ export function refusalsList({ limit = SETTLES_WITHIN, later = (work, ms) => set
     if (settle()) return;
     waiting.add(settle);
     timer = later(() => {
-      timer = undefined;
+      timedOut = true;
       settle();
     }, limit);
     for (const preview of [...previews]) if (preview.live && (preview.answer === null || preview.answer.locale === locale)) preview.hurry?.();
@@ -124,7 +146,7 @@ export function refusalsList({ limit = SETTLES_WITHIN, later = (work, ms) => set
 
   return {
     // The open form's bodies as they stand, `bodies`, each { locale, body }, in the form's order,
-    // with the early check of one, `check(body)`, which gives its problems as the body check does,
+    // with the early check of one, `check(body)`, which gives its refusals as the body check does,
     // or null where it could not run; or null, where no form with a body is open. Told again
     // whenever a body may have changed: only a body that has is checked anew.
     form(form) {

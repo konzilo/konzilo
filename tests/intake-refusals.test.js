@@ -843,6 +843,8 @@ test('a refusal in the body is told in three parts in each interface language, b
   // The parts fill a value as the sentence does: a label by language, a list in the language's own words.
   const [form] = inArticle('::form{name="order"}').refusals;
   assert.equal(partsIn('sv', form).what, 'Webbplatsen har inget formulär som heter ”order”. Den har ”contact” och ”booking”.');
+  // A short name in Swedish says who does not take a thing, which a bare passive does not.
+  assert.equal(partsIn('sv', alsoInBodies['document-kind']()).short, 'Dokument av en typ webbplatsen inte tar emot');
 });
 
 // A refusal or a warning that names a language names it as an editor meets it, in each interface

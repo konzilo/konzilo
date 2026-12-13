@@ -146,7 +146,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Kept block**: A block in the Crepe field holding an element it has no form of yet, or one its post type does not take, as its own bytes, shown as source and moved whole. _Avoid_: protected block, raw block.
 
-**Early check**: The body check in the browser, in the Crepe field, behind the count of a page's problems beside Save where the live preview gives no answer, and at Save, by Sätteri's WebAssembly build. It runs no check of a site's own. The intake remains the check that counts. _Avoid_: client-side validation.
+**Early check**: The body check in the browser, in the Crepe field, behind the count of a page's refusals beside Save where the live preview gives no answer, and at Save, by Sätteri's WebAssembly build. It runs no check of a site's own. The intake remains the check that counts. _Avoid_: client-side validation.
 
 **Intake**: The program that reads the source files, checks each file and the whole set, and writes the content files or refuses. _Avoid_: converter, serializer, gate.
 

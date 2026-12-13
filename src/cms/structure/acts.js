@@ -12,8 +12,12 @@
 // interface language. `setting(node, attribute)`: a directive's setting as it is declared, or
 // nothing where it is not, whose value by default the directive is written without.
 
-import { nearestLevel, parseBody, placeBlock, setAttribute, setLevel, writeBody } from './model.js';
+import { nearestLevel } from '../../format/acts.js';
+import { parseBody, placeBlock, setAttribute, setLevel, writeBody } from './model.js';
 import { unmarked } from './unmark.js';
+
+// The level a new heading is made on, or the nearest to it that a heading takes.
+const NEW_HEADING_LEVEL = 3;
 
 // The node of the block at a refusal's path, `2.1` the first block in the second, or null where
 // the tree holds none exactly there.
@@ -30,7 +34,7 @@ export function blockOf(root, path) {
 // is chosen from the library.
 export function newBlock(element, { components = {}, levels = [], words = {} } = {}) {
   if (element === 'paragraph') return { kind: 'paragraph', text: words.text ?? '' };
-  if (element === 'heading') return { kind: 'heading', level: nearestLevel(levels), text: words.heading ?? '' };
+  if (element === 'heading') return { kind: 'heading', level: nearestLevel(levels, NEW_HEADING_LEVEL), text: words.heading ?? '' };
   if (element === 'list') return { kind: 'list', ordered: false, children: [{ kind: 'item', text: words.item ?? '' }] };
   const component = Object.values(components).find((one) => one.element === element);
   if (!component) return null;

@@ -32,7 +32,8 @@ export const STOPPED_MESSAGE = 'konzilo-preview-stopped';
 export const PLACE_MESSAGE = 'konzilo-preview-place';
 export const PLACE_EVENT = 'konzilo-preview-place';
 // What a field tells the preview of the block it shows, and what the pane tells the page of it:
-// `path`, the block's place among the body's blocks and within them, and `text`, its text.
+// `path`, the block's place among the body's blocks and within them, each step counted from 0 as
+// the page marks its blocks, `1.0` the first block in the second, and `text`, its text.
 export const SHOW_EVENT = 'konzilo-preview-show';
 export const SHOW_MESSAGE = 'konzilo-preview-show';
 // What a field tells the preview of the block selected in it, and what the pane tells the page of

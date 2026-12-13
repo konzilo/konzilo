@@ -19,7 +19,7 @@ import { useComponents } from '../../../src/cms/body/components.js';
 import { blockAt, bodyBlocks } from '../../../src/cms/body/place.js';
 import { mountBodyField } from '../../../src/cms/body/field.js';
 import { tellPreview } from '../../../src/cms/body/tell.js';
-import { problemsOf } from '../../../src/cms/body/pre-save.js';
+import { earlyRefusalsOf } from '../../../src/cms/body/pre-save.js';
 import { openRefusals } from '../../../src/cms/form-refusals/list.js';
 import { useInterfaceLanguage } from '../../../src/cms/interface-language.js';
 import { mountStructureField } from '../../../src/cms/structure/field.js';
@@ -547,7 +547,7 @@ globalThis.structurePage = {
     const changes = [];
     const body = { elements, forms: FORMS, editable: EDITABLE };
     const listed = (text) => {
-      if (checked) openRefusals.form({ bodies: [{ locale: null, body: text }], check: (one) => problemsOf(one, body) });
+      if (checked) openRefusals.form({ bodies: [{ locale: null, body: text }], check: (one) => earlyRefusalsOf(one, body) });
     };
     const told = (next) => {
       changes.push(next);

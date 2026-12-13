@@ -5,7 +5,7 @@
 // its body, and a field Sveltia has not drawn yet, which it does only once the field is in
 // sight, is brought into sight and asked again.
 
-import { blockPlace, LEAD_EVENT } from './list.js';
+import { blockMark, LEAD_EVENT } from './list.js';
 
 // How often, and how many times, a field not drawn yet is asked again.
 const ASKS_EVERY = 100;
@@ -41,21 +41,21 @@ export function blockAfter(blocks, last) {
 export function leader({ refusals, target = globalThis, fieldOf, later = (work, ms) => setTimeout(work, ms) }) {
   let last = null;
 
-  // Whether a field showed the block.
-  const asked = (block) => !target.dispatchEvent(new CustomEvent(LEAD_EVENT, {
+  // Whether a field showed the block, asked to by the event.
+  const fieldShowed = (block) => !target.dispatchEvent(new CustomEvent(LEAD_EVENT, {
     cancelable: true,
-    detail: { refusal: block.refusals[0], locale: block.locale, path: block.path, place: blockPlace(block.path), line: block.line },
+    detail: { refusal: block.refusals[0], locale: block.locale, path: blockMark(block.path), line: block.line },
   }));
 
   const shown = (block) => {
-    if (asked(block)) return true;
+    if (fieldShowed(block)) return true;
     const place = fieldOf(block.locale);
     if (!place) return false;
     place.scrollIntoView({ block: 'start' });
     let left = ASKS_AT_MOST;
     const again = () => {
       left -= 1;
-      if (last !== block || asked(block) || left === 0) return;
+      if (last !== block || fieldShowed(block) || left === 0) return;
       later(again, ASKS_EVERY);
     };
     later(again, ASKS_EVERY);

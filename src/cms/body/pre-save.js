@@ -3,7 +3,7 @@
 // to each, and where the preview gives none, the intake's own check in the browser, the early
 // check. A post whose status is a draft is saved whatever its page's refusals. One published or
 // scheduled is stopped while its page has any: a thrown error stops the save, with how many there
-// are in the count's words, how to go on, and each refusal in the interface language, each named
+// are, how to go on, and each refusal in the interface language, each named
 // by its language on a site in several, the main language's too, and the draft stays in the form.
 // On such a site each language has a status of its own, and only a language that is published or
 // scheduled stops the save. The intake remains the check that counts, so a check that could not
@@ -17,9 +17,9 @@ import { postValues } from '../groups/values.js';
 import { say } from '../interface-language.js';
 import { aboutLanguage, reasonShown } from '../refusals.js';
 
-// The early check's problems of one body, as the body check gives them (format/body.js), or null
+// The early check's refusals of one body, as the body check gives them (format/body.js), or null
 // where the check could not run. `body`: the type's body, as the configuration has it.
-export async function problemsOf(text, body) {
+export async function earlyRefusalsOf(text, body) {
   const reader = await loadReader();
   if (!reader) return null;
   const formula = takesFormulas(body.elements) ? await loadFormulas() : null;
@@ -55,7 +55,7 @@ const languagesOf = (entry, i18n) => {
 export async function refusalAtSave(entry, body, list = openRefusals) {
   const going = languagesOf(entry, body.i18n ?? null).filter(({ status }) => status === PUBLISHED || status === SCHEDULED);
   if (going.length === 0) return null;
-  const settled = await list.settled(going.map(({ locale, body: text }) => ({ locale, body: text })), (text) => problemsOf(text, body));
+  const settled = await list.settled(going.map(({ locale, body: text }) => ({ locale, body: text })), (text) => earlyRefusalsOf(text, body));
   const lines = settled.flatMap(({ locale, refusals }) => refusals.map((refusal) => aboutLanguage(locale, `${say('body.block', { path: refusal.block.path })}: ${reasonShown(refusal)}`)));
   if (lines.length === 0) return null;
   const draft = say('form.draft');

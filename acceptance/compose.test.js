@@ -1076,7 +1076,7 @@ describe('a site in Compose', () => {
         await page.getByRole('button', { name: 'Save', exact: true }).click();
 
         const dialog = page.getByRole('alertdialog');
-        await dialog.getByText('1 problem on the page, so the site cannot publish it, and nothing has been saved').waitFor();
+        await dialog.getByText('The page has 1 problem, so the site cannot publish it, and nothing has been saved').waitFor();
         await dialog.getByText('level 1', { exact: false }).waitFor();
         assert.equal(await dialog.getByText('Please try again later').count(), 0);
         assert.equal((await lastCommit(path)).sha, before.sha, 'no commit');

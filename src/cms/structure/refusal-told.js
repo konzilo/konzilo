@@ -8,7 +8,7 @@ import { interfaceLanguage, say } from '../interface-language.js';
 import { partsShown } from '../refusals.js';
 import { blockOf, canDo } from './acts.js';
 
-// The sign of a problem, as the page's own mark has it: a red triangle, which says nothing to a
+// The sign of a refusal, as the page's own mark has it: a red triangle, which says nothing to a
 // screen reader, since the words beside it do.
 const SIGN = '<svg viewBox="0 0 16 16" width="16" height="16" focusable="false"><path d="M8 1.5 15 14H1z" fill="#c53030"/><path d="M8 6v4M8 11.7v.3" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
 
@@ -63,9 +63,9 @@ export function refusalTold(refusal, { root, tools = {}, about = {}, press = () 
     })));
 }
 
-// The mark on a block's row for the refusals it stands for, as an element: the sign of a problem
-// and, in words, the short name of the one refusal, or how many problems they are where they are
-// more than one, or one with no short name. Its `data-count` is how many it stands for, so that
+// The mark on a block's row for the refusals it stands for, as an element: the sign of a refusal
+// and, in words, the short name of the one refusal, or how many they are where they are more
+// than one, or one with no short name. Its `data-count` is how many it stands for, so that
 // the marks of a field add up to the count beside Save, and its title has its words where the row
 // cuts them short.
 export function rowMark(refusals, { document = globalThis.document } = {}) {
@@ -84,7 +84,7 @@ export function rowMark(refusals, { document = globalThis.document } = {}) {
 // What stands under the Markdown's text, as the elements of it, none where there is nothing to
 // tell. Where the caret's line is in a refused block: the line that block opens on with the
 // block's label, and each of its refusals in full, as the tree's form tells them. Where it is in
-// none and the page has refusals: that the line has no problem, and a way to each block that has
+// none and the page has refusals: that the line has none, and a way to each block that has
 // one, a button named by the line the block opens on and its label.
 //
 // `told`: the block whose refusals are told, { block, refusals }, or null. `stands`: every block

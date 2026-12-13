@@ -11,7 +11,9 @@ import { tellSelected } from '../preview/selected.js';
 import { blocksWithin, bodyBlocks } from './place.js';
 
 const KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']);
-const TEXT = 300;
+// As much of a block's text as the preview is told of it by, which is enough for the page to find
+// the block by.
+export const SHOWN_TEXT = 300;
 const told = new WeakMap();
 
 const isList = (node) => node.firstChild?.type.name === 'list_item';
@@ -61,7 +63,7 @@ export function tellPreview(view, event, locale = null) {
   if (!block) return null;
   if (event.type !== 'click' && told.get(view) === block.path) return null;
   told.set(view, block.path);
-  globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: block.path, text: block.text.slice(0, TEXT), locale } }));
+  globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: block.path, text: block.text.slice(0, SHOWN_TEXT), locale } }));
   tellSelected(block.path, locale);
   return block;
 }

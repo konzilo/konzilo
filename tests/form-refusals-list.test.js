@@ -6,18 +6,18 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { blockPlace, refusalsList, SETTLES_WITHIN } from '../src/cms/form-refusals/list.js';
+import { blockMark, nearestAbove, refusalsList, SETTLES_WITHIN } from '../src/cms/form-refusals/list.js';
 import { answersInto } from '../src/cms/preview/answers.js';
 
-// A problem as the early check gives one (format/body.js).
-const problem = (path, line, more = {}) => ({ path, name: 'section', line, reason: { name: 'refusal.directive-value', values: { attribute: 'surface', value: 'loud' } }, ...more });
+// A refusal as the early check gives one (format/body.js).
+const refused = (path, line, more = {}) => ({ path, name: 'section', line, reason: { name: 'refusal.directive-value', values: { attribute: 'surface', value: 'loud' } }, ...more });
 // A refusal as the live preview answers a draft with one (preview/runner.js).
 const answered = (path, line, more = {}) => ({ field: null, block: { path, name: 'section' }, line, reason: 'A section holds a heading.', ...more });
 
 const settled = () => new Promise((resolve) => {
   setTimeout(resolve, 0);
 });
-// A check that gives each body's problems as `byBody` has them, and counts how often it ran.
+// A check that gives each body's refusals as `byBody` has them, and counts how often it ran.
 const checking = (byBody) => {
   const check = async (body) => {
     check.ran.push(body);
@@ -41,7 +41,7 @@ describe('the open form\'s list of refusals', () => {
     const list = refusalsList();
     const told = [];
     list.watch(() => told.push(list.refusals().length));
-    list.form({ bodies: [{ locale: null, body: 'A' }], check: checking({ A: [problem('3', 9, { attribute: 'surface', written: { line: 9, column: 12, length: 14 }, acts: [{ act: 'unset', path: '3', attribute: 'surface' }] }), problem('1', 2, { reason: 'A site\'s own words.', label: { en: 'Band', sv: 'Band' } })] }) });
+    list.form({ bodies: [{ locale: null, body: 'A' }], check: checking({ A: [refused('3', 9, { attribute: 'surface', written: { line: 9, column: 12, length: 14 }, acts: [{ act: 'unset', path: '3', attribute: 'surface' }] }), refused('1', 2, { reason: 'A site\'s own words.', label: { en: 'Band', sv: 'Band' } })] }) });
     assert.deepEqual(list.refusals(), [], 'none until the check has answered');
     await settled();
     assert.deepEqual(list.refusals(), [
@@ -65,7 +65,7 @@ describe('the open form\'s list of refusals', () => {
 
   test('holds what the preview answered the draft with, a site\'s own reasons among them, and no refusal that stands on no block', async () => {
     const list = refusalsList();
-    list.form({ bodies: [{ locale: null, body: 'A' }], check: checking({ A: [problem('3', 9)] }) });
+    list.form({ bodies: [{ locale: null, body: 'A' }], check: checking({ A: [refused('3', 9)] }) });
     await settled();
     const preview = list.preview();
     assert.deepEqual(list.refusals().map((one) => one.block.path), ['3'], 'the early check\'s until the preview has answered');
@@ -80,7 +80,7 @@ describe('the open form\'s list of refusals', () => {
     const list = refusalsList();
     const told = [];
     list.watch(() => told.push(list.marked().length));
-    list.form({ bodies: [{ locale: 'en-GB', body: 'English' }, { locale: 'sv-SE', body: 'Svenska' }], check: checking({ English: [problem('2.1', 4)], Svenska: [] }) });
+    list.form({ bodies: [{ locale: 'en-GB', body: 'English' }, { locale: 'sv-SE', body: 'Svenska' }], check: checking({ English: [refused('2.1', 4)], Svenska: [] }) });
     await settled();
     assert.deepEqual(list.marked(), [], 'the early check says nothing of the page');
     const preview = list.preview();
@@ -100,7 +100,7 @@ describe('the open form\'s list of refusals', () => {
 
   test('keeps the preview\'s last answer while a newer body waits for its own, and goes by the early check once the preview is off or gone', async () => {
     const list = refusalsList();
-    const check = checking({ A: [problem('3', 9)], B: [] });
+    const check = checking({ A: [refused('3', 9)], B: [] });
     list.form({ bodies: [{ locale: null, body: 'A' }], check });
     const preview = list.preview();
     preview.answered({ locale: null, body: 'A', refusals: [answered('2', 4), answered('3', 9)] });
@@ -120,7 +120,7 @@ describe('the open form\'s list of refusals', () => {
 
   test('holds the bodies of every language the form holds, each language\'s refusals from whichever answers for it', async () => {
     const list = refusalsList();
-    const check = checking({ English: [problem('1', 1)], Svenska: [problem('4', 7), problem('2', 3)] });
+    const check = checking({ English: [refused('1', 1)], Svenska: [refused('4', 7), refused('2', 3)] });
     list.form({ bodies: [{ locale: 'en-GB', body: 'English' }, { locale: 'sv-SE', body: 'Svenska' }], check });
     await settled();
     // The pane shows one language's page.
@@ -137,7 +137,7 @@ describe('the open form\'s list of refusals', () => {
     const stop = list.watch(() => {
       told += 1;
     });
-    const check = checking({ A: [problem('3', 9)] });
+    const check = checking({ A: [refused('3', 9)] });
     list.form({ bodies: [{ locale: null, body: 'A' }], check });
     await settled();
     list.form({ bodies: [{ locale: null, body: 'A' }], check });
@@ -156,7 +156,7 @@ describe('the open form\'s list of refusals', () => {
         hurried += 1;
       } });
       preview.answered({ locale: null, body: 'A', refusals: [answered('2', 4)] });
-      const check = checking({ B: [problem('3', 9)] });
+      const check = checking({ B: [refused('3', 9)] });
       let given = null;
       void list.settled([{ locale: null, body: 'B' }], check).then((answer) => {
         given = answer;
@@ -176,7 +176,7 @@ describe('the open form\'s list of refusals', () => {
     test('goes by the early check alone where no answer comes within the limit, where the preview goes off, and where none is open', async () => {
       const time = clock();
       const list = refusalsList({ limit: 3000, later: time.later, cancel: time.cancel });
-      const check = checking({ B: [problem('3', 9)] });
+      const check = checking({ B: [refused('3', 9)] });
       const early = [{ locale: null, body: 'B', refusals: [{ locale: null, field: null, block: { path: '3', name: 'section' }, line: 9, name: 'refusal.directive-value', values: { attribute: 'surface', value: 'loud' }, reason: 'the site cannot publish the setting ‘surface’ with the value ‘loud’; choose another' }] }];
       assert.deepEqual(await list.settled([{ locale: null, body: 'B' }], check), early, 'no preview');
 
@@ -232,10 +232,22 @@ describe('the open form\'s list of refusals', () => {
   });
 });
 
-test('a block\'s path as the page and the fields count it, from 0', () => {
-  assert.equal(blockPlace('2.1'), '1.0');
-  assert.equal(blockPlace('12'), '11');
-  assert.equal(blockPlace('footnote a'), null, 'a footnote\'s text is no block of the page\'s');
+test('the mark of the block a refusal stands on, its path as the page and the fields count it, from 0', () => {
+  assert.equal(blockMark('2.1'), '1.0');
+  assert.equal(blockMark('12'), '11');
+  assert.equal(blockMark('footnote a'), null, 'a footnote\'s text is no block of the page\'s');
+  assert.equal(blockMark(undefined), null);
+});
+
+test('the block at a path, or the nearest above it that there is one of', () => {
+  const held = { 1: 'a section', '1.0': 'a table' };
+  const found = (steps) => held[steps.join('.')];
+  assert.equal(nearestAbove(['1', '0'], found), 'a table');
+  assert.equal(nearestAbove(['1', '0', '2', '1'], found), 'a table', 'a cell\'s table');
+  assert.equal(nearestAbove(['1', '4'], found), 'a section');
+  assert.equal(nearestAbove(['3', '0'], found), null);
+  assert.equal(nearestAbove([], found), null);
+  assert.equal(nearestAbove([1, 0], (steps) => (steps.length === 1 ? steps : null))[0], 1, 'the steps are handed on as they are');
 });
 
 // The pane's client (preview/client.js) as the list follows it: each draft answered, by the

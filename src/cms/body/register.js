@@ -1,10 +1,10 @@
-// The body field in Sveltia: its field type, the count of a page's problems beside Save, and the
+// The body field in Sveltia: its field type, the count of a page's refusals beside Save, and the
 // check before a save. This module loads with the editor's first paint, so it holds neither Crepe,
 // nor Sätteri, nor the rule data.
 
 import { authorsIn } from '../authors/terms.js';
 import { signedInCredential } from '../credential.js';
-import { registerProblemsCount } from '../form-refusals/register.js';
+import { registerRefusalsCount } from '../form-refusals/register.js';
 import { refuseAtSave } from '../refusals.js';
 import { sourceOf } from '../source.js';
 import { bodyControl } from './control.js';
@@ -40,9 +40,9 @@ export function registerBodyField(CMS, config) {
   // And the page's list with every post in it, which a post list's condition on a field of the type
   // `post` chooses from (ADR 0088).
   const posts = api ? titlesWithEveryPost({ credential: signedInCredential }) : null;
-  // The count of a page's problems beside Save, in every form with a body, the structure field's
+  // The count of a page's refusals beside Save, in every form with a body, the structure field's
   // among them (ADR 0097).
-  registerProblemsCount({ bodies });
+  registerRefusalsCount({ bodies });
   CMS.registerFieldType(BODY_WIDGET, bodyControl({ adminHost, library, terms, titles, posts, languages: config.i18n?.locales ?? [] }));
   CMS.registerEventListener({
     name: 'preSave',
