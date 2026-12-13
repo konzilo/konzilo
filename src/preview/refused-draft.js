@@ -168,8 +168,8 @@ function componentAround(root, path) {
 const onBlock = ({ field = null, block }) => field === null && typeof block?.path === 'string';
 const sameAs = ({ field = null, block, attribute, name, values, reason }) => JSON.stringify([field?.name ?? field, block?.path, attribute, name ?? reason, values]);
 
-// The body with each block at `looks` written as its look says, a block's own text or the
-// stand-in, and where each such block's text begins and ends in it.
+// The body with each block at `looks` written as its look says, the block's text as it last went
+// through or the stand-in.
 function written(body, now, looks) {
   let shown = body;
   for (const [path, text] of [...looks].sort(([one], [other]) => blockAt(now, other).from - blockAt(now, one).from)) {
@@ -224,11 +224,12 @@ export async function drawnAround({ body, refusals, before = null, tree, check }
   const now = bodyBlocks(body, tree);
   const then = before === null ? null : bodyBlocks(before, tree);
   const isComponent = (path) => blockAt(now, path)?.component === true;
-  // Each marked block's look: its own text as it last went through, or the stand-in.
+  // Each marked block's look: its own text as it last went through, or the stand-in, as for a
+  // block refused as it was last drawn, which the site would refuse again.
   const looks = new Map();
   const lookOf = (path) => {
     const last = then === null ? null : lastLook(then, now, path);
-    return last?.text ?? STAND_IN;
+    return last && last.text !== blockAt(now, path).text ? last.text : STAND_IN;
   };
   const mark = (path, look = lookOf(path)) => {
     for (const inner of [...looks.keys()]) if (isWithin(inner, path)) looks.delete(inner);
@@ -237,22 +238,25 @@ export async function drawnAround({ body, refusals, before = null, tree, check }
 
   let pending = refusals;
   for (let round = 0; round < ROUNDS; round += 1) {
-    const stoodDown = new Set();
+    // The marks this round has made or changed, each once.
+    const settled = new Set();
     for (const refusal of pending) {
       if (!onBlock(refusal)) return notDrawn();
       const target = markedFor(refusal.block.path, isComponent);
       if (target === null || blockAt(now, target) === null) return notDrawn();
       const holder = [...looks.keys()].find((path) => isWithin(target, path));
-      if (holder === undefined) mark(target);
-      else if (round > 0 && !stoodDown.has(holder)) {
+      if (holder === undefined) {
+        mark(target);
+        settled.add(target);
+      } else if (round > 0 && !settled.has(holder)) {
         // What stands there for it is refused where it stands.
-        stoodDown.add(holder);
+        settled.add(holder);
         if (looks.get(holder) !== STAND_IN) looks.set(holder, STAND_IN);
         else {
           const around = componentAround(now, holder);
           if (around === null) return notDrawn();
           mark(around);
-          stoodDown.add(around);
+          settled.add(around);
         }
       }
     }
