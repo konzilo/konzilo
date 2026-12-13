@@ -56,12 +56,13 @@ function wordsOf(refusal) {
 // order, each as it is done to this tree, or null for one with no button (refused.js,
 // refused-lines.js); left out, the refusal's own as they are. An act that would change nothing
 // has no button either. `press(act, refusal, button)`: does the act, called when its button is
-// pressed. `waits`: whether the field waits for the refusals to be answered anew, an act done:
-// a button then does nothing, and says so, with the focus it has.
+// pressed. `waits()`: whether the refusal is of another body than the form holds, whose answer
+// the field waits for: a button then does nothing, and says so as it is drawn, with the focus it
+// has.
 //
 // A button is known by what it does, `data-act`: the refusal it is of and its act, as the refusal
 // carries it, so that it is found again when the refusals are told again (actAgain()).
-export function refusalTold(refusal, { tree, acts = refusal.acts ?? [], press = () => {}, waits = false, document = globalThis.document }) {
+export function refusalTold(refusal, { tree, acts = refusal.acts ?? [], press = () => {}, waits = () => false, document = globalThis.document }) {
   const { short, what, how } = wordsOf(refusal);
   const buttons = acts.flatMap((act, at) => {
     if (act === null || !canDo(tree.root, act, tree.tools)) return [];
@@ -69,9 +70,9 @@ export function refusalTold(refusal, { tree, acts = refusal.acts ?? [], press = 
     button.type = 'button';
     button.dataset.act = JSON.stringify([refusal.name ?? refusal.reason ?? null, refusal.block?.path ?? null, refusal.attribute ?? null, refusal.acts?.[at] ?? act]);
     // It keeps its place among what takes the focus, which a button that is off does not.
-    if (waits) button.setAttribute('aria-disabled', 'true');
+    if (waits()) button.setAttribute('aria-disabled', 'true');
     button.addEventListener('click', () => {
-      if (button.getAttribute('aria-disabled') !== 'true') press(act, refusal, button);
+      if (!waits()) press(act, refusal, button);
     });
     return [button];
   });
@@ -132,8 +133,8 @@ export function rowMark(refusals, { id = null, document = globalThis.document } 
 // a refusal stands on, each { block, refusals }, down the page (refused-lines.js). `acts`: each
 // refusal's acts that have a button, by the refusal (refused-lines.js). `label(block)`: a block's
 // label, or null where the field knows none. `press(act, refusal, block)`: does an act of a
-// refusal told on a block. `lead(block)`: shows a block. `waits`: as refusalTold() takes it.
-export function toldUnder({ told = null, stands = [], tree, acts = new Map(), label = () => null, press = () => {}, lead = () => {}, waits = false, document = globalThis.document }) {
+// refusal told on a block. `lead(block)`: shows a block. `waits()`: as refusalTold() takes it.
+export function toldUnder({ told = null, stands = [], tree, acts = new Map(), label = () => null, press = () => {}, lead = () => {}, waits = () => false, document = globalThis.document }) {
   // A block by its line, counted from 1 as a reader counts, and its label, in the middle of a
   // phrase.
   const named = (block, both, alone) => {

@@ -244,6 +244,34 @@ describe('the open form\'s list of refusals', () => {
     assert.equal(list.answeredFor('B'), true, 'the early check\'s answer again');
   });
 
+  test('says so for each language\'s body by itself, where two languages hold the same text', async () => {
+    const list = refusalsList();
+    let told = 0;
+    list.watch(() => {
+      told += 1;
+    });
+    const check = checking({});
+    const only = (tag) => (locale) => locale === tag;
+    list.form({ bodies: [{ locale: 'sv', body: 'A' }, { locale: 'en', body: 'A' }], check });
+    await settled();
+    assert.deepEqual([list.answeredFor('A', only('sv')), list.answeredFor('A', only('en'))], [true, true]);
+    // The preview answers for English, and then for English's new body: Swedish goes by the early check still.
+    const preview = list.preview();
+    preview.answered({ locale: 'en', body: 'A', refusals: [] });
+    list.form({ bodies: [{ locale: 'sv', body: 'A' }, { locale: 'en', body: 'B' }], check });
+    await settled();
+    assert.deepEqual([list.answeredFor('B', only('en')), list.answeredFor('B', only('sv')), list.answeredFor('B')], [false, false, false]);
+    preview.answered({ locale: 'en', body: 'B', refusals: [] });
+    assert.deepEqual([list.answeredFor('B', only('en')), list.answeredFor('B', only('sv'))], [true, false]);
+    // Swedish comes to hold the same text, and is told when its own answer is in.
+    list.form({ bodies: [{ locale: 'sv', body: 'B' }, { locale: 'en', body: 'B' }], check });
+    assert.equal(list.answeredFor('B', only('sv')), false, 'the answer to English\'s is none to Swedish\'s');
+    const before = told;
+    await settled();
+    assert.equal(list.answeredFor('B', only('sv')), true);
+    assert.equal(told, before + 1, 'told, though another language\'s body of the same text was answered before');
+  });
+
   test('asked anew, has the form read again and each preview send its newest draft with no pause', () => {
     const list = refusalsList();
     const done = [];

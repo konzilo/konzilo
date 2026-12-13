@@ -27,17 +27,18 @@ function valueWritten(written, name) {
 // A directive's settings, read from its braces as the site's reader reads them, in every spelling
 // the directive syntax takes: { attrs, spelt }. `attrs`: each setting's value by its name, the
 // last of one written more than once, and every class. `spelt`: how each is written, { text,
-// value }, by its name, for one written once: it is written back so for as long as it has that
-// value, so that a change to one setting writes nothing else of the line anew.
+// value }, by its name, where it is written last for one written more than once, and none for a
+// class written more than once: it is written back so for as long as it has that value, so that
+// a change to one setting writes nothing else of the line anew.
 function attributesOf(text) {
   const attrs = {};
   const spelt = {};
   for (const { name, from, end } of text ? attributesWritten(text, 0) : []) {
     const written = text.slice(from, end);
     const value = valueWritten(written, name);
-    if (Object.hasOwn(attrs, name)) {
+    if (name === 'class' && Object.hasOwn(attrs, name)) {
       delete spelt[name];
-      attrs[name] = name === 'class' ? `${attrs[name]} ${value}` : value;
+      attrs[name] = `${attrs[name]} ${value}`;
     } else {
       attrs[name] = value;
       spelt[name] = { text: written, value };
@@ -48,14 +49,15 @@ function attributesOf(text) {
 
 // A directive's settings as the tree writes them: each as it was written while it has the value
 // it was read with, and else by its name with its value between double quotation marks, one with
-// no value left out.
+// no value left out. A value written with no quotation marks that ends in a backslash keeps a
+// space after it, or the backslash would keep the brace from closing.
 const attributesText = ({ attrs, spelt }) => {
   const parts = Object.entries(attrs ?? {}).flatMap(([name, value]) => {
     const text = value === undefined || value === null ? '' : String(value);
     if (spelt?.[name]?.value === text) return [spelt[name].text];
     return text === '' ? [] : [`${name}="${directiveValue(text)}"`];
   });
-  return parts.length === 0 ? '' : `{${parts.join(' ')}}`;
+  return parts.length === 0 ? '' : `{${parts.join(' ')}${parts.at(-1).endsWith('\\') ? ' ' : ''}}`;
 };
 
 // Whether a node of the tree, or a block as it is written (block-lines.js), is a directive.

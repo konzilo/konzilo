@@ -859,12 +859,22 @@ describe('the structure field\'s Markdown', () => {
           assert.equal(await value(page), once, 'the act is done once');
           assert.equal(await page.locator('.konzilo-tree-source').inputValue(), once);
 
+          // A change made by hand ends no wait: what is told is still of another body.
+          await caretOn(page, 4);
+          await page.keyboard.type('More ');
+          const more = once.replace('Words.', 'More Words.');
+          assert.equal(await value(page), more);
+          assert.equal(await button.getAttribute('aria-disabled'), 'true');
+          await button.click({ force: true });
+          assert.equal(await value(page), more);
+
           // Answered anew, the button does its act again, to the body as it now stands.
+          await button.focus();
           await answer();
           await until(async () => assert.equal(await button.getAttribute('aria-disabled'), null));
           assert.equal(await button.evaluate((one) => document.activeElement === one), true, 'the button of the same act of the same refusal keeps the focus');
           await button.click();
-          assert.equal(await value(page), ':::section\n\n### New heading\n\n### New heading\n\nWords.\n\n:::');
+          assert.equal(await value(page), ':::section\n\n### New heading\n\n### New heading\n\nMore Words.\n\n:::');
         });
       });
 

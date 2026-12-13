@@ -21,8 +21,8 @@ import { actsKnown, markedBlock, refusedBlock } from './refused-block.js';
 const blocksOf = (node) => (node.kind === 'container' || node.kind === 'item' ? 1 : [...writtenBlocks(writeBody({ children: [node] }).split('\n'), 0, undefined, { lenient: true })].length);
 
 // The node of the tree that writes each block of a text, by the block's key (block-lines.js):
-// { chain, whole }, `chain` the nodes from the top of the body down to it, and `whole` whether
-// the block is all the node writes.
+// { chain, whole, first }, `chain` the nodes from the top of the body down to it, `whole` whether
+// the block is all the node writes, and `first` whether it is the first block the node writes.
 function writtenBy(root, written) {
   const within = new Map();
   for (const block of written.blocks) {
@@ -36,7 +36,7 @@ function writtenBy(root, written) {
       const takes = blocksOf(node);
       const chain = [...above, node];
       const blocks = (within.get(parent) ?? []).slice(at, at + takes);
-      for (const block of blocks) by.set(block.key, { chain, whole: takes === 1 });
+      for (const [nth, block] of blocks.entries()) by.set(block.key, { chain, whole: takes === 1, first: nth === 0 });
       if (takes === 1 && blocks.length === 1 && node.children) pair(node.children, blocks[0].key, chain);
       at += takes;
     }
@@ -71,11 +71,22 @@ export function refusedIn(root, { text = writeBody(root), refusals = [], marked 
     const folded = chain.findIndex((node, at) => at < chain.length - 1 && !open.has(node));
     return folded === -1 ? chain.at(-1) : chain[folded];
   };
+  // The place among a node's blocks that an act adds a block at, counted among the blocks of the
+  // text, as the tree counts it: that of the node that writes the block now at the place, where
+  // that block is the first the node writes, or one past the last; null within what one node
+  // writes.
+  const placeOf = (node, act) => {
+    const there = by.get(`${markOfPath(act.path)}.${act.at - 1}`);
+    if (there === undefined) return node.children.length + 1;
+    return there.first ? node.children.indexOf(there.chain.at(-1)) + 1 : null;
+  };
   // An act as it is done to the tree: with the path of the node that writes its block, and no
-  // other, as the tree counts it.
+  // other, as the tree counts it, and so the place it adds a block at.
   const ofTree = (act) => {
     const { chain, whole } = by.get(markOfPath(act.path)) ?? {};
-    return whole ? { ...act, path: pathOf(root, chain) } : null;
+    if (!whole) return null;
+    const at = act.act === 'add' && Number.isInteger(act.at) ? placeOf(chain.at(-1), act) : act.at;
+    return at === null ? null : { ...act, path: pathOf(root, chain), ...(at === undefined ? {} : { at }) };
   };
 
   for (const refusal of refusals) {

@@ -87,12 +87,19 @@ describe('a refusal told in full', () => {
 
   test('has buttons that do nothing, and say so with their place among what takes the focus, while the field waits', () => {
     const pressed = [];
-    const element = told(VALUE, { waits: true, press: (act) => pressed.push(act) });
+    let waiting = true;
+    const element = told(VALUE, { waits: () => waiting, press: (act) => pressed.push(act) });
     const buttons = [...element.querySelectorAll('button')];
     assert.deepEqual(buttons.map((button) => [button.getAttribute('aria-disabled'), button.disabled]), [['true', false], ['true', false], ['true', false]]);
     buttons[1].click();
     assert.deepEqual(pressed, []);
     assert.equal(told(VALUE).querySelector('button').hasAttribute('aria-disabled'), false);
+    // Whether it waits is asked at each press, so a button drawn before the form's body changed does nothing either.
+    waiting = false;
+    const drawn = told(VALUE, { waits: () => waiting, press: (act) => pressed.push(act) });
+    waiting = true;
+    drawn.querySelector('button').click();
+    assert.deepEqual(pressed, []);
   });
 
   test('is told in the interface language, a site\'s reason by name from the texts it carries', () => {
@@ -238,7 +245,7 @@ describe('what is told under the Markdown\'s text', () => {
   });
 
   test('hands each refusal the acts that have a button, and tells its buttons to wait', () => {
-    const holder = under({ told: { block: SECTION, refusals: [VALUE] }, stands: [], acts: new Map([[VALUE, [null, VALUE.acts[1], null]]]), waits: true });
+    const holder = under({ told: { block: SECTION, refusals: [VALUE] }, stands: [], acts: new Map([[VALUE, [null, VALUE.acts[1], null]]]), waits: () => true });
     assert.deepEqual([...holder.querySelectorAll('.konzilo-refusal-acts button')].map((button) => [button.textContent, button.getAttribute('aria-disabled')]), [['Change Surface to Raised', 'true']]);
   });
 

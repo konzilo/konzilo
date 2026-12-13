@@ -147,6 +147,8 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     ownValue = writeBody(root);
     value = ownValue;
     changed(value);
+    // What is told is of the body before: its buttons are drawn as waiting.
+    drawRefused();
   };
   const edited = () => {
     clearTimeout(timer);
@@ -213,15 +215,12 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   const refusalsHere = () => openRefusals.refusals().filter((one) => forPaneOf(frame, one.locale));
   const markedHere = () => openRefusals.marked().filter((one) => forPaneOf(frame, one.locale));
 
-  // The body an act was last done to, as the act left it, until its refusals are answered: the
-  // field waits meanwhile, and a button of a refusal told does nothing, since what is told is of
-  // the body before, and an act done twice would be done to another body than it was given for.
-  // A body changed otherwise since is waited for no more.
-  let done = null;
-  const waits = () => {
-    if (done !== null && (done !== value || openRefusals.answeredFor(value))) done = null;
-    return done !== null;
-  };
+  // Whether the field waits for the refusals of the body the form holds: what is told is the
+  // answer to one body, and an act of it is done to that body alone. From a change of the body,
+  // by an act or by hand, until the list holds the answer to the body as it stands, a button of
+  // a refusal told does nothing, so that an act is done once, and never to a body its refusal is
+  // not of.
+  const waits = () => !openRefusals.answeredFor(heldBody(), (locale) => forPaneOf(frame, locale));
 
   // The focus after an act's button is gone or drawn anew, `place` where it stood in the block's
   // form (refusal-told.js): on the button of the same act of the same refusal where that is still
@@ -248,7 +247,6 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     if (act.act === 'add' && node) open.add(node);
     edited();
     flush();
-    done = value;
     remember();
     render();
     openRefusals.again();
@@ -286,9 +284,8 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       const place = placeIn(form, refusal, refused.acts.get(refusal));
       places.set(place, [...(places.get(place) ?? []), refusal]);
     }
-    const waiting = waits();
     for (const [place, refusals] of places) {
-      const box = el('div', { class: 'konzilo-tree-refusals', id: freshId('konzilo-tree-refusals') }, refusals.map((refusal) => refusalTold(refusal, { tree: { root, tools, about }, acts: refused.acts.get(refusal), press, waits: waiting })));
+      const box = el('div', { class: 'konzilo-tree-refusals', id: freshId('konzilo-tree-refusals') }, refusals.map((refusal) => refusalTold(refusal, { tree: { root, tools, about }, acts: refused.acts.get(refusal), press, waits })));
       if (place === null) form.prepend(box);
       else {
         place.after(box);
@@ -730,7 +727,6 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     }
     value = text;
     ownValue = text;
-    done = text;
     markdown.view.setValue(text);
     changed(text);
     openRefusals.again();
@@ -774,7 +770,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       const node = tree ? nodeAt(tree, block.path) : block.kind === 'text' ? null : block;
       return node ? labelOf(node) : null;
     };
-    const next = toldUnder({ told: here, stands: marks.stands, tree: { root: tree ?? parseBody(''), tools, about }, acts: marks.acts, label, press: pressWritten, lead: (block) => showWritten(block.key), waits: waiting });
+    const next = toldUnder({ told: here, stands: marks.stands, tree: { root: tree ?? parseBody(''), tools, about }, acts: marks.acts, label, press: pressWritten, lead: (block) => showWritten(block.key), waits });
     if (next.words.length !== said.children.length || next.words.some((line, at) => !line.isEqualNode(said.children[at]))) said.replaceChildren(...next.words);
     const before = [...told.children];
     if (same && next.parts.length === before.length && next.parts.every((part, at) => part.isEqualNode(before[at]))) return;

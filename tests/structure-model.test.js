@@ -159,6 +159,15 @@ test('writes a setting back as it was written while it has the value it was read
   setAttribute(section, 'id', undefined);
   setAttribute(section, 'surface', undefined);
   assert.equal(writeBody(root), ':::section\n\nWords.\n\n:::');
-  // One written more than once is written once, in the tree's spelling, with the value the reader gives it.
-  assert.equal(writeBody(parseBody('::eyebrow[Words]{.wide.tall tone="calm" tone="loud"}')), '::eyebrow[Words]{class="wide tall" tone="loud"}');
+  // One written more than once is written once, as it is written last, and every class in the tree's spelling.
+  assert.equal(writeBody(parseBody('::eyebrow[Words]{.wide.tall tone="calm" tone=\'loud\'}')), '::eyebrow[Words]{class="wide tall" tone=\'loud\'}');
+});
+
+test('writes back what the site\'s reader reads the same, whatever is written between a directive\'s braces', () => {
+  for (const braces of ['{open open}', '{tone="calm" tone}', '{tone="calm" tone=""}', '{path=C:\\dir\\ }', '{path=C:\\dir\\ .wide}', '{.wide.tall #top}', '{ tone = "calm" }']) {
+    const written = `::eyebrow[Words]${braces}`;
+    const again = writeBody(parseBody(written));
+    assert.deepEqual({ ...reader.tree(again).children[0].attributes }, { ...reader.tree(written).children[0].attributes }, `${written} written as ${again}`);
+    assert.equal(reader.tree(again).children[0].type, 'leafDirective', again);
+  }
 });

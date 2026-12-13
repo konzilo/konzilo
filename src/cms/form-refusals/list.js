@@ -82,7 +82,8 @@ export function refusalsList({ limit = SETTLES_WITHIN, later = (work, ms) => set
   const waiting = new Set();
   const askers = new Set();
   let told = '[[],[]]';
-  // The bodies whose refusals were the answer to them when the watchers were last told.
+  // The bodies whose refusals were the answer to them when the watchers were last told, each by
+  // its language and its text.
   let answeredBodies = [];
 
   // The preview's last answer for a language, where one that still answers has given it.
@@ -104,7 +105,7 @@ export function refusalsList({ limit = SETTLES_WITHIN, later = (work, ms) => set
     // A body answered with the refusals the one before it had changes nothing that is shown, and
     // is told all the same, to whoever waits for the answer.
     const before = answeredBodies;
-    answeredBodies = held.filter(isAnswered).map(({ body }) => body);
+    answeredBodies = held.filter(isAnswered).map(({ locale, body }) => JSON.stringify([locale, body]));
     if (now === told && answeredBodies.every((body) => before.includes(body))) return;
     told = now;
     for (const watcher of [...watchers]) watcher();
@@ -177,8 +178,9 @@ export function refusalsList({ limit = SETTLES_WITHIN, later = (work, ms) => set
 
     // Whether the refusals the list holds for a body the form holds are the answer to that body
     // as it stands, `body` its text: not while they are still those of the body before it, which
-    // a field that has done an act waits out.
-    answeredFor: (body) => held.some((one) => one.body === body && isAnswered(one)),
+    // a field waits out before it does an act of theirs. `ofLanguage(locale)`: whether a body of
+    // that language may be the one meant, where several languages may hold the same text.
+    answeredFor: (body, ofLanguage = () => true) => held.some((one) => ofLanguage(one.locale) && one.body === body && isAnswered(one)),
 
     // `watcher()` is called whenever the list has changed: its refusals, the blocks the page
     // marks, or whether a body's refusals are the answer to it as it stands. Gives what stops it.

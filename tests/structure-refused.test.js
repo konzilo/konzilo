@@ -154,4 +154,13 @@ describe('a refusal where the tree counts blocks otherwise than the site', () =>
     assert.deepEqual(found.acts.get(first), [raised('2')], 'the first section, the second block of the tree');
     assert.deepEqual(found.acts.get(then), [null], 'a block the tree has no row of its own for yet');
   });
+
+  test('adds a block at the place the site counted, as the tree counts it, past a text that holds two blocks', () => {
+    const root = parseBody(':::section\n\nFirst.\n\nLast.\n\n:::');
+    root.children[0].children[0].text = 'First.\n\nSecond.';
+    const add = (at) => ({ act: 'add', path: '1', block: 'heading', at });
+    const one = refusal('1', 1, { acts: [add(1), add(2), add(3), add(4)] });
+    // The site counts First, Second and Last, and the tree a text and Last.
+    assert.deepEqual(refusedIn(root, { refusals: [one] }).acts.get(one), [add(1), null, add(2), add(3)]);
+  });
 });
