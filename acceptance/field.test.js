@@ -4416,6 +4416,7 @@ describe('the structure field\'s form, in every engine', () => {
 
         // One that must be set, and one with a value by default, which stands for none given.
         assert.deepEqual(await choices(menu(section(), 'Tone')), [['calm', 'calm', false], ['loud', 'loud', false]]);
+        assert.deepEqual([await menu(section(), 'Tone').evaluate((select) => select.required), await surface.evaluate((select) => select.required)], [true, false]);
         const width = menu(section(), 'Width');
         assert.deepEqual(await choices(width), [['narrow', 'narrow', false], ['wide', 'wide', false]]);
         await width.selectOption('wide');
@@ -4463,9 +4464,12 @@ describe('the structure field\'s form, in every engine', () => {
         assert.equal(await section().getAttribute('data-selected'), 'true', 'selected still');
         assert.equal(await caret().getAttribute('aria-expanded'), 'false');
         assert.equal(await page.locator('.konzilo-tree-form').count(), 0);
+        // The focus stays on the caret, so that the key that folded it opens it again.
+        assert.equal(await caret().evaluate((button) => document.activeElement === button), true);
 
-        await caret().click();
+        await page.keyboard.press('Enter');
         assert.deepEqual(await parts(), whole);
+        assert.equal(await caret().evaluate((button) => document.activeElement === button), true);
         assert.equal(await menu(section(), 'Tone').inputValue(), 'loud');
 
         // Its name opens it as its caret does.

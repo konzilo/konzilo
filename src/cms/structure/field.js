@@ -195,7 +195,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       // where it is written empty.
       const settable = !setting.required && !Object.hasOwn(setting, 'default');
       const none = !listed.includes('') && (settable || current === '');
-      const choice = el('select', {}, [
+      const choice = el('select', { required: Boolean(setting.required) }, [
         none ? el('option', { value: '', disabled: Boolean(setting.required) }, say(setting.required ? 'structure.choose' : 'structure.none')) : null,
         // A value that is none of its values shows as it stands until changed, as a dataset the
         // site no longer declares.
@@ -436,6 +436,8 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
         toggle();
         remember();
         render();
+        // The focus stays on the block's caret, drawn anew, so that the key that folded it opens it.
+        summaries.get(node)?.closest('.konzilo-tree-row').querySelector('.konzilo-tree-caret').focus();
       } }, '›') : null,
       el('button', { class: 'konzilo-tree-name', type: 'button', onclick: () => {
         if (isSelected && hasKids) toggle();
