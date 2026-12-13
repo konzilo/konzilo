@@ -3,7 +3,8 @@
 // the values that fill it, and is shown by them in the language the reader takes: the
 // editor in its interface language, the command line and the build log in British
 // English. A reason the site gives in words of its own, such as its components' check,
-// has no name, and is shown in those words.
+// has no name, and is shown in those words. A refusal of the body check has three parts
+// beside its one sentence, for where there is room to tell it in full (partsIn()).
 //
 // A value is given as it is, a text or a number; or as a text by name of its own,
 // `{ name, values }`, in the same language; or as a label, one text or texts by language:
