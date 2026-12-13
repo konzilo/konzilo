@@ -1,16 +1,23 @@
 // A post list's and a directive's settings as a content file gives them,
 // checked against what the site declares. Each problem is a reason by its name
 // in the core's catalogues and the values that fill it (refusals.js), which the
-// intake gives the editor and the build writes in British English.
+// intake gives the editor and the build writes in British English. One about a
+// single setting names it, `attribute`, and, where there is one plain way to
+// put it right, what would, `acts`, each done to the list (acts.js); the body
+// check says where the setting is written (body.js).
 
 import { british, quoted, valueShown } from '../refusals.js';
+import { setTo, takenOut } from './acts.js';
 import { NOT_FOUND } from './not-found.js';
 
 const said = (name, values = {}) => ({ name, values });
 
+// A reason about one setting of the list, with its acts.
+const about = (attribute, reason, acts = []) => ({ ...reason, attribute, ...(acts.length > 0 ? { acts } : {}) });
+
 // A post's later pages follow one list, so a post holds at most one list with
 // pages of its own.
-export const SECOND_PAGED_LIST = said('refusal.list-paged-twice');
+export const SECOND_PAGED_LIST = about('pages', said('refusal.list-paged-twice'), [takenOut('pages')]);
 
 // Why the site cannot publish an attribute that names something the site
 // description declares (its `declared`, such as a form) with this value, or
@@ -63,7 +70,7 @@ export function readPostList(given, lists, { attributes, within } = {}) {
   };
 
   const type = typeof values.type === 'string' && Object.hasOwn(lists.types, values.type) ? lists.types[values.type] : null;
-  if (values.type !== undefined && !type) problems.push(said('refusal.list-type', { type: valueShown(values.type) }));
+  if (values.type !== undefined && !type) problems.push(about('type', said('refusal.list-type', { type: valueShown(values.type) }), Object.keys(lists.types).map((name) => setTo('type', name))));
   if (type) {
     for (const key of ['include', 'exclude']) {
       if (values[key] === undefined) continue;
@@ -79,39 +86,42 @@ export function readPostList(given, lists, { attributes, within } = {}) {
     Object.assign(query, order);
   }
   // A list with pages of its own has its later pages, so it is never on the first page alone.
-  if (values.pages === true && values.firstPage === true) problems.push(said('refusal.list-first-page'));
+  if (values.pages === true && values.firstPage === true) problems.push(about('firstPage', said('refusal.list-first-page'), [takenOut('firstPage')]));
 
   const known = Object.keys(lists.presentations);
   const presentation = typeof values.presentation === 'string' && Object.hasOwn(lists.presentations, values.presentation) ? lists.presentations[values.presentation] : null;
   if (values.presentation !== undefined && !presentation) {
     const offered = known.length === 0 ? said('about.presentations-none') : said('about.presentations', { presentations: { and: known.map(quoted) } });
-    problems.push(said('refusal.list-presentation', { presentation: valueShown(values.presentation), offered }));
+    problems.push(about('presentation', said('refusal.list-presentation', { presentation: valueShown(values.presentation), offered }), known.map((name) => setTo('presentation', name))));
   }
   if (presentation) {
     const options = new Map(presentation.options.map((option) => [option.name, option]));
+    // What an option may be set to, each of its choices, and taking it out, where it is not needed.
+    const choices = (option) => (option.options ?? []).map((choice) => setTo(option.name, choice));
+    const out = (option) => (option.required ? [] : [takenOut(option.name)]);
     for (const [name, value] of Object.entries(given)) {
       if (Object.hasOwn(attributes, name)) continue;
       const option = options.get(name);
       if (!option) {
-        if (value !== false) problems.push(said('refusal.list-option', { presentation: valueShown(values.presentation), option: valueShown(name) }));
+        if (value !== false) problems.push(about(name, said('refusal.list-option', { presentation: valueShown(values.presentation), option: valueShown(name) }), [takenOut(name)]));
         continue;
       }
       // A file holds each value as text, which the option's type reads.
       if (typeof value === 'string' && option.type !== 'string') {
         const typed = option.type === 'integer' ? (/^-?(0|[1-9][0-9]*)$/.test(value) ? Number(value) : undefined) : { true: true, false: false }[value];
         if (typed === undefined) {
-          problems.push(said('refusal.list-option-value', { option: valueShown(name), value: valueShown(value) }));
+          problems.push(about(name, said('refusal.list-option-value', { option: valueShown(name), value: valueShown(value) }), out(option)));
           continue;
         }
         settings[name] = typed;
       }
       if (option.options && !option.options.includes(value)) {
-        problems.push(said('refusal.list-option-choice', { option: valueShown(name), choices: { or: option.options.map(quoted) }, value: valueShown(value) }));
+        problems.push(about(name, said('refusal.list-option-choice', { option: valueShown(name), choices: { or: option.options.map(quoted) }, value: valueShown(value) }), [...choices(option), ...out(option)]));
       }
     }
     for (const option of presentation.options) {
       if (option.required && (given[option.name] === undefined || given[option.name] === '')) {
-        problems.push(said('refusal.list-option-required', { presentation: valueShown(values.presentation), option: valueShown(option.name) }));
+        problems.push(about(option.name, said('refusal.list-option-required', { presentation: valueShown(values.presentation), option: valueShown(option.name) }), choices(option)));
       }
     }
   }
@@ -122,7 +132,7 @@ export function readPostList(given, lists, { attributes, within } = {}) {
 // taxonomy and the setting as the file holds it, or null after a problem.
 function listTerms(key, value, type, problems) {
   const malformed = () => {
-    problems.push(said('refusal.list-terms', { setting: valueShown(key), value: valueShown(value) }));
+    problems.push(about(key, said('refusal.list-terms', { setting: valueShown(key), value: valueShown(value) })));
     return null;
   };
   if (typeof value !== 'string') return malformed();
@@ -134,11 +144,11 @@ function listTerms(key, value, type, problems) {
     const [, name, list] = parts;
     const taxonomy = type.taxonomies.find((one) => one.name === name);
     if (!taxonomy) {
-      problems.push(said('refusal.list-taxonomy', { plural: { label: type.plural }, taxonomy: valueShown(name) }));
+      problems.push(about(key, said('refusal.list-taxonomy', { plural: { label: type.plural }, taxonomy: valueShown(name) })));
       return null;
     }
     if (Object.hasOwn(groups, name)) {
-      problems.push(said('refusal.list-taxonomy-twice', { setting: valueShown(key), taxonomy: valueShown(name) }));
+      problems.push(about(key, said('refusal.list-taxonomy-twice', { setting: valueShown(key), taxonomy: valueShown(name) })));
       return null;
     }
     const slugs = [];
@@ -163,21 +173,21 @@ function listConditions(value, type, problems, { lists, within }) {
   for (const written of value.split(';')) {
     const parts = /^([a-zA-Z][a-zA-Z0-9_]*)(!=|<=|>=|=|<|>)(.*)$/s.exec(written);
     if (!parts) {
-      problems.push(said('refusal.list-where', { value: valueShown(written) }));
+      problems.push(about('where', said('refusal.list-where', { value: valueShown(written) })));
       continue;
     }
     const [, field, op, text] = parts;
     if (!Object.hasOwn(type.fields, field)) {
-      problems.push(said('refusal.list-where-field', { plural: { label: type.plural }, field: valueShown(field) }));
+      problems.push(about('where', said('refusal.list-where-field', { plural: { label: type.plural }, field: valueShown(field) })));
       continue;
     }
     const declared = type.fields[field];
     if (!ORDERED_FIELDS.includes(declared.type) && !['=', '!='].includes(op)) {
-      problems.push(said('refusal.list-where-operator', { field: valueShown(field), operator: op }));
+      problems.push(about('where', said('refusal.list-where-operator', { field: valueShown(field), operator: op })));
       continue;
     }
     const typed = declared.type === 'post' ? choiceValue(field, declared, text, { lists, within }) : conditionValue(field, declared, text);
-    if (typed.reason) problems.push(typed.reason);
+    if (typed.reason) problems.push(about('where', typed.reason));
     else conditions.push({ field, op, value: typed.value, type: declared.type });
   }
   return conditions;
@@ -241,16 +251,16 @@ function conditionText(text) {
 function listOrder(values, type, problems, post) {
   const order = values.order ?? (Object.hasOwn(type.fields, 'date') ? 'date' : 'title');
   if (order === 'related') {
-    if (type.ranks.length === 0) problems.push(said('refusal.list-related', { plural: { label: type.plural } }));
-    else if (post === NOT_FOUND) problems.push(said('refusal.list-related-not-found'));
+    if (type.ranks.length === 0) problems.push(about('order', said('refusal.list-related', { plural: { label: type.plural } })));
+    else if (post === NOT_FOUND) problems.push(about('order', said('refusal.list-related-not-found')));
     else if (post && !post.taxonomies.some(({ name }) => type.ranks.includes(name))) {
-      problems.push(said('refusal.list-related-post', { plural: { label: type.plural }, posts: { label: post.plural }, taxonomies: { or: type.ranks.map(quoted) } }));
+      problems.push(about('order', said('refusal.list-related-post', { plural: { label: type.plural }, posts: { label: post.plural }, taxonomies: { or: type.ranks.map(quoted) } })));
     }
-    if (values.direction !== undefined) problems.push(said('refusal.list-related-direction'));
+    if (values.direction !== undefined) problems.push(about('direction', said('refusal.list-related-direction'), [takenOut('direction')]));
     return { order, direction: 'descending', orderType: undefined };
   }
   if (order !== 'title' && !Object.hasOwn(type.fields, order)) {
-    problems.push(said('refusal.list-order', { plural: { label: type.plural }, field: valueShown(order) }));
+    problems.push(about('order', said('refusal.list-order', { plural: { label: type.plural }, field: valueShown(order) })));
     return {};
   }
   const direction = values.direction ?? (order === 'date' || order === 'modified' ? 'descending' : 'ascending');

@@ -3,7 +3,7 @@
 // status alike (refusals.js). A build's record may come from another version of the core,
 // whose names these catalogues lack; such a reason is shown in the British English it carries.
 
-import { messageIn, placeIn, reasonIn, wordsIn } from '../refusals.js';
+import { messageIn, partsIn, placeIn, reasonIn, wordsIn } from '../refusals.js';
 import { interfaceLanguage, languageName, say } from './interface-language.js';
 
 const known = (show, about) => {
@@ -27,6 +27,19 @@ export function refusalShown(refusal) {
   const reason = known(() => reasonIn(interfaceLanguage(), refusal), refusal);
   const place = placeIn(interfaceLanguage(), { ...refusal, line: undefined });
   return place ? `${place}: ${reason}` : reason;
+}
+
+// A refusal told in three parts in the interface language, { short, what, how }: a short name of
+// a few words, what is wrong, and what to do, as the catalogues tell a refusal of the body check
+// (partsIn()). `about` is a refusal as the intake and the preview give it, or a reason as the
+// early check gives it, by its name and values or in a site's own words. One the catalogues tell
+// in no parts, a reason in a site's own words, a refusal that stands on no block and one by a name
+// these catalogues lack, is told by its one sentence as what is wrong, with no short name and
+// nothing of its own to do, each null.
+export function partsShown(about) {
+  const parts = known(() => partsIn(interfaceLanguage(), about), null);
+  if (parts) return parts;
+  return { short: null, what: typeof about === 'string' ? about : known(() => reasonIn(interfaceLanguage(), about), about), how: null };
 }
 
 // A refusal or a warning of a file, which nothing else names: the file too.

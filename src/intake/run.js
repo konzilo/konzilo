@@ -24,5 +24,17 @@ export function refuse(run, post, details) {
 }
 
 // A problem or a warning of a post's body as a refusal or a warning takes it: the block by
-// its path and name, the line in the source file.
-export const inBody = ({ path, name, line, reason }, post) => ({ block: { path, name }, line: line === null ? undefined : line + post.bodyLine - 1, reason });
+// its path and name, with its label where the body check gives it one, and the line in the
+// source file; and, as the body check gave them, the setting it is about, where that is
+// written, its line the source file's too, and what would put it right (format/body.js).
+export function inBody({ path, name, label, line, reason, attribute, written, acts }, post) {
+  const inFile = (given) => (given === null || given === undefined ? undefined : given + post.bodyLine - 1);
+  return {
+    block: { path, name, ...(label === undefined ? {} : { label }) },
+    line: inFile(line),
+    attribute,
+    written: written ? { ...written, line: inFile(written.line) } : undefined,
+    acts,
+    reason,
+  };
+}

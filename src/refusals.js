@@ -3,7 +3,8 @@
 // the values that fill it, and is shown by them in the language the reader takes: the
 // editor in its interface language, the command line and the build log in British
 // English. A reason the site gives in words of its own, such as its components' check,
-// has no name, and is shown in those words.
+// has no name, and is shown in those words. A refusal of the body check has three parts
+// beside its one sentence, for where there is room to tell it in full (partsIn()).
 //
 // A value is given as it is, a text or a number; or as a text by name of its own,
 // `{ name, values }`, in the same language; or as a label, one text or texts by language:
@@ -19,7 +20,7 @@
 // This module imports nothing but the catalogues, so that the editor's code in the
 // browser shows a refusal as the intake and the build write it.
 
-import { interfaceLanguageTag, labelIn, labelInPhrase, languageNameIn, SOURCE_LANGUAGE, text } from './catalogues.js';
+import { CATALOGUES, interfaceLanguageTag, labelIn, labelInPhrase, languageNameIn, SOURCE_LANGUAGE, text } from './catalogues.js';
 
 // A moment, `1 January 2026 at 09:00 CET`, named with its time zone, since the command line
 // is read on a server and the editor in a browser.
@@ -52,13 +53,30 @@ export function wordsIn(language, words) {
 // A refusal's or a warning's reason in a language: by its name and values, else its words.
 export const reasonIn = (language, about) => (typeof about?.name === 'string' ? wordsIn(language, about) : about?.reason ?? '');
 
+// The parts a refusal of the body check is told in where there is room for them, as in a
+// block's form: a short name of a few words, what is wrong, and what to do. Each is a text of
+// the catalogues by the refusal's name and the part's, `refusal.heading-level.short`.
+export const PARTS = Object.freeze(['short', 'what', 'how']);
+
+// A refusal in its three parts in a language, { short, what, how }, each filled with the
+// refusal's values as its one sentence is; or null where the catalogues have no parts by its
+// name, as for a refusal that stands on no block of a body, or where it has no name, as a
+// reason in a site's own words, which are shown as its one sentence is (reasonIn()).
+export function partsIn(language, about) {
+  const name = about?.name;
+  if (typeof name !== 'string' || !PARTS.every((part) => typeof CATALOGUES[SOURCE_LANGUAGE][`${name}.${part}`] === 'string')) return null;
+  return Object.fromEntries(PARTS.map((part) => [part, wordsIn(language, { name: `${name}.${part}`, values: about.values })]));
+}
+
 // What a refusal or a warning names within its post or file, in a language: the block, the
 // field, the entry, the setting, a dataset's row and column, and the line, each it has,
-// `block 2.1 (list), line 9`. A field and a column are named by their label, `{ name, label }`, as
-// the form shows a field; a row by the values of its key.
+// `block 2.1 (list), line 9`. A block is named by its element's name, or by its label where it
+// carries one, `{ path, name, label }`, as a site's component does whose name in the rule data is
+// not the one it is written by, `block 3 (styled list)`. A field and a column are named by their
+// label, `{ name, label }`, as the form shows a field; a row by the values of its key.
 export function placeIn(language, { block, field, entry, setting, row, column, line } = {}) {
   return [
-    block ? text(language, 'about.block', { path: block.path, name: block.name }) : null,
+    block ? text(language, 'about.block', { path: block.path, name: block.label === undefined ? block.name : labelInPhrase(block.label, language) }) : null,
     field ? text(language, 'about.field', { field: typeof field === 'object' ? labelIn(field.label ?? field.name, language) : field }) : null,
     entry ? text(language, 'about.entry', { entry }) : null,
     setting ? text(language, 'about.setting', { setting }) : null,

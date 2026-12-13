@@ -109,7 +109,7 @@ export function listChoices(run, post, { type, where }) {
     if (!field || parts[3] === 'this') return written;
     const id = givenId(parts[3]);
     if (id === null) {
-      problems.push(say('refusal.list-where-post', { field: field.name, value: parts[3] }));
+      problems.push({ ...say('refusal.list-where-post', { field: field.name, value: parts[3] }), attribute: 'where' });
       return written;
     }
     const chosen = chosenPost(run, id, { field, language: post.language });

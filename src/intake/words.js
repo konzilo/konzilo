@@ -4,6 +4,9 @@
 // reason by its name in the catalogues and the values that fill it, so that the editor
 // shows it in its interface language (refusals.js); and the reason and a message that
 // says the whole in British English, as the command line and the build log write them.
+// One of a body carries what the body check gave of it too (run.js, inBody()): the
+// setting of a directive it is about, `attribute`, where that is written, `written`,
+// and what would put it right, `acts` (format/acts.js), which the message leaves out.
 
 import { CATALOGUES, INTERFACE_LANGUAGES, SOURCE_LANGUAGE, text } from '../catalogues.js';
 import { isObject } from '../checks.js';
@@ -27,7 +30,8 @@ export function failure(name, values = {}) {
 }
 
 // A refusal or a warning for `{ post | file, block, field, entry, setting, line,
-// reason }`, its reason given by say(), or in the site's own words.
+// reason }`, its reason given by say(), or in the site's own words, with whatever more
+// it is given, such as a body's `attribute`, `written` and `acts`, kept as it is.
 export function named(about) {
   const clean = Object.fromEntries(Object.entries(about).filter(([key, value]) => key !== 'reason' && value !== undefined && value !== null));
   const words = about.reason;
