@@ -33,11 +33,12 @@ import { markOfPath } from '../preview/marked-blocks.js';
 // holds a Save up no longer than the save itself takes.
 export const SETTLES_WITHIN = 3000;
 
-// A block's path is written in two ways, and each has one name. A refusal's `block.path`, an
+// A block's path is written in two ways, and each has its name. A refusal's `block.path`, an
 // act's `path` and the `path` of a block the page marks count each step from 1, as the body check
-// does (format/body.js): `2.1` is the first block in the second. The block's mark counts each step from
-// 0, as the page marks its blocks and a field counts its own: `1.0` is the same block
-// (preview/marked-blocks.js). An event that names a block names it by its mark, as `detail.path`:
+// does (format/body.js): `2.1` is the first block in the second. The block's mark counts each
+// step from 0, as the page marks its blocks and a field counts its own: `1.0` is the same block
+// (preview/marked-blocks.js), and is the `key` of the block as it is written
+// (structure/block-lines.js). An event that names a block names it by its mark, as `detail.path`:
 // this one, and those a field tells the preview by (SHOW_EVENT and SELECTED_EVENT,
 // preview/paths.js).
 //
