@@ -7,12 +7,16 @@
 // rewrite safe, so only a value the editor writes back to the byte opens in the editor.
 
 import { forPaneOf, paneLocaleOf } from '../form-language.js';
-import { PLACE_EVENT } from '../preview/paths.js';
+import { caretAtLine } from '../form-refusals/caret.js';
+import { LEAD_EVENT } from '../form-refusals/list.js';
+import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
 import { blockByPath, bodyBlocks } from './place.js';
 import { tellPreview } from './tell.js';
 
 const RING_FOR = 1600;
+// As much of a block's text as the preview is told of it by (tell.js).
+const SHOWN_TEXT = 300;
 
 // A frame around `block` for a moment, drawn in `frame`, outside the editor's document.
 function ring(frame, block) {
@@ -287,6 +291,7 @@ export function mountBodyField(host, { value: given, changed, elements, directiv
       flush();
       gone = true;
       globalThis.removeEventListener(PLACE_EVENT, placed);
+      globalThis.removeEventListener(LEAD_EVENT, led);
       visual.removeEventListener('click', told);
       visual.removeEventListener('keyup', told);
       fieldClosed(field);
@@ -305,6 +310,33 @@ export function mountBodyField(host, { value: given, changed, elements, directiv
     block.scrollIntoView({ block: 'center' });
     ring(frame, block);
   };
+  // From the count beside Save (form-refusals/lead.js): the block a refusal stands on, shown in
+  // the view that is open, by the field of the refusal's language alone, which says that it has
+  // shown it: the caret is put in the block, in the editor, or at the line the refusal is about,
+  // in the Markdown, with the focus in the text, and the page shows the block too. A field that
+  // is still loading shows nothing, and is asked again.
+  const led = (event) => {
+    const { locale, place, line } = event.detail;
+    if (!frame.isConnected || !forPaneOf(frame, locale)) return;
+    const onThePage = (path, text) => globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path, text: text.slice(0, SHOWN_TEXT), locale: paneLocaleOf(frame) } }));
+    if (mode === 'markdown') {
+      event.preventDefault();
+      caretAtLine(source, line);
+      if (place !== null) onThePage(place, '');
+      return;
+    }
+    if (mode !== 'editor' || editor === null) return;
+    event.preventDefault();
+    // The block, or the nearest block above it that the editor holds.
+    const steps = place === null ? [] : place.split('.');
+    let block = null;
+    for (let depth = steps.length; depth > 0 && block === null; depth -= 1) block = editor.caretIn(steps.slice(0, depth).join('.'));
+    if (block === null) frame.scrollIntoView({ block: 'nearest' });
+    else {
+      onThePage(block.path, block.text);
+      showAlongside(frame, block.path);
+    }
+  };
   // A click in the field, or the arrows moving to another block, shows that block in the preview
   // of the field's language, and in another language's form beside it (scroll-together.js).
   const told = (event) => {
@@ -320,6 +352,7 @@ export function mountBodyField(host, { value: given, changed, elements, directiv
   };
   if (withPreview) {
     globalThis.addEventListener(PLACE_EVENT, placed);
+    globalThis.addEventListener(LEAD_EVENT, led);
     visual.addEventListener('click', told);
     visual.addEventListener('keyup', told);
     // Its blocks, by their place among the body's blocks, which another language's form beside

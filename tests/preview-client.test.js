@@ -313,6 +313,75 @@ describe('the pane\'s client', () => {
     });
   }
 
+  // What follows the client beside its pane, as the open form's list of refusals does, is told
+  // of each answer with the draft it answers, since the pane's state does not say which that was.
+  test('tells whoever follows it of each draft answered, with its refusals, and that it is off, until they stop', async () => {
+    const refusal = { field: null, block: { path: '2', name: 'section' }, line: 3, reason: 'A section holds a heading.' };
+    answers.draft = [json(200, { address: '/a/', refusals: [refusal] }), json(500, {}), json(200, { address: '/a/', refusals: [] })];
+    const one = client();
+    const told = [];
+    const stop = one.follow((draft, refusals) => told.push([draft?.fields.title ?? null, refusals]));
+    one.update(draft('A'));
+    await run();
+    assert.deepEqual(told, [['A', [refusal]]]);
+    const warned = console.warn;
+    console.warn = () => {};
+    try {
+      one.update(draft('B'));
+      await run();
+    } finally {
+      console.warn = warned;
+    }
+    assert.deepEqual(told.at(-1), [null, null], 'off');
+    stop();
+    one.update(draft('C'));
+    await run();
+    assert.equal(told.length, 2);
+  });
+
+  // A Save waits for the answer to the draft as it stands, which the pause would hold back.
+  test('hurried, sends what waits at once, and for a while whatever comes, with no pause', async () => {
+    const pauses = [];
+    const one = previewClient({
+      origin: ORIGIN,
+      credential: () => credential,
+      changed: (state) => states.push(state),
+      send: async (url, init) => {
+        calls.push({ url, init });
+        if (url.includes('/where')) return json(200, { status: 200, redirect: null, loop: false });
+        return url.endsWith('session') ? json(200, {}) : json(200, { address: '/a/', refusals: [] });
+      },
+      pause: 500,
+      later: (work, ms) => {
+        if (ms !== WAITS_LONG) pauses.push({ work, ms });
+        return pauses.length;
+      },
+      cancel: (id) => {
+        if (id) pauses[id - 1] = null;
+      },
+    });
+    const soon = () => new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+    one.update(draft('A'));
+    assert.deepEqual(pauses.map((timer) => timer?.ms), [500]);
+    one.hurry(3000);
+    await soon();
+    await soon();
+    assert.deepEqual(drafts(), ['A'], 'what waited is sent at once');
+    one.update(draft('B'));
+    assert.equal(pauses.at(-1).ms, 0, 'and what comes within the while has no pause');
+    pauses.at(-1).work();
+    await soon();
+    await soon();
+    assert.deepEqual(drafts(), ['A', 'B']);
+    // The while has passed.
+    pauses.find((timer) => timer?.ms === 3000).work();
+    one.update(draft('C'));
+    assert.equal(pauses.at(-1).ms, 500);
+    one.close();
+  });
+
   test('says nothing once closed', async () => {
     const one = client();
     one.update(draft('A'));

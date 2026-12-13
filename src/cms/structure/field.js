@@ -10,6 +10,8 @@ import rules from '../../format/rules.json' with { type: 'json' };
 import { siteComponents } from '../body/components.js';
 import { labelInPhrase } from '../../catalogues.js';
 import { forPaneOf, paneLocaleOf } from '../form-language.js';
+import { caretAtLine } from '../form-refusals/caret.js';
+import { LEAD_EVENT } from '../form-refusals/list.js';
 import { interfaceLanguage, say } from '../interface-language.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
@@ -659,6 +661,34 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   };
   globalThis.addEventListener(PLACE_EVENT, picked);
 
+  // From the count beside Save (form-refusals/lead.js): the block a refusal stands on, shown in
+  // the view that is open, by the field of the refusal's language alone, which says that it has
+  // shown it. In the tree the block is selected, as its name does it, opened with what it holds
+  // and brought into sight, or the nearest block above it that the tree holds; in the Markdown
+  // the caret is put at the line the block opens on, in the middle of what is in sight, or at the
+  // line the refusal is about where it stands on no block of the tree's. The page shows the block
+  // too.
+  const led = (event) => {
+    const { locale, place, line } = event.detail;
+    if (!frame.isConnected || !forPaneOf(frame, locale)) return;
+    event.preventDefault();
+    if (mode === 'markdown') {
+      if (place === null) caretAtLine(markdown.view.textarea, line);
+      else {
+        markdown.view.putCaret(place);
+        globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: place, text: '', locale: paneLocaleOf(frame) } }));
+      }
+      return;
+    }
+    // A refusal counts blocks by what is written, so the tree splits what a text holds first.
+    for (const clean of cleanups.splice(0)) clean();
+    settle(root);
+    const node = place === null ? null : nodeNear(place.split('.').map(Number));
+    if (node === null) frame.scrollIntoView({ block: 'nearest' });
+    else select(node);
+  };
+  globalThis.addEventListener(LEAD_EVENT, led);
+
   loadTree(value);
   restore();
   render();
@@ -680,6 +710,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       flush();
       remember();
       globalThis.removeEventListener(PLACE_EVENT, picked);
+      globalThis.removeEventListener(LEAD_EVENT, led);
       leaveMarkdown();
       for (const clean of cleanups.splice(0)) clean();
       frame.remove();

@@ -5,24 +5,24 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { refusalOf } from '../src/cms/body/pre-save.js';
+import { refusalAtSave } from '../src/cms/body/pre-save.js';
+import { refusalsList } from '../src/cms/form-refusals/list.js';
 import { emptyAtSave } from '../src/cms/groups/at-save.js';
 import { aboutLanguage } from '../src/cms/refusals.js';
 
-// An entry as Sveltia hands one to `preSave`: its own data, the main language's unless it has no
-// file, at `path`, and each other language's under `i18n`.
+// An entry as Sveltia hands one to `preSave`, published in each language: its own data, the main
+// language's unless it has no file, at `path`, and each other language's under `i18n`.
 const entry = ({ path, body, others = {} }) => {
-  const data = (text) => ({ getIn: ([, key]) => (key === 'body' ? text : undefined) });
-  const own = data(body);
-  return {
-    getIn: (keys) => own.getIn(keys),
-    get: (key) => (key === 'path' ? path : key === 'i18n' ? new Map(Object.entries(others).map(([locale, text]) => [locale, data(text)])) : undefined),
-  };
+  const data = (text) => ({ get: (key) => (key === 'data' ? { status: 'published', body: text } : undefined) });
+  const held = { path, data: data(body).get('data'), i18n: new Map(Object.entries(others).map(([locale, text]) => [locale, data(text)])) };
+  return { get: (key) => held[key] };
 };
 const HEADING = 'this kind of post cannot hold a heading; take it out, or ask the site’s developer to allow it';
 const body = { elements: [], forms: [], editable: [] };
 // The site's languages, as the editor's configuration has them.
 const I18N = { default_locale: 'en-GB', locales: ['en-GB', 'sv-SE'] };
+// The refusal's reason, one refusal a line, by a list of refusals no preview answers into.
+const refusalOf = async (...given) => (await refusalAtSave(...given, refusalsList())).reason;
 
 describe('a refusal at Save names its language', () => {
   test('on a site in several, each body\'s refusal by its language, the main language\'s among them', async () => {
