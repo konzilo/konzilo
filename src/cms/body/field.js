@@ -11,6 +11,7 @@ import { PLACE_EVENT } from '../preview/paths.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
 import { blockByPath, bodyBlocks } from './place.js';
 import { tellPreview } from './tell.js';
+import { tellSelected } from '../preview/selected.js';
 
 const RING_FOR = 1600;
 
@@ -289,6 +290,7 @@ export function mountBodyField(host, { value: given, changed, elements, directiv
       globalThis.removeEventListener(PLACE_EVENT, placed);
       visual.removeEventListener('click', told);
       visual.removeEventListener('keyup', told);
+      if (withPreview) tellSelected(null, paneLocaleOf(frame));
       fieldClosed(field);
       closeEditor();
       frame.remove();

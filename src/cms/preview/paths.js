@@ -35,8 +35,16 @@ export const PLACE_EVENT = 'konzilo-preview-place';
 // `path`, the block's place among the body's blocks and within them, and `text`, its text.
 export const SHOW_EVENT = 'konzilo-preview-show';
 export const SHOW_MESSAGE = 'konzilo-preview-show';
+// What a field tells the preview of the block selected in it, and what the pane tells the page of
+// it, for the page to draw the line round a refused block whole while the selected block is that
+// block or stands in it: `path`, as SHOW_EVENT has it, or null where no block is selected. The
+// pane's message says too how much smaller than laid out the pane draws the page, `scale`, and
+// the interface language its editor reads, `language`, by its catalogue's name.
+export const SELECTED_EVENT = 'konzilo-preview-selected';
+export const SELECTED_MESSAGE = 'konzilo-preview-selected';
 // What a page in the pane says once it is there to be asked to show a block, since until then the
-// frame holds an empty document of the editor's own origin.
+// frame holds an empty document of the editor's own origin, and again once it has marked its
+// refused blocks, for the pane to tell it which block is selected.
 export const READY_MESSAGE = 'konzilo-preview-ready';
 // What an address names the moment of the site's timeline it is shown at by, null being now: the
 // pane's frame's, at the moment the post being edited goes out, and a tab's opened at it.

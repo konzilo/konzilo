@@ -11,6 +11,7 @@ import { join, relative } from 'node:path';
 
 import { pageLanguage } from '../astro/languages.js';
 import { insertAddress, momentKey, NOW } from '../cms/preview/paths.js';
+import { formulasIn } from '../format/body.js';
 import { DOCUMENT } from '../format/documents.js';
 import { POST } from '../format/field-kinds.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from '../format/not-found.js';
@@ -23,8 +24,10 @@ import { namedDocumentOriginals } from '../intake/document-originals.js';
 import { imagesFrom, namedOriginals } from '../intake/images.js';
 import { intake } from '../intake/index.js';
 import { idsNamed } from '../intake/post-names.js';
+import { reader } from '../intake/reader.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE, siteDescription } from '../site-description.js';
 import { draftBodyLine, draftFile, pathProblem, unsavedImage } from './draft.js';
+import { drawnAround } from './refused-draft.js';
 
 // How long a draft nobody has touched stays on the preview.
 const KEPT = 15 * 60 * 1000;
@@ -36,6 +39,14 @@ const NAMED_IMAGE = /\/media\/([^\s)"'>?#\\]+)/g;
 // a site with many images is a matter of seconds, while their originals, up to 30 MB each, stay
 // few in memory.
 const MASTERS_AT_ONCE = Math.min(4, availableParallelism());
+
+// The site's reader's tree of a body of the draft at `path`, which reads a `$` as its type's
+// bodies do, as the body check reads it.
+function treeFor(site, path) {
+  const type = Object.values(site.types).find(({ collection }) => collection === path.split('/')[0]);
+  const math = formulasIn(type?.elements);
+  return (body) => reader.tree(body, { math });
+}
 
 // The IDs a draft at `path` names, `fields` its form's values, its body among them: each document
 // its fields of kind `document` name, each post its fields of the type `post` choose, and whatever
@@ -209,7 +220,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
   const namesWhatIsNotHere = (saved) => {
     if (askedFor.head !== source.head()) askedFor = { head: source.head(), ids: new Set() };
     const here = new Set([...source.originals(), ...[...drafts.values()].flatMap(({ images: own }) => own)].map(({ path }) => path));
-    const image = [...drafts.values()].some(({ contents }) => [...contents.matchAll(NAMED_IMAGE)].some(([, name]) => !here.has(`media/${decoded(name)}`)));
+    const image = [...drafts.values()].some(({ written }) => [...written.matchAll(NAMED_IMAGE)].some(([, name]) => !here.has(`media/${decoded(name)}`)));
     const named = new Set([...drafts.values()].flatMap(({ named: ids }) => ids));
     if (named.size === 0 || [...named].every((id) => askedFor.ids.has(id))) return image;
     const ids = new Set([...saved().map(({ path }) => idOfPath(path)), ...[...drafts.keys()].map(idOfPath)]);
@@ -224,10 +235,12 @@ export function previewRunner({ site: described, source, content, adminHost = nu
   const documentsFor = async (paths) => (source.documents ? source.documents(paths) : () => null);
 
   // What is saved, and the drafts still kept, read once for each new commit or draft changed.
-  const gather = async () => {
-    await source.refresh();
+  // `asRead`: with what is saved as it was just read, for a draft looked at again in the same turn
+  // with blocks of its body stood in for.
+  const gather = async ({ asRead = false } = {}) => {
+    if (!asRead) await source.refresh();
     let saved = once(() => source.files());
-    if (namesWhatIsNotHere(saved)) {
+    if (!asRead && namesWhatIsNotHere(saved)) {
       await source.refresh({ within: JUST_UPLOADED });
       saved = once(() => source.files());
     }
@@ -241,10 +254,13 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     if (from === input?.from) return;
     const inDrafts = new Map([...drafts].map(([path, { contents }]) => [path, contents]));
     const files = [...saved().filter(({ path }) => !inDrafts.has(path)), ...[...inDrafts].map(([path, contents]) => ({ path, contents }))];
+    // What a draft names is what its form holds, whatever of its body is stood in for, so that
+    // an image or a document of a block stood in for is at hand as before.
+    const naming = [...saved().filter(({ path }) => !inDrafts.has(path)), ...[...drafts].map(([path, { written }]) => ({ path, contents: written }))];
     const unsaved = [...drafts.values()].flatMap(({ images: own }) => own.map((image) => ({ ...image, unsaved: true })));
     const named = new Set(unsaved.map(({ path }) => path));
     const originals = [...source.originals().filter(({ path }) => !named.has(path)), ...unsaved];
-    input = { from, files, drafts: [...drafts.keys()], images: await imagesFor(namedOriginals(originals, files), source.head()), documents: await documentsFor(namedDocumentOriginals(files)) };
+    input = { from, files, drafts: [...drafts.keys()], images: await imagesFor(namedOriginals(originals, naming), source.head()), documents: await documentsFor(namedDocumentOriginals(naming)) };
   };
 
   // The ledger a moment's run goes on from: its own last one, else now's, else the one the
@@ -385,11 +401,15 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     // What the page at `path` in the preview is built from at `moment`, as its last run left
     // it, a list's later pages too: a post, { kind: 'post', file, title, status, at, refusals },
     // its status `published`, `draft` or `scheduled` while its moment `at` has not come now, and
-    // each reason it cannot be published, as take() gives them; a term, { kind: 'term', file,
-    // title, refusals }; or null, for a page built from many posts or from settings, or none.
+    // each reason it cannot be published, as take() gives them, with `marked`, as take() gives
+    // it, where the post is a draft drawn with blocks of its body stood in for; a term, { kind:
+    // 'term', file, title, refusals }; or null, for a page built from many posts or from
+    // settings, or none.
     at: (path, moment = null) => {
       const pages = pagesAt(momentKey(moment))?.pages;
-      return pages ? pageKeys(path).map((key) => pages.get(key)).find(Boolean) ?? null : null;
+      const about = pages ? pageKeys(path).map((key) => pages.get(key)).find(Boolean) ?? null : null;
+      const marked = about?.kind === 'post' ? drafts.get(about.file)?.marked ?? [] : [];
+      return marked.length > 0 ? { ...about, marked } : about;
     },
 
     // What the 404 page at `path` is built from at `moment`, a page that nothing else answers: the
@@ -421,24 +441,62 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       return { address, moment, title: at.title, refusals };
     }),
 
-    // Takes one draft, and gives what its pane shows: { address, refusals, moment }, its page's
-    // address, the preview's own page of it for a post of a type without an address, or null
-    // while it has none, and each reason it cannot be published, by its field
+    // Takes one draft, and gives what its pane shows: { address, refusals, moment, marked }, its
+    // page's address, the preview's own page of it for a post of a type without an address, or
+    // null while it has none, and each reason it cannot be published, by its field
     // or its block, with its name and values, which the pane shows in the interface language, and
     // with what the body check gave of it (shownRefusal()), at
     // `moment`, the one it goes out at, or null, now, where it is out already or has none.
-    take({ path, fields, images: given = [] }) {
+    //
+    // A draft whose every refusal stands on a block of its body is drawn all the same
+    // (refused-draft.js): its page is of its body with each block the page marks stood in for, as
+    // it last went through while the form has been open, or as a stand-in, and `marked` names
+    // each such block, { path, count, before }, by its path as a refusal names it, with how many
+    // of the refusals it holds and whether it is drawn as it last looked. `marked` is left out
+    // where no block is marked: a draft the site takes, and one that cannot be drawn so, whose
+    // last good page stays. `opened`: that the draft is the first of a form just opened, which
+    // has seen no block of it drawn.
+    take({ path, fields, images: given = [], opened = false }) {
       return inTurn(async () => {
-        const contents = draftFile(fields);
-        drafts.set(path, { contents, images: given.map(unsavedImage), named: draftNames(site, path, fields), touched: now() });
-        changes += 1;
-        await gather();
-        const own = runAt(null).result.posts.find(({ file }) => file === path);
-        const moment = WAITS.has(own?.state) && own.at ? own.at : null;
-        const { result } = moment === null ? runs.get(NOW) : runAt(moment);
+        const body = typeof fields.body === 'string' ? fields.body : '';
         const first = draftBodyLine(fields);
-        const refusals = result.refusals.filter(({ file }) => file === path).map((one) => shownRefusal(one, first));
-        return { address: previewAddress(result.ledger.posts[keyOfPath(path)], addresslessFile(site, path)), refusals, moment };
+        const kept = { written: draftFile(fields), images: given.map(unsavedImage), named: draftNames(site, path, fields), touched: now() };
+        // What the preview last drew of the body while the form has been open.
+        let drawn = opened === true ? null : drafts.get(path)?.drawn ?? null;
+        // The site's answer to the draft with `shown` for its body.
+        let read = false;
+        const answered = async (shown) => {
+          drafts.set(path, { ...kept, contents: shown === body ? kept.written : draftFile({ ...fields, body: shown }), drawn, marked: [] });
+          changes += 1;
+          await gather({ asRead: read });
+          read = true;
+          const own = runAt(null).result.posts.find(({ file }) => file === path);
+          const moment = WAITS.has(own?.state) && own.at ? own.at : null;
+          const { result } = moment === null ? runs.get(NOW) : runAt(moment);
+          const refusals = result.refusals.filter(({ file }) => file === path).map((one) => shownRefusal(one, first));
+          return { address: previewAddress(result.ledger.posts[keyOfPath(path)], addresslessFile(site, path)), refusals, moment };
+        };
+        const asWritten = await answered(body);
+        if (asWritten.refusals.length === 0) {
+          drafts.get(path).drawn = body;
+          return asWritten;
+        }
+        let around = null;
+        const stoodIn = await drawnAround({
+          body,
+          refusals: asWritten.refusals,
+          before: drawn,
+          tree: treeFor(site, path),
+          check: async (shown) => {
+            around = await answered(shown);
+            return around.refusals;
+          },
+        });
+        // Not drawn so: the draft stands as written, refused, and its last good page stays.
+        if (stoodIn.body === null) return { ...(around === null ? asWritten : await answered(body)), refusals: stoodIn.refusals };
+        drawn = stoodIn.body;
+        Object.assign(drafts.get(path), { drawn, marked: stoodIn.marked });
+        return { ...around, refusals: stoodIn.refusals, marked: stoodIn.marked };
       });
     },
   };

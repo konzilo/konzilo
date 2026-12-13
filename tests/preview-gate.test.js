@@ -886,6 +886,17 @@ describe('the preview\'s gate', () => {
       assert.ok(showsThePage(toolbar.window.document.body.outerHTML), 'and the page');
     });
 
+    test('stands on the page of a draft drawn with refused blocks beside what marks them', async () => {
+      const held = await as('code-writer');
+      built['/a-page/'] = { ...A_POST, marked: [{ path: '1', count: 1, before: true }] };
+      const shown = await visit('/a-page/', held);
+      assert.equal(shown.status, 200);
+      const html = await shown.clone().text();
+      assert.ok(html.includes('"marks":[{"block":"0","count":1,"before":true}]'), 'the marks');
+      const toolbar = await toolbarIn(shown, '/a-page/');
+      assert.ok(toolbar.says.startsWith(text('sv', 'previewTab.toolbar.draft')), toolbar.says);
+    });
+
     // The toolbar runs in the reader's browser, so a moment is said in the reader's own time zone,
     // which it names, as the Submissions page and a refusal say theirs.
     test('says a published post is, and when a scheduled post goes live, in the reader\'s own time zone, named', async () => {
@@ -1296,6 +1307,20 @@ describe('the preview\'s gate', () => {
       const answer = await asked_as('/a-page/', 'iframe');
       assert.equal(answer.status, 200);
       assert.equal(await answer.text(), A_PAGE);
+    });
+
+    // A draft drawn with blocks of its body stood in for: the gate writes what marks them into
+    // its page, in the interface language, and into no other page.
+    test('is shown the page of a draft drawn with refused blocks with what marks them, last in its body', async () => {
+      await signedIn();
+      built['/a-page/'] = { ...A_POST, marked: [{ path: '2', count: 2, before: true }, { path: '3.1', count: 1, before: false }] };
+      const answer = await asked_as('/a-page/', 'iframe');
+      assert.equal(answer.status, 200);
+      const html = await answer.text();
+      assert.equal(Number(answer.headers.get('content-length')), Buffer.byteLength(html));
+      assert.ok(html.startsWith(A_PAGE.slice(0, A_PAGE.indexOf('</body>'))) && html.endsWith('</script></body></html>'), html.slice(-80));
+      assert.ok(html.includes('"marks":[{"block":"1","count":2,"before":true},{"block":"2.0","count":1,"before":false}],"language":"sv"'), html);
+      assert.equal(await (await asked_as('/elsewhere/', 'iframe')).text(), A_PAGE, 'and no other page');
     });
 
     test('is the only one kept from a redirect: a tab and a page\'s own requests follow theirs', async () => {

@@ -1,7 +1,10 @@
 // The live preview in Sveltia's pane (ADR 0032): the page itself, from the preview's own
 // origin, in a frame scaled from a desktop's width to the pane, and above it why the draft
 // cannot be published, while the last good page stays, and over it, for a moment, where the page
-// would have gone when it tried to leave. The page is shown at the moment of the site's timeline
+// would have gone when it tried to leave. A draft refused for blocks of its body alone is drawn
+// all the same, each such block marked on the page: the pane then says nothing above the page
+// of a body of the structure field, which tells each refusal in place, and what to change above
+// any other, and tells the page which block is selected in the field. The page is shown at the moment of the site's timeline
 // the post goes out at, now for one out already or with none, and the editor's link to the live
 // preview leads to it at that moment (live.js), told of it here. It is a React component, since that
 // is what Sveltia takes, with its styles on the elements, since the pane is a document of Sveltia's
@@ -13,10 +16,13 @@ import { postValues } from '../groups/values.js';
 import { refusalShown } from '../refusals.js';
 import { atMoment, previewClient } from './client.js';
 import { draftOf } from './draft.js';
-import { PLACE_EVENT, PLACE_MESSAGE, SHOW_EVENT, SHOW_MESSAGE, STOPPED_MESSAGE } from './paths.js';
+import { PLACE_EVENT, PLACE_MESSAGE, READY_MESSAGE, SELECTED_EVENT, SELECTED_MESSAGE, SHOW_EVENT, SHOW_MESSAGE, STOPPED_MESSAGE } from './paths.js';
 import { previewWindow } from '../preview-window/window.js';
 import { formOf } from '../lock/keeper.js';
+import { interfaceLanguage } from '../interface-language.js';
+import { STRUCTURE_WIDGET } from '../structure/widget.js';
 import { pageShown } from './live.js';
+import { selectedIn } from './selected.js';
 
 // The narrowest the page is laid out at. A narrower pane shows it smaller; a wider one shows it
 // at its own size, as wide as the pane, as a browser window that wide would: never larger.
@@ -56,11 +62,29 @@ export function stoppedWords({ to, how, where }) {
   return words.join(' ');
 }
 
-export function previewTemplate({ origin, several, credential = signedInCredential }) {
+// What the pane says above the page of a draft the site refuses, by its text's name, or null
+// where it says nothing: `address`, the page the frame may show, and `marked`, the blocks the
+// page marks, as the pane's client has them, and `structured`, whether the body is the structure
+// field's. A draft drawn with its refused blocks marked needs no word that the page is the last
+// good one, and none at all where the field tells each refusal in place.
+export function refusedWords({ address, marked }, structured) {
+  if (marked.length > 0) return structured ? null : 'preview.refusedMarked';
+  return address === null ? 'preview.refusedNoPage' : 'preview.refused';
+}
+
+// The collections whose body is the structure field's, by their names, from the editor's
+// configuration.
+export const structuredCollections = (config) => new Set((config.collections ?? []).filter(({ fields }) => fields?.some(({ widget }) => widget === STRUCTURE_WIDGET)).map(({ name }) => name));
+
+// What the pane tells the page of the block selected in a field: its path, or null, how much
+// smaller than laid out the pane draws the page, and the editor's interface language.
+const selectedMessage = (path, scale) => ({ type: SELECTED_MESSAGE, path, scale, language: interfaceLanguage() });
+
+export function previewTemplate({ origin, several, structured = new Set(), credential = signedInCredential }) {
   return function KonziloPreview({ entry, document: paneDocument, window: paneWindow }) {
     const React = globalThis.__SVELTIA_CMS_REACT__;
     const { createElement: h } = React;
-    const [state, setState] = React.useState({ phase: 'opening', address: null, refusals: [], leads: null, stopped: null, moment: null, longWait: false, drawn: false });
+    const [state, setState] = React.useState({ phase: 'opening', address: null, refusals: [], marked: [], leads: null, stopped: null, moment: null, longWait: false, drawn: false });
     const [size, setSize] = React.useState({ width: WIDTH, height: 800 });
     const holder = React.useRef(null);
     const shown = React.useRef(null);
@@ -77,6 +101,14 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
     const tag = several ? paneDocument.documentElement.lang || null : null;
     const shownTag = React.useRef(tag);
     shownTag.current = tag;
+    // The block selected in the field of the page's language, by its path, and how the page is
+    // scaled, for the page to be told of whenever it says it is there.
+    const selectedPath = React.useRef(selectedIn(tag));
+    const shownScale = React.useRef(1);
+    const tellSelected = () => {
+      const page = framed()?.contentWindow;
+      if (spokenFrom.has(page)) page.postMessage(selectedMessage(selectedPath.current, shownScale.current), origin);
+    };
 
     client.current ??= previewClient({ origin, credential, changed: setState });
     unsavedId.current ??= freshId();
@@ -87,6 +119,7 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
       const heard = ({ origin: from, source, data }) => {
         if (from !== origin || source !== framed()?.contentWindow) return;
         spokenFrom.add(source);
+        if (data?.type === READY_MESSAGE) tellSelected();
         if (data?.type === STOPPED_MESSAGE) client.current.stopped(data);
         // A click on a block of the body, for the field that holds it to frame it: `block`, its
         // place among the body's blocks, `path`, its place within them, and `locale`, the language
@@ -106,10 +139,19 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
         if (spokenFrom.has(page)) page.postMessage({ type: SHOW_MESSAGE, path: detail.path, text: detail.text ?? '' }, origin);
       };
       globalThis.addEventListener(SHOW_EVENT, show);
+      // The block selected in a field of the page's language, for the page to draw the line round
+      // a refused block whole while the selected block is that block or stands in it.
+      const select = ({ detail }) => {
+        if (shownTag.current !== null && detail.locale && detail.locale !== shownTag.current) return;
+        selectedPath.current = typeof detail.path === 'string' ? detail.path : null;
+        tellSelected();
+      };
+      globalThis.addEventListener(SELECTED_EVENT, select);
       return () => {
         paneWindow.removeEventListener('message', heard);
         unheard();
         globalThis.removeEventListener(SHOW_EVENT, show);
+        globalThis.removeEventListener(SELECTED_EVENT, select);
       };
     }, []);
 
@@ -133,11 +175,17 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
     }, []);
 
     const scale = size.width > 0 ? Math.min(1, size.width / WIDTH) : 1;
+    // The page in a window of its own is drawn as large as it is laid out.
+    React.useEffect(() => {
+      shownScale.current = away ? 1 : scale;
+      tellSelected();
+    }, [scale, away]);
     // What the preview says above the page, and over it for a moment, as data, so that the pane
     // and the window can each draw it.
     const notes = [];
     if (state.phase === 'off') notes.push({ key: 'off', role: 'alert', look: NOTE, text: say('preview.off') });
-    if (state.refusals.length > 0) notes.push({ key: 'refused', role: 'alert', look: NOTE, text: say(state.address === null ? 'preview.refusedNoPage' : 'preview.refused'), items: state.refusals.map((refusal) => ({ key: `${refusal.field?.name ?? refusal.field}:${refusal.name ?? refusal.reason}`, text: refusalShown(refusal) })) });
+    const refused = state.refusals.length > 0 ? refusedWords(state, structured.has(collection)) : null;
+    if (refused !== null) notes.push({ key: 'refused', role: 'alert', look: NOTE, text: say(refused), items: state.refusals.map((refusal, at) => ({ key: `${at}:${refusal.field?.name ?? refusal.field}:${refusal.name ?? refusal.reason}`, text: refusalShown(refusal) })) });
     if (state.leads !== null) notes.push({ key: 'leads', role: 'status', look: QUIET, text: state.leads.loop ? say('preview.leadsRound', state.leads) : say('preview.leads', state.leads) });
     // Waiting for the first page, until the frame has drawn it, so that nothing blank stands
     // between those words and the page, in longer words where the wait is a long one.
@@ -187,6 +235,6 @@ export function previewTemplate({ origin, several, credential = signedInCredenti
 // A preview for each post type, one without an address on a page of the preview's own. Other
 // collections keep Sveltia's own pane.
 export function registerPreview(CMS, config, { origin, collections }) {
-  const template = previewTemplate({ origin, several: Boolean(config.i18n) });
+  const template = previewTemplate({ origin, several: Boolean(config.i18n), structured: structuredCollections(config) });
   for (const name of collections) CMS.registerPreviewTemplate(name, template);
 }

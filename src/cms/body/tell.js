@@ -3,8 +3,11 @@
 // among the body's blocks, within a container its place there, and in a list its item, with its
 // text, so that the page finds it though the path has moved a moment ahead of it (block-marks.js),
 // and with the language of the field's pane, so that only the preview of that language shows it.
+// The block the cursor is in is the field's selected block, which the preview is told too, for the
+// page to draw the line round a refused block whole while that block is it or stands in it.
 
 import { SHOW_EVENT } from '../preview/paths.js';
+import { tellSelected } from '../preview/selected.js';
 import { blocksWithin, bodyBlocks } from './place.js';
 
 const KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']);
@@ -59,5 +62,6 @@ export function tellPreview(view, event, locale = null) {
   if (event.type !== 'click' && told.get(view) === block.path) return null;
   told.set(view, block.path);
   globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: block.path, text: block.text.slice(0, TEXT), locale } }));
+  tellSelected(block.path, locale);
   return block;
 }

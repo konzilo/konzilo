@@ -12,6 +12,7 @@ import { parse } from 'yaml';
 import { runnerStandIn } from '../acceptance/lib/runner.js';
 import { keyOfPath } from '../src/format/write.js';
 import { draftFile, pathProblem, unsavedImage } from '../src/preview/draft.js';
+import { STAND_IN } from '../src/preview/refused-draft.js';
 import { firstRun, previewRunner } from '../src/preview/runner.js';
 import { gitSource } from '../src/preview/source.js';
 import { siteDescription } from '../src/site-description.js';
@@ -546,11 +547,92 @@ describe('the runs', () => {
     // By its name and values, which the pane shows in the interface language.
     const title = shown.refusals.find(({ field }) => field.name === 'title');
     assert.deepEqual({ name: title.name, values: title.values }, { name: 'refusal.title-empty', values: {} });
-
-    const body = await preview.take({ path: 'pages/new-one.md', fields: { title: 'New one', body: '# A title in the body' } });
-    assert.deepEqual(body.refusals.map(({ block, name }) => [block?.path, name]), [['1', 'refusal.element-not-taken']]);
+    assert.equal(shown.marked, undefined);
     await preview.show(null);
     assert.equal(read('pages/new-one.md'), before);
+    assert.equal(preview.at('/pages/new-one/').marked, undefined);
+  });
+
+  // A draft whose every refusal stands on a block of its body is drawn all the same, each such
+  // block stood in for, so that its page follows the form (ADR 0032).
+  describe('a draft refused for blocks of its body alone', () => {
+    const section = { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } };
+    const described = { ...site, components: { section }, types: { ...site.types, post: { ...site.types.post, elements: ['paragraph', 'heading', 'section'] } } };
+    const path = 'pages/new-one.md';
+    const bodyOf = (file) => file.split('---\n')[2].trim();
+
+    test('is drawn with a stand-in where a refused component stands that never went through, and says which block the page marks', async () => {
+      const preview = runner(described);
+      const shown = await preview.take({ path, fields: { title: 'New one', body: 'Words.\n\n:::section{surface="dark"}\n\nMore.\n\n:::\n\nLast words.' } });
+      assert.deepEqual(shown.refusals.map(({ block, line, name }) => [block.path, line, name]), [['2', 3, 'refusal.directive-value']]);
+      assert.deepEqual(shown.marked, [{ path: '2', count: 1, before: false }]);
+      assert.equal(shown.address, '/pages/new-one/');
+      await preview.show(null);
+      assert.equal(bodyOf(read(path)), `Words.\n\n${STAND_IN}\n\nLast words.`);
+      assert.deepEqual(preview.at('/pages/new-one/'), { kind: 'post', file: path, title: 'New one', status: 'draft', at: null, refusals: [], marked: [{ path: '2', count: 1, before: false }] });
+    });
+
+    test('is drawn with a refused component as it last went through, while the rest of the page follows the form', async () => {
+      const preview = runner(described);
+      assert.equal((await preview.take({ path, fields: { title: 'New one', body: 'Words.\n\n:::section{surface="raised"}\n\nMore.\n\n:::' } })).marked, undefined);
+      const shown = await preview.take({ path, fields: { title: 'New one', body: 'Other words.\n\n:::section{surface="dark"}\n\nMore, and more.\n\n:::' } });
+      assert.deepEqual(shown.marked, [{ path: '2', count: 1, before: true }]);
+      await preview.show(null);
+      assert.equal(bodyOf(read(path)), 'Other words.\n\n:::section{surface="raised"}\n\nMore.\n\n:::');
+      // And still, as the form goes on.
+      const next = await preview.take({ path, fields: { title: 'New one', body: 'Words again.\n\n:::section{surface="dark"}\n\nMore, and more.\n\n:::' } });
+      assert.deepEqual(next.marked, [{ path: '2', count: 1, before: true }]);
+      await preview.show(null);
+      assert.equal(bodyOf(read(path)), 'Words again.\n\n:::section{surface="raised"}\n\nMore.\n\n:::');
+      // Put right, it is drawn as written, and nothing is marked.
+      const right = await preview.take({ path, fields: { title: 'New one', body: 'Words again.\n\n:::section\n\nMore, and more.\n\n:::' } });
+      assert.deepEqual([right.refusals, right.marked], [[], undefined]);
+      assert.equal(preview.at('/pages/new-one/').marked, undefined);
+    });
+
+    test('remembers how a component last looked only while its form has been open', async () => {
+      const preview = runner(described);
+      await preview.take({ path, fields: { title: 'New one', body: ':::section{surface="raised"}\n\nMore.\n\n:::' } });
+      const again = await preview.take({ path, opened: true, fields: { title: 'New one', body: ':::section{surface="dark"}\n\nMore.\n\n:::' } });
+      assert.deepEqual(again.marked, [{ path: '1', count: 1, before: false }]);
+    });
+
+    test('marks the component a refused block stands in, and the outer of two', async () => {
+      const preview = runner(described);
+      const within = await preview.take({ path, fields: { title: 'New one', body: 'Words.\n\n:::section\n\nMore.\n\n# Deep\n\n:::' } });
+      assert.deepEqual(within.refusals.map(({ block }) => block.path), ['2.2']);
+      assert.deepEqual(within.marked, [{ path: '2', count: 1, before: false }]);
+      const both = await preview.take({ path, fields: { title: 'New one', body: '# High\n\n::::section\n\n:::section{surface="dark"}\n:::\n\n# Deep\n\n::::' } });
+      assert.deepEqual(both.refusals.map(({ block }) => block.path), ['1', '2.1', '2.2']);
+      assert.deepEqual(both.marked, [{ path: '1', count: 1, before: false }, { path: '2', count: 2, before: false }]);
+      assert.equal(both.marked.reduce((sum, { count }) => sum + count, 0), both.refusals.length);
+    });
+
+    test('is not drawn with a field\'s refusal beside them, and its last good page stands', async () => {
+      const preview = runner(described);
+      await preview.take({ path, fields: { title: 'New one', body: 'Words.' } });
+      await preview.show(null);
+      const before = read(path);
+      const shown = await preview.take({ path, fields: { slug: 'new-one', body: 'Words.\n\n:::section{surface="dark"}\n:::' } });
+      assert.deepEqual(shown.refusals.map(({ field, block }) => field?.name ?? block.path), ['title', '2']);
+      assert.equal(shown.marked, undefined);
+      await preview.show(null);
+      assert.equal(read(path), before);
+      assert.equal(preview.at('/pages/new-one/').refusals.length, 2);
+    });
+
+    test('is not drawn where the type takes no stand-in, and its last good page stands', async () => {
+      const strict = { ...described, types: { ...described.types, post: { ...described.types.post, elements: ['heading', 'section'] } } };
+      const preview = runner(strict);
+      await preview.take({ path, fields: { title: 'New one', body: '## A heading' } });
+      await preview.show(null);
+      const before = read(path);
+      const shown = await preview.take({ path, fields: { title: 'New one', body: '## A heading\n\n:::section{surface="dark"}\n:::' } });
+      assert.deepEqual(shown.refusals.map(({ block }) => block.path), ['2']);
+      assert.equal(shown.marked, undefined);
+      await preview.show(null);
+      assert.equal(read(path), before);
+    });
   });
 
   // What the body check gave of a refusal reaches the pane whole: the block it stands on, the

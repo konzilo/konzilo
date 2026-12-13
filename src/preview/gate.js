@@ -26,6 +26,7 @@ import { DRAFT_PATH, HEALTH_PATH, MOMENT_PARAMETER, momentKey, NOW, POST_PAGE_PA
 import { cookieIn } from '../cookies.js';
 import { documentHeaders, documentOfAddress } from '../format/documents.js';
 import { accessTo, CREDENTIAL } from '../forgejo.js';
+import { refusedMarksOf, withRefusedMarks } from './refused-marks.js';
 import { forgejoSignIn, SIGN_IN_LASTS, STATE } from './sign-in.js';
 import { previewStage } from './stage.js';
 import { refusalIn, TAB_PAGES, tabPage } from './tab-page.js';
@@ -398,8 +399,10 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
   });
 
   // A page drawn, as the browser is answered with it: a frame kept from a redirect, and a page in
-  // a tab with the toolbar `toolbarFor(status)` gives, where it is HTML.
-  const answerDrawn = (incoming, outgoing, { status, headers, body, stream }, toolbarFor = null, more = {}) => {
+  // a tab with the toolbar `toolbarFor(status)` gives, where it is HTML; and, in either, the page
+  // of a draft drawn with blocks of its body stood in for, `marked` as the runner gives them,
+  // with what marks them (refused-marks.js).
+  const answerDrawn = (incoming, outgoing, { status, headers, body, stream }, toolbarFor = null, more = {}, marked = []) => {
     if (keptFromFollowing(incoming, { statusCode: status })) {
       stream?.destroy();
       outgoing.writeHead(204, own);
@@ -417,7 +420,11 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       return stream.pipe(outgoing);
     }
     const rest = Object.fromEntries(Object.entries(headers).filter(([name]) => !OF_THE_PAGE.has(name)));
-    const page = toolbarFor !== null && takesToolbar({ statusCode: status, headers }) ? Buffer.from(withToolbar(body.toString('utf8'), toolbarFor(status)), 'utf8') : body;
+    let page = body;
+    if ((toolbarFor !== null || marked.length > 0) && takesToolbar({ statusCode: status, headers })) {
+      const withMarks = marked.length > 0 ? withRefusedMarks(body.toString('utf8'), refusedMarksOf({ marked, language })) : body.toString('utf8');
+      page = Buffer.from(toolbarFor === null ? withMarks : withToolbar(withMarks, toolbarFor(status)), 'utf8');
+    }
     outgoing.writeHead(status, { ...rest, ...ownFor(incoming.url, status, headers), ...more, 'Content-Length': String(page.length) });
     return outgoing.end(incoming.method === 'HEAD' ? undefined : page);
   };
@@ -550,7 +557,7 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       return looksAgain(outgoing, TAB_PAGES.starting, more);
     }
     if (drawnPage === null) return looksAgain(outgoing, TAB_PAGES.preparing, more);
-    return answerDrawn(incoming, outgoing, drawnPage, toolbarFor, more);
+    return answerDrawn(incoming, outgoing, drawnPage, toolbarFor, more, about?.marked);
   };
 
   // A saved post's own address (POST_PAGE_PATH), in a tab: on to its page at the moment it goes
@@ -576,11 +583,15 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     return missing();
   };
 
-  // A frame's page, the pane's, at the moment its address names, which it waits for.
+  // A frame's page, the pane's, at the moment its address names, which it waits for, with what
+  // marks its refused blocks where it is the page of a draft drawn with any.
   const inFrame = async (incoming, outgoing) => {
-    const { path, asked } = momentIn(new URL(incoming.url, origin));
+    const url = new URL(incoming.url, origin);
+    const { pathname } = url;
+    const { path, asked } = momentIn(url);
     const { moment, version } = await momentOf(asked);
-    return answerDrawn(incoming, outgoing, await pageAt(incoming, path, { moment, version, waits: true }));
+    const drawnPage = await pageAt(incoming, path, { moment, version, waits: true });
+    return answerDrawn(incoming, outgoing, drawnPage, null, {}, builtOf(pathname, () => runner.at(pathname, moment))?.marked);
   };
 
   return {
