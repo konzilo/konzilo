@@ -42,7 +42,8 @@
 // A problem is { path, name, line, reason }: the block by its path, `2.1`, and its
 // element's name, the line in `source`, and the reason an editor can act on, by its
 // name in the core's catalogues and the values that fill it, `{ name, values }`
-// (refusals.js), or in the site's own words where its own check gives them. Every
+// (refusals.js), or, where the site's own check gives them, in the site's own words, or
+// by a name of the site's with the texts it is told by, `{ name, values, texts }`. Every
 // problem in a body is named, in the order of its blocks. It stands on the block it is
 // about: a block within a component, at any depth, has its own path.
 //
