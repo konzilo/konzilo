@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { isWithin, markedBlocks, markedFor, markOfPath, pathOfMark } from '../src/cms/preview/marked-blocks.js';
+import { isBlockPath, isWithin, markedBlocks, markedFor, markOfPath, nearestAbove, pathOfMark } from '../src/cms/preview/marked-blocks.js';
 
 // A body with a section second, a card third within it, a list fourth within the section, and a
 // leaf fifth at the top.
@@ -71,4 +71,22 @@ describe('a path and the page\'s mark', () => {
     assert.equal(isWithin('21', '2'), false);
     assert.equal(isWithin('2', '2.3'), false);
   });
+});
+
+test('the block at a path, or the nearest above it that there is one of', () => {
+  const held = { 1: 'a section', '1.0': 'a table' };
+  const found = (steps) => held[steps.join('.')];
+  assert.equal(nearestAbove(['1', '0'], found), 'a table');
+  assert.equal(nearestAbove(['1', '0', '2', '1'], found), 'a table', 'a cell\'s table');
+  assert.equal(nearestAbove(['1', '4'], found), 'a section');
+  assert.equal(nearestAbove(['3', '0'], found), null);
+  assert.equal(nearestAbove([], found), null);
+  assert.equal(nearestAbove([1, 0], (steps) => (steps.length === 1 ? steps : null))[0], 1, 'the steps are handed on as they are');
+});
+
+// The pane's client (preview/client.js) as the list follows it: each draft answered, by the
+// language its file is in and the body it held.
+test('a block\'s path is steps from 1 with a dot between them, and nothing else', () => {
+  assert.deepEqual(['1', '2.1', '12.3.4'].map(isBlockPath), [true, true, true]);
+  assert.deepEqual(['0', '1.0', '1.', '.1', '', 'footnote a', undefined, null, 2].map(isBlockPath), [false, false, false, false, false, false, false, false, false]);
 });

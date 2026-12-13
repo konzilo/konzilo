@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { blockMark, nearestAbove, refusalsList, SETTLES_WITHIN } from '../src/cms/form-refusals/list.js';
+import { blockMark, refusalsList, SETTLES_WITHIN } from '../src/cms/form-refusals/list.js';
 import { answersInto } from '../src/cms/preview/answers.js';
 
 // A refusal as the early check gives one (format/body.js).
@@ -219,6 +219,59 @@ describe('the open form\'s list of refusals', () => {
     });
   });
 
+  test('says whether what it holds is the answer to a body as it stands, and tells whoever watches when it comes to be', async () => {
+    const list = refusalsList();
+    const told = [];
+    list.watch(() => told.push(list.answeredFor('B')));
+    const check = checking({ A: [refused('1', 1)], B: [refused('1', 1)] });
+    list.form({ bodies: [{ locale: null, body: 'A' }], check });
+    assert.equal(list.answeredFor('A'), false, 'not before the early check has run');
+    await settled();
+    assert.equal(list.answeredFor('A'), true);
+    assert.equal(list.answeredFor('B'), false, 'a body the form does not hold');
+    list.form({ bodies: [{ locale: null, body: 'B' }], check });
+    assert.equal(list.answeredFor('B'), false, 'the refusals it holds are still those of the body before');
+    await settled();
+    assert.equal(list.answeredFor('B'), true);
+    assert.equal(told.at(-1), true, 'told, though the refusals are the same as before');
+    // A preview that answers goes before the early check.
+    const preview = list.preview();
+    preview.answered({ locale: null, body: 'A', refusals: [] });
+    assert.equal(list.answeredFor('B'), false, 'the preview has answered the body before');
+    preview.answered({ locale: null, body: 'B', refusals: [] });
+    assert.equal(list.answeredFor('B'), true);
+    preview.off();
+    assert.equal(list.answeredFor('B'), true, 'the early check\'s answer again');
+  });
+
+  test('says so for each language\'s body by itself, where two languages hold the same text', async () => {
+    const list = refusalsList();
+    let told = 0;
+    list.watch(() => {
+      told += 1;
+    });
+    const check = checking({});
+    const only = (tag) => (locale) => locale === tag;
+    list.form({ bodies: [{ locale: 'sv', body: 'A' }, { locale: 'en', body: 'A' }], check });
+    await settled();
+    assert.deepEqual([list.answeredFor('A', only('sv')), list.answeredFor('A', only('en'))], [true, true]);
+    // The preview answers for English, and then for English's new body: Swedish goes by the early check still.
+    const preview = list.preview();
+    preview.answered({ locale: 'en', body: 'A', refusals: [] });
+    list.form({ bodies: [{ locale: 'sv', body: 'A' }, { locale: 'en', body: 'B' }], check });
+    await settled();
+    assert.deepEqual([list.answeredFor('B', only('en')), list.answeredFor('B', only('sv')), list.answeredFor('B')], [false, false, false]);
+    preview.answered({ locale: 'en', body: 'B', refusals: [] });
+    assert.deepEqual([list.answeredFor('B', only('en')), list.answeredFor('B', only('sv'))], [true, false]);
+    // Swedish comes to hold the same text, and is told when its own answer is in.
+    list.form({ bodies: [{ locale: 'sv', body: 'B' }, { locale: 'en', body: 'B' }], check });
+    assert.equal(list.answeredFor('B', only('sv')), false, 'the answer to English\'s is none to Swedish\'s');
+    const before = told;
+    await settled();
+    assert.equal(list.answeredFor('B', only('sv')), true);
+    assert.equal(told, before + 1, 'told, though another language\'s body of the same text was answered before');
+  });
+
   test('asked anew, has the form read again and each preview send its newest draft with no pause', () => {
     const list = refusalsList();
     const done = [];
@@ -239,19 +292,6 @@ test('the mark of the block a refusal stands on, its path as the page and the fi
   assert.equal(blockMark(undefined), null);
 });
 
-test('the block at a path, or the nearest above it that there is one of', () => {
-  const held = { 1: 'a section', '1.0': 'a table' };
-  const found = (steps) => held[steps.join('.')];
-  assert.equal(nearestAbove(['1', '0'], found), 'a table');
-  assert.equal(nearestAbove(['1', '0', '2', '1'], found), 'a table', 'a cell\'s table');
-  assert.equal(nearestAbove(['1', '4'], found), 'a section');
-  assert.equal(nearestAbove(['3', '0'], found), null);
-  assert.equal(nearestAbove([], found), null);
-  assert.equal(nearestAbove([1, 0], (steps) => (steps.length === 1 ? steps : null))[0], 1, 'the steps are handed on as they are');
-});
-
-// The pane's client (preview/client.js) as the list follows it: each draft answered, by the
-// language its file is in and the body it held.
 test('a live preview\'s answers go into the list, each by its draft\'s language and body, until the pane is gone', async () => {
   const list = refusalsList();
   let follower = null;
@@ -265,18 +305,18 @@ test('a live preview\'s answers go into the list, each by its draft\'s language 
   };
   const gone = answersInto(list, client);
   list.form({ bodies: [{ locale: 'sv-SE', body: 'Svenska' }, { locale: 'en-GB', body: 'English' }], check: async () => [] });
-  follower({ path: 'pages/sv-SE/a1b2c3d4e5f6.md', fields: { title: 'Hem', body: 'Svenska' }, images: [] }, [answered('2', 4)], [{ path: '2', count: 1, before: false }]);
+  follower({ draft: { path: 'pages/sv-SE/a1b2c3d4e5f6.md', fields: { title: 'Hem', body: 'Svenska' }, images: [] }, refusals: [answered('2', 4)], marked: [{ path: '2', count: 1, before: false }], onPage: [] });
   assert.deepEqual(list.refusals().map((one) => [one.locale, one.block.path]), [['sv-SE', '2']]);
   assert.deepEqual(list.marked(), [{ locale: 'sv-SE', path: '2', count: 1, before: false }], 'with the blocks the page marks');
   // A site in one language keeps its files in no language's folder.
   list.form({ bodies: [{ locale: null, body: 'One' }], check: async () => [] });
-  follower({ path: 'pages/a1b2c3d4e5f6.md', fields: { body: 'One' }, images: [] }, [answered('1', 1)]);
+  follower({ draft: { path: 'pages/a1b2c3d4e5f6.md', fields: { body: 'One' }, images: [] }, refusals: [answered('1', 1)], marked: [], onPage: [] });
   assert.deepEqual(list.refusals().map((one) => [one.locale, one.block.path]), [[null, '1']]);
   list.again();
   assert.deepEqual(done, [`hurried for ${SETTLES_WITHIN}`]);
-  follower(null, null);
+  follower(null);
   assert.deepEqual(list.refusals(), [], 'off');
-  follower({ path: 'pages/a1b2c3d4e5f6.md', fields: { body: 'One' }, images: [] }, [answered('1', 1)]);
+  follower({ draft: { path: 'pages/a1b2c3d4e5f6.md', fields: { body: 'One' }, images: [] }, refusals: [answered('1', 1)], marked: [], onPage: [] });
   gone();
   assert.deepEqual(list.refusals(), []);
   assert.deepEqual(done.at(-1), 'stopped');

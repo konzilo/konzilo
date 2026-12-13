@@ -8,7 +8,8 @@
 
 import { forPaneOf, paneLocaleOf } from '../form-language.js';
 import { caretAtLine } from '../form-refusals/caret.js';
-import { LEAD_EVENT, nearestAbove } from '../form-refusals/list.js';
+import { LEAD_EVENT } from '../form-refusals/list.js';
+import { nearestAbove } from '../preview/marked-blocks.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
 import { blockByPath, bodyBlocks } from './place.js';

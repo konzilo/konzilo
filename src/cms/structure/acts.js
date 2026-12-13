@@ -5,15 +5,17 @@
 //
 // `tools` is what the field knows that an act needs:
 //
-//   { components, levels, words: { text, heading, item }, setting(node, attribute) }
+//   { components, elements, levels, words: { text, heading, item }, settingOf(node, attribute) }
 //
-// `components`: the site's own, by name, as the editor's configuration gives them. `levels`: those
-// a heading takes. `words`: what a new paragraph, a new heading and a new item say, in the
-// interface language. `setting(node, attribute)`: a directive's setting as it is declared, or
+// `components`: the site's own, by name, as the editor's configuration gives them. `elements`:
+// those the post's type takes, by their names in the rule data; left out, every one. `levels`:
+// those a heading takes. `words`: what a new paragraph, a new heading and a new item say, in the
+// interface language. `settingOf(node, attribute)`: a directive's setting as it is declared, or
 // nothing where it is not, whose value by default the directive is written without.
 
 import { nearestLevel } from '../../format/acts.js';
-import { parseBody, placeBlock, setAttribute, setLevel, writeBody } from './model.js';
+import { isBlockPath } from '../preview/marked-blocks.js';
+import { isDirective, parseBody, placeBlock, setAttribute, setLevel, writeBody } from './model.js';
 import { unmarked } from './unmark.js';
 
 // The level a new heading is made on, or the nearest to it that a heading takes.
@@ -22,11 +24,15 @@ const NEW_HEADING_LEVEL = 3;
 // The node of the block at a refusal's path, `2.1` the first block in the second, or null where
 // the tree holds none exactly there.
 export function blockOf(root, path) {
-  if (typeof path !== 'string' || !/^[1-9]\d*(?:\.[1-9]\d*)*$/.test(path)) return null;
+  if (!isBlockPath(path)) return null;
   let node = root;
   for (const step of path.split('.')) node = node?.children?.[Number(step) - 1];
   return node ?? null;
 }
+
+// Whether the field offers to add a block, by its element's name in the rule data: one the
+// post's type takes. Its own menu and an act that adds a block go by it alike.
+export const isOffered = (element, { elements } = {}) => elements === undefined || elements.includes(element);
 
 // A new block as the tree adds one, by its element's name in the site's rule data: a paragraph, a
 // heading on the level a new one is made on, a list of one item, or a component of the site's
@@ -45,12 +51,11 @@ export function newBlock(element, { components = {}, levels = [], words = {} } =
 
 // The blocks whose text is their own, which a mark is taken out of.
 const TEXTS = ['paragraph', 'heading', 'item'];
-const isDirective = (node) => node?.kind === 'container' || node?.kind === 'leaf';
 
 // Each act of the set, done to the node at its path.
 const DONE = {
   set(node, { attribute, value }, tools) {
-    if (isDirective(node)) setAttribute(node, attribute, value, tools.setting?.(node, attribute) ?? {});
+    if (isDirective(node)) setAttribute(node, attribute, value, tools.settingOf?.(node, attribute) ?? {});
   },
   unset(node, { attribute }) {
     if (isDirective(node)) setAttribute(node, attribute, undefined);
@@ -64,7 +69,7 @@ const DONE = {
     } else if (TEXTS.includes(node.kind)) node.text = unmarked(node.text, mark);
   },
   add(node, { block, at, attributes = {} }, tools) {
-    const added = node.kind === 'container' ? newBlock(block, tools) : null;
+    const added = node.kind === 'container' && isOffered(block, tools) ? newBlock(block, tools) : null;
     if (added === null) return;
     for (const [name, value] of Object.entries(attributes)) if (isDirective(added)) setAttribute(added, name, value);
     placeBlock(node, added, at);
@@ -77,7 +82,7 @@ export function doAct(root, act, tools = {}) {
   const node = blockOf(root, act?.path);
   if (node === null || !Object.hasOwn(DONE, act.act)) return false;
   const before = writeBody(root);
-  DONE[act.act](node, act, tools, root);
+  DONE[act.act](node, act, tools);
   return writeBody(root) !== before;
 }
 

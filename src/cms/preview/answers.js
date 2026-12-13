@@ -10,9 +10,9 @@ import { SETTLES_WITHIN } from '../form-refusals/list.js';
 // `list`: the list. `client`: the pane's (client.js). Gives what ends it, once the pane is gone.
 export function answersInto(list, client) {
   const preview = list.preview({ hurry: () => client.hurry(SETTLES_WITHIN) });
-  const stop = client.follow((draft, refusals, marked) => {
-    if (draft === null) preview.off();
-    else preview.answered({ locale: languageOf({ file: draft.path }), body: draft.fields?.body, refusals, marked });
+  const stop = client.follow((answer) => {
+    if (answer === null) preview.off();
+    else preview.answered({ locale: languageOf({ file: answer.draft.path }), body: answer.draft.fields?.body, refusals: answer.refusals, marked: answer.marked });
   });
   return () => {
     stop();

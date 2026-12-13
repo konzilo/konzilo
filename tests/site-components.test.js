@@ -11,6 +11,7 @@ import { after, describe, test } from 'node:test';
 import { handsFor, refusalsOf } from '../src/cms/body/check.js';
 import { useComponents } from '../src/cms/body/components.js';
 import { cmsConfig } from '../src/cms/config.js';
+import { ACT_NAMES } from '../src/format/acts.js';
 import { withComponents } from '../src/format/components.js';
 import rules from '../src/format/rules.json' with { type: 'json' };
 import { componentChecksOf } from '../src/intake/component-checks.js';
@@ -387,6 +388,8 @@ describe("the site's check of what its components hold", () => {
       { act: 'unmark', path: '3.1.1', mark: 'a' },
       { act: 'unmark', path: '4', mark: 'code' },
     ];
+    // An act added to the closed set is held to what can be done from then on, or fails here.
+    assert.deepEqual([...new Set(acts.map(({ act }) => act))].sort(), [...ACT_NAMES].sort());
     const [refusal, ...rest] = await givenOnHeld(`{ name: 'wrong-look', attribute: 'tone', acts: ${JSON.stringify(acts)} }`);
     assert.deepEqual(rest, []);
     assert.equal(refusal.attribute, 'tone');

@@ -4522,6 +4522,9 @@ describe('the structure field\'s form, in every engine', () => {
         assert.deepEqual(await lineOf(inner), ['dashed', 'dashed', RED]);
         assert.equal(await markOf(inner).textContent(), '2 problems');
         assert.equal(await markOf(inner).locator('[aria-hidden="true"] svg').count(), 1, 'beside a sign that says nothing');
+        // The row's name is described by its mark, so that going from name to name tells of it.
+        const describedBy = (item) => nameOf(item).evaluate((button) => (button.hasAttribute('aria-describedby') ? document.getElementById(button.getAttribute('aria-describedby'))?.textContent ?? '' : null));
+        assert.deepEqual([await describedBy(inner), await describedBy(outer)], ['2 problems', null]);
 
         // Selected, its line is whole, in place of the blue, and a block with no refusal keeps the blue.
         await nameOf(outer).click();
@@ -4534,7 +4537,7 @@ describe('the structure field\'s form, in every engine', () => {
         // Its form tells each refusal: the one about a setting it has no control for at its top,
         // and the one about its tone under that setting's label, whose menu stays.
         assert.deepEqual(await toldIn(inner), [
-          { at: 'top', parts: ['No setting ‘colour’', 'The directive section takes no setting ‘colour’.', 'What to do: Take the setting out.'], buttons: ['Take out the setting colour'] },
+          { at: 'top', parts: ['No setting ‘colour’', 'The directive section takes no setting ‘colour’.', 'What to do: Take the setting out.'], buttons: ['Remove the setting colour'] },
           { at: 'tone', parts: ['The setting ‘tone’ cannot be ‘odd’', 'The site cannot publish the setting ‘tone’ with the value ‘odd’.', 'What to do: Choose another value for the setting.'], buttons: ['Change Tone to calm', 'Change Tone to loud'] },
         ]);
         const tone = menu(inner, 'Tone');
@@ -4544,7 +4547,8 @@ describe('the structure field\'s form, in every engine', () => {
         assert.equal(await menu(inner, 'Surface').getAttribute('aria-invalid'), null);
 
         // A button does its act: the body is written as the tree writes it, the refusals are asked
-        // for anew, the mark says what is left, and the focus is on the setting's own control.
+        // for anew, the mark says what is left, and the focus, whose button is gone, is on the
+        // control that stood next after it in the form.
         const asked = await page.evaluate(() => globalThis.structurePage.asked());
         await act(inner, 'Change Tone to calm').click();
         assert.equal(await value(), '::::section{tone="loud"}\n\n## A heading\n\n:::section{tone="calm" colour="red"}\n\nA paragraph\n\n:::\n\n::::\n\nAfter');
@@ -4553,18 +4557,40 @@ describe('the structure field\'s form, in every engine', () => {
         assert.equal(await markOf(inner).getAttribute('title'), 'No setting ‘colour’');
         assert.equal(await tone.inputValue(), 'calm');
         assert.equal(await tone.getAttribute('aria-invalid'), null);
-        assert.equal(await tone.evaluate((select) => document.activeElement === select), true);
-        assert.deepEqual((await toldIn(inner)).map((told) => [told.at, told.buttons]), [['top', ['Take out the setting colour']]]);
+        assert.equal(await menu(inner, 'Width').evaluate((select) => document.activeElement === select), true);
+        assert.equal(await describedBy(inner), 'No setting ‘colour’');
+        assert.deepEqual((await toldIn(inner)).map((told) => [told.at, told.buttons]), [['top', ['Remove the setting colour']]]);
 
         // The last one put right, the mark and the line go, and the selected block has its blue.
-        await act(inner, 'Take out the setting colour').click();
+        await act(inner, 'Remove the setting colour').click();
         assert.equal(await value(), '::::section{tone="loud"}\n\n## A heading\n\n:::section{tone="calm"}\n\nA paragraph\n\n:::\n\n::::\n\nAfter');
         await markOf(inner).waitFor({ state: 'detached' });
         assert.deepEqual((await lineOf(inner)).slice(0, 2), [null, 'none']);
         assert.equal(await inner.evaluate((one) => getComputedStyle(one).borderTopColor), 'rgb(21, 101, 192)');
         assert.deepEqual(await toldIn(inner), []);
-        assert.equal(await nameOf(inner).evaluate((button) => document.activeElement === button), true, 'the focus is on the block\'s name');
+        assert.equal(await menu(inner, 'Surface').evaluate((select) => document.activeElement === select), true, 'the focus is on the control after where the button stood');
         assert.equal(await page.locator('.konzilo-tree-mark').count(), 0);
+        assert.equal(await describedBy(inner), null);
+      });
+
+      test('gives each box of refusals and each mark an id of its own in a document that holds two structure fields', async () => {
+        await open(':::section{tone="odd"}\n\nA paragraph\n\n:::', { checked: true, beside: true });
+        const fields = page.locator('.konzilo-tree');
+        assert.equal(await fields.count(), 2);
+        for (const at of [0, 1]) {
+          await fields.nth(at).locator('.konzilo-tree-mark').waitFor();
+          await fields.nth(at).locator('.konzilo-tree-name').first().click();
+          await fields.nth(at).locator('.konzilo-tree-form > .konzilo-tree-refusals').waitFor();
+        }
+        const found = await page.evaluate(() => {
+          const ids = [...document.querySelectorAll('.konzilo-tree [id]')].map((one) => one.id);
+          // Whatever is described by an id is described by an element of its own field.
+          const own = [...document.querySelectorAll('.konzilo-tree [aria-describedby]')].map((one) => one.closest('.konzilo-tree').contains(document.getElementById(one.getAttribute('aria-describedby'))));
+          return { ids: ids.length, different: new Set(ids).size, own };
+        });
+        assert.equal(found.ids, 4, 'a box and a mark in each field');
+        assert.equal(found.different, 4);
+        assert.deepEqual(found.own, [true, true, true, true], 'each name by its own row\'s mark, and each menu by its own form\'s box');
       });
 
       test('marks a heading within a component and the component, with no level between, and puts the heading on a level by its button', async () => {
@@ -4622,8 +4648,16 @@ describe('the structure field\'s form, in every engine', () => {
           { at: 'top', parts: ['Ingen lista', 'Sektionen har 1 block och ingen lista.', 'Gör så här: Add a list.'], buttons: ['Lägg till en lista'] },
         ]);
         await act(inner, 'Lägg till en lista').click();
-        assert.equal(await value(), '::::section{tone="loud"}\n\n:::section{tone="calm"}\n\n- Ny punkt\n\nA **bold** paragraph\n\n:::\n\n::::');
+        const added = '::::section{tone="loud"}\n\n:::section{tone="calm"}\n\n- Ny punkt\n\nA **bold** paragraph\n\n:::\n\n::::';
+        assert.equal(await value(), added);
         assert.equal(await inner.getAttribute('data-selected'), 'true', 'the block stays selected');
+        // The act is done once: until the preview has answered the body as it now stands, the
+        // button, still told, does nothing, and says so, with the focus on it.
+        const waiting = () => act(inner, 'Lägg till en lista').evaluate((button) => [button.getAttribute('aria-disabled'), button.disabled, document.activeElement === button]);
+        assert.deepEqual(await waiting(), ['true', false, true]);
+        await page.keyboard.press('Enter');
+        assert.equal(await value(), added, 'no second list');
+        assert.deepEqual(await waiting(), ['true', false, true]);
 
         // The preview answers the body as it now stands, and the paragraph is the second block.
         await page.evaluate((given) => globalThis.structurePage.answer(given), {

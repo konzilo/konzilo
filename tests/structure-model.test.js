@@ -8,6 +8,7 @@ import { blockMarks } from '../src/astro/block-marks.js';
 import { directiveReader, registryOf } from '../src/astro/directives.js';
 import { markdownFeatures, markdownHastPlugins } from '../src/astro/reader.js';
 import { everyNode, nodeAt, parseBody, pathTo, placeBlock, setAttribute, setLevel, summaryOf, writeBody, writtenHeading } from '../src/cms/structure/model.js';
+import { reader } from '../src/intake/reader.js';
 import { siteDescription } from '../src/site-description.js';
 
 const site = siteDescription({
@@ -131,3 +132,42 @@ test('puts a block among those a node holds, at a place counted from 1, at the s
   assert.deepEqual(section.children.map((node) => node.text), ['Start', 'One', 'Third', 'Two', 'End', 'Last', 'Far']);
 });
 
+
+test('reads a directive\'s settings in every spelling the site\'s reader takes, as the reader reads them', () => {
+  for (const braces of ['{.wide}', '{#top}', '{surface=\'loud\'}', '{surface=loud}', '{data-x="1"}', '{.wide.tall}', '{#top.wide}', '{.wide class="tall"}', '{tone="calm" tone="loud"}', '{open}', '{tone=""}', '{tone="q}r" .wide}', '{ tone = "calm" }', '{.wide surface=\'loud\' #top data-x=1}']) {
+    for (const written of [`:::section${braces}\n\nWords.\n\n:::`, `::eyebrow[Words]${braces}`]) {
+      const [read] = reader.tree(written).children;
+      assert.deepEqual(parseBody(written).children[0].attrs, { ...read.attributes }, written);
+    }
+  }
+  assert.deepEqual(parseBody('::eyebrow{tone="a&amp;b &quot;c&quot;"}').children[0].attrs, { tone: 'a&b "c"' }, 'with its character references read');
+});
+
+test('writes a setting back as it was written while it has the value it was read with, and in its own spelling once it has another', () => {
+  const written = ':::section{.wide surface=\'loud\' #top data-x=1 open}\n\nWords.\n\n:::';
+  const root = parseBody(written);
+  const [section] = root.children;
+  assert.equal(writeBody(root), written);
+  setAttribute(section, 'surface', 'raised');
+  assert.equal(writeBody(root), ':::section{.wide surface="raised" #top data-x=1 open}\n\nWords.\n\n:::', 'nothing else on the line is written anew');
+  setAttribute(section, 'surface', 'loud');
+  assert.equal(writeBody(root), written, 'as it was written, with that value again');
+  setAttribute(section, 'class', undefined);
+  setAttribute(section, 'data-x', undefined);
+  setAttribute(section, 'open', undefined);
+  assert.equal(writeBody(root), ':::section{surface=\'loud\' #top}\n\nWords.\n\n:::');
+  setAttribute(section, 'id', undefined);
+  setAttribute(section, 'surface', undefined);
+  assert.equal(writeBody(root), ':::section\n\nWords.\n\n:::');
+  // One written more than once is written once, as it is written last, and every class in the tree's spelling.
+  assert.equal(writeBody(parseBody('::eyebrow[Words]{.wide.tall tone="calm" tone=\'loud\'}')), '::eyebrow[Words]{class="wide tall" tone=\'loud\'}');
+});
+
+test('writes back what the site\'s reader reads the same, whatever is written between a directive\'s braces', () => {
+  for (const braces of ['{open open}', '{tone="calm" tone}', '{tone="calm" tone=""}', '{path=C:\\dir\\ }', '{path=C:\\dir\\ .wide}', '{.wide.tall #top}', '{ tone = "calm" }']) {
+    const written = `::eyebrow[Words]${braces}`;
+    const again = writeBody(parseBody(written));
+    assert.deepEqual({ ...reader.tree(again).children[0].attributes }, { ...reader.tree(written).children[0].attributes }, `${written} written as ${again}`);
+    assert.equal(reader.tree(again).children[0].type, 'leafDirective', again);
+  }
+});

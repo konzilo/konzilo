@@ -1468,6 +1468,20 @@ function attributeAt(text, from, close) {
   return { name, end: Math.min(end + 1, close) };
 }
 
+// Each attribute written between a directive's braces, the opening one at `open` in `text`, as the
+// reader reads them (attributeAt()), in the order they are written: { name, from, end }, its name,
+// where it begins in `text` and where it ends. None where the brace is never closed. It reads no
+// file and needs no reader, so a field reads a directive's settings by it as the intake does.
+export function* attributesWritten(text, open) {
+  const close = closingBrace(text, open);
+  let at = open + 1;
+  while (at < close) {
+    const { name, end } = attributeAt(text, at, close);
+    if (name !== undefined) yield { name, from: at, end };
+    at = end;
+  }
+}
+
 // Where each attribute of a directive is written in the source, on the line it opens on, by the
 // attribute's name: { line, column, length }, the line, the column it starts in, from 1, and its
 // length with its value, in UTF-16 code units. Each is found as the reader reads it
@@ -1492,13 +1506,7 @@ function attributePlaces(node, scope) {
     at += 1;
   }
   if (text[at] !== '{') return places;
-  const close = closingBrace(text, at);
-  at += 1;
-  while (at < close) {
-    const { name, end: after } = attributeAt(text, at, close);
-    if (name !== undefined) places.set(name, { line: start.line, column: start.column + at, length: after - at });
-    at = after;
-  }
+  for (const { name, from, end: after } of attributesWritten(text, at)) places.set(name, { line: start.line, column: start.column + from, length: after - from });
   return places;
 }
 

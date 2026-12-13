@@ -5,7 +5,7 @@
 // the text it is written as. It is what lets the Markdown view show how far each directive reaches,
 // and the field's two views keep to the same block.
 
-import { nearestAbove } from '../form-refusals/list.js';
+import { nearestAbove } from '../preview/marked-blocks.js';
 import { ITEM, writtenBlocks } from './model.js';
 
 // A block as it is written: `path`, its place in the tree, and `key`, the same as the live preview

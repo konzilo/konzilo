@@ -27,6 +27,11 @@
 
 import { CATALOGUES, interfaceLanguageTag, labelIn, labelInPhrase, languageNameIn, SOURCE_LANGUAGE, text } from './catalogues.js';
 
+// The sign of a refusal, a red triangle, as the live preview's page draws it on a refused block
+// and the structure field on a refused block's row: a drawing beside words, which says nothing
+// by itself to a screen reader.
+export const REFUSAL_SIGN = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 1.5 15 14H1z" fill="#c53030"/><path d="M8 6v4M8 11.7v.3" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
+
 // A moment, `1 January 2026 at 09:00 CET`, named with its time zone, since the command line
 // is read on a server and the editor in a browser.
 const MOMENT = { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' };

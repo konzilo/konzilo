@@ -669,8 +669,8 @@ describe('the structure field\'s Markdown', () => {
 
       // A section refused twice, a paragraph with no refusal, and a heading on the first level.
       const TOLD = ':::section{surface="loud" colour="red"}\n\nFirst words.\n\n:::\n\nBetween.\n\n# A title';
-      const VALUE_REFUSAL = { parts: ['The setting ‘surface’ cannot be ‘loud’', 'The site cannot publish the setting ‘surface’ with the value ‘loud’.', 'What to do: Choose another value for the setting.'], buttons: ['Change Surface to page', 'Change Surface to raised', 'Take out the setting Surface'] };
-      const SETTING_REFUSAL = { parts: ['No setting ‘colour’', 'The directive section takes no setting ‘colour’.', 'What to do: Take the setting out.'], buttons: ['Take out the setting colour'] };
+      const VALUE_REFUSAL = { parts: ['The setting ‘surface’ cannot be ‘loud’', 'The site cannot publish the setting ‘surface’ with the value ‘loud’.', 'What to do: Choose another value for the setting.'], buttons: ['Change Surface to page', 'Change Surface to raised', 'Remove the setting Surface'] };
+      const SETTING_REFUSAL = { parts: ['No setting ‘colour’', 'The directive section takes no setting ‘colour’.', 'What to do: Take the setting out.'], buttons: ['Remove the setting colour'] };
 
       test('tells the refusals of the block the caret is in under the text, with their buttons, and in a block with none says so and leads to those the page has', async () => {
         await withPage(async (page) => {
@@ -698,7 +698,14 @@ describe('the structure field\'s Markdown', () => {
 
           // What is told is read out as it changes, and only it takes room from the text: the field
           // is as high as its pane still, and what is told has at most half of it.
-          assert.equal(await page.locator('.konzilo-tree-under [aria-live="polite"] .konzilo-tree-refusals').count(), 1);
+          // What is read out is its words alone, in a status of their own, and the buttons stand
+          // outside it, where the eye has them.
+          const status = page.locator('.konzilo-tree-under [role="status"]');
+          assert.deepEqual(await status.locator('p').allTextContents(), ['Line 1, section', ...VALUE_REFUSAL.parts, ...SETTING_REFUSAL.parts]);
+          assert.equal(await status.locator('button, a, select, textarea, input').count(), 0);
+          assert.equal(await page.locator('.konzilo-tree-under .konzilo-tree-refusals').count(), 1);
+          assert.equal(await page.locator('.konzilo-tree-under [role="status"] .konzilo-tree-refusals, .konzilo-tree-under [aria-live] .konzilo-tree-refusals').count(), 0);
+          assert.deepEqual(await status.evaluate((one) => [one.getBoundingClientRect().width <= 1, one.getBoundingClientRect().height <= 1]), [true, true], 'the eye reads what is told, not its status');
           const boxes = await page.evaluate(() => {
             const box = (selector) => document.querySelector(selector).getBoundingClientRect();
             const pane = document.querySelector('#structure-pane');
@@ -727,7 +734,7 @@ describe('the structure field\'s Markdown', () => {
           // From a paragraph within the section, whose refusals are told there.
           await caretOn(page, 2);
           const asked = await page.evaluate(() => globalThis.structurePage.asked());
-          await act(page, 'Take out the setting colour').click();
+          await act(page, 'Remove the setting colour').click();
           const mended = ':::section{surface="loud"}\n\nFirst words.\n\n:::\n\nBetween.\n\n# A title';
           assert.equal(await source.inputValue(), mended, 'the text holds the change');
           assert.equal(await value(page), mended, 'and the field\'s owner is told it');
@@ -759,6 +766,115 @@ describe('the structure field\'s Markdown', () => {
           // Back in the tree, the block the caret was left in is selected.
           await toTree(page);
           assert.equal(await page.locator('.konzilo-tree-row[data-selected="true"] .konzilo-tree-text').textContent(), 'A title');
+        });
+      });
+
+      // A heading with a line of words straight under it, which the field reads as one block and
+      // the site as two, above two sections, the first with a setting the site does not take.
+      const COUNTED = '## Title\nWords under it.\n\n:::section{surface="loud"}\n\nFirst.\n\n:::\n\n:::section\n\nSecond.\n\n:::';
+
+      test('marks and puts right the block the site refused where the field counts blocks otherwise than the site, in the tree and in the Markdown', async () => {
+        await withPage(async (page) => {
+          const mended = COUNTED.replace('"loud"', '"raised"');
+          // In the tree: the first section has the mark, and its button changes it.
+          await checked(page, COUNTED);
+          const rows = page.locator('.konzilo-tree-tree > li');
+          await page.locator('.konzilo-tree-mark').waitFor();
+          assert.deepEqual(await rows.evaluateAll((items) => items.map((item) => [item.dataset.kind, item.dataset.refused ?? null, item.querySelector(':scope > .konzilo-tree-row > .konzilo-tree-mark')?.textContent ?? null])), [['paragraph', null, null], ['container', 'dashed', 'The setting ‘surface’ cannot be ‘loud’'], ['container', null, null]]);
+          // A press on the count beside Save leads to that block.
+          assert.equal(await page.evaluate(() => globalThis.structurePage.lead()), true);
+          assert.deepEqual(await rows.evaluateAll((items) => items.map((item) => item.dataset.selected)), ['false', 'true', 'false']);
+          await rows.nth(1).locator('> .konzilo-tree-form .konzilo-refusal-acts').getByRole('button', { name: 'Change Surface to raised', exact: true }).click();
+          assert.equal(await value(page), mended);
+          await page.locator('.konzilo-tree-mark').waitFor({ state: 'detached' });
+
+          // In the Markdown: the first section has the red line, its refusal is told on its line,
+          // and its button changes it.
+          await checked(page, COUNTED);
+          await toMarkdown(page);
+          await page.locator('.konzilo-tree-rule[data-refused]').waitFor();
+          assert.deepEqual((await drawnIn(page)).rules.map(({ path, refused }) => [path, refused]), [['1', true], ['2', false]]);
+          assert.equal(await page.evaluate(() => globalThis.structurePage.lead()), true);
+          assert.equal(await caretLine(page), 3, 'a press on the count beside Save puts the caret on the line the refused block opens on');
+          await caretOn(page, 5);
+          await until(async () => assert.deepEqual(await under(page), { where: 'Line 4, section', told: [VALUE_REFUSAL], none: null, leads: [] }));
+          await act(page, 'Change Surface to raised').click();
+          assert.equal(await page.locator('.konzilo-tree-source').inputValue(), mended);
+          assert.equal(await value(page), mended);
+          assert.equal(await caretLine(page), 3, 'the caret is on the line the mended block opens on');
+          await until(async () => assert.deepEqual(await under(page), { where: null, told: [], none: null, leads: [] }));
+
+          // A refusal of the line of words under the heading is told on the block that holds its
+          // line, with no button, since the field cannot tell that block from the heading's.
+          await checked(page, COUNTED);
+          await page.evaluate(() => globalThis.structurePage.answer({
+            refusals: [{ field: null, block: { path: '2', name: 'paragraph' }, line: 2, acts: [{ act: 'unmark', path: '2', mark: 'strong' }], reason: 'These words are not for this page.' }],
+            marked: [],
+          }));
+          await toMarkdown(page);
+          await until(async () => assert.deepEqual(await under(page), { where: 'Line 1, paragraph', told: [{ parts: ['These words are not for this page.'], buttons: [] }], none: null, leads: [] }));
+        });
+      });
+
+      test('has its buttons for a setting in whichever spelling it is written, and leaves the rest of the line as it is written', async () => {
+        await withPage(async (page) => {
+          const spelt = (braces) => `:::section${braces}\n\nWords.\n\n:::`;
+          await checked(page, spelt('{.wide surface=\'loud\'}'));
+          await page.locator('.konzilo-tree-mark').waitFor();
+          assert.equal(await page.locator('.konzilo-tree-problem').count(), 0, 'the tree writes the line as it is written');
+          await page.locator('.konzilo-tree-name').first().click();
+          const button = (words) => page.locator('.konzilo-tree-form .konzilo-refusal-acts').getByRole('button', { name: words, exact: true });
+          await button('Remove the setting class').click();
+          assert.equal(await value(page), spelt('{surface=\'loud\'}'));
+          await button('Change Surface to raised').click();
+          assert.equal(await value(page), spelt('{surface="raised"}'));
+          await page.locator('.konzilo-tree-mark').waitFor({ state: 'detached' });
+        });
+      });
+
+      test('does an act once: its button does nothing more, and says so, until the refusals have been answered anew', async () => {
+        await withPage(async (page) => {
+          const BARE = ':::section\n\nWords.\n\n:::';
+          // A site's own reason, with the act that adds a heading, as a live preview answers.
+          const answer = () => page.evaluate(() => globalThis.structurePage.answer({
+            refusals: [{ field: null, block: { path: '1', name: 'section' }, line: 1, acts: [{ act: 'add', path: '1', block: 'heading', at: 1 }], name: 'few-headings', values: {}, texts: { short: { en: 'Too few headings' }, what: { en: 'The section holds too few headings.' }, how: { en: 'Add a heading.' } }, reason: 'The section holds too few headings. Add a heading.' }],
+            marked: [{ path: '1', count: 1, before: true }],
+          }));
+          await checked(page, BARE);
+          await answer();
+          await toMarkdown(page);
+          const button = act(page, 'Add a heading');
+          await button.waitFor();
+          assert.equal(await button.getAttribute('aria-disabled'), null);
+          await button.click();
+          const once = ':::section\n\n### New heading\n\nWords.\n\n:::';
+          assert.equal(await value(page), once);
+          // The preview has not answered the body as it now stands: the button is told still, and
+          // waits. It takes the focus, as one that is off does not, and a press does nothing.
+          assert.deepEqual(await button.evaluate((one) => [one.getAttribute('aria-disabled'), one.disabled, getComputedStyle(one).opacity < 1]), ['true', false, true]);
+          await button.focus();
+          assert.equal(await button.evaluate((one) => document.activeElement === one), true);
+          await page.keyboard.press('Enter');
+          await button.click({ force: true });
+          assert.equal(await value(page), once, 'the act is done once');
+          assert.equal(await page.locator('.konzilo-tree-source').inputValue(), once);
+
+          // A change made by hand ends no wait: what is told is still of another body.
+          await caretOn(page, 4);
+          await page.keyboard.type('More ');
+          const more = once.replace('Words.', 'More Words.');
+          assert.equal(await value(page), more);
+          assert.equal(await button.getAttribute('aria-disabled'), 'true');
+          await button.click({ force: true });
+          assert.equal(await value(page), more);
+
+          // Answered anew, the button does its act again, to the body as it now stands.
+          await button.focus();
+          await answer();
+          await until(async () => assert.equal(await button.getAttribute('aria-disabled'), null));
+          assert.equal(await button.evaluate((one) => document.activeElement === one), true, 'the button of the same act of the same refusal keeps the focus');
+          await button.click();
+          assert.equal(await value(page), ':::section\n\n### New heading\n\n### New heading\n\nMore Words.\n\n:::');
         });
       });
 

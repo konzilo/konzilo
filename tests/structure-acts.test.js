@@ -5,9 +5,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { actProblem } from '../src/format/acts.js';
+import { ACT_NAMES, actProblem } from '../src/format/acts.js';
 import { blockOf, bodyAfter, canDo, doAct, newBlock } from '../src/cms/structure/acts.js';
 import { parseBody, writeBody } from '../src/cms/structure/model.js';
+import { actWords } from '../src/cms/structure/refusal-told.js';
 
 const COMPONENTS = {
   section: { name: 'section', element: 'section', label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' }, tone: { type: 'string', label: 'Tone', values: ['calm', 'loud'] } } },
@@ -19,7 +20,7 @@ const TOOLS = {
   components: COMPONENTS,
   levels: [2, 3, 4, 5, 6],
   words: { text: 'New text', heading: 'New heading', item: 'New item' },
-  setting: (node, attribute) => COMPONENTS[node.name]?.attributes[attribute],
+  settingOf: (node, attribute) => COMPONENTS[node.name]?.attributes[attribute],
 };
 const after = (body, act) => {
   assert.equal(actProblem(act), null, 'an act of the closed set');
@@ -83,6 +84,33 @@ describe('a heading\'s level changed', () => {
   });
 });
 
+describe('a setting in any spelling the directive syntax takes', () => {
+  const section = (braces) => `:::section${braces}\n\nWords.\n\n:::`;
+  const set = (value) => ({ act: 'set', path: '1', attribute: 'surface', value });
+  const unset = (attribute) => ({ act: 'unset', path: '1', attribute });
+
+  test('is taken out, written as a class, as an id, with single quotation marks, with none, and by a name with a hyphen', () => {
+    assert.equal(after(section('{.wide}'), unset('class')), section(''));
+    assert.equal(after(section('{#top}'), unset('id')), section(''));
+    assert.equal(after(section('{surface=\'loud\'}'), unset('surface')), section(''));
+    assert.equal(after(section('{surface=loud}'), unset('surface')), section(''));
+    assert.equal(after(section('{data-x="1"}'), unset('data-x')), section(''));
+  });
+
+  test('is set to a value, which is then written in the tree\'s own spelling, and to its value by default, which takes it out', () => {
+    assert.equal(after(section('{surface=\'loud\'}'), set('raised')), section('{surface="raised"}'));
+    assert.equal(after(section('{surface=loud}'), set('raised')), section('{surface="raised"}'));
+    assert.equal(after(section('{surface=loud}'), set('page')), section(''));
+  });
+
+  test('leaves whatever else the line holds as it is written', () => {
+    const written = section('{.wide surface=\'loud\' #top data-x=1}');
+    assert.equal(after(written, set('raised')), section('{.wide surface="raised" #top data-x=1}'));
+    assert.equal(after(written, unset('surface')), section('{.wide #top data-x=1}'));
+    assert.equal(after(written, unset('class')), section('{surface=\'loud\' #top data-x=1}'));
+  });
+});
+
 describe('a block added at its place', () => {
   const section = ':::section\n\nFirst.\n\nSecond.\n\n:::';
 
@@ -106,6 +134,17 @@ describe('a block added at its place', () => {
     assert.equal(after(section, { act: 'add', path: '1', block: 'list-directive', at: 'end', attributes: { type: 'actions' } }), '::::section\n\nFirst.\n\nSecond.\n\n:::list{type="actions"}\n\nNew text\n\n:::\n\n::::');
     assert.equal(after(section, { act: 'add', path: '1', block: 'eyebrow', at: 'start' }), ':::section\n\n::eyebrow[New text]\n\nFirst.\n\nSecond.\n\n:::');
     assert.equal(after(section, { act: 'add', path: '1', block: 'rule', at: 'end' }), ':::section\n\nFirst.\n\nSecond.\n\n::rule\n\n:::');
+  });
+
+  test('adds only a block the post\'s type takes, as the field\'s own menu offers no other', () => {
+    const taken = { ...TOOLS, elements: ['paragraph', 'list-directive'] };
+    const add = (block) => bodyAfter(section, { act: 'add', path: '1', block, at: 'end' }, taken);
+    assert.equal(add('paragraph'), ':::section\n\nFirst.\n\nSecond.\n\nNew text\n\n:::');
+    assert.equal(add('list-directive'), '::::section\n\nFirst.\n\nSecond.\n\n:::list\n\nNew text\n\n:::\n\n::::');
+    assert.equal(add('heading'), null);
+    assert.equal(add('list'), null);
+    assert.equal(add('eyebrow'), null, 'a component the type does not take');
+    assert.equal(canDo(parseBody(section), { act: 'add', path: '1', block: 'heading', at: 1 }, taken), false);
   });
 
   test('changes nothing where the path is no container, or the block is none the tree makes', () => {
@@ -171,4 +210,24 @@ describe('an act', () => {
   test('is not done to a text that cannot be read as a tree', () => {
     assert.equal(bodyAfter(':::section{surface="loud"}\n\nNever closed.', { act: 'set', path: '1', attribute: 'surface', value: 'raised' }, TOOLS), null);
   });
+});
+
+// Each act of the closed set has its part in a module of its own: how the tree does it (acts.js),
+// what its button says (refusal-told.js), and what a site's check is held to for it
+// (intake/component-checks.js, whose own test holds that one). An act added to the set fails
+// here until the tree does it and its button has words.
+test('every act of the closed set is one the tree does, and one its button has words for', () => {
+  const section = ':::section{surface="loud"}\n\n#### A **bold** heading\n\n:::';
+  const each = {
+    set: { act: 'set', path: '1', attribute: 'surface', value: 'raised' },
+    unset: { act: 'unset', path: '1', attribute: 'surface' },
+    add: { act: 'add', path: '1', block: 'paragraph', at: 'end' },
+    level: { act: 'level', path: '1.1', level: 2 },
+    unmark: { act: 'unmark', path: '1.1', mark: 'strong' },
+  };
+  assert.deepEqual(Object.keys(each).sort(), [...ACT_NAMES].sort());
+  for (const act of Object.values(each)) {
+    assert.notEqual(after(section, act), null, `the tree does ${act.act}`);
+    assert.notEqual(actWords(act, { root: parseBody(section) }), '', `a button has words for ${act.act}`);
+  }
 });

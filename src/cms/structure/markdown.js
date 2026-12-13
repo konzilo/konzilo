@@ -180,10 +180,10 @@ export function mountMarkdownView({ value, wrap, label, changed, refused = () =>
     const red = marks();
     const levels = 1 + Math.max(0, ...directives.map((directive) => directive.depth));
     gutter.style.width = `${ROOM + levels * STEP}px`;
-    const marked = (directive) => ({ 'data-now': directive === now, 'data-refused': red.rules.has(directive.key) });
-    rules.replaceChildren(...directives.map((directive) => ruleOf(at, directive, marked(directive))));
+    const stateOf = (directive) => ({ 'data-now': directive === now, 'data-refused': red.rules.has(directive.key) });
+    rules.replaceChildren(...directives.map((directive) => ruleOf(at, directive, stateOf(directive))));
     bandsInner.replaceChildren(
-      ...directives.filter((directive) => directive === now || red.rules.has(directive.key)).flatMap((directive) => [directive.line, directive.end].map((line) => bandOf(at, directive.key, line, line, marked(directive)))),
+      ...directives.filter((directive) => directive === now || red.rules.has(directive.key)).flatMap((directive) => [directive.line, directive.end].map((line) => bandOf(at, directive.key, line, line, stateOf(directive)))),
       ...red.bands.map((block) => bandOf(at, block.key, block.line, block.end, { 'data-refused': true, 'data-block': true })),
     );
     // A gutter of another width leaves the text another, which wraps its lines elsewhere.

@@ -130,8 +130,8 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
     // The editor's list of the open form's refusals follows each answer to a draft (answers.js).
     React.useEffect(() => answersInto(openRefusals, client.current), []);
     // The marks are the draft's own, or those of its last good page where the draft is not drawn.
-    React.useEffect(() => client.current.follow((draft, refusals, marked, onPage) => {
-      if (draft !== null) tellMarked(marksOnPage(onPage));
+    React.useEffect(() => client.current.follow((answer) => {
+      if (answer !== null) tellMarked(marksOnPage(answer.onPage));
     }), []);
 
     // Only the page in this frame, from where it is served, has anything to say here.
