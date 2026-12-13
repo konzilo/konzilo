@@ -111,7 +111,7 @@ export function mountMarkdownView({ value, wrap, label, changed }) {
     ruler.style.width = `${width}px`;
     ruler.replaceChildren(...lines.map((line) => {
       const row = document.createElement('div');
-      row.textContent = line === '' ? '​' : line;
+      row.textContent = line === '' ? '\u200b' : line;
       return row;
     }));
     const start = ruler.getBoundingClientRect().top;
@@ -157,14 +157,11 @@ export function mountMarkdownView({ value, wrap, label, changed }) {
     return rule;
   };
 
-  let drawn = null;
   const draw = () => {
     if (!element.isConnected) return;
     const at = measure();
     const { directives } = written();
     const now = written().directiveAt(caretLine());
-    if (drawn?.at === at && drawn.now === (now?.key ?? null)) return;
-    drawn = { at, now: now?.key ?? null };
     const levels = 1 + Math.max(0, ...directives.map((directive) => directive.depth));
     gutter.style.width = `${ROOM + levels * STEP}px`;
     rules.replaceChildren(...directives.map((directive) => ruleOf(at, directive, { 'data-now': directive === now })));
