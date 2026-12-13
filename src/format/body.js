@@ -1414,14 +1414,66 @@ function attributesFrom(node, directive, element, scope) {
 // (attributePlaces()).
 const settingAt = (places, attribute) => ({ attribute, ...(places.has(attribute) ? { written: places.get(attribute) } : {}) });
 
-// One attribute between a directive's braces: `#id`, `.class`, or a name with its value where it
-// has one, between quotation marks or bare.
-const ATTRIBUTE_WRITTEN = /\s*(?:([#.])[^\s{}"'=]+|([a-zA-Z_:][-\w:.]*)(?:=(?:"[^"]*"|'[^']*'|[^\s{}"'=<>`]+))?)/y;
+// A character of an attribute's name between a directive's braces, as the reader takes it: an
+// ASCII letter, a digit, `_`, `:` or `-`, and after the first a `.` too.
+const ATTRIBUTE_NAME = /[-\w:]/;
+const ATTRIBUTE_NAME_ON = /[-\w:.]/;
+// Where a shorthand, `#id` or `.class`, ends: at a space, at the next shorthand's mark, and at a
+// closing brace.
+const SHORTHAND_END = /[\s#.}]/;
+const BARE_VALUE_END = /[\s}]/;
+
+// Where the brace that opens at `open` in a directive's opening line closes, as the reader finds
+// it: at the first `}` outside quotation marks, a backslash keeping the character after it; or -1
+// where none does, and the reader reads no attributes.
+function closingBrace(text, open) {
+  let quote = null;
+  for (let at = open + 1; at < text.length; at += 1) {
+    const mark = text[at];
+    if (mark === '\\') at += 1;
+    else if (quote !== null) quote = mark === quote ? null : quote;
+    else if (mark === '"' || mark === "'") quote = mark;
+    else if (mark === '}') return at;
+  }
+  return -1;
+}
+
+// Where the attribute that begins at `from` ends, between a directive's braces, the closing one
+// at `close`, and its name, as the reader reads it, { name, end }; or { end } alone for what is
+// no attribute, which the reader passes by:
+//
+//   #top, .wide   an id and a class in shorthand, each up to a space, a `#`, a `.` or a `}`, so
+//                 `#top.wide` is one of each
+//   name          a name alone, with no value
+//   name=value    a name, `=` straight after it, and straight after that its value: between
+//                 double or single quotation marks, a backslash keeping the character after it, or
+//                 bare, up to a space or a `}`. With a space on either side of the `=` the
+//                 reader takes the name alone, and what follows as a name of its own
+function attributeAt(text, from, close) {
+  let end = from + 1;
+  if (text[from] === '#' || text[from] === '.') {
+    while (end < close && !SHORTHAND_END.test(text[end])) end += 1;
+    return end === from + 1 ? { end } : { name: text[from] === '#' ? 'id' : 'class', end };
+  }
+  if (!ATTRIBUTE_NAME.test(text[from])) return { end };
+  while (end < close && ATTRIBUTE_NAME_ON.test(text[end])) end += 1;
+  const name = text.slice(from, end);
+  if (text[end] !== '=' || end >= close) return { name, end };
+  end += 1;
+  const quote = end < close && (text[end] === '"' || text[end] === "'") ? text[end] : null;
+  if (quote === null) {
+    while (end < close && !BARE_VALUE_END.test(text[end])) end += 1;
+    return { name, end };
+  }
+  for (end += 1; end < close && text[end] !== quote; end += 1) if (text[end] === '\\') end += 1;
+  return { name, end: Math.min(end + 1, close) };
+}
 
 // Where each attribute of a directive is written in the source, on the line it opens on, by the
 // attribute's name: { line, column, length }, the line, the column it starts in, from 1, and its
-// length with its value, in UTF-16 code units. One written twice is where it is written last,
-// whose value the reader keeps; `#x` is `id` and `.x` is `class`, as the reader reads them.
+// length with its value, in UTF-16 code units. Each is found as the reader reads it
+// (attributeAt()): `#x` is `id` and `.x` is `class`. One written more than once is where it is
+// written last: the reader keeps the last value of any other setting, and every class.
 function attributePlaces(node, scope) {
   const places = new Map();
   const start = node.position?.start;
@@ -1441,11 +1493,12 @@ function attributePlaces(node, scope) {
     at += 1;
   }
   if (text[at] !== '{') return places;
-  ATTRIBUTE_WRITTEN.lastIndex = at + 1;
-  for (let match = ATTRIBUTE_WRITTEN.exec(text); match; match = ATTRIBUTE_WRITTEN.exec(text)) {
-    const length = match[0].trimStart().length;
-    const name = match[1] === '#' ? 'id' : match[1] === '.' ? 'class' : match[2];
-    places.set(name, { line: start.line, column: start.column + ATTRIBUTE_WRITTEN.lastIndex - length, length });
+  const close = closingBrace(text, at);
+  at += 1;
+  while (at < close) {
+    const { name, end: after } = attributeAt(text, at, close);
+    if (name !== undefined) places.set(name, { line: start.line, column: start.column + at, length: after - at });
+    at = after;
   }
   return places;
 }
