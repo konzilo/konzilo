@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { actProblem } from '../src/format/acts.js';
+import { messageIn, placeIn } from '../src/refusals.js';
 import { everyElement, pagePath, pageSource, run } from './lib/intake.js';
 
 const components = {
@@ -172,5 +173,136 @@ describe('a refusal about one setting of a directive names it, and says where it
       assert.equal(refusal.written, undefined, body);
       assert.ok(!Object.hasOwn(refusal, 'attribute') && !Object.hasOwn(refusal, 'written'), body);
     }
+  });
+});
+
+describe('a refusal stands on the path of the block it is about', () => {
+  test('a block within a component, on its own path below the component\'s', () => {
+    const refusal = only('First.\n\n:::section{tone="calm"}\n\n::eyebrow[News]\n\n# A title\n\n:::');
+    assert.equal(refusal.name, 'refusal.heading-level');
+    assert.deepEqual(refusal.block, { path: '2.2', name: 'heading' });
+    assert.equal(refusal.line, BEFORE + 7);
+  });
+
+  test('a block two levels down, and three', () => {
+    const body = '::::::section{tone="calm"}\n\nText.\n\n:::::section{tone="loud"}\n\n# Deep\n\n::::section{tone="calm"}\n\n:::list\n\n- One\n-\n\n:::\n\n::::\n\n:::::\n\n::::::';
+    assert.deepEqual(refusalsOf(body).map((one) => [one.name, one.block.path, one.block.name]), [
+      ['refusal.heading-level', '1.2.1', 'heading'],
+      ['refusal.list-item-empty', '1.2.2.1.1.2', 'list'],
+    ]);
+  });
+
+  test('a component two levels down, with the setting it is about', () => {
+    const body = ':::::section{tone="calm"}\n\n::::section{tone="loud"}\n\nText.\n\n:::section{tone="shrill"}\n\nMore.\n\n:::\n\n::::\n\n:::::';
+    const refusal = only(body);
+    assert.deepEqual(refusal.block, { path: '1.1.2', name: 'section' });
+    assert.equal(refusal.attribute, 'tone');
+    assert.equal(writtenIn(body, refusal.written), 'tone="shrill"');
+    assert.deepEqual(refusal.acts.map((act) => act.path), ['1.1.2', '1.1.2']);
+  });
+});
+
+describe('a refusal carries what would put it right, as acts', () => {
+  const actsOf = (body) => only(body).acts;
+
+  test('a value that is none of those declared: one act for each declared value, and one that takes the setting out', () => {
+    assert.deepEqual(actsOf('Text.\n\n:::section{surface="dark" tone="calm"}\n\nText.\n\n:::'), [
+      { act: 'set', path: '2', attribute: 'surface', value: 'page' },
+      { act: 'set', path: '2', attribute: 'surface', value: 'raised' },
+      { act: 'unset', path: '2', attribute: 'surface' },
+    ]);
+  });
+
+  test('a setting the directive needs is never taken out: each value it declares, where it is wrong and where it is missing', () => {
+    const each = [{ act: 'set', path: '1', attribute: 'tone', value: 'calm' }, { act: 'set', path: '1', attribute: 'tone', value: 'loud' }];
+    assert.deepEqual(actsOf(':::section{tone="shrill"}\n\nText.\n\n:::'), each);
+    assert.deepEqual(actsOf(':::section\n\nText.\n\n:::'), each);
+  });
+
+  test('a name the site does not declare: one act for each it declares', () => {
+    assert.deepEqual(actsOf('::form{name="order"}'), [{ act: 'set', path: '1', attribute: 'name', value: 'contact' }, { act: 'set', path: '1', attribute: 'name', value: 'booking' }]);
+    assert.equal(only('::form').acts.length, 2);
+  });
+
+  test('a setting the directive does not take, one an editor may not change, and a value of a form the setting does not take: the setting taken out', () => {
+    assert.deepEqual(actsOf('::form{name="contact" colour="red"}'), [{ act: 'unset', path: '1', attribute: 'colour' }]);
+    assert.deepEqual(actsOf('::form{name="contact" button="Write to us"}'), [{ act: 'unset', path: '1', attribute: 'button' }]);
+    assert.deepEqual(actsOf(':::section{anchor="Opening Hours" tone="calm"}\n\nText.\n\n:::'), [{ act: 'unset', path: '1', attribute: 'anchor' }]);
+    assert.deepEqual(actsOf(':::section{tone="calm" columns="two"}\n\nText.\n\n:::'), [{ act: 'unset', path: '1', attribute: 'columns' }]);
+  });
+
+  test('a heading on a level its type does not take: the nearest level it takes', () => {
+    assert.deepEqual(actsOf('# A title'), [{ act: 'level', path: '1', level: 2 }]);
+    assert.deepEqual(actsOf(':::section{tone="calm"}\n\nText.\n\n# Within\n\n:::'), [{ act: 'level', path: '1.2', level: 2 }]);
+  });
+
+  test('an inline mark its block does not take: the mark taken out', () => {
+    const [link, struck] = refusalsOf('Text.\n\n![A lantern](/media/lantern.png)\\\nA [linked](/x/) and ~~struck~~ caption');
+    assert.equal(link.name, 'refusal.inline-element');
+    assert.deepEqual(link.acts, [{ act: 'unmark', path: '2', mark: 'a' }]);
+    assert.deepEqual(struck.acts, [{ act: 'unmark', path: '2', mark: 's' }]);
+  });
+
+  test('none where taking out would lose what the mark holds, or where there is no one plain way', () => {
+    const [mark] = refusalsOf('## A heading[^1]\n\n[^1]: Its note.');
+    assert.equal(mark.name, 'refusal.inline-element');
+    assert.equal(mark.acts, undefined);
+    for (const body of ['::form[a label]{name="contact"}', '-\n- Two', '::post-list{type="page" presentation="list" where="nonsense"}']) {
+      const refusal = only(body);
+      assert.ok(!Object.hasOwn(refusal, 'acts'), body);
+    }
+  });
+
+  test('a post list\'s own: a setting that cannot stand taken out, and each choice of one that is none of them', () => {
+    assert.deepEqual(actsOf('::post-list{type="page" pages="true" firstPage="true" presentation="list"}'), [{ act: 'unset', path: '1', attribute: 'firstPage' }]);
+    assert.deepEqual(actsOf('::post-list{type="page" presentation="list" colour="red"}'), [{ act: 'unset', path: '1', attribute: 'colour' }]);
+    assert.deepEqual(actsOf('::post-list{type="page" presentation="cards" size="huge" heading="H"}'), [
+      { act: 'set', path: '1', attribute: 'size', value: 'small' },
+      { act: 'set', path: '1', attribute: 'size', value: 'large' },
+      { act: 'unset', path: '1', attribute: 'size' },
+    ]);
+    assert.deepEqual(actsOf('::post-list{type="nothing" presentation="list"}'), [{ act: 'set', path: '1', attribute: 'type', value: 'page' }]);
+    assert.deepEqual(actsOf('::post-list{type="page" presentation="slides"}'), [{ act: 'set', path: '1', attribute: 'presentation', value: 'list' }, { act: 'set', path: '1', attribute: 'presentation', value: 'cards' }]);
+    assert.deepEqual(actsOf('First.\n\n::post-list{type="page" pages="true" presentation="list"}\n\n::post-list{type="page" pages="true" presentation="list"}'), [{ act: 'unset', path: '3', attribute: 'pages' }]);
+  });
+
+  test('each act travels as JSON, and is one of the closed set', () => {
+    const bodies = ['# A title', ':::section{surface="dark"}\n\nText.\n\n:::', '::form{name="order" colour="red"}', '![A lantern](/media/lantern.png)\\\nA [linked](/x/) caption'];
+    const acts = bodies.flatMap((body) => refusalsOf(body).flatMap((one) => one.acts ?? []));
+    assert.ok(acts.length >= 8, JSON.stringify(acts));
+    for (const act of acts) {
+      assert.deepEqual(JSON.parse(JSON.stringify(act)), act);
+      assert.equal(actProblem(act), null, JSON.stringify(act));
+    }
+  });
+});
+
+describe('a styled list is named by its label, never by the rule data\'s name for it', () => {
+  test('a refusal on a site\'s component named as an element of the core\'s carries its label, and is shown by it in each language', () => {
+    const refusal = only('First.\n\n:::list{colour="red"}\n\n- One\n\n:::');
+    assert.deepEqual(refusal.block, { path: '2', name: 'list-directive', label: { en: 'Styled list', sv: 'Formaterad lista' } });
+    assert.equal(refusal.message, `The page ‘Hello world’ (1a2b3c4d5e6f), block 2 (styled list), line ${BEFORE + 3}: the directive list takes no setting ‘colour’; take it out`);
+    assert.equal(placeIn('sv', { block: refusal.block }), 'block 2 (formaterad lista)');
+    assert.match(messageIn('sv', refusal), /, block 2 \(formaterad lista\), rad \d+: /);
+  });
+
+  test('a refusal within one, and one that names it in its reason, show no list-directive', () => {
+    const within = only(':::list\n\n- One\n-\n\n:::');
+    assert.deepEqual(within.block, { path: '1.1.2', name: 'list' });
+    const notTaken = only(':::list\n\n- One\n\n:::', { ...site, types: { page: { ...site.types.page, elements: ['paragraph', 'list'] } } });
+    assert.equal(notTaken.block.name, 'list-directive');
+    for (const language of ['en', 'sv']) assert.doesNotMatch(messageIn(language, notTaken), /list-directive/);
+    assert.equal(notTaken.message, `The page ‘Hello world’ (1a2b3c4d5e6f), block 1 (styled list), line ${BEFORE + 1}: this kind of post cannot hold styled list; take it out, or ask the site’s developer to allow it`);
+  });
+
+  test('any other block is named as before, a component by its directive\'s name', () => {
+    assert.deepEqual(only(':::section{tone="shrill"}\n\nText.\n\n:::').block, { path: '1', name: 'section' });
+    assert.deepEqual(only('# A title').block, { path: '1', name: 'heading' });
+    assert.equal(placeIn('en', { block: { path: '2.1', name: 'list' } }), 'block 2.1 (list)');
+  });
+
+  test('a warning that names such a block shows its label too', () => {
+    assert.equal(placeIn('en', { block: { path: '3', name: 'list-directive', label: 'Series' }, line: 9 }), 'block 3 (series), line 9');
+    assert.equal(placeIn('en', { block: { path: '3', name: 'list-directive', label: { en: 'FAQ list', sv: 'FAQ-lista' } } }), 'block 3 (FAQ list)');
   });
 });

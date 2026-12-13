@@ -54,11 +54,13 @@ export const reasonIn = (language, about) => (typeof about?.name === 'string' ? 
 
 // What a refusal or a warning names within its post or file, in a language: the block, the
 // field, the entry, the setting, a dataset's row and column, and the line, each it has,
-// `block 2.1 (list), line 9`. A field and a column are named by their label, `{ name, label }`, as
-// the form shows a field; a row by the values of its key.
+// `block 2.1 (list), line 9`. A block is named by its element's name, or by its label where it
+// carries one, `{ path, name, label }`, as a site's component does whose name in the rule data is
+// not the one it is written by, `block 3 (styled list)`. A field and a column are named by their
+// label, `{ name, label }`, as the form shows a field; a row by the values of its key.
 export function placeIn(language, { block, field, entry, setting, row, column, line } = {}) {
   return [
-    block ? text(language, 'about.block', { path: block.path, name: block.name }) : null,
+    block ? text(language, 'about.block', { path: block.path, name: block.label === undefined ? block.name : labelInPhrase(block.label, language) }) : null,
     field ? text(language, 'about.field', { field: typeof field === 'object' ? labelIn(field.label ?? field.name, language) : field }) : null,
     entry ? text(language, 'about.entry', { entry }) : null,
     setting ? text(language, 'about.setting', { setting }) : null,
