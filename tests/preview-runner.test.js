@@ -686,7 +686,7 @@ describe('the runs', () => {
     });
 
     // What stands in for a refused block is the live preview's alone: the build and a share link's
-    // build read the source as it is saved, and refuse the post as before.
+    // build read the source as it is saved, and refuse the post.
     test('is refused by a build of the same source, and by a share link\'s, with nothing stood in for', async () => {
       const source = { [path]: sourcePost({ title: 'New one', status: 'published' }, 'Words.\n\n:::section{surface="dark"}\n\nMore.\n\n:::') };
       for (const options of [{}, { share: path }]) {
