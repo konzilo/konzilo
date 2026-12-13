@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ACT_NAMES, actProblem, actsAt, MARKS, onLevel, setTo, takenOut, unmarked } from '../src/format/acts.js';
+import { ACT_NAMES, actProblem, actsAt, MARKS, nearestLevel, onLevel, setTo, settingActs, takenOut, unmarked } from '../src/format/acts.js';
 
 test('the set is closed: a setting set or taken out, a block added, a heading\'s level changed and a mark taken out', () => {
   assert.deepEqual(ACT_NAMES, ['set', 'unset', 'add', 'level', 'unmark']);
@@ -67,6 +67,21 @@ test('an act a check gives is done to the block its refusal stands on, unless it
     { act: 'unmark', path: '2.1', mark: 'em' },
     { act: 'unset', path: '2', attribute: 'symbol' },
   ]);
+});
+
+test('a setting with a value it does not take offers each value it may be set to, and then to be taken out, unless the directive needs it', () => {
+  assert.deepEqual(settingActs('surface', { values: ['page', 'raised'] }), [setTo('surface', 'page'), setTo('surface', 'raised'), takenOut('surface')]);
+  assert.deepEqual(settingActs('tone', { values: ['calm', 'loud'], required: true }), [setTo('tone', 'calm'), setTo('tone', 'loud')]);
+  assert.deepEqual(settingActs('colour'), [takenOut('colour')]);
+  assert.deepEqual(settingActs('name', { required: true }), []);
+});
+
+test('the level a heading takes that is nearest another, the higher of two as near', () => {
+  assert.equal(nearestLevel([2, 3, 4, 5, 6], 1), 2);
+  assert.equal(nearestLevel([2, 3, 4, 5, 6], 4), 4);
+  assert.equal(nearestLevel([2, 3], 6), 3);
+  assert.equal(nearestLevel([4, 2], 3), 2);
+  assert.equal(nearestLevel([], 3), 3);
 });
 
 test('imports nothing, so that the body check runs it in the browser', () => {

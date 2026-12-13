@@ -2,8 +2,8 @@
 // `components`, beside the core's own, the post list, the form and the right to
 // object. Each is read against the shape the rule data gives a directive, and the
 // rule data with them added is what a site's bodies are read against, by the
-// intake, the site's reader and the editor alike. It imports nothing, so that the
-// editor runs it in the browser.
+// intake, the site's reader and the editor alike. It imports nothing but the parts a
+// refusal is told in (refusals.js), so that the editor runs it in the browser.
 //
 // A component as declared:
 //
@@ -26,6 +26,8 @@
 // interface language, with `{key}` where a value of the reason's goes, as the catalogues' texts
 // have it.
 
+import { PARTS } from '../refusals.js';
+
 const NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const ATTRIBUTE = /^[a-z][a-zA-Z0-9]*$/;
 // What an attribute may not be called: the names the reader gives `#x` and `.x`, the prop that
@@ -38,8 +40,6 @@ export const DATASET_ATTRIBUTE = 'dataset';
 // What such an attribute takes of its own: no more than its label and whether it is required.
 const DATASET_KEYS = Object.freeze(['type', 'label', 'required']);
 const COMPONENT_KEYS = Object.freeze(['label', 'form', 'body', 'attributes', 'questions', 'reasons']);
-// The texts a reason is told in: a short name, what is wrong, and what to do (refusals.js, PARTS).
-export const REASON_TEXTS = Object.freeze(['short', 'what', 'how']);
 const ATTRIBUTE_KEYS = Object.freeze(['type', 'label', 'values', 'default', 'pattern', 'refusal', 'required']);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -129,11 +129,11 @@ function readReasons(declared, path, problems, readLabel) {
       continue;
     }
     if (!isObject(texts)) {
-      problems.push(`${at}: must be an object of the reason's texts, ${REASON_TEXTS.join(', ')}`);
+      problems.push(`${at}: must be an object of the reason's texts, ${PARTS.join(', ')}`);
       continue;
     }
-    for (const key of Object.keys(texts)) if (!REASON_TEXTS.includes(key)) problems.push(`${at}.${key}: is no text of a reason; it takes ${REASON_TEXTS.join(', ')}`);
-    read[name] = Object.fromEntries(REASON_TEXTS.map((part) => [part, readLabel(texts[part], `${at}.${part}`, problems)]));
+    for (const key of Object.keys(texts)) if (!PARTS.includes(key)) problems.push(`${at}.${key}: is no text of a reason; it takes ${PARTS.join(', ')}`);
+    read[name] = Object.fromEntries(PARTS.map((part) => [part, readLabel(texts[part], `${at}.${part}`, problems)]));
   }
   return read;
 }

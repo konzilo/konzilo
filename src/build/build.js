@@ -30,9 +30,13 @@ export const NOT_RELEASED = failure('failure.not-released');
 export const TOOK_TOO_LONG = failure('failure.took-too-long');
 
 // What a run of the intake reported of each post, with each post's version and what it was
-// refused for or warned of, by name and values, and in British English.
+// refused for or warned of, by name and values, and in British English. A reason a site's check
+// of a component gives by name keeps its texts, `texts`, which it is told by in the interface
+// language (refusals.js), since the publish status has nothing else of the site's. What a refusal
+// of a body says of a setting and of what would put it right is left out: the status tells a
+// saved version in one sentence, and holds no body to change.
 function postsFrom(report, versions) {
-  const about = (list, file) => list.filter((one) => one.file === file).map(({ field = null, block = null, line = null, name, values, reason, message }) => ({ field, block, line, ...(name ? { name, values } : {}), reason, message }));
+  const about = (list, file) => list.filter((one) => one.file === file).map(({ field = null, block = null, line = null, name, values, texts, reason, message }) => ({ field, block, line, ...(name ? { name, values } : {}), ...(texts ? { texts } : {}), reason, message }));
   return Object.fromEntries((report?.posts ?? []).map((post) => [post.file, {
     id: post.id,
     type: post.type,

@@ -7,7 +7,7 @@
 // check says where the setting is written (body.js).
 
 import { british, quoted, valueShown } from '../refusals.js';
-import { setTo, takenOut } from './acts.js';
+import { setTo, settingActs, takenOut } from './acts.js';
 import { NOT_FOUND } from './not-found.js';
 
 const said = (name, values = {}) => ({ name, values });
@@ -96,9 +96,6 @@ export function readPostList(given, lists, { attributes, within } = {}) {
   }
   if (presentation) {
     const options = new Map(presentation.options.map((option) => [option.name, option]));
-    // What an option may be set to, each of its choices, and taking it out, where it is not needed.
-    const choices = (option) => (option.options ?? []).map((choice) => setTo(option.name, choice));
-    const out = (option) => (option.required ? [] : [takenOut(option.name)]);
     for (const [name, value] of Object.entries(given)) {
       if (Object.hasOwn(attributes, name)) continue;
       const option = options.get(name);
@@ -110,18 +107,18 @@ export function readPostList(given, lists, { attributes, within } = {}) {
       if (typeof value === 'string' && option.type !== 'string') {
         const typed = option.type === 'integer' ? (/^-?(0|[1-9][0-9]*)$/.test(value) ? Number(value) : undefined) : { true: true, false: false }[value];
         if (typed === undefined) {
-          problems.push(about(name, said('refusal.list-option-value', { option: valueShown(name), value: valueShown(value) }), out(option)));
+          problems.push(about(name, said('refusal.list-option-value', { option: valueShown(name), value: valueShown(value) }), settingActs(name, { required: option.required })));
           continue;
         }
         settings[name] = typed;
       }
       if (option.options && !option.options.includes(value)) {
-        problems.push(about(name, said('refusal.list-option-choice', { option: valueShown(name), choices: { or: option.options.map(quoted) }, value: valueShown(value) }), [...choices(option), ...out(option)]));
+        problems.push(about(name, said('refusal.list-option-choice', { option: valueShown(name), choices: { or: option.options.map(quoted) }, value: valueShown(value) }), settingActs(name, { values: option.options, required: option.required })));
       }
     }
     for (const option of presentation.options) {
       if (option.required && (given[option.name] === undefined || given[option.name] === '')) {
-        problems.push(about(option.name, said('refusal.list-option-required', { presentation: valueShown(values.presentation), option: valueShown(option.name) }), choices(option)));
+        problems.push(about(option.name, said('refusal.list-option-required', { presentation: valueShown(values.presentation), option: valueShown(option.name) }), settingActs(option.name, { values: option.options ?? [], required: true })));
       }
     }
   }

@@ -20,10 +20,14 @@ import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
 import { DOCUMENT_HEADERS, documentTypeHeaders } from '../src/format/documents.js';
 import { publishStatus } from '../src/build/status.js';
+import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { statusWords } from '../src/cms/publishing/status.js';
+import { publishingPage } from '../src/cms/publishing/view.js';
 import { stopReason } from '../src/intake/guard.js';
 import { wordsIn } from '../src/refusals.js';
 import { ENDS_WITHIN } from './lib/astro.js';
 import { sourcePost } from './lib/intake.js';
+import { aReact, find, textOf } from './lib/react.js';
 
 const run = promisify(execFile);
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -492,6 +496,57 @@ describe('a build', () => {
     site.save({ 'articles/aaaaaaaaaaaa.md': post('first') });
     await site.build()();
     assert.equal(statusOf(site, 'articles/aaaaaaaaaaaa.md').status, 'live');
+  });
+
+  test('tells a post refused for a reason its site\'s check gives by name in the interface language, in its publish status and on the Publishing page', async () => {
+    const reasons = {
+      'raised-empty': {
+        short: { en: 'Raised and empty', sv: 'Upphöjd och tom' },
+        what: { en: 'A section on the surface ‘{surface}’ shows nothing while it is empty.', sv: 'En sektion med ytan ”{surface}” visar ingenting så länge den är tom.' },
+        how: 'Add a block to the section, or take the surface out.',
+      },
+    };
+    const described = {
+      ...description,
+      components: { section: { label: { en: 'Section', sv: 'Sektion' }, form: 'container', body: 'blocks', attributes: { surface: { type: 'string', values: ['page', 'raised'], default: 'page' } }, reasons } },
+      componentChecks: 'component-checks.js',
+      types: { story: { ...description.types.story, elements: ['paragraph', 'section'] } },
+    };
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first', {}, 'Words.\n\n:::section{surface="raised"}\n:::') }, { described });
+    writeFileSync(join(site.siteFolder, 'component-checks.js'), `export function componentProblems(name, attributes, blocks) {
+      if (name !== 'section' || attributes.surface !== 'raised' || blocks.length > 0) return [];
+      return [{ name: 'raised-empty', values: { surface: attributes.surface }, attribute: 'surface', acts: [{ act: 'unset', attribute: 'surface' }] }];
+    }\n`);
+    await site.build()();
+    const status = statusOf(site, 'articles/aaaaaaaaaaaa.md');
+    assert.equal(status.status, 'failed');
+    // What the service answers the editor, which has nothing else of the site's.
+    const answered = JSON.parse(JSON.stringify({ posts: [status], others: { refusals: [], warnings: [] } }));
+    const told = {
+      en: 'block 2 (section): A section on the surface ‘raised’ shows nothing while it is empty. Add a block to the section, or take the surface out.',
+      // What to do in the source language, since the site gives it in no other.
+      sv: 'block 2 (section): En sektion med ytan ”raised” visar ingenting så länge den är tom. Add a block to the section, or take the surface out.',
+    };
+    const waits = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+    try {
+      for (const [language, words] of Object.entries(told)) {
+        useInterfaceLanguage(language);
+        assert.deepEqual(statusWords(answered.posts[0]).details, [words], language);
+        const { react, draw } = aReact();
+        globalThis.__SVELTIA_CMS_REACT__ = react;
+        globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => answered });
+        // The page asks again in a while, which a drawing once has no while for.
+        Object.assign(globalThis, { setTimeout: () => null, clearTimeout: () => {} });
+        const page = await draw(publishingPage({ site: 'https://www.example.com', collectionOf: (folder) => folder, credential: () => 'token anna' }));
+        Object.assign(globalThis, waits);
+        assert.deepEqual(find(page, (element) => element.type === 'li').map(textOf), [words], language);
+      }
+    } finally {
+      Object.assign(globalThis, waits);
+      delete globalThis.fetch;
+      delete globalThis.__SVELTIA_CMS_REACT__;
+      useInterfaceLanguage('en');
+    }
   });
 
   test('keeps the release when Astro cannot build, says why, and builds at the next request', async () => {
