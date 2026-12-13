@@ -46,11 +46,11 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
   // The timer until the wait for the first page is long.
   let longTimer = null;
   // Who follows the answers beside the pane: each is told of a draft answered, with every refusal
-  // it was answered with and the blocks the page marks for it, and of nothing,
-  // `(null, null, null)`, once the preview is off.
+  // it was answered with, the blocks the page marks for it, and those the page that stands for
+  // the draft marks, and of nothing, `(null, null, null, null)`, once the preview is off.
   const followers = new Set();
-  const tell = (draft, refusals, marked) => {
-    for (const follower of [...followers]) follower(draft, refusals, marked);
+  const tell = (draft, refusals, marked, onPage) => {
+    for (const follower of [...followers]) follower(draft, refusals, marked, onPage);
   };
   // While hurried, a draft is sent with no pause.
   let hurried = false;
@@ -143,14 +143,14 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       const answered = await answer.json();
       const { address, refusals, moment = null } = answered;
       if (!Array.isArray(refusals)) throw new Error('the draft: no answer to read');
-      tell(draft, refusals, markedIn(answered));
+      tell(draft, refusals, markedIn(answered), Array.isArray(answered.onPage) ? answered.onPage : markedIn(answered));
       opened = false;
       become({ phase: 'shown', refusals, marked: markedIn(answered), moment, ...await showing(address, moment) });
     } catch (error) {
       console.warn(`The preview: ${error.message}`);
       stopWaiting();
       become({ phase: 'off', longWait: false });
-      tell(null, null, null);
+      tell(null, null, null, null);
     } finally {
       sending = false;
       if (waiting !== null) flush();
@@ -204,9 +204,11 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       cancel(hurryTimer);
     },
 
-    // `follower(draft, refusals, marked)` is told of each draft answered, the draft as it was
-    // sent, every refusal of the answer and the blocks the page marks for it, none where the
-    // answer names none, and `(null, null, null)` once the preview is off. Gives what stops it.
+    // `follower(draft, refusals, marked, onPage)` is told of each draft answered, the draft as it
+    // was sent, every refusal of the answer, the blocks the page marks for it, none where the
+    // answer names none, and the blocks the page that stands for the draft marks, which are
+    // those, or those of its last good page where the draft is not drawn; and
+    // `(null, null, null, null)` once the preview is off. Gives what stops it.
     follow(follower) {
       followers.add(follower);
       return () => followers.delete(follower);

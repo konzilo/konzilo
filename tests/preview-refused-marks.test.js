@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { JSDOM } from 'jsdom';
 
+import { marksOnPage } from '../src/cms/preview/marked-blocks.js';
 import { PLACE_MESSAGE, READY_MESSAGE, SELECTED_MESSAGE } from '../src/cms/preview/paths.js';
 import { refusedMarksOf, refusedMarksScript, withRefusedMarks } from '../src/preview/refused-marks.js';
 
@@ -30,6 +31,16 @@ function page(marked, { framed = true, language = 'en', body = BODY } = {}) {
 }
 
 describe('the marks on a page of the live preview', () => {
+  // The pane asks a page whether the marks it was drawn with are those the page should have now
+  // (preview-link.js), and names them as the page does.
+  test('says which marks it was drawn with, as the pane names those a page should have', () => {
+    const marked = [{ path: '2', count: 3, before: true }, { path: '3', count: 1, before: false }];
+    const shown = page(marked);
+    assert.equal(shown.host.dataset.marks, '[["1",3,true],["2",1,false]]');
+    assert.equal(shown.host.dataset.marks, JSON.stringify(marksOnPage(marked)));
+    assert.deepEqual(marksOnPage([]), []);
+  });
+
   test('are one layer over each marked block, found by its mark, that says how many refusals it holds and nothing else', () => {
     const shown = page([{ path: '2', count: 3, before: true }, { path: '3', count: 1, before: false }]);
     assert.deepEqual(shown.shown(), [['1', '3 problems', 'before', false], ['2', '1 problem', 'never', false]]);
