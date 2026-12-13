@@ -4431,6 +4431,23 @@ describe('the structure field\'s form, in every engine', () => {
         assert.equal(await menu(section(), 'Surface').inputValue(), '');
         assert.equal(await menu(section(), 'Width').inputValue(), 'narrow');
       });
+
+      test('changes a heading\'s level in its form, among the levels a heading takes, and makes a new heading on the third', async () => {
+        await open(':::section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::');
+        await nameOf(section()).click();
+        const heading = () => section().locator('li[data-kind="heading"]');
+        await nameOf(heading()).click();
+        const level = menu(heading(), 'Level');
+        assert.deepEqual(await choices(level), [['2', '2', false], ['3', '3', false], ['4', '4', false], ['5', '5', false], ['6', '6', false]], 'the levels of the rule data, and no first');
+        assert.equal(await level.inputValue(), '2');
+        await level.selectOption('4');
+        assert.equal(await value(), ':::section{tone="loud"}\n\n#### A heading\n\nA paragraph\n\n:::');
+        assert.equal(await heading().locator('> .konzilo-tree-form textarea').inputValue(), 'A heading', 'with its text as it was');
+
+        await page.locator('.konzilo-tree > div > .konzilo-tree-add select').selectOption('heading');
+        assert.equal(await value(), ':::section{tone="loud"}\n\n#### A heading\n\nA paragraph\n\n:::\n\n### New heading');
+        assert.equal(await menu(page.locator('.konzilo-tree-tree > li[data-kind="heading"]'), 'Level').inputValue(), '3');
+      });
     });
   }
 });

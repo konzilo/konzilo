@@ -587,6 +587,7 @@
   "structure.unreadable": "The file cannot be read as a structure: {reason}. It is shown as Markdown.",
   "structure.none": "(none)",
   "structure.choose": "Choose…",
+  "structure.level": "Level",
   "structure.otherImage": "Choose another image",
   "structure.text": "Text",
   "structure.whichForm": "Which form",

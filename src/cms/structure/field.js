@@ -11,14 +11,15 @@ import { forPaneOf, paneLocaleOf } from '../form-language.js';
 import { interfaceLanguage, say } from '../interface-language.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
-import { everyNode, nodeAt, parentOf, parseBody, pathTo, setAttribute, summaryOf, writeBody } from './model.js';
+import { everyNode, nearestLevel, nodeAt, parentOf, parseBody, pathTo, setAttribute, setLevel, summaryOf, writeBody } from './model.js';
 import './field.css';
 
 const KINDS = { heading: 'structure.heading', paragraph: 'structure.paragraph', list: 'structure.list', item: 'structure.item', image: 'structure.image', gallery: 'structure.gallery', embed: 'structure.embed', quote: 'structure.quote', other: 'structure.other' };
-// What a block the tree adds begins with.
+// What a block the tree adds begins with: a heading on the third level, or the nearest of
+// `levels`, those a heading takes.
 const NEW_BLOCKS = {
   paragraph: () => ({ kind: 'paragraph', text: say('structure.newText') }),
-  heading: () => ({ kind: 'heading', level: 3, text: say('structure.newHeading') }),
+  heading: (levels) => ({ kind: 'heading', level: nearestLevel(levels), text: say('structure.newHeading') }),
   list: () => ({ kind: 'list', ordered: false, children: [{ kind: 'item', text: say('structure.newItem'), id: `new${Date.now()}` }] }),
 };
 // The blocks the tree adds, by the element a type takes for each.
@@ -48,6 +49,8 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   const known = withComponents(rules, siteComponents());
   const directiveRule = (name) => Object.entries(known.elements).find(([, rule]) => rule.directive?.name === name) ?? null;
   const own = siteComponents();
+  // The levels a heading takes, by the rule data.
+  const levels = known.elements.heading?.levels ?? [];
   const labelOf = (node) => {
     if (node.kind === 'container' || node.kind === 'leaf') {
       if (node.name === 'post-list') return say('structure.postList');
@@ -276,11 +279,25 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     const fields = [];
     const note = (words) => fields.push(el('p', { class: 'konzilo-tree-note' }, words));
     switch (node.kind) {
-      case 'heading':
+      case 'heading': {
         fields.push(textField(say('structure.heading'), () => node.text, (next) => {
           node.text = next.replace(/\n/g, ' ');
         }));
+        // Its level, among those a heading takes; one that is none of them shows as it stands
+        // until changed.
+        const level = el('select', {}, [
+          levels.includes(node.level) ? null : el('option', { value: String(node.level) }, String(node.level)),
+          ...levels.map((one) => el('option', { value: String(one) }, String(one))),
+        ]);
+        level.value = String(node.level);
+        level.addEventListener('change', () => {
+          setLevel(node, Number(level.value));
+          refreshSummary();
+          edited();
+        });
+        fields.push(el('label', {}, say('structure.level'), level));
         break;
+      }
       case 'paragraph':
       case 'gallery':
       case 'embed':
@@ -372,7 +389,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       const component = own[choice.slice(2)];
       const text = component.form === 'container' ? `:::${component.name}\n\n${say('structure.newText')}\n\n:::` : component.body === 'text' ? `::${component.name}[${say('structure.newText')}]` : `::${component.name}`;
       [node] = parseBody(text).children;
-    } else node = { ...NEW_BLOCKS[choice](), id: `new${Date.now()}` };
+    } else node = { ...NEW_BLOCKS[choice](levels), id: `new${Date.now()}` };
     parent.children.push(node);
     edited();
     select(node);

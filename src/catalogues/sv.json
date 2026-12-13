@@ -587,6 +587,7 @@
   "structure.unreadable": "Filen går inte att läsa som struktur: {reason}. Den visas som Markdown.",
   "structure.none": "(ingen)",
   "structure.choose": "Välj…",
+  "structure.level": "Nivå",
   "structure.otherImage": "Välj en annan bild",
   "structure.text": "Text",
   "structure.whichForm": "Vilket formulär",
