@@ -528,7 +528,14 @@ globalThis.structurePage = {
     useBodyStyles(bodyStyles);
     const host = document.createElement('div');
     document.body.append(host);
-    structureField = { host, field: mountStructureField(host, { value, changed: () => {}, key: `structure-${Date.now()}`, forms: FORMS, editable: EDITABLE, elements }) };
+    const changes = [];
+    structureField = { host, changes, field: mountStructureField(host, { value, changed: (next) => changes.push(next), key: `structure-${Date.now()}`, forms: FORMS, editable: EDITABLE, elements }) };
+  },
+  // What the field last told its owner, with what it still held told first, or null where it has
+  // told nothing.
+  value() {
+    structureField.field.flush();
+    return structureField.changes.at(-1) ?? null;
   },
   close() {
     structureField?.field.destroy();

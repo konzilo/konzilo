@@ -7,7 +7,7 @@ import { markdownToHtml } from 'satteri';
 import { blockMarks } from '../src/astro/block-marks.js';
 import { directiveReader, registryOf } from '../src/astro/directives.js';
 import { markdownFeatures, markdownHastPlugins } from '../src/astro/reader.js';
-import { everyNode, nodeAt, parseBody, pathTo, summaryOf, writeBody } from '../src/cms/structure/model.js';
+import { everyNode, nearestLevel, nodeAt, parseBody, pathTo, setAttribute, setLevel, summaryOf, writeBody } from '../src/cms/structure/model.js';
 import { siteDescription } from '../src/site-description.js';
 
 const site = siteDescription({
@@ -75,4 +75,34 @@ test('reads a display width as the intake does: one with a leading zero as its n
   assert.equal(past.kind, 'paragraph', 'kept as its text, for the intake to refuse');
   assert.equal(writeBody(parseBody(wide)), wide);
   assert.equal(parseBody('![A flow](/media/flow.webp "width=0")').children[0].kind, 'paragraph');
+});
+
+// A setting is given as the text of its value, and a directive is written without one that has
+// none, or that stands at what the component gives it by default.
+test('gives a directive\'s setting a value, and writes the directive without one taken out', () => {
+  const root = parseBody(':::section{surface="raised" tone="loud"}\n\n::banner{tone="loud"}\n\n:::');
+  const [section] = root.children;
+  const [banner] = section.children;
+  setAttribute(section, 'surface', '');
+  assert.equal(writeBody(root), ':::section{tone="loud"}\n\n::banner{tone="loud"}\n\n:::', 'an empty value takes it out');
+  setAttribute(banner, 'tone', undefined);
+  assert.equal(writeBody(root), ':::section{tone="loud"}\n\n::banner\n\n:::', 'and so does none, the braces with the last one');
+  setAttribute(banner, 'width', 3);
+  setAttribute(section, 'tone', 'calm', { default: 'calm' });
+  assert.equal(writeBody(root), ':::section\n\n::banner{width="3"}\n\n:::', 'a value is written as its text, and one at its default not at all');
+  assert.deepEqual([section.attrs, banner.attrs], [{}, { width: '3' }]);
+});
+
+test('writes a heading on the level it is given', () => {
+  const root = parseBody('## A heading\n\nA paragraph');
+  setLevel(root.children[0], 4);
+  assert.equal(writeBody(root), '#### A heading\n\nA paragraph');
+});
+
+test('finds the level a new heading is made on: the third, or the nearest one a heading takes', () => {
+  assert.equal(nearestLevel([2, 3, 4, 5, 6]), 3);
+  assert.equal(nearestLevel([4, 5, 6]), 4);
+  assert.equal(nearestLevel([2]), 2);
+  assert.equal(nearestLevel([2, 4]), 2, 'the higher of two as near');
+  assert.equal(nearestLevel([5, 2, 6], 4), 5);
 });
