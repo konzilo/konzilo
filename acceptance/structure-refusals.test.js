@@ -6,8 +6,11 @@
 // up to the count; the tree's line and the page's are whole on the same selected block and dashed
 // on the others; a press on the count brings the refused block into sight on the page; a refusal
 // about a heading within a component marks the heading's row, and the component the page marks;
-// and a reason the site's own check gives by name is told in the interface language, and one it
-// gives as a text as written. The component, its check and its texts are this test's own.
+// a reason the site's own check gives by name is told in the interface language, and one it
+// gives as a text as written; and in the field's Markdown the refused directive has the red line
+// down its side, its refusals are told under the text while the caret is in it, and a button
+// there puts one right with the caret left in the block. The component, its check and its texts
+// are this test's own.
 
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -71,6 +74,8 @@ const REFUSED = body('{surface="loud"}', '{surface="odd"}');
 const DEEP = [section('##### Deep down\n\nWords under it.'), section('## The other\n\nOther words.')].join('\n\n');
 // And one whose section holds no heading, and a list.
 const BARE = section('Bara ord.\n\n- En punkt');
+// The same in English, with a paragraph after the section.
+const WRITTEN = `${section('Only words.\n\n- One item')}\n\nAfter.`;
 
 describe('a refused block in the structure field\'s tree', () => {
   let site;
@@ -278,6 +283,64 @@ describe('a refused block in the structure field\'s tree', () => {
         await marked(frameOf(page), []);
         assert.equal(await heading.locator('> .konzilo-tree-form label[data-level] select').inputValue(), '2');
         assert.equal(await tree().locator('.konzilo-tree-mark, li[data-refused]').count(), 0);
+      }, { timeout: 300_000 });
+
+      test('marks a directive the site\'s own check refuses in the Markdown, tells its refusals under the text while the caret is in it, and puts one right by its button with the caret left in the block', async () => {
+        await write(WRITTEN);
+        await counts('2 problems on the page');
+        await marked(frameOf(page), [['0', '2 problems', 'dashed']]);
+        await tree().locator('.konzilo-tree-modes button').nth(1).click();
+        const source = tree().locator('.konzilo-tree-source');
+        // The directive's line: whether it is the caret's, and how the browser draws it.
+        const ruleOf = () => tree().locator('.konzilo-tree-rule[data-path="0"]').evaluate((rule) => [rule.hasAttribute('data-refused'), rule.hasAttribute('data-now'), getComputedStyle(rule).borderLeftStyle, getComputedStyle(rule).borderLeftColor]);
+        // What stands under the text: where the told block is, each refusal told with its parts and
+        // its buttons, and the ways to the blocks of the page that have one.
+        const under = () => tree().locator('.konzilo-tree-under').evaluate((place) => ({
+          where: place.querySelector('.konzilo-tree-told-where')?.textContent ?? null,
+          told: [...place.querySelectorAll('.konzilo-tree-refusals > .konzilo-refusal')].map((told) => ({
+            parts: [...told.children].filter((part) => !part.matches('.konzilo-refusal-acts')).map((part) => part.textContent),
+            buttons: [...told.querySelectorAll('.konzilo-refusal-acts button')].map((button) => button.textContent),
+          })),
+          leads: [...place.querySelectorAll('.konzilo-tree-told-leads button')].map((button) => button.textContent),
+        }));
+        const caret = () => source.evaluate((text) => [document.activeElement === text, text.value.slice(0, text.selectionStart).split('\n').length - 1]);
+        const NO_HEADING = { parts: ['No heading', 'The section holds no heading, so it would be drawn without its top.', 'What to do: Add a heading.'], buttons: ['Add a heading'] };
+        const NO_LIST = { parts: [TAKES_NO_LIST], buttons: [] };
+
+        // With nothing selected in the tree the caret is at the start, on the line the section
+        // opens on: its line is whole and red, and its refusals stand under the text, the site's
+        // reason by name with its button and the one it gives as a text as written.
+        assert.deepEqual(await caret(), [true, 0]);
+        await until(async () => assert.deepEqual(await under(), { where: 'Line 1, section', told: [NO_HEADING, NO_LIST], leads: [] }));
+        assert.deepEqual(await ruleOf(), [true, true, 'solid', RED]);
+
+        // In the paragraph after it, a block with no refusal: the line is dashed, and a way to the
+        // section stands under the text, which leads back to it.
+        await source.evaluate((text) => {
+          text.focus();
+          text.setSelectionRange(text.value.length, text.value.length);
+        });
+        await page.keyboard.press('ArrowLeft');
+        await until(async () => assert.deepEqual(await under(), { where: null, told: [], leads: ['line 1 (section)'] }));
+        assert.deepEqual(await ruleOf(), [true, false, 'dashed', RED]);
+        await tree().locator('.konzilo-tree-told-leads button').click();
+        assert.deepEqual(await caret(), [true, 0]);
+        await until(async () => assert.deepEqual((await under()).told, [NO_HEADING, NO_LIST]));
+
+        // The button adds the heading: the text holds it, the caret is in the section still, the
+        // count falls, and what is still wrong with the section goes on being told.
+        await tree().locator('.konzilo-tree-under').getByRole('button', { name: 'Add a heading', exact: true }).click();
+        assert.equal(await source.inputValue(), `${section('### New heading\n\nOnly words.\n\n- One item')}\n\nAfter.`);
+        assert.deepEqual(await caret(), [true, 0]);
+        await counts('1 problem on the page');
+        await until(async () => assert.deepEqual(await under(), { where: 'Line 1, section', told: [NO_LIST], leads: [] }));
+        assert.deepEqual(await ruleOf(), [true, true, 'solid', RED]);
+        await marked(frameOf(page), [['0', '1 problem', 'dashed']]);
+
+        // Back in the tree, the block the caret was left in is the selected one.
+        await tree().locator('.konzilo-tree-modes button').nth(0).click();
+        assert.equal(await selectedRow().getAttribute('data-kind'), 'container');
+        assert.equal(await markOf(rows().nth(0)).textContent(), '1 problem');
       }, { timeout: 300_000 });
 
       test('tells a reason the site gives by name in the interface language, and one it gives as a text as written, and adds a block by its button', async () => {

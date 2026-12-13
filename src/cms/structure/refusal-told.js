@@ -1,9 +1,10 @@
 // A refusal as the structure field tells it (ADR 0065), in the interface language: in full, its
 // short name, what is wrong and what to do, with one button for each act that would put it right;
 // and in short, as the mark on a block's row. The tree's form tells a block's refusals this way,
-// and so does whatever else of the field tells one, by the same module.
+// and so does what stands under the Markdown's text, by the same module.
 
-import { say } from '../interface-language.js';
+import { labelInPhrase } from '../../catalogues.js';
+import { interfaceLanguage, say } from '../interface-language.js';
 import { partsShown } from '../refusals.js';
 import { blockOf, canDo } from './acts.js';
 
@@ -78,4 +79,40 @@ export function rowMark(refusals, { document = globalThis.document } = {}) {
   // Its words in full, where the row has no room for them.
   mark.title = words;
   return mark;
+}
+
+// What stands under the Markdown's text, as the elements of it, none where there is nothing to
+// tell. Where the caret's line is in a refused block: the line that block opens on with the
+// block's label, and each of its refusals in full, as the tree's form tells them. Where it is in
+// none and the page has refusals: that the line has no problem, and a way to each block that has
+// one, a button named by the line the block opens on and its label.
+//
+// `told`: the block whose refusals are told, { block, refusals }, or null. `stands`: every block
+// a refusal stands on, each { block, refusals }, down the page (refused-lines.js). `label(block)`:
+// a block's label, or null where the field knows none. `press(act, refusal, block)`: does an
+// act of a refusal told on a block. `lead(block)`: shows a block. `root`, `tools`, `about`: as
+// refusalTold() takes them.
+export function toldUnder({ told = null, stands = [], root, tools = {}, about = {}, label = () => null, press = () => {}, lead = () => {}, document = globalThis.document }) {
+  // A block by its line, counted from 1 as a reader counts, and its label, in the middle of a
+  // phrase.
+  const named = (block, both, alone) => {
+    const known = label(block);
+    return known ? say(both, { line: block.line + 1, block: labelInPhrase(known, interfaceLanguage()) }) : say(alone, { line: block.line + 1 });
+  };
+  if (told !== null) {
+    return [
+      el(document, 'p', 'konzilo-tree-told-where', named(told.block, 'structure.toldAt', 'structure.toldAtLine')),
+      el(document, 'div', 'konzilo-tree-refusals', ...told.refusals.map((refusal) => refusalTold(refusal, { root, tools, about, press: (act) => press(act, refusal, told.block), document }))),
+    ];
+  }
+  if (stands.length === 0) return [];
+  return [
+    el(document, 'p', 'konzilo-tree-told-none', say('structure.toldNone')),
+    el(document, 'ul', 'konzilo-tree-told-leads', ...stands.map(({ block }) => {
+      const button = el(document, 'button', '', named(block, 'structure.toldLead', 'structure.toldLeadLine'));
+      button.type = 'button';
+      button.addEventListener('click', () => lead(block));
+      return el(document, 'li', '', button);
+    })),
+  ];
 }

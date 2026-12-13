@@ -1,12 +1,17 @@
 // The structure field's Markdown view: the file as it stands, in a textarea that stays a textarea,
 // with a line down its side for each container directive, from the line it opens on to the line
-// it closes on, one step in for each level. The directive the caret is in has a whole blue line,
-// and a band of the same colour behind the lines it opens and closes on. All of it is drawn beside
-// and behind the text and placed by where each line of the text begins, which is read from a copy
-// of the text that is never seen, as wide as the textarea's own, so that it holds where lines
-// wrap. Nothing is known of where a letter stands.
+// it closes on, one step in for each level. A leaf directive, which opens and closes on one line,
+// has none. The directive the caret is in has a whole blue line, and a band of the same colour
+// behind the lines it opens and closes on. What the site refuses is marked in red (refused-lines.js):
+// a directive that has a refusal, or that the page marks for a refused block it holds, has a
+// dashed line, a whole one where the caret is in it, with a band behind the lines it opens and
+// closes on, and a refused block that is no container directive has a band behind its lines. All
+// of it is drawn beside and behind the text and placed by where each line of the text begins,
+// which is read from a copy of the text that is never seen, as wide as the textarea's own, so
+// that it holds where lines wrap. Nothing is known of where a letter stands.
 
 import { blockLines } from './block-lines.js';
+import { refusedLines } from './refused-lines.js';
 
 // How far in each level's line stands from the one round it, and the first from the edge, in px.
 const STEP = 9;
@@ -70,13 +75,19 @@ export function followPane(frame) {
 }
 
 // `value`: the text. `wrap`: whether long lines wrap. `label`: the textarea's name. `changed(text)`:
-// what was written. The view is `element`, with `textarea` in it; `under`, an element below the
-// text for what is told there, which takes its room from the text; `written()`, where each block
-// is written in the text as it stands (block-lines.js); `place()`, the block the caret is in, a
-// caret in none being in the nearest; `putCaret(path)`, the caret on the line the block at a path
-// opens on, in the middle of what is in sight; `setWrap(on)`; `setValue(text)`, another text, the
-// caret left in its block; and `destroy()`.
-export function mountMarkdownView({ value, wrap, label, changed }) {
+// what was written. `refused()`: what the site refuses of the body, { refusals, marked }, as the
+// editor's list holds them (form-refusals/list.js), asked for at each drawing. `drawn()`: called
+// once the view has drawn itself, as it does whenever the text, the caret or the text's size
+// changes. The view is `element`, with `textarea` in it; `under`, an element below the text for
+// what is told there, which takes its room from the text; `written()`, where each block is
+// written in the text as it stands (block-lines.js); `place()`, the block the caret is in, a
+// caret in none being in the nearest; `line()`, the line the caret is on, from 0; `marks()`,
+// where the text's refusals stand (refused-lines.js); `draw()`; `putCaret(path, { middle })`,
+// the caret on the line the block at a path opens on, in the middle of what is in sight, or,
+// where `middle` is false, brought into sight only where it is out of it; `caretSeen()`, whether
+// the caret's line is in sight, and `seeCaret()`, which brings it there; `setWrap(on)`;
+// `setValue(text)`, another text, the caret left in its block; and `destroy()`.
+export function mountMarkdownView({ value, wrap, label, changed, refused = () => ({}), drawn = () => {} }) {
   const rules = div('konzilo-tree-rules');
   const gutter = div('konzilo-tree-gutter', { 'aria-hidden': 'true' });
   gutter.append(rules);
@@ -89,10 +100,10 @@ export function mountMarkdownView({ value, wrap, label, changed }) {
   textarea.spellcheck = false;
   textarea.setAttribute('aria-label', label);
   textarea.value = value;
-  const text = div('konzilo-tree-text');
-  text.append(bands, textarea, ruler);
+  const sheet = div('konzilo-tree-written');
+  sheet.append(bands, textarea, ruler);
   const element = div('konzilo-tree-markdown', { 'data-wrap': String(wrap) });
-  element.append(gutter, text);
+  element.append(gutter, sheet);
   const under = div('konzilo-tree-under');
 
   let read = null;
@@ -123,6 +134,7 @@ export function mountMarkdownView({ value, wrap, label, changed }) {
   };
 
   const caretLine = () => written().lineAt(textarea.selectionStart);
+  const marks = () => refusedLines(written(), refused());
 
   // The block the caret was put on, while the caret has not moved since: a list opens on the line
   // its first item does, and the caret put on the list is in the list, and one put on no block
@@ -157,24 +169,50 @@ export function mountMarkdownView({ value, wrap, label, changed }) {
     return rule;
   };
 
+  // Each directive's line, the caret's whole and a refused one red; a band behind the lines the
+  // caret's directive and each refused one opens and closes on; and a band behind each refused
+  // block that is no container directive, which says so, since its band is drawn with an edge.
   const draw = () => {
     if (!element.isConnected) return;
     const at = measure();
     const { directives } = written();
     const now = written().directiveAt(caretLine());
+    const red = marks();
     const levels = 1 + Math.max(0, ...directives.map((directive) => directive.depth));
     gutter.style.width = `${ROOM + levels * STEP}px`;
-    rules.replaceChildren(...directives.map((directive) => ruleOf(at, directive, { 'data-now': directive === now })));
-    bandsInner.replaceChildren(...(now ? [bandOf(at, now.key, now.line, now.line, { 'data-now': true }), bandOf(at, now.key, now.end, now.end, { 'data-now': true })] : []));
+    const marked = (directive) => ({ 'data-now': directive === now, 'data-refused': red.rules.has(directive.key) });
+    rules.replaceChildren(...directives.map((directive) => ruleOf(at, directive, marked(directive))));
+    bandsInner.replaceChildren(
+      ...directives.filter((directive) => directive === now || red.rules.has(directive.key)).flatMap((directive) => [directive.line, directive.end].map((line) => bandOf(at, directive.key, line, line, marked(directive)))),
+      ...red.bands.map((block) => bandOf(at, block.key, block.line, block.end, { 'data-refused': true, 'data-block': true })),
+    );
     // A gutter of another width leaves the text another, which wraps its lines elsewhere.
-    if (measure() !== at) draw();
-    else follow();
+    if (measure() !== at) {
+      draw();
+      return;
+    }
+    follow();
+    drawn();
   };
 
   // A line of the text in the middle of what is in sight.
   const showLine = (line) => {
     const { tops, padding, row } = measure();
     textarea.scrollTop = Math.max(0, padding + tops[line] - (textarea.clientHeight - row) / 2);
+    follow();
+  };
+  // How far the text is to be scrolled for the first row of a line to be in sight: nothing where
+  // it is.
+  const outOfSight = (line) => {
+    const { tops, padding, row } = measure();
+    const top = padding + tops[line];
+    if (top < textarea.scrollTop) return top - padding - textarea.scrollTop;
+    return Math.max(0, top + row + padding - textarea.clientHeight - textarea.scrollTop);
+  };
+  const seeLine = (line) => {
+    const by = outOfSight(line);
+    if (by === 0) return;
+    textarea.scrollTop += by;
     follow();
   };
 
@@ -201,14 +239,19 @@ export function mountMarkdownView({ value, wrap, label, changed }) {
     under,
     written,
     place,
+    line: caretLine,
+    marks,
     draw,
-    putCaret(path) {
+    putCaret(path, { middle = true } = {}) {
       const block = path === null ? null : written().at(path);
       textarea.focus({ preventScroll: true });
       putOn(block);
       draw();
-      showLine(block?.line ?? 0);
+      if (middle) showLine(block?.line ?? 0);
+      else seeLine(block?.line ?? 0);
     },
+    caretSeen: () => outOfSight(caretLine()) === 0,
+    seeCaret: () => seeLine(caretLine()),
     setWrap(on) {
       element.dataset.wrap = String(on);
       draw();
