@@ -369,6 +369,64 @@ describe('the pane\'s client', () => {
     assert.equal(told.length, 2);
   });
 
+  test('tells whoever follows it of the blocks the page marks for the draft answered, none where the answer names none', async () => {
+    const refusal = { field: null, block: { path: '2.1', name: 'heading' }, line: 3, reason: 'A section holds one heading.' };
+    answers.draft = [json(200, { address: '/a/', refusals: [refusal], marked: [{ path: '2', count: 1, before: true }] }), json(200, { address: '/a/', refusals: [refusal] })];
+    const one = client();
+    const told = [];
+    one.follow((draft, refusals, marked) => told.push(marked));
+    one.update(draft('A'));
+    await run();
+    one.update(draft('B'));
+    await run();
+    assert.deepEqual(told, [[{ path: '2', count: 1, before: true }], []]);
+  });
+
+  // The page that stands for a draft is drawn with its marks, and the pane tells it those it
+  // should have with each answer (template.js).
+  test('tells whoever follows it of the blocks the page that stands for the draft marks: the draft\'s own, or those of its last good page where it is not drawn', async () => {
+    const refusal = { field: null, block: { path: '2.1', name: 'heading' }, line: 3, reason: 'A section holds one heading.' };
+    const marked = [{ path: '2', count: 1, before: true }];
+    answers.draft = [json(200, { address: '/a/', refusals: [refusal], marked }), json(200, { address: '/a/', refusals: [refusal], onPage: marked }), json(200, { address: '/a/', refusals: [] })];
+    const one = client();
+    const told = [];
+    one.follow((draft, refusals, drawn, onPage) => told.push([drawn, onPage]));
+    for (const title of ['A', 'B', 'C']) {
+      one.update(draft(title));
+      await run();
+    }
+    assert.deepEqual(told, [[marked, marked], [[], marked], [[], []]]);
+  });
+
+  // A page still being read when an answer comes hears nothing of it, so a page that says it is
+  // there is told its marks again: those of the last answer, but for while a draft waits for its
+  // answer, when the page may be drawn from that draft already, with marks the pane does not know
+  // yet, which the answer then tells it.
+  test('gives the marks to tell a page that says it is there: those the last answer named, as the page is told them, and none before an answer or while a draft waits for one', async () => {
+    const refusal = { field: null, block: { path: '2.1', name: 'heading' }, line: 3, reason: 'A section holds one heading.' };
+    const marked = [{ path: '2', count: 1, before: true }];
+    let release;
+    answers.draft = [json(200, { address: '/a/', refusals: [refusal], marked }), new Promise((resolve) => {
+      release = () => resolve(json(200, { address: '/a/', refusals: [refusal, refusal], onPage: [{ path: '2.1', count: 2, before: false }] }));
+    })];
+    const one = client();
+    const told = [one.marksForPage()];
+    one.update(draft('A'));
+    await run();
+    told.push(one.marksForPage());
+    one.update(draft('B'));
+    told.push(one.marksForPage());
+    const sent = run();
+    await new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+    told.push(one.marksForPage());
+    release();
+    await sent;
+    told.push(one.marksForPage());
+    assert.deepEqual(told, [null, [['1', 1, true]], [['1', 1, true]], null, [['1.0', 2, false]]]);
+  });
+
   // A Save waits for the answer to the draft as it stands, which the pause would hold back.
   test('hurried, sends what waits at once, and for a while whatever comes, with no pause', async () => {
     const pauses = [];

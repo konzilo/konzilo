@@ -9,9 +9,10 @@
 // the root element, beside the body, whose children are the page's own.
 //
 // In the pane, a click on a marked block tells the pane which block, as a click on any block of
-// the page does (preview-link.js), and the pane tells the page two things. Which blocks to mark,
-// after each answer to a draft: a draft that changes only within a marked block changes nothing
-// the page shows, so the page is not drawn again, and its marks follow the answer all the same.
+// the page does (preview-link.js), and the pane tells the page two things. Which marks it should
+// have, with each answer to a draft, and again when the page says it is there: a draft that
+// changes only within a marked block changes nothing the page shows, so the page is not drawn
+// again, and its marks follow the answer all the same.
 // And which block is selected in the field: the line round a marked block is whole while the
 // selected block is that block or stands in it. The pane says too how much smaller than laid out
 // it draws the page, so that the label and the line are as large to the eye in a narrow pane as in
@@ -20,16 +21,17 @@
 // never in a share link's build.
 
 import { CATALOGUES, interfaceLanguageTag, text } from '../catalogues.js';
-import { pageMarks } from '../cms/preview/marked-blocks.js';
+import { marksOnPage } from '../cms/preview/marked-blocks.js';
 import { MARKED_MESSAGE, PLACE_MESSAGE, READY_MESSAGE, SELECTED_MESSAGE } from '../cms/preview/paths.js';
 
 // What the page is given to mark the blocks `marked`, as the preview's runner gives them: each
-// block by its mark on the page, with how many refusals it holds and whether it is drawn as it
-// last looked; the label's words in each interface language, of which `language` is the one to
-// begin in; and what the page and the pane know their messages by.
+// [mark, count, before], the block by its mark on the page, how many refusals it holds and
+// whether it is drawn as it last looked, as the pane tells them too (marksOnPage()); the label's
+// words in each interface language, of which `language` is the one to begin in; and what the page
+// and the pane know their messages by.
 export function refusedMarksOf({ marked, language }) {
   return {
-    marks: pageMarks(marked),
+    marks: marksOnPage(marked),
     language,
     words: Object.fromEntries(Object.keys(CATALOGUES).map((one) => [one, {
       tag: interfaceLanguageTag(one),
@@ -97,9 +99,9 @@ export function refusedMarks(given) {
   // of both.
   const marksOf = (told) => {
     const marks = [];
-    for (const mark of told) {
-      const { block, elements } = drawnAs(mark.block);
-      if (elements.length > 0) marks.push({ block, elements, count: mark.count, before: block === mark.block ? mark.before : true });
+    for (const [mark, count, before] of told) {
+      const { block, elements } = drawnAs(mark);
+      if (elements.length > 0) marks.push({ block, elements, count, before: block === mark ? before : true });
     }
     const outer = marks.filter((mark, at) => !marks.some((other, index) => other !== mark && within(mark.block, other.block) && (other.block !== mark.block || index < at)));
     for (const mark of outer) mark.count = marks.filter((other) => within(other.block, mark.block)).reduce((sum, other) => sum + other.count, 0);
@@ -226,7 +228,7 @@ button.layer:focus-visible { outline: calc(3px * var(--k)) solid #1d4ed8; outlin
       return source === window.parent || source === window.top;
     }
   };
-  const areMarks = (marks) => Array.isArray(marks) && marks.every((mark) => typeof mark?.block === 'string' && PATH.test(mark.block) && Number.isInteger(mark.count) && mark.count > 0 && typeof mark.before === 'boolean');
+  const areMarks = (marks) => Array.isArray(marks) && marks.every((one) => Array.isArray(one) && typeof one[0] === 'string' && PATH.test(one[0]) && Number.isInteger(one[1]) && one[1] > 0 && typeof one[2] === 'boolean');
   if (framed) {
     // A page that is going, to be drawn again, keeps the marks it has, which are those of what it
     // shows: what it is told meanwhile is of the page that comes, which the gate gives the same,

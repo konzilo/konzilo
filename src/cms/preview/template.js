@@ -17,7 +17,7 @@ import { postValues } from '../groups/values.js';
 import { refusalShown } from '../refusals.js';
 import { atMoment, previewClient } from './client.js';
 import { draftOf } from './draft.js';
-import { pageMarks } from './marked-blocks.js';
+import { marksOnPage } from './marked-blocks.js';
 import { MARKED_MESSAGE, PLACE_EVENT, PLACE_MESSAGE, READY_MESSAGE, SELECTED_EVENT, SELECTED_MESSAGE, SHOW_EVENT, SHOW_MESSAGE, STOPPED_MESSAGE } from './paths.js';
 import { previewWindow } from '../preview-window/window.js';
 import { formOf } from '../lock/keeper.js';
@@ -76,17 +76,6 @@ export function refusedWords({ address, marked }, structured) {
   return address === null ? 'preview.refusedNoPage' : 'preview.refused';
 }
 
-// The blocks the pane tells the page to mark once the preview has answered a draft, each as the
-// page knows it (marked-blocks.js, pageMarks()), or null where it tells the page nothing: those
-// of a draft drawn with its refused blocks marked, and none for a draft the site takes; nothing
-// for a refused draft that is not drawn, whose last good page keeps the marks it was drawn with,
-// and nothing until a draft is answered. `phase`, `refusals` and `marked` as the pane's client
-// has them.
-export function marksTold({ phase, refusals, marked }) {
-  if (phase !== 'shown' || (marked.length === 0 && refusals.length > 0)) return null;
-  return pageMarks(marked);
-}
-
 // The collections whose body is the structure field's, by their names, from the editor's
 // configuration.
 export const structuredCollections = (config) => new Set((config.collections ?? []).filter(({ fields }) => fields?.some(({ widget }) => widget === STRUCTURE_WIDGET)).map(({ name }) => name));
@@ -124,23 +113,26 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
       const page = framed()?.contentWindow;
       if (spokenFrom.has(page)) page.postMessage(selectedMessage(selectedPath.current, shownScale.current), origin);
     };
-    // The blocks the last answer to a draft marks, for the page, which is drawn again only where
-    // the draft changed what it shows: a count that changed within a marked block, a mark that is
-    // gone and one that is new reach it here, after each answer, which has lists of its own, and
-    // whenever the page says it is there, since a page still being read hears nothing.
-    const marks = React.useRef(null);
-    marks.current = marksTold(state);
-    const tellMarked = () => {
+    // The marks the page should have, which it draws (preview/refused-marks.js): the page is told
+    // them with each answer, since the dev server draws a page again only where what it shows
+    // changes, and a draft's marks may change while that does not, as for a block refused that
+    // is drawn as it last looked, and for a second refusal in a marked block; and a page that
+    // says it is there is told them again, as the client gives them (client.js, marksForPage()),
+    // since a page still being read hears nothing.
+    const tellMarked = (marks) => {
       const page = framed()?.contentWindow;
-      if (marks.current !== null && spokenFrom.has(page)) page.postMessage({ type: MARKED_MESSAGE, marks: marks.current }, origin);
+      if (marks !== null && spokenFrom.has(page)) page.postMessage({ type: MARKED_MESSAGE, marks }, origin);
     };
-    React.useEffect(tellMarked, [state.phase, state.refusals, state.marked]);
 
     client.current ??= previewClient({ origin, credential, changed: setState });
     unsavedId.current ??= freshId();
     React.useEffect(() => () => client.current.close(), []);
     // The editor's list of the open form's refusals follows each answer to a draft (answers.js).
     React.useEffect(() => answersInto(openRefusals, client.current), []);
+    // The marks are the draft's own, or those of its last good page where the draft is not drawn.
+    React.useEffect(() => client.current.follow((draft, refusals, marked, onPage) => {
+      if (draft !== null) tellMarked(marksOnPage(onPage));
+    }), []);
 
     // Only the page in this frame, from where it is served, has anything to say here.
     React.useEffect(() => {
@@ -149,7 +141,7 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
         spokenFrom.add(source);
         if (data?.type === READY_MESSAGE) {
           tellSelected();
-          tellMarked();
+          tellMarked(client.current.marksForPage());
         }
         if (data?.type === STOPPED_MESSAGE) client.current.stopped(data);
         // A click on a block of the body, for the field that holds it to frame it: `block`, its

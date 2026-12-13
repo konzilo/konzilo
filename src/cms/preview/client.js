@@ -1,6 +1,7 @@
 // What the preview's pane says to the service, with no React in it: one session, drafts sent
 // after a pause, the newest alone, and what the pane should show, as one state (ADR 0032).
 
+import { marksOnPage } from './marked-blocks.js';
 import { DRAFT_PATH, MOMENT_PARAMETER, SESSION_PATH, WAITS_LONG, WHERE_PATH } from './paths.js';
 
 // A pause in typing, not a pause in thought: long enough to skip the keys between words.
@@ -46,10 +47,11 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
   // The timer until the wait for the first page is long.
   let longTimer = null;
   // Who follows the answers beside the pane: each is told of a draft answered, with every refusal
-  // it was answered with, and of nothing, `(null, null)`, once the preview is off.
+  // it was answered with, the blocks the page marks for it, and those the page that stands for
+  // the draft marks, and of nothing, `(null, null, null, null)`, once the preview is off.
   const followers = new Set();
-  const tell = (draft, refusals) => {
-    for (const follower of [...followers]) follower(draft, refusals);
+  const tell = (draft, refusals, marked, onPage) => {
+    for (const follower of [...followers]) follower(draft, refusals, marked, onPage);
   };
   // While hurried, a draft is sent with no pause.
   let hurried = false;
@@ -57,6 +59,8 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
   const pauseNow = () => (hurried ? 0 : pause);
   // Whether the preview has yet to take a draft of this form.
   let opened = true;
+  // The marks of the page that stands for the draft, as the last answer named them, or null.
+  let pageMarks = null;
 
   const become = (next) => {
     state = { ...state, ...next };
@@ -142,14 +146,16 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       const answered = await answer.json();
       const { address, refusals, moment = null } = answered;
       if (!Array.isArray(refusals)) throw new Error('the draft: no answer to read');
-      tell(draft, refusals);
+      const onPage = Array.isArray(answered.onPage) ? answered.onPage : markedIn(answered);
+      pageMarks = marksOnPage(onPage);
+      tell(draft, refusals, markedIn(answered), onPage);
       opened = false;
       become({ phase: 'shown', refusals, marked: markedIn(answered), moment, ...await showing(address, moment) });
     } catch (error) {
       console.warn(`The preview: ${error.message}`);
       stopWaiting();
       become({ phase: 'off', longWait: false });
-      tell(null, null);
+      tell(null, null, null, null);
     } finally {
       sending = false;
       if (waiting !== null) flush();
@@ -203,12 +209,22 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       cancel(hurryTimer);
     },
 
-    // `follower(draft, refusals)` is told of each draft answered, the draft as it was sent and
-    // every refusal of the answer, and `(null, null)` once the preview is off. Gives what stops it.
+    // `follower(draft, refusals, marked, onPage)` is told of each draft answered, the draft as it
+    // was sent, every refusal of the answer, the blocks the page marks for it, none where the
+    // answer names none, and the blocks the page that stands for the draft marks, which are
+    // those, or those of its last good page where the draft is not drawn; and
+    // `(null, null, null, null)` once the preview is off. Gives what stops it.
     follow(follower) {
       followers.add(follower);
       return () => followers.delete(follower);
     },
+
+    // The marks to tell a page that says it is there, each [mark, count, before] (marked-blocks.js,
+    // marksOnPage()): those of the page that stands for the draft, as the last answer named them,
+    // or null where it is told none: before any answer, and while a draft waits for its answer,
+    // since the page may be drawn from that draft already, with marks no answer has named yet,
+    // which whoever follows the answers is then told.
+    marksForPage: () => (sending ? null : pageMarks),
 
     // The draft that waits is sent at once, and for `span` milliseconds whatever comes is sent
     // with no pause: a Save waits for the answer to the draft as it stands.

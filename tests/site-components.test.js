@@ -307,15 +307,15 @@ describe("the site's check of what its components hold", () => {
     ['with no name', '{ values: {} }', /gives a reason for section that the core cannot take: a reason's name is lowercase letters, digits and hyphens, starting with a letter, not undefined/],
     ['by a name of the core\'s catalogues', '{ name: "refusal.image-alt" }', /for section that the core cannot take: a reason's name is lowercase letters, digits and hyphens, starting with a letter, not "refusal\.image-alt"/],
     ['the component declares no texts for', '{ name: "no-texts" }', /for section that the core cannot take: the component declares no texts for the reason no-texts, under reasons/],
-    ['with an act outside the closed set', '{ name: "raised-empty", acts: [{ act: "run", code: "alert(1)" }] }', /for section that the core cannot take: the reason raised-empty has an act the core cannot take: an act is one of set, unset, add, level, unmark, not "run"/],
-    ['with an act that holds more than its kind does', '{ name: "raised-empty", acts: [{ act: "unset", attribute: "surface", then: () => {} }] }', /for section that the core cannot take: the reason raised-empty has an act the core cannot take: the act unset holds no then/],
-    ['with an act done to a block the component does not hold', '{ name: "raised-empty", acts: [{ act: "level", path: "3", level: 2 }] }', /the reason raised-empty has an act the core cannot take: the act "level" is done to the block at "3", and the component holds no block there/],
-    ['with a block added past the end of its container', '{ name: "raised-empty", acts: [{ act: "add", block: "heading", at: 4 }] }', /the reason raised-empty has an act the core cannot take: the act add puts a block at place 4 among 2/],
-    ['with a block added that is no element of the site\'s', '{ name: "raised-empty", acts: [{ act: "add", block: "banner", at: "end" }] }', /the reason raised-empty has an act the core cannot take: the act add adds a banner, which is no element the site's bodies hold/],
-    ['about a block the component does not hold', '{ name: "raised-empty", block: "2.1" }', /for section that the core cannot take: the reason raised-empty is about the block at "2\.1", and the component holds no block there/],
-    ['about a block named by no place', '{ name: "raised-empty", block: 1 }', /for section that the core cannot take: the reason raised-empty is about the block at 1, and the component holds no block there/],
+    ['with an act outside the closed set', '{ name: "raised-empty", values: { surface: "raised" }, acts: [{ act: "run", code: "alert(1)" }] }', /for section that the core cannot take: the reason raised-empty has an act the core cannot take: an act is one of set, unset, add, level, unmark, not "run"/],
+    ['with an act that holds more than its kind does', '{ name: "raised-empty", values: { surface: "raised" }, acts: [{ act: "unset", attribute: "surface", then: () => {} }] }', /for section that the core cannot take: the reason raised-empty has an act the core cannot take: the act unset holds no then/],
+    ['with an act done to a block the component does not hold', '{ name: "raised-empty", values: { surface: "raised" }, acts: [{ act: "level", path: "3", level: 2 }] }', /the reason raised-empty has an act the core cannot take: the act "level" is done to the block at "3", and the component holds no block there/],
+    ['with a block added past the end of its container', '{ name: "raised-empty", values: { surface: "raised" }, acts: [{ act: "add", block: "heading", at: 4 }] }', /the reason raised-empty has an act the core cannot take: the act add puts a block at place 4 among 2/],
+    ['with a block added that is no element of the site\'s', '{ name: "raised-empty", values: { surface: "raised" }, acts: [{ act: "add", block: "banner", at: "end" }] }', /the reason raised-empty has an act the core cannot take: the act add adds a banner, which is no block the component takes/],
+    ['about a block the component does not hold', '{ name: "raised-empty", values: { surface: "raised" }, block: "2.1" }', /for section that the core cannot take: the reason raised-empty is about the block at "2\.1", and the component holds no block there/],
+    ['about a block named by no place', '{ name: "raised-empty", values: { surface: "raised" }, block: 1 }', /for section that the core cannot take: the reason raised-empty is about the block at 1, and the component holds no block there/],
     ['whose values are no texts or numbers', '{ name: "raised-empty", values: { surface: ["raised"] } }', /for section that the core cannot take: the values of the reason raised-empty are an object of texts and numbers/],
-    ['with a key that is none of a reason\'s', '{ name: "raised-empty", setting: "surface" }', /for section that the core cannot take: the reason raised-empty holds setting, and a reason holds name, values, attribute, block, acts/],
+    ['with a key that is none of a reason\'s', '{ name: "raised-empty", values: { surface: "raised" }, setting: "surface" }', /for section that the core cannot take: the reason raised-empty holds setting, and a reason holds name, values, attribute, block, acts/],
     ['that is neither a text nor an object', '42', /for section that the core cannot take: a reason is a text, or an object with its name/],
   ]) {
     test(`breaks the check for a reason ${what}, naming the component`, async () => {
@@ -324,6 +324,120 @@ describe("the site's check of what its components hold", () => {
       assert.throws(() => check('section', {}, blocks), problem);
     });
   }
+
+  // A site whose components declare settings of each type, one of them needed, and reasons with
+  // and without a value to fill, and a body that holds a block of each kind an act is done to.
+  const held = {
+    ...components,
+    section: {
+      ...components.section,
+      attributes: { ...components.section.attributes, columns: { type: 'integer', label: 'Columns' }, wide: { type: 'boolean', label: 'Wide' }, tone: { type: 'string', label: 'Tone', values: ['calm', 'loud'], required: true } },
+      reasons: {
+        'wrong-look': { short: 'Wrong look', what: 'The section cannot be drawn so.', how: 'Change it.' },
+        'raised-empty': raisedEmpty,
+        'too-many': { short: 'Too many', what: { en: 'The section holds too many blocks.', sv: 'Sektionen har {count} block, vilket är för många.' }, how: 'Take some out.' },
+      },
+    },
+  };
+  const HELD = [
+    '::::section{tone="calm"}',
+    'Words with **weight**.',
+    '## A heading',
+    ':::list{type="logos"}\n\n- One\n\n:::',
+    '::eyebrow[A label]',
+    '::breadcrumbs',
+    '```\ncode\n```',
+    '::form{name="contact"}',
+    '::post-list{type="page" presentation="cards" heading="H"}',
+    '::::',
+  ].join('\n\n');
+  const heldSite = {
+    forms: { contact: everyElement.forms.contact, booking: { label: 'Book a call', fields: [{ name: 'email', label: 'Email', kind: 'email', required: true }] } },
+    presentations: { ...everyElement.presentations, cards: { label: 'Cards', options: { size: { label: 'Size', type: 'string', control: 'select', options: ['small', 'large'] }, heading: { label: 'Heading', type: 'string', control: 'text', required: true } } } },
+  };
+  // The refusals of the body above, where the check gives its section this reason.
+  const givenOnHeld = async (reason) => {
+    const folder = mkdtempSync(join(tmpdir(), 'konzilo-component-checks-'));
+    folders.push(folder);
+    writeFileSync(join(folder, 'checks.js'), `export function componentProblems(name) {\n  return name === 'section' ? [${reason}] : [];\n}\n`);
+    const site = own({ components: held, componentChecks: 'checks.js', ...heldSite });
+    const check = await componentChecksOf(siteDescription(site), folder);
+    return run({ [pagePath]: pageSource(HELD) }, site, { components: check }).refusals;
+  };
+
+  test('takes a setting the block a reason is about declares, and each act that can be done to the block it is done to', async () => {
+    const acts = [
+      { act: 'set', attribute: 'surface', value: 'raised' },
+      { act: 'set', attribute: 'columns', value: 3 },
+      { act: 'set', attribute: 'wide', value: true },
+      { act: 'set', attribute: 'anchor', value: 'opening-hours' },
+      { act: 'set', path: '3', attribute: 'type', value: '' },
+      { act: 'set', path: '7', attribute: 'name', value: 'booking' },
+      { act: 'set', path: '8', attribute: 'number', value: 5 },
+      { act: 'set', path: '8', attribute: 'size', value: 'small' },
+      { act: 'unset', attribute: 'surface' },
+      { act: 'unset', path: '8', attribute: 'size' },
+      { act: 'level', path: '2', level: 6 },
+      { act: 'add', block: 'heading', at: 'start' },
+      { act: 'add', path: '3', block: 'paragraph', at: 2 },
+      { act: 'add', block: 'list-directive', at: 'end', attributes: { type: 'logos' } },
+      { act: 'add', block: 'post-list', at: 1, attributes: { type: 'page', presentation: 'cards', size: 'large', number: 3 } },
+      { act: 'unmark', path: '1', mark: 'strong' },
+      { act: 'unmark', path: '2', mark: 'em' },
+      { act: 'unmark', path: '3.1.1', mark: 'a' },
+      { act: 'unmark', path: '4', mark: 'code' },
+    ];
+    const [refusal, ...rest] = await givenOnHeld(`{ name: 'wrong-look', attribute: 'tone', acts: ${JSON.stringify(acts)} }`);
+    assert.deepEqual(rest, []);
+    assert.equal(refusal.attribute, 'tone');
+    assert.deepEqual(refusal.acts, acts.map(({ act, path, ...rest }) => ({ act, path: path === undefined ? '1' : `1.${path}`, ...rest })));
+    for (const [block, attribute] of [['3', 'type'], ['7', 'button'], ['8', 'size'], ['8', 'where']]) {
+      const [about] = await givenOnHeld(`{ name: 'wrong-look', block: '${block}', attribute: '${attribute}' }`);
+      assert.deepEqual([about.block.path, about.attribute], [`1.${block}`, attribute]);
+    }
+  });
+
+  for (const [what, reason, problem] of [
+    ['about a setting its component does not declare', '{ name: "wrong-look", attribute: "colour" }', /for section that the core cannot take: the reason wrong-look is about the setting colour, which the component does not declare/],
+    ['about a setting of a block that is no directive', '{ name: "wrong-look", block: "1", attribute: "surface" }', /the reason wrong-look is about the setting surface of the block at "1", which is no directive and has no settings/],
+    ['about a setting the block it names does not declare', '{ name: "wrong-look", block: "3", attribute: "surface" }', /the reason wrong-look is about the setting surface, which the block at "3" does not declare/],
+    ['about an option the post list\'s presentation does not have', '{ name: "wrong-look", block: "8", attribute: "date" }', /the reason wrong-look is about the setting date, which the block at "8" does not declare/],
+    ['that sets a setting the component does not declare', '{ name: "wrong-look", acts: [{ act: "set", attribute: "colour", value: "red" }] }', /the reason wrong-look has an act the core cannot take: the act set sets colour, which the component does not declare/],
+    ['that sets a setting to a value that is none it declares', '{ name: "wrong-look", acts: [{ act: "set", attribute: "surface", value: "dark" }] }', /the act set sets surface to "dark", and the setting takes one of "page", "raised"/],
+    ['that sets a whole number to a text', '{ name: "wrong-look", acts: [{ act: "set", attribute: "columns", value: "three" }] }', /the act set sets columns to "three", and the setting takes a whole number/],
+    ['that sets true or false to a text', '{ name: "wrong-look", acts: [{ act: "set", attribute: "wide", value: "yes" }] }', /the act set sets wide to "yes", and the setting takes true or false/],
+    ['that sets a text to a number', '{ name: "wrong-look", acts: [{ act: "set", attribute: "surface", value: 1 }] }', /the act set sets surface to 1, and the setting takes a text/],
+    ['that sets a setting to a value its pattern does not take', '{ name: "wrong-look", acts: [{ act: "set", attribute: "anchor", value: "Opening Hours" }] }', /the act set sets anchor to "Opening Hours", and the setting takes a text that matches \^\[a-z-\]\*\$/],
+    ['that sets a form\'s name to one the site does not declare', '{ name: "wrong-look", acts: [{ act: "set", path: "7", attribute: "name", value: "order" }] }', /the act set sets name to "order", and the setting takes one of "contact", "booking"/],
+    ['that sets a setting of a block that is no directive', '{ name: "wrong-look", acts: [{ act: "set", path: "1", attribute: "surface", value: "page" }] }', /the act set is done to the block at "1", which is no directive and has no settings/],
+    ['that takes out a setting the component does not declare', '{ name: "wrong-look", acts: [{ act: "unset", attribute: "colour" }] }', /the act unset takes out colour, which the component does not declare/],
+    ['that takes out a setting the component needs', '{ name: "wrong-look", acts: [{ act: "unset", attribute: "tone" }] }', /the act unset takes out tone, which the component needs/],
+    ['that takes out a setting of a block that is no directive', '{ name: "wrong-look", acts: [{ act: "unset", path: "2", attribute: "anchor" }] }', /the act unset is done to the block at "2", which is no directive and has no settings/],
+    ['that puts the component on a level', '{ name: "wrong-look", acts: [{ act: "level", level: 2 }] }', /the act level is done to the component, which is no heading/],
+    ['that puts a paragraph on a level', '{ name: "wrong-look", acts: [{ act: "level", path: "1", level: 2 }] }', /the act level is done to the block at "1", which is no heading/],
+    ['that puts a heading on a level no heading takes', '{ name: "wrong-look", acts: [{ act: "level", path: "2", level: 1 }] }', /the act level puts a heading on level 1, and a heading takes one of 2, 3, 4, 5, 6/],
+    ['that adds a block to a paragraph', '{ name: "wrong-look", acts: [{ act: "add", path: "1", block: "paragraph", at: "end" }] }', /the act add is done to the block at "1", which is no container and holds no blocks/],
+    ['that adds a block to a leaf', '{ name: "wrong-look", acts: [{ act: "add", path: "4", block: "paragraph", at: "end" }] }', /the act add is done to the block at "4", which is no container and holds no blocks/],
+    ['that adds a block to a list', '{ name: "wrong-look", acts: [{ act: "add", path: "3.1", block: "paragraph", at: 1 }] }', /the act add is done to the block at "3\.1", which is no container and holds no blocks/],
+    ['that adds a block with settings where it is no directive', '{ name: "wrong-look", acts: [{ act: "add", block: "heading", at: 1, attributes: { level: 2 } }] }', /the act add gives the heading it adds settings, and it is no directive and has none/],
+    ['that adds a block with a setting it does not declare', '{ name: "wrong-look", acts: [{ act: "add", block: "list-directive", at: 1, attributes: { colour: "red" } }] }', /the act add gives the list-directive it adds the setting colour, which it does not declare/],
+    ['that adds a block with a setting on a value it does not take', '{ name: "wrong-look", acts: [{ act: "add", block: "list-directive", at: 1, attributes: { type: "steps" } }] }', /the act add gives the list-directive it adds the setting type on "steps", and the setting takes one of "", "logos"/],
+    ['that takes a mark out of the component, a container', '{ name: "wrong-look", acts: [{ act: "unmark", mark: "strong" }] }', /the act unmark is done to the component, which holds no text/],
+    ['that takes a mark out of a leaf with no text', '{ name: "wrong-look", acts: [{ act: "unmark", path: "5", mark: "strong" }] }', /the act unmark is done to the block at "5", which holds no text/],
+    ['that takes a mark out of a code block', '{ name: "wrong-look", acts: [{ act: "unmark", path: "6", mark: "strong" }] }', /the act unmark is done to the block at "6", which holds no text/],
+    ['that takes a mark out of a whole list', '{ name: "wrong-look", acts: [{ act: "unmark", path: "3.1", mark: "strong" }] }', /the act unmark is done to the block at "3\.1", which holds no text/],
+    ['whose texts hold a value it does not give', '{ name: "raised-empty", attribute: "surface" }', /for section that the core cannot take: the reason raised-empty gives no value for \{surface\}, which its text what holds in en/],
+    ['whose text in one language holds a value it does not give', '{ name: "too-many", values: { blocks: 9 } }', /the reason too-many gives no value for \{count\}, which its text what holds in sv/],
+  ]) {
+    test(`breaks the check for a reason ${what}, naming the component`, async () => {
+      await assert.rejects(givenOnHeld(reason), problem);
+    });
+  }
+
+  test('breaks the check for a reason whose text for every language holds a value it does not give', async () => {
+    const { check } = await checksOf('export function componentProblems() {\n  return [{ name: "no-list" }];\n}\n', { ...components, section: { ...components.section, reasons: { 'no-list': { short: 'No list', what: 'The section holds {blocks} blocks and no list.', how: 'Add a list.' } } } });
+    assert.throws(() => check('section', {}, []), /for section that the core cannot take: the reason no-list gives no value for \{blocks\}, which its text what holds$/);
+  });
 
   test('the content format document\'s check, on its own site and page, gives the refusals the document says', async () => {
     const document = contentFormat();

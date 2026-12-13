@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { JSDOM } from 'jsdom';
 
-import { pageMarks } from '../src/cms/preview/marked-blocks.js';
+import { marksOnPage } from '../src/cms/preview/marked-blocks.js';
 import { MARKED_MESSAGE, PLACE_MESSAGE, READY_MESSAGE, SELECTED_MESSAGE } from '../src/cms/preview/paths.js';
 import { refusedMarksOf, refusedMarksScript, withRefusedMarks } from '../src/preview/refused-marks.js';
 
@@ -32,7 +32,7 @@ function page(marked, { framed = true, language = 'en', body = BODY } = {}) {
   const fromPane = (data) => window.dispatchEvent(new window.MessageEvent('message', { source: window.parent, data }));
   const told = (data) => fromPane({ type: SELECTED_MESSAGE, ...data });
   // The pane, telling the page which blocks to mark now, as the preview answered a draft.
-  const answered = (now) => fromPane({ type: MARKED_MESSAGE, marks: pageMarks(now) });
+  const answered = (now) => fromPane({ type: MARKED_MESSAGE, marks: marksOnPage(now) });
   return { window, sent, host, layers, told, answered, fromPane, putOff, shown: () => layers().map((layer) => [layer.dataset.block, layer.textContent.trim(), layer.dataset.drawn, layer.hasAttribute('data-selected')]) };
 }
 
@@ -155,7 +155,7 @@ describe('the marks on a page of the live preview', () => {
     shown.window.dispatchEvent(new shown.window.MessageEvent('message', { source: other, data: { type: SELECTED_MESSAGE, path: '1' } }));
     assert.deepEqual(shown.shown().map(([, , , whole]) => whole), [false]);
     shown.window.dispatchEvent(new shown.window.MessageEvent('message', { source: other, data: { type: MARKED_MESSAGE, marks: [] } }));
-    for (const marks of [undefined, 'none', [{ block: '0', count: 1 }], [{ block: 'x', count: 1, before: true }], [{ block: '0', count: 0, before: true }], [{ block: '0', count: '2', before: true }]]) shown.fromPane({ type: MARKED_MESSAGE, marks });
+    for (const marks of [undefined, 'none', [['0', 1]], [['x', 1, true]], [['0', 0, true]], [['0', '2', true]], [{ block: '0', count: 1, before: true }]]) shown.fromPane({ type: MARKED_MESSAGE, marks });
     assert.deepEqual(shown.shown(), [['1', '1 problem', 'before', false]]);
   });
 

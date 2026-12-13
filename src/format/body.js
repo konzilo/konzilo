@@ -61,12 +61,14 @@
 //              is about one
 //   written    where that attribute is written in `source`, { line, column, length }:
 //              its line, the column it starts in, from 1, and how long it is with its
-//              value, both in UTF-16 code units, as a text field counts; left out
-//              where it is written nowhere, as one that is missing
+//              value, both in UTF-16 code units, as a text field counts, an `id` and a
+//              `class` in shorthand, `#top` and `.wide`, among them; where it is written
+//              last for one written more than once; left out where it is written
+//              nowhere, as one that is missing
 //   acts       what would put the problem right, where there is one plain way to:
 //              each an act of acts.js, with the path of the block it is done to
 
-import { actsAt, MARKS as UNMARKABLE, onLevel, setTo, takenOut, unmarked } from './acts.js';
+import { actsAt, MARKS as UNMARKABLE, nearestLevel, onLevel, settingActs, unmarked } from './acts.js';
 import { focalPointIn, focalPointText } from './focal-point.js';
 import { internalAddress, isInternal } from './internal-link.js';
 
@@ -779,8 +781,7 @@ function headingOf(node, scope) {
   const rule = scope.rules.elements[element];
   if (!scope.written && !rule.levels.includes(node.depth)) {
     // Put right on the nearest level a heading takes.
-    const nearest = rule.levels.reduce((best, level) => (Math.abs(level - node.depth) < Math.abs(best - node.depth) ? level : best));
-    refuse(scope, node, element, 'heading-level', { level: node.depth, levels: said('about.range', { from: rule.levels[0], to: rule.levels.at(-1) }) }, { acts: [onLevel(nearest)] });
+    refuse(scope, node, element, 'heading-level', { level: node.depth, levels: said('about.range', { from: rule.levels[0], to: rule.levels.at(-1) }) }, { acts: [onLevel(nearestLevel(rule.levels, node.depth))] });
     return [];
   }
   let { children } = node;
@@ -1364,20 +1365,18 @@ function attributesFrom(node, directive, element, scope) {
   };
   // What a setting may be set to in place of a value it does not take: each of the values it
   // declares, or of the names the site declares for it, such as its forms.
-  const choices = (name, setting) => (setting.values ?? (setting.declared ? scope.declared?.[setting.declared] ?? [] : [])).map((value) => setTo(name, value));
-  // Taking a setting out puts nothing right where the directive needs it.
-  const out = (name, setting) => (setting?.required ? [] : [takenOut(name)]);
+  const choices = (setting) => setting.values ?? (setting.declared ? scope.declared?.[setting.declared] ?? [] : []);
   for (const [name, text] of Object.entries(given)) {
     const setting = directive.attributes[name];
     const value = decode(text ?? '', scope);
     if (!setting) {
       if (directive.optionsOf) values[name] = value;
-      else fail('directive-attribute', { name: node.name, attribute: name }, about(name, out(name)));
+      else fail('directive-attribute', { name: node.name, attribute: name }, about(name, settingActs(name)));
       continue;
     }
     const typed = typedValue(setting.type, value);
     const allowed = typed !== undefined && (!setting.values || setting.values.includes(typed)) && (!setting.pattern || new RegExp(setting.pattern).test(String(typed)));
-    const ways = about(name, [...choices(name, setting), ...out(name, setting)]);
+    const ways = about(name, settingActs(name, { values: choices(setting), required: setting.required }));
     if (!allowed) {
       if (setting.refusal && !setting.declared) {
         scope.problems.push(problemAt(scope, node, element, refusalOf(setting.refusal, { value }), ways));
@@ -1394,7 +1393,7 @@ function attributesFrom(node, directive, element, scope) {
     values[name] = typed;
   }
   for (const [name, setting] of Object.entries(directive.attributes)) {
-    if (setting.required && !Object.hasOwn(given, name)) fail('directive-required', { name: node.name, attribute: name, label: labelOf(rules, element) }, about(name, choices(name, setting)));
+    if (setting.required && !Object.hasOwn(given, name)) fail('directive-required', { name: node.name, attribute: name, label: labelOf(rules, element) }, about(name, settingActs(name, { values: choices(setting), required: true })));
   }
   // A text an editor gives where what another attribute names lets an editor change it, such as
   // a form's button text: `editable` in the rule data, and what the site lets an editor change
@@ -1404,7 +1403,7 @@ function attributesFrom(node, directive, element, scope) {
     const named = values[setting.editable.of];
     const key = directive.attributes[setting.editable.of].declared;
     if ((scope.declared?.editable?.[key]?.[named] ?? []).includes(name)) continue;
-    scope.problems.push(problemAt(scope, node, element, said(setting.editable.refusal.name, { form: named, attribute: name }), about(name, out(name, setting))));
+    scope.problems.push(problemAt(scope, node, element, said(setting.editable.refusal.name, { form: named, attribute: name }), about(name, settingActs(name, { required: setting.required }))));
     wrong = true;
   }
   return wrong ? null : values;
@@ -1414,14 +1413,66 @@ function attributesFrom(node, directive, element, scope) {
 // (attributePlaces()).
 const settingAt = (places, attribute) => ({ attribute, ...(places.has(attribute) ? { written: places.get(attribute) } : {}) });
 
-// One attribute between a directive's braces: `#id`, `.class`, or a name with its value where it
-// has one, between quotation marks or bare.
-const ATTRIBUTE_WRITTEN = /\s*(?:([#.])[^\s{}"'=]+|([a-zA-Z_:][-\w:.]*)(?:=(?:"[^"]*"|'[^']*'|[^\s{}"'=<>`]+))?)/y;
+// A character of an attribute's name between a directive's braces, as the reader takes it: an
+// ASCII letter, a digit, `_`, `:` or `-`, and after the first a `.` too.
+const ATTRIBUTE_NAME = /[-\w:]/;
+const ATTRIBUTE_NAME_ON = /[-\w:.]/;
+// Where a shorthand, `#id` or `.class`, ends: at a space, at the next shorthand's mark, and at a
+// closing brace.
+const SHORTHAND_END = /[\s#.}]/;
+const BARE_VALUE_END = /[\s}]/;
+
+// Where the brace that opens at `open` in a directive's opening line closes, as the reader finds
+// it: at the first `}` outside quotation marks, a backslash keeping the character after it; or -1
+// where none does, and the reader reads no attributes.
+function closingBrace(text, open) {
+  let quote = null;
+  for (let at = open + 1; at < text.length; at += 1) {
+    const mark = text[at];
+    if (mark === '\\') at += 1;
+    else if (quote !== null) quote = mark === quote ? null : quote;
+    else if (mark === '"' || mark === "'") quote = mark;
+    else if (mark === '}') return at;
+  }
+  return -1;
+}
+
+// Where the attribute that begins at `from` ends, between a directive's braces, the closing one
+// at `close`, and its name, as the reader reads it, { name, end }; or { end } alone for what is
+// no attribute, which the reader passes by:
+//
+//   #top, .wide   an id and a class in shorthand, each up to a space, a `#`, a `.` or a `}`, so
+//                 `#top.wide` is one of each
+//   name          a name alone, with no value
+//   name=value    a name, `=` straight after it, and straight after that its value: between
+//                 double or single quotation marks, a backslash keeping the character after it, or
+//                 bare, up to a space or a `}`. With a space on either side of the `=` the
+//                 reader takes the name alone, and what follows as a name of its own
+function attributeAt(text, from, close) {
+  let end = from + 1;
+  if (text[from] === '#' || text[from] === '.') {
+    while (end < close && !SHORTHAND_END.test(text[end])) end += 1;
+    return end === from + 1 ? { end } : { name: text[from] === '#' ? 'id' : 'class', end };
+  }
+  if (!ATTRIBUTE_NAME.test(text[from])) return { end };
+  while (end < close && ATTRIBUTE_NAME_ON.test(text[end])) end += 1;
+  const name = text.slice(from, end);
+  if (text[end] !== '=' || end >= close) return { name, end };
+  end += 1;
+  const quote = end < close && (text[end] === '"' || text[end] === "'") ? text[end] : null;
+  if (quote === null) {
+    while (end < close && !BARE_VALUE_END.test(text[end])) end += 1;
+    return { name, end };
+  }
+  for (end += 1; end < close && text[end] !== quote; end += 1) if (text[end] === '\\') end += 1;
+  return { name, end: Math.min(end + 1, close) };
+}
 
 // Where each attribute of a directive is written in the source, on the line it opens on, by the
 // attribute's name: { line, column, length }, the line, the column it starts in, from 1, and its
-// length with its value, in UTF-16 code units. One written twice is where it is written last,
-// whose value the reader keeps; `#x` is `id` and `.x` is `class`, as the reader reads them.
+// length with its value, in UTF-16 code units. Each is found as the reader reads it
+// (attributeAt()): `#x` is `id` and `.x` is `class`. One written more than once is where it is
+// written last: the reader keeps the last value of any other setting, and every class.
 function attributePlaces(node, scope) {
   const places = new Map();
   const start = node.position?.start;
@@ -1441,11 +1492,12 @@ function attributePlaces(node, scope) {
     at += 1;
   }
   if (text[at] !== '{') return places;
-  ATTRIBUTE_WRITTEN.lastIndex = at + 1;
-  for (let match = ATTRIBUTE_WRITTEN.exec(text); match; match = ATTRIBUTE_WRITTEN.exec(text)) {
-    const length = match[0].trimStart().length;
-    const name = match[1] === '#' ? 'id' : match[1] === '.' ? 'class' : match[2];
-    places.set(name, { line: start.line, column: start.column + ATTRIBUTE_WRITTEN.lastIndex - length, length });
+  const close = closingBrace(text, at);
+  at += 1;
+  while (at < close) {
+    const { name, end: after } = attributeAt(text, at, close);
+    if (name !== undefined) places.set(name, { line: start.line, column: start.column + at, length: after - at });
+    at = after;
   }
   return places;
 }

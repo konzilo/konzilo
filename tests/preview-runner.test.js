@@ -653,6 +653,7 @@ describe('the runs', () => {
       const shown = await preview.take({ path, fields: { slug: 'new-one', body: 'Words.\n\n:::section{surface="dark"}\n:::' } });
       assert.deepEqual(shown.refusals.map(({ field, block }) => field?.name ?? block.path), ['title', '2']);
       assert.equal(shown.marked, undefined);
+      assert.equal(shown.onPage, undefined, 'its last good page marks none');
       await preview.show(null);
       assert.equal(read(path), before);
       assert.equal(preview.at('/pages/new-one/').refusals.length, 2);
@@ -705,12 +706,15 @@ describe('the runs', () => {
       const before = read(path);
       const shown = await preview.take({ path, fields: { slug: 'new-one', body: 'Other words.\n\n:::section{surface="dark"}\n:::' } });
       assert.equal(shown.marked, undefined, 'the pane is told of none, and says the page is the last good one');
+      assert.deepEqual(shown.onPage, drawn.marked, 'and of the blocks the page that stands marks');
+      assert.equal(drawn.onPage, undefined, 'which are the draft\'s own where it is drawn');
       await preview.show(null);
       assert.equal(read(path), before);
       assert.deepEqual(preview.at('/pages/new-one/').marked, drawn.marked);
       // Drawn again, it is marked as it is drawn.
       const again = await preview.take({ path, fields: { title: 'New one', body: 'Other words.' } });
       assert.equal(again.marked, undefined);
+      assert.equal(again.onPage, undefined);
       assert.equal(preview.at('/pages/new-one/').marked, undefined);
     });
 

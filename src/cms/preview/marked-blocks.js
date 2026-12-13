@@ -15,6 +15,12 @@ const PATH = /^\d+(?:\.\d+)*$/;
 export const markOfPath = (path) => path.split('.').map((step) => Number(step) - 1).join('.');
 export const pathOfMark = (mark) => mark.split('.').map((step) => Number(step) + 1).join('.');
 
+// The marks of the blocks `marked`, each { path, count, before }, as the preview answers them
+// (preview/runner.js), as the page is told them, by the gate as it writes the page and by the
+// pane after each answer (preview/refused-marks.js): each [mark, count, before], the block by its
+// mark on the page, how many refusals it holds, and whether it is drawn as it last looked.
+export const marksOnPage = (marked) => marked.map(({ path, count, before }) => [markOfPath(path), count, before]);
+
 // Whether the block at `path` is the block at `outer`, or stands in it.
 export const isWithin = (path, outer) => path === outer || path.startsWith(`${outer}.`);
 
@@ -45,9 +51,3 @@ export function markedBlocks(paths, isComponent) {
   const outer = [...new Set(found)].filter((path) => !found.some((other) => other !== path && isWithin(path, other))).sort(inOrder);
   return outer.map((path) => ({ path, count: found.filter((one) => isWithin(one, path)).length }));
 }
-
-// The blocks the preview answers as marked, each { path, count, before } (preview/runner.js), as
-// the page is told them, by the gate as it writes the page and by the pane after each answer:
-// each by its mark on the page, with how many refusals it holds and whether it is drawn as it
-// last looked.
-export const pageMarks = (marked) => marked.map(({ path, count, before }) => ({ block: markOfPath(path), count, before }));

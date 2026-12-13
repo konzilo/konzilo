@@ -18,6 +18,10 @@
 // catalogues, and one in a site's own words has `reason` alone (cms/refusals.js, partsShown()).
 // A key that does not apply is absent.
 //
+// Beside them it holds the blocks the page of a live preview marks for its answer, each
+// { locale, path, count, before } (ADR 0032), which a field draws the same line round as the page
+// does. Only a preview knows them: where none answers for a body, the list holds none for it.
+//
 // This module holds no rule data and no reader, so that whatever loads with the editor's first
 // paint may import it: the early check is handed in.
 
@@ -63,22 +67,23 @@ export function refusalsList({ limit = SETTLES_WITHIN, later = (work, ms) => set
   // where none are.
   let held = [];
   // The previews open beside the form: { live, answer, hurry }, `answer` the last one,
-  // { locale, body, refusals }, or null.
+  // { locale, body, refusals, marked }, or null.
   const previews = new Set();
   const watchers = new Set();
   // Who waits for a preview's answer, at Save.
   const waiting = new Set();
   const askers = new Set();
-  let told = '[]';
+  let told = '[[],[]]';
 
   // The preview's last answer for a language, where one that still answers has given it.
   const answerFor = (locale) => [...previews].find((preview) => preview.live && preview.answer?.locale === locale)?.answer ?? null;
   const shown = ({ locale, early }) => downThePage(answerFor(locale)?.refusals ?? early ?? []).map((refusal) => ({ locale, ...refusal }));
   const refusals = () => held.flatMap(shown);
+  const marked = () => held.flatMap(({ locale }) => (answerFor(locale)?.marked ?? []).map((block) => ({ locale, ...block })));
 
   const changed = () => {
     for (const settle of [...waiting]) settle();
-    const now = JSON.stringify(refusals());
+    const now = JSON.stringify([refusals(), marked()]);
     if (now === told) return;
     told = now;
     for (const watcher of [...watchers]) watcher();
@@ -142,24 +147,31 @@ export function refusalsList({ limit = SETTLES_WITHIN, later = (work, ms) => set
     refusals,
     // Those of one language's body, `locale` its tag, null on a site in one.
     of: (locale) => refusals().filter((refusal) => refusal.locale === locale),
+    // The blocks the page of a live preview marks for the refusals the list holds, each
+    // { locale, path, count, before }, `path` counted from 1 as a refusal's is, each language's in
+    // turn; none of a body no preview answers for, and none where the preview draws no block
+    // marked.
+    marked,
 
-    // `watcher()` is called whenever the list has changed. Gives what stops it.
+    // `watcher()` is called whenever the list has changed, its refusals or the blocks the page
+    // marks. Gives what stops it.
     watch(watcher) {
       watchers.add(watcher);
       return () => watchers.delete(watcher);
     },
 
     // A live preview open beside the form. `hurry()`: sends its newest draft with no pause. Gives
-    // what the preview tells the list by: `answered({ locale, body, refusals })`, its answer to a
-    // draft of the language `locale` whose body is `body`, every refusal it gave; `off()`, that it
-    // answers no more, until it does; and `close()`, that it is gone.
+    // what the preview tells the list by: `answered({ locale, body, refusals, marked })`, its
+    // answer to a draft of the language `locale` whose body is `body`, every refusal it gave and
+    // the blocks its page marks, none where it is given none; `off()`, that it answers no more,
+    // until it does; and `close()`, that it is gone.
     preview({ hurry = null } = {}) {
       const preview = { live: true, answer: null, hurry };
       previews.add(preview);
       return {
-        answered({ locale, body, refusals: given }) {
+        answered({ locale, body, refusals: given, marked: blocks = [] }) {
           preview.live = true;
-          preview.answer = { locale, body, refusals: given.filter((refusal) => refusal?.block?.path !== undefined) };
+          preview.answer = { locale, body, refusals: given.filter((refusal) => refusal?.block?.path !== undefined), marked: Array.isArray(blocks) ? blocks : [] };
           changed();
         },
         off() {

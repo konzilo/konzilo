@@ -899,7 +899,7 @@ describe('the preview\'s gate', () => {
       const shown = await visit('/a-page/', held);
       assert.equal(shown.status, 200);
       const html = await shown.clone().text();
-      assert.ok(html.includes('"marks":[{"block":"0","count":1,"before":true}]'), 'the marks');
+      assert.ok(html.includes('"marks":[["0",1,true]]'), 'the marks');
       const toolbar = await toolbarIn(shown, '/a-page/');
       assert.ok(toolbar.says.startsWith(text('sv', 'previewTab.toolbar.draft')), toolbar.says);
     });
@@ -1332,7 +1332,7 @@ describe('the preview\'s gate', () => {
       const html = await answer.text();
       assert.equal(Number(answer.headers.get('content-length')), Buffer.byteLength(html));
       assert.equal(withoutMarks(html), A_PAGE);
-      assert.ok(html.includes('"marks":[{"block":"1","count":2,"before":true},{"block":"2.0","count":1,"before":false}],"language":"sv"'), html);
+      assert.ok(html.includes('"marks":[["1",2,true],["2.0",1,false]],"language":"sv"'), html);
       assert.ok((await (await asked_as('/elsewhere/', 'iframe')).text()).includes('"marks":[],"language":"sv"'), 'and no other page');
     });
 

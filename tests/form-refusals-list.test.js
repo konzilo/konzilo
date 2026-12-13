@@ -76,6 +76,28 @@ describe('the open form\'s list of refusals', () => {
     ]);
   });
 
+  test('holds the blocks the page marks for the preview\'s answer, by the language of its body, and none where the preview answers none', async () => {
+    const list = refusalsList();
+    const told = [];
+    list.watch(() => told.push(list.marked().length));
+    list.form({ bodies: [{ locale: 'en-GB', body: 'English' }, { locale: 'sv-SE', body: 'Svenska' }], check: checking({ English: [problem('2.1', 4)], Svenska: [] }) });
+    await settled();
+    assert.deepEqual(list.marked(), [], 'the early check says nothing of the page');
+    const preview = list.preview();
+    preview.answered({ locale: 'en-GB', body: 'English', refusals: [answered('2.1', 4)], marked: [{ path: '2', count: 1, before: true }] });
+    assert.deepEqual(list.marked(), [{ locale: 'en-GB', path: '2', count: 1, before: true }]);
+    // The same refusals, on a page that marks another block: whoever watches is told.
+    const before = told.length;
+    preview.answered({ locale: 'en-GB', body: 'English', refusals: [answered('2.1', 4)], marked: [{ path: '1', count: 1, before: false }] });
+    assert.equal(told.length, before + 1);
+    assert.deepEqual(list.marked(), [{ locale: 'en-GB', path: '1', count: 1, before: false }]);
+    preview.answered({ locale: 'en-GB', body: 'English', refusals: [answered('2.1', 4)] });
+    assert.deepEqual(list.marked(), [], 'an answer that marks none');
+    preview.answered({ locale: 'en-GB', body: 'English', refusals: [answered('2.1', 4)], marked: [{ path: '2', count: 1, before: true }] });
+    preview.off();
+    assert.deepEqual(list.marked(), []);
+  });
+
   test('keeps the preview\'s last answer while a newer body waits for its own, and goes by the early check once the preview is off or gone', async () => {
     const list = refusalsList();
     const check = checking({ A: [problem('3', 9)], B: [] });
@@ -231,8 +253,9 @@ test('a live preview\'s answers go into the list, each by its draft\'s language 
   };
   const gone = answersInto(list, client);
   list.form({ bodies: [{ locale: 'sv-SE', body: 'Svenska' }, { locale: 'en-GB', body: 'English' }], check: async () => [] });
-  follower({ path: 'pages/sv-SE/a1b2c3d4e5f6.md', fields: { title: 'Hem', body: 'Svenska' }, images: [] }, [answered('2', 4)]);
+  follower({ path: 'pages/sv-SE/a1b2c3d4e5f6.md', fields: { title: 'Hem', body: 'Svenska' }, images: [] }, [answered('2', 4)], [{ path: '2', count: 1, before: false }]);
   assert.deepEqual(list.refusals().map((one) => [one.locale, one.block.path]), [['sv-SE', '2']]);
+  assert.deepEqual(list.marked(), [{ locale: 'sv-SE', path: '2', count: 1, before: false }], 'with the blocks the page marks');
   // A site in one language keeps its files in no language's folder.
   list.form({ bodies: [{ locale: null, body: 'One' }], check: async () => [] });
   follower({ path: 'pages/a1b2c3d4e5f6.md', fields: { body: 'One' }, images: [] }, [answered('1', 1)]);
