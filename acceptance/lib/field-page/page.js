@@ -543,8 +543,12 @@ globalThis.structurePage = {
     const changes = [];
     structureField = { host, holder, changes, field: mountStructureField(host, { value, changed: (next) => changes.push(next), key: `structure-${Date.now()}`, forms: FORMS, editable: EDITABLE, elements }) };
   },
-  // What the field last told its owner, or null where it has told nothing.
-  value: () => structureField.changes.at(-1) ?? null,
+  // What the field last told its owner, with what it still held told first, or null where it has
+  // told nothing.
+  value() {
+    structureField.field.flush();
+    return structureField.changes.at(-1) ?? null;
+  },
   // Another value from the field's owner, as Sveltia hands one written elsewhere.
   setValue: (text) => structureField.field.setValue(text),
   resizePane({ width, height }) {

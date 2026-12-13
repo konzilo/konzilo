@@ -122,6 +122,24 @@ function blockText(node) {
 
 export const writeBody = (root) => root.children.map(blockText).join('\n\n');
 
+// A directive's setting given a value, held as its text, or taken out, where it is given none, an
+// empty one, or the one `setting`, as its component declares it, has by default: a directive is
+// written without a setting that is not held.
+export function setAttribute(node, name, value, setting = {}) {
+  const text = value === undefined || value === null ? '' : String(value);
+  if (text === '' || (Object.hasOwn(setting, 'default') && String(setting.default) === text)) delete node.attrs[name];
+  else node.attrs[name] = text;
+}
+
+// A heading put on another level.
+export function setLevel(node, level) {
+  node.level = level;
+}
+
+// The level a new heading is made on: `wanted`, or the nearest of `levels`, those a heading takes,
+// the higher of two as near.
+export const nearestLevel = (levels, wanted = 3) => [...levels].sort((one, other) => Math.abs(one - wanted) - Math.abs(other - wanted) || one - other)[0] ?? wanted;
+
 // The path to a node as indexes from the root, as the live preview marks its blocks
 // (block-marks.js).
 export function pathTo(root, wanted) {

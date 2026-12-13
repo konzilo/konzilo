@@ -14,14 +14,15 @@ import { interfaceLanguage, say } from '../interface-language.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
 import { followPane, keepWrapping, mountMarkdownView, wrapsLines } from './markdown.js';
-import { everyNode, nodeAt, parentOf, parseBody, pathTo, summaryOf, writeBody } from './model.js';
+import { everyNode, nearestLevel, nodeAt, parentOf, parseBody, pathTo, setAttribute, setLevel, summaryOf, writeBody } from './model.js';
 import './field.css';
 
 const KINDS = { heading: 'structure.heading', paragraph: 'structure.paragraph', list: 'structure.list', item: 'structure.item', image: 'structure.image', gallery: 'structure.gallery', embed: 'structure.embed', quote: 'structure.quote', other: 'structure.other' };
-// What a block the tree adds begins with.
+// What a block the tree adds begins with: a heading on the third level, or the nearest of
+// `levels`, those a heading takes.
 const NEW_BLOCKS = {
   paragraph: () => ({ kind: 'paragraph', text: say('structure.newText') }),
-  heading: () => ({ kind: 'heading', level: 3, text: say('structure.newHeading') }),
+  heading: (levels) => ({ kind: 'heading', level: nearestLevel(levels), text: say('structure.newHeading') }),
   list: () => ({ kind: 'list', ordered: false, children: [{ kind: 'item', text: say('structure.newItem'), id: `new${Date.now()}` }] }),
 };
 // The blocks the tree adds, by the element a type takes for each.
@@ -51,6 +52,8 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   const known = withComponents(rules, siteComponents());
   const directiveRule = (name) => Object.entries(known.elements).find(([, rule]) => rule.directive?.name === name) ?? null;
   const own = siteComponents();
+  // The levels a heading takes, by the rule data.
+  const levels = known.elements.heading?.levels ?? [];
   const labelOf = (node) => {
     if (node.kind === 'container' || node.kind === 'leaf') {
       if (node.name === 'post-list') return say('structure.postList');
@@ -138,10 +141,12 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   };
 
   let focusAfter = false;
-  function select(node, { focus = true, show = true } = {}) {
+  // A block selected opens with what it holds, but where `unfold` is false: one moved stays as
+  // it was, folded or open.
+  function select(node, { focus = true, show = true, unfold = true } = {}) {
     selected = node;
     for (const up of ancestors(node)) open.add(up);
-    if ((node.children ?? []).length > 0) open.add(node);
+    if (unfold && (node.children ?? []).length > 0) open.add(node);
     focusAfter = focus;
     remember();
     render();
@@ -174,8 +179,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   const attributeField = (node, name, setting, label) => {
     const current = node.attrs[name] ?? setting.default ?? '';
     const write = (next) => {
-      if (next === String(setting.default ?? '') || next === '') delete node.attrs[name];
-      else node.attrs[name] = next;
+      setAttribute(node, name, next, setting);
       refreshSummary();
       edited();
     };
@@ -190,10 +194,18 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       return el('label', { class: 'konzilo-tree-check' }, input, label);
     }
     if (setting.values) {
-      const choice = el('select', {}, [
-        // A value that is none of its values shows as it stands until changed, and none as none, as
-        // a dataset not yet chosen, or one the site no longer declares.
-        ...(setting.values.some((one) => String(one) === String(current)) ? [] : [el('option', { value: String(current) }, current === '' ? say('structure.none') : String(current))]),
+      const listed = setting.values.map(String);
+      // No value is a choice of its own for a setting that need not be set and has none by default,
+      // which empties it, and the directive is then written without it. One that must be set has it
+      // only until it is set, as words that cannot be chosen, and one with a value by default only
+      // where it is written empty.
+      const settable = !setting.required && !Object.hasOwn(setting, 'default');
+      const none = !listed.includes('') && (settable || current === '');
+      const choice = el('select', { required: Boolean(setting.required) }, [
+        none ? el('option', { value: '', disabled: Boolean(setting.required) }, say(setting.required ? 'structure.choose' : 'structure.none')) : null,
+        // A value that is none of its values shows as it stands until changed, as a dataset the
+        // site no longer declares.
+        current === '' || listed.includes(String(current)) ? null : el('option', { value: String(current) }, String(current)),
         ...setting.values.map((one) => el('option', { value: String(one) }, one === '' ? say('structure.none') : setting.valueLabels?.[one] ?? String(one))),
       ]);
       choice.value = String(current);
@@ -275,11 +287,25 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     const fields = [];
     const note = (words) => fields.push(el('p', { class: 'konzilo-tree-note' }, words));
     switch (node.kind) {
-      case 'heading':
+      case 'heading': {
         fields.push(textField(say('structure.heading'), () => node.text, (next) => {
           node.text = next.replace(/\n/g, ' ');
         }));
+        // Its level, among those a heading takes; one that is none of them shows as it stands
+        // until changed.
+        const level = el('select', {}, [
+          levels.includes(node.level) ? null : el('option', { value: String(node.level) }, String(node.level)),
+          ...levels.map((one) => el('option', { value: String(one) }, String(one))),
+        ]);
+        level.value = String(node.level);
+        level.addEventListener('change', () => {
+          setLevel(node, Number(level.value));
+          refreshSummary();
+          edited();
+        });
+        fields.push(el('label', {}, say('structure.level'), level));
         break;
+      }
       case 'paragraph':
       case 'gallery':
       case 'embed':
@@ -371,7 +397,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       const component = own[choice.slice(2)];
       const text = component.form === 'container' ? `:::${component.name}\n\n${say('structure.newText')}\n\n:::` : component.body === 'text' ? `::${component.name}[${say('structure.newText')}]` : `::${component.name}`;
       [node] = parseBody(text).children;
-    } else node = { ...NEW_BLOCKS[choice](), id: `new${Date.now()}` };
+    } else node = { ...NEW_BLOCKS[choice](levels), id: `new${Date.now()}` };
     parent.children.push(node);
     edited();
     select(node);
@@ -385,7 +411,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     parent.children.splice(at, 1);
     parent.children.splice(to, 0, node);
     edited();
-    select(node, { focus: false });
+    select(node, { focus: false, unfold: false });
   };
   const remove = (node) => {
     const parent = parentOf(root, node);
@@ -416,6 +442,8 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
         toggle();
         remember();
         render();
+        // The focus stays on the block's caret, drawn anew, so that the key that folded it opens it.
+        summaries.get(node)?.closest('.konzilo-tree-row').querySelector('.konzilo-tree-caret').focus();
       } }, '›') : null,
       el('button', { class: 'konzilo-tree-name', type: 'button', onclick: () => {
         if (isSelected && hasKids) toggle();
@@ -437,9 +465,12 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       'data-konzilo-line-up': String(place),
       style: box ? `--depth: ${depth}` : undefined,
     }, row);
-    if (isSelected) item.append(formOf(node));
+    // A block folded away is its row alone, selected or not: its form, and where to add to it,
+    // open with what it holds.
+    const folded = hasKids && !isOpen;
+    if (isSelected && !folded) item.append(formOf(node));
     if (hasKids && isOpen) item.append(el('ul', { class: 'konzilo-tree-kids' }, node.children.map((child, at) => rowOf(child, depth + 1, at))));
-    if (isSelected && box) item.append(addRow(node));
+    if (isSelected && box && !folded) item.append(addRow(node));
     return item;
   }
 
