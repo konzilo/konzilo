@@ -29,6 +29,11 @@ test('reads a body as its levels and writes it back byte for byte', () => {
   assert.equal(siteDescription(site).types.page.editor, 'structure');
 });
 
+test('says which line of the text a fence that is never closed stands on, one within another directive too', () => {
+  assert.throws(() => parseBody('Before\n\n:::section\n\nText'), /the fence on line 3 is never closed/);
+  assert.throws(() => parseBody(':::section\n\n::::section\n\nText\n\n:::'), /the fence on line 3 is never closed/);
+});
+
 test('finds each node at the path the preview marks its block with', () => {
   const root = parseBody(body);
   const { html } = markdownToHtml(body, { features: markdownFeatures, mdastPlugins: [directiveReader(() => {}, { known: registryOf(site) })], hastPlugins: [...markdownHastPlugins, blockMarks] });

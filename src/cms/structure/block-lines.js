@@ -1,11 +1,11 @@
 // Where each block of a body is written: the lines of the Markdown a block of the structure
-// field's tree stands on, by its path, and the block a line belongs to. The text is read line by
-// line as the model reads it (model.js), so that a block's place in the tree is its place here,
-// and it is read whatever it holds: a fence that is never closed is no directive yet, and is the
-// text it is written as. It is what lets the Markdown view show how far each directive reaches,
+// field's tree stands on, by its path, and the block a line belongs to. The text is read by the
+// walk the model reads the tree by (model.js), so that a block's place in the tree is its place
+// here, and it is read whatever it holds: a fence that is never closed is no directive yet, and is
+// the text it is written as. It is what lets the Markdown view show how far each directive reaches,
 // and the field's two views keep to the same block.
 
-import { CODE, ITEM, LEAF, OPEN } from './model.js';
+import { ITEM, writtenBlocks } from './model.js';
 
 // A block as it is written: `path`, its place in the tree, and `key`, the same as the live preview
 // marks its block, `0.2.1`; `line` and `end`, the first and the last line it is written on, from
@@ -15,7 +15,6 @@ import { CODE, ITEM, LEAF, OPEN } from './model.js';
 function blocksIn(lines) {
   const blocks = [];
   const walk = (from, to, parent, depth) => {
-    let at = from;
     let index = 0;
     const put = (line, end, kind, name = null) => {
       const path = [...parent, index];
@@ -24,51 +23,21 @@ function blocksIn(lines) {
       index += 1;
       return block;
     };
-    while (at < to) {
-      const line = lines[at];
-      if (line.trim() === '') {
-        at += 1;
-        continue;
-      }
-      const open = OPEN.exec(line);
-      if (open) {
-        let end = at + 1;
-        while (end < to && lines[end].trim() !== open[1]) end += 1;
-        if (end < to) {
-          const block = put(at, end, 'container', open[2]);
-          walk(at + 1, end, block.path, depth + 1);
-          at = end + 1;
-          continue;
+    for (const { kind, line, end, first } of writtenBlocks(lines, from, to, { lenient: true })) {
+      if (kind === 'container') walk(line + 1, end, put(line, end, 'container', first[2]).path, depth + 1);
+      else if (kind === 'leaf') put(line, end, 'leaf', first[1]);
+      else {
+        const block = put(line, end, 'text');
+        // A list's items, each from its own line to the line before the next one's.
+        if (kind === 'text' && ITEM.test(lines[line])) {
+          const starts = [];
+          for (let row = line; row <= end; row += 1) if (ITEM.test(lines[row])) starts.push(row);
+          starts.forEach((row, item) => {
+            const path = [...block.path, item];
+            blocks.push({ path, key: path.join('.'), line: row, end: starts[item + 1] === undefined ? end : starts[item + 1] - 1, depth, kind: 'item', name: null });
+          });
         }
       }
-      const leaf = LEAF.exec(line);
-      if (leaf) {
-        put(at, at, 'leaf', leaf[1]);
-        at += 1;
-        continue;
-      }
-      // A code block may hold blank lines, so it runs to its fence.
-      const code = CODE.exec(line);
-      if (code) {
-        let close = at + 1;
-        while (close < to && !lines[close].startsWith(code[1])) close += 1;
-        put(at, Math.min(close, to - 1), 'text');
-        at = close + 1;
-        continue;
-      }
-      let end = at;
-      while (end < to && lines[end].trim() !== '') end += 1;
-      const block = put(at, end - 1, 'text');
-      // A list's items, each from its own line to the line before the next one's.
-      if (ITEM.test(line)) {
-        const starts = [];
-        for (let row = at; row < end; row += 1) if (ITEM.test(lines[row])) starts.push(row);
-        starts.forEach((row, item) => {
-          const path = [...block.path, item];
-          blocks.push({ path, key: path.join('.'), line: row, end: (starts[item + 1] ?? end) - 1, depth, kind: 'item', name: null });
-        });
-      }
-      at = end;
     }
   };
   walk(0, lines.length, [], 0);

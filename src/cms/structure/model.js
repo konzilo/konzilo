@@ -7,11 +7,10 @@
 import { decodedReferences, directiveValue, imageTitle, imageTitleIn, isImageTitle } from '../../format/body.js';
 
 // The lines a block is known by: a container directive's opening fence, a leaf directive, a code
-// block's fence and a list item's first line. What finds where each block is written reads by
-// them too (block-lines.js).
-export const OPEN = /^(:{3,})([a-z][a-z0-9-]*)(\{.*\})?\s*$/;
-export const LEAF = /^::([a-z][a-z0-9-]*)(?:\[(.*)\])?(\{.*\})?\s*$/;
-export const CODE = /^(`{3,}|~{3,})/;
+// block's fence and a list item's first line.
+const OPEN = /^(:{3,})([a-z][a-z0-9-]*)(\{.*\})?\s*$/;
+const LEAF = /^::([a-z][a-z0-9-]*)(?:\[(.*)\])?(\{.*\})?\s*$/;
+const CODE = /^(`{3,}|~{3,})/;
 export const ITEM = /^(?:- |\d+\. )(.*)$/;
 const ATTRIBUTE = /([a-zA-Z][a-zA-Z0-9]*)="([^"]*)"/g;
 
@@ -60,25 +59,37 @@ function blockOf(lines) {
   return made({ kind: 'paragraph', text: lines.join('\n') });
 }
 
-function parseLines(lines) {
-  const nodes = [];
-  let at = 0;
-  while (at < lines.length) {
+// The blocks written on the lines of a text from `from` up to `to`, those of one level, in order:
+// each { kind, line, end, first }, `line` and `end` the first and the last line it is written on,
+// from 0, and `first` what its first line was read as. `kind` is `container` for a container
+// directive, whose own blocks are on the lines between the two it opens and closes on, `first`
+// its fence, its name and its attributes; `leaf` for a leaf directive, `first` its name, its label
+// and its attributes; `code` for a code block; and `text` for any other block, which runs to the
+// next blank line. A fence that is never closed stops the reading, or, read `lenient`, is the text
+// it is written as. The tree is read by this walk, and so is where each block is written
+// (block-lines.js), so that a block's place in the one is its place in the other.
+export function* writtenBlocks(lines, from = 0, to = lines.length, { lenient = false } = {}) {
+  let at = from;
+  while (at < to) {
     const line = lines[at];
-    if (line.trim() === '') { at += 1; continue; }
+    if (line.trim() === '') {
+      at += 1;
+      continue;
+    }
     const open = OPEN.exec(line);
     if (open) {
-      const fence = open[1];
       let end = at + 1;
-      while (end < lines.length && lines[end].trim() !== fence) end += 1;
-      if (end === lines.length) throw new Error(`the fence on line ${at + 1} is never closed`);
-      nodes.push(made({ kind: 'container', name: open[2], attrs: attributesOf(open[3]), children: parseLines(lines.slice(at + 1, end)) }));
-      at = end + 1;
-      continue;
+      while (end < to && lines[end].trim() !== open[1]) end += 1;
+      if (end < to) {
+        yield { kind: 'container', line: at, end, first: open };
+        at = end + 1;
+        continue;
+      }
+      if (!lenient) throw new Error(`the fence on line ${at + 1} is never closed`);
     }
     const leaf = LEAF.exec(line);
     if (leaf) {
-      nodes.push(made({ kind: 'leaf', name: leaf[1], label: leaf[2] ?? null, attrs: attributesOf(leaf[3]) }));
+      yield { kind: 'leaf', line: at, end: at, first: leaf };
       at += 1;
       continue;
     }
@@ -86,15 +97,25 @@ function parseLines(lines) {
     const code = CODE.exec(line);
     if (code) {
       let close = at + 1;
-      while (close < lines.length && !lines[close].startsWith(code[1])) close += 1;
-      nodes.push(made({ kind: 'other', text: lines.slice(at, close + 1).join('\n') }));
+      while (close < to && !lines[close].startsWith(code[1])) close += 1;
+      yield { kind: 'code', line: at, end: Math.min(close, to - 1), first: code };
       at = close + 1;
       continue;
     }
     let end = at;
-    while (end < lines.length && lines[end].trim() !== '') end += 1;
-    nodes.push(blockOf(lines.slice(at, end)));
+    while (end < to && lines[end].trim() !== '') end += 1;
+    yield { kind: 'text', line: at, end: end - 1, first: null };
     at = end;
+  }
+}
+
+function parseLines(lines, from = 0, to = lines.length) {
+  const nodes = [];
+  for (const { kind, line, end, first } of writtenBlocks(lines, from, to)) {
+    if (kind === 'container') nodes.push(made({ kind: 'container', name: first[2], attrs: attributesOf(first[3]), children: parseLines(lines, line + 1, end) }));
+    else if (kind === 'leaf') nodes.push(made({ kind: 'leaf', name: first[1], label: first[2] ?? null, attrs: attributesOf(first[3]) }));
+    else if (kind === 'code') nodes.push(made({ kind: 'other', text: lines.slice(line, end + 1).join('\n') }));
+    else nodes.push(blockOf(lines.slice(line, end + 1)));
   }
   return nodes;
 }

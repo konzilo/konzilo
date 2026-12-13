@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - The structure field no longer shows an empty tree for a body it cannot read as one, such as one whose fence is never closed: asked for the tree by the choice of view, it stays as Markdown with the caret where it was, and says why, and a click on the page in the preview then changes nothing, where a block added to the empty tree would have written over the body. A click on the page in the preview while the Markdown is shown leads to the tree with what was written there, where the tree was the one read before the Markdown was shown and its next change wrote over what was written, and changes nothing where what is written holds no such block, the page being of another body; and a value written elsewhere while the Markdown is shown, such as one copied from another language, shows in the text, where the text stayed as it was (ADR 0065). Thomas may veto: a body that cannot be read stays as Markdown, in place of a tree with nothing in it.
+- The structure field names a fence that is never closed by the line of the body it stands on, also where it stands within another directive: there it was named by its line counted from the fence of the directive round it.
 
 ## [0.38.0] – 2026-12-11
 
