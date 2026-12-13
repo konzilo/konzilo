@@ -4354,6 +4354,200 @@ describe('the body field\'s frame and handle in Sveltia\'s form', () => {
   }
 });
 
+// The structure field's form (ADR 0065), by each engine's own menus and clicks: a setting's menu
+// emptied, a heading's level changed, and a selected block folded to its row.
+describe('the structure field\'s form, in every engine', () => {
+  const declared = {
+    ...everyElement,
+    components: {
+      section: {
+        label: 'Section',
+        form: 'container',
+        body: 'blocks',
+        attributes: {
+          surface: { type: 'string', label: 'Surface', values: ['page', 'raised'] },
+          tone: { type: 'string', label: 'Tone', values: ['calm', 'loud'], required: true },
+          width: { type: 'string', label: 'Width', values: ['narrow', 'wide'], default: 'narrow' },
+        },
+      },
+    },
+    types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'section'] } },
+  };
+  const { components } = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
+  const elements = declared.types.page.elements;
+
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    describe(`in ${name}`, () => {
+      let site;
+      let page;
+      let seen;
+
+      const open = (value) => page.evaluate(([one, options]) => globalThis.structurePage.open(one, options), [value, { components, elements }]);
+      const value = () => page.evaluate(() => globalThis.structurePage.value());
+      const section = () => page.locator('.konzilo-tree-tree > li[data-kind="container"]');
+      const nameOf = (item) => item.locator('> .konzilo-tree-row .konzilo-tree-name');
+      // A setting's menu in a block's form, by its label.
+      const menu = (item, label) => item.locator('> .konzilo-tree-form label', { hasText: label }).locator('select');
+      const choices = (select) => select.locator('option').evaluateAll((options) => options.map((option) => [option.value, option.textContent, option.disabled]));
+
+      before(async () => {
+        site = await openFieldPage({ engine });
+        ({ page, seen } = await site.newPage());
+      }, { timeout: 120_000 });
+
+      after(() => site?.close());
+
+      afterEach(async () => {
+        await page.evaluate(() => globalThis.structurePage.close());
+        assert.deepEqual(seen?.errors.splice(0) ?? [], []);
+      });
+
+      test('empties the menu of a setting that need not be set, which leaves the directive without it, and offers no empty choice of one that must be', async () => {
+        await open(':::section{surface="raised" tone="loud"}\n\nA paragraph\n\n:::');
+        await nameOf(section()).click();
+        const surface = menu(section(), 'Surface');
+        assert.deepEqual(await choices(surface), [['', '(none)', false], ['page', 'page', false], ['raised', 'raised', false]]);
+        assert.equal(await surface.inputValue(), 'raised');
+        await surface.selectOption('');
+        assert.equal(await value(), ':::section{tone="loud"}\n\nA paragraph\n\n:::');
+        await surface.selectOption('page');
+        // The tree writes the settings in the order they were given, and the intake in the declared.
+        assert.equal(await value(), ':::section{tone="loud" surface="page"}\n\nA paragraph\n\n:::', 'and takes a value again');
+
+        // One that must be set, and one with a value by default, which stands for none given.
+        assert.deepEqual(await choices(menu(section(), 'Tone')), [['calm', 'calm', false], ['loud', 'loud', false]]);
+        assert.deepEqual([await menu(section(), 'Tone').evaluate((select) => select.required), await surface.evaluate((select) => select.required)], [true, false]);
+        const width = menu(section(), 'Width');
+        assert.deepEqual(await choices(width), [['narrow', 'narrow', false], ['wide', 'wide', false]]);
+        await width.selectOption('wide');
+        assert.equal(await value(), ':::section{tone="loud" surface="page" width="wide"}\n\nA paragraph\n\n:::');
+        await width.selectOption('narrow');
+        assert.equal(await value(), ':::section{tone="loud" surface="page"}\n\nA paragraph\n\n:::');
+
+        // One that must be set and is not yet says so, as no choice to make.
+        await open(':::section\n\nA paragraph\n\n:::');
+        await nameOf(section()).click();
+        assert.deepEqual(await choices(menu(section(), 'Tone')), [['', 'Choose…', true], ['calm', 'calm', false], ['loud', 'loud', false]]);
+        assert.equal(await menu(section(), 'Tone').inputValue(), '');
+        assert.equal(await menu(section(), 'Surface').inputValue(), '');
+        assert.equal(await menu(section(), 'Width').inputValue(), 'narrow');
+      });
+
+      test('changes a heading\'s level in its form, among the levels a heading takes, and makes a new heading on the third', async () => {
+        await open(':::section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::');
+        await nameOf(section()).click();
+        const heading = () => section().locator('li[data-kind="heading"]');
+        await nameOf(heading()).click();
+        const level = menu(heading(), 'Level');
+        assert.deepEqual(await choices(level), [['2', '2', false], ['3', '3', false], ['4', '4', false], ['5', '5', false], ['6', '6', false]], 'the levels of the rule data, and no first');
+        assert.equal(await level.inputValue(), '2');
+        await level.selectOption('4');
+        assert.equal(await value(), ':::section{tone="loud"}\n\n#### A heading\n\nA paragraph\n\n:::');
+        assert.equal(await heading().locator('> .konzilo-tree-form textarea').inputValue(), 'A heading', 'with its text as it was');
+
+        await page.locator('.konzilo-tree > div > .konzilo-tree-add select').selectOption('heading');
+        assert.equal(await value(), ':::section{tone="loud"}\n\n#### A heading\n\nA paragraph\n\n:::\n\n### New heading');
+        assert.equal(await menu(page.locator('.konzilo-tree-tree > li[data-kind="heading"]'), 'Level').inputValue(), '3');
+      });
+
+      test('folds a selected block to its row alone, and opens it again with its form', async () => {
+        await open(':::section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::\n\nAfter');
+        await nameOf(section()).click();
+        const caret = () => section().locator('> .konzilo-tree-row .konzilo-tree-caret');
+        // What the block shows: its row, its form, what it holds, and where to add to it.
+        const parts = () => section().evaluate((item) => [...item.children].map((part) => part.className));
+        const whole = ['konzilo-tree-row', 'konzilo-tree-form', 'konzilo-tree-kids', 'konzilo-tree-add'];
+        assert.deepEqual(await parts(), whole);
+
+        await caret().click();
+        assert.deepEqual(await parts(), ['konzilo-tree-row']);
+        assert.equal(await section().getAttribute('data-selected'), 'true', 'selected still');
+        assert.equal(await caret().getAttribute('aria-expanded'), 'false');
+        assert.equal(await page.locator('.konzilo-tree-form').count(), 0);
+        // The focus stays on the caret, so that the key that folded it opens it again.
+        assert.equal(await caret().evaluate((button) => document.activeElement === button), true);
+
+        await page.keyboard.press('Enter');
+        assert.deepEqual(await parts(), whole);
+        assert.equal(await caret().evaluate((button) => document.activeElement === button), true);
+        assert.equal(await menu(section(), 'Tone').inputValue(), 'loud');
+
+        // Its name opens it as its caret does.
+        await caret().click();
+        assert.deepEqual(await parts(), ['konzilo-tree-row']);
+        await nameOf(section()).click();
+        assert.deepEqual(await parts(), whole);
+        assert.equal(await value(), null, 'and none of it writes');
+
+        // Moved while folded, it stays folded.
+        await caret().click();
+        await section().locator('> .konzilo-tree-row').getByRole('button', { name: 'Move down', exact: true }).click();
+        assert.equal(await value(), 'After\n\n:::section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::');
+        assert.deepEqual(await parts(), ['konzilo-tree-row']);
+        assert.equal(await section().getAttribute('data-selected'), 'true');
+      });
+    });
+  }
+});
+
+// The structure field's top, its search, its choice of view and the line that says where one is,
+// stays in sight while Sveltia's form is scrolled: at the very top of what scrolls, so that no row
+// shows above it, and over the rows that pass under it.
+describe('the structure field\'s top in Sveltia\'s form', () => {
+  const BODY = Array.from({ length: 60 }, (_, at) => (at % 5 === 0 ? `## Heading ${at}` : `Paragraph ${at}`)).join('\n\n');
+
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`stays at the top of what scrolls, with no gap above it for a row to show in, in ${name}`, async () => {
+      const declared = JSON.parse(readFileSync(join(core, 'site-template/files/site-description.json'), 'utf8'));
+      declared.types.landing = { label: 'Landing', plural: 'Landings', collection: 'landings', address: '/landings/{slug}/', elements: ['paragraph', 'heading', 'list'], editor: 'structure', fields: {} };
+      const config = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
+      const site = await openFieldPage({ engine, config: { ...config, backend: { name: 'test-repo' } } });
+      try {
+        for (const [width, height] of [[1600, 900], [1024, 768]]) {
+          const { page, seen } = await site.newPage({ viewport: { width, height } });
+          await page.getByRole('button', { name: 'Work with Test Repository' }).click();
+          await page.getByText('Landings', { exact: true }).first().click();
+          await page.getByRole('button', { name: 'Create New Entry' }).first().click();
+          const tree = page.locator('.konzilo-tree-host').first();
+          await tree.locator('.konzilo-tree-modes button').nth(1).click();
+          await tree.locator('.konzilo-tree-source').fill(BODY);
+          await tree.locator('.konzilo-tree-modes button').nth(0).click();
+          await tree.locator('.konzilo-tree-tree > li').nth(59).waitFor();
+          const stands = await page.evaluate(async () => {
+            const top = document.querySelector('.konzilo-tree-top');
+            const scrolls = (one) => /auto|scroll/.test(getComputedStyle(one).overflowY) && one.scrollHeight > one.clientHeight;
+            let scroller = top.parentElement;
+            while (scroller && !scrolls(scroller)) scroller = scroller.parentElement;
+            const rows = [...document.querySelectorAll('.konzilo-tree-tree > li')];
+            rows[30].scrollIntoView({ block: 'center' });
+            await new Promise((resolve) => {
+              requestAnimationFrame(() => requestAnimationFrame(resolve));
+            });
+            const { top: at, bottom, left, width: wide } = top.getBoundingClientRect();
+            return {
+              scrolled: scroller.scrollTop,
+              gap: at - (scroller.getBoundingClientRect().top + scroller.clientTop),
+              under: rows.filter((row) => row.getBoundingClientRect().top < bottom && row.getBoundingClientRect().bottom > at).length,
+              over: top.contains(document.elementFromPoint(left + wide / 2, at + 2)),
+              background: getComputedStyle(top).backgroundColor,
+            };
+          });
+          const where = `${width} × ${height}`;
+          assert.ok(stands.scrolled > 0, `${where}: the form is scrolled`);
+          assert.ok(Math.abs(stands.gap) < 1, `${where}: ${stands.gap} px between the top of what scrolls and the field's top`);
+          assert.ok(stands.under > 0, `${where}: rows pass under it`);
+          assert.ok(stands.over, `${where}: and it stands over them`);
+          assert.doesNotMatch(stands.background, /transparent|, 0\)$/, `${where}: with a ground that hides them`);
+          assert.deepEqual(seen.errors, []);
+          await page.context().close();
+        }
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
 // A drag is the browser's own doing, and each has its own idea of it.
 describe('an image in a gallery', () => {
   for (const [name, engine] of Object.entries(ENGINES)) {
