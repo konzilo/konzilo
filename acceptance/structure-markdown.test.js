@@ -812,6 +812,22 @@ describe('the structure field\'s Markdown', () => {
         });
       });
 
+      test('has its buttons for a setting in whichever spelling it is written, and leaves the rest of the line as it is written', async () => {
+        await withPage(async (page) => {
+          const spelt = (braces) => `:::section${braces}\n\nWords.\n\n:::`;
+          await checked(page, spelt('{.wide surface=\'loud\'}'));
+          await page.locator('.konzilo-tree-mark').waitFor();
+          assert.equal(await page.locator('.konzilo-tree-problem').count(), 0, 'the tree writes the line as it is written');
+          await page.locator('.konzilo-tree-name').first().click();
+          const button = (words) => page.locator('.konzilo-tree-form .konzilo-refusal-acts').getByRole('button', { name: words, exact: true });
+          await button('Remove the setting class').click();
+          assert.equal(await value(page), spelt('{surface=\'loud\'}'));
+          await button('Change Surface to raised').click();
+          assert.equal(await value(page), spelt('{surface="raised"}'));
+          await page.locator('.konzilo-tree-mark').waitFor({ state: 'detached' });
+        });
+      });
+
       test('does an act once: its button does nothing more, and says so, until the refusals have been answered anew', async () => {
         await withPage(async (page) => {
           const BARE = ':::section\n\nWords.\n\n:::';

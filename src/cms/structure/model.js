@@ -4,7 +4,7 @@
 // line on that exact form, which keeps the field small and synchronous; the field says so where a
 // value is written otherwise, and the intake remains the check that counts.
 
-import { decodedReferences, directiveValue, imageTitle, imageTitleIn, isImageTitle } from '../../format/body.js';
+import { attributesWritten, decodedReferences, directiveValue, imageTitle, imageTitleIn, isImageTitle } from '../../format/body.js';
 
 // The lines a block is known by: a container directive's opening fence, a leaf directive, a code
 // block's fence and a list item's first line.
@@ -12,20 +12,50 @@ const OPEN = /^(:{3,})([a-z][a-z0-9-]*)(\{.*\})?\s*$/;
 const LEAF = /^::([a-z][a-z0-9-]*)(?:\[(.*)\])?(\{.*\})?\s*$/;
 const CODE = /^(`{3,}|~{3,})/;
 export const ITEM = /^(?:- |\d+\. )(.*)$/;
-const ATTRIBUTE = /([a-zA-Z][a-zA-Z0-9]*)="([^"]*)"/g;
-
 // A value's character references read, one by a name the field does not know left as it stands.
 const decode = (text) => decodedReferences(text, (reference) => reference);
 
-function attributesOf(text) {
-  const attrs = {};
-  for (const [, name, value] of (text ?? '').matchAll(ATTRIBUTE)) attrs[name] = decode(value);
-  return attrs;
+// The value of a setting as it is written, `written`, by its name: after the mark of an id or a
+// class in shorthand, `#top` and `.wide`; after the `=`, between its quotation marks where it has
+// them; and none for a name alone.
+function valueWritten(written, name) {
+  if (written[0] === '#' || written[0] === '.') return decode(written.slice(1));
+  const value = written.slice(name.length + 1);
+  return decode(/^(["']).*\1$/s.test(value) ? value.slice(1, -1) : value);
 }
 
-const attributesText = (attrs) => {
-  const parts = Object.entries(attrs ?? {}).filter(([, value]) => value !== '' && value !== undefined && value !== null);
-  return parts.length === 0 ? '' : `{${parts.map(([name, value]) => `${name}="${directiveValue(value)}"`).join(' ')}}`;
+// A directive's settings, read from its braces as the site's reader reads them, in every spelling
+// the directive syntax takes: { attrs, spelt }. `attrs`: each setting's value by its name, the
+// last of one written more than once, and every class. `spelt`: how each is written, { text,
+// value }, by its name, for one written once: it is written back so for as long as it has that
+// value, so that a change to one setting writes nothing else of the line anew.
+function attributesOf(text) {
+  const attrs = {};
+  const spelt = {};
+  for (const { name, from, end } of text ? attributesWritten(text, 0) : []) {
+    const written = text.slice(from, end);
+    const value = valueWritten(written, name);
+    if (Object.hasOwn(attrs, name)) {
+      delete spelt[name];
+      attrs[name] = name === 'class' ? `${attrs[name]} ${value}` : value;
+    } else {
+      attrs[name] = value;
+      spelt[name] = { text: written, value };
+    }
+  }
+  return { attrs, spelt };
+}
+
+// A directive's settings as the tree writes them: each as it was written while it has the value
+// it was read with, and else by its name with its value between double quotation marks, one with
+// no value left out.
+const attributesText = ({ attrs, spelt }) => {
+  const parts = Object.entries(attrs ?? {}).flatMap(([name, value]) => {
+    const text = value === undefined || value === null ? '' : String(value);
+    if (spelt?.[name]?.value === text) return [spelt[name].text];
+    return text === '' ? [] : [`${name}="${directiveValue(text)}"`];
+  });
+  return parts.length === 0 ? '' : `{${parts.join(' ')}}`;
 };
 
 // Whether a node of the tree, or a block as it is written (block-lines.js), is a directive.
@@ -115,8 +145,8 @@ export function* writtenBlocks(lines, from = 0, to = lines.length, { lenient = f
 function parseLines(lines, from = 0, to = lines.length) {
   const nodes = [];
   for (const { kind, line, end, first } of writtenBlocks(lines, from, to)) {
-    if (kind === 'container') nodes.push(made({ kind: 'container', name: first[2], attrs: attributesOf(first[3]), children: parseLines(lines, line + 1, end) }));
-    else if (kind === 'leaf') nodes.push(made({ kind: 'leaf', name: first[1], label: first[2] ?? null, attrs: attributesOf(first[3]) }));
+    if (kind === 'container') nodes.push(made({ kind: 'container', name: first[2], ...attributesOf(first[3]), children: parseLines(lines, line + 1, end) }));
+    else if (kind === 'leaf') nodes.push(made({ kind: 'leaf', name: first[1], label: first[2] ?? null, ...attributesOf(first[3]) }));
     else if (kind === 'code') nodes.push(made({ kind: 'other', text: lines.slice(line, end + 1).join('\n') }));
     else nodes.push(blockOf(lines.slice(line, end + 1)));
   }
@@ -133,12 +163,12 @@ function blockText(node) {
       return `![${node.alt}](${node.src}${title === '' ? '' : ` "${title}"`})`;
     }
     case 'list': return node.children.map((item, index) => `${node.ordered ? `${index + 1}.` : '-'} ${item.text}`).join('\n');
-    case 'leaf': return `::${node.name}${node.label === null ? '' : `[${node.label}]`}${attributesText(node.attrs)}`;
+    case 'leaf': return `::${node.name}${node.label === null ? '' : `[${node.label}]`}${attributesText(node)}`;
     case 'container': {
       const inner = node.children.map(blockText).join('\n\n');
       const longest = Math.max(2, ...[...inner.matchAll(/^(:{3,})/gm)].map(([, fence]) => fence.length));
       const fence = ':'.repeat(longest + 1);
-      return inner === '' ? `${fence}${node.name}${attributesText(node.attrs)}\n\n${fence}` : `${fence}${node.name}${attributesText(node.attrs)}\n\n${inner}\n\n${fence}`;
+      return inner === '' ? `${fence}${node.name}${attributesText(node)}\n\n${fence}` : `${fence}${node.name}${attributesText(node)}\n\n${inner}\n\n${fence}`;
     }
     default: return node.text;
   }

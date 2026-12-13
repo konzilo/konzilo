@@ -83,6 +83,33 @@ describe('a heading\'s level changed', () => {
   });
 });
 
+describe('a setting in any spelling the directive syntax takes', () => {
+  const section = (braces) => `:::section${braces}\n\nWords.\n\n:::`;
+  const set = (value) => ({ act: 'set', path: '1', attribute: 'surface', value });
+  const unset = (attribute) => ({ act: 'unset', path: '1', attribute });
+
+  test('is taken out, written as a class, as an id, with single quotation marks, with none, and by a name with a hyphen', () => {
+    assert.equal(after(section('{.wide}'), unset('class')), section(''));
+    assert.equal(after(section('{#top}'), unset('id')), section(''));
+    assert.equal(after(section('{surface=\'loud\'}'), unset('surface')), section(''));
+    assert.equal(after(section('{surface=loud}'), unset('surface')), section(''));
+    assert.equal(after(section('{data-x="1"}'), unset('data-x')), section(''));
+  });
+
+  test('is set to a value, which is then written in the tree\'s own spelling, and to its value by default, which takes it out', () => {
+    assert.equal(after(section('{surface=\'loud\'}'), set('raised')), section('{surface="raised"}'));
+    assert.equal(after(section('{surface=loud}'), set('raised')), section('{surface="raised"}'));
+    assert.equal(after(section('{surface=loud}'), set('page')), section(''));
+  });
+
+  test('leaves whatever else the line holds as it is written', () => {
+    const written = section('{.wide surface=\'loud\' #top data-x=1}');
+    assert.equal(after(written, set('raised')), section('{.wide surface="raised" #top data-x=1}'));
+    assert.equal(after(written, unset('surface')), section('{.wide #top data-x=1}'));
+    assert.equal(after(written, unset('class')), section('{surface=\'loud\' #top data-x=1}'));
+  });
+});
+
 describe('a block added at its place', () => {
   const section = ':::section\n\nFirst.\n\nSecond.\n\n:::';
 
