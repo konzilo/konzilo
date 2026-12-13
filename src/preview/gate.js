@@ -5,11 +5,11 @@
 // with a cookie for this host alone, and is asked again at intervals; nothing here holds the
 // token it was shown. A session remembers whether its person may write, and only one that may
 // sends a draft. Every page it shows in a tab of its own has the toolbar, which says what the
-// page is built from and leads someone who may write to its form. The page of a draft drawn with
-// blocks of its body stood in for has what marks those blocks written into it, in a frame and in
-// a tab alike (refused-marks.js). Its answers frame for the admin
-// host alone and are never indexed or shared by a cache, whatever the dev server behind it would
-// have said.
+// page is built from and leads someone who may write to its form. What marks a draft's refused
+// blocks (refused-marks.js) is written into every page in a frame, which its pane tells the
+// blocks to mark as the draft changes, and into the page of a draft drawn with blocks of its body
+// stood in for in a tab. Its answers frame for the admin host alone and are never indexed or
+// shared by a cache, whatever the dev server behind it would have said.
 //
 // A page is shown at a moment of the site's timeline: in a tab, the one the tab has chosen, which
 // its toolbar keeps in a cookie of this host's, or the one its address names, `konzilo-moment`,
@@ -400,11 +400,13 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     asked.end();
   });
 
-  // A page drawn, as the browser is answered with it: a frame kept from a redirect, and a page in
-  // a tab with the toolbar `toolbarFor(status)` gives, where it is HTML; and, in either, the page
-  // of a draft drawn with blocks of its body stood in for, `marked` as the runner gives them,
-  // with what marks them (refused-marks.js).
-  const answerDrawn = (incoming, outgoing, { status, headers, body, stream }, toolbarFor = null, more = {}, marked = []) => {
+  // A page drawn, as the browser is answered with it: a frame kept from a redirect, and, where it
+  // is HTML, a page in a tab with the toolbar `toolbarFor(status)` gives, under the headers `more`
+  // too, and a page with what marks the blocks `marked`, as the runner gives them
+  // (refused-marks.js): one that has any, the page of a draft drawn with blocks of its body stood
+  // in for, and every page in a frame, `framed`, whose pane tells it which blocks to mark from
+  // then on.
+  const answerDrawn = (incoming, outgoing, { status, headers, body, stream }, { toolbarFor = null, more = {}, marked = [], framed = false } = {}) => {
     if (keptFromFollowing(incoming, { statusCode: status })) {
       stream?.destroy();
       outgoing.writeHead(204, own);
@@ -423,8 +425,9 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     }
     const rest = Object.fromEntries(Object.entries(headers).filter(([name]) => !OF_THE_PAGE.has(name)));
     let page = body;
-    if ((toolbarFor !== null || marked.length > 0) && takesToolbar({ statusCode: status, headers })) {
-      const withMarks = marked.length > 0 ? withRefusedMarks(body.toString('utf8'), refusedMarksOf({ marked, language })) : body.toString('utf8');
+    const marks = framed || marked.length > 0;
+    if ((toolbarFor !== null || marks) && takesToolbar({ statusCode: status, headers })) {
+      const withMarks = marks ? withRefusedMarks(body.toString('utf8'), refusedMarksOf({ marked, language })) : body.toString('utf8');
       page = Buffer.from(toolbarFor === null ? withMarks : withToolbar(withMarks, toolbarFor(status)), 'utf8');
     }
     outgoing.writeHead(status, { ...rest, ...ownFor(incoming.url, status, headers), ...more, 'Content-Length': String(page.length) });
@@ -559,7 +562,7 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       return looksAgain(outgoing, TAB_PAGES.starting, more);
     }
     if (drawnPage === null) return looksAgain(outgoing, TAB_PAGES.preparing, more);
-    return answerDrawn(incoming, outgoing, drawnPage, toolbarFor, more, about?.marked);
+    return answerDrawn(incoming, outgoing, drawnPage, { toolbarFor, more, marked: about?.marked });
   };
 
   // A saved post's own address (POST_PAGE_PATH), in a tab: on to its page at the moment it goes
@@ -586,14 +589,15 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
   };
 
   // A frame's page, the pane's, at the moment its address names, which it waits for, with what
-  // marks its refused blocks where it is the page of a draft drawn with any.
+  // marks its refused blocks: those the draft it is the page of has now, and those its pane tells
+  // it later.
   const inFrame = async (incoming, outgoing) => {
     const url = new URL(incoming.url, origin);
     const { pathname } = url;
     const { path, asked } = momentIn(url);
     const { moment, version } = await momentOf(asked);
     const drawnPage = await pageAt(incoming, path, { moment, version, waits: true });
-    return answerDrawn(incoming, outgoing, drawnPage, null, {}, builtOf(pathname, () => runner.at(pathname, moment))?.marked);
+    return answerDrawn(incoming, outgoing, drawnPage, { marked: builtOf(pathname, () => runner.at(pathname, moment))?.marked, framed: true });
   };
 
   return {

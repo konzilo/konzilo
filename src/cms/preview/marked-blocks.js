@@ -45,3 +45,9 @@ export function markedBlocks(paths, isComponent) {
   const outer = [...new Set(found)].filter((path) => !found.some((other) => other !== path && isWithin(path, other))).sort(inOrder);
   return outer.map((path) => ({ path, count: found.filter((one) => isWithin(one, path)).length }));
 }
+
+// The blocks the preview answers as marked, each { path, count, before } (preview/runner.js), as
+// the page is told them, by the gate as it writes the page and by the pane after each answer:
+// each by its mark on the page, with how many refusals it holds and whether it is drawn as it
+// last looked.
+export const pageMarks = (marked) => marked.map(({ path, count, before }) => ({ block: markOfPath(path), count, before }));

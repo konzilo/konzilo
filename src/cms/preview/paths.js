@@ -42,6 +42,11 @@ export const SHOW_MESSAGE = 'konzilo-preview-show';
 // the interface language its editor reads, `language`, by its catalogue's name.
 export const SELECTED_EVENT = 'konzilo-preview-selected';
 export const SELECTED_MESSAGE = 'konzilo-preview-selected';
+// What the pane tells the page of the blocks to mark as refused, after each answer to a draft that
+// is drawn, since a draft that changes nothing the page shows leaves the page as it is: `marks`,
+// each { block, count, before }, the block by its path as SHOW_EVENT has it, how many refusals it
+// holds, and whether it is drawn as it last looked (marked-blocks.js, pageMarks()).
+export const MARKED_MESSAGE = 'konzilo-preview-marked';
 // What a page in the pane says once it is there to be asked to show a block, since until then the
 // frame holds an empty document of the editor's own origin, and again once it has marked its
 // refused blocks, for the pane to tell it which block is selected.

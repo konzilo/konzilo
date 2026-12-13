@@ -1,23 +1,27 @@
 // What marks a refused block on a page of the live preview (ADR 0032): the gate writes it into
-// the page of a draft drawn with blocks of its body stood in for (refused-draft.js), in the pane's
-// frame and in a tab alike. Over each such block, found by its mark, `data-konzilo-block`, it
-// draws a layer of the core's own, in a shadow tree the site's styles do not reach: a dashed red
-// line round the block, the block blurred where it is drawn as it last looked, or a hatched
-// stand-in of a fixed height where it never was, and on it one small label that says how many
-// refusals the block holds, and nothing else. A site's design draws none of this, and its
-// selectors find on the page what they find on the public site.
+// every page it draws in a frame, the pane's, and into the page of a draft drawn with blocks of
+// its body stood in for (refused-draft.js) in a tab. Over each such block, found by its mark,
+// `data-konzilo-block`, it draws a layer of the core's own, in a shadow tree the site's styles do
+// not reach: a dashed red line round the block, the block blurred where it is drawn as it last
+// looked, or a hatched stand-in of a fixed height where it never was, and on it one small label
+// that says how many refusals the block holds, and nothing else. A site's design draws none of
+// this, and its selectors find on the page what they find on the public site: the layer stands on
+// the root element, beside the body, whose children are the page's own.
 //
 // In the pane, a click on a marked block tells the pane which block, as a click on any block of
-// the page does (preview-link.js), and the pane tells the page which block is selected in the
-// field: the line round a marked block is whole while the selected block is that block or stands
-// in it. The pane says too how much smaller than laid out it draws the page, so that the label and
-// the line are as large to the eye in a narrow pane as in a wide one, and which interface language
-// its editor reads. It is in no build of the site: never on the public site and never in a share
-// link's build.
+// the page does (preview-link.js), and the pane tells the page two things. Which blocks to mark,
+// after each answer to a draft: a draft that changes only within a marked block changes nothing
+// the page shows, so the page is not drawn again, and its marks follow the answer all the same.
+// And which block is selected in the field: the line round a marked block is whole while the
+// selected block is that block or stands in it. The pane says too how much smaller than laid out
+// it draws the page, so that the label and the line are as large to the eye in a narrow pane as in
+// a wide one, and which interface language its editor reads. A page in a tab is told nothing, and
+// has the marks it was drawn with. It is in no build of the site: never on the public site and
+// never in a share link's build.
 
 import { CATALOGUES, interfaceLanguageTag, text } from '../catalogues.js';
-import { markOfPath } from '../cms/preview/marked-blocks.js';
-import { PLACE_MESSAGE, READY_MESSAGE, SELECTED_MESSAGE } from '../cms/preview/paths.js';
+import { pageMarks } from '../cms/preview/marked-blocks.js';
+import { MARKED_MESSAGE, PLACE_MESSAGE, READY_MESSAGE, SELECTED_MESSAGE } from '../cms/preview/paths.js';
 
 // What the page is given to mark the blocks `marked`, as the preview's runner gives them: each
 // block by its mark on the page, with how many refusals it holds and whether it is drawn as it
@@ -25,7 +29,7 @@ import { PLACE_MESSAGE, READY_MESSAGE, SELECTED_MESSAGE } from '../cms/preview/p
 // begin in; and what the page and the pane know their messages by.
 export function refusedMarksOf({ marked, language }) {
   return {
-    marks: marked.map(({ path, count, before }) => ({ block: markOfPath(path), count, before })),
+    marks: pageMarks(marked),
     language,
     words: Object.fromEntries(Object.keys(CATALOGUES).map((one) => [one, {
       tag: interfaceLanguageTag(one),
@@ -33,6 +37,7 @@ export function refusedMarksOf({ marked, language }) {
       other: text(one, 'previewTab.problems.other', { count: '{count}' }),
     }])),
     place: PLACE_MESSAGE,
+    marked: MARKED_MESSAGE,
     selected: SELECTED_MESSAGE,
     ready: READY_MESSAGE,
   };
@@ -43,7 +48,8 @@ export function refusedMarksOf({ marked, language }) {
 const escaped = (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`;
 export const refusedMarksScript = (given) => `(${refusedMarks})(${JSON.stringify(given).replace(/[<\u0080-￿]/g, escaped)});`;
 
-// A page of the site with the marks `given` in it, last in its body.
+// A page of the site with the marks `given` in it: their script last in its body, where it runs
+// once the blocks are read and before the page is first drawn, and takes itself out as it runs.
 export function withRefusedMarks(html, given) {
   const script = `<script>${refusedMarksScript(given)}</script>`;
   const at = html.toLowerCase().lastIndexOf('</body');
@@ -52,17 +58,27 @@ export function withRefusedMarks(html, given) {
 
 // The marks themselves, run in the page.
 export function refusedMarks(given) {
-  if (!document.body || document.querySelector('konzilo-preview-marks')) return;
+  // The body's children are the page's own from here on.
+  document.currentScript?.remove();
+  const RUNS = Symbol.for('konzilo-preview-marks');
+  if (!document.body || window[RUNS]) return;
+  window[RUNS] = true;
 
   const framed = window.parent !== window;
   const PATH = /^\d+(?:\.\d+)*$/;
   // How tall what stands in for a block never drawn is, in the page's own pixels.
   const STAND_IN_HEIGHT = 192;
+  // How long a page that is being drawn again may take to go: the marks it is told meanwhile are
+  // those of the page that comes, and are its own only if it is still there after as long.
+  const GOES_WITHIN = 5000;
   const TRIANGLE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1z" fill="#c53030"/><path d="M8 6v4M8 11.7v.3" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
 
   let language = Object.hasOwn(given.words, given.language) ? given.language : Object.keys(given.words)[0];
   let scale = 1;
   let selected = null;
+  // The marks drawn, in the body's order: each { block, elements, count, before, layer, label,
+  // words, heights }.
+  let drawn = [];
 
   const within = (block, outer) => block === outer || block.startsWith(`${outer}.`);
   const elementsOf = (block) => [...document.querySelectorAll(`[data-konzilo-block="${block}"]`)];
@@ -76,17 +92,21 @@ export function refusedMarks(given) {
     }
   };
 
-  // Each block to mark, with the elements it is drawn as. Two that are drawn as one, and one
-  // drawn within another, are one mark, the outer, which holds the refusals of both.
-  const marks = [];
-  for (const mark of given.marks) {
-    const { block, elements } = drawnAs(mark.block);
-    if (elements.length > 0) marks.push({ block, elements, count: mark.count, before: block === mark.block ? mark.before : true });
-  }
-  const outer = marks.filter((mark, at) => !marks.some((other, index) => other !== mark && within(mark.block, other.block) && (other.block !== mark.block || index < at)));
-  for (const mark of outer) mark.count = marks.filter((other) => within(other.block, mark.block)).reduce((sum, other) => sum + other.count, 0);
-  if (outer.length === 0) return;
+  // Each block to mark of those the page is told, with the elements it is drawn as. Two that are
+  // drawn as one, and one drawn within another, are one mark, the outer, which holds the refusals
+  // of both.
+  const marksOf = (told) => {
+    const marks = [];
+    for (const mark of told) {
+      const { block, elements } = drawnAs(mark.block);
+      if (elements.length > 0) marks.push({ block, elements, count: mark.count, before: block === mark.block ? mark.before : true });
+    }
+    const outer = marks.filter((mark, at) => !marks.some((other, index) => other !== mark && within(mark.block, other.block) && (other.block !== mark.block || index < at)));
+    for (const mark of outer) mark.count = marks.filter((other) => within(other.block, mark.block)).reduce((sum, other) => sum + other.count, 0);
+    return outer;
+  };
 
+  // The layer stands on the root element, beside the body, while there is a block to mark.
   const host = document.createElement('konzilo-preview-marks');
   host.style.cssText = 'position: absolute; left: 0; top: 0; width: 0; height: 0;';
   const root = host.attachShadow({ mode: 'open' });
@@ -106,38 +126,34 @@ button.layer:focus-visible { outline: calc(3px * var(--k)) solid #1d4ed8; outlin
 `;
   root.append(style);
 
-  for (const mark of outer) {
+  // A layer for the block with the mark `block`: { layer, label, words }.
+  const layerFor = (block) => {
     const layer = document.createElement(framed ? 'button' : 'div');
     if (framed) layer.type = 'button';
     layer.className = 'layer';
-    layer.dataset.block = mark.block;
-    layer.dataset.drawn = mark.before ? 'before' : 'never';
+    layer.dataset.block = block;
     const label = document.createElement('span');
     label.className = 'label';
     label.innerHTML = TRIANGLE;
-    mark.words = document.createElement('span');
-    label.append(mark.words);
+    const words = document.createElement('span');
+    label.append(words);
     layer.append(label);
     // A click on a marked block is a click on its block, which the pane leads to the field.
-    if (framed) layer.addEventListener('click', () => window.parent.postMessage({ type: given.place, block: Number(mark.block.split('.')[0]), path: mark.block, text: '' }, '*'));
-    if (!mark.before) for (const element of mark.elements) element.style.minHeight = `${STAND_IN_HEIGHT}px`;
-    mark.layer = layer;
-    mark.label = label;
-    root.append(layer);
-  }
-  document.body.append(host);
+    if (framed) layer.addEventListener('click', () => window.parent.postMessage({ type: given.place, block: Number(block.split('.')[0]), path: block, text: '' }, '*'));
+    return { layer, label, words };
+  };
 
   // How many refusals each marked block holds, in the interface language.
   const say = () => {
     const { tag, one, other } = given.words[language];
     const rules = new Intl.PluralRules(tag);
-    for (const mark of outer) mark.words.textContent = (rules.select(mark.count) === 'one' ? one : other).replace('{count}', String(mark.count));
+    for (const mark of drawn) mark.words.textContent = (rules.select(mark.count) === 'one' ? one : other).replace('{count}', String(mark.count));
   };
 
   // The line round a marked block is whole while the block selected in the field is it or stands
   // in it.
   const light = () => {
-    for (const { layer, block } of outer) layer.toggleAttribute('data-selected', selected !== null && within(selected, block));
+    for (const { layer, block } of drawn) layer.toggleAttribute('data-selected', selected !== null && within(selected, block));
   };
 
   // Where an element is drawn, one with no box of its own by what it holds.
@@ -154,7 +170,7 @@ button.layer:focus-visible { outline: calc(3px * var(--k)) solid #1d4ed8; outlin
     const k = 1 / scale;
     host.style.setProperty('--k', String(k));
     const from = host.getBoundingClientRect();
-    for (const { layer, label, elements } of outer) {
+    for (const { layer, label, elements } of drawn) {
       const boxes = elements.map(boxOf).filter((box) => box.width > 0 || box.height > 0);
       layer.hidden = boxes.length === 0;
       if (layer.hidden) continue;
@@ -168,6 +184,39 @@ button.layer:focus-visible { outline: calc(3px * var(--k)) solid #1d4ed8; outlin
     }
   };
 
+  // The blocks the page is told to mark, drawn: a mark that stays keeps its layer, which may hold
+  // the focus, one that is gone leaves the page as the design drew it, and what stands in for a
+  // block never drawn has its height.
+  const draw = (told) => {
+    for (const { heights } of drawn) {
+      for (const { element, height, styled } of heights) {
+        element.style.minHeight = height;
+        if (!styled && element.getAttribute('style') === '') element.removeAttribute('style');
+      }
+    }
+    const kept = new Map(drawn.map((mark) => [mark.block, mark]));
+    drawn = marksOf(told).map((mark) => {
+      const { layer, label, words } = kept.get(mark.block) ?? layerFor(mark.block);
+      kept.delete(mark.block);
+      const heights = mark.before ? [] : mark.elements.map((element) => ({ element, height: element.style.minHeight, styled: element.hasAttribute('style') }));
+      for (const { element } of heights) element.style.minHeight = `${STAND_IN_HEIGHT}px`;
+      layer.dataset.drawn = mark.before ? 'before' : 'never';
+      return { ...mark, layer, label, words, heights };
+    });
+    for (const { layer } of kept.values()) layer.remove();
+    // In the body's order, with no layer that stays moved.
+    let next = style.nextSibling;
+    for (const { layer } of drawn) {
+      if (layer === next) next = next.nextSibling;
+      else root.insertBefore(layer, next);
+    }
+    if (drawn.length === 0) host.remove();
+    else if (!host.isConnected) document.documentElement.append(host);
+    say();
+    light();
+    lay();
+  };
+
   // The editor: the window around the pane, the pane itself, or, for a window of its own, the
   // editor that opened it.
   const fromEditor = (source) => {
@@ -177,9 +226,30 @@ button.layer:focus-visible { outline: calc(3px * var(--k)) solid #1d4ed8; outlin
       return source === window.parent || source === window.top;
     }
   };
+  const areMarks = (marks) => Array.isArray(marks) && marks.every((mark) => typeof mark?.block === 'string' && PATH.test(mark.block) && Number.isInteger(mark.count) && mark.count > 0 && typeof mark.before === 'boolean');
   if (framed) {
+    // A page that is going, to be drawn again, keeps the marks it has, which are those of what it
+    // shows: what it is told meanwhile is of the page that comes, which the gate gives the same,
+    // and is drawn here only where the page stays after all.
+    let going = 0;
+    let toldGoing = null;
+    window.addEventListener('beforeunload', () => {
+      going += 1;
+      const turn = going;
+      setTimeout(() => {
+        if (turn !== going) return;
+        going = 0;
+        if (toldGoing !== null) draw(toldGoing);
+        toldGoing = null;
+      }, GOES_WITHIN);
+    });
     window.addEventListener('message', ({ source, data }) => {
-      if (!fromEditor(source) || data?.type !== given.selected) return;
+      if (!fromEditor(source)) return;
+      if (data?.type === given.marked && areMarks(data.marks)) {
+        if (going > 0) toldGoing = data.marks;
+        else draw(data.marks);
+      }
+      if (data?.type !== given.selected) return;
       selected = typeof data.path === 'string' && PATH.test(data.path) ? data.path : null;
       if (typeof data.scale === 'number' && data.scale > 0 && data.scale <= 1) scale = data.scale;
       if (typeof data.language === 'string' && Object.hasOwn(given.words, data.language)) language = data.language;
@@ -189,8 +259,7 @@ button.layer:focus-visible { outline: calc(3px * var(--k)) solid #1d4ed8; outlin
     });
   }
 
-  say();
-  lay();
+  draw(given.marks);
   window.addEventListener('resize', lay);
   window.addEventListener('load', lay);
   if (window.ResizeObserver) new ResizeObserver(lay).observe(document.body);

@@ -36,6 +36,13 @@ const SLOW_DRAW = 600;
 const DOWN = 'code-while-down';
 // A page of the site, as the dev server answers it, and what shows that it is there.
 const A_PAGE = '<!doctype html><html lang="en"><head><title>A page</title></head><body><p>a page</p></body></html>';
+// A page as the gate answers a frame with it, without what marks its refused blocks, which every
+// page in a frame has, last in its body.
+const MARKS_SCRIPT = /<script>\(function refusedMarks\(given\)[\s\S]*<\/script>(?=<\/body>)/;
+const withoutMarks = (html) => {
+  assert.match(html, MARKS_SCRIPT);
+  return html.replace(MARKS_SCRIPT, '');
+};
 const showsThePage = (html) => html.includes('<p>a page</p>');
 // A document, as the dev server serves it.
 const A_PDF = Buffer.from('%PDF-1.7\nthe annual report\n%%EOF\n');
@@ -637,7 +644,7 @@ describe('the preview\'s gate', () => {
       for (const dest of ['iframe', 'image']) {
         const answer = await visit('/a-page/', cookie, { 'sec-fetch-dest': dest });
         assert.equal(answer.status, 200, dest);
-        assert.equal(await answer.text(), A_PAGE);
+        assert.equal(dest === 'iframe' ? withoutMarks(await answer.text()) : await answer.text(), A_PAGE);
       }
     });
 
@@ -739,7 +746,7 @@ describe('the preview\'s gate', () => {
       built['/pages/broken/'] = broken;
       const shown = await visit('/pages/broken/', cookie, { 'sec-fetch-dest': 'iframe' });
       assert.equal(shown.status, 200);
-      assert.equal(await shown.text(), A_PAGE);
+      assert.equal(withoutMarks(await shown.text()), A_PAGE);
     });
 
     test('reads what is saved before each page asked for in a tab, and shows what it has where that breaks', async () => {
@@ -1046,7 +1053,7 @@ describe('the preview\'s gate', () => {
       for (const dest of ['iframe', 'image', 'script', 'empty']) {
         const answer = await visit('/a-page/', held, { 'sec-fetch-dest': dest });
         assert.equal(answer.status, 200, dest);
-        assert.equal(await answer.text(), A_PAGE, dest);
+        assert.equal(dest === 'iframe' ? withoutMarks(await answer.text()) : await answer.text(), A_PAGE, dest);
       }
       const style = await visit('/style.css', held);
       assert.equal(await style.text(), 'p { color: red; }');
@@ -1302,25 +1309,31 @@ describe('the preview\'s gate', () => {
       assert.equal(await answer.text(), '');
     });
 
-    test('is shown a page as before', async () => {
+    // The pane tells the page in its frame which blocks to mark after each answer to a draft, so
+    // every page in a frame has what marks them, with none to mark where the draft has none.
+    test('is shown a page with what marks refused blocks last in its body, and none to mark where its draft has none', async () => {
       await signedIn();
       const answer = await asked_as('/a-page/', 'iframe');
       assert.equal(answer.status, 200);
-      assert.equal(await answer.text(), A_PAGE);
+      const html = await answer.text();
+      assert.equal(Number(answer.headers.get('content-length')), Buffer.byteLength(html));
+      assert.equal(withoutMarks(html), A_PAGE);
+      assert.ok(html.endsWith('</script></body></html>'), html.slice(-80));
+      assert.ok(html.includes('"marks":[],"language":"sv"'), html);
     });
 
-    // A draft drawn with blocks of its body stood in for: the gate writes what marks them into
-    // its page, in the interface language, and into no other page.
-    test('is shown the page of a draft drawn with refused blocks with what marks them, last in its body', async () => {
+    // A draft drawn with blocks of its body stood in for: the gate gives its page the blocks to
+    // mark, in the interface language, and no other page any.
+    test('is shown the page of a draft drawn with refused blocks with those blocks to mark', async () => {
       await signedIn();
       built['/a-page/'] = { ...A_POST, marked: [{ path: '2', count: 2, before: true }, { path: '3.1', count: 1, before: false }] };
       const answer = await asked_as('/a-page/', 'iframe');
       assert.equal(answer.status, 200);
       const html = await answer.text();
       assert.equal(Number(answer.headers.get('content-length')), Buffer.byteLength(html));
-      assert.ok(html.startsWith(A_PAGE.slice(0, A_PAGE.indexOf('</body>'))) && html.endsWith('</script></body></html>'), html.slice(-80));
+      assert.equal(withoutMarks(html), A_PAGE);
       assert.ok(html.includes('"marks":[{"block":"1","count":2,"before":true},{"block":"2.0","count":1,"before":false}],"language":"sv"'), html);
-      assert.equal(await (await asked_as('/elsewhere/', 'iframe')).text(), A_PAGE, 'and no other page');
+      assert.ok((await (await asked_as('/elsewhere/', 'iframe')).text()).includes('"marks":[],"language":"sv"'), 'and no other page');
     });
 
     test('is the only one kept from a redirect: a tab and a page\'s own requests follow theirs', async () => {
