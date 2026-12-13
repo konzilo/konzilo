@@ -369,6 +369,19 @@ describe('the pane\'s client', () => {
     assert.equal(told.length, 2);
   });
 
+  test('tells whoever follows it of the blocks the page marks for the draft answered, none where the answer names none', async () => {
+    const refusal = { field: null, block: { path: '2.1', name: 'heading' }, line: 3, reason: 'A section holds one heading.' };
+    answers.draft = [json(200, { address: '/a/', refusals: [refusal], marked: [{ path: '2', count: 1, before: true }] }), json(200, { address: '/a/', refusals: [refusal] })];
+    const one = client();
+    const told = [];
+    one.follow((draft, refusals, marked) => told.push(marked));
+    one.update(draft('A'));
+    await run();
+    one.update(draft('B'));
+    await run();
+    assert.deepEqual(told, [[{ path: '2', count: 1, before: true }], []]);
+  });
+
   // A Save waits for the answer to the draft as it stands, which the pause would hold back.
   test('hurried, sends what waits at once, and for a while whatever comes, with no pause', async () => {
     const pauses = [];
