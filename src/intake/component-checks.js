@@ -14,24 +14,30 @@
 //     name       the reason's name, lowercase letters, digits and hyphens, by which the
 //                component declares its texts under `reasons`, a short name, what is wrong and
 //                what to do, each by language (format/components.js)
-//     values     what fills those texts at `{key}`, each a text or a number
-//     attribute  the setting the reason is about, by the attribute's name
+//     values     what fills those texts at `{key}`, each a text or a number, one for every key
+//                the texts hold, in whichever language
+//     attribute  the setting the reason is about, by the attribute's name: one the component
+//                declares, or one the block that `block` names declares, a directive
 //     block      the block within the component it is about, by its place among `blocks`, from
 //                1, and below it, after a `.`, its place among what that block holds: a
 //                container's or a quote's blocks, a list's items, an item's own list's items,
 //                at any depth, `2.1`. The refusal stands on that block, and `attribute` is
 //                then a setting of that block's
 //     acts       what would put it right, each an act of the closed set (format/acts.js),
-//                done to the component, or to the block its `path` names as `block` names one;
-//                an `add` puts its block, an element the site's bodies hold, at `at` among
-//                the blocks the block it is done to holds, counted as `block` counts, no
-//                further than one past the last
+//                done to the component, or to the block its `path` names as `block` names one,
+//                and one that can be done to it: a setting set or taken out is one the block
+//                declares, a directive's, set to a value it takes and taken out only where the
+//                block does not need it; a level is put on a heading, and is one a heading
+//                takes; a block is added to a container, which takes it, at `at` among the
+//                blocks it holds, counted as `block` counts, no further than one past the
+//                last, with settings it declares on values they take; and a mark is taken out
+//                of a block that holds text
 //
 // Anything else is an error that names the component, since a reason the core cannot take would
-// let through, or tell wrongly, what the site means to refuse. What this gives the body check
-// is the text as it is, or `{ name, values, texts, attribute, block, acts }`, the texts those
-// the component declares for the name, which the refusal then carries to whoever shows it
-// (refusals.js).
+// let through, or tell wrongly, what the site means to refuse, and an act that cannot be done
+// would offer an editor what does nothing. What this gives the body check is the text as it is,
+// or `{ name, values, texts, attribute, block, acts }`, the texts those the component declares
+// for the name, which the refusal then carries to whoever shows it (refusals.js).
 
 import { pathToFileURL } from 'node:url';
 

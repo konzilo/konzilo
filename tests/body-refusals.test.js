@@ -350,7 +350,7 @@ describe('a styled list is named by its label, never by the rule data\'s name fo
     assert.equal(notTaken.message, `The page ‘Hello world’ (1a2b3c4d5e6f), block 1 (styled list), line ${BEFORE + 1}: this kind of post cannot hold styled list; take it out, or ask the site’s developer to allow it`);
   });
 
-  test('any other block is named as before, a component by its directive\'s name', () => {
+  test('any other block is named by its element\'s name, a component by its directive\'s name', () => {
     assert.deepEqual(only(':::section{tone="shrill"}\n\nText.\n\n:::').block, { path: '1', name: 'section' });
     assert.deepEqual(only('# A title').block, { path: '1', name: 'heading' });
     assert.equal(placeIn('en', { block: { path: '2.1', name: 'list' } }), 'block 2.1 (list)');
@@ -416,7 +416,7 @@ describe('a reason the site\'s check of a component gives by name', () => {
   });
 });
 
-describe('the one message says what it said', () => {
+describe('the one message tells a refusal in one sentence', () => {
   test('a refusal about a setting names its block and its line, and neither its setting nor its acts', () => {
     const refusal = only('::form{name="contact" colour="red"}');
     assert.equal(refusal.message, `The page ‘Hello world’ (1a2b3c4d5e6f), block 1 (form), line ${BEFORE + 1}: the directive form takes no setting ‘colour’; take it out`);

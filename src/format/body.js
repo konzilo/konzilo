@@ -61,8 +61,10 @@
 //              is about one
 //   written    where that attribute is written in `source`, { line, column, length }:
 //              its line, the column it starts in, from 1, and how long it is with its
-//              value, both in UTF-16 code units, as a text field counts; left out
-//              where it is written nowhere, as one that is missing
+//              value, both in UTF-16 code units, as a text field counts, an `id` and a
+//              `class` in shorthand, `#top` and `.wide`, among them; where it is written
+//              last for one written more than once; left out where it is written
+//              nowhere, as one that is missing
 //   acts       what would put the problem right, where there is one plain way to:
 //              each an act of acts.js, with the path of the block it is done to
 
