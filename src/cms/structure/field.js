@@ -500,8 +500,6 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
           number.dataset.setting = 'number';
           fields.push(number);
         } else {
-          // An attribute of the type `dataset` is offered as the configuration gives it, the
-          // datasets the site declares by their labels (config.js), which the rule data has not.
           for (const name of Object.keys(declared?.attributes ?? {})) fields.push(attributeField(node, name, settingOf(node, name), about.setting(node, name)));
           if (fields.length === 0) note(node.kind === 'container' ? say('structure.nothingHere') : say('structure.nothingToSet'));
         }
