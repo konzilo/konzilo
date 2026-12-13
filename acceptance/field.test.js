@@ -4354,6 +4354,87 @@ describe('the body field\'s frame and handle in Sveltia\'s form', () => {
   }
 });
 
+// The structure field's form (ADR 0065), by each engine's own menus and clicks: a setting's menu
+// emptied, a heading's level changed, and a selected block folded to its row.
+describe('the structure field\'s form, in every engine', () => {
+  const declared = {
+    ...everyElement,
+    components: {
+      section: {
+        label: 'Section',
+        form: 'container',
+        body: 'blocks',
+        attributes: {
+          surface: { type: 'string', label: 'Surface', values: ['page', 'raised'] },
+          tone: { type: 'string', label: 'Tone', values: ['calm', 'loud'], required: true },
+          width: { type: 'string', label: 'Width', values: ['narrow', 'wide'], default: 'narrow' },
+        },
+      },
+    },
+    types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'section'] } },
+  };
+  const { components } = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
+  const elements = declared.types.page.elements;
+
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    describe(`in ${name}`, () => {
+      let site;
+      let page;
+      let seen;
+
+      const open = (value) => page.evaluate(([one, options]) => globalThis.structurePage.open(one, options), [value, { components, elements }]);
+      const value = () => page.evaluate(() => globalThis.structurePage.value());
+      const section = () => page.locator('.konzilo-tree-tree > li[data-kind="container"]');
+      const nameOf = (item) => item.locator('> .konzilo-tree-row .konzilo-tree-name');
+      // A setting's menu in a block's form, by its label.
+      const menu = (item, label) => item.locator('> .konzilo-tree-form label', { hasText: label }).locator('select');
+      const choices = (select) => select.locator('option').evaluateAll((options) => options.map((option) => [option.value, option.textContent, option.disabled]));
+
+      before(async () => {
+        site = await openFieldPage({ engine });
+        ({ page, seen } = await site.newPage());
+      }, { timeout: 120_000 });
+
+      after(() => site?.close());
+
+      afterEach(async () => {
+        await page.evaluate(() => globalThis.structurePage.close());
+        assert.deepEqual(seen?.errors.splice(0) ?? [], []);
+      });
+
+      test('empties the menu of a setting that need not be set, which leaves the directive without it, and offers no empty choice of one that must be', async () => {
+        await open(':::section{surface="raised" tone="loud"}\n\nA paragraph\n\n:::');
+        await nameOf(section()).click();
+        const surface = menu(section(), 'Surface');
+        assert.deepEqual(await choices(surface), [['', '(none)', false], ['page', 'page', false], ['raised', 'raised', false]]);
+        assert.equal(await surface.inputValue(), 'raised');
+        await surface.selectOption('');
+        assert.equal(await value(), ':::section{tone="loud"}\n\nA paragraph\n\n:::');
+        await surface.selectOption('page');
+        // The tree writes the settings in the order they were given, and the intake in the declared.
+        assert.equal(await value(), ':::section{tone="loud" surface="page"}\n\nA paragraph\n\n:::', 'and takes a value again');
+
+        // One that must be set, and one with a value by default, which stands for none given.
+        assert.deepEqual(await choices(menu(section(), 'Tone')), [['calm', 'calm', false], ['loud', 'loud', false]]);
+        const width = menu(section(), 'Width');
+        assert.deepEqual(await choices(width), [['narrow', 'narrow', false], ['wide', 'wide', false]]);
+        await width.selectOption('wide');
+        assert.equal(await value(), ':::section{tone="loud" surface="page" width="wide"}\n\nA paragraph\n\n:::');
+        await width.selectOption('narrow');
+        assert.equal(await value(), ':::section{tone="loud" surface="page"}\n\nA paragraph\n\n:::');
+
+        // One that must be set and is not yet says so, as no choice to make.
+        await open(':::section\n\nA paragraph\n\n:::');
+        await nameOf(section()).click();
+        assert.deepEqual(await choices(menu(section(), 'Tone')), [['', 'Choose…', true], ['calm', 'calm', false], ['loud', 'loud', false]]);
+        assert.equal(await menu(section(), 'Tone').inputValue(), '');
+        assert.equal(await menu(section(), 'Surface').inputValue(), '');
+        assert.equal(await menu(section(), 'Width').inputValue(), 'narrow');
+      });
+    });
+  }
+});
+
 // A drag is the browser's own doing, and each has its own idea of it.
 describe('an image in a gallery', () => {
   for (const [name, engine] of Object.entries(ENGINES)) {

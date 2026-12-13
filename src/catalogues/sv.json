@@ -586,6 +586,7 @@
   "structure.rewrites": "Den här filen är skriven på ett annat sätt än strukturfältet skulle skriva den. Den skrivs om när du ändrar något.",
   "structure.unreadable": "Filen går inte att läsa som struktur: {reason}. Den visas som Markdown.",
   "structure.none": "(ingen)",
+  "structure.choose": "Välj…",
   "structure.otherImage": "Välj en annan bild",
   "structure.text": "Text",
   "structure.whichForm": "Vilket formulär",

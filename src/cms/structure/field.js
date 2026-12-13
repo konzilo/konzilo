@@ -11,7 +11,7 @@ import { forPaneOf, paneLocaleOf } from '../form-language.js';
 import { interfaceLanguage, say } from '../interface-language.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
-import { everyNode, nodeAt, parentOf, parseBody, pathTo, summaryOf, writeBody } from './model.js';
+import { everyNode, nodeAt, parentOf, parseBody, pathTo, setAttribute, summaryOf, writeBody } from './model.js';
 import './field.css';
 
 const KINDS = { heading: 'structure.heading', paragraph: 'structure.paragraph', list: 'structure.list', item: 'structure.item', image: 'structure.image', gallery: 'structure.gallery', embed: 'structure.embed', quote: 'structure.quote', other: 'structure.other' };
@@ -168,8 +168,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   const attributeField = (node, name, setting, label) => {
     const current = node.attrs[name] ?? setting.default ?? '';
     const write = (next) => {
-      if (next === String(setting.default ?? '') || next === '') delete node.attrs[name];
-      else node.attrs[name] = next;
+      setAttribute(node, name, next, setting);
       refreshSummary();
       edited();
     };
@@ -184,10 +183,18 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       return el('label', { class: 'konzilo-tree-check' }, input, label);
     }
     if (setting.values) {
+      const listed = setting.values.map(String);
+      // No value is a choice of its own for a setting that need not be set and has none by default,
+      // which empties it, and the directive is then written without it. One that must be set has it
+      // only until it is set, as words that cannot be chosen, and one with a value by default only
+      // where it is written empty.
+      const settable = !setting.required && !Object.hasOwn(setting, 'default');
+      const none = !listed.includes('') && (settable || current === '');
       const choice = el('select', {}, [
-        // A value that is none of its values shows as it stands until changed, and none as none, as
-        // a dataset not yet chosen, or one the site no longer declares.
-        ...(setting.values.some((one) => String(one) === String(current)) ? [] : [el('option', { value: String(current) }, current === '' ? say('structure.none') : String(current))]),
+        none ? el('option', { value: '', disabled: Boolean(setting.required) }, say(setting.required ? 'structure.choose' : 'structure.none')) : null,
+        // A value that is none of its values shows as it stands until changed, as a dataset the
+        // site no longer declares.
+        current === '' || listed.includes(String(current)) ? null : el('option', { value: String(current) }, String(current)),
         ...setting.values.map((one) => el('option', { value: String(one) }, one === '' ? say('structure.none') : setting.valueLabels?.[one] ?? String(one))),
       ]);
       choice.value = String(current);
