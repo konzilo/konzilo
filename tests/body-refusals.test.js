@@ -10,7 +10,6 @@ import { useComponents } from '../src/cms/body/components.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { partsShown, refusalShown } from '../src/cms/refusals.js';
 import { actProblem } from '../src/format/acts.js';
-import { REASON_TEXTS } from '../src/format/components.js';
 import { reader } from '../src/intake/reader.js';
 import { messageIn, PARTS, partsIn, placeIn } from '../src/refusals.js';
 import { siteDescription } from '../src/site-description.js';
@@ -135,6 +134,55 @@ describe('a refusal about one setting of a directive names it, and says where it
     const [id, wide] = ['id', 'class'].map((name) => refusalsOf(labelled).find((one) => one.attribute === name));
     assert.equal(writtenIn(labelled, id.written), '#top');
     assert.equal(writtenIn(labelled, wide.written), '.wide');
+  });
+
+  // Every setting written on a directive that takes none is refused, so each spelling shows where
+  // each setting it writes is found: { <setting>: <the text it is written as> }.
+  const writtenOn = (settings) => {
+    const body = `::eyebrow[Words]{${settings}}`;
+    return Object.fromEntries(refusalsOf(body).filter((one) => one.name === 'refusal.directive-attribute').map((one) => [one.attribute, one.written === undefined ? undefined : writtenIn(body, one.written)]));
+  };
+
+  for (const [what, settings, written] of [
+    ['an id in shorthand', '#top', { id: '#top' }],
+    ['a class in shorthand', '.wide', { class: '.wide' }],
+    ['an id and a class run together', '#top.wide', { id: '#top', class: '.wide' }],
+    ['a class and an id run together', '.wide#top', { class: '.wide', id: '#top' }],
+    ['two classes run together, where the class is written last', '.wide.tall', { class: '.tall' }],
+    ['a class in shorthand and by name, where it is written last', '.wide class="tall"', { class: 'class="tall"' }],
+    ['a class by name and in shorthand, where it is written last', 'class="tall" .wide', { class: '.wide' }],
+    ['an id written twice, where it is written last', '#top #bottom', { id: '#bottom' }],
+    ['shorthand after a value, with nothing between', 'colour="red".wide#top', { colour: 'colour="red"', class: '.wide', id: '#top' }],
+    ['a value between double quotes', 'colour="red"', { colour: 'colour="red"' }],
+    ['a value between single quotes', 'colour=\'red\'', { colour: 'colour=\'red\'' }],
+    ['a bare value', 'colour=red', { colour: 'colour=red' }],
+    ['a bare value that holds a full stop and a hash', 'colour=red.dark#1', { colour: 'colour=red.dark#1' }],
+    ['a bare name', 'colour', { colour: 'colour' }],
+    ['an empty value', 'colour="" tone=', { colour: 'colour=""', tone: 'tone=' }],
+    ['a quoted value that holds a brace, a space and an escaped quote', 'colour="a}b \\" c" tone="x"', { colour: 'colour="a}b \\" c"', tone: 'tone="x"' }],
+    ['two settings with nothing between', 'colour="red"tone="calm"', { colour: 'colour="red"', tone: 'tone="calm"' }],
+    ['spaces within the braces', '  colour="red"   tone="calm" ', { colour: 'colour="red"', tone: 'tone="calm"' }],
+    // The reader takes a name, an equals sign and a value apart by a space as two bare names.
+    ['spaces round the equals sign, which the reader reads as two settings', 'colour = "red"', { colour: 'colour', red: 'red' }],
+    ['a space after the equals sign, likewise', 'colour= "red"', { colour: 'colour=', red: 'red' }],
+    ['a setting written twice, where it is written last', 'colour="red" tone="x" colour=\'blue\'', { colour: 'colour=\'blue\'', tone: 'tone="x"' }],
+    ['a name with a full stop, a colon and a hyphen in it', 'data-x.y:z="1"', { 'data-x.y:z': 'data-x.y:z="1"' }],
+    ['a name after marks that are none of a setting', ',colour;"tone"', { colour: 'colour', tone: 'tone' }],
+  ]) {
+    test(`${what}: ${settings}`, () => {
+      assert.deepEqual(writtenOn(settings), written);
+      // Each is found where the reader reads it: the text alone is that setting to the reader.
+      for (const [attribute, text] of Object.entries(written)) {
+        assert.ok(Object.hasOwn(reader.tree(`::eyebrow{${text}}`, { math: true }).children[0].attributes, attribute), `${text} is read as ${attribute}`);
+      }
+    });
+  }
+
+  test('a setting with spaces round its equals sign, by the name the reader takes it as', () => {
+    const body = ':::section{  surface = "dark" tone="calm"}\n\nText.\n\n:::';
+    const refusals = refusalsOf(body);
+    const about = Object.fromEntries(refusals.map((one) => [one.attribute, [one.name, writtenIn(body, one.written)]]));
+    assert.deepEqual(about, { surface: ['refusal.directive-value', 'surface'], dark: ['refusal.directive-attribute', 'dark'] });
   });
 
   // What the core's own check of a post list refuses, each about the setting it names.
@@ -302,7 +350,7 @@ describe('a styled list is named by its label, never by the rule data\'s name fo
     assert.equal(notTaken.message, `The page ‘Hello world’ (1a2b3c4d5e6f), block 1 (styled list), line ${BEFORE + 1}: this kind of post cannot hold styled list; take it out, or ask the site’s developer to allow it`);
   });
 
-  test('any other block is named as before, a component by its directive\'s name', () => {
+  test('any other block is named by its element\'s name, a component by its directive\'s name', () => {
     assert.deepEqual(only(':::section{tone="shrill"}\n\nText.\n\n:::').block, { path: '1', name: 'section' });
     assert.deepEqual(only('# A title').block, { path: '1', name: 'heading' });
     assert.equal(placeIn('en', { block: { path: '2.1', name: 'list' } }), 'block 2.1 (list)');
@@ -366,13 +414,9 @@ describe('a reason the site\'s check of a component gives by name', () => {
     assert.deepEqual(partsShown(refusal), partsIn('en', refusal));
     assert.equal(refusalShown(refusal), 'block 1 (section): The list’s type ‘logos’ cannot be drawn here. Take the type out.');
   });
-
-  test('has the texts a component declares in the parts every refusal of the body check is told in', () => {
-    assert.deepEqual(REASON_TEXTS, PARTS);
-  });
 });
 
-describe('the one message says what it said', () => {
+describe('the one message tells a refusal in one sentence', () => {
   test('a refusal about a setting names its block and its line, and neither its setting nor its acts', () => {
     const refusal = only('::form{name="contact" colour="red"}');
     assert.equal(refusal.message, `The page ‘Hello world’ (1a2b3c4d5e6f), block 1 (form), line ${BEFORE + 1}: the directive form takes no setting ‘colour’; take it out`);

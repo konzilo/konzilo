@@ -51,11 +51,19 @@ const valuesIn = (language, values) => Object.fromEntries(Object.entries(values 
 // Whether a reason carries texts of its own, as one a site's check gives by name does.
 const hasTexts = (about) => about?.texts !== null && typeof about?.texts === 'object';
 
+// Where a text a reason carries takes one of the reason's values: `{key}`.
+const PLACEHOLDER = /\{(\w+)\}/g;
+
+// The keys of the values such a text takes, in the order it takes them.
+export const placeholdersIn = (words) => [...words.matchAll(PLACEHOLDER)].map(([, key]) => key);
+
 // One of the texts a reason carries, in a language, or in the source language where it has none
-// in that one, filled with the reason's values as a text of the catalogues is.
+// in that one, filled with the reason's values as a text of the catalogues is. A value the
+// reason lacks leaves nothing, which the intake lets no reason through with
+// (intake/component-checks.js).
 function ownText(language, about, part) {
   const values = valuesIn(language, about.values);
-  return String(labelIn(about.texts[part], language) ?? '').replace(/\{(\w+)\}/g, (_, placeholder) => String(values[placeholder] ?? ''));
+  return String(labelIn(about.texts[part], language) ?? '').replace(PLACEHOLDER, (_, placeholder) => String(values[placeholder] ?? ''));
 }
 
 // Words in a language: a text by name, `{ name, values }`, with its values filled in that
@@ -73,7 +81,9 @@ export const reasonIn = (language, about) => (typeof about?.name === 'string' ? 
 
 // The parts a refusal of the body check is told in where there is room for them, as in a
 // block's form: a short name of a few words, what is wrong, and what to do. Each is a text of
-// the catalogues by the refusal's name and the part's, `refusal.heading-level.short`.
+// the catalogues by the refusal's name and the part's, `refusal.heading-level.short`, or, for a
+// reason a site's check of a component gives by name, a text the component declares by the
+// part's name (format/components.js).
 export const PARTS = Object.freeze(['short', 'what', 'how']);
 
 // A refusal in its three parts in a language, { short, what, how }, each filled with the

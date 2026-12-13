@@ -827,7 +827,7 @@ test('a refusal that stands on no block, one in a site\'s own words and one by a
   assert.equal(partsIn('en', null), null);
 });
 
-test('a refusal in the body is told in three parts in each interface language, its one sentence as before', () => {
+test('a refusal in the body is told in three parts in each interface language, beside its one sentence', () => {
   const [heading] = inArticle('# A title').refusals;
   assert.deepEqual(partsIn('en', heading), {
     short: 'Heading on level 1',

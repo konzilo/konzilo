@@ -5,6 +5,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
+import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { statusWords } from '../src/cms/publishing/status.js';
 import { foresee } from '../src/intake/foresee.js';
 import { asFiles, namedImages, NOW, run, sourcePost } from './lib/intake.js';
 
@@ -84,6 +86,33 @@ describe('a waiting post checked before its moment', () => {
     const [hold] = found[early];
     assert.deepEqual({ hold: hold.hold, foreseen: hold.foreseen, at: hold.at, holder: hold.holder }, { hold: true, foreseen: true, at: LATER, holder: { file: late, title: 'The press release' } });
     assert.deepEqual(hold.refusals.map(({ name }) => name), ['refusal.form-name']);
+  });
+
+  test('refused for a reason its site\'s check gives by name is told it in the interface language, as is the member it holds back', () => {
+    const texts = { short: 'Empty section', what: { en: 'The section holds nothing.', sv: 'Sektionen är tom.' }, how: { en: 'Add a block.', sv: 'Lägg till ett block.' } };
+    const withSection = {
+      ...site,
+      components: { section: { label: 'Section', form: 'container', body: 'blocks', reasons: { 'empty-section': texts } } },
+      types: { ...site.types, story: { ...site.types.story, elements: ['paragraph', 'section'] } },
+    };
+    // The site's check as the intake is handed it (intake/component-checks.js).
+    const components = (name, attributes, blocks) => (name === 'section' && blocks.length === 0 ? [{ name: 'empty-section', values: {}, texts }] : []);
+    const early = 'articles/aaaaaaaaaaaa.md';
+    const late = 'articles/bbbbbbbbbbbb.md';
+    const files = {
+      'publishing-sets.json': { sets: [{ members: [{ post: 'aaaaaaaaaaaa' }, { post: 'bbbbbbbbbbbb' }] }] },
+      [early]: scheduled(SOON, { title: 'The report', slug: 'report' }),
+      [late]: scheduled(LATER, { title: 'The press release', slug: 'press' }, ':::section\n:::'),
+    };
+    const found = foresee({ files: asFiles(files), site: withSection, now: NOW, ledger: run(files, withSection, { components }).ledger, images: namedImages(), components });
+    const answered = JSON.parse(JSON.stringify(found));
+    try {
+      useInterfaceLanguage('sv');
+      assert.deepEqual(statusWords({ status: 'scheduled', at: LATER, foreseen: answered[late] }).details, ['block 1 (section): Sektionen är tom. Lägg till ett block.']);
+      assert.deepEqual(statusWords({ status: 'held-back', at: LATER, heldBy: { why: 'moment', title: 'The press release', at: LATER }, foreseen: answered[early] }).details, ['block 1 (section): Sektionen är tom. Lägg till ett block.']);
+    } finally {
+      useInterfaceLanguage('en');
+    }
   });
 
   test('is never a draft, with a moment or without', () => {

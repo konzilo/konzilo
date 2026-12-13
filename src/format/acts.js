@@ -62,9 +62,18 @@ export function actProblem(act) {
 export const setTo = (attribute, value) => ({ act: 'set', attribute, value });
 export const takenOut = (attribute) => ({ act: 'unset', attribute });
 
+// The acts a setting offers that has a value it does not take, or none where it needs one: set
+// to each of `values`, those it may be set to, and then taken out, which puts nothing right
+// where the directive needs the setting, `required`.
+export const settingActs = (attribute, { values = [], required = false } = {}) => [...values.map((value) => setTo(attribute, value)), ...(required ? [] : [takenOut(attribute)])];
+
 // An act that puts a heading on a level, and one that takes a mark out of a text.
 export const onLevel = (level) => ({ act: 'level', level });
 export const unmarked = (mark) => ({ act: 'unmark', mark });
+
+// The level nearest `wanted` among `levels`, those a heading takes, the higher of two as near,
+// which is the lower number; `wanted` itself where there are none.
+export const nearestLevel = (levels, wanted) => [...levels].sort((one, other) => Math.abs(one - wanted) - Math.abs(other - wanted) || one - other)[0] ?? wanted;
 
 // Acts as a refusal carries them: each with the path of the block it is done to, `path` where
 // it names none of its own.
