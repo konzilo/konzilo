@@ -63,6 +63,8 @@ In doubt between 2 and 3, put it off, because adding later is cheap and taking a
 
 **E13.** Say where things stand: a post shows whether it waits, is being published, is live or failed, and why, and what a person may not do says why, because nobody should have to guess or ask Kntnt. A message goes to whoever can act on it (a leaning).
 
+**E14.** Refuse only what the site cannot present as written, or could present only by dropping or redrawing a part of it, and never a matter of taste or of semantics: a heading on level 4 where level 3 would be the outline's is published, and a directive written wrong is refused, because the writer is not to be schooled. What a visitor could not take in stays refused, such as an image without alt text (X7), and text that only looks like unfinished Markdown, such as bold never closed, is published as written, because a check would have to guess (X3) (Thomas, 2026-12-13).
+
 ## The Admin
 
 **A1.** The Admin is the customer's highest role, with a page or a setting for whatever a customer changes over a site's life, such as a colleague or a redirect, because otherwise each small change becomes a request to Kntnt.

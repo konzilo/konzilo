@@ -170,7 +170,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Deleted post**: A post whose source file a save removed, which the source history keeps until it is purged; an Editor finds it on the *Deleted* page, in Swedish *Raderat*, reads it with its revisions, and restores it as a draft under its own ID, its revisions following it back. A term, an image library entry or a document library entry is deleted and restored alike. _Avoid_: trashed, archived; trash, bin.
 
-**Refusal**: The intake's or `preSave`'s no to something it cannot publish, or to a save made from a form older than the latest save, naming the post, the block or the field, or the file and line, and the reason, by its name in the catalogues, which the editor shows in the interface language. _Avoid_: error, validation failure.
+**Refusal**: The intake's or `preSave`'s no to something it cannot publish, or to a save made from a form older than the latest save, naming the post, the block or the field, or the file and line, and the reason, by its name in the catalogues, which the editor shows in the interface language. Where the editor counts a page's refusals or marks a block with them, its label calls one a *problem*, in Swedish *problem*. _Avoid_: error, fault, validation failure.
 
 **Foreseen refusal**: A refusal of a scheduled post that waits, found before its moment by the check after each build, which runs the intake as the site will stand at that moment, or as it stands now where nothing tells it; it refuses nothing yet and publishes nothing. _Avoid_: future refusal, pre-check.
 
