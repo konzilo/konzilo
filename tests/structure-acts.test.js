@@ -1,0 +1,165 @@
+// The acts a refusal carries, done through the structure field's tree (ADR 0065): each of the
+// closed set (format/acts.js) changes the block it names by its path, counted from 1 as a refusal
+// counts, and the body is then written as the tree writes it.
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { actProblem } from '../src/format/acts.js';
+import { blockOf, bodyAfter, canDo, doAct, newBlock } from '../src/cms/structure/acts.js';
+import { parseBody, writeBody } from '../src/cms/structure/model.js';
+
+const COMPONENTS = {
+  section: { name: 'section', element: 'section', label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' }, tone: { type: 'string', label: 'Tone', values: ['calm', 'loud'] } } },
+  list: { name: 'list', element: 'list-directive', label: 'Styled list', form: 'container', body: 'blocks', attributes: { type: { type: 'string', label: 'Type', values: ['actions', 'facts'] } } },
+  eyebrow: { name: 'eyebrow', element: 'eyebrow', label: 'Eyebrow', form: 'leaf', body: 'text', attributes: {} },
+  rule: { name: 'rule', element: 'rule', label: 'Rule', form: 'leaf', body: 'none', attributes: {} },
+};
+const TOOLS = {
+  components: COMPONENTS,
+  levels: [2, 3, 4, 5, 6],
+  words: { text: 'New text', heading: 'New heading', item: 'New item' },
+  setting: (node, attribute) => COMPONENTS[node.name]?.attributes[attribute],
+};
+const after = (body, act) => {
+  assert.equal(actProblem(act), null, 'an act of the closed set');
+  return bodyAfter(body, act, TOOLS);
+};
+
+describe('a setting set', () => {
+  test('gives the directive at the act\'s path the value, written as the tree writes it', () => {
+    assert.equal(after('Before.\n\n:::section{surface="loud"}\n\nWords.\n\n:::', { act: 'set', path: '2', attribute: 'surface', value: 'raised' }), 'Before.\n\n:::section{surface="raised"}\n\nWords.\n\n:::');
+  });
+
+  test('sets one the directive does not hold yet, after those it holds, a number and a yes or no as their text', () => {
+    assert.equal(after(':::section{surface="raised"}\n\nWords.\n\n:::', { act: 'set', path: '1', attribute: 'tone', value: 'calm' }), ':::section{surface="raised" tone="calm"}\n\nWords.\n\n:::');
+    assert.equal(after('::rule', { act: 'set', path: '1', attribute: 'width', value: 3 }), '::rule{width="3"}');
+    assert.equal(after('::rule', { act: 'set', path: '1', attribute: 'wide', value: true }), '::rule{wide="true"}');
+  });
+
+  test('leaves the directive without a setting set to the value it has by default, as the form\'s own menu does', () => {
+    assert.equal(after(':::section{surface="loud"}\n\nWords.\n\n:::', { act: 'set', path: '1', attribute: 'surface', value: 'page' }), ':::section\n\nWords.\n\n:::');
+  });
+
+  test('is done to a directive within another, by its path', () => {
+    assert.equal(after('::::section\n\n## Heading\n\n:::section{tone="odd"}\n\nWords.\n\n:::\n\n::::', { act: 'set', path: '1.2', attribute: 'tone', value: 'loud' }), '::::section\n\n## Heading\n\n:::section{tone="loud"}\n\nWords.\n\n:::\n\n::::');
+  });
+
+  test('changes nothing where the block is no directive, where there is none at the path, or where it holds the value already', () => {
+    assert.equal(after('Words.', { act: 'set', path: '1', attribute: 'surface', value: 'raised' }), null);
+    assert.equal(after('Words.', { act: 'set', path: '4', attribute: 'surface', value: 'raised' }), null);
+    assert.equal(after(':::section{surface="raised"}\n\n:::', { act: 'set', path: '1', attribute: 'surface', value: 'raised' }), null);
+  });
+});
+
+describe('a setting taken out', () => {
+  test('writes the directive without it, and without braces where it was the last', () => {
+    assert.equal(after(':::section{surface="raised" colour="red"}\n\nWords.\n\n:::', { act: 'unset', path: '1', attribute: 'colour' }), ':::section{surface="raised"}\n\nWords.\n\n:::');
+    assert.equal(after('::eyebrow[Opening]{tone="odd"}', { act: 'unset', path: '1', attribute: 'tone' }), '::eyebrow[Opening]');
+  });
+
+  test('changes nothing where the directive does not hold it', () => {
+    assert.equal(after(':::section\n\nWords.\n\n:::', { act: 'unset', path: '1', attribute: 'colour' }), null);
+  });
+});
+
+describe('a heading\'s level changed', () => {
+  test('puts the heading at the path on the level', () => {
+    assert.equal(after(':::section\n\n#### Deep\n\nWords.\n\n:::', { act: 'level', path: '1.1', level: 2 }), ':::section\n\n## Deep\n\nWords.\n\n:::');
+  });
+
+  test('makes a heading of a heading on a level the tree reads as a paragraph', () => {
+    const root = parseBody('# The title\n\nWords.');
+    assert.equal(root.children[0].kind, 'paragraph');
+    assert.equal(doAct(root, { act: 'level', path: '1', level: 2 }, TOOLS), true);
+    assert.deepEqual([root.children[0].kind, root.children[0].level, root.children[0].text], ['heading', 2, 'The title']);
+    assert.equal(writeBody(root), '## The title\n\nWords.');
+  });
+
+  test('changes nothing of a text that is no heading, nor of a heading on that level', () => {
+    assert.equal(after('Words.', { act: 'level', path: '1', level: 2 }), null);
+    assert.equal(after('Words\n# and a line that begins with a hash', { act: 'level', path: '1', level: 2 }), null);
+    assert.equal(after('## Heading', { act: 'level', path: '1', level: 2 }), null);
+  });
+});
+
+describe('a block added at its place', () => {
+  const section = ':::section\n\nFirst.\n\nSecond.\n\n:::';
+
+  test('adds a heading among the container\'s blocks at the place, counted from 1, on the level a new heading is made on', () => {
+    assert.equal(after(section, { act: 'add', path: '1', block: 'heading', at: 1 }), ':::section\n\n### New heading\n\nFirst.\n\nSecond.\n\n:::');
+    assert.equal(after(section, { act: 'add', path: '1', block: 'heading', at: 2 }), ':::section\n\nFirst.\n\n### New heading\n\nSecond.\n\n:::');
+    assert.equal(after(section, { act: 'add', path: '1', block: 'heading', at: 3 }), ':::section\n\nFirst.\n\nSecond.\n\n### New heading\n\n:::');
+    assert.equal(bodyAfter(section, { act: 'add', path: '1', block: 'heading', at: 1 }, { ...TOOLS, levels: [2] }), ':::section\n\n## New heading\n\nFirst.\n\nSecond.\n\n:::');
+  });
+
+  test('adds at the start and at the end', () => {
+    assert.equal(after(section, { act: 'add', path: '1', block: 'paragraph', at: 'start' }), ':::section\n\nNew text\n\nFirst.\n\nSecond.\n\n:::');
+    assert.equal(after(section, { act: 'add', path: '1', block: 'list', at: 'end' }), ':::section\n\nFirst.\n\nSecond.\n\n- New item\n\n:::');
+  });
+
+  test('adds to a container that holds nothing', () => {
+    assert.equal(after(':::section\n\n:::', { act: 'add', path: '1', block: 'paragraph', at: 1 }), ':::section\n\nNew text\n\n:::');
+  });
+
+  test('adds a component of the site\'s by its element, with the settings the act gives it, the fence round it a colon longer', () => {
+    assert.equal(after(section, { act: 'add', path: '1', block: 'list-directive', at: 'end', attributes: { type: 'actions' } }), '::::section\n\nFirst.\n\nSecond.\n\n:::list{type="actions"}\n\nNew text\n\n:::\n\n::::');
+    assert.equal(after(section, { act: 'add', path: '1', block: 'eyebrow', at: 'start' }), ':::section\n\n::eyebrow[New text]\n\nFirst.\n\nSecond.\n\n:::');
+    assert.equal(after(section, { act: 'add', path: '1', block: 'rule', at: 'end' }), ':::section\n\nFirst.\n\nSecond.\n\n::rule\n\n:::');
+  });
+
+  test('changes nothing where the path is no container, or the block is none the tree makes', () => {
+    assert.equal(after('Words.', { act: 'add', path: '1', block: 'heading', at: 1 }), null);
+    assert.equal(after(section, { act: 'add', path: '1', block: 'image', at: 1 }), null);
+    assert.equal(after(section, { act: 'add', path: '1', block: 'no-such', at: 1 }), null);
+  });
+
+  test('makes the blocks the tree adds', () => {
+    assert.deepEqual(newBlock('paragraph', TOOLS), { kind: 'paragraph', text: 'New text' });
+    assert.deepEqual(newBlock('heading', TOOLS), { kind: 'heading', level: 3, text: 'New heading' });
+    const list = newBlock('list', TOOLS);
+    assert.deepEqual([list.kind, list.ordered, list.children.map(({ kind, text }) => [kind, text])], ['list', false, [['item', 'New item']]]);
+    assert.equal(newBlock('section', TOOLS).kind, 'container');
+    assert.equal(newBlock('image', TOOLS), null);
+  });
+});
+
+describe('a mark taken out of a text', () => {
+  test('takes every mark of the kind out of the text at the path, a heading\'s, a paragraph\'s, an item\'s and a leaf directive\'s', () => {
+    assert.equal(after('## A **bold** heading', { act: 'unmark', path: '1', mark: 'strong' }), '## A bold heading');
+    assert.equal(after(':::section\n\nSome [linked](/pages/a/) words\nand [more](/pages/b/).\n\n:::', { act: 'unmark', path: '1.1', mark: 'a' }), ':::section\n\nSome linked words\nand more.\n\n:::');
+    assert.equal(after('- One\n- _Two_', { act: 'unmark', path: '1.2', mark: 'em' }), '- One\n- Two');
+    assert.equal(after('::eyebrow[Opening `hours`]', { act: 'unmark', path: '1', mark: 'code' }), '::eyebrow[Opening hours]');
+  });
+
+  test('changes nothing where the text holds no such mark, or the block has no text of its own', () => {
+    assert.equal(after('## A heading', { act: 'unmark', path: '1', mark: 'strong' }), null);
+    assert.equal(after(':::section\n\n**Words.**\n\n:::', { act: 'unmark', path: '1', mark: 'strong' }), null);
+  });
+});
+
+describe('an act', () => {
+  test('finds the block at a refusal\'s path, counted from 1, and none where the tree holds none there', () => {
+    const root = parseBody('Before.\n\n:::section\n\n## Heading\n\n- One\n- Two\n\n:::');
+    assert.equal(blockOf(root, '2.1').text, 'Heading');
+    assert.equal(blockOf(root, '2.2.2').text, 'Two');
+    assert.equal(blockOf(root, '2.3'), null);
+    assert.equal(blockOf(root, '1.1'), null);
+    assert.equal(blockOf(root, 'footnote a'), null);
+    assert.equal(blockOf(root, '0'), null);
+  });
+
+  test('is known to change something before it is done, and the tree is then as it was', () => {
+    const body = ':::section{surface="loud"}\n\nWords.\n\n:::';
+    const root = parseBody(body);
+    assert.equal(canDo(root, { act: 'set', path: '1', attribute: 'surface', value: 'raised' }, TOOLS), true);
+    assert.equal(canDo(root, { act: 'set', path: '1', attribute: 'surface', value: 'loud' }, TOOLS), false);
+    assert.equal(canDo(root, { act: 'unset', path: '1', attribute: 'tone' }, TOOLS), false);
+    assert.equal(canDo(root, { act: 'run', path: '1', code: 'x' }, TOOLS), false);
+    assert.equal(writeBody(root), body);
+  });
+
+  test('is not done to a text that cannot be read as a tree', () => {
+    assert.equal(bodyAfter(':::section{surface="loud"}\n\nNever closed.', { act: 'set', path: '1', attribute: 'surface', value: 'raised' }, TOOLS), null);
+  });
+});
