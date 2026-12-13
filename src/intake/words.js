@@ -6,7 +6,9 @@
 // says the whole in British English, as the command line and the build log write them.
 // One of a body carries what the body check gave of it too (run.js, inBody()): the
 // setting of a directive it is about, `attribute`, where that is written, `written`,
-// and what would put it right, `acts` (format/acts.js), which the message leaves out.
+// and what would put it right, `acts` (format/acts.js), which the message leaves out. One a
+// site's check of a component gives by name carries its texts too, `texts`, beside its name and
+// values, which it is shown by in place of the catalogues' (refusals.js).
 
 import { CATALOGUES, INTERFACE_LANGUAGES, SOURCE_LANGUAGE, text } from '../catalogues.js';
 import { isObject } from '../checks.js';
@@ -35,7 +37,7 @@ export function failure(name, values = {}) {
 export function named(about) {
   const clean = Object.fromEntries(Object.entries(about).filter(([key, value]) => key !== 'reason' && value !== undefined && value !== null));
   const words = about.reason;
-  const said = words !== null && typeof words === 'object' ? { name: words.name, values: words.values ?? {} } : {};
+  const said = words !== null && typeof words === 'object' ? { name: words.name, values: words.values ?? {}, ...(words.texts ? { texts: words.texts } : {}) } : {};
   const refusal = { ...clean, ...said, reason: british(words) };
   return { ...refusal, message: messageIn(SOURCE_LANGUAGE, refusal) };
 }

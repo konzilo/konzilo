@@ -22,7 +22,7 @@ import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from './format/do
 import { isOwnField, MOMENT, POST } from './format/field-kinds.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
 import { suffixTakenIn } from './format/public-suffixes.js';
-import { readComponents, withComponents } from './format/components.js';
+import { readComponents, REASON_TEXTS, withComponents } from './format/components.js';
 import rules from './format/rules.json' with { type: 'json' };
 import { resolvedZone, UTC } from './format/time-zone.js';
 import { TRANSLATIONS_TOGETHER } from './format/publishing-sets.js';
@@ -538,6 +538,11 @@ function componentsOf(declared, fromSite, problems) {
       if (setting) setting.label = labelOver(setting.label, one, `${at}.attributes.${attribute}.label`, problems);
       else problems.push(`${at}.attributes.${attribute}: ${name}, as ${componentsFrom} declares it, has no attribute ${attribute}`);
     }
+    for (const [reason, texts] of Object.entries(given.reasons)) {
+      const under = component.reasons[reason];
+      if (under) component.reasons[reason] = { ...under, ...Object.fromEntries(Object.entries(texts).map(([part, one]) => [part, labelOver(under[part], one, `${at}.reasons.${reason}.${part}`, problems)])) };
+      else problems.push(`${at}.reasons.${reason}: ${name}, as ${componentsFrom} declares it, has no reason ${reason}`);
+    }
   }
   return { components: { ...taken, ...own }, componentsFrom };
 }
@@ -580,7 +585,8 @@ function siteFileOf(given, key, { kind, extensions, pathExample, specifierExampl
 }
 
 // The labels a site gives the components it takes, as declared: { <component>: { label,
-// attributes: { <attribute>: { label } } } }, each label as overLabel() takes it.
+// attributes: { <attribute>: { label } }, reasons: { <reason>: { short, what, how } } } }, each
+// label, and each text of a reason the component's check gives by name, as overLabel() takes it.
 function componentLabelsOf(declared, problems) {
   if (declared === undefined) return {};
   const read = {};
@@ -590,7 +596,7 @@ function componentLabelsOf(declared, problems) {
       problems.push(`${at}: must be an object of the component's label and its attributes'`);
       continue;
     }
-    onlyKeys(given, ['label', 'attributes'], at, problems, 'the labels of a component the site takes');
+    onlyKeys(given, ['label', 'attributes', 'reasons'], at, problems, 'the labels of a component the site takes');
     if (given.label !== undefined) overLabel(given.label, `${at}.label`, problems);
     const attributes = {};
     for (const [attribute, setting] of entries(given.attributes ?? {}, `${at}.attributes`, problems, false)) {
@@ -601,7 +607,16 @@ function componentLabelsOf(declared, problems) {
       onlyKeys(setting, ['label'], `${at}.attributes.${attribute}`, problems, 'the label of an attribute of a component the site takes');
       if (setting.label !== undefined) attributes[attribute] = { label: overLabel(setting.label, `${at}.attributes.${attribute}.label`, problems) };
     }
-    read[name] = { label: given.label, attributes };
+    const reasons = {};
+    for (const [reason, texts] of entries(given.reasons ?? {}, `${at}.reasons`, problems, false)) {
+      if (!isObject(texts)) {
+        problems.push(`${at}.reasons.${reason}: must be an object of the reason's texts, ${REASON_TEXTS.join(', ')}`);
+        continue;
+      }
+      onlyKeys(texts, REASON_TEXTS, `${at}.reasons.${reason}`, problems, `the texts of a reason of a component the site takes; it takes ${REASON_TEXTS.join(', ')}`);
+      reasons[reason] = Object.fromEntries(REASON_TEXTS.filter((part) => texts[part] !== undefined).map((part) => [part, overLabel(texts[part], `${at}.reasons.${reason}.${part}`, problems)]));
+    }
+    read[name] = { label: given.label, attributes, reasons };
   }
   return read;
 }

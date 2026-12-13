@@ -6,6 +6,13 @@
     "attributes": {
       "surface": { "type": "string", "label": "Surface", "values": ["page", "raised"], "default": "page" },
       "anchor": { "type": "string", "default": "", "pattern": "^[a-z-]*$" }
+    },
+    "reasons": {
+      "raised-empty": {
+        "short": { "en": "Raised and empty", "sv": "Upphöjd och tom" },
+        "what": { "en": "A section on the surface ‘{surface}’ shows nothing while it is empty.", "sv": "En sektion med ytan ”{surface}” visar ingenting så länge den är tom." },
+        "how": { "en": "Add a block to the section, or take the surface out." }
+      }
     }
   },
   "eyebrow": { "label": "Eyebrow", "form": "leaf", "body": "text" },
