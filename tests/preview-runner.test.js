@@ -841,8 +841,7 @@ describe('the runs', () => {
     assert.deepEqual(asked, [undefined], 'nothing named, nothing to look for');
     asked.length = 0;
     await preview.take({ path: 'pages/one.md', fields: { title: 'One', body: '![A](/media/new-one.webp)' } });
-    assert.equal(asked.length, 2);
-    assert.ok(asked[1] <= 1000);
+    assert.deepEqual(asked, [undefined, 0], 'however lately the source was asked');
     asked.length = 0;
     await preview.take({ path: 'pages/one.md', fields: { title: 'One', body: '![A](/media/new-one.webp)\\\nA caption' } });
     assert.deepEqual(asked, [undefined], 'and once it is here, nothing more');
@@ -1068,6 +1067,35 @@ describe('the source, as Git gives it', () => {
     moment.now = 11_000;
     await source.refresh();
     assert.equal(fetches(), 2);
+  });
+
+  // An upload to the library is committed before the draft that names it is sent, so a checkout
+  // brought up to date a moment before that commit is not too old by the clock, and lacks it.
+  test('is asked anew for an image a draft names that the checkout does not hold, however lately it was asked', async () => {
+    const moment = { now: 0 };
+    let uploaded = false;
+    const fetched = (args, folder) => {
+      if (args[0] !== 'reset' || !uploaded) return;
+      mkdirSync(join(folder, 'media'), { recursive: true });
+      writeFileSync(join(folder, 'media/new-one.webp'), 'bytes');
+    };
+    const { source, calls } = made({ moment, fetched });
+    const preview = previewRunner({
+      site: { ...site, types: { post: { ...site.types.post, elements: ['paragraph', 'image'] } } },
+      content: makeFolder(),
+      now: () => new Date('2026-11-03T12:00:00Z'),
+      images: async (originals) => {
+        const held = new Set(originals.map(({ path }) => path));
+        return (path) => (held.has(path) ? namedImages()(path) : null);
+      },
+      source,
+    });
+    await preview.take({ path: 'pages/one.md', fields: { title: 'One', status: 'published', body: 'Words.' } });
+    uploaded = true;
+    moment.now = 400;
+    const shown = await preview.take({ path: 'pages/one.md', fields: { title: 'One', status: 'published', body: '![A](/media/new-one.webp)' } });
+    assert.deepEqual(shown.refusals, []);
+    assert.equal(calls.filter(({ args }) => args[0] === 'fetch').length, 2);
   });
 
   test('goes on with what it has when Forgejo does not answer, and asks again', async () => {

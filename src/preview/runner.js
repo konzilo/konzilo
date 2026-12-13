@@ -31,9 +31,10 @@ import { drawnAround } from './refused-draft.js';
 
 // How long a draft nobody has touched stays on the preview.
 const KEPT = 15 * 60 * 1000;
-// How old a checkout may be when a draft names an image it does not hold: uploading one to the
-// library commits it at once, and the draft that names it comes right after.
-const JUST_UPLOADED = 1000;
+// How old a checkout may be when a draft names what it does not hold: no age at all. An upload to
+// a library is committed before the draft that names it is sent, so the source as it is asked now
+// has it, while a checkout brought up to date a moment ago may be of the source before that commit.
+const JUST_UPLOADED = 0;
 const NAMED_IMAGE = /\/media\/([^\s)"'>?#\\]+)/g;
 // How many masters are made at once: a few, as the machine has room for, so that the first run of
 // a site with many images is a matter of seconds, while their originals, up to 30 MB each, stay
