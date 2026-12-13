@@ -127,14 +127,14 @@ function knownAgain(now, then, next) {
 }
 
 // What the preview remembers of a draft's blocks once it has looked at the body whose blocks are
-// `now`: `earlier`, what it remembered before, or null, and `marked`, the paths of the blocks the
-// page marks, or null where the draft is not drawn. Gives { blocks, good, next }: the blocks, each
-// known again (knownAgain()); and each one's last good source by its id, its text as the site
-// last took it where it stood: its own where it is drawn as written now, neither marked, nor
-// within a marked block, nor around one, and else the one remembered. Only the blocks the body
-// holds are remembered, so that it grows no larger than the body.
-function rememberedOf(now, earlier, marked) {
-  const { blocks, next } = knownAgain(now, { children: earlier?.blocks ?? [] }, earlier?.next ?? 1);
+// `now`: `known`, those blocks known again, as knownAgain() gives them from `earlier`, what it
+// remembered before, or null, and `marked`, the paths of the blocks the page marks, or null where
+// the draft is not drawn. Gives { blocks, good, next }: the blocks as known; and each one's last
+// good source by its id, its text as the site last took it where it stood: its own where it is
+// drawn as written now, neither marked, nor within a marked block, nor around one, and else the
+// one remembered. Only the blocks the body holds are remembered, so that it grows no larger than
+// the body.
+function rememberedOf(now, { blocks, next }, earlier, marked) {
   const good = new Map();
   const keep = (known, read) => known.forEach((block, at) => {
     const { path } = read[at];
@@ -216,16 +216,17 @@ export async function drawnAround({ body, refusals, remembered = null, tree, che
   const all = [...refusals];
   const known = new Set(all.map(keyOfRefusal));
   const now = bodyBlocks(body, tree);
-  const notDrawn = () => ({ body: null, marked: [], refusals: all, remembered: rememberedOf(now, remembered, null) });
-  if (refusals.length === 0) return { body, marked: [], refusals: all, remembered: rememberedOf(now, remembered, []) };
+  // Each block as the preview knows it again.
+  const blocksNow = knownAgain(now, { children: remembered?.blocks ?? [] }, remembered?.next ?? 1);
+  const rememberedWith = (marked) => rememberedOf(now, blocksNow, remembered, marked);
+  const notDrawn = () => ({ body: null, marked: [], refusals: all, remembered: rememberedWith(null) });
+  if (refusals.length === 0) return { body, marked: [], refusals: all, remembered: rememberedWith([]) };
   const isComponent = (path) => blockAt(now, path)?.component === true;
-  // Each block as the preview knows it again, and its look where it is marked: its last good
-  // source, or the stand-in, as for a block it has none of, and for one refused as it last went
-  // through, which the site would refuse again.
-  const { blocks } = knownAgain(now, { children: remembered?.blocks ?? [] }, remembered?.next ?? 1);
+  // A marked block's look: its last good source, or the stand-in, as for a block the preview has
+  // none of, and for one refused as it last went through, which the site would refuse again.
   const looks = new Map();
   const lookOf = (path) => {
-    const last = remembered?.good.get(blockAt({ children: blocks }, path).id);
+    const last = remembered?.good.get(blockAt({ children: blocksNow.blocks }, path).id);
     return last !== undefined && last !== blockAt(now, path).text ? last : STAND_IN;
   };
   const mark = (path, look = lookOf(path)) => {
@@ -279,7 +280,7 @@ export async function drawnAround({ body, refusals, remembered = null, tree, che
       const marked = [...looks]
         .sort(([one], [other]) => blockAt(now, one).from - blockAt(now, other).from)
         .map(([path, look]) => ({ path, count: all.filter((one) => onBlock(one) && isWithin(one.block.path, path)).length, before: look !== STAND_IN }));
-      return { body: shown, marked, refusals: all, remembered: rememberedOf(now, remembered, marked.map(({ path }) => path)) };
+      return { body: shown, marked, refusals: all, remembered: rememberedWith(marked.map(({ path }) => path)) };
     }
   }
   return notDrawn();

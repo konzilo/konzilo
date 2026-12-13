@@ -19,6 +19,7 @@ import { after, before, describe, test } from 'node:test';
 
 import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
 import { framesWhile, isBlank } from './lib/frames.js';
+import { askedOfPage } from './lib/pane-page.js';
 import { makeSite } from './lib/site.js';
 
 const ON_THE_PAGE = 60_000;
@@ -93,7 +94,7 @@ describe('a refused block in the live preview', () => {
   // Each mark on a page, a frame's or a tab's: the block it stands on, by the block's mark, what
   // its label says, whether its block is blurred, as one drawn as it last looked is, how its line
   // is drawn, and whether it lies over the block's own box.
-  const marksOn = (shown) => shown.locator('konzilo-preview-marks .layer').evaluateAll((layers) => layers.map((layer) => {
+  const marksOn = (shown) => askedOfPage(shown, () => shown.locator('konzilo-preview-marks .layer').evaluateAll((layers) => layers.map((layer) => {
     const style = getComputedStyle(layer);
     const [box, block] = [layer.getBoundingClientRect(), document.querySelector(`[data-konzilo-block="${layer.dataset.block}"]`).getBoundingClientRect()];
     return {
@@ -103,7 +104,7 @@ describe('a refused block in the live preview', () => {
       line: style.borderTopStyle,
       over: Math.abs(box.left - block.left) < 1 && Math.abs(box.top - block.top) < 1 && Math.abs(box.width - block.width) < 1 && Math.abs(box.height - block.height) < 1,
     };
-  }));
+  })));
   const marked = async (shown, expected) => until(async () => assert.deepEqual(await marksOn(shown), expected));
   const mark = (block, label, blurred, line = 'dashed') => ({ block, label, blurred, line, over: true });
 
