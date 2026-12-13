@@ -88,6 +88,9 @@ export function refusedMarks(given) {
   if (outer.length === 0) return;
 
   const host = document.createElement('konzilo-preview-marks');
+  // Which marks the page is drawn with, for the pane to ask whether they are those it should have
+  // (preview-link.js).
+  host.dataset.marks = JSON.stringify(given.marks.map(({ block, count, before }) => [block, count, before]));
   host.style.cssText = 'position: absolute; left: 0; top: 0; width: 0; height: 0;';
   const root = host.attachShadow({ mode: 'open' });
   const style = document.createElement('style');

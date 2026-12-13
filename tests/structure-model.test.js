@@ -7,7 +7,7 @@ import { markdownToHtml } from 'satteri';
 import { blockMarks } from '../src/astro/block-marks.js';
 import { directiveReader, registryOf } from '../src/astro/directives.js';
 import { markdownFeatures, markdownHastPlugins } from '../src/astro/reader.js';
-import { everyNode, nearestLevel, nodeAt, parseBody, pathTo, setAttribute, setLevel, summaryOf, writeBody } from '../src/cms/structure/model.js';
+import { everyNode, nearestLevel, nodeAt, parseBody, pathTo, placeBlock, setAttribute, setLevel, summaryOf, writeBody, writtenHeading } from '../src/cms/structure/model.js';
 import { siteDescription } from '../src/site-description.js';
 
 const site = siteDescription({
@@ -97,6 +97,33 @@ test('writes a heading on the level it is given', () => {
   const root = parseBody('## A heading\n\nA paragraph');
   setLevel(root.children[0], 4);
   assert.equal(writeBody(root), '#### A heading\n\nA paragraph');
+});
+
+test('makes a heading of a paragraph written as one on a level the tree reads none on, and leaves any other text as it is', () => {
+  const root = parseBody('# A title\n\nA paragraph\n\nTwo lines\n# of which one begins so');
+  assert.deepEqual(root.children.map((node) => node.kind), ['paragraph', 'paragraph', 'paragraph']);
+  const [title] = root.children;
+  setLevel(title, 2);
+  assert.equal(root.children[0], title, 'the same node');
+  assert.deepEqual([title.kind, title.level, title.text], ['heading', 2, 'A title']);
+  setLevel(root.children[1], 2);
+  setLevel(root.children[2], 2);
+  assert.equal(writeBody(root), '## A title\n\nA paragraph\n\nTwo lines\n# of which one begins so');
+  assert.deepEqual(writtenHeading('###### Deep'), { level: 6, text: 'Deep' });
+  assert.equal(writtenHeading('####### No heading'), null);
+  assert.equal(writtenHeading('#No heading'), null);
+});
+
+test('puts a block among those a node holds, at a place counted from 1, at the start or at the end', () => {
+  const root = parseBody(':::section\n\nOne\n\nTwo\n\n:::');
+  const [section] = root.children;
+  const block = (text) => ({ kind: 'paragraph', text });
+  placeBlock(section, block('End'));
+  placeBlock(section, block('Start'), 'start');
+  placeBlock(section, block('Third'), 3);
+  placeBlock(section, block('Last'), 'end');
+  placeBlock(section, block('Far'), 40);
+  assert.deepEqual(section.children.map((node) => node.text), ['Start', 'One', 'Third', 'Two', 'End', 'Last', 'Far']);
 });
 
 test('finds the level a new heading is made on: the third, or the nearest one a heading takes', () => {

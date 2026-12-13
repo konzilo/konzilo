@@ -16,7 +16,8 @@ import { postValues } from '../groups/values.js';
 import { refusalShown } from '../refusals.js';
 import { atMoment, previewClient } from './client.js';
 import { draftOf } from './draft.js';
-import { PLACE_EVENT, PLACE_MESSAGE, READY_MESSAGE, SELECTED_EVENT, SELECTED_MESSAGE, SHOW_EVENT, SHOW_MESSAGE, STOPPED_MESSAGE } from './paths.js';
+import { marksOnPage } from './marked-blocks.js';
+import { MARKED_MESSAGE, PLACE_EVENT, PLACE_MESSAGE, READY_MESSAGE, SELECTED_EVENT, SELECTED_MESSAGE, SHOW_EVENT, SHOW_MESSAGE, STOPPED_MESSAGE } from './paths.js';
 import { previewWindow } from '../preview-window/window.js';
 import { formOf } from '../lock/keeper.js';
 import { interfaceLanguage } from '../interface-language.js';
@@ -117,6 +118,14 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
     React.useEffect(() => () => client.current.close(), []);
     // The editor's list of the open form's refusals follows each answer to a draft (answers.js).
     React.useEffect(() => answersInto(openRefusals, client.current), []);
+    // With each answer the page is told which marks of refused blocks it should have, and one
+    // drawn with others loads itself again (preview-link.js): where a draft's marks change and
+    // nothing its page shows does, as for a block refused that is drawn as it last looked, the
+    // dev server tells no page to draw itself again.
+    React.useEffect(() => client.current.follow((draft, refusals, marked, onPage) => {
+      const page = framed()?.contentWindow;
+      if (draft !== null && spokenFrom.has(page)) page.postMessage({ type: MARKED_MESSAGE, marks: marksOnPage(onPage) }, origin);
+    }), []);
 
     // Only the page in this frame, from where it is served, has anything to say here.
     React.useEffect(() => {

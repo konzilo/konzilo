@@ -4386,7 +4386,7 @@ describe('the structure field\'s form, in every engine', () => {
       let page;
       let seen;
 
-      const open = (value) => page.evaluate(([one, options]) => globalThis.structurePage.open(one, options), [value, { components, elements }]);
+      const open = (value, options = {}) => page.evaluate(([one, given]) => globalThis.structurePage.open(one, given), [value, { components, elements, ...options }]);
       const value = () => page.evaluate(() => globalThis.structurePage.value());
       const section = () => page.locator('.konzilo-tree-tree > li[data-kind="container"]');
       const nameOf = (item) => item.locator('> .konzilo-tree-row .konzilo-tree-name');
@@ -4489,6 +4489,154 @@ describe('the structure field\'s form, in every engine', () => {
         assert.equal(await value(), 'After\n\n:::section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::');
         assert.deepEqual(await parts(), ['konzilo-tree-row']);
         assert.equal(await section().getAttribute('data-selected'), 'true');
+      });
+
+      // What the site refuses, marked in the tree and told in the block's form, the refusals the
+      // early check's of the body as it stands.
+      const markOf = (item) => item.locator('> .konzilo-tree-row > .konzilo-tree-mark');
+      const lineOf = (item) => item.evaluate((one) => [one.dataset.refused ?? null, getComputedStyle(one).outlineStyle, getComputedStyle(one).outlineColor]);
+      // Each refusal a form tells, in its order: where it stands, by the label before it or `top`,
+      // its parts and its buttons.
+      const toldIn = (item) => item.locator('> .konzilo-tree-form > .konzilo-tree-refusals').evaluateAll((boxes) => boxes.flatMap((box) => [...box.children].map((told) => ({
+        at: box.previousElementSibling?.dataset.setting ?? (box.previousElementSibling?.dataset.level === undefined ? 'top' : 'level'),
+        parts: [...told.children].filter((part) => !part.matches('.konzilo-refusal-acts')).map((part) => part.textContent),
+        buttons: [...told.querySelectorAll('.konzilo-refusal-acts button')].map((button) => button.textContent),
+      }))));
+      const act = (item, words) => item.locator('> .konzilo-tree-form > .konzilo-tree-refusals').getByRole('button', { name: words, exact: true });
+      const RED = 'rgb(197, 48, 48)';
+
+      test('marks a refused block where it stands, inwards as its levels are opened, tells each refusal at its setting with its buttons, and a button puts it right', async () => {
+        await open('::::section{tone="loud"}\n\n## A heading\n\n:::section{tone="odd" colour="red"}\n\nA paragraph\n\n:::\n\n::::\n\nAfter', { checked: true });
+        const outer = section();
+        const inner = outer.locator('li[data-kind="container"]');
+        // Folded away, the line and the mark stand on the level that is in sight.
+        await markOf(outer).waitFor();
+        assert.equal(await markOf(outer).textContent(), '2 problems');
+        assert.deepEqual(await lineOf(outer), ['dashed', 'dashed', RED]);
+        assert.equal(await page.locator('.konzilo-tree-mark').count(), 1);
+
+        // Opened, they go inwards: the refused block has them, and the level round it none.
+        await outer.locator('> .konzilo-tree-row .konzilo-tree-caret').click();
+        assert.deepEqual((await lineOf(outer)).slice(0, 2), [null, 'none']);
+        assert.equal(await markOf(outer).count(), 0);
+        assert.deepEqual(await lineOf(inner), ['dashed', 'dashed', RED]);
+        assert.equal(await markOf(inner).textContent(), '2 problems');
+        assert.equal(await markOf(inner).locator('[aria-hidden="true"] svg').count(), 1, 'beside a sign that says nothing');
+
+        // Selected, its line is whole, in place of the blue, and a block with no refusal keeps the blue.
+        await nameOf(outer).click();
+        assert.equal(await outer.evaluate((one) => getComputedStyle(one).borderTopColor), 'rgb(21, 101, 192)');
+        assert.deepEqual(await lineOf(inner), ['dashed', 'dashed', RED]);
+        await nameOf(inner).click();
+        assert.deepEqual(await lineOf(inner), ['whole', 'solid', RED]);
+        assert.notEqual(await inner.evaluate((one) => getComputedStyle(one).borderTopColor), 'rgb(21, 101, 192)');
+
+        // Its form tells each refusal: the one about a setting it has no control for at its top,
+        // and the one about its tone under that setting's label, whose menu stays.
+        assert.deepEqual(await toldIn(inner), [
+          { at: 'top', parts: ['No setting ‘colour’', 'The directive section takes no setting ‘colour’.', 'What to do: Take the setting out.'], buttons: ['Take out the setting colour'] },
+          { at: 'tone', parts: ['The setting ‘tone’ cannot be ‘odd’', 'The site cannot publish the setting ‘tone’ with the value ‘odd’.', 'What to do: Choose another value for the setting.'], buttons: ['Change Tone to calm', 'Change Tone to loud'] },
+        ]);
+        const tone = menu(inner, 'Tone');
+        assert.equal(await tone.inputValue(), 'odd');
+        assert.equal(await tone.getAttribute('aria-invalid'), 'true');
+        assert.equal(await tone.evaluate((select) => document.getElementById(select.getAttribute('aria-describedby')).textContent.includes('cannot be ‘odd’')), true, 'the menu says by what it is not right');
+        assert.equal(await menu(inner, 'Surface').getAttribute('aria-invalid'), null);
+
+        // A button does its act: the body is written as the tree writes it, the refusals are asked
+        // for anew, the mark says what is left, and the focus is on the setting's own control.
+        const asked = await page.evaluate(() => globalThis.structurePage.asked());
+        await act(inner, 'Change Tone to calm').click();
+        assert.equal(await value(), '::::section{tone="loud"}\n\n## A heading\n\n:::section{tone="calm" colour="red"}\n\nA paragraph\n\n:::\n\n::::\n\nAfter');
+        assert.equal(await page.evaluate(() => globalThis.structurePage.asked()), asked + 1);
+        await markOf(inner).filter({ hasText: 'No setting ‘colour’' }).waitFor();
+        assert.equal(await markOf(inner).getAttribute('title'), 'No setting ‘colour’');
+        assert.equal(await tone.inputValue(), 'calm');
+        assert.equal(await tone.getAttribute('aria-invalid'), null);
+        assert.equal(await tone.evaluate((select) => document.activeElement === select), true);
+        assert.deepEqual((await toldIn(inner)).map((told) => [told.at, told.buttons]), [['top', ['Take out the setting colour']]]);
+
+        // The last one put right, the mark and the line go, and the selected block has its blue.
+        await act(inner, 'Take out the setting colour').click();
+        assert.equal(await value(), '::::section{tone="loud"}\n\n## A heading\n\n:::section{tone="calm"}\n\nA paragraph\n\n:::\n\n::::\n\nAfter');
+        await markOf(inner).waitFor({ state: 'detached' });
+        assert.deepEqual((await lineOf(inner)).slice(0, 2), [null, 'none']);
+        assert.equal(await inner.evaluate((one) => getComputedStyle(one).borderTopColor), 'rgb(21, 101, 192)');
+        assert.deepEqual(await toldIn(inner), []);
+        assert.equal(await nameOf(inner).evaluate((button) => document.activeElement === button), true, 'the focus is on the block\'s name');
+        assert.equal(await page.locator('.konzilo-tree-mark').count(), 0);
+      });
+
+      test('marks a heading within a component and the component, with no level between, and puts the heading on a level by its button', async () => {
+        await open('::::section{tone="loud"}\n\n:::section{tone="calm"}\n\n# A title\n\nA paragraph\n\n:::\n\n::::', { checked: true });
+        const outer = section();
+        await markOf(outer).waitFor();
+        await outer.locator('> .konzilo-tree-row .konzilo-tree-caret').click();
+        const inner = outer.locator('li[data-kind="container"]');
+        await inner.locator('> .konzilo-tree-row .konzilo-tree-caret').click();
+        const title = inner.locator('> .konzilo-tree-kids > li').first();
+        // The block the refusal is about has the line and the mark; the component it stands in,
+        // which the page marks, has the line; and the level round that none.
+        assert.equal(await markOf(title).textContent(), 'Heading on level 1');
+        assert.deepEqual([(await lineOf(outer))[0], (await lineOf(inner))[0], (await lineOf(title))[0]], [null, 'dashed', 'dashed']);
+        assert.equal(await page.locator('.konzilo-tree-mark').count(), 1);
+
+        await nameOf(title).click();
+        assert.deepEqual([(await lineOf(inner))[0], (await lineOf(title))[0]], ['dashed', 'whole']);
+        assert.deepEqual((await toldIn(title)).map((told) => [told.at, told.parts[0], told.buttons]), [['top', 'Heading on level 1', ['Put the heading on level 2']]]);
+        await act(title, 'Put the heading on level 2').click();
+        assert.equal(await value(), '::::section{tone="loud"}\n\n:::section{tone="calm"}\n\n## A title\n\nA paragraph\n\n:::\n\n::::');
+        await page.locator('.konzilo-tree-mark').waitFor({ state: 'detached' });
+        assert.equal(await title.getAttribute('data-kind'), 'heading');
+        assert.equal(await title.getAttribute('data-selected'), 'true', 'the block stays selected');
+        assert.equal(await menu(title, 'Level').inputValue(), '2');
+        assert.equal(await page.locator('li[data-refused]').count(), 0);
+      });
+
+      test('tells what a live preview answers, a site\'s reason by name in the interface language and one given as a text as written, on the component the page marks, and adds a block and takes a mark out by their buttons', async () => {
+        await open('::::section{tone="loud"}\n\n:::section{tone="calm"}\n\nA **bold** paragraph\n\n:::\n\n::::', { checked: true, language: 'sv' });
+        const texts = (short, what, how) => ({ short: { en: short[0], sv: short[1] }, what: { en: what[0], sv: what[1] }, how: { en: how } });
+        await page.evaluate((given) => globalThis.structurePage.answer(given), {
+          refusals: [
+            { field: null, block: { path: '1.1', name: 'section' }, line: 3, reason: 'A section of ours wants a list.' },
+            { field: null, block: { path: '1.1', name: 'section' }, line: 3, acts: [{ act: 'add', path: '1.1', block: 'list', at: 'start' }], name: 'no-list', values: { n: 1 }, texts: texts(['No list', 'Ingen lista'], ['The section holds {n} block and no list.', 'Sektionen har {n} block och ingen lista.'], 'Add a list.'), reason: 'The section holds 1 block and no list. Add a list.' },
+            { field: null, block: { path: '1.1.1', name: 'paragraph' }, line: 5, acts: [{ act: 'unmark', path: '1.1.1', mark: 'strong' }], name: 'bold-here', values: {}, texts: texts(['Bold in a section', 'Fetstil i en sektion'], ['Bold is not drawn here.', 'Fetstil ritas inte här.'], 'Take it out.'), reason: 'Bold is not drawn here. Take it out.' },
+          ],
+          // The page marks the outer section, as where the site refuses what stands in for the inner.
+          marked: [{ path: '1', count: 3, before: true }],
+        });
+        const outer = section();
+        await markOf(outer).waitFor();
+        assert.equal(await markOf(outer).textContent(), '3 problem');
+        await outer.locator('> .konzilo-tree-row .konzilo-tree-caret').click();
+        const inner = outer.locator('li[data-kind="container"]');
+        await inner.locator('> .konzilo-tree-row .konzilo-tree-caret').click();
+        const words = inner.locator('> .konzilo-tree-kids > li').first();
+        // The component the page marks has the line, and so has each refused block, with its mark.
+        assert.deepEqual([(await lineOf(outer))[0], (await lineOf(inner))[0], (await lineOf(words))[0]], ['dashed', 'dashed', 'dashed']);
+        assert.deepEqual([await markOf(outer).count(), await markOf(inner).textContent(), await markOf(words).textContent()], [0, '2 problem', 'Fetstil i en sektion']);
+
+        await nameOf(inner).click();
+        assert.deepEqual(await toldIn(inner), [
+          { at: 'top', parts: ['A section of ours wants a list.'], buttons: [] },
+          { at: 'top', parts: ['Ingen lista', 'Sektionen har 1 block och ingen lista.', 'Gör så här: Add a list.'], buttons: ['Lägg till en lista'] },
+        ]);
+        await act(inner, 'Lägg till en lista').click();
+        assert.equal(await value(), '::::section{tone="loud"}\n\n:::section{tone="calm"}\n\n- Ny punkt\n\nA **bold** paragraph\n\n:::\n\n::::');
+        assert.equal(await inner.getAttribute('data-selected'), 'true', 'the block stays selected');
+
+        // The preview answers the body as it now stands, and the paragraph is the second block.
+        await page.evaluate((given) => globalThis.structurePage.answer(given), {
+          refusals: [{ field: null, block: { path: '1.1.2', name: 'paragraph' }, line: 7, acts: [{ act: 'unmark', path: '1.1.2', mark: 'strong' }], name: 'bold-here', values: {}, texts: texts(['Bold in a section', 'Fetstil i en sektion'], ['Bold is not drawn here.', 'Fetstil ritas inte här.'], 'Take it out.'), reason: 'Bold is not drawn here. Take it out.' }],
+          marked: [{ path: '1.1', count: 1, before: true }],
+        });
+        const bold = inner.locator('> .konzilo-tree-kids > li').nth(1);
+        await markOf(bold).waitFor();
+        assert.deepEqual([(await lineOf(outer))[0], (await lineOf(inner))[0], (await lineOf(bold))[0]], [null, 'whole', 'dashed']);
+        await nameOf(bold).click();
+        assert.deepEqual((await toldIn(bold)).map((told) => told.buttons), [['Ta bort fetstilen']]);
+        await act(bold, 'Ta bort fetstilen').click();
+        assert.equal(await value(), '::::section{tone="loud"}\n\n:::section{tone="calm"}\n\n- Ny punkt\n\nA bold paragraph\n\n:::\n\n::::');
       });
     });
   }

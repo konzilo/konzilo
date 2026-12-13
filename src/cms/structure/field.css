@@ -67,6 +67,36 @@
 .konzilo-tree-form textarea:focus, .konzilo-tree-form select:focus, .konzilo-tree-search:focus { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: -1px; }
 .konzilo-tree-form img { max-width: 160px; max-height: 110px; border-radius: 4px; display: block; background: var(--sui-tertiary-background-color); }
 .konzilo-tree-form > button { justify-self: start; border: 1px solid var(--sui-control-border-color); border-radius: 5px; padding: 4px 10px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); font: inherit; font-size: 13px; cursor: pointer; }
+/* What the site refuses (ADR 0065). A block with a refusal, and the component the page marks for
+   it, has a dashed red line round it, the red of the line the page draws round the same
+   component, and a whole one where it is the selected block, in place of the blue. The line is
+   an outline within the block's own edge, so that no row moves when it comes or goes. */
+.konzilo-tree-tree li[data-refused] { outline: 2px dashed #c53030; outline-offset: -2px; }
+.konzilo-tree-tree li[data-refused="whole"] { outline-style: solid; }
+.konzilo-tree-leaf[data-refused] { border-radius: 6px; }
+.konzilo-tree-box[data-refused] { border-color: transparent; }
+.konzilo-tree-box[data-refused="whole"] { box-shadow: 0 0 0 4px rgb(197 48 48 / 0.22); }
+.konzilo-tree-leaf[data-refused="whole"] > .konzilo-tree-row { box-shadow: none; }
+/* The mark on the row: the sign of a problem and its short name, cut short where the row has no
+   room for it. */
+.konzilo-tree-mark { flex: 0 1 auto; min-width: 0; max-width: 55%; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 5px; border: 1px solid var(--sui-error-border-color, #cf222e); border-radius: 999px; background: var(--sui-error-background-color, #fff5f3); color: var(--sui-error-foreground-color, #a12424); font-size: 12px; font-weight: 600; line-height: 1.5; }
+.konzilo-tree-mark-sign { flex: none; display: inline-flex; }
+.konzilo-tree-mark-sign svg { display: block; width: 14px; height: 14px; }
+.konzilo-tree-mark-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A block's refusals in its form: at the top, or under the label of the setting each is about,
+   which is drawn in the same red. */
+.konzilo-tree-refusals { display: grid; gap: 12px; padding: 8px 10px; border: 1px solid var(--sui-error-border-color, #cf222e); border-radius: 6px; background: var(--sui-error-background-color, #fff5f3); color: var(--sui-primary-foreground-color); font-size: 13px; font-weight: 400; }
+.konzilo-tree-form [data-refused] + .konzilo-tree-refusals { margin-top: -4px; border-width: 0 0 0 3px; border-radius: 0 6px 6px 0; }
+.konzilo-tree-form label[data-refused] { color: var(--sui-error-foreground-color, #a12424); }
+.konzilo-tree-form label[data-refused] :is(textarea, select) { border-color: var(--sui-error-border-color, #cf222e); }
+.konzilo-refusal { display: grid; gap: 4px; }
+.konzilo-refusal p { margin: 0; }
+.konzilo-refusal-short { color: var(--sui-error-foreground-color, #a12424); font-weight: 600; }
+.konzilo-refusal-how b { font-weight: 600; }
+.konzilo-refusal-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.konzilo-refusal-acts button { border: 1px solid var(--sui-error-border-color, #cf222e); border-radius: 5px; padding: 3px 10px; background: var(--sui-control-background-color); color: var(--sui-error-foreground-color, #a12424); font: inherit; font-size: 13px; cursor: pointer; }
+.konzilo-refusal-acts button:hover { background: var(--sui-hover-background-color); }
+.konzilo-refusal-acts button:focus-visible { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: 1px; }
 .konzilo-tree-note { margin: 0; font-size: 12px; color: var(--sui-secondary-foreground-color); font-weight: 400; }
 .konzilo-tree-add { display: flex; gap: 6px; margin: 10px 0 2px; }
 .konzilo-tree-add select { font: 13px var(--sui-font-family-default, system-ui, sans-serif); padding: 4px 6px; border: 1px dashed var(--sui-control-border-color); border-radius: 5px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); cursor: pointer; max-width: 100%; }

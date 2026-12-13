@@ -142,7 +142,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Crepe field**: The body field in Sveltia, built on Milkdown's Crepe with Konzilo's own nodes. _Avoid_: block editor, rich text editor.
 
-**Structure field**: The body field of a type that chooses it, a tree of the body's levels, cards within cards, the selected one as a small form, led to by a click on the preview, with a Markdown view of the same body, a textarea with a line down the side of each directive. _Avoid_: page builder, block editor.
+**Structure field**: The body field of a type that chooses it, a tree of the body's levels, cards within cards, the selected one as a small form, led to by a click on the preview, with a Markdown view of the same body, a textarea with a line down the side of each directive. Its tree marks a block the site refuses, and the component the page marks for it, with the page's red line and a mark on the block's row, and the block's form tells each refusal in full, with a button for each of its acts. _Avoid_: page builder, block editor.
 
 **Kept block**: A block in the Crepe field holding an element it has no form of yet, or one its post type does not take, as its own bytes, shown as source and moved whole. _Avoid_: protected block, raw block.
 

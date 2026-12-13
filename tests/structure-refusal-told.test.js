@@ -1,0 +1,151 @@
+// A refusal as the structure field tells it (ADR 0065), in a page under jsdom: in full, its short
+// name, what is wrong and what to do, with one button for each act that would put it right, in
+// the interface language; and in short, as the mark on a block's row.
+
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { afterEach, describe, test } from 'node:test';
+
+import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { parseBody } from '../src/cms/structure/model.js';
+import { actWords, refusalTold, rowMark } from '../src/cms/structure/refusal-told.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+const page = () => new JSDOM('<!doctype html><body></body>').window.document;
+
+const COMPONENTS = {
+  section: { name: 'section', element: 'section', label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], valueLabels: { raised: 'Raised' }, default: 'page' } } },
+  list: { name: 'list', element: 'list-directive', label: 'Styled list', form: 'container', body: 'blocks', attributes: {} },
+};
+const TOOLS = { components: COMPONENTS, levels: [2, 3, 4, 5, 6], words: { text: 'New text', heading: 'New heading', item: 'New item' } };
+// What the field knows of its labels.
+const ABOUT = {
+  setting: (node, attribute) => COMPONENTS[node?.name]?.attributes[attribute]?.label ?? attribute,
+  value: (node, attribute, value) => COMPONENTS[node?.name]?.attributes[attribute]?.valueLabels?.[value] ?? String(value),
+  block: (element) => Object.values(COMPONENTS).find((one) => one.element === element)?.label ?? element,
+};
+const BODY = ':::section{surface="loud"}\n\n# The title\n\nSome **bold** words.\n\n:::';
+// The early check's refusal of a value the setting does not take, as the list holds it.
+const VALUE = {
+  locale: null,
+  field: null,
+  block: { path: '1', name: 'section' },
+  line: 1,
+  attribute: 'surface',
+  written: { line: 1, column: 12, length: 14 },
+  acts: [{ act: 'set', path: '1', attribute: 'surface', value: 'page' }, { act: 'set', path: '1', attribute: 'surface', value: 'raised' }, { act: 'unset', path: '1', attribute: 'surface' }],
+  name: 'refusal.directive-value',
+  values: { attribute: 'surface', value: 'loud' },
+  reason: 'the site cannot publish the setting ‘surface’ with the value ‘loud’; choose another',
+};
+const told = (refusal, more = {}) => refusalTold(refusal, { root: parseBody(BODY), tools: TOOLS, about: ABOUT, press: () => {}, document: page(), ...more });
+const textOf = (element, selector) => element.querySelector(selector)?.textContent ?? null;
+
+afterEach(() => useInterfaceLanguage('en'));
+
+describe('a refusal told in full', () => {
+  test('says its short name, what is wrong, and what to do under those words', () => {
+    const element = told(VALUE);
+    assert.equal(element.className, 'konzilo-refusal');
+    assert.equal(textOf(element, '.konzilo-refusal-short'), 'The setting ‘surface’ cannot be ‘loud’');
+    assert.equal(textOf(element, '.konzilo-refusal-what'), 'The site cannot publish the setting ‘surface’ with the value ‘loud’.');
+    assert.equal(textOf(element, '.konzilo-refusal-how'), 'What to do: Choose another value for the setting.');
+    assert.equal(textOf(element, '.konzilo-refusal-how > b'), 'What to do:');
+    assert.deepEqual([...element.children].map((part) => part.className), ['konzilo-refusal-short', 'konzilo-refusal-what', 'konzilo-refusal-how', 'konzilo-refusal-acts']);
+  });
+
+  test('has one button for each of its acts, worded by what it does, which does that act when pressed', () => {
+    const pressed = [];
+    const element = told(VALUE, { press: (act, refusal) => pressed.push([act, refusal.name]) });
+    const buttons = [...element.querySelectorAll('.konzilo-refusal-acts > button')];
+    assert.deepEqual(buttons.map((button) => [button.type, button.textContent]), [['button', 'Change Surface to page'], ['button', 'Change Surface to Raised'], ['button', 'Take out the setting Surface']]);
+    buttons[1].click();
+    assert.deepEqual(pressed, [[VALUE.acts[1], 'refusal.directive-value']]);
+  });
+
+  test('has no button for an act that would change nothing, and no place for buttons where it has none', () => {
+    const element = told({ ...VALUE, acts: [{ act: 'set', path: '1', attribute: 'surface', value: 'loud' }, { act: 'unset', path: '1', attribute: 'tone' }, { act: 'unset', path: '1', attribute: 'surface' }] });
+    assert.deepEqual([...element.querySelectorAll('button')].map((button) => button.textContent), ['Take out the setting Surface']);
+    assert.equal(told({ ...VALUE, acts: [{ act: 'unset', path: '1', attribute: 'tone' }] }).querySelector('.konzilo-refusal-acts'), null);
+    assert.equal(told({ ...VALUE, acts: undefined }).querySelector('.konzilo-refusal-acts'), null);
+  });
+
+  test('is told in the interface language, a site\'s reason by name from the texts it carries', () => {
+    useInterfaceLanguage('sv');
+    const element = told(VALUE);
+    assert.equal(textOf(element, '.konzilo-refusal-short'), 'Inställningen ”surface” kan inte vara ”loud”');
+    assert.equal(textOf(element, '.konzilo-refusal-how'), 'Gör så här: Välj ett annat värde för inställningen.');
+    assert.deepEqual([...element.querySelectorAll('button')].map((button) => button.textContent), ['Ändra Surface till page', 'Ändra Surface till Raised', 'Ta bort inställningen Surface']);
+    const named = told({
+      locale: null,
+      field: null,
+      block: { path: '1', name: 'section' },
+      line: 1,
+      name: 'raised-empty',
+      values: { blocks: 2 },
+      texts: { short: { en: 'Nothing in the section', sv: 'Inget i sektionen' }, what: { en: 'The section holds {blocks} blocks.', sv: 'Sektionen har {blocks} block.' }, how: { en: 'Add a heading.' } },
+      reason: 'The section holds 2 blocks. Add a heading.',
+    });
+    assert.equal(textOf(named, '.konzilo-refusal-short'), 'Inget i sektionen');
+    assert.equal(textOf(named, '.konzilo-refusal-what'), 'Sektionen har 2 block.');
+    assert.equal(textOf(named, '.konzilo-refusal-how'), 'Gör så här: Add a heading.', 'the source language\'s where the language has none');
+  });
+
+  test('tells a reason a site gives as a text as it is written, whatever the language, with no short name, nothing to do and no button', () => {
+    useInterfaceLanguage('sv');
+    const element = told({ locale: null, field: null, block: { path: '1', name: 'section' }, line: 1, reason: 'A section needs a heading of its own.' });
+    assert.deepEqual([...element.children].map((part) => [part.className, part.textContent]), [['konzilo-refusal-what', 'A section needs a heading of its own.']]);
+  });
+});
+
+describe('the words on an act\'s button', () => {
+  const root = parseBody(BODY);
+  const words = (act) => actWords(act, root, ABOUT);
+
+  test('say what the act does, a setting by its label and a value as its menu names it', () => {
+    assert.equal(words({ act: 'set', path: '1', attribute: 'surface', value: 'raised' }), 'Change Surface to Raised');
+    assert.equal(words({ act: 'set', path: '1', attribute: 'tone', value: 'calm' }), 'Choose calm for tone', 'a setting the directive does not hold yet');
+    assert.equal(words({ act: 'unset', path: '1', attribute: 'surface' }), 'Take out the setting Surface');
+    assert.equal(words({ act: 'level', path: '1.1', level: 2 }), 'Put the heading on level 2');
+    assert.equal(words({ act: 'add', path: '1', block: 'heading', at: 1 }), 'Add a heading');
+    assert.equal(words({ act: 'add', path: '1', block: 'paragraph', at: 'end' }), 'Add a paragraph');
+    assert.equal(words({ act: 'add', path: '1', block: 'list', at: 'end' }), 'Add a list');
+    assert.equal(words({ act: 'add', path: '1', block: 'list-directive', at: 'end' }), 'Add: Styled list');
+  });
+
+  test('name the mark an act takes out', () => {
+    assert.deepEqual(['strong', 'em', 's', 'sup', 'sub', 'a', 'code'].map((mark) => words({ act: 'unmark', path: '1.2', mark })), ['Take out the bold', 'Take out the italics', 'Take out the strikethrough', 'Take out the superscript', 'Take out the subscript', 'Take out the links', 'Take out the code format']);
+  });
+
+  test('are in the interface language', () => {
+    useInterfaceLanguage('sv');
+    assert.equal(words({ act: 'level', path: '1.1', level: 2 }), 'Lägg rubriken på nivå 2');
+    assert.equal(words({ act: 'add', path: '1', block: 'heading', at: 1 }), 'Lägg till en rubrik');
+    assert.equal(words({ act: 'unmark', path: '1.2', mark: 'strong' }), 'Ta bort fetstilen');
+  });
+});
+
+describe('the mark on a block\'s row', () => {
+  const site = { locale: null, field: null, block: { path: '1', name: 'section' }, line: 1, reason: 'A section needs a heading of its own.' };
+
+  test('says the refusal\'s short name where it stands for one, beside a sign that is no text', () => {
+    const mark = rowMark([VALUE], { document: page() });
+    assert.equal(mark.className, 'konzilo-tree-mark');
+    assert.equal(mark.dataset.count, '1');
+    assert.equal(mark.textContent, 'The setting ‘surface’ cannot be ‘loud’');
+    assert.equal(mark.firstElementChild.getAttribute('aria-hidden'), 'true');
+    assert.equal(mark.firstElementChild.querySelector('svg') !== null, true);
+  });
+
+  test('says how many problems it stands for where it stands for more than one', () => {
+    const mark = rowMark([VALUE, site, VALUE], { document: page() });
+    assert.equal(mark.textContent, '3 problems');
+    assert.equal(mark.dataset.count, '3');
+    useInterfaceLanguage('sv');
+    assert.equal(rowMark([VALUE, site], { document: page() }).textContent, '2 problem');
+  });
+
+  test('says that it is one problem where the one it stands for has no short name, as a site\'s own words have none', () => {
+    assert.equal(rowMark([site], { document: page() }).textContent, '1 problem');
+  });
+});

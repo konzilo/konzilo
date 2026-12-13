@@ -131,9 +131,28 @@ export function setAttribute(node, name, value, setting = {}) {
   else node.attrs[name] = text;
 }
 
-// A heading put on another level.
+// A text written as a heading, one line of one to six hashes, a space and its words, as its
+// level and its words, or null for any other: the tree reads a heading on a level it takes, and
+// one on another, as `# Words` is, as a paragraph.
+export function writtenHeading(text) {
+  const written = /^(#{1,6}) (.*)$/.exec(text ?? '');
+  return written ? { level: written[1].length, text: written[2] } : null;
+}
+
+// A heading put on another level. A paragraph that is written as a heading, on a level the tree
+// reads none on, becomes a heading on the level, the same node.
 export function setLevel(node, level) {
-  node.level = level;
+  const written = node.kind === 'paragraph' ? writtenHeading(node.text) : null;
+  if (written) Object.assign(node, { kind: 'heading', text: written.text });
+  if (node.kind === 'heading') node.level = level;
+}
+
+// A block put among those a node holds: at `at`, the place it takes among them counted from 1,
+// at their start, `start`, or after the last, `end`, as a place further on than they reach is.
+export function placeBlock(parent, node, at = 'end') {
+  const held = parent.children.length;
+  const index = at === 'start' ? 0 : at === 'end' ? held : Math.min(Math.max(at - 1, 0), held);
+  parent.children.splice(index, 0, node);
 }
 
 // The level a new heading is made on: `wanted`, or the nearest of `levels`, those a heading takes,

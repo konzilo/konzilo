@@ -987,6 +987,8 @@ A reason is one of two shapes. A text is words an editor reads, shown as they ar
   - `{ "act": "level", "path": "2", "level": 2 }` puts a heading on a level. The block at `path` is a heading, and the level one a heading takes, 2 to 6.
   - `{ "act": "unmark", "path": "1", "mark": "strong" }` takes every mark of one kind out of a block's text, which keeps its words: `strong`, `em`, `s`, `sup`, `sub`, `a` or `code`. The block it is done to holds text: a paragraph, a heading, a list's item, or a leaf component whose `body` is `text`.
 
+In the editor, the structure field tells such a refusal in the form of the block it stands on, under the label of the setting it is about, with one button for each of its acts. A button does its act as the field's own form would: a setting set to the value it has by default leaves the directive without it; a block is added as the field adds one, a paragraph, a list of one item or a component with a first text to write over, and a heading on level 3; and a mark is taken out of a text written in the forms of [Inline elements](#inline-elements). An act that would change nothing has no button, and neither has an `add` of an element the field makes no block of, such as an image, which an editor chooses from the library.
+
 A place is counted among `blocks` as the check is handed them. A block the core has refused already, such as a heading on a level the type does not take, is not among them, and neither is an empty comment. The core gives each place as the body's own path, which counts those too, so a check needs to know nothing of them.
 
 Anything else breaks the build, with an error that names the component and says what is wrong:

@@ -458,7 +458,8 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     // each such block, { path, count, before }, by its path as a refusal names it, with how many
     // of the refusals it holds and whether it is drawn as it last looked. `marked` is left out
     // where no block is marked: a draft the site takes, and one that cannot be drawn so, whose
-    // last good page stays. `opened`: that the draft is the first of a form just opened, which
+    // last good page stays, and where that page marks blocks, as one drawn with blocks stood in
+    // for does, `onPage` names them, as `marked` would. `opened`: that the draft is the first of a form just opened, which
     // has seen no block of it drawn.
     take({ path, fields, images: given = [], opened = false }) {
       return inTurn(async () => {
@@ -505,7 +506,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
           return { body: null, marked: [], refusals: asWritten.refusals };
         });
         // Not drawn so: the draft stands as written, refused, and its last good page stays.
-        if (stoodIn.body === null) return { ...(around === null ? asWritten : await answered(body)), refusals: stoodIn.refusals };
+        if (stoodIn.body === null) return { ...(around === null ? asWritten : await answered(body)), refusals: stoodIn.refusals, ...(onPage.length > 0 ? { onPage } : {}) };
         drawn = stoodIn.body;
         Object.assign(drafts.get(path), { drawn, marked: stoodIn.marked });
         return { ...around, refusals: stoodIn.refusals, marked: stoodIn.marked };
