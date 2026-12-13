@@ -28,6 +28,9 @@ const attributesText = (attrs) => {
   return parts.length === 0 ? '' : `{${parts.map(([name, value]) => `${name}="${directiveValue(value)}"`).join(' ')}}`;
 };
 
+// Whether a node of the tree, or a block as it is written (block-lines.js), is a directive.
+export const isDirective = (block) => block?.kind === 'container' || block?.kind === 'leaf';
+
 let counter = 0;
 const made = (fields) => ({ id: `n${(counter += 1)}`, ...fields });
 

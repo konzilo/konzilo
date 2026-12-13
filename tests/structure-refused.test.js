@@ -12,7 +12,9 @@ import { refusedIn } from '../src/cms/structure/refused.js';
 // A section that holds a heading, a list of two items and a section with a paragraph, and a
 // paragraph after it.
 const BODY = '::::section\n\n## Heading\n\n- One\n- Two\n\n:::section\n\nWithin.\n\n:::\n\n::::\n\nAfter.';
-const refusal = (path, line = 1, more = {}) => ({ locale: null, field: null, block: { path, name: 'x' }, line, reason: `at ${path}`, ...more });
+// The line each block opens on, from 1, by its path as a refusal names it.
+const OPENS = { 1: 1, '1.1': 3, '1.2': 5, '1.2.1': 5, '1.2.2': 6, '1.3': 8, '1.3.1': 10, 2: 16 };
+const refusal = (path, line = OPENS[path] ?? 1, more = {}) => ({ locale: null, field: null, block: { path, name: 'x' }, line, reason: `at ${path}`, ...more });
 
 // The tree with every level open, but those named by their paths from 0.
 const tree = (folded = []) => {
@@ -67,7 +69,7 @@ describe('the line round a refused block in the tree', () => {
 
   test('stands on the nearest block above where the tree holds none at the path, as for a table\'s cell', () => {
     const root = parseBody('| A | B |\n| - | - |\n| 1 | 2 |\n\nAfter.');
-    const found = refusedIn(root, { refusals: [refusal('1.2.1')] });
+    const found = refusedIn(root, { refusals: [refusal('1.2.1', 3)] });
     assert.deepEqual([...found.lines], [[root.children[0], 'dashed']]);
     assert.deepEqual([...found.told.get(root.children[0])].map(({ reason }) => reason), ['at 1.2.1']);
   });
@@ -80,7 +82,7 @@ describe('the line round a refused block in the tree', () => {
 });
 
 describe('the marks on the tree\'s rows', () => {
-  const refusals = [refusal('1', 1), refusal('1.1', 3), refusal('1.2.2', 6), refusal('1.2.2', 6, { attribute: 'x' }), refusal('2', 14)];
+  const refusals = [refusal('1', 1), refusal('1.1', 3), refusal('1.2.2', 6), refusal('1.2.2', 6, { attribute: 'x' }), refusal('2', 16)];
   const marksOf = (shown) => {
     const found = refusedIn(shown.root, { refusals, open: shown.open });
     return ['0', '0.0', '0.1', '0.1.0', '0.1.1', '0.2', '0.2.0', '1'].filter((path) => found.marks.has(shown.at(path))).map((path) => [path, found.marks.get(shown.at(path)).map((one) => one.block.path)]);
@@ -102,5 +104,54 @@ describe('the marks on the tree\'s rows', () => {
     assert.deepEqual(found.told.get(shown.at('0.1.1')).map((one) => one.attribute ?? null), [null, 'x']);
     assert.deepEqual(found.told.get(shown.at('0')).map((one) => one.block.path), ['1']);
     assert.equal(found.told.has(shown.at('0.1')), false);
+  });
+});
+
+// The tree counts the blocks of a body line by line, and the site's reader reads Markdown, so a
+// refusal is placed by its line with its path, and an act is done to the block so found.
+describe('a refusal where the tree counts blocks otherwise than the site', () => {
+  const sections = (above) => `${above}\n\n:::section{surface="loud"}\n\nFirst.\n\n:::\n\n:::section\n\nSecond.\n\n:::`;
+  const raised = (path) => ({ act: 'set', path, attribute: 'surface', value: 'raised' });
+
+  test('stands on the block the site refused, with its act done to that block, under a heading with a line of words straight under it', () => {
+    const root = parseBody(sections('## Title\nWords under it.'));
+    const one = refusal('3', 4, { attribute: 'surface', acts: [raised('3')] });
+    const found = refusedIn(root, { refusals: [one] });
+    assert.deepEqual([...found.told.keys()], [root.children[1]], 'the first section');
+    assert.deepEqual([...found.lines], [[root.children[1], 'dashed']]);
+    assert.deepEqual(found.acts.get(one), [raised('2')]);
+  });
+
+  test('stands on the block the page marks by where the refused block stands', () => {
+    const root = parseBody(sections('## Title\nWords under it.'));
+    const found = refusedIn(root, { refusals: [refusal('3.1', 6)], marked: [{ path: '3', count: 1, before: true }], open: new Set(root.children) });
+    assert.deepEqual([...found.lines.keys()], [root.children[1].children[0], root.children[1]]);
+  });
+
+  test('stands on the block that holds its line, with no button, where the tree reads the refused block together with another', () => {
+    const root = parseBody('## Title\nWords **under** it.\n\nAfter.');
+    const one = refusal('2', 2, { acts: [{ act: 'unmark', path: '2', mark: 'strong' }] });
+    const found = refusedIn(root, { refusals: [one] });
+    assert.deepEqual([...found.told.keys()], [root.children[0]]);
+    assert.deepEqual(found.acts.get(one), [null]);
+  });
+
+  test('goes by the lines of the text the tree was read from, where that is written otherwise than the tree writes', () => {
+    const text = 'Words.\n\n\n\n:::section{surface="loud"}\n\n:::';
+    const root = parseBody(text);
+    const one = refusal('2', 5, { acts: [raised('2')] });
+    const found = refusedIn(root, { text, refusals: [one] });
+    assert.deepEqual([...found.told.keys()], [root.children[1]]);
+    assert.deepEqual(found.acts.get(one), [raised('2')]);
+  });
+
+  test('counts a paragraph whose own field holds two blocks as the blocks it writes, until the tree gives each its row', () => {
+    const root = parseBody(sections('First of all.'));
+    root.children[0].text = 'First of all.\n\nAnd **then**.';
+    const [first, then] = [refusal('3', 5, { acts: [raised('3')] }), refusal('2', 3, { acts: [{ act: 'unmark', path: '2', mark: 'strong' }] })];
+    const found = refusedIn(root, { refusals: [first, then] });
+    assert.deepEqual([...found.told.keys()], [root.children[1], root.children[0]]);
+    assert.deepEqual(found.acts.get(first), [raised('2')], 'the first section, the second block of the tree');
+    assert.deepEqual(found.acts.get(then), [null], 'a block the tree has no row of its own for yet');
   });
 });
