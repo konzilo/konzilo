@@ -76,6 +76,14 @@ describe('a refused draft, drawn', () => {
     assert.deepEqual(shown.marked, [{ path: '1', count: 1, before: true }, { path: '3', count: 1, before: false }]);
   });
 
+  test('knows a component written on at length, and takes a new one of few words for new, whatever words it shares with another', async () => {
+    const section = (words, setting = '') => `:::section${setting}\n\n${words}\n\n:::`;
+    const lines = Array.from({ length: 160 }, (_, at) => `Line ${at + 1}.`).join('\n\n');
+    const before = [section('First words.', '{tone="calm"}'), section('Second words.')].join('\n\n');
+    const shown = await drawn([section('First words, written on.', '{tone="bad"}'), section(`Second words, changed.\n\n${lines}`), section('Third words.', '{tone="bad too"}')].join('\n\n'), before);
+    assert.deepEqual(shown.marked, [{ path: '1', count: 1, before: true }, { path: '3', count: 1, before: false }]);
+  });
+
   test('takes a new component beside a refused one for new, and never for the one that went through', async () => {
     const before = 'One.\n\n:::section{tone="calm"}\n\nIn it, with words enough to tell it by.\n\n:::';
     const shown = await drawn('One.\n\n:::section{tone="bad"}\n\n:::\n\n:::section{tone="bad"}\n\nIn it, with words enough to tell it by.\n\n:::', before);

@@ -21,8 +21,9 @@ export const STAND_IN = '⁠';
 
 // How many times the site is asked whether it takes a body with blocks stood in for.
 const ROUNDS = 6;
-// How alike two blocks of one kind are, at least, for one to be the other changed, where blocks
-// of that kind were added or taken out beside them (alike()).
+// How alike two blocks of one kind must be, more than this, for one to be the other changed,
+// where blocks of that kind were added or taken out beside them (alike()): a block taken for
+// another would be drawn as that other last looked, so a block is rather taken for new.
 const ALIKE = 0.5;
 
 const DIRECTIVES = new Set(['containerDirective', 'leafDirective']);
@@ -65,9 +66,15 @@ function blockAt(root, path) {
   return at;
 }
 
-// A text's words, the first few hundred, which tell two blocks of a kind apart.
+// The words a block holds, the first few hundred, which tell two blocks of a kind apart: a
+// container's without the line it opens on, and a leaf directive's without its name, since every
+// block of the kind has those.
 const WORDS = 300;
-const wordsOf = (text) => (text.match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, WORDS);
+function wordsOf({ text, name, component, children }) {
+  const held = component && children.length > 0 ? text.slice(text.indexOf('\n') + 1) : text;
+  const words = held.match(/[\p{L}\p{N}]+/gu) ?? [];
+  return (component && children.length === 0 && words[0] === name ? words.slice(1) : words).slice(0, WORDS);
+}
 
 // How many of the steps of two lists are the same, in the same order, taking `gain(a, b)` for a
 // step of one with a step of the other, nothing where it gives none: the most that can be taken,
@@ -82,12 +89,13 @@ function mostFrom(one, other, gain) {
   return most;
 }
 
-// How alike two texts are, from 0 to 1: the share of their words that both hold, in the same
-// order.
+// How alike two blocks are, from 0 to 1: the share of the words of the one that holds fewer that
+// the other holds too, in the same order, so that a block written on is still the block it was;
+// 0 where either holds no word.
 function alike(one, other) {
   const [words, others] = [wordsOf(one), wordsOf(other)];
-  if (words.length + others.length === 0) return 1;
-  return (2 * mostFrom(words, others, (word, another) => (word === another ? 1 : 0))[0][0]) / (words.length + others.length);
+  if (words.length === 0 || others.length === 0) return 0;
+  return mostFrom(words, others, (word, another) => (word === another ? 1 : 0))[0][0] / Math.min(words.length, others.length);
 }
 
 // Which of the blocks `then` each of the blocks `now` was, by its place in `now`: the same text
@@ -107,8 +115,8 @@ function pairs(then, now) {
         });
         continue;
       }
-      const scores = new Map(before.map((one) => [one, new Map(after.map((other) => [other, alike(one.text, other.text)]))]));
-      const gain = (one, other) => (scores.get(one).get(other) >= ALIKE ? scores.get(one).get(other) : -Infinity);
+      const scores = new Map(before.map((one) => [one, new Map(after.map((other) => [other, alike(one, other)]))]));
+      const gain = (one, other) => (scores.get(one).get(other) > ALIKE ? scores.get(one).get(other) : -Infinity);
       const most = mostFrom(before, after, gain);
       for (let [a, b] = [0, 0]; a < before.length && b < after.length;) {
         if (most[a][b] === most[a + 1][b + 1] + gain(before[a], after[b])) {
