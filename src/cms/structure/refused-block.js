@@ -118,7 +118,7 @@ function counted(written, block, act) {
 // The acts of a refusal that have a button, in the refusal's order: each as it is done to the
 // text, with the path of its block as the field counts it, from 1, or null for one whose block
 // is not known.
-export const actsKnown = (written, refusal, found) => (refusal?.acts ?? []).map((act) => {
+export const actsKnown = (written, refusal, found) => (Array.isArray(refusal?.acts) ? refusal.acts : []).map((act) => {
   const block = actBlock(written, refusal, found, act);
   return block === null ? null : { ...act, path: pathOfMark(block.key) };
 });
