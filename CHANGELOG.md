@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- In the structure field, a heading has its level as a setting in its form, *Level*, *Nivå* in Swedish, under its text: a menu of the levels a heading takes, 2 to 6, where a heading's level could be changed only in the Markdown. A new heading is made on level 3, as before (ADR 0065). Thomas may veto: the levels shown as their numbers alone; a new heading on the level nearest the third, the higher of two as near, should a heading ever take other levels.
+
+### Changed
+
+- In the structure field's form, the menu of a setting that need not be set, and has no value by default, has an empty choice, *(none)*, *(ingen)* in Swedish, once it has a value too, and choosing it takes the setting out of the directive: until now such a setting, once chosen, could be taken out only in the Markdown. A setting that must be set offers no empty choice: until it is set its menu says *Choose…*, *Välj…*, which cannot be chosen. A setting with a value by default is emptied as before, by choosing that value (ADR 0065). Thomas may veto: no empty choice for a setting with a value by default; the words *Choose…* and *Välj…*, which are the body field's.
+- In the structure field, a block that is folded shows its row alone when it is selected too, where its form and its menu for adding a block stayed in sight, so that it seemed not to fold. Both open again with what it holds, by its caret or its name. A block moved up or down while folded stays folded, where it opened, and a caret keeps the focus when it folds or opens its block, so that the key that folded it opens it again (ADR 0065). Thomas may veto: a moved block staying as it was; a block that holds nothing showing its form whenever it is selected, as it has nothing to fold.
+
 ## [0.38.0] – 2026-12-11
 
 ### Added
