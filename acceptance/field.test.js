@@ -4448,6 +4448,40 @@ describe('the structure field\'s form, in every engine', () => {
         assert.equal(await value(), ':::section{tone="loud"}\n\n#### A heading\n\nA paragraph\n\n:::\n\n### New heading');
         assert.equal(await menu(page.locator('.konzilo-tree-tree > li[data-kind="heading"]'), 'Level').inputValue(), '3');
       });
+
+      test('folds a selected block to its row alone, and opens it again with its form', async () => {
+        await open(':::section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::\n\nAfter');
+        await nameOf(section()).click();
+        const caret = () => section().locator('> .konzilo-tree-row .konzilo-tree-caret');
+        // What the block shows: its row, its form, what it holds, and where to add to it.
+        const parts = () => section().evaluate((item) => [...item.children].map((part) => part.className));
+        const whole = ['konzilo-tree-row', 'konzilo-tree-form', 'konzilo-tree-kids', 'konzilo-tree-add'];
+        assert.deepEqual(await parts(), whole);
+
+        await caret().click();
+        assert.deepEqual(await parts(), ['konzilo-tree-row']);
+        assert.equal(await section().getAttribute('data-selected'), 'true', 'selected still');
+        assert.equal(await caret().getAttribute('aria-expanded'), 'false');
+        assert.equal(await page.locator('.konzilo-tree-form').count(), 0);
+
+        await caret().click();
+        assert.deepEqual(await parts(), whole);
+        assert.equal(await menu(section(), 'Tone').inputValue(), 'loud');
+
+        // Its name opens it as its caret does.
+        await caret().click();
+        assert.deepEqual(await parts(), ['konzilo-tree-row']);
+        await nameOf(section()).click();
+        assert.deepEqual(await parts(), whole);
+        assert.equal(await value(), null, 'and none of it writes');
+
+        // Moved while folded, it stays folded.
+        await caret().click();
+        await section().locator('> .konzilo-tree-row').getByRole('button', { name: 'Move down', exact: true }).click();
+        assert.equal(await value(), 'After\n\n:::section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::');
+        assert.deepEqual(await parts(), ['konzilo-tree-row']);
+        assert.equal(await section().getAttribute('data-selected'), 'true');
+      });
     });
   }
 });

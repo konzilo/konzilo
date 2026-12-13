@@ -135,10 +135,12 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   };
 
   let focusAfter = false;
-  function select(node, { focus = true, show = true } = {}) {
+  // A block selected opens with what it holds, but where `unfold` is false: one moved stays as
+  // it was, folded or open.
+  function select(node, { focus = true, show = true, unfold = true } = {}) {
     selected = node;
     for (const up of ancestors(node)) open.add(up);
-    if ((node.children ?? []).length > 0) open.add(node);
+    if (unfold && (node.children ?? []).length > 0) open.add(node);
     focusAfter = focus;
     remember();
     render();
@@ -403,7 +405,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     parent.children.splice(at, 1);
     parent.children.splice(to, 0, node);
     edited();
-    select(node, { focus: false });
+    select(node, { focus: false, unfold: false });
   };
   const remove = (node) => {
     const parent = parentOf(root, node);
@@ -455,9 +457,12 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       'data-konzilo-line-up': String(place),
       style: box ? `--depth: ${depth}` : undefined,
     }, row);
-    if (isSelected) item.append(formOf(node));
+    // A block folded away is its row alone, selected or not: its form, and where to add to it,
+    // open with what it holds.
+    const folded = hasKids && !isOpen;
+    if (isSelected && !folded) item.append(formOf(node));
     if (hasKids && isOpen) item.append(el('ul', { class: 'konzilo-tree-kids' }, node.children.map((child, at) => rowOf(child, depth + 1, at))));
-    if (isSelected && box) item.append(addRow(node));
+    if (isSelected && box && !folded) item.append(addRow(node));
     return item;
   }
 
