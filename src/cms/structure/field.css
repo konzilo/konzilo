@@ -70,7 +70,41 @@
 .konzilo-tree-note { margin: 0; font-size: 12px; color: var(--sui-secondary-foreground-color); font-weight: 400; }
 .konzilo-tree-add { display: flex; gap: 6px; margin: 10px 0 2px; }
 .konzilo-tree-add select { font: 13px var(--sui-font-family-default, system-ui, sans-serif); padding: 4px 6px; border: 1px dashed var(--sui-control-border-color); border-radius: 5px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); cursor: pointer; max-width: 100%; }
-.konzilo-tree-source { width: 100%; min-height: 620px; margin-top: 8px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--sui-control-foreground-color); background: var(--sui-control-background-color); border: 1px solid var(--sui-control-border-color); border-radius: 6px; padding: 10px; white-space: pre; overflow: auto; tab-size: 2; }
+/* The Markdown: the field is as high as its pane, which it is told (markdown.js), and the text
+   has what the field's top and what is told under the text leave of it. A line down the side for
+   each directive, a level a step in, and bands behind the text, which is a textarea all the same;
+   each is placed by a copy of the text that is never seen, laid out as the text is. The text is
+   put where it is to be at once, also in Sveltia, which scrolls everything smoothly. */
+.konzilo-tree[data-mode="markdown"] { display: flex; flex-direction: column; height: var(--konzilo-tree-pane, 100vh); min-height: 20em; }
+.konzilo-tree[data-mode="markdown"] > * { flex: none; }
+.konzilo-tree[data-mode="markdown"] > .konzilo-tree-markdown { flex: 1; min-height: 0; }
+.konzilo-tree-markdown { --rule: color-mix(in srgb, var(--sui-primary-foreground-color, #000) 45%, var(--sui-control-background-color, #fff)); display: flex; margin-top: 8px; border: 1px solid var(--sui-control-border-color); border-radius: 6px; overflow: hidden; background: var(--sui-control-background-color); }
+.konzilo-tree-markdown:focus-within { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: -1px; }
+.konzilo-tree-gutter { position: relative; flex: none; width: 23px; overflow: hidden; }
+.konzilo-tree-rules { position: absolute; inset: 0 0 auto; }
+.konzilo-tree-rule { position: absolute; right: 0; border: solid var(--rule); border-width: 1.5px 0 1.5px 1.5px; border-radius: 4px 0 0 4px; }
+.konzilo-tree-rule[data-now] { border-color: #1565c0; border-width: 2px 0 2px 2px; }
+.konzilo-tree-text { position: relative; flex: 1; min-width: 0; display: flex; }
+.konzilo-tree-bands { position: absolute; inset: 0; overflow: hidden; }
+.konzilo-tree-bands > div { position: absolute; inset: 0 0 auto; }
+.konzilo-tree-band { position: absolute; left: 0; right: 0; }
+.konzilo-tree-band[data-now] { background: rgb(21 101 192 / 0.12); }
+.konzilo-tree-source, .konzilo-tree-ruler { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0; word-spacing: 0; text-indent: 0; text-transform: none; text-align: start; white-space: pre; word-break: normal; overflow-wrap: normal; tab-size: 2; }
+.konzilo-tree-markdown[data-wrap="true"] :is(.konzilo-tree-source, .konzilo-tree-ruler) { white-space: pre-wrap; overflow-wrap: anywhere; }
+.konzilo-tree-source { position: relative; flex: 1; min-width: 0; width: auto; height: auto; min-height: 0; margin: 0; padding: 10px; border: 0; border-radius: 0; outline: none; box-shadow: none; resize: none; color: var(--sui-control-foreground-color); background: transparent; overflow: auto; scrollbar-gutter: stable; scroll-behavior: auto; }
+.konzilo-tree-markdown[data-wrap="true"] .konzilo-tree-source { overflow-x: hidden; }
+.konzilo-tree-ruler { position: absolute; top: 0; left: 0; height: 0; padding: 0 10px; overflow: hidden; visibility: hidden; pointer-events: none; }
+.konzilo-tree-under:empty { display: none; }
+/* Whether long lines wrap: a switch, on or off, its state in where its knob stands. */
+.konzilo-tree-wrap { flex: none; display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; color: var(--sui-control-foreground-color); font: inherit; padding: 5px 2px; cursor: pointer; }
+.konzilo-tree-wrap-track { position: relative; width: 30px; height: 18px; border-radius: 999px; background: color-mix(in srgb, var(--sui-primary-foreground-color, #000) 55%, var(--sui-primary-background-color, #fff)); transition: background 0.15s; }
+.konzilo-tree-wrap-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.3); transition: transform 0.15s; }
+.konzilo-tree-wrap[aria-checked="true"] .konzilo-tree-wrap-track { background: #1565c0; }
+.konzilo-tree-wrap[aria-checked="true"] .konzilo-tree-wrap-track::after { transform: translateX(12px); }
+.konzilo-tree-wrap:focus-visible { outline: 2px solid var(--sui-focus-ring-color, #4d9fff); outline-offset: 2px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .konzilo-tree-wrap-track, .konzilo-tree-wrap-track::after { transition: none; }
+}
 .konzilo-tree-problem { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--sui-warning-background-color); color: var(--sui-warning-foreground-color); font-size: 13px; }
 /* The body field lines up with the item's other fields, its frame its own. */
 .konzilo-tree-body .konzilo-body { margin-inline: 0; }

@@ -6,8 +6,13 @@
 
 import { decodedReferences, directiveValue, imageTitle, imageTitleIn, isImageTitle } from '../../format/body.js';
 
-const OPEN = /^(:{3,})([a-z][a-z0-9-]*)(\{.*\})?\s*$/;
-const LEAF = /^::([a-z][a-z0-9-]*)(?:\[(.*)\])?(\{.*\})?\s*$/;
+// The lines a block is known by: a container directive's opening fence, a leaf directive, a code
+// block's fence and a list item's first line. What finds where each block is written reads by
+// them too (block-lines.js).
+export const OPEN = /^(:{3,})([a-z][a-z0-9-]*)(\{.*\})?\s*$/;
+export const LEAF = /^::([a-z][a-z0-9-]*)(?:\[(.*)\])?(\{.*\})?\s*$/;
+export const CODE = /^(`{3,}|~{3,})/;
+export const ITEM = /^(?:- |\d+\. )(.*)$/;
 const ATTRIBUTE = /([a-zA-Z][a-zA-Z0-9]*)="([^"]*)"/g;
 
 // A value's character references read, one by a name the field does not know left as it stands.
@@ -37,11 +42,11 @@ function blockOf(lines) {
   const picture = /^!\[(.*)\]\(([^)\s]+)(?: "([^"]*)")?\)$/.exec(first);
   const title = picture ? imageTitleIn(picture[3] ?? null) : null;
   if (picture && lines.length === 1 && isImageTitle(picture[3] ?? null)) return made({ kind: 'image', alt: picture[1], src: picture[2], width: title?.width ?? null, focalPoint: title?.focalPoint ?? null });
-  if (/^- /.test(first) || /^\d+\. /.test(first)) {
+  if (ITEM.test(first)) {
     const ordered = /^\d/.test(first);
     const items = [];
     for (const line of lines) {
-      const item = /^(?:- |\d+\. )(.*)$/.exec(line);
+      const item = ITEM.exec(line);
       if (item) items.push(made({ kind: 'item', text: item[1] }));
       else if (items.length > 0) items.at(-1).text += `\n${line}`;
     }
@@ -78,7 +83,7 @@ function parseLines(lines) {
       continue;
     }
     // A code block may hold blank lines, so it runs to its fence.
-    const code = /^(`{3,}|~{3,})/.exec(line);
+    const code = CODE.exec(line);
     if (code) {
       let close = at + 1;
       while (close < lines.length && !lines[close].startsWith(code[1])) close += 1;
