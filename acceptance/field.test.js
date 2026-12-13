@@ -4093,18 +4093,22 @@ describe('the body field in Sveltia, on a site in two languages', () => {
     assert.deepEqual(await editors().allTextContents(), ['Svensk text', 'English text']);
   });
 
-  test('a refusal in one language names it, in the interface language, and a fix saves', async () => {
+  // Each language has a status of its own, and the count beside Save counts every language's body.
+  test('a refusal in one language is counted, stops the Save once that language is published, named by it in the interface language, and a fix saves', async () => {
     await page.getByRole('button', { name: 'Show Markdown' }).last().click();
     const source = page.locator('.konzilo-body-source').last();
     await source.fill('# A title in the body\n\nEnglish text');
+    await page.locator('.konzilo-problems-button').filter({ hasText: '1 problem on the page' }).waitFor();
+    await page.getByRole('radio', { name: 'Published' }).last().click();
     await save().click();
     const dialog = page.getByRole('alertdialog');
-    await dialog.getByText('The site cannot publish this, so nothing has been saved').waitFor();
+    await dialog.getByText('1 problem on the page, so the site cannot publish it, and nothing has been saved').waitFor();
     await dialog.getByText('English (UK): Block 1: the site cannot publish a heading at level 1').waitFor();
     assert.equal(await dialog.getByText('Please try again later').count(), 0);
     await dialog.getByRole('button', { name: 'OK' }).click();
     assert.equal(await source.inputValue(), '# A title in the body\n\nEnglish text');
     await source.fill('## A heading\n\nEnglish text');
+    await page.locator('.konzilo-problems-button').waitFor({ state: 'hidden' });
     await save().click();
     await page.waitForFunction(() => /\/entries\//.test(window.location.hash));
     assert.deepEqual(seen.outside, []);

@@ -601,7 +601,8 @@ describe('the interface language in Sveltia', () => {
     };
     const editors = [
       {
-        locale: null, start: 'Arbeta med test-repo', title: 'Titel', save: 'Spara',
+        locale: null, start: 'Arbeta med test-repo', title: 'Titel', save: 'Spara', published: 'Publicerad',
+        stopped: '1 problem på sidan, så webbplatsen kan inte publicera den, och inget har sparats. Din text finns kvar. Rätta problemet, eller välj statusen Utkast för att spara den som utkast. Det här behöver ändras:',
         refusal: 'Block 1: webbplatsen kan inte publicera en rubrik på nivå 1: inläggets titel är dess nivå 1; använd en nivå från 2 till 6',
         post: 'fältet Titel: webbplatsen kan inte publicera ett inlägg utan titel; ge det en',
         files: [
@@ -611,7 +612,8 @@ describe('the interface language in Sveltia', () => {
         ],
       },
       {
-        locale: 'en-GB', start: 'Work with Test Repository', title: 'Title', save: 'Save',
+        locale: 'en-GB', start: 'Work with Test Repository', title: 'Title', save: 'Save', published: 'Published',
+        stopped: '1 problem on the page, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problem right, or choose the status Draft to save it as a draft. What to change:',
         refusal: 'Block 1: the site cannot publish a heading at level 1: the post’s title is its level 1; use a level from 2 to 6',
         post: 'the field Title: the site cannot publish a post without a title; give it one',
         files: [
@@ -637,7 +639,10 @@ describe('the interface language in Sveltia', () => {
         await own.page.getByRole('textbox', { name: editor.title, exact: true }).fill('Refused');
         await own.page.getByRole('button', { name: /^(?:Show|Visa) Markdown$/ }).click();
         await own.page.locator('.konzilo-body-source').fill('# A title in the body\n\nText.');
+        // A draft would be saved with it; a published post is stopped.
+        await own.page.getByRole('radio', { name: editor.published }).click();
         await own.page.getByRole('button', { name: editor.save, exact: true }).click();
+        await own.page.getByRole('alertdialog').getByText(editor.stopped).waitFor();
         await own.page.getByRole('alertdialog').getByText(editor.refusal).waitFor();
 
         // The service asks Forgejo who is asking, so the page sends what Sveltia signed in with.
