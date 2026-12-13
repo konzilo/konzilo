@@ -89,15 +89,23 @@ describe('leading to each refused block in turn', () => {
     return { target, asked };
   };
 
-  test('asks the field to show the next refusal\'s block at each press, by its path as the refusal has it and as the page counts it, and its line', () => {
+  test('asks the field to show the next refusal\'s block at each press, by its path as the page and the fields count it, from 0, and its line', () => {
     const { target, asked } = fields('en-GB', 'sv-SE');
     const lead = leader({ refusals: () => LIST, target, fieldOf: () => null });
     lead();
     lead();
     lead();
     lead();
-    assert.deepEqual(asked.map(({ locale, path, place, line }) => [locale, path, place, line]), [['en-GB', '2', '1', 3], ['en-GB', '4.1', '3.0', 9], ['sv-SE', '1', '0', 1], ['en-GB', '2', '1', 3]]);
+    assert.deepEqual(asked.map(({ locale, path, line }) => [locale, path, line]), [['en-GB', '1', 3], ['en-GB', '3.0', 9], ['sv-SE', '0', 1], ['en-GB', '1', 3]]);
+    assert.deepEqual(Object.keys(asked[0]), ['refusal', 'locale', 'path', 'line']);
     assert.equal(asked[0].refusal, LIST[0]);
+    assert.equal(asked[0].refusal.block.path, '2', 'the refusal\'s own path counts from 1');
+  });
+
+  test('asks by no path for a refusal that stands on no block of the page\'s, as a footnote\'s text', () => {
+    const { target, asked } = fields(null);
+    leader({ refusals: () => [refusal(null, 'footnote a', 7)], target, fieldOf: () => null })();
+    assert.deepEqual(asked.map(({ path, line }) => [path, line]), [[null, 7]]);
   });
 
   test('passes a language no form shows, and does nothing where no block can be shown', () => {

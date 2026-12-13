@@ -5,6 +5,7 @@
 // the text it is written as. It is what lets the Markdown view show how far each directive reaches,
 // and the field's two views keep to the same block.
 
+import { nearestAbove } from '../form-refusals/list.js';
 import { ITEM, writtenBlocks } from './model.js';
 
 // A block as it is written: `path`, its place in the tree, and `key`, the same as the live preview
@@ -72,14 +73,7 @@ export function blockLines(text) {
     lines,
     blocks,
     directives: blocks.filter((block) => block.kind === 'container'),
-    at(path) {
-      const steps = keyOf(path).split('.');
-      for (let length = steps.length; length > 0; length -= 1) {
-        const block = byKey.get(steps.slice(0, length).join('.'));
-        if (block) return block;
-      }
-      return null;
-    },
+    at: (path) => nearestAbove(keyOf(path).split('.'), (steps) => byKey.get(steps.join('.'))),
     blockAt,
     near(line) {
       const above = blocks.filter((block) => block.end < line);
