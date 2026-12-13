@@ -76,8 +76,9 @@ function alike(one, other) {
 }
 
 // Which of the blocks `then` each of the blocks `now` was, by its place in `now`: the same text
-// first, in the same order, and between two such, a block changed where it stood, of the same
-// kind, or, where blocks were added or taken out there, the one of its kind most alike.
+// first, in the same order, and between two such, a block changed where it stood: where as many
+// blocks of its kind stand there as stood, each in its turn, and else, as where one of its kind
+// was added or taken out there, the one of its kind most alike.
 function pairs(then, now) {
   const longest = Array.from({ length: then.length + 1 }, () => new Array(now.length + 1).fill(0));
   for (let a = then.length - 1; a >= 0; a -= 1) {
@@ -87,22 +88,22 @@ function pairs(then, now) {
   }
   const was = new Array(now.length).fill(null);
   const between = (fromA, toA, fromB, toB) => {
-    if (toA - fromA === toB - fromB) {
-      for (let at = 0; at < toB - fromB; at += 1) if (then[fromA + at].name === now[fromB + at].name) was[fromB + at] = then[fromA + at];
-      return;
-    }
-    const candidates = [];
-    for (let a = fromA; a < toA; a += 1) {
-      for (let b = fromB; b < toB; b += 1) {
-        const score = then[a].name === now[b].name ? alike(then[a].text, now[b].text) : 0;
-        if (score >= ALIKE) candidates.push({ a, b, score });
+    const [stood, stand] = [then.slice(fromA, toA), now.slice(fromB, toB)];
+    for (const name of new Set(stand.map((block) => block.name))) {
+      const [before, after] = [stood.filter((block) => block.name === name), stand.filter((block) => block.name === name)];
+      if (before.length === after.length) {
+        after.forEach((block, turn) => {
+          was[now.indexOf(block)] = before[turn];
+        });
+        continue;
       }
-    }
-    const taken = new Set();
-    for (const { a, b } of candidates.sort((one, other) => other.score - one.score)) {
-      if (taken.has(a) || was[b] !== null) continue;
-      taken.add(a);
-      was[b] = then[a];
+      const candidates = before.flatMap((one) => after.map((other) => ({ one, other, score: alike(one.text, other.text) }))).filter(({ score }) => score >= ALIKE);
+      const taken = new Set();
+      for (const { one, other } of candidates.sort((first, second) => second.score - first.score)) {
+        if (taken.has(one) || was[now.indexOf(other)] !== null) continue;
+        taken.add(one);
+        was[now.indexOf(other)] = one;
+      }
     }
   };
   let [a, b, gapA, gapB] = [0, 0, 0, 0];

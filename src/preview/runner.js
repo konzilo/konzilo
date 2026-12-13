@@ -402,7 +402,8 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     // it, a list's later pages too: a post, { kind: 'post', file, title, status, at, refusals },
     // its status `published`, `draft` or `scheduled` while its moment `at` has not come now, and
     // each reason it cannot be published, as take() gives them, with `marked`, as take() gives
-    // it, where the post is a draft drawn with blocks of its body stood in for; a term, { kind:
+    // it, where the post's page is of a draft drawn with blocks of its body stood in for, the
+    // last good page of a draft that can no longer be drawn so among them; a term, { kind:
     // 'term', file, title, refusals }; or null, for a page built from many posts or from
     // settings, or none.
     at: (path, moment = null) => {
@@ -461,12 +462,15 @@ export function previewRunner({ site: described, source, content, adminHost = nu
         const body = typeof fields.body === 'string' ? fields.body : '';
         const first = draftBodyLine(fields);
         const kept = { written: draftFile(fields), images: given.map(unsavedImage), named: draftNames(site, path, fields), touched: now() };
-        // What the preview last drew of the body while the form has been open.
-        let drawn = opened === true ? null : drafts.get(path)?.drawn ?? null;
+        // What the preview last drew of the body while the form has been open, and the blocks its
+        // page marks, which stand for as long as that page does.
+        const earlier = drafts.get(path);
+        let drawn = opened === true ? null : earlier?.drawn ?? null;
+        const onPage = earlier?.marked ?? [];
         // The site's answer to the draft with `shown` for its body.
         let read = false;
         const answered = async (shown) => {
-          drafts.set(path, { ...kept, contents: shown === body ? kept.written : draftFile({ ...fields, body: shown }), drawn, marked: [] });
+          drafts.set(path, { ...kept, contents: shown === body ? kept.written : draftFile({ ...fields, body: shown }), drawn, marked: onPage });
           changes += 1;
           await gather({ asRead: read });
           read = true;
@@ -478,7 +482,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
         };
         const asWritten = await answered(body);
         if (asWritten.refusals.length === 0) {
-          drafts.get(path).drawn = body;
+          Object.assign(drafts.get(path), { drawn: body, marked: [] });
           return asWritten;
         }
         let around = null;

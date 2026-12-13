@@ -619,6 +619,36 @@ describe('the runs', () => {
       await preview.show(null);
       assert.equal(read(path), before);
       assert.equal(preview.at('/pages/new-one/').refusals.length, 2);
+      assert.equal(preview.at('/pages/new-one/').marked, undefined);
+    });
+
+    // What stands in for a refused block is the live preview's alone: the build and a share link's
+    // build read the source as it is saved, and refuse the post as before.
+    test('is refused by a build of the same source, and by a share link\'s, with nothing stood in for', async () => {
+      const source = { [path]: sourcePost({ title: 'New one', status: 'published' }, 'Words.\n\n:::section{surface="dark"}\n\nMore.\n\n:::') };
+      for (const options of [{}, { share: path }]) {
+        const result = run(source, described, options);
+        assert.deepEqual(result.posts.map(({ file, state }) => [file, state]), [[path, 'refused']], JSON.stringify(options));
+        assert.deepEqual(result.refusals.map(({ block }) => block?.path), ['2']);
+        assert.equal(written(result)[path], undefined);
+        assert.equal(Object.values(written(result)).some((contents) => String(contents).includes(STAND_IN)), false);
+      }
+    });
+
+    test('keeps the marks of its last good page, one drawn with refused blocks, for as long as that page stands', async () => {
+      const preview = runner(described);
+      const drawn = await preview.take({ path, fields: { title: 'New one', body: 'Words.\n\n:::section{surface="dark"}\n:::' } });
+      await preview.show(null);
+      const before = read(path);
+      const shown = await preview.take({ path, fields: { slug: 'new-one', body: 'Other words.\n\n:::section{surface="dark"}\n:::' } });
+      assert.equal(shown.marked, undefined, 'the pane is told of none, and says the page is the last good one');
+      await preview.show(null);
+      assert.equal(read(path), before);
+      assert.deepEqual(preview.at('/pages/new-one/').marked, drawn.marked);
+      // Drawn again, it is marked as it is drawn.
+      const again = await preview.take({ path, fields: { title: 'New one', body: 'Other words.' } });
+      assert.equal(again.marked, undefined);
+      assert.equal(preview.at('/pages/new-one/').marked, undefined);
     });
 
     test('is not drawn where the type takes no stand-in, and its last good page stands', async () => {

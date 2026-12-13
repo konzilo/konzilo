@@ -60,6 +60,14 @@ describe('a refused draft, drawn', () => {
     assert.deepEqual(gone.marked, [{ path: '1', count: 1, before: true }]);
   });
 
+  test('knows a refused component whose fence has grown, as one given a component to hold, among as many of its kind as before', async () => {
+    const before = ':::section{tone="calm"}\n\nFirst.\n\n:::\n\n:::section\n\nSecond.\n\n:::\n\nLast.';
+    const check = (source) => (source.includes('tone="bad"') ? [refusalAt('1.1', { block: { path: '1.1', name: 'card' } }), refusalAt('1')] : []);
+    const shown = await drawn('::::section{tone="calm"}\n\n:::card{tone="bad"}\nIn it.\n:::\n\n::::\n\n:::section\n\nSecond, changed.\n\n:::', before, check);
+    assert.equal(shown.body, ':::section{tone="calm"}\n\nFirst.\n\n:::\n\n:::section\n\nSecond, changed.\n\n:::');
+    assert.deepEqual(shown.marked, [{ path: '1', count: 2, before: true }]);
+  });
+
   test('takes a new component beside a refused one for new, and never for the one that went through', async () => {
     const before = 'One.\n\n:::section{tone="calm"}\n\nIn it, with words enough to tell it by.\n\n:::';
     const shown = await drawn('One.\n\n:::section{tone="bad"}\n\n:::\n\n:::section{tone="bad"}\n\nIn it, with words enough to tell it by.\n\n:::', before);
@@ -123,11 +131,10 @@ describe('a refused draft, drawn', () => {
   test('tells a refusal the site finds only once a block is stood in for, by the lines of the body the form holds', async () => {
     // The site looks no further than the first refusal.
     const check = (source) => refusesBad(source).slice(0, 1);
-    const shown = await drawn('One.\n\n:::section{tone="bad"}\n\nIn it.\n\n:::\n\nA bad paragraph.');
+    const shown = await drawn('One.\n\n:::section{tone="bad"}\n\nIn it.\n\n:::\n\nA bad paragraph.', null, check);
     assert.deepEqual(shown.marked, [{ path: '2', count: 1, before: false }, { path: '3', count: 1, before: false }]);
-    const first = await drawnAround({ body: 'One.\n\n:::section{tone="bad"}\n\nIn it.\n\n:::\n\nA bad paragraph.', refusals: check('One.\n\n:::section{tone="bad"}\n\nIn it.\n\n:::\n\nA bad paragraph.'), tree, check: async (source) => check(source) });
-    assert.deepEqual(first.refusals.map(({ block, line }) => [block.path, line]), [['2', 3], ['3', 9]]);
-    assert.equal(first.body, `One.\n\n${STAND_IN}\n\n${STAND_IN}`);
+    assert.deepEqual(shown.refusals.map(({ block, line }) => [block.path, line]), [['2', 3], ['3', 9]]);
+    assert.equal(shown.body, `One.\n\n${STAND_IN}\n\n${STAND_IN}`);
   });
 
   test('is not drawn where the site refuses whatever stands in, and says what the draft was refused for', async () => {
