@@ -4098,7 +4098,7 @@ describe('the body field in Sveltia, on a site in two languages', () => {
     await page.getByRole('button', { name: 'Show Markdown' }).last().click();
     const source = page.locator('.konzilo-body-source').last();
     await source.fill('# A title in the body\n\nEnglish text');
-    await page.locator('.konzilo-problems-button').filter({ hasText: '1 problem on the page' }).waitFor();
+    await page.locator('.konzilo-refusals-button').filter({ hasText: '1 problem on the page' }).waitFor();
     await page.getByRole('radio', { name: 'Published' }).last().click();
     await save().click();
     const dialog = page.getByRole('alertdialog');
@@ -4108,7 +4108,7 @@ describe('the body field in Sveltia, on a site in two languages', () => {
     await dialog.getByRole('button', { name: 'OK' }).click();
     assert.equal(await source.inputValue(), '# A title in the body\n\nEnglish text');
     await source.fill('## A heading\n\nEnglish text');
-    await page.locator('.konzilo-problems-button').waitFor({ state: 'hidden' });
+    await page.locator('.konzilo-refusals-button').waitFor({ state: 'hidden' });
     await save().click();
     await page.waitForFunction(() => /\/entries\//.test(window.location.hash));
     assert.deepEqual(seen.outside, []);

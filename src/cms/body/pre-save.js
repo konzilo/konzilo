@@ -17,9 +17,9 @@ import { postValues } from '../groups/values.js';
 import { say } from '../interface-language.js';
 import { aboutLanguage, reasonShown } from '../refusals.js';
 
-// The early check's problems of one body, as the body check gives them (format/body.js), or null
+// The early check's refusals of one body, as the body check gives them (format/body.js), or null
 // where the check could not run. `body`: the type's body, as the configuration has it.
-export async function problemsOf(text, body) {
+export async function earlyRefusalsOf(text, body) {
   const reader = await loadReader();
   if (!reader) return null;
   const formula = takesFormulas(body.elements) ? await loadFormulas() : null;
@@ -55,7 +55,7 @@ const languagesOf = (entry, i18n) => {
 export async function refusalAtSave(entry, body, list = openRefusals) {
   const going = languagesOf(entry, body.i18n ?? null).filter(({ status }) => status === PUBLISHED || status === SCHEDULED);
   if (going.length === 0) return null;
-  const settled = await list.settled(going.map(({ locale, body: text }) => ({ locale, body: text })), (text) => problemsOf(text, body));
+  const settled = await list.settled(going.map(({ locale, body: text }) => ({ locale, body: text })), (text) => earlyRefusalsOf(text, body));
   const lines = settled.flatMap(({ locale, refusals }) => refusals.map((refusal) => aboutLanguage(locale, `${say('body.block', { path: refusal.block.path })}: ${reasonShown(refusal)}`)));
   if (lines.length === 0) return null;
   const draft = say('form.draft');

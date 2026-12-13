@@ -46,7 +46,7 @@ export const LEAD_EVENT = 'konzilo-refusal-lead';
 // as a footnote's text is.
 export const blockPlace = (path) => (/^\d+(?:\.\d+)*$/.test(String(path)) ? String(path).split('.').map((step) => Number(step) - 1).join('.') : null);
 
-// A problem of the early check's (format/body.js) as the list holds a refusal.
+// A refusal as the early check gives one (format/body.js), as the list holds one.
 const ofCheck = ({ path, name, label, line, reason, attribute, written, acts }) => ({
   field: null,
   block: { path, name, ...(label === undefined ? {} : { label }) },
@@ -124,7 +124,7 @@ export function refusalsList({ limit = SETTLES_WITHIN, later = (work, ms) => set
 
   return {
     // The open form's bodies as they stand, `bodies`, each { locale, body }, in the form's order,
-    // with the early check of one, `check(body)`, which gives its problems as the body check does,
+    // with the early check of one, `check(body)`, which gives its refusals as the body check does,
     // or null where it could not run; or null, where no form with a body is open. Told again
     // whenever a body may have changed: only a body that has is checked anew.
     form(form) {

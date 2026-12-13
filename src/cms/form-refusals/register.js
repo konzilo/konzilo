@@ -1,4 +1,4 @@
-// The count of a page's problems beside Save, in every form with a body, of the structure field
+// The count of a page's refusals beside Save, in every form with a body, of the structure field
 // and of the Crepe field alike (ADR 0097): it tells the editor's one list of the open form's
 // refusals (list.js) of the bodies the form holds as they stand, in every language it holds, draws
 // the count from the list, and leads to each refused block in turn (lead.js).
@@ -10,7 +10,7 @@
 
 import { inFormBar } from '../form-bar.js';
 import { say } from '../interface-language.js';
-import { problemsCount } from './count.js';
+import { refusalsCount } from './count.js';
 import { bodiesIn } from './draft.js';
 import { leader } from './lead.js';
 import { openRefusals } from './list.js';
@@ -27,12 +27,12 @@ const fieldOf = (locale) => document.querySelector(locale === null ? '[data-key-
 
 // `bodies`: each collection's body by the collection's name, as the configuration has it
 // (body/register.js). `list`: the list of the open form's refusals.
-export function registerProblemsCount({ bodies, list = openRefusals }) {
+export function registerRefusalsCount({ bodies, list = openRefusals }) {
   const draftAt = (element) => globalThis.konziloCopyHands?.draftAt(element) ?? null;
   // The early check of one body, loaded when the first form with a body opens.
   const checks = new Map();
   const checkOf = (body) => {
-    if (!checks.has(body)) checks.set(body, (text) => import('../body/pre-save.js').then(({ problemsOf }) => problemsOf(text, body)));
+    if (!checks.has(body)) checks.set(body, (text) => import('../body/pre-save.js').then(({ earlyRefusalsOf }) => earlyRefusalsOf(text, body)));
     return checks.get(body);
   };
   const words = { one: say('body.problemsOne'), many: (n) => say('body.problemsMany', { n }), next: say('body.problemsNext') };
@@ -41,7 +41,7 @@ export function registerProblemsCount({ bodies, list = openRefusals }) {
   let newest = null;
 
   inFormBar((afterIt) => {
-    const element = problemsCount(document, { count: () => list.refusals().length, words, lead: leader({ refusals: list.refusals, fieldOf }) });
+    const element = refusalsCount(document, { count: () => list.refusals().length, words, lead: leader({ refusals: list.refusals, fieldOf }) });
     afterIt.before(element);
     newest = element;
     let drawn = false;

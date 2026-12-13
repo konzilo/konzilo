@@ -138,7 +138,7 @@ describe('the mark on a block\'s row', () => {
     assert.equal(mark.firstElementChild.querySelector('svg') !== null, true);
   });
 
-  test('says how many problems it stands for where it stands for more than one', () => {
+  test('says how many refusals it stands for where it stands for more than one', () => {
     const mark = rowMark([VALUE, site, VALUE], { document: page() });
     assert.equal(mark.textContent, '3 problems');
     assert.equal(mark.dataset.count, '3');
@@ -146,7 +146,7 @@ describe('the mark on a block\'s row', () => {
     assert.equal(rowMark([VALUE, site], { document: page() }).textContent, '2 problem');
   });
 
-  test('says that it is one problem where the one it stands for has no short name, as a site\'s own words have none', () => {
+  test('says that it stands for one where the one it stands for has no short name, as a site\'s own words have none', () => {
     assert.equal(rowMark([site], { document: page() }).textContent, '1 problem');
   });
 });
@@ -179,7 +179,7 @@ describe('what is told under the Markdown\'s text', () => {
     assert.equal(textOf(under({ told: { block: WORDS, refusals: [site] }, stands: [] }), '.konzilo-tree-told-where'), 'Line 5');
   });
 
-  test('says that the caret\'s line has no problem where it is in no refused block, and leads to each block that has one', () => {
+  test('says that the caret\'s line has no refusal where it is in no refused block, and leads to each block that has one', () => {
     const led = [];
     const holder = under({ told: null, stands: [{ block: SECTION, refusals: [VALUE] }, { block: WORDS, refusals: [site] }], lead: (block) => led.push(block.key) });
     assert.deepEqual([...holder.children].map((part) => [part.tagName, part.className]), [['P', 'konzilo-tree-told-none'], ['UL', 'konzilo-tree-told-leads']]);
@@ -190,7 +190,7 @@ describe('what is told under the Markdown\'s text', () => {
     assert.deepEqual(led, ['0.1']);
   });
 
-  test('tells nothing of a page with no problem', () => {
+  test('tells nothing of a page with no refusal', () => {
     assert.equal(under({ told: null, stands: [] }).childNodes.length, 0);
   });
 

@@ -1,14 +1,14 @@
-/* The count of the open form's problems, in a form's bar beside its Save (ADR 0097): a button of
+/* The count of the open form's refusals, in a form's bar beside its Save (ADR 0097): a button of
    the height of Sveltia's own, in the colours Sveltia tells an error in, its words beside an icon
    of the size of Sveltia's own. The place it stands in takes no room while it holds none. */
 
-.konzilo-problems {
+.konzilo-refusals {
   display: inline-flex;
   flex: none;
   align-items: center;
 }
 
-.konzilo-problems-button {
+.konzilo-refusals-button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -26,11 +26,11 @@
   cursor: pointer;
 }
 
-.konzilo-problems-button[hidden] {
+.konzilo-refusals-button[hidden] {
   display: none;
 }
 
-.konzilo-problems-button:focus-visible {
+.konzilo-refusals-button:focus-visible {
   outline: 2px solid var(--sui-primary-accent-color, currentcolor);
   outline-offset: 2px;
 }

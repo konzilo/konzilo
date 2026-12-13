@@ -157,10 +157,10 @@ describe('a refused block in the structure field\'s tree', () => {
         buttons: [...told.querySelectorAll('.konzilo-refusal-acts button')].map((button) => button.textContent),
       }))));
       const act = (item, words) => item.locator('> .konzilo-tree-form > .konzilo-tree-refusals').getByRole('button', { name: words, exact: true });
-      const count = () => page.locator('.konzilo-problems-button');
+      const count = () => page.locator('.konzilo-refusals-button');
       const counts = (words) => count().filter({ hasText: words }).waitFor({ timeout: ON_THE_PAGE });
       const noCount = () => count().waitFor({ state: 'hidden', timeout: ON_THE_PAGE });
-      // How many problems the field's marks stand for, all in all.
+      // How many refusals the field's marks stand for, all in all.
       const markedInField = () => tree().locator('.konzilo-tree-mark').evaluateAll((marks) => marks.reduce((sum, mark) => sum + Number(mark.dataset.count), 0));
       const onPage = (words) => frameOf(page).getByText(words, { exact: true });
       // The body written in the field's Markdown, and the tree shown again with nothing selected:
@@ -360,7 +360,7 @@ describe('a refused block in the structure field\'s tree', () => {
 
         await act(component, 'Lägg till en rubrik').click();
         await counts('1 problem på sidan');
-        // What is left has no short name, so the mark says that it is one problem.
+        // What is left has no short name, so the mark says that it stands for one.
         await until(async () => assert.equal(await markOf(component).textContent(), '1 problem'));
         assert.deepEqual(await component.locator('> .konzilo-tree-kids > li').evaluateAll((kids) => kids.map((kid) => kid.dataset.kind)), ['heading', 'paragraph', 'list']);
         assert.deepEqual((await toldIn(component)).map((told) => told.parts), [[TAKES_NO_LIST]]);

@@ -1,5 +1,5 @@
-// The count of the open form's problems beside Save (ADR 0097), in a page under jsdom, and how it
-// leads to each refused block in turn: a button that says how many problems the page has, gone at
+// The count of the open form's refusals beside Save (ADR 0097), in a page under jsdom, and how it
+// leads to each refused block in turn: a button that says how many refusals the page has, gone at
 // none, whose press asks the field that holds the next refusal's block to show it.
 
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { describe, test } from 'node:test';
 
 import { lineStart } from '../src/cms/form-refusals/caret.js';
-import { problemsCount } from '../src/cms/form-refusals/count.js';
+import { refusalsCount } from '../src/cms/form-refusals/count.js';
 import { bodiesIn } from '../src/cms/form-refusals/draft.js';
 import { blockAfter, leader, refusedBlocks } from '../src/cms/form-refusals/lead.js';
 import { LEAD_EVENT } from '../src/cms/form-refusals/list.js';
@@ -21,14 +21,14 @@ describe('the count beside Save', () => {
   const page = (count) => {
     const { window } = new JSDOM('<!doctype html><body><div id="bar"></div></body>');
     const state = { count, led: 0 };
-    const element = problemsCount(window.document, { count: () => state.count, words: WORDS, lead: () => {
+    const element = refusalsCount(window.document, { count: () => state.count, words: WORDS, lead: () => {
       state.led += 1;
     } });
     window.document.getElementById('bar').append(element);
     return { window, element, state, button: element.querySelector('button') };
   };
 
-  test('says how many problems the page has, in a button named by those words, beside an icon', () => {
+  test('says how many refusals the page has, in a button named by those words, beside an icon', () => {
     const { element, button, state } = page(4);
     assert.equal(button.hidden, false);
     assert.equal(button.type, 'button');

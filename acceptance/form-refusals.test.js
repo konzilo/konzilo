@@ -1,4 +1,4 @@
-// A page's problems beside Save, in a site made from the site template in Compose, with the live
+// A page's refusals beside Save, in a site made from the site template in Compose, with the live
 // preview, in each browser engine (ADR 0097): the count of the refusals of a form's body, which
 // falls as each is put right and is gone at none; a press on it, which goes through each refused
 // block in turn, in the structure field's tree and in the Crepe field's text and its Markdown; a
@@ -29,7 +29,7 @@ const TWO_REFUSED = ['Before.', ':::section{surface="loud"}', '## The first', 'T
 // One that only the site's own check refuses: its second section holds no heading.
 const SITE_REFUSED = ['Before.', ':::section{surface="raised"}', '## The first', ':::', ':::section', 'No heading here.', ':::'].join('\n\n');
 
-describe('a page\'s problems beside Save', () => {
+describe('a page\'s refusals beside Save', () => {
   let site;
   let token;
 
@@ -62,7 +62,7 @@ describe('a page\'s problems beside Save', () => {
   };
 
   before(async () => {
-    site = await makeSite({ name: `accept-problems-${process.pid}` });
+    site = await makeSite({ name: `accept-form-refusals-${process.pid}` });
     // A component of the site's own, a section whose surface is one of two, which a canvas, edited
     // in the structure field, and an article, in the Crepe field, both take, with the site's own
     // check of what a section holds.
@@ -98,7 +98,7 @@ describe('a page\'s problems beside Save', () => {
       const { page, seen } = session;
       // A form left with changes unsaved asks first, and the test leaves it.
       page.on('dialog', (dialog) => dialog.accept());
-      const count = page.locator('.konzilo-problems-button');
+      const count = page.locator('.konzilo-refusals-button');
       const counts = (words) => count.filter({ hasText: words }).waitFor({ timeout: WITHIN });
       const noCount = () => count.waitFor({ state: 'hidden', timeout: WITHIN });
       const save = () => page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -168,7 +168,7 @@ describe('a page\'s problems beside Save', () => {
         assert.match(canvas.text, /^:::section\{surface="loud"\}$/m);
         assert.doesNotMatch(canvas.text, /^status: "?(?:published|scheduled)/m);
 
-        // Published, it is stopped, with how many problems and how to go on.
+        // Published, it is stopped, with how many refusals and how to go on.
         await page.getByRole('radio', { name: 'Published' }).click();
         await counts('2 problems on the page');
         await isStopped(canvas.path, 2, `Block 2: ${LOUD}`);
