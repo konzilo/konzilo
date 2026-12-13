@@ -18,9 +18,10 @@
 import { isBlockPath, isWithin, markedFor, markOfPath, nearestAbove, pathOfMark } from '../preview/marked-blocks.js';
 import { ITEM, isDirective } from './model.js';
 
-// A line that only goes on with the paragraph above it: one that begins with a letter, with a
-// number that begins no list, or with a backslash, which keeps whatever follows it as text.
-const GOES_ON = /^(?:\\|\p{L}|\d+(?![\d.)]))/u;
+// A line of a paragraph's words, which begins no block of another kind: one that begins with a
+// letter, with a number that begins no list, with a backslash, which keeps whatever follows it as
+// text, with a mark round words, `*` or `_` with no space after it, or with a link or an image.
+const WORDS = /^(?:\\|\p{L}|\d+(?![\d.)])|(?:\*{1,3}|_{1,3})[^\s*_]|!?\[(?!\^)[^\]]*\](?!:))/u;
 const FENCE = /^(?:`{3,}|~{3,})/;
 // The lines of an HTML block the content format writes, which runs to the next blank line.
 const HTML = /^<(?:table|figure)\b/i;
@@ -38,10 +39,11 @@ export function readAsOne(written, block) {
   if (isDirective(block)) return true;
   const rows = written.lines.slice(block.line, block.end + 1);
   const [first, ...rest] = rows;
-  if (block.kind === 'item') return rest.every((row) => GOES_ON.test(row));
+  if (block.kind === 'item') return rest.every((row) => WORDS.test(row));
   // What is written in from the edge may belong to the block above it, a footnote's text is no
-  // block of the page's, and a formula and a comment may run past a blank line.
-  if (/^\s|^\[\^|^\$\$|^<!|^<\?/.test(first)) return false;
+  // block of the page's, and a formula, a comment and HTML that keeps its lines as they are may
+  // run past a blank line.
+  if (/^\s|^\[\^|^\$\$|^<!|^<\?|^<(?:script|pre|style|textarea)\b/i.test(first)) return false;
   if (FENCE.test(first) || HTML.test(first)) return true;
   if (ITEM.test(first)) {
     const ordered = /^\d/.test(first);
@@ -50,14 +52,14 @@ export function readAsOne(written, block) {
     const at = among.indexOf(block);
     // Two lists of a kind with a blank line between them are one list to the site.
     if (beside(among[at - 1]) || beside(among[at + 1])) return false;
-    return rest.every((row) => (ITEM.test(row) ? /^\d/.test(row) === ordered : GOES_ON.test(row)));
+    return rest.every((row) => (ITEM.test(row) ? /^\d/.test(row) === ordered : WORDS.test(row)));
   }
   if (first.startsWith('>')) return rest.every((row) => row.startsWith('>'));
   if (first.startsWith('|')) return rest.every((row) => row.startsWith('|'));
-  if (first.startsWith('<')) return rest.length === 0;
-  // A heading is one line, so whatever stands under it is another block.
-  if (/^#{1,6}(?:\s|$)/.test(first)) return rest.length === 0;
-  return rest.every((row) => GOES_ON.test(row));
+  // One line is one block. Several are one paragraph where every line is a line of words: a
+  // heading is one line, so whatever stands under it is another block, and so is what stands
+  // under a rule, or over a line that makes a heading of it.
+  return rest.length === 0 || rows.every((row) => WORDS.test(row));
 }
 
 // The block of a text a refusal stands on: { block, known }, `block` as it is written

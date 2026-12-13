@@ -179,6 +179,12 @@ describe('a refusal where the field counts blocks otherwise than the site', () =
     assert.equal(placed('- One\n- Two **bold**\n  - within', refusal('1.2', 2, { acts: [{ act: 'unmark', path: '1.2', mark: 'strong' }] })).acts[0], null, 'an item that holds a list of its own');
   });
 
+  test('knows a run of several lines for one block only where the first begins a paragraph and each of the others goes on with it', () => {
+    const one = (text) => refusedLines(blockLines(text), { refusals: [refusal('1', 1, { acts: [{ act: 'unmark', path: '1', mark: 'strong' }] })] }).acts.values().next().value[0] !== null;
+    assert.deepEqual(['Words **here**', 'Words **here**\\\nand on', '*Words* **here**\\\n**and** on', '[Words](/a/) **here**\\\n[and](/b/) on', '2026 **was**\\\n12 more'].map(one), [true, true, true, true, true]);
+    assert.deepEqual(['---\nWords **here**', '[a]: /a/\nWords **here**', 'Words **here**\n===', 'Words **here**\n1. One', 'Words **here**\n* One', 'Words **here**\n| A |\n| - |', 'Words **here**\n> quoted', 'Words **here**\n::rule', '<pre>**a**', '$$', ' Words **here**', '[^a]: A **note**'].map(one), Array(12).fill(false));
+  });
+
   test('does an act to a block round the refused one, and to one within it where each block on the way is one to the site', () => {
     const text = sections('## Title\nWords under it.').replace('First.', 'First.\n\n##### Deep');
     const level = (path) => ({ act: 'level', path, level: 2 });
