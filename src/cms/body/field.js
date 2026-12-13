@@ -12,12 +12,10 @@ import { LEAD_EVENT } from '../form-refusals/list.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
 import { blockByPath, bodyBlocks } from './place.js';
-import { tellPreview } from './tell.js';
+import { SHOWN_TEXT, tellPreview } from './tell.js';
 import { tellSelected } from '../preview/selected.js';
 
 const RING_FOR = 1600;
-// As much of a block's text as the preview is told of it by (tell.js).
-const SHOWN_TEXT = 300;
 
 // A frame around `block` for a moment, drawn in `frame`, outside the editor's document.
 function ring(frame, block) {

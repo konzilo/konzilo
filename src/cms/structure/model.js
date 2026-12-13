@@ -155,10 +155,6 @@ export function placeBlock(parent, node, at = 'end') {
   parent.children.splice(index, 0, node);
 }
 
-// The level a new heading is made on: `wanted`, or the nearest of `levels`, those a heading takes,
-// the higher of two as near.
-export const nearestLevel = (levels, wanted = 3) => [...levels].sort((one, other) => Math.abs(one - wanted) - Math.abs(other - wanted) || one - other)[0] ?? wanted;
-
 // The path to a node as indexes from the root, as the live preview marks its blocks
 // (block-marks.js).
 export function pathTo(root, wanted) {

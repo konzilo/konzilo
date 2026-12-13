@@ -7,7 +7,7 @@ import { markdownToHtml } from 'satteri';
 import { blockMarks } from '../src/astro/block-marks.js';
 import { directiveReader, registryOf } from '../src/astro/directives.js';
 import { markdownFeatures, markdownHastPlugins } from '../src/astro/reader.js';
-import { everyNode, nearestLevel, nodeAt, parseBody, pathTo, placeBlock, setAttribute, setLevel, summaryOf, writeBody, writtenHeading } from '../src/cms/structure/model.js';
+import { everyNode, nodeAt, parseBody, pathTo, placeBlock, setAttribute, setLevel, summaryOf, writeBody, writtenHeading } from '../src/cms/structure/model.js';
 import { siteDescription } from '../src/site-description.js';
 
 const site = siteDescription({
@@ -126,10 +126,3 @@ test('puts a block among those a node holds, at a place counted from 1, at the s
   assert.deepEqual(section.children.map((node) => node.text), ['Start', 'One', 'Third', 'Two', 'End', 'Last', 'Far']);
 });
 
-test('finds the level a new heading is made on: the third, or the nearest one a heading takes', () => {
-  assert.equal(nearestLevel([2, 3, 4, 5, 6]), 3);
-  assert.equal(nearestLevel([4, 5, 6]), 4);
-  assert.equal(nearestLevel([2]), 2);
-  assert.equal(nearestLevel([2, 4]), 2, 'the higher of two as near');
-  assert.equal(nearestLevel([5, 2, 6], 4), 5);
-});
