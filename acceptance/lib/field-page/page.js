@@ -20,6 +20,7 @@ import { blockAt, bodyBlocks } from '../../../src/cms/body/place.js';
 import { mountBodyField } from '../../../src/cms/body/field.js';
 import { tellPreview } from '../../../src/cms/body/tell.js';
 import { earlyRefusalsOf } from '../../../src/cms/body/pre-save.js';
+import { leader } from '../../../src/cms/form-refusals/lead.js';
 import { openRefusals } from '../../../src/cms/form-refusals/list.js';
 import { useInterfaceLanguage } from '../../../src/cms/interface-language.js';
 import { mountStructureField } from '../../../src/cms/structure/field.js';
@@ -581,6 +582,9 @@ globalThis.structurePage = {
   },
   // How many times the field has asked for its refusals anew.
   asked: () => structureField.asked,
+  // A press on the count beside Save: the field is asked to show the first refused block, as the
+  // count asks it (form-refusals/lead.js). Gives whether a field showed it.
+  lead: () => leader({ refusals: openRefusals.refusals, fieldOf: () => null })() !== null,
   // What the field last told its owner, with what it still held told first, or null where it has
   // told nothing.
   value() {

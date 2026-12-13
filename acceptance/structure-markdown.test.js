@@ -781,7 +781,9 @@ describe('the structure field\'s Markdown', () => {
           const rows = page.locator('.konzilo-tree-tree > li');
           await page.locator('.konzilo-tree-mark').waitFor();
           assert.deepEqual(await rows.evaluateAll((items) => items.map((item) => [item.dataset.kind, item.dataset.refused ?? null, item.querySelector(':scope > .konzilo-tree-row > .konzilo-tree-mark')?.textContent ?? null])), [['paragraph', null, null], ['container', 'dashed', 'The setting ‘surface’ cannot be ‘loud’'], ['container', null, null]]);
-          await rows.nth(1).locator('> .konzilo-tree-row .konzilo-tree-name').click();
+          // A press on the count beside Save leads to that block.
+          assert.equal(await page.evaluate(() => globalThis.structurePage.lead()), true);
+          assert.deepEqual(await rows.evaluateAll((items) => items.map((item) => item.dataset.selected)), ['false', 'true', 'false']);
           await rows.nth(1).locator('> .konzilo-tree-form .konzilo-refusal-acts').getByRole('button', { name: 'Change Surface to raised', exact: true }).click();
           assert.equal(await value(page), mended);
           await page.locator('.konzilo-tree-mark').waitFor({ state: 'detached' });
@@ -792,6 +794,8 @@ describe('the structure field\'s Markdown', () => {
           await toMarkdown(page);
           await page.locator('.konzilo-tree-rule[data-refused]').waitFor();
           assert.deepEqual((await drawnIn(page)).rules.map(({ path, refused }) => [path, refused]), [['1', true], ['2', false]]);
+          assert.equal(await page.evaluate(() => globalThis.structurePage.lead()), true);
+          assert.equal(await caretLine(page), 3, 'a press on the count beside Save puts the caret on the line the refused block opens on');
           await caretOn(page, 5);
           await until(async () => assert.deepEqual(await under(page), { where: 'Line 4, section', told: [VALUE_REFUSAL], none: null, leads: [] }));
           await act(page, 'Change Surface to raised').click();

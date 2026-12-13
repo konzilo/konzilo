@@ -29,6 +29,7 @@ import { blockOf, bodyAfter, doAct, isOffered, newBlock } from './acts.js';
 import { followPane, keepWrapping, mountMarkdownView, wrapsLines } from './markdown.js';
 import { everyNode, nodeAt, parentOf, parseBody, pathTo, placeBlock, setAttribute, setLevel, summaryOf, writeBody } from './model.js';
 import { actAgain, actPlace, controlAfter, refusalTold, rowMark, toldUnder } from './refusal-told.js';
+import { refusedLines } from './refused-lines.js';
 import { refusedIn } from './refused.js';
 import './field.css';
 
@@ -153,11 +154,12 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   };
 
   // The selected block, shown in the preview of the field's language, and brought into sight in
-  // another language's form beside it (scroll-together.js).
-  const showSelected = (node) => {
+  // another language's form beside it (scroll-together.js). `mark`: the block's mark on the page
+  // where that is known, as for a block a refusal names; left out, its place in the tree.
+  const showSelected = (node, mark = null) => {
     const path = pathTo(root, node);
     if (!path) return;
-    globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: path.join('.'), text: summary(node), locale: paneLocaleOf(frame) } }));
+    globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: mark ?? path.join('.'), text: summary(node), locale: paneLocaleOf(frame) } }));
     showAlongside(frame, path.join('.'));
   };
 
@@ -203,6 +205,9 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
 
   // What the tree has drawn of each node: its item, its row, and its form where that is shown.
   const drawn = new Map();
+  // The body the form holds, which the list's refusals are of: the one the tree was read from or
+  // has written, or, while a change of the tree's own waits to be written, what it writes.
+  const heldBody = () => (timer === null ? value : writeBody(root));
   // The refusals of this field's body, and the blocks the page marks for them: those of the
   // language of the field's pane, and every one on a site in one language.
   const refusalsHere = () => openRefusals.refusals().filter((one) => forPaneOf(frame, one.locale));
@@ -302,12 +307,11 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   // the Markdown the view draws itself, with its marks and what is told under its text
   // (markdown.js). In the tree: the line round a row, the mark on it, by which the row's name is
   // described, so that whoever goes from name to name is told of a refused block, and the
-  // selected block's refusals in its form (refused.js). The refusals are of the body the form
-  // holds, which the tree stands for but while a change of its own waits to be written.
+  // selected block's refusals in its form (refused.js).
   const drawRefused = () => {
     if (mode === 'markdown') markdown?.view.draw();
     if (mode !== 'tree') return;
-    const refused = refusedIn(root, { text: timer === null ? value : writeBody(root), refusals: refusalsHere(), marked: markedHere(), open, selected });
+    const refused = refusedIn(root, { text: heldBody(), refusals: refusalsHere(), marked: markedHere(), open, selected });
     for (const [node, { item, row }] of drawn) {
       const line = refused.lines.get(node);
       if (line === undefined) delete item.dataset.refused;
@@ -708,10 +712,11 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     markdown = null;
   };
   // The block at a path of the Markdown's, shown there: the caret on the line it opens on, and the
-  // block brought into sight on the page.
-  const showWritten = (path) => {
+  // block brought into sight on the page, by its mark there, `mark`, where that is known, as for
+  // a block a refusal names; left out, its path in the text.
+  const showWritten = (path, mark = path) => {
     markdown.view.putCaret(path);
-    globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path, text: '', locale: paneLocaleOf(frame) } }));
+    globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: mark, text: '', locale: paneLocaleOf(frame) } }));
   };
   // An act of a refusal's, done by its button under the Markdown's text: to the text as it stands,
   // which is then written as the tree writes it, and the refusals are asked for anew. The caret is
@@ -897,26 +902,31 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
 
   // From the count beside Save (form-refusals/lead.js): the block a refusal stands on, shown in
   // the view that is open, by the field of the refusal's language alone, which says that it has
-  // shown it. In the tree the block is selected, as its name does it, opened with what it holds
-  // and brought into sight, or the nearest block above it that the tree holds; in the Markdown
-  // the caret is put at the line the block opens on, in the middle of what is in sight, or at the
-  // line the refusal is about where it stands on no block of the tree's. The page shows the block
-  // too.
+  // shown it. The block is the one the refusal is marked on, found by its line with its path
+  // (refused-block.js). In the tree it is selected, as its name does it, opened with what it
+  // holds and brought into sight; in the Markdown the caret is put at the line the block opens
+  // on, in the middle of what is in sight, or at the line the refusal is about where it stands
+  // on no block of the page's. The page shows the block too, by the mark the refusal names it by.
   const led = (event) => {
-    const { locale, path, line } = event.detail;
+    const { refusal, locale, path, line } = event.detail;
     if (!frame.isConnected || !forPaneOf(frame, locale)) return;
     event.preventDefault();
     if (mode === 'markdown') {
-      if (path === null) caretAtLine(markdown.view.textarea, line);
-      else showWritten(path);
+      const { view } = markdown;
+      if (path === null) caretAtLine(view.textarea, line);
+      else showWritten(refusedLines(view.written(), { refusals: [refusal] }).stands[0]?.block.key ?? path, path);
       return;
     }
     // A refusal counts blocks by what is written, so the tree splits what a text holds first.
     for (const clean of cleanups.splice(0)) clean();
     settle(root);
-    const node = path === null ? null : nodeNear(path.split('.').map(Number));
-    if (node === null) frame.scrollIntoView({ block: 'nearest' });
-    else select(node);
+    const [node = null] = path === null ? [] : [...refusedIn(root, { text: heldBody(), refusals: [refusal] }).told.keys(), nodeNear(path.split('.').map(Number))];
+    if (node === null) {
+      frame.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    select(node, { show: false });
+    showSelected(node, path);
   };
   globalThis.addEventListener(LEAD_EVENT, led);
 
