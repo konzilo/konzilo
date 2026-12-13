@@ -225,7 +225,7 @@ const results = new WeakSet();
 //     datasets: { <dataset>: { name, label, columns: [ { name, type, required, label, translated } ], key: [ <column> ], source } },
 //     sources: { <source>: { name, label, module, types: [ <type> ], datasets: [ <dataset> ], every, staleAfter, settings: [ { name, label, secret } ] } },
 //     search: { address } or null,
-//     components: { <component>: { name, element, label, form, body, attributes } } or null,
+//     components: { <component>: { name, element, label, form, body, attributes, reasons } } or null,
 //     componentsFrom: <path or package specifier> or null,
 //     componentChecks: <path or package specifier> or null,
 //     groups: [ { name, label, description, settings, types, each } ] }
@@ -281,8 +281,10 @@ const results = new WeakSet();
 // that siteRules() gives: those it takes whole from the JSON file
 // `componentsFrom` names in the site repository, a package's or its own
 // (site-repository.js), with the labels it gives them under `componentLabels`,
-// and its own after them; null where the description is read without what it
-// takes. `componentChecks` is the module that checks what they hold, a
+// and the texts it gives over those of their reasons there, and its own after
+// them; null where the description is read without what it takes. A component's
+// `reasons` are the texts of the reasons its check gives by name, each
+// { short, what, how }, none where it declares none. `componentChecks` is the module that checks what they hold, a
 // package's or the site's own. Each field is { name, kind, required } and what its kind
 // needs: `date`, `modified`, `excerpt` and `image`, the core's own; `seo` ({ keys },
 // SEO_KEYS), Konzilo's own; `terms` ({ taxonomy }), `meta` ({ label, type, control,
@@ -509,7 +511,7 @@ function description(declared, groups, fromSite, problems) {
 
 // The site's components: those it takes from a package or a file of its repository, named by
 // `componentsFrom`, whole, each with the labels the site gives it under `componentLabels`, and
-// its own, under `components`, after them; null where it takes some and there is no `fromSite`
+// the texts it gives over those of its reasons, and its own, under `components`, after them; null where it takes some and there is no `fromSite`
 // to take them by.
 function componentsOf(declared, fromSite, problems) {
   const own = readComponents(declared.components, rules, 'components', problems, label);

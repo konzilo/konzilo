@@ -23,8 +23,9 @@
 //                then a setting of that block's
 //     acts       what would put it right, each an act of the closed set (format/acts.js),
 //                done to the component, or to the block its `path` names as `block` names one;
-//                an `add` puts its block at `at` among the blocks the block it is done to
-//                holds, counted as `block` counts
+//                an `add` puts its block, an element the site's bodies hold, at `at` among
+//                the blocks the block it is done to holds, counted as `block` counts, no
+//                further than one past the last
 //
 // Anything else is an error that names the component, since a reason the core cannot take would
 // let through, or tell wrongly, what the site means to refuse. What this gives the body check
@@ -37,6 +38,7 @@ import { pathToFileURL } from 'node:url';
 import { actProblem } from '../format/acts.js';
 import { blocksHeldBy, blockWithin } from '../format/body.js';
 import { isReasonName } from '../format/components.js';
+import { siteRules } from '../site-description.js';
 import { siteFile } from '../site-repository.js';
 
 const REASON_KEYS = Object.freeze(['name', 'values', 'attribute', 'block', 'acts']);
@@ -46,8 +48,9 @@ const isValue = (value) => typeof value === 'string' || (typeof value === 'numbe
 const shown = (value) => JSON.stringify(value) ?? typeof value;
 
 // Why an act of a reason is none the core can take, or null: an act of the closed set, done to
-// the component or to a block it holds, and a block added at a place its container has.
-function actWithinProblem(act, blocks) {
+// the component or to a block it holds, and a block added one of `elements`, those the site's
+// bodies hold, at a place its container has.
+function actWithinProblem(act, blocks, elements) {
   if (!isObject(act)) return 'an act is an object';
   const { path, ...rest } = act;
   const block = path === undefined ? null : blockWithin(blocks, path);
@@ -55,14 +58,16 @@ function actWithinProblem(act, blocks) {
   // The path the body check gives it is the block's own, which is one whatever it is.
   const problem = actProblem({ ...rest, path: '1' });
   if (problem) return problem;
+  if (act.act !== 'add') return null;
+  if (!Object.hasOwn(elements, act.block)) return `the act add adds a ${act.block}, which is no element the site's bodies hold`;
   const held = block === null ? blocks : blocksHeldBy(block);
-  if (act.act === 'add' && Number.isInteger(act.at) && act.at > held.length + 1) return `the act add puts a block at place ${act.at} among ${held.length}`;
-  return null;
+  return Number.isInteger(act.at) && act.at > held.length + 1 ? `the act add puts a block at place ${act.at} among ${held.length}` : null;
 }
 
 // Why a reason is none the core can take, or null. `component` is the component as the site
-// description declares it, and `blocks` what the check was handed.
-function reasonProblem(reason, component, blocks) {
+// description declares it, `blocks` what the check was handed, and `elements` the elements of
+// the rule data the site's bodies are read against.
+function reasonProblem(reason, component, blocks, elements) {
   if (!isObject(reason)) return 'a reason is a text, or an object with its name';
   if (!isReasonName(reason.name)) return `a reason's name is lowercase letters, digits and hyphens, starting with a letter, not ${shown(reason.name)}`;
   const unknown = Object.keys(reason).find((key) => !REASON_KEYS.includes(key));
@@ -73,7 +78,7 @@ function reasonProblem(reason, component, blocks) {
   if (reason.block !== undefined && blockWithin(blocks, reason.block) === null) return `the reason ${reason.name} is about the block at ${shown(reason.block)}, and the component holds no block there`;
   if (reason.acts !== undefined && !Array.isArray(reason.acts)) return `the acts of the reason ${reason.name} are a list`;
   for (const act of reason.acts ?? []) {
-    const problem = actWithinProblem(act, blocks);
+    const problem = actWithinProblem(act, blocks, elements);
     if (problem) return `the reason ${reason.name} has an act the core cannot take: ${problem}`;
   }
   return null;
@@ -92,6 +97,7 @@ export async function componentChecksOf(site, folder) {
   }
   const check = module.componentProblems;
   if (typeof check !== 'function') throw new Error(`the site's componentChecks, ${site.componentChecks}, exports no function componentProblems(name, attributes, blocks)`);
+  const { elements } = siteRules(site);
   return (name, attributes, blocks) => {
     if (!Object.hasOwn(site.components, name)) return [];
     const component = site.components[name];
@@ -99,7 +105,7 @@ export async function componentChecksOf(site, folder) {
     if (!Array.isArray(reasons)) throw new Error(`the site's componentProblems() gives no list of reasons for ${name}`);
     return reasons.map((reason) => {
       if (typeof reason === 'string') return reason;
-      const problem = reasonProblem(reason, component, blocks);
+      const problem = reasonProblem(reason, component, blocks, elements);
       if (problem) throw new Error(`the site's componentProblems() gives a reason for ${name} that the core cannot take: ${problem}`);
       const { name: said, values = {}, attribute, block, acts } = reason;
       return { name: said, values, texts: component.reasons[said], ...(attribute === undefined ? {} : { attribute }), ...(block === undefined ? {} : { block }), ...(acts === undefined ? {} : { acts }) };

@@ -10,8 +10,9 @@ import { useComponents } from '../src/cms/body/components.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { partsShown, refusalShown } from '../src/cms/refusals.js';
 import { actProblem } from '../src/format/acts.js';
+import { REASON_TEXTS } from '../src/format/components.js';
 import { reader } from '../src/intake/reader.js';
-import { messageIn, placeIn } from '../src/refusals.js';
+import { messageIn, PARTS, partsIn, placeIn } from '../src/refusals.js';
 import { siteDescription } from '../src/site-description.js';
 import { everyElement, pagePath, pageSource, run } from './lib/intake.js';
 
@@ -310,6 +311,64 @@ describe('a styled list is named by its label, never by the rule data\'s name fo
   test('a warning that names such a block shows its label too', () => {
     assert.equal(placeIn('en', { block: { path: '3', name: 'list-directive', label: 'Series' }, line: 9 }), 'block 3 (series), line 9');
     assert.equal(placeIn('en', { block: { path: '3', name: 'list-directive', label: { en: 'FAQ list', sv: 'FAQ-lista' } } }), 'block 3 (FAQ list)');
+  });
+});
+
+describe('a reason the site\'s check of a component gives by name', () => {
+  const texts = { short: 'Wrong look', what: { en: 'The list’s type ‘{type}’ cannot be drawn here.', sv: 'Listans typ ”{type}” kan inte ritas här.' }, how: 'Take the type out.' };
+  // The refusals of a page whose every section is given these reasons, as the body check takes them.
+  const given = (body, reasons) => run({ [pagePath]: pageSource(body) }, site, { components: (name) => (name === 'section' ? reasons : []) }).refusals;
+  const body = '::::section{tone="calm"}\n\nWords.\n\n:::list{type="logos"}\n\n- One\n\n:::\n\n::::';
+
+  test('names a setting of the block it is about, where that block is a directive, and says where it is written', () => {
+    const [refusal] = given(body, [{ name: 'wrong-look', values: { type: 'logos' }, texts, block: '2', attribute: 'type', acts: [{ act: 'unset', path: '2', attribute: 'type' }, { act: 'set', attribute: 'tone', value: 'loud' }] }]);
+    assert.deepEqual(refusal.block, { path: '1.2', name: 'list-directive', label: { en: 'Styled list', sv: 'Formaterad lista' } });
+    assert.equal(refusal.attribute, 'type');
+    assert.equal(writtenIn(body, refusal.written), 'type="logos"');
+    assert.equal(refusal.line, BEFORE + 5);
+    assert.deepEqual(refusal.acts, [{ act: 'unset', path: '1.2', attribute: 'type' }, { act: 'set', path: '1', attribute: 'tone', value: 'loud' }]);
+    assert.equal(refusal.acts.map(actProblem).find(Boolean), undefined);
+    assert.match(refusal.message, /block 1\.2 \(styled list\), line \d+: The list’s type ‘logos’ cannot be drawn here\. Take the type out\.$/);
+  });
+
+  test('names a setting of a block that is no directive with nowhere it is written', () => {
+    const [refusal] = given(body, [{ name: 'wrong-look', values: {}, texts, block: '1', attribute: 'type' }]);
+    assert.deepEqual(refusal.block, { path: '1.1', name: 'paragraph' });
+    assert.equal(refusal.attribute, 'type');
+    assert.equal(refusal.written, undefined);
+    assert.equal(refusal.acts, undefined);
+  });
+
+  test('stands on the component where the block it names is none the component holds', () => {
+    for (const block of ['9', '2.1.4', 'first', 2]) {
+      const [refusal] = given(body, [{ name: 'wrong-look', values: {}, texts, block }]);
+      assert.deepEqual(refusal.block, { path: '1', name: 'section' }, String(block));
+    }
+  });
+
+  test('adds a block at a place among the blocks the model holds, given as the body counts it, past a block refused already', () => {
+    // The heading on level 1 is refused, so the model the check is handed holds the list as its second block.
+    const refusals = given('::::section{tone="calm"}\n\nWords.\n\n# Top\n\n:::list\n\n- One\n\n:::\n\n::::', [{ name: 'wrong-look', values: {}, texts, acts: [{ act: 'add', block: 'heading', at: 2 }, { act: 'add', block: 'paragraph', at: 3 }, { act: 'add', block: 'paragraph', at: 'end' }, { act: 'add', path: '2', block: 'list', at: 1 }] }]);
+    assert.deepEqual(refusals.map(({ name }) => name), ['wrong-look', 'refusal.heading-level']);
+    assert.deepEqual(refusals[0].acts, [
+      { act: 'add', path: '1', block: 'heading', at: 3 },
+      { act: 'add', path: '1', block: 'paragraph', at: 4 },
+      { act: 'add', path: '1', block: 'paragraph', at: 'end' },
+      { act: 'add', path: '1.3', block: 'list', at: 1 },
+    ]);
+  });
+
+  test('is told by the texts it carries, in the language asked for or else the source language, and by no name of the catalogues', () => {
+    const [refusal] = given(body, [{ name: 'wrong-look', values: { type: 'logos' }, texts }]);
+    assert.deepEqual(partsIn('sv', refusal), { short: 'Wrong look', what: 'Listans typ ”logos” kan inte ritas här.', how: 'Take the type out.' });
+    assert.deepEqual(partsIn('en', refusal), { short: 'Wrong look', what: 'The list’s type ‘logos’ cannot be drawn here.', how: 'Take the type out.' });
+    assert.equal(messageIn('sv', refusal).split(': ').at(-1), 'Listans typ ”logos” kan inte ritas här. Take the type out.');
+    assert.deepEqual(partsShown(refusal), partsIn('en', refusal));
+    assert.equal(refusalShown(refusal), 'block 1 (section): The list’s type ‘logos’ cannot be drawn here. Take the type out.');
+  });
+
+  test('has the texts a component declares in the parts every refusal of the body check is told in', () => {
+    assert.deepEqual(REASON_TEXTS, PARTS);
   });
 });
 

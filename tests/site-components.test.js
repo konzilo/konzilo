@@ -16,6 +16,8 @@ import rules from '../src/format/rules.json' with { type: 'json' };
 import { componentChecksOf } from '../src/intake/component-checks.js';
 import { reader } from '../src/intake/reader.js';
 import { siteDescription, siteRules } from '../src/site-description.js';
+import { partsIn } from '../src/refusals.js';
+import { contentFormat, markedExamples } from './lib/content-format.js';
 import { everyElement, pageFile, pagePath, pageSource, run, written } from './lib/intake.js';
 
 const components = {
@@ -309,6 +311,7 @@ describe("the site's check of what its components hold", () => {
     ['with an act that holds more than its kind does', '{ name: "raised-empty", acts: [{ act: "unset", attribute: "surface", then: () => {} }] }', /for section that the core cannot take: the reason raised-empty has an act the core cannot take: the act unset holds no then/],
     ['with an act done to a block the component does not hold', '{ name: "raised-empty", acts: [{ act: "level", path: "3", level: 2 }] }', /the reason raised-empty has an act the core cannot take: the act "level" is done to the block at "3", and the component holds no block there/],
     ['with a block added past the end of its container', '{ name: "raised-empty", acts: [{ act: "add", block: "heading", at: 4 }] }', /the reason raised-empty has an act the core cannot take: the act add puts a block at place 4 among 2/],
+    ['with a block added that is no element of the site\'s', '{ name: "raised-empty", acts: [{ act: "add", block: "banner", at: "end" }] }', /the reason raised-empty has an act the core cannot take: the act add adds a banner, which is no element the site's bodies hold/],
     ['about a block the component does not hold', '{ name: "raised-empty", block: "2.1" }', /for section that the core cannot take: the reason raised-empty is about the block at "2\.1", and the component holds no block there/],
     ['about a block named by no place', '{ name: "raised-empty", block: 1 }', /for section that the core cannot take: the reason raised-empty is about the block at 1, and the component holds no block there/],
     ['whose values are no texts or numbers', '{ name: "raised-empty", values: { surface: ["raised"] } }', /for section that the core cannot take: the values of the reason raised-empty are an object of texts and numbers/],
@@ -321,6 +324,40 @@ describe("the site's check of what its components hold", () => {
       assert.throws(() => check('section', {}, blocks), problem);
     });
   }
+
+  test('the content format document\'s check, on its own site and page, gives the refusals the document says', async () => {
+    const document = contentFormat();
+    const example = (marker) => document.examples.find((one) => one.attributes[marker] && one.attributes.site === 'reasons').text;
+    const folder = mkdtempSync(join(tmpdir(), 'konzilo-component-checks-'));
+    folders.push(folder);
+    writeFileSync(join(folder, 'component-checks.js'), example('component-checks'));
+    const site = siteDescription(markedExamples(document).sites.reasons);
+    const refusals = run({ [pagePath]: pageSource(example('refused-body')) }, site, { components: await componentChecksOf(site, folder) }).refusals;
+    assert.deepEqual(refusals.map(({ block, line, attribute, written, acts, name, values, reason }) => ({ block, line, attribute, written, acts, name, values, reason })), [
+      {
+        block: { path: '2', name: 'cards' },
+        line: inFile(3),
+        attribute: 'picture',
+        written: { line: inFile(3), column: 28, length: 16 },
+        acts: [{ act: 'unset', path: '2', attribute: 'picture' }, { act: 'unset', path: '2', attribute: 'markers' }],
+        name: 'numbered-picture',
+        values: { cards: 2 },
+        reason: 'Numbered cards are drawn as steps, which have no picture behind them, so the picture of each of the 2 cards would be left out. Take out the picture, or the markers.',
+      },
+      {
+        block: { path: '2.1', name: 'paragraph' },
+        line: inFile(5),
+        attribute: undefined,
+        written: undefined,
+        acts: [{ act: 'add', path: '2', block: 'heading', at: 1 }],
+        name: 'before-first-heading',
+        values: {},
+        reason: 'Each card begins at a heading. This block stands before the first heading, so it belongs to no card and would be left out. Add a heading above it, or move it into a card.',
+      },
+    ]);
+    assert.equal(partsIn('sv', refusals[1]).short, 'Block före första kortet');
+    assert.match(document.text, new RegExp(refusals[0].reason.replaceAll('.', '\\.')));
+  });
 
   test('gives no check for a site that names none', async () => {
     assert.equal(await componentChecksOf(siteDescription(own()), tmpdir()), null);
