@@ -114,11 +114,14 @@ describe('a refused block in the live preview', () => {
       after(() => session?.browser.close());
 
       const tree = () => page.locator('.konzilo-tree-host').first();
-      // The body written in the structure field's Markdown, and the tree shown again.
+      // The body written in the structure field's Markdown, and the tree shown again, with
+      // nothing selected: back from the Markdown the block the caret was in is, the last one.
       const write = async (body) => {
         await tree().locator('.konzilo-tree-modes button').nth(1).click();
         await tree().locator('.konzilo-tree-source').fill(body);
         await tree().locator('.konzilo-tree-modes button').nth(0).click();
+        await tree().locator('.konzilo-tree-crumbs button').first().click();
+        await selectedRow().waitFor({ state: 'detached' });
       };
       const onPage = (words) => frameOf(page).getByText(words, { exact: true });
       const selectedRow = () => tree().locator('li[data-selected="true"]');
