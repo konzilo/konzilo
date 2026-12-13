@@ -2249,7 +2249,7 @@
   "refusal.list-paged-twice.what": "The post has a list with pages of its own already, and its later pages can follow one list alone.",
   "refusal.list-paged-twice.how": "Turn off Pages in one of the lists.",
   "refusal.list-first-page": "a list with pages of its own has later pages, so it cannot be shown on the first page alone; take out the setting ‘firstPage’",
-  "refusal.list-first-page.short": "Pages, and on the first page alone",
+  "refusal.list-first-page.short": "List with pages on the first page alone",
   "refusal.list-first-page.what": "A list with pages of its own has later pages, so it cannot be shown on the first page alone.",
   "refusal.list-first-page.how": "Take out the setting ‘firstPage’.",
   "refusal.list-type": "the site has no post type ‘{type}’ to list",

@@ -1238,9 +1238,10 @@ function directiveOf(node, scope) {
   if (values === null) return [];
   const checked = scope.directive?.(node.name, values, directive) ?? { reasons: [], warnings: [], values };
   // A reason that names the setting it is about says where that is written too.
-  const places = attributePlaces(node, scope);
+  let places = null;
   for (const given of checked.reasons ?? []) {
     const { attribute, acts, ...reason } = given !== null && typeof given === 'object' ? given : {};
+    if (attribute !== undefined) places ??= attributePlaces(node, scope);
     scope.problems.push(problemAt(scope, node, element, attribute === undefined && acts === undefined ? given : reason, { ...(attribute === undefined ? {} : settingAt(places, attribute)), acts }));
   }
   for (const reason of checked.warnings ?? []) scope.warnings.push(problemAt(scope, node, element, reason));

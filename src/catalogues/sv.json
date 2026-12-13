@@ -2249,7 +2249,7 @@
   "refusal.list-paged-twice.what": "Inlägget har redan en lista med egna sidor, och dess senare sidor kan bara följa en lista.",
   "refusal.list-paged-twice.how": "Stäng av sidorna i en av listorna.",
   "refusal.list-first-page": "en lista med egna sidor har senare sidor, så den kan inte visas enbart på första sidan; ta bort inställningen \"firstPage\"",
-  "refusal.list-first-page.short": "Egna sidor, och enbart på första sidan",
+  "refusal.list-first-page.short": "Lista med egna sidor enbart på första sidan",
   "refusal.list-first-page.what": "En lista med egna sidor har senare sidor, så den kan inte visas enbart på första sidan.",
   "refusal.list-first-page.how": "Ta bort inställningen ”firstPage”.",
   "refusal.list-type": "webbplatsen har ingen inläggstyp ”{type}” att lista",
