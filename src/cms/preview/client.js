@@ -20,9 +20,11 @@ export function atMoment(address, moment) {
 }
 
 // `origin`: the preview's. `credential()`: the editor's own, for Forgejo. `changed(state)`:
-// { phase, address, refusals, leads, stopped, moment, longWait, drawn }, where `phase` is
+// { phase, address, refusals, marked, leads, stopped, moment, longWait, drawn }, where `phase` is
 // `opening` while the session and the first page are asked for, `shown` or `off`;
-// `address` is the page the frame may show, which is never one that redirects; `leads` says
+// `address` is the page the frame may show, which is never one that redirects; `marked` is each
+// block the page marks as refused, { path, count, before }, as the preview answers them, where
+// the draft is drawn with its refused blocks stood in for, and else none; `leads` says
 // where the draft's own address leads when it does: { address, status, to, loop }; `stopped`
 // says what the page last tried to load instead: { to, how, where }, as the gate's answer; and
 // `moment` is the moment of the site's timeline the page is shown at, the one the post goes out
@@ -30,7 +32,7 @@ export function atMoment(address, moment) {
 // session has said that the dev server is starting, or it has been waited for longer than
 // WAITS_LONG; and `drawn` that the frame has drawn its first page, as drawn() says.
 export function previewClient({ origin, credential, changed, send = (...args) => fetch(...args), pause = PAUSE, later = setTimeout, cancel = clearTimeout }) {
-  let state = { phase: 'opening', address: null, refusals: [], leads: null, stopped: null, moment: null, longWait: false, drawn: false };
+  let state = { phase: 'opening', address: null, refusals: [], marked: [], leads: null, stopped: null, moment: null, longWait: false, drawn: false };
   let session = null;
   // The last address looked at. It is looked at once, since each look renders a page and a
   // redirect there changes only with its rules, so nothing here can go round.
@@ -53,6 +55,8 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
   let hurried = false;
   let hurryTimer = null;
   const pauseNow = () => (hurried ? 0 : pause);
+  // Whether the preview has yet to take a draft of this form.
+  let opened = true;
 
   const become = (next) => {
     state = { ...state, ...next };
@@ -111,7 +115,13 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
     longTimer = null;
   };
 
-  const post = (draft) => send(`${origin}${DRAFT_PATH}`, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(draft) });
+  // A draft as it is sent: until the preview has taken one, with word that its form has just been
+  // opened, so that the preview draws no block of it as it looked in a form open before.
+  const sent = (draft) => (opened ? { ...draft, opened: true } : draft);
+  const post = (draft) => send(`${origin}${DRAFT_PATH}`, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sent(draft)) });
+
+  // The blocks the page marks, as an answer to a draft names them, none where it names none.
+  const markedIn = ({ marked }) => (Array.isArray(marked) ? marked : []);
 
   const flush = async () => {
     if (sending || waiting === null || closed) return;
@@ -129,10 +139,12 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
         answer = await post(draft);
       }
       if (!answer.ok) throw new Error(`the draft: ${answer.status}`);
-      const { address, refusals, moment = null } = await answer.json();
+      const answered = await answer.json();
+      const { address, refusals, moment = null } = answered;
       if (!Array.isArray(refusals)) throw new Error('the draft: no answer to read');
       tell(draft, refusals);
-      become({ phase: 'shown', refusals, moment, ...await showing(address, moment) });
+      opened = false;
+      become({ phase: 'shown', refusals, marked: markedIn(answered), moment, ...await showing(address, moment) });
     } catch (error) {
       console.warn(`The preview: ${error.message}`);
       stopWaiting();

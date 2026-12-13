@@ -76,7 +76,7 @@ describe('the pane\'s client', () => {
     assert.equal(calls[1].url, `${ORIGIN}/_konzilo/preview/draft`);
     assert.equal(calls[1].init.credentials, 'include');
     assert.equal(calls[1].init.headers.authorization, undefined, 'a draft carries no token');
-    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [], leads: null, stopped: null, moment: null, longWait: false, drawn: false });
+    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [], marked: [], leads: null, stopped: null, moment: null, longWait: false, drawn: false });
   });
 
   // The pane shows the moment the post being edited goes out, and asks at it where a link leads
@@ -272,7 +272,37 @@ describe('the pane\'s client', () => {
     answers.draft = [json(200, { address: null, refusals: [{ field: 'title', reason: 'a title' }] })];
     one.update(draft(''));
     await run();
-    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [{ field: 'title', reason: 'a title' }], leads: null, stopped: null, moment: null, longWait: false, drawn: false });
+    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [{ field: 'title', reason: 'a title' }], marked: [], leads: null, stopped: null, moment: null, longWait: false, drawn: false });
+  });
+
+  // A draft refused for blocks of its body alone is drawn with those blocks marked (ADR 0032).
+  test('keeps the blocks the page marks, as the preview answers them, and none where it names none', async () => {
+    const refusal = { field: null, block: { path: '2', name: 'section' }, reason: 'a setting' };
+    answers.draft = [json(200, { address: '/a/', refusals: [refusal], marked: [{ path: '2', count: 1, before: true }] }), json(200, { address: '/a/', refusals: [refusal] }), json(200, { address: '/a/', refusals: [], marked: 'none' })];
+    const one = client();
+    one.update(draft('A'));
+    await run();
+    assert.deepEqual(states.at(-1).marked, [{ path: '2', count: 1, before: true }]);
+    one.update(draft('B'));
+    await run();
+    assert.deepEqual(states.at(-1).marked, []);
+    one.update(draft('C'));
+    await run();
+    assert.deepEqual(states.at(-1).marked, []);
+  });
+
+  // The preview remembers how a block last looked only while its form has been open.
+  test('says of its drafts that the form has just been opened, until the preview has taken one', async () => {
+    answers.draft = [json(500, {}), json(200, { address: '/a/', refusals: [] }), json(200, { address: '/a/', refusals: [] })];
+    const sent = () => calls.filter(({ url }) => url.endsWith('draft')).map(({ init }) => JSON.parse(init.body).opened);
+    const one = client();
+    one.update(draft('A'));
+    await run();
+    one.update(draft('B'));
+    await run();
+    one.update(draft('C'));
+    await run();
+    assert.deepEqual(sent(), [true, true, undefined]);
   });
 
   test('opens a new session when one has ended, and sends the draft again', async () => {

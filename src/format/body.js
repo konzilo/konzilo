@@ -135,7 +135,7 @@ const lineOf = (node) => node?.position?.start?.line ?? null;
 
 // How a type's body reads a `$`: as a formula of either kind where it takes inline formulas, as a
 // block formula alone where it takes those alone, and as text where it takes neither.
-function formulasIn(elements) {
+export function formulasIn(elements) {
   if (elements === undefined || elements.includes('inline-math')) return true;
   return elements.includes('block-math') ? 'display' : false;
 }

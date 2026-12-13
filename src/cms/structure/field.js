@@ -14,6 +14,7 @@ import { caretAtLine } from '../form-refusals/caret.js';
 import { LEAD_EVENT } from '../form-refusals/list.js';
 import { interfaceLanguage, say } from '../interface-language.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
+import { tellSelected } from '../preview/selected.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
 import { followPane, keepWrapping, mountMarkdownView, wrapsLines } from './markdown.js';
 import { everyNode, nearestLevel, nodeAt, parentOf, parseBody, pathTo, setAttribute, setLevel, summaryOf, writeBody } from './model.js';
@@ -130,6 +131,17 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     if (!path) return;
     globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: path.join('.'), text: summary(node), locale: paneLocaleOf(frame) } }));
     showAlongside(frame, path.join('.'));
+  };
+
+  // Which block is selected, told to the preview of the field's language whenever it is another
+  // one or stands elsewhere in the body: the page draws the line round a refused block whole
+  // while the selected block is that block or stands in it.
+  let toldSelected;
+  const tellOfSelected = () => {
+    const path = selected ? pathKey(selected) ?? null : null;
+    if (path === toldSelected) return;
+    toldSelected = path;
+    tellSelected(path, paneLocaleOf(frame));
   };
 
   const ancestors = (node) => {
@@ -633,6 +645,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       row?.scrollIntoView({ block: 'center' });
       row?.parentElement.querySelector('.konzilo-tree-form textarea, .konzilo-tree-form input[type="text"], .konzilo-tree-form select')?.focus();
     }
+    tellOfSelected();
   }
 
   // From the preview: a click on the page, by the block's path, opens its row and brings it into
@@ -713,6 +726,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       globalThis.removeEventListener(LEAD_EVENT, led);
       leaveMarkdown();
       for (const clean of cleanups.splice(0)) clean();
+      tellSelected(null, paneLocaleOf(frame));
       frame.remove();
     },
   };
