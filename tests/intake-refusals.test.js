@@ -10,12 +10,12 @@ import { CATALOGUES } from '../src/catalogues.js';
 import { checkBody } from '../src/format/body.js';
 import { embedOf } from '../src/format/embeds.js';
 import rules from '../src/format/rules.json' with { type: 'json' };
-import { messageIn, placeIn, reasonIn } from '../src/refusals.js';
+import { messageIn, PARTS, partsIn, placeIn, reasonIn } from '../src/refusals.js';
 import { readDatasets } from '../src/intake/datasets.js';
 import { reader } from '../src/intake/reader.js';
 import { sha256 } from '../src/intake/source.js';
 import { siteDescription } from '../src/site-description.js';
-import { named as refusalOf } from '../src/intake/words.js';
+import { named as refusalOf, say } from '../src/intake/words.js';
 import { namedImages, run, sourcePost } from './lib/intake.js';
 
 const site = Object.freeze({
@@ -693,8 +693,10 @@ const cases = {
 // What the seam says, which a test of its own holds (intake-images.test.js).
 const inSeam = new Set(['image-moving', 'image-kind', 'image-large', 'image-pointer', 'svg']);
 
-// The refusals and warnings the catalogues name, by the words' key in each area.
-const named = Object.keys(CATALOGUES.en).filter((name) => /^(?:refusal|warning)\./.test(name));
+// The refusals and warnings the catalogues name, by the words' key in each area: each text that
+// is no part of another, as `refusal.heading-level.short` is of `refusal.heading-level`.
+const partOf = (name) => PARTS.map((part) => `.${part}`).filter((end) => name.endsWith(end)).map((end) => name.slice(0, -end.length)).find((whole) => Object.hasOwn(CATALOGUES.en, whole));
+const named = Object.keys(CATALOGUES.en).filter((name) => /^(?:refusal|warning)\./.test(name) && partOf(name) === undefined);
 const nameOf = (key, kind) => `${kind}.${key}`;
 
 test('every refusal and warning of the catalogues has its case', () => {
@@ -731,6 +733,117 @@ for (const [key, [make, about, kind = 'refusal']] of Object.entries(cases)) {
     }
   });
 }
+
+// A refusal of the body check is told in three parts where there is room for them, in a block's
+// form: a short name of a few words, what is wrong, and what to do, each a text of the catalogues
+// by the refusal's name, `refusal.heading-level.short`, `….what` and `….how`, filled with the
+// refusal's values (ADR 0066). The one sentence stays what the command line, the build log and
+// the publish status say.
+const placeholdersOf = (words) => [...words.matchAll(/\{(\w+)\}/g)].map(([, one]) => one);
+
+// A refusal's three parts in each catalogue, held to their form: every placeholder a value the
+// refusal carries; a short name of a few words that begins with a capital or a value and ends
+// without a full stop; and what is wrong and what to do as sentences of their own.
+function assertToldInParts(found) {
+  for (const language of Object.keys(CATALOGUES)) {
+    const parts = partsIn(language, found);
+    assert.ok(parts, `${language} ${found.name} has no three parts`);
+    assert.deepEqual(Object.keys(parts), ['short', 'what', 'how']);
+    for (const part of PARTS) {
+      const words = CATALOGUES[language][`${found.name}.${part}`];
+      assert.deepEqual(placeholdersOf(words).filter((one) => !Object.hasOwn(found.values, one)), [], `${language} ${found.name}.${part}`);
+      assert.equal(typeof parts[part], 'string');
+      assert.doesNotMatch(parts[part], /undefined|\[object/, `${language} ${found.name}.${part}`);
+    }
+    const short = CATALOGUES[language][`${found.name}.short`];
+    assert.match(short, /^[\p{Lu}{‘”<:]/u, `${language} ${found.name}.short begins with a capital`);
+    assert.doesNotMatch(short, /[.;:]$/, `${language} ${found.name}.short`);
+    assert.ok(short.split(/\s+/).length <= 8, `${language} ${found.name}.short is a few words: ${short}`);
+    for (const part of ['what', 'how']) {
+      const words = CATALOGUES[language][`${found.name}.${part}`];
+      assert.match(words, /^[\p{Lu}{‘”]/u, `${language} ${found.name}.${part} begins with a capital`);
+      assert.match(words, /\.$/, `${language} ${found.name}.${part} ends its sentence`);
+    }
+  }
+}
+
+// What a body's image and its link to a document are refused for by what they name, as a field
+// that names the same is, and an address no embed can have: each stands on its block then.
+const alsoInBodies = {
+  'embed-address': () => refusalOf({ file: 'pages/x.md', reason: embedOf('https://[', rules).reason }),
+  'image-gone': () => run({ 'articles/aaaaaaaaaaaa.md': article({}, '![An image](/media/gone.png)'), 'settings.json': settled }, site, { images: () => null }).refusals[0],
+  'image-small': () => run({ 'articles/aaaaaaaaaaaa.md': article({}, '![An image](/media/a.png)'), 'settings.json': settled }, site, { images: namedImages({ width: 100, height: 100 }) }).refusals[0],
+  ...Object.fromEntries([
+    ['image-kind', { kind: say('about.image-format', { format: 'GIF' }) }],
+    ['image-moving', {}],
+    ['image-large', {}],
+    ['image-pointer', {}],
+    ['svg', { what: say('about.svg-script') }],
+  ].map(([key, values]) => [key, () => run({ 'articles/aaaaaaaaaaaa.md': article({}, '![An image](/media/a.png)'), 'settings.json': settled }, site, { images: () => ({ reason: say(`refusal.${key}`, values) }) }).refusals[0]])),
+  ...Object.fromEntries(Object.keys(cases).filter((key) => /^document-/.test(key)).map((key) => [key, () => {
+    const found = cases[key][0]().refusals.find((one) => one.name === `refusal.${key}`);
+    return { ...found, block: { path: '1', name: 'paragraph' } };
+  }])),
+};
+
+test('every refusal the body check gives is told in three parts, in British English and Swedish', () => {
+  const told = [];
+  for (const [key, [make, , kind = 'refusal']] of Object.entries(cases)) {
+    if (kind !== 'refusal') continue;
+    const found = make().refusals.find((one) => one.name === nameOf(key, kind));
+    if (!found?.block) continue;
+    assertToldInParts(found);
+    told.push(found.name);
+  }
+  for (const [key, make] of Object.entries(alsoInBodies)) {
+    const found = make();
+    assert.equal(found?.name, `refusal.${key}`);
+    if (key !== 'embed-address') assert.ok(found.block, `${key} stands on a block`);
+    assertToldInParts(found);
+    told.push(found.name);
+  }
+  assert.ok(told.length > 120, String(told.length));
+  // A text of three parts is a refusal's the body check gives, and no other's.
+  const parted = Object.keys(CATALOGUES.en).filter((name) => /^refusal\./.test(name) && partOf(name) !== undefined).map(partOf);
+  assert.deepEqual([...new Set(parted)].filter((name) => !told.includes(name)), [], 'parts of a refusal no body gives');
+  for (const name of new Set(parted)) assert.equal(parted.filter((one) => one === name).length, PARTS.length, name);
+});
+
+test('a link in a body to a document whose file is gone stands on its block, and is told in three parts', () => {
+  const { refusals } = withDocument({ documents: () => null, more: { 'reports/aaaaaaaaaaaa.md': sourcePost({ title: 'A report', slug: 'a-report', status: 'published' }, 'See [the report](konzilo:d0c000000001).') } });
+  assert.deepEqual(refusals.map((one) => [one.name, one.block]), [['refusal.document-original', { path: '1', name: 'paragraph' }]]);
+  assert.deepEqual(partsIn('en', refusals[0]), {
+    short: 'The document’s file is gone',
+    what: 'The file of the document Annual report, annual-report.pdf, is gone.',
+    how: 'Upload it again in the document library.',
+  });
+});
+
+test('a refusal that stands on no block, one in a site\'s own words and one by a name the catalogues lack have no three parts', () => {
+  const [status] = onePost({ status: 'perhaps' }).refusals;
+  assert.equal(partsIn('en', status), null);
+  assert.equal(partsIn('en', { reason: 'words of the site\'s own check' }), null);
+  assert.equal(partsIn('sv', { name: 'refusal.of-another-version', values: {} }), null);
+  assert.equal(partsIn('en', null), null);
+});
+
+test('a refusal in the body is told in three parts in each interface language, its one sentence as before', () => {
+  const [heading] = inArticle('# A title').refusals;
+  assert.deepEqual(partsIn('en', heading), {
+    short: 'Heading on level 1',
+    what: 'The heading is on level 1, which the site cannot publish: the post’s title is its level 1.',
+    how: 'Put the heading on a level from 2 to 6.',
+  });
+  assert.deepEqual(partsIn('sv', heading), {
+    short: 'Rubrik på nivå 1',
+    what: 'Rubriken är på nivå 1, som webbplatsen inte kan publicera: inläggets titel är dess nivå 1.',
+    how: 'Lägg rubriken på en nivå från 2 till 6.',
+  });
+  assert.equal(heading.reason, 'the site cannot publish a heading at level 1: the post’s title is its level 1; use a level from 2 to 6');
+  // The parts fill a value as the sentence does: a label by language, a list in the language's own words.
+  const [form] = inArticle('::form{name="order"}').refusals;
+  assert.equal(partsIn('sv', form).what, 'Webbplatsen har inget formulär som heter ”order”. Den har ”contact” och ”booking”.');
+});
 
 // A refusal or a warning that names a language names it as an editor meets it, in each interface
 // language, never by its tag.

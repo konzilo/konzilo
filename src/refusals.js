@@ -19,7 +19,7 @@
 // This module imports nothing but the catalogues, so that the editor's code in the
 // browser shows a refusal as the intake and the build write it.
 
-import { interfaceLanguageTag, labelIn, labelInPhrase, languageNameIn, SOURCE_LANGUAGE, text } from './catalogues.js';
+import { CATALOGUES, interfaceLanguageTag, labelIn, labelInPhrase, languageNameIn, SOURCE_LANGUAGE, text } from './catalogues.js';
 
 // A moment, `1 January 2026 at 09:00 CET`, named with its time zone, since the command line
 // is read on a server and the editor in a browser.
@@ -51,6 +51,21 @@ export function wordsIn(language, words) {
 
 // A refusal's or a warning's reason in a language: by its name and values, else its words.
 export const reasonIn = (language, about) => (typeof about?.name === 'string' ? wordsIn(language, about) : about?.reason ?? '');
+
+// The parts a refusal of the body check is told in where there is room for them, as in a
+// block's form: a short name of a few words, what is wrong, and what to do. Each is a text of
+// the catalogues by the refusal's name and the part's, `refusal.heading-level.short`.
+export const PARTS = Object.freeze(['short', 'what', 'how']);
+
+// A refusal in its three parts in a language, { short, what, how }, each filled with the
+// refusal's values as its one sentence is; or null where the catalogues have no parts by its
+// name, as for a refusal that stands on no block of a body, or where it has no name, as a
+// reason in a site's own words, which are shown as its one sentence is (reasonIn()).
+export function partsIn(language, about) {
+  const name = about?.name;
+  if (typeof name !== 'string' || !PARTS.every((part) => typeof CATALOGUES[SOURCE_LANGUAGE][`${name}.${part}`] === 'string')) return null;
+  return Object.fromEntries(PARTS.map((part) => [part, wordsIn(language, { name: `${name}.${part}`, values: about.values })]));
+}
 
 // What a refusal or a warning names within its post or file, in a language: the block, the
 // field, the entry, the setting, a dataset's row and column, and the line, each it has,
