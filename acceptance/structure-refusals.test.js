@@ -1,8 +1,9 @@
 // What the site refuses of a body, marked in the structure field's tree and told in the block's
 // form, in a site in Compose with the live preview, in each browser engine (ADR 0065): a refusal
 // about a setting is told under that setting's label with a button for each act, a button puts
-// it right, the row's mark goes and the count beside Save falls; the marks of the field add up
-// to the count; the tree's line and the page's are whole on the same selected block and dashed
+// it right, the row's mark goes and the count beside Save falls; the page's mark comes and goes
+// with the refusal though the page shows what it showed (ADR 0032); the marks of the field add
+// up to the count; the tree's line and the page's are whole on the same selected block and dashed
 // on the others; a press on the count brings the refused block into sight on the page; a refusal
 // about a heading within a component marks the heading's row, and the component the page marks;
 // and a reason the site's own check gives by name is told in the interface language, and one it
@@ -61,7 +62,8 @@ const CHECKS = `export function componentProblems(name, attributes, blocks) {
 const section = (words, setting = '') => `:::section${setting}\n\n${words}\n\n:::`;
 const LINES = Array.from({ length: 160 }, (_, at) => `Line ${at + 1}.`);
 // A canvas the site takes, whose second section is long enough for the page to scroll; then the
-// same with a setting the site does not take on its first section and on its last.
+// same with a setting the site does not take on its first section and on its last, each drawn as
+// it last went through, so that the page shows what it showed.
 const body = (first, last) => [section('## The first\n\nFirst words.', first), section(['## The long one', ...LINES].join('\n\n')), section('## The last\n\nLast words.', last)].join('\n\n');
 const TAKEN = body('{surface="raised"}', '');
 const REFUSED = body('{surface="loud"}', '{surface="odd"}');
@@ -217,29 +219,29 @@ describe('a refused block in the structure field\'s tree', () => {
         const surface = last.locator('> .konzilo-tree-form label[data-setting="surface"] select');
         assert.deepEqual([await surface.inputValue(), await surface.getAttribute('aria-invalid')], ['odd', 'true']);
 
-        // A button puts it right: the row's mark goes, the count falls, and the page draws the
-        // section as it now is.
-        await act(last, 'Change Surface to raised').click();
+        // A button puts it right: the row's mark goes, the count falls, and so does the page's
+        // mark, though the page shows the section as it did, drawn as it last went through.
+        await act(last, 'Take out the setting Surface').click();
         await counts('1 problem on the page');
         await markOf(last).waitFor({ state: 'detached', timeout: ON_THE_PAGE });
         assert.equal(await lineOf(last), null);
         assert.equal(await last.getAttribute('data-selected'), 'true', 'the block stays selected, in its blue');
-        assert.equal(await surface.inputValue(), 'raised');
+        assert.equal(await surface.inputValue(), 'page');
         assert.equal(await markedInField(), 1);
         await marked(frameOf(page), [['0', '1 problem', 'dashed']]);
-        await until(async () => assert.equal(await frameOf(page).locator('[data-konzilo-block="2"]').getAttribute('data-surface'), 'raised'));
 
-        // The other is put right by taking the setting out, and the body is written as the tree
-        // writes it.
+        // The other is put right by one of its setting's values, and the body is written as the
+        // tree writes it.
         const first = rows().nth(0);
         await nameOf(first).click();
         await until(async () => assert.deepEqual(await lineOf(first), WHOLE));
         await marked(frameOf(page), [['0', '1 problem', 'solid']]);
-        await act(first, 'Take out the setting Surface').click();
+        await act(first, 'Change Surface to raised').click();
         await noCount();
         await marked(frameOf(page), []);
         assert.equal(await tree().locator('.konzilo-tree-mark, li[data-refused]').count(), 0);
-        assert.equal(await written(), body('', '{surface="raised"}'));
+        assert.equal(await frameOf(page).locator('[data-konzilo-block="0"]').getAttribute('data-surface'), 'raised');
+        assert.equal(await written(), TAKEN);
         assert.equal(await paneOf(page).getByRole('alert').count(), 0, 'no note above the page');
       }, { timeout: 600_000 });
 
