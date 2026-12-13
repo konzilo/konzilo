@@ -622,6 +622,32 @@ describe('the runs', () => {
       assert.equal(preview.at('/pages/new-one/').marked, undefined);
     });
 
+    test('is not drawn where drawing it breaks, which is told of, and stands refused as written', async () => {
+      const warned = [];
+      const preview = previewRunner({
+        site: described,
+        content,
+        now: () => new Date(moment),
+        images: async () => namedImages(),
+        source: { refresh: async () => {}, head: () => 'a-commit', files: () => [], originals: () => [] },
+        // A check of the site's own that breaks on what stands in for a block.
+        components: (name, values, blocks) => {
+          if (JSON.stringify(blocks).includes(STAND_IN)) throw new Error('the check broke');
+          return [];
+        },
+        warn: (message) => warned.push(message),
+      });
+      await preview.take({ path, fields: { title: 'New one', body: 'Words.' } });
+      await preview.show(null);
+      const before = read(path);
+      const shown = await preview.take({ path, fields: { title: 'New one', body: '::::section\n\n:::section{surface="dark"}\n:::\n\n::::' } });
+      assert.deepEqual(shown.refusals.map(({ block }) => block.path), ['1.1']);
+      assert.equal(shown.marked, undefined);
+      assert.ok(warned.some((message) => /could not draw .* the check broke/.test(message)), JSON.stringify(warned));
+      await preview.show(null);
+      assert.equal(read(path), before);
+    });
+
     // What stands in for a refused block is the live preview's alone: the build and a share link's
     // build read the source as it is saved, and refuse the post as before.
     test('is refused by a build of the same source, and by a share link\'s, with nothing stood in for', async () => {

@@ -485,6 +485,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
           Object.assign(drafts.get(path), { drawn: body, marked: [] });
           return asWritten;
         }
+        // Should drawing it break, the draft stands as written, as one that cannot be drawn does.
         let around = null;
         const stoodIn = await drawnAround({
           body,
@@ -495,6 +496,10 @@ export function previewRunner({ site: described, source, content, adminHost = nu
             around = await answered(shown);
             return around.refusals;
           },
+        }).catch((error) => {
+          warn(`The preview could not draw a refused draft with its blocks marked, and shows its last good page: ${error.message}`);
+          around = {};
+          return { body: null, marked: [], refusals: asWritten.refusals };
         });
         // Not drawn so: the draft stands as written, refused, and its last good page stays.
         if (stoodIn.body === null) return { ...(around === null ? asWritten : await answered(body)), refusals: stoodIn.refusals };
