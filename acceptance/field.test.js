@@ -4486,6 +4486,64 @@ describe('the structure field\'s form, in every engine', () => {
   }
 });
 
+// The structure field's top, its search, its choice of view and the line that says where one is,
+// stays in sight while Sveltia's form is scrolled: at the very top of what scrolls, so that no row
+// shows above it, and over the rows that pass under it.
+describe('the structure field\'s top in Sveltia\'s form', () => {
+  const BODY = Array.from({ length: 60 }, (_, at) => (at % 5 === 0 ? `## Heading ${at}` : `Paragraph ${at}`)).join('\n\n');
+
+  for (const [name, engine] of Object.entries(ENGINES)) {
+    test(`stays at the top of what scrolls, with no gap above it for a row to show in, in ${name}`, async () => {
+      const declared = JSON.parse(readFileSync(join(core, 'site-template/files/site-description.json'), 'utf8'));
+      declared.types.landing = { label: 'Landing', plural: 'Landings', collection: 'landings', address: '/landings/{slug}/', elements: ['paragraph', 'heading', 'list'], editor: 'structure', fields: {} };
+      const config = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
+      const site = await openFieldPage({ engine, config: { ...config, backend: { name: 'test-repo' } } });
+      try {
+        for (const [width, height] of [[1600, 900], [1024, 768]]) {
+          const { page, seen } = await site.newPage({ viewport: { width, height } });
+          await page.getByRole('button', { name: 'Work with Test Repository' }).click();
+          await page.getByText('Landings', { exact: true }).first().click();
+          await page.getByRole('button', { name: 'Create New Entry' }).first().click();
+          const tree = page.locator('.konzilo-tree-host').first();
+          await tree.locator('.konzilo-tree-modes button').nth(1).click();
+          await tree.locator('.konzilo-tree-source').fill(BODY);
+          await tree.locator('.konzilo-tree-modes button').nth(0).click();
+          await tree.locator('.konzilo-tree-tree > li').nth(59).waitFor();
+          const stands = await page.evaluate(async () => {
+            const top = document.querySelector('.konzilo-tree-top');
+            const scrolls = (one) => /auto|scroll/.test(getComputedStyle(one).overflowY) && one.scrollHeight > one.clientHeight;
+            let scroller = top.parentElement;
+            while (scroller && !scrolls(scroller)) scroller = scroller.parentElement;
+            const rows = [...document.querySelectorAll('.konzilo-tree-tree > li')];
+            rows[30].scrollIntoView({ block: 'center' });
+            await new Promise((resolve) => {
+              requestAnimationFrame(() => requestAnimationFrame(resolve));
+            });
+            const { top: at, bottom, left, width: wide } = top.getBoundingClientRect();
+            return {
+              scrolled: scroller.scrollTop,
+              gap: at - (scroller.getBoundingClientRect().top + scroller.clientTop),
+              under: rows.filter((row) => row.getBoundingClientRect().top < bottom && row.getBoundingClientRect().bottom > at).length,
+              over: top.contains(document.elementFromPoint(left + wide / 2, at + 2)),
+              background: getComputedStyle(top).backgroundColor,
+            };
+          });
+          const where = `${width} × ${height}`;
+          assert.ok(stands.scrolled > 0, `${where}: the form is scrolled`);
+          assert.ok(Math.abs(stands.gap) < 1, `${where}: ${stands.gap} px between the top of what scrolls and the field's top`);
+          assert.ok(stands.under > 0, `${where}: rows pass under it`);
+          assert.ok(stands.over, `${where}: and it stands over them`);
+          assert.doesNotMatch(stands.background, /transparent|, 0\)$/, `${where}: with a ground that hides them`);
+          assert.deepEqual(seen.errors, []);
+          await page.context().close();
+        }
+      } finally {
+        await site.close();
+      }
+    });
+  }
+});
+
 // A drag is the browser's own doing, and each has its own idea of it.
 describe('an image in a gallery', () => {
   for (const [name, engine] of Object.entries(ENGINES)) {
