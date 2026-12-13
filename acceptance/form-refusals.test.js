@@ -21,8 +21,8 @@ const WITHIN = 30_000;
 const SITES_OWN = 'A section needs a heading of its own.';
 const LOUD = 'the site cannot publish the setting ‘surface’ with the value ‘loud’; choose another';
 const stopped = (n) => (n === 1
-  ? '1 problem on the page, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problem right, or choose the status Draft to save it as a draft. What to change:'
-  : `${n} problems on the page, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problems right, or choose the status Draft to save it as a draft. What to change:`);
+  ? 'The page has 1 problem, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problem right, or choose the status Draft to save it as a draft. What to change:'
+  : `The page has ${n} problems, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problems right, or choose the status Draft to save it as a draft. What to change:`);
 
 // A body with two sections, each with a setting the site does not take, and text between them.
 const TWO_REFUSED = ['Before.', ':::section{surface="loud"}', '## The first', 'Text in the first.', ':::', 'Between.', ':::section{surface="odd"}', '## The second', ':::'].join('\n\n');

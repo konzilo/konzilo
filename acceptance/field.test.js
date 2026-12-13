@@ -4102,7 +4102,7 @@ describe('the body field in Sveltia, on a site in two languages', () => {
     await page.getByRole('radio', { name: 'Published' }).last().click();
     await save().click();
     const dialog = page.getByRole('alertdialog');
-    await dialog.getByText('1 problem on the page, so the site cannot publish it, and nothing has been saved').waitFor();
+    await dialog.getByText('The page has 1 problem, so the site cannot publish it, and nothing has been saved').waitFor();
     await dialog.getByText('English (UK): Block 1: the site cannot publish a heading at level 1').waitFor();
     assert.equal(await dialog.getByText('Please try again later').count(), 0);
     await dialog.getByRole('button', { name: 'OK' }).click();

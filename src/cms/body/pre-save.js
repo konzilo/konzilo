@@ -3,7 +3,7 @@
 // to each, and where the preview gives none, the intake's own check in the browser, the early
 // check. A post whose status is a draft is saved whatever its page's refusals. One published or
 // scheduled is stopped while its page has any: a thrown error stops the save, with how many there
-// are in the count's words, how to go on, and each refusal in the interface language, each named
+// are, how to go on, and each refusal in the interface language, each named
 // by its language on a site in several, the main language's too, and the draft stays in the form.
 // On such a site each language has a status of its own, and only a language that is published or
 // scheduled stops the save. The intake remains the check that counts, so a check that could not
