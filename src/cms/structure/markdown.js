@@ -11,7 +11,7 @@ import { blockLines } from './block-lines.js';
 // How far in each level's line stands from the one round it, and the first from the edge, in px.
 const STEP = 9;
 const EDGE = 6;
-// The room between the innermost line and the text.
+// How wide the gutter is beside its levels' steps.
 const ROOM = 14;
 
 const WRAP = 'konzilo.markdown-wrap';
@@ -48,8 +48,8 @@ const div = (className, attrs = {}) => {
 // What a field scrolls in: the nearest element round it that scrolls up and down, a pane of
 // Sveltia's form, else null, for the window.
 function scrollerOf(element) {
-  for (let at = element.parentElement; at && at !== document.documentElement; at = at.parentElement) {
-    if (/^(auto|scroll|overlay)$/.test(getComputedStyle(at).overflowY) && at !== document.body) return at;
+  for (let at = element.parentElement; at && at !== document.body; at = at.parentElement) {
+    if (/^(auto|scroll|overlay)$/.test(getComputedStyle(at).overflowY)) return at;
   }
   return null;
 }
