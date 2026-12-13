@@ -1,0 +1,174 @@
+/* PROTOTYPE, throwaway. The page round the field, Sveltia's colours as the field asks for them,
+   which no Sveltia gives here, and the marks. */
+:root {
+  --sui-font-family-default: system-ui, sans-serif;
+  --sui-primary-foreground-color: #1c1c1c;
+  --sui-primary-background-color: #fff;
+  --sui-secondary-foreground-color: #5f6368;
+  --sui-secondary-background-color: #f6f7f8;
+  --sui-tertiary-background-color: #ececec;
+  --sui-secondary-border-color: #dcdfe3;
+  --sui-control-border-color: #b4b9c0;
+  --sui-control-background-color: #fff;
+  --sui-control-foreground-color: #1c1c1c;
+  --sui-hover-background-color: rgb(0 0 0 / 0.05);
+  --sui-active-background-color: rgb(0 0 0 / 0.1);
+  --sui-selected-background-color: #e3f0ff;
+  --sui-warning-background-color: #fff3cd;
+  --sui-warning-foreground-color: #3d2f00;
+  --sui-focus-ring-color: #4d9fff;
+  --kp-red: #c53030;
+  --kp-red-text: #a12424;
+  --kp-red-tint: #fff5f3;
+}
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; font: 14px/1.4 system-ui, sans-serif; color: #1c1c1c; background: #fff; }
+.kp-top { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid #d8dce3; background: #f4f5f7; }
+.kp-chip { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #e3e6ea; color: #3c4043; }
+.kp-grow { flex: 1; }
+.kp-save, .kp-draft { border: 1px solid #1565c0; border-radius: 6px; background: #1565c0; color: #fff; font: inherit; font-weight: 600; padding: 6px 16px; }
+.kp-draft { background: #fff; color: #1565c0; }
+.kp-save:disabled { border-color: #c9ced6; background: #e3e6ea; color: #8a9099; cursor: not-allowed; }
+.kp-faults { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--kp-red); border-radius: 6px; background: var(--kp-red-tint); color: var(--kp-red-text); font: inherit; font-weight: 600; padding: 6px 12px 6px 9px; cursor: pointer; }
+.kp-faults[hidden] { display: none; }
+/* A block folded away is its row alone: its settings and what the prototype says of its faults
+   go with what it holds. The real field keeps a selected block's settings in sight. */
+.konzilo-tree-box:has(> .konzilo-tree-row > .konzilo-tree-caret[aria-expanded="false"]) > :is(.konzilo-tree-form, .konzilo-tree-add, .kp-form-words) { display: none; }
+.kp-panes { flex: 1; min-height: 0; display: flex; }
+.kp-form { flex: 0 0 min(560px, 44vw); min-width: 0; overflow: auto; overflow-anchor: none; box-sizing: border-box; padding: 0 18px 96px; border-right: 1px solid #d8dce3; }
+.kp-label { padding-top: 12px; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: #5f6368; }
+.kp-preview { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.kp-pane { position: relative; flex: 1; min-height: 0; overflow: clip; background: #fff; }
+.kp-pane iframe { display: block; border: 0; transform-origin: 0 0; background: #fff; }
+.kp-stale { margin: 0; padding: 8px 12px; background: #23272e; color: #fff; font-size: 13px; }
+
+/* The prototype's own bar: nothing of the design being judged. */
+.kp-switcher { position: fixed; left: 50%; bottom: 14px; z-index: 100; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: #23272e; color: #fff; box-shadow: 0 6px 24px rgb(0 0 0 / 0.35); font-size: 13px; white-space: nowrap; }
+.kp-switcher button { width: 30px; height: 30px; border: 0; border-radius: 50%; background: #3a404a; color: #fff; font-size: 16px; cursor: pointer; }
+.kp-switcher button:hover { background: #505866; }
+.kp-switcher select { max-width: 190px; height: 30px; border: 0; border-radius: 15px; padding: 0 10px; background: #3a404a; color: #fff; font: inherit; }
+.kp-note, .kp-caption { color: #aab2bf; }
+
+/* A block that has a fault, and the component the page marks for it: a dashed red line, as the
+   page has, and a whole one, in place of the blue of a selected block, while it is selected. */
+.konzilo-tree-box:is(.kp-bad, .kp-outer) { border-color: transparent; box-shadow: none; outline: 2px dashed var(--kp-red); outline-offset: -2px; }
+.konzilo-tree-box:is(.kp-bad, .kp-outer)[data-selected="true"] { border-color: transparent; outline-style: solid; box-shadow: 0 0 0 4px rgb(197 48 48 / 0.22); }
+.konzilo-tree-leaf.kp-bad { border-radius: 6px; outline: 2px dashed var(--kp-red); outline-offset: -2px; }
+.konzilo-tree-leaf.kp-bad[data-selected="true"] { outline-style: solid; }
+.konzilo-tree-leaf.kp-bad[data-selected="true"] > .konzilo-tree-row { box-shadow: none; }
+.konzilo-tree-leaf.kp-bad > .kp-form-words { margin: 4px 10px 10px; }
+.kp-bad > .konzilo-tree-row .konzilo-tree-type { color: var(--kp-red-text); }
+.kp-mark { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 5px; background: none; padding: 0; cursor: help; }
+.kp-mark:hover, .kp-mark:focus-visible { background: #ffe1dc; }
+.kp-mark:has(> .kp-count) { width: auto; gap: 3px; padding: 0 6px 0 5px; }
+.kp-count { color: var(--kp-red-text); font: 600 12px/1 system-ui, sans-serif; }
+.kp-tip { display: none; position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; width: 300px; padding: 10px 12px; border-radius: 6px; background: #1c1c1c; color: #fff; font: 400 13px/1.45 system-ui, sans-serif; letter-spacing: 0; text-transform: none; white-space: normal; text-align: left; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); }
+.kp-mark:hover .kp-tip, .kp-mark:focus .kp-tip { display: block; }
+.kp-words { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.kp-words li:not(:only-child) { padding-left: 12px; position: relative; }
+.kp-words li:not(:only-child)::before { content: '•'; position: absolute; left: 0; }
+
+/* The frame gone to, lit for a moment. */
+@keyframes kp-glow {
+  0%, 50%, 100% { box-shadow: 0 0 0 4px rgb(197 48 48 / 0.22); }
+  25%, 75% { box-shadow: 0 0 0 4px var(--kp-red), 0 0 22px 8px rgb(197 48 48 / 0.6); }
+}
+.konzilo-tree-box:is(.kp-bad, .kp-outer).kp-glow, .konzilo-tree-box:is(.kp-bad, .kp-outer).kp-glow[data-selected="true"] { animation: kp-glow 1.8s ease-in-out 1; }
+@keyframes kp-glow-leaf {
+  0%, 50%, 100% { box-shadow: none; }
+  25%, 75% { box-shadow: 0 0 22px 8px rgb(197 48 48 / 0.6); }
+}
+.konzilo-tree-leaf.kp-bad.kp-glow { animation: kp-glow-leaf 1.8s ease-in-out 1; }
+
+/* In the small form. */
+.konzilo-tree-form label.kp-field-bad { color: var(--kp-red-text); }
+.konzilo-tree-form label.kp-field-bad select, .konzilo-tree-form label.kp-field-bad textarea { border: 2px solid var(--kp-red); background: var(--kp-red-tint); }
+.kp-field-words { margin-top: -4px; padding: 8px 10px; border-left: 3px solid var(--kp-red); border-radius: 0 6px 6px 0; background: var(--kp-red-tint); font-size: 13px; }
+.kp-field-words p, .kp-form-words p, .kp-status p { margin: 0; }
+.kp-form-words { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--kp-red); border-radius: 6px; background: var(--kp-red-tint); font-size: 13px; }
+.kp-form-words > svg { flex: none; margin-top: 1px; }
+.kp-form-words > div { display: grid; gap: 12px; }
+.kp-full { display: grid; gap: 4px; color: var(--sui-primary-foreground-color); }
+.kp-full > strong { color: var(--kp-red-text); }
+.kp-full p { margin: 0; }
+.kp-quiet { color: var(--sui-secondary-foreground-color); font-size: 12px; }
+.kp-fixes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.kp-fixes button, .kp-list button { border: 1px solid var(--kp-red); border-radius: 5px; background: #fff; color: var(--kp-red-text); font: inherit; font-size: 13px; padding: 3px 10px; cursor: pointer; }
+.kp-fixes button:hover, .kp-list button:hover { background: #ffe1dc; }
+
+/* A: the list above the field. */
+
+/* The Markdown: beside it a margin (B), or behind it a copy that carries the marks (C). */
+.kp-md { position: relative; margin-top: 8px; }
+.kp-md > textarea.konzilo-tree-source { margin-top: 0; }
+/* The Markdown: a line down the side of each directive. */
+.kp-md-guides { display: flex; }
+.kp-guides { position: relative; flex: 0 0 24px; overflow: hidden; border: 1px solid var(--sui-control-border-color); border-right: 0; border-radius: 6px 0 0 6px; background: var(--sui-control-background-color); }
+.kp-guides-inner { position: absolute; inset: 0 0 auto; }
+.kp-rule { position: absolute; right: 0; box-sizing: border-box; padding: 0; background: none; border: solid #c3c8d0; border-width: 1.5px 0 1.5px 1.5px; border-radius: 4px 0 0 4px; cursor: pointer; }
+.kp-rule[data-bad] { border-color: var(--kp-red); border-style: dashed; border-width: 2px 0 2px 2px; }
+.kp-rule[data-now] { border-color: #1565c0; border-style: solid; border-width: 2px 0 2px 2px; }
+.kp-rule[data-bad][data-now] { border-color: var(--kp-red); }
+.kp-md-text { position: relative; flex: 1; min-width: 0; display: flex; }
+.kp-md-text > textarea.konzilo-tree-source { flex: 1; min-width: 0; position: relative; margin-top: 0; border-left-color: transparent; border-radius: 0 6px 6px 0; background: transparent; }
+/* The blue here says which directive the caret is in, so the textarea has no blue of its own. */
+.kp-md-text > textarea.konzilo-tree-source:focus { outline: none; box-shadow: none; border-color: var(--sui-control-border-color); border-left-color: transparent; }
+/* Bands of colour behind the lines, placed by where each line begins. */
+/* A line longer than the field is wide goes on on the next row, where that is chosen. The ruler
+   is a copy of the text that is never seen, from which only where each line begins is read. */
+.kp-wrap textarea.konzilo-tree-source { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: hidden; }
+.kp-ruler { position: absolute; top: 0; left: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; box-sizing: border-box; padding: 0 10px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+.kp-wrap-choice { flex: none; display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; color: var(--sui-control-foreground-color); font: inherit; padding: 5px 2px; cursor: pointer; }
+.kp-wrap-track { position: relative; width: 30px; height: 18px; border-radius: 999px; background: #9aa0a6; transition: background 0.15s; }
+.kp-wrap-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.3); transition: transform 0.15s; }
+.kp-wrap-choice[aria-checked="true"] .kp-wrap-track { background: #1565c0; }
+.kp-wrap-choice[aria-checked="true"] .kp-wrap-track::after { transform: translateX(12px); }
+.kp-wrap-choice:focus-visible { outline: 2px solid #1565c0; outline-offset: 2px; border-radius: 6px; }
+.kp-bands { position: absolute; inset: 0; overflow: hidden; border-radius: 0 6px 6px 0; background: var(--sui-control-background-color); }
+.kp-bands > div { position: absolute; inset: 0 0 auto; }
+.kp-band { position: absolute; left: 0; right: 0; }
+.kp-band[data-now] { background: rgb(21 101 192 / 0.12); }
+.kp-band[data-bad] { background: rgb(197 48 48 / 0.10); }
+.kp-band[data-bad][data-now] { background: rgb(197 48 48 / 0.2); }
+.kp-band[data-fault] { background: rgb(197 48 48 / 0.10); box-shadow: inset 3px 0 0 var(--kp-red); }
+/* The Markdown fills the pane, in both directions, and cannot be dragged to another size: what
+   is told under it takes its room from the text, and no more than it needs. */
+.kp-form:has(textarea.konzilo-tree-source) { display: flex; flex-direction: column; }
+.kp-form:has(textarea.konzilo-tree-source) > .kp-field, .kp-form:has(textarea.konzilo-tree-source) .konzilo-tree { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.kp-form:has(textarea.konzilo-tree-source) > .kp-field { min-height: 320px; }
+.kp-form textarea.konzilo-tree-source { resize: none; min-height: 0; }
+.konzilo-tree > .kp-md, .konzilo-tree > textarea.konzilo-tree-source { flex: 1; min-height: 120px; }
+.kp-form:has(textarea.konzilo-tree-source) .konzilo-tree-top, .kp-form:has(textarea.konzilo-tree-source) .konzilo-tree-hint { flex: none; }
+.kp-form:has(textarea.konzilo-tree-source) .kp-status { position: static; flex: none; max-height: 50%; box-shadow: none; }
+.kp-status { position: sticky; bottom: 60px; z-index: 2; max-height: 42vh; overflow: auto; margin-top: 8px; display: grid; gap: 8px; font-size: 13px; background: var(--sui-primary-background-color); box-shadow: 0 -8px 12px -6px rgb(0 0 0 / 0.18); border-radius: 6px; }
+.kp-status:empty { display: none; }
+.kp-status-words { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--kp-red); border-radius: 6px; background: var(--kp-red-tint); }
+.kp-status-words > svg { flex: none; margin-top: 1px; }
+.kp-status-words > div { display: grid; gap: 10px; }
+.kp-link { border: 0; background: none; padding: 0 6px 0 0; font: inherit; color: #1565c0; cursor: pointer; text-decoration: underline; }
+
+/* Comments on the prototype: its own, in a colour nothing else here has. */
+.kc-aiming, .kc-aiming * { cursor: crosshair !important; }
+.kc-hover { position: fixed; z-index: 90; pointer-events: none; outline: 2px solid #6b3fd4; background: rgb(107 63 212 / 0.12); border-radius: 2px; }
+.kc-pins { position: fixed; inset: 0; z-index: 91; pointer-events: none; }
+.kc-pin { position: absolute; pointer-events: auto; width: 24px; height: 24px; margin: -24px 0 0 0; padding: 0; border: 2px solid #fff; border-radius: 50% 50% 50% 0; background: #6b3fd4; color: #fff; font: 700 12px/1 system-ui, sans-serif; cursor: pointer; box-shadow: 0 2px 6px rgb(0 0 0 / 0.35); }
+.kc-pin[hidden] { display: none; }
+.kc-pop { position: fixed; z-index: 110; width: 300px; box-sizing: border-box; display: grid; gap: 8px; padding: 12px; border-radius: 8px; border: 2px solid #6b3fd4; background: #fff; box-shadow: 0 8px 28px rgb(0 0 0 / 0.3); font-size: 13px; }
+.kc-pop p { margin: 0; color: #5f6368; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kc-pop textarea { box-sizing: border-box; width: 100%; padding: 6px 8px; border: 1px solid #b4b9c0; border-radius: 5px; font: inherit; resize: vertical; }
+.kc-pop > div { display: flex; gap: 6px; }
+.kc-pop button, .kc-panel button { border: 1px solid #b4b9c0; border-radius: 5px; background: #fff; color: #1c1c1c; font: inherit; padding: 4px 10px; cursor: pointer; }
+.kc-pop button.kc-main { border-color: #6b3fd4; background: #6b3fd4; color: #fff; font-weight: 600; }
+.kc-pop button.kc-remove { margin-left: auto; color: #a12424; }
+.kp-switcher button.kc-open { width: auto; height: 30px; padding: 0 12px; border-radius: 15px; background: #6b3fd4; font-size: 13px; font-weight: 600; }
+.kp-switcher button.kc-open:hover { background: #7d55dd; }
+.kc-panel { position: fixed; z-index: 100; left: 50%; bottom: 64px; transform: translateX(-50%); width: min(520px, 92vw); max-height: 55vh; overflow: auto; box-sizing: border-box; padding: 12px; border-radius: 10px; border: 2px solid #6b3fd4; background: #fff; box-shadow: 0 8px 28px rgb(0 0 0 / 0.3); font-size: 13px; }
+.kc-panel ul { margin: 0 0 8px; padding: 0; list-style: none; display: grid; gap: 10px; }
+.kc-panel li { display: flex; gap: 10px; align-items: flex-start; }
+.kc-panel li > div { flex: 1; min-width: 0; }
+.kc-panel p { margin: 2px 0 0; white-space: pre-wrap; }
+.kc-panel .kc-quiet { margin: 0; color: #5f6368; font-size: 12px; }
+.kc-panel button.kc-number { flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50% 50% 50% 0; background: #6b3fd4; color: #fff; font-weight: 700; }
+.kc-panel button.kc-remove { flex: none; border: 0; padding: 0 6px; font-size: 18px; line-height: 1; color: #5f6368; }
+.kc-panel li[data-answered="true"] button.kc-number { background: #9aa0a6; }
+.kc-panel p.kc-answer { color: #5f6368; padding-left: 10px; border-left: 2px solid #6b3fd4; margin-top: 4px; }

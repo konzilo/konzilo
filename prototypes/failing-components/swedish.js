@@ -1,0 +1,78 @@
+// PROTOTYPE, throwaway. The prototype's Swedish, as a catalogue would hold it: its own texts,
+// Swedish labels for the design system's components and their settings, which the demo's site
+// description does not give. faults.js tells the faults.
+
+const TEXTS = {
+  'chrome.title': 'Startsida',
+  'chrome.note': 'Prototyp: felande komponenter',
+  'chrome.plant': 'Lägg in ett testfel …',
+  'chrome.plantHelp': 'Lägger in ett färdigt fel i sidans text, så att du slipper skriva ett själv. ”Återställ sidan” tar bort alla.',
+  'chrome.reset': 'Återställ sidan',
+  'chrome.draft': 'Spara utkast',
+  'chrome.publish': 'Publicera',
+  'chrome.noPublish': 'Sidan går inte att publicera förrän felen är rättade. Den går att spara som utkast.',
+  'chrome.faults.one': '1 fel på sidan',
+  'chrome.faults.many': '{n} fel på sidan',
+  'chrome.nextFault': 'Visa nästa fel',
+  'chrome.stale': 'Prototypen ritar inte om sidan: förhandsvisningen visar startsidan som den såg ut från början.',
+  'chrome.checkFailed': 'Kontrollen gick inte att köra: {reason}',
+  'plant.cards': 'Befintlig komponent: korten får en typ som inte finns',
+  'plant.section': 'Befintlig komponent: sektionen får en okänd inställning',
+  'plant.actions': 'Liten komponent i en annan: två huvudknappar i inledningen',
+  'plant.cta': 'Ny komponent: en uppmaning utan rubrik och knappar',
+  'list.one': 'Sidan kan inte publiceras än: en komponent har fel',
+  'list.many': 'Sidan kan inte publiceras än: {n} komponenter har fel',
+  'list.count': '{n} fel',
+  'fault.how': 'Gör så här:',
+  'fault.writtenAs': 'I texten står inställningen som {written}.',
+  'fault.inMarkdown': 'Ändra {written} till {values}, eller ta bort den.',
+  'fault.removeInMarkdown': 'Ta bort {written} från raden.',
+  'list.show': 'Visa',
+  'place.page': 'Sida',
+  'place.line': 'rad {line}',
+  'tree.within': 'Felet finns längre in, i {label}. Öppna för att se det.',
+  'tree.problem': 'Fel i {label}',
+  'fix.heading': 'Lägg till en rubrik',
+  'fix.unset': 'Ta bort inställningen {label}',
+  'fix.set': 'Ändra {label} till {value}',
+  'fix.level2': 'Gör om till nivå 2',
+  'fix.toParagraph': 'Gör om till ett stycke',
+  'fix.remove': 'Ta bort {block}',
+  'fix.ownSection': 'Flytta till en egen sektion',
+  'fix.list': 'Lägg till en lista',
+  'fix.newItem': 'Ny punkt',
+  'fix.oneMain': 'Behåll bara den första som huvudknapp',
+  'fix.actions': 'Lägg till knappar',
+  'fix.newHeading': 'Ny rubrik',
+  'fix.newAction': 'Ny knapp',
+  'markdown.wrap': 'Radbrytning',
+  'markdown.wrapHelp': 'Långa rader fortsätter på nästa rad i stället för att fortsätta utanför fältet. Texten i sig ändras inte.',
+  'markdown.none': 'Raden du står på har inget fel.',
+  'markdown.summary': 'Fel på:',
+  'markdown.here': 'Rad {line}, {label}',
+  'faults.one': '1 fel',
+  'faults.many': '{n} fel',
+  'preview.newLabel': 'Ny komponent: {label}',
+  'preview.hint': 'Klicka för att se felet i redigeraren',
+  'comment.hint': '⌥-klicka för att kommentera',
+  'comment.count': 'Kommentarer ({n})',
+  'comment.new': 'Kommentar till det här',
+  'comment.placeholder': 'Vad känns inte rätt?',
+  'comment.save': 'Spara',
+  'comment.cancel': 'Avbryt',
+  'comment.remove': 'Ta bort',
+  'comment.answer': 'Svar:',
+  'comment.none': 'Inga kommentarer än. Håll ner ⌥ (Option) och klicka på det du vill kommentera.',
+  'comment.editor': 'Redigeraren',
+  'comment.preview': 'Förhandsvisningen',
+  'comment.saved': 'Kommentarerna sparas i comments.json i prototypens mapp.',
+};
+
+export const say = (name, values = {}) => (TEXTS[name] ?? name).replace(/\{([a-z]+)\}/gi, (whole, key) => (key in values ? String(values[key]) : whole));
+
+export const COMPONENT_LABELS = { hero: 'Inledning', section: 'Sektion', aside: 'Faktaruta', list: 'Formaterad lista', cards: 'Kort', accordion: 'Dragspel', tabs: 'Flikar', toc: 'Innehållsförteckning', choice: 'Val', eyebrow: 'Överrad', small: 'Finstilt', breadcrumbs: 'Brödsmulor' };
+export const ATTRIBUTE_LABELS = { surface: 'Yta', type: 'Typ', markers: 'Markörer', anchor: 'Ankare', picture: 'Bild', symbol: 'Symbol', align: 'Justering', body: 'Innehåll', first: 'Första punkten', expand: 'Öppna samtidigt', colors: 'Färger', columns: 'Kolumner', height: 'Höjd', logoColors: 'Logotypens färger' };
+export const KIND_LABELS = { heading: 'Rubrik', paragraph: 'Stycke', list: 'Lista', item: 'Punkt', image: 'Bild', gallery: 'Galleri', embed: 'Inbäddning', quote: 'Citat', other: 'Html' };
+
+const hasHeading = (node) => node.children.some((child) => child.kind === 'heading' && child.level === 2);
+const hasActions = (node) => node.children.some((child) => child.kind === 'container' && child.name === 'list' && child.attrs.type === 'actions');
