@@ -1,0 +1,50 @@
+// The check before a save (ADR 0097): a post whose status is a draft is saved whatever its page's
+// refusals, and one published or scheduled is stopped while its page has any, with the count's
+// words, how to go on, and each refusal. It goes by the editor's one list of refusals as the
+// bodies stand at Save: the live preview's answer, a site's own reasons among them, and the early
+// check's alone where the preview gives none.
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { refusalAtSave } from '../src/cms/body/pre-save.js';
+import { refusalsList } from '../src/cms/form-refusals/list.js';
+
+// An entry as Sveltia hands one to `preSave`: its own data, the main language's unless it has no
+// file, at `path`, and each other language's under `i18n`.
+const entry = ({ path = 'pages/a1b2c3d4e5f6.md', status, body, others = {} }) => {
+  const held = { path, data: { status, body }, i18n: new Map(Object.entries(others).map(([locale, data]) => [locale, { get: (key) => (key === 'data' ? data : undefined) }])) };
+  return { get: (key) => held[key] };
+};
+const body = { elements: ['paragraph'], forms: [], editable: {} };
+const I18N = { default_locale: 'en-GB', locales: ['en-GB', 'sv-SE'] };
+const HEADING = 'this kind of post cannot hold a heading; take it out, or ask the site’s developer to allow it';
+const ONE = '1 problem on the page, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problem right, or choose the status Draft to save it as a draft. What to change:';
+const many = (n) => `${n} problems on the page, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problems right, or choose the status Draft to save it as a draft. What to change:`;
+
+describe('the check before a save', () => {
+  test('lets a draft through whatever its page\'s refusals, a post that names no status among them', async () => {
+    assert.equal(await refusalAtSave(entry({ status: 'draft', body: '# Big\n' }), body, refusalsList()), null);
+    assert.equal(await refusalAtSave(entry({ body: '# Big\n' }), body, refusalsList()), null);
+  });
+
+  test('stops a published post and a scheduled one while the page has a refusal, with the count\'s words, how to go on, and each refusal', async () => {
+    assert.deepEqual(await refusalAtSave(entry({ status: 'published', body: '# Big\n' }), body, refusalsList()), { above: ONE, reason: `Block 1: ${HEADING}` });
+    assert.deepEqual(await refusalAtSave(entry({ status: 'scheduled', body: 'Text\n\n# Big\n\n## Small\n' }), body, refusalsList()), { above: many(2), reason: `Block 2: ${HEADING}\nBlock 3: ${HEADING}` });
+    assert.equal(await refusalAtSave(entry({ status: 'published', body: 'Text\n' }), body, refusalsList()), null);
+  });
+
+  test('goes by the live preview\'s answer to the body as it stands, a site\'s own reasons among them', async () => {
+    const list = refusalsList();
+    list.preview().answered({ locale: null, body: 'Text\n', refusals: [{ field: null, block: { path: '1', name: 'section' }, line: 1, reason: 'A section holds a heading.' }] });
+    assert.deepEqual(await refusalAtSave(entry({ status: 'published', body: 'Text\n' }), body, list), { above: ONE, reason: 'Block 1: A section holds a heading.' });
+    assert.equal(await refusalAtSave(entry({ status: 'draft', body: 'Text\n' }), body, list), null);
+  });
+
+  test('on a site in several languages, stops for the languages that are published alone, each refusal named by its language', async () => {
+    const both = { path: 'pages/en-GB/a1b2c3d4e5f6.md', body: '# Big\n', others: { 'sv-SE': { status: 'published', body: '# Stor\n\n# Större\n' } } };
+    assert.deepEqual(await refusalAtSave(entry({ ...both, status: 'draft' }), { ...body, i18n: I18N }, refusalsList()), { above: many(2), reason: `Swedish (Sweden): Block 1: ${HEADING}\nSwedish (Sweden): Block 2: ${HEADING}` });
+    assert.deepEqual(await refusalAtSave(entry({ ...both, status: 'published' }), { ...body, i18n: I18N }, refusalsList()), { above: many(3), reason: `English (UK): Block 1: ${HEADING}\nSwedish (Sweden): Block 1: ${HEADING}\nSwedish (Sweden): Block 2: ${HEADING}` });
+    assert.equal(await refusalAtSave(entry({ ...both, status: 'draft', others: { 'sv-SE': { status: 'draft', body: '# Stor\n' } } }), { ...body, i18n: I18N }, refusalsList()), null);
+  });
+});

@@ -77,6 +77,7 @@ import {
   wrapInTaskListInputRule,
 } from '@milkdown/kit/preset/gfm';
 import { findParent } from '@milkdown/kit/prose';
+import { NodeSelection, Selection } from '@milkdown/kit/prose/state';
 import { $remark } from '@milkdown/kit/utils';
 
 import { componentKeys, containerKeys, containerNode, containerView, inLabel, insertComponent, labelledLeafNode, labelledLeafView, leafNode, leafView } from './component-node.js';
@@ -137,7 +138,7 @@ import {
   toggleSuperscript,
 } from './nodes.js';
 import { captionLine, inCell, oneLine, reducedText, reducePasted } from './paste.js';
-import { blockAt } from './place.js';
+import { blockAt, blockByPath } from './place.js';
 import { addPostList, conditionReader, insertPostList, postListKeys, postListNode, postListView } from './post-list-node.js';
 import { say } from '../interface-language.js';
 
@@ -483,6 +484,20 @@ export async function makeEditor({ root, value, elements, directives = true, cha
       const found = blockAt(view.state.doc, place);
       const shown = found && view.nodeDOM(found.pos);
       return shown?.nodeType === Node.ELEMENT_NODE ? shown : null;
+    },
+    // The caret put in the block at `path`, its place among the body's blocks and within them
+    // (place.js), at the start of its text, or the block selected where it takes no caret, with the
+    // block in sight and the focus in the text. Gives the block's path and its text, as the preview
+    // is told of a block (tell.js), or null where the body has no block there.
+    caretIn(path) {
+      const view = editor.action((ctx) => ctx.get(editorViewCtx));
+      const found = blockByPath(view.state.doc, path);
+      if (!found) return null;
+      const { doc } = view.state;
+      const selection = found.node.isAtom && NodeSelection.isSelectable(found.node) ? NodeSelection.create(doc, found.pos) : Selection.near(doc.resolve(Math.min(found.pos + 1, doc.content.size)), 1);
+      view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());
+      view.focus();
+      return { path: String(path), text: found.node.textContent };
     },
     destroy: () => crepe.destroy(),
   };

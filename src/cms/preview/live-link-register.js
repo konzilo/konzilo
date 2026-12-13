@@ -1,9 +1,9 @@
 // The link to the live preview in the same place on every view of the editor (ADR 0032): at the
 // start of the right-hand buttons of Sveltia's top bar, and, in a form, which covers that bar, at the
 // same place in the form's own, before its Save. The patched Sveltia hands each place as it draws it,
-// `konziloTopBar` the top bar's buttons and `konziloFormBar` the word of a save under way, which
-// stands just before Save.
+// `konziloTopBar` the top bar's buttons, and a form's bar through form-bar.js.
 
+import { inFormBar } from '../form-bar.js';
 import { interfaceLanguage, say } from '../interface-language.js';
 import { formOf } from '../lock/keeper.js';
 import { ask } from '../question.js';
@@ -76,7 +76,7 @@ export function registerLiveLink({ origin, collections, starts, folders }) {
   globalThis.konziloTopBar = (buttons) => {
     buttons.prepend(placed(() => !formIsOpen(globalThis.location.hash)));
   };
-  globalThis.konziloFormBar = (afterIt) => {
+  inFormBar((afterIt) => {
     afterIt.before(placed(() => formIsOpen(globalThis.location.hash)));
-  };
+  });
 }

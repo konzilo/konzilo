@@ -8,6 +8,8 @@ import rules from '../../format/rules.json' with { type: 'json' };
 import { siteComponents } from '../body/components.js';
 import { labelInPhrase } from '../../catalogues.js';
 import { forPaneOf, paneLocaleOf } from '../form-language.js';
+import { caretAtLine } from '../form-refusals/caret.js';
+import { LEAD_EVENT } from '../form-refusals/list.js';
 import { interfaceLanguage, say } from '../interface-language.js';
 import { PLACE_EVENT, SHOW_EVENT } from '../preview/paths.js';
 import { holdPieces, showAlongside } from '../scroll-together.js';
@@ -595,6 +597,32 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
   };
   globalThis.addEventListener(PLACE_EVENT, picked);
 
+  // From the count beside Save (form-refusals/lead.js): the block a refusal stands on, shown in
+  // the view that is open, by the field of the refusal's language alone, which says that it has
+  // shown it. In the tree the block is selected, as its name does it, opened with what it holds
+  // and brought into sight, or the nearest block above it that the tree holds; in the Markdown
+  // the caret is put at the line the refusal is about. The page shows the block too.
+  const led = (event) => {
+    const { locale, place, line } = event.detail;
+    if (!frame.isConnected || !forPaneOf(frame, locale)) return;
+    event.preventDefault();
+    if (mode === 'markdown') {
+      const source = frame.querySelector('.konzilo-tree-source');
+      if (source) caretAtLine(source, line);
+      if (place !== null) globalThis.dispatchEvent(new CustomEvent(SHOW_EVENT, { detail: { path: place, text: '', locale: paneLocaleOf(frame) } }));
+      return;
+    }
+    // A refusal counts blocks by what is written, so the tree splits what a text holds first.
+    for (const clean of cleanups.splice(0)) clean();
+    settle(root);
+    const steps = place === null ? [] : place.split('.').map(Number);
+    let node = null;
+    for (let depth = steps.length; depth > 0 && node === null; depth -= 1) node = nodeAt(root, steps.slice(0, depth));
+    if (node === null) frame.scrollIntoView({ block: 'nearest' });
+    else select(node);
+  };
+  globalThis.addEventListener(LEAD_EVENT, led);
+
   loadTree(value);
   restore();
   render();
@@ -615,6 +643,7 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
       flush();
       remember();
       globalThis.removeEventListener(PLACE_EVENT, picked);
+      globalThis.removeEventListener(LEAD_EVENT, led);
       for (const clean of cleanups.splice(0)) clean();
       frame.remove();
     },

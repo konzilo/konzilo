@@ -1,0 +1,36 @@
+/* The count of the open form's problems, in a form's bar beside its Save (ADR 0097): a button of
+   the height of Sveltia's own, in the colours Sveltia tells an error in, its words beside an icon
+   of the size of Sveltia's own. The place it stands in takes no room while it holds none. */
+
+.konzilo-problems {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.konzilo-problems-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  margin-inline-end: 8px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--sui-error-border-color, #cf222e);
+  border-radius: var(--sui-control-medium-border-radius, 4px);
+  background: var(--sui-error-background-color, #fff5f3);
+  color: var(--sui-error-foreground-color, #a12424);
+  font: inherit;
+  font-size: var(--sui-font-size-default, 14px);
+  font-weight: var(--sui-font-weight-bold, 600);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.konzilo-problems-button[hidden] {
+  display: none;
+}
+
+.konzilo-problems-button:focus-visible {
+  outline: 2px solid var(--sui-primary-accent-color, currentcolor);
+  outline-offset: 2px;
+}
