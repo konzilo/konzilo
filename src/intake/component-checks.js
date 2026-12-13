@@ -81,12 +81,18 @@ function takenInstead(setting, value, declared) {
   return setting.pattern && !new RegExp(setting.pattern).test(String(value)) ? `${kind} that matches ${setting.pattern}` : null;
 }
 
+// The type of a list's item in the body check's model, which gives an item none, and the types of
+// the blocks whose text is their own, which a mark is taken out of.
+const ITEM_TYPE = undefined;
+const TEXT_TYPES = Object.freeze(['paragraph', 'heading', ITEM_TYPE]);
+
 // The block a reason is about or an act is done to, by its place, the component itself where
 // `place` is undefined, as an error names it, `said`, with what can be done to it: its
 // `settings`, by name, where it is a directive, else null; whether it is a `heading`; whether it
 // holds `text` a mark is taken out of, as a paragraph, a heading, a list's item and a leaf with a
 // text do; and, where it is a container, the blocks it `holds` and the elements it `takes`, else
-// null. `site` is what the check is held to: { component, blocks, elements, declared, lists }.
+// null. The last argument is what the check is held to, { component, blocks, elements, declared,
+// lists } (reasonProblem()).
 function blockAt(place, { component, blocks, elements, lists }) {
   const block = place === undefined ? null : blockWithin(blocks, place);
   const rule = block === null ? elements[component.element] : block.type === 'directive' ? elements[block.element] : null;
@@ -96,7 +102,7 @@ function blockAt(place, { component, blocks, elements, lists }) {
     said: place === undefined ? 'the component' : `the block at ${shown(place)}`,
     settings: directive === null ? null : settingsOf(directive, block?.attributes, lists),
     heading: block?.type === 'heading',
-    text: directive === null ? ['paragraph', 'heading', undefined].includes(block.type) : directive.body === 'text',
+    text: directive === null ? TEXT_TYPES.includes(block.type) : directive.body === 'text',
     holds: container ? (block === null ? blocks : blocksHeldBy(block)) : null,
     takes: container ? rule.inner : null,
   };
@@ -107,7 +113,7 @@ function blockAt(place, { component, blocks, elements, lists }) {
 // does not need it; a level is one a heading takes, put on a heading; a block is added to a
 // container that takes it, no further than one past the last block it holds, with the settings
 // it declares, each on a value it takes; and a mark is taken out of a block that holds text.
-const UNDOABLE = Object.freeze({
+const CANNOT_BE_DONE = Object.freeze({
   set({ attribute, value }, to, { declared }) {
     if (to.settings === null) return `the act set is done to ${to.said}, which is no directive and has no settings`;
     if (!Object.hasOwn(to.settings, attribute)) return `the act set sets ${attribute}, which ${to.said} does not declare`;
@@ -144,13 +150,14 @@ const UNDOABLE = Object.freeze({
 });
 
 // Why an act of a reason is none the core can take, or null: an act of the closed set, done to
-// the component or to a block it holds, which can be done to that block (UNDOABLE).
-function actWithinProblem(act, site) {
+// the component or to a block it holds, which can be done to that block (CANNOT_BE_DONE).
+// `heldTo`: what the check is held to (reasonProblem()).
+function actWithinProblem(act, heldTo) {
   if (!isObject(act)) return 'an act is an object';
   const { path, ...rest } = act;
-  if (path !== undefined && blockWithin(site.blocks, path) === null) return `the act ${shown(act.act)} is done to the block at ${shown(path)}, and the component holds no block there`;
+  if (path !== undefined && blockWithin(heldTo.blocks, path) === null) return `the act ${shown(act.act)} is done to the block at ${shown(path)}, and the component holds no block there`;
   // The path the body check gives it is the block's own, which is one whatever it is.
-  return actProblem({ ...rest, path: '1' }) ?? UNDOABLE[act.act](act, blockAt(path, site), site);
+  return actProblem({ ...rest, path: '1' }) ?? CANNOT_BE_DONE[act.act](act, blockAt(path, heldTo), heldTo);
 }
 
 // The first of a reason's texts that holds a value the reason does not give, `{key}` where
@@ -165,12 +172,12 @@ function unfilled(texts, values) {
   return null;
 }
 
-// Why a reason is none the core can take, or null. `site` is what the check is held to:
+// Why a reason is none the core can take, or null. `heldTo` is what the check is held to:
 // `component`, the component as the site description declares it, `blocks`, what the check was
 // handed, `elements`, those of the rule data the site's bodies are read against, `declared`, the
 // names the site declares that a setting may name, and `lists`, what its post lists may name.
-function reasonProblem(reason, site) {
-  const { component, blocks } = site;
+function reasonProblem(reason, heldTo) {
+  const { component, blocks } = heldTo;
   if (!isObject(reason)) return 'a reason is a text, or an object with its name';
   if (!isReasonName(reason.name)) return `a reason's name is lowercase letters, digits and hyphens, starting with a letter, not ${shown(reason.name)}`;
   const unknown = Object.keys(reason).find((key) => !REASON_KEYS.includes(key));
@@ -182,13 +189,13 @@ function reasonProblem(reason, site) {
   if (reason.attribute !== undefined && (typeof reason.attribute !== 'string' || reason.attribute === '')) return `the attribute of the reason ${reason.name} is the name of a setting`;
   if (reason.block !== undefined && blockWithin(blocks, reason.block) === null) return `the reason ${reason.name} is about the block at ${shown(reason.block)}, and the component holds no block there`;
   if (reason.attribute !== undefined) {
-    const about = blockAt(reason.block, site);
+    const about = blockAt(reason.block, heldTo);
     if (about.settings === null) return `the reason ${reason.name} is about the setting ${reason.attribute} of ${about.said}, which is no directive and has no settings`;
     if (!Object.hasOwn(about.settings, reason.attribute)) return `the reason ${reason.name} is about the setting ${reason.attribute}, which ${about.said} does not declare`;
   }
   if (reason.acts !== undefined && !Array.isArray(reason.acts)) return `the acts of the reason ${reason.name} are a list`;
   for (const act of reason.acts ?? []) {
-    const problem = actWithinProblem(act, site);
+    const problem = actWithinProblem(act, heldTo);
     if (problem) return `the reason ${reason.name} has an act the core cannot take: ${problem}`;
   }
   return null;

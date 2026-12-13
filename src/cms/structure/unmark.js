@@ -74,9 +74,10 @@ function closing(pieces, from, open, close) {
   return -1;
 }
 
-// Each link and image written as Markdown: { open, close, end, image }, the pieces of its `[`,
-// its `]` and the `)` that ends its address. An address is then no text: its pieces are kept.
-function linksIn(pieces) {
+// Makes the address of each link and image written as Markdown in `pieces` no text, its pieces
+// kept as they are, and gives the links and images: each { open, close, end, image }, the pieces
+// of its `[`, its `]` and the `)` that ends its address.
+function keepAddresses(pieces) {
   const links = [];
   for (let open = 0; open < pieces.length; open += 1) {
     if (pieces[open].kind !== 'char' || pieces[open].raw !== '[') continue;
@@ -86,7 +87,7 @@ function linksIn(pieces) {
     if (end === -1) continue;
     links.push({ open, close, end, image: pieces[open - 1]?.kind === 'char' && pieces[open - 1].raw === '!' });
   }
-  for (const { close, end } of links) for (let at = close + 1; at <= end; at += 1) pieces[at] = { kind: 'kept', raw: pieces[at].raw, address: true };
+  for (const { close, end } of links) for (let at = close + 1; at <= end; at += 1) pieces[at] = { kind: 'kept', raw: pieces[at].raw };
   return links;
 }
 
@@ -107,7 +108,7 @@ const typed = (code) => {
 export function unmarked(text, mark) {
   if (!Object.hasOwn(TAGS, mark)) return text;
   const pieces = piecesOf(text ?? '');
-  const links = linksIn(pieces);
+  const links = keepAddresses(pieces);
   const gone = new Set();
 
   for (const [at, piece] of pieces.entries()) if (piece.kind === 'tag' && TAGS[mark].includes(piece.name)) gone.add(at);

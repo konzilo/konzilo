@@ -277,18 +277,18 @@ test('a live preview\'s answers go into the list, each by its draft\'s language 
   };
   const gone = answersInto(list, client);
   list.form({ bodies: [{ locale: 'sv-SE', body: 'Svenska' }, { locale: 'en-GB', body: 'English' }], check: async () => [] });
-  follower({ path: 'pages/sv-SE/a1b2c3d4e5f6.md', fields: { title: 'Hem', body: 'Svenska' }, images: [] }, [answered('2', 4)], [{ path: '2', count: 1, before: false }]);
+  follower({ draft: { path: 'pages/sv-SE/a1b2c3d4e5f6.md', fields: { title: 'Hem', body: 'Svenska' }, images: [] }, refusals: [answered('2', 4)], marked: [{ path: '2', count: 1, before: false }], onPage: [] });
   assert.deepEqual(list.refusals().map((one) => [one.locale, one.block.path]), [['sv-SE', '2']]);
   assert.deepEqual(list.marked(), [{ locale: 'sv-SE', path: '2', count: 1, before: false }], 'with the blocks the page marks');
   // A site in one language keeps its files in no language's folder.
   list.form({ bodies: [{ locale: null, body: 'One' }], check: async () => [] });
-  follower({ path: 'pages/a1b2c3d4e5f6.md', fields: { body: 'One' }, images: [] }, [answered('1', 1)]);
+  follower({ draft: { path: 'pages/a1b2c3d4e5f6.md', fields: { body: 'One' }, images: [] }, refusals: [answered('1', 1)], marked: [], onPage: [] });
   assert.deepEqual(list.refusals().map((one) => [one.locale, one.block.path]), [[null, '1']]);
   list.again();
   assert.deepEqual(done, [`hurried for ${SETTLES_WITHIN}`]);
-  follower(null, null);
+  follower(null);
   assert.deepEqual(list.refusals(), [], 'off');
-  follower({ path: 'pages/a1b2c3d4e5f6.md', fields: { body: 'One' }, images: [] }, [answered('1', 1)]);
+  follower({ draft: { path: 'pages/a1b2c3d4e5f6.md', fields: { body: 'One' }, images: [] }, refusals: [answered('1', 1)], marked: [], onPage: [] });
   gone();
   assert.deepEqual(list.refusals(), []);
   assert.deepEqual(done.at(-1), 'stopped');

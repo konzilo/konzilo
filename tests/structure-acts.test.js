@@ -5,9 +5,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { actProblem } from '../src/format/acts.js';
+import { ACT_NAMES, actProblem } from '../src/format/acts.js';
 import { blockOf, bodyAfter, canDo, doAct, newBlock } from '../src/cms/structure/acts.js';
 import { parseBody, writeBody } from '../src/cms/structure/model.js';
+import { actWords } from '../src/cms/structure/refusal-told.js';
 
 const COMPONENTS = {
   section: { name: 'section', element: 'section', label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' }, tone: { type: 'string', label: 'Tone', values: ['calm', 'loud'] } } },
@@ -209,4 +210,24 @@ describe('an act', () => {
   test('is not done to a text that cannot be read as a tree', () => {
     assert.equal(bodyAfter(':::section{surface="loud"}\n\nNever closed.', { act: 'set', path: '1', attribute: 'surface', value: 'raised' }, TOOLS), null);
   });
+});
+
+// Each act of the closed set has its part in a module of its own: how the tree does it (acts.js),
+// what its button says (refusal-told.js), and what a site's check is held to for it
+// (intake/component-checks.js, whose own test holds that one). An act added to the set fails
+// here until the tree does it and its button has words.
+test('every act of the closed set is one the tree does, and one its button has words for', () => {
+  const section = ':::section{surface="loud"}\n\n#### A **bold** heading\n\n:::';
+  const each = {
+    set: { act: 'set', path: '1', attribute: 'surface', value: 'raised' },
+    unset: { act: 'unset', path: '1', attribute: 'surface' },
+    add: { act: 'add', path: '1', block: 'paragraph', at: 'end' },
+    level: { act: 'level', path: '1.1', level: 2 },
+    unmark: { act: 'unmark', path: '1.1', mark: 'strong' },
+  };
+  assert.deepEqual(Object.keys(each).sort(), [...ACT_NAMES].sort());
+  for (const act of Object.values(each)) {
+    assert.notEqual(after(section, act), null, `the tree does ${act.act}`);
+    assert.notEqual(actWords(act, { root: parseBody(section) }), '', `a button has words for ${act.act}`);
+  }
 });

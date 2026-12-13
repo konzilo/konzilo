@@ -350,7 +350,7 @@ describe('the pane\'s client', () => {
     answers.draft = [json(200, { address: '/a/', refusals: [refusal] }), json(500, {}), json(200, { address: '/a/', refusals: [] })];
     const one = client();
     const told = [];
-    const stop = one.follow((draft, refusals) => told.push([draft?.fields.title ?? null, refusals]));
+    const stop = one.follow((answer) => told.push(answer === null ? null : [answer.draft.fields.title, answer.refusals]));
     one.update(draft('A'));
     await run();
     assert.deepEqual(told, [['A', [refusal]]]);
@@ -362,7 +362,7 @@ describe('the pane\'s client', () => {
     } finally {
       console.warn = warned;
     }
-    assert.deepEqual(told.at(-1), [null, null], 'off');
+    assert.equal(told.at(-1), null, 'off');
     stop();
     one.update(draft('C'));
     await run();
@@ -374,7 +374,7 @@ describe('the pane\'s client', () => {
     answers.draft = [json(200, { address: '/a/', refusals: [refusal], marked: [{ path: '2', count: 1, before: true }] }), json(200, { address: '/a/', refusals: [refusal] })];
     const one = client();
     const told = [];
-    one.follow((draft, refusals, marked) => told.push(marked));
+    one.follow(({ marked }) => told.push(marked));
     one.update(draft('A'));
     await run();
     one.update(draft('B'));
@@ -390,7 +390,7 @@ describe('the pane\'s client', () => {
     answers.draft = [json(200, { address: '/a/', refusals: [refusal], marked }), json(200, { address: '/a/', refusals: [refusal], onPage: marked }), json(200, { address: '/a/', refusals: [] })];
     const one = client();
     const told = [];
-    one.follow((draft, refusals, drawn, onPage) => told.push([drawn, onPage]));
+    one.follow(({ marked: drawn, onPage }) => told.push([drawn, onPage]));
     for (const title of ['A', 'B', 'C']) {
       one.update(draft(title));
       await run();
