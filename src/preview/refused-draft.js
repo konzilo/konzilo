@@ -17,7 +17,7 @@
 // so, one with a refusal that stands on no block among them, is told as such, and its last good
 // page stays.
 
-import { isWithin, markedFor } from '../cms/preview/marked-blocks.js';
+import { isWithin, markedFor, nearestAbove } from '../cms/preview/marked-blocks.js';
 
 // What stands in for a block that never went through: a paragraph of one word joiner, which shows
 // nothing, takes a line's height at most, and is no text anyone writes.
@@ -149,12 +149,7 @@ function rememberedOf(now, { blocks, next }, earlier, marked) {
 
 // The component the block at `path` stands in, the nearest, or null.
 function componentAround(root, path) {
-  const steps = path.split('.');
-  for (let depth = steps.length - 1; depth > 0; depth -= 1) {
-    const at = steps.slice(0, depth).join('.');
-    if (blockAt(root, at)?.component) return at;
-  }
-  return null;
+  return nearestAbove(path.split('.').slice(0, -1), (above) => (blockAt(root, above.join('.'))?.component ? above.join('.') : null));
 }
 
 const onBlock = ({ field = null, block }) => field === null && typeof block?.path === 'string';
@@ -189,15 +184,13 @@ function misread(shown, now, looks, tree) {
 // A refusal of the body `shown`, found only once blocks were stood in for, told by the lines of
 // the body the form holds: the block it stands on begins as many lines later, or earlier, there.
 function inForm(refusal, now, read) {
-  const steps = refusal.block.path.split('.');
-  for (let depth = steps.length; depth > 0; depth -= 1) {
-    const at = steps.slice(0, depth).join('.');
-    const [here, there] = [blockAt(now, at), blockAt(read, at)];
-    if (!here || !there) continue;
-    const moved = here.line - there.line;
-    return { ...refusal, ...(refusal.line === undefined ? {} : { line: refusal.line + moved }), ...(refusal.written ? { written: { ...refusal.written, line: refusal.written.line + moved } } : {}) };
-  }
-  return refusal;
+  // The block, or the nearest above it, that both bodies hold: how many lines it has moved by.
+  const moved = nearestAbove(refusal.block.path.split('.'), (above) => {
+    const [here, there] = [blockAt(now, above.join('.')), blockAt(read, above.join('.'))];
+    return here && there ? { by: here.line - there.line } : null;
+  });
+  if (moved === null) return refusal;
+  return { ...refusal, ...(refusal.line === undefined ? {} : { line: refusal.line + moved.by }), ...(refusal.written ? { written: { ...refusal.written, line: refusal.written.line + moved.by } } : {}) };
 }
 
 // A draft's body as the preview draws it. `body`: as the form holds it. `refusals`: what the site

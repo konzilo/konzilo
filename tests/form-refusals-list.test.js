@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { blockMark, nearestAbove, refusalsList, SETTLES_WITHIN } from '../src/cms/form-refusals/list.js';
+import { blockMark, refusalsList, SETTLES_WITHIN } from '../src/cms/form-refusals/list.js';
 import { answersInto } from '../src/cms/preview/answers.js';
 
 // A refusal as the early check gives one (format/body.js).
@@ -239,19 +239,6 @@ test('the mark of the block a refusal stands on, its path as the page and the fi
   assert.equal(blockMark(undefined), null);
 });
 
-test('the block at a path, or the nearest above it that there is one of', () => {
-  const held = { 1: 'a section', '1.0': 'a table' };
-  const found = (steps) => held[steps.join('.')];
-  assert.equal(nearestAbove(['1', '0'], found), 'a table');
-  assert.equal(nearestAbove(['1', '0', '2', '1'], found), 'a table', 'a cell\'s table');
-  assert.equal(nearestAbove(['1', '4'], found), 'a section');
-  assert.equal(nearestAbove(['3', '0'], found), null);
-  assert.equal(nearestAbove([], found), null);
-  assert.equal(nearestAbove([1, 0], (steps) => (steps.length === 1 ? steps : null))[0], 1, 'the steps are handed on as they are');
-});
-
-// The pane's client (preview/client.js) as the list follows it: each draft answered, by the
-// language its file is in and the body it held.
 test('a live preview\'s answers go into the list, each by its draft\'s language and body, until the pane is gone', async () => {
   const list = refusalsList();
   let follower = null;

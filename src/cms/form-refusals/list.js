@@ -26,7 +26,7 @@
 // paint may import it: the early check is handed in.
 
 import { british } from '../../refusals.js';
-import { markOfPath } from '../preview/marked-blocks.js';
+import { isBlockPath, markOfPath } from '../preview/marked-blocks.js';
 
 // How long a Save waits for the preview's answer to the draft as it stands: longer than a draft
 // takes to be answered on a small site, and short enough that a preview that never answers
@@ -50,22 +50,9 @@ export const SETTLES_WITHIN = 3000;
 // view it has open and calls `preventDefault()`, which tells the count that the block is shown.
 export const LEAD_EVENT = 'konzilo-refusal-lead';
 
-const PATH = /^\d+(?:\.\d+)*$/;
-
 // The mark of the block a refusal stands on, by the refusal's path: `2.1` gives `1.0`. Null for
 // what is no block of the page's, as a footnote's text is.
-export const blockMark = (path) => (typeof path === 'string' && PATH.test(path) ? markOfPath(path) : null);
-
-// What `found(steps)` gives for the block at a path, or for the nearest block above it that it
-// gives anything for, as a table for its cell; null where it gives nothing all the way up.
-// `steps`: the path's steps, the outermost first, handed on as they are.
-export function nearestAbove(steps, found) {
-  for (let depth = steps.length; depth > 0; depth -= 1) {
-    const block = found(steps.slice(0, depth));
-    if (block) return block;
-  }
-  return null;
-}
+export const blockMark = (path) => (isBlockPath(path) ? markOfPath(path) : null);
 
 // A refusal as the early check gives one (format/body.js), as the list holds one.
 const ofCheck = ({ path, name, label, line, reason, attribute, written, acts }) => ({

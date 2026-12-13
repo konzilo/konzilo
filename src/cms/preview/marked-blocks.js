@@ -9,7 +9,9 @@
 // from 0, `1.0`, as the structure field's tree does. It imports nothing, so that the preview's
 // runs, the pane and a field go by the one rule.
 
-const PATH = /^\d+(?:\.\d+)*$/;
+// Whether `path` is a block's path, as a refusal names a block of the page: steps from 1 with a
+// dot between them, and nothing else, as `footnote a` is.
+export const isBlockPath = (path) => typeof path === 'string' && /^[1-9]\d*(?:\.[1-9]\d*)*$/.test(path);
 
 // The page's mark of the block at a path, and the path of the block with a mark.
 export const markOfPath = (path) => path.split('.').map((step) => Number(step) - 1).join('.');
@@ -24,17 +26,24 @@ export const marksOnPage = (marked) => marked.map(({ path, count, before }) => [
 // Whether the block at `path` is the block at `outer`, or stands in it.
 export const isWithin = (path, outer) => path === outer || path.startsWith(`${outer}.`);
 
+// What `found(steps)` gives for the block at a path, or for the nearest block above it that it
+// gives anything for, as a table for its cell; null where it gives nothing all the way up.
+// `steps`: the path's steps, the outermost first, handed on as they are.
+export function nearestAbove(steps, found) {
+  for (let depth = steps.length; depth > 0; depth -= 1) {
+    const block = found(steps.slice(0, depth));
+    if (block) return block;
+  }
+  return null;
+}
+
 // The path of the block the page marks for a refusal that stands on the block at `path`, or null
 // where it stands on no block of the body, as a footnote's text does. `isComponent(path)`: whether
 // the block at a path is a component, a directive.
 export function markedFor(path, isComponent) {
-  if (typeof path !== 'string' || !PATH.test(path)) return null;
+  if (!isBlockPath(path)) return null;
   const steps = path.split('.');
-  for (let depth = steps.length; depth > 0; depth -= 1) {
-    const at = steps.slice(0, depth).join('.');
-    if (isComponent(at)) return at;
-  }
-  return steps[0];
+  return nearestAbove(steps, (above) => (isComponent(above.join('.')) ? above.join('.') : null)) ?? steps[0];
 }
 
 const inOrder = (one, other) => {
