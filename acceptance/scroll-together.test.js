@@ -38,10 +38,16 @@ describe('two languages\' forms side by side', () => {
     const view = globalThis.konziloEditorView;
     view.current = { ...view.current, syncScrolling: value };
   }, on);
-  // A form scrolled to its top, as its own scrollbar would, which nothing follows.
+  // A form scrolled to its top, as its own scrollbar would, which the other follows only where
+  // this is the form worked in last.
   const toTop = (locale) => page.locator(AREA(locale)).evaluate((area) => {
     area.scrollTop = 0;
   });
+  // Until both forms stand at their tops. The form worked in last is followed by the other a frame
+  // after each move of it, also a move its own redrawing makes, a field in it drawn shorter under
+  // a form scrolled to its end. The other form, put at its top between such a move and the
+  // following of it, is taken back down beside the first, and comes up again a frame later.
+  const bothAtTop = () => page.waitForFunction((areas) => areas.every((one) => document.querySelector(one).scrollTop === 0), [AREA('en-GB'), AREA('sv-SE')]);
   // Until neither pane has moved for a while, the wheel's own scrolling and what follows it done.
   const settled = async () => {
     let last = '';
@@ -100,6 +106,7 @@ describe('two languages\' forms side by side', () => {
     await setSyncScrolling(true);
     await toTop('en-GB');
     await toTop('sv-SE');
+    await bothAtTop();
   };
 
   before(async () => {
