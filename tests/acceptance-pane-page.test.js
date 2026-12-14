@@ -1,11 +1,12 @@
 // What the acceptance suites ask of the page in the preview pane's frame (acceptance/lib/
 // pane-page.js): a page that gives no answer, as one Playwright's Firefox has lost, is loaded
-// again from its pane and asked again.
+// again from its pane and asked again; and a look into the page is one reading of all the
+// elements a locator finds, which goes the same way.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { askedOfPage } from '../acceptance/lib/pane-page.js';
+import { askedOfPage, readOfPage, showing } from '../acceptance/lib/pane-page.js';
 
 // A frame locator of a page that answers from its `answersFrom`th load on, and never before.
 const frame = (answersFrom) => {
@@ -62,4 +63,30 @@ test('asks a page in a tab of its own once, which nothing loads again', async ()
     return 'a tab';
   });
   assert.deepEqual([answer, asked], ['a tab', 1]);
+});
+
+test('reads all the elements a locator finds at once, with what it is given, and loads a page that gives no answer again', async () => {
+  const page = { loads: 1, told: [] };
+  const shown = {
+    owner: () => ({
+      evaluate: async () => {
+        page.loads += 1;
+      },
+    }),
+  };
+  const elements = ['one', 'other'];
+  const found = { evaluateAll: (reading, given) => (page.loads >= 2 ? Promise.resolve(reading(elements, given)) : new Promise(() => {})) };
+  assert.deepEqual(await readOfPage(shown, found, (all, more) => [...all, more], 'given', { within: 10, told: (words) => page.told.push(words) }), ['one', 'other', 'given']);
+  assert.deepEqual([page.loads, page.told.length], [2, 1]);
+});
+
+test('counts as showing each element drawn in a box of some size and not hidden', () => {
+  const element = (width, height, visibility) => ({ getBoundingClientRect: () => ({ width, height }), visibility });
+  globalThis.getComputedStyle = (one) => ({ visibility: one.visibility });
+  try {
+    assert.equal(showing([element(10, 10, 'visible'), element(0, 10, 'visible'), element(10, 0, 'visible'), element(10, 10, 'hidden'), element(10, 10, 'collapse')]), 1);
+    assert.equal(showing([]), 0);
+  } finally {
+    delete globalThis.getComputedStyle;
+  }
 });
