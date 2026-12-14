@@ -74,18 +74,17 @@ describe('the Users page', () => {
 
   // The words of the link beside the recovery key, which the editor gives (ADR 0007).
   const GO_ON = 'I have kept my single-use recovery key – go to the editor';
-  // A colleague added on the *Users* page, `person`, in `engine`, a browser of their own, with
-  // `link`, the one in Forgejo's mail: they choose a password, and Forgejo's closed root leads them
-  // to the editor, whose sign-in through Forgejo has them set up a second factor first; beside
-  // their recovery key, one click goes on, and the window the sign-in opened closes, with no second
-  // sign-in and nothing left to cancel. Their browser, the editor in it.
+  // A colleague added on the *Users* page, `person`, in `engine`, a browser of their own, which
+  // `link`, the one in Forgejo's mail, opens, as a click in the mail does: they choose a password,
+  // and Forgejo's closed root leads them to the editor, whose sign-in through Forgejo has them set
+  // up a second factor first; beside their recovery key, one click goes on, and the window the
+  // sign-in opened closes, with no second sign-in and nothing left to cancel. Their browser, the
+  // editor in it.
   const goOnFromRecoveryKey = async (engine, person, link) => {
-    const them = await openEditor(engine, site);
+    // At the link, and not at the editor first: an editor sent elsewhere as it starts has WebKit
+    // refuse it the icons it is reading from memory, and report each read as the page's error.
+    const them = await openEditor(engine, site, { start: link.href });
     try {
-      // The editor the browser opened, loaded before the colleague leaves it for the mail's link,
-      // as WebKit reports what a page that leaves mid-load was still reading.
-      await them.page.getByRole('button', { name: /Forgejo/ }).waitFor({ timeout: 30_000 });
-      await them.page.goto(link.href);
       await them.page.locator('#password').fill(PASSWORD);
       await them.page.locator('#password').press('Enter');
       await landed(them.page, `${site.origin.admin}/`);
@@ -128,9 +127,13 @@ describe('the Users page', () => {
       ]);
       assert.equal(await them.page.getByRole('button', { name: 'Cancel' }).count(), 0, 'no sign-in to cancel');
       // Forgejo's own pages, once someone is signed in, the security settings among them, start a
-      // worker that asks for `/user/events`, which the proxy keeps closed (ADR 0007), and report it:
-      // Forgejo's, from before the link is drawn, and nothing of the editor's.
-      const forgejos = /^worker port event error /;
+      // worker that asks for `/user/events`, which the proxy keeps closed (ADR 0007), and report it,
+      // `worker port event error`: Forgejo's, from before the link is drawn, and nothing of the
+      // editor's. A page the window leaves while that worker's script is still on its way, as this
+      // test leaves three within milliseconds of their load, has WebKit stop the script, and
+      // Forgejo's page reports that instead, `worker error`: of the same worker, which has nothing
+      // to ask for here, so no one misses it.
+      const forgejos = /^worker (?:port event error |error Event$)/;
       assert.deepEqual({ ...inWindow, errors: inWindow.errors.filter((text) => !forgejos.test(text)) }, { outside: [], refused: [], errors: [] }, 'the sign-in window reports nothing on its way on');
       return them;
     } catch (error) {
