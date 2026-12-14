@@ -50,6 +50,9 @@ describe('the Sources page and the data sources on the Publishing page', () => {
   let paused;
   let control;
   let outcome;
+  // The sources whose write under way was waited for, and what such a write does as it ends.
+  let settled;
+  let written;
 
   const get = async (url, init = {}) => {
     const { pathname } = new URL(url);
@@ -88,6 +91,11 @@ describe('the Sources page and the data sources on the Publishing page', () => {
         return { ran: 'succeeded' };
       },
       confirm: async () => ({ none: true }),
+      settled: async (name) => {
+        settled.push(name);
+        await new Promise((go) => setImmediate(go));
+        written(name);
+      },
     };
     const service = editorsService({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', rolesToken: 'roles', control, store, site: () => site, sources, get, now: () => clock, warn: () => {} });
     server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
@@ -119,6 +127,8 @@ describe('the Sources page and the data sources on the Publishing page', () => {
     ran = [];
     paused = false;
     outcome = null;
+    settled = [];
+    written = () => {};
   });
   afterEach(() => {
     store.prepare('DELETE FROM source').run();
@@ -169,6 +179,17 @@ describe('the Sources page and the data sources on the Publishing page', () => {
     assert.equal((await ask('PUT', '/_konzilo/sources/exchange', { who: 'ebba', body: { off: true } })).status, 403);
     assert.equal((await ask('PUT', '/_konzilo/sources/unknown', { body: { off: true } })).status, 404);
     assert.equal(records.of('exchange').off, false);
+  });
+
+  test('a save that turns a source off is answered once the write of its run under way is over, with the source as it then stands', async () => {
+    const ran = new Date(STARTED.getTime() - 500);
+    written = (name) => records.succeeded(name, { at: ran, state: null, changed: true });
+    assert.equal((await ask('PUT', '/_konzilo/sources/exchange', { body: { off: false } })).body.sources.find(({ name }) => name === 'exchange').runAt, null);
+    assert.deepEqual(settled, [], 'a save that leaves the source on waits for nothing');
+    const answer = await ask('PUT', '/_konzilo/sources/exchange', { body: { off: true } });
+    assert.deepEqual(settled, ['exchange']);
+    const { off, runAt, changeAt } = answer.body.sources.find(({ name }) => name === 'exchange');
+    assert.deepEqual({ off, runAt, changeAt }, { off: true, runAt: ran.toISOString(), changeAt: ran.toISOString() });
   });
 
   test('an Admin runs a source at once, and is told how it went, but not one turned off, nor while a purge waits', async () => {

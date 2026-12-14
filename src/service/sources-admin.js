@@ -42,6 +42,10 @@ const CONFIRM_LIMIT = 1024;
 // `{ off: true }` for a source turned off, and 409 `{ paused: true }` while an Admin's purge waits
 // or runs, or where one came in the middle of the run, which is then kept as no run at all; or 502
 // `{ broke: true }` where the run broke off without an outcome, which the service's log says why.
+// A save that turns a source off, `PUT …/<name>` with `off` true, is answered once no run of the
+// source is being written, with the sources as they then stand: a run under way is kept as no run
+// at all from then on, so that nothing is written or kept of a source after its Admin is told it
+// is off.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname) }.
 export function sourcesPage({ store, sources, site, record = () => null, adminOf, personOf, now = () => new Date(), since = now() }) {
@@ -95,6 +99,8 @@ export function sourcesPage({ store, sources, site, record = () => null, adminOf
       if (checked.problems) return answerJson(outgoing, 400, { problems: checked.problems });
       records.setSettings(name, checked.settings);
       records.setOff(name, checked.off);
+      // Told as off only once nothing more of the source's run is written or kept.
+      if (checked.off) await sources.settled(name);
       return answerJson(outgoing, 200, shown());
     },
   };

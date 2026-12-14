@@ -15,8 +15,10 @@
 // still would takes its place. Nothing is run while an Admin's purge waits or runs, as a save would
 // start it again (ADR 0078), and a run a purge comes in the middle of is no failure: it is run again
 // as soon as the purge is over. A source an Admin turned off is not run at all, and what it wrote
-// stays as it is; one turned on an Admin may also run at once, outside its interval, so that a key
-// just set is tried.
+// stays as it is: a run it is turned off in the middle of is kept as no run at all, nothing of it
+// written, and one being written just then is written and kept before the Admin is told the source
+// is off. One turned on an Admin may also run at once, outside its interval, so that a key just set
+// is tried.
 
 import { randomUUID } from 'node:crypto';
 
@@ -63,18 +65,21 @@ function withoutSecrets(failure, declared, settings) {
 // reaches Forgejo. `newId()`: a new source file's ID, as the editor makes one. `pause`, `paused`:
 // as forgejoWriter() takes them.
 //
-// Gives { run(), runNow(name), confirm(name, by, at) }: `run` runs each source whose interval has
-// passed and that is not turned off; `runNow` runs the source at once, whatever its interval, its
-// outcome kept as any run's, and gives how it went, { ran }, `succeeded`, `held` or `failed`, with
-// the `failure` kept where it failed; { broke } where the run broke off without an outcome, which
-// the service's log says why; { off } for one turned off; { paused } while an Admin's purge waits or
-// runs or came in the middle of the run; or { none } for a name the site does not declare; `confirm` writes the source's held run, as `by`, the Admin's login, confirmed the run
-// held at `at`, as the held run's record gives it, and gives { written }; { none } where no run is
-// held; { held }, the moment of the run held, where it is another; { paused } while an Admin's purge
-// waits or runs; or { failure } where it could not be written, `invalid` where the held answer no
-// longer fits the site description. What is asked of the sources goes one at a time, each source's
-// run a turn of its own: a run at once or a confirmation waits for the run of one source at most,
-// never for a whole round of them.
+// Gives { run(), runNow(name), confirm(name, by, at), settled(name) }: `run` runs each source whose
+// interval has passed and that is not turned off; `runNow` runs the source at once, whatever its
+// interval, its outcome kept as any run's, and gives how it went, { ran }, `succeeded`, `held` or
+// `failed`, with the `failure` kept where it failed; { broke } where the run broke off without an
+// outcome, which the service's log says why; { off } for one turned off, before the run or in the
+// middle of it; { paused } while an Admin's purge waits or runs or came in the middle of the run;
+// or { none } for a name the site does not declare; `confirm` writes the source's held run, as
+// `by`, the Admin's login, confirmed the run held at `at`, as the held run's record gives it, and
+// gives { written }; { none } where no run is held; { held }, the moment of the run held, where it
+// is another; { paused } while an Admin's purge waits or runs; or { failure } where it could not be
+// written, `invalid` where the held answer no longer fits the site description; `settled` is over
+// once no run of the source is being written, at once where none is, so that an Admin who turns a
+// source off is told so only when nothing more of it is written or kept. What is asked of the
+// sources goes one at a time, each source's run a turn of its own: a run at once or a confirmation
+// waits for the run of one source at most, never for a whole round of them.
 export function sourceDuty({ store, site, forgejo, repository, tokenOf, control, build, get = fetch, now = () => new Date(), warn = console.error, newId = () => randomUUID().replace(/-/g, '').slice(-12), pause = (ms) => new Promise((go) => setTimeout(go, ms)), paused = () => false }) {
   const records = sourceRecords(store);
   const writers = new Map();
@@ -286,10 +291,16 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
   // template can say how new a source's data is.
   const leaveSuccesses = () => build.writeSuccesses(Object.fromEntries(records.all().filter(({ successAt }) => successAt !== null).map(({ name, successAt }) => [name, successAt])));
 
+  // The run being written, { name, done }, from before its commit is asked for until it is kept,
+  // or null: an Admin who turns its source off meanwhile is answered once it is over (settled()).
+  let writing = null;
+
   // One run of the source `name`, as `described` declares it, which gives how it went: { ran },
   // `succeeded`, `held` or `failed`, with the `failure` kept where it failed. A run a purge came
   // first to is kept as nothing, neither a failure nor a success, so that the source runs again
-  // once it is over, and gives { paused }.
+  // once it is over, and gives { paused }. So is a run an Admin turned the source off in the middle
+  // of, which gives { off }: the source is looked at as the run answers, and again as its write
+  // begins, and nothing of the run is written or kept where it is off.
   const runOne = async (name, described) => {
     const source = described.sources[name];
     const at = now();
@@ -300,24 +311,34 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       return { ran: 'failed', failure };
     };
     const result = await control.run({ name, state: record.state, settings: record.settings, now: moment(at) });
+    if (records.of(name).off) return { off: true };
     if (result.failure) return failed({ kind: result.failure, ...(result.message === undefined ? {} : { message: result.message }), ...(result.reasons === undefined ? {} : { reasons: result.reasons }) });
     const checked = checkAnswer(source, described, result.answer);
     if (checked.failure) return failed({ kind: checked.failure, reasons: checked.reasons });
     if (paused()) return { paused: true };
-    let plan;
+    let plan = null;
     try {
       plan = await planOf(name, checked.answer, described);
     } catch (error) {
       warn(`The data source ${name} could not tell what its run changes: ${error.message}`);
-      return failed({ kind: SOURCE_FAILURES.NOT_SAVED });
     }
+    if (records.of(name).off) return { off: true };
+    if (plan === null) return failed({ kind: SOURCE_FAILURES.NOT_SAVED });
     if (mostOf(plan.posts.count, plan.posts.total) || plan.datasets.some(({ count, total }) => mostOf(count, total))) {
       records.hold(name, { at, held: { answer: checked.answer, posts: plan.posts, datasets: plan.datasets.filter(({ count }) => count > 0) } });
       return { ran: 'held' };
     }
-    const written = await write(name, plan, { at, ran: at, state: checked.answer.state, message: `Run the data source ${name}` });
-    if (written.paused) return written;
-    return written.failure ? failed(written.failure) : { ran: 'succeeded' };
+    const done = (async () => {
+      const written = await write(name, plan, { at, ran: at, state: checked.answer.state, message: `Run the data source ${name}` });
+      if (written.paused) return written;
+      return written.failure ? failed(written.failure) : { ran: 'succeeded' };
+    })();
+    writing = { name, done };
+    try {
+      return await done;
+    } finally {
+      writing = null;
+    }
   };
 
   // What is asked of the sources goes one at a time, in the order asked: a run of one source, at its
@@ -401,5 +422,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       if (written.failure) records.failed(name, { at: when, failure: written.failure });
       return written;
     }),
+
+    settled: (name) => (writing?.name === name ? writing.done.then(() => {}, () => {}) : Promise.resolve()),
   };
 }
