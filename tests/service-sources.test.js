@@ -64,12 +64,15 @@ describe('the data sources\' duty', () => {
   let ids;
   let warned;
   let described;
+  // What is done as the source repository is asked anything.
+  let reached;
 
   const answerOf = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   // Forgejo's source repository, as the service reaches it.
   const get = async (url, init = {}) => {
     const { pathname, searchParams } = new URL(url);
     asked.push(url);
+    reached(init.method ?? 'GET');
     const headers = init.headers ?? {};
     assert.equal(headers.authorization, `token ${TOKEN}`, 'only the source\'s own account writes');
     if (pathname.startsWith('/api/v1/repos/org/source/contents/')) {
@@ -125,6 +128,7 @@ describe('the data sources\' duty', () => {
     runs = [];
     answers = [];
     warned = [];
+    reached = () => {};
     ids = 0;
     purging = false;
     described = site;
@@ -538,6 +542,59 @@ describe('the data sources\' duty', () => {
     records.setOff('exchange', false);
     await later(1);
     assert.equal(runs.length, 2);
+  });
+
+  test('a run a source is turned off in the middle of is no run at all: its failure is not kept, and a run at once is told as not run', async () => {
+    answers.push({ answer: { posts: [release('r1')], state: 1 } });
+    await duty.run();
+    const kept = records.of('exchange');
+    const off = () => {
+      records.setOff('exchange', true);
+      return { failure: 'threw', message: 'the exchange is down' };
+    };
+    answers.push(off);
+    await later();
+    assert.equal(runs.length, 2, 'the run was under way as the source was turned off');
+    assert.deepEqual(records.of('exchange'), { ...kept, off: true }, 'nothing is kept of it');
+    records.setOff('exchange', false);
+    answers.push(off);
+    assert.deepEqual(await duty.runNow('exchange'), { off: true });
+    assert.deepEqual(records.of('exchange'), { ...kept, off: true });
+  });
+
+  test('a run a source is turned off in the middle of writes nothing, also where it is turned off as the source repository is read for what the run changes, and the source runs again once it is turned on', async () => {
+    const kept = records.of('exchange');
+    answers.push({ answer: { posts: [release('r1')], state: 1 } });
+    reached = () => records.setOff('exchange', true);
+    await duty.run();
+    assert.ok(asked.length > 0, 'the source repository was being read as the source was turned off');
+    assert.equal(commits.length, 0);
+    assert.deepEqual(records.of('exchange'), { ...kept, off: true }, 'nothing is kept of it');
+    reached = () => {};
+    records.setOff('exchange', false);
+    answers.push({ answer: { posts: [release('r1')], state: 1 } });
+    await later(1);
+    assert.equal(commits.length, 1, 'run at the next minute, as one that has not run');
+    assert.ok(pathOf('r1'));
+  });
+
+  test('a source turned off as its run is written is settled once the run is written and kept, and one with no write under way at once', async () => {
+    await duty.settled('exchange');
+    answers.push({ answer: { posts: [release('r1')], state: 1 } });
+    let settled = null;
+    let kept = null;
+    reached = (method) => {
+      if (method !== 'POST' || settled !== null) return;
+      records.setOff('exchange', true);
+      settled = duty.settled('exchange').then(() => {
+        kept = records.of('exchange').runAt;
+      });
+    };
+    await duty.run();
+    await settled;
+    assert.equal(commits.length, 1, 'the commit was under way as the source was turned off');
+    assert.equal(kept, clock.toISOString(), 'the run was kept before the source was settled');
+    assert.ok(pathOf('r1'));
   });
 
   test('an Admin runs a source at once, outside its interval, and is told how the run went, but not one turned off', async () => {

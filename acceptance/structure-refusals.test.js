@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
-import { askedOfPage } from './lib/pane-page.js';
+import { askedOfPage, readOfPage, showing } from './lib/pane-page.js';
 import { makeSite } from './lib/site.js';
 
 const ON_THE_PAGE = 60_000;
@@ -163,7 +163,12 @@ describe('a refused block in the structure field\'s tree', () => {
       const noCount = () => count().waitFor({ state: 'hidden', timeout: ON_THE_PAGE });
       // How many refusals the field's marks stand for, all in all.
       const markedInField = () => tree().locator('.konzilo-tree-mark').evaluateAll((marks) => marks.reduce((sum, mark) => sum + Number(mark.dataset.count), 0));
-      const onPage = (words) => frameOf(page).getByText(words, { exact: true });
+      // Every look into the page in the frame, which Playwright's Firefox may have lost: what
+      // `reading` makes of the elements `found` locates there, all at once and none waited for
+      // (readOfPage()).
+      const read = (found, reading, given) => readOfPage(frameOf(page), found, reading, given);
+      // Waits until the page shows the words, in one place.
+      const shows = (words, within = ON_THE_PAGE) => until(async () => assert.equal(await read(frameOf(page).getByText(words, { exact: true }), showing), 1, `the page shows ${JSON.stringify(words)}`), within);
       // The body written in the field's Markdown, and the tree shown again with nothing selected:
       // back from the Markdown the block the caret was in is, the last one.
       const rewrite = async (change) => {
@@ -189,16 +194,20 @@ describe('a refused block in the structure field\'s tree', () => {
         return text;
       };
       // Where a mark of the page lies in the frame's own window: whether any of it is in sight.
-      const inSight = (block) => frameOf(page).locator(`konzilo-preview-marks .layer[data-block="${block}"]`).evaluate((layer) => {
-        const box = layer.getBoundingClientRect();
-        return box.top < window.innerHeight && box.bottom > 0;
-      });
+      const inSight = async (block) => {
+        const seen = await read(frameOf(page).locator(`konzilo-preview-marks .layer[data-block="${block}"]`), (layers) => layers.map((layer) => {
+          const box = layer.getBoundingClientRect();
+          return box.top < window.innerHeight && box.bottom > 0;
+        }));
+        assert.equal(seen.length, 1, `the page has one mark on the block ${block}`);
+        return seen[0];
+      };
 
       test('tells a refusal about a setting under that setting\'s label with its buttons, draws the tree\'s line and the page\'s whole on the same selected block, brings the block the count leads to into sight on the page, and puts a refusal right by its button', async () => {
         await openNew(page, 'canvases', '.konzilo-tree-host');
         await page.getByRole('textbox', { name: 'Title', exact: true }).fill(`A canvas in ${engine}`);
         await write(TAKEN);
-        await onPage('Last words.').waitFor({ timeout: 240_000 });
+        await shows('Last words.', 240_000);
         assert.equal(await tree().locator('.konzilo-tree-mark, li[data-refused]').count(), 0, 'nothing is marked in a body the site takes');
 
         await change(FIRST('{surface="raised"}'), FIRST('{surface="loud"}'));
@@ -257,7 +266,7 @@ describe('a refused block in the structure field\'s tree', () => {
         await noCount();
         await marked(frameOf(page), []);
         assert.equal(await tree().locator('.konzilo-tree-mark, li[data-refused]').count(), 0);
-        assert.equal(await frameOf(page).locator('[data-konzilo-block="0"]').getAttribute('data-surface'), 'raised');
+        assert.deepEqual(await read(frameOf(page).locator('[data-konzilo-block="0"]'), (blocks) => blocks.map((block) => block.getAttribute('data-surface'))), ['raised']);
         assert.equal(await written(), TAKEN);
         assert.equal(await paneOf(page).getByRole('alert').count(), 0, 'no note above the page');
       }, { timeout: 600_000 });

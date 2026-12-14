@@ -19,10 +19,12 @@ import { after, before, describe, test } from 'node:test';
 
 import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
 import { framesWhile, isBlank } from './lib/frames.js';
-import { askedOfPage } from './lib/pane-page.js';
+import { askedOfPage, readOfPage, showing } from './lib/pane-page.js';
 import { makeSite } from './lib/site.js';
 
 const ON_THE_PAGE = 60_000;
+// How many times a test that watches a redraw makes it, where the page gave no answer through one.
+const REDRAWS = 4;
 
 // A section and a card, each with one setting of two values, which a design draws with a class
 // of its own; the section places its block's mark itself, and the card leaves it to the core.
@@ -113,6 +115,11 @@ describe('a refused block in the live preview', () => {
       let session;
       let page;
       const title = `A canvas in ${engine}`;
+      // The words of the second section's first paragraph once the form has changed them, which
+      // a test writes on.
+      let second = 'Second words, changed.';
+      // How many times the page in the frame gave no answer and was loaded again from its pane.
+      let loadedAgain = 0;
 
       before(async () => {
         session = await openEditor(engine, site);
@@ -140,20 +147,39 @@ describe('a refused block in the live preview', () => {
         assert.ok(body.includes(from), `the form holds ${JSON.stringify(from.slice(0, 60))}: ${JSON.stringify(body.slice(0, 200))}`);
         return body.replace(from, to);
       });
+      // Every look into the page in the frame, which Playwright's Firefox may have lost: what
+      // `reading` makes of the elements `found` locates there, all at once and none waited for
+      // (readOfPage()).
+      const read = (found, reading, given) => readOfPage(frameOf(page), found, reading, given, {
+        told: (words) => {
+          loadedAgain += 1;
+          console.warn(words);
+        },
+      });
+      const html = () => frameOf(page).locator('html');
       // Whether the page in the frame is the one `stays()` was called in, not drawn again since.
       const STAYS = 'konziloSuiteStays';
-      const stays = () => frameOf(page).locator('html').evaluate((_, name) => {
+      const stays = () => read(html(), (_, name) => {
         window[name] = true;
       }, STAYS);
-      const stayed = () => frameOf(page).locator('html').evaluate((_, name) => window[name] === true, STAYS);
+      const stayed = () => read(html(), (_, name) => window[name] === true, STAYS);
       const onPage = (words) => frameOf(page).getByText(words, { exact: true });
+      const countOf = (found) => read(found, (elements) => elements.length);
+      // Waits until the page shows the words, in one place.
+      const shows = (words, within = ON_THE_PAGE) => until(async () => assert.equal(await read(onPage(words), showing), 1, `the page shows ${JSON.stringify(words)}`), within);
+      // A click on the page, after a look at what is clicked, which loads a lost page again: a
+      // click on a page Playwright has lost would wait in vain.
+      const clickOn = async (found) => {
+        assert.equal(await countOf(found), 1, 'what is clicked is on the page');
+        await found.click();
+      };
       const selectedRow = () => tree().locator('li[data-selected="true"]');
 
       test('draws a draft with a refused component, marked where it stands with its count, blurred as it last looked or a stand-in where it never went through, while a change beside it shows, and says nothing above the page', async () => {
         await openNew(page, 'canvases', '.konzilo-tree-host');
         await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
         await write(TAKEN);
-        await onPage('Second words.').waitFor({ timeout: 240_000 });
+        await shows('Second words.', 240_000);
         assert.deepEqual(await marksOn(frameOf(page)), []);
 
         // A refusal written into the first section, and nothing else: the section is drawn as it
@@ -162,24 +188,25 @@ describe('a refused block in the live preview', () => {
         await stays();
         await change(FIRST, FIRST_REFUSED);
         await marked(frameOf(page), [mark('0', '1 problem', true)]);
-        assert.equal(await onPage('First words.').count(), 1);
+        assert.equal(await countOf(onPage('First words.')), 1);
         assert.equal(await stayed(), true, 'the page was not drawn again');
 
         // A change in the second section is drawn, and a third, refused from the start, is a
         // stand-in.
         await change(SECOND, [SECOND_CHANGED, THIRD_REFUSED].join('\n\n'));
-        await onPage('Second words, changed.').waitFor({ timeout: ON_THE_PAGE });
+        await shows(second);
         await marked(frameOf(page), [mark('0', '1 problem', true), mark('2', '1 problem', false)]);
         // The first section as it last went through, and nothing of the third, which never did.
-        assert.equal(await onPage('First words.').count(), 1);
-        assert.equal(await frameOf(page).locator('[data-konzilo-block="0"]').getAttribute('data-surface'), 'raised');
-        assert.equal(await onPage('Third words.').count(), 0);
-        assert.ok(await frameOf(page).locator('[data-konzilo-block="2"]').evaluate((standIn) => standIn.getBoundingClientRect().height) >= 192, 'the stand-in has its height');
+        assert.equal(await countOf(onPage('First words.')), 1);
+        assert.deepEqual(await read(frameOf(page).locator('[data-konzilo-block="0"]'), (blocks) => blocks.map((block) => block.getAttribute('data-surface'))), ['raised']);
+        assert.equal(await countOf(onPage('Third words.')), 0);
+        const heights = await read(frameOf(page).locator('[data-konzilo-block="2"]'), (standIns) => standIns.map((standIn) => standIn.getBoundingClientRect().height));
+        assert.ok(heights.length === 1 && heights[0] >= 192, 'the stand-in has its height');
         // The design's own selectors find what they find on the public site: nothing stands
         // between the page's main and the sections, and the body's children are the page's own,
         // the marks' layer beside the body.
-        assert.equal(await frameOf(page).locator('main > section.site-section').count(), 2);
-        assert.deepEqual(await frameOf(page).locator('html').evaluate(() => [
+        assert.equal(await countOf(frameOf(page).locator('main > section.site-section')), 2);
+        assert.deepEqual(await read(html(), () => [
           [...document.body.children].filter((child) => child.localName === 'konzilo-preview-marks' || (child.localName === 'script' && child.textContent.includes('konzilo-preview-marks'))).length,
           document.querySelector('konzilo-preview-marks').parentElement === document.documentElement,
         ]), [0, true]);
@@ -208,40 +235,52 @@ describe('a refused block in the live preview', () => {
       // The redraw keeps its view transition and its scroll with marked blocks on the page
       // (ADR 0067).
       test('draws the page again with its marks, with no empty frame, and keeps the scroll', async () => {
-        const shown = frameOf(page).locator('html');
-        await shown.evaluate(() => new Promise((resolve) => {
-          if (document.readyState === 'complete') resolve();
-          else window.addEventListener('load', resolve, { once: true });
-        }));
+        await until(async () => assert.equal(await read(html(), () => document.readyState), 'complete'));
         // A paragraph of the second section, selected in the tree, which brings it into sight on
         // the page; the page is scrolled from there, and the paragraph written on in its form.
-        const second = tree().locator('.konzilo-tree-tree > li').nth(1);
-        await second.locator('.konzilo-tree-name').first().click();
-        await second.locator('.konzilo-tree-kids .konzilo-tree-name').first().click();
+        const row = tree().locator('.konzilo-tree-tree > li').nth(1);
+        await row.locator('.konzilo-tree-name').first().click();
+        await row.locator('.konzilo-tree-kids .konzilo-tree-name').first().click();
         const words = selectedRow().locator('.konzilo-tree-body .ProseMirror');
         await words.waitFor();
         await page.waitForTimeout(500);
-        await shown.evaluate(() => window.scrollTo(0, 300));
-        const scrolled = await shown.evaluate(() => window.scrollY);
-        assert.ok(scrolled > 0, 'the page could be scrolled');
-        const frames = await framesWhile(page, paneOf(page).locator('iframe'), async () => {
-          await words.click();
-          await page.keyboard.press('End');
-          await page.keyboard.type(' And on.', { delay: 30 });
-          await onPage('Second words, changed. And on.').waitFor({ timeout: ON_THE_PAGE });
-          await page.waitForTimeout(800);
-        });
-        assert.ok(frames.length > 0, 'frames were caught');
-        const blank = frames.filter(isBlank);
-        if (await shown.evaluate(() => 'CSSViewTransitionRule' in window)) assert.deepEqual(blank, []);
-        else assert.deepEqual(blank.filter(({ brightness }) => brightness < 250), []);
-        assert.equal(await shown.evaluate(() => window.scrollY), scrolled);
+        // A page that gave no answer as it was drawn again, and was loaded again from its pane,
+        // stands at its top and was empty for a moment by this suite's doing: that redraw was not
+        // seen, and the paragraph is written on once more, for one that is.
+        for (let turn = 1; ; turn += 1) {
+          await read(html(), () => window.scrollTo(0, 300));
+          const scrolled = await read(html(), () => window.scrollY);
+          assert.ok(scrolled > 0, 'the page could be scrolled');
+          const before = loadedAgain;
+          const written = `${second} And on.`;
+          const frames = await framesWhile(page, paneOf(page).locator('iframe'), async () => {
+            // The caret after the paragraph's last word, however long the paragraph has grown:
+            // by a click at the end of its line.
+            const { width, height } = await words.boundingBox();
+            await words.click({ position: { x: width - 2, y: height / 2 } });
+            await page.keyboard.press('End');
+            await page.keyboard.type(' And on.', { delay: 30 });
+            await shows(written);
+            await page.waitForTimeout(800);
+          });
+          second = written;
+          const transitions = await read(html(), () => 'CSSViewTransitionRule' in window);
+          const kept = await read(html(), () => window.scrollY);
+          if (loadedAgain > before && turn < REDRAWS) continue;
+          assert.equal(loadedAgain, before, 'the page answered through a redraw');
+          assert.ok(frames.length > 0, 'frames were caught');
+          const blank = frames.filter(isBlank);
+          if (transitions) assert.deepEqual(blank, []);
+          else assert.deepEqual(blank.filter(({ brightness }) => brightness < 250), []);
+          assert.equal(kept, scrolled);
+          break;
+        }
         await marked(frameOf(page), [mark('0', '1 problem', true), mark('2', '1 problem', false)]);
       }, { timeout: 300_000 });
 
       test('a click on a marked component selects its block in the field, and its line is whole while that block or one within it is selected', async () => {
         const marks = frameOf(page).locator('konzilo-preview-marks .layer');
-        await marks.first().click();
+        await clickOn(marks.first());
         await until(async () => assert.deepEqual([await selectedRow().getAttribute('data-name'), await tree().locator('.konzilo-tree-tree > li').first().getAttribute('data-selected')], ['section', 'true']));
         await marked(frameOf(page), [mark('0', '1 problem', true, 'solid'), mark('2', '1 problem', false)]);
         assert.equal(await page.evaluate(() => document.activeElement?.matches('iframe.preview') ?? false), true, 'the focus stays in the preview');
@@ -253,7 +292,7 @@ describe('a refused block in the live preview', () => {
         await tree().locator('.konzilo-tree-tree > li').nth(1).locator('.konzilo-tree-name').first().click();
         await marked(frameOf(page), [mark('0', '1 problem', true), mark('2', '1 problem', false)]);
         // The other marked one, from the page.
-        await marks.nth(1).click();
+        await clickOn(marks.nth(1));
         await marked(frameOf(page), [mark('0', '1 problem', true), mark('2', '1 problem', false, 'solid')]);
         // And a block that is not marked again, which leaves both lines dashed.
         await tree().locator('.konzilo-tree-tree > li').nth(1).locator('.konzilo-tree-name').first().click();
@@ -273,7 +312,7 @@ describe('a refused block in the live preview', () => {
         await note.waitFor({ timeout: ON_THE_PAGE });
         assert.match(await note.textContent(), /the page below is the last good one/);
         assert.match(await note.textContent(), /title/i);
-        assert.equal(await onPage('Second words, changed. And on.').count(), 1, 'the last good page stands');
+        assert.equal(await countOf(onPage(second)), 1, 'the last good page stands');
         await marked(frameOf(page), [mark('0', '2 problems', true), mark('2', '1 problem', false)]);
         await field.fill(title);
         await note.waitFor({ state: 'detached', timeout: ON_THE_PAGE });
@@ -285,7 +324,7 @@ describe('a refused block in the live preview', () => {
         const tab = await session.context.newPage();
         try {
           await tab.goto(`${site.origin.preview}${address}`);
-          await tab.getByText('Second words, changed. And on.', { exact: true }).waitFor({ timeout: ON_THE_PAGE });
+          await tab.getByText(second, { exact: true }).waitFor({ timeout: ON_THE_PAGE });
           await marked(tab, [mark('0', '2 problems', true), mark('2', '1 problem', false)]);
           assert.equal(await tab.locator('konzilo-preview-marks .layer').first().evaluate((layer) => layer.localName), 'div');
           await tab.getByRole('region', { name: 'Live preview' }).waitFor();
@@ -300,9 +339,9 @@ describe('a refused block in the live preview', () => {
         await page.getByRole('textbox', { name: 'Main headline', exact: true }).fill(`An article in ${engine}`);
         await page.getByRole('button', { name: 'Show Markdown' }).click();
         await page.locator('.konzilo-body-source').fill(['Opening words.', section('In the section.', '{surface="dark"}'), 'Closing words.'].join('\n\n'));
-        await onPage('Closing words.').waitFor({ timeout: ON_THE_PAGE });
+        await shows('Closing words.');
         await marked(frameOf(page), [mark('1', '1 problem', false)]);
-        assert.equal(await onPage('In the section.').count(), 0);
+        assert.equal(await countOf(onPage('In the section.')), 0);
         const note = paneOf(page).getByRole('alert');
         await note.waitFor({ timeout: ON_THE_PAGE });
         assert.match(await note.textContent(), /^The site cannot publish this yet\. What to change:/);
