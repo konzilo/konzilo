@@ -12,10 +12,14 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
+import { DRAFT_PATH } from '../src/cms/preview/paths.js';
 import { ENGINES, openEditor, openNew, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
 
 const WITHIN = 30_000;
+// How long the live preview's first page is waited for: its dev server starts when the first
+// draft comes, and has three minutes to.
+const STARTS_WITHIN = 240_000;
 // What the site's own check says of a section that holds no heading, which the early check, the
 // core's alone, knows nothing of.
 const SITES_OWN = 'A section needs a heading of its own.';
@@ -98,9 +102,51 @@ describe('a page\'s refusals beside Save', () => {
       const { page, seen } = session;
       // A form left with changes unsaved asks first, and the test leaves it.
       page.on('dialog', (dialog) => dialog.accept());
+      // What the pane sent the live preview and what it was answered, which a count that does not
+      // come is told with: where the preview answers for a body, the count is that of its last
+      // answer, and the pane sends no draft while one waits for its answer.
+      const drafts = { sent: 0, last: null, answer: null };
+      const bodyIn = (asked) => {
+        try {
+          return JSON.parse(asked.postData()).fields?.body;
+        } catch {
+          return undefined;
+        }
+      };
+      const isDraft = (asked) => asked.method() === 'POST' && new URL(asked.url()).pathname === DRAFT_PATH;
+      page.on('request', (asked) => {
+        if (!isDraft(asked)) return;
+        drafts.sent += 1;
+        drafts.last = { asked, at: Date.now(), outcome: 'not answered yet' };
+      });
+      page.on('requestfailed', (asked) => {
+        if (asked === drafts.last?.asked) drafts.last.outcome = `failed, ${asked.failure()?.errorText}`;
+      });
+      page.on('response', async (answer) => {
+        const asked = answer.request();
+        if (!isDraft(asked)) return;
+        if (asked === drafts.last?.asked) drafts.last.outcome = 'answered';
+        const read = await answer.json().catch(() => null);
+        drafts.answer = { at: Date.now(), status: answer.status(), body: bodyIn(asked), refusals: read?.refusals?.map(({ reason }) => reason) };
+      });
+      const ago = (at) => `${((Date.now() - at) / 1000).toFixed(1)} s ago`;
+      const draftsTold = () => [
+        drafts.last === null ? 'The pane has sent the preview no draft.' : `The pane has sent the preview ${drafts.sent} drafts, the last ${ago(drafts.last.at)}, ${drafts.last.outcome}, with the body ${JSON.stringify(bodyIn(drafts.last.asked))}.`,
+        drafts.answer === null ? 'The preview has answered none.' : `The preview last answered ${ago(drafts.answer.at)}, with ${drafts.answer.status} and the refusals ${JSON.stringify(drafts.answer.refusals)}, to the body ${JSON.stringify(drafts.answer.body)}.`,
+      ].join(' ');
       const count = page.locator('.konzilo-refusals-button');
-      const counts = (words) => count.filter({ hasText: words }).waitFor({ timeout: WITHIN });
-      const noCount = () => count.waitFor({ state: 'hidden', timeout: WITHIN });
+      // A wait for the count: one in vain says what the count stood at and what became of the
+      // drafts.
+      const forCount = async (wait) => {
+        try {
+          await wait;
+        } catch (error) {
+          const stands = await count.innerText({ timeout: 1000 }).catch(() => null);
+          throw new Error(`${error.message}\nThe count stands at ${JSON.stringify(stands)}. ${draftsTold()}`, { cause: error });
+        }
+      };
+      const counts = (words) => forCount(count.filter({ hasText: words }).waitFor({ timeout: WITHIN }));
+      const noCount = () => forCount(count.waitFor({ state: 'hidden', timeout: WITHIN }));
       const save = () => page.getByRole('button', { name: 'Save', exact: true }).click();
       const saved = () => page.waitForFunction(() => /\/entries\//.test(window.location.hash), null, { timeout: WITHIN });
       const dialog = page.getByRole('alertdialog');
@@ -155,6 +201,11 @@ describe('a page\'s refusals beside Save', () => {
         });
         await opened('canvases', '.konzilo-tree');
         await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
+        // The live preview, once it has started: its pane then waits no more for its first page.
+        // Until the preview's first answer the count is the early check's, and the pane sends no
+        // newer draft, so a refusal only the site's own check gives is not counted before the dev
+        // server has started, however long that takes.
+        await page.frameLocator('iframe.preview').locator('[aria-busy="false"]').first().waitFor({ timeout: STARTS_WITHIN });
         await inMarkdown(TWO_REFUSED);
         await counts('2 problems on the page');
         assert.equal(await count.getAttribute('title'), 'Show the next problem');
