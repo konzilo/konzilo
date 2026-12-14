@@ -140,6 +140,10 @@ describe('a data source\'s machine account', () => {
     assert.match(shown, /Net sales rose by 12 percent\./);
     const { revisions } = await service(`/_konzilo/revisions?path=${encodeURIComponent(PATH)}`);
     assert.equal(revisions[0].account?.login, ACCOUNT, 'the History names the source\'s account');
+    // The service knows the post as its source's by the build's record, which the builder writes
+    // once the release is in place and its search index made, a moment after the page is on the
+    // site, and a form opened in between opens for editing.
+    await until('the build\'s record of the post', async () => (await service('/_konzilo/status')).posts.find(({ file }) => file === PATH)?.status === 'live');
 
     for (const { page } of [anna, ebba]) {
       // Sveltia reads the entries as it loads, and this one came after.
