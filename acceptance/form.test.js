@@ -1093,6 +1093,12 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.equal(await read(add.locator('.label')), 'Lägg till annan adress');
       await add.click();
       assert.equal(await read(other.locator('.summary')), '1 annan adress');
+      // Taken away again at once, so that the article is left as it opened. Sveltia keeps a draft
+      // backup of a new post that stands changed half a second after its last change, though its
+      // form has been left meanwhile, and offers it back in the next new post of the type, whose
+      // form has no Save until the offer is answered.
+      await other.getByRole('button', { name: 'Ta bort', exact: true }).click();
+      assert.equal(await read(other.locator('.summary')), '0 andra adresser');
       for (const name of ['Lägg till kategori', 'Lägg till ämne']) {
         assert.equal(await group('group-terms').locator('button .label').evaluateAll((all, one) => all.some((label) => label.innerText.replace(/[\u2066-\u2069]/g, '').trim() === one), name), true, name);
       }
