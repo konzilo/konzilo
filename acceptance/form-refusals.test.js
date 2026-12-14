@@ -104,10 +104,25 @@ describe('a page\'s refusals beside Save', () => {
       const save = () => page.getByRole('button', { name: 'Save', exact: true }).click();
       const saved = () => page.waitForFunction(() => /\/entries\//.test(window.location.hash), null, { timeout: WITHIN });
       const dialog = page.getByRole('alertdialog');
-      // The editor's choice of where the preview stands, from its menu.
+      // A form drawn anew, once it is whole. Its field Published with is drawn a moment after the
+      // rest, when the publish status and the publishing sets have been read, and moves everything
+      // below it down, the body's field too: a button pressed there just then is let go beside,
+      // and its press is lost.
+      const whole = () => page.locator('[data-key-path="group-status.publishedWith"] > :not(.konzilo-group-label)').first().waitFor({ timeout: WITHIN });
+      const opened = async (collection, ready) => {
+        await openNew(page, collection, ready);
+        await whole();
+      };
+      // The editor's choice of where the preview stands, from its menu, which draws the form anew:
+      // the fields that stand are marked first, and the new form is there once none of them is.
       const viewIn = async (words) => {
         await page.getByRole('button', { name: 'Show Editor Options' }).click();
+        await page.locator('section.field').evaluateAll((fields) => {
+          for (const field of fields) field.dataset.left = '';
+        });
         await page.getByRole('menuitemradio', { name: words }).click();
+        await page.locator('section.field[data-left]').first().waitFor({ state: 'detached', timeout: WITHIN });
+        await whole();
       };
       // A published Save that is stopped: what the dialog says, and that nothing was committed.
       const isStopped = async (path, n, line) => {
@@ -138,7 +153,7 @@ describe('a page\'s refusals beside Save', () => {
           const at = rows.findIndex((row) => row.querySelector('li[data-selected="true"]') !== null || row.dataset.selected === 'true');
           return at === -1 ? null : [at, rows[at].dataset.name ?? rows[at].dataset.kind];
         });
-        await openNew(page, 'canvases', '.konzilo-tree');
+        await opened('canvases', '.konzilo-tree');
         await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
         await inMarkdown(TWO_REFUSED);
         await counts('2 problems on the page');
@@ -214,7 +229,7 @@ describe('a page\'s refusals beside Save', () => {
 
         // An article, of the Crepe field, behaves the same.
         const headline = `Problems in an article in ${engine}`;
-        await openNew(page, 'articles');
+        await opened('articles');
         await page.getByRole('textbox', { name: 'Working name', exact: true }).fill(headline);
         await page.getByRole('textbox', { name: 'Main headline', exact: true }).fill(headline);
         const field = page.locator('.konzilo-body').first();
