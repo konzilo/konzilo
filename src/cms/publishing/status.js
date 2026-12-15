@@ -3,6 +3,7 @@
 
 import { momentInZone, triggerWords } from '../../trigger-words.js';
 import { languageOf } from '../form-language.js';
+import { ONE_LANGUAGE } from '../history/language.js';
 import { interfaceLanguage, languageTag, say } from '../interface-language.js';
 import { refusalShown, wordsShown } from '../refusals.js';
 import { heldWords, holderWords } from './held.js';
@@ -32,8 +33,9 @@ export const filesOf = (posts, collection, id) => posts.filter(({ file }) => fil
 export { languageOf };
 
 // A post's files a form's pane shows, by the pane's language tag: those in it, since each
-// translation's status is its own, or every one where the pane has no language.
-export const inPane = (files, locale) => (locale ? files.filter((one) => languageOf(one) === locale) : files);
+// translation's status is its own, or every one where the pane has no language, as the one pane of
+// a site in one language, which Sveltia gives a name that is no language's.
+export const inPane = (files, locale) => (locale && locale !== ONE_LANGUAGE ? files.filter((one) => languageOf(one) === locale) : files);
 
 // Keeps `changed` told of how publishing stands, for as long as it is not closed. A page in a tab
 // nobody looks at asks nothing, and catches up when it is looked at again.

@@ -196,6 +196,12 @@ describe('a post\'s files', () => {
     assert.deepEqual(inPane(files, 'de-DE'), [], 'a translation not saved yet');
     assert.deepEqual(inPane(files, null), files);
   });
+
+  // Sveltia names the one pane of a site in one language `_default`, which is no language's tag.
+  test('are every one in the one pane of a site in one language, whose files are in no language\'s folder', () => {
+    const files = filesOf(posts, 'articles', 'aaa');
+    assert.deepEqual(inPane(files, '_default').map(({ file }) => file), ['articles/aaa.md']);
+  });
 });
 
 describe('asking the service', () => {

@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A site description is refused where a type's or a taxonomy's collection has a name that ends in `-coming`, which names the folder of a type's coming versions, and where a field of the site's own is named `versionOf`, `moment` or `dateByMoment`, which a coming version's source file holds keys of the core's under (ADR 0098).
 
+### Fixed
+
+- On a site in one language, the status in the form of a saved post of a type of the site's own said *Being published, which takes at most about a minute.* whatever the post's status was, since the field took the name of the form's one pane for a language and found no file of the post in it. It now shows the post's status, as the *Publishing* page does.
+
 ## [0.39.0] – 2026-12-14
 
 ### Added
