@@ -35,6 +35,13 @@ describe('a post\'s publish status', () => {
     assert.equal(status.title, 'A post');
   });
 
+  test('says the date the post has on the site, as the last build wrote it, whatever version of its file stands now', () => {
+    const dated = record({ posts: { [FILE]: post({ date: '2026-11-07T09:00:00Z' }) } });
+    assert.equal(publishStatus(dated, FILE, 'v1').date, '2026-11-07T09:00:00Z');
+    assert.equal(publishStatus(dated, FILE, 'v2').date, '2026-11-07T09:00:00Z');
+    assert.equal(Object.hasOwn(publishStatus(record(), FILE, 'v1'), 'date'), false, 'none for a post the build wrote no content file of');
+  });
+
   test('is live again when a post comes back to the version the release holds', () => {
     const status = publishStatus(record({ posts: { [FILE]: post({ version: 'v2', state: 'refused' }) } }), FILE, 'v1');
     assert.equal(status.status, 'live');

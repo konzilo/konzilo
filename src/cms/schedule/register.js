@@ -20,6 +20,9 @@
 //                                      language offers the terms by
 //   termFields: [...]                  the post's fields that name its terms
 //   type: <name>                       the post's own type
+//   momentIn: <name>                   the field of the status group that holds a moment alone, in
+//                                      place of the date: a coming version's, which holds the
+//                                      moment it goes out apart from its date (ADR 0098)
 
 import { signedInCredential } from '../credential.js';
 import { ownLanguage, usePaneLocale } from '../form-language.js';
@@ -31,7 +34,7 @@ import { readStatus } from '../publishing/status.js';
 import { aboutLanguage, refuseAtSave } from '../refusals.js';
 import { sourceOf } from '../source.js';
 import { authorsIn } from '../authors/terms.js';
-import { addCondition, addTrigger, changeCondition, changeTrigger, cycleThrough, othersAtSave, problemAtSave, removeCondition, removeTrigger, rowsIn, stampedAtSave, termsInLanguage, writtenFrom } from './model.js';
+import { addCondition, addTrigger, changeCondition, changeTrigger, cycleThrough, othersAtSave, problemAtSave, removeCondition, removeTrigger, rowsOf, stampedAtSave, termsInLanguage, writtenTo } from './model.js';
 import { kindOf } from '../../format/triggers.js';
 import { shownMoment, takenMoment, zoneNote } from '../time-zone.js';
 import { TRIGGERS_WIDGET } from './widget.js';
@@ -159,8 +162,10 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
     // The language of the form's pane, on a site in several, whose terms it offers by their names
     // there (ADR 0076).
     const [host, locale] = usePaneLocale(React);
-    const values = group?.values ?? { status: 'scheduled', date: '', triggers: plain(value) };
-    const rows = rowsIn({ date: values.date, triggers: plain(values.triggers) });
+    // The field that holds a moment alone: the date, or a coming version's moment.
+    const momentIn = plain(field.get('momentIn')) ?? 'date';
+    const values = group?.values ?? { status: 'scheduled', [momentIn]: '', triggers: plain(value) };
+    const rows = rowsOf({ ...values, triggers: plain(values.triggers) }, momentIn);
     const wantsTerms = rows.flat().some((trigger) => trigger.published?.flat().some((condition) => kindOf(condition) === 'term'));
     React.useEffect(() => {
       if (!wantsTerms || locale === undefined) return undefined;
@@ -177,7 +182,7 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
       };
     }, [wantsTerms, locale]);
     const write = (next) => {
-      const made = writtenFrom(next);
+      const made = writtenTo(next, momentIn);
       if (group) group.change(made);
       else onChange(made.triggers);
     };
@@ -198,7 +203,7 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
     const fresh = () => ({ published: [[{ type: types[0]?.name ?? '' }]] });
     const adding = (row) => h('button', { type: 'button', className: 'konzilo-part-add', onClick: () => write(addTrigger(rows, row, fresh())) }, say(row === null ? 'schedule.addRow' : 'schedule.addAlternative'));
     const heldInDate = !(Array.isArray(plain(values.triggers)) && plain(values.triggers).length > 0);
-    // A moment alone, or none yet: the date holds it, and two buttons add others.
+    // A moment alone, or none yet: the field above holds it, and two buttons add others.
     if (heldInDate) return readOnly ? null : h('div', { ref: host, className: 'konzilo-schedule konzilo-schedule-adding' }, adding(0), adding(null));
     return h('div', { ref: host, className: 'konzilo-schedule', 'aria-describedby': `${forID}-about` },
       h('p', { className: 'konzilo-schedule-note', id: `${forID}-about` }, say('schedule.about'), ' ', zoneNote(timeZone)),
@@ -230,6 +235,9 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
   // translation is checked by itself, as its status is its own, against the posts in its language,
   // and a refusal names its language, the main one's too, as the switcher of a pane does; a status
   // that cannot be read leaves the cycle unchecked, and every language's other checks run (ADR 0076).
+  // A coming version is checked as a scheduled post is, by the moment it holds apart from its date,
+  // and a moment alone that is not ahead is refused in words of its own; no cycle runs through one,
+  // since its going out is no publishing that a post waits for (ADR 0098).
   const collections = Object.fromEntries((config.collections ?? []).filter((one) => one.fields).map((one) => [one.name, one]));
   const triggersField = (made) => made?.fields?.flatMap((one) => one.fields ?? [one]).find((one) => one.widget === TRIGGERS_WIDGET) ?? null;
   CMS.registerEventListener({
@@ -248,11 +256,12 @@ export function registerSchedule(CMS, config, { timeZone } = {}) {
         const data = postValues(held);
         if (data?.status !== 'scheduled') continue;
         const named = (words) => aboutLanguage(language, words);
-        const rows = rowsIn({ date: data.date, triggers: data.triggers });
+        const rows = rowsOf(data, own?.momentIn);
         const alone = rows.length === 0 || (rows.length === 1 && rows[0].length === 1 && kindOf(rows[0][0]) === 'moment');
         const problem = problemAtSave(rows, nowMoment());
-        if (problem) refuseAtSave(named(say(alone && problem === 'momentAhead' ? 'parts.scheduledAhead' : PROBLEMS[problem])));
-        if (!rows.flat().some((trigger) => trigger.published) || !own) continue;
+        const ahead = own?.momentIn ? 'comingVersion.scheduledAhead' : 'parts.scheduledAhead';
+        if (problem) refuseAtSave(named(say(alone && problem === 'momentAhead' ? ahead : PROBLEMS[problem])));
+        if (!rows.flat().some((trigger) => trigger.published) || !own || own.momentIn) continue;
         status ??= await readStatus({ credential: signedInCredential });
         if (!status) continue;
         const terms = (own.termFields ?? []).flatMap((name) => (Array.isArray(data[name]) ? data[name] : data[name] ? [data[name]] : [])).map(String);

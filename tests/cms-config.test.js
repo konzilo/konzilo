@@ -200,7 +200,8 @@ test('chooses an article\'s authors in the core\'s own field, by the folder of t
 });
 
 test('gives the built-in types and taxonomies the core\'s labels in the interface language, and an author a biography', () => {
-  const labels = (made) => Object.fromEntries(made.collections.filter((one) => one.label_singular).map((one) => [one.name, [one.label_singular, one.label]]));
+  // Each type's coming versions' collection is named for its type (tests/cms-config-coming.test.js).
+  const labels = (made) => Object.fromEntries(made.collections.filter((one) => one.label_singular && !one.name.endsWith('-coming')).map((one) => [one.name, [one.label_singular, one.label]]));
   // The singular as Sveltia puts it in a phrase of its own (labels in phrases, below).
   assert.deepEqual(labels(config), {
     articles: ['article', 'Articles'],
@@ -1304,7 +1305,8 @@ describe('the form\'s field groups', () => {
     const two = set.fields;
     assert.deepEqual(two.map(({ name }) => name), ['publishedWith', 'translationsTogether']);
     assert.deepEqual({ widget: two.at(-1).widget, label: two.at(-1).label, labelled: two.at(-1).labelled, i18n: two.at(-1).i18n }, { widget: 'konzilo-translations-together', label: 'Publish the translations together', labelled: false, i18n: 'duplicate' });
-    assert.deepEqual(inTwo.konzilo.groups['yaml-frontmatter']['group-status'], ['status', 'date', 'triggers']);
+    // With what a coming version's status group holds beside them (tests/cms-config-coming.test.js).
+    assert.deepEqual(inTwo.konzilo.groups['yaml-frontmatter']['group-status'], ['status', 'date', 'triggers', 'moment', 'dateByMoment']);
     assert.deepEqual(inTwo.konzilo.groups['yaml-frontmatter']['group-set'], ['publishedWith', 'translationsTogether']);
   });
 
@@ -1340,14 +1342,15 @@ describe('the form\'s field groups', () => {
     assert.deepEqual(config.konzilo.groups, {
       'yaml-frontmatter': {
         'group-name': ['title', 'breadcrumb', 'slug'],
-        'group-status': ['status', 'date', 'triggers', 'publishedWith'],
+        // With what a coming version's status group holds beside them, last.
+        'group-status': ['status', 'date', 'triggers', 'publishedWith', 'moment', 'dateByMoment'],
         'group-terms': ['authors', 'category', 'topics'],
         'group-headline': ['eyebrow', 'headline', 'subheadline'],
       },
       // The sample type of the site's own, a report, has its own fields outside the core's groups.
       frontmatter: {
         'group-name': ['title', 'slug'],
-        'group-status': ['status', 'date', 'triggers', 'publishedWith'],
+        'group-status': ['status', 'date', 'triggers', 'publishedWith', 'moment', 'dateByMoment'],
       },
     });
     for (const name of ['articles', 'pages', 'canvases']) assert.equal(collection(name).format, 'yaml-frontmatter', name);
@@ -1401,8 +1404,8 @@ describe('the form\'s field groups', () => {
     }), place);
     assert.deepEqual(shape('stories', made), [['group-name', ['title', 'slug']], ['group-status', ['status', 'date', 'triggers', 'publishedWith']], 'publishing', 'body', 'mood', ['group-headline', ['headline']], ['group-terms', ['topics']], 'otherAddresses']);
     assert.equal(made.collections.find((one) => one.name === 'stories').format, 'frontmatter');
-    assert.deepEqual(made.konzilo.groups.frontmatter['group-status'], ['status', 'date', 'triggers', 'publishedWith']);
-    assert.deepEqual(made.konzilo.groups['yaml-frontmatter']['group-status'], ['status', 'date', 'triggers', 'publishedWith']);
+    assert.deepEqual(made.konzilo.groups.frontmatter['group-status'], ['status', 'date', 'triggers', 'publishedWith', 'moment', 'dateByMoment']);
+    assert.deepEqual(made.konzilo.groups['yaml-frontmatter']['group-status'], ['status', 'date', 'triggers', 'publishedWith', 'moment', 'dateByMoment']);
   });
 });
 
@@ -1427,7 +1430,7 @@ describe('labels in phrases', () => {
   // Sveltia names a collection by its singular label in "Skapar {name}" and in a relation's
   // "Lägg till {name}", and by its plural alone.
   test('give a collection\'s singular label as it stands in a phrase, the core\'s and the site\'s alike, and an abbreviation as it is', () => {
-    const singular = (made) => Object.fromEntries(made.collections.filter((each) => each.label_singular).map((each) => [each.name, each.label_singular]));
+    const singular = (made) => Object.fromEntries(made.collections.filter((each) => each.label_singular && !each.name.endsWith('-coming')).map((each) => [each.name, each.label_singular]));
     assert.deepEqual(singular(swedish), { articles: 'artikel', pages: 'sida', canvases: 'arbetsyta', reports: 'rapport', authors: 'författare', categories: 'kategori', topics: 'ämne', 'image-library': 'bild', 'document-library': 'dokument' });
     assert.deepEqual(singular(config), { articles: 'article', pages: 'page', canvases: 'canvas', reports: 'report', authors: 'author', categories: 'category', topics: 'topic', 'image-library': 'image', 'document-library': 'document' });
     assert.equal(one(swedish, 'articles').label, 'Artiklar', 'its plural stands alone');
@@ -1752,13 +1755,17 @@ describe('the list groups of the editor\'s collections', () => {
     ]);
   });
 
+  // Each type's coming versions' collection is in no group, and comes after them all (ADR 0098).
+  const inAGroup = (made) => made.collections.map(({ name }) => name).filter((name) => !name.endsWith('-coming'));
+
   test('gives Sveltia the collections in the order of their groups, so that every list of them it draws has it', () => {
     const made = demoShaped();
-    assert.deepEqual(made.collections.map(({ name }) => name), made.konzilo.collectionGroups.flatMap(({ collections }) => collections));
+    assert.deepEqual(inAGroup(made), made.konzilo.collectionGroups.flatMap(({ collections }) => collections));
+    assert.deepEqual(made.collections.map(({ name }) => name).slice(inAGroup(made).length), ['pages-coming', 'canvases-coming', 'bands-coming', 'articles-coming', 'offices-coming', 'reports-coming']);
   });
 
   test('leaves out a group with nothing in it, Inserts on a site with no type without an address', () => {
     assert.deepEqual(config.konzilo.collectionGroups.map(({ name }) => name), ['content', 'terms', 'libraries', 'settings']);
-    assert.deepEqual(config.collections.map(({ name }) => name), config.konzilo.collectionGroups.flatMap(({ collections }) => collections));
+    assert.deepEqual(inAGroup(config), config.konzilo.collectionGroups.flatMap(({ collections }) => collections));
   });
 });

@@ -1,7 +1,7 @@
 // A post's publishing set in Sveltia (ADR 0084): two fields last in the status group, after the
 // triggers. "Published with" lists the other posts this one is published with, each a link to its
 // form with a button that takes it out, and picks others, of any type, by title, among posts that
-// have never gone out; on a post that has gone out it says why it is offered nothing. "Publish the
+// have never gone out, a coming version among them, named as one by its post's title (ADR 0098); on a post that has gone out it says why it is offered nothing. "Publish the
 // translations together", on a site in several languages alone, uncouples a post's translations,
 // on by default, and is written to the post's source file only while it is off.
 //
@@ -28,7 +28,7 @@ import { refuseAtSave } from '../refusals.js';
 import { sourceOf } from '../source.js';
 import { othersOf, PUBLISHED_WITH } from '../../format/publishing-sets.js';
 import { postValues } from '../groups/values.js';
-import { membersShown, postsKnown } from './model.js';
+import { memberNamed, membersShown, postsKnown } from './model.js';
 import { readSetsFile, saveSetOf } from './save.js';
 import { PUBLISHED_WITH_WIDGET, TRANSLATIONS_TOGETHER_WIDGET } from './widget.js';
 
@@ -45,6 +45,13 @@ const changesIn = (value) => {
   const given = plain(value);
   return { added: Array.isArray(given?.added) ? given.added : [], removed: Array.isArray(given?.removed) ? given.removed : [] };
 };
+
+// A member's name as the field shows it, `named` as memberNamed() gives it: a post's title, and a
+// coming version as one of its post, by the post's title (ADR 0098); what its button to take it out
+// says to a screen reader; and the refusal at Save of one that has gone out meanwhile.
+const shownAs = ({ title, version }) => (version ? say('publishedWith.version', { title }) : title);
+const takeOutWords = ({ title, version }) => (version ? say('publishedWith.takeVersionOutOf', { title }) : say('publishedWith.takeOutOf', { post: title }));
+const wentOutWords = ({ title, version }) => (version ? say('publishedWith.versionWentOut', { title }) : say('publishedWith.wentOut', { post: title }));
 
 // What each form's save is to write, from its field's value as Save is pressed, by the form, until
 // the save is over.
@@ -126,8 +133,10 @@ export function registerPublishingSets(CMS, config) {
     const offers = !readOnly || lockAsked;
     const changes = changesIn(value);
     const members = membersShown({ others, ...changes, posts });
-    const offered = [...posts.values()].filter((one) => one.id !== id && !one.wentOut && !members.includes(one.id)).sort((a, b) => a.title.localeCompare(b.title));
-    const titleOf = (one) => posts.get(one)?.title ?? one;
+    // A member as it is named: a post by its title, and a coming version by its post's, as one
+    // (ADR 0098).
+    const titleOf = (one) => shownAs(memberNamed(posts, one));
+    const offered = [...posts.values()].filter((one) => one.id !== id && !one.wentOut && !members.includes(one.id)).map((one) => ({ ...one, title: titleOf(one.id) })).sort((a, b) => a.title.localeCompare(b.title));
     const change = (next) => onChange(next.added.length === 0 && next.removed.length === 0 ? '' : next);
     const take = (one) => change({ added: changes.added.filter((other) => other !== one), removed: others.includes(one) ? [...new Set([...changes.removed, one])] : changes.removed });
     const add = () => {
@@ -140,7 +149,7 @@ export function registerPublishingSets(CMS, config) {
         ? h('p', { style: QUIET }, say('publishedWith.none'))
         : h('ul', { style: LIST, 'aria-labelledby': `${forID}-label` }, members.map((one) => h('li', { key: one, style: ROW },
           h('a', { href: `#/collections/${encodeURIComponent(posts.get(one)?.collection ?? '')}/entries/${encodeURIComponent(one)}` }, titleOf(one)),
-          offers ? h('button', { type: 'button', className: 'konzilo-part-button', 'aria-label': say('publishedWith.takeOutOf', { post: titleOf(one) }), disabled: lockAsked, onClick: () => take(one) }, say('publishedWith.takeOut')) : null))),
+          offers ? h('button', { type: 'button', className: 'konzilo-part-button', 'aria-label': takeOutWords(memberNamed(posts, one)), disabled: lockAsked, onClick: () => take(one) }, say('publishedWith.takeOut')) : null))),
       !offers ? null : h('div', { style: ROW },
         h('label', { htmlFor: `${forID}-pick` }, say('publishedWith.pick')),
         h('select', { id: `${forID}-pick`, className: 'konzilo-part-input konzilo-part-select', value: chosen, disabled: reading || lockAsked, onChange: (event) => setChosen(event.target.value) },
@@ -171,7 +180,7 @@ export function registerPublishingSets(CMS, config) {
       if (changes.added.length > 0) {
         const posts = postsKnown(await readStatus({ credential: signedInCredential }));
         const out = changes.added.find((one) => posts.get(one)?.wentOut);
-        if (out) refuseAtSave(say('publishedWith.wentOut', { post: posts.get(out).title }));
+        if (out) refuseAtSave(wentOutWords(memberNamed(posts, out)));
       }
       saving.set(form, changes);
     },

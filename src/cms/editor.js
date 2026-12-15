@@ -25,6 +25,7 @@ import { registerAuthorsField } from './authors/register.js';
 import { registerPostsField } from './posts/register.js';
 import { registerParts } from './parts/register.js';
 import { registerSchedule } from './schedule/register.js';
+import { registerComingVersion } from './coming-version/register.js';
 import { registerPublishingSets } from './publishing-sets/register.js';
 import { registerStructureField } from './structure/register.js';
 import { registerPublishing } from './publishing/register.js';
@@ -51,7 +52,7 @@ import { registerUsers } from './users/register.js';
 import { registerServices } from './services/register.js';
 import { registerShares, registerSharesPage } from './shares/register.js';
 import { registerSteps } from './steps/register.js';
-import { menuPages, shownInGroups, switcherKeys, switcherPages } from './list-groups.js';
+import { listedIn, menuPages, shownInGroups, switcherKeys, switcherPages } from './list-groups.js';
 import './list-groups.css';
 import { giveGoOnWords } from './second-factor-set-up.js';
 import { notedMoments, zoneNote } from './time-zone.js';
@@ -89,6 +90,10 @@ function start() {
   // to the person in it, which the patched list reads as it draws (list-groups.js, ADR 0092).
   const collectionGroups = konzilo.collectionGroups.map(({ name, collections }) => ({ name, members: collections }));
   globalThis.konziloCollectionGroups = (shown) => shownInGroups(collectionGroups, shown);
+  // Whether a collection stands in a list group, which the patched menu to create and the patched
+  // search ask, so that neither shows a collection the list leaves out, a type's coming versions'
+  // (ADR 0098).
+  globalThis.konziloListed = listedIn(collectionGroups);
   // The editor's own pages in their list groups, in Sveltia's page switcher and, where it has no
   // room for them, in its menu, which the patched switcher and menu read as they draw them; and the
   // switcher's keyboard, one toolbar's across its groups, which the patched switcher is given to.
@@ -147,6 +152,8 @@ function start() {
   registerOtherAddresses(CMS, config);
   registerParts(CMS, config, { timeZone: konzilo.timeZone });
   registerSchedule(CMS, config, { timeZone: konzilo.timeZone });
+  // After the schedule's check at Save, which holds a coming version's moment ahead (ADR 0098).
+  registerComingVersion(CMS, config);
   registerPublishingSets(CMS, config);
   registerImageField(CMS, config);
   registerDocumentLibrary(CMS, config, { lock });

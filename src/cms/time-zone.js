@@ -4,6 +4,7 @@
 // control say so, naming both (ADR 0071, ADR 0076).
 
 import { momentAt, resolvedZone, shownAt } from '../format/time-zone.js';
+import { VERSION_DATE_WIDGET } from './coming-version/widget.js';
 import { say } from './interface-language.js';
 import { browserTimeZone } from './submissions/client.js';
 
@@ -20,10 +21,12 @@ export function zoneNote(siteTimeZone, browser = browserTimeZone(), words = UNDE
 
 // The configuration with `note` under each field of a date and time that takes a moment in the
 // browser's zone (config.js), wherever in the collections it stands: a group's, and a group of one's,
-// as a required field of the type `moment` stands in.
+// as a required field of the type `moment` stands in. The date in a coming version's form is one,
+// drawn by a field of the core's own (coming-version/register.js).
+const MOMENT_WIDGETS = ['datetime', VERSION_DATE_WIDGET];
 export function notedMoments(config, note) {
   const noted = (fields) => fields.map((field) => {
-    if (field.widget === 'datetime' && field.input_timezone === 'local') return { ...field, hint: note };
+    if (MOMENT_WIDGETS.includes(field.widget) && field.input_timezone === 'local') return { ...field, hint: note };
     if (field.field && typeof field.field === 'object') return { ...field, field: noted([field.field])[0] };
     return Array.isArray(field.fields) ? { ...field, fields: noted(field.fields) } : field;
   });

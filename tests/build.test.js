@@ -319,12 +319,13 @@ describe('a build', () => {
 
   test('records each coming version\'s file under its own path, with its state, its moment and the post it names (ADR 0098)', async () => {
     const version = (fields, body) => post('first', { versionOf: 'aaaaaaaaaaaa', ...fields }, body);
+    const dated = { ...description, types: { story: { ...description.types.story, fields: { date: {} } } } };
     const site = newSite({
       'articles/aaaaaaaaaaaa.md': post('first'),
       'articles-coming/cccccccccccc.md': version({ status: 'scheduled', moment: '2999-01-01T10:00:00Z' }),
-      'articles-coming/dddddddddddd.md': version({ status: 'published' }, 'As it reads from now on.'),
+      'articles-coming/dddddddddddd.md': version({ status: 'published', date: '2026-10-01T08:00:00Z' }, 'As it reads from now on.'),
       'articles-coming/eeeeeeeeeeee.md': version({ status: 'published', versionOf: 'ffffffffffff' }),
-    });
+    }, { described: dated });
     const record = await site.build()();
     assert.equal(record.next, '2999-01-01T10:00:00Z');
     const recorded = (file) => {
@@ -339,6 +340,11 @@ describe('a build', () => {
     assert.deepEqual({ state: record.posts['articles/aaaaaaaaaaaa.md'].state, versionOf: record.posts['articles/aaaaaaaaaaaa.md'].versionOf }, { state: 'live', versionOf: undefined });
     assert.match(readFileSync(join(site.siteFolder, 'content/articles/first.md'), 'utf8'), /\nAs it reads from now on\.\n$/);
     assert.deepEqual(readdirSync(join(site.siteFolder, 'content')).filter((name) => name.startsWith('articles')), ['articles'], 'a coming version has no content file of its own');
+    // The date the post has on the site, which a coming version's form gives a version without one.
+    assert.match(readFileSync(join(site.siteFolder, 'content/articles/first.md'), 'utf8'), /^date: "?2026-10-01T08:00:00Z"?$/m);
+    assert.equal(record.posts['articles/aaaaaaaaaaaa.md'].date, '2026-10-01T08:00:00Z');
+    assert.equal(statusOf(site, 'articles/aaaaaaaaaaaa.md').date, '2026-10-01T08:00:00Z');
+    assert.equal(record.posts['articles-coming/cccccccccccc.md'].date, undefined);
     assert.equal(statusOf(site, 'articles-coming/cccccccccccc.md').status, 'scheduled');
     assert.equal(statusOf(site, 'articles-coming/dddddddddddd.md').status, 'live');
   });

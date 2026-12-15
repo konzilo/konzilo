@@ -29,13 +29,14 @@ function statusOf({ post, held, reason, read }, version) {
 
 // The publish status of the file `file`, at the version `version`, by a build's record, or null
 // while no build has finished. It holds the post's address and what it is known by, as the last
-// build read it, and `wentOut` where it has gone out once, which frees it of every publishing set.
+// build read it, `wentOut` where it has gone out once, which frees it of every publishing set, and
+// `date`, the date its content file holds, where that build wrote one.
 export function publishStatus(record, file, version) {
   if (!record) return { file, version, status: 'being-published', stillShown: false };
   const post = record.posts?.[file] ?? null;
   const held = record.release?.held?.[file];
   const { status, ...rest } = statusOf({ post, held, reason: record.reason ?? null, read: record.read?.[file] }, version);
-  return { file, version, status, ...rest, ...(post ? { id: post.id, type: post.type, title: post.title, address: post.address, ...(post.wentOut ? { wentOut: true } : {}) } : {}) };
+  return { file, version, status, ...rest, ...(post ? { id: post.id, type: post.type, title: post.title, address: post.address, ...(post.wentOut ? { wentOut: true } : {}), ...(post.date ? { date: post.date } : {}) } : {}) };
 }
 
 // The publish status of a coming version's file (ADR 0098), as publishStatus() gives a post's, with

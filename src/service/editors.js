@@ -24,9 +24,11 @@ import { publishStatus } from '../build/status.js';
 import { accountsControl } from '../accounts/control.js';
 import { localeTextIn } from '../catalogues.js';
 import { accessTo, accountName, CREDENTIAL, mayWrite, organisationTeams } from '../forgejo.js';
+import { comingFolder, VERSION_OF } from '../format/coming-version.js';
 import { sourceOfPost } from '../format/source-post.js';
 import { UTC } from '../format/time-zone.js';
 import { givenId } from '../intake/chosen-posts.js';
+import { chosenIn } from '../intake/settings.js';
 import { postParts } from '../intake/source.js';
 import { FORM_NAME } from '../site-description.js';
 import { answerCsv, answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
@@ -287,6 +289,29 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     return null;
   };
 
+  // Whether a form is a coming version's of a legal page, which an Admin alone saves, as a change
+  // to the page is an Admin's (ADR 0098, ADR 0052): a form in the folder of a type's coming
+  // versions, whose source file, in any language of the site, names a post the site settings choose
+  // as a legal page, each read as the source stands. A source that cannot be read gives the form
+  // to whoever may write, since the build refuses a legal page's coming version that anyone but an
+  // Admin pushed, and the page stays as it is.
+  const isLegalVersion = async (form) => {
+    const described = site();
+    const [folder, ...rest] = form.split('/');
+    if (!Object.values(described?.types ?? {}).some(({ collection }) => comingFolder(collection) === folder)) return false;
+    const tags = described.languages?.length > 1 ? described.languages.map(({ tag }) => tag) : [null];
+    try {
+      const settings = await readSource('settings.json');
+      const legal = chosenIn(settings === null ? null : JSON.parse(settings)).legalPages;
+      if (legal.length === 0) return false;
+      const files = await Promise.all(tags.map((tag) => readSource([folder, ...(tag ? [tag] : []), `${rest.join('/')}.md`].join('/'))));
+      return files.some((text) => text !== null && legal.includes(givenId(postParts(text).fields?.[VERSION_OF])));
+    } catch (error) {
+      warn(`Whether the form ${form} is a legal page's coming version could not be read: ${error.message}`);
+      return false;
+    }
+  };
+
   // The locks of the editor's forms (ADR 0073). A tab asks for them all, and the call is held open
   // until they change or the wait is up, so that a tab whose form is taken over is told at once,
   // and each call says the tab answers. A form is held, or taken over, by PUT, and let go by
@@ -353,6 +378,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       return outgoing.end();
     }
     if (isAdminsForm(form) && !await person.admin()) return answerJson(outgoing, 403, { adminOnly: true });
+    if (await isLegalVersion(form) && !await person.admin()) return answerJson(outgoing, 403, { adminOnly: true });
     if (feedForms().has(form)) return answerJson(outgoing, 403, { fromFeed: true });
     const fromSource = sourceOfForm(form);
     if (fromSource) return answerJson(outgoing, 403, { fromSource });

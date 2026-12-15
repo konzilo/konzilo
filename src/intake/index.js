@@ -738,6 +738,11 @@ function assemble(run, datasets) {
       ...(post.triggers ? { triggers: shownTriggers(post, run), terms: termIdsOf(post, run), ...(post.assumed ? { assumed: true } : {}), ...(post.awaits && post.holdsAt === null ? { untimed: true } : {}) } : {}),
       address: updated.posts[post.key]?.address ?? null,
       shown: Boolean(updated.posts[post.key]?.path),
+      // The date its content file holds, where its type has one: its own file's, or the moment it
+      // went out by its triggers, with its publishing set or by a coming version that dated it,
+      // which no source file says. A coming version's form gives the version the post's date from
+      // it (ADR 0098).
+      ...(post.written && post.type.fields.some((field) => field.kind === 'date') ? { date: post.written.date } : {}),
       // The automatic old addresses its content file holds, which the Redirects page lists.
       ...(post.written && post.oldAddresses?.length > 0 ? { oldAddresses: post.oldAddresses } : {}),
       // The old addresses an Admin removed that count no more, since it was live there again, which

@@ -57,6 +57,9 @@ function postsFrom(report, versions) {
     ...(post.triggers ? { triggers: post.triggers, terms: post.terms ?? [] } : {}),
     address: post.address,
     shown: post.shown,
+    // The date its content file holds, which a coming version's form gives a version without one
+    // (ADR 0098).
+    ...(post.date ? { date: post.date } : {}),
     // The automatic old addresses its content file holds, which the Redirects page lists.
     ...(post.oldAddresses ? { oldAddresses: post.oldAddresses } : {}),
     // The old addresses an Admin removed whose entry counts no more, which the Redirects page takes

@@ -1,0 +1,366 @@
+// The fields only a coming version's form has (ADR 0098), as they are drawn, on a React of a few
+// lines: what says which post the form is a coming version of, above its fields; the post's date,
+// which takes nothing while the post is dated by the moment the version goes out, and is given the
+// date the post has on the site where the file holds none; the choice itself; and the check at
+// Save of a moment another coming version of the same post has.
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+
+import { registerComingVersion } from '../src/cms/coming-version/register.js';
+import { DATE_BY_MOMENT_WIDGET, VERSION_DATE_WIDGET, VERSION_OF_WIDGET } from '../src/cms/coming-version/widget.js';
+import { useGroups } from '../src/cms/groups/values.js';
+import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { setReadOnly } from '../src/cms/lock/read-only.js';
+import { registerPublishingSets } from '../src/cms/publishing-sets/register.js';
+import { PUBLISHED_WITH_WIDGET } from '../src/cms/publishing-sets/widget.js';
+import { aReact, find, textOf } from './lib/react.js';
+
+const FORGEJO = 'https://git.example.com/api/v1';
+const GROUP = ['status', 'date', 'triggers', 'publishedWith', 'moment', 'dateByMoment'];
+const versionFields = [
+  { name: 'versionOf', widget: VERSION_OF_WIDGET, collection: 'articles' },
+  { name: 'group-status', widget: 'konzilo-group', fields: [{ name: 'status' }, { name: 'moment' }, { name: 'triggers', widget: 'konzilo-triggers', momentIn: 'moment' }, { name: 'dateByMoment' }, { name: 'date' }] },
+];
+const CONFIG = {
+  backend: { api_root: FORGEJO, repo: 'site/source', branch: 'main' },
+  collections: [
+    { name: 'articles', folder: 'articles', fields: [{ name: 'group-status', widget: 'konzilo-group', fields: [{ name: 'status' }, { name: 'date' }] }] },
+    { name: 'articles-coming', folder: 'articles-coming', fields: versionFields },
+  ],
+};
+const IN_TWO = { ...CONFIG, i18n: { locales: ['en-GB', 'sv-SE'], default_locale: 'en-GB' } };
+
+const POST_DATE = '2026-10-01T08:00:00Z';
+const MOMENT = '2999-12-01T09:00:00Z';
+const STATUS = {
+  posts: [
+    { file: 'articles/aaaaaaaaaaaa.md', status: 'live', stillShown: true, type: 'article', title: 'The offer', wentOut: true, address: '/the-offer/', date: POST_DATE },
+    { file: 'articles/bbbbbbbbbbbb.md', status: 'draft', stillShown: false, type: 'article', title: 'A draft' },
+  ],
+  others: { refusals: [], warnings: [] },
+};
+
+let signedIn;
+let tests = 0;
+beforeEach(() => {
+  useInterfaceLanguage('en');
+  useGroups({ 'group-status': GROUP });
+  tests += 1;
+  signedIn = `anna-${tests}`;
+  globalThis.localStorage = { getItem: () => JSON.stringify({ token: signedIn }) };
+});
+afterEach(() => {
+  setReadOnly(false);
+  useGroups({});
+  delete globalThis.fetch;
+  delete globalThis.localStorage;
+  delete globalThis.__SVELTIA_CMS_REACT__;
+});
+
+const json = (body, code = 200) => ({ ok: code < 400, status: code, json: async () => body });
+const fileAnswer = (text) => json({ content: Buffer.from(text).toString('base64') });
+
+// The service and Forgejo: the publish status, `status`, null where the service does not answer,
+// held back until `answer()` where `held`; and the source's files, by path, a folder's a list of
+// its files' names.
+function service({ status = STATUS, files = {}, held = false } = {}) {
+  let answer = () => {};
+  const answered = held ? new Promise((go) => { answer = go; }) : Promise.resolve();
+  const asked = [];
+  globalThis.fetch = async (address) => {
+    asked.push(address);
+    if (address === '/_konzilo/status') {
+      await answered;
+      return status === null ? json({}, 502) : json(status);
+    }
+    const found = /\/repos\/site\/source\/contents\/([^?]+)\?/.exec(address);
+    const path = found ? decodeURIComponent(found[1]) : null;
+    if (path === null || !Object.hasOwn(files, path)) return json({}, 404);
+    return Array.isArray(files[path]) ? json(files[path].map((name) => ({ name, type: 'file' }))) : fileAnswer(files[path]);
+  };
+  return { answer, asked };
+}
+
+// What the editor registers for a coming version's form, on a React of a few lines: its field
+// types by name, with Sveltia's own control of a date and time standing in as an input, and its
+// check at Save.
+function editor(config = CONFIG) {
+  const { react, draw } = aReact();
+  globalThis.__SVELTIA_CMS_REACT__ = react;
+  const widgets = {};
+  const listeners = [];
+  const Datetime = (props) => react.createElement('input', { type: 'datetime-local', 'data-sveltia': '', value: props.value ?? '', readOnly: props.readonly === true, onChange: props.onChange });
+  registerComingVersion({
+    registerFieldType: (name, widget) => { widgets[name] = widget; },
+    registerEventListener: (listener) => listeners.push(listener),
+    getFieldType: (name) => (name === 'datetime' ? { control: Datetime } : undefined),
+  }, config);
+  const field = (settings) => ({ get: (key) => settings[key] });
+  return {
+    drawn: (widget, props) => draw(() => react.createElement(widgets[widget], { forID: 'field', onChange: () => {}, ...props, field: field(props.field ?? {}) })),
+    atSave: async (entry) => { for (const { name, handler } of listeners) if (name === 'preSave') await handler({ entry }); },
+  };
+}
+
+// An entry as Sveltia hands one to a check at Save: its collection, its ID, its path and its data,
+// and each other language's data.
+const entryOf = ({ id = 'cccccccccccc', collection = 'articles-coming', path = `${collection}/${id}.md`, data, others = {} }) => {
+  const held = { collection, slug: id, path, data, i18n: new Map(Object.entries(others).map(([language, one]) => [language, { get: () => one }])) };
+  return { get: (key) => held[key] };
+};
+
+const lines = (tree) => find(tree, (element) => element.type === 'p').map(textOf);
+const links = (tree) => find(tree, (element) => element.type === 'a').map((link) => [textOf(link), link.props.href]);
+
+describe('what says that a form is a coming version\'s', () => {
+  const noticeOf = (value, props = {}) => ({ value, field: { collection: 'articles' }, entry: entryOf({ data: {} }), ...props });
+
+  test('names the post by its title, which leads to the post\'s form, and says what visitors read meanwhile', async () => {
+    service();
+    const tree = await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa'));
+    assert.deepEqual(lines(tree), ['This is a coming version of ‘The offer’.', 'Visitors read the post as it is published until this version goes out.']);
+    assert.deepEqual(links(tree), [['The offer', '#/collections/articles/entries/aaaaaaaaaaaa']]);
+    assert.deepEqual(find(tree, (element) => element.props['aria-busy'] !== undefined), []);
+  });
+
+  test('stands from its first drawing in the room it takes once it has read, saying that it reads, and marked busy', async () => {
+    const held = service({ held: true });
+    const { drawn } = editor();
+    const reading = await drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa'));
+    assert.deepEqual(lines(reading), ['Reading which post this is a coming version of…', 'Visitors read the post as it is published until this version goes out.']);
+    assert.deepEqual(find(reading, (element) => element.props['aria-busy'] !== undefined).map((element) => element.props['aria-busy']), ['true']);
+    held.answer();
+    assert.equal(lines(await drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa')))[0], 'This is a coming version of ‘The offer’.');
+  });
+
+  test('drawn anew for a post it has read, names it at once', async () => {
+    service();
+    await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa'));
+    service({ held: true });
+    assert.equal(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa')))[0], 'This is a coming version of ‘The offer’.');
+  });
+
+  test('says that its post is no more where the source holds no such post, and that it then never goes out', async () => {
+    service();
+    assert.deepEqual(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf('zzzzzzzzzzzz'))), ['The post this is a coming version of is not there, so this version never goes out.']);
+    assert.deepEqual(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf(''))), ['The post this is a coming version of is not there, so this version never goes out.']);
+  });
+
+  test('says that it is a coming version, without the post\'s title, where the service cannot be read', async () => {
+    service({ status: null });
+    const tree = await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa'));
+    assert.deepEqual(lines(tree), ['This is a coming version of a post whose title cannot be read just now.', 'Visitors read the post as it is published until this version goes out.']);
+    assert.deepEqual(links(tree), []);
+  });
+});
+
+describe('the date in a coming version\'s form', () => {
+  const dateOf = (value, values, more = {}) => {
+    const changes = [];
+    return { changes, props: { value, onChange: (next) => changes.push(next), field: { collection: 'articles', label: 'Date' }, entry: entryOf({ data: { versionOf: 'aaaaaaaaaaaa' } }), group: { values: { status: 'draft', date: value, ...values }, change: () => {} }, ...more } };
+  };
+  const inputs = (tree) => find(tree, (element) => element.type === 'input');
+
+  test('is the post\'s date, written by hand in Sveltia\'s own control of a date and time', async () => {
+    service();
+    const { props, changes } = dateOf('2026-03-03T08:00:00Z', {});
+    const tree = await editor().drawn(VERSION_DATE_WIDGET, props);
+    const [input] = inputs(tree);
+    assert.equal(input.props.value, '2026-03-03T08:00:00Z');
+    assert.equal(input.props.readOnly, false);
+    assert.deepEqual(lines(tree), []);
+    input.props.onChange('2026-11-01T00:00:00Z');
+    assert.deepEqual(changes, ['2026-11-01T00:00:00Z']);
+  });
+
+  test('takes nothing, shows none and says that the date is set when the version goes out, while the post is dated by that moment', async () => {
+    service();
+    const { props, changes } = dateOf('', { dateByMoment: true });
+    const tree = await editor().drawn(VERSION_DATE_WIDGET, props);
+    const [input] = inputs(tree);
+    assert.equal(input.props.value, '');
+    assert.equal(input.props.readOnly, true);
+    assert.deepEqual(lines(tree), ['The date is set when this version goes out.']);
+    assert.deepEqual(changes, [], 'and it is given no date from its post');
+  });
+
+  test('is given the date the post has on the site where the form holds none', async () => {
+    service();
+    const { props, changes } = dateOf('', {});
+    await editor().drawn(VERSION_DATE_WIDGET, props);
+    assert.deepEqual(changes, [POST_DATE]);
+  });
+
+  // Sveltia may draw a form anew from its file while the form's lock is asked for, and what the
+  // field was given then goes.
+  test('is given the date again at its next drawing while the form still holds none', async () => {
+    service();
+    const { props, changes } = dateOf('', {});
+    const { drawn } = editor();
+    await drawn(VERSION_DATE_WIDGET, props);
+    await drawn(VERSION_DATE_WIDGET, props);
+    assert.deepEqual(changes, [POST_DATE, POST_DATE]);
+    await drawn(VERSION_DATE_WIDGET, { ...props, value: POST_DATE });
+    assert.deepEqual(changes, [POST_DATE, POST_DATE], 'and no more once it holds it');
+  });
+
+  test('is left empty where the service says no date of the post, and in a form that is read-only', async () => {
+    service({ status: { ...STATUS, posts: STATUS.posts.map(({ date, ...one }) => one) } });
+    const undated = dateOf('', {});
+    await editor().drawn(VERSION_DATE_WIDGET, undated.props);
+    assert.deepEqual(undated.changes, []);
+    service();
+    setReadOnly(true);
+    const readOnly = dateOf('', {});
+    await editor().drawn(VERSION_DATE_WIDGET, readOnly.props);
+    assert.deepEqual(readOnly.changes, []);
+  });
+});
+
+describe('the choice to date the post by the moment the version goes out', () => {
+  const choiceOf = (value, more = {}) => {
+    const changes = [];
+    return { changes, props: { value, field: { label: 'Date the post by the moment this version goes out' }, group: { values: { dateByMoment: value, date: POST_DATE }, change: (patch) => changes.push(patch) }, ...more } };
+  };
+  const box = (tree) => find(tree, (element) => element.type === 'input' && element.props.type === 'checkbox')[0];
+
+  test('is a checkbox named by its own words, off at first', async () => {
+    const { props } = choiceOf('');
+    const tree = await editor().drawn(DATE_BY_MOMENT_WIDGET, props);
+    assert.equal(box(tree).props.checked, false);
+    const [label] = find(tree, (element) => element.type === 'label');
+    assert.equal(textOf(label), 'Date the post by the moment this version goes out');
+    assert.equal(label.props.htmlFor, box(tree).props.id);
+  });
+
+  test('turned on, holds the choice and empties the date; turned off, holds nothing', async () => {
+    const off = choiceOf('');
+    box(await editor().drawn(DATE_BY_MOMENT_WIDGET, off.props)).props.onChange({ target: { checked: true } });
+    assert.deepEqual(off.changes, [{ dateByMoment: true, date: '' }]);
+    const on = choiceOf(true);
+    const tree = await editor().drawn(DATE_BY_MOMENT_WIDGET, on.props);
+    assert.equal(box(tree).props.checked, true);
+    box(tree).props.onChange({ target: { checked: false } });
+    assert.deepEqual(on.changes, [{ dateByMoment: '' }]);
+  });
+
+  test('is switched off in a form that is read-only', async () => {
+    setReadOnly(true);
+    assert.equal(box(await editor().drawn(DATE_BY_MOMENT_WIDGET, choiceOf('').props)).props.disabled, true);
+  });
+});
+
+describe('the check at Save of a coming version scheduled for a moment', () => {
+  const other = '---\nversionOf: aaaaaaaaaaaa\ntitle: The offer, opened\nstatus: scheduled\nmoment: 2999-12-01T09:00:00Z\n---\n';
+  const refusalOf = async (run) => {
+    try {
+      await run();
+      return null;
+    } catch (error) {
+      return error.message;
+    }
+  };
+  const scheduled = { versionOf: 'aaaaaaaaaaaa', 'group-status': { status: 'scheduled', moment: MOMENT } };
+
+  test('stops one at a moment another coming version of the same post has, naming the other', async () => {
+    service({ files: { 'articles-coming': ['cccccccccccc.md', 'dddddddddddd.md'], 'articles-coming/dddddddddddd.md': other, 'articles-coming/cccccccccccc.md': other } });
+    const refusal = await refusalOf(() => editor().atSave(entryOf({ data: scheduled })));
+    assert.equal(refusal, '‘The offer, opened’, another coming version of this post, is scheduled for the same moment, and only one of them can replace the post then. Change the moment of one of them.');
+  });
+
+  test('lets through one at a moment of its own, a draft, one that waits for triggers, and a post', async () => {
+    const files = { 'articles-coming': ['dddddddddddd.md'], 'articles-coming/dddddddddddd.md': other };
+    const { asked } = service({ files });
+    const { atSave } = editor();
+    assert.equal(await refusalOf(() => atSave(entryOf({ data: { ...scheduled, 'group-status': { status: 'scheduled', moment: '2999-12-02T09:00:00Z' } } }))), null);
+    const before = asked.length;
+    assert.equal(await refusalOf(() => atSave(entryOf({ data: { ...scheduled, 'group-status': { status: 'draft', moment: MOMENT } } }))), null);
+    assert.equal(await refusalOf(() => atSave(entryOf({ data: { ...scheduled, 'group-status': { status: 'scheduled', moment: '', triggers: [[{ moment: MOMENT }, { published: [[{ type: 'article' }]] }]] } } }))), null);
+    assert.equal(await refusalOf(() => atSave(entryOf({ collection: 'articles', id: 'aaaaaaaaaaaa', data: { 'group-status': { status: 'scheduled', date: MOMENT } } }))), null);
+    assert.equal(asked.length, before, 'none of which asks the source for anything');
+  });
+
+  test('on a site in several languages holds each language against the coming versions in its own, and names the language', async () => {
+    const files = { 'articles-coming/sv-SE': ['dddddddddddd.md'], 'articles-coming/sv-SE/dddddddddddd.md': other.replace('The offer, opened', 'Erbjudandet, öppnat'), 'articles-coming/en-GB': [] };
+    service({ files });
+    const entry = entryOf({ path: 'articles-coming/en-GB/cccccccccccc.md', data: scheduled, others: { 'sv-SE': scheduled } });
+    const refusal = await refusalOf(() => editor(IN_TWO).atSave(entry));
+    assert.equal(refusal, 'Swedish (Sweden): ‘Erbjudandet, öppnat’, another coming version of this post, is scheduled for the same moment, and only one of them can replace the post then. Change the moment of one of them.');
+  });
+
+  test('lets the save through where the source cannot be read, since the build takes the later file of the two', async () => {
+    service();
+    globalThis.fetch = async () => json({}, 500);
+    assert.equal(await refusalOf(() => editor().atSave(entryOf({ data: scheduled }))), null);
+  });
+});
+
+// A coming version is a member of a publishing set by its own ID, and is named among the members,
+// and among what may be picked, by its post's title, as one.
+describe('the field Published with', () => {
+  const STANDING = {
+    posts: [
+      ...STATUS.posts,
+      { file: 'articles/dddddddddddd.md', status: 'draft', stillShown: false, type: 'article', title: 'The press release' },
+      { file: 'articles-coming/cccccccccccc.md', status: 'draft', stillShown: false, type: 'article', title: 'The offer, opened', versionOf: 'aaaaaaaaaaaa' },
+      { file: 'pages-coming/eeeeeeeeeeee.md', status: 'draft', stillShown: false, type: 'page', title: 'Terms, as they will read', versionOf: 'ffffffffffff' },
+      { file: 'pages/ffffffffffff.md', status: 'live', stillShown: true, type: 'page', title: 'Terms', wentOut: true },
+    ],
+    others: { refusals: [], warnings: [] },
+  };
+  const sets = (...members) => JSON.stringify({ sets: [{ members: members.map((post) => ({ post })) }] });
+
+  function publishedWith(id, collection) {
+    const { react, draw } = aReact();
+    globalThis.__SVELTIA_CMS_REACT__ = react;
+    const widgets = {};
+    const listeners = [];
+    registerPublishingSets({ registerFieldType: (name, widget) => { widgets[name] = widget; }, registerEventListener: (listener) => listeners.push(listener) }, CONFIG);
+    const field = { get: (key) => ({ types: [{ name: 'article', label: 'Article' }, { name: 'page', label: 'Page' }] })[key] };
+    const entry = (data = {}) => entryOf({ id, collection, data });
+    return {
+      draw: () => draw(() => react.createElement(widgets[PUBLISHED_WITH_WIDGET], { value: '', onChange: () => {}, entry: entry({ status: 'draft' }), field, forID: 'set' })),
+      atSave: async (data) => { for (const { name, handler } of listeners) if (name === 'preSave') await handler({ entry: entry(data) }); },
+    };
+  }
+  const withSets = (file) => ({ '': [{ name: 'publishing-sets.json' }], 'publishing-sets.json': file });
+  // The service, and Forgejo with the file of publishing sets.
+  function standing(file) {
+    const held = withSets(file);
+    globalThis.fetch = async (address) => {
+      if (address === '/_konzilo/status') return json(STANDING);
+      if (address.startsWith(`${FORGEJO}/repos/site/source/contents?`)) return json([{ name: 'publishing-sets.json', type: 'file' }]);
+      if (address.startsWith(`${FORGEJO}/repos/site/source/contents/publishing-sets.json?`)) return json({ content: Buffer.from(held['publishing-sets.json']).toString('base64'), sha: 'a' });
+      return json({}, 404);
+    };
+  }
+
+  test('offers a coming version what it offers a post that has not gone out, with other posts\' coming versions named by their posts', async () => {
+    standing(sets());
+    const tree = await publishedWith('cccccccccccc', 'articles-coming').draw();
+    const options = find(tree, (element) => element.type === 'option').map(textOf);
+    assert.deepEqual(options, ['Choose a post', 'A draft (Article)', 'Coming version of ‘Terms’ (Page)', 'The press release (Article)']);
+  });
+
+  test('names a coming version among a post\'s set by its post\'s title, as one, leading to its own form', async () => {
+    standing(sets('dddddddddddd', 'cccccccccccc', 'bbbbbbbbbbbb'));
+    const tree = await publishedWith('dddddddddddd', 'articles').draw();
+    assert.deepEqual(links(tree), [['A draft', '#/collections/articles/entries/bbbbbbbbbbbb'], ['Coming version of ‘The offer’', '#/collections/articles-coming/entries/cccccccccccc']]);
+    const taking = find(tree, (element) => element.type === 'button' && element.props['aria-label']).map((button) => button.props['aria-label']);
+    assert.deepEqual(taking, ['Take ‘A draft’ out of the publishing set', 'Take the coming version of ‘The offer’ out of the publishing set']);
+  });
+
+  test('stops a save that picks a coming version gone out meanwhile, naming it by its post', async () => {
+    standing(sets());
+    const { atSave } = publishedWith('dddddddddddd', 'articles');
+    STANDING.posts.find((one) => one.file === 'articles-coming/cccccccccccc.md').wentOut = true;
+    let refusal = null;
+    try {
+      await atSave({ 'group-status': { status: 'draft', publishedWith: { added: ['cccccccccccc'], removed: [] } } });
+    } catch (error) {
+      refusal = error.message;
+    }
+    assert.equal(refusal, 'The coming version of ‘The offer’ has gone out already, so it cannot be published with this post. Take it out of the publishing set.');
+  });
+});
