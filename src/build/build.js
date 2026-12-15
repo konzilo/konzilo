@@ -163,8 +163,9 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
 
   // The coming versions that went out, brought into their posts' own files, once the build's
   // record says what is live. A save that cannot be made fails no build: the intake's rule gives
-  // the same site with it and without, and the next build makes it. One refused since a file has
-  // changed since the build read it is left for the build that reads that change.
+  // the same site with it and without, and the next build makes it, which the service's clock asks
+  // for while the source stands as this build read it (service/editors.js). One refused since a
+  // file has changed since the build read it is left for the build that reads that change.
   const bringingIn = async ({ report, versions }) => {
     if (!bringIn) return;
     try {
