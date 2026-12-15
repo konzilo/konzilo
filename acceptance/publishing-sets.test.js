@@ -116,9 +116,10 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.equal(await status().getByRole('checkbox', { name: 'Publish the translations together' }).count(), 0);
       await page.getByRole('radio', { name: 'Draft' }).click();
 
-      // Only a post that has never gone out is offered, by its title and its type.
+      // Only a post that has never gone out is offered, by its title and its type, once the field
+      // has read which posts there are, and its picker is on.
       const pick = field().getByRole('combobox', { name: 'Add a post' });
-      await pick.waitFor();
+      await field().locator('select:enabled').waitFor();
       const offered = await pick.locator('option').evaluateAll((all) => all.map((one) => one.textContent));
       assert.deepEqual(offered, ['Choose a post', 'The press release (Article)']);
       await pick.selectOption('pressrelease');
