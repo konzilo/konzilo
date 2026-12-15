@@ -9,8 +9,10 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { publishingField } from '../src/cms/publishing/view.js';
 import { registerPublishingSets } from '../src/cms/publishing-sets/register.js';
 import { PUBLISHED_WITH_WIDGET } from '../src/cms/publishing-sets/widget.js';
+import { sharesField } from '../src/cms/shares/field.js';
 import { aReact, find, textOf } from './lib/react.js';
 
 const FORGEJO = 'https://git.example.com/api/v1';
@@ -31,6 +33,7 @@ const STATUS = {
 // read it, for as long as the editor is open.
 let signedIn;
 let tests = 0;
+const waits = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
 beforeEach(() => {
   useInterfaceLanguage('en');
   tests += 1;
@@ -38,14 +41,22 @@ beforeEach(() => {
   globalThis.localStorage = { getItem: () => JSON.stringify({ token: signedIn }) };
 });
 afterEach(() => {
+  Object.assign(globalThis, waits);
   delete globalThis.fetch;
   delete globalThis.localStorage;
   delete globalThis.__SVELTIA_CMS_REACT__;
 });
 
+// A post's share links as the service gives them where it has none yet: both kinds allowed, three
+// days, and mail to send a personal link with.
+const NO_SHARES = { shares: [], kinds: ['open', 'personal'], days: 3, personal: true };
+const HINT = 'A share link lets someone without an account read this post as it was last saved, with the published site around it, for 3 days, until it is revoked, or until the post is published.';
+
 // The service and Forgejo, which answer nothing until `answer()` is called: the publish status with
-// `status`, and the file of publishing sets with `sets`, or as a source that holds none.
-function heldBack({ status = STATUS, sets = null } = {}) {
+// `status`, the file of publishing sets with `sets`, or as a source that holds none, and a post's
+// share links with `shares`, or, where that is a number, with that status, 403 as for a legal page
+// asked for by an Editor.
+function heldBack({ status = STATUS, sets = null, shares = NO_SHARES } = {}) {
   let answer;
   const answered = new Promise((go) => {
     answer = go;
@@ -55,6 +66,7 @@ function heldBack({ status = STATUS, sets = null } = {}) {
   globalThis.fetch = async (address) => {
     await answered;
     if (address === '/_konzilo/status') return status === null ? json({}, 502) : json(status);
+    if (address.startsWith('/_konzilo/shares?post=')) return typeof shares === 'number' ? json({ adminOnly: shares === 403 }, shares) : json(shares);
     if (address.startsWith(`${FORGEJO}/repos/site/source/contents?`)) return json(file);
     if (address.startsWith(`${FORGEJO}/repos/site/source/contents/publishing-sets.json?`)) return json({ content: Buffer.from(JSON.stringify({ sets: sets.map((members) => ({ members: members.map((post) => ({ post })) })) })).toString('base64'), sha: 'a' });
     return json({}, 404);
@@ -76,6 +88,24 @@ function publishedWith(id, status) {
   return { draw: () => draw(Field) };
 }
 
+// The field *Share links* of a post's form, drawn anew.
+function shareLinks(id, status) {
+  const { react, draw } = aReact();
+  globalThis.__SVELTIA_CMS_REACT__ = react;
+  const field = { get: () => undefined };
+  const Field = () => react.createElement(sharesField(), { entry: entryOf(id, status), field, forID: 'shares' });
+  return { draw: () => draw(Field) };
+}
+
+// The field *Publishing* of a post's form, on a type of the site's own, drawn anew.
+function publishing(id) {
+  const { react, draw } = aReact();
+  globalThis.__SVELTIA_CMS_REACT__ = react;
+  const Field = () => react.createElement(publishingField({ site: 'https://www.example.com' }), { entry: entryOf(id, 'draft', 'reports') });
+  return { draw: () => draw(Field) };
+}
+
+const rooms = (tree) => find(tree, (element) => element.type === 'p' && element.props.style?.visibility === 'hidden').map(textOf);
 const lines = (tree) => find(tree, (element) => element.type === 'p' && element.props.style?.visibility !== 'hidden').map(textOf);
 const controls = (tree) => find(tree, (element) => ['select', 'button', 'input'].includes(element.type));
 const busy = (tree) => find(tree, (element) => element.props['aria-busy'] !== undefined).map((element) => element.props['aria-busy']);
@@ -154,4 +184,136 @@ test('Published with drawn anew for a post it has read shows what it last read a
   assert.equal(reading(await publishedWith('the-other').draw()).length, 1);
   signedIn = 'ebba';
   assert.equal(reading(await publishedWith('the-draft').draw()).length, 1);
+});
+
+test('Share links stands as a post with no links yet while it reads, with its reading line where its hint will be, its controls switched off, and marked busy, and fills in where it stands', async () => {
+  const service = heldBack();
+  const field = shareLinks('the-draft');
+
+  const first = await field.draw();
+  assert.deepEqual(reading(first), [{ says: 'Reading the share links…', room: HINT }]);
+  assert.deepEqual(rooms(first), ['No share links yet.'], 'the room of the line that says it has none');
+  assert.deepEqual(busy(first), ['true']);
+  assert.deepEqual(controls(first).map((one) => [one.props.type, one.props.disabled, textOf(one)]), [['radio', true, ''], ['radio', true, ''], ['button', true, 'Make a share link']]);
+  assert.deepEqual(live(first), []);
+
+  service.answer();
+  const read = await field.draw();
+  assert.deepEqual(reading(read), []);
+  assert.deepEqual(rooms(read), []);
+  assert.deepEqual(busy(read), []);
+  assert.deepEqual(lines(read), [HINT, 'No share links yet.']);
+  assert.deepEqual(controls(read).map((one) => [one.props.type, one.props.disabled, textOf(one)]), [['radio', false, ''], ['radio', false, ''], ['button', false, 'Make a share link']]);
+  assert.deepEqual(live(read), []);
+});
+
+test('Share links drawn anew for a post it has read shows what it last read at once, with its controls on, reads again, and takes an answer that differs', async () => {
+  heldBack().answer();
+  await shareLinks('the-draft').draw();
+
+  const link = { id: 'a-link', kind: 'open', state: 'open', endsAt: '2026-12-18T09:00:00Z', madeBy: 'anna', madeAt: '2026-12-15T09:00:00Z', language: null, buildFailed: false };
+  const service = heldBack({ shares: { ...NO_SHARES, shares: [link], days: 5 } });
+  const field = shareLinks('the-draft');
+  const first = await field.draw();
+  assert.deepEqual(reading(first), []);
+  assert.deepEqual(busy(first), []);
+  assert.deepEqual(lines(first), [HINT, 'No share links yet.']);
+  assert.deepEqual(controls(first).map((one) => one.props.disabled), [false, false, false]);
+
+  service.answer();
+  const read = await field.draw();
+  assert.deepEqual(lines(read), [HINT.replace('3 days', '5 days')]);
+  assert.equal(find(read, (element) => element.props['data-share'] === 'open').length, 1);
+
+  // Another post's form has read nothing yet, and neither has the same post's for someone else.
+  heldBack();
+  assert.equal(reading(await shareLinks('the-other').draw()).length, 1);
+  signedIn = 'ebba';
+  assert.equal(reading(await shareLinks('the-draft').draw()).length, 1);
+});
+
+test('Share links that cannot be read says so where it stood reading, and is busy no more', async () => {
+  const service = heldBack({ shares: 502 });
+  const field = shareLinks('the-draft');
+  assert.equal(reading(await field.draw()).length, 1);
+  service.answer();
+  const read = await field.draw();
+  assert.deepEqual(reading(read), []);
+  assert.deepEqual(rooms(read), []);
+  assert.deepEqual(busy(read), []);
+  assert.deepEqual(find(read, (element) => element.props.role === 'alert').map(textOf), ['The share links could not be read or changed just now. Try again in a moment.']);
+
+  // A failure is nothing read: the form drawn anew reads as at first.
+  heldBack();
+  assert.equal(reading(await shareLinks('the-draft').draw()).length, 1);
+});
+
+test('Share links of a legal page says to an Editor that they are an Admin\'s once it has read, and at once in a form drawn anew', async () => {
+  const ADMINS = 'Only an Admin can share a legal page.';
+  const service = heldBack({ shares: 403 });
+  const field = shareLinks('the-draft');
+  assert.equal(reading(await field.draw()).length, 1);
+  service.answer();
+  const read = await field.draw();
+  assert.deepEqual([lines(read), busy(read), controls(read)], [[ADMINS], [], []]);
+
+  heldBack({ shares: 403 });
+  const anew = await shareLinks('the-draft').draw();
+  assert.deepEqual([lines(anew), busy(anew), controls(anew)], [[ADMINS], [], []]);
+});
+
+test('Share links of a new post and of a published one wait for no reading', async () => {
+  heldBack();
+  for (const [field, line] of [[shareLinks(''), 'Save the post before you share it.'], [shareLinks('the-news', 'published'), 'A published post is shared by its address on the site.']]) {
+    const tree = await field.draw();
+    assert.deepEqual(lines(tree), [line]);
+    assert.deepEqual([reading(tree), busy(tree), rooms(tree)], [[], [], []]);
+  }
+});
+
+// A report's status as the service gives it, with the article's, which is another form's.
+const reportStatus = (status) => ({ ...STATUS, posts: [...STATUS.posts, { file: 'reports/the-report.md', status, stillShown: false, type: 'report', title: 'The report', ...(status === 'live' ? { address: '/reports/the-report/', wentOut: true } : {}) }] });
+
+test('Publishing stands in one line while it reads, which says it is reading, marked busy, and fills in where it stands', async () => {
+  // The field asks again in a while, which a drawing has no while for.
+  Object.assign(globalThis, { setTimeout: () => null, clearTimeout: () => {} });
+  const service = heldBack({ status: reportStatus('draft') });
+  const field = publishing('the-report');
+
+  const first = await field.draw();
+  assert.deepEqual(reading(first), [{ says: 'Reading how publishing stands…' }]);
+  assert.deepEqual(lines(first), ['Reading how publishing stands…']);
+  assert.deepEqual(busy(first), ['true']);
+  assert.deepEqual(live(first), [], 'the reading line is no live region');
+
+  service.answer();
+  const read = await field.draw();
+  assert.deepEqual(reading(read), []);
+  assert.deepEqual(lines(read), ['A draft, which is not on the site.']);
+  assert.deepEqual(busy(read), []);
+
+  // A new post has nothing to read.
+  heldBack();
+  const unsaved = await publishing('').draw();
+  assert.deepEqual([lines(unsaved), reading(unsaved), busy(unsaved)], [['Not saved yet.'], [], []]);
+});
+
+test('Publishing drawn anew for a post it has read shows what it last read at once, reads again, and takes an answer that differs', async () => {
+  Object.assign(globalThis, { setTimeout: () => null, clearTimeout: () => {} });
+  heldBack({ status: reportStatus('draft') }).answer();
+  await publishing('the-report').draw();
+
+  const service = heldBack({ status: reportStatus('live') });
+  const field = publishing('the-report');
+  const first = await field.draw();
+  assert.deepEqual([lines(first), reading(first), busy(first)], [['A draft, which is not on the site.'], [], []]);
+
+  service.answer();
+  assert.deepEqual(lines(await field.draw()), ['Live on the site. Show the page (opens in a new tab)']);
+
+  // Another post's form has read nothing yet, and neither has the same post's for someone else.
+  heldBack();
+  assert.equal(reading(await publishing('another-report').draw()).length, 1);
+  signedIn = 'ebba';
+  assert.equal(reading(await publishing('the-report').draw()).length, 1);
 });

@@ -4,6 +4,7 @@
 // links are made for; the page's filters and the form each link leads to; and each link in words,
 // a personal link's recipient and openings among them. It holds no React.
 
+import { shareFigures } from '../../share-settings.js';
 import { say } from '../interface-language.js';
 import { askAsAdmin, askSignedIn, fetching } from '../service.js';
 import { momentShown } from '../submissions/client.js';
@@ -153,3 +154,7 @@ export const shareEndShown = (share) => (share.state === 'open' ? say('shares.op
 
 // What a share link does, and for how many days, `days`, as the service says.
 export const sharesHint = (days) => (days === 1 ? say('shares.hintOneDay') : say('shares.hint', { days }));
+
+// The same as it most often reads, for the days a link lasts until an Admin sets another, which a
+// form that has not read its post's links yet keeps the room of.
+export const usualHint = () => sharesHint(shareFigures(null, { days: null, recordDays: null }).days);
