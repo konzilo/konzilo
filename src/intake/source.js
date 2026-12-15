@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { parse, YAMLParseError } from 'yaml';
 import { isObject } from '../checks.js';
-import { comingFolder } from '../format/coming-version.js';
+import { comingFolder, versionKeyOf } from '../format/coming-version.js';
 import { DOCUMENT_LIBRARY_FOLDER } from '../format/documents.js';
 import { PUBLISHING_SETS_FILE } from '../format/publishing-sets.js';
 import { named, say } from './words.js';
@@ -86,7 +86,7 @@ export function readSource(files, site) {
     }
     if (place?.versionsOf) {
       const at = placeOf(rest, 'md', several);
-      if (at) found.versions.push({ ...readPost(file, at, place.versionsOf, languageOf), key: file.path.slice(0, -'.md'.length) });
+      if (at) found.versions.push({ ...readPost(file, at, place.versionsOf, languageOf), key: versionKeyOf(file.path) });
       continue;
     }
     if (place?.taxonomy) {

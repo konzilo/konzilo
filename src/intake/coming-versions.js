@@ -26,7 +26,7 @@ import { SOURCE_ITEM } from '../format/source-post.js';
 import { TRIGGERS, triggersGiven } from '../format/triggers.js';
 import { givenId } from './chosen-posts.js';
 import { heldByOf } from './publishing-sets.js';
-import { groupBy, ofPost } from './run.js';
+import { groupBy, isLive, ofPost, stateOf } from './run.js';
 import { heldChange, heldReason, sourceHolding } from './source-accounts.js';
 import { publishedMoment, scheduleOf, shownTriggers } from './triggers.js';
 import { fieldValued, say } from './words.js';
@@ -93,7 +93,7 @@ function ownStateOf(version, run) {
   }
   const { status = DRAFT } = version.fields;
   if (status === DRAFT || status === null) return undefined;
-  if (status !== PUBLISHED && status !== SCHEDULED) return refuse(run, version, { field: 'status', reason: say('refusal.status', { status: String(status) }) });
+  if (status !== PUBLISHED && status !== SCHEDULED) return refuse(run, version, { field: 'status', reason: say('refusal.version-status', { status: String(status) }) });
   version.due = true;
   if (status === PUBLISHED) {
     version.on = true;
@@ -175,6 +175,10 @@ export function releaseVersionsByTriggers(run) {
 export function takeVersionsOut(run) {
   const one = askedVersion(run);
   const asked = (version) => version === one;
+  // A share link's run has no moment but now, so what it shares is its post as from the moment it
+  // waits for, where one is known, so that a post it dates by that moment is shown with the date
+  // it will have, and else as from now. A live preview stands at the moment it shows.
+  if (one && run.coming === null && !one.on) one.outAt = typeof one.waiting === 'string' ? one.waiting : undefined;
   const due = run.source.versions.filter((version) => (version.due || asked(version)) && !run.versionRefusals.has(version.path));
   for (const versions of groupBy(due, (version) => version.post.key).values()) {
     const [{ post }] = versions;
@@ -199,7 +203,7 @@ export function takeVersionsOut(run) {
       if (datedAfter(version)) refuseDate(version, run);
       else out.push(version);
     }
-    out.sort((a, b) => (asked(a) !== asked(b) ? (asked(a) ? 1 : -1) : a.outAt === b.outAt ? (a.path < b.path ? -1 : 1) : a.outAt < b.outAt ? -1 : 1));
+    out.sort(byGoingOut(asked));
     const last = out.pop();
     for (const version of out) {
       version.replaced = true;
@@ -209,22 +213,24 @@ export function takeVersionsOut(run) {
   }
 }
 
+// The order in which the coming versions of one post that are on replace one another, the last of
+// them being the post: by the moment each went out, of two at one moment by their files' paths, and
+// the one that is asked for, `asked(version)`, after every other.
+const byGoingOut = (asked) => (a, b) => {
+  if (asked(a) !== asked(b)) return asked(a) ? 1 : -1;
+  if (a.outAt !== b.outAt) return a.outAt < b.outAt ? -1 : 1;
+  return a.path < b.path ? -1 : 1;
+};
+
 // The one coming version that is asked for as its post in this run, or undefined: the one a live
 // preview asks for, `run.coming`, or the one a share link's run shares, `run.share` (ADR 0032). It
 // is on whatever its own status, its moment, its triggers and its publishing set say, a draft too,
 // and is its post whatever other coming version of the post is on. One that has no post, or that
 // is refused, is asked for as nothing.
-//
-// A live preview stands at the moment it shows, and what it asks for is its post from that moment.
-// A share link's run has no moment but now, so what it shares is its post as from the moment it
-// waits for, where one is known, so that a post it dates by that moment is shown with the date it
-// will have, and else as from now.
 function askedVersion(run) {
   const path = run.coming ?? run.share;
   const version = path === null ? undefined : run.source.versions.find((one) => one.path === path);
-  if (!version?.post || run.versionRefusals.has(version.path)) return undefined;
-  if (run.coming === null && !version.on) version.outAt = typeof version.waiting === 'string' ? version.waiting : undefined;
-  return version;
+  return version?.post && !run.versionRefusals.has(version.path) ? version : undefined;
 }
 
 // Whether a coming version holds a date of its own that lies after the moment it goes out. One
@@ -307,9 +313,6 @@ function setMomentFor(post, fields, run) {
   return kept?.publishedWith?.own === own ? kept.publishedWith.at : null;
 }
 
-// Whether a coming version is what its post is written from in this run.
-const isLive = (version, run) => version.post?.version === version && Boolean(version.post.written) && !run.refused.has(version.post.key);
-
 /**
  * The coming versions that were their posts and were refused as them, and those refused as they
  * would have gone out, for a date after that moment: each by its file's path, with its refusals,
@@ -373,7 +376,7 @@ export function versionReports(run) {
       id: version.id,
       type: version.type.name,
       title: version.title ?? version.id,
-      state: refused ? 'refused' : live ? 'live' : held ? 'held-back' : waits ? 'waiting' : 'off',
+      state: stateOf({ refused, live, heldBack: held, waits }),
       status: STATUSES.has(version.fields.status) ? version.fields.status : DRAFT,
       at: version.waiting ?? null,
       versionOf: version.versionOf,

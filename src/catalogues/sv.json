@@ -1995,6 +1995,7 @@
   "refusal.status": "ett inlägg är ett utkast, schemalagt eller publicerat, inte \"{status}\"; välj ett av dem",
   "refusal.scheduled-date": "ett schemalagt inlägg behöver sitt datum och sin tid; ge det dem, eller gör det till ett utkast",
   "refusal.triggers-date": "ett schemalagt inlägg med utlösare har sina tidpunkter bland dem, och inget eget datum; ta bort dess datum, eller dess utlösare",
+  "refusal.version-status": "en kommande version är ett utkast, schemalagd eller publicerad, inte ”{status}”; välj något av dem",
   "refusal.scheduled-moment": "en schemalagd kommande version behöver tidpunkten då den går ut; ge den en, eller gör den till ett utkast",
   "refusal.triggers-moment": "en schemalagd kommande version med utlösare har sina tidpunkter bland dem, och ingen egen tidpunkt; ta bort dess tidpunkt, eller dess utlösare",
   "refusal.version-date-after": "den kommande versionens datum, {date}, ligger efter tidpunkten då den går ut, {moment}, och dess inlägg skulle lämna webbplatsen fram till det datumet; ge den ett datum som inte är senare än den tidpunkten, eller datera inlägget till tidpunkten då versionen går ut",

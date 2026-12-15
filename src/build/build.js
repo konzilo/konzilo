@@ -7,6 +7,7 @@ import { constants, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { versionKeyOf } from '../format/coming-version.js';
 import { DOCUMENTS_FOLDER } from '../format/documents.js';
 import { keyOfPath, POST_IDS_FILE } from '../format/write.js';
 import { grantsAny, mergedGranted } from '../granted.js';
@@ -498,7 +499,7 @@ export function shareBuild({ source, content, siteFolder, roles, intake, astro, 
     // The documents the post names, as the ledger of its build says, a coming version's under the
     // post it is shown as, and nothing else in their folder, whatever put it there.
     const ledger = JSON.parse(readFileSync(join(shared, POST_IDS_FILE), 'utf8'));
-    const named = new Set((ledger.posts?.[ledger.versions?.[path.slice(0, -'.md'.length)]?.post ?? keyOfPath(path)]?.names?.documents ?? []).map((name) => `/${DOCUMENTS_FOLDER}/${name}`));
+    const named = new Set((ledger.posts?.[ledger.versions?.[versionKeyOf(path)]?.post ?? keyOfPath(path)]?.names?.documents ?? []).map((name) => `/${DOCUMENTS_FOLDER}/${name}`));
     const documents = releaseDocuments(given('_documents'), (file) => statSync(join(built, file), { throwIfNoEntry: false })?.isFile() === true);
     const folder = join(built, DOCUMENTS_FOLDER);
     for (const name of existsSync(folder) ? readdirSync(folder) : []) if (!named.has(`/${DOCUMENTS_FOLDER}/${name}`)) rmSync(join(folder, name), { recursive: true, force: true });

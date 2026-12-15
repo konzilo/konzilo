@@ -167,7 +167,7 @@ describe('a coming version the intake refuses', () => {
       [{ status: 'scheduled' }, 'refusal.scheduled-moment', 'status'],
       [{ status: 'scheduled', moment: 'soon' }, 'refusal.field-moment', 'moment'],
       [{ status: 'scheduled', moment: '2026-12-01T00:00:00Z', triggers }, 'refusal.triggers-moment', 'triggers'],
-      [{ status: 'pending' }, 'refusal.status', 'status'],
+      [{ status: 'pending' }, 'refusal.version-status', 'status'],
     ]) {
       const [result] = history([{ [POST]: post(), [VERSION]: version(fields) }, '2026-11-03T12:00:00Z']);
       assert.deepEqual(result.refusals.map((one) => ({ file: one.file, name: one.name, field: one.field.name })), [{ file: VERSION, name, field }], name);

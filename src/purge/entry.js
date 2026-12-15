@@ -22,7 +22,7 @@ import { createHash } from 'node:crypto';
 import { parse as parseYaml } from 'yaml';
 
 import { termSlug } from '../format/addresses.js';
-import { comingFolder, VERSION_OF } from '../format/coming-version.js';
+import { comingFolder, VERSION_OF, versionKeyOf } from '../format/coming-version.js';
 import { documentAddress, documentEntryFiles, documentFile, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_TYPES, DOCUMENTS_FOLDER, documentOfAddress, entrySlug, factsFile, ORIGINAL_FOLDERS } from '../format/documents.js';
 import { lfsObject } from '../format/lfs.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER, mediaOriginal } from '../format/masters.js';
@@ -96,9 +96,6 @@ function otherAddressesOf(bytes) {
   const given = frontMatterOf(bytes).otherAddresses;
   return Array.isArray(given) ? given.map((one) => one?.address).filter((one) => typeof one === 'string') : [];
 }
-
-// A coming version's key in the content's ledger: its source file's path without its extension.
-const versionKey = (path) => path.replace(/\.md$/, '');
 
 // The coming versions of the post at `path`, of the type whose collection is `collection`, whose
 // files are gone from the branch, deleted or brought into the post's file once they had gone out:
@@ -254,7 +251,7 @@ async function sourcePlan(git, entry) {
     }
   }
   addresses.delete(null);
-  return { drop, addresses, slugs, versions: new Set(coming.map(versionKey)), originalObjects: [...new Map(originalObjects.map((one) => [one.oid, one])).values()] };
+  return { drop, addresses, slugs, versions: new Set(coming.map(versionKeyOf)), originalObjects: [...new Map(originalObjects.map((one) => [one.oid, one])).values()] };
 }
 
 // What the content repository's ledgers say of the entry: the paths of its files and the addresses

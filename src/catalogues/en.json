@@ -1995,6 +1995,7 @@
   "refusal.status": "a post is a draft, scheduled or published, not ‘{status}’; choose one",
   "refusal.scheduled-date": "a scheduled post needs its date and time; give it one, or make it a draft",
   "refusal.triggers-date": "a scheduled post with triggers holds its moments among them, and has no date of its own; remove its date, or its triggers",
+  "refusal.version-status": "a coming version is a draft, scheduled or published, not ‘{status}’; choose one",
   "refusal.scheduled-moment": "a scheduled coming version needs the moment it goes out; give it one, or make it a draft",
   "refusal.triggers-moment": "a scheduled coming version with triggers holds its moments among them, and has no moment of its own; remove its moment, or its triggers",
   "refusal.version-date-after": "the date of this coming version, {date}, lies after the moment it goes out, {moment}, and its post would leave the site until that date; give it a date no later than that moment, or date the post by the moment the version goes out",

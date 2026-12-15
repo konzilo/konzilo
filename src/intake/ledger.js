@@ -28,6 +28,7 @@ import { isObject } from '../checks.js';
 import { documentAddress, documentOfName } from '../format/documents.js';
 import { isSource, keyOf, sameRemoval } from '../format/redirects.js';
 import { versionsLedger } from './coming-versions.js';
+import { ownOf } from './run.js';
 import { entriesLedger } from './source-accounts.js';
 import { slugIn, termLedgerKey } from './terms.js';
 import { videosLedger } from './videos.js';
@@ -164,7 +165,7 @@ export function nextLedger(run, settings, datasets = {}) {
         title: post.title,
         // The post's own file's, also while the post is read from its coming version, so that who
         // changed that file last is held to what was last accepted of it.
-        source: (post.own ?? post).hash,
+        source: ownOf(post).hash,
         published: post.written.published,
         taken: post.written.taken,
         modified: post.written.modified,
@@ -214,7 +215,7 @@ export function nextLedger(run, settings, datasets = {}) {
   // that goes out now.
   const released = Object.fromEntries(source.posts
     .filter((post) => post.triggers && (post.out || (post.on && !run.refused.has(post.key))))
-    .map((post) => [post.key, { triggers: post.triggersKey, at: post.out ?? (post.own ? post.own.dated : post.dated) }]));
+    .map((post) => [post.key, { triggers: post.triggersKey, at: post.out ?? ownOf(post).dated }]));
   const versions = versionsLedger(run);
   return {
     posts: sortedKeys(posts),

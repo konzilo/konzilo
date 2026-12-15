@@ -42,7 +42,7 @@ export function broughtIn(version, own, out, kept = null) {
 }
 
 // Whether a post was deleted since a person last saved a coming version of it, by the history of
-// the source's checkout in `folder`: of (version, post), the two files' paths, whether the newest
+// the source's checkout in `folder`: of (versionFile, post), the two files' paths, whether the newest
 // save that removed a file of the post, in any language, has behind it the newest save of the
 // version's file that no machine account pushed, or the version's file has no such save. `pushers`:
 // the file that says who pushed each commit, as roles.js writes it, or null, where every save counts
@@ -55,12 +55,12 @@ function deletedSince(folder, pushers) {
     pushed ??= pushers === null ? {} : JSON.parse(readFileSync(pushers, 'utf8'));
     return MACHINE_ACCOUNTS.includes(pushed[commit]);
   };
-  return (version, post) => {
+  return (versionFile, post) => {
     try {
       const [collection, name] = inAnyLanguage(post).split('/');
       const deleted = git('log', '-1', '--format=%H', '--no-renames', '--diff-filter=D', '--', `${collection}/${name}`, `${collection}/*/${name}`);
       if (deleted === '') return false;
-      const saved = git('log', '--format=%H', '--', version).split('\n').find((commit) => commit !== '' && !byMachine(commit));
+      const saved = git('log', '--format=%H', '--', versionFile).split('\n').find((commit) => commit !== '' && !byMachine(commit));
       if (saved !== undefined) git('merge-base', '--is-ancestor', saved, deleted);
       return true;
     } catch {
@@ -69,11 +69,12 @@ function deletedSince(folder, pushers) {
   };
 }
 
-// What a build's report gives to save, as saveMessage() takes it, or null where it gives nothing.
-// `versions`: each source file's version as the build read it. A coming version that went out
+// What a build's report gives to save, as saveMessage() takes it, with `kept`, the date a post keeps
+// where its coming version holds none, or null where it gives nothing. `versions`: each source
+// file's version in Git as the build read it. A coming version that went out
 // before the one its post is written from is removed with it, and none where the post is written
 // from no coming version. One that names a post with no source file is removed where
-// `deleted(version, post)` says the post was deleted since the version was saved: a post that has
+// `deleted(versionFile, post)` says the post was deleted since the version was saved: a post that has
 // no file in any language, since a post's languages are files of one ID, and unless the site
 // refuses a file of that post as it stands, deleted by someone whose deletion it does not take.
 function planOf(report, versions, deleted) {
@@ -99,7 +100,7 @@ const inAnyLanguage = (path) => {
  * where another save came first.
  *
  * Gives a function of { folder, versions, report, pushers }, the source's checkout, each file's
- * version in it, the intake's report of the build that read it and the file that says who pushed
+ * version in Git in it, the intake's report of the build that read it and the file that says who pushed
  * each commit, as roles.js writes it, which gives { saved: false } where the
  * build left nothing to save, { saved: true } once the save is made, or { conflict: true } where a
  * file has changed since the build read it, and nothing is saved.
@@ -109,10 +110,12 @@ export function versionSave({ save }) {
     const plan = planOf(report, versions, deletedSince(folder, pushers));
     if (plan === null) return { saved: false };
     const read = (path) => readFileSync(join(folder, path), 'utf8');
+    // Each coming version's file the save removes: the one brought into its post, each that went
+    // out before it, and each whose post is gone.
+    const versionFiles = [...[...plan.brought, ...plan.replaced].map((one) => one.version), ...plan.gone];
     const files = [
-      ...plan.brought.map(({ post, version, out, kept }) => ({ path: post, text: broughtIn(read(version), read(post), out, kept), sha: versions[post] })),
-      ...[...plan.brought, ...plan.replaced].map(({ version }) => ({ path: version, text: null, sha: versions[version] })),
-      ...plan.gone.map((path) => ({ path, text: null, sha: versions[path] })),
+      ...plan.brought.map(({ post, version: versionFile, out, kept }) => ({ path: post, text: broughtIn(read(versionFile), read(post), out, kept), sha: versions[post] })),
+      ...versionFiles.map((versionFile) => ({ path: versionFile, text: null, sha: versions[versionFile] })),
     ];
     const answer = await save({ files, message: saveMessage(plan) });
     return answer.conflict ? { conflict: true } : { saved: true };

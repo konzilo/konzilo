@@ -27,7 +27,7 @@
 
 import { holdsAt, kindOf, latestMoment, meets, momentAlone, readTriggers, TRIGGERS } from '../format/triggers.js';
 import { momentOf } from '../format/moment.js';
-import { refuse } from './run.js';
+import { dueFrom, isVersion, refuse } from './run.js';
 import { sha256 } from './source.js';
 import { nameIn } from './terms.js';
 import { say } from './words.js';
@@ -112,7 +112,7 @@ const faceOf = (post, run) => run.faces.get(post.key) ?? { title: post.title ?? 
 // The triggers a post went out by before and the moment it did, { triggers, at }, as the ledger
 // keeps them, a post's among `released` and a coming version's in its own entry.
 const releasedBefore = (post, run) => {
-  if (post.versionOf === undefined) return run.ledger.released?.[post.key];
+  if (!isVersion(post)) return run.ledger.released?.[post.key];
   return post.kept?.triggers ? { triggers: post.kept.triggers, at: post.kept.out } : undefined;
 };
 
@@ -142,7 +142,7 @@ export function reckonTriggers(run) {
   // reckoned from, and one still a draft has none.
   for (const version of run.source.versions) {
     if (version.triggers || !wholeOf.has(version.key)) continue;
-    const moment = version.on ? version.outAt ?? version.kept?.taken ?? run.nowText : version.waiting ?? null;
+    const moment = version.on ? dueFrom(version, run) : version.waiting ?? null;
     if (moment) moments.set(version.key, moment);
   }
   for (const post of waiting) {
