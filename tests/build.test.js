@@ -1086,6 +1086,59 @@ describe('a build', () => {
     assert.equal(existsSync(join(made.pages, '_documents')), false);
   });
 
+  // A share link's build of a coming version (ADR 0098): the version in its post's place, at the
+  // post's address, with the documents the version names and not those the published post does,
+  // and nothing of it in the public site's content.
+  test('a share link\'s build of a coming version: the version at its post\'s address, with the documents it names, and the public content as published', async () => {
+    const reports = { language: 'en_GB', types: { report: { label: 'Report', plural: 'Reports', collection: 'reports', address: '/{slug}/', elements: ['paragraph'], fields: { file: { label: 'File', type: 'document', control: 'document', most: 1 } } } } };
+    const entry = (slug) => `${JSON.stringify({ title: slug, slug, file: `/documents/${slug}-0123456789.pdf` })}\n`;
+    const shared = 'reports-coming/cccccccccccc.md';
+    const site = newSite({
+      'document-library/d0c000000001.json': entry('published-report'),
+      'document-library/d0c000000002.json': entry('coming-report'),
+      'documents/published-report-0123456789.pdf': pointerOf('%PDF-1.7\npublished\n'),
+      'documents/coming-report-0123456789.pdf': pointerOf('%PDF-1.7\ncoming\n'),
+      'reports/aaaaaaaaaaaa.md': post('offer', { file: 'd0c000000001' }, 'No offer is open.'),
+      [shared]: post('offer', { status: 'draft', versionOf: 'aaaaaaaaaaaa', file: 'd0c000000002' }, 'The offer is open.'),
+    }, { described: reports, objects: ['%PDF-1.7\npublished\n', '%PDF-1.7\ncoming\n'] });
+    const record = await site.build()();
+    assert.equal(Object.hasOwn(record.posts['reports/aaaaaaaaaaaa.md'], 'fromVersion'), false);
+    let held;
+    const make = shareBuild({
+      source: site.source,
+      content: site.content,
+      siteFolder: site.siteFolder,
+      roles: site.roles,
+      intake: site.intake,
+      astro: async (given) => {
+        const content = join(site.siteFolder, given.environment.KONZILO_CONTENT);
+        held = readFileSync(join(content, 'reports/offer.md'), 'utf8');
+        rmSync(given.built, { recursive: true, force: true });
+        mkdirSync(given.built, { recursive: true });
+        const documents = writeDocuments(given.built, content);
+        writeFileSync(join(given.built, '_documents'), documentList(documents));
+        writeFileSync(join(given.built, '_headers'), headersFile([['X-Content-Type-Options', 'nosniff']], [DOCUMENT_HEADERS, documentTypeHeaders('pdf')]));
+        return given.built;
+      },
+    });
+    const made = await make({ id: 'AAAAAAAAAAAAAAAAAAAAAA', path: shared });
+    assert.match(held, /The offer is open\./);
+    assert.equal(made.address, '/offer/', 'the post\'s address, which the coming version is shown at');
+    assert.deepEqual(readdirSync(join(made.pages, 'documents')), ['coming-report.pdf']);
+    assert.deepEqual(made.documents.map(({ address }) => address), ['/documents/coming-report.pdf']);
+    assert.match(readFileSync(join(site.siteFolder, 'content/reports/offer.md'), 'utf8'), /No offer is open\./, 'the public content holds the post as published');
+    assert.equal(existsSync(join(site.siteFolder, 'content/documents/coming-report.pdf')), false, 'and no document the coming version alone names');
+  });
+
+  // The build's record says which coming version a post's content is from (ADR 0098), by which a
+  // share link of that coming version ends once it has gone out (ADR 0032).
+  test('the record names the coming version a post is written from, under the post\'s own file', async () => {
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('offer', {}, 'No offer is open.'), 'articles-coming/cccccccccccc.md': post('offer', { status: 'published', versionOf: 'aaaaaaaaaaaa' }, 'The offer is open.') });
+    const record = await site.build()();
+    assert.equal(record.posts['articles/aaaaaaaaaaaa.md'].fromVersion, 'articles-coming/cccccccccccc.md');
+    assert.equal(typeof record.posts['articles-coming/cccccccccccc.md'].out, 'string');
+  });
+
 });
 
 describe('releases', () => {
