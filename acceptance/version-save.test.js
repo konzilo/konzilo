@@ -74,9 +74,16 @@ describe('a coming version that has gone out', () => {
   // A file saved anew, as `login`, and the commit that saved it.
   const change = async (login, path, text) => (await api(`${repository()}/contents/${path}?sudo=${login}`, { method: 'PUT', body: JSON.stringify({ content: Buffer.from(text).toString('base64'), sha: (await fileOf(path)).sha, message: 'A save' }) })).commit.sha;
   const remove = async (login, path) => api(`${repository()}/contents/${path}?sudo=${login}`, { method: 'DELETE', body: JSON.stringify({ sha: (await fileOf(path)).sha, message: 'A deletion' }) });
+  // The page the public site answers at `address`, which it does.
   const onTheSite = async (address) => {
     const answer = await get(`${site.origin.site}${address}`);
-    return answer.status === 200 ? answer.text() : '';
+    assert.equal(answer.status, 200, `${address} answers ${answer.status}`);
+    return answer.text();
+  };
+  // Whether the public site answers at `address` with a page that holds `words`.
+  const shows = async (address, words) => {
+    const answer = await get(`${site.origin.site}${address}`);
+    return answer.status === 200 && (await answer.text()).includes(words);
   };
   const addressOf = (text) => `/${/^slug: "?([^"\n]+)"?$/m.exec(text)[1]}/`;
   const newId = () => randomBytes(6).toString('hex');
@@ -139,7 +146,7 @@ describe('a coming version that has gone out', () => {
     // save finds the moment ahead or passed.
     const moment = new Date(Math.ceil((Date.now() + 15_000) / 60_000) * 60_000 - 5000).toISOString().replace('.000Z', 'Z');
     const made = await change('ebba', version, comingOf(post.text, id, { status: 'scheduled', moment, dateByMoment: true }, words));
-    await until('the version on the site', async () => (await onTheSite(address)).includes(words), 300_000);
+    await until('the version on the site', () => shows(address, words), 300_000);
     const saved = await saveThatRemoved(version);
     assert.equal(saved.message.trim(), `Bring a coming version that went out into its post\n\n${path}: ${version} went out at ${moment}, saved last by ebba`);
     assert.deepEqual(await filesOf(saved.id), [version, path].sort(), 'one commit holds both');
