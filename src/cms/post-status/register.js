@@ -20,8 +20,8 @@
 // is an Admin's alone.
 //
 // The list reads the post's coming versions from the service, as the publish status is read, and
-// shows each in the language of its pane: how it stands, in a word or two, with its moment, as a
-// link to its form, and who saved it last. A published post's stands from its first drawing in the
+// shows each in the language of its pane: how it stands, in a word or two, with its own title and
+// its moment, as a link to its form, and who saved it last (words.js). A published post's stands from its first drawing in the
 // room of the line that says it has none, saying that it reads (reading.js); a post that is not
 // published shows the list only where it has a coming version, which then waits for it.
 //

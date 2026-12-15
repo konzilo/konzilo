@@ -242,7 +242,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
         const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
         return (await globalThis.konziloForms.backupOf(draft)) ?? null;
       }), null, 'the form keeps no draft backup');
-      assert.equal(await page.getByRole('dialog', { name: 'Restore Draft' }).count(), 0);
+      assert.equal(await page.getByRole('alertdialog', { name: 'Restore Draft' }).count(), 0);
       // The list names the coming version by how it stands and its own title, and who saved it
       // last, and its link opens it.
       const row = list().getByRole('listitem');
@@ -346,7 +346,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await page.getByText('This is a coming version of ‘The square’.').waitFor();
       await page.waitForFunction(() => [...document.querySelectorAll('input')].some((one) => one.value === 'The square'));
       assert.equal(await backup(), null, 'the backup left is let go');
-      assert.equal(await page.getByRole('dialog', { name: 'Restore Draft' }).count(), 0, 'and not offered');
+      assert.equal(await page.getByRole('alertdialog', { name: 'Restore Draft' }).count(), 0, 'and not offered');
       assert.equal(await name().inputValue(), 'The square');
       await toList();
 
@@ -356,7 +356,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await go(`#/collections/articles/entries/${market}`);
       await newVersion().and(page.locator(':enabled')).waitFor();
       await begin();
-      const offered = page.getByRole('dialog', { name: 'Restore Draft' });
+      const offered = page.getByRole('alertdialog', { name: 'Restore Draft' });
       await offered.waitFor();
       await offered.getByRole('button', { name: 'Restore', exact: true }).click();
       await offered.waitFor({ state: 'hidden' });

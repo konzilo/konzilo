@@ -255,7 +255,7 @@ describe('how a post stands in its form, in Compose', () => {
           const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
           return (await globalThis.konziloForms.backupOf(draft)) ?? null;
         }), null, 'the form keeps no draft backup');
-        assert.equal(await page.getByRole('dialog', { name: 'Restore Draft' }).count(), 0);
+        assert.equal(await page.getByRole('alertdialog', { name: 'Restore Draft' }).count(), 0);
         const row = list().locator(`li[data-version="${first}"]`);
         await row.getByRole('link', { name: `Draft: ‘${title}’`, exact: true }).waitFor({ timeout: WITHIN });
         await row.getByText(new RegExp(`^Last saved .* by ${ebba}\\.$`)).waitFor({ timeout: 60_000 });
