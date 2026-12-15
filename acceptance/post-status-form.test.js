@@ -11,8 +11,10 @@
 // *Unpublish* asks first, with the safe answer where the focus starts, and saves nothing unless it
 // is confirmed; a post made from a feed has the line and no act; a post that went out at its moment
 // has the line, and its next save writes the status published; and a Save stopped by a problem of
-// a published post names *New coming version*, by which the work is put away as a draft. The
-// service and Forgejo are this test's own stand-ins.
+// a published post names *New coming version*, by which the work is put away as a draft; and on a
+// site in two languages each translation has its own line, *Unpublish* names the language of its
+// pane, and one coming version holds both languages. The service and Forgejo are this test's own
+// stand-ins.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -20,7 +22,9 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { cmsConfig } from '../src/cms/config.js';
+import { frontMatterOf } from '../src/cms/groups/source.js';
 import { siteDescription } from '../src/site-description.js';
+import { twoLanguages } from '../tests/lib/two-languages.js';
 import { ENGINES, openNew } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
 
@@ -250,7 +254,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await page.evaluate(() => {
         window.location.hash = '#/collections/articles-coming/new';
       });
-      await page.getByText('Creating new entries in this collection is disabled by the administrator.').waitFor();
+      await page.getByText('Creating new entries in this collection is disabled by the administrator.').first().waitFor();
       assert.equal(await name().count(), 0);
       await page.getByRole('button', { name: 'Back to Collection' }).click();
       await page.waitForFunction(() => window.location.hash === '#/collections/articles');
@@ -320,7 +324,16 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await status().getByRole('group', { name: 'Status' }).getByText('Published', { exact: true }).waitFor();
       assert.equal(await status().getByRole('radio').count(), 0);
       await newVersion().and(page.locator(':enabled')).waitFor();
-      assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true, 'the form holds no unsaved change');
+      // The form holds no unsaved change for it: what it holds differs in nothing from what it
+      // was opened with.
+      const differing = await page.evaluate(() => {
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        const [was, is] = [draft.originalValues._default, draft.currentValues._default];
+        return [...new Set([...Object.keys(was), ...Object.keys(is)])].filter((key) => JSON.stringify(was[key]) !== JSON.stringify(is[key])).map((key) => `${key}: ${JSON.stringify(was[key])} -> ${JSON.stringify(is[key])}`);
+      });
+      assert.deepEqual(differing, []);
+      assert.equal(await page.evaluate(() => globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current.currentValues._default['group-status.status']), 'published');
+      assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true, 'so its Save is not offered');
       await headline().fill('The opening night');
       await save();
       // Its file now says published: the line stays whatever the site says of it.
@@ -358,7 +371,114 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
     test('nothing was refused by the policy, nothing left the copy, and no error was logged', () => {
       assert.deepEqual(seen.refused, []);
       assert.deepEqual(seen.outside, []);
-      assert.deepEqual(seen.errors.filter((one) => !/Failed to check the repository/.test(one)), []);
+      // Sveltia logs the refusal a stopped Save was given.
+      assert.deepEqual(seen.errors.filter((one) => !one.startsWith('Error: Block 1: this kind of post cannot hold a form')), []);
+    });
+  });
+}
+
+// A site in two languages, in Sveltia on its test repository, which keeps its files in the
+// browser's own file system in Chromium and in Firefox: a post is put there, published in English
+// and a draft in Swedish, before the editor starts. Playwright's WebKit keeps the test repository in
+// memory alone, where nothing can be put before it starts, so it is left out.
+for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => name !== 'webkit')) {
+  describe(`how a post stands in its form on a site in two languages, in ${engineName}`, () => {
+    let site;
+    let page;
+    let seen;
+    const ID = 'aaaaaaaaaaaa';
+    const pane = (locale) => page.locator(`.pane[data-locale="${locale}"]`);
+    const status = (locale) => pane(locale).locator('[data-key-path="group-status.status"]');
+    const name = (locale) => pane(locale).getByRole('textbox', { name: 'Working name', exact: true });
+    const question = () => page.locator('dialog.konzilo-question[open]');
+    const fileAt = (path) => page.evaluate(async (parts) => {
+      let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('sveltia-cms-test');
+      for (const one of parts.slice(0, -1)) folder = await folder.getDirectoryHandle(one);
+      return (await (await folder.getFileHandle(parts.at(-1))).getFile()).text();
+    }, path.split('/'));
+    const post = (title, standing) => `---\ntitle: ${title}\nheadline: ${title}\nslug: the-offer\nstatus: ${standing}\ndate: 2026-10-01T08:00:00Z\n---\nText.\n`;
+
+    before(async () => {
+      const config = cmsConfig(twoLanguages(), { forgejo: FORGEJO, repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
+      site = await openFieldPage({ engine, forgejo: FORGEJO, config: { ...config, backend: { name: 'test-repo' } } });
+      let context;
+      ({ page, seen, context } = await site.newPage({ timeZone: 'UTC', viewport: { width: 1600, height: 1400 } }));
+      const file = (tag, title, standing) => ({ file: `articles/${tag}/${ID}.md`, version: 'v1', status: standing, stillShown: standing === 'live', id: ID, type: 'article', title });
+      await context.route('**/_konzilo/status', (route) => route.fulfill({ json: { posts: [file('en-GB', 'The offer', 'live'), file('sv-SE', 'Erbjudandet', 'draft')], coming: [], others: { refusals: [], warnings: [] }, reason: null, at: '2026-12-01T12:00:00Z' } }));
+      await context.route((url) => url.pathname === '/_konzilo/coming-versions', (route) => route.fulfill({ json: { versions: [] } }));
+      await context.route((url) => url.pathname.startsWith('/_konzilo/locks/'), (route) => (route.request().method() === 'PUT' ? route.fulfill({ json: { since: '2026-12-01T12:00:00Z' } }) : route.continue()));
+      await context.route(`${FORGEJO}/api/v1/**`, (route) => route.fulfill({ json: [] }));
+      await page.evaluate(async (files) => {
+        const top = await (await navigator.storage.getDirectory()).getDirectoryHandle('sveltia-cms-test', { create: true });
+        for (const [path, held] of Object.entries(files)) {
+          const parts = path.split('/');
+          let folder = top;
+          for (const one of parts.slice(0, -1)) folder = await folder.getDirectoryHandle(one, { create: true });
+          const writable = await (await folder.getFileHandle(parts.at(-1), { create: true })).createWritable();
+          await writable.write(held);
+          await writable.close();
+        }
+      }, { [`articles/en-GB/${ID}.md`]: post('The offer', 'published'), [`articles/sv-SE/${ID}.md`]: post('Erbjudandet', 'draft') });
+      await page.getByRole('button', { name: 'Work with Test Repository' }).click();
+      await page.getByText('Articles', { exact: true }).first().waitFor();
+      await page.evaluate(() => localStorage.setItem('sveltia-cms.user', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.user') ?? '{}'), token: 'a-token' })));
+    }, { timeout: 120_000 });
+
+    after(() => site?.close());
+
+    test('each translation has its own line, Unpublish names the language of its pane, and one coming version holds both languages', async () => {
+      await page.evaluate((id) => {
+        window.location.hash = `#/collections/articles/entries/${id}`;
+      }, ID);
+      await status('en-GB').waitFor();
+      // The second pane shows the other language once it is chosen there.
+      await page.getByRole('radio', { name: /Swedish/ }).last().click();
+      await status('sv-SE').waitFor();
+      // Published in English: the line and its acts. A draft in Swedish: the three choices.
+      await status('en-GB').getByRole('group', { name: 'Status' }).getByText('Published', { exact: true }).waitFor();
+      await status('en-GB').locator('button:enabled').first().waitFor();
+      assert.deepEqual(await status('en-GB').getByRole('button').evaluateAll((all) => all.map((one) => one.textContent)), ['New coming version', 'Unpublish']);
+      assert.equal(await status('en-GB').getByRole('radio').count(), 0);
+      assert.equal(await status('sv-SE').getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
+      assert.equal(await status('sv-SE').getByRole('button').count(), 0);
+      assert.deepEqual([await name('en-GB').inputValue(), await name('sv-SE').inputValue()], ['The offer', 'Erbjudandet']);
+
+      // Unpublish asks of the pane's language alone.
+      await status('en-GB').getByRole('button', { name: 'Unpublish', exact: true }).click();
+      await question().getByRole('heading', { name: 'Unpublish ‘The offer’ in English (UK)?' }).waitFor();
+      await question().getByText('Its other languages stay as they are.').waitFor();
+      await question().getByRole('button', { name: 'Cancel', exact: true }).click();
+      await question().waitFor({ state: 'detached' });
+
+      // A coming version begun from the form holds what each language's form holds, the unsaved
+      // change among it, as a draft in each.
+      await name('en-GB').fill('The offer, rewritten');
+      await status('en-GB').getByRole('button', { name: 'New coming version', exact: true }).click();
+      await question().getByRole('button', { name: 'Begin', exact: true }).click();
+      await page.waitForFunction(() => /\/collections\/articles-coming\/new$/.test(window.location.hash));
+      await page.locator('.konzilo-version-of').first().waitFor();
+      await page.waitForFunction(() => [...document.querySelectorAll('input')].some((one) => one.value === 'The offer, rewritten'));
+      await page.getByRole('radio', { name: /Swedish/ }).last().click();
+      await status('sv-SE').waitFor();
+      const held = await page.evaluate(() => {
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        return { locales: draft.currentLocales, titles: Object.fromEntries(Object.entries(draft.currentValues).map(([locale, values]) => [locale, values['group-name.title']])), of: Object.fromEntries(Object.entries(draft.currentValues).map(([locale, values]) => [locale, values.versionOf])) };
+      });
+      assert.deepEqual(held, { locales: { 'en-GB': true, 'sv-SE': true }, titles: { 'en-GB': 'The offer, rewritten', 'sv-SE': 'Erbjudandet' }, of: { 'en-GB': ID, 'sv-SE': ID } });
+      assert.deepEqual([await name('en-GB').inputValue(), await name('sv-SE').inputValue()], ['The offer, rewritten', 'Erbjudandet']);
+      for (const locale of ['en-GB', 'sv-SE']) assert.equal(await status(locale).getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true, locale);
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByText('Entry saved.').first().waitFor();
+      const id = /\/entries\/([^/?#]+)/.exec(await page.evaluate(() => window.location.hash))[1];
+      const english = frontMatterOf(await fileAt(`articles-coming/en-GB/${id}.md`));
+      const swedish = frontMatterOf(await fileAt(`articles-coming/sv-SE/${id}.md`));
+      assert.deepEqual([english.versionOf, swedish.versionOf], [ID, ID]);
+      assert.deepEqual([english.status, swedish.status], ['draft', 'draft']);
+      assert.deepEqual([english.title, swedish.title], ['The offer, rewritten', 'Erbjudandet']);
+      // The post's own files are as they were.
+      assert.equal(frontMatterOf(await fileAt(`articles/en-GB/${ID}.md`)).title, 'The offer');
+      assert.deepEqual(seen.outside, []);
+      assert.deepEqual(seen.refused, []);
     });
   });
 }
