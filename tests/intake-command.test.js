@@ -374,9 +374,9 @@ describe('konzilo-intake', () => {
     writeFileSync(admins, '["admin"]');
     writeFileSync(join(site.root, 'reviewers.json'), '["reviewer"]');
     const pushers = {};
-    const made = (address) => {
+    const made = (address, message = 'A change') => {
       git('add', '--all');
-      git('-c', 'user.name=Someone', '-c', `user.email=${address}`, 'commit', '--quiet', '--message=A change');
+      git('-c', 'user.name=Someone', '-c', `user.email=${address}`, 'commit', '--quiet', `--message=${message}`);
       return git('rev-parse', 'HEAD').trim();
     };
     const write = () => writeFileSync(join(site.root, 'pushers.json'), JSON.stringify(pushers));
@@ -384,8 +384,8 @@ describe('konzilo-intake', () => {
     return {
       git,
       admins,
-      commit: (who, { address = `${who}@example.com` } = {}) => {
-        pushers[made(address)] = who;
+      commit: (who, { address = `${who}@example.com`, message } = {}) => {
+        pushers[made(address, message)] = who;
         write();
       },
       unseen: () => made('admin@example.com'),
@@ -551,6 +551,46 @@ describe('konzilo-intake', () => {
     const published = readFileSync(join(site.content, 'articles/accepted.md'), 'utf8');
     assert.match(published, /Accepted\./);
     assert.doesNotMatch(published, /Held\.|Brought forward\./);
+  });
+
+  // The version writer's save of a post's file brings a coming version that went out into it, and
+  // is a save by the account that saved the coming version last, which its message names: a legal
+  // page whose coming version an Admin saved stays an Admin's, and what another account could not
+  // have saved gains nothing by it (ADR 0098).
+  test('counts the version writer\'s save of a post\'s file as made by the account its message says saved the coming version last', () => {
+    const settings = '{"legalPages":{"privacyPolicy":"aaaaaaaaaaaa"}}\n';
+    const page = 'articles/aaaaaaaaaaaa.md';
+    const other = 'articles/bbbbbbbbbbbb.md';
+    const site = newSite({ 'settings.json': settings, [page]: post('privacy'), [other]: post('other') });
+    const { admins, commit } = inGit(site);
+    commit('admin');
+    assert.deepEqual(intake(site, '--admins', admins).report.refusals, []);
+    const said = (...lines) => `Bring a coming version that went out into its post\n\n${lines.join('\n')}`;
+    const wentOut = (file, by) => `${file}: articles-coming/cccccccccccc.md went out at 2026-11-10T08:00:00Z${by ? `, saved last by ${by}` : ''}`;
+    const refusals = () => intake(site, '--admins', admins).report.refusals.map(({ file, reason }) => [file, reason.split(',')[0]]);
+
+    put(site.checkout, { [page]: post('privacy', {}, 'An Admin\'s coming version.'), [other]: post('other', {}, 'A Reviewer\'s coming version.') });
+    commit('version-writer', { message: said(wentOut(page, 'admin'), wentOut(other, 'reviewer')) });
+    assert.deepEqual(refusals(), [[other, 'reviewer is a Reviewer']]);
+    assert.match(readFileSync(join(site.content, 'articles/privacy.md'), 'utf8'), /An Admin's coming version\./);
+
+    // A step's save after it is no change of its own, so the file is still the named account's.
+    put(site.checkout, { [page]: post('privacy', { standfirst: 'Brought forward.' }, 'An Admin\'s coming version.'), 'migrations.json': '{"step":1}\n' });
+    commit('migrator');
+    assert.deepEqual(refusals(), [[other, 'reviewer is a Reviewer']]);
+
+    put(site.checkout, { [page]: post('privacy', {}, 'An Editor\'s.') });
+    commit('version-writer', { message: said(wentOut(page, 'editor')) });
+    assert.deepEqual(refusals(), [[page, 'editor is no Admin'], [other, 'reviewer is a Reviewer']]);
+
+    put(site.checkout, { [page]: post('privacy', {}, 'Nobody\'s.') });
+    commit('version-writer', { message: said(wentOut(page, null)) });
+    assert.deepEqual(refusals(), [[page, 'this person is no Admin'], [other, 'reviewer is a Reviewer']]);
+
+    put(site.checkout, { [page]: post('privacy', {}, 'Said of another file.') });
+    commit('version-writer', { message: said(wentOut('articles/dddddddddddd.md', 'admin')) });
+    assert.deepEqual(refusals(), [[page, 'version-writer is no Admin'], [other, 'reviewer is a Reviewer']]);
+    assert.match(readFileSync(join(site.content, 'articles/privacy.md'), 'utf8'), /An Admin's coming version\./, 'the page stays as an Admin last left it');
   });
 
   test('believes nothing a commit says of who made it', () => {

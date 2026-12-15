@@ -26,6 +26,7 @@ import { demoSource } from '../../src/demo-source.js';
 import { enrolSecondFactor, must } from '../../src/forgejo.js';
 import { FEED_READER } from '../../src/format/feed-post.js';
 import { sourceAccount } from '../../src/format/source-post.js';
+import { VERSION_WRITER } from '../../src/format/version-save.js';
 import { letImportedPeopleIn, SCRUBBED_IMPORT, SCRUBBED_IMPORT_MAILED } from '../../src/imported-people.js';
 import { isLocalOrigin } from '../../src/local-names.js';
 import { MIGRATOR } from '../../src/migrations/migrator.js';
@@ -78,6 +79,9 @@ const BUILDER_CLIENT = '/builder-secret/oauth-client';
 // The migrator's credential, which the builder alone holds, to save what the site's migration steps
 // bring forward (ADR 0091).
 const MIGRATOR_TOKEN = '/builder-secret/migrator-token';
+// The version writer's credential, which the builder alone holds, to bring a coming version that
+// has gone out into its post's own source file (ADR 0098).
+const VERSION_WRITER_TOKEN = '/builder-secret/version-writer-token';
 const ROLES_TOKEN = '/builder-secret/roles-token';
 // The purge's credential (ADR 0078): a token of the instance's account, which alone may rewrite
 // the source repository's history and have Forgejo let go of what no ref reaches (ADR 0007).
@@ -311,6 +315,15 @@ async function publishing(call, instancePassword, instanceKey) {
     tokenFile: MIGRATOR_TOKEN,
     scopes: ['write:repository'],
     grant: async () => must('letting the migrator write the source', await call('PUT', `/repos/${site}/${REPOSITORY}/collaborators/${MIGRATOR}`, { permission: 'write' }), 204),
+  });
+  // The version writer's account, which brings a coming version that has gone out into its post's
+  // own source file, as one save after the build that took it out (ADR 0098): a collaborator who
+  // may write the source, and no person in a team, whose credential the builder alone holds.
+  await machineAccount(call, {
+    name: VERSION_WRITER,
+    tokenFile: VERSION_WRITER_TOKEN,
+    scopes: ['write:repository'],
+    grant: async () => must('letting the version writer write the source', await call('PUT', `/repos/${site}/${REPOSITORY}/collaborators/${VERSION_WRITER}`, { permission: 'write' }), 204),
   });
   // Each data source's account, which writes what its source gives, and alone may change it (ADR
   // 0079): one for every source the site description declares at this start, so that a source added

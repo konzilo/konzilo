@@ -29,3 +29,10 @@ export const DATE_BY_MOMENT = 'dateByMoment';
 export const POST_UNPUBLISHED = 'post-unpublished';
 export const NO_POST = 'no-post';
 export const REPLACED = 'replaced';
+
+// The source file of the post a coming version names: in its type's collection, beside the folder
+// the coming version's file `file` is in, in the same language's folder, under the ID `versionOf`.
+export function postFileOf(file, versionOf) {
+  const [folder, ...rest] = file.split('/');
+  return [folder.slice(0, -COMING_SUFFIX.length), ...rest.slice(0, -1), `${versionOf}.md`].join('/');
+}

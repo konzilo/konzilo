@@ -9,7 +9,9 @@
 // there too how long it waits for a command of a build, a setting refused at once where it is
 // not one. Every Node it starts loads the core's src/node-exit.js first (src/build/command.js).
 // A build first brings the source through every migration step of the site's code it has not been
-// brought through, as one save by the migrator (ADR 0091).
+// brought through, as one save by the migrator (ADR 0091), and, once its release is current, brings
+// each coming version that went out into its post's own source file, as one save by the version
+// writer (ADR 0098).
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -28,6 +30,7 @@ import { forgejoRoles } from '../src/build/roles.js';
 import { SHARE_REQUESTS, shareBuilds } from '../src/build/shares.js';
 import { searchDocumentsCommand, siteSearch } from '../src/build/search-index.js';
 import { contentSteps, forgejoStepSave, intakeCheck } from '../src/build/steps.js';
+import { forgejoVersionSave, versionSave } from '../src/build/version-save.js';
 import { waitingCheck } from '../src/build/waiting.js';
 import { INSTANCE_ACCOUNT } from '../src/forgejo.js';
 import { walk } from '../src/intake/content-folder.js';
@@ -119,6 +122,12 @@ const steps = contentSteps({
   save: (made) => forgejoStepSave({ forgejo: FORGEJO, repository, token: secret('migrator-token') })(made),
 });
 
+// The save that brings a coming version that has gone out into its post's own source file
+// (ADR 0098), by the version writer, whose credential the seed gives the builder alone.
+const bringIn = versionSave({
+  save: (made) => forgejoVersionSave({ forgejo: FORGEJO, repository, token: secret('version-writer-token') })(made),
+});
+
 // Share links' builds (ADR 0032), of each link the service names as open in the folder they share,
 // into a volume of their own that the service serves from; those of other code removed at the
 // start, and the public build's cache of Astro's back in place, should a share's build have been
@@ -162,6 +171,7 @@ const build = siteBuild({
   // The site's admin path, which the release's rules lead to the editor (ADR 0093).
   adminPaths: adminPaths(described),
   steps,
+  bringIn,
   forgetShares: () => shares.forget(),
   // Of the site's code as it stands, which is the same for this builder's life; its documents by
   // the core the site has installed, which has the site's Astro to read its content files with.

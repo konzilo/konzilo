@@ -2665,6 +2665,8 @@
   "history.by": "by {account}",
   "history.migrationSteps": "the site’s migration steps",
   "history.migrationStepsFirst": "The site’s migration steps",
+  "history.versionWentOut": "a coming version that went out",
+  "history.versionWentOutFirst": "A coming version that went out",
   "history.byUnknown": "by an account Forgejo has no record of",
   "history.status": "Status: {status}",
   "history.removedFile": "The file was removed in this save.",

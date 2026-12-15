@@ -10,13 +10,13 @@
 import { constants, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { saveAgain } from '../forgejo-saves.js';
 import { sourceFilesIn } from '../intake/content-folder.js';
 import { stopReason, STOPPED_BY_GUARD } from '../intake/guard.js';
 import { failure, named, say } from '../intake/words.js';
 import { coreSteps } from '../migrations/core-steps.js';
 import { SETTINGS } from '../migrations/files.js';
 import { lastStep, reachedIn, recordText, STEPS_RECORD, StepsRefused } from '../migrations/steps.js';
+import { forgejoSourceSave } from './source-save.js';
 
 // Why a build that ran the steps made no release, by the step and the file, or by why their
 // process ended where it ended before it named a step.
@@ -161,25 +161,7 @@ export function intakeCheck({ source, content, roles, intake, folder }) {
   };
 }
 
-// The migrator's save through Forgejo's contents API: one commit of every file, each against the
-// version the steps read, so that a save another made since is never written over, but the steps
-// run again over it. `token`: the migrator's credential. `pause(ms)`: a wait before a save Forgejo
-// could not take just now is made again.
-export function forgejoStepSave({ forgejo, repository, token, get = fetch, pause }) {
-  return async ({ files, message }) => {
-    const body = JSON.stringify({
-      branch: 'main',
-      message,
-      files: files.map(({ path, text, sha }) => ({ operation: sha === null ? 'create' : 'update', path, ...(sha === null ? {} : { sha }), content: Buffer.from(text).toString('base64') })),
-    });
-    for (let tried = 1; ; tried += 1) {
-      const answer = await get(`${forgejo}/api/v1/repos/${repository}/contents`, { method: 'POST', headers: { authorization: `token ${token}`, 'content-type': 'application/json' }, body });
-      await answer.arrayBuffer().catch(() => {});
-      if (answer.ok) return { saved: true };
-      // A version out of date, a file made since, or one deleted since, is another save that came
-      // first.
-      if ([404, 409, 422].includes(answer.status)) return { conflict: true };
-      if (!await saveAgain(answer.status, tried, pause)) throw new Error(`Forgejo answered ${answer.status} to the migrator's save of ${files.map(({ path }) => path).slice(0, 3).join(', ')}${files.length > 3 ? ', …' : ''}`);
-    }
-  };
-}
+// The migrator's save through Forgejo's contents API (source-save.js): one commit of every file,
+// each against the version the steps read, so that a save another made since is never written over,
+// but the steps run again over it. `token`: the migrator's credential.
+export const forgejoStepSave = (options) => forgejoSourceSave({ ...options, whose: 'the migrator\'s' });

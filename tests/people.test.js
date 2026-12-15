@@ -10,6 +10,7 @@ import { describe, test } from 'node:test';
 
 import { enrolSecondFactor } from '../src/forgejo.js';
 import { FEED_READER } from '../src/format/feed-post.js';
+import { VERSION_WRITER } from '../src/format/version-save.js';
 import { MIGRATOR } from '../src/migrations/migrator.js';
 import { CORE_ACCOUNTS, forgetKey, keyFileOf, MACHINE_ACCOUNTS, passwordFilesOf, peopleOf, putInRoleTeam, seedPeople } from '../src/people.js';
 import { totp } from '../src/totp.js';
@@ -20,8 +21,9 @@ test('names every machine account the seed makes, and the instance\'s, as the co
   const seed = readFileSync(new URL('../compose/seed/seed.js', import.meta.url), 'utf8');
   const made = [...seed.matchAll(/^const (?:BUILDER|READER|SERVICE_READER) = '([^']+)';$/gm)].map(([, name]) => name);
   assert.equal(made.length, 3);
-  assert.deepEqual([...made, FEED_READER, MIGRATOR].sort(), [...MACHINE_ACCOUNTS].sort());
+  assert.deepEqual([...made, FEED_READER, MIGRATOR, VERSION_WRITER].sort(), [...MACHINE_ACCOUNTS].sort());
   assert.match(seed, /name: MIGRATOR,/);
+  assert.match(seed, /name: VERSION_WRITER,/);
   assert.deepEqual(CORE_ACCOUNTS, ['konzilo', ...MACHINE_ACCOUNTS]);
   assert.match(seed, /peopleOf\(process\.env, \{ taken: \[\.\.\.CORE_ACCOUNTS, site\] \}\)/);
 });
