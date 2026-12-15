@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { begunValues, landingOf, maybeOut, oldBackupOf, rowsOf, savedStatus, standsPublished, waitingOnce } from '../src/cms/post-status/model.js';
+import { begunValues, hasVersionIn, landingOf, maybeOut, oldBackupOf, pageOf, rowsOf, savedStatus, standsPublished, waitingOnce } from '../src/cms/post-status/model.js';
 
 const STATUS = 'group-status.status';
 
@@ -184,20 +184,49 @@ describe('a post\'s coming versions, as its form lists them', () => {
     assert.deepEqual(rowsOf(two, 'en-GB').map(({ id, file: held }) => [id, held?.status ?? null]), [['v1', 'scheduled'], ['v2', 'draft']]);
   });
 
-  test('count as waiting, once the post is unpublished, those on their way out in that language: none that is a draft, has no post, or has no file in it', () => {
+  test('count as waiting, once the post is unpublished, those set to go out in that language: scheduled or published, and none that is a draft, was refused, has no post, or has no file in it', () => {
     assert.equal(waitingOnce(one, null), 1);
     assert.equal(waitingOnce(two, 'en-GB'), 1);
     assert.equal(waitingOnce(two, 'sv-SE'), 0);
     const more = [
       { id: 'a', languages: [file(null, 'held-back')] },
-      { id: 'b', languages: [file(null, 'being-published')] },
+      { id: 'b', languages: [file(null, 'being-published', { draft: false })] },
       { id: 'c', languages: [file(null, 'failed')] },
       { id: 'd', languages: [file(null, 'waiting-for-post')] },
       { id: 'e', languages: [file(null, 'no-post')] },
-      { id: 'f', languages: [file(null, 'draft')] },
+      { id: 'f', languages: [file(null, 'draft', { draft: true })] },
+      { id: 'g', languages: [file(null, 'being-published', { draft: true })] },
     ];
-    assert.equal(waitingOnce(more, null), 4);
+    assert.equal(waitingOnce(more, null), 3, 'one just saved as a draft is a draft');
     assert.equal(waitingOnce([], null), 0);
+  });
+
+  test('tell whether a post has a coming version in a language, whatever its status', () => {
+    assert.equal(hasVersionIn(one, null), true);
+    assert.equal(hasVersionIn(two, 'sv-SE'), true);
+    assert.equal(hasVersionIn([{ id: 'v2', collection: 'articles-coming', languages: [file('en-GB', 'draft')] }], 'sv-SE'), false);
+    assert.equal(hasVersionIn([], null), false);
+  });
+});
+
+// What the question at *Unpublish* says of the post's address: what a visitor meets there once
+// the page has left the site.
+describe('what a post\'s address shows once it is unpublished', () => {
+  const settings = { startPage: { page: 'aaaaaaaaaaaa' }, notFound: { page: 'bbbbbbbbbbbb' } };
+
+  test('is the page for addresses not found, for a post of a type with an address', () => {
+    assert.equal(pageOf({ address: true, settings, id: 'cccccccccccc' }), 'not-found');
+    assert.equal(pageOf({ address: true, settings: null, id: 'aaaaaaaaaaaa' }), 'not-found', 'where the settings cannot be read');
+    assert.equal(pageOf({ address: true, settings: { startPage: {} }, id: 'aaaaaaaaaaaa' }), 'not-found');
+  });
+
+  test('is the site\'s own start page, for the start page an Admin chose', () => {
+    assert.equal(pageOf({ address: true, settings, id: 'aaaaaaaaaaaa' }), 'own-start');
+  });
+
+  test('is nothing of an address for the page for addresses not found, which has none, and for a type with no address', () => {
+    assert.equal(pageOf({ address: true, settings, id: 'bbbbbbbbbbbb' }), 'none');
+    assert.equal(pageOf({ address: false, settings, id: 'cccccccccccc' }), 'none');
   });
 });
 

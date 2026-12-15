@@ -391,7 +391,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await unpublish().click();
       const dialog = question();
       await dialog.getByRole('heading', { name: 'Unpublish ‘The offer’?' }).waitFor();
-      await dialog.getByText('Its page leaves the site within about a minute, and its address then answers that the page is not found. One coming version of it then waits until the post is published again. The post stays here as a draft, and can be published again.', { exact: true }).waitFor();
+      await dialog.getByText('The page leaves the site within about a minute, and anyone who goes to its address is then told that the page is not found. One coming version of the post then waits until the post is published again. Open share links to the post’s coming versions end, and stay ended when the post is published again. The post stays here as a draft, and can be published again.', { exact: true }).waitFor();
       assert.deepEqual(await dialog.getByRole('button').evaluateAll((all) => all.map((one) => one.textContent)), ['Cancel', 'Unpublish']);
       assert.equal(await dialog.getByRole('button', { name: 'Cancel', exact: true }).evaluate((one) => one === document.activeElement), true, 'the focus starts on the answer that changes nothing');
       await page.keyboard.press('Enter');
@@ -617,7 +617,7 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       // Unpublish asks of the pane's language alone.
       await status('en-GB').getByRole('button', { name: 'Unpublish', exact: true }).click();
       await question().getByRole('heading', { name: 'Unpublish ‘The offer’ in English (UK)?' }).waitFor();
-      await question().getByText('Its other languages stay as they are.').waitFor();
+      await question().getByText(/ The post’s other translations stay as they are\. /).waitFor();
       await question().getByRole('button', { name: 'Cancel', exact: true }).click();
       await question().waitFor({ state: 'detached' });
 

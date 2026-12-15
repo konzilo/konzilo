@@ -45,14 +45,16 @@ import { filesOf, inPane, lookNow, readStatus, shortWords, watchedStatus } from 
 import { ask, choose } from '../question.js';
 import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
 import { aboutLanguage, momentValue, refuseAtSave, wordsShown } from '../refusals.js';
-import { sourceOf } from '../source.js';
+import { readSetsFile } from '../publishing-sets/save.js';
+import { sourceOf, sourceReader } from '../source.js';
 import { momentShown } from '../submissions/client.js';
 import { beginVersion, registerBeginning, showsVersion } from './begin.js';
 import { readComingVersions, unsettled } from './client.js';
-import { leavesByDate, maybeOut, rowsOf, savedContent, savedStatus, standsPublished, waitingOnce, wentOutValues } from './model.js';
+import { leavesByDate, maybeOut, pageOf, rowsOf, savedContent, savedStatus, standsPublished, wentOutValues } from './model.js';
 import { copied, forms, markWentOut, publishedInForm, showsForm, STATUS_PATH, sveltia } from './standing.js';
 import { unpublishPost } from './unpublish.js';
 import { COMING_VERSIONS_WIDGET, STATUS_WIDGET } from './widget.js';
+import { unpublishedWords, unpublishQuestion } from './words.js';
 import './status.css';
 
 const LINE = { margin: '4px 0', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
@@ -104,6 +106,18 @@ export function registerPostStatus(CMS, config, { lock }) {
   const h = React.createElement;
   const { api, repository, branch } = sourceOf(config);
   const languages = config.i18n?.locales ?? [];
+  const source = api ? sourceReader({ api, repository, branch, credential: signedInCredential }) : null;
+
+  // The site's settings as the source holds them, which tell the start page an Admin chose and the
+  // page for addresses not found, or null where they cannot be read.
+  const readSettings = async () => {
+    try {
+      const text = await source?.text('settings.json');
+      return text ? JSON.parse(text) : null;
+    } catch {
+      return null;
+    }
+  };
 
   // Each type's collection of coming versions, and the collection of the posts it is of, by the
   // status fields of the configuration.
@@ -365,28 +379,24 @@ export function registerPostStatus(CMS, config, { lock }) {
       beginVersion({ collection: versions, post, from: 'version', ...taken, keep: modified });
     };
 
-    // *Unpublish*: asks first, in words that say what leaves the site, what its address then
-    // answers and how many coming versions then wait, with the safe answer where the focus starts;
-    // then saves the post's file as a draft and opens that save in the form, with the form's
-    // unsaved changes still in it, unsaved.
+    // *Unpublish*: asks first, in words that say what a visitor then meets at the post's address,
+    // how many coming versions then wait and what they hold back, and that their share links end
+    // (words.js), with the safe answer where the focus starts; then saves the post's file as a
+    // draft and opens that save in the form, with the form's unsaved changes still in it, unsaved.
+    // What the question needs is read as the source and the service stand at the press.
     const unpublish = async () => {
       setRefusal(null);
       const now = store?.current;
       if (!now) return;
       const modified = modifiedNow();
-      const listed = await readComingVersions({ collection, post: id, credential: signedInCredential });
-      const waiting = listed === null ? null : waitingOnce(listed, language);
-      const waits = waiting === null ? say('postStatus.unpublishWaitsUnknown') : waiting === 1 ? say('postStatus.unpublishWaits.one') : waiting > 1 ? say('postStatus.unpublishWaits.other', { n: waiting }) : null;
-      const words = [
-        say(plain(field.get('address')) === false ? 'postStatus.unpublishNoPage' : 'postStatus.unpublishPage'),
-        waits,
-        language ? say('postStatus.unpublishOthers') : null,
-        say('postStatus.unpublishKept'),
-        modified ? say('postStatus.unpublishUnsaved') : null,
-      ].filter(Boolean).join(' ');
+      const [listed, settings, sets] = await Promise.all([
+        readComingVersions({ collection, post: id, credential: signedInCredential }),
+        readSettings(),
+        readSetsFile({ api, repository, branch, credential: signedInCredential }).catch(() => null),
+      ]);
+      const question = unpublishQuestion({ title: title(), language, page: pageOf({ address: plain(field.get('address')) !== false, settings, id }), versions: listed, sets, modified });
       const yes = await ask({
-        title: language ? say('postStatus.unpublishTitleIn', { title: title(), language: languageName(language) }) : say('postStatus.unpublishTitle', { title: title() }),
-        words,
+        ...question,
         answers: [{ words: say('postStatus.cancel'), answer: false, first: true }, { words: say('postStatus.unpublish'), answer: true, danger: true }],
       });
       if (!yes) return;
@@ -421,7 +431,7 @@ export function registerPostStatus(CMS, config, { lock }) {
           await sveltia().restore(next, { currentLocales: locales, currentSlugs: copied(next.currentSlugs), currentValues: { ...before, [pane]: { ...before[pane], [STATUS_PATH]: DRAFT } }, files: {}, pendingEntries: [] });
           next.interacted = true;
         }
-        told = { form: key, words: say('postStatus.unpublished') };
+        told = { form: key, words: unpublishedWords(language) };
         focusIn = key;
         announce(told.words);
         lookNow();

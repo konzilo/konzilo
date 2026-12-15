@@ -142,8 +142,10 @@ export function comingVersions({ ask, tree, site, record, lastSaves, warn = cons
     // its form is in, and `languages` its files in the order of the site's languages, each as
     // every() gives it, with `language`, its tag, null on a site in one language, and `moment`, the
     // moment it goes out as far as is known, its status's, else its file's where it is scheduled,
-    // else null. They stand in the order of their moments, by the earliest of each one's languages,
-    // then those that are no draft whose moment nothing tells, and drafts last, alike by their IDs.
+    // else null, and `draft`, whether its file says it is a draft, as its status says where the
+    // file cannot be read. They stand in the order of their moments, by the earliest of each one's
+    // languages, then those that are no draft whose moment nothing tells, and drafts last, alike by
+    // their IDs.
     async of({ collection, post }) {
       const described = site();
       const [type] = Object.entries(described?.types ?? {}).find(([, one]) => one.collection === collection) ?? [];
@@ -160,7 +162,7 @@ export function comingVersions({ ask, tree, site, record, lastSaves, warn = cons
       const before = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
       return [...versions.values()]
         .sort((a, b) => before(placedOf.get(a.id)[0], placedOf.get(b.id)[0]) || before(placedOf.get(a.id)[1], placedOf.get(b.id)[1]) || before(a.id, b.id))
-        .map((one) => ({ ...one, languages: one.languages.sort((a, b) => tags.indexOf(a.language) - tags.indexOf(b.language)).map(({ draft, ...language }) => language) }));
+        .map((one) => ({ ...one, languages: one.languages.sort((a, b) => tags.indexOf(a.language) - tags.indexOf(b.language)) }));
     },
   };
 }

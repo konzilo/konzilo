@@ -160,14 +160,64 @@ export function rowsOf(versions, language) {
   }));
 }
 
-// A coming version that is on its way out: scheduled, published, or held by what it waits for.
-const ON_ITS_WAY = (status) => status !== DRAFT && status !== 'no-post';
+// The statuses of a coming version's file that go out at no moment: a draft's, a refused one's, and
+// one whose post is gone.
+const GOES_OUT_NEVER = new Set([DRAFT, 'failed', 'no-post']);
+
+// Whether a coming version's file, in a language, is set to go out: its file says scheduled or
+// published, one saved since the last build too, and the site has not refused it.
+const setToGoOut = (file) => file !== null && file.draft !== true && !GOES_OUT_NEVER.has(file.status);
 
 /**
- * How many of a post's coming versions wait once the post is unpublished in a language: those on
- * their way out in it, which then go out only once the post is published again.
+ * How many of a post's coming versions wait once the post is unpublished in a language: those set
+ * to go out in it, which then go out only once the post is published again.
+ * @param {object[]} versions what the service answers of the post's coming versions
+ * @param {string | null} language the tag of the pane's language, null on a site in one
  */
-export const waitingOnce = (versions, language) => rowsOf(versions, language).filter(({ file }) => file !== null && ON_ITS_WAY(file.status)).length;
+export const waitingOnce = (versions, language) => rowsOf(versions, language).filter(({ file }) => setToGoOut(file)).length;
+
+/**
+ * Whether a post has a coming version in a language, whatever its status: one whose share links
+ * an unpublishing of the post ends.
+ */
+export const hasVersionIn = (versions, language) => rowsOf(versions, language).some(({ file }) => file !== null);
+
+/**
+ * What the coming versions that wait once a post is unpublished in a language hold back with
+ * them, as the intake ties them (ADR 0084): `translations`, where one has a file in another
+ * language that is set to go out, which goes out with it unless an Editor uncoupled them; and
+ * `set`, where one is in a publishing set, or where the sets cannot be read.
+ * @param {object} waiting
+ * @param {object[]} waiting.versions what the service answers of the post's coming versions
+ * @param {string | null} waiting.language the tag of the pane's language, null on a site in one
+ * @param {string[][] | null} waiting.sets the publishing sets, each its members' IDs, null where
+ *   they cannot be read
+ * @returns {{ translations: boolean, set: boolean }}
+ */
+export function heldWith({ versions, language, sets }) {
+  const waiting = versions.filter((one) => rowsOf([one], language).some(({ file }) => setToGoOut(file)));
+  return {
+    translations: waiting.some(({ languages }) => languages.some((file) => file.language !== language && setToGoOut(file))),
+    set: waiting.length > 0 && (sets === null || waiting.some(({ id }) => sets.some((members) => members.includes(id)))),
+  };
+}
+
+/**
+ * What a visitor meets at a post's address once it is unpublished: `not-found`, the page for
+ * addresses not found; `own-start`, the site's own start page, where the post is the start page
+ * an Admin chose; or `none`, for a post with no address, the page for addresses not found itself
+ * among them (ADR 0042).
+ * @param {object} post
+ * @param {boolean} post.address whether a post of its type has an address
+ * @param {object | null} post.settings the site's settings as the source holds them, null where
+ *   they cannot be read
+ * @param {string} post.id the post's ID
+ * @returns {'not-found' | 'own-start' | 'none'}
+ */
+export function pageOf({ address, settings, id }) {
+  if (!address || settings?.notFound?.page === id) return 'none';
+  return settings?.startPage?.page === id ? 'own-start' : 'not-found';
+}
 
 /**
  * Where a person lands who leaves a coming version's form, as an address in the editor: the form

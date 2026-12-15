@@ -311,7 +311,7 @@ describe('how a post stands in its form, in Compose', () => {
         await actsOn();
         await unpublish().click();
         await question().getByRole('heading', { name: `Unpublish ‘${title}’?` }).waitFor();
-        await question().getByText('Its page leaves the site within about a minute, and its address then answers that the page is not found. One coming version of it then waits until the post is published again. The post stays here as a draft, and can be published again.', { exact: true }).waitFor();
+        await question().getByText('The page leaves the site within about a minute, and anyone who goes to its address is then told that the page is not found. One coming version of the post then waits until the post is published again. Open share links to the post’s coming versions end, and stay ended when the post is published again. The post stays here as a draft, and can be published again.', { exact: true }).waitFor();
         assert.equal(await question().getByRole('button', { name: 'Cancel', exact: true }).evaluate((one) => one === document.activeElement), true);
         await question().getByRole('button', { name: 'Cancel', exact: true }).click();
         await question().waitFor({ state: 'detached' });
