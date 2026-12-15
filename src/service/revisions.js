@@ -129,14 +129,14 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
   // The moment and the account of each commit's push, { [sha]: { moment, account } }, `account`
   // { login, name } or null where none is kept of it, and `moment` the push's, else the commit's
   // own `date`: the feed learned first, unless `learnt` says it is, and a commit made lately
-  // waited for a moment.
-  const saved = async (commits, { learnt = false } = {}) => {
+  // waited for a moment, unless `wait` says not to.
+  const saved = async (commits, { learnt = false, wait = true } = {}) => {
     if (!learnt) await learn();
     await purges();
     const shas = commits.map(({ sha }) => sha);
     let pushes = known.of(shas);
     const awaited = () => commits.some(({ sha, date }) => !Object.hasOwn(pushes, sha) && now().getTime() - Date.parse(date ?? '') < LATELY);
-    for (let waited = 0; waited < SETTLED && awaited(); waited += STEP) {
+    for (let waited = 0; wait && waited < SETTLED && awaited(); waited += STEP) {
       await sleep(STEP);
       await learn();
       pushes = known.of(shas);
@@ -187,6 +187,19 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
       const revisions = await Promise.all(shown.map(async ({ sha }) => ({ commit: sha, ...pushes[sha], text: await textAt(path, sha) })));
       const texts = await forward(revisions.map(({ commit, text }) => ({ path, text, commit })));
       return { revisions: revisions.map((revision, at) => ({ ...revision, text: texts[at] })), more: shown.length === perPage };
+    },
+
+    // The latest save of each file of `paths`, { [path]: { moment, account, settled } }, the moment
+    // and the account as saved() gives them, a file no commit of the branch holds left out. A save
+    // made lately is not waited for: `settled` is false where Forgejo may still record its account.
+    async lastSaves(paths) {
+      const latest = [];
+      for (const path of paths) {
+        const [one] = await (await ask(`/commits?path=${encodeURIComponent(path)}&limit=1&page=1&${LIST}`)).json();
+        if (one) latest.push({ path, sha: one.sha, date: one.commit?.committer?.date ?? one.commit?.author?.date ?? null });
+      }
+      const pushes = await saved(latest, { wait: false });
+      return Object.fromEntries(latest.map(({ path, sha, date }) => [path, { ...pushes[sha], settled: pushes[sha].account !== null || !(now().getTime() - Date.parse(date ?? '') < LATELY) }]));
     },
 
     // A page of the deleted posts, terms and library entries, newest deletion first, as

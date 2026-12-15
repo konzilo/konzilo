@@ -301,9 +301,11 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
 
       held.letGo();
       await noneBusy();
-      // Its status, in the one line it most often takes.
+      // Its status, in the one line it most often takes: the post's own, as the service answers
+      // it, in the one pane of a site in one language.
       await publishing().getByRole('status').waitFor();
       assert.equal(await publishing().getByRole('status').locator('p').count(), 1);
+      await publishing().getByRole('status').getByText('A draft, which is not on the site.').waitFor();
       await set().getByText('This post is published alone.').waitFor();
       await links().getByText('No share links yet.').waitFor();
       assert.equal(await page.locator('[data-reading]').count(), 0);

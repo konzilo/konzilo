@@ -10,7 +10,7 @@ import { addPushers, eventsAfter } from '../src/build/pushers.js';
 import { buildOnRequest } from '../src/build/requests.js';
 import { buildControl } from '../src/build/record.js';
 import { forgejoRoles } from '../src/build/roles.js';
-import { publishStatus } from '../src/build/status.js';
+import { comingVersionStatus, publishStatus } from '../src/build/status.js';
 
 const FILE = 'articles/aaaaaaaaaaaa.md';
 const REASON = 'the build failed';
@@ -120,6 +120,48 @@ describe('a post\'s publish status', () => {
     const held = publishStatus(record({ posts: { [FILE]: post({ state: 'off', version: 'v2' }) }, reason: REASON }), FILE, 'v2');
     assert.equal(held.status, 'failed');
     assert.equal(held.stillShown, true);
+  });
+});
+
+// ADR 0098: a coming version's file has a publish status under its own path, as a post's has.
+describe('a coming version\'s publish status', () => {
+  const COMING = 'articles-coming/cccccccccccc.md';
+  const version = (fields) => ({ id: 'cccccccccccc', type: 'article', title: 'The offer, reworked', state: 'off', at: null, versionOf: 'aaaaaaaaaaaa', address: null, shown: false, version: 'v1', refusals: [], warnings: [], ...fields });
+  const built = (fields, more = {}) => ({ ...record({ posts: { [FILE]: post(), [COMING]: version(fields) } }), ...more });
+
+  test('is a draft\'s, a scheduled one\'s, a held-back one\'s and a failed one\'s, each with what a post\'s has, and names its post', () => {
+    assert.deepEqual(comingVersionStatus(built({}), COMING, 'v1'), { file: COMING, version: 'v1', status: 'draft', stillShown: false, id: 'cccccccccccc', type: 'article', title: 'The offer, reworked', address: null, versionOf: 'aaaaaaaaaaaa' });
+    const foreseen = [{ field: 'slug', name: 'refusal.address-held', values: { address: '/a/', holder: 'B' }, reason: 'held', foreseen: true, at: '2999-01-01T00:00:00Z' }];
+    const scheduled = comingVersionStatus(built({ state: 'waiting', at: '2999-01-01T00:00:00Z', foreseen }), COMING, 'v1');
+    assert.deepEqual({ status: scheduled.status, at: scheduled.at, foreseen: scheduled.foreseen, versionOf: scheduled.versionOf }, { status: 'scheduled', at: '2999-01-01T00:00:00Z', foreseen, versionOf: 'aaaaaaaaaaaa' });
+    const heldBy = { file: 'articles/bbbbbbbbbbbb.md', id: 'bbbbbbbbbbbb', type: 'article', title: 'The press release', why: 'draft', at: null };
+    const held = comingVersionStatus(built({ state: 'held-back', heldBy }), COMING, 'v1');
+    assert.deepEqual({ status: held.status, at: held.at, heldBy: held.heldBy }, { status: 'held-back', at: null, heldBy });
+    const refusals = [{ field: 'title', reason: 'give it a title' }];
+    const failed = comingVersionStatus(built({ state: 'refused', refusals }), COMING, 'v1');
+    assert.deepEqual({ status: failed.status, refusals: failed.refusals, stillShown: failed.stillShown }, { status: 'failed', refusals, stillShown: false });
+    assert.equal(comingVersionStatus(built({}), COMING, 'v2').status, 'being-published', 'a version of its file no build has read');
+    assert.equal(comingVersionStatus(null, COMING, 'v1').status, 'being-published');
+  });
+
+  test('waits for its post while its post is not published, with its own moment where that is still ahead, and its triggers', () => {
+    const waiting = comingVersionStatus(built({ state: 'waiting', why: 'post-unpublished', at: '2999-01-01T00:00:00Z' }), COMING, 'v1');
+    assert.deepEqual({ status: waiting.status, at: waiting.at, versionOf: waiting.versionOf }, { status: 'waiting-for-post', at: '2999-01-01T00:00:00Z', versionOf: 'aaaaaaaaaaaa' });
+    const triggers = [[{ moment: '2999-01-01T00:00:00Z', happened: false }]];
+    const due = comingVersionStatus(built({ state: 'waiting', why: 'post-unpublished', at: null, triggers }), COMING, 'v1');
+    assert.deepEqual({ status: due.status, at: due.at, triggers: due.triggers }, { status: 'waiting-for-post', at: null, triggers });
+  });
+
+  test('says that it has no post, where no source file is its post\'s', () => {
+    assert.equal(comingVersionStatus(built({ why: 'no-post', versionOf: 'gone00000000' }), COMING, 'v1').status, 'no-post');
+  });
+
+  test('has none once it has gone out, since it is its post, until its file is saved again', () => {
+    const out = '2026-12-01T08:00:00.000Z';
+    assert.equal(comingVersionStatus(built({ state: 'live', out, wentOut: true }, { release: { held: { [FILE]: 'v1', [COMING]: 'v1' } } }), COMING, 'v1'), null);
+    assert.equal(comingVersionStatus(built({ state: 'off', why: 'replaced', out, wentOut: true }), COMING, 'v1'), null, 'one a later coming version of its post went out after');
+    assert.equal(comingVersionStatus(built({ state: 'live', out, wentOut: true }, { release: { held: { [FILE]: 'v1', [COMING]: 'v1' } } }), COMING, 'v2').status, 'being-published');
+    assert.equal(comingVersionStatus(built({ state: 'live', out, wentOut: true }, { reason: REASON }), COMING, 'v1').status, 'failed', 'a build that took it out and made no release');
   });
 });
 

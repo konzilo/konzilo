@@ -4,7 +4,9 @@
 // the version writer gives the post's file the version's content, published, and removes the
 // version's file; the build after it writes the same content files and makes no release; a file
 // changed since the build read it leaves the save for the next build; and a coming version whose
-// post's file is gone is removed.
+// post's file is gone is removed. And what the service answers of the coming versions
+// (service/coming-versions.js) by the record of such a build, and through the save: none that has
+// gone out.
 
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
@@ -21,8 +23,11 @@ import { intakeCommand, siteBuild } from '../src/build/build.js';
 import { buildControl } from '../src/build/record.js';
 import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
+import { comingVersionStatus } from '../src/build/status.js';
 import { forgejoVersionSave, versionSave } from '../src/build/version-save.js';
 import { VERSION_WRITER } from '../src/format/version-save.js';
+import { comingVersions } from '../src/service/coming-versions.js';
+import { siteDescription } from '../src/site-description.js';
 import { ENDS_WITHIN } from './lib/astro.js';
 import { sourcePost } from './lib/intake.js';
 
@@ -185,6 +190,16 @@ describe('a build that took a coming version out', () => {
           return null;
         }
       },
+      // Each file of the source as the branch holds it, with its version.
+      tree: () => Object.fromEntries(git(remote.source, 'ls-tree', '-r', 'main').trim().split('\n').map((line) => line.split('\t')).map(([about, path]) => [path, about.split(' ')[2]])),
+      // What Forgejo answers the service of the source: where its branch stands, and files'
+      // contents by their versions.
+      forgejo: async (path) => {
+        const { pathname, searchParams } = new URL(path, 'http://forgejo.test');
+        if (pathname === '/branches/main') return { json: async () => ({ commit: { id: git(remote.source, 'rev-parse', 'main').trim() } }) };
+        if (pathname === '/git/blobs') return { json: async () => searchParams.get('shas').split(',').map((sha) => ({ sha, content: Buffer.from(git(remote.source, 'cat-file', 'blob', sha)).toString('base64') })) };
+        throw new Error(`Nothing answers ${path}`);
+      },
       // The paths a commit changed.
       changedIn: (sha) => git(remote.source, 'show', '--format=', '--name-only', sha).trim().split('\n').sort(),
       // Every content file but the ledger, by its path.
@@ -222,6 +237,48 @@ describe('a build that took a coming version out', () => {
     assert.deepEqual(keeps, kept, 'the ledger keeps of the post what it kept, but for the hash of the post\'s own file');
     assert.equal(_is, createHash('sha256').update(site.shown(POST)).digest('hex'), 'which is the file the save left');
     assert.equal(site.ledger().versions, undefined);
+  });
+
+  test('a coming version that has gone out has no publish status and stands in neither of the service\'s answers of the coming versions, by the record of the build that took it out, once the save has removed its file and after the build of the save, while one that still waits stands in both', async () => {
+    const waiting = 'articles-coming/dddddddddddd.md';
+    const site = newSite({ [POST]: post() });
+    await site.build();
+    site.commit('edith', { [VERSION]: version({ status: 'scheduled', moment: MOMENT }), [waiting]: version({ title: 'The offer, closed', status: 'scheduled', moment: '2031-01-01T08:00:00Z' }, 'The offer is closed.') });
+    // The service's answers, by the source as it stands and by the last build's record.
+    let record = null;
+    const coming = comingVersions({ ask: site.forgejo, tree: async () => site.tree(), site: () => siteDescription(description), record: () => record, lastSaves: async () => ({}) });
+    const answered = async () => ({
+      every: (await coming.every()).map(({ file, status, versionOf, title }) => ({ file, status, versionOf, title })),
+      ofThePost: (await coming.of({ collection: 'articles', post: 'aaaaaaaaaaaa' })).map(({ id, languages }) => ({ id, status: languages.map(({ status }) => status) })),
+    });
+    const theOneThatWaits = { every: [{ file: waiting, status: 'scheduled', versionOf: 'aaaaaaaaaaaa', title: 'The offer' }], ofThePost: [{ id: 'dddddddddddd', status: ['scheduled'] }] };
+
+    // The build took it out and its save could not be made, so that the source holds its file still.
+    site.failSaves(new Error('Forgejo is away'));
+    record = await site.build();
+    assert.equal(site.saves.length, 0);
+    assert.notEqual(site.tree()[VERSION], undefined);
+    assert.equal(record.posts[VERSION].state, 'live');
+    assert.equal(record.posts[VERSION].wentOut, true);
+    assert.equal(comingVersionStatus(record, VERSION, site.tree()[VERSION]), null, 'it is its post');
+    assert.equal(comingVersionStatus(record, waiting, site.tree()[waiting]).status, 'scheduled');
+    assert.deepEqual(await answered(), theOneThatWaits);
+
+    // The save is made, by what the build's report said of who saved the version last, and the
+    // record is still that of the build before it, which names the version's file.
+    site.failSaves(null);
+    record = await site.build();
+    assert.equal(site.saves.length, 1);
+    assert.match(site.saves[0].message, /saved last by edith/);
+    assert.equal(site.tree()[VERSION], undefined);
+    assert.equal(record.posts[VERSION].state, 'live');
+    assert.deepEqual(await answered(), theOneThatWaits, 'no entry is left of the one brought into its post');
+
+    // The build of the save.
+    record = await site.build();
+    assert.equal(record.posts[VERSION], undefined);
+    assert.equal(record.posts[POST].state, 'live');
+    assert.deepEqual(await answered(), theOneThatWaits);
   });
 
   test('with the dating key on, the post\'s file holds the moment the version went out as its date, and the built page\'s date is the same before and after the save', async () => {

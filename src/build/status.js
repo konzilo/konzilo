@@ -3,6 +3,8 @@
 // worked out each time it is asked for, so that a version no build has read needs no record:
 // that is what being published is.
 
+import { NO_POST, POST_UNPUBLISHED, REPLACED } from '../format/coming-version.js';
+
 // `post`: what the last build's intake reported of this file. `held`: the version the current
 // release holds, or undefined. `reason`: why the last build made no release, or null. `read`: the
 // version of this file the last build read where its intake reported nothing, as one that was
@@ -35,4 +37,19 @@ export function publishStatus(record, file, version) {
   const held = record.release?.held?.[file];
   const { status, ...rest } = statusOf({ post, held, reason: record.reason ?? null, read: record.read?.[file] }, version);
   return { file, version, status, ...rest, ...(post ? { id: post.id, type: post.type, title: post.title, address: post.address, ...(post.wentOut ? { wentOut: true } : {}), ...(post.date ? { date: post.date } : {}) } : {}) };
+}
+
+// The publish status of a coming version's file (ADR 0098), as publishStatus() gives a post's, with
+// `versionOf`, the ID of the post it names, where a build has read one: a draft's, a scheduled
+// one's, held back, being published and failed, as a post has, and two more, `waiting-for-post`,
+// while its post is not published, with its own moment where that is still ahead, and `no-post`,
+// where no source file is its post's. Null for one that has gone out, at that version of its file,
+// since it then is its post.
+export function comingVersionStatus(record, file, version) {
+  const said = publishStatus(record, file, version);
+  const post = record?.posts?.[file] ?? null;
+  const about = post?.version === version ? post : null;
+  if (said.status === 'live' || about?.why === REPLACED) return null;
+  const status = said.status === 'scheduled' && about?.why === POST_UNPUBLISHED ? 'waiting-for-post' : said.status === 'draft' && about?.why === NO_POST ? 'no-post' : said.status;
+  return { ...said, status, ...(post?.versionOf ? { versionOf: post.versionOf } : {}) };
 }
