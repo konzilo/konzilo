@@ -37,7 +37,7 @@ let shownOf = null;
  * Tells of the form of a saved coming version that is drawn: its collection, its ID and the ID of
  * the post it names.
  */
-export function showsVersion({ collection, id, post }) {
+export function markVersionShown({ collection, id, post }) {
   shownOf = post ? { collection, id, post } : null;
 }
 
@@ -102,11 +102,11 @@ export function registerBeginning({ versions, postsOf }) {
     if (!draft || !versions.includes(draft.collectionName)) return draft;
     if (begun?.collection !== draft.collectionName) {
       begunOf = null;
-      forms()?.unasked();
+      forms()?.takeOfferBack();
       return draft;
     }
     draft.konziloBegun = true;
-    forms()?.unasked();
+    forms()?.takeOfferBack();
     void fill(draft, begun).catch((error) => console.warn(`The new coming version could not be filled: ${error.message}`));
     return draft;
   };

@@ -471,6 +471,6 @@
     "module": "@sveltia/cms/npm/index.js",
     "why": "Sveltia offers to restore a draft backup as it makes a form, before the core has filled a new coming version's (ADR 0098): the core takes the offer back, by H1, where a new entry's form cannot be shown or is not yet filled, and makes it over the form it has filled, by hxe, where the backup is of the same post.",
     "find": "H1=()=>(P1.current.show&&(P1.current.show=!1,P1.current.resolve?.()),M1+=1,M1),hxe=async({draft:e})=>{let t=H1();",
-    "replace": "konziloOffers=Object.assign(globalThis.konziloForms??={},{offerBackup:e=>hxe({draft:e}),unasked:()=>{H1()}}),H1=()=>(P1.current.show&&(P1.current.show=!1,P1.current.resolve?.()),M1+=1,M1),hxe=async({draft:e})=>{let t=H1();"
+    "replace": "konziloOffers=Object.assign(globalThis.konziloForms??={},{offerBackup:e=>hxe({draft:e}),takeOfferBack:()=>{H1()}}),H1=()=>(P1.current.show&&(P1.current.show=!1,P1.current.resolve?.()),M1+=1,M1),hxe=async({draft:e})=>{let t=H1();"
   }
 ]

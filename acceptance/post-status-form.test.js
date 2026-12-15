@@ -151,10 +151,17 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       for (const choice of ['Draft', 'Scheduled', 'Published']) await choices.getByRole('radio', { name: choice, exact: true }).waitFor();
       assert.equal(await status().getByRole('button').count(), 0, 'no act in a new post\'s form');
       assert.equal(await list().isVisible(), false, 'and no list of coming versions');
+      const versionsRead = page.waitForResponse((answer) => answer.url().includes('/_konzilo/coming-versions?'));
       await save();
       await choices.getByRole('radio', { name: 'Draft', exact: true }).waitFor();
       assert.equal(await choices.getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
       assert.equal(await status().getByRole('button').count(), 0, 'no act in a draft\'s form');
+      // A draft with no coming version shows no list, once the list has read them and drawn what
+      // it read.
+      await versionsRead;
+      await page.evaluate(() => new Promise((drawn) => {
+        requestAnimationFrame(() => requestAnimationFrame(drawn));
+      }));
       assert.equal(await list().isVisible(), false);
 
       await choices.getByRole('radio', { name: 'Published', exact: true }).click();
@@ -169,12 +176,17 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await newVersion().and(page.locator(':enabled')).waitFor();
       assert.deepEqual(await group.getByRole('button').evaluateAll((all) => all.map((one) => one.textContent)), ['New coming version', 'Unpublish']);
       assert.equal(await group.evaluate((one) => document.getElementById(one.getAttribute('aria-describedby'))?.textContent), 'Published', 'the group is described by the line');
-      // The keyboard reaches each: the tab key goes from the one to the other, and Enter presses.
+      // The keyboard reaches each, the Tab key going from the one to the other, and Enter presses
+      // the one it is on.
       await newVersion().focus();
       // Safari's Tab key passes buttons by unless the system is set to full keyboard access, and
       // takes them with the Option key.
       await page.keyboard.press(engineName === 'webkit' ? 'Alt+Tab' : 'Tab');
       assert.equal(await unpublish().evaluate((one) => one === document.activeElement), true);
+      await page.keyboard.press('Enter');
+      await question().getByRole('heading', { name: 'Unpublish ‘The offer’?' }).waitFor();
+      await page.keyboard.press('Escape');
+      await question().waitFor({ state: 'detached' });
       // The list, under the status group, says in a line that the post has none.
       await list().getByText('This post has no coming version.').waitFor();
       const order = await page.locator('section.field[data-key-path]').evaluateAll((all) => all.map((one) => one.dataset.keyPath).filter((key) => !key.includes('.')));
@@ -506,7 +518,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
     });
 
     test('a Save stopped by a problem of a published post names New coming version, and the coming version begun from it saves as a draft', async () => {
-      const id = await published('The notice');
+      await published('The notice');
       await status().getByText('Published', { exact: true }).waitFor();
       const body = fieldAt('body');
       await body.scrollIntoViewIfNeeded();
@@ -525,7 +537,6 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await save();
       assert.match(await hash(), /\/articles-coming\/entries\/[0-9a-f]{12}$/);
       assert.equal(await status().getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
-      assert.ok(id);
     });
 
     test('a Save of a published post dated ahead is stopped, in words that say the page would leave the site and name New coming version, and goes through once the date has passed', async () => {

@@ -47,10 +47,10 @@ import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
 import { aboutLanguage, momentValue, refuseAtSave, wordsShown } from '../refusals.js';
 import { readSetsFile } from '../publishing-sets/save.js';
 import { sourceOf, sourceReader } from '../source.js';
-import { beginVersion, registerBeginning, showsVersion } from './begin.js';
+import { beginVersion, markVersionShown, registerBeginning } from './begin.js';
 import { readComingVersions, unsettled } from './client.js';
 import { leavesByDate, maybeOut, pageOf, rowsOf, savedContent, savedStatus, savedTitle, standsPublished, wentOutValues } from './model.js';
-import { copied, forms, markWentOut, publishedInForm, showsForm, STATUS_PATH, sveltia } from './standing.js';
+import { copied, forms, markFormShown, markWentOut, publishedInForm, STATUS_PATH, sveltia } from './standing.js';
 import { unpublishPost } from './unpublish.js';
 import { COMING_VERSIONS_WIDGET, STATUS_WIDGET } from './widget.js';
 import { choiceWords, rowWords, unpublishedWords, unpublishQuestion } from './words.js';
@@ -221,22 +221,32 @@ export function registerPostStatus(CMS, config, { lock }) {
   // What a coming version's entry holds, as Sveltia reads it from the source as it stands now, in
   // each language, and which languages it has; or null where the source holds no such entry.
   async function versionHeld(id) {
-    try {
-      await sveltia()?.refresh();
-    } catch (error) {
-      console.warn(`The source could not be read anew: ${error.message}`);
-    }
+    await readAnew();
     const entry = (sveltia()?.entries() ?? []).find(({ slug }) => slug === id);
     const held = Object.entries(entry?.locales ?? {}).filter(([, one]) => one?.content);
     if (held.length === 0) return null;
     return { values: Object.fromEntries(held.map(([locale, one]) => [locale, copied(one.content)])), locales: Object.fromEntries(Object.keys(entry.locales).map((locale) => [locale, Boolean(entry.locales[locale]?.content)])) };
   }
 
-  // The unsaved changes of `draft` go with what is begun from it: its draft backup is let go, so
-  // that its form opens again as it was last saved.
-  async function takenFrom(draft) {
-    await forms()?.letBackupGo(draft);
-    draft.interacted = false;
+  // Sveltia's entries, read anew from the source as it stands.
+  async function readAnew() {
+    try {
+      await sveltia()?.refresh();
+    } catch (error) {
+      console.warn(`The source could not be read anew: ${error.message}`);
+    }
+  }
+
+  // Begins a coming version of `post` from the form `draft` as it stands, `from` what that form is,
+  // the post or another coming version: what it holds unsaved, where `modified`, goes with the new
+  // one, and the form is left as it was last saved, its draft backup let go.
+  async function beginFromForm({ draft, collection, post, from, modified }) {
+    const taken = { values: copied(draft.currentValues), locales: copied(draft.currentLocales) };
+    if (modified) {
+      await forms()?.letBackupGo(draft);
+      draft.interacted = false;
+    }
+    beginVersion({ collection, post, from, ...taken, keep: modified });
   }
 
   CMS.registerFieldType(STATUS_WIDGET, function KonziloStatus(props) {
@@ -278,8 +288,8 @@ export function registerPostStatus(CMS, config, { lock }) {
     // open; and where a person lands who leaves a coming version's form, which post it names.
     React.useEffect(() => {
       if (!drawn) return;
-      showsForm(isVersion ? null : store);
-      if (isVersion && id !== '') showsVersion({ collection, id, post: String(postValues(entry?.get?.('data'))?.[VERSION_OF] ?? '') });
+      markFormShown(isVersion ? null : store);
+      if (isVersion && id !== '') markVersionShown({ collection, id, post: String(postValues(entry?.get?.('data'))?.[VERSION_OF] ?? '') });
       if (isVersion || !draft || !status?.posts) return;
       const entries = sveltia()?.entries() ?? [];
       const files = filesOf(status.posts, collection, id);
@@ -350,9 +360,7 @@ export function registerPostStatus(CMS, config, { lock }) {
         beginVersion({ collection: versions, post: id, from: 'version', ...held });
         return;
       }
-      const taken = { values: copied(now.currentValues), locales: copied(now.currentLocales) };
-      if (modified) await takenFrom(now);
-      beginVersion({ collection: versions, post: id, from: 'post', ...taken, keep: modified });
+      await beginFromForm({ draft: now, collection: versions, post: id, from: 'post', modified });
     };
 
     // *New coming version*, in a coming version's form: begun from that version as its form holds
@@ -367,9 +375,7 @@ export function registerPostStatus(CMS, config, { lock }) {
         words: say('postStatus.beginUnsavedVersion'),
         answers: [{ words: say('postStatus.cancel'), answer: false }, { words: say('postStatus.begin'), answer: true, first: true }],
       })) return;
-      const taken = { values: copied(now.currentValues), locales: copied(now.currentLocales) };
-      if (modified) await takenFrom(now);
-      beginVersion({ collection: versions, post, from: 'version', ...taken, keep: modified });
+      await beginFromForm({ draft: now, collection: versions, post, from: 'version', modified });
     };
 
     // *Unpublish*: asks first, in words that say what a visitor then meets at the post's address,
@@ -415,11 +421,7 @@ export function registerPostStatus(CMS, config, { lock }) {
           return;
         }
         // The save as the form's own, and what the form held unsaved over it, as unsaved changes.
-        try {
-          await sveltia()?.refresh();
-        } catch (error) {
-          console.warn(`The source could not be read anew: ${error.message}`);
-        }
+        await readAnew();
         await globalThis.konziloLatest?.(store);
         const next = store.current;
         if (modified && next) {
@@ -526,11 +528,7 @@ export function registerPostStatus(CMS, config, { lock }) {
       const hands = sveltia();
       if (!hands || hands.entries().some(({ slug }) => slug === row.id)) return;
       event.preventDefault();
-      try {
-        await hands.refresh();
-      } catch (error) {
-        console.warn(`The source could not be read anew: ${error.message}`);
-      }
+      await readAnew();
       globalThis.location.hash = row.href;
     };
     // A list for a screen reader too, which a list whose marks its style takes away is not in every
