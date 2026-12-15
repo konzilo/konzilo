@@ -218,6 +218,18 @@ export function registerPostStatus(CMS, config, { lock }) {
     const why = useReadOnlyWhy(React);
     const [busy, setBusy] = React.useState(false);
     const [refusal, setRefusal] = React.useState(null);
+    // An act that is asking, or reading before it asks, is not begun a second time by a second
+    // press, as of Enter held down.
+    const asking = React.useRef(false);
+    const once = (act) => async () => {
+      if (asking.current) return;
+      asking.current = true;
+      try {
+        await act();
+      } finally {
+        asking.current = false;
+      }
+    };
     const collection = entry?.get('collection') ?? '';
     const id = entry?.get('slug') ?? '';
     const versions = plain(field.get('versions'));
@@ -387,7 +399,7 @@ export function registerPostStatus(CMS, config, { lock }) {
 
     // An act stands switched off while the form's lock is asked for, while the publish status is
     // read, and while an unpublishing is under way.
-    const act = (words, onClick, name) => h('button', { key: name, type: 'button', className: 'konzilo-part-button', 'data-act': name, disabled: lockAsked || busy || reading, onClick }, words);
+    const act = (words, onClick, name) => h('button', { key: name, type: 'button', className: 'konzilo-part-button', 'data-act': name, disabled: lockAsked || busy || reading, onClick: once(onClick) }, words);
     const mayBegin = !readOnly || lockAsked || ONLY_READ.has(why);
     const mayUnpublish = !readOnly || lockAsked;
     const refused = refusal ? h('p', { role: 'alert', className: 'konzilo-status-refusal' }, refusal) : null;

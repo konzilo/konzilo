@@ -68,6 +68,13 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       if (left) await page.locator('section.field[data-left]').first().waitFor({ state: 'detached' });
       await name().waitFor();
     };
+    // The list of articles, once the form shown has gone.
+    const toList = async () => {
+      await page.evaluate(() => {
+        window.location.hash = '#/collections/articles';
+      });
+      await name().waitFor({ state: 'detached' });
+    };
     // The form the editor goes to by itself, once the form shown before it has gone.
     const arrivedAt = async (pattern, act) => {
       await page.evaluate(() => {
@@ -178,6 +185,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
 
       // Enter goes on with what is chosen.
       await newVersion().click();
+      await dialog.getByRole('radio', { name: 'This post, as the form holds it' }).and(page.locator(':focus')).waitFor();
       await arrivedAt(/\/collections\/articles-coming\/new$/, () => page.keyboard.press('Enter'));
       await page.getByText('This is a coming version of ‘The offer’.').waitFor();
       await page.getByRole('link', { name: 'The offer', exact: true }).waitFor();
@@ -213,6 +221,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await go(`#/collections/articles/entries/${post}`);
       await newVersion().and(page.locator(':enabled')).waitFor();
       await newVersion().click();
+      await question().waitFor();
       const from = question().getByRole('group', { name: 'Begin from' });
       const choices = await from.getByRole('radio').evaluateAll((all) => all.map((one) => one.closest('label').textContent));
       assert.equal(choices.length, 3);
@@ -237,10 +246,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.equal(await status().getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
       // A new form of the collection that the editor did not begin is not shown, and the way on
       // from there leads to the list of the type's posts.
-      await page.evaluate(() => {
-        window.location.hash = '#/collections/articles';
-      });
-      await name().waitFor({ state: 'detached' });
+      await toList();
       await page.evaluate(() => {
         window.location.hash = '#/collections/articles-coming/new';
       });
@@ -287,7 +293,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
     test('a post made from a feed has the line and no act', async () => {
       service.fromFeed.add(`articles/${post}`);
       try {
-        await go('#/collections/articles');
+        await toList();
         await go(`#/collections/articles/entries/${post}`);
         await page.getByText('This post is made from a feed, and only the feed changes it.').first().waitFor();
         await status().getByText('Published', { exact: true }).waitFor();
@@ -295,10 +301,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
         assert.equal(await status().getByRole('radio').count(), 0);
       } finally {
         service.fromFeed.delete(`articles/${post}`);
-        await page.evaluate(() => {
-          window.location.hash = '#/collections/articles';
-        });
-        await name().waitFor({ state: 'detached' });
+        await toList();
       }
     });
 
@@ -312,7 +315,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const id = await idShown();
       // The site says that it is live: it went out.
       service.posts = [...service.posts, statusOf(id, 'The opening', { address: '/the-opening/' })];
-      await go('#/collections/articles');
+      await toList();
       await go(`#/collections/articles/entries/${id}`);
       await status().getByRole('group', { name: 'Status' }).getByText('Published', { exact: true }).waitFor();
       assert.equal(await status().getByRole('radio').count(), 0);
@@ -322,7 +325,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await save();
       // Its file now says published: the line stays whatever the site says of it.
       service.posts = service.posts.map((one) => (one.id === id ? { ...one, status: 'being-published' } : one));
-      await go('#/collections/articles');
+      await toList();
       await go(`#/collections/articles/entries/${id}`);
       await status().getByText('Published', { exact: true }).waitFor();
       assert.equal(await status().getByRole('radio').count(), 0);

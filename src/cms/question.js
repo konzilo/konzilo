@@ -114,6 +114,13 @@ export function choose({ title, words = '', legend, choices, chosen, go, cancel 
       const at = radios.findIndex((radio) => radio.checked);
       done(at === -1 ? null : choices[at].value);
     });
+    // Enter on a choice goes on with it in every engine, whichever of them submit a form from a
+    // radio button by themselves.
+    group.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      form.requestSubmit();
+    });
     dialog.onclose = () => done(null);
     document.body.append(dialog);
     dialog.showModal();
