@@ -600,10 +600,12 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
     // What was asked of Forgejo to change: the files of each commit, and what is told of the next.
     const commits = [];
     let committed = () => {};
+    // What was asked of Forgejo, by method and path, which a failure names.
+    const askedOfForgejo = [];
 
     before(async () => {
       const config = cmsConfig(twoLanguages(), { forgejo: FORGEJO, repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
-      site = await openFieldPage({ engine, forgejo: FORGEJO, config: { ...config, backend: { name: 'test-repo' } } });
+      site = await openFieldPage({ engine, forgejo: FORGEJO, config: { ...config, backend: { ...config.backend, name: 'test-repo' } } });
       let context;
       ({ page, seen, context } = await site.newPage({ timeZone: 'UTC', viewport: { width: 1600, height: 1400 } }));
       const file = (tag, title, standing) => ({ file: `articles/${tag}/${ID}.md`, version: 'v1', status: standing, stillShown: standing === 'live', id: ID, type: 'article', title });
@@ -615,6 +617,7 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       const CONTENTS = '/api/v1/repos/a/b/contents';
       await context.route(`${FORGEJO}/api/v1/**`, async (route) => {
         const { pathname } = new URL(route.request().url());
+        askedOfForgejo.push(`${route.request().method()} ${pathname}`);
         if (route.request().method() === 'POST' && pathname === CONTENTS) {
           const { files } = JSON.parse(route.request().postData());
           commits.push(files.map(({ path }) => path));
@@ -726,7 +729,10 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
         committed = go;
       });
       await question().getByRole('button', { name: 'Unpublish', exact: true }).click();
-      await written;
+      // The commit, or what the form says where it was refused.
+      const refused = await Promise.race([written.then(() => null), status('en-GB').getByRole('alert').waitFor({ timeout: 60_000 }).then(() => status('en-GB').getByRole('alert').textContent())])
+        .catch((error) => `neither a commit nor a refusal: ${error.message}`);
+      assert.equal(refused, null, `Forgejo was asked: ${askedOfForgejo.join(', ')}; errors: ${seen.errors.join(' | ')}`);
       assert.deepEqual(commits, [[`articles/en-GB/${ID}.md`]], 'one commit, of the English file alone');
       assert.equal(frontMatterOf(await fileAt(`articles/en-GB/${ID}.md`)).status, 'draft');
       assert.equal(await fileAt(`articles/sv-SE/${ID}.md`), swedish, 'the Swedish file is as it was');
