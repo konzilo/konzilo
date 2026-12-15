@@ -10,7 +10,8 @@
 // draft; *Unpublish* asks first and saves nothing on no, and on yes the post is a draft, its form
 // has the three choices, its page leaves the site at the next build, and its scheduled coming
 // version waits for its post, which its list and the *Publishing* page say; and a post that went
-// out at its moment has the line, and a change to it saves with no choice of status, as published.
+// out at its moment has the line, and a change to it saves with no choice of status, as published;
+// and a legal page's own form, which an Editor may change, has the line and neither act for her.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -42,6 +43,8 @@ describe('how a post stands in its form, in Compose', () => {
   let token;
   let signedIn;
   let ebba;
+  // A published page an Admin chose as a legal page.
+  let legalPage;
 
   const get = async (url, init) => {
     try {
@@ -121,6 +124,13 @@ describe('how a post stands in its form, in Compose', () => {
     for (const { pub, out } of Object.values(OF)) {
       for (const id of [pub, out]) assert.equal((await statusOnce(`articles/${id}.md`, (one) => one.status === 'live'))?.status, 'live', `${id} is live`);
     }
+
+    // A page an Admin chooses as a legal page.
+    const [page] = (await api(`${repository()}/contents/pages`)).filter(({ name }) => name.endsWith('.md'));
+    legalPage = page.name.replace(/\.md$/, '');
+    const settings = await api(`${repository()}/contents/settings.json`);
+    const chosen = { ...JSON.parse(Buffer.from(settings.content, 'base64').toString()), legalPages: { privacyPolicy: legalPage } };
+    await api(`${repository()}/contents/settings.json?sudo=anna`, { method: 'PUT', body: JSON.stringify({ content: Buffer.from(`${JSON.stringify(chosen, null, 2)}\n`).toString('base64'), message: 'A save', sha: settings.sha }) });
 
     // The Editor signs in once, as she would, and every other tab of hers finds the sign-in.
     const session = await openEditor('chromium', site);
@@ -346,6 +356,16 @@ describe('how a post stands in its form, in Compose', () => {
         await save();
         const saved = frontMatterOf(await fileOnce(`articles/${out}.md`, (fields) => fields.status === 'published'));
         assert.deepEqual([saved.status, saved.headline], ['published', `${title}, changed`]);
+        await status().getByText('Published', { exact: true }).waitFor();
+
+        // A legal page's own form is the Editor's to change, and what becomes of the page on the
+        // site an Admin's alone: once the service has answered for the form's lock, the line stands
+        // with neither act.
+        await go(`#/collections/pages/entries/${legalPage}`);
+        await status().getByRole('group', { name: 'Status' }).getByText('Published', { exact: true }).waitFor({ timeout: WITHIN });
+        await page.waitForFunction(() => document.querySelector('.konzilo-status') !== null && document.querySelector('.konzilo-status button') === null, null, { timeout: WITHIN });
+        assert.equal(await name().isEditable(), true, 'the form is the Editor\'s to change');
+        assert.equal(await status().getByRole('button').count(), 0);
         await status().getByText('Published', { exact: true }).waitFor();
 
         assert.deepEqual(seen.refused, []);

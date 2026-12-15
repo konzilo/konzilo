@@ -121,7 +121,7 @@ export function registerLock(CMS) {
     }
     const readOnly = keeper.readOnly();
     if (globalThis.konziloReadOnly) globalThis.konziloReadOnly.current = readOnly ? { form: state.form, mode: state.mode } : null;
-    setReadOnly(readOnly, { asked: state.mode === 'checking', why: state.mode });
+    setReadOnly(readOnly, { asked: state.mode === 'checking', why: state.mode, adminsPage: state.adminsPage === true });
     if (state.mode === 'asking') {
       ask({
         title: say('lock.heldTitle'),

@@ -218,6 +218,17 @@ describe('the acts of a published post, by the form\'s lock', () => {
     }
   });
 
+  test('are none in a legal page\'s own form for anyone but an Admin, whether the tab holds the form or reads it, and the line stays', async () => {
+    for (const [readOnly, why] of [[false, 'editing'], [true, 'reading'], [true, 'asking']]) {
+      service();
+      const form = formOf({ saved: 'published' });
+      setReadOnly(readOnly, { why, adminsPage: true });
+      const tree = await editor().status(form);
+      assert.deepEqual(lines(tree), ['Published'], why);
+      assert.deepEqual(acts(tree), [], why);
+    }
+  });
+
   test('are New coming version alone in a form that is read because another tab holds it', async () => {
     assert.deepEqual(acts(await drawnAs('reading')), [['New coming version', false]]);
   });

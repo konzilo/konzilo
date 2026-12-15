@@ -314,6 +314,23 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     }
   };
 
+  // Whether a form is a legal page's own, which anyone who may write opens, while the acts that
+  // take its publishing in hand, beginning a coming version of it and unpublishing it, are an
+  // Admin's alone (ADR 0098, ADR 0052): a form in a type's collection whose ID the site settings
+  // choose as a legal page, as the source stands. A source that cannot be read says nothing, since
+  // the build refuses what anyone but an Admin pushed of a legal page.
+  const isLegalPage = async (form) => {
+    const [folder, ...rest] = form.split('/');
+    if (!Object.values(site()?.types ?? {}).some(({ collection }) => collection === folder)) return false;
+    try {
+      const settings = await readSource('settings.json');
+      return chosenIn(settings === null ? null : JSON.parse(settings)).legalPages.includes(rest.join('/'));
+    } catch (error) {
+      warn(`Whether the form ${form} is a legal page's could not be read: ${error.message}`);
+      return false;
+    }
+  };
+
   // The locks of the editor's forms (ADR 0073). A tab asks for them all, and the call is held open
   // until they change or the wait is up, so that a tab whose form is taken over is told at once,
   // and each call says the tab answers. A form is held, or taken over, by PUT, and let go by
@@ -384,12 +401,15 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     if (feedForms().has(form)) return answerJson(outgoing, 403, { fromFeed: true });
     const fromSource = sourceOfForm(form);
     if (fromSource) return answerJson(outgoing, 403, { fromSource });
+    // A legal page's own form, to anyone but an Admin: the page is an Admin's to publish, which
+    // the form is told with its lock, held or another tab's.
+    const adminsPage = !await person.admin() && await isLegalPage(form) ? { adminsPage: true } : {};
     const result = table.hold(form, person, tab, searchParams.get('takeOver') === 'true');
     if (result.ended) return answerJson(outgoing, 410, {});
     if (result.shut) return answerJson(outgoing, 423, { purge: purge.forTab(tab) });
-    if (result.held) return answerJson(outgoing, 200, { held: true, since: result.held.since.toISOString() });
+    if (result.held) return answerJson(outgoing, 200, { held: true, since: result.held.since.toISOString(), ...adminsPage });
     const { name, login, since } = result.holder;
-    return answerJson(outgoing, 409, { holder: { name, since: since.toISOString(), yours: login === person.login } });
+    return answerJson(outgoing, 409, { holder: { name, since: since.toISOString(), yours: login === person.login }, ...adminsPage });
   };
 
   // A form's revisions (ADR 0074), to whoever may write, who may open the form: each commit that

@@ -21,7 +21,10 @@
 //               tab took it back, which are never saved
 //   shut        an Admin's purge waits, runs or is unfinished, as `purge` says, and no form opens
 //               until it has ended (ADR 0078)
-// A holder is { name, since, yours }, `yours` where it is the Editor's own other tab.
+// A holder is { name, since, yours }, `yours` where it is the Editor's own other tab. A state has
+// `adminsPage` too where the service said with the form's lock that the form is a legal page's own
+// and this person no Admin, who then neither begins a coming version of it nor unpublishes it
+// (ADR 0098).
 //
 // `service`: as client.js gives it. Where it does not answer the keeper lets the Editor work on,
 // since the check against the latest save still stops an old copy from overwriting a newer one.
@@ -78,10 +81,15 @@ export function lockKeeper({ service, show = () => {}, mark = () => {}, purged =
   let settled = Promise.resolve();
   // Forms whose hold is asked for and not yet answered, which the service may hold for the tab.
   const asked = new Map();
+  // Forms the service said are of a page an Admin alone publishes, to this person.
+  const adminsPages = new Set();
   const asking = async (form, options) => {
     asked.set(form, (asked.get(form) ?? 0) + 1);
     try {
-      return await service.hold(form, options);
+      const answer = await service.hold(form, options);
+      if (answer?.adminsPage) adminsPages.add(form);
+      else if (answer?.held || answer?.holder) adminsPages.delete(form);
+      return answer;
     } finally {
       if (asked.get(form) === 1) asked.delete(form);
       else asked.set(form, asked.get(form) - 1);
@@ -91,7 +99,7 @@ export function lockKeeper({ service, show = () => {}, mark = () => {}, purged =
   let staleAt = null;
 
   const become = (next) => {
-    state = next;
+    state = adminsPages.has(next.form) ? { ...next, adminsPage: true } : next;
     show(state);
   };
   const holderOf = ({ name, since, yours }) => ({ name, since, yours });

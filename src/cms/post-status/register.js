@@ -14,7 +14,10 @@
 // The acts follow the form's lock (ADR 0073): a form read-only until its lock is answered for
 // keeps them, switched off; one that is read because another tab holds it offers *New coming
 // version*, which changes nothing in the post; and a form of an Admin's alone, a post made from a
-// feed or from a data source, and a form that can no longer be saved offer none.
+// feed or from a data source, and a form that can no longer be saved offer none. Nor does a legal
+// page's own form to anyone but an Admin, which the service says with the form's lock: the form is
+// open to an Editor, whose save of it the build refuses, and what becomes of the page on the site
+// is an Admin's alone.
 //
 // The list reads the post's coming versions from the service, as the publish status is read, and
 // shows each in the language of its pane: how it stands, in a word or two, with its moment, as a
@@ -36,7 +39,7 @@ import { paneLocaleOf } from '../form-language.js';
 import { postValues } from '../groups/values.js';
 import { fileIn, ONE_LANGUAGE } from '../history/language.js';
 import { languageName, say } from '../interface-language.js';
-import { useLockAsked, useReadOnly, useReadOnlyWhy } from '../lock/read-only.js';
+import { useAdminsPage, useLockAsked, useReadOnly, useReadOnlyWhy } from '../lock/read-only.js';
 import { plain } from '../plain.js';
 import { filesOf, inPane, lookNow, readStatus, shortWords, watchedStatus } from '../publishing/status.js';
 import { ask, choose } from '../question.js';
@@ -216,6 +219,7 @@ export function registerPostStatus(CMS, config, { lock }) {
     const readOnly = useReadOnly(React);
     const lockAsked = useLockAsked(React);
     const why = useReadOnlyWhy(React);
+    const adminsPage = useAdminsPage(React);
     const [busy, setBusy] = React.useState(false);
     const [refusal, setRefusal] = React.useState(null);
     // An act that is asking, or reading before it asks, is not begun a second time by a second
@@ -403,8 +407,8 @@ export function registerPostStatus(CMS, config, { lock }) {
     // An act stands switched off while the form's lock is asked for, while the publish status is
     // read, and while an unpublishing is under way.
     const act = (words, onClick, name) => h('button', { key: name, type: 'button', className: 'konzilo-part-button', 'data-act': name, disabled: lockAsked || busy || reading, onClick: once(onClick) }, words);
-    const mayBegin = !readOnly || lockAsked || ONLY_READ.has(why);
-    const mayUnpublish = !readOnly || lockAsked;
+    const mayBegin = !adminsPage && (!readOnly || lockAsked || ONLY_READ.has(why));
+    const mayUnpublish = !adminsPage && (!readOnly || lockAsked);
     const refused = refusal ? h('p', { role: 'alert', className: 'konzilo-status-refusal' }, refusal) : null;
 
     if (!drawn) return h('div', { ref: host, className: 'konzilo-status' });

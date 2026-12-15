@@ -51,6 +51,15 @@ test('says who holds a form, that it is an Admin\'s, or nothing where the servic
   assert.equal(await client.hold('a/b'), null);
 });
 
+test('says with a lock, held or another tab\'s, that the form is of a page an Admin alone publishes', async () => {
+  const { client } = asking([
+    answer(200, { held: true, since: '2026-11-23T10:00:00.000Z', adminsPage: true }),
+    answer(409, { holder: { name: 'Ebba Editor', since: '2026-11-23T10:00:00.000Z', yours: false }, adminsPage: true }),
+  ]);
+  assert.deepEqual(await client.hold('pages/aaaaaaaaaaaa'), { held: true, since: '2026-11-23T10:00:00.000Z', adminsPage: true });
+  assert.deepEqual(await client.hold('pages/aaaaaaaaaaaa'), { holder: { name: 'Ebba Editor', since: '2026-11-23T10:00:00.000Z', yours: false }, adminsPage: true });
+});
+
 test('asks nothing where nothing is signed in', async () => {
   const { asked, client } = asking([], { credential: null });
   assert.equal(await client.hold('a/b'), null);
