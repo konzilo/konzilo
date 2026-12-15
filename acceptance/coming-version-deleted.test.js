@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
+import { clonedAnew } from './lib/cloned.js';
 import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
 
@@ -86,23 +87,6 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
   const revisionsOf = async (path) => {
     const answer = await get(`${site.origin.admin}/_konzilo/revisions?path=${encodeURIComponent(path)}`, { headers: { authorization: `token ${JSON.parse(sessions.anna).token}` } });
     return answer.ok ? (await answer.json()).revisions : [];
-  };
-  // A repository cloned anew from Forgejo, inside the copy, where Git reaches it: every path any
-  // commit of any branch holds, and each commit and file that holds `marker`.
-  const clonedAnew = (name, marker) => {
-    const out = site.compose('run', '--rm', '--no-deps', '-T', '--entrypoint', 'sh', 'purge', '-c', [
-      'set -e',
-      'cd /tmp',
-      `H="Authorization: Basic $(printf 'konzilo:%s' "$(cat /secret/token)" | base64 -w0)"`,
-      `git -c http.extraHeader="$H" clone --quiet --mirror http://forgejo:3000/${site.name}/${name}.git r`,
-      'cd r',
-      'echo "#paths"',
-      'git log --all --format= --name-only | sort -u',
-      'echo "#marked"',
-      `for commit in $(git rev-list --all); do git grep -l -F -e '${marker}' "$commit" -- || true; done`,
-    ].join('\n'));
-    const [, paths = '', marked = ''] = out.split(/^#(?:paths|marked)$/m);
-    return { paths: new Set(paths.split('\n').filter(Boolean)), marked: marked.split('\n').filter(Boolean) };
   };
 
   const newId = () => randomBytes(6).toString('hex');
@@ -430,8 +414,8 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         test('an Admin purges a deleted coming version by its post\'s title, and nothing of it is left in either repository\'s history', { timeout: 1_200_000 }, async () => {
           const { post, version, marker } = purged;
           const title = post.title;
-          assert.ok(clonedAnew('source', marker).marked.length > 0, 'the source\'s history holds it before the purge');
-          assert.ok(clonedAnew('content', version.id).marked.length > 0, 'and so does a ledger of the content repository\'s');
+          assert.ok(clonedAnew(site, 'source', marker).marked.length > 0, 'the source\'s history holds it before the purge');
+          assert.ok(clonedAnew(site, 'content', version.id).marked.length > 0, 'and so does a ledger of the content repository\'s');
 
           // An Editor has no way to purge it.
           const editors = await deletedPage(ebba.page, COMING);
@@ -466,12 +450,12 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
           assert.equal(await rowOf(anna.page.locator('.konzilo-deleted'), version).count(), 0, 'the page lists it no more');
 
           // Nothing of it in either repository cloned anew, and its post is as it was.
-          const source = clonedAnew('source', marker);
+          const source = clonedAnew(site, 'source', marker);
           assert.ok(!source.paths.has(version.path), 'no commit of the source holds its file');
           assert.deepEqual(source.marked, []);
           assert.ok(source.paths.has(post.path));
-          assert.deepEqual(clonedAnew('content', marker).marked, []);
-          assert.deepEqual(clonedAnew('content', version.id).marked, [], 'no ledger remembers it');
+          assert.deepEqual(clonedAnew(site, 'content', marker).marked, []);
+          assert.deepEqual(clonedAnew(site, 'content', version.id).marked, [], 'no ledger remembers it');
           assert.equal((await fileOf(post.path)).text, post.text);
           await built();
         });

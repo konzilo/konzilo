@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
+import { clonedAnew } from './lib/cloned.js';
 import { ENGINES, openEditor, seeded, signIn } from './lib/editor.js';
 import { makeSite } from './lib/site.js';
 
@@ -70,23 +71,6 @@ describe('an Admin\'s purge of a passage', () => {
       assert.ok(Date.now() < deadline, 'no build read the source in time');
       await new Promise((go) => setTimeout(go, 2000));
     }
-  };
-  // A repository cloned anew from Forgejo, inside the copy, where Git reaches it: each commit and
-  // file of any branch that holds `marker`, and each commit whose message does.
-  const clonedAnew = (name, marker) => {
-    const out = site.compose('run', '--rm', '--no-deps', '-T', '--entrypoint', 'sh', 'purge', '-c', [
-      'set -e',
-      'cd /tmp',
-      `H="Authorization: Basic $(printf 'konzilo:%s' "$(cat /secret/token)" | base64 -w0)"`,
-      `git -c http.extraHeader="$H" clone --quiet --mirror http://forgejo:3000/${site.name}/${name}.git r`,
-      'cd r',
-      'echo "#files"',
-      `git rev-list --all | xargs -r git grep -i -l -F -e '${marker}' -- || true`,
-      'echo "#messages"',
-      `git log --all --format=%H%n%B | grep -i -c -F -e '${marker}' || true`,
-    ].join('\n'));
-    const [, files = '', messages = '0'] = out.split(/^#(?:files|messages)$/m);
-    return { files: files.split('\n').filter(Boolean), messages: Number(messages.trim()) };
   };
   const service = async (login, path, query = {}) => {
     const address = new URL(`${site.origin.admin}${path}`);
@@ -237,6 +221,12 @@ describe('an Admin\'s purge of a passage', () => {
           await anna.page.locator('section[aria-labelledby="konzilo-passage-old"]').waitFor();
           assert.equal(await anna.page.locator('section[aria-labelledby="konzilo-passage-current"]').count(), 0);
 
+          // The passage is there to be found, in a clone made anew, before the purge.
+          const held = { source: clonedAnew(site, 'source', passage, { anyCase: true }), content: clonedAnew(site, 'content', passage, { anyCase: true }) };
+          assert.ok(held.source.marked.length > 0, 'the source\'s history holds it');
+          assert.ok(held.source.messages > 0, 'and a save\'s message names it');
+          assert.ok(held.content.marked.length > 0, 'the content\'s history holds it');
+
           const dialog = await purgeBySteps(anna.page, passage);
           await press(anna.page, dialog.getByRole('button', { name: 'Purge for good now' }));
           const deadline = Date.now() + PURGED_WITHIN;
@@ -256,7 +246,10 @@ describe('an Admin\'s purge of a passage', () => {
           assert.doesNotMatch(await anna.page.locator('.konzilo-passage').textContent(), /Märta/i, 'the page says nothing of the passage');
 
           // Nowhere in either repository cloned anew, in Forgejo, or in what the service answers.
-          for (const name of ['source', 'content']) assert.deepEqual(clonedAnew(name, passage), { files: [], messages: 0 }, name);
+          for (const name of ['source', 'content']) {
+            const { marked, messages } = clonedAnew(site, name, passage, { anyCase: true });
+            assert.deepEqual({ marked, messages }, { marked: [], messages: 0 }, name);
+          }
           assert.equal((await api(`${repository()}/git/commits/${before.head}`, {}, { allow: [404] })).status, 404, 'Forgejo holds the old head no more');
           const revisions = await historyOf(saved.post);
           assert.ok(revisions.every(({ text }) => !text?.toLowerCase().includes(passage.toLowerCase())));
