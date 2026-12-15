@@ -8,6 +8,10 @@
 // A post that has gone out once is free of every set, also after it is taken off the site, so a
 // translation added to a post already out holds nothing, and a set that went out stays out, dated
 // by its moment, which the ledger keeps.
+//
+// A coming version of a post is a member as a post is (ADR 0098): a set names it by its own ID, its
+// files in its languages form a set by default, and it goes out at the set's moment. It holds the
+// others while it is a draft, refused, or waiting for its post, which is not published.
 
 import { NO_POST, POST_UNPUBLISHED } from '../format/coming-version.js';
 import { momentOf } from '../format/moment.js';
