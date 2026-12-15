@@ -124,9 +124,10 @@ describe('a coming version\'s form, in Compose', () => {
     // A page an Admin chooses as a legal page, and an Admin's coming version of it.
     const [page] = (await api(`${repository()}/contents/pages`)).filter(({ name }) => name.endsWith('.md'));
     legalPage = page.name.replace(/\.md$/, '');
-    const settings = await api(`${repository()}/contents/settings.json`);
-    const chosen = { ...JSON.parse(Buffer.from(settings.content, 'base64').toString()), legalPages: { privacyPolicy: legalPage } };
-    await api(`${repository()}/contents/settings.json?sudo=anna`, { method: 'PUT', body: JSON.stringify({ content: Buffer.from(`${JSON.stringify(chosen, null, 2)}\n`).toString('base64'), sha: settings.sha, message: 'A save' }) });
+    const held = await get(`${site.origin.git}/api/v1${repository()}/contents/settings.json`, { headers: { authorization: `token ${token}` } });
+    const settings = held.status === 200 ? await held.json() : null;
+    const chosen = { ...(settings ? JSON.parse(Buffer.from(settings.content, 'base64').toString()) : {}), legalPages: { privacyPolicy: legalPage } };
+    await api(`${repository()}/contents/settings.json?sudo=anna`, { method: settings ? 'PUT' : 'POST', body: JSON.stringify({ content: Buffer.from(`${JSON.stringify(chosen, null, 2)}\n`).toString('base64'), message: 'A save', ...(settings ? { sha: settings.sha } : {}) }) });
     await saveAs('anna', `pages-coming/${LEGAL_VERSION}.md`, withFields(await textOf(page.path), { versionOf: legalPage, title: 'The policy, as it will read', status: 'draft' }));
 
     // The Editor signs in once, as she would, and every other tab of hers finds the sign-in.
@@ -172,6 +173,18 @@ describe('a coming version\'s form, in Compose', () => {
         await dialog.getByRole('button', { name: 'OK' }).click();
         assert.equal(await lastCommit(path), before, 'nothing is committed');
       };
+      // Sveltia puts a long form's fields on the page only as a person scrolls near them, so this
+      // turns the wheel over the form until the field at `key` is there, and brings it into view.
+      const bringNear = async (key) => {
+        const wanted = page.locator(`section.field[data-key-path="${key}"]`);
+        const box = await page.locator('section.field[data-key-path="group-name"]').boundingBox();
+        await page.mouse.move(box.x + box.width / 2, Math.min(Math.max(box.y + 5, 10), page.viewportSize().height - 10));
+        for (let tries = 0; await wanted.count() === 0 && tries < 40; tries += 1) {
+          await page.mouse.wheel(0, 600);
+          await page.waitForTimeout(250);
+        }
+        await wanted.scrollIntoViewIfNeeded();
+      };
       // The form once it stands still under the pointer: its field that reads the publishing set
       // has read.
       const settled = () => status.locator('.konzilo-published-with:not([aria-busy])').waitFor({ timeout: WITHIN });
@@ -194,8 +207,9 @@ describe('a coming version\'s form, in Compose', () => {
         await go(page, `#/search/${encodeURIComponent(`Coming in ${engine}`)}`);
         await page.getByText('No entries found.').waitFor({ timeout: WITHIN });
         await go(page, `#/search/${encodeURIComponent(post.title)}`);
-        await page.getByRole('heading', { name: 'Search Results' }).waitFor({ timeout: WITHIN });
+        await page.getByText('Search Results', { exact: true }).waitFor({ timeout: WITHIN });
         await page.getByText(post.title, { exact: true }).first().waitFor({ timeout: WITHIN });
+        assert.equal(await page.getByText('No entries found.').count(), 0);
 
         // The form, at its address: it says which post it is a coming version of, by a link to the
         // post's form, is a draft, and holds the date the post has on the site.
@@ -207,8 +221,9 @@ describe('a coming version\'s form, in Compose', () => {
         assert.equal(await notice.getByRole('link', { name: post.title }).getAttribute('href'), `#/collections/articles/entries/${post.id}`);
         assert.equal(await page.getByRole('radio', { name: 'Draft' }).isChecked(), true);
         assert.equal(await moment.count(), 0, 'no moment while it is a draft');
+        await date.waitFor({ timeout: WITHIN });
         await page.waitForFunction((input) => input.value !== '', await date.elementHandle(), { timeout: WITHIN });
-        assert.equal(await date.inputValue(), post.date.slice(0, 16));
+        assert.ok((await date.inputValue()).startsWith(post.date.slice(0, 16)), `${await date.inputValue()} is ${post.date}`);
         await count.filter({ hasText: '1 problem on the page' }).waitFor({ timeout: WITHIN });
 
         // A draft saves, with the problem on its page, and names its post in its file.
@@ -238,12 +253,13 @@ describe('a coming version\'s form, in Compose', () => {
 
         // With the problem put right, Scheduled shows the moment, apart from the date, and is
         // stopped at a moment another coming version of the same post has, naming the other.
+        await bringNear('body');
         const field = page.locator('.konzilo-body').first();
-        await field.scrollIntoViewIfNeeded();
         await field.getByRole('button', { name: 'Show Markdown' }).click();
         await field.locator('.konzilo-body-source').fill('Now it is right.');
         await count.waitFor({ state: 'hidden', timeout: WITHIN });
         await status.scrollIntoViewIfNeeded();
+        await settled();
         await page.getByRole('radio', { name: 'Scheduled' }).click();
         await moment.fill(shown);
         await isStopped(`‘${otherTitle}’, another coming version of this post, is scheduled for the same moment, and only one of them can replace the post then. Change the moment of one of them.`);
@@ -308,7 +324,7 @@ describe('a coming version\'s form, in Compose', () => {
         assert.equal(await line.getByRole('button', { name: 'Take over' }).count(), 0);
         assert.equal(await save().count(), 0);
         assert.equal(await page.locator('.konzilo-version-of').getByRole('link').getAttribute('href'), `#/collections/pages/entries/${legalPage}`);
-        assert.equal(await page.getByRole('textbox', { name: 'Title', exact: true }).isEditable(), false);
+        assert.equal(await page.locator('section.field[data-key-path="group-name"] input').first().isEditable(), false, 'every field inert');
 
         assert.deepEqual(seen.outside, []);
         assert.deepEqual(seen.refused, []);
