@@ -7,6 +7,10 @@
 // coming versions while the site has none, then lists them in a part of their own after the posts,
 // each by its post's title, the scheduled one with its foreseen refusal and the failed one among
 // the posts too, and the link chooser of a body finds the post and no coming version of it.
+//
+// The copy starts with the two coming versions of the core's demo content, a draft and a scheduled
+// one (ADR 0025), which no form has saved: the service answers them, and the *Publishing* page
+// lists them, as the seed wrote them. An Admin then deletes both, so that the site has none.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -120,7 +124,70 @@ describe('the coming versions\' publish status, and their part of the Publishing
 
   after(() => site?.remove());
 
+  describe('with the coming versions of the core\'s demo content, as the seed wrote them', () => {
+    // The two, by their status.
+    const demo = async () => {
+      const answer = await statusOnce(({ coming: all }) => all.length === 2 && all.some(({ at }) => at));
+      return { answer, draft: answer.coming.find((one) => one.status === 'draft'), scheduled: answer.coming.find((one) => one.status === 'scheduled') };
+    };
+
+    test('the service answers the two, each by its page\'s title, apart from the posts: a draft, and one scheduled for thirty days after the seeding, which its post\'s coming versions hold too', async () => {
+      const { answer, draft, scheduled } = await demo();
+      assert.deepEqual([draft, scheduled].map((one) => one && { folder: one.file.split('/')[0], type: one.type, title: one.title, dateByMoment: one.dateByMoment }), [
+        { folder: 'pages-coming', type: 'page', title: 'Patient harbours and the lantern', dateByMoment: false },
+        { folder: 'pages-coming', type: 'page', title: 'Early lanterns and the library', dateByMoment: false },
+      ]);
+      assert.equal(answer.coming.length, 2);
+      assert.deepEqual(answer.posts.filter(({ file }) => file.startsWith('pages-coming/')), [], 'no coming version among the posts');
+      for (const one of [draft, scheduled]) {
+        const page = answer.posts.find(({ file }) => file === `pages/${one.versionOf}.md`);
+        assert.deepEqual({ status: page?.status, title: page?.title }, { status: 'live', title: one.title }, 'its page is left as it is');
+      }
+      // The seed notes when it was done, after it had written the demo content.
+      const seededAt = new Date(site.state('seeded')).getTime();
+      const at = new Date(scheduled.at).getTime();
+      const DAY = 86_400_000;
+      assert.ok(at <= seededAt + 30 * DAY && at > seededAt + 29 * DAY, `${scheduled.at}, seeded ${new Date(seededAt).toISOString()}`);
+      assert.deepEqual(scheduled.foreseen ?? [], [], 'nothing would refuse it');
+      const { versions } = await asked(`/_konzilo/coming-versions?collection=pages&post=${scheduled.versionOf}`);
+      assert.deepEqual(versions.map(({ id, collection, languages }) => ({ id, collection, languages: languages.map(({ language, status: own, moment, dateByMoment }) => ({ language, status: own, moment: new Date(moment).getTime(), dateByMoment })) })), [
+        { id: scheduled.id, collection: 'pages-coming', languages: [{ language: null, status: 'scheduled', moment: at, dateByMoment: false }] },
+      ]);
+    }, { timeout: 180_000 });
+
+    test('the Publishing page lists the two in the part of the coming versions, each by its page\'s title, leading to its form, in chromium', async () => {
+      const { draft, scheduled } = await demo();
+      const session = await onPublishing('chromium');
+      try {
+        const { page } = session;
+        await part(page).waitFor({ timeout: 30_000 });
+        const row = (one) => part(page).locator('tr', { has: page.locator(`a[href="#/collections/pages-coming/entries/${one.id}"]`) });
+        await row(draft).getByText('A draft, which is not on the site.').waitFor();
+        assert.equal(await row(draft).getByRole('link').textContent(), 'Patient harbours and the lantern');
+        await row(scheduled).getByText(/^Scheduled: goes live .+\.$/).waitFor();
+        assert.equal(await row(scheduled).getByText('It will be refused').count(), 0);
+        assert.equal(await row(scheduled).getByRole('link').textContent(), 'Early lanterns and the library');
+        assert.equal(await part(page).locator('tbody tr').count(), 2);
+        assert.deepEqual(session.seen.refused, []);
+        assert.deepEqual(session.seen.outside, []);
+      } finally {
+        await session.browser.close();
+      }
+    });
+  });
+
   describe('where the site has no coming version', () => {
+    // An Admin deletes the demo content's two, in one save.
+    before(async () => {
+      const held = await api(`${repository()}/contents/pages-coming`);
+      assert.equal(held.length, 2, 'the demo content\'s two');
+      await api(`${repository()}/contents?sudo=anna`, {
+        method: 'POST',
+        body: JSON.stringify({ message: 'Delete the coming versions', files: held.map(({ path, sha }) => ({ operation: 'delete', path, sha })) }),
+      });
+      await statusOnce(({ coming: all }) => all.length === 0);
+    });
+
     test('the service answers none', async () => {
       assert.deepEqual((await status()).coming, []);
       assert.deepEqual(await asked(`/_konzilo/coming-versions?collection=articles&post=${post.id}`), { versions: [] });
