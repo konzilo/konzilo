@@ -1230,6 +1230,65 @@ describe('share links', () => {
     }
   });
 
+  // A deleted coming version is restored from the *Deleted* page as a draft under its own ID, at
+  // the path it had, so its file stands again where a link of it ended.
+  test('a link ended by its coming version\'s deletion stays ended once the version is restored, and a new one is made then', async () => {
+    withVersion();
+    const { link, share } = (await make(VERSION)).body;
+    builtVersion(share.id);
+    const { cookie } = await follow(link);
+    delete files[VERSION];
+    control.writeRecord({ posts: { [PUBLISHED]: { state: 'live', address: '/out/' } } });
+    clock = new Date('2026-11-30T10:05:00Z');
+    await service.shareDuty();
+    assert.deepEqual(listed(), []);
+    // Restored, and read by a build.
+    clock = new Date('2026-11-30T10:20:00Z');
+    withVersion();
+    await service.shareDuty();
+    assert.deepEqual(listed(), [], 'the builder is told of none');
+    assert.equal((await ask('GET', `/share/${share.id}/out/`, { headers: {}, cookie })).status, 403);
+    assert.equal((await follow(link)).posted.status, 403);
+    const again = await make(VERSION);
+    assert.equal(again.status, 201);
+    assert.deepEqual(listed().map(({ id }) => id), [again.body.share.id]);
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=e1b2c3d4e5f6')).body.shares.map(({ id, state, endsAt }) => [id, state, endsAt]), [[again.body.share.id, 'open', '2026-12-03T10:20:00.000Z'], [share.id, 'expired', '2026-11-30T10:05:00.000Z']]);
+  });
+
+  // A coming version restored while its post is deleted stays, and says that it has no post; its
+  // post, restored after it, comes back as a draft (ADR 0077).
+  test('a coming version restored while its post is deleted is refused a link, and so while its post is back as a draft, until the post is published again', async () => {
+    withVersion();
+    const { link, share } = (await make(VERSION)).body;
+    builtVersion(share.id);
+    // The post deleted, and its coming version with it.
+    delete files[PUBLISHED];
+    delete files[VERSION];
+    control.writeRecord({ posts: {} });
+    clock = new Date('2026-11-30T10:05:00Z');
+    await service.shareDuty();
+    assert.deepEqual(listed(), []);
+    // The coming version restored alone, before a build has read it, and after.
+    files[VERSION] = coming();
+    assert.deepEqual((await make(VERSION)).body, { noPost: true });
+    control.writeRecord({ posts: { [VERSION]: { state: 'off', versionOf: 'c1b2c3d4e5f6', address: null, why: 'no-post' } } });
+    const refused = await make(VERSION);
+    assert.equal(refused.status, 409);
+    assert.deepEqual(refused.body, { noPost: true });
+    // The post restored, a draft.
+    files[PUBLISHED] = sourcePost({ title: 'Out', status: 'draft' }, 'Words.');
+    control.writeRecord({ posts: { [PUBLISHED]: { state: 'off', address: null }, [VERSION]: { state: 'off', versionOf: 'c1b2c3d4e5f6', address: null } } });
+    assert.deepEqual((await make(VERSION)).body, { postUnpublished: true });
+    await service.shareDuty();
+    assert.deepEqual(listed(), []);
+    // Published again: a new link is made, and the old one stays ended.
+    withVersion();
+    const again = await make(VERSION);
+    assert.equal(again.status, 201);
+    assert.equal((await follow(link)).posted.status, 403);
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=e1b2c3d4e5f6')).body.shares.map(({ id, state }) => [id, state]), [[again.body.share.id, 'open'], [share.id, 'expired']]);
+  });
+
   test('a purge of a coming version deletes its links, and a purge of a post those of its coming versions too', async () => {
     const links = shareLinks({ store, releases, requests, previewOrigin: PREVIEW, personOf: async () => null, readSource: async () => '', now: () => clock });
     const insert = store.prepare("INSERT INTO share_link (id, kind, post, path, secret_hash, made_by, made_at, ends_at, version_of) VALUES (?, 'open', ?, ?, ?, 'ebba', '2026-11-30T10:00:00.000Z', '2026-12-03T10:00:00.000Z', 'c1b2c3d4e5f6')");

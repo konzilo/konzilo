@@ -66,8 +66,9 @@ describe('an Admin\'s purge', () => {
   // before the service started, and with `progress`, how far it had come; with `forget`, how the small pictures are forgotten.
   // With `before`, the saves after the first have the identities they had before a purge, O2 and
   // O3. With `storeFile`, the service's data is kept in that file, as across a restart.
-  // With `later`, { commits, feed }, saves after those, as of coming versions.
-  const running = async ({ record = null, before: unpurged = false, storeFile = null, clock = { at: Date.parse('2026-11-26T10:00:00Z') }, notFound = false, ended = null, progress = null, forget = null, later = null } = {}) => {
+  // With `later`, { commits, feed }, saves after those, as of coming versions. With `shares`, the
+  // service keeps share links, in its data, and knows a post's file from a coming version's.
+  const running = async ({ record = null, before: unpurged = false, storeFile = null, clock = { at: Date.parse('2026-11-26T10:00:00Z') }, notFound = false, ended = null, progress = null, forget = null, later = null, shares = false } = {}) => {
     const [s2, s3] = unpurged ? [O2, O3] : [C2, C3];
     const commits = [
       { sha: C1, date: '2026-11-01T08:00:00Z', files: { [ARTICLE]: '---\ntitle: The meadow\n---\n', [KEPT]: '---\ntitle: Kept\n---\n' } },
@@ -147,8 +148,10 @@ describe('an Admin\'s purge', () => {
       };
     }
     const forgotten = [];
-    const store = storeFile === null ? null : openStore(storeFile);
+    const store = storeFile === null && !shares ? null : openStore(storeFile ?? join(folder, `service-${count}.sqlite`));
+    const requests = join(folder, `share-requests-${count}.json`);
     const service = editorsService({
+      ...(shares ? { isPost: (path) => /^articles\/.+\.md$/.test(path), site: () => SITE, shares: { previewOrigin: 'http://localhost:4004', siteOrigin: 'http://localhost:4001', releases: join(folder, `share-releases-${count}`), requests } } : {}),
       forgejo: 'http://forgejo',
       repository: 'org/source',
       token: 'read-token',
@@ -181,6 +184,9 @@ describe('an Admin\'s purge', () => {
       service,
       control,
       clock,
+      store,
+      // The open share links the builder is told of, by their IDs.
+      sharesOpen: () => JSON.parse(readFileSync(requests, 'utf8')).map(({ id }) => id),
       forgotten,
       notFound: notFoundShown,
       call,
@@ -241,6 +247,39 @@ describe('an Admin\'s purge', () => {
     assert.equal((await purge('anna', { path: THROWN, course: 'anyway' })).status, 202);
     const { path, collection, kind } = control.purgeRequest();
     assert.deepEqual({ path, collection, kind }, { path: THROWN, collection: 'articles-coming', kind: 'version' });
+  }));
+
+  // A purged post's share links go (ADR 0032), and so do a purged coming version's, and those of a
+  // purged post's coming versions, which name it (ADR 0098).
+  test('once it is done, deletes the share links of a purged coming version, and with a purged post\'s own those of its coming versions, and no other', withService({ shares: true, later: {
+    commits: [
+      { sha: C4, date: '2026-11-04T08:00:00Z', files: { [THROWN]: '---\ntitle: Thrown away\nversionOf: bbbbbbbbbbbb\n---\n' } },
+      { sha: C5, date: '2026-11-05T08:00:00Z', files: { [THROWN]: undefined } },
+    ],
+    feed: [push(4, 'ebba', 'Ebba Editor', '2026-11-04T08:00:05Z', C4, C3), push(5, 'ebba', 'Ebba Editor', '2026-11-05T08:00:05Z', C5, C4)],
+  } }, async ({ purge, control, step, store, sharesOpen }) => {
+    const insert = store.prepare("INSERT INTO share_link (id, kind, post, path, secret_hash, made_by, made_at, ends_at, version_of) VALUES (?, 'open', ?, ?, ?, 'ebba', '2026-11-25T10:00:00.000Z', ?, ?)");
+    const link = (id, post, path, versionOf, ends = '2026-11-28T10:00:00.000Z') => insert.run(id.repeat(22), post, path, Buffer.from(id), ends, versionOf);
+    // The deleted coming version's, ended when its file left the source.
+    link('A', 'cccccccccccc', THROWN, 'bbbbbbbbbbbb', '2026-11-05T08:01:00.000Z');
+    // The deleted post's own, and that of a coming version that went with it.
+    link('B', 'aaaaaaaaaaaa', ARTICLE, null, '2026-11-03T08:01:00.000Z');
+    link('C', 'eeeeeeeeeeee', 'articles-coming/eeeeeeeeeeee.md', 'aaaaaaaaaaaa', '2026-11-03T08:01:00.000Z');
+    // Those of the post that stands, and of another coming version of it.
+    link('D', 'bbbbbbbbbbbb', KEPT, null);
+    link('E', 'ffffffffffff', 'articles-coming/ffffffffffff.md', 'bbbbbbbbbbbb');
+    const kept = () => store.prepare('SELECT id FROM share_link ORDER BY id').all().map(({ id }) => id[0]).join('');
+    const purged = async (path) => {
+      assert.equal((await purge('anna', { path, course: 'anyway' })).status, 202);
+      control.writePurgeState({ id: control.purgeRequest().id, state: 'done', at: '2026-11-26T10:00:30Z' });
+      await step();
+    };
+
+    await purged(THROWN);
+    assert.equal(kept(), 'BCDE', 'a coming version\'s, by its own ID');
+    await purged(ARTICLE);
+    assert.equal(kept(), 'DE', 'a post\'s, and those of the coming versions that named it');
+    assert.deepEqual(sharesOpen(), ['D'.repeat(22), 'E'.repeat(22)], 'and the builder is told which are open still');
   }));
 
   test('with no form open, asks the purge\'s program at once, keeps every form shut while it runs, and tells every tab once it is done', withService({}, async ({ service, purge, control, step, hold, locks, shown, forgotten }) => {
