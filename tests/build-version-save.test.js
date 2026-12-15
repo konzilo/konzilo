@@ -8,6 +8,7 @@
 
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -209,6 +210,7 @@ describe('a build that took a coming version out', () => {
     const { source: _was, ...kept } = entry;
     const { source: _is, ...keeps } = site.ledger().posts.aaaaaaaaaaaa;
     assert.deepEqual(keeps, kept, 'the ledger keeps of the post what it kept, but for the hash of the post\'s own file');
+    assert.equal(_is, createHash('sha256').update(site.shown(POST)).digest('hex'), 'which is the file the save left');
     assert.equal(site.ledger().versions, undefined);
   });
 
@@ -220,6 +222,194 @@ describe('a build that took a coming version out', () => {
     assert.equal(site.shown(POST), `---\ntitle: "The offer"\nslug: "offer"\ndate: ${MOMENT}\nstatus: "published"\n---\n\nThe offer is open.\n`);
     const before = site.published();
     assert.match(before['articles/offer.md'], new RegExp(`^date: ${MOMENT}$`, 'm'));
+    await site.build();
+    assert.deepEqual(site.published(), before);
+  });
+
+  test('a post\'s own file saved between the build\'s reading and the save is left as it is, the build is none the worse, and the save is made after the next build', async () => {
+    const site = newSite({ [POST]: post() });
+    await site.build();
+    site.commit('edith', { [VERSION]: version({ status: 'published' }) });
+    const urgent = post({}, 'No offer is open yet.');
+    site.beforeSave(() => site.commit('edith', { [POST]: urgent }));
+    const out = await site.build();
+    assert.equal(out.outcome, 'live');
+    assert.equal(site.saves.length, 0);
+    assert.equal(site.shown(POST), urgent);
+    assert.equal(site.shown(VERSION), version({ status: 'published' }));
+    assert.equal(site.warned.length, 1);
+    assert.match(site.warned[0], /saved since the build read it/);
+
+    await site.build();
+    assert.equal(site.saves.length, 1);
+    assert.match(site.shown(POST), /The offer is open\./);
+    assert.equal(site.shown(VERSION), null);
+  });
+
+  test('a coming version\'s file saved between the build\'s reading and the save leaves both files as they are', async () => {
+    const site = newSite({ [POST]: post(), [VERSION]: version({ status: 'published' }) });
+    const again = version({ status: 'published' }, 'The offer is open until Friday.');
+    site.beforeSave(() => site.commit('edith', { [VERSION]: again }));
+    await site.build();
+    assert.equal(site.saves.length, 0);
+    assert.equal(site.shown(POST), post());
+    assert.equal(site.shown(VERSION), again);
+    await site.build();
+    assert.match(site.shown(POST), /The offer is open until Friday\./);
+  });
+
+  test('a save that cannot be made fails no build, is said in the builder\'s log, and is made after the next build', async () => {
+    const site = newSite({ [POST]: post(), [VERSION]: version({ status: 'published' }) });
+    site.failSaves(new Error('Forgejo answered 500'));
+    const out = await site.build();
+    assert.equal(out.outcome, 'live');
+    assert.equal(out.posts[VERSION].state, 'live');
+    assert.deepEqual(site.warned.map((line) => line.replace(/:.*/, '')), ['The coming versions that went out could not be brought into their posts\' files, and the next build tries again']);
+    assert.match(site.warned[0], /Forgejo answered 500$/);
+    site.failSaves(null);
+    await site.build();
+    assert.equal(site.saves.length, 1);
+    assert.equal(site.shown(VERSION), null);
+  });
+
+  test('a coming version whose post\'s file has been deleted is removed by the save, whatever its status', async () => {
+    const waiting = 'articles-coming/dddddddddddd.md';
+    const site = newSite({ [POST]: post(), 'articles/bbbbbbbbbbbb.md': post({ title: 'Another', slug: 'another' }), [VERSION]: version({ status: 'draft' }), [waiting]: version({ status: 'scheduled', moment: '2031-01-01T08:00:00Z' }) });
+    await site.build();
+    assert.equal(site.saves.length, 0, 'a draft and one that waits are left alone while their post stands');
+    site.commit('edith', { [POST]: null });
+    const record = await site.build();
+    assert.equal(record.outcome, 'live');
+    assert.equal(site.saves.length, 1);
+    assert.deepEqual(site.saves[0].files, { [VERSION]: null, [waiting]: null });
+    assert.equal(site.shown(VERSION), null);
+    assert.equal(site.shown(waiting), null);
+    assert.equal(site.saves[0].message, `Remove 2 coming versions whose posts are gone\n\n${VERSION}: its post is gone\n${waiting}: its post is gone`);
+    await site.build();
+    assert.equal(site.saves.length, 1);
+  });
+
+  test('a coming version that names no post is left as it is', async () => {
+    const site = newSite({ [POST]: post(), [VERSION]: version({ versionOf: undefined, status: 'published' }) });
+    const record = await site.build();
+    assert.equal(record.posts[VERSION].why, 'no-post');
+    assert.equal(site.saves.length, 0);
+    assert.notEqual(site.shown(VERSION), null);
+  });
+
+  test('a coming version of a post whose file a Reviewer took away stays, since the site does not take the deletion', async () => {
+    const site = newSite({ [POST]: post(), 'articles/bbbbbbbbbbbb.md': post({ title: 'Another', slug: 'another' }), [VERSION]: version({ status: 'draft' }) });
+    await site.build();
+    site.commit('rita', { [POST]: null });
+    const record = await site.build();
+    assert.deepEqual(record.posts[VERSION].why, 'no-post');
+    assert.equal(site.saves.length, 0);
+    assert.notEqual(site.shown(VERSION), null);
+  });
+
+  test('each coming version of the post that went out before the one that is the post is removed in the same save, and one that still waits stays', async () => {
+    const earlier = 'articles-coming/bbbbbbbbbbbb.md';
+    const waiting = 'articles-coming/dddddddddddd.md';
+    const site = newSite({
+      [POST]: post(),
+      [earlier]: version({ status: 'scheduled', moment: '2026-11-01T08:00:00Z' }, 'The offer opens soon.'),
+      [VERSION]: version({ status: 'scheduled', moment: MOMENT }),
+      [waiting]: version({ status: 'scheduled', moment: '2031-01-01T08:00:00Z' }, 'The offer has closed.'),
+    });
+    await site.build();
+    assert.equal(site.saves.length, 1);
+    assert.deepEqual(Object.keys(site.saves[0].files).sort(), [earlier, VERSION, POST]);
+    assert.match(site.shown(POST), /The offer is open\./);
+    assert.equal(site.shown(earlier), null);
+    assert.equal(site.shown(VERSION), null);
+    assert.notEqual(site.shown(waiting), null);
+    assert.equal(site.saves[0].message, `Bring a coming version that went out into its post\n\n${POST}: ${VERSION} went out at ${MOMENT}, saved last by admin\n${POST}: ${earlier} went out before it`);
+    const before = site.published();
+    const record = await site.build();
+    assert.deepEqual(site.published(), before);
+    assert.equal(record.posts[waiting].state, 'waiting', 'the one that waits still names its post');
+  });
+
+  describe('of a legal page', () => {
+    const settings = `${JSON.stringify({ legalPages: { privacyPolicy: 'aaaaaaaaaaaa' } }, null, 2)}\n`;
+    const refusals = (record) => [...record.refusals, ...Object.values(record.posts).flatMap((one) => one.refusals)].map(({ name }) => name);
+
+    test('a coming version an Admin saved goes out, is brought into the page\'s file, and the page stays published, also where an Editor saved the page\'s own file last', async () => {
+      const site = newSite({ [POST]: post() });
+      site.commit('edith', { [POST]: post({}, 'No offer is open today.') });
+      await site.build();
+      site.commit('admin', { 'settings.json': settings });
+      await site.build();
+      site.commit('admin', { [VERSION]: version({ status: 'published' }) });
+      const out = await site.build();
+      assert.deepEqual(refusals(out), []);
+      assert.equal(site.saves.length, 1);
+      assert.match(site.saves[0].message, new RegExp(`^${POST}: ${VERSION} went out at \\S+, saved last by admin$`, 'm'));
+      const before = site.published();
+      const release = site.live.current();
+      const next = await site.build();
+      assert.deepEqual(refusals(next), []);
+      assert.equal(next.outcome, 'live');
+      assert.equal(next.posts[POST].state, 'live');
+      assert.deepEqual(site.published(), before);
+      assert.equal(site.live.current(), release);
+    });
+
+    test('a coming version an Editor saved is refused, and nothing is saved', async () => {
+      const site = newSite({ [POST]: post(), 'settings.json': settings });
+      await site.build();
+      site.commit('edith', { [VERSION]: version({ status: 'published' }) });
+      const record = await site.build();
+      assert.deepEqual(refusals(record), ['refusal.admin-legal-version']);
+      assert.equal(site.saves.length, 0);
+      assert.equal(site.shown(POST), post());
+    });
+
+    test('a save of the page by an Editor gains nothing by a message that says a coming version went out', async () => {
+      const site = newSite({ [POST]: post(), 'settings.json': settings });
+      await site.build();
+      const before = site.published();
+      site.commit('edith', { [POST]: post({}, 'The offer is open.') }, `Bring a coming version that went out into its post\n\n${POST}: ${VERSION} went out at ${MOMENT}, saved last by admin`);
+      const record = await site.build();
+      assert.deepEqual(refusals(record), ['refusal.admin-legal']);
+      assert.deepEqual(site.published(), before);
+    });
+  });
+
+  test('on a site in several languages a coming version is brought into its post\'s file of its own language, which keeps the translation set it names', async () => {
+    const inTwo = { languages: ['en_GB', 'sv_SE'], images: description.images, types: { story: { ...description.types.story, address: { en_GB: '/{slug}/', sv_SE: '/sv/{slug}/' } } } };
+    const english = 'articles/en-GB/aaaaaaaaaaaa.md';
+    const swedish = 'articles/sv-SE/bbbbbbbbbbbb.md';
+    const coming = 'articles-coming/sv-SE/cccccccccccc.md';
+    const site = newSite({
+      [english]: post({ translationKey: '0123456789abcdef' }),
+      [swedish]: post({ title: 'Erbjudandet', slug: 'erbjudandet', translationKey: '0123456789abcdef' }, 'Inget erbjudande är öppet.'),
+      [coming]: version({ title: 'Erbjudandet', slug: 'erbjudandet', versionOf: 'bbbbbbbbbbbb', translationKey: 'fedcba9876543210', status: 'published' }, 'Erbjudandet är öppet.'),
+    }, inTwo);
+    const out = await site.build();
+    assert.deepEqual(site.warned, []);
+    assert.equal(out.posts[coming].state, 'live');
+    assert.deepEqual(Object.keys(site.saves[0].files).sort(), [coming, swedish]);
+    assert.equal(site.shown(swedish), '---\ntitle: "Erbjudandet"\nslug: "erbjudandet"\ndate: 2026-10-01T08:00:00Z\ntranslationKey: "0123456789abcdef"\nstatus: "published"\n---\n\nErbjudandet är öppet.\n');
+    assert.equal(site.shown(english), post({ translationKey: '0123456789abcdef' }));
+    const before = site.published();
+    assert.match(before['articles/sv-SE/erbjudandet.md'], /translationKey: "0123456789abcdef"/);
+    await site.build();
+    assert.deepEqual(site.published(), before);
+  });
+
+  test('a coming version that went out by its triggers is brought in without them', async () => {
+    const triggers = [[{ published: [[{ type: 'page' }]], since: '2026-11-05T00:00:00Z' }]];
+    const site = newSite({ [POST]: post(), [VERSION]: version({ status: 'scheduled', triggers, dateByMoment: true }) });
+    const waits = await site.build();
+    assert.equal(waits.posts[VERSION].state, 'waiting');
+    assert.equal(site.saves.length, 0);
+    site.commit('edith', { 'pages/eeeeeeeeeeee.md': sourcePost({ title: 'A page', slug: 'a-page', status: 'published' }, 'Text.') });
+    const out = await site.build();
+    const moment = out.posts[VERSION].out;
+    assert.equal(site.shown(POST), `---\ntitle: "The offer"\nslug: "offer"\ndate: ${moment}\nstatus: "published"\n---\n\nThe offer is open.\n`);
+    const before = site.published();
+    assert.match(before['articles/offer.md'], new RegExp(`^date: ${moment}$`, 'm'));
     await site.build();
     assert.deepEqual(site.published(), before);
   });
