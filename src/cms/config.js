@@ -39,6 +39,7 @@ import { PUBLISHED_WITH_WIDGET, TRANSLATIONS_TOGETHER_WIDGET } from './publishin
 import { SHARE_GROUP, shareServerSettings } from '../share-settings.js';
 import { TRIGGERS_WIDGET } from './schedule/widget.js';
 import { DATE_BY_MOMENT_WIDGET, VERSION_DATE_WIDGET, VERSION_OF_WIDGET } from './coming-version/widget.js';
+import { COMING_VERSIONS_FIELD, COMING_VERSIONS_WIDGET, STATUS_WIDGET } from './post-status/widget.js';
 import { BUILT_IN_FORMAT, GROUP_PREFIX, GROUP_WIDGET, OWN_FORMAT } from './groups/widget.js';
 import { SETTING_WIDGET } from './settings/widget.js';
 import { SERVICE_ID_WIDGET, SERVICES_FILE } from './services/widget.js';
@@ -604,12 +605,12 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // built-in type its own after the body and before the closed bars. A page and a canvas take
   // the article's parts they have, in its order, beside their parent and body; their status says
   // whether they are published, as an article's does, so neither has a publishing row.
-  const ARTICLE_FORM = ['name', 'status', 'shares', 'image', 'terms', 'headline', 'standfirst', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
-  const PAGE_FORM = ['name', 'status', 'shares', 'parent', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
-  const OWN_FORM = ['name', 'status', 'shares', 'publishing', 'parent', 'body', 'declared', 'otherAddresses'];
+  const ARTICLE_FORM = ['name', 'status', 'comingVersions', 'shares', 'image', 'terms', 'headline', 'standfirst', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
+  const PAGE_FORM = ['name', 'status', 'comingVersions', 'shares', 'parent', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
+  const OWN_FORM = ['name', 'status', 'comingVersions', 'shares', 'publishing', 'parent', 'body', 'declared', 'otherAddresses'];
   // A coming version's form is its type's (ADR 0098), under what says which post it is a coming
-  // version of, and without the share links.
-  const comingForm = (form) => ['versionOf', ...form.filter((name) => name !== 'shares')];
+  // version of, and without the list of its post's coming versions and the share links.
+  const comingForm = (form) => ['versionOf', ...form.filter((name) => name !== 'shares' && name !== 'comingVersions')];
 
   // `coming`: the form of the type's coming versions, in place of its posts'.
   const typeFields = (type, { coming = false } = {}) => {
@@ -630,13 +631,19 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     // default too. On a site in several languages each translation's is its own, made from its own
     // name, and links to the address in its pane's language (ADR 0042).
     const slug = { name: 'slug', label: say('slug'), widget: SLUG_WIDGET, address: ownAddress(type), ...addressTerms(type), computed: 'slug', required: false, ...within(TRANSLATED) };
+    // The status, by the core's own field (post-status/register.js): Sveltia's select of the three
+    // choices, and in the form of a post that is published one line that says so, with its acts
+    // under it (ADR 0098). It knows the collection of the type's coming versions, in which a new
+    // one's form opens, and whether a post of the type has a page with an address.
     const status = {
       name: 'status',
       label: say('status'),
-      widget: 'select',
+      widget: STATUS_WIDGET,
       default: DRAFT,
       required: true,
       options: POST_STATUSES.map((value) => ({ value, label: say(value) })),
+      versions: comingFolder(type.collection),
+      address: type.address !== null,
       ...within(TRANSLATED),
     };
     const date = fieldOf('date');
@@ -738,6 +745,10 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
           ? [coreGroup('status', label, own), coreGroup('set', say('groupSet'), [publishedWith, translationsTogether])]
           : coreGroup('status', label, [...own, publishedWith]);
       },
+      // The post's coming versions, under its status, which are nothing its file holds (ADR 0098):
+      // read from the service by the collection of the post's type, each leading to its form in
+      // the collection of the type's coming versions, the same field in every language's pane.
+      comingVersions: () => ({ name: COMING_VERSIONS_FIELD, label: say('comingVersions'), widget: COMING_VERSIONS_WIDGET, required: false, posts: type.collection, versions: comingFolder(type.collection), ...within(SAME_IN_EACH) }),
       // How it stands on the site, which is nothing the file holds (ADR 0031). A built-in type's
       // status says whether it is published, and its page opens from beside the slug, so only a
       // type of the site's own has it.

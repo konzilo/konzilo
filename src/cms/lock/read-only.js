@@ -4,20 +4,29 @@
 // with it whether the form is read-only only until the service has answered for its lock, as a
 // saved post's form is for a moment each time it opens, `lockAskedNow()`: a field that would then
 // leave a control out keeps its room, switched off, since most forms can be changed once the
-// answer has come, and what is under the field then stays where it is.
+// answer has come, and what is under the field then stays where it is. And why it is read-only, by
+// the keeper's name for it (keeper.js), `readOnlyWhyNow()`, null while it is not: a field with an
+// act that changes nothing in the form, as beginning a coming version, offers it where the form is
+// only read because another tab holds it, and never in a form of an Admin's, a feed's or a data
+// source's.
 
 let readOnly = false;
 let asked = false;
+let why = null;
 const listeners = new Set();
 
 export const readOnlyNow = () => readOnly;
 export const lockAskedNow = () => asked;
+export const readOnlyWhyNow = () => why;
 
-// `asked`: read-only only until the service has answered for the form's lock.
-export function setReadOnly(next, { asked: nextAsked = false } = {}) {
-  if (next === readOnly && nextAsked === asked) return;
+// `asked`: read-only only until the service has answered for the form's lock. `why`: the keeper's
+// name for why it is read-only.
+export function setReadOnly(next, { asked: nextAsked = false, why: nextWhy = null } = {}) {
+  const reason = next ? nextWhy : null;
+  if (next === readOnly && nextAsked === asked && reason === why) return;
   readOnly = next;
   asked = nextAsked;
+  why = reason;
   for (const listener of [...listeners]) listener();
 }
 
@@ -26,7 +35,8 @@ export function onReadOnly(listener) {
   return () => listeners.delete(listener);
 }
 
-// The same in a React control: whether the form is read-only, and whether only until its lock is
-// answered for, each drawn again as it changes.
+// The same in a React control: whether the form is read-only, whether only until its lock is
+// answered for, and why, each drawn again as it changes.
 export const useReadOnly = (React) => React.useSyncExternalStore(onReadOnly, readOnlyNow);
 export const useLockAsked = (React) => React.useSyncExternalStore(onReadOnly, lockAskedNow);
+export const useReadOnlyWhy = (React) => React.useSyncExternalStore(onReadOnly, readOnlyWhyNow);

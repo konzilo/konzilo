@@ -1,0 +1,163 @@
+// How a post stands in its form (ADR 0098), as values: whether its form draws the status as the one
+// line of a published post, what a new coming version's form holds by what it is begun from, which
+// of a post's coming versions a pane's language lists, and how many will wait once the post is
+// unpublished.
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { begunValues, maybeOut, rowsOf, savedStatus, standsPublished, waitingOnce } from '../src/cms/post-status/model.js';
+
+const STATUS = 'group-status.status';
+
+describe('whether a post stands published in its form', () => {
+  test('goes by the status its file holds, never by what the form holds unsaved', () => {
+    assert.equal(standsPublished({ saved: 'published', live: false }), true);
+    assert.equal(standsPublished({ saved: 'draft', live: false }), false);
+    assert.equal(standsPublished({ saved: null, live: false }), false, 'a post never saved');
+  });
+
+  test('takes a scheduled post that is live on the site as published, since it went out at its moment', () => {
+    assert.equal(standsPublished({ saved: 'scheduled', live: true }), true);
+    assert.equal(standsPublished({ saved: 'scheduled', live: false }), false, 'one that waits');
+    assert.equal(standsPublished({ saved: 'draft', live: true }), false, 'a draft on its way off the site');
+  });
+
+  test('reads the saved status from the entry Sveltia holds now, which a save brings up to date, in the language of the pane', () => {
+    const entry = (status) => ({ id: 'e1', locales: { _default: { content: { [STATUS]: status } } } });
+    const draft = { originalEntry: entry('draft') };
+    assert.equal(savedStatus({ draft, entries: [entry('published')], locale: '_default', path: STATUS }), 'published');
+    assert.equal(savedStatus({ draft, entries: [], locale: '_default', path: STATUS }), 'draft', 'as the form was opened, where Sveltia holds the entry no more');
+    const inTwo = { id: 'e2', locales: { 'en-GB': { content: { [STATUS]: 'published' } }, 'sv-SE': { content: { [STATUS]: 'draft' } } } };
+    assert.equal(savedStatus({ draft: { originalEntry: inTwo }, entries: [inTwo], locale: 'sv-SE', path: STATUS }), 'draft');
+    assert.equal(savedStatus({ draft: { originalEntry: inTwo }, entries: [inTwo], locale: 'en-GB', path: STATUS }), 'published');
+  });
+
+  test('gives a new post, and a language with no file, no saved status', () => {
+    assert.equal(savedStatus({ draft: { isNew: true }, entries: [], locale: '_default', path: STATUS }), null);
+    const one = { id: 'e3', locales: { 'en-GB': { content: { [STATUS]: 'published' } } } };
+    assert.equal(savedStatus({ draft: { originalEntry: one }, entries: [one], locale: 'sv-SE', path: STATUS }), null);
+    assert.equal(savedStatus({ draft: null, entries: [], locale: '_default', path: STATUS }), null);
+  });
+
+  test('takes a file that names no status as a draft\'s', () => {
+    const none = { id: 'e4', locales: { _default: { content: {} } } };
+    assert.equal(savedStatus({ draft: { originalEntry: none }, entries: [none], locale: '_default', path: STATUS }), 'draft');
+  });
+
+  test('knows a scheduled post whose moment alone has passed as one that may have gone out, before the service has said', () => {
+    const now = '2026-12-15T12:00:00Z';
+    assert.equal(maybeOut({ saved: 'scheduled', date: '2026-12-01T08:00:00Z', triggers: '', now }), true);
+    assert.equal(maybeOut({ saved: 'scheduled', date: '2027-01-01T08:00:00Z', triggers: '', now }), false);
+    assert.equal(maybeOut({ saved: 'scheduled', date: '2026-12-01T08:00:00Z', triggers: [[{ moment: '2026-12-01T08:00:00Z' }]], now }), false, 'triggers tell no moment known ahead');
+    assert.equal(maybeOut({ saved: 'published', date: '2026-12-01T08:00:00Z', triggers: '', now }), false);
+    assert.equal(maybeOut({ saved: 'scheduled', date: '', triggers: '', now }), false);
+  });
+});
+
+describe('what a new coming version\'s form holds', () => {
+  const own = { versionOf: '', 'group-name.title': '', 'group-status.status': 'draft', 'group-status.moment': '', teaser: null, body: '' };
+
+  test('begun from the post\'s form: what the form holds, unsaved changes among them, as a draft that names the post, with the post\'s date and none of what says when the post went out', () => {
+    const form = {
+      'group-name.title': 'The offer, as written and not saved',
+      'group-name.slug': 'the-offer',
+      'group-status.status': 'published',
+      'group-status.date': '2026-10-01T08:00:00Z',
+      'group-status.triggers.0.0.moment': '2026-10-01T08:00:00Z',
+      'group-status.publishedWith.0': 'bbbbbbbbbbbb',
+      'group-set.translationsTogether': false,
+      'topics.0': 't1',
+      'topics.1': 't2',
+      'teaser.headline': 'Read this',
+      body: 'New words.\n',
+    };
+    assert.deepEqual(begunValues({ from: 'post', values: form, own, post: 'aaaaaaaaaaaa' }), {
+      versionOf: 'aaaaaaaaaaaa',
+      'group-name.title': 'The offer, as written and not saved',
+      'group-name.slug': 'the-offer',
+      'group-status.status': 'draft',
+      'group-status.moment': '',
+      'group-status.date': '2026-10-01T08:00:00Z',
+      'topics.0': 't1',
+      'topics.1': 't2',
+      teaser: null,
+      'teaser.headline': 'Read this',
+      body: 'New words.\n',
+    });
+  });
+
+  test('begun from another coming version: that version\'s fields, its date and its choice to date the post among them, as a draft with no moment and no triggers', () => {
+    const version = {
+      versionOf: 'aaaaaaaaaaaa',
+      'group-name.title': 'The offer on the first day',
+      'group-status.status': 'scheduled',
+      'group-status.moment': '2031-03-01T08:00:00Z',
+      'group-status.triggers.0.0.published.0.0.type': 'article',
+      'group-status.dateByMoment': true,
+      'group-status.date': '',
+      'group-status.publishedWith.0': 'cccccccccccc',
+      body: 'From the first day.\n',
+    };
+    assert.deepEqual(begunValues({ from: 'version', values: version, own, post: 'aaaaaaaaaaaa' }), {
+      versionOf: 'aaaaaaaaaaaa',
+      'group-name.title': 'The offer on the first day',
+      'group-status.status': 'draft',
+      'group-status.moment': '',
+      'group-status.dateByMoment': true,
+      'group-status.date': '',
+      teaser: null,
+      body: 'From the first day.\n',
+    });
+  });
+
+  test('begun from nothing: what a new form holds, naming the post', () => {
+    assert.deepEqual(begunValues({ from: 'nothing', values: { 'group-name.title': 'Not taken' }, own, post: 'aaaaaaaaaaaa' }), { ...own, versionOf: 'aaaaaaaaaaaa' });
+  });
+
+  test('leaves what it is begun from as it is', () => {
+    const form = { 'group-status.status': 'published', body: 'Words.\n' };
+    begunValues({ from: 'post', values: form, own, post: 'aaaaaaaaaaaa' });
+    assert.deepEqual(form, { 'group-status.status': 'published', body: 'Words.\n' });
+  });
+});
+
+describe('a post\'s coming versions, as its form lists them', () => {
+  const file = (language, status, more = {}) => ({ language, file: `articles-coming/${language ? `${language}/` : ''}x.md`, status, moment: null, saved: null, ...more });
+  const one = [
+    { id: 'v1', collection: 'articles-coming', languages: [file(null, 'scheduled', { moment: '2031-03-01T08:00:00Z', at: '2031-03-01T08:00:00Z' })] },
+    { id: 'v2', collection: 'articles-coming', languages: [file(null, 'draft')] },
+  ];
+  const two = [
+    { id: 'v1', collection: 'articles-coming', languages: [file('en-GB', 'scheduled'), file('sv-SE', 'draft')] },
+    { id: 'v2', collection: 'articles-coming', languages: [file('en-GB', 'draft')] },
+  ];
+
+  test('are each a row with the form it opens and how its file stands, in the order the service gives', () => {
+    assert.deepEqual(rowsOf(one, null).map(({ id, href, file: held }) => [id, href, held.status]), [
+      ['v1', '#/collections/articles-coming/entries/v1', 'scheduled'],
+      ['v2', '#/collections/articles-coming/entries/v2', 'draft'],
+    ]);
+  });
+
+  test('show, on a site in several languages, how each stands in the language of the pane, and one with no file in it as such', () => {
+    assert.deepEqual(rowsOf(two, 'sv-SE').map(({ id, file: held }) => [id, held?.status ?? null]), [['v1', 'draft'], ['v2', null]]);
+    assert.deepEqual(rowsOf(two, 'en-GB').map(({ id, file: held }) => [id, held?.status ?? null]), [['v1', 'scheduled'], ['v2', 'draft']]);
+  });
+
+  test('count as waiting, once the post is unpublished, those on their way out in that language: none that is a draft, has no post, or has no file in it', () => {
+    assert.equal(waitingOnce(one, null), 1);
+    assert.equal(waitingOnce(two, 'en-GB'), 1);
+    assert.equal(waitingOnce(two, 'sv-SE'), 0);
+    const more = [
+      { id: 'a', languages: [file(null, 'held-back')] },
+      { id: 'b', languages: [file(null, 'being-published')] },
+      { id: 'c', languages: [file(null, 'failed')] },
+      { id: 'd', languages: [file(null, 'waiting-for-post')] },
+      { id: 'e', languages: [file(null, 'no-post')] },
+      { id: 'f', languages: [file(null, 'draft')] },
+    ];
+    assert.equal(waitingOnce(more, null), 4);
+    assert.equal(waitingOnce([], null), 0);
+  });
+});

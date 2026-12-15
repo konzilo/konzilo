@@ -1531,6 +1531,7 @@
   "form.moment": "Tidpunkt",
   "form.dateByMoment": "Datera posten till tidpunkten då versionen går ut",
   "form.comingVersion": "Kommande version",
+  "form.comingVersions": "Kommande versioner",
   "form.comingVersionsOf": "{type} (kommande versioner)",
   "form.zoneBrowser": "I webbläsarens tidszon, {zone}.",
   "form.zoneNotSite": "I webbläsarens tidszon, {zone}, som inte är webbplatsens, {site}.",
