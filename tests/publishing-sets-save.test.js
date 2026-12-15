@@ -38,6 +38,13 @@ describe('a save of a post\'s publishing set', () => {
     assert.equal(source.file().text, fileOf(['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], ['nnnnnnnnnnnn', 'rrrrrrrrrrrr']));
   });
 
+  // A set names a coming version by its own ID, as it names a post (ADR 0098).
+  test('keeps a member that is a coming version, whose source file is in the folder beside its type\'s collection, in a language\'s folder too', async () => {
+    const source = rulesForgejo({ path: PATH, text: fileOf(['cccccccccccc', 'rrrrrrrrrrrr'], ['dddddddddddd', 'gone00000000', 'ssssssssssss']), tree: ['articles/aaaaaaaaaaaa.md', 'articles/bbbbbbbbbbbb.md', 'articles-coming/cccccccccccc.md', 'pages-coming/sv-SE/dddddddddddd.md', 'articles/rrrrrrrrrrrr.md', 'articles/ssssssssssss.md'] });
+    await saveSetOf({ ...SOURCE, id: 'aaaaaaaaaaaa', added: ['bbbbbbbbbbbb'], known: ['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'rrrrrrrrrrrr', 'ssssssssssss'], message: 'm', ask: source.ask, pause });
+    assert.equal(source.file().text, fileOf(['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], ['cccccccccccc', 'rrrrrrrrrrrr'], ['dddddddddddd', 'ssssssssssss']));
+  });
+
   test('leaves out a member no source file is, in any language, a post deleted', async () => {
     const source = rulesForgejo({ path: PATH, text: fileOf(['aaaaaaaaaaaa', 'dddddddddddd', 'eeeeeeeeeeee', 'rrrrrrrrrrrr']), tree: ['articles/sv-SE/aaaaaaaaaaaa.md', 'articles/en-GB/eeeeeeeeeeee.md', 'articles/sv-SE/rrrrrrrrrrrr.md'] });
     await saveSetOf({ ...SOURCE, id: 'aaaaaaaaaaaa', removed: ['rrrrrrrrrrrr'], known: ['aaaaaaaaaaaa', 'rrrrrrrrrrrr'], message: 'm', ask: source.ask, pause });

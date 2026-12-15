@@ -15,6 +15,7 @@
 
 import { interfaceLanguageTag, labelIn, text } from '../catalogues.js';
 import { MOMENT_PARAMETER, momentKey, NOW } from '../cms/preview/paths.js';
+import { heldWords, holderWords } from '../cms/publishing/held.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from '../format/post-status.js';
 import { waitedFor } from '../trigger-words.js';
 
@@ -67,11 +68,11 @@ export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ 
     const words = tone === SCHEDULED && !about.at ? 'previewTab.toolbar.waits' : tone === SCHEDULED && about.assumed ? 'previewTab.toolbar.scheduledAssumed' : STATUSES[tone];
     says = text(language, words, { moment: MOMENT_PLACE });
     waitsFor = tone === SCHEDULED ? about.at ?? null : null;
-    // A member its publishing set holds back, with the member that holds it and why (ADR 0084).
+    // A member its publishing set holds back, with the member that holds it and why (ADR 0084), a
+    // coming version named by its post's title, as one (ADR 0098).
     if (about.heldBy) {
-      const { why, title, translation } = about.heldBy;
-      const holder = text(language, translation ? 'publishing.holderTranslation' : 'publishing.holder', { title });
-      const key = why === 'refused' ? 'publishing.heldRefused' : why === 'triggers' ? 'publishing.heldTriggers' : why === 'moment' && about.heldBy.at ? 'publishing.heldMoment' : 'publishing.heldDraft';
+      const holder = text(language, holderWords(about.heldBy), { title: about.heldBy.title });
+      const key = heldWords(about.heldBy);
       says = text(language, key, { holder, at: MOMENT_PLACE });
       waitsFor = key === 'publishing.heldMoment' ? about.heldBy.at : null;
     }

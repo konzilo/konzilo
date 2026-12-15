@@ -110,7 +110,7 @@ export function reckonTriggers(run) {
   if (waiting.length === 0) return;
   // What publishes nothing that counts: a post refused or gone, and, outside its own set, one
   // `run.excluded` names.
-  const counts = (post) => !post.gone && !run.refused.has(post.key);
+  const counts = (post) => !post.gone && !run.refused.has(post.key) && !run.versionRefusals.has(post.path);
   const wholeOf = new Map((run.wholes ?? []).flatMap((whole) => whole.map((post) => [post.key, whole])));
   const together = (a, b) => wholeOf.has(a.key) && wholeOf.get(a.key) === wholeOf.get(b.key);
   const moments = new Map();
@@ -118,6 +118,13 @@ export function reckonTriggers(run) {
     if (post.triggers || !counts(post)) continue;
     const moment = post.on ? publishedMoment(post, run) : post.waiting ?? null;
     if (moment) moments.set(post.key, moment);
+  }
+  // A coming version in a publishing set is due at its own moment, which the set's moment is
+  // reckoned from, and one still a draft has none.
+  for (const version of run.source.versions) {
+    if (version.triggers || !wholeOf.has(version.key)) continue;
+    const moment = version.on ? version.outAt ?? version.kept?.taken ?? run.nowText : version.waiting ?? null;
+    if (moment) moments.set(version.key, moment);
   }
   for (const post of waiting) {
     const held = releasedBefore(post, run);

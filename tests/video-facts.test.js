@@ -153,6 +153,50 @@ describe('a service that does not answer in time', () => {
   });
 });
 
+// ADR 0098: a coming version's videos go public with it, so their services are asked when it is
+// saved scheduled or published, as a post's are, and what they gave is kept by the version's file.
+describe('a coming version with a video', () => {
+  const VERSION = 'articles-coming/222222222222.md';
+  const MOMENT = '2026-11-10T08:00:00Z';
+  const coming = (body, fields = {}) => article(body, { versionOf: '111111111111', status: 'scheduled', moment: MOMENT, ...fields });
+  const files = { [PATH]: article('No film yet.'), [VERSION]: coming(`The film.\n\n${VIMEO}`) };
+  // A history of saves and builds, each at its moment, from the ledger the last left.
+  async function history(...steps) {
+    let ledger = null;
+    const builds = [];
+    for (const [given, now, answers] of steps) {
+      const stand = services(answers);
+      const asked = await askVideoFacts(videosToAsk({ files: asFiles(given), site, ledger }), { fetch: stand.fetch, timeLimit: 50 });
+      const result = run(given, site, { ledger, now: new Date(now), videos: (key) => asked.get(key) ?? null });
+      ledger = JSON.parse(written(result)['.post-ids.json']);
+      builds.push({ result, asked: stand.asked });
+    }
+    return builds;
+  }
+
+  test('is asked of its service once, when it is saved scheduled, and its post\'s content file holds what the service gave from the moment it goes out', async () => {
+    const [saved, again, out] = await history([files, '2026-11-03T12:00:00Z', { [VIMEO]: vimeoAnswer }], [files, '2026-11-04T12:00:00Z', {}], [files, '2026-11-10T08:00:20Z', {}]);
+    assert.equal(saved.asked.length, 1);
+    assert.equal(new URL(saved.asked[0]).searchParams.get('url'), VIMEO);
+    assert.equal(factsOf(saved.result), null, 'nothing of it is public while it waits');
+    assert.deepEqual(Object.keys(saved.result.ledger.videos), ['articles-coming/222222222222']);
+    assert.equal(saved.result.ledger.videos['articles-coming/222222222222'].source, sha256(files[VERSION]));
+    assert.deepEqual(again.asked, [], 'a build of it unchanged asks nothing');
+    assert.deepEqual(out.asked, []);
+    assert.deepEqual(factsOf(out.result).map(({ address, name }) => ({ address, name })), [{ address: VIMEO, name: 'The harbour at dusk' }]);
+    assert.deepEqual(out.result.refusals, []);
+    assert.deepEqual(videoWarnings(out.result), []);
+  });
+
+  test('that is a draft is not asked, and one whose service did not answer says so under its own path once it is out', async () => {
+    const [draft] = await history([{ [PATH]: files[PATH], [VERSION]: coming(VIMEO, { status: 'draft' }) }, '2026-11-03T12:00:00Z', { [VIMEO]: vimeoAnswer }]);
+    assert.deepEqual(draft.asked, []);
+    const [, out] = await history([files, '2026-11-03T12:00:00Z', { [VIMEO]: null }], [files, '2026-11-10T08:00:20Z', {}]);
+    assert.equal(factsOf(out.result), null);
+    assert.deepEqual(videoWarnings(out.result).map(({ file }) => file), [VERSION]);
+  });
+});
+
 describe('what a service answers', () => {
   test('a refusal, as for a private video or one that is gone, leaves the video out with no warning', async () => {
     for (const status of [401, 403, 404]) {

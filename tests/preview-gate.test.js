@@ -1006,6 +1006,17 @@ describe('the preview\'s gate', () => {
       assert.ok(shown.says.startsWith(text('sv', 'publishing.heldDraft', { holder: text('sv', 'publishing.holder', { title: 'Rapporten' }) })), shown.says);
     });
 
+    test('names a coming version that holds a post back by its post\'s title, as one, and says where it waits for its post (ADR 0098)', async () => {
+      const held = await as('code-writer');
+      const heldBy = { file: 'pages-coming/version.md', id: 'version', type: 'page', title: 'Erbjudandet', why: 'draft', at: null, versionOf: 'erbjudandet' };
+      built['/pressen/'] = { kind: 'post', file: 'pages/pressen.md', title: 'Pressen', status: 'published', at: null, refusals: [], heldBy };
+      const shown = await toolbarIn(await visit('/pressen/', held), '/pressen/');
+      assert.ok(shown.says.startsWith(text('sv', 'publishing.heldDraft', { holder: text('sv', 'publishing.holderVersion', { title: 'Erbjudandet' }) })), shown.says);
+      built['/pressen/'] = { ...built['/pressen/'], heldBy: { ...heldBy, why: 'post-unpublished' } };
+      const waits = await toolbarIn(await visit('/pressen/', held), '/pressen/');
+      assert.ok(waits.says.startsWith(text('sv', 'publishing.heldPost', { holder: text('sv', 'publishing.holderVersion', { title: 'Erbjudandet' }) })), waits.says);
+    });
+
     test('leads from a term\'s page to the term, and from a page of many posts or of settings to the editor\'s start, which it says is not edited in one place', async () => {
       const held = await as('code-writer');
       built['/topics/harbours/'] = { kind: 'term', file: 'topics/tttttttttttt.json', title: 'Hamnar', refusals: [] };

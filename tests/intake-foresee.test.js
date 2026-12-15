@@ -120,3 +120,35 @@ describe('a waiting post checked before its moment', () => {
     assert.deepEqual(foreseen({ 'articles/aaaaaaaaaaaa.md': draft(SOON), 'articles/bbbbbbbbbbbb.md': draft(undefined) }), {});
   });
 });
+
+describe('a waiting coming version checked before its moment (ADR 0098)', () => {
+  const page = 'articles/aaaaaaaaaaaa.md';
+  const version = 'articles-coming/cccccccccccc.md';
+  const press = 'articles/bbbbbbbbbbbb.md';
+  const together = { 'publishing-sets.json': { sets: [{ members: [{ post: 'cccccccccccc' }, { post: 'bbbbbbbbbbbb' }] }] } };
+  const coming = (fields = {}, body = 'Text.') => sourcePost({ title: 'The offer', slug: 'offer', status: 'scheduled', versionOf: 'aaaaaaaaaaaa', ...fields }, body);
+  const thePage = published({ title: 'The offer', slug: 'offer' });
+
+  test('is told what would refuse it at its moment, with its post replaced by it, under its own path, and its post is told nothing', () => {
+    const found = foreseen({ [page]: thePage, [version]: coming({ moment: SOON }, '::form{name="order"}') });
+    assert.deepEqual(Object.keys(found), [version]);
+    assert.deepEqual(summary(found[version]), [{ field: null, block: 'form', name: 'refusal.form-name', foreseen: true, at: SOON }]);
+  });
+
+  test('in a publishing set is checked at the set\'s moment, and is told of the new post that would be refused then', () => {
+    const found = foreseen({ ...together, [page]: thePage, [version]: coming({ moment: SOON }), [press]: scheduled(LATER, { title: 'The press release', slug: 'press' }, '::form{name="order"}') });
+    assert.deepEqual(Object.keys(found).sort(), [press, version].sort());
+    const [hold] = found[version];
+    assert.deepEqual({ hold: hold.hold, foreseen: hold.foreseen, at: hold.at, holder: hold.holder }, { hold: true, foreseen: true, at: LATER, holder: { file: press, title: 'The press release' } });
+    assert.deepEqual(hold.refusals.map(({ name }) => name), ['refusal.form-name']);
+  });
+
+  test('that would be refused at its set\'s moment shows on the new post as a foreseen hold, named by its post\'s title as a coming version', () => {
+    const found = foreseen({ ...together, [page]: thePage, [version]: coming({ moment: LATER, title: 'The offer, open' }, '::form{name="order"}'), [press]: scheduled(SOON, { title: 'The press release', slug: 'press' }) });
+    assert.deepEqual(summary(found[version]), [{ field: null, block: 'form', name: 'refusal.form-name', foreseen: true, at: LATER }]);
+    const [hold] = found[press];
+    assert.deepEqual({ hold: hold.hold, at: hold.at, holder: hold.holder }, { hold: true, at: LATER, holder: { file: version, title: 'The offer', versionOf: 'aaaaaaaaaaaa' } });
+    assert.equal(found[page], undefined);
+  });
+});
+
