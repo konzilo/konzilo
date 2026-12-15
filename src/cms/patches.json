@@ -444,9 +444,33 @@
     "replace": "pe=k(()=>B(le).creationDisabled&&!r().current?.konziloBegun)"
   },
   {
+    "module": "@sveltia/cms/npm/chunks/api-key-services-CWmKrOCo.js",
+    "why": "What the core does with the form an element is drawn in, beside what a field's own value can do (ADR 0098), begins with finding that form: it finds the form's draft where Sveltia keeps it, by Sveltia's own lookup from an element, iv, so that unpublishing a post can open its latest save in the form and a coming version can be begun from it. The other ways with the form follow, each beside what it calls, in `konziloForms`.",
+    "find": "iv=e=>{let t=e?.closest(`[${J_}]`);return t?Y_.get(t):void 0},",
+    "replace": "iv=e=>{let t=e?.closest(`[${J_}]`);return t?Y_.get(t):void 0},konziloStoreAt=Object.assign(globalThis.konziloForms??={},{storeAt:e=>iv(e)}),"
+  },
+  {
     "module": "@sveltia/cms/npm/index.js",
-    "why": "What the core does with the form an element is drawn in, beside what a field's own value can do (ADR 0098): it finds the form's draft where Sveltia keeps it, by Sveltia's own lookup, so that unpublishing a post can open its latest save in the form; it asks whether the form is older than its entry's latest save, by Sveltia's own check, before it unpublishes a post; it lets a form's draft backup go, where the form's unsaved changes went into a new coming version, and where one is left from an earlier beginning of a coming version of another post; it reads the backup kept for a form, and offers it over a form it has filled, where it is of the same post; and it takes back Sveltia's offer to restore a draft backup, where a new entry's form cannot be shown or is not yet filled. U1 stops a backup on its way, I1 deletes one, R1 names a draft's, z1 reads the one kept for a draft, hxe offers it, and H1 takes the offer back.",
-    "find": "H1=()=>(P1.current.show&&",
-    "replace": "konziloForms=(globalThis.konziloForms={storeAt:e=>Qne(e),olderThanLatest:e=>nSe(e),letBackupGo:async e=>{U1(),await I1(e.collectionName,R1(e))},backupOf:e=>z1(e),offerBackup:e=>hxe({draft:e}),unasked:()=>{H1()}}),H1=()=>(P1.current.show&&"
+    "why": "Before it unpublishes a post, the core asks whether the form is older than its entry's latest save, by Sveltia's own check, nSe, so that an unpublishing goes through the guard a save from the form does (ADR 0098, ADR 0073).",
+    "find": "nSe=async e=>{let{isNew:t,originalEntry:n}=e;",
+    "replace": "konziloOlder=Object.assign(globalThis.konziloForms??={},{olderThanLatest:e=>nSe(e)}),nSe=async e=>{let{isNew:t,originalEntry:n}=e;"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "The core lets a form's draft backup go, as Sveltia does when it opens the latest save in place of a form (ADR 0098): where the form's unsaved changes went into a new coming version, and where one is left from an earlier beginning of a coming version of another post. U1 stops a backup on its way, I1 deletes one, and R1 names a draft's, as the reload beside it calls them.",
+    "find": "return U1(),await I1(r,R1(n)),e0({entryDraft:e,collection:i,collectionFile:a,originalEntry:t,expanderStates:o})},",
+    "replace": "return U1(),await I1(r,R1(n)),e0({entryDraft:e,collection:i,collectionFile:a,originalEntry:t,expanderStates:o})},konziloLetGo=Object.assign(globalThis.konziloForms??={},{letBackupGo:async e=>{U1(),await I1(e.collectionName,R1(e))}}),"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "Where a coming version is begun, the core reads the draft backup kept for the new form, by Sveltia's own reading of it, z1, to tell whether it is of the same post, so that it lets it go or offers it (ADR 0098).",
+    "find": "z1=async e=>{let t=await L1(e.collectionName,R1(e)),",
+    "replace": "konziloBackupOf=Object.assign(globalThis.konziloForms??={},{backupOf:e=>z1(e)}),z1=async e=>{let t=await L1(e.collectionName,R1(e)),"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "Sveltia offers to restore a draft backup as it makes a form, before the core has filled a new coming version's (ADR 0098): the core takes the offer back, by H1, where a new entry's form cannot be shown or is not yet filled, and makes it over the form it has filled, by hxe, where the backup is of the same post.",
+    "find": "H1=()=>(P1.current.show&&(P1.current.show=!1,P1.current.resolve?.()),M1+=1,M1),hxe=async({draft:e})=>{let t=H1();",
+    "replace": "konziloOffers=Object.assign(globalThis.konziloForms??={},{offerBackup:e=>hxe({draft:e}),unasked:()=>{H1()}}),H1=()=>(P1.current.show&&(P1.current.show=!1,P1.current.resolve?.()),M1+=1,M1),hxe=async({draft:e})=>{let t=H1();"
   }
 ]
