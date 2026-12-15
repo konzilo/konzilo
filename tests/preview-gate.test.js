@@ -99,6 +99,11 @@ describe('the preview\'s gate', () => {
   let versions;
   let shownAt;
   let draftAt;
+  // The address a draft's page is answered with, and the source files the runner holds, one of
+  // which an address may ask for as its post (ADR 0098).
+  let draftAddress;
+  let sourceFiles;
+  const sceneOf = (moment, coming) => `${moment ?? 'now'}${coming === null ? '' : ` with ${coming}`}`;
   // What every moment's version is where `versions` names none: one of each test's own, since a
   // page drawn at a version is kept across tests.
   let base;
@@ -224,25 +229,27 @@ describe('the preview\'s gate', () => {
         take: async (draft) => {
           if (takeFails) throw new Error('broke');
           taken.push(draft);
-          return { address: '/a-page/', refusals: [], moment: draftAt };
+          return { address: draftAddress, refusals: [], moment: draftAt };
         },
         timeline: () => [{ at: null, posts: [] }, ...timeline],
         waiting: () => waiting,
         moment: (asked) => (Number.isNaN(Date.parse(asked)) ? null : timeline.filter(({ at }) => at <= asked).at(-1)?.at ?? null),
+        coming: (file) => (sourceFiles.includes(`${file}.md`) ? `${file}.md` : null),
         prepare: async (moment) => versions[moment ?? 'now'] ?? base,
         version: (moment) => versions[moment ?? 'now'] ?? base,
-        shows: (moment) => held === `${moment ?? 'now'}@${versions[moment ?? 'now'] ?? base}`,
-        show: async (moment) => {
-          shownAt.push(moment);
-          held = `${moment ?? 'now'}@${versions[moment ?? 'now'] ?? base}`;
+        shows: (moment, coming = null) => held === `${sceneOf(moment, coming)}@${versions[moment ?? 'now'] ?? base}`,
+        show: async (moment, coming = null) => {
+          shownAt.push(coming === null ? moment : [moment, coming]);
+          held = `${sceneOf(moment, coming)}@${versions[moment ?? 'now'] ?? base}`;
           return { changed: true };
         },
         refresh: async () => {
           refreshes += 1;
           if (refreshFails) throw new Error('the run broke');
         },
-        at: (path) => {
+        at: (path, moment, coming = null) => {
           if (readFails) throw new Error('the runner broke');
+          if (coming !== null && Object.hasOwn(built, `${path} with ${coming}`)) return built[`${path} with ${coming}`];
           return Object.hasOwn(built, path) ? built[path] : path === '/a-page/' ? A_POST : null;
         },
         notFoundAt: () => {
@@ -305,6 +312,8 @@ describe('the preview\'s gate', () => {
     versions = {};
     shownAt = [];
     draftAt = null;
+    draftAddress = '/a-page/';
+    sourceFiles = [];
   });
 
   const session = (authorization = WRITER, from = ADMIN) => fetch(`${origin}${SESSION_PATH}`, { method: 'POST', headers: { origin: from, authorization } });
@@ -1492,6 +1501,164 @@ describe('the preview\'s gate', () => {
     const { url, headers } = asked.at(-1);
     assert.equal(url, '/socket?token=abc');
     assert.equal(headers.cookie, undefined);
+  });
+
+  // A coming version (ADR 0098): an address names the one source file that is asked for as its
+  // post, `konzilo-version`, which the dev server is shown with, apart from the moment without it.
+  describe('a source file asked for as its post', () => {
+    const VERSION = 'articles-coming/cccccccccccc.md';
+    const NAMED = 'konzilo-version=articles-coming%2Fcccccccccccc';
+    const pause = () => new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    const shownText = (node) => [...node.childNodes].map((child) => (child.nodeType === 3 ? child.data : child.hidden ? '' : shownText(child))).join('');
+    const regionIn = async (answer, path) => {
+      const { window } = new JSDOM(await answer.text(), { url: `${PREVIEW}${path}`, runScripts: 'dangerously' });
+      return { window, region: window.document.querySelector('konzilo-preview-toolbar').shadowRoot.querySelector('[role="region"]') };
+    };
+    const as = async (code) => pairOf((await signInAs('/', code)).back, 'a_preview=');
+    const A_PAGE_POST = { kind: 'post', file: 'articles/aaaaaaaaaaaa.md', title: 'Erbjudandet', status: 'published', at: null, refusals: [] };
+    const listed = (shown = null) => [
+      { file: 'articles-coming/dddddddddddd.md', title: 'Erbjudandet öppnar', status: 'scheduled', at: '2026-12-24T09:00:00Z', shown: shown === 'scheduled' },
+      { file: VERSION, title: 'Erbjudandet, nytt', status: 'draft', at: null, shown: shown === 'draft' },
+    ];
+    const inStockholm = async (work) => {
+      const zone = process.env.TZ;
+      process.env.TZ = 'Europe/Stockholm';
+      try {
+        return await work();
+      } finally {
+        if (zone === undefined) delete process.env.TZ;
+        else process.env.TZ = zone;
+      }
+    };
+
+    test('is shown in a tab on the page whose address names it, which the dev server is not told', async () => {
+      const session = await as('code-writer');
+      sourceFiles = [VERSION];
+      const preparing = await visit(`/moment/?${NAMED}`, session);
+      assert.equal(preparing.status, 503, 'the folder shows now without it');
+      await pause();
+      const shown = await visit(`/moment/?${NAMED}`, session);
+      assert.equal(shown.status, 200);
+      assert.match(await shown.text(), new RegExp(`at now with ${VERSION}@`));
+      assert.equal(asked.at(-1).url, '/moment/');
+      assert.deepEqual(shownAt, [[null, VERSION]]);
+    });
+
+    test('is none where the address names a file the preview does not hold, or nothing that could be one', async () => {
+      const session = await as('code-writer');
+      sourceFiles = [VERSION];
+      for (const named of ['articles-coming%2Fnone', '..%2Fsettings', '%3Cb%3E', '']) {
+        const shown = await visit(`/moment/?konzilo-version=${named}`, session);
+        assert.match(await shown.text(), /at now@/, named);
+        assert.equal(asked.at(-1).url, '/moment/', named);
+      }
+      assert.deepEqual(shownAt, []);
+    });
+
+    test('is shown in a frame, which waits for it, at the moment its address names too', async () => {
+      await signedIn();
+      sourceFiles = [VERSION];
+      timeline = [{ at: '2099-01-01T00:00:00Z', posts: [] }];
+      const now = await visit(`/moment/?${NAMED}`, cookie, { 'sec-fetch-dest': 'iframe' });
+      assert.match(await now.text(), new RegExp(`at now with ${VERSION}@`));
+      const later = await visit(`/moment/?konzilo-moment=2099-01-01T00%3A00%3A00Z&${NAMED}`, cookie, { 'sec-fetch-dest': 'iframe' });
+      assert.match(await later.text(), new RegExp(`at 2099-01-01T00:00:00Z with ${VERSION}@`));
+      assert.equal(asked.at(-1).url, '/moment/');
+      assert.deepEqual(shownAt, [[null, VERSION], ['2099-01-01T00:00:00Z', VERSION]]);
+    });
+
+    test('a draft whose page\'s address names one is answered once the dev server shows it so', async () => {
+      await signedIn();
+      sourceFiles = [VERSION];
+      draftAddress = `/a-page/?${NAMED}`;
+      const answer = await draft({ path: VERSION, fields: { title: 'A' } });
+      assert.deepEqual(await answer.json(), { address: `/a-page/?${NAMED}`, refusals: [], moment: null });
+      assert.deepEqual(shownAt, [[null, VERSION]]);
+    });
+
+    test('where an address leads is asked with it shown', async () => {
+      await signedIn();
+      sourceFiles = [VERSION];
+      const answer = await fetch(`${origin}${WHERE_PATH}?to=${encodeURIComponent(`/chain/?${NAMED}`)}`, { headers: { origin: ADMIN, cookie } });
+      assert.deepEqual(await answer.json(), { status: 200, redirect: { status: 301, to: '/elsewhere/' }, loop: false });
+      assert.equal(asked[0].url, '/chain/');
+      assert.deepEqual(shownAt, [[null, VERSION]]);
+    });
+
+    test('a saved coming version\'s own address leads to its post\'s page with that version, at the moment it goes out', async () => {
+      const session = await as('code-writer');
+      postPages[VERSION] = { address: `/a-page/?${NAMED}`, moment: null, title: 'A page', refusals: [] };
+      postPages['articles-coming/sv/dddddddddddd.md'] = { address: '/a-page/?konzilo-version=articles-coming%2Fsv%2Fdddddddddddd', moment: '2099-01-01T00:00:00Z', title: 'A page', refusals: [] };
+      const now = await visit(postPageAddress(VERSION), session);
+      assert.equal(now.status, 303);
+      assert.equal(now.headers.get('location'), `/a-page/?${NAMED}&konzilo-moment=now`);
+      const ahead = await visit(postPageAddress('articles-coming/sv/dddddddddddd.md'), session);
+      assert.equal(ahead.headers.get('location'), '/a-page/?konzilo-version=articles-coming%2Fsv%2Fdddddddddddd&konzilo-moment=2099-01-01T00%3A00%3A00Z');
+    });
+
+    test('the toolbar says on a post\'s page that the post has coming versions, and lists them, each leading to the page with it', async () => {
+      const session = await as('code-writer');
+      built['/a-page/'] = { ...A_PAGE_POST, coming: listed() };
+      await inStockholm(async () => {
+        const { region } = await regionIn(await visit('/a-page/', session), '/a-page/');
+        assert.ok(shownText(region).trim().startsWith(text('sv', 'previewTab.toolbar.published')), shownText(region));
+        const list = region.querySelector('.coming ul');
+        assert.equal(region.querySelector(`#${list.getAttribute('aria-labelledby')}`).textContent, text('sv', 'previewTab.toolbar.coming'));
+        assert.deepEqual([...list.querySelectorAll('a')].map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('aria-current')]), [
+          ['24 december 2026 kl. 10:00 CET', postPageAddress('articles-coming/dddddddddddd.md'), null],
+          [text('sv', 'previewTab.toolbar.comingDraft', { title: 'Erbjudandet, nytt' }), postPageAddress(VERSION), null],
+        ]);
+        assert.equal(region.querySelector('a.edit').href, `${ADMIN}/#/collections/articles/entries/aaaaaaaaaaaa`);
+        assert.equal(region.querySelector('a.without'), null);
+      });
+    });
+
+    test('the toolbar says which coming version a page is shown with, with its status, leads to that version\'s form, and back to the page without one that was asked for', async () => {
+      const session = await as('code-writer');
+      sourceFiles = [VERSION];
+      held = `now with ${VERSION}@${base}`;
+      built[`/a-page/ with ${VERSION}`] = { ...A_PAGE_POST, coming: listed('draft') };
+      const path = `/a-page/?${NAMED}`;
+      const { region, window } = await regionIn(await visit(path, session), path);
+      assert.ok(shownText(region).trim().startsWith(text('sv', 'previewTab.toolbar.versionDraft')), shownText(region));
+      assert.equal(region.querySelector('.says').dataset.tone, 'draft');
+      assert.equal(region.querySelector('a.edit').href, `${ADMIN}/#/collections/articles-coming/entries/cccccccccccc`);
+      assert.deepEqual([...region.querySelectorAll('.coming ul a')].map((link) => link.getAttribute('aria-current')), [null, 'true']);
+      const without = region.querySelector('a.without');
+      assert.equal(without.textContent, text('sv', 'previewTab.toolbar.comingOff'));
+      assert.equal(without.getAttribute('href'), '/a-page/');
+      assert.equal(window.location.href, `${PREVIEW}${path}`, 'the address goes on naming it');
+      // At its moment a scheduled one is the post by itself, and the toolbar says so.
+      built['/a-page/'] = { ...A_PAGE_POST, coming: listed('scheduled') };
+      held = `now@${base}`;
+      await inStockholm(async () => {
+        const scheduled = await regionIn(await visit('/a-page/', session), '/a-page/');
+        assert.ok(shownText(scheduled.region).trim().startsWith(text('sv', 'previewTab.toolbar.versionScheduled', { moment: '24 december 2026 kl. 10:00 CET' })), shownText(scheduled.region));
+        assert.equal(scheduled.region.querySelector('a.edit').href, `${ADMIN}/#/collections/articles-coming/entries/dddddddddddd`);
+        assert.equal(scheduled.region.querySelector('a.without'), null);
+      });
+    });
+
+    test('a Reviewer sees the same list, and no link to a form', async () => {
+      const session = await as('code-reviewer');
+      built['/a-page/'] = { ...A_PAGE_POST, coming: listed() };
+      const { region } = await regionIn(await visit('/a-page/', session), '/a-page/');
+      assert.equal(region.querySelectorAll('.coming ul a').length, 2);
+      assert.equal(region.querySelector('a.edit'), null);
+    });
+
+    test('the toolbar names a coming version on the timeline, and one that waits off it, by its post\'s title, as a coming version', async () => {
+      const session = await as('code-writer');
+      timeline = [{ at: '2026-12-24T09:00:00Z', posts: [{ title: 'Jul', file: 'pages/jul.md' }, { title: 'Erbjudandet', file: VERSION, versionOf: 'aaaaaaaaaaaa' }] }];
+      waiting = [{ title: 'Erbjudandet', file: 'articles-coming/dddddddddddd.md', versionOf: 'aaaaaaaaaaaa', triggers: [[{ published: [[{ words: 'invigning' }]], since: '2026-11-01T00:00:00Z', happened: false }]] }];
+      await inStockholm(async () => {
+        const { region } = await regionIn(await visit('/a-page/', session), '/a-page/');
+        assert.deepEqual([...region.querySelector('select').options].map((option) => option.textContent), [text('sv', 'previewTab.toolbar.now'), '24 december 2026 kl. 10:00 CET: Jul, Erbjudandet (kommande version)']);
+        assert.deepEqual([...region.querySelectorAll('.waiting li')].map((item) => item.textContent), ['Den kommande versionen av ”Erbjudandet” publiceras när ett inlägg publiceras som har ”invigning” i sin titel']);
+      });
+    });
   });
 });
 

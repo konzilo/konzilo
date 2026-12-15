@@ -17,6 +17,11 @@
 // out. The dev server shows one moment at a time (stage.js): a page of another is answered as
 // it was last drawn, where nothing it shows has changed since, and else drawn once the dev server
 // shows it, a frame waiting for that and a tab told that its moment is being prepared.
+//
+// An address may name, beside its moment, the one source file that is asked for as its post,
+// `konzilo-version` (ADR 0098): a coming version, which the page is then shown with, as the pane
+// beside its form asks and a tab where it is chosen in the toolbar, or a post's own file. The dev
+// server shows a moment with it apart from the moment without it, and is told neither.
 
 import { createHash, randomBytes } from 'node:crypto';
 import { request } from 'node:http';
@@ -24,7 +29,7 @@ import { connect } from 'node:net';
 
 import { policySource } from '../local-names.js';
 import { atMoment } from '../cms/preview/client.js';
-import { DRAFT_PATH, HEALTH_PATH, MOMENT_PARAMETER, momentKey, NOW, POST_PAGE_PATH, SESSION_PATH, SIGN_IN_PATH, WAITS_LONG, WHERE_PATH } from '../cms/preview/paths.js';
+import { DRAFT_PATH, HEALTH_PATH, MOMENT_PARAMETER, momentKey, NOW, POST_PAGE_PATH, sceneKey, SESSION_PATH, SIGN_IN_PATH, VERSION_PARAMETER, WAITS_LONG, WHERE_PATH } from '../cms/preview/paths.js';
 import { cookieIn } from '../cookies.js';
 import { documentHeaders, documentOfAddress } from '../format/documents.js';
 import { accessTo, CREDENTIAL } from '../forgejo.js';
@@ -105,12 +110,18 @@ const MOMENT_VALUE = /^(?:now|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)$/;
 // A frame's request, which the pane makes, and which no sign-in can lead anywhere.
 const isFrame = (incoming) => incoming.method === 'GET' && incoming.headers['sec-fetch-dest'] === 'iframe';
 
-// The path a request asks the dev server for, without the moment its address names, and that
-// moment, or null.
-const momentIn = (url) => {
+// A source file as an address names the one asked for as its post: a post's or a coming version's,
+// without `.md`, in its language's folder on a site in several.
+const FILE_VALUE = /^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+){1,2}$/;
+
+// The path a request asks the dev server for, without the moment and the source file its address
+// names, that moment, or null, and that file, as it is named, or null.
+const sceneIn = (url) => {
   const asked = url.searchParams.get(MOMENT_PARAMETER);
+  const file = url.searchParams.get(VERSION_PARAMETER);
   url.searchParams.delete(MOMENT_PARAMETER);
-  return { path: `${url.pathname}${url.search}`, asked };
+  url.searchParams.delete(VERSION_PARAMETER);
+  return { path: `${url.pathname}${url.search}`, asked, file: FILE_VALUE.test(file ?? '') ? file : null };
 };
 
 async function bodyOf(incoming) {
@@ -212,15 +223,17 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     }
   };
 
-  // The moment asked for, as the timeline has it, and its run brought up to what is read: its
-  // version, or null where that breaks, which is told of.
-  const momentOf = async (asked) => {
+  // The moment asked for, as the timeline has it, the source file asked for as its post, `file`,
+  // as the runner holds it, and their run brought up to what is read: its version, or null where
+  // that breaks, which is told of.
+  const sceneOf = async (asked, file = null) => {
     const moment = runner.moment(asked);
+    const coming = file === null ? null : runner.coming(file);
     try {
-      return { moment, version: await runner.prepare(moment) };
+      return { moment, coming, version: await runner.prepare(moment, coming) };
     } catch (error) {
-      warn(`The preview could not prepare the site at ${momentKey(moment)}: ${error.message}`);
-      return { moment, version: null };
+      warn(`The preview could not prepare the site at ${sceneKey(moment, coming)}: ${error.message}`);
+      return { moment, coming, version: null };
     }
   };
 
@@ -335,8 +348,10 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     try {
       const shown = await runner.take(draft);
       await dev.ensure();
-      // Answered once the dev server shows the draft, at its moment.
-      await stage.at(shown.moment, async () => {});
+      // Answered once the dev server shows the draft, at its moment, with the file its page's
+      // address names asked for.
+      const { file } = shown.address === null ? { file: null } : sceneIn(new URL(shown.address, origin));
+      await stage.at(shown.moment, async () => {}, file === null ? null : runner.coming(file));
       return answer(outgoing, 200, shown, forTheEditor);
     } catch (error) {
       warn(`The preview broke: ${error.stack ?? error.message}`);
@@ -434,32 +449,32 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     return outgoing.end(incoming.method === 'HEAD' ? undefined : page);
   };
 
-  const drawnKey = (moment, version, path) => `${momentKey(moment)}\n${version}\n${path}`;
+  const drawnKey = (moment, coming, version, path) => `${sceneKey(moment, coming)}\n${version}\n${path}`;
   const keepDrawn = (key, page) => {
     drawn.delete(key);
     drawn.set(key, page);
     if (drawn.size > PAGES_KEPT) drawn.delete(drawn.keys().next().value);
   };
 
-  // A page at `moment`, as `version` of it is drawn: as it was drawn before where the dev server
-  // shows another moment, or else drawn now that it shows this one. `waits`: whether to wait for
-  // it to show this moment where it is not drawn yet; else null, for a page that says it is being
-  // prepared.
-  const pageAt = async (incoming, path, { moment, version, waits }) => {
-    const key = version === null ? null : drawnKey(moment, version, path);
-    if (key !== null && !stage.ready(moment) && drawn.has(key)) return drawn.get(key);
-    if (!waits && !stage.ready(moment)) {
-      stage.ask(moment);
+  // A page at `moment`, with `coming` asked for, as `version` of it is drawn: as it was drawn
+  // before where the dev server shows another moment, or else drawn now that it shows this one.
+  // `waits`: whether to wait for it to show this moment where it is not drawn yet; else null, for a
+  // page that says it is being prepared.
+  const pageAt = async (incoming, path, { moment, coming, version, waits }) => {
+    const key = version === null ? null : drawnKey(moment, coming, version, path);
+    if (key !== null && !stage.ready(moment, coming) && drawn.has(key)) return drawn.get(key);
+    if (!waits && !stage.ready(moment, coming)) {
+      stage.ask(moment, coming);
       return null;
     }
     return stage.at(moment, async () => {
       // Drawn from what the folder shows, which is this moment's latest version as it begins.
-      const shown = runner.version(moment);
+      const shown = runner.version(moment, coming);
       const page = await drawnBy(incoming, path);
       // A document, which may be large, is not kept: it is asked for again.
-      if (shown !== null && !page.stream) keepDrawn(drawnKey(moment, shown, path), page);
+      if (shown !== null && !page.stream) keepDrawn(drawnKey(moment, coming, shown, path), page);
       return page;
-    });
+    }, coming);
   };
 
   const answerAt = (path) => new Promise((resolve, reject) => {
@@ -505,8 +520,9 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       return answer(outgoing, 503, { message: 'The preview did not start.' }, forTheEditor);
     }
     try {
-      const { moment } = await momentOf(new URL(incoming.url, origin).searchParams.get('moment'));
-      return answer(outgoing, 200, await stage.at(moment, () => leadsFrom(`${path.pathname}${path.search}`)), forTheEditor);
+      const { path: from, file } = sceneIn(path);
+      const { moment, coming } = await sceneOf(new URL(incoming.url, origin).searchParams.get('moment'), file);
+      return answer(outgoing, 200, await stage.at(moment, () => leadsFrom(from), coming), forTheEditor);
     } catch {
       return answer(outgoing, 502, { message: 'The preview is not answering.' }, forTheEditor);
     }
@@ -521,19 +537,19 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     const began = performance.now();
     const url = new URL(incoming.url, origin);
     const { pathname } = url;
-    const { path, asked: named } = momentIn(url);
+    const { path, asked: named, file } = sceneIn(url);
     const kept = cookieIn(incoming, momentCookie);
     const asked = MOMENT_VALUE.test(named ?? '') ? named : MOMENT_VALUE.test(kept ?? '') ? kept : NOW;
     // A moment an address names is the tab's from now on.
     const more = asked !== named ? {} : { 'Set-Cookie': [`${momentCookie}=${named}`, 'Path=/', 'SameSite=Lax', ...(secure ? ['Secure'] : [])].join('; ') };
     await readSaved();
-    const { moment, version } = await momentOf(asked);
-    const about = builtOf(pathname, () => runner.at(pathname, moment));
+    const { moment, coming, version } = await sceneOf(asked, file);
+    const about = builtOf(pathname, () => runner.at(pathname, moment, coming));
     // The toolbar of the page the dev server answers with `status`: what it is built from, and
     // the 404 page's, the post an Admin chose for it, where nothing else answers, and the
     // timeline, with the moment shown.
     const toolbarFor = (status) => toolbarOf({
-      about: about ?? (NOT_FOUND.has(status) ? builtOf(pathname, () => runner.notFoundAt(pathname, moment)) : null),
+      about: about ?? (NOT_FOUND.has(status) ? builtOf(pathname, () => runner.notFoundAt(pathname, moment, coming)) : null),
       writes: held.writes,
       language,
       adminOrigin,
@@ -542,6 +558,8 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       moment,
       asked,
       cookie: { name: momentCookie, secure },
+      coming,
+      path,
     });
     if (about?.refusals.length > 0) return page(outgoing, 200, TAB_PAGES.postRefused, { values: { title: about.title }, items: about.refusals.map((one) => refusalIn(language, one)), toolbar: toolbarFor(200), headers: more });
     try {
@@ -550,8 +568,8 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       warn(`The preview did not start: ${error.message}`);
       return answer(outgoing, 503, { message: 'The preview did not start.' });
     }
-    const drawing = pageAt(incoming, path, { moment, version, waits: false });
-    const looked = `${held.key} ${momentKey(moment)} ${path}`;
+    const drawing = pageAt(incoming, path, { moment, coming, version, waits: false });
+    const looked = `${held.key} ${sceneKey(moment, coming)} ${path}`;
     for (const [one, at] of waitedOnce) if (at + WAITED_FOR <= now()) waitedOnce.delete(one);
     const waited = waitedOnce.delete(looked);
     const drawnPage = waited ? await drawing : await withinMoment(drawing, waitsLong - (performance.now() - began));
@@ -567,7 +585,9 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
 
   // A saved post's own address (POST_PAGE_PATH), in a tab: on to its page at the moment it goes
   // out, as what is saved stands, read first; its refusal, where the site cannot publish it and its
-  // page has no address at all; or a page that says the preview holds no such post.
+  // page has no address at all; or a page that says the preview holds no such post. A coming
+  // version's own address leads to its post's page with that version, which the address the runner
+  // gives names (ADR 0098).
   const toPostPage = async (incoming, outgoing) => {
     const below = new URL(incoming.url, origin).pathname.slice(POST_PAGE_PATH.length).replace(/\/$/, '').split('/');
     const missing = () => page(outgoing, 404, TAB_PAGES.postMissing);
@@ -588,16 +608,17 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     return missing();
   };
 
-  // A frame's page, the pane's, at the moment its address names, which it waits for, with what
+  // A frame's page, the pane's, at the moment its address names, with the source file it names
+  // asked for as its post, which it waits for, with what
   // marks its refused blocks: those the draft it is the page of has now, and those its pane tells
   // it later.
   const inFrame = async (incoming, outgoing) => {
     const url = new URL(incoming.url, origin);
     const { pathname } = url;
-    const { path, asked } = momentIn(url);
-    const { moment, version } = await momentOf(asked);
-    const drawnPage = await pageAt(incoming, path, { moment, version, waits: true });
-    return answerDrawn(incoming, outgoing, drawnPage, { marked: builtOf(pathname, () => runner.at(pathname, moment))?.marked, framed: true });
+    const { path, asked, file } = sceneIn(url);
+    const { moment, coming, version } = await sceneOf(asked, file);
+    const drawnPage = await pageAt(incoming, path, { moment, coming, version, waits: true });
+    return answerDrawn(incoming, outgoing, drawnPage, { marked: builtOf(pathname, () => runner.at(pathname, moment, coming))?.marked, framed: true });
   };
 
   return {
