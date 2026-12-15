@@ -1,9 +1,15 @@
 // The editor's one question in a dialog of its own, where Sveltia has none to ask with: before a
-// copy from another language writes over what a field holds (copy/register.js), and before a form
-// with unsaved changes is left for the live preview (preview/live-link-register.js). One dialog,
+// copy from another language writes over what a field holds (copy/register.js), before a form
+// with unsaved changes is left for the live preview (preview/live-link-register.js), and before a
+// post is unpublished (post-status/register.js). One dialog,
 // drawn in Sveltia's colours, so that it follows light and dark mode, its heading naming it and its
 // words describing it, each answer a button, where the focus starts on the one given, and Escape
 // answers none.
+//
+// A question with one choice to make among several, such as what a new coming version begins
+// from, is asked by choose(): the choices are radio buttons in a group named by its legend, one
+// chosen at first, where the focus starts, under them a button that leaves and one that goes on
+// with what is chosen, which Enter presses too, and Escape leaves.
 
 import { made, madeButton } from './elements.js';
 import './question.css';
@@ -49,5 +55,75 @@ export function ask({ title, words, answers }) {
     if (!dialog.isConnected) document.body.append(dialog);
     dialog.showModal();
     buttons[Math.max(0, answers.findIndex((one) => one.first))].focus();
+  });
+}
+
+let choice = null;
+
+/**
+ * Asks for one choice among several, and gives the value of the one chosen, or null where the
+ * dialog was left without one.
+ * @param {object} asked
+ * @param {string} asked.title what is asked
+ * @param {string} [asked.words] what it is about, where there is more to say
+ * @param {string} asked.legend what the choices are of, which names their group
+ * @param {Array<{ words: string, value: * }>} asked.choices the choices, in their order
+ * @param {*} asked.chosen the value of the one chosen at first
+ * @param {string} asked.go the words of the button that goes on with what is chosen
+ * @param {string} asked.cancel the words of the button that leaves
+ * @returns {Promise<*>}
+ */
+export function choose({ title, words = '', legend, choices, chosen, go, cancel }) {
+  choice?.remove();
+  const dialog = made('dialog', 'konzilo-question konzilo-choice');
+  choice = dialog;
+  dialog.setAttribute('aria-labelledby', 'konzilo-choice-heading');
+  made('h2', null, dialog, title).id = 'konzilo-choice-heading';
+  if (words !== '') {
+    made('p', null, dialog, words).id = 'konzilo-choice-words';
+    dialog.setAttribute('aria-describedby', 'konzilo-choice-words');
+  }
+  const form = made('form', null, dialog);
+  const group = made('fieldset', 'konzilo-choice-group', form);
+  made('legend', null, group, legend);
+  const radios = choices.map((one, at) => {
+    const label = made('label', 'konzilo-choice-one', group);
+    const radio = made('input', null, label);
+    radio.type = 'radio';
+    radio.name = 'konzilo-choice';
+    radio.value = String(at);
+    radio.checked = one.value === chosen;
+    made('span', null, label, one.words);
+    return radio;
+  });
+  if (!radios.some((radio) => radio.checked) && radios.length > 0) radios[0].checked = true;
+  const buttons = made('div', 'konzilo-question-actions', form);
+  return new Promise((answer) => {
+    let answered = false;
+    const done = (value) => {
+      if (answered) return;
+      answered = true;
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      answer(value);
+    };
+    madeButton('konzilo-question-button', cancel, buttons, () => done(null));
+    made('button', 'konzilo-question-button konzilo-choice-go', buttons, go).type = 'submit';
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const at = radios.findIndex((radio) => radio.checked);
+      done(at === -1 ? null : choices[at].value);
+    });
+    // Enter on a choice goes on with it in every engine, whichever of them submit a form from a
+    // radio button by themselves.
+    group.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      form.requestSubmit();
+    });
+    dialog.onclose = () => done(null);
+    document.body.append(dialog);
+    dialog.showModal();
+    radios.find((radio) => radio.checked)?.focus();
   });
 }

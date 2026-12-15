@@ -121,7 +121,7 @@ export function registerLock(CMS) {
     }
     const readOnly = keeper.readOnly();
     if (globalThis.konziloReadOnly) globalThis.konziloReadOnly.current = readOnly ? { form: state.form, mode: state.mode } : null;
-    setReadOnly(readOnly, { asked: state.mode === 'checking' });
+    setReadOnly(readOnly, { asked: state.mode === 'checking', why: state.mode });
     if (state.mode === 'asking') {
       ask({
         title: say('lock.heldTitle'),
@@ -231,6 +231,8 @@ export function registerLock(CMS) {
   // for the restore, as for a deletion from the list; what a page that saves outside a form asks
   // first, the refusal while an Admin's purge waits, runs or is unfinished (ADR 0078).
   // And what refuses a deletion before its lock, `check({ collection, forms })`, which gives the
-  // refusal's words, or nothing where the deletion may go on.
-  return { beforeRestoring: (form) => keeper.beforeRestoring(form), purgeRefusal: () => keeper.purgeRefusal(), checkBeforeDeleting: (check) => checks.push(check) };
+  // refusal's words, or nothing where the deletion may go on. And what a save of the open form's
+  // entry made outside Sveltia's own asks first, as unpublishing its post (ADR 0098): the refusal
+  // where this tab no longer holds the form's lock, by its name and values, else null.
+  return { beforeRestoring: (form) => keeper.beforeRestoring(form), beforeSave: () => keeper.beforeSave(), purgeRefusal: () => keeper.purgeRefusal(), checkBeforeDeleting: (check) => checks.push(check) };
 }

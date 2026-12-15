@@ -26,6 +26,7 @@ import { registerPostsField } from './posts/register.js';
 import { registerParts } from './parts/register.js';
 import { registerSchedule } from './schedule/register.js';
 import { registerComingVersion } from './coming-version/register.js';
+import { registerPostStatus } from './post-status/register.js';
 import { registerPublishingSets } from './publishing-sets/register.js';
 import { registerStructureField } from './structure/register.js';
 import { registerPublishing } from './publishing/register.js';
@@ -154,6 +155,8 @@ function start() {
   registerSchedule(CMS, config, { timeZone: konzilo.timeZone });
   // After the schedule's check at Save, which holds a coming version's moment ahead (ADR 0098).
   registerComingVersion(CMS, config);
+  // How a post stands in its form, its coming versions under it, and what begins one (ADR 0098).
+  registerPostStatus(CMS, config, { lock });
   registerPublishingSets(CMS, config);
   registerImageField(CMS, config);
   registerDocumentLibrary(CMS, config, { lock });

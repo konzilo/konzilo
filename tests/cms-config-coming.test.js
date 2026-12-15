@@ -143,3 +143,52 @@ describe('the form of a coming version', () => {
     for (const format of Object.keys(config.konzilo.groups)) assert.deepEqual(config.konzilo.groups[format]['group-status'], ['status', 'date', 'triggers', 'publishedWith', 'moment', 'dateByMoment'], format);
   });
 });
+
+// What a post's form holds of its coming versions (ADR 0098): the field type of the status, which
+// draws a published post's as one line with its acts, and the list of the post's coming versions
+// under the status group.
+describe('a post\'s form, for its coming versions', () => {
+  test('draws the status with the core\'s own field, which keeps the three choices and knows the collection of the type\'s coming versions', () => {
+    const status = group(collection('articles').fields, 'group-status').fields[0];
+    assert.equal(status.widget, 'konzilo-status');
+    assert.deepEqual(status.options, [{ value: 'draft', label: 'Draft' }, { value: 'scheduled', label: 'Scheduled' }, { value: 'published', label: 'Published' }]);
+    assert.equal(status.default, 'draft');
+    assert.equal(status.versions, 'articles-coming');
+    assert.equal(status.address, true);
+  });
+
+  test('says of a type with no address that its posts have no page', () => {
+    const own = declared();
+    own.types.note = { label: 'Note', plural: 'Notes', collection: 'notes', elements: ['paragraph'] };
+    const made = cmsConfig(siteDescription(own), place);
+    assert.equal(group(collection('notes', made).fields, 'group-status').fields[0].address, false);
+  });
+
+  test('draws a coming version\'s status with the same field, in the form of the versions\' own collection', () => {
+    const status = group(collection('pages-coming').fields, 'group-status').fields[0];
+    assert.equal(status.widget, 'konzilo-status');
+    assert.equal(status.versions, 'pages-coming');
+  });
+
+  test('lists the post\'s coming versions under the status, in a field that writes nothing to the post\'s file', () => {
+    for (const name of ['articles', 'pages', 'canvases']) {
+      const names = shape(name);
+      const at = names.findIndex((one) => Array.isArray(one) && one[0] === 'group-status');
+      assert.equal(names[at + 1], 'konzilo-coming-versions', name);
+      assert.deepEqual(collection(name).fields.find((one) => one.name === 'konzilo-coming-versions'), { name: 'konzilo-coming-versions', label: 'Coming versions', widget: 'konzilo-coming-versions', required: false, posts: name, versions: `${name}-coming` });
+    }
+    const swedish = cmsConfig(siteDescription(declared()), { ...place, language: 'sv' });
+    assert.equal(collection('articles', swedish).fields.find((one) => one.name === 'konzilo-coming-versions').label, 'Kommande versioner');
+  });
+
+  test('lists them under the publishing set on a site in several languages, the same field in every language\'s pane', () => {
+    const names = collection('articles', inTwo).fields.map((one) => one.name);
+    assert.deepEqual(names.slice(1, 4), ['group-status', 'group-set', 'konzilo-coming-versions']);
+    assert.equal(collection('articles', inTwo).fields.find((one) => one.name === 'konzilo-coming-versions').i18n, 'duplicate');
+  });
+
+  test('gives a coming version\'s own form no such list', () => {
+    assert.ok(!shape('articles-coming').includes('konzilo-coming-versions'));
+  });
+});
+

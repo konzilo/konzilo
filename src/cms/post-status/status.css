@@ -1,0 +1,14 @@
+/* How a post stands, in its form (register.js), in Sveltia's colours, so that it follows light and
+   dark mode: the line of a published post with its acts in a row under it, what an act that was
+   refused says, in Sveltia's colour of an error, and the list of a post's coming versions, each on
+   a line, with who saved it last after it in the colour of a hint. */
+.konzilo-status-line { font-weight: var(--sui-font-weight-bold, 600); }
+.konzilo-status-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
+.konzilo-status-acts .konzilo-part-button:disabled { opacity: 0.5; cursor: default; }
+.konzilo-status-refusal { margin: 8px 0 0; color: var(--sui-error-foreground-color, #cf222e); font-size: var(--sui-font-size-small); line-height: var(--sui-line-height-compact); }
+/* What is said to a screen reader alone. */
+.konzilo-status-said { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.konzilo-coming-versions-list { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; padding: 0; list-style: none; font: 14px/1.4 system-ui, sans-serif; overflow-wrap: anywhere; }
+.konzilo-coming-versions-saved { color: var(--sui-tertiary-foreground-color, var(--sui-secondary-foreground-color)); }
+/* The list takes no room in the form of a post that has none to show. */
+section.field[data-field-type='konzilo-coming-versions']:not(:has(.konzilo-coming-versions)) { display: none; }

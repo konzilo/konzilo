@@ -1,8 +1,8 @@
 // The fields above a post's body that ask the service before they can say what they hold, in real
 // Sveltia on its test repository, with no Compose, in the three browser engines: *Published with*
 // (ADR 0084), *Share links* (ADR 0032) and, on a type of the site's own, *Publishing* (ADR 0031).
-// With the publish status, the file of publishing sets, the post's share links and the form's lock
-// each answered late, a saved post's form shows each field in its place from its first drawing,
+// With the publish status, the file of publishing sets, the post's share links, its coming versions
+// (ADR 0098) and the form's lock each answered late, a saved post's form shows each field in its place from its first drawing,
 // with a line that says it is reading, its controls switched off, and marked busy; each field
 // keeps the room it is first drawn in until all have read, and in a form whose other fields take
 // their room at once the body's field stands in one place in it; and a form drawn anew by a choice
@@ -121,11 +121,12 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       cancelAnimationFrame(window.bodyWatched.next);
       return window.bodyWatched;
     });
-    // The three fields each kept the room they were first drawn in; `whole`: and the body's field
+    // The three fields each kept the room they were first drawn in, and so did the status and the
+    // list of the post's coming versions, which a published post's form shows (ADR 0098); `whole`: and the body's field
     // stood in one place in the form, in a form whose other fields take their room at once, which
     // an article's do not: its image's, its terms' and its standfirst's take theirs a frame or
     // more after the form is drawn, whatever the service answers.
-    const THREE = ['group-status.publishedWith', 'konzilo-shares', 'publishing'];
+    const THREE = ['group-status.publishedWith', 'konzilo-shares', 'publishing', 'group-status.status', 'konzilo-coming-versions'];
     const stoodStill = async ({ whole = false } = {}) => {
       const { places, tops, changed, frames } = await bodyWatched();
       const told = `the top of the body's field stood at ${places.join(', then ')} in the form, and at ${tops.join(', then ')} in the window; above it changed ${changed.map(({ path, was, is, frame }) => `${path} from ${was} to ${is} in frame ${frame}`).join('; ') || 'no field'}`;
@@ -177,6 +178,8 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const origin = new URL(page.url()).origin;
       await context.route('**/_konzilo/status', (route) => answered(route, 'the status', { json: { posts: service.posts, others: { refusals: [], warnings: [] }, reason: null, at: '2026-12-01T12:00:00Z' } }));
       await context.route((url) => url.pathname === '/_konzilo/shares', (route) => answered(route, 'the links', { json: NO_SHARES }));
+      // A site with no coming version.
+      await context.route((url) => url.pathname === '/_konzilo/coming-versions', (route) => answered(route, 'the versions', { json: { versions: [] } }));
       // A form's lock, which the tab is given.
       await context.route((url) => url.pathname.startsWith('/_konzilo/locks/'), (route) => (route.request().method() === 'PUT'
         ? answered(route, 'the lock', { json: { since: '2026-12-01T12:00:00Z' } }, { always: true })
@@ -322,7 +325,14 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await open('pages', id);
 
       await set().getByText('Reading the publishing set…').waitFor();
-      assert.deepEqual(await busy(), ['group-status.publishedWith']);
+      // The list of its coming versions reads too, in the room of the line that says it has none,
+      // under the line of its status, whose acts stand switched off until the lock is answered for.
+      const versions = page.locator('section.field:not([data-left])[data-key-path="konzilo-coming-versions"]');
+      await versions.getByText('Reading the coming versions…').waitFor();
+      assert.deepEqual((await busy()).sort(), ['group-status.publishedWith', 'konzilo-coming-versions']);
+      assert.equal(await versions.locator('[aria-live], [role="status"], [role="alert"]').count(), 0, 'its reading line is no live region');
+      const acts = fieldAt('group-status.status').getByRole('button');
+      assert.deepEqual(await acts.evaluateAll((all) => all.map((one) => [one.textContent, one.disabled])), [['New coming version', true], ['Unpublish', true]]);
       assert.equal(await set().getByRole('combobox').count(), 0, 'it offers nothing');
       // A published post's links need no reading.
       await links().getByText('A published post is shared by its address on the site.').waitFor();
@@ -331,6 +341,9 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await noneBusy();
       await set().getByText(FREE).waitFor();
       assert.equal(await set().getByRole('combobox').count(), 0);
+      await versions.getByText('This post has no coming version.').waitFor();
+      await fieldAt('group-status.status').locator('button:enabled').first().waitFor();
+      assert.deepEqual(await acts.evaluateAll((all) => all.map((one) => [one.textContent, one.disabled])), [['New coming version', false], ['Unpublish', false]]);
       await stoodStill({ whole: true });
     });
 

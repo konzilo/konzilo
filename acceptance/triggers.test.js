@@ -354,7 +354,6 @@ describe('each translation\'s own status, date and triggers in Sveltia, on a sit
       // The Swedish waits for the English programme, which waits for the English opening night: no
       // cycle, since each counts posts in its own language.
       await waitsFor('sv_SE', 'programme');
-      await statusIs('en_GB', 'Published');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await page.getByText('Entry saved.').first().waitFor();
       // The English waits for the English programme: a cycle in English, named by its language.
