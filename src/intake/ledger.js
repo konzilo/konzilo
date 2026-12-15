@@ -18,11 +18,16 @@
 // members, the set's moment, which dates it, and its own moment then, while it is the same; and
 // `sets` holds the publishing sets last taken from the source, which stand while the file is
 // refused (ADR 0084). `videos`, by a post's key, what its videos' services said of them for its
-// source file, { source, videos }, where it has any (videos.js, ADR 0090).
+// source file, { source, videos }, where it has any (videos.js, ADR 0090). `versions`, by a coming
+// version's file's path without its extension, what it was seen waiting for and the moment it went
+// out, while its file stands (coming-versions.js, ADR 0098); a post written from a coming version
+// keeps its own entry, with its own source file's hash, and one the version dated by the moment it
+// went out names that moment and the date it had before, as `versionDate`.
 
 import { isObject } from '../checks.js';
 import { documentAddress, documentOfName } from '../format/documents.js';
 import { isSource, keyOf, sameRemoval } from '../format/redirects.js';
+import { versionsLedger } from './coming-versions.js';
 import { entriesLedger } from './source-accounts.js';
 import { slugIn, termLedgerKey } from './terms.js';
 import { videosLedger } from './videos.js';
@@ -39,6 +44,7 @@ export function normalLedger(given) {
     awaited: isObject(given.awaited) ? given.awaited : empty.awaited,
     ...(isObject(given.released) ? { released: given.released } : {}),
     ...(Array.isArray(given.sets) ? { sets: given.sets.filter((set) => Array.isArray(set) && set.every((id) => typeof id === 'string')) } : {}),
+    ...(isObject(given.versions) ? { versions: given.versions } : {}),
     terms: isObject(given.terms) ? given.terms : empty.terms,
     ...(isObject(given.documents) ? { documents: given.documents } : {}),
     ...(isObject(given.entries) ? { entries: given.entries } : {}),
@@ -156,13 +162,16 @@ export function nextLedger(run, settings, datasets = {}) {
         address,
         addresses,
         title: post.title,
-        source: post.hash,
+        // The post's own file's, also while the post is read from its coming version, so that who
+        // changed that file last is held to what was last accepted of it.
+        source: (post.own ?? post).hash,
         published: post.written.published,
         taken: post.written.taken,
         modified: post.written.modified,
         names: namesOf({ ...post.written, termPaths }),
         ...(previous?.released ? { released: previous.released } : {}),
         ...(post.setAt ? { publishedWith: { posts: post.publishedWith, at: post.setAt, own: post.ownAt } } : previous?.publishedWith ? { publishedWith: previous.publishedWith } : {}),
+        ...versionDateOf(post, previous),
         // A post made from a feed's item, which only the feed reader changes (ADR 0079).
         ...(post.written.fromFeed ? { fromFeed: true } : {}),
         // A post made from a data source, by the source's name, which only its account changes.
@@ -205,12 +214,14 @@ export function nextLedger(run, settings, datasets = {}) {
   // that goes out now.
   const released = Object.fromEntries(source.posts
     .filter((post) => post.triggers && (post.out || (post.on && !run.refused.has(post.key))))
-    .map((post) => [post.key, { triggers: post.triggersKey, at: post.out ?? post.dated }]));
+    .map((post) => [post.key, { triggers: post.triggersKey, at: post.out ?? (post.own ? post.own.dated : post.dated) }]));
+  const versions = versionsLedger(run);
   return {
     posts: sortedKeys(posts),
     awaited: sortedKeys(awaited),
     ...(Object.keys(released).length > 0 ? { released: sortedKeys(released) } : {}),
     ...(run.idSets?.length > 0 ? { sets: run.idSets } : {}),
+    ...(Object.keys(versions).length > 0 ? { versions } : {}),
     terms: sortedKeys(terms),
     ...(Object.keys(documents).length > 0 ? { documents: sortedKeys(documents) } : {}),
     ...(Object.keys(entries).length > 0 ? { entries: sortedKeys(entries) } : {}),
@@ -251,6 +262,18 @@ export function documentsLedger(run) {
   const liveAt = new Map([...live].map(([id, address]) => [address, id]));
   for (const [id, entry] of Object.entries(documents)) documents[id] = { ...entry, addresses: entry.addresses.filter((address) => (liveAt.get(address) ?? id) === id) };
   return documents;
+}
+
+// What a post's entry keeps of the date a coming version gave it, `versionDate`, { at, before }:
+// the moment the version went out, which dated the post, and the date the post had before, by which
+// a trigger of another post still counts its publishing (triggers.js). Kept while the post's date
+// stays that moment, as it does once the version's content is the post's own file's.
+function versionDateOf(post, previous) {
+  const { date } = post.written;
+  if (date === undefined) return {};
+  if (post.versionDated) return { versionDate: { at: date, before: post.own.published } };
+  const kept = previous?.versionDate;
+  return kept && kept.at === date ? { versionDate: kept } : {};
 }
 
 const refusedFile = (run, path) => run.refusals.some((refusal) => refusal.file === path);

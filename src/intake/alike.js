@@ -18,13 +18,21 @@ import { say } from './words.js';
 // reason }, which its content file's warnings take.
 export function alignTranslations(run) {
   if (!run.several) return;
+  alignAmong(run.source.posts, translationSetOf);
+  // A coming version's languages, its files under one ID in its type's folder of them, are aligned
+  // among themselves, as those of a whole post of its own (ADR 0098).
+  alignAmong(run.source.versions, (version) => `${version.type.name}\n${version.id}`);
+}
+
+// Aligns the translations of each set, `setOf(post)` naming a post's.
+function alignAmong(posts, setOf) {
   const mains = new Map();
-  for (const post of run.source.posts) {
-    if (post.language?.main && !post.gone && !post.unreadable && !mains.has(translationSetOf(post))) mains.set(translationSetOf(post), post);
+  for (const post of posts) {
+    if (post.language?.main && !post.gone && !post.unreadable && !mains.has(setOf(post))) mains.set(setOf(post), post);
   }
-  for (const post of run.source.posts) {
+  for (const post of posts) {
     if (post.gone || post.unreadable || !post.language || post.language.main) continue;
-    const main = mains.get(translationSetOf(post));
+    const main = mains.get(setOf(post));
     if (!main || main.type.name !== post.type.name) continue;
     const fields = { ...post.fields };
     const warnings = [];

@@ -351,6 +351,17 @@ const cases = {
   }, { post: true, values: { address: 'https://vimeo.com/76979871', service: 'Vimeo' } }, 'warning'],
   'feed-dropped': [() => onePost({ feed: { item: 'release-1', version: 'v', dropped: ['table', 'quote'] } }, 'Text.'), { post: true }, 'warning'],
   'triggers-passed': [() => onePost({ status: 'scheduled', triggers: [[{ moment: '2026-10-01T00:00:00Z' }], [{ moment: '2026-10-02T00:00:00Z' }]] }), { post: true, field: 'triggers' }, 'warning'],
+  // A coming version's own (ADR 0098), each under the version's file.
+  'scheduled-moment': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article(), 'articles-coming/cccccccccccc.md': article({ versionOf: 'aaaaaaaaaaaa', status: 'scheduled' }) }), { file: 'articles-coming/cccccccccccc.md', field: 'status' }],
+  'triggers-moment': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article(), 'articles-coming/cccccccccccc.md': article({ versionOf: 'aaaaaaaaaaaa', status: 'scheduled', moment: '2026-12-01T00:00:00Z', triggers: [[{ moment: '2026-12-01T00:00:00Z' }], [{ moment: '2026-12-02T00:00:00Z' }]] }) }), { file: 'articles-coming/cccccccccccc.md', field: 'triggers' }],
+  'version-post-made': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({ feed: { item: 'release-1', version: 'v' } }, 'Text.'), 'articles-coming/cccccccccccc.md': article({ versionOf: 'aaaaaaaaaaaa' }) }), { file: 'articles-coming/cccccccccccc.md', values: { title: 'An article' } }],
+  'admin-legal-version': [() => withFiles({
+    'settings.json': { ...settled, legalPages: { privacyPolicy: 'cccccccccccc' } },
+    ...Object.fromEntries([pagePost('cccccccccccc', { slug: 'privacy' })]),
+    'pages-coming/dddddddddddd.md': sourcePost({ title: 'Privacy', slug: 'privacy', versionOf: 'cccccccccccc', status: 'draft' }),
+  }, { changes: { 'pages-coming/dddddddddddd.md': { by: 'editor@example.com', admin: false } } }), { file: 'pages-coming/dddddddddddd.md', values: { by: 'editor@example.com' } }],
+  'version-passed': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article(), 'articles-coming/cccccccccccc.md': article({ versionOf: 'aaaaaaaaaaaa', status: 'scheduled', moment: '2026-01-01T00:00:00Z' }) }), { file: 'articles-coming/cccccccccccc.md', field: 'moment' }, 'warning'],
+  'version-triggers-passed': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article(), 'articles-coming/cccccccccccc.md': article({ versionOf: 'aaaaaaaaaaaa', status: 'scheduled', triggers: [[{ moment: '2026-10-01T00:00:00Z' }], [{ moment: '2026-10-02T00:00:00Z' }]] }) }), { file: 'articles-coming/cccccccccccc.md', field: 'triggers' }, 'warning'],
   'language-folder': [() => run({
     'articles/sv-SE/aaaaaaaaaaaa.md': article({}, 'Text.'),
     'articles/de-DE/bbbbbbbbbbbb.md': article({ slug: 'annat' }, 'Text.'),

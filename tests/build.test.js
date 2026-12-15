@@ -317,6 +317,32 @@ describe('a build', () => {
     assert.equal(statusOf(site, 'articles/aaaaaaaaaaaa.md').stillShown, false);
   });
 
+  test('records each coming version\'s file under its own path, with its state, its moment and the post it names (ADR 0098)', async () => {
+    const version = (fields, body) => post('first', { versionOf: 'aaaaaaaaaaaa', ...fields }, body);
+    const site = newSite({
+      'articles/aaaaaaaaaaaa.md': post('first'),
+      'articles-coming/cccccccccccc.md': version({ status: 'scheduled', moment: '2999-01-01T10:00:00Z' }),
+      'articles-coming/dddddddddddd.md': version({ status: 'published' }, 'As it reads from now on.'),
+      'articles-coming/eeeeeeeeeeee.md': version({ status: 'published', versionOf: 'ffffffffffff' }),
+    });
+    const record = await site.build()();
+    assert.equal(record.next, '2999-01-01T10:00:00Z');
+    const recorded = (file) => {
+      const { id, state, at, versionOf, why } = record.posts[file];
+      return { id, state, at, versionOf, why };
+    };
+    assert.deepEqual(recorded('articles-coming/cccccccccccc.md'), { id: 'cccccccccccc', state: 'waiting', at: '2999-01-01T10:00:00Z', versionOf: 'aaaaaaaaaaaa', why: undefined });
+    assert.deepEqual(recorded('articles-coming/dddddddddddd.md'), { id: 'dddddddddddd', state: 'live', at: null, versionOf: 'aaaaaaaaaaaa', why: undefined });
+    assert.deepEqual(recorded('articles-coming/eeeeeeeeeeee.md'), { id: 'eeeeeeeeeeee', state: 'off', at: null, versionOf: 'ffffffffffff', why: 'no-post' });
+    assert.match(record.posts['articles-coming/dddddddddddd.md'].out, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/, 'the moment it went out, that of the build that first took it as published');
+    assert.equal(record.posts['articles-coming/cccccccccccc.md'].version, site.version('articles-coming/cccccccccccc.md'));
+    assert.deepEqual({ state: record.posts['articles/aaaaaaaaaaaa.md'].state, versionOf: record.posts['articles/aaaaaaaaaaaa.md'].versionOf }, { state: 'live', versionOf: undefined });
+    assert.match(readFileSync(join(site.siteFolder, 'content/articles/first.md'), 'utf8'), /\nAs it reads from now on\.\n$/);
+    assert.deepEqual(readdirSync(join(site.siteFolder, 'content')).filter((name) => name.startsWith('articles')), ['articles'], 'a coming version has no content file of its own');
+    assert.equal(statusOf(site, 'articles-coming/cccccccccccc.md').status, 'scheduled');
+    assert.equal(statusOf(site, 'articles-coming/dddddddddddd.md').status, 'live');
+  });
+
   test('keeps a post that waits for another\'s publishing scheduled, with its triggers, and takes it in the build that publishes one', async () => {
     const triggers = [[{ published: [[{ words: 'launch' }]], since: '2026-01-01T00:00:00Z' }]];
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('waiting', { status: 'scheduled', triggers }) });

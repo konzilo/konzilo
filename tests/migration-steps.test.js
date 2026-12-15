@@ -71,6 +71,24 @@ describe('a site\'s migration steps', () => {
     assert.deepEqual(result.changed[0].by, ['0001-rename-summary']);
   });
 
+  test('a step for a type\'s posts is given the type\'s coming versions too, each as a post of the type', async () => {
+    const result = await forward({
+      '0001-rename-summary.js': `export const posts = {
+        article: (post) => {
+          const { summary, ...data } = post.data;
+          return summary === undefined ? post : { ...post, data: { ...data, standfirst: summary } };
+        },
+      };`,
+    }, [
+      { path: 'articles-coming/en-GB/v1.md', text: article({ status: 'scheduled', versionOf: 'a1', moment: '2027-01-01T08:00:00Z', summary: 'The lamps are lit again.' }) },
+      { path: 'pages-coming/en-GB/v2.md', text: article({ versionOf: 'p1', summary: 'A page\'s keeps it.' }) },
+    ]);
+    assert.deepEqual(result.changed.map(({ path }) => path), ['articles-coming/en-GB/v1.md']);
+    assert.match(result.changed[0].text, /^standfirst: The lamps are lit again\.$/m);
+    assert.match(result.changed[0].text, /^versionOf: "a1"$/m);
+    assert.match(result.changed[0].text, /^moment: 2027-01-01T08:00:00Z$/m);
+  });
+
   test('a step that splits one field in two, and one that computes a value, run after it in their numbers\' order', async () => {
     const result = await forward({
       '0002-reading-time.js': `export const posts = {

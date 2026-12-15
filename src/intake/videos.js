@@ -162,11 +162,12 @@ export function videoFactsOf(post, run, published) {
 }
 
 // What the ledger keeps of the posts' videos, by their keys, sorted: each post in source that has
-// any, as this run took it.
+// any, as this run took it, for a post read from its coming version what is kept for the post's own
+// source file (ADR 0098).
 export function videosLedger(run) {
   const entries = run.source.posts
     .filter((post) => !post.gone)
-    .map((post) => [post.key, keptVideos(post, run)])
+    .map((post) => [post.key, keptVideos(post.own ? { key: post.key, hash: post.own.hash } : post, run)])
     .filter(([, kept]) => kept !== null && Object.keys(kept.videos ?? {}).length > 0);
   return Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }

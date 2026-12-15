@@ -47,6 +47,11 @@ function postsFrom(report, versions) {
     // frees it of every set (ADR 0084).
     ...(post.heldBy ? { heldBy: post.heldBy } : {}),
     ...(post.wentOut ? { wentOut: true } : {}),
+    // A coming version's file: the ID of the post it names, why it waits or is off, where it has a
+    // reason of its own, and the moment it went out, once it has (ADR 0098).
+    ...(post.versionOf !== undefined ? { versionOf: post.versionOf } : {}),
+    ...(post.why ? { why: post.why } : {}),
+    ...(post.out ? { out: post.out } : {}),
     // A scheduled post's triggers and its terms, which the editor's check at Save looks for a
     // cycle among (ADR 0076).
     ...(post.triggers ? { triggers: post.triggers, terms: post.terms ?? [] } : {}),

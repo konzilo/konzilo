@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { parse, YAMLParseError } from 'yaml';
 import { isObject } from '../checks.js';
+import { comingFolder } from '../format/coming-version.js';
 import { DOCUMENT_LIBRARY_FOLDER } from '../format/documents.js';
 import { PUBLISHING_SETS_FILE } from '../format/publishing-sets.js';
 import { named, say } from './words.js';
@@ -53,9 +54,11 @@ function jsonFile(file) {
 // A source file's contents as text, read as UTF-8 where they are bytes.
 export const asText = (contents) => (typeof contents === 'string' ? contents : Buffer.from(contents).toString('utf8'));
 
-// The files as { posts, terms, documents, settings, menus, redirects, services, refusals }:
+// The files as { posts, versions, terms, documents, settings, menus, redirects, services, refusals }:
 // `posts` each { key, id, language, type, path, hash, fields, body, bodyLine, title },
-// its key its ID, on a site in several languages `<tag>/<ID>`, sorted by path; `terms`
+// its key its ID, on a site in several languages `<tag>/<ID>`, sorted by path; `versions`, the
+// coming versions (ADR 0098), each read as a post is, of the type whose folder of coming versions
+// its file is in, its key its file's path without its extension, which no post's is; `terms`
 // each { key, id, language, taxonomy, path, hash, value }. A post in a folder of no
 // language of the site's is { language: null, unknown: <folder> }. `documents`, the document
 // library's entries by ID, each { id, path, hash, value }, `value` null where it is no JSON.
@@ -65,10 +68,11 @@ export function readSource(files, site) {
   const several = site.languages.length > 1;
   const collections = new Map([
     ...Object.values(site.types).map((type) => [type.collection, { type }]),
+    ...Object.values(site.types).map((type) => [comingFolder(type.collection), { versionsOf: type }]),
     ...Object.values(site.taxonomies).map((taxonomy) => [taxonomy.collection, { taxonomy }]),
   ]);
   const languageOf = (tag) => (several ? site.languages.find((one) => one.tag === tag) ?? null : site.languages[0] ?? null);
-  const found = { posts: [], terms: [], documents: new Map(), settings: null, menus: new Map(), redirects: null, services: null, publishingSets: null, refusals: [], hashes: new Map() };
+  const found = { posts: [], versions: [], terms: [], documents: new Map(), settings: null, menus: new Map(), redirects: null, services: null, publishingSets: null, refusals: [], hashes: new Map() };
   const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   for (const file of sorted) {
     const first = file.path.indexOf('/');
@@ -77,7 +81,12 @@ export function readSource(files, site) {
     const place = collections.get(folder);
     if (place?.type) {
       const at = placeOf(rest, 'md', several);
-      if (at) readPost(file, at, place.type, languageOf, found);
+      if (at) found.posts.push(readPost(file, at, place.type, languageOf));
+      continue;
+    }
+    if (place?.versionsOf) {
+      const at = placeOf(rest, 'md', several);
+      if (at) found.versions.push({ ...readPost(file, at, place.versionsOf, languageOf), key: file.path.slice(0, -'.md'.length) });
       continue;
     }
     if (place?.taxonomy) {
@@ -111,7 +120,7 @@ function readAdminFile(file, name, found) {
   found[name] = read.refusal ? { refused: true, path: file.path } : { value: read.value, path: file.path };
 }
 
-function readPost(file, at, type, languageOf, found) {
+function readPost(file, at, type, languageOf) {
   const contents = asText(file.contents);
   const parts = postParts(contents);
   const language = languageOf(at.tag);
@@ -129,7 +138,7 @@ function readPost(file, at, type, languageOf, found) {
     title: titleOf(parts.fields ?? {}),
   };
   if (parts.problem) post.unreadable = { reason: parts.problem, line: parts.line };
-  found.posts.push(post);
+  return post;
 }
 
 // An entry of the document library, which only a post that names it reads (documents.js).
