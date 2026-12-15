@@ -17,6 +17,7 @@ import { after, before, describe, test } from 'node:test';
 import { buildControl } from '../src/build/record.js';
 import { purgeControl } from '../src/purge/control.js';
 import { recordFile } from '../src/purge/record.js';
+import { saveMessage } from '../src/format/version-save.js';
 import { deletableIn } from '../src/service/deleted.js';
 import { editorsService } from '../src/service/editors.js';
 import { LOG_FILE, notFoundLog } from '../src/service/not-found.js';
@@ -41,6 +42,9 @@ const TAB_C = 'tab-cccccccc';
 const C1 = 'c1'.padEnd(40, '0');
 const C2 = 'c2'.padEnd(40, '0');
 const C3 = 'c3'.padEnd(40, '0');
+const [C4, C5, C6] = ['c4', 'c5', 'c6'].map((one) => one.padEnd(40, '0'));
+const THROWN = 'articles-coming/cccccccccccc.md';
+const WENT_OUT = 'articles-coming/dddddddddddd.md';
 // The saves C2 and C3 were before a purge gave them new identities.
 const O2 = 'a2'.padEnd(40, '0');
 const O3 = 'a3'.padEnd(40, '0');
@@ -62,20 +66,22 @@ describe('an Admin\'s purge', () => {
   // before the service started, and with `progress`, how far it had come; with `forget`, how the small pictures are forgotten.
   // With `before`, the saves after the first have the identities they had before a purge, O2 and
   // O3. With `storeFile`, the service's data is kept in that file, as across a restart.
-  const running = async ({ record = null, before: unpurged = false, storeFile = null, clock = { at: Date.parse('2026-11-26T10:00:00Z') }, notFound = false, ended = null, progress = null, forget = null } = {}) => {
+  // With `later`, { commits, feed }, saves after those, as of coming versions.
+  const running = async ({ record = null, before: unpurged = false, storeFile = null, clock = { at: Date.parse('2026-11-26T10:00:00Z') }, notFound = false, ended = null, progress = null, forget = null, later = null } = {}) => {
     const [s2, s3] = unpurged ? [O2, O3] : [C2, C3];
     const commits = [
       { sha: C1, date: '2026-11-01T08:00:00Z', files: { [ARTICLE]: '---\ntitle: The meadow\n---\n', [KEPT]: '---\ntitle: Kept\n---\n' } },
       { sha: s2, date: '2026-11-02T08:00:00Z', files: { [KEPT]: '---\ntitle: Kept, changed\n---\n' } },
       { sha: s3, date: '2026-11-03T08:00:00Z', files: { [ARTICLE]: undefined } },
+      ...(later?.commits ?? []),
     ];
     // After a purge, the instance's account pushed every rewritten save anew.
     const feed = record
       ? [push(1, 'konzilo', '', '2026-11-01T09:00:00Z', C1, '0'.repeat(40)), push(4, 'konzilo', '', '2026-11-26T09:00:00Z', C3, 'f'.repeat(40))]
-      : [push(1, 'konzilo', '', '2026-11-01T09:00:00Z', C1, '0'.repeat(40)), push(2, 'ebba', 'Ebba Editor', '2026-11-02T08:00:05Z', s2, C1), push(3, 'ebba', 'Ebba Editor', '2026-11-03T08:00:05Z', s3, s2)];
+      : [push(1, 'konzilo', '', '2026-11-01T09:00:00Z', C1, '0'.repeat(40)), push(2, 'ebba', 'Ebba Editor', '2026-11-02T08:00:05Z', s2, C1), push(3, 'ebba', 'Ebba Editor', '2026-11-03T08:00:05Z', s3, s2), ...(later?.feed ?? [])];
     const upTo = (sha) => commits.slice(0, commits.findIndex((one) => one.sha === sha) + 1);
     const fileAt = (sha, path) => [...upTo(sha)].reverse().find((one) => Object.hasOwn(one.files, path))?.files[path];
-    const head = s3;
+    const head = commits.at(-1).sha;
     const get = async (url, { headers }) => {
       const address = new URL(url);
       const { pathname, searchParams } = address;
@@ -104,7 +110,7 @@ describe('an Admin\'s purge', () => {
         if (Number(searchParams.get('page')) > 1) list = [];
         return answerOf(list.map((one) => ({
           sha: one.sha,
-          commit: { committer: { date: one.date } },
+          commit: { message: one.message ?? 'A save', committer: { date: one.date } },
           parents: one.parent ? [{ sha: one.parent }] : [],
           files: Object.keys(one.files).map((filename) => ({ filename })),
         })));
@@ -220,6 +226,21 @@ describe('an Admin\'s purge', () => {
     assert.equal((await purge('anna', { path: KEPT, course: 'anyway' })).status, 404, 'one that is not deleted');
     assert.equal((await purge('anna', { path: 'articles/cccccccccccc.md', course: 'anyway' })).status, 404, 'one the history never held');
     assert.equal((await purge('anna', { path: ARTICLE, course: 'now' })).status, 400);
+  }));
+
+  // A coming version whose file went because it went out was never deleted (ADR 0098).
+  test('purges a deleted coming version as an entry of its own kind, and by itself none that went out', withService({ later: {
+    commits: [
+      { sha: C4, date: '2026-11-04T08:00:00Z', files: { [THROWN]: '---\ntitle: Thrown away\nversionOf: bbbbbbbbbbbb\n---\n', [WENT_OUT]: '---\ntitle: Kept, renewed\nversionOf: bbbbbbbbbbbb\nstatus: published\n---\n' } },
+      { sha: C5, date: '2026-11-05T08:00:00Z', message: saveMessage({ brought: [{ post: KEPT, version: WENT_OUT, out: '2026-11-05T07:59:00.000Z', by: 'ebba' }] }), files: { [KEPT]: '---\ntitle: Kept, renewed\nstatus: published\n---\n', [WENT_OUT]: undefined } },
+      { sha: C6, date: '2026-11-06T08:00:00Z', files: { [THROWN]: undefined } },
+    ],
+    feed: [push(4, 'ebba', 'Ebba Editor', '2026-11-04T08:00:05Z', C4, C3), push(5, 'version-writer', 'version-writer', '2026-11-05T08:00:05Z', C5, C4), push(6, 'ebba', 'Ebba Editor', '2026-11-06T08:00:05Z', C6, C5)],
+  } }, async ({ purge, control }) => {
+    assert.equal((await purge('anna', { path: WENT_OUT, course: 'anyway' })).status, 404, 'one that went out is no deleted entry');
+    assert.equal((await purge('anna', { path: THROWN, course: 'anyway' })).status, 202);
+    const { path, collection, kind } = control.purgeRequest();
+    assert.deepEqual({ path, collection, kind }, { path: THROWN, collection: 'articles-coming', kind: 'version' });
   }));
 
   test('with no form open, asks the purge\'s program at once, keeps every form shut while it runs, and tells every tab once it is done', withService({}, async ({ service, purge, control, step, hold, locks, shown, forgotten }) => {
