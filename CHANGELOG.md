@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A published post may have a *coming version*, in Swedish *kommande version*: its next state, saved beside it as a source file of its own, in the folder beside its type's collection, `articles-coming/` beside `articles/`, on a site in several languages one file for each language. It names its post in `versionOf` and holds what a post of its type holds, with a status that means what a post's does: a draft is nobody's business but its editor's, a scheduled one waits for the moment in `moment`, or for its triggers, and a published one goes out at the next build. When it goes out it replaces its post, under the post's ID and at the post's address, with the old address leading on where it changes the slug, and until then visitors read the post as it was published. Of several coming versions of one post the one that went out last is the post. One the site refuses leaves the post as it is, and is reported as failed under its own file. While its post is a draft, or waits, a coming version waits too. The post keeps the coming version's date, and its last change is the moment the version went out; with `dateByMoment: true` the post is dated by that moment, by a moment or by a trigger alike. It is no post of its own: it has no address, no link or chosen post finds it by its ID, and its going out is no publishing that another post's trigger waits for. A post made from a feed or from a data source has none, and a legal page's is an Admin's alone. A site's migration step for a type's posts is given the type's coming versions too (ADR 0098). Thomas may veto: the folder's name; the three keys' names; of two coming versions that went out at one moment, the one whose file's path sorts last being the post; and a scheduled coming version whose moment had passed when the site first read it going out at once, with a warning.
+
+### Changed
+
+- A site description is refused where a type's or a taxonomy's collection has a name that ends in `-coming`, which names the folder of a type's coming versions, and where a field of the site's own is named `versionOf`, `moment` or `dateByMoment`, which a coming version's source file holds keys of the core's under (ADR 0098).
+
 ## [0.39.0] – 2026-12-14
 
 ### Added

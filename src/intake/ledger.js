@@ -18,7 +18,11 @@
 // members, the set's moment, which dates it, and its own moment then, while it is the same; and
 // `sets` holds the publishing sets last taken from the source, which stand while the file is
 // refused (ADR 0084). `videos`, by a post's key, what its videos' services said of them for its
-// source file, { source, videos }, where it has any (videos.js, ADR 0090).
+// source file, { source, videos }, where it has any (videos.js, ADR 0090). `versions`, by a coming
+// version's file's path without its extension, what it was seen waiting for and the moment it went
+// out, while its file stands (coming-versions.js, ADR 0098); a post written from a coming version
+// keeps its own entry, with its own source file's hash, and one the version dated by the moment it
+// went out names that moment and the date it had before, as `versionDate`.
 
 import { isObject } from '../checks.js';
 import { documentAddress, documentOfName } from '../format/documents.js';
@@ -265,9 +269,11 @@ export function documentsLedger(run) {
 // a trigger of another post still counts its publishing (triggers.js). Kept while the post's date
 // stays that moment, as it does once the version's content is the post's own file's.
 function versionDateOf(post, previous) {
-  if (post.versionDated) return { versionDate: { at: post.written.date, before: post.own.published } };
+  const { date } = post.written;
+  if (date === undefined) return {};
+  if (post.versionDated) return { versionDate: { at: date, before: post.own.published } };
   const kept = previous?.versionDate;
-  return kept && kept.at === post.written.date ? { versionDate: kept } : {};
+  return kept && kept.at === date ? { versionDate: kept } : {};
 }
 
 const refusedFile = (run, path) => run.refusals.some((refusal) => refusal.file === path);

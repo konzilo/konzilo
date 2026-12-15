@@ -6,7 +6,9 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { run, sourcePost, written } from './lib/intake.js';
+import { deletion } from '../src/intake/index.js';
+import { foresee } from '../src/intake/foresee.js';
+import { asFiles, namedImages, run, sourcePost, written } from './lib/intake.js';
 
 const site = {
   language: 'en_GB',
@@ -433,5 +435,76 @@ describe('on a site in several languages', () => {
   test('a coming version in the folder of a language its post has no file in has no post', () => {
     const [result] = history([{ [EN]: post(), [VERSION_SV]: svVersion({ status: 'published' }) }, '2026-11-03T12:00:00Z', { site: inTwo }]);
     assert.deepEqual({ state: stateOf(result, VERSION_SV).state, why: stateOf(result, VERSION_SV).why }, { state: 'off', why: 'no-post' });
+  });
+});
+
+describe('a coming version beside what else a post may be', () => {
+  test('one that names a post made from a data source is refused', () => {
+    const sourced = { ...site, sources: { wire: { label: 'News wire', module: 'sources/wire.js', types: ['story'], every: 15, staleAfter: 60 } } };
+    const made = post({ source: { name: 'wire', item: 'release-17', version: 'v1' } });
+    const [result] = history([{ [POST]: made, [VERSION]: version({ status: 'published' }) }, '2026-11-03T12:00:00Z', { site: sourced }]);
+    assert.deepEqual(result.refusals.map(({ file, name }) => ({ file, name })), [{ file: VERSION, name: 'refusal.version-post-made' }]);
+    assert.equal(bodyOf(written(result)[FILE]), 'No offer is open.');
+  });
+
+  test('what marks a post as a feed\'s is read in no coming version, so that none makes its post the feed\'s', () => {
+    const [result] = history([{ [POST]: post(), [VERSION]: version({ status: 'published', feed: { item: 'tag:example.com,2026:17', version: 'abc' } }) }, '2026-11-03T12:00:00Z']);
+    assert.equal(bodyOf(written(result)[FILE]), 'The offer is open.');
+    assert.equal(result.ledger.posts.aaaaaaaaaaaa.fromFeed, undefined);
+  });
+
+  test('a coming version of a post whose own file a Reviewer changed waits for its post', () => {
+    const [, result] = history(
+      [{ [POST]: post() }, '2026-11-03T12:00:00Z'],
+      [{ [POST]: post({}, 'A Reviewer wrote this.'), [VERSION]: version({ status: 'published' }) }, '2026-11-04T12:00:00Z', { changes: { [POST]: { by: 'rita', admin: false, reviewer: true } } }],
+    );
+    assert.deepEqual({ state: stateOf(result, VERSION).state, why: stateOf(result, VERSION).why }, { state: 'waiting', why: 'post-unpublished' });
+    assert.deepEqual(result.refusals.map(({ file, name }) => ({ file, name })), [{ file: POST, name: 'refusal.reviewer' }]);
+    assert.deepEqual(result.keep, [FILE]);
+  });
+
+  test('a coming version of the start page an Admin chose is written as the start page', () => {
+    const files = { 'settings.json': { startPage: { page: 'aaaaaaaaaaaa' } }, [POST]: post(), [VERSION]: version({ status: 'published' }) };
+    const [result] = history([files, '2026-11-03T12:00:00Z']);
+    const start = result.files.find(({ path, contents }) => path.endsWith('.md') && typeof contents === 'string' && contents.includes('The offer is open.'));
+    assert.ok(start && start.path !== FILE, JSON.stringify(postFiles(result)));
+    assert.deepEqual(result.refusals, []);
+    assert.equal(stateOf(result, VERSION).state, 'live');
+  });
+
+  test('a page\'s coming version that changes its slug moves its children with it', () => {
+    const parent = 'pages/aaaaaaaaaaaa.md';
+    const child = 'pages/bbbbbbbbbbbb.md';
+    const files = {
+      [parent]: sourcePost({ title: 'About', slug: 'about', status: 'published' }, 'Text.'),
+      [child]: sourcePost({ title: 'Team', slug: 'team', status: 'published', parent: 'aaaaaaaaaaaa' }, 'Text.'),
+    };
+    const coming = sourcePost({ title: 'About us', slug: 'about-us', status: 'published', versionOf: 'aaaaaaaaaaaa' }, 'Text.');
+    const [, result] = history([files, '2026-11-03T12:00:00Z'], [{ ...files, 'pages-coming/cccccccccccc.md': coming }, '2026-11-04T12:00:00Z']);
+    assert.deepEqual(postFiles(result), ['pages/about-us.md', 'pages/about-us/team.md']);
+    assert.equal(frontmatter(written(result)['pages/about-us/team.md']).oldAddresses, '["/pages/about/team/"]');
+    assert.deepEqual(result.refusals, []);
+  });
+
+  test('the mass-deletion guard counts no coming version, neither while it waits nor when its file is gone', () => {
+    const files = { [POST]: post(), 'articles/bbbbbbbbbbbb.md': sourcePost({ title: 'Terms', slug: 'terms', status: 'published' }, 'Text.') };
+    const [first, , gone] = history(
+      [{ ...files, [VERSION]: version({ status: 'draft' }), [LATER]: version({ status: 'draft' }), 'articles-coming/eeeeeeeeeeee.md': version({ status: 'draft' }) }, '2026-11-03T12:00:00Z'],
+      [{ ...files, [VERSION]: version({ status: 'published' }) }, '2026-11-04T12:00:00Z'],
+      [files, '2026-11-05T12:00:00Z'],
+    );
+    const present = postFiles(first);
+    assert.deepEqual(present, [FILE, 'articles/terms.md']);
+    assert.deepEqual({ stop: deletion(present, gone).stop, count: deletion(present, gone).count, total: deletion(present, gone).total }, { stop: false, count: 0, total: 2 });
+  });
+
+  test('the check of the posts that wait says what would refuse a scheduled coming version at its moment, under its own path', () => {
+    const files = { [POST]: post(), [VERSION]: version({ status: 'scheduled', moment: '2026-11-10T08:00:00Z', title: '' }) };
+    const now = new Date('2026-11-03T12:00:00Z');
+    const built = run(files, site, { now });
+    assert.deepEqual(built.refusals, [], 'nothing is refused while it waits');
+    const found = foresee({ files: asFiles(files), site, now, ledger: built.ledger, images: namedImages() });
+    assert.deepEqual(Object.keys(found), [VERSION]);
+    assert.deepEqual(found[VERSION].map(({ name, foreseen, at }) => ({ name, foreseen, at })), [{ name: 'refusal.title-empty', foreseen: true, at: '2026-11-10T08:00:00Z' }]);
   });
 });
