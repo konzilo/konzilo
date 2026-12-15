@@ -251,6 +251,7 @@ describe('how a post stands in its form, in Compose', () => {
         await actsOn();
         await newVersion().click();
         const from = question().getByRole('group', { name: 'Begin from' });
+        await from.waitFor();
         assert.deepEqual((await from.getByRole('radio').evaluateAll((all) => all.map((one) => one.closest('label').textContent))).map((words) => words.replace(/\. Last saved .*$/, '')), ['This post, as the form holds it', 'Coming version: Draft', 'Nothing, an empty form']);
         await from.getByRole('radio').nth(1).check();
         await arrivedAt(/\/collections\/articles-coming\/new$/, () => question().getByRole('button', { name: 'Begin', exact: true }).click());
