@@ -3,12 +3,15 @@
 // current, each such post's own file gets its version's content, with the status published and
 // without the keys only a coming version has, its date the moment the version went out where the
 // version dated it so, and the version's file is removed, with each coming version of the post
-// that went out before it; and each coming version whose post has no source file is removed. It
+// that went out before it; and each coming version whose post was deleted since the version was
+// last saved is removed, so that a post's deletion takes its coming versions with it, while one
+// saved after its post went, as one restored from the *Deleted* page, stays. It
 // is one commit by the version writer, each file against the version the build read, so that a
 // file saved since is never written over: the save is then left for the build that reads it. The
 // intake's rule gives the same site before and after it, so the build that follows makes no
 // release.
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -33,19 +36,40 @@ export function broughtIn(version, own, out) {
   return textOf('posts', { data: { ...fields, status: PUBLISHED, ...(dated === true ? { date: out } : {}) }, body }, version);
 }
 
+// Whether a post was deleted since a coming version of it was last saved, by the history of the
+// source's checkout in `folder`: of (version, post), the two files' paths, whether the newest save
+// that removed a file of the post, in any language, has the newest save of the version's file
+// behind it. A post the history holds no deletion of was never there, and a checkout whose history
+// cannot be read says of none that it was.
+function deletedSince(folder) {
+  const git = (...args) => execFileSync('git', args, { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  return (version, post) => {
+    try {
+      const [collection, name] = inAnyLanguage(post).split('/');
+      const deleted = git('log', '-1', '--format=%H', '--no-renames', '--diff-filter=D', '--', `${collection}/${name}`, `${collection}/*/${name}`);
+      if (deleted === '') return false;
+      git('merge-base', '--is-ancestor', git('log', '-1', '--format=%H', '--', version), deleted);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+}
+
 // What a build's report gives to save, as saveMessage() takes it, or null where it gives nothing.
 // `versions`: each source file's version as the build read it. A coming version that went out
 // before the one its post is written from is removed with it, and none where the post is written
-// from no coming version. One that names a post with no source file is removed: a post that has
-// none in any language, since a post's languages are files of one ID, and unless the site refuses
-// a file of that post as it stands, deleted by someone whose deletion it does not take.
-function planOf(report, versions) {
+// from no coming version. One that names a post with no source file is removed where
+// `deleted(version, post)` says the post was deleted since the version was saved: a post that has
+// no file in any language, since a post's languages are files of one ID, and unless the site
+// refuses a file of that post as it stands, deleted by someone whose deletion it does not take.
+function planOf(report, versions, deleted) {
   const coming = (report.posts ?? []).filter((one) => one.versionOf !== undefined && one.versionOf !== null).map((one) => ({ ...one, post: postFileOf(one.file, one.versionOf) }));
   const brought = coming.filter((one) => one.state === 'live').map(({ post, file, out, by = null }) => ({ post, version: file, out, by }));
   const posts = new Set(brought.map(({ post }) => post));
   const replaced = coming.filter((one) => one.why === REPLACED && posts.has(one.post)).map(({ post, file }) => ({ post, version: file }));
   const standing = new Set([...Object.keys(versions), ...(report.refusals ?? []).map(({ file }) => file)].filter((path) => typeof path === 'string').map(inAnyLanguage));
-  const gone = coming.filter((one) => one.why === NO_POST && !standing.has(inAnyLanguage(one.post))).map(({ file }) => file);
+  const gone = coming.filter((one) => one.why === NO_POST && !standing.has(inAnyLanguage(one.post)) && deleted(one.file, one.post)).map(({ file }) => file);
   return brought.length + gone.length === 0 ? null : { brought, replaced, gone };
 }
 
@@ -68,7 +92,7 @@ const inAnyLanguage = (path) => {
  */
 export function versionSave({ save }) {
   return async ({ folder, versions, report }) => {
-    const plan = planOf(report, versions);
+    const plan = planOf(report, versions, deletedSince(folder));
     if (plan === null) return { saved: false };
     const read = (path) => readFileSync(join(folder, path), 'utf8');
     const files = [

@@ -13,8 +13,11 @@ const FILES = new Set(['file']);
 const HOLDERS = new Set(['object', 'konzilo-group']);
 // A post's own status, its moment and its triggers, which restoring leaves as they are, so that it
 // never publishes or unpublishes by itself: the post's top-level fields so named, which a field group
-// only shows together in the form.
-const KEPT = ['status', 'date', 'triggers'];
+// only shows together in the form. A coming version holds the moment it goes out apart from the
+// post's date, and the choice to date the post by that moment (ADR 0098), which stay with them.
+const KEPT = ['status', 'date', 'triggers', 'moment', 'dateByMoment'];
+// The field only a coming version's form has, which names its post.
+const VERSION_OF = 'versionOf';
 const GROUP = 'konzilo-group';
 
 const labelOf = (field) => (typeof field.label === 'string' && field.label !== '' ? field.label : field.name);
@@ -132,6 +135,9 @@ export function restoredValues({ fields, current, revision }) {
     ...Object.fromEntries(Object.entries(revision).filter(([key]) => fromRevision(key))),
   };
 }
+
+// Whether a form's fields are a coming version's.
+export const isComingVersion = (fields) => fieldsOf(fields).found.some(({ field, topLevel }) => topLevel && field.name === VERSION_OF);
 
 // A post's status in a revision, by the label of its option, or null for a form with no status.
 export function statusOf({ fields, values }) {

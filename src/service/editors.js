@@ -461,9 +461,10 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
 
   // The source a deleted post was made from, which alone brings it back (ADR 0079), by its last
   // revision's mark, where the site description declares that source: { label }, or null. A post of
-  // a source taken out of the site description is a post like any other, which an Editor restores.
+  // a source taken out of the site description is a post like any other, which an Editor restores,
+  // and what marks a post as a source's is read in no coming version (ADR 0098).
   const deletedFromSource = (row) => {
-    if (!row.path.endsWith('.md') || typeof row.last?.text !== 'string') return null;
+    if (row.kind !== 'post' || typeof row.last?.text !== 'string') return null;
     let name;
     try {
       name = sourceOfPost(postParts(row.last.text).fields ?? null);
@@ -474,8 +475,9 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     return name !== null && Object.hasOwn(sources, name) ? { label: sources[name].label } : null;
   };
 
-  // The deleted posts, terms and library entries (ADR 0077), to whoever may write, who may
-  // open their forms: a page at a time, newest deletion first, of one collection where it is named.
+  // The deleted posts, coming versions, terms and library entries (ADR 0077), to whoever may
+  // write, who may open their forms: a page at a time, newest deletion first, of one collection
+  // where it is named.
   const answerDeleted = async (incoming, outgoing, searchParams) => {
     incoming.resume();
     if (incoming.method !== 'GET') return answerMethods(incoming, outgoing, ['GET']);

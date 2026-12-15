@@ -33,12 +33,13 @@ export async function latestSaveOf({ path, credential, ask = (...args) => global
 
 // A page of the revisions of the file at `path`: { revisions, more }, each { commit, moment, account,
 // values, status }, `values` null where the commit removed the file, or where it cannot be read
-// through the form's format, which then says `unreadable`. `parse(text)` reads a file as the form
+// through the form's format, which then says `unreadable`; with `wentOut` or `withPost`, where the
+// service says so of the version writer's save (ADR 0098). `parse(text)` reads a file as the form
 // does. Throws where the service cannot be asked or answers otherwise.
 export async function revisionsOf({ path, page = 1, fields, parse, credential, ask = (...args) => globalThis.fetch(...args) }) {
   const { revisions, more } = await revisionsPage({ path, page, credential, ask });
   return {
-    revisions: await Promise.all(revisions.map(async ({ commit, moment, account, text }) => {
+    revisions: await Promise.all(revisions.map(async ({ commit, moment, account, text, wentOut, withPost }) => {
       let values = null;
       let unreadable = false;
       if (typeof text === 'string') {
@@ -48,7 +49,7 @@ export async function revisionsOf({ path, page = 1, fields, parse, credential, a
           unreadable = true;
         }
       }
-      return { commit, moment, account, values, status: values ? statusOf({ fields, values }) : null, ...(unreadable ? { unreadable } : {}) };
+      return { commit, moment, account, values, status: values ? statusOf({ fields, values }) : null, ...(unreadable ? { unreadable } : {}), ...(wentOut ? { wentOut } : {}), ...(withPost === true ? { withPost } : {}) };
     })),
     more: more === true,
   };

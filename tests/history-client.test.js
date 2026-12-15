@@ -110,3 +110,44 @@ test('names a save of the version writer\'s as a coming version that went out, i
     useInterfaceLanguage('en');
   }
 });
+
+// The revision that brought a coming version into its post's file says that a coming version went
+// out, when, and who saved the version last, where the service says so of it (ADR 0098).
+test('gives a revision what the service says of the version writer\'s save, and words it as a coming version\'s going out', async () => {
+  const { choiceWords, whenOf, whenWords, whoWords } = await import('../src/cms/history/words.js');
+  const { useInterfaceLanguage } = await import('../src/cms/interface-language.js');
+  const writer = { login: 'version-writer', name: 'version-writer' };
+  const ask = async () => ({ ok: true, status: 200, json: async () => ({
+    revisions: [
+      { commit: 'c4', moment: '2026-11-04T08:00:05Z', account: writer, text: 'title: June\nstatus: draft\n', wentOut: { at: '2026-11-04T07:59:30.000Z', by: { login: 'anna', name: 'Anna Admin' } } },
+      { commit: 'c3', moment: '2026-11-03T08:00:05Z', account: writer, text: 'title: May\n', wentOut: { at: '2026-11-03T07:59:30.000Z', by: null } },
+      { commit: 'c2', moment: '2026-11-02T08:00:05Z', account: writer, text: null, withPost: true },
+      { commit: 'c1', moment: '2026-11-01T08:00:05Z', account: { login: 'ebba', name: 'Ebba Editor' }, text: 'title: First\n' },
+    ],
+    more: false,
+  }) });
+  const { revisions: [named, unnamed, withPost, plain] } = await revisionsOf({ path: 'articles/a.md', fields: FIELDS, parse, credential: () => 'token mine', ask });
+  assert.deepEqual(named.wentOut, { at: '2026-11-04T07:59:30.000Z', by: { login: 'anna', name: 'Anna Admin' } });
+  assert.equal(withPost.withPost, true);
+  assert.equal(Object.hasOwn(plain, 'wentOut') || Object.hasOwn(plain, 'withPost'), false);
+  try {
+    useInterfaceLanguage('en');
+    assert.match(whenWords(named), /^A coming version went out on 4 November 2026 at /);
+    assert.equal(whenOf(named), '2026-11-04T07:59:30.000Z', 'the moment it went out, not the save\'s');
+    assert.equal(whoWords(named), 'saved last by Anna Admin');
+    assert.equal(whoWords(unnamed), 'saved last by an account Forgejo has no record of');
+    assert.match(choiceWords(named), /^A coming version that went out on 4 November 2026 at .*, saved last by Anna Admin$/);
+    assert.match(choiceWords(unnamed), /^A coming version that went out on 3 November 2026 at [^,]*$/);
+    assert.match(whenWords(withPost), /^Saved on 2 November 2026 at /);
+    assert.equal(whoWords(withPost), 'when its post was deleted');
+    assert.match(whenWords(plain), /^Saved on 1 November 2026 at /);
+    assert.equal(whenOf(plain), '2026-11-01T08:00:05Z');
+    assert.equal(whoWords(plain), 'by Ebba Editor');
+    useInterfaceLanguage('sv');
+    assert.match(whenWords(named), /^En kommande version gick ut 4 november 2026 /);
+    assert.equal(whoWords(named), 'senast sparad av Anna Admin');
+    assert.equal(whoWords(withPost), 'när dess inlägg raderades');
+  } finally {
+    useInterfaceLanguage('en');
+  }
+});

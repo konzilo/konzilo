@@ -11,9 +11,17 @@
 // record of purges, which only that account writes, names the push that brought it as it was, and
 // is kept over the feed's word; and once a purge is done, each save whose identity it changed
 // keeps what was kept of it before (ADR 0078).
+//
+// The save that brings a coming version that went out into its post's own file is the version
+// writer's (ADR 0098), and says nothing of who wrote what it holds. Its message says which coming
+// version went out, when, and who saved it last, so the revision it makes of the post's file is
+// given with that, the account by its name as the coming version's own history has it. A message
+// is read only of a commit Forgejo recorded the version writer's push of, since anyone may write
+// its words.
 
 import { addPushers, eventsAfter } from '../build/pushers.js';
 import { accountName, commitsFrom } from '../forgejo.js';
+import { savedIn, VERSION_WRITER } from '../format/version-save.js';
 import { PURGES_BRANCH, PURGES_FILE, purgeRecord } from '../purge/record.js';
 import { reachedIn, STEPS_RECORD } from '../migrations/steps.js';
 import { BRANCH, deletions } from './deleted.js';
@@ -149,6 +157,38 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
 
   const removed = deletions({ ask: (path) => ask(path), textAt, saved });
 
+  // The account `login` that saved the coming version at `version` last before the version
+  // writer's save `commit` removed its file, { login, name }, its name as the push of its newest
+  // save of that file has it, else its login, as where that file's history cannot be read; kept
+  // once it is found, since a commit never changes.
+  const savers = new Map();
+  const saverOf = async (version, commit, login) => {
+    const key = `${commit}:${version}`;
+    if (savers.has(key)) return savers.get(key);
+    let found;
+    try {
+      const before = (await (await ask(`/commits?sha=${encodeURIComponent(commit)}&path=${encodeURIComponent(version)}&limit=${perPage}&page=1&${LIST}`)).json()).filter(({ sha }) => sha !== commit);
+      const pushes = await saved(before.map(({ sha, commit: one }) => ({ sha, date: one?.committer?.date ?? one?.author?.date ?? null })), { learnt: true, wait: false });
+      found = before.map(({ sha }) => pushes[sha].account).find((account) => account?.login === login);
+    } catch (error) {
+      // The revisions are given all the same, the account by its login.
+      warn(`Who saved the coming version ${version} last could not be read: ${error.message}`);
+    }
+    if (found) savers.set(key, found);
+    return found ?? { login, name: login };
+  };
+  // What the version writer's save `commit`, by its `message`, did with the file at `path`:
+  // { wentOut: { at, by } } where it brought a coming version into it, a post's file, `at` the
+  // moment the version went out and `by` the account that saved the version last, { login, name },
+  // or null where the message names none; { withPost: true } where it removed it, a coming
+  // version's file, since its post was deleted; else nothing.
+  const writtenBy = async (path, commit, message) => {
+    const said = savedIn(message);
+    const brought = said.brought.find(({ post, out }) => post === path && !Number.isNaN(Date.parse(out)));
+    if (brought) return { wentOut: { at: brought.out, by: brought.by === null ? null : await saverOf(brought.version, commit, brought.by) } };
+    return said.gone.includes(path) ? { withPost: true } : {};
+  };
+
   // The step each commit had brought the source through, by its record (ADR 0091), learned once,
   // since a commit never changes; one whose record names no step is taken as needing none.
   const recorded = (text) => {
@@ -173,7 +213,8 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
   return {
     // A page of the revisions of the file at `path`, newest first: { revisions, more }, each
     // { commit, moment, account, text }, as saved() gives the moment and the account, and the text
-    // in the shape of the code in use.
+    // in the shape of the code in use; one the version writer saved with what writtenBy() says
+    // of it.
     async revisions(path, { page = 1 } = {}) {
       // Forgejo answers 404 for a file no commit of the branch holds, as one purged (ADR 0078).
       const [shown] = await Promise.all([
@@ -184,7 +225,12 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
         learn(),
       ]);
       const pushes = await saved(shown.map(({ sha, commit }) => ({ sha, date: commit?.committer?.date ?? commit?.author?.date ?? null })), { learnt: true });
-      const revisions = await Promise.all(shown.map(async ({ sha }) => ({ commit: sha, ...pushes[sha], text: await textAt(path, sha) })));
+      const revisions = await Promise.all(shown.map(async ({ sha, commit }) => ({
+        commit: sha,
+        ...pushes[sha],
+        text: await textAt(path, sha),
+        ...(pushes[sha].account?.login === VERSION_WRITER ? await writtenBy(path, sha, commit?.message) : {}),
+      })));
       const texts = await forward(revisions.map(({ commit, text }) => ({ path, text, commit })));
       return { revisions: revisions.map((revision, at) => ({ ...revision, text: texts[at] })), more: shown.length === perPage };
     },

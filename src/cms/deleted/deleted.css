@@ -75,6 +75,13 @@
   opacity: 0.6;
 }
 
+/* What a coming version's row says of its post, under its name. */
+.konzilo-deleted-also {
+  display: block;
+  color: var(--sui-secondary-foreground-color, #555);
+  font-weight: normal;
+}
+
 .konzilo-deleted-open:focus-visible,
 .konzilo-deleted-button:focus-visible,
 .konzilo-deleted-filter select:focus-visible,

@@ -21,10 +21,36 @@ export const accountWords = (account) => (account
   ? wordsShown({ name: 'history.by', values: { account: named(account) } })
   : wordsShown({ name: 'history.byUnknown' }));
 
-// A revision as a choice of what to compare: when it was saved, and by whom.
-export const choiceWords = ({ moment: at, account }) => (account
-  ? wordsShown({ name: 'history.choice', values: { moment: momentValue(at), account: named(account) } })
-  : wordsShown({ name: 'history.choiceUnknown', values: { moment: momentValue(at) } }));
+// A revision's two lines, as the service gives it: when, and who. The revision that brought a
+// coming version into its post's file, `wentOut`, { at, by }, says that a coming version went out,
+// at the moment it did, and names the account that saved the version last, not the machine account
+// that made the save (ADR 0098); and the one that removed a coming version whose post was
+// deleted, `withPost`, says so.
+export const whenOf = (revision) => revision.wentOut?.at ?? revision.moment;
+export const whenWords = (revision) => (revision.wentOut
+  ? wordsShown({ name: 'history.wentOut', values: { moment: momentValue(revision.wentOut.at) } })
+  : savedWords(revision.moment));
+export function whoWords(revision) {
+  if (revision.wentOut) {
+    return revision.wentOut.by
+      ? wordsShown({ name: 'history.savedLastBy', values: { account: named(revision.wentOut.by) } })
+      : wordsShown({ name: 'history.savedLastByUnknown' });
+  }
+  return revision.withPost ? wordsShown({ name: 'history.withPost' }) : accountWords(revision.account);
+}
+
+// A revision as a choice of what to compare: when it was saved, and by whom, or, of the one that
+// brought a coming version into its post's file, when the version went out and who saved it last.
+export function choiceWords({ moment: at, account, wentOut = null }) {
+  if (wentOut) {
+    return wentOut.by
+      ? wordsShown({ name: 'history.choiceWentOut', values: { moment: momentValue(wentOut.at), account: named(wentOut.by) } })
+      : wordsShown({ name: 'history.choiceWentOutUnknown', values: { moment: momentValue(wentOut.at) } });
+  }
+  return account
+    ? wordsShown({ name: 'history.choice', values: { moment: momentValue(at), account: named(account) } })
+    : wordsShown({ name: 'history.choiceUnknown', values: { moment: momentValue(at) } });
+}
 
 // The latest save, which a save older than it is refused by, as a choice of what to compare:
 // `account` { login, name } as a revision names it.

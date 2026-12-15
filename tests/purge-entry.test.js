@@ -429,3 +429,107 @@ describe('a purge of a deleted post on a site in several languages', () => {
     assert.deepEqual(await purgedRules({ both: true }), ['/three/']);
   });
 });
+
+// A coming version (ADR 0098) is a source file of its own, which the builds write no content file
+// from under its own name: what the content repository holds of it is what the ledger remembers.
+describe('a purge of coming versions', () => {
+  const POST = 'articles/aaaaaaaaaaaa.md';
+  const OTHER = 'articles/bbbbbbbbbbbb.md';
+  const version = (id) => `articles-coming/${id.repeat(12)}.md`;
+  const keyOf = (path) => path.replace(/\.md$/, '');
+  const post = (title, more = '') => `---\ntitle: ${title}\nstatus: published\n${more}---\nAbout ${title}.\n`;
+  const coming = (of, title) => post(title, `versionOf: ${of}\n`);
+  const entryOf = (path) => ({ path, paths: [path], address: `/${path.slice(9, -3)}/`, addresses: [], title: 'x', source: null, published: null, taken: '2026-11-01T08:00:00Z', modified: null, names: {} });
+  const videosOf = (title) => ({ source: 'a-hash', videos: { 'https://vimeo.com/1': { name: title, thumbnailUrl: 'https://i.vimeocdn.com/1.jpg' } } });
+  const purge = ({ source, content }, entry) => purgeEntry({ source: cloneOf(source.bare), content: cloneOf(content.bare), entry, by: ADMIN, at: '2026-12-15T10:00:00Z', pushedBy: async () => ({}) });
+  const ledgersOf = (git) => git('rev-list', 'main').split('\n').map((commit) => fileAt(git, commit, '.post-ids.json') ?? '');
+
+  test('takes a deleted coming version from every revision of the source, and what the ledger remembered of it from the content repository, and leaves its post', async () => {
+    const source = remote();
+    const content = remote();
+    const published = (commit, files) => content.save({ files, message: `Publish ${commit.slice(0, 12)}` });
+    const ledger = (more = {}) => json({ posts: { aaaaaaaaaaaa: entryOf('articles/the-offer.md') }, awaited: {}, terms: {}, files: {}, ...more });
+    published(source.save({ files: { [POST]: post('The offer') } }), { '.post-ids.json': ledger(), 'articles/the-offer.md': 'The offer.\n' });
+    published(source.save({ files: { [version('c')]: coming('aaaaaaaaaaaa', 'The secret offer') } }), { '.post-ids.json': ledger({ versions: { [keyOf(version('c'))]: { post: 'aaaaaaaaaaaa', awaited: '2027-01-01T08:00:00.000Z' } }, videos: { [keyOf(version('c'))]: videosOf('The secret film') } }) });
+    source.save({ files: { [version('c')]: coming('aaaaaaaaaaaa', 'The secret offer, again') } });
+    published(source.save({ files: { [version('c')]: null } }), { '.post-ids.json': ledger() });
+
+    const result = await purge({ source, content }, { path: version('c'), kind: 'version', collection: 'articles-coming' });
+    assert.deepEqual(result.addresses, [], 'it had no address of its own');
+    assert.deepEqual(result.paths, [version('c')]);
+
+    const fresh = cloned(source.bare);
+    assert.ok(!everyPath(fresh).has(version('c')), 'no source commit holds it');
+    assert.ok(everyText(fresh).every((text) => !/secret/i.test(text)));
+    assert.equal(fileAt(fresh, 'main', POST), post('The offer').trim(), 'its post is as it was');
+    const freshContent = cloned(content.bare);
+    for (const text of ledgersOf(freshContent)) assert.doesNotMatch(text, /cccccccccccc|secret/i, 'no ledger remembers it');
+    assert.ok(everyText(freshContent).every((text) => !/secret/i.test(text)));
+    assert.equal(fileAt(freshContent, 'main', 'articles/the-offer.md'), 'The offer.', 'the post\'s content file stays');
+    assert.ok(Object.hasOwn(JSON.parse(fileAt(freshContent, 'main', '.post-ids.json')).posts, 'aaaaaaaaaaaa'));
+  });
+
+  test('a purge of a post takes each coming version of it whose file is gone, one that went out among them, and leaves another post\'s and one that still stands', async () => {
+    const source = remote();
+    const content = remote();
+    const published = (commit, files) => content.save({ files, message: `Publish ${commit.slice(0, 12)}` });
+    const posts = { aaaaaaaaaaaa: entryOf('articles/the-offer.md'), bbbbbbbbbbbb: entryOf('articles/the-other.md') };
+    const ledger = (more = {}) => json({ posts, awaited: {}, terms: {}, files: {}, ...more });
+    const [out, waiting, others, standing] = ['c', 'd', 'e', 'f'].map(version);
+    published(source.save({ files: {
+      [POST]: post('The offer'),
+      [OTHER]: post('The other'),
+      [out]: coming('aaaaaaaaaaaa', 'The secret offer in May'),
+      [waiting]: coming('aaaaaaaaaaaa', 'The secret offer in June'),
+      [others]: coming('bbbbbbbbbbbb', 'The other, changed'),
+    } }), {
+      '.post-ids.json': ledger({
+        versions: { [keyOf(out)]: { post: 'aaaaaaaaaaaa', out: '2026-11-01T08:00:00.000Z' }, [keyOf(waiting)]: { post: 'aaaaaaaaaaaa', awaited: '2027-01-01T08:00:00.000Z' }, [keyOf(others)]: { post: 'bbbbbbbbbbbb', awaited: '2027-01-01T08:00:00.000Z' } },
+        videos: { aaaaaaaaaaaa: videosOf('The secret film'), [keyOf(waiting)]: videosOf('The secret film in June'), bbbbbbbbbbbb: videosOf('The other film') },
+      }),
+      'articles/the-offer.md': 'The secret offer in May.\n',
+      'articles/the-other.md': 'The other.\n',
+    });
+    // The version writer's save, which brought the one that went out into its post's file.
+    source.save({ files: { [POST]: post('The secret offer in May'), [out]: null } });
+    source.save({ files: { [others]: null } });
+    source.save({ files: { [POST]: null } });
+    source.save({ files: { [waiting]: null } });
+    // One restored after its post was deleted, which stands.
+    const last = source.save({ files: { [standing]: coming('aaaaaaaaaaaa', 'A standing one') } });
+    published(last, { '.post-ids.json': json({ posts: { bbbbbbbbbbbb: posts.bbbbbbbbbbbb, aaaaaaaaaaaa: { ...posts.aaaaaaaaaaaa, path: null } }, awaited: {}, terms: {}, files: {}, videos: { bbbbbbbbbbbb: videosOf('The other film') } }), 'articles/the-offer.md': null });
+
+    const result = await purge({ source, content }, { path: POST, kind: 'post', collection: 'articles' });
+    assert.deepEqual([...result.paths].sort(), [POST, out, waiting, 'articles/the-offer.md'].sort());
+
+    const fresh = cloned(source.bare);
+    const paths = everyPath(fresh);
+    for (const path of [POST, out, waiting]) assert.ok(!paths.has(path), `no source commit holds ${path}`);
+    assert.ok(paths.has(others), 'another post\'s deleted coming version stays in the history');
+    assert.equal(fileAt(fresh, 'main', standing), coming('aaaaaaaaaaaa', 'A standing one').trim(), 'one that stands is no deleted entry, and stays');
+    assert.ok(everyText(fresh).every((text) => !/secret/i.test(text)));
+    const freshContent = cloned(content.bare);
+    assert.ok(everyText(freshContent).every((text) => !/secret/i.test(text)), 'neither a content file nor a ledger holds anything of the post or of its coming versions');
+    for (const text of ledgersOf(freshContent)) assert.doesNotMatch(text, /aaaaaaaaaaaa|cccccccccccc|dddddddddddd/);
+    const first = JSON.parse(ledgersOf(freshContent).at(-1));
+    assert.deepEqual(Object.keys(first.versions), [keyOf(others)], 'what the ledger remembered of another post\'s coming version stays');
+    assert.deepEqual(Object.keys(first.videos), ['bbbbbbbbbbbb']);
+  });
+
+  test('on a site in several languages a purge of a post\'s translation takes its coming versions in that language alone', async () => {
+    const source = remote();
+    const content = remote();
+    const [english, swedish] = ['articles/en-GB/aaaaaaaaaaaa.md', 'articles/sv-SE/aaaaaaaaaaaa.md'];
+    const [inEnglish, inSwedish] = ['articles-coming/en-GB/cccccccccccc.md', 'articles-coming/sv-SE/cccccccccccc.md'];
+    const first = source.save({ files: { [english]: post('The offer'), [swedish]: post('Erbjudandet'), [inEnglish]: coming('aaaaaaaaaaaa', 'The secret offer'), [inSwedish]: coming('aaaaaaaaaaaa', 'Det nya erbjudandet') } });
+    content.save({ files: { '.post-ids.json': json({ posts: {}, awaited: {}, terms: {}, files: {}, versions: { [keyOf(inEnglish)]: { post: 'en-GB/aaaaaaaaaaaa', awaited: 'x' }, [keyOf(inSwedish)]: { post: 'sv-SE/aaaaaaaaaaaa', awaited: 'x' } } }) }, message: `Publish ${first.slice(0, 12)}` });
+    source.save({ files: { [english]: null, [swedish]: null } });
+    source.save({ files: { [inEnglish]: null, [inSwedish]: null } });
+
+    await purge({ source, content }, { path: english, kind: 'post', collection: 'articles' });
+    const paths = everyPath(cloned(source.bare));
+    assert.ok(!paths.has(english) && !paths.has(inEnglish));
+    assert.ok(paths.has(swedish) && paths.has(inSwedish), 'the Swedish translation and its coming version are entries of their own');
+    assert.deepEqual(Object.keys(JSON.parse(ledgersOf(cloned(content.bare)).at(-1)).versions), [keyOf(inSwedish)]);
+  });
+});
