@@ -200,7 +200,8 @@ describe('a coming version\'s form, in Compose', () => {
         assert.ok(listed.includes('Articles'));
         assert.deepEqual(listed.filter((one) => /coming version/i.test(one)), []);
         await page.getByRole('button', { name: 'Create Entry or Assets' }).click();
-        const offered = await page.getByRole('menu', { name: 'Create Entry or Assets' }).getByRole('menuitem').allInnerTexts();
+        await page.getByRole('menuitem', { name: 'Article', exact: true }).waitFor({ timeout: WITHIN });
+        const offered = (await page.getByRole('menuitem').allInnerTexts()).map((one) => one.trim());
         assert.ok(offered.includes('Article'), offered.join(', '));
         assert.deepEqual(offered.filter((one) => /coming version/i.test(one)), []);
         await page.keyboard.press('Escape');
@@ -210,6 +211,8 @@ describe('a coming version\'s form, in Compose', () => {
         await page.getByText('Search Results', { exact: true }).waitFor({ timeout: WITHIN });
         await page.getByText(post.title, { exact: true }).first().waitFor({ timeout: WITHIN });
         assert.equal(await page.getByText('No entries found.').count(), 0);
+        // The other coming version holds the post's own words, and is not found by them.
+        assert.equal(await page.getByText(otherTitle, { exact: true }).count(), 0);
 
         // The form, at its address: it says which post it is a coming version of, by a link to the
         // post's form, is a draft, and holds the date the post has on the site.
@@ -300,7 +303,7 @@ describe('a coming version\'s form, in Compose', () => {
           assert.equal(await lockLine(page).count(), 0);
           assert.equal(await name(second).isEditable(), true);
           assert.equal(await name(page).isEditable(), true);
-          const breadcrumb = second.getByRole('textbox', { name: 'Breadcrumb', exact: true });
+          const breadcrumb = second.locator('[data-key-path="group-name.breadcrumb"] input').first();
           await breadcrumb.fill(`Saved beside its coming version, in ${engine}`);
           await save(second).click();
           const posts = frontMatterOf(await fileOnce(post.path, (fields) => fields.breadcrumb === `Saved beside its coming version, in ${engine}`));
@@ -383,6 +386,8 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
         window.location.hash = `#/collections/articles-coming/entries/${id}`;
       }, ID);
       await status('en-GB').waitFor({ timeout: WITHIN });
+      // The second pane shows the other language once it is chosen there.
+      await page.getByRole('radio', { name: /Swedish/ }).last().click();
       await status('sv-SE').waitFor({ timeout: WITHIN });
       const checked = (locale, name) => status(locale).getByRole('radio', { name, exact: true }).isChecked();
       const momentOf = (locale) => status(locale).locator('[data-key-path="group-status.moment"] input[type="datetime-local"]');
