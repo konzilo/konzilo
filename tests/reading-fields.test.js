@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { setReadOnly } from '../src/cms/lock/read-only.js';
 import { publishingField } from '../src/cms/publishing/view.js';
 import { registerPublishingSets } from '../src/cms/publishing-sets/register.js';
 import { PUBLISHED_WITH_WIDGET } from '../src/cms/publishing-sets/widget.js';
@@ -41,6 +42,7 @@ beforeEach(() => {
   globalThis.localStorage = { getItem: () => JSON.stringify({ token: signedIn }) };
 });
 afterEach(() => {
+  setReadOnly(false);
   Object.assign(globalThis, waits);
   delete globalThis.fetch;
   delete globalThis.localStorage;
@@ -159,6 +161,28 @@ test('Published with of a saved post whose form says published reads in the room
   heldBack();
   const unsaved = await publishedWith('', 'published').draw();
   assert.deepEqual(reading(unsaved), [{ says: 'Reading the publishing set…', room: 'This post is published alone.' }]);
+});
+
+test('Published with keeps its picker, switched off, while the form is read-only only until its lock is answered for, and has none in a form that can only be read', async () => {
+  // A saved post's form as it opens: read-only until the service has answered for its lock.
+  setReadOnly(true, { asked: true });
+  heldBack().answer();
+  const field = publishedWith('the-draft');
+  const opening = await field.draw();
+  assert.equal(lines(opening)[0], 'This post is published alone.');
+  assert.deepEqual(controls(opening).map((one) => [one.type, one.props.disabled]), [['select', true], ['button', true]]);
+
+  // The tab holds the lock: the picker is on, where it stood.
+  setReadOnly(false);
+  assert.deepEqual(controls(await field.draw()).map((one) => [one.type, one.props.disabled]), [['select', false], ['button', true]]);
+
+  // Another tab holds it, and this one reads: no picker.
+  setReadOnly(true);
+  assert.deepEqual(controls(await field.draw()), []);
+  heldBack();
+  const readOnly = await publishedWith('the-other').draw();
+  assert.deepEqual(reading(readOnly), [{ says: 'Reading the publishing set…', room: 'This post is published alone.' }]);
+  assert.deepEqual(controls(readOnly), []);
 });
 
 test('Published with drawn anew for a post it has read shows what it last read at once, with its picker on, reads again, and takes an answer that differs', async () => {

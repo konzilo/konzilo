@@ -16,7 +16,7 @@
 
 import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
-import { useReadOnly } from '../lock/read-only.js';
+import { useLockAsked, useReadOnly } from '../lock/read-only.js';
 import { plain } from '../plain.js';
 import { readStatus } from '../publishing/status.js';
 import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
@@ -75,6 +75,9 @@ export function registerPublishingSets(CMS, config) {
   CMS.registerFieldType(PUBLISHED_WITH_WIDGET, function KonziloPublishedWith({ value, onChange, entry, field, forID }) {
     const types = Object.fromEntries((plain(field?.get('types')) ?? []).map(({ name, label }) => [name, label]));
     const readOnly = useReadOnly(React);
+    // A form read-only only until its lock is answered for can most often be changed then, so its
+    // controls stand meanwhile, switched off (read-only.js).
+    const lockAsked = useLockAsked(React);
     const id = entry?.get('slug') ?? '';
     // What this drawing of the field has read, and until it has, what the post's form last read.
     const [answer, setAnswer] = React.useState(undefined);
@@ -116,6 +119,7 @@ export function registerPublishingSets(CMS, config) {
     // A saved post whose form says published has most often gone out, and is then offered nothing.
     if (reading && id && postValues(entry?.get('data')).status === 'published') return h('div', { className: 'konzilo-published-with', ...busyWhile(true) }, readingLine(say('publishedWith.reading'), { style: QUIET, room: say('publishedWith.free') }));
     if (posts.get(id)?.wentOut) return h('p', { style: QUIET, 'data-free': '' }, say('publishedWith.free'));
+    const offers = !readOnly || lockAsked;
     const changes = changesIn(value);
     const members = membersShown({ others, ...changes, posts });
     const offered = [...posts.values()].filter((one) => one.id !== id && !one.wentOut && !members.includes(one.id)).sort((a, b) => a.title.localeCompare(b.title));
@@ -132,13 +136,13 @@ export function registerPublishingSets(CMS, config) {
         ? h('p', { style: QUIET }, say('publishedWith.none'))
         : h('ul', { style: LIST, 'aria-labelledby': `${forID}-label` }, members.map((one) => h('li', { key: one, style: ROW },
           h('a', { href: `#/collections/${encodeURIComponent(posts.get(one)?.collection ?? '')}/entries/${encodeURIComponent(one)}` }, titleOf(one)),
-          readOnly ? null : h('button', { type: 'button', className: 'konzilo-part-button', 'aria-label': say('publishedWith.takeOutOf', { post: titleOf(one) }), onClick: () => take(one) }, say('publishedWith.takeOut'))))),
-      readOnly ? null : h('div', { style: ROW },
+          offers ? h('button', { type: 'button', className: 'konzilo-part-button', 'aria-label': say('publishedWith.takeOutOf', { post: titleOf(one) }), disabled: lockAsked, onClick: () => take(one) }, say('publishedWith.takeOut')) : null))),
+      !offers ? null : h('div', { style: ROW },
         h('label', { htmlFor: `${forID}-pick` }, say('publishedWith.pick')),
-        h('select', { id: `${forID}-pick`, className: 'konzilo-part-input konzilo-part-select', value: chosen, disabled: reading, onChange: (event) => setChosen(event.target.value) },
+        h('select', { id: `${forID}-pick`, className: 'konzilo-part-input konzilo-part-select', value: chosen, disabled: reading || lockAsked, onChange: (event) => setChosen(event.target.value) },
           h('option', { value: '' }, say('publishedWith.choose')),
           offered.map((one) => h('option', { key: one.id, value: one.id }, types[one.type] ? say('publishedWith.option', { title: one.title, type: types[one.type] }) : one.title))),
-        h('button', { type: 'button', className: 'konzilo-part-add', disabled: !chosen, onClick: add }, say('publishedWith.add'))),
+        h('button', { type: 'button', className: 'konzilo-part-add', disabled: !chosen || lockAsked, onClick: add }, say('publishedWith.add'))),
       h('p', { style: QUIET }, say('publishedWith.about')));
   });
 
