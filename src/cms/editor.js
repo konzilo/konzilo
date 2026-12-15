@@ -25,6 +25,7 @@ import { registerAuthorsField } from './authors/register.js';
 import { registerPostsField } from './posts/register.js';
 import { registerParts } from './parts/register.js';
 import { registerSchedule } from './schedule/register.js';
+import { registerComingVersion } from './coming-version/register.js';
 import { registerPublishingSets } from './publishing-sets/register.js';
 import { registerStructureField } from './structure/register.js';
 import { registerPublishing } from './publishing/register.js';
@@ -147,6 +148,8 @@ function start() {
   registerOtherAddresses(CMS, config);
   registerParts(CMS, config, { timeZone: konzilo.timeZone });
   registerSchedule(CMS, config, { timeZone: konzilo.timeZone });
+  // After the schedule's check at Save, which holds a coming version's moment ahead (ADR 0098).
+  registerComingVersion(CMS, config);
   registerPublishingSets(CMS, config);
   registerImageField(CMS, config);
   registerDocumentLibrary(CMS, config, { lock });

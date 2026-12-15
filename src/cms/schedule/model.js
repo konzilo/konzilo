@@ -3,6 +3,7 @@
 // what each change of the form makes of them; and the checks at Save. The triggers' shape is the
 // source file's (format/triggers.js), each moment to the second in UTC.
 
+import { isComingFolder } from '../../format/coming-version.js';
 import { momentOf } from '../../format/moment.js';
 import { languageOf } from '../form-language.js';
 import { kindOf, meets, momentAlone } from '../../format/triggers.js';
@@ -23,6 +24,15 @@ export function writtenFrom(rows) {
   const alone = kept.length > 0 ? momentAlone(kept) : null;
   if (alone) return { date: alone, triggers: '' };
   return kept.length === 0 ? { date: '', triggers: '' } : { date: '', triggers: kept };
+}
+
+// The same by the name of the field that holds a moment alone, `momentIn`: a post's date, and a
+// coming version's moment, which it holds apart from its date (ADR 0098). `values`: what the status
+// group holds, or a post's values, flat.
+export const rowsOf = (values, momentIn = 'date') => rowsIn({ date: values?.[momentIn], triggers: values?.triggers });
+export function writtenTo(rows, momentIn = 'date') {
+  const { date, triggers } = writtenFrom(rows);
+  return { [momentIn]: date, triggers };
 }
 
 const replaced = (list, at, value) => list.map((one, index) => (index === at ? value : one));
@@ -125,14 +135,15 @@ export function cycleThrough(own, others, parents = new Map()) {
  * The posts the check at Save reads for a cycle, of the service's status: those scheduled to wait
  * for triggers, but the post's own saved versions, in any language, which are the form's; on a site
  * in several languages those in the form's language alone, since a translation's triggers count
- * posts in its own language (ADR 0076).
+ * posts in its own language (ADR 0076). A coming version is none of them, since its going out is
+ * no publishing that a post waits for (ADR 0098).
  * @param {{ file: string, status: string, triggers?: object[][] }[]} posts
  * @param {{ folder: string, id: string | null, language: string | null }} form its collection's
  *   folder, the post's ID, and the language tag of the form, or null on a site in one language
  */
 export function othersAtSave(posts, { folder, id, language }) {
   const isOwn = (file) => Boolean(id) && file.startsWith(`${folder}/`) && file.endsWith(`/${id}.md`);
-  return posts.filter((one) => one.status === 'scheduled' && one.triggers && !isOwn(one.file) && (language === null || languageOf(one) === language));
+  return posts.filter((one) => one.status === 'scheduled' && one.triggers && !isOwn(one.file) && !isComingFolder(one.file.split('/')[0]) && (language === null || languageOf(one) === language));
 }
 
 /**

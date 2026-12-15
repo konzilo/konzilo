@@ -22,10 +22,14 @@ export function computedDefault(name, data) {
 
 // Each rule a field's `hiddenWhen` names, by which a group leaves the field out of sight while it
 // holds, from what the group's fields hold now: a scheduled post's triggers are shown only while it
-// is scheduled, and its date not while the triggers hold its moments (ADR 0076).
+// is scheduled, and its date not while the triggers hold its moments (ADR 0076); a coming version's
+// moment, which it holds apart from its date, only while it is scheduled for a moment alone
+// (ADR 0098).
+const byTriggers = (values) => Array.isArray(values.triggers) && values.triggers.length > 0;
 const HIDDEN = {
   notScheduled: (values) => values.status !== 'scheduled',
-  scheduledByTriggers: (values) => values.status === 'scheduled' && Array.isArray(values.triggers) && values.triggers.length > 0,
+  scheduledByTriggers: (values) => values.status === 'scheduled' && byTriggers(values),
+  notScheduledByMoment: (values) => values.status !== 'scheduled' || byTriggers(values),
 };
 
 export const hiddenBy = (rule, values) => Object.hasOwn(HIDDEN, rule) && HIDDEN[rule](values);

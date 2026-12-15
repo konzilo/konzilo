@@ -294,6 +294,28 @@ describe('the moment and the date', () => {
     assert.deepEqual(warned(after), []);
   });
 
+  // A coming version's form fills its date from this where its file holds none.
+  test('the report says the date each post has on the site, which a post that went out by a trigger has from the ledger and not from its file', () => {
+    const note = 'notes/bbbbbbbbbbbb.md';
+    const triggers = [[{ published: [[{ type: 'note' }]], since: '2026-11-05T00:00:00Z' }]];
+    const waits = { [POST]: post({ status: 'scheduled', date: undefined, triggers }) };
+    const out = { ...waits, [note]: sourcePost({ title: 'A note', slug: 'a-note', status: 'published', date: '2026-11-07T09:00:00Z' }, 'Text.') };
+    const [before, after, later] = history([waits, '2026-11-06T12:00:00Z'], [out, '2026-11-07T10:00:00Z'], [out, '2026-11-12T12:00:00Z']);
+    assert.equal(stateOf(before, POST).date, undefined, 'a post that waits has none yet');
+    // The note went out at its date, which is the moment the post's trigger came to hold.
+    assert.equal(frontmatter(written(after)[FILE]).date, '2026-11-07T09:00:00Z');
+    assert.equal(stateOf(after, POST).date, '2026-11-07T09:00:00Z');
+    assert.equal(stateOf(later, POST).date, '2026-11-07T09:00:00Z');
+    assert.equal(stateOf(later, note).date, '2026-11-07T09:00:00Z', 'and a post dated by its file, its file\'s');
+    // A coming version with no date of its own would date the post by the moment the site first
+    // took it, so its form gives it the date the report says.
+    const dated = { ...out, [VERSION]: version({ status: 'published', date: stateOf(later, POST).date }) };
+    const bare = { ...out, [VERSION]: version({ status: 'published', date: undefined }) };
+    assert.equal(frontmatter(written(run(dated, site, { ledger: later.ledger, now: at('2026-11-13T12:00:00Z') }))[FILE]).date, '2026-11-07T09:00:00Z');
+    assert.equal(frontmatter(written(run(bare, site, { ledger: later.ledger, now: at('2026-11-13T12:00:00Z') }))[FILE]).date, '2026-11-07T10:00:00Z', 'the build that first wrote the post');
+    assert.equal(stateOf(run(dated, site, { ledger: later.ledger, now: at('2026-11-13T12:00:00Z') }), VERSION).date, undefined, 'a coming version\'s own file is reported with none');
+  });
+
   test('a version\'s trigger is not met by the publishing of its own post', () => {
     const triggers = [[{ published: [[{ type: 'story' }]], since: '2026-09-01T00:00:00Z' }]];
     const [result] = history([{ [POST]: post(), [VERSION]: version({ status: 'scheduled', triggers }) }, '2026-11-06T12:00:00Z']);
