@@ -5,7 +5,8 @@
 // A post dated ahead is left out: it is scheduled, and only Compose has a clock
 // that publishes it (ADR 0025). So is a draft, which only Compose's live preview
 // shows. Each link and menu entry that leads to either is named, since it leads to
-// no page here. So is a coming version of a post, which only Compose's editor holds. A post's publishing set, which only Compose's seed writes, is left
+// no page here. A coming version of a post is left out too, and named, since only
+// Compose's editor holds one. A post's publishing set, which only Compose's seed writes, is left
 // out of each post copied, and named. A site that has a content folder keeps it as it is. Builds run this
 // too, so a public host with no content is refused: no live site may show fictional
 // posts, the site's own as little as the core's.
