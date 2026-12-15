@@ -2,7 +2,8 @@
 // (ADR 0098): after a build that took one or more coming versions out and made its release
 // current, each such post's own file gets its version's content, with the status published and
 // without the keys only a coming version has, its date the moment the version went out where the
-// version dated it so, and the version's file is removed, with each coming version of the post
+// version dated it so, and the date the post keeps where the version holds none, and the version's
+// file is removed, with each coming version of the post
 // that went out before it; and each coming version whose post was deleted since the version was
 // last saved is removed, so that a post's deletion takes its coming versions with it, while one
 // saved after its post went, as one restored from the *Deleted* page, stays. It
@@ -27,13 +28,14 @@ import { forgejoSourceSave } from './source-save.js';
  * A post's own source file with its coming version's content: the version's file, `version`, with
  * the status published, without the keys only a coming version has and what it waited for, and
  * with the translation set the post's own file, `own`, names; its date is `out`, the moment the
- * version went out, where the version dated the post by it. Each key that stays is as the version's
- * file wrote it.
+ * version went out, where the version dated the post by it, and `kept`, the date the post keeps,
+ * where the version holds none. Each key that stays is as the version's file wrote it.
  */
-export function broughtIn(version, own, out) {
+export function broughtIn(version, own, out, kept = null) {
   const { data, body } = valueOf('posts', version);
   const { [VERSION_OF]: _post, [VERSION_MOMENT]: _moment, [DATE_BY_MOMENT]: dated, [TRIGGERS]: _triggers, ...fields } = postFieldsFrom(data, valueOf('posts', own)?.data ?? {});
-  return textOf('posts', { data: { ...fields, status: PUBLISHED, ...(dated === true ? { date: out } : {}) }, body }, version);
+  const date = dated === true ? out : kept;
+  return textOf('posts', { data: { ...fields, status: PUBLISHED, ...(date === null ? {} : { date }) }, body }, version);
 }
 
 // Whether a post was deleted since a coming version of it was last saved, by the history of the
@@ -65,7 +67,7 @@ function deletedSince(folder) {
 // refuses a file of that post as it stands, deleted by someone whose deletion it does not take.
 function planOf(report, versions, deleted) {
   const coming = (report.posts ?? []).filter((one) => one.versionOf !== undefined && one.versionOf !== null).map((one) => ({ ...one, post: postFileOf(one.file, one.versionOf) }));
-  const brought = coming.filter((one) => one.state === 'live').map(({ post, file, out, by = null }) => ({ post, version: file, out, by }));
+  const brought = coming.filter((one) => one.state === 'live').map(({ post, file, out, by = null, postDate = null }) => ({ post, version: file, out, by, kept: postDate }));
   const posts = new Set(brought.map(({ post }) => post));
   const replaced = coming.filter((one) => one.why === REPLACED && posts.has(one.post)).map(({ post, file }) => ({ post, version: file }));
   const standing = new Set([...Object.keys(versions), ...(report.refusals ?? []).map(({ file }) => file)].filter((path) => typeof path === 'string').map(inAnyLanguage));
@@ -96,7 +98,7 @@ export function versionSave({ save }) {
     if (plan === null) return { saved: false };
     const read = (path) => readFileSync(join(folder, path), 'utf8');
     const files = [
-      ...plan.brought.map(({ post, version, out }) => ({ path: post, text: broughtIn(read(version), read(post), out), sha: versions[post] })),
+      ...plan.brought.map(({ post, version, out, kept }) => ({ path: post, text: broughtIn(read(version), read(post), out, kept), sha: versions[post] })),
       ...[...plan.brought, ...plan.replaced].map(({ version }) => ({ path: version, text: null, sha: versions[version] })),
       ...plan.gone.map((path) => ({ path, text: null, sha: versions[path] })),
     ];

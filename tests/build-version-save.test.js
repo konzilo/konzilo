@@ -310,6 +310,20 @@ describe('a build that took a coming version out', () => {
     assert.notEqual(site.shown(VERSION), null);
   });
 
+  test('a coming version with no date leaves its post dated as it was, the save writes that date into the post\'s file, and the built page\'s date is the same before and after the save', async () => {
+    const site = newSite({ [POST]: post() });
+    await site.build();
+    site.commit('edith', { [VERSION]: version({ status: 'published', date: undefined }) });
+    const out = await site.build();
+    assert.equal(out.posts[VERSION].state, 'live');
+    const before = site.published();
+    assert.match(before['articles/offer.md'], new RegExp(`^date: ${PUBLISHED}$`, 'm'));
+    assert.match(before['articles/offer.md'], /The offer is open\./);
+    assert.equal(site.shown(POST), `---\ntitle: "The offer"\nslug: "offer"\nstatus: "published"\ndate: ${PUBLISHED}\n---\n\nThe offer is open.\n`);
+    await site.build();
+    assert.deepEqual(site.published(), before);
+  });
+
   test('a post\'s own file saved between the build\'s reading and the save is left as it is, the build is none the worse, and the save is made after the next build', async () => {
     const site = newSite({ [POST]: post() });
     await site.build();

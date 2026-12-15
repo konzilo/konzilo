@@ -335,7 +335,7 @@ describe('the moment and the date', () => {
     assert.deepEqual(warned(after), []);
   });
 
-  // A coming version's form fills its date from this where its file holds none.
+  // A coming version's form fills its date from this.
   test('the report says the date each post has on the site, which a post that went out by a trigger has from the ledger and not from its file', () => {
     const note = 'notes/bbbbbbbbbbbb.md';
     const triggers = [[{ published: [[{ type: 'note' }]], since: '2026-11-05T00:00:00Z' }]];
@@ -348,13 +348,34 @@ describe('the moment and the date', () => {
     assert.equal(stateOf(after, POST).date, '2026-11-07T09:00:00Z');
     assert.equal(stateOf(later, POST).date, '2026-11-07T09:00:00Z');
     assert.equal(stateOf(later, note).date, '2026-11-07T09:00:00Z', 'and a post dated by its file, its file\'s');
-    // A coming version with no date of its own would date the post by the moment the site first
-    // took it, so its form gives it the date the report says.
+    // A coming version with no date of its own leaves the post dated as it was, and is reported with
+    // the date its post keeps, which the save that brings it into the post's own file writes.
     const dated = { ...out, [VERSION]: version({ status: 'published', date: stateOf(later, POST).date }) };
     const bare = { ...out, [VERSION]: version({ status: 'published', date: undefined }) };
     assert.equal(frontmatter(written(run(dated, site, { ledger: later.ledger, now: at('2026-11-13T12:00:00Z') }))[FILE]).date, '2026-11-07T09:00:00Z');
-    assert.equal(frontmatter(written(run(bare, site, { ledger: later.ledger, now: at('2026-11-13T12:00:00Z') }))[FILE]).date, '2026-11-07T10:00:00Z', 'the build that first wrote the post');
-    assert.equal(stateOf(run(dated, site, { ledger: later.ledger, now: at('2026-11-13T12:00:00Z') }), VERSION).date, undefined, 'a coming version\'s own file is reported with none');
+    const kept = run(bare, site, { ledger: later.ledger, now: at('2026-11-13T12:00:00Z') });
+    assert.equal(frontmatter(written(kept)[FILE]).date, '2026-11-07T09:00:00Z', 'the moment its triggers came to hold, and not the build that first took the post');
+    assert.equal(stateOf(kept, VERSION).postDate, '2026-11-07T09:00:00Z');
+    const withDate = stateOf(run(dated, site, { ledger: later.ledger, now: at('2026-11-13T12:00:00Z') }), VERSION);
+    assert.deepEqual([withDate.date, withDate.postDate], [undefined, undefined], 'a coming version that holds a date is reported with none');
+  });
+
+  test('a coming version with no date leaves its post dated as it was: by its own file\'s date, by the build that first took a post with none, and by the moment of the publishing set it went out with', () => {
+    const bare = version({ status: 'published', date: undefined });
+    const [, dated] = history([{ [POST]: post() }, '2026-11-03T12:00:00Z'], [{ [POST]: post(), [VERSION]: bare }, '2026-11-04T12:00:00Z']);
+    assert.deepEqual(dates(dated), { date: PUBLISHED, modified: '2026-11-04T12:00:00Z' });
+    assert.equal(stateOf(dated, VERSION).postDate, PUBLISHED);
+    assert.equal(dated.ledger.posts.aaaaaaaaaaaa.versionDate, undefined, 'its date is the one it had');
+
+    const [, undated] = history([{ [POST]: post({ date: undefined }) }, '2026-11-03T12:00:00Z'], [{ [POST]: post({ date: undefined }), [VERSION]: bare }, '2026-11-04T12:00:00Z']);
+    assert.deepEqual(dates(undated), { date: '2026-11-03T12:00:00Z', modified: '2026-11-04T12:00:00Z' });
+    assert.equal(stateOf(undated, VERSION).postDate, '2026-11-03T12:00:00Z');
+
+    const press = 'articles/pressrelease.md';
+    const together = { 'publishing-sets.json': { sets: [{ members: [{ post: 'aaaaaaaaaaaa' }, { post: 'pressrelease' }] }] }, [POST]: post({ status: 'scheduled' }), [press]: sourcePost({ title: 'The press release', slug: 'press', status: 'scheduled', date: '2026-11-02T09:00:00Z' }, 'Text.') };
+    const [, withSet] = history([together, '2026-11-03T12:00:00Z'], [{ ...together, [VERSION]: bare }, '2026-11-04T12:00:00Z']);
+    assert.deepEqual(dates(withSet), { date: '2026-11-02T09:00:00Z', modified: '2026-11-04T12:00:00Z' });
+    assert.equal(stateOf(withSet, VERSION).postDate, '2026-11-02T09:00:00Z');
   });
 
   test('a version\'s trigger is not met by the publishing of its own post', () => {
