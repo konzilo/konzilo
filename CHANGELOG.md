@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A site description is refused where a type's or a taxonomy's collection has a name that ends in `-coming`, which names the folder of a type's coming versions, and where a field of the site's own is named `versionOf`, `moment` or `dateByMoment`, which a coming version's source file holds keys of the core's under (ADR 0098).
 
+### Fixed
+
+- A post's form no longer moves when the fields above its body have read what they ask the service for, so that a button pressed just as the form is shown is no longer let go on another line, its press lost. *Published with*, *Share links* and, on a type of the site's own, *Publishing* now stand in their place from the moment the form is shown, each in the room it most often takes: until one has read, it says so, *Reading the publishing set…*, *Reading the share links…* or *Reading how publishing stands…*, in Swedish *Läser publiceringsgruppen…*, *Läser delningslänkarna…* and *Läser hur publiceringen står…*, with its menu and buttons switched off, and it is marked busy for a screen reader, which is told nothing twice. Until now *Published with* drew nothing until it had read, and then pushed everything below it down by its own height, each time the form was shown and at each choice of where the preview stands; *Share links* drew its hint and its list late, and *Publishing* an empty box. A form shown anew for a post it has already read, as by a choice of where the preview stands, shows what was last read at once and reads again. A rarer answer still moves the form by the difference: a post in a publishing set, share links already made, triggers under the status, or a reading that fails. Thomas may veto: the room each field keeps, the three reading lines, and that a field shows what it last read while it reads again (ADR 0084).
+
 ## [0.39.0] – 2026-12-14
 
 ### Added
