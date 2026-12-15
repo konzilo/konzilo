@@ -356,6 +356,35 @@ describe('a build that took a coming version out', () => {
     assert.equal(site.saves.length, 1);
   });
 
+  test('a coming version saved after its post was deleted, as one restored from the Deleted page, stays, and goes with its post where the post is restored and deleted again', async () => {
+    const site = newSite({ [POST]: post(), 'articles/bbbbbbbbbbbb.md': post({ title: 'Another', slug: 'another' }), [VERSION]: version({ status: 'draft' }) });
+    await site.build();
+    site.commit('edith', { [POST]: null });
+    await site.build();
+    assert.deepEqual(site.saves.map(({ files }) => files), [{ [VERSION]: null }], 'it went with its post');
+    site.commit('edith', { [VERSION]: version({ status: 'draft' }) });
+    const record = await site.build();
+    assert.equal(record.posts[VERSION].why, 'no-post');
+    assert.equal(site.saves.length, 1, 'restored while its post is gone, it is not removed again');
+    assert.notEqual(site.shown(VERSION), null);
+    await site.build();
+    assert.equal(site.saves.length, 1);
+    site.commit('edith', { [POST]: post({ status: 'draft' }) });
+    await site.build();
+    assert.equal(site.saves.length, 1, 'its post is back, and it stays');
+    site.commit('edith', { [POST]: null });
+    await site.build();
+    assert.deepEqual(site.saves.map(({ files }) => files), [{ [VERSION]: null }, { [VERSION]: null }], 'deleted again, the post takes it along');
+  });
+
+  test('a coming version that names a post the source has never held is left as it is', async () => {
+    const site = newSite({ [POST]: post(), [VERSION]: version({ versionOf: 'eeeeeeeeeeee', status: 'draft' }) });
+    const record = await site.build();
+    assert.equal(record.posts[VERSION].why, 'no-post');
+    assert.equal(site.saves.length, 0);
+    assert.notEqual(site.shown(VERSION), null);
+  });
+
   test('a coming version that names no post is left as it is', async () => {
     const site = newSite({ [POST]: post(), [VERSION]: version({ versionOf: undefined, status: 'published' }) });
     const record = await site.build();
