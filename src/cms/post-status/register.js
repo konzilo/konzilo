@@ -253,8 +253,10 @@ export function registerPostStatus(CMS, config, { lock }) {
         if (savedStatus({ draft, entries, locale, path: STATUS_PATH }) !== SCHEDULED || inPane(files, locale)[0]?.status !== 'live') continue;
         markWentOut(draft, locale);
         if (draft.currentValues[locale]?.[STATUS_PATH] !== SCHEDULED) continue;
+        // What the form was opened with is given anew, whole, since Sveltia tells unsaved changes
+        // by what it first read of that, and first, so that it finds the two alike.
+        if (draft.originalValues?.[locale]) draft.originalValues[locale] = { ...copied(draft.originalValues[locale]), [STATUS_PATH]: PUBLISHED };
         draft.currentValues[locale][STATUS_PATH] = PUBLISHED;
-        if (draft.originalValues?.[locale]) draft.originalValues[locale][STATUS_PATH] = PUBLISHED;
       }
     });
     // The status takes the focus in the form an unpublishing reopened.

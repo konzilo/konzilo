@@ -100,7 +100,6 @@ describe('how a post stands in its form, in Compose', () => {
     const added = Object.entries(fields).filter(([, value]) => value !== undefined).map(([key, value]) => `${key}: ${JSON.stringify(value)}`);
     return `---\n${[...added, ...kept].join('\n')}\n---\n${body ?? rest}`;
   };
-  const slugOf = (title) => title.toLowerCase().replaceAll(' ', '-');
 
   before(async () => {
     site = await makeSite({ name: `accept-post-status-${process.pid}`, people: 'anna:admin,ebba:editor' });
@@ -113,11 +112,11 @@ describe('how a post stands in its form, in Compose', () => {
     // one scheduled for a moment long passed, which the site takes as gone out, and a draft.
     const [article] = (await api(`${repository()}/contents/articles`)).filter(({ name }) => name.endsWith('.md'));
     const file = await textOf(article.path);
-    for (const { pub, out, draft, title } of Object.values(OF)) {
-      const written = (words, more) => withFields(file, { title: words, headline: words, slug: slugOf(words), ...more });
-      await saveAs('ebba', `articles/${pub}.md`, written(title, { status: 'published' }));
-      await saveAs('ebba', `articles/${out}.md`, written(`${title}, scheduled`, { status: 'scheduled', date: '2026-01-10T08:00:00Z' }));
-      await saveAs('ebba', `articles/${draft}.md`, written(`${title}, a draft`, { status: 'draft' }));
+    for (const [engine, { pub, out, draft, title }] of Object.entries(OF)) {
+      const written = (words, slug, more) => withFields(file, { title: words, headline: words, slug, ...more });
+      await saveAs('ebba', `articles/${pub}.md`, written(title, `the-offer-in-${engine}`, { status: 'published' }));
+      await saveAs('ebba', `articles/${out}.md`, written(`${title}, scheduled`, `the-scheduled-offer-in-${engine}`, { status: 'scheduled', date: '2026-01-10T08:00:00Z' }));
+      await saveAs('ebba', `articles/${draft}.md`, written(`${title}, a draft`, `the-draft-offer-in-${engine}`, { status: 'draft' }));
     }
     for (const { pub, out } of Object.values(OF)) {
       for (const id of [pub, out]) assert.equal((await statusOnce(`articles/${id}.md`, (one) => one.status === 'live'))?.status, 'live', `${id} is live`);

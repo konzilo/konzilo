@@ -161,7 +161,9 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.deepEqual(await group.getByRole('button').evaluateAll((all) => all.map((one) => one.textContent)), ['New coming version', 'Unpublish']);
       // The keyboard reaches each: the tab key goes from the one to the other, and Enter presses.
       await newVersion().focus();
-      await page.keyboard.press('Tab');
+      // Safari's Tab key passes buttons by unless the system is set to full keyboard access, and
+      // takes them with the Option key.
+      await page.keyboard.press(engineName === 'webkit' ? 'Alt+Tab' : 'Tab');
       assert.equal(await unpublish().evaluate((one) => one === document.activeElement), true);
       // The list, under the status group, says in a line that the post has none.
       await list().getByText('This post has no coming version.').waitFor();
@@ -254,7 +256,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await page.evaluate(() => {
         window.location.hash = '#/collections/articles-coming/new';
       });
-      await page.getByText('Creating new entries in this collection is disabled by the administrator.').first().waitFor();
+      await page.getByText('Creating new entries in this collection is disabled by the administrator.', { exact: true }).waitFor();
       assert.equal(await name().count(), 0);
       await page.getByRole('button', { name: 'Back to Collection' }).click();
       await page.waitForFunction(() => window.location.hash === '#/collections/articles');
@@ -371,8 +373,8 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
     test('nothing was refused by the policy, nothing left the copy, and no error was logged', () => {
       assert.deepEqual(seen.refused, []);
       assert.deepEqual(seen.outside, []);
-      // Sveltia logs the refusal a stopped Save was given.
-      assert.deepEqual(seen.errors.filter((one) => !one.startsWith('Error: Block 1: this kind of post cannot hold a form')), []);
+      // Sveltia logs the refusal the stopped Save was given, and nothing else.
+      assert.deepEqual(seen.errors.map((one) => one.split('\n')[0].replace(': Block 1: this kind of post cannot hold a form; take it out, or ask the site’s developer to allow it', '')), ['Error']);
     });
   });
 }
@@ -465,7 +467,29 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
         return { locales: draft.currentLocales, titles: Object.fromEntries(Object.entries(draft.currentValues).map(([locale, values]) => [locale, values['group-name.title']])), of: Object.fromEntries(Object.entries(draft.currentValues).map(([locale, values]) => [locale, values.versionOf])) };
       });
       assert.deepEqual(held, { locales: { 'en-GB': true, 'sv-SE': true }, titles: { 'en-GB': 'The offer, rewritten', 'sv-SE': 'Erbjudandet' }, of: { 'en-GB': ID, 'sv-SE': ID } });
-      assert.deepEqual([await name('en-GB').inputValue(), await name('sv-SE').inputValue()], ['The offer, rewritten', 'Erbjudandet']);
+      const shown = async () => [await name('en-GB').inputValue(), await name('sv-SE').inputValue()];
+      const told = [`at once ${JSON.stringify(await shown())}`];
+      await page.waitForTimeout(1500);
+      told.push(`after a while ${JSON.stringify(await shown())}`);
+      await page.evaluate(() => {
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        const map = draft.currentValues['sv-SE'];
+        map['group-status.status'] = 'published';
+        map['group-status.status'] = 'draft';
+      });
+      await page.waitForTimeout(500);
+      told.push(`after a write to another key ${JSON.stringify(await shown())}`);
+      await page.evaluate(() => {
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        const map = draft.currentValues['sv-SE'];
+        const title = map['group-name.title'];
+        map['group-name.title'] = '';
+        map['group-name.title'] = title;
+      });
+      await page.waitForTimeout(500);
+      told.push(`after a write to the title ${JSON.stringify(await shown())}`);
+      console.log(`DIAGNOSTIC ${told.join('; ')}`);
+      assert.deepEqual(await shown(), ['The offer, rewritten', 'Erbjudandet'], told.join('; '));
       for (const locale of ['en-GB', 'sv-SE']) assert.equal(await status(locale).getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true, locale);
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await page.getByText('Entry saved.').first().waitFor();

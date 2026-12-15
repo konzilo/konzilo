@@ -46,10 +46,13 @@ export function beginVersion({ collection, post, from, values = null, locales = 
 // Fills the new form `draft` with what was begun.
 async function fill(draft, { post, from, values, locales, keep }) {
   const hands = sveltia();
+  // Every language the new form holds, and every one that what it is begun from holds: Sveltia
+  // makes a new form's values for the languages it starts with alone.
   const held = copied(draft.currentValues) ?? {};
-  const currentValues = Object.fromEntries(Object.entries(held).map(([locale, own]) => {
+  const languages = [...new Set([...Object.keys(held), ...Object.keys(values ?? {})])];
+  const currentValues = Object.fromEntries(languages.map((locale) => {
     const source = values?.[locale];
-    return [locale, begunValues({ from: source ? from : 'nothing', values: source ?? {}, own, post })];
+    return [locale, begunValues({ from: source ? from : 'nothing', values: source ?? {}, own: held[locale] ?? {}, post })];
   }));
   const on = copied(draft.currentLocales) ?? {};
   const currentLocales = Object.fromEntries(Object.keys(on).map((locale) => [locale, locales && Object.hasOwn(locales, locale) ? locales[locale] === true : on[locale]]));
