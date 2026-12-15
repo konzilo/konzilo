@@ -17,12 +17,19 @@
 // (ADR 0084), which the seed writes into the file of sets. A copy without Compose leaves the members
 // out, each a scheduled post or a draft, and the key out of any post it copies, so that the content
 // folder never holds it.
+//
+// A file below a folder named for a collection with `-coming` after it, which no collection is
+// named, is a coming version of a post (ADR 0098), which names its post under `versionOf` by the
+// post's path in the demo content: the seed makes it a coming version's source file, beside its
+// post's, and a copy without Compose, which has no editor to hold it and no intake to take it out,
+// leaves the folder out, whatever the moment.
 
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { isObject } from './checks.js';
+import { isComingFolder } from './format/coming-version.js';
 import { DRAFT } from './format/post-status.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from './format/not-found.js';
 import { PUBLISHED_WITH } from './format/publishing-sets.js';
@@ -129,12 +136,12 @@ function unmarked(text, path) {
 
 /**
  * Copy a site repository's demo content into a content folder, all but each post that is a
- * draft or scheduled at `now`, the page for addresses not found never among them, and a post's
- * publishing set out of each post it copies.
+ * draft or scheduled at `now`, the page for addresses not found never among them, and each folder
+ * of coming versions, and a post's publishing set out of each post it copies.
  * @param {string} site the site repository's folder
  * @param {string} content the content folder to fill
  * @param {{ now?: Date }} [options] `now`, the moment of copying, after which a post's date makes it scheduled
- * @returns {{ from: string, scheduled: string[], drafts: string[], unmarked: string[] }} the folder copied; each post left out, scheduled or a draft; and each post copied without the publishing set it said, by its path in it
+ * @returns {{ from: string, scheduled: string[], drafts: string[], versions: string[], unmarked: string[] }} the folder copied; each post left out, scheduled or a draft; each coming version left out; and each post copied without the publishing set it said, by its path in it
  */
 export function copyDemoContent(site, content, { now = new Date() } = {}) {
   const from = demoContentOf(site);
@@ -152,11 +159,17 @@ function copied(from, content, now) {
   const scheduled = [];
   const drafts = [];
   const marked = [];
+  const versions = [];
   const texts = new Map();
   cpSync(from, content, {
     recursive: true,
     filter: (path) => {
       const inner = path.slice(from.length + 1);
+      // A folder of coming versions, at the demo content's root, is left out whole.
+      if (isComingFolder(inner) && !inner.includes('/') && statSync(path).isDirectory()) {
+        versions.push(...readdirSync(path, { recursive: true }).filter((name) => name.endsWith('.md')).map((name) => `${inner}/${name}`));
+        return false;
+      }
       if (!path.endsWith('.md')) return true;
       const { fields } = readPost(readFileSync(path, 'utf8'));
       const always = inner === NOT_FOUND_FILE || inner.startsWith(`${NOT_FOUND_FOLDER}/`);
@@ -173,5 +186,5 @@ function copied(from, content, now) {
     mkdirSync(dirname(join(content, inner)), { recursive: true });
     writeFileSync(join(content, inner), text);
   }
-  return { from, scheduled: scheduled.sort(), drafts: drafts.sort(), unmarked: marked.sort() };
+  return { from, scheduled: scheduled.sort(), drafts: drafts.sort(), versions: versions.sort(), unmarked: marked.sort() };
 }
