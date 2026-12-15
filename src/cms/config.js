@@ -10,6 +10,7 @@
 import { adminPaths } from '../format/admin-path.js';
 import { ARTICLE, AUTHORS, BUILT_IN_TYPES, CATEGORY, descriptionLabel, followsParts, imageLabel, keepsOrder, pageTypeOf, TOPICS } from '../format/built-in-types.js';
 import { addressTemplate, addressTermFields, CANONICAL_PATTERN } from '../format/addresses.js';
+import { comingFolder, DATE_BY_MOMENT, VERSION_MOMENT, VERSION_OF } from '../format/coming-version.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER } from '../format/documents.js';
 import { isOwnField, POST } from '../format/field-kinds.js';
 import { IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
@@ -37,6 +38,7 @@ import { SHARES_FIELD, SHARES_WIDGET } from './shares/widget.js';
 import { PUBLISHED_WITH_WIDGET, TRANSLATIONS_TOGETHER_WIDGET } from './publishing-sets/widget.js';
 import { SHARE_GROUP, shareServerSettings } from '../share-settings.js';
 import { TRIGGERS_WIDGET } from './schedule/widget.js';
+import { DATE_BY_MOMENT_WIDGET, VERSION_DATE_WIDGET, VERSION_OF_WIDGET } from './coming-version/widget.js';
 import { BUILT_IN_FORMAT, GROUP_PREFIX, GROUP_WIDGET, OWN_FORMAT } from './groups/widget.js';
 import { SETTING_WIDGET } from './settings/widget.js';
 import { SERVICE_ID_WIDGET, SERVICES_FILE } from './services/widget.js';
@@ -594,7 +596,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   // The fields that only a group holds, by the names the core gives them: wherever a post has
   // one, it is in the same group, so that a source file is read alike whatever its type.
   const NAME_FIELDS = ['title', 'breadcrumb', 'slug'];
-  const STATUS_FIELDS = ['status', 'date', 'triggers', PUBLISHED_WITH, TRANSLATIONS_TOGETHER];
+  const STATUS_FIELDS = ['status', 'date', 'triggers', PUBLISHED_WITH, TRANSLATIONS_TOGETHER, VERSION_MOMENT, DATE_BY_MOMENT];
   const HEADLINE_FIELDS = ['eyebrow', 'headline', 'subheadline'];
   const TERMS_FIELDS = [AUTHORS, CATEGORY, TOPICS];
 
@@ -605,8 +607,12 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   const ARTICLE_FORM = ['name', 'status', 'shares', 'image', 'terms', 'headline', 'standfirst', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
   const PAGE_FORM = ['name', 'status', 'shares', 'parent', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
   const OWN_FORM = ['name', 'status', 'shares', 'publishing', 'parent', 'body', 'declared', 'otherAddresses'];
+  // A coming version's form is its type's (ADR 0098), under what says which post it is a coming
+  // version of, and without the share links.
+  const comingForm = (form) => ['versionOf', ...form.filter((name) => name !== 'shares')];
 
-  const typeFields = (type) => {
+  // `coming`: the form of the type's coming versions, in place of its posts'.
+  const typeFields = (type, { coming = false } = {}) => {
     const built = type.builtIn;
     const declared = (name) => type.fields.find((one) => one.name === name);
     const fieldOf = (name) => {
@@ -645,6 +651,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       required: false,
       labelled: false,
       hiddenWhen: 'notScheduled',
+      // A coming version keeps a moment alone in a field of its own, apart from its date.
+      ...(coming ? { momentIn: VERSION_MOMENT } : {}),
       types: Object.values(description.types).map((one) => ({ name: one.name, label: own(one.label) })),
       taxonomies: Object.values(description.taxonomies).map((one) => ({
         label: own(one.plural),
@@ -712,8 +720,19 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // On a site in several languages the status, the date and the triggers are each
       // translation's own, and the publishing set alike in each, which Sveltia keeps of a field as a
       // whole, so the set is a group of its own there, under the status.
+      // A coming version holds the moment it goes out apart from the post's date (ADR 0098): the
+      // moment under the status, with the triggers, shown while it is scheduled, and then the date,
+      // each with its label, since both stand there at once, and the choice that dates the post by
+      // the moment the version goes out, while which the date's field takes nothing and reads the
+      // post's date from the collection of its type where its file holds none
+      // (coming-version/register.js).
       status: () => {
-        const own = [status, date && { ...date, labelled: false, hiddenWhen: 'scheduledByTriggers' }, triggers].filter(Boolean);
+        const moment = { name: VERSION_MOMENT, label: say('moment'), widget: 'datetime', required: false, input_timezone: 'local', output_utc: true, hiddenWhen: 'notScheduledByMoment', ...within(TRANSLATED) };
+        const dated = date && [
+          { ...date, widget: VERSION_DATE_WIDGET, collection: type.collection },
+          { name: DATE_BY_MOMENT, label: say('dateByMoment'), widget: DATE_BY_MOMENT_WIDGET, required: false, labelled: false, ...within(TRANSLATED) },
+        ];
+        const own = (coming ? [status, moment, triggers, ...(dated || [])] : [status, date && { ...date, labelled: false, hiddenWhen: 'scheduledByTriggers' }, triggers]).filter(Boolean);
         const label = date ? say('groupStatus') : say('status');
         return several
           ? [coreGroup('status', label, own), coreGroup('set', say('groupSet'), [publishedWith, translationsTogether])]
@@ -734,10 +753,14 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       own: ownGroups,
       declared: () => inOrder(built ? type.fields.filter((one) => !Object.hasOwn(BUILT_IN_TYPES[built].fields, one.name)) : type.fields),
       otherAddresses: () => (type.address === null ? null : otherAddressesField()),
+      // The post a coming version is of, by its ID, which its field shows as what the form is: a
+      // coming version of that post, named by its title and leading to its form in the collection
+      // of its type (coming-version/register.js).
+      versionOf: () => ({ name: VERSION_OF, label: say('comingVersion'), widget: VERSION_OF_WIDGET, required: false, collection: type.collection, ...within(SAME_IN_EACH) }),
     };
     const part = (name) => (Object.hasOwn(parts, name) ? parts[name]() : fieldOf(name));
     const form = built ? (built === ARTICLE ? ARTICLE_FORM : PAGE_FORM) : OWN_FORM;
-    return form.flatMap((name) => part(name) ?? []).map(standing);
+    return (coming ? comingForm(form) : form).flatMap((name) => part(name) ?? []).map(standing);
   };
 
   const typeCollection = (type) => ({
@@ -768,9 +791,24 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     return groups;
   };
   const postCollections = Object.values(description.types).map(typeCollection);
+  // A type's coming versions (ADR 0098): a collection of their own, in the folder beside the
+  // type's, with the type's form, which no list group holds, so that the editor's navigation
+  // leaves it out, and which begins no entry by itself, since a coming version is begun from its
+  // post. Named for its type, with what it holds in round brackets after it.
+  const comingCollection = (type, at) => ({
+    ...postCollections[at],
+    name: comingFolder(type.collection),
+    label: say('comingVersionsOf', { type: own(type.plural) }),
+    label_singular: say('inPhrase.comingVersionOf', { type: inPhrase(type.label) }),
+    folder: comingFolder(type.collection),
+    create: false,
+    fields: typeFields(type, { coming: true }),
+  });
+  const comingCollections = Object.values(description.types).map(comingCollection);
   const alikeFields = !several ? {} : Object.fromEntries(Object.values(description.types)
-    .map((type) => [type.collection, type.fields.filter((one) => isOwnField(one) && !one.translated).map((one) => ({ name: one.name, label: own(one.label), type: one.type }))])
-    .filter(([, fields]) => fields.length > 0));
+    .map((type) => [type, type.fields.filter((one) => isOwnField(one) && !one.translated).map((one) => ({ name: one.name, label: own(one.label), type: one.type }))])
+    .filter(([, fields]) => fields.length > 0)
+    .flatMap(([type, fields]) => [[type.collection, fields], [comingFolder(type.collection), fields]]));
 
   const taxonomyCollection = (taxonomy) => ({
     name: taxonomy.collection,
@@ -1088,7 +1126,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       // The *Share links* page is wherever links open, even where the server now allows none,
       // since a personal link's record outlives the setting, which the service lists.
       ...(preview === null ? {} : { shares: true }),
-      groups: groupsOf(postCollections),
+      groups: groupsOf([...postCollections, ...comingCollections]),
       // The list groups the editor's list of collections shows them in, each by its name, with
       // its collections, by theirs (list-groups.js, ADR 0092).
       collectionGroups: collectionGroups.map(({ name, items }) => ({ name, collections: items.map((one) => one.name) })),
@@ -1129,6 +1167,8 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
           },
         }
       : {}),
-    collections: collectionGroups.flatMap(({ items }) => items),
+    // Every collection in a list group, in the groups' order, and then each type's coming
+    // versions', which stand in none.
+    collections: [...collectionGroups.flatMap(({ items }) => items), ...comingCollections],
   };
 }
