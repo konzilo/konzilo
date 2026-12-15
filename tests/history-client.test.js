@@ -86,3 +86,27 @@ test('names a save of the migrator\'s as the site\'s migration steps\', in the i
     useInterfaceLanguage('en');
   }
 });
+
+// A save of the version writer's, which brings a coming version that went out into its post's own
+// file, is named as what made it, a coming version that went out, not by the account's name (ADR 0098).
+test('names a save of the version writer\'s as a coming version that went out, in the interface language', async () => {
+  const { accountWords, choiceWords, latestWords } = await import('../src/cms/history/words.js');
+  const { useInterfaceLanguage } = await import('../src/cms/interface-language.js');
+  const { conflictWords } = await import('../src/cms/lock/words.js');
+  const writer = { login: 'version-writer', name: 'version-writer' };
+  const ask = async () => ({ ok: true, status: 200, json: async () => ({ revisions: [{ commit: 'c2', moment: '2026-11-23T10:00:05Z', account: writer, text: 'x' }], more: false }) });
+  try {
+    useInterfaceLanguage('en');
+    assert.equal(accountWords(writer), 'by a coming version that went out');
+    assert.match(choiceWords({ moment: '2026-11-03T08:00:05Z', account: writer }), /by a coming version that went out$/);
+    assert.match(latestWords({ account: writer, at: '2026-11-03T08:00:05Z' }), /^The latest save, by a coming version that went out on /);
+    const latest = await latestSaveOf({ path: 'articles/a.md', credential: () => 'token mine', ask });
+    assert.equal(latest.account.name, 'A coming version that went out');
+    assert.match(conflictWords({ type: 'modified', name: latest.account.name, date: latest.moment }).description, /^A coming version that went out saved this entry on 23 November 2026 at .*, after you opened it\.$/);
+    useInterfaceLanguage('sv');
+    assert.equal(accountWords(writer), 'av en kommande version som gick ut');
+    assert.equal((await latestSaveOf({ path: 'articles/a.md', credential: () => 'token mine', ask })).account.name, 'En kommande version som gick ut');
+  } finally {
+    useInterfaceLanguage('en');
+  }
+});

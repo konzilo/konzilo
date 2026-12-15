@@ -2658,6 +2658,8 @@
   "history.by": "av {account}",
   "history.migrationSteps": "webbplatsens migreringssteg",
   "history.migrationStepsFirst": "Webbplatsens migreringssteg",
+  "history.versionWentOut": "en kommande version som gick ut",
+  "history.versionWentOutFirst": "En kommande version som gick ut",
   "history.byUnknown": "av ett konto som Forgejo inte har någon uppgift om",
   "history.status": "Status: {status}",
   "history.removedFile": "Filen togs bort när detta sparades.",

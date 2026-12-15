@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -20,7 +21,7 @@ import { intakeCommand, siteBuild } from '../src/build/build.js';
 import { buildControl } from '../src/build/record.js';
 import { releases } from '../src/build/release.js';
 import { contentRepository, sourceRepository } from '../src/build/repositories.js';
-import { versionSave } from '../src/build/version-save.js';
+import { forgejoVersionSave, versionSave } from '../src/build/version-save.js';
 import { VERSION_WRITER } from '../src/format/version-save.js';
 import { ENDS_WITHIN } from './lib/astro.js';
 import { sourcePost } from './lib/intake.js';
@@ -424,5 +425,72 @@ describe('a build that took a coming version out', () => {
     assert.match(before['articles/offer.md'], new RegExp(`^date: ${moment}$`, 'm'));
     await site.build();
     assert.deepEqual(site.published(), before);
+  });
+});
+
+describe('the version writer\'s save through Forgejo', () => {
+  // A stand-in for Forgejo, which answers each request with the next of `statuses`.
+  const forgejoOf = async (statuses) => {
+    const asked = [];
+    const server = createServer((incoming, outgoing) => {
+      let body = '';
+      incoming.on('data', (chunk) => {
+        body += chunk;
+      });
+      incoming.on('end', () => {
+        asked.push({ method: incoming.method, url: incoming.url, authorization: incoming.headers.authorization, body: JSON.parse(body) });
+        outgoing.writeHead(statuses.shift() ?? 201, { 'content-type': 'application/json' });
+        outgoing.end('{}');
+      });
+    });
+    await new Promise((go) => server.listen(0, '127.0.0.1', go));
+    return { asked, address: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((go) => server.close(go)) };
+  };
+  const files = [{ path: POST, text: 'The offer is open.', sha: 'abc' }, { path: VERSION, text: null, sha: 'def' }];
+  const saving = (forgejo) => forgejoVersionSave({ forgejo: forgejo.address, repository: 'org/source', token: 'version-writer-token', pause: async () => {} });
+
+  test('is one commit with the version writer\'s credential, the post\'s file changed and the version\'s removed, each against the version the build read', async () => {
+    const forgejo = await forgejoOf([201]);
+    try {
+      assert.deepEqual(await saving(forgejo)({ files, message: 'Bring a coming version that went out into its post' }), { saved: true });
+      assert.equal(forgejo.asked.length, 1);
+      const [{ method, url, authorization, body }] = forgejo.asked;
+      assert.deepEqual([method, url, authorization], ['POST', '/api/v1/repos/org/source/contents', 'token version-writer-token']);
+      assert.equal(body.branch, 'main');
+      assert.equal(body.message, 'Bring a coming version that went out into its post');
+      assert.deepEqual(body.files, [
+        { operation: 'update', path: POST, sha: 'abc', content: Buffer.from('The offer is open.').toString('base64') },
+        { operation: 'delete', path: VERSION, sha: 'def' },
+      ]);
+    } finally {
+      await forgejo.close();
+    }
+  });
+
+  test('a file saved or deleted since the build read it is another save that came first', async () => {
+    for (const status of [404, 409, 422]) {
+      const forgejo = await forgejoOf([status]);
+      try {
+        assert.deepEqual(await saving(forgejo)({ files, message: 'm' }), { conflict: true }, String(status));
+      } finally {
+        await forgejo.close();
+      }
+    }
+  });
+
+  test('a save Forgejo could not take just now is made again, and one it never takes says so', async () => {
+    const again = await forgejoOf([503, 201]);
+    try {
+      assert.deepEqual(await saving(again)({ files, message: 'm' }), { saved: true });
+      assert.equal(again.asked.length, 2);
+    } finally {
+      await again.close();
+    }
+    const never = await forgejoOf([500, 500, 500, 500]);
+    try {
+      await assert.rejects(saving(never)({ files, message: 'm' }), /Forgejo answered 500 to the version writer's save of articles\/aaaaaaaaaaaa\.md, articles-coming\/cccccccccccc\.md/);
+    } finally {
+      await never.close();
+    }
   });
 });

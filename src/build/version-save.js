@@ -18,6 +18,7 @@ import { TRIGGERS } from '../format/triggers.js';
 import { saveMessage } from '../format/version-save.js';
 import { postFieldsFrom } from '../intake/coming-versions.js';
 import { textOf, valueOf } from '../migrations/files.js';
+import { forgejoSourceSave } from './source-save.js';
 
 /**
  * A post's own source file with its coming version's content: the version's file, `version`, with
@@ -71,3 +72,7 @@ export function versionSave({ save }) {
     return answer.conflict ? { conflict: true } : { saved: true };
   };
 }
+
+// The version writer's save through Forgejo's contents API (source-save.js). `token`: the version
+// writer's credential.
+export const forgejoVersionSave = (options) => forgejoSourceSave({ ...options, whose: 'the version writer\'s' });
