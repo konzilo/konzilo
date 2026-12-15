@@ -81,6 +81,7 @@ export function registerBeginning({ versions, postsOf }) {
     waiting = null;
     if (!draft || !versions.includes(draft.collectionName)) return draft;
     if (begun?.collection !== draft.collectionName) {
+      begunOf = null;
       forms()?.unasked();
       return draft;
     }

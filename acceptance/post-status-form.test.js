@@ -467,29 +467,7 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
         return { locales: draft.currentLocales, titles: Object.fromEntries(Object.entries(draft.currentValues).map(([locale, values]) => [locale, values['group-name.title']])), of: Object.fromEntries(Object.entries(draft.currentValues).map(([locale, values]) => [locale, values.versionOf])) };
       });
       assert.deepEqual(held, { locales: { 'en-GB': true, 'sv-SE': true }, titles: { 'en-GB': 'The offer, rewritten', 'sv-SE': 'Erbjudandet' }, of: { 'en-GB': ID, 'sv-SE': ID } });
-      const shown = async () => [await name('en-GB').inputValue(), await name('sv-SE').inputValue()];
-      const told = [`at once ${JSON.stringify(await shown())}`];
-      await page.waitForTimeout(1500);
-      told.push(`after a while ${JSON.stringify(await shown())}`);
-      await page.evaluate(() => {
-        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
-        const map = draft.currentValues['sv-SE'];
-        map['group-status.status'] = 'published';
-        map['group-status.status'] = 'draft';
-      });
-      await page.waitForTimeout(500);
-      told.push(`after a write to another key ${JSON.stringify(await shown())}`);
-      await page.evaluate(() => {
-        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
-        const map = draft.currentValues['sv-SE'];
-        const title = map['group-name.title'];
-        map['group-name.title'] = '';
-        map['group-name.title'] = title;
-      });
-      await page.waitForTimeout(500);
-      told.push(`after a write to the title ${JSON.stringify(await shown())}`);
-      console.log(`DIAGNOSTIC ${told.join('; ')}`);
-      assert.deepEqual(await shown(), ['The offer, rewritten', 'Erbjudandet'], told.join('; '));
+      assert.deepEqual([await name('en-GB').inputValue(), await name('sv-SE').inputValue()], ['The offer, rewritten', 'Erbjudandet']);
       for (const locale of ['en-GB', 'sv-SE']) assert.equal(await status(locale).getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true, locale);
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await page.getByText('Entry saved.').first().waitFor();

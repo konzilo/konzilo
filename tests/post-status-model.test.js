@@ -81,9 +81,22 @@ describe('what a new coming version\'s form holds', () => {
       'group-status.date': '2026-10-01T08:00:00Z',
       'topics.0': 't1',
       'topics.1': 't2',
-      teaser: null,
       'teaser.headline': 'Read this',
       body: 'New words.\n',
+    });
+  });
+
+  test('lets nothing the new form holds as Sveltia made it stand over, or under, what is taken: a group\'s own empty value goes where its fields are taken', () => {
+    const made = { versionOf: '', 'group-name': '', 'group-status.status': 'draft', teaser: null, 'search.title': '', body: '' };
+    const form = { 'group-name.title': 'Erbjudandet', 'group-name.slug': 'erbjudandet', 'group-status.status': 'published', 'teaser.headline': 'Läs', search: null, body: 'Ord.\n' };
+    assert.deepEqual(begunValues({ from: 'post', values: form, own: made, post: 'aaaaaaaaaaaa' }), {
+      versionOf: 'aaaaaaaaaaaa',
+      'group-name.title': 'Erbjudandet',
+      'group-name.slug': 'erbjudandet',
+      'group-status.status': 'draft',
+      'teaser.headline': 'Läs',
+      search: null,
+      body: 'Ord.\n',
     });
   });
 

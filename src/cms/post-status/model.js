@@ -84,7 +84,11 @@ export function begunValues({ from, values, own, post }) {
     if (!key.startsWith(`${STATUS_GROUP}.`)) return true;
     return TAKEN[from].some((name) => within(key, `${STATUS_GROUP}.${name}`));
   }));
-  return { ...own, ...taken, [`${STATUS_GROUP}.status`]: DRAFT, [VERSION_OF]: post };
+  // Of what the new form holds as Sveltia made it, only what stands apart from what is taken: a
+  // field Sveltia gave a value of its own, such as a group's empty one, would else stand over the
+  // values taken for what the field holds, and a value under one that is taken whole beside it.
+  const apart = Object.fromEntries(Object.entries(own).filter(([key]) => !Object.keys(taken).some((other) => other !== key && (within(other, key) || within(key, other)))));
+  return { ...apart, ...taken, [`${STATUS_GROUP}.status`]: DRAFT, [VERSION_OF]: post };
 }
 
 /**
