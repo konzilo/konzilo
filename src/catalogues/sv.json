@@ -1508,6 +1508,7 @@
   "form.translationsTogetherHint": "På publiceras inläggets översättningar tillsammans, eller inte alls.",
   "form.publishedWith": "Publiceras med",
   "publishedWith.none": "Det här inlägget publiceras ensamt.",
+  "publishedWith.reading": "Läser publiceringsgruppen…",
   "publishedWith.takeOut": "Ta bort",
   "publishedWith.takeOutOf": "Ta bort ”{post}” ur publiceringsgruppen",
   "publishedWith.pick": "Lägg till ett inlägg",

@@ -19,6 +19,7 @@ import { say } from '../interface-language.js';
 import { useReadOnly } from '../lock/read-only.js';
 import { plain } from '../plain.js';
 import { readStatus } from '../publishing/status.js';
+import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
 import { refuseAtSave } from '../refusals.js';
 import { sourceOf } from '../source.js';
 import { othersOf, PUBLISHED_WITH } from '../../format/publishing-sets.js';
@@ -52,6 +53,20 @@ const unsaved = new Map();
 // The fields shown, each read again once a save has written the file of sets, or could not.
 const shown = new Set();
 
+// What the field last read, for a form drawn anew (reading.js): the posts the service knows, kept
+// once, and the other members of each form's post.
+const POSTS = `${PUBLISHED_WITH_WIDGET} posts`;
+const othersIn = (form) => `${PUBLISHED_WITH_WIDGET} ${form}`;
+const lastKnown = (form) => {
+  const posts = lastRead(signedInCredential, POSTS);
+  const others = lastRead(signedInCredential, othersIn(form));
+  return posts && others ? { posts, others } : undefined;
+};
+const keepKnown = (form, { posts, others }) => {
+  keepRead(signedInCredential, POSTS, posts);
+  keepRead(signedInCredential, othersIn(form), others);
+};
+
 export function registerPublishingSets(CMS, config) {
   const React = globalThis.__SVELTIA_CMS_REACT__;
   const h = React.createElement;
@@ -61,7 +76,8 @@ export function registerPublishingSets(CMS, config) {
     const types = Object.fromEntries((plain(field?.get('types')) ?? []).map(({ name, label }) => [name, label]));
     const readOnly = useReadOnly(React);
     const id = entry?.get('slug') ?? '';
-    const [known, setKnown] = React.useState(undefined);
+    // What this drawing of the field has read, and until it has, what the post's form last read.
+    const [answer, setAnswer] = React.useState(undefined);
     const [chosen, setChosen] = React.useState('');
     const [read, readAgain] = React.useState(0);
     React.useEffect(() => {
@@ -80,16 +96,25 @@ export function registerPublishingSets(CMS, config) {
     }, [id, read]);
     React.useEffect(() => {
       let gone = false;
+      const form = formOf(entry);
       void Promise.all([readStatus({ credential: signedInCredential }), source.api && id ? readSetsFile(source).catch(() => null) : Promise.resolve([])]).then(([status, sets]) => {
-        if (!gone) setKnown(status === null || sets === null ? null : { posts: postsKnown(status), others: othersOf(sets, id) });
+        if (gone) return;
+        const next = status === null || sets === null ? null : { posts: postsKnown(status), others: othersOf(sets, id) };
+        if (next) keepKnown(form, next);
+        setAnswer(next);
       });
       return () => {
         gone = true;
       };
     }, [id, read]);
-    if (known === undefined) return null;
+    const known = answer === undefined ? lastKnown(formOf(entry)) : answer;
     if (known === null) return h('p', { style: QUIET }, say('publishedWith.unknown'));
-    const { posts, others } = known;
+    // Until it has read, it stands as it most often does once it has (reading.js): as a post
+    // published alone, with nothing to pick among.
+    const reading = known === undefined;
+    const { posts, others } = known ?? { posts: new Map(), others: [] };
+    // A saved post whose form says published has most often gone out, and is then offered nothing.
+    if (reading && id && postValues(entry?.get('data')).status === 'published') return h('div', { className: 'konzilo-published-with', ...busyWhile(true) }, readingLine(say('publishedWith.reading'), { style: QUIET, room: say('publishedWith.free') }));
     if (posts.get(id)?.wentOut) return h('p', { style: QUIET, 'data-free': '' }, say('publishedWith.free'));
     const changes = changesIn(value);
     const members = membersShown({ others, ...changes, posts });
@@ -102,15 +127,15 @@ export function registerPublishingSets(CMS, config) {
       change({ added: others.includes(chosen) ? changes.added : [...new Set([...changes.added, chosen])], removed: changes.removed.filter((other) => other !== chosen) });
       setChosen('');
     };
-    return h('div', { className: 'konzilo-published-with' },
-      members.length === 0
+    return h('div', { className: 'konzilo-published-with', ...busyWhile(reading) },
+      reading ? readingLine(say('publishedWith.reading'), { style: QUIET, room: say('publishedWith.none') }) : members.length === 0
         ? h('p', { style: QUIET }, say('publishedWith.none'))
         : h('ul', { style: LIST, 'aria-labelledby': `${forID}-label` }, members.map((one) => h('li', { key: one, style: ROW },
           h('a', { href: `#/collections/${encodeURIComponent(posts.get(one)?.collection ?? '')}/entries/${encodeURIComponent(one)}` }, titleOf(one)),
           readOnly ? null : h('button', { type: 'button', className: 'konzilo-part-button', 'aria-label': say('publishedWith.takeOutOf', { post: titleOf(one) }), onClick: () => take(one) }, say('publishedWith.takeOut'))))),
       readOnly ? null : h('div', { style: ROW },
         h('label', { htmlFor: `${forID}-pick` }, say('publishedWith.pick')),
-        h('select', { id: `${forID}-pick`, className: 'konzilo-part-input konzilo-part-select', value: chosen, onChange: (event) => setChosen(event.target.value) },
+        h('select', { id: `${forID}-pick`, className: 'konzilo-part-input konzilo-part-select', value: chosen, disabled: reading, onChange: (event) => setChosen(event.target.value) },
           h('option', { value: '' }, say('publishedWith.choose')),
           offered.map((one) => h('option', { key: one.id, value: one.id }, types[one.type] ? say('publishedWith.option', { title: one.title, type: types[one.type] }) : one.title))),
         h('button', { type: 'button', className: 'konzilo-part-add', disabled: !chosen, onClick: add }, say('publishedWith.add'))),

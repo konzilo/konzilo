@@ -1508,6 +1508,7 @@
   "form.translationsTogetherHint": "On, the post’s translations go out together, or none of them does.",
   "form.publishedWith": "Published with",
   "publishedWith.none": "This post is published alone.",
+  "publishedWith.reading": "Reading the publishing set…",
   "publishedWith.takeOut": "Take out",
   "publishedWith.takeOutOf": "Take ‘{post}’ out of the publishing set",
   "publishedWith.pick": "Add a post",
