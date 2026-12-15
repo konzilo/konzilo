@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { kindChoices, kindShown, kindsOffered, madeShown, makersOf, makeShare, openingsShown, readShares, readSiteShares, recipientShown, revokeShare, shareEndShown, shareFormOf, sharesFiltered, sharesHint, shareShown, sharedPaths, sharingOffered } from '../src/cms/shares/client.js';
+import { kindChoices, kindShown, kindsOffered, madeShown, makersOf, makeShare, openingsShown, postShown, readShares, readSiteShares, recipientShown, revokeShare, shareEndShown, shareFormOf, sharesFiltered, sharesHint, shareShown, sharedPaths, sharingOffered } from '../src/cms/shares/client.js';
 
 const zone = process.env.TZ;
 process.env.TZ = 'Europe/Stockholm';
@@ -20,6 +20,9 @@ after(() => {
 });
 
 const SHARE = { id: 'AAAAAAAAAAAAAAAAAAAAAA', kind: 'open', language: null, path: 'articles/a1b2c3d4e5f6.md', madeBy: 'ebba', madeAt: '2026-11-30T10:00:00.000Z', endsAt: '2026-12-03T10:00:00.000Z', revokedAt: null, publishedAt: null, state: 'open' };
+
+// A link of a coming version, which is made for the version's own file (ADR 0098).
+const VERSION = { ...SHARE, id: 'DDDDDDDDDDDDDDDDDDDDDD', path: 'articles-coming/e1b2c3d4e5f6.md' };
 
 function service(status, body) {
   const asked = [];
@@ -69,6 +72,8 @@ describe('asking the service', () => {
     assert.deepEqual(await makeShare({ credential, path: SHARE.path, ask: service(403, { adminOnly: true }).ask }), { adminOnly: true });
     assert.deepEqual(await makeShare({ credential, path: SHARE.path, ask: service(409, { published: true }).ask }), { published: true });
     assert.deepEqual(await makeShare({ credential, path: SHARE.path, ask: service(502, {}).ask }), { failed: true });
+    assert.deepEqual(await makeShare({ credential, path: VERSION.path, ask: service(409, { postUnpublished: true }).ask }), { postUnpublished: true }, 'a coming version whose post is not published');
+    assert.deepEqual(await makeShare({ credential, path: VERSION.path, ask: service(409, { noPost: true }).ask }), { noPost: true }, 'and one whose post is gone');
     assert.deepEqual(await readShares({ credential, post: 'x', ask: service(403, { adminOnly: true }).ask }), { adminOnly: true }, 'a legal page\'s links are an Admin\'s to list');
     assert.deepEqual(await revokeShare({ credential, id: SHARE.id, ask: service(403, { adminOnly: true }).ask }), { adminOnly: true }, 'and to revoke');
     assert.deepEqual(await readShares({ credential, post: 'x', ask: async () => { throw new TypeError('fetch failed'); } }), { failed: true });
@@ -84,9 +89,15 @@ describe('the field', () => {
     assert.equal(sharingOffered('published'), false);
   });
 
+  test('is offered in a coming version\'s form whatever the version\'s status, since it is shared until it goes out', () => {
+    for (const status of ['draft', 'scheduled', 'published', '']) assert.equal(sharingOffered(status, 'articles-coming'), true, status);
+    assert.equal(sharingOffered('published', 'articles'), false);
+  });
+
   test('makes a link for the post\'s source file, in each of the site\'s languages where it has several', () => {
     assert.deepEqual(sharedPaths('articles', 'a1b2c3d4e5f6', []), [{ path: 'articles/a1b2c3d4e5f6.md', language: null }]);
     assert.deepEqual(sharedPaths('articles', 'a1b2c3d4e5f6', ['en', 'sv']), [{ path: 'articles/en/a1b2c3d4e5f6.md', language: 'en' }, { path: 'articles/sv/a1b2c3d4e5f6.md', language: 'sv' }]);
+    assert.deepEqual(sharedPaths('articles-coming', 'e1b2c3d4e5f6', ['en', 'sv']).map(({ path }) => path), ['articles-coming/en/e1b2c3d4e5f6.md', 'articles-coming/sv/e1b2c3d4e5f6.md'], 'a coming version\'s own files');
   });
 
   test('says each link in words, in the interface language and the reader\'s time zone', () => {
@@ -98,6 +109,15 @@ describe('the field', () => {
     assert.equal(shareShown({ ...SHARE, language: 'sv' }), 'sv: Open until 3 December 2026 at 11:00, made by ebba', 'a link in one of the site\'s languages');
     useInterfaceLanguage('sv');
     assert.equal(shareShown(SHARE), 'Öppen till 3 december 2026 kl. 11:00, skapad av ebba');
+  });
+
+  test('says of a coming version\'s link that it ended when the version went out', () => {
+    useInterfaceLanguage('en');
+    assert.equal(shareShown({ ...VERSION, state: 'published', publishedAt: '2026-12-01T09:30:00.000Z' }), 'Ended when the version went out');
+    assert.equal(shareShown(VERSION), 'Open until 3 December 2026 at 11:00, made by ebba');
+    assert.equal(shareShown({ ...VERSION, state: 'expired', endsAt: '2026-12-01T09:30:00.000Z' }), 'Ended 1 December 2026 at 10:30', 'and when it ended for another reason');
+    useInterfaceLanguage('sv');
+    assert.equal(shareShown({ ...VERSION, state: 'published' }), 'Upphörde när versionen gick ut');
   });
 
   test('says a personal link\'s recipient, and when each browser opened it', () => {
@@ -127,6 +147,16 @@ describe('the field', () => {
     useInterfaceLanguage('sv');
     assert.match(sharesHint(3), /i 3 dagar,/);
     assert.match(sharesHint(1), /i en dag,/);
+  });
+
+  test('says of a coming version that the link shows it in its post\'s place, until the version goes out', () => {
+    useInterfaceLanguage('en');
+    assert.equal(sharesHint(3, { version: true }), 'A share link lets someone without an account read this coming version as it was last saved, in its post’s place on the published site, for 3 days, until it is revoked, or until the version goes out.');
+    assert.match(sharesHint(1, { version: true }), /for one day, until it is revoked, or until the version goes out\.$/);
+    assert.match(sharesHint(3), /until the post is published\.$/);
+    useInterfaceLanguage('sv');
+    assert.equal(sharesHint(3, { version: true }), 'Med en delningslänk kan någon utan konto läsa den här kommande versionen som den senast sparades, på inläggets plats på den publicerade webbplatsen, i 3 dagar, tills länken återkallas eller tills versionen går ut.');
+    assert.match(sharesHint(1, { version: true }), /i en dag, tills länken återkallas eller tills versionen går ut\.$/);
   });
 });
 
@@ -170,6 +200,20 @@ describe('the Share links page', () => {
   test('leads each link to its post\'s form', () => {
     assert.equal(shareFormOf(OPEN), '#/collections/articles/entries/a1b2c3d4e5f6');
     assert.equal(shareFormOf(ENDED), '#/collections/pages/entries/b1b2c3d4e5f6', 'a post in one of the site\'s languages');
+    assert.equal(shareFormOf({ ...VERSION, post: 'e1b2c3d4e5f6', title: 'Out', versionOf: 'c1b2c3d4e5f6' }), '#/collections/articles-coming/entries/e1b2c3d4e5f6', 'a coming version\'s link to the version\'s own form');
+  });
+
+  test('names each link by its post\'s title, a coming version\'s as a coming version of its post', () => {
+    const version = { ...VERSION, post: 'e1b2c3d4e5f6', title: 'Out', versionOf: 'c1b2c3d4e5f6' };
+    useInterfaceLanguage('en');
+    assert.equal(postShown(OPEN), 'A draft');
+    assert.equal(postShown(ENDED), 'Om oss (sv)');
+    assert.equal(postShown({ ...OPEN, title: null }), 'a1b2c3d4e5f6', 'by its ID where its title cannot be read');
+    assert.equal(postShown(version), 'Coming version of ‘Out’');
+    assert.equal(postShown({ ...version, language: 'sv' }), 'Coming version of ‘Out’ (sv)');
+    assert.equal(postShown({ ...version, title: null }), 'Coming version of ‘c1b2c3d4e5f6’', 'by its post\'s ID where the title cannot be read');
+    useInterfaceLanguage('sv');
+    assert.equal(postShown(version), 'Kommande version av ”Out”');
   });
 
   test('says each link\'s kind, maker, recipient and end in words, in the interface language and the reader\'s time zone', () => {
@@ -182,6 +226,7 @@ describe('the Share links page', () => {
     assert.equal(shareEndShown(ENDED), 'Revoked 1 December 2026 at 10:30');
     assert.equal(shareEndShown({ ...OPEN, state: 'expired' }), 'Ended 3 December 2026 at 11:00');
     assert.equal(shareEndShown({ ...OPEN, state: 'published' }), 'Ended when the post was published');
+    assert.equal(shareEndShown({ ...VERSION, state: 'published' }), 'Ended when the version went out');
     useInterfaceLanguage('sv');
     assert.deepEqual([kindShown(OPEN), kindShown(PERSONAL)], ['Öppen', 'Personlig']);
     assert.equal(recipientShown(OPEN), 'Den som har länken');

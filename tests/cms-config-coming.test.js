@@ -73,14 +73,23 @@ describe('a collection for each type\'s coming versions', () => {
 });
 
 describe('the form of a coming version', () => {
-  test('is its type\'s, with what says it is a coming version above its fields, and without the share links', () => {
+  test('is its type\'s, with what says it is a coming version above its fields, and the share links under its status as in a post\'s', () => {
     assert.deepEqual(shape('articles-coming'), [
       'versionOf',
       ['group-name', ['title', 'breadcrumb', 'slug']],
       ['group-status', ['status', 'moment', 'triggers', 'dateByMoment', 'date', 'publishedWith']],
+      'konzilo-shares',
       ...shape('articles').slice(shape('articles').indexOf('konzilo-shares') + 1),
     ]);
-    assert.deepEqual(shape('pages-coming').slice(3), shape('pages').slice(shape('pages').indexOf('konzilo-shares') + 1));
+    assert.deepEqual(shape('pages-coming').slice(3), shape('pages').slice(shape('pages').indexOf('konzilo-shares')));
+  });
+
+  test('has the share links\' field as its type\'s form has it, in each language of a site in several, and none where the copy has no preview\'s host', () => {
+    const shares = (name, description) => collection(name, description).fields.find((field) => field.name === 'konzilo-shares');
+    assert.deepEqual(shares('articles-coming'), shares('articles'));
+    assert.deepEqual(shares('articles-coming', inTwo), shares('articles', inTwo));
+    assert.ok(shares('articles-coming', inTwo).languages.length > 1);
+    assert.equal(collection('articles-coming', cmsConfig(siteDescription(declared()), { ...place, preview: null })).fields.some((field) => field.name === 'konzilo-shares'), false);
   });
 
   test('names its post in a field of its own, which knows the collection the post\'s form is in', () => {

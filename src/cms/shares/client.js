@@ -2,8 +2,11 @@
 // (ADR 0032), and what they make of the answers: a post's links, every link of the site, a link
 // made, open or personal, and one revoked; where the field is offered; the source files a post's
 // links are made for; the page's filters and the form each link leads to; and each link in words,
-// a personal link's recipient and openings among them. It holds no React.
+// a personal link's recipient and openings among them. A coming version's form has the field too
+// (ADR 0098): its links are made for the version's own files, and are told from a post's by the
+// folder of the file each is made for. It holds no React.
 
+import { isComingFolder } from '../../format/coming-version.js';
 import groups from '../../format/settings-groups.json' with { type: 'json' };
 import { say } from '../interface-language.js';
 import { askAsAdmin, askSignedIn, fetching } from '../service.js';
@@ -27,14 +30,18 @@ async function answered(address, init, { credential, ask, read }) {
 }
 
 // What a refused answer says: { adminOnly } for a legal page's links asked for by an Editor,
-// { published } for a post published, { kindOff } for a kind of link the server does not allow,
-// and, for a personal link, { notEmail } for an address that is none, { mailOff } where the site
-// sends no mail, or { mailFailed } where its mail failed; else null.
+// { published } for a post published, or a coming version that has gone out, { postUnpublished }
+// for a coming version whose post is not published, { noPost } for one whose post is not there,
+// { kindOff } for a kind of link the server does not allow, and, for a personal link, { notEmail }
+// for an address that is none, { mailOff } where the site sends no mail, or { mailFailed } where
+// its mail failed; else null.
 async function refusalOf(answer) {
   if (![400, 403, 409, 502].includes(answer.status)) return null;
-  const { adminOnly, published, kindOff, address, mailOff, mailFailed } = await answer.json();
+  const { adminOnly, published, postUnpublished, noPost, kindOff, address, mailOff, mailFailed } = await answer.json();
   if (adminOnly) return { adminOnly: true };
   if (published) return { published: true };
+  if (postUnpublished) return { postUnpublished: true };
+  if (noPost) return { noPost: true };
   if (kindOff) return { kindOff: true };
   if (address === 'not-email') return { notEmail: true };
   if (mailOff) return { mailOff: true };
@@ -78,9 +85,13 @@ export const revokeShare = ({ credential, id, ask = fetching() }) => answered(`$
   read: async (answer) => (answer.ok ? { share: (await answer.json()).share } : refusalOf(answer)),
 });
 
+// Whether a link is a coming version's, by the folder of the source file it was made for.
+export const ofVersion = (share) => isComingFolder(share.path?.split('/')[0]);
+
 // Whether a post may be shared, by its status as the form holds it: while it is a draft, one with
-// no status among them, or scheduled.
-export const sharingOffered = (status) => status !== 'published';
+// no status among them, or scheduled. A coming version, whose form is in the `collection` of its
+// type's coming versions, is shared whatever its status, until it goes out.
+export const sharingOffered = (status, collection) => isComingFolder(collection) || status !== 'published';
 
 // The source files a post's links are made for, by its collection and ID: its one file, or one in
 // each of the site's languages, `languages`, where it has several, each { path, language }.
@@ -92,7 +103,7 @@ export const sharedPaths = (collection, id, languages = []) => (languages.length
 function stateShown(share) {
   if (share.state === 'open') return say('shares.open', { ends: momentShown(share.endsAt), by: share.madeBy });
   if (share.state === 'revoked') return say('shares.revoked', { at: momentShown(share.revokedAt) });
-  if (share.state === 'published') return say('shares.published');
+  if (share.state === 'published') return ofVersion(share) ? say('shares.versionWentOut') : say('shares.published');
   return say('shares.expired', { at: momentShown(share.endsAt) });
 }
 
@@ -142,7 +153,16 @@ export const sharesFiltered = (shares, { kind = '', maker = '', state = '' } = {
 // Who made the links, each once, in order, whom the page filters by.
 export const makersOf = (shares) => [...new Set(shares.map(({ madeBy }) => madeBy))].sort();
 
-// The form of a link's post, by its source file's folder and the post's ID.
+// A link's post as the page names it: by its title, else its ID, a coming version's link as a
+// coming version of its post, by the post's title, else the post's ID, and with its language on a
+// site in several.
+export function postShown(share) {
+  const title = share.versionOf ? say('shares.pageVersion', { title: share.title ?? share.versionOf }) : share.title ?? share.post;
+  return share.language ? say('shares.pageInLanguage', { title, language: share.language }) : title;
+}
+
+// The form of a link's post, by its source file's folder and the post's ID, a coming version's
+// link leading to the version's own form.
 export const shareFormOf = (share) => `#/collections/${encodeURIComponent(share.path.split('/')[0])}/entries/${encodeURIComponent(share.post)}`;
 
 // A link's kind, who made it and when, its recipient, a personal link's address, and when it ends
@@ -152,10 +172,14 @@ export const madeShown = (share) => say('shares.madeByAt', { by: share.madeBy, a
 export const recipientShown = (share) => (share.kind === 'personal' ? share.address : say('shares.anyHolder'));
 export const shareEndShown = (share) => (share.state === 'open' ? say('shares.openUntil', { ends: momentShown(share.endsAt) }) : stateShown(share));
 
-// What a share link does, and for how many days, `days`, as the service says.
-export const sharesHint = (days) => (days === 1 ? say('shares.hintOneDay') : say('shares.hint', { days }));
+// What a share link does, and for how many days, `days`, as the service says: a post's, or, with
+// `version`, a coming version's, which is shown in its post's place until the version goes out.
+export function sharesHint(days, { version = false } = {}) {
+  if (version) return days === 1 ? say('shares.versionHintOneDay') : say('shares.versionHint', { days });
+  return days === 1 ? say('shares.hintOneDay') : say('shares.hint', { days });
+}
 
 // The same as it most often reads, for the days a link lasts until an Admin sets another, as the
 // core declares its settings group, which a form that has not read its post's links yet keeps the
 // room of.
-export const usualHint = () => sharesHint(groups.shareLinks.settings.days.default);
+export const usualHint = (about) => sharesHint(groups.shareLinks.settings.days.default, about);

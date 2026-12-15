@@ -26,7 +26,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { CONSENT_RECORDS_STEP } from './consent-records.js';
 import { PRIVACY_COPIES_BY_LANGUAGE_STEP, PRIVACY_COPIES_STEP } from './privacy-texts.js';
 import { PUSHES_STEP } from './pushes.js';
-import { PERSONAL_SHARES_STEP, SHARES_STEP } from './shares.js';
+import { PERSONAL_SHARES_STEP, SHARES_STEP, VERSION_SHARES_STEP } from './shares.js';
 import { SOURCES_STEP } from './source-records.js';
 
 // The file in the service's data folder.
@@ -114,6 +114,8 @@ export const STEPS = [
   // The data sources (ADR 0079): what is kept of each, its runs, its state, its settings, a run
   // held back, and the posts it wrote (source-records.js).
   SOURCES_STEP,
+  // Share links of coming versions (ADR 0098): the post a link's coming version named (shares.js).
+  VERSION_SHARES_STEP,
 ];
 
 // The store in `file`, made where there is none, and brought up to the last step. Two programs may

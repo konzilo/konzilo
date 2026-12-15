@@ -65,7 +65,9 @@ const STATUSES = new Set(POST_STATUSES);
 // it would once published. A run at a moment of the timeline is a run with that `now`.
 // `share`: in a share link's build, the path of the one source file it shares, which is shown as it
 // is saved, now, whatever its own status and moment, as a draft a live preview shows is, and is so
-// among `preview` whether or not that names it (ADR 0032).
+// among `preview` whether or not that names it (ADR 0032). A coming version's file shared is shown
+// in its post's place, whatever its own status, moment, triggers and publishing set
+// (coming-versions.js, ADR 0098).
 // `datasetFiles`: the datasets' content files the content folder holds now, each { path, contents },
 // so that a scheduled row published already is not taken as first read with its moment passed;
 // none where left out, as in a live preview.
@@ -663,6 +665,11 @@ function settle(run) {
   for (const post of run.source.posts) if (run.refused.has(post.key)) delete post.written;
 }
 
+// The file of the coming version a post's content is from, or null: the one the post is written
+// from in this run, or the one the version writer's save brought into the post's own file, which
+// the file's last change names while it is as that save wrote it.
+const fromVersionOf = (post, run) => (post.written && !run.refused.has(post.key) ? post.version?.path ?? run.changes?.[post.path]?.version ?? null : null);
+
 function assemble(run, datasets) {
   const { source, ledger } = run;
   run.warnings.push(...run.roundWarnings);
@@ -738,6 +745,10 @@ function assemble(run, datasets) {
       ...(post.triggers ? { triggers: shownTriggers(post, run), terms: termIdsOf(post, run), ...(post.assumed ? { assumed: true } : {}), ...(post.awaits && post.holdsAt === null ? { untimed: true } : {}) } : {}),
       address: updated.posts[post.key]?.address ?? null,
       shown: Boolean(updated.posts[post.key]?.path),
+      // The coming version's file its content is from (ADR 0098): the one it is written from, or
+      // the one the version writer's save brought into its own file, while that save is its file's
+      // last. A share link of the coming version ends by it (ADR 0032).
+      ...(fromVersionOf(post, run) ? { fromVersion: fromVersionOf(post, run) } : {}),
       // The date its content file holds, where its type has one: its own file's, or the moment it
       // went out by its triggers, with its publishing set or by a coming version that dated it,
       // which no source file says. A coming version's form gives the version the post's date from

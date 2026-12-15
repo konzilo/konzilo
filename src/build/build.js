@@ -52,6 +52,9 @@ function postsFrom(report, versions) {
     ...(post.versionOf !== undefined ? { versionOf: post.versionOf } : {}),
     ...(post.why ? { why: post.why } : {}),
     ...(post.out ? { out: post.out } : {}),
+    // The coming version's file a post's content is from: the one it is written from, or the one
+    // brought into its own file, by which a share link of that coming version ends (ADR 0032).
+    ...(post.fromVersion ? { fromVersion: post.fromVersion } : {}),
     // A scheduled post's triggers and its terms, which the editor's check at Save looks for a
     // cycle among (ADR 0076).
     ...(post.triggers ? { triggers: post.triggers, terms: post.terms ?? [] } : {}),
@@ -462,7 +465,11 @@ async function withShareCache(siteFolder, work) {
 // A share link's build (ADR 0032): the source as the last public build read it, through the intake
 // into a copy of the public content folder, with the one post shared written as it is saved, and
 // through Astro below the share's own address, `/share/<ID>/`, under the policy that build works
-// out, which the service enforces. `source`, `content`: as repositories.js gives them.
+// out, which the service enforces. A coming version shared is written in its post's place
+// (ADR 0098): the page is the post's, at the post's address, and the documents are those the
+// post's content file names once it is written from the coming version, which the ledger of the
+// build keeps under the post, named by the coming version's entry there. `source`, `content`: as
+// repositories.js gives them.
 // `siteFolder`: the site's code. `roles`: as roles.js gives it. `intake`, `astro`: as
 // intakeCommand() and astroBuild() give them. Gives a function of { id, path }, the link's ID and
 // the post's source file, which gives { pages, headers, address, documents }: the folder of its
@@ -486,14 +493,17 @@ export function shareBuild({ source, content, siteFolder, roles, intake, astro, 
     }));
     const given = (file) => (existsSync(join(built, file)) ? readFileSync(join(built, file), 'utf8') : '');
     const headers = releaseHeaders(given('_headers')).every;
-    // The documents the post names, as the ledger of its build says, and nothing else in their
-    // folder, whatever put it there.
+    // The documents the post names, as the ledger of its build says, a coming version's under the
+    // post it is shown as, and nothing else in their folder, whatever put it there.
     const ledger = JSON.parse(readFileSync(join(shared, POST_IDS_FILE), 'utf8'));
-    const named = new Set((ledger.posts?.[keyOfPath(path)]?.names?.documents ?? []).map((name) => `/${DOCUMENTS_FOLDER}/${name}`));
+    const named = new Set((ledger.posts?.[ledger.versions?.[path.slice(0, -'.md'.length)]?.post ?? keyOfPath(path)]?.names?.documents ?? []).map((name) => `/${DOCUMENTS_FOLDER}/${name}`));
     const documents = releaseDocuments(given('_documents'), (file) => statSync(join(built, file), { throwIfNoEntry: false })?.isFile() === true);
     const folder = join(built, DOCUMENTS_FOLDER);
     for (const name of existsSync(folder) ? readdirSync(folder) : []) if (!named.has(`/${DOCUMENTS_FOLDER}/${name}`)) rmSync(join(folder, name), { recursive: true, force: true });
     for (const file of FOR_THE_WEB_SERVER) rmSync(join(built, file), { force: true });
-    return { pages: built, headers, address: ran.report.posts.find(({ file }) => file === path)?.address ?? null, documents: documents.filter(({ address }) => named.has(address)) };
+    // The page of what is shared: the post's own, or that of the post written from the coming
+    // version.
+    const page = ran.report.posts.find((post) => post.fromVersion === path) ?? ran.report.posts.find(({ file }) => file === path);
+    return { pages: built, headers, address: page?.address ?? null, documents: documents.filter(({ address }) => named.has(address)) };
   };
 }
