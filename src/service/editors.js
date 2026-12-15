@@ -11,8 +11,9 @@
 // (ADR 0079), whose posts no form saves, the people with a role, whom an Admin adds on the *Users*
 // page through the accounts' own program (ADR 0008), the suggested privacy texts an Admin
 // copies from the *Privacy texts* page (ADR 0052), and the list of titles an internal link is
-// chosen from (ADR 0035), which a Reviewer reads too, and what the document library shows of each
-// entry and refuses a deletion by (ADR 0063). Forgejo's webhook only says that something
+// chosen from (ADR 0035), which a Reviewer reads too, what the document library shows of each
+// entry and refuses a deletion by (ADR 0063), and the coming versions, each with its publish
+// status, apart from the posts', and a post's own, which its form lists (ADR 0098). Forgejo's webhook only says that something
 // may have happened: the build looks for itself, so a request here decides nothing, and needs no
 // secret. Everything an editor asks goes by what Forgejo says of the one asking, each time. Each
 // of the Admin's pages but *Personal data* is a module of its own, which owns its paths and answers
@@ -25,9 +26,11 @@ import { localeTextIn } from '../catalogues.js';
 import { accessTo, accountName, CREDENTIAL, mayWrite, organisationTeams } from '../forgejo.js';
 import { sourceOfPost } from '../format/source-post.js';
 import { UTC } from '../format/time-zone.js';
+import { givenId } from '../intake/chosen-posts.js';
 import { postParts } from '../intake/source.js';
 import { FORM_NAME } from '../site-description.js';
 import { answerCsv, answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
+import { comingVersions } from './coming-versions.js';
 import { consentRecordsPage } from './consent-records-admin.js';
 import { refusedPosts } from './feed-settings.js';
 import { postOf } from '../share-builds.js';
@@ -62,6 +65,7 @@ const DELETED = '/_konzilo/deleted';
 const STEPS = '/_konzilo/steps';
 const TITLES = '/_konzilo/titles';
 const DOCUMENTS = '/_konzilo/documents';
+const COMING_VERSIONS = '/_konzilo/coming-versions';
 const PURGE = '/_konzilo/purge';
 const PURGE_SEARCH = '/_konzilo/purge/search';
 // The most an Admin's purge takes, as JSON.
@@ -87,7 +91,8 @@ const PICTURE_HOLDS = 3600;
 // `pushesToken`: one that can read who pushed each commit, which the feed shows of a private
 // account only to the instance's account, else `token`. `control`: as record.js gives it.
 // `purgeControl`: what the service shares with the purge's program alone, as purge/control.js gives
-// it, else nothing. `isPost(file)`: whether a file in the source is a post. `pictures`: as
+// it, else nothing. `isPost(file)`: whether a file in the source is a post, which a coming
+// version's file is not. `pictures`: as
 // thumbnails.js gives them. `store`: the service's data, as store.js opens it, which holds the
 // forms' submissions and how the site mails them, and `forms()`: the forms the site description in
 // use declares. `mailbox`: a local copy's mailbox, as local-mailbox.js gives it, which the forms'
@@ -186,6 +191,21 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       return answer;
     },
     site,
+  });
+  // The coming versions (ADR 0098), each with its publish status, the post it names and who saved it
+  // last, as coming-versions.js reads them, to whoever may write: every one, with how publishing
+  // stands, and a post's, which the post's form lists.
+  const coming = comingVersions({
+    ask: async (path) => {
+      const answer = await get(`${forgejo}/api/v1/repos/${repository}${path}`, { headers: { authorization: `token ${token}` } });
+      if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} to ${path.split('?')[0]}`);
+      return answer;
+    },
+    tree: () => versions(),
+    site,
+    record: () => control.record(),
+    lastSaves: (paths) => history.lastSaves(paths),
+    warn,
   });
   // The Admin's pages that are modules of their own, each owning its paths: *Mail* (ADR 0003),
   // *Consent records* (ADR 0049), *Addresses not found* (ADR 0040), *Searches without results*
@@ -475,6 +495,25 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     }
   };
 
+  // A post's coming versions (ADR 0098), to whoever may write, who may open their forms: those
+  // that name the post `post` of the type whose collection is `collection`, in the order of their
+  // moments, drafts last.
+  const answerComingVersions = async (incoming, outgoing, searchParams) => {
+    incoming.resume();
+    if (incoming.method !== 'GET') return answerMethods(incoming, outgoing, ['GET']);
+    if (!await mayWriteLately(incoming.headers.authorization)) return answerJson(outgoing, 401, {});
+    const collection = searchParams.get('collection');
+    const post = searchParams.get('post');
+    if (!/^[\w-]{1,64}$/.test(collection ?? '') || givenId(post) === null) return answerJson(outgoing, 400, {});
+    try {
+      const versions = await coming.of({ collection, post });
+      return versions === null ? answerJson(outgoing, 404, {}) : answerJson(outgoing, 200, { versions });
+    } catch (error) {
+      warn(`The coming versions of ${collection}/${post} could not be read: ${error.message}`);
+      return answerJson(outgoing, 502, {});
+    }
+  };
+
   // An Admin's purge (ADR 0078), to an Admin alone: how it stands, who has which form open, and
   // the purges made before, who and when; asked for by a deleted entry's path, or by a passage,
   // and the course to take with the forms open, `anyway` or `wait`; one that is unfinished
@@ -686,7 +725,9 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
         // dataset the build refused as the source wrote it, but none an Admin turned off.
         const failingSources = store && site() ? sourcesFailing({ records: sourceRecords(store), site: site(), record, now: now(), since: started }) : [];
         // Each save a migration step could not bring forward, by its file, until one is (ADR 0091).
-        return answerJson(outgoing, 200, { posts, others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [] }, feeds: failing, sources: failingSources, steps: [...stepFailures.values()], reason: record?.reason ?? null, at: record?.at ?? null });
+        // `coming`: each coming version's publish status, apart from the posts', which hold none
+        // (ADR 0098).
+        return answerJson(outgoing, 200, { posts, coming: await coming.every(standing), others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [] }, feeds: failing, sources: failingSources, steps: [...stepFailures.values()], reason: record?.reason ?? null, at: record?.at ?? null });
       }
       if (pathname === '/_konzilo/thumbnail') return answerPicture(incoming, outgoing, searchParams.get('of'));
       if (pathname === SUBMISSIONS || pathname.startsWith(`${SUBMISSIONS}/`)) return answerSubmissions(incoming, outgoing, pathname.slice(SUBMISSIONS.length), searchParams);
@@ -697,6 +738,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       if (pathname === STEPS) return answerSteps(incoming, outgoing, searchParams);
       if (pathname === TITLES) return answerTitles(incoming, outgoing, searchParams);
       if (pathname === DOCUMENTS) return answerDocuments(incoming, outgoing);
+      if (pathname === COMING_VERSIONS) return answerComingVersions(incoming, outgoing, searchParams);
       if (pathname === PURGE) return answerPurge(incoming, outgoing);
       if (pathname === PURGE_SEARCH) return answerSearch(incoming, outgoing);
       if (shareLinksOf?.owns(pathname)) return shareLinksOf.answer(incoming, outgoing, pathname, searchParams);
