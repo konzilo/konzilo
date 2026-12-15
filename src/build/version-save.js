@@ -5,8 +5,10 @@
 // version dated it so, and the date the post keeps where the version holds none, and the version's
 // file is removed, with each coming version of the post
 // that went out before it; and each coming version whose post was deleted since the version was
-// last saved is removed, so that a post's deletion takes its coming versions with it, while one
-// saved after its post went, as one restored from the *Deleted* page, stays. It
+// last saved is removed, so that a post's deletion takes its coming versions with it, while one a
+// person saved after its post went, as one restored from the *Deleted* page, or saved from a form
+// that was open when the post went, stays. A machine account's save of a coming version's file, as
+// a migration step's, is no such save. It
 // is one commit by the version writer, each file against the version the build read, so that a
 // file saved since is never written over: the save is then left for the build that reads it. The
 // intake's rule gives the same site before and after it, so the build that follows makes no
@@ -22,6 +24,7 @@ import { TRIGGERS } from '../format/triggers.js';
 import { saveMessage } from '../format/version-save.js';
 import { postFieldsFrom } from '../intake/coming-versions.js';
 import { textOf, valueOf } from '../migrations/files.js';
+import { MACHINE_ACCOUNTS } from '../people.js';
 import { forgejoSourceSave } from './source-save.js';
 
 /**
@@ -38,19 +41,27 @@ export function broughtIn(version, own, out, kept = null) {
   return textOf('posts', { data: { ...fields, status: PUBLISHED, ...(date === null ? {} : { date }) }, body }, version);
 }
 
-// Whether a post was deleted since a coming version of it was last saved, by the history of the
-// source's checkout in `folder`: of (version, post), the two files' paths, whether the newest save
-// that removed a file of the post, in any language, has the newest save of the version's file
-// behind it. A post the history holds no deletion of was never there, and a checkout whose history
-// cannot be read says of none that it was.
-function deletedSince(folder) {
+// Whether a post was deleted since a person last saved a coming version of it, by the history of
+// the source's checkout in `folder`: of (version, post), the two files' paths, whether the newest
+// save that removed a file of the post, in any language, has behind it the newest save of the
+// version's file that no machine account pushed, or the version's file has no such save. `pushers`:
+// the file that says who pushed each commit, as roles.js writes it, or null, where every save counts
+// as a person's. A post the history holds no deletion of was never there, and a checkout whose
+// history cannot be read says of none that it was.
+function deletedSince(folder, pushers) {
   const git = (...args) => execFileSync('git', args, { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  let pushed = null;
+  const byMachine = (commit) => {
+    pushed ??= pushers === null ? {} : JSON.parse(readFileSync(pushers, 'utf8'));
+    return MACHINE_ACCOUNTS.includes(pushed[commit]);
+  };
   return (version, post) => {
     try {
       const [collection, name] = inAnyLanguage(post).split('/');
       const deleted = git('log', '-1', '--format=%H', '--no-renames', '--diff-filter=D', '--', `${collection}/${name}`, `${collection}/*/${name}`);
       if (deleted === '') return false;
-      git('merge-base', '--is-ancestor', git('log', '-1', '--format=%H', '--', version), deleted);
+      const saved = git('log', '--format=%H', '--', version).split('\n').find((commit) => commit !== '' && !byMachine(commit));
+      if (saved !== undefined) git('merge-base', '--is-ancestor', saved, deleted);
       return true;
     } catch {
       return false;
@@ -87,14 +98,15 @@ const inAnyLanguage = (path) => {
  * was read at and `text` null for a file to remove, giving { saved: true }, or { conflict: true }
  * where another save came first.
  *
- * Gives a function of { folder, versions, report }, the source's checkout, each file's version in
- * it and the intake's report of the build that read it, which gives { saved: false } where the
+ * Gives a function of { folder, versions, report, pushers }, the source's checkout, each file's
+ * version in it, the intake's report of the build that read it and the file that says who pushed
+ * each commit, as roles.js writes it, which gives { saved: false } where the
  * build left nothing to save, { saved: true } once the save is made, or { conflict: true } where a
  * file has changed since the build read it, and nothing is saved.
  */
 export function versionSave({ save }) {
-  return async ({ folder, versions, report }) => {
-    const plan = planOf(report, versions, deletedSince(folder));
+  return async ({ folder, versions, report, pushers = null }) => {
+    const plan = planOf(report, versions, deletedSince(folder, pushers));
     if (plan === null) return { saved: false };
     const read = (path) => readFileSync(join(folder, path), 'utf8');
     const files = [

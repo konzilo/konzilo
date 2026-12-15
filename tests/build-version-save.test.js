@@ -26,6 +26,7 @@ import { contentRepository, sourceRepository } from '../src/build/repositories.j
 import { comingVersionStatus } from '../src/build/status.js';
 import { forgejoVersionSave, versionSave } from '../src/build/version-save.js';
 import { VERSION_WRITER } from '../src/format/version-save.js';
+import { MIGRATOR } from '../src/migrations/migrator.js';
 import { comingVersions } from '../src/service/coming-versions.js';
 import { siteDescription } from '../src/site-description.js';
 import { ENDS_WITHIN } from './lib/astro.js';
@@ -406,6 +407,28 @@ describe('a build that took a coming version out', () => {
     site.commit('edith', { [POST]: null });
     await site.build();
     assert.deepEqual(site.saves.map(({ files }) => files), [{ [VERSION]: null }, { [VERSION]: null }], 'deleted again, the post takes it along');
+  });
+
+  test('a machine account\'s save of a coming version\'s file after its post was deleted, as a migration step\'s, is no save that keeps it, and it goes with its post', async () => {
+    const site = newSite({ [POST]: post(), 'articles/bbbbbbbbbbbb.md': post({ title: 'Another', slug: 'another' }), [VERSION]: version({ status: 'draft' }) });
+    await site.build();
+    site.commit('edith', { [POST]: null });
+    site.commit(MIGRATOR, { [VERSION]: version({ status: 'draft' }, 'The offer is open, as a step left it.') });
+    const record = await site.build();
+    assert.equal(record.outcome, 'live');
+    assert.deepEqual(site.saves.map(({ files }) => files), [{ [VERSION]: null }]);
+    assert.equal(site.shown(VERSION), null);
+  });
+
+  test('a coming version an editor saved after its post was deleted and before the next build, as from a form still open, stays, with no post', async () => {
+    const site = newSite({ [POST]: post(), 'articles/bbbbbbbbbbbb.md': post({ title: 'Another', slug: 'another' }), [VERSION]: version({ status: 'draft' }) });
+    await site.build();
+    site.commit('edith', { [POST]: null });
+    site.commit('edith', { [VERSION]: version({ status: 'draft' }, 'The offer is open, as the form held it.') });
+    const record = await site.build();
+    assert.equal(record.posts[VERSION].why, 'no-post');
+    assert.equal(site.saves.length, 0);
+    assert.notEqual(site.shown(VERSION), null);
   });
 
   test('a coming version that names a post the source has never held is left as it is', async () => {
