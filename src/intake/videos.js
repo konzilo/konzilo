@@ -14,7 +14,9 @@
 // A coming version's videos go public with it (ADR 0098), so it is asked as a post is, published
 // or scheduled, and what its services gave is kept by its file's path without its extension, as
 // the ledger names it, while the file stands. Its post's content file holds them from the build
-// the version goes out in.
+// the version goes out in. The save that brings the version into its post's own file is no save of
+// an editor's: the build of it asks nothing, and what was kept for the version's file is kept for
+// the post's own from then on, so that the content file is the same before and after the save.
 //
 // What is kept of a post: { source, videos }, the SHA-256 of its source file and, by each
 // video's address, its facts, { name, thumbnailUrl, uploadDate, duration, description }, the last
@@ -61,9 +63,11 @@ export function videosIn(body, reader = siteReader) {
 // `ledger` does not know, with the videos it marks up: [{ key, source, videos }]. The ledger knows
 // a source file it kept a post's videos' facts for, and one the intake last took the post from, so
 // that a post not saved since is asked nothing, whether its videos were asked before or not, as on
-// a site that takes the release that marks videos up.
-export function videosToAsk({ files, site, ledger }) {
-  const known = (post) => [ledger?.videos?.[post.key]?.source, ledger?.posts?.[post.key]?.source].includes(post.hash);
+// a site that takes the release that marks videos up. `changes`: who last changed what, as the
+// intake takes it: a post's file that the version writer's save wrote, bringing a coming version
+// into it, is asked nothing, since the coming version was.
+export function videosToAsk({ files, site, ledger, changes = {} }) {
+  const known = (post) => [ledger?.videos?.[post.key]?.source, ledger?.posts?.[post.key]?.source].includes(post.hash) || Boolean(changes?.[post.path]?.version);
   const source = readSource(files, site);
   return [...source.posts, ...source.versions]
     .filter((post) => post.hash && !known(post))
@@ -140,12 +144,17 @@ function isoDuration(seconds) {
 }
 
 // What is kept of a post's videos in this run: what the builder asked for its source file, else
-// what the ledger kept for the same file, else null.
+// what the ledger kept for the same file, else, for a post's file as the version writer's save
+// wrote it, what the ledger kept for the coming version the save brought into it (ADR 0098), else
+// null.
 export function keptVideos(post, run) {
   const asked = run.videos(post.key);
   if (asked && asked.source === post.hash) return asked;
   const kept = run.ledger.videos?.[post.key];
-  return kept && kept.source === post.hash ? kept : null;
+  if (kept && kept.source === post.hash) return kept;
+  const version = post.path === undefined ? undefined : run.changes?.[post.path]?.version;
+  const brought = typeof version === 'string' ? run.ledger.videos?.[version.replace(/\.md$/, '')] : undefined;
+  return brought ? { source: post.hash, videos: brought.videos } : null;
 }
 
 // A post's videos in its content file: { line, warnings }, the line [VIDEO_FACTS, JSON] of the

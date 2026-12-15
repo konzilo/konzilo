@@ -180,28 +180,55 @@ export function takeVersionsOut(run) {
   }
 }
 
+/**
+ * The fields a post has from its coming version's, `version`, and its own file's, `own`: the
+ * version's, without what marks a post as a feed's or a source's, and with the translation set the
+ * post's own file names, where it names one. The save that brings the version into the post's own
+ * file writes these (build/version-save.js).
+ */
+export function postFieldsFrom(version, own) {
+  const { [FEED_ITEM]: _feed, [SOURCE_ITEM]: _source, translationKey: _set, ...fields } = version;
+  if (given(own.translationKey)) fields.translationKey = own.translationKey;
+  return fields;
+}
+
 // The post read from its coming version from here on: its file's path, by which what refuses it and
 // what it is warned of name the version, its fields, its body and its title. What the post's own
 // file gave stays as `own`, which the ledger goes on by for what it remembers of that file. The
 // post's date is the version's own, or, where the version says so, the moment it went out; its key,
 // its ID, its type, its language and the translation set it is of stay the post's. What marks a
-// post as a feed's or a source's is read in no coming version.
+// post as a feed's or a source's is read in no coming version. A post that the moment of its own
+// publishing set dates stays dated by it where the version holds the date the post's own file held
+// then, as it does through a save of its own file (ADR 0084): the post's date stays when the
+// version goes out, and is the same once the version is in the post's own file. A field held the
+// same in every language is aligned once every coming version that is on has replaced its post
+// (alike.js).
 function replace(post, version, run) {
-  const { [FEED_ITEM]: _feed, [SOURCE_ITEM]: _source, translationKey: _set, ...fields } = version.fields;
-  if (given(post.fields.translationKey)) fields.translationKey = post.fields.translationKey;
+  const fields = postFieldsFrom(version.fields, post.fields);
   post.own = { path: post.path, hash: post.hash, fields: post.fields, title: post.title, dated: post.dated, published: publishedMoment(post, run) };
   post.version = version;
   // Whether this is the build it goes out in, whose moment is then the post's last change.
   version.first = version.kept?.out === undefined;
-  Object.assign(post, { path: version.path, hash: version.hash, fields, body: version.body, bodyLine: version.bodyLine, title: version.title, alikeWarnings: version.alikeWarnings });
+  Object.assign(post, { path: version.path, hash: version.hash, fields, body: version.body, bodyLine: version.bodyLine, title: version.title, alikeWarnings: undefined });
   post.versionDated = version.fields[DATE_BY_MOMENT] === true;
-  post.dated = post.versionDated ? version.outAt : undefined;
-  post.setKept = false;
+  const setAt = post.versionDated ? null : setMomentFor(post, fields, run);
+  post.dated = post.versionDated ? version.outAt : setAt ?? undefined;
+  post.setKept = setAt !== null;
   post.setDated = false;
   // One that went out with its publishing set later than by itself waited, and has nothing to say.
   post.passed = version.setDated ? undefined : version.passed;
   post.passedTriggers = version.setDated ? undefined : version.passedTriggers;
   post.momentField = version.momentField ?? VERSION_MOMENT;
+}
+
+// The moment of the publishing set a post went out with, where the date its coming version holds,
+// in `fields`, is the post's own moment from then: the set's of this run, where the post goes out
+// with one in it, else the one the ledger keeps. Null where no set's moment dates the post.
+function setMomentFor(post, fields, run) {
+  const kept = run.ledger.posts[post.key];
+  const own = momentOf(fields.date ?? '') ?? kept?.taken ?? run.nowText;
+  if (typeof post.setAt === 'string') return post.ownAt === own ? post.setAt : null;
+  return kept?.publishedWith?.own === own ? kept.publishedWith.at : null;
 }
 
 // Whether a coming version is what its post is written from in this run.
@@ -248,7 +275,9 @@ export function versionsLedger(run) {
  * does, `waiting` or `off`; its own `status`; `at`, the moment it waits for; `versionOf`, the ID
  * of the post it names, null where it names none; `why`, where it waits for its post or is off for
  * having none or for being replaced (format/coming-version.js); `out`, the moment it went out, once
- * it has, with `wentOut`; and its triggers as a post's are shown. It has no address and nothing shows it as a post.
+ * it has, with `wentOut`; `by`, the account that saved it last, where its post is written from it
+ * and one is known; and its triggers as a post's are shown. It has no address and nothing shows it as
+ * a post.
  */
 export function versionReports(run) {
   return run.source.versions.map((version) => {
@@ -270,6 +299,9 @@ export function versionReports(run) {
       ...(held ? { heldBy: heldByOf(version) } : why ? { why } : {}),
       // Once out it is free of every publishing set, as a post is (ADR 0084).
       ...(out ? { out: version.outAt, wentOut: true } : {}),
+      // The account that saved it last, where one is known, which the save that brings it into its
+      // post's own file names.
+      ...(live && run.changes?.[version.path]?.by ? { by: run.changes[version.path].by } : {}),
       ...(version.triggers && !refused ? { triggers: shownTriggers(version, run), ...(version.assumed ? { assumed: true } : {}), ...(version.awaits && version.holdsAt === null ? { untimed: true } : {}) } : {}),
       address: null,
       shown: false,

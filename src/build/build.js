@@ -108,13 +108,16 @@ const heldBy = (posts) => Object.fromEntries(Object.entries(posts).filter(([, { 
 // share link's build and what it was made in, which a build that takes a purge in calls, as they
 // may hold what the purge took (ADR 0032). `adminPaths`: the addresses of the site's admin path, as
 // adminPaths() of format/admin-path.js gives them, which the release's rules lead to the editor
-// (ADR 0093); none where it is switched off.
+// (ADR 0093); none where it is switched off. `bringIn`: the save that brings each coming version
+// that has gone out into its post's own source file, as versionSave() of version-save.js gives it,
+// made once a build has left its release current, with what that build read (ADR 0098); none where
+// the builder makes none.
 //
 // A build whose intake or site's build took too long runs once more from the start, since what
 // holds a command up, Node's deadlock as it exits (nodejs/node#67596), comes by chance; its line in
 // the build log says why. One that takes too long again fails, with a reason of its own, and the
 // release in use stays. A build that fails otherwise is not tried again.
-export function siteBuild({ site, origin, code, source, content, roles, control, live, intake, astro, adminPaths = [], steps = null, index = async () => {}, purges = { take: async () => false, done: () => {} }, forgetShares = () => {}, now = () => new Date(), warn = console.error }) {
+export function siteBuild({ site, origin, code, source, content, roles, control, live, intake, astro, adminPaths = [], steps = null, bringIn = null, index = async () => {}, purges = { take: async () => false, done: () => {} }, forgetShares = () => {}, now = () => new Date(), warn = console.error }) {
   const stamp = (date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 
   // The content repository is a copy here until this has worked. A push that fails goes with
@@ -152,6 +155,20 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
       indexed = false;
       warn(`The search index could not be made: ${error.message}`);
       return true;
+    }
+  };
+
+  // The coming versions that went out, brought into their posts' own files, once the build's
+  // record says what is live. A save that cannot be made fails no build: the intake's rule gives
+  // the same site with it and without, and the next build makes it. One refused since a file has
+  // changed since the build read it is left for the build that reads that change.
+  const bringingIn = async ({ report, versions }) => {
+    if (!bringIn) return;
+    try {
+      const answer = await bringIn({ folder: source.folder, versions, report });
+      if (answer.conflict) warn('The coming versions that went out were not brought into their posts\' files, since a file has been saved since the build read it; the next build brings them');
+    } catch (error) {
+      warn(`The coming versions that went out could not be brought into their posts' files, and the next build tries again: ${error.message}`);
     }
   };
 
@@ -298,7 +315,9 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
       if (same) {
         const unindexed = indexed ? false : await indexing();
         await pushing();
-        return finish({ source: head, report, versions, release: { ...previous.release, source: head, held: heldBy(postsFrom(report, versions)) }, unindexed });
+        const record = finish({ source: head, report, versions, release: { ...previous.release, source: head, held: heldBy(postsFrom(report, versions)) }, unindexed });
+        await bringingIn({ report, versions });
+        return record;
       }
     } catch (error) {
       warn(`The build could not commit the content: ${error.message}`);
@@ -329,7 +348,9 @@ export function siteBuild({ site, origin, code, source, content, roles, control,
     const unindexed = await indexing();
     await pushing();
     if (purged) purges.done();
-    return finish({ source: head, report, versions, release: { name, at: now().toISOString(), source: head, fingerprint, held: heldBy(postsFrom(report, versions)) }, unindexed });
+    const record = finish({ source: head, report, versions, release: { name, at: now().toISOString(), source: head, fingerprint, held: heldBy(postsFrom(report, versions)) }, unindexed });
+    await bringingIn({ report, versions });
+    return record;
   };
 
   return async function build() {

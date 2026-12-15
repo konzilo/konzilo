@@ -34,7 +34,8 @@
 // structured data, once for each save of a post: for a post published or scheduled whose source
 // file the ledger does not know, at the service's oEmbed endpoint, each no
 // longer than the time limit, and hands what they say to the intake (src/intake/videos.js,
-// ADR 0090). With --foresee or --share it asks nothing, and the facts the ledger kept stand, and
+// ADR 0090). The version writer's save of a post's file is no such save, and asks nothing
+// (ADR 0098). With --foresee or --share it asks nothing, and the facts the ledger kept stand, and
 // so it does where KONZILO_VIDEO_SERVICES is `off`, which keeps a build from asking anything outside
 // the site, as a test's local copy does.
 //
@@ -69,6 +70,7 @@ import { postParts } from '../src/intake/source.js';
 import { askVideoFacts, videosToAsk } from '../src/intake/videos.js';
 import { exitOnceWritten } from '../src/exit-once-written.js';
 import { MIGRATOR } from '../src/migrations/migrator.js';
+import { savedIn, VERSION_WRITER } from '../src/format/version-save.js';
 import { grantedOf, NOTHING_GRANTED } from '../src/granted.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
@@ -129,7 +131,13 @@ const content = resolve(parsed.values.content ?? process.env.KONZILO_CONTENT ?? 
 // released it, so that release came after the version a build last accepted wherever that
 // version was still the feed's. A migration step's save is no change of its own (ADR 0091): what it
 // changed counts as changed by whoever changed it before, and only a file nobody else ever changed
-// counts as the migrator's, as an Admin's.
+// counts as the migrator's, as an Admin's. The version writer's save of a post's file, which brings
+// a coming version that went out into it (ADR 0098), counts as a save by the account that saved the
+// coming version last, which the save's message names: what that account could not have saved
+// gains nothing by it, and no message counts but one the version writer pushed. Such a file is as
+// the save wrote it while no migration step has saved it since, and then names the coming version's
+// file it was brought in from, `version`, by which what the videos' services said of the coming
+// version is the post's (src/intake/videos.js).
 function lastChanges(admins, reviewers, pushers) {
   const shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: checkout, encoding: 'utf8' }).trim();
   if (shallow !== 'false') throw new Error('a shallow clone cannot say who last changed a file; give the intake the whole history');
@@ -139,6 +147,13 @@ function lastChanges(admins, reviewers, pushers) {
   const migrated = new Set();
   // The feed reader's newest commit of each path someone else changed after it.
   const feedReaders = {};
+  // The version writer's commit of each path it was the last to change.
+  const brought = {};
+  const changeBy = (by) => {
+    const reviewer = by !== null && reviewers.includes(by);
+    return { by, admin: !reviewer && by !== null && admins.includes(by), reviewer, feedReader: by === FEED_READER };
+  };
+  const migrators = { by: MIGRATOR, admin: true, reviewer: false, feedReader: false };
   for (const commit of log.split('\0').slice(1)) {
     const [hash, ...paths] = commit.split('\n');
     const by = Object.hasOwn(pushers, hash) ? pushers[hash] : null;
@@ -152,15 +167,31 @@ function lastChanges(admins, reviewers, pushers) {
         if (by === FEED_READER && !changes[path].feedReader && !Object.hasOwn(feedReaders, path)) feedReaders[path] = hash;
         continue;
       }
-      const reviewer = by !== null && reviewers.includes(by);
-      changes[path] = { by, admin: !reviewer && by !== null && admins.includes(by), reviewer, feedReader: by === FEED_READER };
+      changes[path] = changeBy(by);
+      if (by === VERSION_WRITER) brought[path] = hash;
     }
+  }
+  const saved = savesOf(new Set(Object.values(brought)));
+  for (const [path, hash] of Object.entries(brought)) {
+    const said = saved.get(hash)?.find(({ post }) => post === path);
+    if (said) changes[path] = { ...(said.by === MIGRATOR ? migrators : changeBy(said.by)), ...(migrated.has(path) ? {} : { version: said.version }) };
   }
   for (const [path, hash] of Object.entries(feedReaders)) {
     if (path.endsWith('.md') && releasedAt(hash, path)) changes[path].released = true;
   }
-  for (const path of migrated) changes[path] ??= { by: MIGRATOR, admin: true, reviewer: false, feedReader: false };
+  for (const path of migrated) changes[path] ??= migrators;
   return changes;
+}
+
+// What each of the version writer's saves `commits` brought into a post's file, as its message
+// says: by the commit, each { post, version, out, by } (format/version-save.js).
+function savesOf(commits) {
+  if (commits.size === 0) return new Map();
+  const log = execFileSync('git', ['log', '--no-walk', '--stdin', '--format=%x00%H%n%B'], { cwd: checkout, encoding: 'utf8', input: [...commits].join('\n'), maxBuffer: 1024 * 1024 * 64 });
+  return new Map(log.split('\0').slice(1).map((commit) => {
+    const at = commit.indexOf('\n');
+    return [commit.slice(0, at), savedIn(commit.slice(at + 1)).brought];
+  }));
 }
 
 // Whether the commit `hash` left the post at `path` without what marks it as a feed's.
@@ -197,7 +228,7 @@ try {
   // Only the build that takes up a save asks a video's service: neither the check of the waiting
   // posts nor a share link's build.
   const asking = !parsed.values.foresee && parsed.values.share === undefined && process.env.KONZILO_VIDEO_SERVICES !== 'off';
-  const asked = asking ? await askVideoFacts(videosToAsk({ files, site, ledger })) : new Map();
+  const asked = asking ? await askVideoFacts(videosToAsk({ files, site, ledger, changes })) : new Map();
   const videos = (key) => asked.get(key) ?? null;
   const given = { files, site, now, ledger, changes, images, documents: documentsIn(checkout), videos, adminHost, publicHosts, components, datasetFiles: datasets };
   if (parsed.values.foresee) {

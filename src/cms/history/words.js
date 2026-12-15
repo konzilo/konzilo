@@ -1,15 +1,19 @@
 // What the editor says of a form's revisions (ADR 0074), in the interface language: each text by
 // its name and values, a moment in the reader's own form and time zone (refusals.js).
 
+import { VERSION_WRITER } from '../../format/version-save.js';
 import { MIGRATOR } from '../../migrations/migrator.js';
 import { momentValue, wordsShown } from '../refusals.js';
 
-// An account as a revision names it: by its name, but the migrator's, which is named as what made
-// its save, the site's migration steps (ADR 0091), `first` where the words start a sentence. Every
-// refusal that names a save's account names it so.
-export const named = (account, { first = false } = {}) => (account.login === MIGRATOR
-  ? wordsShown({ name: first ? 'history.migrationStepsFirst' : 'history.migrationSteps' })
-  : account.name);
+// An account as a revision names it: by its name, but a machine account's whose save is named as
+// what made it, `first` where the words start a sentence: the migrator's, the site's migration steps
+// (ADR 0091), and the version writer's, a coming version that went out (ADR 0098). Every refusal
+// that names a save's account names it so.
+export function named(account, { first = false } = {}) {
+  if (account.login === MIGRATOR) return wordsShown({ name: first ? 'history.migrationStepsFirst' : 'history.migrationSteps' });
+  if (account.login === VERSION_WRITER) return wordsShown({ name: first ? 'history.versionWentOutFirst' : 'history.versionWentOut' });
+  return account.name;
+}
 
 export const savedWords = (at) => wordsShown({ name: 'history.saved', values: { moment: momentValue(at) } });
 

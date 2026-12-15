@@ -13,6 +13,7 @@ import { describe, test } from 'node:test';
 import { fromJS } from 'immutable';
 
 import { savedByStepsAlone } from '../src/cms/steps/alone.js';
+import { VERSION_WRITER } from '../src/format/version-save.js';
 import { broughtForward, codeStepOf, datasetBroughtForward, sourceStepOf } from '../src/cms/steps/forward.js';
 import { registerSteps } from '../src/cms/steps/register.js';
 
@@ -206,6 +207,17 @@ describe('a form whose files a save changed since it opened', () => {
     assert.equal(await savedByStepsAlone({ draft, current, revisions: revisionsBy('ebba', 'migrator', 'ebba'), readAt, parse }), null);
     assert.equal(await savedByStepsAlone({ draft, current, revisions: revisionsBy('migrator', 'rut', 'ebba'), readAt: async () => 'title: Lamps\nsummary: Changed.', parse }), null);
     assert.equal(await savedByStepsAlone({ draft, current, revisions: revisionsBy('migrator'), readAt, parse }), null, 'a file only the steps ever saved was never opened before them');
+  });
+
+  // The save that brings a coming version that went out into its post's own file changes what the
+  // post holds, so a form of the post opened before it is older than the latest save (ADR 0073),
+  // also where the file before that save held what the form opened (ADR 0098).
+  test('is no save of the steps\' where the version writer brought a coming version into the file, alone or beside the steps\' saves', async () => {
+    assert.equal(await savedByStepsAlone({ draft, current, revisions: revisionsBy(VERSION_WRITER, 'ebba'), readAt, parse }), null);
+    // The steps' save after it: the file before the steps' save is then the one the version writer left.
+    const brought = { ...texts, [String(1).repeat(40)]: 'title: Lamps\nsummary: Lit anew.' };
+    assert.equal(await savedByStepsAlone({ draft, current, revisions: revisionsBy('migrator', VERSION_WRITER, 'ebba'), readAt: async (path, commit) => brought[commit], parse }), null);
+    assert.equal(await savedByStepsAlone({ draft, current, revisions: revisionsBy(VERSION_WRITER, 'migrator', 'ebba'), readAt, parse }), null);
   });
 });
 
