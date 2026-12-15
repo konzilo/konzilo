@@ -4,7 +4,7 @@
    a line, with who saved it last after it in the colour of a hint. */
 .konzilo-status-line { font-weight: var(--sui-font-weight-bold, 600); }
 .konzilo-status-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
-.konzilo-status-acts .konzilo-part-button:disabled { opacity: 0.5; cursor: default; }
+.konzilo-status-acts .konzilo-part-button:disabled, .konzilo-status-acts .konzilo-part-button[aria-disabled='true'] { opacity: 0.5; cursor: default; }
 .konzilo-status-refusal { margin: 8px 0 0; color: var(--sui-error-foreground-color, #cf222e); font-size: var(--sui-font-size-small); line-height: var(--sui-line-height-compact); }
 /* What is said to a screen reader alone. */
 .konzilo-status-said { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

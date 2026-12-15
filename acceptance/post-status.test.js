@@ -7,11 +7,14 @@
 // saved it, and its link opens it; one begun from another coming version holds that version's
 // fields, and one begun from nothing what a new form holds; a Save stopped by a problem of the
 // published post names *New coming version*, and the coming version begun from it saves as a
-// draft; *Unpublish* asks first and saves nothing on no, and on yes the post is a draft, its form
-// has the three choices, its page leaves the site at the next build, and its scheduled coming
-// version waits for its post, which its list and the *Publishing* page say; and a post that went
-// out at its moment has the line, and a change to it saves with no choice of status, as published;
-// and a legal page's own form, which an Editor may change, has the line and neither act for her.
+// draft; *Unpublish* asks first and saves nothing on no; a refusal is said as an alert, with the
+// focus on the act; on yes, with a change not saved, the acts are held while it saves, the focus
+// staying on the act, and then the post is a draft, its form has the three choices, which take the
+// focus, a status message says so once, the change stays in the form unsaved, its page leaves the
+// site at the next build, and its scheduled coming version waits for its post, which its list and
+// the *Publishing* page say; and a post that went out at its moment has the line, and a change to
+// it saves with no choice of status, as published; and a legal page's own form, which an Editor
+// may change, has the line and neither act for her.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -318,18 +321,51 @@ describe('how a post stands in its form, in Compose', () => {
         assert.equal((await lastCommit(pubPath)).sha, before.sha, 'nothing is saved on no');
         await status().getByText('Published', { exact: true }).waitFor();
 
-        // On yes the post is a draft, saved by the Editor, and its form has the three choices.
+        // A refusal is said under the acts, as an alert, and the focus stands on the act refused:
+        // here Forgejo refuses the commit.
+        const commits = (url) => url.href === `${site.origin.git}/api/v1${repository()}/contents`;
+        await page.route(commits, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 403, json: {} }) : route.continue()));
         await unpublish().click();
         await question().getByRole('button', { name: 'Unpublish', exact: true }).click();
+        await status().getByRole('alert').getByText('The post could not be unpublished just now. Nothing has been saved.').waitFor({ timeout: WITHIN });
+        assert.equal(await unpublish().evaluate((one) => one === document.activeElement), true, 'the focus stands on the act refused');
+        await page.unroute(commits);
+        assert.equal((await lastCommit(pubPath)).sha, before.sha, 'nothing is saved');
+
+        // On yes, with a change in the form that is not saved, the post is a draft, saved by the
+        // Editor: while it saves, both acts are held and the focus stays on the act pressed; then
+        // its form has the three choices, which take the focus, a status message says so once, and
+        // the change stays in the form, unsaved.
+        await headline().fill(`${title}, not saved`);
+        let goOn;
+        const held = new Promise((go) => {
+          goOn = go;
+        });
+        await page.route(commits, async (route) => {
+          if (route.request().method() === 'POST') await held;
+          return route.continue();
+        });
+        await unpublish().click();
+        await question().getByText(/ The changes in this form that are not saved stay in the form, unsaved\.$/).waitFor();
+        await question().getByRole('button', { name: 'Unpublish', exact: true }).click();
+        await page.waitForFunction(() => document.activeElement?.dataset.act === 'unpublish' && document.activeElement.getAttribute('aria-disabled') === 'true', null, { timeout: WITHIN });
+        assert.equal(await newVersion().getAttribute('aria-disabled'), 'true');
+        goOn();
         await status().getByRole('radio', { name: 'Draft', exact: true }).waitFor({ timeout: 60_000 });
+        await page.unroute(commits);
         assert.equal(await status().getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
+        await page.waitForFunction(() => document.activeElement?.closest('[data-key-path="group-status.status"]') && document.activeElement.getAttribute('aria-checked') === 'true', null, { timeout: WITHIN });
         await status().getByText('Unpublished. The post is now a draft.').waitFor();
+        const told = page.getByRole('status').filter({ hasText: 'Unpublished. The post is now a draft.' });
+        await told.waitFor();
+        assert.equal(await told.count(), 1, 'said once');
         assert.equal(await status().getByRole('button').count(), 0);
-        assert.equal(frontMatterOf(await fileOnce(pubPath, (fields) => fields.status === 'draft')).status, 'draft');
+        const draftFile = frontMatterOf(await fileOnce(pubPath, (fields) => fields.status === 'draft'));
+        assert.deepEqual([draftFile.status, draftFile.headline], ['draft', title], 'nothing of what the form holds unsaved is saved');
         const unpublished = await lastCommit(pubPath);
         assert.notEqual(unpublished.sha, before.sha);
         assert.equal(unpublished.commit.message.trim(), `Unpublish articles “${pub}”`);
-        assert.equal(await headline().inputValue(), title, 'the form holds the post as it was last saved');
+        assert.equal(await headline().inputValue(), `${title}, not saved`, 'the change not saved stays in the form');
         // Its page leaves the site at the next build, and its scheduled coming version then waits
         // for its post, which its list says.
         assert.equal((await siteOnce(live.address, (answered) => answered === 404)).status, 404);

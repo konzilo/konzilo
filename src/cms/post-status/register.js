@@ -296,12 +296,15 @@ export function registerPostStatus(CMS, config, { lock }) {
         for (const key of Object.keys(held)) if (!Object.hasOwn(next, key)) delete held[key];
       }
     });
-    // The status takes the focus in the form an unpublishing reopened.
+    // The status's choices take the focus in the form an unpublishing reopened, at the one chosen,
+    // since the act that had it is gone (WCAG 2.4.3).
     React.useEffect(() => {
       if (focusIn !== key || published || !host.current) return;
       focusIn = null;
-      host.current.querySelector('button, select, input, [tabindex]:not([tabindex="-1"])')?.focus();
+      host.current.querySelector('[role="radio"][aria-checked="true"], input:checked, select, button, input')?.focus();
     });
+    // An act refused keeps the focus, which the question gave back to it.
+    const refocus = (name) => host.current?.querySelector(`[data-act="${name}"]`)?.focus();
 
     // A post as the questions of the acts name it: by its saved title, in a coming version's form
     // the title of the post it is of, else by its ID.
@@ -404,6 +407,7 @@ export function registerPostStatus(CMS, config, { lock }) {
         });
         if (result.refusal) {
           setRefusal(wordsShown(result.refusal));
+          refocus('unpublish');
           return;
         }
         // The save as the form's own, and what the form held unsaved over it, as unsaved changes.
@@ -426,14 +430,25 @@ export function registerPostStatus(CMS, config, { lock }) {
       } catch (error) {
         console.warn(`The post could not be unpublished: ${error.message}`);
         setRefusal(say('postStatus.notUnpublished'));
+        refocus('unpublish');
       } finally {
         setBusy(false);
       }
     };
 
-    // An act stands switched off while the form's lock is asked for, while the publish status is
-    // read, and while an unpublishing is under way.
-    const act = (words, onClick, name) => h('button', { key: name, type: 'button', className: 'konzilo-part-button', 'data-act': name, disabled: lockAsked || busy || reading, onClick: once(onClick) }, words);
+    // An act stands switched off while the form's lock is asked for and while the publish status is
+    // read, before anything is pressed; while an unpublishing is under way both acts are held, said
+    // to be so and still reached by the keyboard, so that the one pressed keeps the focus, and a
+    // press does nothing (APG, focusability of disabled controls).
+    const act = (words, onClick, name) => h('button', {
+      key: name,
+      type: 'button',
+      className: 'konzilo-part-button',
+      'data-act': name,
+      disabled: lockAsked || reading,
+      'aria-disabled': busy ? 'true' : undefined,
+      onClick: once(onClick),
+    }, words);
     const mayBegin = !adminsPage && (!readOnly || lockAsked || ONLY_READ.has(why));
     const mayUnpublish = !adminsPage && (!readOnly || lockAsked);
     const refused = refusal ? h('p', { role: 'alert', className: 'konzilo-status-refusal' }, refusal) : null;
