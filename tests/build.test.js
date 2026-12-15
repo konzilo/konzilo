@@ -390,13 +390,16 @@ describe('a build', () => {
   test('takes a scheduled post once its moment has passed', async () => {
     const moment = '2031-03-01T08:00:00Z';
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first', { status: 'scheduled', date: moment }), 'articles/bbbbbbbbbbbb.md': post('second') });
-    // The intake at a clock of the test's, so that one build stands a second before the moment and
-    // the next at it, and neither waits for a time to pass.
-    const at = (clock) => intakeCommand({ program: join(core, 'bin/konzilo-intake.js'), siteFolder: site.siteFolder, contentFolder: site.content.folder, environment: { PATH: process.env.PATH, HOME: site.root, KONZILO_TEST_NOW: clock, NODE_OPTIONS: `--import=${intakeClock}` }, limit: ENDS_WITHIN });
-    const record = await site.build({ intake: at('2031-03-01T07:59:59Z') })();
+    // A build at a clock of the test's, its intake's too, so that one build stands a second before
+    // the moment and the next at it, and neither waits for a time to pass.
+    const at = (clock) => ({
+      now: () => new Date(clock),
+      intake: intakeCommand({ program: join(core, 'bin/konzilo-intake.js'), siteFolder: site.siteFolder, contentFolder: site.content.folder, environment: { PATH: process.env.PATH, HOME: site.root, KONZILO_TEST_NOW: clock, NODE_OPTIONS: `--import=${intakeClock}` }, limit: ENDS_WITHIN }),
+    });
+    const record = await site.build(at('2031-03-01T07:59:59Z'))();
     assert.equal(record.next, moment);
     assert.equal(statusOf(site, 'articles/aaaaaaaaaaaa.md').status, 'scheduled');
-    const later = await site.build({ intake: at(moment) })();
+    const later = await site.build(at(moment))();
     assert.equal(later.next, null);
     assert.equal(statusOf(site, 'articles/aaaaaaaaaaaa.md').status, 'live');
     assert.deepEqual(statusOf(site, 'articles/aaaaaaaaaaaa.md').warnings, [], 'it went live at the moment it waited for');
