@@ -9,6 +9,13 @@
 // ends a link whose post was published, forgets one that ended long ago, and tells the builder
 // which links are open, so that it builds each and removes the build of each that ended.
 //
+// A coming version of a published post (ADR 0098) is shared as a post that is not yet published
+// is, by a link made for its own source file, whatever its status: the link shows the version in
+// its post's place, and ends when the version goes out, its page then leading to the post's
+// published page. It ends, too, as one that has run its time, when the version's file leaves the
+// source and when the version is left with no page to be shown as: its post unpublished or gone.
+// A legal page's coming version is shared by an Admin alone.
+//
 // A link is open for the days an Admin set when it was made, under the server's ceiling, until it
 // is revoked, or until its post is published, whichever comes first, and is never extended; a
 // lowered ceiling and a kind the server turns off end it sooner (share-settings.js). An open link
@@ -28,8 +35,10 @@ import { dirname, extname, join, normalize, sep } from 'node:path';
 
 import { catalogueFor } from '../catalogues.js';
 import { cookieIn } from '../cookies.js';
+import { isComingFolder, NO_POST, POST_UNPUBLISHED, postFileOf, VERSION_OF } from '../format/coming-version.js';
 import { documentHeaders, documentTag } from '../format/documents.js';
 import { UTC } from '../format/time-zone.js';
+import { givenId } from '../intake/chosen-posts.js';
 import { postParts } from '../intake/source.js';
 import { chosenIn } from '../intake/settings.js';
 import { postOf, SHARE_FAILED, SHARE_ID, SHARE_PAGES_FOLDER, SHARE_PATH, shareBuiltIn } from '../share-builds.js';
@@ -85,6 +94,11 @@ export const PERSONAL_SHARES_STEP = `ALTER TABLE share_link ADD COLUMN address T
      opened_at TEXT NOT NULL
    ) STRICT;
    CREATE INDEX share_opening_by_link ON share_opening (link);`;
+
+// The service's data for the links of coming versions (ADR 0098), a numbered step of store.js after
+// PERSONAL_SHARES_STEP: the ID of the post a link's coming version named when the link was made,
+// and none for a post's own link. The link's own `post` and `path` are then the coming version's.
+export const VERSION_SHARES_STEP = 'ALTER TABLE share_link ADD COLUMN version_of TEXT;';
 
 export { OPEN, PERSONAL };
 // The server's settings where none is given: both kinds, and a link's ceiling alone.
@@ -168,8 +182,8 @@ const stateOf = (row, at) => {
 // earliest first, forgetCodes(before, at), opened(link, hash, at), openedBy(hash),
 // openingsOf(link), everyOpening() }, the last the moments of every link's openings, by its ID.
 export function shareStore(store) {
-  const insert = store.prepare(`INSERT INTO share_link (id, kind, post, language, path, secret_hash, made_by, made_at, ends_at, address)
-    VALUES (:id, :kind, :post, :language, :path, :hash, :by, :at, :ends, :address)`);
+  const insert = store.prepare(`INSERT INTO share_link (id, kind, post, language, path, secret_hash, made_by, made_at, ends_at, address, version_of)
+    VALUES (:id, :kind, :post, :language, :path, :hash, :by, :at, :ends, :address, :versionOf)`);
   const remove = store.prepare('DELETE FROM share_link WHERE id = ?');
   const ofPost = store.prepare('SELECT * FROM share_link WHERE post = ? ORDER BY made_at DESC, id');
   const every = store.prepare('SELECT * FROM share_link ORDER BY made_at DESC, id');
@@ -181,7 +195,7 @@ export function shareStore(store) {
   const open = store.prepare('SELECT * FROM share_link WHERE revoked_at IS NULL AND published_at IS NULL AND ends_at > ? ORDER BY id');
   const forgetEnded = store.prepare(`DELETE FROM share_link
     WHERE MIN(ends_at, COALESCE(revoked_at, ends_at), COALESCE(published_at, ends_at)) < (CASE kind WHEN 'personal' THEN :personal ELSE :open END)`);
-  const forgetPost = store.prepare('DELETE FROM share_link WHERE post = ?');
+  const forgetPost = store.prepare('DELETE FROM share_link WHERE post = :post OR version_of = :post');
   const endAt = store.prepare('UPDATE share_link SET ends_at = ? WHERE id = ? AND ends_at > ?');
   // What is kept of a link no longer kept.
   const orphanCodes = store.prepare('DELETE FROM share_code WHERE link NOT IN (SELECT id FROM share_link)');
@@ -205,7 +219,7 @@ export function shareStore(store) {
   const openingsOf = store.prepare('SELECT opened_at FROM share_opening WHERE link = ? ORDER BY opened_at, rowid');
   const everyOpening = store.prepare('SELECT link, opened_at FROM share_opening ORDER BY opened_at, rowid');
   return {
-    make: (link) => insert.run({ address: null, ...link }),
+    make: (link) => insert.run({ address: null, versionOf: null, ...link }),
     remove: (id) => store.forgot(Number(remove.run(id).changes)),
     ofPost: (post) => ofPost.all(post),
     every: () => every.all(),
@@ -216,7 +230,7 @@ export function shareStore(store) {
     published: (id, at) => Number(published.run(at, id, at).changes) > 0,
     open: (at) => open.all(at),
     forgetEnded: (openBefore, personalBefore) => forgotWithLinks(Number(forgetEnded.run({ open: openBefore, personal: personalBefore }).changes)),
-    forgetPost: (post) => forgotWithLinks(Number(forgetPost.run(post).changes)),
+    forgetPost: (post) => forgotWithLinks(Number(forgetPost.run({ post }).changes)),
     endAt: (id, at) => endAt.run(at, id, at),
     codeAsked: (link, hash, at) => codeAsked.run(link, hash, at).lastInsertRowid,
     codeRemoved: (row) => store.forgot(Number(codeRemoved.run(row).changes)),
@@ -293,19 +307,51 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     renameSync(`${requests}.new`, requests);
   };
 
+  // Whether a link is a coming version's (ADR 0098), by the folder of its source file.
+  const ofVersion = (row) => isComingFolder(row.path.split('/')[0]);
+  // What the last public build's record says of the post a coming version's link shows the version
+  // in the place of, the post the version's file named when that build read it, or, where it read
+  // no such file, when the link was made; or undefined.
+  const postOfVersion = (row) => {
+    const posts = record()?.posts ?? {};
+    const named = posts[row.path]?.versionOf ?? row.version_of;
+    return named ? posts[postFileOf(row.path, named)] : undefined;
+  };
   // Whether the last public build made a link's post live, whose page is public now, which ends it.
-  const madeLive = (row) => record()?.posts?.[row.path]?.state === 'live';
-  // A link's state now, an open one whose post was made live ended by publishing, read without
-  // writing anything; the timed duty and a secret posted record it.
+  // A coming version's link ends so when the version has gone out: while its file stands, the
+  // record says of it when it went out; once the save that brings it into its post's own file has
+  // removed it, the record says of the post that its content is from that file.
+  const madeLive = (row) => {
+    const entry = record()?.posts?.[row.path];
+    if (!ofVersion(row)) return entry?.state === 'live';
+    return entry ? Boolean(entry.out) : postOfVersion(row)?.fromVersion === row.path;
+  };
+  // Whether the last public build left a coming version's link nothing to show: the version has no
+  // post, or its post is not published, a draft, one that waits or one its publishing set holds
+  // back, so that no page is the version's post's.
+  const UNPUBLISHED = ['off', 'waiting', 'held-back'];
+  const unshown = (row) => {
+    const entry = ofVersion(row) ? record()?.posts?.[row.path] : undefined;
+    if (!entry) return false;
+    if (entry.why === NO_POST || entry.why === POST_UNPUBLISHED) return true;
+    const post = postOfVersion(row);
+    return !post || UNPUBLISHED.includes(post.state);
+  };
+  // A link's state now, an open one whose post was made live ended by publishing, and one left
+  // with nothing to show ended as one that has run its time, read without writing anything; the
+  // timed duty and a secret posted record it.
   const stateNow = (row) => {
     const state = stateOf(row, at());
-    return state === OPEN && madeLive(row) ? 'published' : state;
+    if (state !== OPEN) return state;
+    return madeLive(row) ? 'published' : unshown(row) ? 'expired' : OPEN;
   };
-  // Records the end of a link whose post the last public build made live, and writes the open
-  // links anew for the builder; gives the row as it then stands.
-  const recordPublished = (row) => {
-    if (stateOf(row, at()) !== OPEN || !madeLive(row)) return row;
-    links.published(row.id, at());
+  // Records the end of a link whose post the last public build made live, or left with nothing to
+  // show, and writes the open links anew for the builder; gives the row as it then stands.
+  const recordEnd = (row) => {
+    if (stateOf(row, at()) !== OPEN) return row;
+    if (madeLive(row)) links.published(row.id, at());
+    else if (unshown(row)) links.endAt(row.id, at());
+    else return row;
     writeOpenLinks();
     return links.byId(row.id);
   };
@@ -333,7 +379,8 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       path: row.path,
       madeBy: row.made_by,
       madeAt: row.made_at,
-      endsAt: row.ends_at,
+      // One that ended before its time, which the timed duty has yet to record, ended by now.
+      endsAt: state === 'expired' && row.ends_at > at() ? at() : row.ends_at,
       revokedAt: row.revoked_at,
       publishedAt: row.published_at,
       state,
@@ -342,25 +389,31 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     };
   };
 
-  // The site settings an Admin saved, settings.json as it stands, or null where there is none;
-  // throws where the source cannot be read, where it is not read within SETTINGS_WAIT, and where it
-  // holds no JSON, which is no sign that an Admin saved nothing. They choose the legal pages, and
-  // give the days a link lasts and a personal link's record is kept, under the server's ceilings.
-  const siteSettings = async () => {
+  // A file of the source as it stands, or null where there is none; throws where the source cannot
+  // be read, and where it is not read within SETTINGS_WAIT, naming the file as `named`, which is
+  // never a post's path, since the log holds no post.
+  const readWithin = async (path, named) => {
     const stop = new AbortController();
     let timer;
     const timedOut = new Promise((_, fail) => {
       timer = setTimeout(() => {
         stop.abort();
-        fail(new Error(`settings.json was not read within ${settingsWait / 1000} seconds`));
+        fail(new Error(`${named} was not read within ${settingsWait / 1000} seconds`));
       }, settingsWait);
     });
-    let settings;
     try {
-      settings = await Promise.race([readSource('settings.json', { signal: stop.signal }), timedOut]);
+      return await Promise.race([readSource(path, { signal: stop.signal }), timedOut]);
     } finally {
       clearTimeout(timer);
     }
+  };
+
+  // The site settings an Admin saved, settings.json as it stands, or null where there is none;
+  // throws where the source cannot be read, where it is not read within SETTINGS_WAIT, and where it
+  // holds no JSON, which is no sign that an Admin saved nothing. They choose the legal pages, and
+  // give the days a link lasts and a personal link's record is kept, under the server's ceilings.
+  const siteSettings = async () => {
+    const settings = await readWithin('settings.json', 'settings.json');
     if (settings === null) return null;
     try {
       return JSON.parse(settings);
@@ -388,12 +441,17 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
   };
 
   // Answers `403` where a legal page's links, chosen in the site settings, `settings`, are made,
-  // listed or revoked by someone who is no Admin (ADR 0052), and says whether it answered.
-  const refusedAt = async (outgoing, person, post, settings) => {
-    if (!chosenIn(settings).legalPages.includes(post) || await person.admin()) return false;
+  // listed or revoked by someone who is no Admin (ADR 0052), and says whether it answered. `posts`:
+  // the IDs of the posts the links are of, a coming version's link being its post's here, since a
+  // legal page's coming version is an Admin's alone, as a change to the page is (ADR 0098).
+  const refusedAt = async (outgoing, person, posts, settings) => {
+    const legal = chosenIn(settings).legalPages;
+    if (!posts.some((post) => legal.includes(post)) || await person.admin()) return false;
     answerJson(outgoing, 403, { adminOnly: true });
     return true;
   };
+  // The post a link is of, for that: its own, or the one its coming version named.
+  const postOfLink = (row) => row.version_of ?? row.post;
 
   // The *Share links* page's list, an Admin's alone: every link of the site, open, and ended while
   // its record is kept, the latest made first, each with its post's ID and title, a personal one
@@ -401,7 +459,9 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
   // allows, which the page filters by. A link of a kind the server no longer allows is not listed,
   // but a personal link that has ended, whose record outlives the setting and is listed while it
   // is kept. An Editor is told only that the page is an Admin's. A post whose title cannot be read
-  // is named by its ID.
+  // is named by its ID. A coming version's link has its post's title, and the post's ID as
+  // `versionOf`, by which the page names it as a coming version of that post; its `post` and its
+  // `path` are the coming version's own, which its form is found by.
   const answerSiteShares = async (outgoing, person) => {
     if (!await person.admin()) return answerJson(outgoing, 403, { adminOnly: true });
     let titles = new Map();
@@ -416,7 +476,8 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     const shares = links.every().filter(listed).map((row) => ({
       ...shown(row, { failed, openings: openings.get(row.id) ?? [] }),
       post: row.post,
-      title: titles.get(row.path) ?? null,
+      title: titles.get(row.version_of ? postFileOf(row.path, row.version_of) : row.path) ?? null,
+      ...(row.version_of ? { versionOf: row.version_of } : {}),
     }));
     return answerJson(outgoing, 200, { shares, kinds });
   };
@@ -438,9 +499,10 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       const post = searchParams.get('post');
       if (!POST_ID.test(post ?? '')) return answerJson(outgoing, 400, {});
       const settings = await settingsOr502(outgoing, 'listed');
-      if (settings === undefined || await refusedAt(outgoing, person, post, settings)) return undefined;
+      const rows = links.ofPost(post);
+      if (settings === undefined || await refusedAt(outgoing, person, [post, ...rows.map(postOfLink)], settings)) return undefined;
       const failed = buildsFailed();
-      const shares = links.ofPost(post).filter((row) => allowed(row.kind)).map((row) => shown(row, { failed }));
+      const shares = rows.filter((row) => allowed(row.kind)).map((row) => shown(row, { failed }));
       // With the kinds the form may make, how many days a new link lasts, and whether a personal
       // link can be made now, which it cannot where the site sends no mail.
       return answerJson(outgoing, 200, { shares, kinds, days: figuresOf(settings).days, personal: personalNow() });
@@ -451,7 +513,7 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       const row = SHARE_ID.test(id) ? links.byId(id) : null;
       if (row === null) return answerJson(outgoing, 404, {});
       const settings = await settingsOr502(outgoing, 'revoked');
-      if (settings === undefined || await refusedAt(outgoing, person, row.post, settings)) return undefined;
+      if (settings === undefined || await refusedAt(outgoing, person, [postOfLink(row)], settings)) return undefined;
       links.revoke(id, at());
       writeOpenLinks();
       return answerJson(outgoing, 200, { share: shown(links.byId(id)) });
@@ -470,20 +532,37 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     if (kind === PERSONAL && !isEmailAddress(address)) return answerJson(outgoing, 400, { address: 'not-email' });
     // Where the service cannot send mail, no personal link is made.
     if (kind === PERSONAL && !mails()) return answerJson(outgoing, 409, { mailOff: true });
+    // A coming version's link is made for the version's own file (ADR 0098), and shows the version
+    // in the place of the post that file names.
+    const version = isComingFolder(path.split('/')[0]);
     let contents;
     let settings;
+    let versionOf = null;
+    let postStands = true;
     try {
       contents = await readSource(path);
       settings = contents === null ? null : await siteSettings();
+      versionOf = contents !== null && version ? givenId(postParts(contents).fields?.[VERSION_OF]) : null;
+      if (versionOf !== null) postStands = await readSource(postFileOf(path, versionOf)) !== null;
     } catch (error) {
       warn(`A share link could not be made, since the source could not be read: ${error.message}`);
       return answerJson(outgoing, 502, {});
     }
     if (contents === null) return answerJson(outgoing, 404, {});
-    if (await refusedAt(outgoing, person, post, settings)) return undefined;
-    // Whoever may edit a post may share it while it is not yet published (ADR 0032).
-    const { fields } = postParts(contents);
-    if (fields?.status === 'published' || record()?.posts?.[path]?.state === 'live') return answerJson(outgoing, 409, { published: true });
+    if (await refusedAt(outgoing, person, [versionOf ?? post], settings)) return undefined;
+    if (version) {
+      // Whoever may edit a coming version may share it, whatever its status, until it goes out,
+      // while it has a post that is published, in whose place the link shows it.
+      const asked = { path, version_of: versionOf };
+      const read = record()?.posts?.[path];
+      if (versionOf === null || !postStands || read?.why === NO_POST) return answerJson(outgoing, 409, { noPost: true });
+      if (madeLive(asked)) return answerJson(outgoing, 409, { published: true });
+      if (read?.why === POST_UNPUBLISHED || UNPUBLISHED.includes(postOfVersion(asked)?.state)) return answerJson(outgoing, 409, { postUnpublished: true });
+    } else {
+      // Whoever may edit a post may share it while it is not yet published (ADR 0032).
+      const { fields } = postParts(contents);
+      if (fields?.status === 'published' || record()?.posts?.[path]?.state === 'live') return answerJson(outgoing, 409, { published: true });
+    }
     const secret = newSecret().toString('base64url');
     const id = newId().toString('base64url');
     const made = now();
@@ -491,7 +570,7 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     // it is.
     const ends = new Date(made.getTime() + figuresOf(settings).days * DAY);
     const link = `${previewOrigin}${SHARE_PATH}/#${secret}`;
-    links.make({ id, kind, post, language: tag, path, hash: sha256(secret), by: person.login, at: made.toISOString(), ends: ends.toISOString(), address });
+    links.make({ id, kind, post, language: tag, path, hash: sha256(secret), by: person.login, at: made.toISOString(), ends: ends.toISOString(), address, versionOf });
     if (kind === PERSONAL) {
       // The link goes to its recipient alone, and is not kept where it could not be mailed.
       try {
@@ -524,9 +603,10 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
   // Whether `given`, a cookie's value, is the secret of the link `row`.
   const isSecretOf = (row, given) => SECRET.test(given ?? '') && timingSafeEqual(sha256(given), Buffer.from(row.secret_hash));
   // A link that has ended, in `state`, or a request with no cookie of an open link: `403`, and, for
-  // a link whose post was published, a lead to the published page.
+  // a link whose post was published, a lead to the published page, which for a coming version that
+  // has gone out is its post's.
   const ended = (outgoing, row = null, state = null) => {
-    const address = state === 'published' ? record()?.posts?.[row.path]?.address : null;
+    const address = state === 'published' ? (ofVersion(row) ? postOfVersion(row) : record()?.posts?.[row.path])?.address : null;
     if (address && siteOrigin) return page(outgoing, 403, SHARE_PAGES.published, { to: new URL(address, siteOrigin).href });
     return page(outgoing, 403, SHARE_PAGES.ended);
   };
@@ -543,7 +623,7 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
     const secret = body === null ? null : new URLSearchParams(body.toString('utf8')).get('secret');
     const row = SECRET.test(secret ?? '') ? ofAllowedKind(links.byHash(sha256(secret))) : null;
     if (row === null) return ended(outgoing);
-    const current = recordPublished(row);
+    const current = recordEnd(row);
     const state = stateOf(current, at());
     if (state !== OPEN) return ended(outgoing, current, state);
     // A personal link's browser holds the secret in a cookie that opens nothing, while it asks for
@@ -757,7 +837,7 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
         if (!allowed(row.kind)) links.endAt(row.id, at());
         else if (ceiling < row.ends_at) links.endAt(row.id, ceiling);
       }
-      for (const row of links.open(at())) recordPublished(row);
+      for (const row of links.open(at())) recordEnd(row);
       writeOpenLinks();
       let figures;
       try {
@@ -765,6 +845,17 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       } catch (error) {
         warn(`The share links' site settings could not be read, so the figures last read hold: ${error.message}`);
         figures = lastFigures;
+      }
+      // A coming version's link whose file the last public build did not read: one saved a moment
+      // ago, or one that has left the source, deleted by itself or with its post, which ends the
+      // link. Where the source cannot be read, it stays open until the next look.
+      for (const row of links.open(at())) {
+        if (!ofVersion(row) || record()?.posts?.[row.path]) continue;
+        try {
+          if (await readWithin(row.path, 'a shared coming version') === null) links.endAt(row.id, at());
+        } catch (error) {
+          warn(`Whether a shared coming version still stands could not be read, so its link stays open for now: ${String(error.message).split(row.path).join('its file')}`);
+        }
       }
       const daysAgo = (days) => new Date(now().getTime() - days * DAY).toISOString();
       // No moment is before '', so with no figures no personal link is forgotten.
@@ -787,7 +878,8 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       return { days: Math.max(days, ...lasting), recordDays };
     },
 
-    // A post purged (ADR 0078): its links deleted, and their builds with them.
+    // A post purged (ADR 0078), or a coming version: its links deleted, and their builds with them,
+    // and with a post the links of its coming versions, which name it.
     forgetPost(post) {
       links.forgetPost(post);
       writeOpenLinks();

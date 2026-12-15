@@ -270,8 +270,10 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
 
   // Share links (ADR 0032): made, listed and revoked by whoever may edit the post, and opened on
   // the preview's host by whoever holds one. The *Share links* page names each link's post by its
-  // title, as the list of titles has it.
-  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, timeZone: () => site()?.timeZone ?? UTC, personOf, isPost, readSource, deliver, mailStart: mailbox?.start, postTitles: () => titles.postTitles(), now, warn }) : null;
+  // title, as the list of titles has it, a coming version's link by its post's.
+  // A coming version of a declared type's post is shared as a post is, by its own file (ADR 0098).
+  const isVersionFile = (file) => file.endsWith('.md') && Object.values(site()?.types ?? {}).some(({ collection }) => comingFolder(collection) === file.split('/')[0]);
+  const shareLinksOf = store && sharing ? shareLinks({ store, record: () => control.record(), ...sharing, language: () => site()?.language ?? null, timeZone: () => site()?.timeZone ?? UTC, personOf, isPost: (file) => isPost(file) || isVersionFile(file), readSource, deliver, mailStart: mailbox?.start, postTitles: () => titles.postTitles(), now, warn }) : null;
 
   // The forms of the posts made from a feed's item, which only the feed reader changes (ADR 0079):
   // `<collection>/<ID>`, as the lock names a form, a translation's its entry's.
@@ -320,11 +322,11 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // An Admin's purge (ADR 0078), which shuts the forms while it waits and runs, and is told to
   // every tab with the locks. Once it is done, the entry's addresses go from the counts of
   // addresses not found, and answer as any unknown address does (ADR 0040), each save it gave a new
-  // identity keeps who pushed it (ADR 0074), and a purged post's share links go, and their builds
-  // with them (ADR 0032).
+  // identity keeps who pushed it (ADR 0074), and a purged post's share links go, and a purged
+  // coming version's, and their builds with them (ADR 0032).
   const purge = purgeKeeper({ table, control: shared, now, warn, ...purgeOptions, onDone: (addresses, renamed, entry) => {
     history.purgesChanged(renamed);
-    if (entry?.path && isPost(entry.path)) shareLinksOf?.forgetPost(postOf(entry.path).post);
+    if (entry?.path && (isPost(entry.path) || isVersionFile(entry.path))) shareLinksOf?.forgetPost(postOf(entry.path).post);
     pictures?.forget?.();
     if (addresses.length > 0) notFound?.forget(addresses);
   } });

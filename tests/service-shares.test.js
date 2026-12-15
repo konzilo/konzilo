@@ -1018,6 +1018,239 @@ describe('share links', () => {
     assert.equal((await follow(link)).posted.status, 403);
     assert.deepEqual((await siteList()).body.shares.map(({ state }) => state), ['revoked']);
   });
+
+  // A coming version of a published post (ADR 0098) is shared as an unpublished post is: its link
+  // is made for its own file, whatever its status, and ends when it goes out.
+  const VERSION = 'articles-coming/e1b2c3d4e5f6.md';
+  const coming = (fields = {}) => sourcePost({ title: 'Out, as it will read', versionOf: 'c1b2c3d4e5f6', status: 'draft', ...fields }, 'The coming words.');
+  // The source with a coming version of the published post, as the last build read both.
+  const withVersion = (fields = {}, entry = { state: 'off' }) => {
+    files[VERSION] = coming(fields);
+    control.writeRecord({ posts: { [PUBLISHED]: { state: 'live', address: '/out/' }, [VERSION]: { versionOf: 'c1b2c3d4e5f6', address: null, ...entry } } });
+  };
+
+  test('an editor makes a link to a coming version, a draft, a scheduled or a published one, and lists it by the version\'s own ID', async () => {
+    for (const [fields, entry] of [[{ status: 'draft' }, { state: 'off' }], [{ status: 'scheduled', moment: '2026-12-24T08:00:00Z' }, { state: 'waiting', at: '2026-12-24T08:00:00Z' }], [{ status: 'published' }, undefined]]) {
+      withVersion(fields, entry);
+      // One saved a moment ago, which no build has read.
+      if (entry === undefined) control.writeRecord({ posts: { [PUBLISHED]: { state: 'live', address: '/out/' } } });
+      const made = await make(VERSION);
+      assert.equal(made.status, 201, JSON.stringify(fields));
+      assert.equal(made.body.share.path, VERSION);
+      assert.equal(made.body.share.state, 'open');
+    }
+    const list = await ask('GET', '/_konzilo/shares?post=e1b2c3d4e5f6');
+    assert.deepEqual(list.body.shares.map(({ path, state }) => [path, state]), [[VERSION, 'open'], [VERSION, 'open'], [VERSION, 'open']]);
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=c1b2c3d4e5f6')).body.shares, [], 'the post itself has none');
+    assert.deepEqual((await make(PUBLISHED)).body, { published: true }, 'and is refused one, as before');
+    assert.deepEqual([...new Set(listed().map(({ path }) => path))], [VERSION], 'the builder is told its file');
+  });
+
+  test('no link is made for a coming version that has gone out, whose post is not published, or that has no post', async () => {
+    withVersion({ status: 'published' }, { state: 'live', out: '2026-11-30T09:59:00Z' });
+    assert.deepEqual((await make(VERSION)).body, { published: true });
+    withVersion({ status: 'scheduled', moment: '2026-11-01T08:00:00Z' }, { state: 'off', why: 'replaced', out: '2026-11-01T08:00:00Z' });
+    assert.deepEqual((await make(VERSION)).body, { published: true }, 'one another went out after went out too');
+
+    withVersion({ status: 'scheduled', moment: '2026-12-24T08:00:00Z' }, { state: 'waiting', why: 'post-unpublished', at: '2026-12-24T08:00:00Z' });
+    assert.deepEqual((await make(VERSION)).body, { postUnpublished: true });
+    withVersion();
+    for (const state of ['off', 'waiting', 'held-back']) {
+      control.writeRecord({ posts: { [PUBLISHED]: { state, address: null }, [VERSION]: { state: 'off', versionOf: 'c1b2c3d4e5f6' } } });
+      const refused = await make(VERSION);
+      assert.equal(refused.status, 409);
+      assert.deepEqual(refused.body, { postUnpublished: true }, `a draft coming version of a post that is ${state}`);
+    }
+
+    withVersion({ versionOf: 'f0f0f0f0f0f0' }, { state: 'off', versionOf: 'f0f0f0f0f0f0', why: 'no-post' });
+    assert.deepEqual((await make(VERSION)).body, { noPost: true });
+    withVersion({ versionOf: undefined }, { state: 'off', versionOf: null, why: 'no-post' });
+    assert.deepEqual((await make(VERSION)).body, { noPost: true });
+    // Its post deleted a moment ago, which no build has read.
+    withVersion();
+    delete files[PUBLISHED];
+    assert.deepEqual((await make(VERSION)).body, { noPost: true });
+
+    assert.equal((await make('articles-coming/f0f0f0f0f0f0.md')).status, 404);
+    assert.equal((await make('settings-coming/e1b2c3d4e5f6.md')).status, 400, 'a folder that is no declared type\'s coming versions\'');
+    assert.equal(existsSync(requests), false, 'and the builder is told of none');
+  });
+
+  test('a legal page\'s coming version is an Admin\'s alone to share, and its links to list and revoke', async () => {
+    const LEGAL_VERSION = 'pages-coming/e1b2c3d4e5f6.md';
+    files[LEGAL] = sourcePost({ title: 'Privacy', status: 'published' }, 'Words.');
+    files[LEGAL_VERSION] = sourcePost({ title: 'Privacy, as it will read', versionOf: 'd1b2c3d4e5f6', status: 'draft' }, 'New words.');
+    control.writeRecord({ posts: { [LEGAL]: { state: 'live', address: '/privacy/' }, [LEGAL_VERSION]: { state: 'off', versionOf: 'd1b2c3d4e5f6' } } });
+    const refused = await make(LEGAL_VERSION);
+    assert.equal(refused.status, 403);
+    assert.deepEqual(refused.body, { adminOnly: true });
+    const made = await make(LEGAL_VERSION, ADMIN);
+    assert.equal(made.status, 201);
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=e1b2c3d4e5f6')).body, { adminOnly: true });
+    assert.deepEqual((await ask('DELETE', `/_konzilo/shares/${made.body.share.id}`)).body, { adminOnly: true });
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=e1b2c3d4e5f6', { headers: ADMIN })).body.shares.map(({ state }) => state), ['open']);
+    assert.equal((await ask('DELETE', `/_konzilo/shares/${made.body.share.id}`, { headers: ADMIN })).body.share.state, 'revoked');
+  });
+
+  // The page of a coming version's link is its post's, which the builder says in `address`.
+  const builtVersion = (id) => built(id, { address: '/out/', title: 'Out, as it will read' });
+
+  test('a coming version\'s link opens its build at its post\'s address while the version waits', async () => {
+    withVersion({ status: 'scheduled', moment: '2026-12-24T08:00:00Z' }, { state: 'waiting', at: '2026-12-24T08:00:00Z' });
+    const { link, share } = (await make(VERSION)).body;
+    builtVersion(share.id);
+    const { posted, cookie } = await follow(link);
+    assert.equal(posted.status, 303);
+    const led = await ask('GET', `/share/${share.id}/?post`, { headers: {}, cookie });
+    assert.equal(led.headers.get('location'), `/share/${share.id}/out/`);
+    const page = await ask('GET', `/share/${share.id}/out/`, { headers: {}, cookie });
+    assert.equal(page.status, 200);
+    assert.ok(page.text.includes('Out, as it will read'));
+    await service.shareDuty();
+    assert.equal(listed().length, 1, 'and the timed duty leaves it open');
+    assert.equal((await ask('GET', `/share/${share.id}/out/`, { headers: {}, cookie })).status, 200);
+  });
+
+  test('a coming version\'s link ends when the version goes out, and then leads to the post\'s published page', async () => {
+    withVersion({ status: 'scheduled', moment: '2026-11-30T10:01:00Z' }, { state: 'waiting', at: '2026-11-30T10:01:00Z' });
+    const { link, share } = (await make(VERSION)).body;
+    builtVersion(share.id);
+    const { cookie } = await follow(link);
+    // The build that takes it out: its file still stands, and its post is written from it.
+    control.writeRecord({ posts: { [PUBLISHED]: { state: 'live', address: '/out/', fromVersion: VERSION }, [VERSION]: { state: 'live', versionOf: 'c1b2c3d4e5f6', out: '2026-11-30T10:01:00Z', wentOut: true } } });
+    const refused = await ask('GET', `/share/${share.id}/out/`, { headers: {}, cookie });
+    assert.equal(refused.status, 403);
+    assert.ok(refused.text.includes('What was shared through this link is published now'));
+    assert.ok(refused.text.includes(`href="${SITE}/out/"`));
+    assert.ok(!refused.text.includes('as it will read'));
+    assert.equal((await ask('GET', '/_konzilo/shares?post=e1b2c3d4e5f6')).body.shares[0].state, 'published');
+    assert.equal(listed().length, 1, 'a request reads it, and writes nothing');
+    await service.shareDuty();
+    assert.deepEqual(listed(), []);
+    // The save that brings it into its post's own file removes its file, and it stays ended so.
+    delete files[VERSION];
+    control.writeRecord({ posts: { [PUBLISHED]: { state: 'live', address: '/out/', fromVersion: VERSION } } });
+    const after = await ask('GET', `/share/${share.id}/out/`, { headers: {}, cookie });
+    assert.equal(after.status, 403);
+    assert.ok(after.text.includes(`href="${SITE}/out/"`));
+    assert.equal((await follow(link)).posted.status, 403);
+    assert.equal((await ask('GET', '/_konzilo/shares?post=e1b2c3d4e5f6')).body.shares[0].state, 'published');
+  });
+
+  test('it ends so too where the save that brings it into its post\'s file came before anything looked', async () => {
+    withVersion({ status: 'published' });
+    const { link, share } = (await make(VERSION)).body;
+    const other = (await make(VERSION)).body;
+    builtVersion(share.id);
+    const { cookie } = await follow(link);
+    // Two builds within the minute: the one that took it out, and the one of the save.
+    delete files[VERSION];
+    files[PUBLISHED] = sourcePost({ title: 'Out, as it will read', status: 'published' }, 'The coming words.');
+    control.writeRecord({ posts: { [PUBLISHED]: { state: 'live', address: '/out/', fromVersion: VERSION } } });
+    const refused = await ask('GET', `/share/${share.id}/out/`, { headers: {}, cookie });
+    assert.equal(refused.status, 403);
+    assert.ok(refused.text.includes(`href="${SITE}/out/"`));
+    const posted = await follow(other.link);
+    assert.equal(posted.posted.status, 403, 'a secret posted is answered the same');
+    assert.ok(posted.posted.text.includes(`href="${SITE}/out/"`));
+    await service.shareDuty();
+    assert.deepEqual(listed(), []);
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=e1b2c3d4e5f6')).body.shares.map(({ state, publishedAt }) => [state, publishedAt]), [['published', '2026-11-30T10:00:00.000Z'], ['published', '2026-11-30T10:00:00.000Z']]);
+    // A later save of the post by an editor, after which the record names no coming version.
+    control.writeRecord({ posts: { [PUBLISHED]: { state: 'live', address: '/out/' } } });
+    assert.ok((await ask('GET', `/share/${share.id}/out/`, { headers: {}, cookie })).text.includes('What was shared through this link is published now'));
+  });
+
+  test('it ends when the coming version is deleted, and says only that it has ended', async () => {
+    withVersion();
+    const { link, share } = (await make(VERSION)).body;
+    builtVersion(share.id);
+    const { cookie } = await follow(link);
+    delete files[VERSION];
+    control.writeRecord({ posts: { [PUBLISHED]: { state: 'live', address: '/out/' } } });
+    clock = new Date('2026-11-30T10:05:00Z');
+    await service.shareDuty();
+    assert.deepEqual(listed(), []);
+    const refused = await ask('GET', `/share/${share.id}/out/`, { headers: {}, cookie });
+    assert.equal(refused.status, 403);
+    assert.ok(refused.text.includes('This share link has ended'));
+    assert.ok(!refused.text.includes(SITE));
+    assert.deepEqual((await ask('GET', '/_konzilo/shares?post=e1b2c3d4e5f6')).body.shares.map(({ state, endsAt }) => [state, endsAt]), [['expired', '2026-11-30T10:05:00.000Z']]);
+  });
+
+  test('a coming version saved a moment ago, which no build has read, keeps its link, and so does one whose file cannot be read just now', async () => {
+    withVersion();
+    control.writeRecord({ posts: { [PUBLISHED]: { state: 'live', address: '/out/' } } });
+    assert.equal((await make(VERSION)).status, 201);
+    await service.shareDuty();
+    assert.equal(listed().length, 1);
+    delete files[VERSION];
+    broken = true;
+    await service.shareDuty();
+    assert.equal(listed().length, 1);
+    assert.match(logged.join('\n'), /shared coming version still stands could not be read/);
+    assert.ok(!logged.join('\n').includes('e1b2c3d4e5f6'), 'the log names no coming version');
+    broken = false;
+    await service.shareDuty();
+    assert.deepEqual(listed(), []);
+  });
+
+  test('it ends when its post is unpublished, and when its post is deleted', async () => {
+    for (const posts of [
+      // The post made a draft: a draft coming version is told nothing of it but by its post.
+      { [PUBLISHED]: { state: 'off', address: null }, [VERSION]: { state: 'off', versionOf: 'c1b2c3d4e5f6' } },
+      // One that is due says itself that it waits for its post.
+      { [PUBLISHED]: { state: 'off', address: null }, [VERSION]: { state: 'waiting', versionOf: 'c1b2c3d4e5f6', why: 'post-unpublished', at: null } },
+      // The post held as it is, since someone who may not changed it, so that the version waits.
+      { [PUBLISHED]: { state: 'refused', address: '/out/', shown: true }, [VERSION]: { state: 'waiting', versionOf: 'c1b2c3d4e5f6', why: 'post-unpublished', at: null } },
+      // The post's file gone.
+      { [VERSION]: { state: 'off', versionOf: 'c1b2c3d4e5f6', why: 'no-post' } },
+    ]) {
+      clock = new Date('2026-11-30T10:00:00Z');
+      withVersion();
+      const { link, share } = (await make(VERSION)).body;
+      builtVersion(share.id);
+      const { cookie } = await follow(link);
+      assert.equal((await ask('GET', `/share/${share.id}/out/`, { headers: {}, cookie })).status, 200);
+      control.writeRecord({ posts });
+      clock = new Date('2026-11-30T10:02:30Z');
+      const refused = await ask('GET', `/share/${share.id}/out/`, { headers: {}, cookie });
+      assert.equal(refused.status, 403, 'at the next request');
+      assert.ok(refused.text.includes('This share link has ended'));
+      assert.ok(!refused.text.includes(SITE));
+      const [shown] = (await ask('GET', '/_konzilo/shares?post=e1b2c3d4e5f6')).body.shares;
+      assert.deepEqual([shown.state, shown.endsAt], ['expired', '2026-11-30T10:02:30.000Z'], 'ended by now, though nothing has recorded it');
+      assert.equal(listed().some(({ id }) => id === share.id), true, 'a request writes nothing');
+      await service.shareDuty();
+      assert.equal(listed().some(({ id }) => id === share.id), false);
+      // Published again, it stays ended: a link is never extended.
+      withVersion();
+      assert.equal((await ask('GET', `/share/${share.id}/out/`, { headers: {}, cookie })).status, 403);
+      assert.equal((await follow(link)).posted.status, 403);
+    }
+  });
+
+  test('a purge of a coming version deletes its links, and a purge of a post those of its coming versions too', async () => {
+    const links = shareLinks({ store, releases, requests, previewOrigin: PREVIEW, personOf: async () => null, readSource: async () => '', now: () => clock });
+    const insert = store.prepare("INSERT INTO share_link (id, kind, post, path, secret_hash, made_by, made_at, ends_at, version_of) VALUES (?, 'open', ?, ?, ?, 'ebba', '2026-11-30T10:00:00.000Z', '2026-12-03T10:00:00.000Z', 'c1b2c3d4e5f6')");
+    insert.run('AAAAAAAAAAAAAAAAAAAAAA', 'e1b2c3d4e5f6', VERSION, Buffer.from([0]));
+    insert.run('BBBBBBBBBBBBBBBBBBBBBB', 'e2b2c3d4e5f6', 'articles-coming/e2b2c3d4e5f6.md', Buffer.from([1]));
+    await links.run();
+    assert.equal(listed().length, 2);
+    links.forgetPost('e2b2c3d4e5f6');
+    assert.deepEqual(listed().map(({ id }) => id), ['AAAAAAAAAAAAAAAAAAAAAA']);
+    links.forgetPost('c1b2c3d4e5f6');
+    assert.deepEqual(listed(), []);
+  });
+
+  test('the Share links page names a coming version\'s link by its post\'s title, with the post it is a coming version of', async () => {
+    withVersion();
+    const { share } = (await make(VERSION)).body;
+    const [one] = (await siteList()).body.shares;
+    assert.deepEqual({ id: one.id, post: one.post, path: one.path, title: one.title, versionOf: one.versionOf }, { id: share.id, post: 'e1b2c3d4e5f6', path: VERSION, title: 'Out', versionOf: 'c1b2c3d4e5f6' });
+    await make(DRAFT);
+    assert.equal(Object.hasOwn((await siteList()).body.shares.find(({ path }) => path === DRAFT), 'versionOf'), false);
+  });
 });
 
 test('a personal link\'s mail names when the link ends in the site\'s time zone, named, in the site\'s language, and in UTC on a site that declares none', () => {
