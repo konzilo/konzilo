@@ -38,23 +38,22 @@ import { made } from '../elements.js';
 import { ownLanguage, paneLocaleOf } from '../form-language.js';
 import { postValues } from '../groups/values.js';
 import { fileIn, ONE_LANGUAGE } from '../history/language.js';
-import { languageName, say } from '../interface-language.js';
+import { say } from '../interface-language.js';
 import { useAdminsPage, useLockAsked, useReadOnly, useReadOnlyWhy } from '../lock/read-only.js';
 import { plain } from '../plain.js';
-import { filesOf, inPane, lookNow, readStatus, shortWords, watchedStatus } from '../publishing/status.js';
+import { filesOf, inPane, lookNow, readStatus, watchedStatus } from '../publishing/status.js';
 import { ask, choose } from '../question.js';
 import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
 import { aboutLanguage, momentValue, refuseAtSave, wordsShown } from '../refusals.js';
 import { readSetsFile } from '../publishing-sets/save.js';
 import { sourceOf, sourceReader } from '../source.js';
-import { momentShown } from '../submissions/client.js';
 import { beginVersion, registerBeginning, showsVersion } from './begin.js';
 import { readComingVersions, unsettled } from './client.js';
 import { leavesByDate, maybeOut, pageOf, rowsOf, savedContent, savedStatus, standsPublished, wentOutValues } from './model.js';
 import { copied, forms, markWentOut, publishedInForm, showsForm, STATUS_PATH, sveltia } from './standing.js';
 import { unpublishPost } from './unpublish.js';
 import { COMING_VERSIONS_WIDGET, STATUS_WIDGET } from './widget.js';
-import { unpublishedWords, unpublishQuestion } from './words.js';
+import { choiceWords, rowWords, unpublishedWords, unpublishQuestion } from './words.js';
 import './status.css';
 
 const LINE = { margin: '4px 0', font: '14px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere' };
@@ -218,18 +217,6 @@ export function registerPostStatus(CMS, config, { lock }) {
     return { published, reading };
   }
 
-  // A row's words: how the coming version stands in the pane's language, with its moment where it
-  // has one, and who saved it last, where that is known.
-  const standsWords = ({ file }, language) => {
-    if (file === null) return say('postStatus.notInLanguage', { language: languageName(language) });
-    const { words } = shortWords(file);
-    return file.moment ? say('postStatus.rowMoment', { status: words, moment: momentShown(file.moment) }) : words;
-  };
-  const savedWords = ({ file }) => {
-    if (!file?.saved?.moment) return '';
-    return file.saved.account ? say('postStatus.saved', { moment: momentShown(file.saved.moment), account: file.saved.account.name }) : say('postStatus.savedAt', { moment: momentShown(file.saved.moment) });
-  };
-
   // What a coming version's entry holds, as Sveltia reads it from the source as it stands now, in
   // each language, and which languages it has; or null where the source holds no such entry.
   async function versionHeld(id) {
@@ -336,7 +323,7 @@ export function registerPostStatus(CMS, config, { lock }) {
         legend: say('postStatus.beginFrom'),
         choices: [
           { words: say('postStatus.fromPost'), value: fromPost },
-          ...rowsOf(listed, language).map((row) => ({ words: say('postStatus.fromVersion', { version: [standsWords(row, language), savedWords(row)].filter(Boolean).join('. ') }), value: { from: 'version', id: row.id } })),
+          ...rowsOf(listed, language).map((row) => ({ words: choiceWords(row, language), value: { from: 'version', id: row.id } })),
           { words: say('postStatus.fromNothing'), value: { from: 'nothing' } },
         ],
         chosen: fromPost,
@@ -523,9 +510,12 @@ export function registerPostStatus(CMS, config, { lock }) {
       globalThis.location.hash = row.href;
     };
     return shown(h('ul', { className: 'konzilo-coming-versions-list', 'aria-label': plain(field.get('label')) },
-      rowsOf(versions, form.language).map((row) => h('li', { key: row.id, 'data-version': row.id },
-        h('a', { href: row.href, onClick: open(row) }, standsWords(row, form.language)),
-        savedWords(row) === '' ? null : ' ',
-        savedWords(row) === '' ? null : h('span', { className: 'konzilo-coming-versions-saved' }, savedWords(row))))));
+      rowsOf(versions, form.language).map((row) => {
+        const { link, saved } = rowWords(row, form.language);
+        return h('li', { key: row.id, 'data-version': row.id },
+          h('a', { href: row.href, onClick: open(row) }, link),
+          saved === '' ? null : ' ',
+          saved === '' ? null : h('span', { className: 'konzilo-coming-versions-saved' }, saved));
+      })));
   });
 }

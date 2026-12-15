@@ -1,5 +1,13 @@
-// The words of the question at *Unpublish* (ADR 0098), by case, and of what is said once the post
-// is unpublished. The question is asked once, in its heading, naming the post; under it, each
+// The words of a post's form that say how it stands (ADR 0098): how the list of its coming
+// versions and the choice of what to begin from name one, the question at *Unpublish*, by case,
+// and what is said once the post is unpublished.
+//
+// A coming version is named by how it stands, by its own title, as the live preview's toolbar
+// names one, so that two that stand alike read apart (WCAG 2.4.4), and by its moment where it has
+// one; who saved it last follows apart, and the choice of what to begin from names it as the list
+// does, the two parted by a full stop.
+//
+// The question at *Unpublish* is asked once, in its heading, naming the post; under it, each
 // sentence where it is so: what a visitor then meets at the post's address; on a site in several
 // languages, that the post's other translations stay as they are; how many of its coming versions
 // then wait, and what they hold back with them; that the share links open to its coming versions
@@ -8,7 +16,33 @@
 // no React.
 
 import { languageName, say } from '../interface-language.js';
+import { shortWords } from '../publishing/status.js';
+import { momentShown } from '../submissions/client.js';
 import { hasVersionIn, heldWith, waitingOnce } from './model.js';
+
+/**
+ * How a coming version is named, as rowsOf() gives it, in the language of the pane: { link,
+ * saved }, `link` how it stands, with its own title and its moment where it has them, and `saved`
+ * who saved it last and when, '' where that is not known.
+ * @param {{ file: object | null, title: string | null }} row
+ * @param {string | null} language the tag of the pane's language, null on a site in one
+ */
+export function rowWords({ file, title }, language = null) {
+  const status = file === null ? say('postStatus.notInLanguage', { language: languageName(language) }) : shortWords(file).words;
+  const moment = file?.moment ? momentShown(file.moment) : null;
+  const link = title === null
+    ? (moment ? say('postStatus.rowMoment', { status, moment }) : status)
+    : (moment ? say('postStatus.rowTitledMoment', { status, title, moment }) : say('postStatus.rowTitled', { status, title }));
+  if (!file?.saved?.moment) return { link, saved: '' };
+  const at = momentShown(file.saved.moment);
+  return { link, saved: file.saved.account ? say('postStatus.saved', { moment: at, account: file.saved.account.name }) : say('postStatus.savedAt', { moment: at }) };
+}
+
+/** How the choice of what to begin from names a coming version: as the list does, in one line. */
+export function choiceWords(row, language = null) {
+  const { link, saved } = rowWords(row, language);
+  return saved === '' ? link : `${link}. ${saved}`;
+}
 
 // What a visitor meets at the address, by pageOf().
 const PAGE = { 'not-found': 'postStatus.unpublishPage', 'own-start': 'postStatus.unpublishStartPage', none: 'postStatus.unpublishNoPage' };

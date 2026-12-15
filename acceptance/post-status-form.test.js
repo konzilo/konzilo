@@ -214,7 +214,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       version = await idShown();
       assert.ok(version, 'the coming version is saved');
       assert.match(await hash(), new RegExp(`/articles-coming/entries/${version}$`));
-      service.versions[post] = [versionOf(version, 'draft')];
+      service.versions[post] = [versionOf(version, 'draft', { ownTitle: 'The offer, rewritten' })];
 
       // Sveltia's way back from the form leads to the post's form, which holds what was last saved
       // and offers no draft backup.
@@ -222,11 +222,11 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await status().getByText('Published', { exact: true }).waitFor();
       assert.equal(await name().inputValue(), 'The offer');
       assert.equal(await page.getByText('Restore Draft').count(), 0);
-      // The list names the coming version by how it stands and who saved it last, and its link
-      // opens it.
+      // The list names the coming version by how it stands and its own title, and who saved it
+      // last, and its link opens it.
       const row = list().getByRole('listitem');
-      await row.getByRole('link', { name: 'Draft', exact: true }).waitFor();
-      assert.match(await row.textContent(), /^Draft Last saved .*2026.* by Ebba Editor\.$/);
+      await row.getByRole('link', { name: 'Draft: ‘The offer, rewritten’', exact: true }).waitFor();
+      assert.match(await row.textContent(), /^Draft: ‘The offer, rewritten’ Last saved .*2026.* by Ebba Editor\.$/);
       assert.equal(await list().getByRole('list', { name: 'Coming versions' }).count(), 1);
       await arrivedAt(new RegExp(`/collections/articles-coming/entries/${version}$`), () => row.getByRole('link').click());
       assert.equal(await name().inputValue(), 'The offer, rewritten');
@@ -240,7 +240,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const from = question().getByRole('group', { name: 'Begin from' });
       const choices = await from.getByRole('radio').evaluateAll((all) => all.map((one) => one.closest('label').textContent));
       assert.equal(choices.length, 3);
-      assert.match(choices[1], /^Coming version: Draft\. Last saved .*2026.* by Ebba Editor\.$/, 'named as the list names it');
+      assert.match(choices[1], /^Draft: ‘The offer, rewritten’\. Last saved .*2026.* by Ebba Editor\.$/, 'named as the list names it');
       // The arrow key moves the choice, as in any group of radio buttons.
       await page.keyboard.press('ArrowDown');
       assert.equal(await from.getByRole('radio').nth(1).isChecked(), true);
@@ -384,10 +384,10 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
     });
 
     test('Unpublish asks first, saying what leaves the site, what its address then answers and how many coming versions then wait, with the safe answer where the focus starts, and saves nothing unless it is confirmed', async () => {
-      service.versions[post] = [versionOf('cvscheduled0', 'scheduled', { moment: '2031-03-01T08:00:00Z', at: '2031-03-01T08:00:00Z' }), versionOf(version, 'draft')];
+      service.versions[post] = [versionOf('cvscheduled0', 'scheduled', { moment: '2031-03-01T08:00:00Z', at: '2031-03-01T08:00:00Z', ownTitle: 'The offer, opened' }), versionOf(version, 'draft', { ownTitle: 'The offer, rewritten' })];
       await go(`#/collections/articles/entries/${post}`);
       await unpublish().and(page.locator(':enabled')).waitFor();
-      await list().getByRole('link', { name: /^Scheduled, .*2031/ }).waitFor();
+      await list().getByRole('link', { name: /^Scheduled: ‘The offer, opened’, .*2031/ }).waitFor();
       await unpublish().click();
       const dialog = question();
       await dialog.getByRole('heading', { name: 'Unpublish ‘The offer’?' }).waitFor();

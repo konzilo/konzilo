@@ -247,7 +247,7 @@ describe('how a post stands in its form, in Compose', () => {
         assert.equal(await headline().inputValue(), title);
         assert.equal(await page.getByText('Restore Draft').count(), 0);
         const row = list().locator(`li[data-version="${first}"]`);
-        await row.getByRole('link', { name: 'Draft', exact: true }).waitFor({ timeout: WITHIN });
+        await row.getByRole('link', { name: `Draft: ‘${title}’`, exact: true }).waitFor({ timeout: WITHIN });
         await row.getByText(new RegExp(`^Last saved .* by ${ebba}\\.$`)).waitFor({ timeout: 60_000 });
         assert.equal(await list().getByRole('list', { name: 'Coming versions' }).count(), 1);
         await arrivedAt(new RegExp(`/collections/articles-coming/entries/${first}$`), () => row.getByRole('link').click());
@@ -262,7 +262,7 @@ describe('how a post stands in its form, in Compose', () => {
         await newVersion().click();
         const from = question().getByRole('group', { name: 'Begin from' });
         await from.waitFor();
-        assert.deepEqual((await from.getByRole('radio').evaluateAll((all) => all.map((one) => one.closest('label').textContent))).map((words) => words.replace(/\. Last saved .*$/, '')), ['This post, as the form holds it', 'Coming version: Draft', 'Nothing, an empty form']);
+        assert.deepEqual((await from.getByRole('radio').evaluateAll((all) => all.map((one) => one.closest('label').textContent))).map((words) => words.replace(/\. Last saved .*$/, '')), ['This post, as the form holds it', `Draft: ‘${title}’`, 'Nothing, an empty form']);
         await from.getByRole('radio').nth(1).check();
         await arrivedAt(/\/collections\/articles-coming\/new$/, () => question().getByRole('button', { name: 'Begin', exact: true }).click());
         await page.getByText(`This is a coming version of ‘${title}’.`).waitFor({ timeout: WITHIN });
@@ -307,7 +307,7 @@ describe('how a post stands in its form, in Compose', () => {
         // no draft. On no nothing is saved.
         await saveAs('ebba', `articles-coming/${waiting}.md`, withFields(await textOf(pubPath), { versionOf: pub, title: `${title}, later`, status: 'scheduled', moment }));
         assert.equal((await statusOnce(`articles-coming/${waiting}.md`, (one) => one.status === 'scheduled'))?.status, 'scheduled');
-        await list().locator(`li[data-version="${waiting}"]`).getByRole('link', { name: /^Scheduled, .*2999/ }).waitFor({ timeout: 60_000 });
+        await list().locator(`li[data-version="${waiting}"]`).getByRole('link', { name: new RegExp(`^Scheduled: ‘${title}, later’, .*2999`) }).waitFor({ timeout: 60_000 });
         await actsOn();
         await unpublish().click();
         await question().getByRole('heading', { name: `Unpublish ‘${title}’?` }).waitFor();

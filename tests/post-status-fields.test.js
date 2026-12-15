@@ -343,12 +343,12 @@ describe('the list of a post\'s coming versions', () => {
     assert.deepEqual(asked, [`/_konzilo/coming-versions?collection=articles&post=${POST}`]);
   });
 
-  test('lists each with how it stands, its moment where it has one, who saved it last, and a link to its form, in the order the service gives', async () => {
+  test('lists each with how it stands, its own title and its moment where it has them, who saved it last, and a link to its form, in the order the service gives', async () => {
     service({
       versions: [
         version('v1', 'scheduled', { moment: '2031-03-01T08:00:00Z', at: '2031-03-01T08:00:00Z', saved: { moment: '2026-12-14T15:10:00Z', account: { login: 'anna', name: 'Anna Admin' } } }),
         version('v2', 'waiting-for-post', { saved: { moment: '2026-12-14T15:10:00Z', account: null } }),
-        version('v3', 'draft'),
+        version('v3', 'draft', { ownTitle: 'The offer, rewritten' }),
       ],
     });
     const tree = await editor().list(formOf({ saved: 'published' }));
@@ -359,7 +359,7 @@ describe('the list of a post\'s coming versions', () => {
     assert.equal(listed[1][0], 'Waits for its post');
     assert.match(listed[1][2], /^Last saved .*2026.*\.$/);
     assert.doesNotMatch(listed[1][2], / by /);
-    assert.deepEqual(listed[2].slice(0, 1).concat(listed[2][2]), ['Draft', null]);
+    assert.deepEqual(listed[2].slice(0, 1).concat(listed[2][2]), ['Draft: ‘The offer, rewritten’', null], 'by its own title where it has one, as two drafts may stand alike');
     const [list] = find(tree, (element) => element.type === 'ul');
     assert.equal(list.props['aria-label'], 'Coming versions');
   });

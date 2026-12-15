@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { unpublishedWords, unpublishQuestion } from '../src/cms/post-status/words.js';
+import { rowsOf } from '../src/cms/post-status/model.js';
+import { choiceWords, rowWords, unpublishedWords, unpublishQuestion } from '../src/cms/post-status/words.js';
 
 const file = (language, status, more = {}) => ({ language, file: `articles-coming/${language ? `${language}/` : ''}x.md`, status, moment: null, saved: null, draft: status === 'draft', ...more });
 const version = (id, ...languages) => ({ id, collection: 'articles-coming', languages });
@@ -76,5 +77,35 @@ describe('what is said once a post is unpublished', () => {
   test('names the post, or on a site in several languages the translation', () => {
     assert.equal(unpublishedWords(null), 'Unpublished. The post is now a draft.');
     assert.equal(unpublishedWords('en-GB'), 'Unpublished. The translation is now a draft.');
+  });
+});
+
+// Two coming versions of one post may stand alike in every other way, as two drafts begun in one
+// minute do: each is named by its own title too, as the live preview's toolbar names one.
+describe('a coming version as the list and the choice of what to begin from name it', () => {
+  const saved = { moment: '2026-12-14T15:10:00Z', account: { login: 'ebba', name: 'Ebba Editor' } };
+  const row = (one, language = null) => rowsOf([one], language)[0];
+
+  test('by how it stands, its own title and its moment where it has one', () => {
+    assert.equal(rowWords(row(version('v1', file(null, 'draft', { ownTitle: 'The offer, rewritten' })))).link, 'Draft: ‘The offer, rewritten’');
+    assert.match(rowWords(row(version('v1', file(null, 'scheduled', { ownTitle: 'The offer, later', moment: '2031-03-01T08:00:00Z', at: '2031-03-01T08:00:00Z' })))).link, /^Scheduled: ‘The offer, later’, .*2031/);
+    assert.equal(rowWords(row(version('v1', file(null, 'draft', { ownTitle: null })))).link, 'Draft', 'one with no title of its own by how it stands alone');
+  });
+
+  test('in another language by the title it has in its first, where it has no file in the pane\'s', () => {
+    const one = version('v1', file('en-GB', 'draft', { ownTitle: 'The offer, new' }));
+    assert.equal(rowWords(row(one, 'sv-SE'), 'sv-SE').link, 'Not written in Swedish (Sweden): ‘The offer, new’');
+  });
+
+  test('with who saved it last apart, which the choice parts from it by a full stop', () => {
+    const named = row(version('v1', file(null, 'draft', { ownTitle: 'The offer, rewritten', saved })));
+    assert.match(rowWords(named).saved, /^Last saved .*2026.* by Ebba Editor\.$/);
+    assert.match(choiceWords(named), /^Draft: ‘The offer, rewritten’\. Last saved .*2026.* by Ebba Editor\.$/);
+    assert.equal(choiceWords(row(version('v1', file(null, 'draft', { ownTitle: 'The offer' })))), 'Draft: ‘The offer’');
+  });
+
+  test('in the interface language', () => {
+    useInterfaceLanguage('sv');
+    assert.equal(rowWords(row(version('v1', file(null, 'draft', { ownTitle: 'Erbjudandet, nytt' })))).link, 'Utkast: ”Erbjudandet, nytt”');
   });
 });

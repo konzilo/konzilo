@@ -146,18 +146,22 @@ export function oldBackupOf({ backup, post, taking }) {
 
 /**
  * A post's coming versions as its form lists them, in the order the service gives them: each
- * { id, href, file }, `href` its form's address in the editor, and `file` how its file stands in
- * the language of the form's pane, as the service answers it, null where it has no file in that
- * language.
+ * { id, href, file, title }, `href` its form's address in the editor, `file` how its file stands
+ * in the language of the form's pane, as the service answers it, null where it has no file in that
+ * language, and `title` its own title there, else in its first language, null where it has none.
  * @param {object[]} versions what the service answers of the post's coming versions
  * @param {string | null} language the tag of the pane's language, null on a site in one
  */
 export function rowsOf(versions, language) {
-  return versions.map(({ id, collection, languages }) => ({
-    id,
-    href: `#/collections/${encodeURIComponent(collection)}/entries/${encodeURIComponent(id)}`,
-    file: (language === null ? languages[0] : languages.find((one) => one.language === language)) ?? null,
-  }));
+  return versions.map(({ id, collection, languages }) => {
+    const file = (language === null ? languages[0] : languages.find((one) => one.language === language)) ?? null;
+    return {
+      id,
+      href: `#/collections/${encodeURIComponent(collection)}/entries/${encodeURIComponent(id)}`,
+      file,
+      title: (file ?? languages[0])?.ownTitle || null,
+    };
+  });
 }
 
 // The statuses of a coming version's file that go out at no moment: a draft's, a refused one's, and
