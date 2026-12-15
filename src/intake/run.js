@@ -1,4 +1,5 @@
-// What the steps of a run share: refusing a post, and grouping what is read.
+// What the steps of a run share: refusing a post, grouping what is read, and what they ask of a
+// post and of a coming version (ADR 0098).
 
 import { fieldNamed, named } from './words.js';
 
@@ -11,6 +12,25 @@ export function groupBy(list, by) {
   }
   return groups;
 }
+
+// Whether what a step holds is a coming version, which names its post, and not a post.
+export const isVersion = (member) => member.versionOf !== undefined;
+
+// What a post's own source file gave, { path, hash, fields, title, dated }, where the post is read
+// from its coming version, and the post itself where it is read from its own file.
+export const ownOf = (post) => post.own ?? post;
+
+// Whether a coming version is what its post is written from in this run.
+export const isLive = (version, run) => version.post?.version === version && Boolean(version.post.written) && !run.refused.has(version.post.key);
+
+// The moment a coming version that is on is due from: the moment it goes out, where one is known,
+// else, for one set to published, the build that first took it so, which the ledger keeps while its
+// publishing set holds it back, else now.
+export const dueFrom = (version, run) => version.outAt ?? version.kept?.taken ?? run.nowText;
+
+// The state the intake reports of a source file, a post's or a coming version's, by what the run
+// found of it, the first that holds.
+export const stateOf = ({ refused, live, heldBack, waits }) => (refused ? 'refused' : live ? 'live' : heldBack ? 'held-back' : waits ? 'waiting' : 'off');
 
 // A post read from its coming version is named as the version, by the version's own ID (ADR 0098).
 export const aboutPost = (post) => ({ id: (post.version ?? post).id, type: post.type.name, title: post.title ?? post.id });

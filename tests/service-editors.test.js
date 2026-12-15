@@ -31,7 +31,7 @@ describe('the service, for editors', () => {
       if (forgejoDown) throw new Error('nobody home');
       const { pathname } = new URL(url);
       if (pathname === '/api/v1/repos/org/source') return answerOf({ permissions: { push: headers.authorization === 'token may-write' } }, ['token may-write', 'token may-read'].includes(headers.authorization) ? 200 : 401);
-      if (pathname.endsWith('/branches/main')) return answerOf({ commit: { id: head } });
+      if (pathname.endsWith('/branches/main')) return answerOf({ commit: { id: typeof head === 'function' ? head() : head } });
       if (pathname.endsWith('/git/trees/main')) return answerOf({ tree: Object.entries(files).map(([path, sha]) => ({ path, sha, type: 'blob' })), truncated: false });
       throw new Error(`nothing to say of ${pathname}`);
     };
@@ -152,6 +152,46 @@ describe('the service, for editors', () => {
       await service.tick();
       assert.equal(control.requested(), true, 'and later');
     }));
+
+    test('asks for a build while the last build took a coming version out and the source stands where that build read it, so that a save that failed is made with no one\'s save, five times at most for one commit of the source', withService({ head: 'c2' }, async ({ service, control }) => {
+      const waiting = { 'articles-coming/dddddddddddd.md': { id: 'dddddddddddd', state: 'waiting', versionOf: 'aaaaaaaaaaaa', at: '2031-01-01T08:00:00Z' } };
+      const out = { ...waiting, 'articles-coming/cccccccccccc.md': { id: 'cccccccccccc', state: 'live', versionOf: 'aaaaaaaaaaaa', out: '2026-11-04T10:00:00Z', wentOut: true } };
+      control.writeRecord({ source: 'c2', next: null, posts: waiting });
+      await service.tick();
+      assert.equal(control.requested(), false, 'one that waits has nothing to bring in');
+      for (let tried = 1; tried <= 5; tried += 1) {
+        // Each build the clock asked for leaves the same record where its save failed too.
+        control.writeRecord({ source: 'c2', next: null, posts: out, at: `2026-11-04T10:0${tried}:00.000Z` });
+        await service.tick();
+        assert.equal(control.requested(), true, `at minute ${tried}`);
+        control.takeRequest();
+      }
+      await service.tick();
+      assert.equal(control.requested(), false, 'a save that never comes about makes no builds on end');
+    }));
+
+    test('counts the builds it asks for to bring a coming version in anew for each commit of the source', async () => {
+      let head = 'c2';
+      const one = await running({ head: () => head });
+      try {
+        const out = { 'articles-coming/cccccccccccc.md': { id: 'cccccccccccc', state: 'live', versionOf: 'aaaaaaaaaaaa', out: '2026-11-04T10:00:00Z', wentOut: true } };
+        const asks = async () => {
+          await one.service.tick();
+          const asked = one.control.requested();
+          one.control.takeRequest();
+          return asked;
+        };
+        one.control.writeRecord({ source: 'c2', next: null, posts: out });
+        const first = [];
+        for (let tried = 1; tried <= 6; tried += 1) first.push(await asks());
+        assert.deepEqual(first, [true, true, true, true, true, false]);
+        head = 'c3';
+        one.control.writeRecord({ source: 'c3', next: null, posts: out });
+        assert.equal(await asks(), true);
+      } finally {
+        await one.close();
+      }
+    });
 
     test('stays calm when Forgejo does not answer', withService({ forgejoDown: true }, async ({ service, control, warned }) => {
       control.writeRecord({ source: 'c1', next: null });

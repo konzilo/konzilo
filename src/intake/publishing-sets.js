@@ -16,7 +16,7 @@
 import { NO_POST, POST_UNPUBLISHED } from '../format/coming-version.js';
 import { momentOf } from '../format/moment.js';
 import { PUBLISHING_SETS_FILE, readSets, TRANSLATIONS_TOGETHER } from '../format/publishing-sets.js';
-import { groupBy } from './run.js';
+import { dueFrom, groupBy, isLive, isVersion, ownOf } from './run.js';
 import { heldChange, heldReason } from './source-accounts.js';
 import { named, say } from './words.js';
 
@@ -53,16 +53,69 @@ export function readPublishingSets(run) {
   run.idSets = read.sets;
 }
 
-// Whether a member is a coming version, which names its post, and not a post.
-const isVersion = (member) => member.versionOf !== undefined;
+// The moment a post on the site's way by its own is published: its own date, else the one the
+// intake first took it at, else now.
+const ownMoment = (post, run) => post.dated ?? momentOf(post.fields.date ?? '') ?? run.ledger.posts[post.key]?.taken ?? run.nowText;
 
-// Whether a member has gone out once, by the ledger: a post by its own entry, and a coming version
-// by its own, which keeps the moment it went out while its file stands.
-const outBefore = (member, ledger) => (isVersion(member) ? member.kept?.out !== undefined : wentOut(member.key, ledger));
+// How a member that is neither refused nor on stands by itself: due at the moment it waits for,
+// waiting for triggers nothing known tells the moment of, or a draft.
+const waitingOf = (member) => (typeof member.waiting === 'string' ? { at: member.waiting } : member.awaits ? { why: 'triggers' } : { why: 'draft' });
+
+// What a publishing set asks of a member, answered for a post, AS_POST, and for a coming version,
+// AS_VERSION: `outBefore`, whether it has gone out once, by the ledger, a post by its own entry and
+// a coming version by its own, which keeps the moment it went out while its file stands;
+// `translationsOf`, what its translations share, a post's translation set and a coming version's
+// ID, which its files in its languages share; `standing`, how it stands by itself (standing());
+// `heldPost`, the key of the post it is where a set holds it back, for which that post's coming
+// versions wait; `goOutAt`, what going out with a set at the set's moment `setAt` makes of it, a
+// post whose own moment `at` is earlier dated by the set's and a coming version out at it;
+// `wentOutNow`, whether it went out in this run, a post that is written, and a coming version its
+// post is written from or one another coming version of its post replaced at once; `refusedLate`,
+// whether it is refused once the sets were reckoned, which a coming version, taken out of the run
+// before that, never is; and `namedBy`, what names it where it holds another member back, a post
+// its title, and a coming version its post's title, as the post's own file gives it, with
+// `versionOf`, the post's ID.
+const AS_POST = {
+  outBefore: (post, run) => wentOut(post.key, run.ledger),
+  translationsOf: translationSetOf,
+  standing(post, run) {
+    if (run.refused.has(post.key) || run.refusedBefore.has(post.key)) return { why: 'refused' };
+    return post.on ? { at: ownMoment(post, run) } : waitingOf(post);
+  },
+  heldPost: (post) => post.key,
+  goOutAt(post, at, setAt) {
+    if (at < setAt) post.dated = setAt;
+  },
+  wentOutNow: (post, run) => Boolean(post.written) && !run.refused.has(post.key),
+  refusedLate: (post, run) => run.refused.has(post.key),
+  namedBy: (post) => ({ title: post.title }),
+};
+
+const AS_VERSION = {
+  outBefore: (version) => version.kept?.out !== undefined,
+  translationsOf: (version) => version.id,
+  standing(version, run, whole, heldPosts) {
+    if (run.versionRefusals.has(version.path)) return { why: 'refused' };
+    if (!version.due) return { why: 'draft' };
+    const { post } = version;
+    // One whose post is of its own whole goes out with it, and waits for it no further.
+    if (!whole.includes(post) && (!post.on || run.refused.has(post.key) || heldPosts.has(post.key))) return { why: POST_UNPUBLISHED };
+    return version.on ? { at: dueFrom(version, run) } : waitingOf(version);
+  },
+  heldPost: () => null,
+  goOutAt(version, at, setAt) {
+    version.outAt = setAt;
+  },
+  wentOutNow: (version, run) => Boolean(version.replaced) || isLive(version, run),
+  refusedLate: () => false,
+  namedBy: (version) => ({ title: version.post ? ownOf(version.post).title : undefined, versionOf: version.versionOf }),
+};
+
+const as = (member) => (isVersion(member) ? AS_VERSION : AS_POST);
 
 // Whether two members are translations of each other: two posts of one translation set, or two
-// files of one coming version, which share its ID.
-const translations = (a, b) => isVersion(a) === isVersion(b) && (isVersion(a) ? a.id === b.id : translationSetOf(a) === translationSetOf(b));
+// files of one coming version.
+const translations = (a, b) => as(a) === as(b) && as(a).translationsOf(a) === as(b).translationsOf(b);
 
 // Each whole that must go out together, of two members or more, as lists of posts and of coming
 // versions: the members tied by a set an Editor made, language by language, and the translations of
@@ -73,8 +126,8 @@ const translations = (a, b) => isVersion(a) === isVersion(b) && (isVersion(a) ? 
 function wholes(run) {
   const versions = run.source.versions.filter((version) => version.why !== NO_POST);
   const members = [...run.source.posts.filter((post) => !post.gone), ...versions];
-  const free = members.filter((member) => !outBefore(member, run.ledger));
-  const outIds = new Set(members.filter((member) => outBefore(member, run.ledger)).map((member) => member.id));
+  const free = members.filter((member) => !as(member).outBefore(member, run));
+  const outIds = new Set(members.filter((member) => as(member).outBefore(member, run)).map((member) => member.id));
   const parent = new Map(free.map((member) => [member.key, member.key]));
   const find = (key) => {
     while (parent.get(key) !== key) key = parent.get(key);
@@ -90,7 +143,7 @@ function wholes(run) {
     // Uncoupled where each translation says so, since the form writes the choice alike in each. Two
     // posts of one set in one language are no translations of each other, and the later is refused
     // for it, so such a set is tied by nothing.
-    for (const group of [...groupBy(run.source.posts, translationSetOf).values(), ...groupBy(versions, (version) => version.id).values()]) {
+    for (const group of [...groupBy(run.source.posts, AS_POST.translationsOf).values(), ...groupBy(versions, AS_VERSION.translationsOf).values()]) {
       if (group.every((member) => member.fields[TRANSLATIONS_TOGETHER] === false)) continue;
       if (new Set(group.map((member) => member.tag)).size < group.length) continue;
       tie(group.filter((member) => parent.has(member.key)));
@@ -103,32 +156,11 @@ function wholes(run) {
   return [...groupBy(free, (member) => find(member.key)).values()].filter((group) => group.length > 1);
 }
 
-// The moment a post on the site's way by its own is published: its own date, else the one the
-// intake first took it at, else now.
-const ownMoment = (post, run) => post.dated ?? momentOf(post.fields.date ?? '') ?? run.ledger.posts[post.key]?.taken ?? run.nowText;
-
 // How a member stands by itself: `refused`; `draft`; `post-unpublished`, a coming version that
 // waits for its post; `triggers`, waiting for triggers nothing known tells the moment of; or due at
 // its moment `at`. `whole`: the whole it is of. `heldPosts`: the keys of the posts another whole
-// holds back, whose coming versions wait for them. A coming version whose post is of its own whole
-// goes out with it, and waits for it no further.
-function standing(member, run, whole, heldPosts) {
-  if (!isVersion(member)) {
-    if (run.refused.has(member.key) || run.refusedBefore.has(member.key)) return { why: 'refused' };
-    if (member.on) return { at: ownMoment(member, run) };
-  } else {
-    if (run.versionRefusals.has(member.path)) return { why: 'refused' };
-    if (!member.due) return { why: 'draft' };
-    const { post } = member;
-    if (!whole.includes(post) && (!post.on || run.refused.has(post.key) || heldPosts.has(post.key))) return { why: POST_UNPUBLISHED };
-    // One set to published is due from the build that first took it so, which the ledger keeps
-    // while its set holds it back.
-    if (member.on) return { at: member.outAt ?? member.kept?.taken ?? run.nowText };
-  }
-  if (typeof member.waiting === 'string') return { at: member.waiting };
-  if (member.awaits) return { why: 'triggers' };
-  return { why: 'draft' };
-}
+// holds back, whose coming versions wait for them.
+const standing = (member, run, whole, heldPosts) => as(member).standing(member, run, whole, heldPosts);
 
 const ORDER = ['refused', 'draft', POST_UNPUBLISHED, 'triggers'];
 
@@ -172,7 +204,7 @@ export function holdSets(run) {
   for (;;) {
     all = run.wholes.map((whole) => ({ whole, ...reckoned(whole, run, heldPosts) }));
     const before = heldPosts.size;
-    for (const { held } of all) for (const { member } of held) if (!isVersion(member)) heldPosts.add(member.key);
+    for (const { held } of all) for (const { member } of held) if (as(member).heldPost(member) !== null) heldPosts.add(as(member).heldPost(member));
     if (heldPosts.size === before) break;
   }
   for (const { whole, members, setAt, holder, held } of all) {
@@ -182,8 +214,7 @@ export function holdSets(run) {
         member.ownAt = at;
         member.publishedWith = whole.filter((one) => one !== member).map((one) => one.key).sort();
         member.setDated = at < setAt;
-        if (isVersion(member)) member.outAt = setAt;
-        else if (at < setAt) member.dated = setAt;
+        as(member).goOutAt(member, at, setAt);
       }
       continue;
     }
@@ -195,13 +226,6 @@ export function holdSets(run) {
   }
 }
 
-// Whether a member went out in this run: a post that is written, and a coming version its post is
-// written from, or one another coming version of its post replaced at once.
-const wentOutNow = (member, run) => {
-  if (!isVersion(member)) return Boolean(member.written) && !run.refused.has(member.key);
-  return Boolean(member.replaced) || (member.post?.version === member && Boolean(member.post.written) && !run.refused.has(member.post.key));
-};
-
 /**
  * The refused posts that hold back a member that went out, once a run is over: a refusal found
  * after the sets were reckoned, which the run is made again with, so that no member goes out
@@ -209,8 +233,8 @@ const wentOutNow = (member, run) => {
  * (coming-versions.js), and holds its set in the run made again.
  */
 export const refusedInSets = (run) => run.wholes.flatMap((whole) => {
-  const refused = whole.filter((member) => !isVersion(member) && run.refused.has(member.key));
-  return refused.length > 0 && whole.some((member) => wentOutNow(member, run)) ? refused.map((post) => post.key) : [];
+  const refused = whole.filter((member) => as(member).refusedLate(member, run));
+  return refused.length > 0 && whole.some((member) => as(member).wentOutNow(member, run)) ? refused.map((post) => post.key) : [];
 });
 
 // The member that holds a member back, as the intake reports it: { file, id, type, title, why, at },
@@ -218,6 +242,6 @@ export const refusedInSets = (run) => run.wholes.flatMap((whole) => {
 // its post's title, as its post's own file gives it, with `versionOf`, the post's ID.
 export function heldByOf(member) {
   const { by, why, at } = member.heldBack;
-  const named = isVersion(by) && by.post ? by.post.own ?? by.post : by;
-  return { file: by.path, id: by.id, type: by.type.name, title: named.title ?? by.title ?? by.id, why, at, ...(isVersion(by) ? { versionOf: by.versionOf } : {}), ...(translations(by, member) ? { translation: true } : {}) };
+  const { title, ...named } = as(by).namedBy(by);
+  return { file: by.path, id: by.id, type: by.type.name, title: title ?? by.title ?? by.id, why, at, ...named, ...(translations(by, member) ? { translation: true } : {}) };
 }
