@@ -66,6 +66,11 @@ const STATUSES = new Set(POST_STATUSES);
 // `share`: in a share link's build, the path of the one source file it shares, which is shown as it
 // is saved, now, whatever its own status and moment, as a draft a live preview shows is, and is so
 // among `preview` whether or not that names it (ADR 0032).
+// `coming`: in a live preview, the path of the one source file that is asked for as its post: a
+// coming version, which is then its post from now, whatever its own status and moment, a draft
+// too, and whatever other coming version has gone out; or a post's own file, which is then the
+// post, whatever coming version has gone out. A draft coming version is on nowhere else, and a
+// post the preview alone shows is published for the coming versions `preview` names (ADR 0098).
 // `datasetFiles`: the datasets' content files the content folder holds now, each { path, contents },
 // so that a scheduled row published already is not taken as first read with its moment passed;
 // none where left out, as in a live preview.
@@ -128,7 +133,7 @@ export function intake(options) {
   }
 }
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, components = null, assume = null }, excluded, refusedBefore, failedVersionsBefore) {
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null }, excluded, refusedBefore, failedVersionsBefore) {
   const run = {
     site,
     now: clock,
@@ -145,6 +150,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     components,
     preview: new Set(share === null ? preview : [...preview, share]),
     share,
+    coming,
     assume,
     excluded,
     refusedBefore,
@@ -176,9 +182,9 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
   releaseByTriggers(run);
   releaseVersionsByTriggers(run);
   holdSets(run);
+  for (const post of run.source.posts) previewStateOf(post, run);
   takeVersionsOut(run);
   alignReplaced(run);
-  for (const post of run.source.posts) previewStateOf(post, run);
   chooseStartPage(run);
   for (const post of run.source.posts) if (post.on) checkPost(post, run);
   copiedOthers(run);

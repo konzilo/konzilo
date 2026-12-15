@@ -156,21 +156,34 @@ export function releaseVersionsByTriggers(run) {
  * on, the one that went out last is the post, of two at one moment the one whose file's path sorts
  * last, and each other is `replaced`. One published is out from the build that first took it so,
  * which the ledger keeps.
+ *
+ * In a live preview (ADR 0032) a post the preview alone shows, a draft, is published for the
+ * coming versions the preview shows, `run.preview`, and for no other, so that a share link's build
+ * shows the post it shares as it is saved. The one file that is asked for, `run.coming`, is its
+ * post: a coming version, from now, whatever its own status and moment and whatever else has gone
+ * out, or the post's own file, which no coming version then replaces.
  */
 export function takeVersionsOut(run) {
-  const due = run.source.versions.filter((version) => version.due && !run.versionRefusals.has(version.path));
+  const asked = (version) => version.path === run.coming;
+  const due = run.source.versions.filter((version) => version.post && (version.due || asked(version)) && !run.versionRefusals.has(version.path));
   for (const versions of groupBy(due, (version) => version.post.key).values()) {
     const [{ post }] = versions;
+    const shown = (version) => asked(version) || !post.forPreview || run.preview.has(version.path);
     if (!post.on || run.refused.has(post.key)) {
-      for (const version of versions) {
-        version.on = false;
-        version.why = POST_UNPUBLISHED;
-      }
+      for (const version of versions) waitForPost(version);
       continue;
     }
-    const out = versions.filter((version) => version.on);
-    for (const version of out) version.outAt ??= version.kept?.out ?? run.nowText;
-    out.sort((a, b) => (a.outAt === b.outAt ? (a.path < b.path ? -1 : 1) : a.outAt < b.outAt ? -1 : 1));
+    for (const version of versions) if (!shown(version)) waitForPost(version);
+    const out = versions.filter((version) => shown(version) && (version.on || asked(version)));
+    if (post.path === run.coming) {
+      for (const version of out) version.on = false;
+      continue;
+    }
+    for (const version of out) {
+      version.on = true;
+      version.outAt ??= version.kept?.out ?? run.nowText;
+    }
+    out.sort((a, b) => (asked(a) !== asked(b) ? (asked(a) ? 1 : -1) : a.outAt === b.outAt ? (a.path < b.path ? -1 : 1) : a.outAt < b.outAt ? -1 : 1));
     const last = out.pop();
     for (const version of out) {
       version.replaced = true;
@@ -178,6 +191,13 @@ export function takeVersionsOut(run) {
     }
     if (last) replace(post, last, run);
   }
+}
+
+// A coming version that waits for its post, which is not published.
+function waitForPost(version) {
+  if (!version.due) return;
+  version.on = false;
+  version.why = POST_UNPUBLISHED;
 }
 
 /**
