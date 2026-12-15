@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { begunValues, hasVersionIn, landingOf, maybeOut, oldBackupOf, pageOf, rowsOf, savedStatus, standsPublished, waitingOnce } from '../src/cms/post-status/model.js';
+import { begunValues, hasVersionIn, landingOf, maybeOut, oldBackupOf, pageOf, rowsOf, savedStatus, savedTitle, standsPublished, waitingOnce } from '../src/cms/post-status/model.js';
 
 const STATUS = 'group-status.status';
 
@@ -206,6 +206,31 @@ describe('a post\'s coming versions, as its form lists them', () => {
     assert.equal(hasVersionIn(two, 'sv-SE'), true);
     assert.equal(hasVersionIn([{ id: 'v2', collection: 'articles-coming', languages: [file('en-GB', 'draft')] }], 'sv-SE'), false);
     assert.equal(hasVersionIn([], null), false);
+  });
+});
+
+// A post is named in the questions of its form's acts, and of its coming version's, by the title
+// the site knows it by, not by what a form holds unsaved.
+describe('the title a post is named by in the questions of the acts', () => {
+  const entry = (id, path, locale, content) => ({ id: `e-${id}-${locale}`, slug: id, locales: { [locale]: { path, content } } });
+  const entries = [
+    { id: 'e-a', slug: 'aaaaaaaaaaaa', locales: { 'en-GB': { path: 'articles/en-GB/aaaaaaaaaaaa.md', content: { 'group-name.title': 'The offer' } }, 'sv-SE': { path: 'articles/sv-SE/aaaaaaaaaaaa.md', content: { 'group-name.title': 'Erbjudandet' } } } },
+    entry('cccccccccccc', 'articles-coming/cccccccccccc.md', '_default', { 'group-name.title': 'The offer, rewritten', versionOf: 'aaaaaaaaaaaa' }),
+    entry('bbbbbbbbbbbb', 'pages/bbbbbbbbbbbb.md', '_default', { title: 'A page' }),
+    entry('dddddddddddd', 'articles/dddddddddddd.md', '_default', { 'group-name.title': '  ' }),
+  ];
+
+  test('is the title its saved file holds, in the language of the pane', () => {
+    assert.equal(savedTitle({ entries, collection: 'articles', id: 'aaaaaaaaaaaa', locale: 'sv-SE' }), 'Erbjudandet');
+    assert.equal(savedTitle({ entries, collection: 'articles', id: 'aaaaaaaaaaaa', locale: 'en-GB' }), 'The offer');
+    assert.equal(savedTitle({ entries, collection: 'pages', id: 'bbbbbbbbbbbb', locale: '_default' }), 'A page');
+  });
+
+  test('is none of a coming version\'s, nor where the post is not held, has no file in the language, or no title', () => {
+    assert.equal(savedTitle({ entries, collection: 'articles', id: 'cccccccccccc', locale: '_default' }), null);
+    assert.equal(savedTitle({ entries, collection: 'articles', id: 'eeeeeeeeeeee', locale: '_default' }), null);
+    assert.equal(savedTitle({ entries, collection: 'articles', id: 'aaaaaaaaaaaa', locale: 'de-DE' }), null);
+    assert.equal(savedTitle({ entries, collection: 'articles', id: 'dddddddddddd', locale: '_default' }), null);
   });
 });
 

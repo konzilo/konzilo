@@ -186,7 +186,8 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await name().fill('The offer, rewritten');
       await newVersion().click();
       const dialog = question();
-      await dialog.getByRole('heading', { name: 'New coming version of ‘The offer, rewritten’' }).waitFor();
+      // The post is named by its saved title, not by what the form holds unsaved.
+      await dialog.getByRole('heading', { name: 'New coming version of ‘The offer’' }).waitFor();
       await dialog.getByText('The coming version opens in a form of its own, as a draft. Nothing is saved until you save that form. This form holds changes that are not saved. A coming version begun from this post takes them with it, and this form goes back to what was last saved.').waitFor();
       const from = dialog.getByRole('group', { name: 'Begin from' });
       assert.deepEqual(await from.getByRole('radio').evaluateAll((all) => all.map((one) => [one.closest('label').textContent, one.checked])), [['This post, as the form holds it', true], ['Nothing, an empty form', false]]);
@@ -271,13 +272,17 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await page.waitForFunction(() => window.location.hash === '#/collections/articles');
     });
 
-    test('a coming version\'s own form begins another from itself, and leaving the new one leads to the post\'s form', async () => {
+    test('a coming version\'s own form begins another from itself, asking first where it holds unsaved changes, and leaving the new one leads to the post\'s form', async () => {
       await go(`#/collections/articles-coming/entries/${version}`);
       await status().getByRole('radiogroup', { name: 'Status' }).waitFor();
       await newVersion().and(page.locator(':enabled')).waitFor();
-      await arrivedAt(/\/collections\/articles-coming\/new$/, () => newVersion().click());
-      await page.waitForFunction(() => [...document.querySelectorAll('input')].some((one) => one.value === 'The offer, rewritten'));
-      assert.equal(await name().inputValue(), 'The offer, rewritten');
+      await name().fill('The offer, rewritten again');
+      await newVersion().click();
+      // The question names the post the version is of, by the post's saved title.
+      await question().getByRole('heading', { name: 'New coming version of ‘The offer’' }).waitFor();
+      await arrivedAt(/\/collections\/articles-coming\/new$/, () => question().getByRole('button', { name: 'Begin', exact: true }).click());
+      await page.waitForFunction(() => [...document.querySelectorAll('input')].some((one) => one.value === 'The offer, rewritten again'));
+      assert.equal(await name().inputValue(), 'The offer, rewritten again', 'with the unsaved change');
       await page.getByText('This is a coming version of ‘The offer’.').waitFor();
       await arrivedAt(new RegExp(`/collections/articles/entries/${post}$`), () => page.getByRole('button', { name: 'Cancel Editing' }).click());
     });

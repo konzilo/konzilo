@@ -53,6 +53,22 @@ export function savedContent({ draft, entries, locale }) {
 }
 
 /**
+ * The title a post is named by in the questions of its form's acts and of its coming versions':
+ * the one its saved file holds in a language, as Sveltia read it, so that what a form holds unsaved
+ * names nothing; null where Sveltia holds no file of the post in that language, or it has no title.
+ * @param {object} post
+ * @param {object[]} post.entries the entries Sveltia holds
+ * @param {string} post.collection the collection of the post's type
+ * @param {string} post.id the post's ID
+ * @param {string} post.locale the language as Sveltia names it, its one name on a site in one
+ */
+export function savedTitle({ entries, collection, id, locale }) {
+  const file = entries.find(({ slug, locales }) => slug === id && locales?.[locale]?.path?.startsWith(`${collection}/`))?.locales[locale];
+  const title = file?.content?.[`${GROUP_PREFIX}name.title`] ?? file?.content?.title;
+  return typeof title === 'string' && title.trim() !== '' ? title : null;
+}
+
+/**
  * Whether a post may have gone out at its moment, before the service has said how it stands: its
  * file says scheduled for a moment alone, and that moment is not ahead.
  * @param {{ saved: string | null, date: string, triggers: *, now: string }} post

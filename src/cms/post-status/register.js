@@ -49,7 +49,7 @@ import { readSetsFile } from '../publishing-sets/save.js';
 import { sourceOf, sourceReader } from '../source.js';
 import { beginVersion, registerBeginning, showsVersion } from './begin.js';
 import { readComingVersions, unsettled } from './client.js';
-import { leavesByDate, maybeOut, pageOf, rowsOf, savedContent, savedStatus, standsPublished, wentOutValues } from './model.js';
+import { leavesByDate, maybeOut, pageOf, rowsOf, savedContent, savedStatus, savedTitle, standsPublished, wentOutValues } from './model.js';
 import { copied, forms, markWentOut, publishedInForm, showsForm, STATUS_PATH, sveltia } from './standing.js';
 import { unpublishPost } from './unpublish.js';
 import { COMING_VERSIONS_WIDGET, STATUS_WIDGET } from './widget.js';
@@ -123,7 +123,8 @@ export function registerPostStatus(CMS, config, { lock }) {
   const statusIn = (collection) => collection.fields?.flatMap((one) => one.fields ?? [one]).find((one) => one.widget === STATUS_WIDGET) ?? null;
   const typed = (config.collections ?? []).map((one) => ({ name: one.name, versions: statusIn(one)?.versions })).filter(({ versions }) => versions);
   const versionsOf = [...new Set(typed.map(({ versions }) => versions))];
-  registerBeginning({ versions: versionsOf, postsOf: (versions) => typed.find((one) => one.versions === versions && one.name !== versions)?.name ?? versions });
+  const postsOf = (versions) => typed.find((one) => one.versions === versions && one.name !== versions)?.name ?? versions;
+  registerBeginning({ versions: versionsOf, postsOf });
 
   CMS.registerEventListener({
     name: 'postSave',
@@ -302,10 +303,9 @@ export function registerPostStatus(CMS, config, { lock }) {
       host.current.querySelector('button, select, input, [tabindex]:not([tabindex="-1"])')?.focus();
     });
 
-    const title = () => {
-      const held = draft?.currentValues?.[pane]?.['group-name.title'] ?? postValues(entry?.get?.('data'))?.title;
-      return typeof held === 'string' && held.trim() !== '' ? held : id;
-    };
+    // A post as the questions of the acts name it: by its saved title, in a coming version's form
+    // the title of the post it is of, else by its ID.
+    const titleOf = (post, posts) => savedTitle({ entries: sveltia()?.entries() ?? [], collection: posts, id: post, locale: pane }) ?? post;
     const modifiedNow = () => Boolean(store?.current && sveltia()?.modified(store.current));
 
     // *New coming version*, in a post's form: asks what to begin from, the post as the form holds
@@ -318,7 +318,7 @@ export function registerPostStatus(CMS, config, { lock }) {
       const listed = await readComingVersions({ collection, post: id, credential: signedInCredential }) ?? lastRead(signedInCredential, versionsRead(collection, id)) ?? [];
       const fromPost = { from: 'post' };
       const chosen = await choose({
-        title: say('postStatus.beginTitle', { title: title() }),
+        title: say('postStatus.beginTitle', { title: titleOf(id, collection) }),
         words: modified ? `${say('postStatus.beginWords')} ${say('postStatus.beginUnsaved')}` : say('postStatus.beginWords'),
         legend: say('postStatus.beginFrom'),
         choices: [
@@ -357,7 +357,7 @@ export function registerPostStatus(CMS, config, { lock }) {
       if (!now || post === '') return;
       const modified = modifiedNow();
       if (modified && !await ask({
-        title: say('postStatus.beginTitle', { title: title() }),
+        title: say('postStatus.beginTitle', { title: titleOf(post, postsOf(versions)) }),
         words: say('postStatus.beginUnsavedVersion'),
         answers: [{ words: say('postStatus.cancel'), answer: false }, { words: say('postStatus.begin'), answer: true, first: true }],
       })) return;
@@ -381,7 +381,7 @@ export function registerPostStatus(CMS, config, { lock }) {
         readSettings(),
         readSetsFile({ api, repository, branch, credential: signedInCredential }).catch(() => null),
       ]);
-      const question = unpublishQuestion({ title: title(), language, page: pageOf({ address: plain(field.get('address')) !== false, settings, id }), versions: listed, sets, modified });
+      const question = unpublishQuestion({ title: titleOf(id, collection), language, page: pageOf({ address: plain(field.get('address')) !== false, settings, id }), versions: listed, sets, modified });
       const yes = await ask({
         ...question,
         answers: [{ words: say('postStatus.cancel'), answer: false, first: true }, { words: say('postStatus.unpublish'), answer: true, danger: true }],
