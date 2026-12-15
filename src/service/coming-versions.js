@@ -10,7 +10,9 @@
 // memory alone. How it stands is the publish status of its file (build/status.js), by the last
 // build's record, and who saved it last is what the source's history says of its file
 // (revisions.js), asked once for each file while the branch stands at one commit. A source with no
-// coming version is asked nothing.
+// coming version is asked nothing. Where Forgejo cannot give a file, the coming version is told by
+// what the last build read of it, and where it cannot tell who saved, with no one named: nothing it
+// cannot give takes the rest of the answer with it.
 
 import { comingVersionStatus, wentOutAs } from '../build/status.js';
 import { comingFolder, DATE_BY_MOMENT, VERSION_MOMENT, VERSION_OF } from '../format/coming-version.js';
@@ -60,14 +62,20 @@ export function comingVersions({ ask, tree, site, record, lastSaves, warn = cons
   let saves = { head: null, of: new Map() };
 
   // What each of `files`, { path, version }, says, a Map by version: asked of Forgejo for the
-  // versions not read before, and one it left out of its answer asked for again the next time.
+  // versions not read before, and one it left out of its answer, or could not give, asked for
+  // again the next time, and told meanwhile as a file that cannot be read.
   const saidOf = async (files) => {
     const next = new Map(files.filter(({ version }) => known.has(version)).map(({ version }) => [version, known.get(version)]));
     const unknown = [...new Set(files.map(({ version }) => version).filter((version) => !next.has(version)))];
     const missing = new Map();
     for (let at = 0; at < unknown.length; at += BLOBS_AT_ONCE) {
       const some = unknown.slice(at, at + BLOBS_AT_ONCE);
-      const blobs = await (await ask(`/git/blobs?shas=${some.join(',')}`)).json();
+      let blobs = [];
+      try {
+        blobs = await (await ask(`/git/blobs?shas=${some.join(',')}`)).json();
+      } catch (error) {
+        warn(`What the coming versions' files say could not be read, so they are told by what the last build read: ${error.message}`);
+      }
       const contents = new Map((Array.isArray(blobs) ? blobs : []).filter(Boolean).map(({ sha, content }) => [sha, Buffer.from(content ?? '', 'base64')]));
       for (const version of some) (contents.has(version) ? next : missing).set(version, versionIn(contents.get(version) ?? null));
     }
@@ -111,8 +119,12 @@ export function comingVersions({ ask, tree, site, record, lastSaves, warn = cons
       .filter(({ path, status }) => status !== null && wentOutAs(built, path) === null);
     if (standing.length === 0) return [];
     const says = await saidOf(standing);
-    const head = await branchHead(ask, BRANCH);
-    const saved = await savedAt(head, standing.map(({ path }) => path));
+    let saved = new Map();
+    try {
+      saved = await savedAt(await branchHead(ask, BRANCH), standing.map(({ path }) => path));
+    } catch (error) {
+      warn(`Who saved the coming versions last could not be read: ${error.message}`);
+    }
     return standing.map(({ path, version, place, status }) => {
       const said = says.get(version);
       const { collection } = described.types[place.type];

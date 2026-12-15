@@ -59,6 +59,8 @@ describe('the service\'s answers of coming versions', () => {
     const asked = [];
     // Whether the feed still lacks the latest push, as Forgejo writes it a moment after.
     const late = { is: feedLate };
+    // What Forgejo cannot give just now, by the path below the repository's that it fails at.
+    const down = new Set();
     const head = () => source.at(-1).sha;
     const files = () => {
       const held = {};
@@ -78,6 +80,7 @@ describe('the service\'s answers of coming versions', () => {
       if (pathname === '/api/v1/orgs/org/teams') return answerOf([{ id: 1, name: 'admins' }]);
       if (pathname === '/api/v1/teams/1/members') return answerOf([{ login: 'anna' }]);
       const below = pathname.slice('/api/v1/repos/org/source'.length);
+      if (down.has(below)) return answerOf({ message: 'down' }, 500);
       if (below.startsWith('/contents/')) {
         const text = files()[decodeURIComponent(below.slice('/contents/'.length))];
         return text === undefined ? answerOf({}, 404) : answerOf({ type: 'file', content: Buffer.from(text).toString('base64') });
@@ -140,6 +143,7 @@ describe('the service\'s answers of coming versions', () => {
       source,
       asked,
       late,
+      down,
       built,
       status: (who = 'ebba') => answered('/_konzilo/status', who),
       versionsOf: (query, who = 'ebba', method = 'GET') => answered(`/_konzilo/coming-versions${query}`, who, method),
@@ -264,6 +268,41 @@ describe('the service\'s answers of coming versions', () => {
       late.is = false;
       const second = (await status()).body.coming.find(({ file }) => file === SCHEDULED);
       assert.deepEqual(second.saved, { moment: '2026-12-04T08:00:00Z', account: { login: 'ebba', name: 'Ebba Editor' } });
+    }));
+
+    // A coming version whose file Forgejo cannot give is answered by what the last build read of
+    // it, and the posts' status, and every other coming version's, stands.
+    test('give a coming version Forgejo cannot give by the last build\'s record, with the rest of how publishing stands', withService({}, async ({ built, status, versionsOf, down }) => {
+      built({
+        [OFFER]: OFFER_BUILT,
+        [DRAFT]: versionBuilt('cccccccccccc', 'The offer, reworked', { state: 'off' }),
+        [SCHEDULED]: versionBuilt('dddddddddddd', 'The offer, open', { state: 'waiting', at: '2027-01-01T08:00:00Z' }),
+        [LATER]: versionBuilt('eeeeeeeeeeee', 'The offer, closed', { state: 'waiting', at: '2027-03-01T08:00:00Z' }),
+      });
+      down.add('/git/blobs');
+      const files = await status();
+      assert.equal(files.status, 200);
+      assert.deepEqual(files.body.posts.map(({ file, status: one }) => [file, one]), [[OFFER, 'being-published'], ['articles/bbbbbbbbbbbb.md', 'being-published']]);
+      assert.deepEqual(files.body.coming.map(({ file, status: one, title, versionOf, at }) => ({ file, status: one, title, versionOf, at })), [
+        { file: DRAFT, status: 'draft', title: 'The offer', versionOf: 'aaaaaaaaaaaa', at: undefined },
+        { file: SCHEDULED, status: 'scheduled', title: 'The offer', versionOf: 'aaaaaaaaaaaa', at: '2027-01-01T08:00:00Z' },
+        { file: LATER, status: 'scheduled', title: 'The offer', versionOf: 'aaaaaaaaaaaa', at: '2027-03-01T08:00:00Z' },
+      ]);
+      const listed = await versionsOf('?collection=articles&post=aaaaaaaaaaaa');
+      assert.equal(listed.status, 200);
+      assert.deepEqual(listed.body.versions.map(({ id, languages }) => [id, languages[0].status, languages[0].moment]), [['dddddddddddd', 'scheduled', '2027-01-01T08:00:00Z'], ['eeeeeeeeeeee', 'scheduled', '2027-03-01T08:00:00Z'], ['cccccccccccc', 'draft', null]]);
+      // Once Forgejo gives them, each is read, as one it left out of an answer is.
+      down.clear();
+      assert.equal((await status()).body.coming.find(({ file }) => file === LATER).dateByMoment, true);
+    }));
+
+    test('give every coming version, with no account of who saved it last, where Forgejo cannot tell where the branch stands', withService({}, async ({ built, status, down }) => {
+      built({ [OFFER]: OFFER_BUILT, [DRAFT]: versionBuilt('cccccccccccc', 'The offer, reworked', { state: 'off' }) });
+      down.add('/branches/main');
+      const { status: code, body } = await status();
+      assert.equal(code, 200);
+      assert.deepEqual(body.coming.map(({ file, saved }) => [file, saved]), [[DRAFT, null], [SCHEDULED, null], [LATER, null]]);
+      assert.equal(body.coming[0].status, 'draft');
     }));
 
     test('hold no coming version where the site has none, and ask Forgejo nothing more for it', withService({ source: saves().slice(0, 1) }, async ({ built, status, asked }) => {
