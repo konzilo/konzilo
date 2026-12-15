@@ -97,7 +97,7 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
       'echo "#paths"',
       'git log --all --format= --name-only | sort -u',
       'echo "#marked"',
-      `git rev-list --all | xargs -r git grep -l -F -e '${marker}' -- || true`,
+      `for commit in $(git rev-list --all); do git grep -l -F -e '${marker}' "$commit" -- || true; done`,
     ].join('\n'));
     const [, paths = '', marked = ''] = out.split(/^#(?:paths|marked)$/m);
     return { paths: new Set(paths.split('\n').filter(Boolean)), marked: marked.split('\n').filter(Boolean) };
@@ -388,9 +388,11 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         await anna.page.keyboard.press('Enter');
         const dialog = anna.page.getByRole('dialog', { name: 'Compare revisions' });
         await dialog.waitFor();
-        assert.equal(await dialog.getByLabel('From').inputValue(), earlier.commit);
-        assert.equal(await dialog.getByLabel('To', { exact: true }).inputValue(), latest.commit);
-        assert.match(await dialog.getByLabel('To', { exact: true }).locator('option:checked').textContent(), /^A coming version that went out on .*, saved last by ebba$/);
+        // The dialog's two menus, *From* and *To*.
+        const [from, to] = [0, 1].map((at) => dialog.locator('.konzilo-history-picks select').nth(at));
+        assert.equal(await from.inputValue(), earlier.commit);
+        assert.equal(await to.inputValue(), latest.commit);
+        assert.match(await to.locator('option:checked').textContent(), /^A coming version that went out on .*, saved last by ebba$/);
         const title = dialog.locator('.konzilo-history-field[data-change="changed"]').filter({ has: anna.page.getByRole('heading', { name: 'Name and address › Working name' }) });
         assert.match(await title.textContent(), /Added: .*renewed/, 'marked word by word');
         await anna.page.keyboard.press('Escape');
