@@ -163,8 +163,9 @@ describe('the live preview', () => {
   // chooses it: the list, then its button.
   const momentChoice = (page) => page.getByRole('region', { name: 'Live preview' }).getByRole('combobox', { name: 'The site at' });
   // The timeline's moment of the demo content's scheduled coming version, thirty days after the
-  // seeding, named by its post (ADR 0025, ADR 0098), which comes before the suite's own.
-  const DEMO_VERSION = /^\d{1,2} [A-Z][a-z]+ \d{4} at \d\d:\d\d CES?T: Early lanterns and the library$/;
+  // seeding, named by its post, as a coming version (ADR 0025, ADR 0098), which comes before the
+  // suite's own.
+  const DEMO_VERSION = /^\d{1,2} [A-Z][a-z]+ \d{4} at \d\d:\d\d CES?T: Early lanterns and the library \(coming version\)$/;
   const chooseMoment = async (page, moment) => {
     const choice = momentChoice(page);
     await choice.waitFor({ timeout: ON_THE_PAGE });
