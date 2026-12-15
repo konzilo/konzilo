@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { begunValues, landingOf, maybeOut, rowsOf, savedStatus, standsPublished, waitingOnce } from '../src/cms/post-status/model.js';
+import { begunValues, landingOf, maybeOut, oldBackupOf, rowsOf, savedStatus, standsPublished, waitingOnce } from '../src/cms/post-status/model.js';
 
 const STATUS = 'group-status.status';
 
@@ -52,6 +52,32 @@ describe('whether a post stands published in its form', () => {
     assert.equal(maybeOut({ saved: 'scheduled', date: '2026-12-01T08:00:00Z', triggers: [[{ moment: '2026-12-01T08:00:00Z' }]], now }), false, 'triggers tell no moment known ahead');
     assert.equal(maybeOut({ saved: 'published', date: '2026-12-01T08:00:00Z', triggers: '', now }), false);
     assert.equal(maybeOut({ saved: 'scheduled', date: '', triggers: '', now }), false);
+  });
+});
+
+// A type's coming versions that are not yet saved share one draft backup, whichever post each is
+// begun from, so one left from an earlier beginning stands in the way of the next.
+describe('a draft backup left from an earlier beginning of a coming version', () => {
+  const backup = (post) => ({ currentValues: { 'en-GB': { versionOf: post, 'group-name.title': 'Left' }, 'sv-SE': { versionOf: post } } });
+
+  test('is offered where it is of the same post and the new one takes no unsaved changes with it', () => {
+    assert.equal(oldBackupOf({ backup: backup('aaaaaaaaaaaa'), post: 'aaaaaaaaaaaa', taking: false }), 'offer');
+    assert.equal(oldBackupOf({ backup: { currentValues: { _default: { versionOf: 12 } } }, post: '12', taking: false }), 'offer', 'an ID read as a number');
+  });
+
+  test('is let go where it is of another post, whose form it would make of the new one, or of none', () => {
+    assert.equal(oldBackupOf({ backup: backup('bbbbbbbbbbbb'), post: 'aaaaaaaaaaaa', taking: false }), 'let-go');
+    assert.equal(oldBackupOf({ backup: { currentValues: { _default: {} } }, post: 'aaaaaaaaaaaa', taking: false }), 'let-go');
+    assert.equal(oldBackupOf({ backup: {}, post: 'aaaaaaaaaaaa', taking: false }), 'let-go');
+  });
+
+  test('is let go where the new one takes unsaved changes with it, which are then in no other keeping', () => {
+    assert.equal(oldBackupOf({ backup: backup('aaaaaaaaaaaa'), post: 'aaaaaaaaaaaa', taking: true }), 'let-go');
+  });
+
+  test('is nothing to do anything with where there is none', () => {
+    assert.equal(oldBackupOf({ backup: null, post: 'aaaaaaaaaaaa', taking: false }), 'none');
+    assert.equal(oldBackupOf({ backup: undefined, post: 'aaaaaaaaaaaa', taking: true }), 'none');
   });
 });
 

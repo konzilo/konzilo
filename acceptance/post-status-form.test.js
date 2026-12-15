@@ -7,14 +7,15 @@
 // that holds the form's unsaved changes, as a draft that names the post, while the post's form
 // opens again as it was last saved; begun from another coming version the new form holds that
 // version's fields, and from nothing what a new form holds; a person who leaves a coming version's
-// form lands in its post's form; a coming version's own form begins another from itself;
-// *Unpublish* asks first, with the safe answer where the focus starts, and saves nothing unless it
-// is confirmed; a post made from a feed has the line and no act; a post that went out at its moment
-// has the line, and its next save writes the status published; and a Save stopped by a problem of
-// a published post names *New coming version*, by which the work is put away as a draft; and on a
-// site in two languages each translation has its own line, *Unpublish* names the language of its
-// pane, and one coming version holds both languages. The service and Forgejo are this test's own
-// stand-ins.
+// form lands in its post's form; a coming version's own form begins another from itself; a draft
+// backup left from beginning a coming version of another post is let go, and one of the same post
+// offered over the filled form; *Unpublish* asks first, with the safe answer where the focus
+// starts, and saves nothing unless it is confirmed; a post made from a feed has the line and no
+// act; a post that went out at its moment has the line, and its next save writes the status
+// published; and a Save stopped by a problem of a published post names *New coming version*, by
+// which the work is put away as a draft; and on a site in two languages each translation has its
+// own line, *Unpublish* names the language of its pane, and one coming version holds both
+// languages. The service and Forgejo are this test's own stand-ins.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -279,6 +280,65 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       assert.equal(await name().inputValue(), 'The offer, rewritten');
       await page.getByText('This is a coming version of ‘The offer’.').waitFor();
       await arrivedAt(new RegExp(`/collections/articles/entries/${post}$`), () => page.getByRole('button', { name: 'Cancel Editing' }).click());
+    });
+
+    // A type's coming versions that are not yet saved share one draft backup in Sveltia, whichever
+    // post each is begun from, so one may be left from an earlier beginning.
+    test('a draft backup left from beginning a coming version of another post is let go, and one of the same post is offered over the filled form', async () => {
+      // What the draft backup of the form shown holds, as the post each language names and its
+      // working name, or null where it has none.
+      const backup = () => page.evaluate(async () => {
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        const kept = await globalThis.konziloForms.backupOf(draft);
+        return kept ? Object.values(kept.currentValues).map((values) => [String(values.versionOf), values['group-name.title']]) : null;
+      });
+      const begin = () => arrivedAt(/\/collections\/articles-coming\/new$/, async () => {
+        await newVersion().click();
+        await question().getByRole('button', { name: 'Begin', exact: true }).click();
+      });
+      // A coming version begun from the post's form with an unsaved change, which is kept in a draft
+      // backup at once, and left unsaved.
+      const leftUnsaved = async (id, title) => {
+        await go(`#/collections/articles/entries/${id}`);
+        await newVersion().and(page.locator(':enabled')).waitFor();
+        await name().fill(title);
+        await begin();
+        await page.waitForFunction(async (wanted) => {
+          const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status'))?.current;
+          const kept = draft ? await globalThis.konziloForms.backupOf(draft) : null;
+          return JSON.stringify(kept ? Object.values(kept.currentValues).map((values) => [String(values.versionOf), values['group-name.title']]) : null) === wanted;
+        }, JSON.stringify([[id, title]]));
+        await toList();
+      };
+      const market = await published('The market');
+      const square = await published('The square');
+
+      // Begun from another post, the new form holds that post, and the backup is let go unoffered.
+      await leftUnsaved(market, 'The market, rewritten');
+      await go(`#/collections/articles/entries/${square}`);
+      await newVersion().and(page.locator(':enabled')).waitFor();
+      await begin();
+      await page.getByText('This is a coming version of ‘The square’.').waitFor();
+      await page.waitForFunction(() => [...document.querySelectorAll('input')].some((one) => one.value === 'The square'));
+      assert.equal(await backup(), null, 'the backup left is let go');
+      assert.equal(await page.getByRole('dialog', { name: 'Restore Draft' }).count(), 0, 'and not offered');
+      assert.equal(await name().inputValue(), 'The square');
+      await toList();
+
+      // Begun from the same post with nothing unsaved, the backup is offered over the filled form,
+      // and restoring it gives the work back.
+      await leftUnsaved(market, 'The market, rewritten');
+      await go(`#/collections/articles/entries/${market}`);
+      await newVersion().and(page.locator(':enabled')).waitFor();
+      await begin();
+      const offered = page.getByRole('dialog', { name: 'Restore Draft' });
+      await offered.waitFor();
+      await offered.getByRole('button', { name: 'Restore', exact: true }).click();
+      await offered.waitFor({ state: 'hidden' });
+      await page.waitForFunction(() => [...document.querySelectorAll('input')].some((one) => one.value === 'The market, rewritten'));
+      assert.equal(await name().inputValue(), 'The market, rewritten');
+      await page.getByText('This is a coming version of ‘The market’.').waitFor();
+      await save();
     });
 
     // Sveltia's way on after a deletion leads where its way back does. And a coming version may

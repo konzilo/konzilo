@@ -8,6 +8,11 @@
 // form is kept at once, so that they are in the browser's keeping before anything is typed; else
 // the new form counts as unchanged until something is written in it, and keeps none.
 //
+// A type's coming versions that are not yet saved share one draft backup, so one may be left from
+// an earlier beginning, of any post. Sveltia's own offer of it is taken back, since it comes
+// before the form is filled; the core then lets it go, or offers it over the filled form where it
+// is of the same post and nothing was taken that it would replace (oldBackupOf()).
+//
 // And where a person lands who leaves a coming version's form: Sveltia's way back from a form, its
 // way on after a deletion and the read-only line's way back all lead to the list of the form's
 // collection, and a coming version stands in no list, so the address of that list leads on to the
@@ -15,7 +20,7 @@
 // nothing tells the post or the post is gone, to the list of the type's posts.
 
 import { VERSION_OF } from '../../format/coming-version.js';
-import { begunValues, landingOf } from './model.js';
+import { begunValues, landingOf, oldBackupOf } from './model.js';
 import { copied, forms, sveltia } from './standing.js';
 
 const newAddress = (collection) => `#/collections/${encodeURIComponent(collection)}/new`;
@@ -57,6 +62,8 @@ export function beginVersion({ collection, post, from, values = null, locales = 
 // Fills the new form `draft` with what was begun.
 async function fill(draft, { post, from, values, locales, keep }) {
   const hands = sveltia();
+  const left = oldBackupOf({ backup: await forms()?.backupOf(draft), post, taking: keep });
+  if (left === 'let-go') await forms().letBackupGo(draft);
   // Every language the new form holds, and every one that what it is begun from holds: Sveltia
   // makes a new form's values for the languages it starts with alone.
   const held = copied(draft.currentValues) ?? {};
@@ -76,6 +83,7 @@ async function fill(draft, { post, from, values, locales, keep }) {
   // What it was filled with is where it starts from, so that a form left with nothing written in
   // it leaves no draft backup to be offered at the next beginning.
   for (const locale of Object.keys(currentValues)) draft.originalValues[locale] = copied(draft.currentValues[locale]);
+  if (left === 'offer') forms().offerBackup(draft);
 }
 
 /**
@@ -85,8 +93,9 @@ async function fill(draft, { post, from, values, locales, keep }) {
  */
 export function registerBeginning({ versions, postsOf }) {
   // Each new form Sveltia makes: the one the core began is marked, so that Sveltia shows it, and
-  // filled; another of a collection of coming versions, one a reload or a typed address asked for,
-  // is not shown, and Sveltia's offer of a draft backup for it is taken back.
+  // filled, with Sveltia's offer of a draft backup taken back until it is; another of a collection
+  // of coming versions, one a reload or a typed address asked for, is not shown, and the offer for
+  // it is taken back too.
   globalThis.konziloNewForm = (draft) => {
     const begun = waiting;
     waiting = null;
@@ -97,6 +106,7 @@ export function registerBeginning({ versions, postsOf }) {
       return draft;
     }
     draft.konziloBegun = true;
+    forms()?.unasked();
     void fill(draft, begun).catch((error) => console.warn(`The new coming version could not be filled: ${error.message}`));
     return draft;
   };

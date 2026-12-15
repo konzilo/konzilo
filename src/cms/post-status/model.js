@@ -125,6 +125,26 @@ export function begunValues({ from, values, own, post }) {
 }
 
 /**
+ * What becomes of the draft backup left from an earlier beginning of a coming version of the same
+ * type, where a new one is begun: `offer`, where it is of the same post and the new one takes no
+ * unsaved changes with it, so that work lost with a tab is found where it was begun; `let-go`,
+ * where it is of another post, which restoring it would make the new form a coming version of, or
+ * where the new one takes unsaved changes with it, which no other keeping holds; `none` where there
+ * is no such backup. A type's coming versions that are not yet saved share the one backup.
+ * @param {object} begun
+ * @param {{ currentValues?: Record<string, object> } | null | undefined} begun.backup the backup,
+ *   as Sveltia keeps it, with what its form held in each language, flat
+ * @param {string} begun.post the ID of the post the new coming version is of
+ * @param {boolean} begun.taking whether the new one takes unsaved changes with it
+ * @returns {'offer' | 'let-go' | 'none'}
+ */
+export function oldBackupOf({ backup, post, taking }) {
+  if (!backup) return 'none';
+  const same = Object.values(backup.currentValues ?? {}).some((values) => String(values?.[VERSION_OF] ?? '') === post);
+  return same && !taking ? 'offer' : 'let-go';
+}
+
+/**
  * A post's coming versions as its form lists them, in the order the service gives them: each
  * { id, href, file }, `href` its form's address in the editor, and `file` how its file stands in
  * the language of the form's pane, as the service answers it, null where it has no file in that
