@@ -934,12 +934,13 @@ test('says where the live preview is, and which collections have pages to show t
 });
 
 // Share links (ADR 0032) open on the live preview's host: each post's form has their field beside its
-// status where this copy has that host, which writes nothing to the post's file, and none where not.
+// status, after the list of its coming versions, where this copy has that host, which writes nothing
+// to the post's file, and none where not.
 test('gives each post\'s form its share links beside its status, where the live preview has a host', () => {
   const place = { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' };
   const names = (config) => config.collections.filter((one) => Object.values(description.types).some((type) => type.collection === one.name)).map((one) => one.fields.map((made) => made.name));
   for (const fields of names(cmsConfig(description, { ...place, preview: 'http://localhost:3' }))) {
-    assert.equal(fields[fields.indexOf('group-status') + 1], 'konzilo-shares', fields.join(' '));
+    assert.deepEqual(fields.slice(fields.indexOf('group-status') + 1, fields.indexOf('group-status') + 3), ['konzilo-coming-versions', 'konzilo-shares'], fields.join(' '));
   }
   const shares = cmsConfig(description, { ...place, preview: 'http://localhost:3' }).collections[0].fields.find((made) => made.name === 'konzilo-shares');
   assert.deepEqual({ ...shares, i18n: undefined }, { name: 'konzilo-shares', label: 'Share links', widget: 'konzilo-shares', required: false, languages: [], i18n: undefined });
@@ -1190,6 +1191,7 @@ describe('the form\'s field groups', () => {
     assert.deepEqual(shape('articles'), [
       ['group-name', ['title', 'breadcrumb', 'slug']],
       ['group-status', ['status', 'date', 'triggers', 'publishedWith']],
+      'konzilo-coming-versions',
       'image',
       ['group-terms', ['authors', 'category', 'topics']],
       ['group-headline', ['eyebrow', 'headline', 'subheadline']],
@@ -1206,8 +1208,8 @@ describe('the form\'s field groups', () => {
   // A page and a canvas take the article's sections that they have, in its order, beside their
   // parent and body; their status says whether they are published, as an article's does.
   test('give a page and a canvas the article\'s name, status and date, and teaser, in its order, with no publishing row', () => {
-    assert.deepEqual(shape('pages'), [['group-name', ['title', 'breadcrumb', 'slug']], ['group-status', ['status', 'date', 'triggers', 'publishedWith']], 'parent', 'body', 'teaser', 'search', 'sharing', 'structured', 'otherAddresses']);
-    assert.deepEqual(shape('canvases'), [['group-name', ['title', 'breadcrumb', 'slug']], ['group-status', ['status', 'date', 'triggers', 'publishedWith']], 'body', 'teaser', 'search', 'sharing', 'structured', 'otherAddresses']);
+    assert.deepEqual(shape('pages'), [['group-name', ['title', 'breadcrumb', 'slug']], ['group-status', ['status', 'date', 'triggers', 'publishedWith']], 'konzilo-coming-versions', 'parent', 'body', 'teaser', 'search', 'sharing', 'structured', 'otherAddresses']);
+    assert.deepEqual(shape('canvases'), [['group-name', ['title', 'breadcrumb', 'slug']], ['group-status', ['status', 'date', 'triggers', 'publishedWith']], 'konzilo-coming-versions', 'body', 'teaser', 'search', 'sharing', 'structured', 'otherAddresses']);
     for (const name of ['pages', 'canvases']) {
       const { fields } = collection(name);
       assert.equal(field(fields, 'group-status').label, 'Status and date', name);
@@ -1403,7 +1405,7 @@ describe('the form\'s field groups', () => {
         story: { label: 'Story', plural: 'Stories', collection: 'stories', address: '/stories/{slug}/', elements: ['paragraph'], fields: { date: {}, mood: { label: 'Mood', type: 'string', control: 'text' }, headline: { required: true }, topics: { taxonomy: 'topics' } } },
       },
     }), place);
-    assert.deepEqual(shape('stories', made), [['group-name', ['title', 'slug']], ['group-status', ['status', 'date', 'triggers', 'publishedWith']], 'publishing', 'body', 'mood', ['group-headline', ['headline']], ['group-terms', ['topics']], 'otherAddresses']);
+    assert.deepEqual(shape('stories', made), [['group-name', ['title', 'slug']], ['group-status', ['status', 'date', 'triggers', 'publishedWith']], 'konzilo-coming-versions', 'publishing', 'body', 'mood', ['group-headline', ['headline']], ['group-terms', ['topics']], 'otherAddresses']);
     assert.equal(made.collections.find((one) => one.name === 'stories').format, 'frontmatter');
     assert.deepEqual(made.konzilo.groups.frontmatter['group-status'], ['status', 'date', 'triggers', 'publishedWith', 'moment', 'dateByMoment']);
     assert.deepEqual(made.konzilo.groups['yaml-frontmatter']['group-status'], ['status', 'date', 'triggers', 'publishedWith', 'moment', 'dateByMoment']);
@@ -1504,7 +1506,7 @@ describe('a site\'s own fields in a group of their own', () => {
 
   test('put a site\'s own fields on the built-in article in one group, after the body and before the teaser', () => {
     const made = cmsConfig(siteDescription(withOwn()), place);
-    assert.deepEqual(shape(made, 'articles').slice(6, 9), ['body', ['group-own', ['rating', 'mood']], 'teaser']);
+    assert.deepEqual(shape(made, 'articles').slice(7, 10), ['body', ['group-own', ['rating', 'mood']], 'teaser']);
     const own = field(made.collections[0].fields, 'group-own');
     assert.equal(own.widget, 'konzilo-group', 'with the core\'s menu, which never restores a required field to nothing');
     assert.equal(own.label, 'Other fields');
@@ -1513,7 +1515,7 @@ describe('a site\'s own fields in a group of their own', () => {
   });
 
   test('put a page\'s after its body and before the teaser', () => {
-    assert.deepEqual(shape(cmsConfig(siteDescription(withOwn()), place), 'pages'), [['group-name', ['title', 'breadcrumb', 'slug']], ['group-status', ['status', 'date', 'triggers', 'publishedWith']], 'parent', 'body', ['group-own', ['sidebar']], 'teaser', 'search', 'sharing', 'structured', 'otherAddresses']);
+    assert.deepEqual(shape(cmsConfig(siteDescription(withOwn()), place), 'pages'), [['group-name', ['title', 'breadcrumb', 'slug']], ['group-status', ['status', 'date', 'triggers', 'publishedWith']], 'konzilo-coming-versions', 'parent', 'body', ['group-own', ['sidebar']], 'teaser', 'search', 'sharing', 'structured', 'otherAddresses']);
   });
 
   test('tell the editor the group\'s fields in every form, so that a source file keeps them flat', () => {
@@ -1544,8 +1546,8 @@ describe('a site\'s own fields in a group of their own', () => {
     given.types.article.fields = { tags: { taxonomy: 'tags' }, ...given.types.article.fields };
     given.types.page.fields = { ...given.types.page.fields, topics: { taxonomy: 'topics' } };
     const made = cmsConfig(siteDescription(given), place);
-    assert.deepEqual(shape(made, 'articles').slice(6, 10), ['body', 'tags', ['group-own', ['rating', 'mood']], 'teaser']);
-    assert.deepEqual(shape(made, 'pages').slice(3, 8), ['body', ['group-own', ['sidebar']], ['group-terms', ['topics']], 'teaser', 'search']);
+    assert.deepEqual(shape(made, 'articles').slice(7, 11), ['body', 'tags', ['group-own', ['rating', 'mood']], 'teaser']);
+    assert.deepEqual(shape(made, 'pages').slice(4, 9), ['body', ['group-own', ['sidebar']], ['group-terms', ['topics']], 'teaser', 'search']);
   });
 
   // A type of the site's own has its files read in a format of its own, which holds no group of
@@ -1556,7 +1558,7 @@ describe('a site\'s own fields in a group of their own', () => {
     given.taxonomies.regions = { label: 'Region', plural: 'Regions', collection: 'regions' };
     given.types.review = { label: 'Review', plural: 'Reviews', collection: 'reviews', address: '/reviews/{slug}/', elements: ['paragraph'], fields: { verdict: { label: 'Verdict', type: 'string', control: 'text' }, eyebrow: {}, rating: { label: 'Stars', type: 'number', control: 'number' }, headline: { required: true }, price: { label: 'Price', type: 'number', control: 'number' }, mood: { taxonomy: 'regions' }, topics: { taxonomy: 'topics' } } };
     const made = cmsConfig(siteDescription(given), place);
-    assert.deepEqual(shape(made, 'reviews'), [['group-name', ['title', 'slug']], ['group-status', ['status', 'triggers', 'publishedWith']], 'publishing', 'body', 'verdict', ['group-headline', ['eyebrow', 'headline']], 'rating', 'price', 'mood', ['group-terms', ['topics']], 'otherAddresses']);
+    assert.deepEqual(shape(made, 'reviews'), [['group-name', ['title', 'slug']], ['group-status', ['status', 'triggers', 'publishedWith']], 'konzilo-coming-versions', 'publishing', 'body', 'verdict', ['group-headline', ['eyebrow', 'headline']], 'rating', 'price', 'mood', ['group-terms', ['topics']], 'otherAddresses']);
     assert.equal(field(made.collections.find((one) => one.name === 'reviews').fields, 'rating').label, 'Stars', 'with its own label');
     assert.equal(made.konzilo.groups.frontmatter['group-own'], undefined);
     assert.deepEqual(made.konzilo.groups['yaml-frontmatter']['group-own'], ['rating', 'mood', 'sidebar']);
@@ -1604,7 +1606,7 @@ describe('a required field that stands alone', () => {
 
   test('keeps its place, and an optional field and a term stay as they are', () => {
     const fields = reviews(cmsConfig(siteDescription(withReview()), place));
-    assert.deepEqual(fields.map((one) => one.name).slice(4, 12), ['excerpt', 'image', 'verdict', 'stars', 'price', 'standfirst', 'region', 'otherAddresses']);
+    assert.deepEqual(fields.map((one) => one.name).slice(5, 13), ['excerpt', 'image', 'verdict', 'stars', 'price', 'standfirst', 'region', 'otherAddresses']);
     assert.equal(fields.find((one) => one.name === 'price').widget, 'number');
     const region = fields.find((one) => one.name === 'region');
     assert.deepEqual([region.widget, region.required], ['relation', true], 'only Sveltia draws a relation');

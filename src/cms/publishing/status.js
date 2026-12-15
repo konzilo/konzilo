@@ -42,9 +42,14 @@ export { languageOf };
 // a site in one language, which Sveltia gives a name that is no language's.
 export const inPane = (files, locale) => (locale && locale !== ONE_LANGUAGE ? files.filter((one) => languageOf(one) === locale) : files);
 
+// Whether something is on its way in what the service answered of how publishing stands.
+const onItsWay = (status) => Boolean(status?.posts) && everyFile(status).some(({ status: one }) => one === 'being-published');
+
 // Keeps `changed` told of how publishing stands, for as long as it is not closed. A page in a tab
-// nobody looks at asks nothing, and catches up when it is looked at again.
-export function watchStatus({ read, changed, hidden = () => globalThis.document?.hidden === true, soon = SOON, later = LATER, wait = globalThis.setTimeout.bind(globalThis), stopWaiting = globalThis.clearTimeout.bind(globalThis) }) {
+// nobody looks at asks nothing, and catches up when it is looked at again. `busy(answer)`: whether
+// the answer is worth asking for again soon, for what reads another answer of the service's by
+// the same watch, as a post's coming versions.
+export function watchStatus({ read, changed, busy = onItsWay, hidden = () => globalThis.document?.hidden === true, soon = SOON, later = LATER, wait = globalThis.setTimeout.bind(globalThis), stopWaiting = globalThis.clearTimeout.bind(globalThis) }) {
   let timer = null;
   let closed = false;
   const look = async () => {
@@ -56,7 +61,7 @@ export function watchStatus({ read, changed, hidden = () => globalThis.document?
       const status = await read();
       if (closed) return;
       changed(status);
-      if (status?.posts && everyFile(status).some(({ status: one }) => one === 'being-published')) pace = soon;
+      if (busy(status)) pace = soon;
     }
     timer = wait(look, pace);
   };
@@ -91,6 +96,21 @@ export function watchedStatus(options) {
 const where = ({ stillShown, versionOf }) => (versionOf !== undefined ? say('publishing.versionLeft') : say(stillShown ? 'publishing.stillShown' : 'publishing.notShown'));
 // Each refusal or warning in the interface language, with what it names in the post.
 const reasonsOf = (list = []) => list.map(refusalShown);
+
+// A status in a word or two, where there is no room for its sentence, a pane's header and a row
+// of a post's coming versions: a coming version's is a post's and two of its own, that it waits for
+// its post, and that it has none (ADR 0098). One whose tone warns, a scheduled one the check
+// foresees refused and one held back that will stay held at its moment, says so in words too,
+// never by a colour alone.
+const SHORT = { live: 'paneState.live', 'being-published': 'paneState.being', failed: 'paneState.failed', scheduled: 'paneState.scheduled', 'held-back': 'paneState.heldBack', draft: 'paneState.draft', 'waiting-for-post': 'paneState.waitsForPost', 'no-post': 'paneState.noPost' };
+const WARNED = { scheduled: 'paneState.scheduledWarned', 'held-back': 'paneState.heldBackWarned', 'waiting-for-post': 'paneState.waitsForPostWarned' };
+
+// { tone, words } of `status`, a file's status as the service answers it: its tone as its sentence
+// has it, and its short words.
+export function shortWords(status) {
+  const { tone } = statusWords(status);
+  return { tone, words: say((tone === 'bad' && WARNED[status.status]) || SHORT[status.status] || SHORT['being-published']) };
+}
 
 // What a status says: its `tone`, `good`, `busy`, `bad` or `quiet`, its `words`, and any `details`;
 // for a post that waits for its triggers, `rows`, each trigger on each row in `words`, and whether

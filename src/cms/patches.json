@@ -430,5 +430,23 @@
     "why": "Sveltia's search finds entries in every collection, and a coming version stands in no list of posts (ADR 0098): the search finds the entries of the collections the navigation shows, as the editor names them (list-groups.js, ADR 0092).",
     "find": ".filter(({points:e})=>e>0).sort((e,t)=>t.points-e.points)},Ike=bo(",
     "replace": ".filter(({points:e,entry:t})=>e>0&&ns(t).some(e=>globalThis.konziloListed(e.name))).sort((e,t)=>t.points-e.points)},Ike=bo("
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "A coming version is begun from its post (ADR 0098): by the post's form, which opens a new form of the collection of its type's coming versions, filled from what the person chose to begin from, and saved at its first Save. The core is told of each new form Sveltia makes, so that it fills the one it began, as Sveltia fills a form from a draft backup.",
+    "find": "return delete c._slug,e0({entryDraft:t,collection:n,dynamicValues:c,initialPath:r,initialSlug:a,isIndexFile:!!window.history.state?.index}),",
+    "replace": "return delete c._slug,globalThis.konziloNewForm?.(e0({entryDraft:t,collection:n,dynamicValues:c,initialPath:r,initialSlug:a,isIndexFile:!!window.history.state?.index})),"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "The collection of a type's coming versions begins no entry by itself, `create: false`, so that no coming version is begun of no post, and Sveltia shows no form for a new entry of such a collection (ADR 0098): it shows the one the core began from a post, which the core marks.",
+    "find": "pe=k(()=>B(le).creationDisabled)",
+    "replace": "pe=k(()=>B(le).creationDisabled&&!r().current?.konziloBegun)"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "What the core does with the form an element is drawn in, beside what a field's own value can do (ADR 0098): it finds the form's draft where Sveltia keeps it, by Sveltia's own lookup, so that unpublishing a post can open its latest save in the form; it asks whether the form is older than its entry's latest save, by Sveltia's own check, before it unpublishes a post; it lets a form's draft backup go, where the form's unsaved changes went into a new coming version; and it takes back Sveltia's offer to restore a draft backup, where a new entry's form cannot be shown. U1 stops a backup on its way, I1 deletes one, R1 names a draft's, and H1 takes the offer back.",
+    "find": "H1=()=>(P1.current.show&&",
+    "replace": "konziloForms=(globalThis.konziloForms={storeAt:e=>Qne(e),olderThanLatest:e=>nSe(e),letBackupGo:async e=>{U1(),await I1(e.collectionName,R1(e))},unasked:()=>{H1()}}),H1=()=>(P1.current.show&&"
   }
 ]

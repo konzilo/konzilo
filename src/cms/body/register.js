@@ -13,6 +13,7 @@ import './open-fields.js';
 import { STRUCTURE_WIDGET } from '../structure/widget.js';
 import { titlesFrom, titlesWithEveryPost } from './titles.js';
 import { BODY_WIDGET } from './widget.js';
+import { publishedInForm } from '../post-status/standing.js';
 
 export function registerBodyField(CMS, config) {
   // The host no link may lead to is this one, unless the site's address has the same name,
@@ -49,7 +50,7 @@ export function registerBodyField(CMS, config) {
     handler: async ({ entry }) => {
       const body = bodies.get(entry.get('collection'));
       if (!body) return;
-      const refusal = await import('./pre-save.js').then(({ refusalAtSave }) => refusalAtSave(entry, body), (error) => {
+      const refusal = await import('./pre-save.js').then(({ refusalAtSave }) => refusalAtSave(entry, body, undefined, { published: publishedInForm }), (error) => {
         // The intake remains the check that counts, so a check that could not load stops nothing.
         console.warn(`The early check did not load: ${error.message}`);
         return null;

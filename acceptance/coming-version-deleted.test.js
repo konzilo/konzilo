@@ -2,9 +2,11 @@
 // ADR 0078), in a site in Compose, in each browser engine, with an Admin and an Editor signed in.
 // A coming version the Editor deletes in its form is listed, named by its post's title as a
 // coming version, and restored as a draft that names its post; one whose post is not published
-// then says that it waits for its post. One that went out is in no row. A post deleted with two
-// coming versions leaves three rows, each coming version says that its post is deleted too, and
-// each is restored by itself, staying where its post is still gone. The post's History shows a
+// then says that it waits for its post, on the *Publishing* page and in its post's form, where a
+// person lands who leaves its form, or deletes it there. One that went out is in no row. A post
+// deleted with two coming versions leaves three rows, each coming version says that its post is
+// deleted too, and each is restored by itself, staying where its post is still gone: a person who
+// leaves its form then lands in the list of the type's posts. The post's History shows a
 // coming version's going out as one revision, with the Editor who saved the version, not the
 // machine account that made the save, and compares it with the revision before it. In one engine
 // an Admin purges a deleted coming version, and neither repository, cloned anew, holds anything
@@ -143,6 +145,12 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
     await go(page, `#/collections/${collection}/entries/${id}`);
     await name(page).waitFor({ timeout: WITHIN });
   };
+  // Where a person lands who leaves a coming version's form: Sveltia's way back from it, and its
+  // way on after a deletion, lead to the list of its collection, which leads on.
+  const landsIn = (page, hash) => page.waitForFunction((to) => window.location.hash === to, hash, { timeout: WITHIN });
+  const leaveVersion = (page) => go(page, '#/collections/articles-coming');
+  // A post's coming version as the post's form lists it.
+  const listed = (page, { id }) => page.locator(`section.field[data-key-path="konzilo-coming-versions"] li[data-version="${id}"]`);
   // The *Deleted* page, its list read anew, of one type where one is named.
   const deletedPage = async (page, type = null) => {
     await page.goto(`${site.origin.admin}/#/pages/deleted`);
@@ -275,7 +283,10 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         await ebba.page.getByRole('menuitem', { name: /Delete/ }).click();
         await ebba.page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
         await allGone([thrown.path]);
-        await name(ebba.page).waitFor({ state: 'detached', timeout: WITHIN });
+        // The way on from a deleted coming version leads to its post's form, a draft's here.
+        await landsIn(ebba.page, `#/collections/articles/entries/${unpublished.id}`);
+        await ebba.page.waitForFunction((title) => [...document.querySelectorAll('input')].some((one) => one.value === title), unpublished.title, { timeout: WITHIN });
+        await toList(ebba.page);
 
         // Listed among its type's coming versions, by its post's title, with who deleted it.
         const deleted = await deletedPage(anna.page, COMING);
@@ -300,9 +311,16 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         await anna.page.locator('.konzilo-version-of').getByText(`This is a coming version of ‘${unpublished.title}’.`).waitFor({ timeout: BUILT_WITHIN });
         assert.equal(await anna.page.getByRole('radio', { name: 'Draft' }).isChecked(), true);
 
+        // A person who leaves its form lands in its post's form, which lists it, though the post
+        // is a draft and has no line of a published post's.
+        await leaveVersion(anna.page);
+        await landsIn(anna.page, `#/collections/articles/entries/${unpublished.id}`);
+        await anna.page.waitForFunction((title) => [...document.querySelectorAll('input')].some((one) => one.value === title), unpublished.title, { timeout: WITHIN });
+        await listed(anna.page, thrown).getByRole('link', { name: 'Draft', exact: true }).waitFor({ timeout: WITHIN });
+        assert.equal(await anna.page.locator('[data-key-path="group-status.status"]').getByRole('radio', { name: 'Draft', exact: true }).isChecked(), true);
+
         // Published again while its post is not, it says that it waits for its post.
-        await go(anna.page, '#/collections/articles-coming');
-        await name(anna.page).waitFor({ state: 'detached' });
+        await toList(anna.page);
         const held = await fileOf(thrown.path);
         await changeAs('ebba', [{ operation: 'update', path: thrown.path, sha: held.sha, content: base64(held.text.replace(/^status: .*$/m, 'status: published')) }]);
         const record = await built();
@@ -310,6 +328,10 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         const waiting = await onPublishing(anna.page, thrown);
         await waiting.getByText('Waits for its post to be published.').waitFor({ timeout: BUILT_WITHIN });
         assert.equal(await waiting.getByRole('link', { name: unpublished.title }).count(), 1, 'named by its post there too');
+        // And so does the list in its post's form.
+        await openForm(anna.page, 'articles', unpublished.id);
+        await listed(anna.page, thrown).getByRole('link', { name: /^Waits for its post/ }).waitFor({ timeout: BUILT_WITHIN });
+        await toList(anna.page);
       });
 
       test('leaves three rows of a post deleted with two coming versions, and restores each coming version by itself, which stays while its post is gone', { timeout: 900_000 }, async () => {
@@ -332,7 +354,10 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         assert.match(words, /Articles \(coming versions\)\. Deleted with its post on /);
         assert.match(words, /Its post is deleted too\. Until the post is restored, a restored coming version has no post to replace, and says so\./);
         assert.equal(await name(anna.page).inputValue(), first.title);
-        await go(anna.page, '#/collections/articles-coming');
+        // Its post is gone, so a person who leaves its form lands in the list of the type's posts,
+        // and not in a form of a post that is not there.
+        await leaveVersion(anna.page);
+        await landsIn(anna.page, '#/collections/articles');
         await name(anna.page).waitFor({ state: 'detached' });
         const record = await built();
         assert.equal(record.posts[first.path].why, 'no-post');
@@ -343,7 +368,8 @@ describe('coming versions on the Deleted page and in a post\'s History', () => {
         await rowOf(deleted, gone).waitFor({ timeout: WITHIN });
         assert.equal(await rowOf(deleted, first).count(), 0);
         await restore(anna.page, deleted, second, comingName(gone), 'articles-coming');
-        await go(anna.page, '#/collections/articles-coming');
+        await leaveVersion(anna.page);
+        await landsIn(anna.page, '#/collections/articles');
         await name(anna.page).waitFor({ state: 'detached' });
         await built();
         for (const one of [first, second]) {

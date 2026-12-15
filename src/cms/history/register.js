@@ -23,6 +23,7 @@ import { loadReader } from '../body/check.js';
 import { imageLibrary } from '../body/library.js';
 import { languageName, languageTag, say } from '../interface-language.js';
 import { onReadOnly, readOnlyNow } from '../lock/read-only.js';
+import { COMING_VERSIONS_WIDGET, STATUS_WIDGET } from '../post-status/widget.js';
 import { PUBLISHING_WIDGET } from '../publishing/widget.js';
 import { PUBLISHED_WITH_WIDGET } from '../publishing-sets/widget.js';
 import { sourceOf } from '../source.js';
@@ -91,7 +92,7 @@ export function registerHistory(CMS, config) {
     if (typeof value === 'boolean') return value ? say('history.yes') : say('history.no');
     if (Array.isArray(value)) return value.map((one) => describe(field, one)).join(', ');
     if (typeof value === 'object') return Object.entries(value).filter(([, inner]) => !isEmpty(inner)).map(([key, inner]) => `${key}: ${describe(null, inner)}`).join(', ');
-    if (field?.widget === 'select') {
+    if (field?.widget === 'select' || field?.widget === STATUS_WIDGET) {
       const option = (field.options ?? []).find((one) => (typeof one === 'object' ? one?.value : one) === value);
       if (typeof option?.label === 'string') return option.label;
     }
@@ -205,10 +206,10 @@ export function registerHistory(CMS, config) {
   // A revision's fields, each under its labels and those of what holds it, in the form's order, as
   // the comparison shows a field alike on both sides, but a body as its Markdown: a form read-only,
   // as a deleted entry's last revision is shown (ADR 0077). What holds nothing of the file, a post's
-  // publish status and its publishing set, is left out.
+  // publish status, its publishing set and its coming versions, is left out.
   const drawValues = ({ fields, values }, parent) => {
     for (const row of compareForms({ fields, before: values, after: values })) {
-      if (row.field?.widget === PUBLISHING_WIDGET || row.field?.widget === PUBLISHED_WITH_WIDGET) continue;
+      if ([PUBLISHING_WIDGET, PUBLISHED_WITH_WIDGET, COMING_VERSIONS_WIDGET].includes(row.field?.widget)) continue;
       const section = made('section', 'konzilo-history-field', parent);
       section.dataset.kind = row.kind;
       made('h3', '', section, row.labels.join(' › '));
