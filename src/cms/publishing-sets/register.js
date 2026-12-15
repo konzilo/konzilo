@@ -29,6 +29,7 @@ import { readStatus } from '../publishing/status.js';
 import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
 import { refuseAtSave } from '../refusals.js';
 import { sourceOf } from '../source.js';
+import { isComingFolder } from '../../format/coming-version.js';
 import { othersOf, PUBLISHED_WITH } from '../../format/publishing-sets.js';
 import { postValues } from '../groups/values.js';
 import { memberNamed, membersShown, postsKnown } from './model.js';
@@ -134,7 +135,9 @@ export function registerPublishingSets(CMS, config) {
     const reading = known === undefined;
     const { posts, others } = known ?? { posts: new Map(), others: [] };
     // A saved post whose form says published has most often gone out, and is then offered nothing.
-    if (reading && id && postValues(entry?.get('data')).status === 'published') return h('div', { className: 'konzilo-published-with', ...busyWhile(true) }, readingLine(say('publishedWith.reading'), { style: QUIET, room: say('publishedWith.free') }));
+    // A coming version's form that says published has not: once one has gone out, its form is its
+    // post's, and locked.
+    if (reading && id && !isComingFolder(entry?.get('collection')) && postValues(entry?.get('data')).status === 'published') return h('div', { className: 'konzilo-published-with', ...busyWhile(true) }, readingLine(say('publishedWith.reading'), { style: QUIET, room: say('publishedWith.free') }));
     if (posts.get(id)?.wentOut) return h('p', { style: QUIET, 'data-free': '' }, say('publishedWith.free'));
     const changes = changesIn(value);
     const members = membersShown({ others, ...changes, posts });

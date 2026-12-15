@@ -200,9 +200,6 @@ describe('a coming version\'s form, in Compose', () => {
         }
         await wanted.scrollIntoViewIfNeeded();
       };
-      // The form once it stands still under the pointer: its field that reads the publishing set
-      // has read.
-      const settled = () => status.locator('.konzilo-published-with:not([aria-busy])').waitFor({ timeout: WITHIN });
 
       try {
         await page.evaluate(([key, user]) => localStorage.setItem(key, user), [USER, signedIn]);
@@ -246,7 +243,6 @@ describe('a coming version\'s form, in Compose', () => {
         await count.filter({ hasText: '1 problem on the page' }).waitFor({ timeout: WITHIN });
 
         // A draft saves, with the problem on its page, and names its post in its file.
-        await settled();
         await name(page).fill(`Coming in ${engine}, saved`);
         await save().click();
         const draft = frontMatterOf(await fileOnce(path, (fields) => fields.title === `Coming in ${engine}, saved`));
@@ -264,7 +260,6 @@ describe('a coming version\'s form, in Compose', () => {
         await page.waitForFunction((words) => [...document.querySelectorAll('input')].some((input) => input.value === words), `Coming in ${engine}, saved`, { timeout: WITHIN });
         await notice.getByText(`This is a coming version of ‘${post.title}’.`).waitFor({ timeout: WITHIN });
         await count.filter({ hasText: '1 problem on the page' }).waitFor({ timeout: WITHIN });
-        await settled();
 
         // Published, it is stopped while its page has the problem, in the words of ADR 0097.
         await page.getByRole('radio', { name: 'Published' }).click();
@@ -278,7 +273,6 @@ describe('a coming version\'s form, in Compose', () => {
         await field.locator('.konzilo-body-source').fill('Now it is right.');
         await count.waitFor({ state: 'hidden', timeout: WITHIN });
         await status.scrollIntoViewIfNeeded();
-        await settled();
         await page.getByRole('radio', { name: 'Scheduled' }).click();
         await moment.fill(shown);
         await isStopped(`‘${otherTitle}’, another coming version of this post, is scheduled for the same moment, and only one of them can replace the post then. Change the moment of one of them.`);

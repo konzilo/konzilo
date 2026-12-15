@@ -391,7 +391,7 @@ describe('the field Published with', () => {
     const field = { get: (key) => ({ types: [{ name: 'article', label: 'Article' }, { name: 'page', label: 'Page' }] })[key] };
     const entry = (data = {}) => entryOf({ id, collection, data });
     return {
-      draw: () => draw(() => react.createElement(widgets[PUBLISHED_WITH_WIDGET], { value: '', onChange: () => {}, entry: entry({ status: 'draft' }), field, forID: 'set' })),
+      draw: (data = { status: 'draft' }) => draw(() => react.createElement(widgets[PUBLISHED_WITH_WIDGET], { value: '', onChange: () => {}, entry: entry(data), field, forID: 'set' })),
       atSave: async (data) => { for (const { name, handler } of listeners) if (name === 'preSave') await handler({ entry: entry(data) }); },
     };
   }
@@ -412,6 +412,21 @@ describe('the field Published with', () => {
     const tree = await publishedWith('cccccccccccc', 'articles-coming').draw();
     const options = find(tree, (element) => element.type === 'option').map(textOf);
     assert.deepEqual(options, ['Choose a post', 'A draft (Article)', 'Coming version of ‘Terms’ (Page)', 'The press release (Article)']);
+  });
+
+  // A post's form that says published has most often gone out, and is then offered nothing; a
+  // coming version's has not, since one that has gone out is its post, whose form is locked: while
+  // the field reads, Published chosen in its form moves nothing.
+  test('stands while it reads in a coming version\'s form set to published as in its draft\'s, and in a post\'s as in one that has gone out', async () => {
+    globalThis.fetch = () => new Promise(() => {});
+    const drawn = async (collection, status) => {
+      const tree = await publishedWith('cccccccccccc', collection).draw({ 'group-status': { status } });
+      return { selects: find(tree, (element) => element.type === 'select').length, lines: lines(tree) };
+    };
+    const draft = await drawn('articles-coming', 'draft');
+    assert.equal(draft.selects, 1, 'its picker, switched off');
+    assert.deepEqual(await drawn('articles-coming', 'published'), draft);
+    assert.equal((await drawn('articles', 'published')).selects, 0);
   });
 
   test('names a coming version among a post\'s set by its post\'s title, as one, leading to its own form', async () => {
