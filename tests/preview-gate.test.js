@@ -1625,7 +1625,7 @@ describe('the preview\'s gate', () => {
       assert.ok(shownText(region).trim().startsWith(text('sv', 'previewTab.toolbar.versionDraft')), shownText(region));
       assert.equal(region.querySelector('.says').dataset.tone, 'draft');
       assert.equal(region.querySelector('a.edit').href, `${ADMIN}/#/collections/articles-coming/entries/cccccccccccc`);
-      assert.deepEqual([...region.querySelectorAll('.coming ul a')].map((link) => link.getAttribute('aria-current')), [null, 'true']);
+      assert.deepEqual([...region.querySelectorAll('.coming ul a')].map((link) => link.getAttribute('aria-current')), [null, 'page']);
       const without = region.querySelector('a.without');
       assert.equal(without.textContent, text('sv', 'previewTab.toolbar.comingOff'));
       assert.equal(without.getAttribute('href'), '/a-page/');

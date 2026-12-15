@@ -194,6 +194,16 @@ describe('a coming version in the runs', () => {
     assert.deepEqual(preview.at('/offer/').coming.map(({ shown }) => shown), [false, false], 'and a second draft is on nowhere');
   });
 
+  test('says of a coming version its publishing set holds back which member holds it, as of a post', async () => {
+    files[VERSION] = version({ status: 'scheduled', moment: AHEAD });
+    files['articles/bbbbbbbbbbbb.md'] = sourcePost({ title: 'The press release', slug: 'press', status: 'draft', date: PUBLISHED }, 'Words.');
+    files['publishing-sets.json'] = JSON.stringify({ sets: [{ members: [{ post: 'cccccccccccc' }, { post: 'bbbbbbbbbbbb' }] }] });
+    const preview = runner();
+    await preview.refresh();
+    const [listed] = preview.at('/offer/').coming;
+    assert.deepEqual(listed.heldBy && { file: listed.heldBy.file, title: listed.heldBy.title, why: listed.heldBy.why }, { file: 'articles/bbbbbbbbbbbb.md', title: 'The press release', why: 'draft' });
+  });
+
   test('lists no coming version that has gone out now, which is the post: its page is then the post\'s own, and one still to come stays listed', async () => {
     files[VERSION] = version({ status: 'published' });
     files[SECOND] = version({ title: 'The offer, closed', status: 'scheduled', moment: AHEAD });

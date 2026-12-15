@@ -317,8 +317,9 @@ export function previewRunner({ site: described, source, content, adminHost = nu
 
   // Each post's coming versions now, by the post's source file, in their order: { file, title,
   // status, at }, the title the version's own, the status as a page shows a post's, and the moment
-  // one waits for, with `assumed` and `untimed` as a post has them. One that has gone out now is
-  // its post, and no coming version of it any more.
+  // one waits for, with `assumed` and `untimed` as a post has them, and `heldBy` where its
+  // publishing set holds it back (ADR 0084). One that has gone out now is its post, and no coming
+  // version of it any more.
   const comingNow = () => {
     const waiting = waitingNow();
     const byPost = new Map();
@@ -327,7 +328,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       if (post === null) continue;
       const waits = waiting.get(version.file) ?? {};
       const status = statusOf(version.status, waits.at ?? null, waits.untimed);
-      byPost.set(post, [...(byPost.get(post) ?? []), { file: version.file, title: version.title, status, at: status === SCHEDULED ? waits.at ?? null : null, ...(status === SCHEDULED && waits.assumed ? { assumed: true } : {}), ...(status === SCHEDULED && waits.untimed ? { untimed: true } : {}) }]);
+      byPost.set(post, [...(byPost.get(post) ?? []), { file: version.file, title: version.title, status, at: status === SCHEDULED ? waits.at ?? null : null, ...(status === SCHEDULED && waits.assumed ? { assumed: true } : {}), ...(status === SCHEDULED && waits.untimed ? { untimed: true } : {}), ...(version.heldBy ? { heldBy: version.heldBy } : {}) }]);
     }
     for (const listed of byPost.values()) listed.sort(inOrder);
     return byPost;

@@ -14,8 +14,9 @@
 // told another tab's. A new tab starts at now, but for one opened at a moment its address names.
 //
 // On a post's page it lists the post's coming versions (ADR 0098), each a link to the page with
-// that version: a scheduled one by its moment, a draft by its own title. A page shown with a coming
-// version says which, with its status, and leads to that version's form. The version asked for is
+// that version: a scheduled one by its moment, any other by its status and its own title, and
+// links that would still read alike numbered. A page shown with a coming version says which, with
+// its status, or what holds it back, and leads to that version's form. The version asked for is
 // the page's, by its address, and not the tab's: the address goes on naming it, and a link on the
 // page leads on without it.
 
@@ -88,6 +89,12 @@ export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ 
     const words = tone === SCHEDULED && !shown.at ? 'previewTab.toolbar.versionWaits' : tone === SCHEDULED && shown.assumed ? 'previewTab.toolbar.versionScheduledAssumed' : VERSION_STATUSES[tone];
     says = text(language, words, { moment: MOMENT_PLACE });
     waitsFor = tone === SCHEDULED ? shown.at ?? null : null;
+    // One its publishing set holds back, with the member that holds it and why, as a post (ADR 0084).
+    if (shown.heldBy) {
+      const held = heldOf(shown.heldBy, language);
+      says = text(language, 'previewTab.toolbar.versionHeld', { held: held.says });
+      waitsFor = held.at;
+    }
     link = { href: entryOf(adminOrigin, shown.file), text: text(language, 'previewTab.toolbar.editPost') };
   } else if (about?.kind === 'post') {
     tone = Object.hasOwn(STATUSES, about.status) ? about.status : DRAFT;
@@ -97,12 +104,7 @@ export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ 
     waitsFor = tone === SCHEDULED ? about.at ?? null : null;
     // A member its publishing set holds back, with the member that holds it and why (ADR 0084), a
     // coming version named by its post's title, as one (ADR 0098).
-    if (about.heldBy) {
-      const holder = text(language, holderWords(about.heldBy), { title: about.heldBy.title });
-      const key = heldWords(about.heldBy);
-      says = text(language, key, { holder, at: MOMENT_PLACE });
-      waitsFor = key === 'publishing.heldMoment' ? about.heldBy.at : null;
-    }
+    if (about.heldBy) ({ says, at: waitsFor } = heldOf(about.heldBy, language));
     link = { href: entryOf(adminOrigin, about.file), text: text(language, 'previewTab.toolbar.editPost') };
   } else if (about?.kind === 'term') {
     says = text(language, 'previewTab.toolbar.term', { name: about.title });
@@ -127,7 +129,7 @@ export function toolbarOf({ about, writes, language, adminOrigin, timeline = [{ 
     waitingLabel: text(language, 'previewTab.toolbar.waiting'),
     waiting: waiting.map(({ title, triggers, versionOf }) => text(language, versionOf === undefined ? 'previewTab.toolbar.waitsFor' : 'previewTab.toolbar.versionWaitsFor', { post: title, triggers: waitedFor(triggers, language, WAITED_MOMENT) })),
     versionsLabel: text(language, 'previewTab.toolbar.coming'),
-    versions: about?.kind === 'post' ? (about.coming ?? []).map((one) => ({ href: postPageAddress(one.file), ...versionLabel(one, language), current: one.shown === true })) : [],
+    versions: about?.kind === 'post' ? apart((about.coming ?? []).map((one) => ({ href: postPageAddress(one.file), ...versionLabel(one, language), current: one.shown === true })), language) : [],
     without: coming !== null && path !== null && isComingFolder(coming.split('/')[0]) ? { href: path, text: text(language, 'previewTab.toolbar.comingOff') } : null,
     chosen: momentKey(moment),
     asked,
@@ -146,14 +148,33 @@ function goingOut({ title, assumed, versionOf }, language) {
   return assumed ? text(language, 'previewTab.toolbar.assumed', { post: named }) : named;
 }
 
+// What a member its publishing set holds back says, `heldBy` as the intake reports it (ADR 0084):
+// { says, at }, why it is held, naming the member that holds it, a coming version by its post's
+// title, as one (ADR 0098), with `{moment}` where the moment it goes out goes, `at`, or null.
+function heldOf(heldBy, language) {
+  const holder = text(language, holderWords(heldBy), { title: heldBy.title });
+  const key = heldWords(heldBy);
+  return { says: text(language, key, { holder, at: MOMENT_PLACE }), at: key === 'publishing.heldMoment' ? heldBy.at : null };
+}
+
 // A coming version as its post's page lists it, { label, at }: a scheduled one by its moment,
-// `{moment}` in its label, which the page fills in from `at`; one that waits for triggers nothing
-// known tells the moment of by that; a draft by its own title, which tells one draft from another;
-// and one set to published by that.
+// `{moment}` in its label, which the page fills in from `at`; and one that waits for triggers
+// nothing known tells the moment of, one set to published and a draft by that and by its own
+// title, which tells one from another.
 function versionLabel({ status, at, title }, language) {
-  if (status === SCHEDULED) return at ? { label: MOMENT_PLACE, at } : { label: text(language, 'previewTab.toolbar.comingWaits'), at: null };
-  if (status === PUBLISHED) return { label: text(language, 'previewTab.toolbar.published'), at: null };
-  return { label: text(language, 'previewTab.toolbar.comingDraft', { title }), at: null };
+  if (status === SCHEDULED && at) return { label: MOMENT_PLACE, at };
+  const words = status === SCHEDULED ? 'previewTab.toolbar.comingWaits' : status === PUBLISHED ? 'previewTab.toolbar.comingPublished' : 'previewTab.toolbar.comingDraft';
+  return { label: text(language, words, { title }), at: null };
+}
+
+// The links of `versions` with each that would read as another does, by its label and its moment,
+// numbered by its place among them, so that no two links that lead apart read alike (WCAG 2.4.4).
+function apart(versions, language) {
+  const alike = Map.groupBy(versions, ({ label, at }) => `${label}\n${at ?? ''}`);
+  return versions.map((one) => {
+    const same = alike.get(`${one.label}\n${one.at ?? ''}`);
+    return same.length < 2 ? one : { ...one, label: text(language, 'previewTab.toolbar.comingNumbered', { label: one.label, number: same.indexOf(one) + 1 }) };
+  });
 }
 
 // The rows of a dataset that go out at a moment, as the timeline lists them after its posts: the
@@ -264,7 +285,7 @@ select { max-width: 12rem; margin: 0; padding: 2px 4px; border: 1px solid #64748
 .coming { flex-basis: 100%; max-width: 32rem; padding: 0 0 4px 36px; font-size: 13px; }
 .coming ul { margin: 2px 0 0; padding-left: 18px; }
 .coming a { white-space: normal; }
-.coming a[aria-current="true"] { font-weight: 700; }
+.coming a[aria-current="page"] { font-weight: 700; }
 .tab { display: grid; place-items: center; width: 24px; height: 48px; background: #1e293b; box-shadow: 0 4px 16px rgb(0 0 0 / 0.35); cursor: pointer; }
 .tab[data-edge="left"] { border-radius: 0 8px 8px 0; }
 .tab[data-edge="right"] { border-radius: 8px 0 0 8px; }
@@ -317,7 +338,7 @@ select { max-width: 12rem; margin: 0; padding: 2px 4px; border: 1px solid #64748
   // the reader's own form and time zone, named, the one the page is shown with marked as the
   // current one; and, where one was asked for, the way back to the page without it.
   if (given.versions.length > 0) {
-    const entry = ({ href, label, at, current }) => make('a', { href, draggable: 'false', ...(current ? { 'aria-current': 'true' } : {}) }, at === null ? label : label.replace('{moment}', new Date(at).toLocaleString(given.language, MOMENT)));
+    const entry = ({ href, label, at, current }) => make('a', { href, draggable: 'false', ...(current ? { 'aria-current': 'page' } : {}) }, at === null ? label : label.replace('{moment}', new Date(at).toLocaleString(given.language, MOMENT)));
     bar.append(make('div', { class: 'coming' },
       make('span', { id: 'coming' }, given.versionsLabel),
       make('ul', { 'aria-labelledby': 'coming' }, ...given.versions.map((one) => make('li', {}, entry(one)))),

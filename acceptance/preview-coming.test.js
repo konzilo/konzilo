@@ -174,7 +174,7 @@ describe('a coming version in the live preview', () => {
     describe(`in ${engine}`, () => {
       const of = OF[engine];
       const entries = [[of.shownAt, null], [`Draft: ‘${of.draftTitle}’`, null], [`Draft: ‘${of.secondTitle}’`, null]];
-      const current = (at) => entries.map(([words], index) => [words, index === at ? 'true' : null]);
+      const current = (at) => entries.map(([words], index) => [words, index === at ? 'page' : null]);
 
       test('a Reviewer reads the post as published at now, a scheduled coming version at its moment and a draft by choosing it, and is led to no form', { timeout: 600_000 }, async () => {
         const browser = await ENGINES[engine].launch();
