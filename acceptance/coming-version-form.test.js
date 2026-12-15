@@ -6,11 +6,12 @@
 // *Scheduled* stopped at a moment another coming version of the same post has, naming the other;
 // the source file a Save writes, which names its post and holds its date and its moment apart, and
 // with the choice to date the post by the moment on, the choice and no date, the date's field
-// taking nothing; the form and its post's form open in two tabs, each saving; and a legal page's
-// coming version, which an Editor opens to read alone. On the site in two languages the suites
-// share, in Sveltia on its test repository, the form holds both languages, each with its own
-// status: in the engines that keep the test repository's files in the browser's own file system,
-// where a coming version can be put before the editor starts.
+// taking nothing; the form and its post's form open in two tabs, each saving; the scheduled coming
+// version of the core's demo content, as the seed wrote it, whose form holds its moment (ADR 0025);
+// and a legal page's coming version, which an Editor opens to read alone. On the site in two
+// languages the suites share, in Sveltia on its test repository, the form holds both languages,
+// each with its own status: in the engines that keep the test repository's files in the browser's
+// own file system, where a coming version can be put before the editor starts.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -42,6 +43,8 @@ const OF = Object.fromEntries(Object.keys(ENGINES).map((engine, index) => [engin
   ownMoment: `2999-0${index + 1}-02T09:00:00Z`,
 }]));
 const LEGAL_VERSION = 'c01111191e9a';
+// The page of the core's demo content that has a scheduled coming version there (ADR 0025).
+const DEMO_PAGE = 'Early lanterns and the library';
 
 // Each group of the editor's list of collections, with the names of the collections it holds.
 const groupsOf = (page) => page.getByRole('tree', { name: /^collection list$/i }).evaluate((tree) => [...tree.querySelectorAll('[role="group"]')]
@@ -54,6 +57,9 @@ describe('a coming version\'s form, in Compose', () => {
   // The published post the coming versions are of, and a page an Admin chose as a legal page.
   let post;
   let legalPage;
+  // The scheduled coming version the seed made of the core's demo content: { id, moment, date },
+  // as its source file holds them.
+  let demo;
 
   const get = async (url, init) => {
     try {
@@ -120,6 +126,15 @@ describe('a coming version\'s form, in Compose', () => {
       await saveAs('ebba', `articles-coming/${version}.md`, withFields(file, { versionOf: post.id, title: `Coming in ${engine}`, status: 'draft', date: undefined }, `\n${REFUSED}\n`));
       await saveAs('ebba', `articles-coming/${other}.md`, withFields(file, { versionOf: post.id, title: otherTitle, status: 'scheduled', moment, date: undefined }));
     }
+
+    // The demo content's own coming versions of two pages, as the seed wrote them, of which one is
+    // scheduled, for a moment thirty days after the seeding.
+    for (const { name, path } of await api(`${repository()}/contents/pages-coming`)) {
+      const fields = frontMatterOf(await textOf(path));
+      if (fields.status === 'scheduled') demo = { id: name.replace(/\.md$/, ''), title: fields.title, moment: new Date(fields.moment).toISOString(), date: new Date(fields.date).toISOString() };
+    }
+    assert.equal(demo?.title, DEMO_PAGE, 'the demo content holds a scheduled coming version of the page');
+    assert.ok(new Date(demo.moment).getTime() > Date.now() + 29 * 86_400_000, `${demo.moment} is a month ahead`);
 
     // A page an Admin chooses as a legal page, and an Admin's coming version of it.
     const [page] = (await api(`${repository()}/contents/pages`)).filter(({ name }) => name.endsWith('.md'));
@@ -320,6 +335,24 @@ describe('a coming version\'s form, in Compose', () => {
         } finally {
           await second.close();
         }
+
+        // The scheduled coming version of the demo content, which the seed wrote and no form has
+        // saved: its form says which page it is of, is scheduled, and holds its moment, apart from
+        // the page's date.
+        await go(page, `#/collections/pages-coming/entries/${demo.id}`);
+        await notice.getByText(`This is a coming version of ‘${DEMO_PAGE}’.`).waitFor({ timeout: WITHIN });
+        // The field as it stands at each look, since Sveltia may draw the form anew meanwhile.
+        await page.waitForFunction((held) => document.querySelector('[data-key-path="group-status.moment"] input[type="datetime-local"]')?.value === held, demo.moment.slice(0, 16), { timeout: WITHIN }).catch(() => {});
+        assert.equal(await moment.inputValue(), demo.moment.slice(0, 16), 'the moment its file holds, thirty days after the seeding');
+        assert.equal(await page.getByRole('radio', { name: 'Scheduled' }).isChecked(), true);
+        assert.equal(await date.inputValue(), demo.date.slice(0, 16), 'the date the page keeps');
+        assert.equal(await choice.isChecked(), false);
+        // A page's first field is its title.
+        const title = page.locator('section.field[data-key-path="group-name"] input').first();
+        assert.equal(await title.inputValue(), DEMO_PAGE);
+        assert.equal(await title.isEditable(), true, 'an Editor\'s to change');
+        await go(page, '#/collections/pages');
+        await title.waitFor({ state: 'detached', timeout: WITHIN });
 
         // A legal page's coming version opens to read alone for an Editor, with no Save.
         await go(page, `#/collections/pages-coming/entries/${LEGAL_VERSION}`);
