@@ -57,16 +57,17 @@ const HINT = 'A share link lets someone without an account read this post as it 
 // The service and Forgejo, which answer nothing until `answer()` is called: the publish status with
 // `status`, the file of publishing sets with `sets`, or as a source that holds none, and a post's
 // share links with `shares`, or, where that is a number, with that status, 403 as for a legal page
-// asked for by an Editor.
-function heldBack({ status = STATUS, sets = null, shares = NO_SHARES } = {}) {
+// asked for by an Editor. A link asked for is answered with `made`, { status, body }.
+function heldBack({ status = STATUS, sets = null, shares = NO_SHARES, made = { status: 404, body: {} } } = {}) {
   let answer;
   const answered = new Promise((go) => {
     answer = go;
   });
   const json = (body, code = 200) => ({ ok: code < 400, status: code, json: async () => body });
   const file = sets === null ? [] : [{ name: 'publishing-sets.json', type: 'file' }];
-  globalThis.fetch = async (address) => {
+  globalThis.fetch = async (address, init) => {
     await answered;
+    if (address === '/_konzilo/shares' && init?.method === 'POST') return json(made.body, made.status);
     if (address === '/_konzilo/status') return status === null ? json({}, 502) : json(status);
     if (address.startsWith('/_konzilo/shares?post=')) return typeof shares === 'number' ? json({ adminOnly: shares === 403 }, shares) : json(shares);
     if (address.startsWith(`${FORGEJO}/repos/site/source/contents?`)) return json(file);
@@ -91,11 +92,11 @@ function publishedWith(id, status) {
 }
 
 // The field *Share links* of a post's form, drawn anew.
-function shareLinks(id, status) {
+function shareLinks(id, status, collection) {
   const { react, draw } = aReact();
   globalThis.__SVELTIA_CMS_REACT__ = react;
   const field = { get: () => undefined };
-  const Field = () => react.createElement(sharesField(), { entry: entryOf(id, status), field, forID: 'shares' });
+  const Field = () => react.createElement(sharesField(), { entry: entryOf(id, status, collection), field, forID: 'shares' });
   return { draw: () => draw(Field) };
 }
 
@@ -293,6 +294,54 @@ test('Share links of a new post and of a published one wait for no reading', asy
     assert.deepEqual(lines(tree), [line]);
     assert.deepEqual([reading(tree), busy(tree), rooms(tree)], [[], [], []]);
   }
+});
+
+// A coming version is shared until it goes out, whatever its status (ADR 0098).
+test('Share links in a coming version\'s form stands whatever the version\'s status, keeps the room of a coming version\'s hint while it reads, and says what its link shows', async () => {
+  const VERSION_HINT = 'A share link lets someone without an account read this coming version as it was last saved, in its post’s place on the published site, for 3 days, until it is revoked, or until the version goes out.';
+  for (const status of ['draft', 'published']) {
+    const service = heldBack();
+    const field = shareLinks(`the-version-${status}`, status, 'articles-coming');
+    const first = await field.draw();
+    assert.deepEqual(reading(first), [{ says: 'Reading the share links…', room: VERSION_HINT }]);
+    assert.deepEqual(busy(first), ['true']);
+    service.answer();
+    const read = await field.draw();
+    assert.deepEqual(lines(read), [VERSION_HINT, 'No share links yet.']);
+    assert.deepEqual(controls(read).filter((one) => one.type === 'button').map((one) => [one.props.disabled, textOf(one)]), [[false, 'Make a share link']]);
+  }
+  heldBack();
+  assert.deepEqual(lines(await shareLinks('', 'draft', 'articles-coming').draw()), ['Save the coming version before you share it.']);
+});
+
+test('Share links in a coming version\'s form says of an ended link that the version went out, and of one not built that it is built at the version\'s next save', async () => {
+  const link = { id: 'a-link', kind: 'open', state: 'open', path: 'articles-coming/the-version.md', endsAt: '2026-12-18T09:00:00Z', madeBy: 'anna', madeAt: '2026-12-15T09:00:00Z', language: null, buildFailed: true };
+  const out = { ...link, id: 'another', state: 'published', buildFailed: false, publishedAt: '2026-12-16T09:00:00Z' };
+  heldBack({ shares: { ...NO_SHARES, shares: [link, out] } }).answer();
+  const field = shareLinks('the-version', 'scheduled', 'articles-coming');
+  await field.draw();
+  const read = await field.draw();
+  const rows = find(read, (element) => element.type === 'li' && element.props['data-share'] !== undefined).map(textOf);
+  assert.equal(rows.length, 2);
+  assert.match(rows[0], /Its page could not be built, and is built again when the coming version is next saved\./);
+  assert.match(rows[1], /^Ended when the version went out/);
+});
+
+test('Share links says why no link was made: in a coming version\'s form that its post is not published, that its post is gone or that it has gone out, and in any form that the address is none', async () => {
+  const refused = async (collection, body, status = 409) => {
+    heldBack({ made: { status, body } }).answer();
+    const field = shareLinks(`the-one-${JSON.stringify(body)}`, 'draft', collection);
+    await field.draw();
+    const [make] = controls(await field.draw()).filter((one) => one.type === 'button');
+    await make.props.onClick();
+    return find(await field.draw(), (element) => element.props.role === 'alert').map(textOf);
+  };
+  assert.deepEqual(await refused('articles-coming', { postUnpublished: true }), ['A share link shows a coming version in its post’s place on the site, so this one cannot be shared while its post is not published.']);
+  assert.deepEqual(await refused('articles-coming', { noPost: true }), ['Its post is no longer there, so this coming version cannot be shared.']);
+  assert.deepEqual(await refused('articles-coming', { published: true }), ['This coming version has gone out, so it is shared by its post’s address on the site.']);
+  assert.deepEqual(await refused('articles', { published: true }), ['A published post is shared by its address on the site.']);
+  assert.deepEqual(await refused('articles', { address: 'not-email' }, 400), ['Type one e-mail address for the personal link.']);
+  assert.deepEqual(await refused('articles', { kindOff: true }), ['This server does not allow that kind of share link.']);
 });
 
 // A report's status as the service gives it, with the article's, which is another form's.

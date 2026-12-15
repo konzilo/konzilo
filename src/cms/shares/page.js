@@ -1,5 +1,6 @@
 // The *Share links* page (ADR 0032): every share link of the site, open, and ended while its record
-// is kept, the latest made first, each with its post by title, which leads to the post's form, its
+// is kept, the latest made first, each with its post by title, which leads to the post's form, a
+// coming version's link named as a coming version of its post (ADR 0098), its
 // kind, who made it and when, a personal link's recipient and when each browser opened it, and when
 // it ends or how it ended; filtered by kind, where the server allows both, by maker and by open or
 // ended; and any open link revoked, a removed colleague's among them. Where the server allows no
@@ -10,7 +11,7 @@
 import { CELL as PLAIN_CELL, heldBack, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
-import { kindChoices, kindShown, madeShown, makersOf, openingsShown, readSiteShares, recipientShown, revokeShare, shareEndShown, shareFormOf, sharesFiltered } from './client.js';
+import { kindChoices, kindShown, madeShown, makersOf, openingsShown, postShown, readSiteShares, recipientShown, revokeShare, shareEndShown, shareFormOf, sharesFiltered } from './client.js';
 
 const TABLE = { ...TEXT, borderCollapse: 'collapse', width: '100%' };
 const CAPTION = { fontWeight: 600, textAlign: 'start', marginBottom: 8 };
@@ -35,11 +36,10 @@ function Filter({ id, label, value, choices, onChange }) {
 }
 
 // A link's post, by its title, else its ID, and its language on a site in several, leading to its
-// form.
+// form; a coming version's link as a coming version of its post, leading to the version's form.
 function PostShown({ share }) {
   const { createElement: h } = react();
-  const title = share.title ?? share.post;
-  return h('a', { href: shareFormOf(share) }, share.language ? say('shares.pageInLanguage', { title, language: share.language }) : title);
+  return h('a', { href: shareFormOf(share) }, postShown(share));
 }
 
 function Links({ shares, busy, onRevoke }) {

@@ -5,10 +5,14 @@
 // e-mail address, which the service mails there, where the site sends mail, and revokes one; a
 // legal page's links are an Admin's alone, and an Editor is told so in place of them. Until it has
 // read a saved post's links it stands as for a post with none yet, saying that it reads, with its
-// controls switched off (reading.js), so that nothing under it in the form moves. It is React,
+// controls switched off (reading.js), so that nothing under it in the form moves. In a coming
+// version's form (ADR 0098) it is offered whatever the version's status, makes its links for the
+// version's own files, and says that a link shows the version in its post's place until the
+// version goes out. It is React,
 // since that is what Sveltia takes, with its styles on its elements, and it writes nothing: it
 // never calls its owner's `onChange`, so it leaves nothing in a post's file.
 
+import { isComingFolder } from '../../format/coming-version.js';
 import { signedInCredential } from '../credential.js';
 import { postValues } from '../groups/values.js';
 import { say } from '../interface-language.js';
@@ -38,6 +42,9 @@ const kindAmong = (chosen, kinds, personal) => {
 };
 
 const PROBLEMS = { adminOnly: 'shares.adminOnly', published: 'shares.publishedPost', kindOff: 'shares.kindOff', notEmail: 'shares.notEmail', mailOff: 'shares.noMail', mailFailed: 'shares.mailFailed', failed: 'shares.failed' };
+// Why no link was made in a coming version's form, where the reason is its own: the version has
+// gone out, its post is not published, or its post is not there.
+const VERSION_PROBLEMS = { ...PROBLEMS, published: 'shares.versionOut', postUnpublished: 'shares.postUnpublished', noPost: 'shares.noPost' };
 
 export function sharesField({ credential = signedInCredential } = {}) {
   return function KonziloShares({ entry, field, forID }) {
@@ -46,6 +53,9 @@ export function sharesField({ credential = signedInCredential } = {}) {
     const collection = entry?.get('collection');
     const languages = plain(field?.get('languages')) ?? [];
     const { status = '' } = postValues(entry?.get('data'));
+    // A coming version's form, by the collection it is in.
+    const version = isComingFolder(collection);
+    const problems = version ? VERSION_PROBLEMS : PROBLEMS;
     // What the post's form last read, which one drawn anew shows at once (reading.js): the service's
     // answer, or that a legal page's links are an Admin's alone.
     const kept = `${SHARES_WIDGET} ${collection}/${id}`;
@@ -66,8 +76,9 @@ export function sharesField({ credential = signedInCredential } = {}) {
     const [reading, setReading] = useState(last === undefined);
 
     const answered = (answer) => {
-      if (answer === null || answer.failed || answer.adminOnly || answer.published) {
-        setProblem(PROBLEMS[Object.keys(answer ?? { failed: true }).find((key) => PROBLEMS[key])] ?? PROBLEMS.failed);
+      const why = Object.keys(answer ?? { failed: true }).find((key) => answer?.[key] === true && problems[key]);
+      if (answer === null || why !== undefined) {
+        setProblem(problems[why] ?? problems.failed);
         return false;
       }
       setProblem(null);
@@ -90,8 +101,8 @@ export function sharesField({ credential = signedInCredential } = {}) {
       if (id) void load();
     }, [id]);
 
-    if (!id) return h('p', { style: TEXT }, say('shares.notSaved'));
-    if (!sharingOffered(status)) return h('p', { style: QUIET }, say('shares.publishedPost'));
+    if (!id) return h('p', { style: TEXT }, version ? say('shares.versionNotSaved') : say('shares.notSaved'));
+    if (!sharingOffered(status, collection)) return h('p', { style: QUIET }, say('shares.publishedPost'));
 
     const act = async (work) => {
       setBusy(true);
@@ -126,19 +137,19 @@ export function sharesField({ credential = signedInCredential } = {}) {
     // Nothing can be made where the server allows personal links alone and the site sends no mail.
     const makes = kindsOffered(kinds, personal).length > 0;
     return h('div', { className: 'konzilo-shares', id: forID, ...busyWhile(reading) },
-      reading ? readingLine(say('shares.reading'), { style: QUIET, room: usualHint() }) : typeof days === 'number' ? h('p', { style: QUIET }, sharesHint(days)) : null,
+      reading ? readingLine(say('shares.reading'), { style: QUIET, room: usualHint({ version }) }) : typeof days === 'number' ? h('p', { style: QUIET }, sharesHint(days, { version })) : null,
       problem ? h('p', { role: 'alert', style: { ...TEXT, color: '#cf222e' } }, say(problem)) : null,
       made?.address ? h('div', { style: MADE, 'data-share-made': '', role: 'status' },
         h('p', { style: TEXT }, say('shares.mailed', { address: made.address, ends: momentShown(made.endsAt) }))) : null,
       made?.link ? h('div', { style: MADE, 'data-share-made': '' },
-        h('p', { style: TEXT }, say('shares.made', { ends: momentShown(made.endsAt) })),
+        h('p', { style: TEXT }, version ? say('shares.versionMade', { ends: momentShown(made.endsAt) }) : say('shares.made', { ends: momentShown(made.endsAt) })),
         h('div', { style: ROW },
           h('input', { type: 'text', readOnly: true, value: made.link, 'aria-label': say('shares.linkLabel'), style: { flex: '1 1 20em', font: '13px/1.4 ui-monospace, monospace' }, onFocus: (event) => event.target.select() }),
           h('button', { type: 'button', style: BUTTON, onClick: copy }, copied ? say('shares.copied') : say('shares.copy')))) : null,
       reading ? roomOf(say('shares.none'), TEXT) : shares === undefined ? null : shares.length === 0 ? h('p', { style: TEXT }, say('shares.none')) : h('ul', { style: LIST },
         shares.map((share) => h('li', { key: share.id, style: ROW, 'data-share': share.state },
           h('span', null, shareShown(share)),
-          share.buildFailed ? h('span', { style: { color: '#cf222e' }, 'data-share-unbuilt': '' }, say('shares.notBuilt')) : null,
+          share.buildFailed ? h('span', { style: { color: '#cf222e' }, 'data-share-unbuilt': '' }, version ? say('shares.versionNotBuilt') : say('shares.notBuilt')) : null,
           share.state === 'open' ? h('button', { type: 'button', style: BUTTON, disabled: busy, onClick: () => revoke(share) }, say('shares.revoke')) : null,
           share.kind === 'personal' ? h('ul', { style: OPENINGS }, openingsShown(share).map((words, at) => h('li', { key: at, 'data-share-opening': '' }, words))) : null))),
       // A choice of kind only where the server allows both.

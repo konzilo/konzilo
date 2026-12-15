@@ -607,9 +607,9 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   const ARTICLE_FORM = ['name', 'status', 'shares', 'image', 'terms', 'headline', 'standfirst', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
   const PAGE_FORM = ['name', 'status', 'shares', 'parent', 'body', 'declared', 'teaser', 'seo', 'otherAddresses'];
   const OWN_FORM = ['name', 'status', 'shares', 'publishing', 'parent', 'body', 'declared', 'otherAddresses'];
-  // A coming version's form is its type's (ADR 0098), under what says which post it is a coming
-  // version of, and without the share links.
-  const comingForm = (form) => ['versionOf', ...form.filter((name) => name !== 'shares')];
+  // A coming version's form is its type's (ADR 0098), the share links among its fields
+  // (ADR 0032), under what says which post it is a coming version of.
+  const comingForm = (form) => ['versionOf', ...form];
 
   // `coming`: the form of the type's coming versions, in place of its posts'.
   const typeFields = (type, { coming = false } = {}) => {
