@@ -307,6 +307,22 @@ describe('the deleted posts, terms and image library entries', () => {
     assert.equal(body.more, false);
   }));
 
+  // Forgejo records who pushed a save a moment after it, and of some saves never. Until it has,
+  // a coming version whose file went in a save that reads as the version writer's is in no row,
+  // since it would stand there as an editor's deletion of what went out.
+  test('holds back a coming version that reads as gone out until Forgejo has recorded who pushed the save, and lists it only where that was not the version writer', withService({ source: (() => {
+    const source = coming();
+    source.feed = source.feed.filter(({ id }) => id !== 3 && id !== 6);
+    return source;
+  })() }, async ({ deleted, source }) => {
+    const listed = async () => (await deleted('ebba', { collection: 'articles-coming' })).body.deleted.map(({ path }) => path);
+    assert.deepEqual(await listed(), [version('6'), version('4'), version('1')], 'neither the two that went out nor the one an editor removed in the version writer\'s words');
+    // The feed records the two pushes late, under events newer than any it held.
+    const late = coming().feed;
+    source.feed.push({ ...late.find(({ id }) => id === 3), id: 8 }, { ...late.find(({ id }) => id === 6), id: 9 });
+    assert.deepEqual(await listed(), [version('6'), version('5'), version('4'), version('1')], 'the editor\'s own deletion, once its push is known');
+  }));
+
   // A legal page's coming version is an Admin's alone (ADR 0098), deleted too: an Editor is told
   // so of its row, by the mark the lock of its form carries.
   test('marks a deleted coming version of a legal page as an Admin\'s alone to an Editor, and to an Admin not at all', withService({ source: (() => {

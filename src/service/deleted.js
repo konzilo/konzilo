@@ -86,6 +86,10 @@ const becameOf = (said, path) => {
   return said.gone.includes(path) ? 'post' : null;
 };
 
+// What became of a coming version that keeps it out of every list of the deleted: it went out, or
+// reads as gone out while Forgejo has no record of who pushed the save that removed its file.
+const HELD_BACK = new Set(['out', 'unknown']);
+
 // `ask(path)`: Forgejo's answer for the source repository, by a credential that reads it, which
 // throws where Forgejo answers otherwise. `textAt(path, commit)`: a file as a commit left it, or
 // null. `saved(commits)`: the moment and account of each commit's push, { [sha]: { moment,
@@ -137,7 +141,10 @@ export function deletions({ ask, textAt, saved }) {
 
   // What became of each coming version among `removed`, each { path, commit, date, kind }, whose
   // file the version writer removed: a Map by path of `out` or `post`, as becameOf() says it. A
-  // commit that reads as the version writer's save is asked of Forgejo's record of its push, once.
+  // commit that reads as the version writer's save is asked of Forgejo's record of its push, once
+  // it has one. Until then one that reads as gone out is `unknown`, and is held back from every
+  // list, since Forgejo records a push a moment after it, and of some none at all: it would
+  // stand meanwhile as an editor's deletion of what is the post.
   const becameOfEach = async (removed) => {
     const { saves, writers } = learned;
     const told = removed.filter(({ kind, path, commit }) => kind === 'version' && becameOf(saves.get(commit), path) !== null);
@@ -145,7 +152,9 @@ export function deletions({ ask, textAt, saved }) {
     if (unknown.length > 0) {
       for (const [commit, { account }] of Object.entries(await saved(unknown))) if (account !== null) writers.set(commit, account.login === VERSION_WRITER);
     }
-    return new Map(told.filter(({ commit }) => writers.get(commit) === true).map(({ path, commit }) => [path, becameOf(saves.get(commit), path)]));
+    const known = told.filter(({ commit }) => writers.get(commit) === true).map(({ path, commit }) => [path, becameOf(saves.get(commit), path)]);
+    const unsettled = told.filter(({ commit, path }) => !writers.has(commit) && becameOf(saves.get(commit), path) === 'out').map(({ path }) => [path, 'unknown']);
+    return new Map([...known, ...unsettled]);
   };
 
   // The post a deleted coming version names, by its last revision `text`: { id, title, post }, `id`
@@ -184,7 +193,7 @@ export function deletions({ ask, textAt, saved }) {
       const change = changed.get(path);
       const kind = deletable(path);
       if (head === null || !change || change.parent === null || kind === null || (await pathsAt(head)).has(path)) return null;
-      if ((await becameOfEach([{ path, ...change, ...kind }])).get(path) === 'out') return null;
+      if (HELD_BACK.has((await becameOfEach([{ path, ...change, ...kind }])).get(path))) return null;
       return { path, ...kind };
     },
 
@@ -195,7 +204,8 @@ export function deletions({ ask, textAt, saved }) {
     // with it: a library entry's original, and a document library entry's cover, where the deletion
     // took each too. A coming version has `versionOf`, the post it names, as postOf() gives it, and
     // `withPost`, true, where the version writer removed it since its post was deleted; one that
-    // went out is left out.
+    // went out is left out, and so is one that reads as gone out while who pushed its removal is
+    // not known.
     async list({ page = 1, perPage, collection = null, deletable }) {
       await learn();
       const { head, changed } = learned;
@@ -208,7 +218,7 @@ export function deletions({ ask, textAt, saved }) {
         found.push({ path, ...kind, ...change });
       }
       const became = await becameOfEach(found);
-      const listed = found.filter(({ path }) => became.get(path) !== 'out');
+      const listed = found.filter(({ path }) => !HELD_BACK.has(became.get(path)));
       listed.sort((a, b) => b.order - a.order || (a.path < b.path ? -1 : 1));
       const shown = listed.slice((page - 1) * perPage, page * perPage);
       const pushes = await saved(shown.map(({ commit, date }) => ({ sha: commit, date })));
