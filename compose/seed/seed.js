@@ -22,7 +22,7 @@ import { dirname, join } from 'node:path';
 import { arrangement } from '../../src/arrangement.js';
 import { SIGN_IN_PATH } from '../../src/cms/preview/paths.js';
 import { demoContentOf } from '../../src/demo-content.js';
-import { demoSource } from '../../src/demo-source.js';
+import { DemoContentError, demoSource } from '../../src/demo-source.js';
 import { enrolSecondFactor, must } from '../../src/forgejo.js';
 import { FEED_READER } from '../../src/format/feed-post.js';
 import { sourceAccount } from '../../src/format/source-post.js';
@@ -153,6 +153,19 @@ const request = async (path, body, authorization, otp) => {
   return { status: answer.status, body: text && answer.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text };
 };
 
+// The demo content as source files. What it says that no source can be made of, such as a coming
+// version of a post it does not hold, stops the seed, with a line naming the file and what is wrong
+// with it (ADR 0025); a start once it is put right seeds the copy.
+function sourceOfDemoContent(description) {
+  try {
+    return demoSource(description, demoContentOf(SITE), { warn: (line) => console.log(`seed: ${line}`) });
+  } catch (error) {
+    if (!(error instanceof DemoContentError)) throw error;
+    console.error(`seed: the demo content cannot be seeded: ${error.message}`);
+    process.exit(1);
+  }
+}
+
 async function pushDemoContent(token) {
   const folder = mkdtempSync(join(tmpdir(), 'source-'));
   const git = (...args) => execFileSync('git', args, {
@@ -169,7 +182,7 @@ async function pushDemoContent(token) {
   // The demo content's bodies are copied as they are, so the seed reads none.
   const description = readSiteDescriptionWithoutTakenComponents(`${SITE}/site-description.json`);
   // A mark of a publishing set the seed reads as none it says, naming the post (ADR 0025).
-  for (const { path, content } of demoSource(description, demoContentOf(SITE), { warn: (line) => console.log(`seed: ${line}`) })) {
+  for (const { path, content } of sourceOfDemoContent(description)) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), content);
   }

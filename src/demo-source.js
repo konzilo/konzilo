@@ -8,6 +8,8 @@
 // A document, `documents/<slug>.<type>` with its facts, is what an editor's upload leaves: an entry
 // of the document library, its original and its cover, named by the entry's ID wherever a post
 // names it (ADR 0025).
+// A coming version of a post (ADR 0098), a file in the folder beside its post's collection that
+// names the post by its path, is a coming version's source file, which names the post by its ID.
 // An ID comes from the file's place, so that seeding twice gives the same files.
 
 import { createHash } from 'node:crypto';
@@ -18,6 +20,7 @@ import { isObject } from './checks.js';
 import { isDraft, isScheduled, readPost } from './demo-content.js';
 import { addressTemplate, contentValues, publicAddress, publishedTermPath } from './format/addresses.js';
 import { pageTypeOf } from './format/built-in-types.js';
+import { comingFolder, DATE_BY_MOMENT, VERSION_MOMENT, VERSION_OF } from './format/coming-version.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER, documentAddress, documentOfAddress, factsFile } from './format/documents.js';
 import { POST } from './format/field-kinds.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from './format/post-status.js';
@@ -133,6 +136,78 @@ function translatedId(collection, tag, place, fields) {
   return idOf(collection, typeof key === 'string' && key !== '' ? key : `${tag}/${place}`);
 }
 
+// What demo content says that the seed cannot make a source of, which stops it: the message names
+// the file and what is wrong with it.
+export class DemoContentError extends Error {
+  constructor(path, problem) {
+    super(`${path}: ${problem}`);
+    this.name = 'DemoContentError';
+  }
+}
+
+// A span of time as ISO 8601 writes one, in whole weeks, days, hours and minutes, each of a fixed
+// length: its milliseconds, or null where `text` is none.
+function spanOf(text) {
+  const parts = /^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/.exec(text);
+  if (!parts || parts.slice(1).every((part) => part === undefined) || text.endsWith('T')) return null;
+  const [weeks, days, hours, minutes] = parts.slice(1).map((part) => Number(part ?? 0));
+  return (((weeks * 7 + days) * 24 + hours) * 60 + minutes) * 60_000;
+}
+
+// A moment without its milliseconds, as an editor's save writes one.
+const momentText = (moment) => moment.toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+// The moment a coming version of demo content goes out, as its source file holds it: the moment its
+// file gives, as written, or, where it gives a span of time, such as `P30D`, that long after the
+// minute the demo content is read in, so that it lies ahead whenever a copy is seeded.
+function momentOf(path, given, now) {
+  if (given instanceof Date && !Number.isNaN(given.getTime())) return momentText(given);
+  const span = typeof given === 'string' ? spanOf(given) : null;
+  if (span !== null) return momentText(new Date(Math.floor(now.getTime() / 60_000) * 60_000 + span));
+  if (typeof given === 'string' && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(given) && !Number.isNaN(Date.parse(given))) return given;
+  throw new DemoContentError(path, `${VERSION_MOMENT} is ${JSON.stringify(given)}, which is neither a moment, such as 2027-03-01T07:00:00Z, nor a span of time from the moment a copy is seeded, such as P30D`);
+}
+
+// The coming versions demo content holds (ADR 0025, ADR 0098), each a file below the folder beside
+// its post's collection, on a site in several languages below its language's folder there, which
+// names its post under `versionOf` by the post's path in the demo content: as a post is, { path,
+// type, tag, place, fields, body, id, status }, with `of`, its post. Its place is its post's, so
+// that it holds the post's slug and parent, and the post keeps its address. Its status is a draft
+// where it says so, else scheduled for the moment it gives. Its ID is made from its post's ID and
+// its own place in its folder, so that it is the same at every seeding and no post's, and the files
+// of one coming version in several languages, which share a place, share it as their posts share
+// theirs. One that names no post of the demo content, a post of another type or language, or a
+// post that is not seeded published, and one that is neither a draft nor given a moment, stops the
+// seed.
+function versionsOf(description, published, posts, now) {
+  const several = description.languages.length > 1;
+  const byPath = new Map(posts.map((post) => [post.path, post]));
+  const versions = [];
+  for (const type of Object.values(description.types)) {
+    const folder = comingFolder(type.collection);
+    for (const { path, content } of published) {
+      if (!path.startsWith(`${folder}/`) || !path.endsWith('.md')) continue;
+      const within = path.slice(folder.length + 1, -'.md'.length);
+      const tag = several ? within.split('/')[0] : null;
+      const place = several ? within.slice(tag.length + 1) : within;
+      const { fields: { [VERSION_OF]: named, [VERSION_MOMENT]: given, ...fields }, body } = readPost(content);
+      if (typeof named !== 'string' || named === '') throw new DemoContentError(path, `a coming version names the post it is of under ${VERSION_OF}, by the post's path in the demo content, such as ${type.collection}/${several ? `${tag}/` : ''}contact.md`);
+      const of = byPath.get(named);
+      if (!of) throw new DemoContentError(path, `${VERSION_OF} names ${JSON.stringify(named)}, which is no post of the demo content`);
+      if (of.type !== type) throw new DemoContentError(path, `${VERSION_OF} names ${named}, a post of another type, whose coming versions are in ${comingFolder(of.type.collection)}/`);
+      if (of.tag !== tag) throw new DemoContentError(path, `${VERSION_OF} names ${named}, a post in another language, whose coming versions are in ${folder}/${of.tag}/`);
+      if (of.status !== PUBLISHED) throw new DemoContentError(path, `${VERSION_OF} names ${named}, which is seeded as ${of.status === DRAFT ? 'a draft' : 'a scheduled post'}, and only a published post has a coming version`);
+      const draft = isDraft(fields);
+      if (!draft && given === undefined) throw new DemoContentError(path, `a coming version in demo content is a draft, which says status: draft, or scheduled, which gives the moment it goes out under ${VERSION_MOMENT}`);
+      const moment = given === undefined ? null : momentOf(path, given, now);
+      // The post keeps its date unless the version says another, or dates it by its moment.
+      const dated = fields.date === undefined && fields[DATE_BY_MOMENT] !== true && of.fields.date !== undefined ? { ...fields, date: of.fields.date } : fields;
+      versions.push({ path, type, tag, place: of.place, fields: dated, body, id: idOf(folder, `${of.id}/${place}`), status: draft ? DRAFT : SCHEDULED, of, moment });
+    }
+  }
+  return versions;
+}
+
 // A body's links to an address on the site, written in Markdown and as raw HTML, each match its
 // opening, the address and any fragment. They read the text alone, so a code block that shows
 // such a link counts too; the demo's show none.
@@ -205,8 +280,10 @@ const listsAsSource = (body, filed) => body.replace(POST_LIST_WHERE, (_, open, w
 const documentsAsSource = (value, ids) => (Array.isArray(value) ? value.map((address) => ids.get(address) ?? address) : ids.get(value) ?? value);
 
 // Published content as source files. `published`: each { path, content }, as the content
-// folder holds them, or demo content, with its drafts and its publishing sets; `now`, the moment
-// after which a post's date makes it scheduled; `warn`, told each mark of a set read as none.
+// folder holds them, or demo content, with its drafts, its publishing sets and its coming versions;
+// `now`, the moment after which a post's date makes it scheduled, and from whose minute a coming
+// version's span of time is counted; `warn`, told each mark of a set read as none. It throws a
+// DemoContentError at a coming version it can make no source file of.
 export function sourceFrom(description, published, { now = new Date(), warn = () => {} } = {}) {
   const files = [];
   const several = description.languages.length > 1;
@@ -291,8 +368,11 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
     return Object.keys(inPart).length === 0 ? [] : [[part, inPart]];
   }));
 
-  for (const post of posts) {
-    const { type, tag, place, fields, body, id, status } = post;
+  // A post's source file, or a coming version's, which holds, after its status, the ID of the post
+  // it is of and the moment it goes out.
+  const versions = versionsOf(description, published, posts, now);
+  for (const post of [...posts, ...versions]) {
+    const { type, tag, place, fields, body, id, status, of } = post;
     // The status is the seed's to write, by what the post says and its date, as a copy asks, and
     // a publishing set its file of sets.
     // What a video's service said is the build's to ask and keep, and no source file holds it (ADR 0090).
@@ -300,7 +380,8 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
     // A start page whose file holds no place has its slug made from its title, as a new post's is.
     const segments = place === null ? [] : place.split('/');
     const written = place === null ? { title: kept.title, status } : { title: kept.title, slug: segments.at(-1), status };
-    if (segments.length > 1) written.parent = parentOf(post);
+    if (segments.length > 1) written.parent = parentOf(of ?? post);
+    if (of) Object.assign(written, { [VERSION_OF]: of.id }, post.moment === null ? {} : { [VERSION_MOMENT]: post.moment });
     for (const [key, value] of Object.entries(kept)) {
       if (key === 'title') continue;
       if (fieldsTaking.has(key)) written[key] = value.map((term) => termIdOf(fieldsTaking.get(key), term));
@@ -311,7 +392,7 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
       else if (postFields.has(key)) written[key] = choicesAsSource(value, filed);
       else written[key] = value;
     }
-    files.push({ path: `${type.collection}/${tag ? `${tag}/` : ''}${id}.md`, content: writePost(written, listsAsSource(documentLinksAsSource(bodyAsSource(body, ids), documentIds), filed)) });
+    files.push({ path: `${of ? comingFolder(type.collection) : type.collection}/${tag ? `${tag}/` : ''}${id}.md`, content: writePost(written, listsAsSource(documentLinksAsSource(bodyAsSource(body, ids), documentIds), filed)) });
   }
 
   for (const { path, content } of published) {
@@ -319,6 +400,11 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
   }
 
   const sets = setsOf(posts, warn);
+  // Demo content sets no coming version to be published with other posts, and says so of a mark
+  // on one.
+  for (const { path, fields } of versions) {
+    if (fields[PUBLISHED_WITH] !== undefined) warn(`${path}: ${PUBLISHED_WITH} is read as none, since demo content sets no coming version to be published with other posts`);
+  }
   if (sets.length > 0) files.push({ path: PUBLISHING_SETS_FILE, content: setsFile(sets) });
 
   // Each document, as its upload leaves it: its entry in the document library and its original.
@@ -327,10 +413,10 @@ export function sourceFrom(description, published, { now = new Date(), warn = ()
     files.push({ path: original, content });
   }
 
-  // The image library starts with what the posts show, each picture once, with what its first post
-  // holds beside it: its alt text, and its focal point where it has one.
+  // The image library starts with what the posts and their coming versions show, each picture once,
+  // with what its first post holds beside it: its alt text, and its focal point where it has one.
   const inLibrary = new Set();
-  for (const { fields: { image } } of posts) {
+  for (const { fields: { image } } of [...posts, ...versions]) {
     const hash = /-([0-9a-f]{10})\.[a-z]+$/.exec(image?.src ?? '')?.[1];
     if (!hash || inLibrary.has(hash)) continue;
     inLibrary.add(hash);
@@ -510,8 +596,9 @@ function publishedIn(demo) {
 /**
  * @param {object} description the form siteDescription() returns
  * @param {string} demo the folder of published demo content
- * @param {{ now?: Date, warn?: (line: string) => void }} [options] `now`, the moment of seeding, after which a post's date makes it scheduled; `warn`, told each mark of a publishing set read as none
- * @returns {{ path: string, content: string|Buffer }[]} every source file, a draft's and the file of publishing sets among them, sorted by path
+ * @param {{ now?: Date, warn?: (line: string) => void }} [options] `now`, the moment of seeding, after which a post's date makes it scheduled, and from whose minute a coming version's span of time is counted; `warn`, told each mark of a publishing set read as none
+ * @returns {{ path: string, content: string|Buffer }[]} every source file, a draft's, a coming version's and the file of publishing sets among them, sorted by path
+ * @throws {DemoContentError} where a coming version names no post of the demo content, or one that has none, or is neither a draft nor given a moment, naming its file
  */
 export function demoSource(description, demo, { now = new Date(), warn = () => {} } = {}) {
   return sourceFrom(description, publishedIn(demo), { now, warn });

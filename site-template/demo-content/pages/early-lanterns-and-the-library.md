@@ -9,3 +9,7 @@ The hidden garden mends the golden library. The hidden library follows the caref
 The open library welcomes the small library. The small garden changes the golden workshop. The open library follows the distant valley.
 
 The careful river remembers the quiet workshop. The golden lantern welcomes the distant harbour. The northern island mends the quiet island.
+
+## Opening hours
+
+The library is open on weekdays from ten to four, and its lanterns are lit an hour before it closes.
