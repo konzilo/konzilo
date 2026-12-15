@@ -591,6 +591,53 @@ describe('a build that took a coming version out', () => {
     assert.match(site.published()['articles/offer.md'], /"name":"The harbour at dawn"/);
   });
 
+  describe('beside a post that waits for the publishing of a post', () => {
+    const WAITER = 'articles/bbbbbbbbbbbb.md';
+    const withTopics = {
+      ...description,
+      taxonomies: { topic: { label: 'Topic', plural: 'Topics', collection: 'topics' } },
+      types: { ...description.types, story: { ...description.types.story, fields: { ...description.types.story.fields, topics: { taxonomy: 'topic' } } } },
+    };
+    const HARBOURS = { 'topics/harbours0000.json': `${JSON.stringify({ name: 'Harbours' }, null, 2)}\n` };
+    const waiter = (conditions, since) => sourcePost({ title: 'The waiting post', slug: 'waiting', status: 'scheduled', triggers: [[{ published: conditions, since }]] }, 'Text.');
+    // The waiting post's state in three builds: before the coming version is saved, the build that
+    // takes it out, and the build of the save, which writes what the build before it wrote.
+    const through = async (files, coming) => {
+      const site = newSite(files, withTopics);
+      const before = await site.build();
+      site.commit('edith', { [VERSION]: coming });
+      const out = await site.build();
+      assert.equal(out.posts[VERSION].state, 'live');
+      assert.equal(site.saves.length, 1);
+      const published = site.published();
+      const release = site.live.current();
+      const saved = await site.build();
+      assert.equal(saved.source, site.head(), 'the build read what the save left');
+      assert.deepEqual(site.published(), published);
+      assert.equal(site.live.current(), release, 'no new release');
+      return [before, out, saved].map((record) => record.posts[WAITER].state);
+    };
+    const BEFORE_THE_POST = '2026-09-01T00:00:00Z';
+    const AFTER_THE_POST = '2026-11-01T00:00:00Z';
+
+    test('a coming version that gives its post a title the waiting post\'s trigger names lets it out in the build it goes out in, as a save of the published post does, and not in the build of the save', async () => {
+      const files = { [POST]: post(), [WAITER]: waiter([[{ words: 'open' }]], BEFORE_THE_POST) };
+      assert.deepEqual(await through(files, version({ status: 'published', title: 'The open offer' })), ['waiting', 'live', 'live']);
+    });
+
+    test('a coming version that gives its post a term the waiting post\'s trigger names lets it out in the build it goes out in, and not in the build of the save', async () => {
+      const files = { ...HARBOURS, [POST]: post(), [WAITER]: waiter([[{ term: 'harbours0000' }]], BEFORE_THE_POST) };
+      assert.deepEqual(await through(files, version({ status: 'published', topics: ['harbours0000'] })), ['waiting', 'live', 'live']);
+    });
+
+    test('a date a coming version gives its post, written by hand or the moment it goes out, is no publishing, neither when it goes out nor in the build of the save', async () => {
+      for (const dated of [{ date: '2026-11-05T00:00:00Z' }, { dateByMoment: true }]) {
+        const files = { [POST]: post(), [WAITER]: waiter([[{ type: 'story' }]], AFTER_THE_POST) };
+        assert.deepEqual(await through(files, version({ status: 'published', ...dated })), ['waiting', 'waiting', 'waiting'], JSON.stringify(dated));
+      }
+    });
+  });
+
   describe('with a publishing set', () => {
     const PRESS = 'articles/pressrelease.md';
     const SETS = 'publishing-sets.json';

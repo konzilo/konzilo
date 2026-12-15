@@ -37,7 +37,7 @@ import { consentFile, menuFiles, notFoundFiles, redirectsFile, settingsFiles } f
 import { readSource, sha256 } from './source.js';
 import { heldChange, heldReason, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, withSourceAccounts } from './source-accounts.js';
 import { nameIn, readTerms, termFiles, termSourceIn } from './terms.js';
-import { reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
+import { facesOf, reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
 import { fieldValued, named, say } from './words.js';
 
 // A post's own statuses, of which it is a draft where it names none of them.
@@ -110,6 +110,11 @@ const STATUSES = new Set(POST_STATUSES);
 // reckoned holds back the others: the run is made again with it holding them, and refused as it
 // was, since what refused it, such as an address another member gives too, would no longer stand
 // once the member it stood against is held, and the set goes out together or not at all (ADR 0084).
+//
+// What a post is for a trigger of another post, its title and its terms, is what it is written
+// from, its coming version's once that is out (ADR 0098), which a run knows only at its end: the
+// run is made again with what it found, until a run finds what it was made with, each coming
+// version changing that once at most.
 export function intake(options) {
   const site = siteDescription(options.site);
   const clock = typeof options.now === 'function' ? options.now() : options.now;
@@ -119,13 +124,22 @@ export function intake(options) {
   const refusedBefore = new Map();
   // Each coming version refused as its post, by its file's path, with its refusals.
   const failed = new Map();
+  // What each post written from its coming version is, for a trigger, as the run before found it.
+  let faces = new Map();
+  let facesTried = 0;
   // The datasets stand apart from the posts, so they are read once, whatever the runs below make.
   const datasets = readDatasets(options.files, site, { now: clock, ledger: normalLedger(options.ledger ?? null), changes, preview: options.preview, datasetFiles: options.datasetFiles });
   for (;;) {
-    const run = intakeOnce({ ...options, changes, site, now: clock }, excluded, refusedBefore, failed);
+    const run = intakeOnce({ ...options, changes, site, now: clock }, excluded, refusedBefore, failed, faces);
     const refusedAsPosts = failedVersions(run);
     if (refusedAsPosts.length > 0) {
       for (const [path, refusals] of refusedAsPosts) failed.set(path, refusals);
+      continue;
+    }
+    const found = facesOf(run);
+    if (!sameFaces(found, faces) && facesTried <= run.source.versions.length) {
+      faces = found;
+      facesTried += 1;
       continue;
     }
     const unpublished = [...run.counted].filter((key) => (run.refused.has(key) || run.posts.get(key)?.heldBack) && !excluded.has(key));
@@ -136,7 +150,9 @@ export function intake(options) {
   }
 }
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null }, excluded, refusedBefore, failedVersionsBefore) {
+const sameFaces = (a, b) => JSON.stringify([...a].sort(([one], [other]) => (one < other ? -1 : 1))) === JSON.stringify([...b].sort(([one], [other]) => (one < other ? -1 : 1)));
+
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null }, excluded, refusedBefore, failedVersionsBefore, faces) {
   const run = {
     site,
     now: clock,
@@ -158,6 +174,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     excluded,
     refusedBefore,
     failedVersions: failedVersionsBefore,
+    faces,
     refused: new Map(),
     warnings: [],
     refusals: [],

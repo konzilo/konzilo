@@ -437,6 +437,45 @@ describe('a coming version is no post of its own', () => {
     const [, , published] = history([files, '2026-11-09T12:00:00Z'], [files, '2026-11-10T08:00:20Z'], [{ ...brought, [POST]: post({ date: '2026-11-11T08:00:00Z' }, 'The offer is open.') }, '2026-11-11T08:01:00Z']);
     assert.equal(stateOf(published, waiter).state, 'live', 'a date an editor gives the post after that is a publishing, as it is of any post');
   });
+  test('what its post is, for another post\'s trigger, is what the post is written from: a title its coming version gives it lets the waiting post out in the build the version goes out in, at the post\'s own publishing, and the same once its content is the post\'s own file\'s', () => {
+    const waiter = 'articles/bbbbbbbbbbbb.md';
+    const waits = sourcePost({ title: 'The waiting post', slug: 'waiting', status: 'scheduled', triggers: [[{ published: [[{ words: 'open' }]], since: '2026-09-01T00:00:00Z' }]] }, 'Text.');
+    const MOMENT = '2026-11-10T08:00:00Z';
+    const files = { [POST]: post(), [waiter]: waits, [VERSION]: version({ status: 'scheduled', moment: MOMENT, title: 'The open offer' }) };
+    const brought = { [POST]: post({ title: 'The open offer' }, 'The offer is open.'), [waiter]: waits };
+    const [before, out, after] = history([files, '2026-11-09T12:00:00Z'], [files, '2026-11-10T08:00:20Z'], [brought, '2026-11-10T08:01:00Z']);
+    assert.deepEqual([before, out, after].map((result) => stateOf(result, waiter).state), ['waiting', 'live', 'live']);
+    assert.equal(frontmatter(written(out)['articles/waiting.md']).date, PUBLISHED, 'it went out by the post\'s publishing, which the version\'s going out is none of');
+    assert.deepEqual(stateOf(out, waiter).triggers[0][0].by, 'The open offer');
+    assert.deepEqual(written(after), { ...written(out), '.post-ids.json': written(after)['.post-ids.json'] });
+    assert.deepEqual(warned(out), []);
+  });
+
+  test('a title its coming version takes from its post keeps the waiting post waiting, and one that waits for a coming version\'s post goes out in the same build as that version', () => {
+    const waiter = 'articles/bbbbbbbbbbbb.md';
+    const trigger = (words) => [[{ published: [[{ words }]], since: '2026-09-01T00:00:00Z' }]];
+    const [taken] = history([{ [POST]: post(), [waiter]: sourcePost({ title: 'The waiting post', slug: 'waiting', status: 'scheduled', triggers: trigger('offer') }, 'Text.') , [VERSION]: version({ status: 'published', title: 'The sale' }) }, '2026-11-09T12:00:00Z']);
+    assert.equal(stateOf(taken, waiter).state, 'waiting', 'the post is written with a title that no longer holds the word');
+    // A coming version of the waiting post's own waits for the title the first gives its post.
+    const second = 'articles-coming/eeeeeeeeeeee.md';
+    const chained = { [POST]: post(), [waiter]: sourcePost({ title: 'Terms', slug: 'terms', status: 'published', date: PUBLISHED }, 'Old terms.'), [VERSION]: version({ status: 'published', title: 'The open offer' }), [second]: sourcePost({ title: 'Terms', slug: 'terms', versionOf: 'bbbbbbbbbbbb', date: PUBLISHED, status: 'scheduled', triggers: trigger('open') }, 'New terms.') };
+    const [result] = history([chained, '2026-11-09T12:00:00Z']);
+    assert.deepEqual([stateOf(result, VERSION).state, stateOf(result, second).state], ['live', 'live']);
+    assert.equal(bodyOf(written(result)['articles/terms.md']), 'New terms.');
+  });
+
+  test('a date its coming version writes by hand is no publishing for another post\'s trigger, neither when it goes out nor once its content is the post\'s own file\'s, and the ledger keeps the date the post had before', () => {
+    const waiter = 'articles/bbbbbbbbbbbb.md';
+    const waits = sourcePost({ title: 'The waiting post', slug: 'waiting', status: 'scheduled', triggers: [[{ published: [[{ type: 'story' }]], since: '2026-11-05T00:00:00Z' }]] }, 'Text.');
+    const MOMENT = '2026-11-10T08:00:00Z';
+    const HAND = '2026-11-08T00:00:00Z';
+    const files = { [POST]: post(), [waiter]: waits, [VERSION]: version({ status: 'scheduled', moment: MOMENT, date: HAND }) };
+    const brought = { [POST]: post({ date: HAND }, 'The offer is open.'), [waiter]: waits };
+    const results = history([files, '2026-11-09T12:00:00Z'], [files, '2026-11-10T08:00:20Z'], [brought, '2026-11-10T08:01:00Z'], [brought, '2026-11-12T12:00:00Z']);
+    assert.deepEqual(results.map((result) => stateOf(result, waiter).state), ['waiting', 'waiting', 'waiting', 'waiting']);
+    assert.deepEqual(results.slice(1).map((result) => result.ledger.posts.aaaaaaaaaaaa.versionDate), Array(3).fill({ at: HAND, before: PUBLISHED }));
+    assert.equal(frontmatter(written(results[3])[FILE]).date, HAND, 'the post has the date all the same');
+  });
 });
 
 describe('who pushed a coming version', () => {

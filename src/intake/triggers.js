@@ -18,8 +18,12 @@
 //
 // A coming version's triggers are reckoned with the posts' (ADR 0098): it waits for a post's
 // publishing as a post does, never for that of the post it is a version of, and its own going out
-// is no publishing that anything waits for. A post a coming version dated by the moment it went out
-// is published, as a trigger counts it, at the date it had before.
+// is no publishing that anything waits for. A post a coming version gave another date, its own or
+// the moment it went out, is published, as a trigger counts it, at the date it had before. What a
+// post is, its title and its terms, is what it is written from: its coming version's, once that is
+// out, as it is its own file's once the version is brought into it. Which coming versions are out
+// is known only once the triggers are reckoned, so a run is made with what the run before it found
+// each post written from, `run.faces` (facesOf()).
 
 import { holdsAt, kindOf, latestMoment, meets, momentAlone, readTriggers, TRIGGERS } from '../format/triggers.js';
 import { momentOf } from '../format/moment.js';
@@ -81,14 +85,29 @@ const ownMoment = (post, run) => post.dated ?? momentOf(post.fields.date ?? '') 
 
 /**
  * The moment a post on the site's way is published, as a trigger of another post counts it: its
- * own, but, while its date is the moment a coming version gave it by going out, the date it had
- * before, which the ledger keeps, since a coming version's going out is no publishing (ADR 0098).
+ * own, but, while its date is one a coming version gave it, the date it had before, which the
+ * ledger keeps, since a coming version's going out is no publishing (ADR 0098).
  */
 export function publishedMoment(post, run) {
   const own = ownMoment(post, run);
   const kept = run.ledger.posts[post.key]?.versionDate;
   return kept && kept.at === own && momentOf(kept.before ?? '') === kept.before ? kept.before : own;
 }
+
+/**
+ * What each post written from its coming version is, for a trigger of another post, once a run is
+ * over: by the post's key, { title, terms }, its title and the IDs of its terms as it is written.
+ * None where nothing waits for triggers, which alone ask.
+ */
+export function facesOf(run) {
+  if (![...run.source.posts, ...run.source.versions].some((post) => post.triggers)) return new Map();
+  const written = run.source.posts.filter((post) => post.version && post.written && !run.refused.has(post.key));
+  return new Map(written.map((post) => [post.key, { title: post.title ?? '', terms: [...termsOf(post, run)].sort() }]));
+}
+
+// What a post is, for a trigger: as the run before found it written from its coming version, else
+// as its own file gives it.
+const faceOf = (post, run) => run.faces.get(post.key) ?? { title: post.title ?? '', terms: termsOf(post, run) };
 
 // The triggers a post went out by before and the moment it did, { triggers, at }, as the ledger
 // keeps them, a post's among `released` and a coming version's in its own entry.
@@ -131,7 +150,7 @@ export function reckonTriggers(run) {
     if (held?.triggers === post.triggersKey && momentOf(held.at ?? '') === held.at) post.out = held.at;
     moments.set(post.key, post.out ?? null);
   }
-  const candidates = run.source.posts.filter(counts).map((post) => ({ post, terms: termsOf(post, run) }));
+  const candidates = run.source.posts.filter(counts).map((post) => ({ post, ...faceOf(post, run) }));
   const assumeAfter = run.assume ? momentOf(run.assume) : null;
 
   // The moment `other` is published, as `post` sees it: its own inside its set, else its set's.
@@ -153,11 +172,11 @@ export function reckonTriggers(run) {
   const happening = (post, trigger) => {
     if (typeof trigger.moment === 'string') return { at: trigger.moment };
     let first = null;
-    for (const { post: other, terms } of candidates) {
+    for (const { post: other, title, terms } of candidates) {
       if (other.id === (post.versionOf ?? post.id) || other.tag !== post.tag) continue;
       const at = publishedAt(other, post);
       if (at === null || at < trigger.since) continue;
-      if (!meets(trigger.published, { type: other.type.name, title: other.title ?? '', terms, at }, trigger.since)) continue;
+      if (!meets(trigger.published, { type: other.type.name, title, terms, at }, trigger.since)) continue;
       if (first === null || at < first.at) first = { at, by: other };
     }
     if (first) return first;

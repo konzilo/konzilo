@@ -21,8 +21,8 @@
 // source file, { source, videos }, where it has any (videos.js, ADR 0090). `versions`, by a coming
 // version's file's path without its extension, what it was seen waiting for and the moment it went
 // out, while its file stands (coming-versions.js, ADR 0098); a post written from a coming version
-// keeps its own entry, with its own source file's hash, and one the version dated by the moment it
-// went out names that moment and the date it had before, as `versionDate`.
+// keeps its own entry, with its own source file's hash, and one the version gave another date than
+// it had names that date and the date it had before, as `versionDate`.
 
 import { isObject } from '../checks.js';
 import { documentAddress, documentOfName } from '../format/documents.js';
@@ -265,13 +265,14 @@ export function documentsLedger(run) {
 }
 
 // What a post's entry keeps of the date a coming version gave it, `versionDate`, { at, before }:
-// the moment the version went out, which dated the post, and the date the post had before, by which
-// a trigger of another post still counts its publishing (triggers.js). Kept while the post's date
-// stays that moment, as it does once the version's content is the post's own file's.
+// the date the post has from the version, the version's own or the moment it went out, and the date
+// the post had before, by which a trigger of another post still counts its publishing
+// (triggers.js). Kept while the post's date stays the one the version gave it, as it does once the
+// version's content is the post's own file's.
 function versionDateOf(post, previous) {
   const { date } = post.written;
   if (date === undefined) return {};
-  if (post.versionDated) return { versionDate: { at: date, before: post.own.published } };
+  if (post.version) return date === post.own.published ? {} : { versionDate: { at: date, before: post.own.published } };
   const kept = previous?.versionDate;
   return kept && kept.at === date ? { versionDate: kept } : {};
 }
