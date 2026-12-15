@@ -36,17 +36,25 @@ export function broughtIn(version, own, out) {
 // What a build's report gives to save, as saveMessage() takes it, or null where it gives nothing.
 // `versions`: each source file's version as the build read it. A coming version that went out
 // before the one its post is written from is removed with it, and none where the post is written
-// from no coming version. One that names a post with no source file is removed, unless the site
-// refuses that post's file as it stands, deleted by someone whose deletion it does not take.
+// from no coming version. One that names a post with no source file is removed: a post that has
+// none in any language, since a post's languages are files of one ID, and unless the site refuses
+// a file of that post as it stands, deleted by someone whose deletion it does not take.
 function planOf(report, versions) {
   const coming = (report.posts ?? []).filter((one) => one.versionOf !== undefined && one.versionOf !== null).map((one) => ({ ...one, post: postFileOf(one.file, one.versionOf) }));
   const brought = coming.filter((one) => one.state === 'live').map(({ post, file, out, by = null }) => ({ post, version: file, out, by }));
   const posts = new Set(brought.map(({ post }) => post));
   const replaced = coming.filter((one) => one.why === REPLACED && posts.has(one.post)).map(({ post, file }) => ({ post, version: file }));
-  const held = new Set((report.refusals ?? []).map(({ file }) => file));
-  const gone = coming.filter((one) => one.why === NO_POST && versions[one.post] === undefined && !held.has(one.post)).map(({ file }) => file);
+  const standing = new Set([...Object.keys(versions), ...(report.refusals ?? []).map(({ file }) => file)].filter((path) => typeof path === 'string').map(inAnyLanguage));
+  const gone = coming.filter((one) => one.why === NO_POST && !standing.has(inAnyLanguage(one.post))).map(({ file }) => file);
   return brought.length + gone.length === 0 ? null : { brought, replaced, gone };
 }
+
+// A source file's folder and name, without its language's folder, which a post's file has in
+// every language.
+const inAnyLanguage = (path) => {
+  const parts = path.split('/');
+  return `${parts[0]}/${parts.at(-1)}`;
+};
 
 /**
  * `save({ files, message })`: one commit of `files`, each { path, text, sha }, `sha` the version it

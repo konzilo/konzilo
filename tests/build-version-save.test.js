@@ -399,6 +399,24 @@ describe('a build that took a coming version out', () => {
     assert.deepEqual(site.published(), before);
   });
 
+  test('on a site in several languages a coming version in a language its post has no file in stays while the post has a file in another, and is removed once the post has none', async () => {
+    const inTwo = { languages: ['en_GB', 'sv_SE'], images: description.images, types: { story: { ...description.types.story, address: { en_GB: '/{slug}/', sv_SE: '/sv/{slug}/' } } } };
+    const english = 'articles/en-GB/aaaaaaaaaaaa.md';
+    const swedish = 'articles-coming/sv-SE/cccccccccccc.md';
+    const site = newSite({
+      [english]: post(),
+      'articles/en-GB/bbbbbbbbbbbb.md': post({ title: 'Another', slug: 'another' }),
+      [swedish]: version({ title: 'Erbjudandet', slug: 'erbjudandet', status: 'draft' }, 'Erbjudandet är öppet.'),
+    }, inTwo);
+    const record = await site.build();
+    assert.equal(record.posts[swedish].why, 'no-post');
+    assert.equal(site.saves.length, 0, 'the post stands, in another language');
+    assert.notEqual(site.shown(swedish), null);
+    site.commit('edith', { [english]: null });
+    await site.build();
+    assert.deepEqual(site.saves.map(({ files }) => files), [{ [swedish]: null }]);
+  });
+
   test('a coming version that went out by its triggers is brought in without them', async () => {
     const triggers = [[{ published: [[{ type: 'page' }]], since: '2026-11-05T00:00:00Z' }]];
     const site = newSite({ [POST]: post(), [VERSION]: version({ status: 'scheduled', triggers, dateByMoment: true }) });
