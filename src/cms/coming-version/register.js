@@ -2,7 +2,8 @@
 //
 // What says that the form is a coming version's stands above its fields: a field whose value is
 // the ID of its post, which names the post by its title, as a link to the post's form, and says
-// that visitors read the post as it is published until the version goes out. It asks the service
+// that visitors read the post as it is published until the version goes out, or, once it has gone
+// out, that it is now the post. It asks the service
 // for the title, and stands meanwhile in the room it takes once it has read, saying that it reads
 // (reading.js), so that nothing under it in the form moves.
 //
@@ -27,7 +28,7 @@ import { signedInCredential } from '../credential.js';
 import { ownLanguage, usePaneLocale } from '../form-language.js';
 import { postValues } from '../groups/values.js';
 import { say, sayParts } from '../interface-language.js';
-import { useReadOnly } from '../lock/read-only.js';
+import { useReadOnly, useReadOnlyWhy } from '../lock/read-only.js';
 import { plain } from '../plain.js';
 import { readStatus } from '../publishing/status.js';
 import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
@@ -81,6 +82,14 @@ export function registerComingVersion(CMS, config) {
     const id = String(plain(value) ?? '');
     const collection = plain(field.get('collection'));
     const [host, post] = usePost(collection, id);
+    // One that has gone out is its post, as the form's lock says (lock/keeper.js): the field says
+    // so, by the post's title where it is read, and nothing of what visitors read until then.
+    const wentOut = useReadOnlyWhy(React) === 'wentOut';
+    if (wentOut && !post?.known) return h('div', { ref: host, className: 'konzilo-version-of' }, h('p', { style: TEXT, 'data-went-out': '' }, say('comingVersion.wentOutUnread')));
+    if (wentOut) {
+      const link = h('a', { key: 'post', href: `#/collections/${encodeURIComponent(collection)}/entries/${encodeURIComponent(id)}` }, post.known.title);
+      return h('div', { ref: host, className: 'konzilo-version-of' }, h('p', { style: TEXT, 'data-went-out': '' }, ...sayParts('comingVersion.wentOut', { post: link })));
+    }
     const until = h('p', { style: TEXT }, say('comingVersion.until'));
     if (post === undefined) return h('div', { ref: host, className: 'konzilo-version-of', ...busyWhile(true) }, readingLine(say('comingVersion.reading'), { style: TEXT }), until);
     if (post === null) return h('div', { ref: host, className: 'konzilo-version-of' }, h('p', { style: TEXT }, say('comingVersion.ofUnread')), until);

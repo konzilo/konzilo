@@ -34,6 +34,8 @@ export function lineWords(state) {
       return wordsShown({ name: 'lock.fromFeed' });
     case 'fromSource':
       return wordsShown({ name: 'lock.fromSource', values: { source: { field: state.source } } });
+    case 'wentOut':
+      return wordsShown({ name: 'lock.wentOut' });
     case 'checking':
       return wordsShown({ name: 'lock.checking' });
     case 'staleBackup':

@@ -317,11 +317,12 @@ export function previewRunner({ site: described, source, content, adminHost = nu
 
   // Each post's coming versions now, by the post's source file, in their order: { file, title,
   // status, at }, the title the version's own, the status as a page shows a post's, and the moment
-  // one waits for, with `assumed` and `untimed` as a post has them.
+  // one waits for, with `assumed` and `untimed` as a post has them. One that has gone out now is
+  // its post, and no coming version of it any more.
   const comingNow = () => {
     const waiting = waitingNow();
     const byPost = new Map();
-    for (const version of (runs.get(NOW)?.result.posts ?? []).filter(isVersion)) {
+    for (const version of (runs.get(NOW)?.result.posts ?? []).filter((one) => isVersion(one) && !one.wentOut)) {
       const post = postFileFor(version);
       if (post === null) continue;
       const waits = waiting.get(version.file) ?? {};

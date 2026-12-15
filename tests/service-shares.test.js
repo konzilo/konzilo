@@ -1072,6 +1072,11 @@ describe('share links', () => {
     assert.deepEqual((await make(VERSION)).body, { noPost: true });
 
     assert.equal((await make('articles-coming/f0f0f0f0f0f0.md')).status, 404);
+    // One brought into its post's own file, asked for from a form opened before its file went.
+    delete files[VERSION];
+    control.writeRecord({ posts: { [PUBLISHED]: { state: 'live', address: '/out/', fromVersion: VERSION } } });
+    const brought = await make(VERSION);
+    assert.deepEqual([brought.status, brought.body], [409, { published: true }], 'it has gone out, and is no file that was never there');
     assert.equal((await make('settings-coming/e1b2c3d4e5f6.md')).status, 400, 'a folder that is no declared type\'s coming versions\'');
     assert.equal(existsSync(requests), false, 'and the builder is told of none');
   });

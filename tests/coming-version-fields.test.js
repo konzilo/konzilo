@@ -147,6 +147,20 @@ describe('what says that a form is a coming version\'s', () => {
     assert.deepEqual(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf(''))), ['The post this is a coming version of is not there, so this version never goes out.']);
   });
 
+  test('says of one that has gone out that it is now the post, which leads to the post\'s form, and nothing of what visitors read until it goes out', async () => {
+    service();
+    setReadOnly(true, { why: 'wentOut' });
+    const tree = await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa'));
+    assert.deepEqual(lines(tree), ['This coming version has gone out and is now the post ‘The offer’.']);
+    assert.deepEqual(links(tree), [['The offer', '#/collections/articles/entries/aaaaaaaaaaaa']]);
+    service({ status: null });
+    const unread = await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa'));
+    assert.deepEqual([lines(unread), links(unread)], [['This coming version has gone out and is now the post.'], []], 'where the post\'s title cannot be read');
+    useInterfaceLanguage('sv');
+    service();
+    assert.deepEqual(lines(await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa'))), ['Den här kommande versionen har gått ut och är nu inlägget ”The offer”.']);
+  });
+
   test('says that it is a coming version, without the post\'s title, where the service cannot be read', async () => {
     service({ status: null });
     const tree = await editor().drawn(VERSION_OF_WIDGET, noticeOf('aaaaaaaaaaaa'));

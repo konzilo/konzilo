@@ -10,7 +10,7 @@ import { addPushers, eventsAfter } from '../src/build/pushers.js';
 import { buildOnRequest } from '../src/build/requests.js';
 import { buildControl } from '../src/build/record.js';
 import { forgejoRoles } from '../src/build/roles.js';
-import { comingVersionStatus, publishStatus } from '../src/build/status.js';
+import { comingVersionStatus, publishStatus, wentOutAs } from '../src/build/status.js';
 
 const FILE = 'articles/aaaaaaaaaaaa.md';
 const REASON = 'the build failed';
@@ -162,6 +162,18 @@ describe('a coming version\'s publish status', () => {
     assert.equal(comingVersionStatus(built({ state: 'off', why: 'replaced', out, wentOut: true }), COMING, 'v1'), null, 'one a later coming version of its post went out after');
     assert.equal(comingVersionStatus(built({ state: 'live', out, wentOut: true }, { release: { held: { [FILE]: 'v1', [COMING]: 'v1' } } }), COMING, 'v2').status, 'being-published');
     assert.equal(comingVersionStatus(built({ state: 'live', out, wentOut: true }, { reason: REASON }), COMING, 'v1').status, 'failed', 'a build that took it out and made no release');
+  });
+
+  test('is its post from the build that takes it out: the record names its post\'s file while its own stands, and after', () => {
+    const out = '2026-12-01T08:00:00.000Z';
+    assert.equal(wentOutAs(built({ state: 'live', out, wentOut: true }), COMING), FILE);
+    assert.equal(wentOutAs(built({ state: 'off', why: 'replaced', out, wentOut: true }), COMING), FILE, 'one a later coming version of its post went out after');
+    assert.equal(wentOutAs({ posts: { 'articles/sv-SE/aaaaaaaaaaaa.md': post(), 'articles-coming/sv-SE/cccccccccccc.md': version({ state: 'live', out, wentOut: true }) } }, 'articles-coming/sv-SE/cccccccccccc.md'), 'articles/sv-SE/aaaaaaaaaaaa.md', 'in its language\'s folder');
+    assert.equal(wentOutAs(record({ posts: { [FILE]: post({ fromVersion: COMING }) } }), COMING), FILE, 'once its file is brought into its post\'s own');
+    for (const fields of [{}, { state: 'waiting', at: '2999-01-01T00:00:00Z' }, { state: 'refused', refusals: [] }, { state: 'waiting', why: 'post-unpublished' }]) assert.equal(wentOutAs(built(fields), COMING), null, JSON.stringify(fields));
+    assert.equal(wentOutAs(built({ state: 'live', out, wentOut: true }, { reason: REASON }), COMING), null, 'a build that took it out and made no release, whose site still shows the post as it was');
+    assert.equal(wentOutAs(record(), COMING), null, 'a file no build has read');
+    assert.equal(wentOutAs(null, COMING), null);
   });
 });
 

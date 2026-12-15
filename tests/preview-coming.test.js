@@ -194,6 +194,21 @@ describe('a coming version in the runs', () => {
     assert.deepEqual(preview.at('/offer/').coming.map(({ shown }) => shown), [false, false], 'and a second draft is on nowhere');
   });
 
+  test('lists no coming version that has gone out now, which is the post: its page is then the post\'s own, and one still to come stays listed', async () => {
+    files[VERSION] = version({ status: 'published' });
+    files[SECOND] = version({ title: 'The offer, closed', status: 'scheduled', moment: AHEAD });
+    const preview = runner();
+    await preview.show(null);
+    assert.match(read(PAGE), /The offer is open\./, 'the page is drawn from the one that has gone out');
+    assert.deepEqual(preview.at('/offer/'), { kind: 'post', file: POST, title: 'The offer', status: 'published', at: null, refusals: [], coming: [{ file: SECOND, title: 'The offer, closed', status: 'scheduled', at: AHEAD, shown: false }] });
+    await preview.prepare(AHEAD);
+    assert.deepEqual(preview.at('/offer/', AHEAD).coming.map(({ file, shown }) => [file, shown]), [[SECOND, true]]);
+    delete files[SECOND];
+    const alone = runner();
+    await alone.refresh();
+    assert.equal(Object.hasOwn(alone.at('/offer/'), 'coming'), false, 'a post with none left to come has none');
+  });
+
   test('a saved coming version that is refused where it is asked for is told on its post\'s page, and nowhere else', async () => {
     files[VERSION] = version({ title: '' });
     const preview = runner();

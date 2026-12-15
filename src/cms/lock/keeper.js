@@ -16,6 +16,8 @@
 //               only read it (ADR 0079)
 //   fromSource  the form is a post made from the data source whose label is `source`, which only
 //               that source changes, and everyone may only read it (ADR 0079)
+//   wentOut     the form is a coming version's that has gone out, which is its post, whose form is
+//               `post`, and everyone may only read it (ADR 0098)
 //   staleBackup the form shows a draft backup from `at`, which a later save makes unsaveable, or,
 //               `takenOver`, the changes it held when it was taken over at `at`, set aside as the
 //               tab took it back, which are never saved
@@ -30,7 +32,7 @@
 // The modes in which the tab holds the form's lock.
 const HOLDING = new Set(['editing', 'staleBackup']);
 
-const READ_ONLY = new Set(['checking', 'asking', 'reading', 'takenOver', 'adminOnly', 'fromFeed', 'fromSource', 'staleBackup', 'shut']);
+const READ_ONLY = new Set(['checking', 'asking', 'reading', 'takenOver', 'adminOnly', 'fromFeed', 'fromSource', 'wentOut', 'staleBackup', 'shut']);
 
 // The states of an Admin's purge in which the forms are shut (ADR 0078): until it has ended, and
 // while it is unfinished, its source pushed and the rest not done.
@@ -99,7 +101,7 @@ export function lockKeeper({ service, show = () => {}, mark = () => {}, purged =
 
   // Why the service refused the tab a form's lock, `answer` as it answered a hold, as the form then
   // stands: { mode }, `adminOnly` or `fromFeed`; { mode: 'fromSource', source }, by the source's
-  // label; { mode: 'shut', purge }, while an Admin's purge
+  // label; { mode: 'wentOut', post }, by its post's form; { mode: 'shut', purge }, while an Admin's purge
   // waits, runs or is unfinished; or { mode: 'held', holder }, where another tab holds it. Null
   // where the tab holds the lock, or the service did not answer.
   const refusedHold = (answer) => {
@@ -107,6 +109,7 @@ export function lockKeeper({ service, show = () => {}, mark = () => {}, purged =
     if (answer.adminOnly) return { mode: 'adminOnly' };
     if (answer.fromFeed) return { mode: 'fromFeed' };
     if (answer.fromSource) return { mode: 'fromSource', source: answer.fromSource.label };
+    if (answer.wentOut) return { mode: 'wentOut', post: answer.wentOut.post };
     if (answer.shut) return { mode: 'shut', purge: answer.purge ?? null };
     return { mode: 'held', holder: holderOf(answer.holder) };
   };
@@ -206,7 +209,7 @@ export function lockKeeper({ service, show = () => {}, mark = () => {}, purged =
         else if (!lock) {
           const why = refusedHold(await asking(form));
           if (state.form === form && why?.mode === 'held') become({ form, mode: 'takenOver', holder: why.holder });
-          else if (state.form === form && why?.mode === 'shut') become({ form, ...why });
+          else if (state.form === form && (why?.mode === 'shut' || why?.mode === 'wentOut')) become({ form, ...why });
         }
       } else if (mode === 'reading') {
         const holder = lock && !lock.mine ? holderOf(lock) : null;
@@ -228,6 +231,7 @@ export function lockKeeper({ service, show = () => {}, mark = () => {}, purged =
       const { form, mode } = state;
       if (form === null) return this.purgeRefusal();
       if (mode === 'shut') return purgeRefused(state.purge);
+      if (mode === 'wentOut') return { name: 'lock.refusedWentOut' };
       if (mode !== 'editing') return { name: 'lock.refusedReadOnly' };
       const why = refusedHold(await asking(form));
       if (why === null) return null;
@@ -236,6 +240,7 @@ export function lockKeeper({ service, show = () => {}, mark = () => {}, purged =
         return refusalOf(why.holder);
       }
       become({ form, ...why });
+      if (why.mode === 'wentOut') return { name: 'lock.refusedWentOut' };
       return why.mode === 'shut' ? purgeRefused(why.purge) : { name: 'lock.refusedReadOnly' };
     },
 
@@ -282,6 +287,7 @@ export function lockKeeper({ service, show = () => {}, mark = () => {}, purged =
           if (why.mode === 'held') return { refusal: why.holder.yours ? { name: refused.yours } : { name: refused.holder, values: { name: why.holder.name } } };
           if (why.mode === 'shut') return { refusal: purgeRefused(why.purge) };
           if (why.mode === 'fromSource') return { refusal: { name: 'lock.refusedSource', values: { source: { field: why.source } } } };
+          if (why.mode === 'wentOut') return { refusal: { name: 'lock.refusedWentOut' } };
           return { refusal: { name: why.mode === 'fromFeed' ? 'lock.refusedFeed' : 'lock.refusedReadOnly' } };
         }
       }

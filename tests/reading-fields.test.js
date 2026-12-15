@@ -101,10 +101,10 @@ function shareLinks(id, status, collection) {
 }
 
 // The field *Publishing* of a post's form, on a type of the site's own, drawn anew.
-function publishing(id) {
+function publishing(id, collection = 'reports') {
   const { react, draw } = aReact();
   globalThis.__SVELTIA_CMS_REACT__ = react;
-  const Field = () => react.createElement(publishingField({ site: 'https://www.example.com' }), { entry: entryOf(id, 'draft', 'reports') });
+  const Field = () => react.createElement(publishingField({ site: 'https://www.example.com' }), { entry: entryOf(id, 'draft', collection) });
   return { draw: () => draw(Field) };
 }
 
@@ -344,6 +344,16 @@ test('Share links says why no link was made: in a coming version\'s form that it
   assert.deepEqual(await refused('articles', { kindOff: true }), ['This server does not allow that kind of share link.']);
 });
 
+test('Share links in the form of a coming version that has gone out says that it is shared by its post\'s address, and makes none', async () => {
+  heldBack().answer();
+  setReadOnly(true, { why: 'wentOut' });
+  const field = shareLinks('the-version', 'published', 'articles-coming');
+  await field.draw();
+  const read = await field.draw();
+  assert.deepEqual(lines(read), ['This coming version has gone out, so it is shared by its post’s address on the site.']);
+  assert.deepEqual(controls(read), []);
+});
+
 // A report's status as the service gives it, with the article's, which is another form's.
 const reportStatus = (status) => ({ ...STATUS, posts: [...STATUS.posts, { file: 'reports/the-report.md', status, stillShown: false, type: 'report', title: 'The report', ...(status === 'live' ? { address: '/reports/the-report/', wentOut: true } : {}) }] });
 
@@ -364,6 +374,12 @@ test('Publishing stands in one line while it reads, which says it is reading, ma
   assert.deepEqual(reading(read), []);
   assert.deepEqual(lines(read), ['A draft, which is not on the site.']);
   assert.deepEqual(busy(read), []);
+
+  // A coming version that has gone out, whose file still stands, is the post.
+  heldBack({ status: { ...STATUS, coming: [], wentOut: [{ file: 'reports-coming/the-version.md', status: 'went-out', post: 'reports/the-report.md' }] } }).answer();
+  const out = publishing('the-version', 'reports-coming');
+  await out.draw();
+  assert.deepEqual(lines(await out.draw()), ['Has gone out, and is now the post.']);
 
   // A new post has nothing to read.
   heldBack();

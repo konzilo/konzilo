@@ -1,7 +1,8 @@
 // What the service answers of coming versions (ADR 0098): each coming version's publish status
 // under its own path, apart from the posts', which the *Publishing* page lists in a part of their
 // own, and a post's coming versions, which the post's form lists. A coming version is named by its
-// post's title, as the last build read it.
+// post's title, as the last build read it. One that has gone out is its post, and is told apart
+// from them while its file still stands.
 //
 // Which post a coming version names, whether it dates the post and the moment its file holds are
 // read from the source repository as its branch stands, so that one saved a moment ago is listed
@@ -11,7 +12,7 @@
 // (revisions.js), asked once for each file while the branch stands at one commit. A source with no
 // coming version is asked nothing.
 
-import { comingVersionStatus } from '../build/status.js';
+import { comingVersionStatus, wentOutAs } from '../build/status.js';
 import { comingFolder, DATE_BY_MOMENT, VERSION_MOMENT, VERSION_OF } from '../format/coming-version.js';
 import { momentOf } from '../format/moment.js';
 import { DRAFT, SCHEDULED } from '../format/post-status.js';
@@ -96,7 +97,7 @@ export function comingVersions({ ask, tree, site, record, lastSaves, warn = cons
 
   // Each coming version's file of the source as `held` has it, { [path]: version }, in the order
   // of the files, with what its file says, how it stands, and who saved it last; none that has gone
-  // out, at the version of its file the source holds.
+  // out, which is its post.
   const read = async (held) => {
     const described = site();
     if (described === null) return [];
@@ -107,7 +108,7 @@ export function comingVersions({ ask, tree, site, record, lastSaves, warn = cons
       .filter(({ place }) => place !== null)
       .sort((a, b) => (a.path < b.path ? -1 : 1))
       .map((file) => ({ ...file, status: comingVersionStatus(built, file.path, file.version) }))
-      .filter(({ status }) => status !== null);
+      .filter(({ path, status }) => status !== null && wentOutAs(built, path) === null);
     if (standing.length === 0) return [];
     const says = await saidOf(standing);
     const head = await branchHead(ask, BRANCH);
@@ -136,6 +137,21 @@ export function comingVersions({ ask, tree, site, record, lastSaves, warn = cons
     // cannot be told.
     // `held`: the source's files where they are read already, else read here.
     every: async (held) => (await read(held ?? await tree())).map(({ entry }) => entry),
+
+    // Each coming version's file of the source as `held` has it that has gone out, in the order of
+    // the files: { file, status: 'went-out', post }, `post` the source file of the post it is from
+    // the build that took it out, which its form says while its file still stands.
+    out(held) {
+      const described = site();
+      if (described === null) return [];
+      const placed = placesIn(described);
+      const built = record();
+      return Object.keys(held)
+        .filter((path) => (placed(path)?.version ?? null) !== null)
+        .sort()
+        .map((file) => ({ file, status: 'went-out', post: wentOutAs(built, file) }))
+        .filter(({ post }) => post !== null);
+    },
 
     // The coming versions of the post `post` of the type whose collection is `collection`, or null
     // where no type has that collection: each { id, collection, languages }, `collection` the one

@@ -175,6 +175,7 @@ describe('the service\'s answers of coming versions', () => {
       const [, scheduled, held] = body.coming;
       assert.deepEqual({ at: scheduled.at, foreseen: scheduled.foreseen }, { at: '2027-01-01T08:00:00Z', foreseen });
       assert.equal(held.heldBy.title, 'Another');
+      assert.deepEqual(body.wentOut, [], 'none has gone out');
     }));
 
     test('give a failed one with each refusal, one of an unpublished post as waiting for its post, and none that has gone out', withService({}, async ({ built, status }) => {
@@ -191,6 +192,21 @@ describe('the service\'s answers of coming versions', () => {
         { file: SCHEDULED, status: 'waiting-for-post', at: '2027-01-01T08:00:00Z' },
       ]);
       assert.deepEqual(body.coming[0].refusals, refusals);
+      // The one that has gone out is its post, and is told apart, by its file while that stands.
+      assert.deepEqual(body.wentOut, [{ file: LATER, status: 'went-out', post: OFFER }]);
+    }));
+
+    test('give one that has gone out as its post also where its file has been saved since, and none a failed build took out', withService({}, async ({ built, status, save }) => {
+      const out = { [OFFER]: OFFER_BUILT, [LATER]: versionBuilt('eeeeeeeeeeee', 'The offer, closed', { state: 'live', out: '2026-12-10T08:00:00Z', wentOut: true }) };
+      built(out, { release: { held: { [LATER]: blobOf(saves()[2].files[LATER]) } } });
+      save({ sha: 'c5', by: 'ebba', at: '2026-12-11T08:00:00Z', files: { [LATER]: post({ title: 'The offer, closed for good', status: 'published', versionOf: 'aaaaaaaaaaaa' }) } });
+      const saved = (await status()).body;
+      assert.deepEqual(saved.wentOut, [{ file: LATER, status: 'went-out', post: OFFER }]);
+      assert.equal(saved.coming.some(({ file }) => file === LATER), false, 'and stands among the coming versions no more');
+      built(out, { reason: 'the site could not be built' });
+      const failed = (await status()).body;
+      assert.deepEqual(failed.wentOut, []);
+      assert.equal(failed.coming.find(({ file }) => file === LATER).status, 'failed');
     }));
 
     test('give one no build has read as being published, naming the post its file names, and one whose file cannot be read by what the last build read', withService({}, async ({ built, status, save }) => {

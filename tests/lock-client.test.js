@@ -40,6 +40,7 @@ test('says who holds a form, that it is an Admin\'s, or nothing where the servic
     answer(403, { adminOnly: true }),
     answer(403, { fromFeed: true }),
     answer(403, { fromSource: { label: 'Stock exchange' } }),
+    answer(403, { wentOut: { post: 'articles/aaaaaaaaaaaa' } }),
     answer(502, {}),
     new Error('offline'),
   ]);
@@ -47,6 +48,7 @@ test('says who holds a form, that it is an Admin\'s, or nothing where the servic
   assert.deepEqual(await client.hold('settings/settings'), { adminOnly: true });
   assert.deepEqual(await client.hold('articles/f00d00000001'), { fromFeed: true }, 'a post made from a feed (ADR 0079)');
   assert.deepEqual(await client.hold('releases/f00d00000002'), { fromSource: { label: 'Stock exchange' } }, 'a post made from a data source, by the source\'s label');
+  assert.deepEqual(await client.hold('articles-coming/cccccccccccc'), { wentOut: { post: 'articles/aaaaaaaaaaaa' } }, 'a coming version that has gone out, by its post\'s form (ADR 0098)');
   assert.equal(await client.hold('a/b'), null);
   assert.equal(await client.hold('a/b'), null);
 });

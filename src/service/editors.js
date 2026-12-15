@@ -20,7 +20,7 @@
 // them as answers.js does; this routes each request to it.
 
 import { ADMINS_TEAM } from '../build/roles.js';
-import { publishStatus } from '../build/status.js';
+import { publishStatus, wentOutAs } from '../build/status.js';
 import { accountsControl } from '../accounts/control.js';
 import { localeTextIn } from '../catalogues.js';
 import { accessTo, accountName, CREDENTIAL, mayWrite, organisationTeams } from '../forgejo.js';
@@ -291,6 +291,30 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     return null;
   };
 
+  // The source files of a coming version's form, one in each language of a site in several, or none
+  // where the form is in the folder of no type's coming versions.
+  const versionFilesOf = (form) => {
+    const described = site();
+    const [folder, ...rest] = form.split('/');
+    if (!Object.values(described?.types ?? {}).some(({ collection }) => comingFolder(collection) === folder)) return [];
+    const tags = described.languages?.length > 1 ? described.languages.map(({ tag }) => tag) : [null];
+    return tags.map((tag) => [folder, ...(tag ? [tag] : []), `${rest.join('/')}.md`].join('/'));
+  };
+
+  // The form of the post a coming version's form is, once the version has gone out, as the last
+  // build's record says (ADR 0098), or null: from the build that takes it out it is its post and no
+  // thing of its own, so its form is no one's to save or to delete, also while its file still
+  // stands, and after, for a form opened before the file went. A form one of whose languages has
+  // gone out is its post's whole, since a save or a deletion of it would write that language too.
+  const wentOutForm = (form, record = control.record()) => {
+    if (!record) return null;
+    for (const file of versionFilesOf(form)) {
+      const post = wentOutAs(record, file);
+      if (post !== null) return `${post.split('/')[0]}/${postOf(post).post}`;
+    }
+    return null;
+  };
+
   // Whether a form is a coming version's of a legal page, which an Admin alone saves, as a change
   // to the page is an Admin's (ADR 0098, ADR 0052): a form in the folder of a type's coming
   // versions, whose source file, in any language of the site, names a post the site settings choose
@@ -298,15 +322,13 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // to whoever may write, since the build refuses a legal page's coming version that anyone but an
   // Admin pushed, and the page stays as it is.
   const isLegalVersion = async (form) => {
-    const described = site();
-    const [folder, ...rest] = form.split('/');
-    if (!Object.values(described?.types ?? {}).some(({ collection }) => comingFolder(collection) === folder)) return false;
-    const tags = described.languages?.length > 1 ? described.languages.map(({ tag }) => tag) : [null];
+    const paths = versionFilesOf(form);
+    if (paths.length === 0) return false;
     try {
       const settings = await readSource('settings.json');
       const legal = chosenIn(settings === null ? null : JSON.parse(settings)).legalPages;
       if (legal.length === 0) return false;
-      const files = await Promise.all(tags.map((tag) => readSource([folder, ...(tag ? [tag] : []), `${rest.join('/')}.md`].join('/'))));
+      const files = await Promise.all(paths.map((path) => readSource(path)));
       return files.some((text) => text !== null && legal.includes(givenId(postParts(text).fields?.[VERSION_OF])));
     } catch (error) {
       warn(`Whether the form ${form} is a legal page's coming version could not be read: ${error.message}`);
@@ -379,6 +401,8 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       outgoing.writeHead(204, { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
       return outgoing.end();
     }
+    const post = wentOutForm(form);
+    if (post !== null) return answerJson(outgoing, 403, { wentOut: { post } });
     if (isAdminsForm(form) && !await person.admin()) return answerJson(outgoing, 403, { adminOnly: true });
     if (await isLegalVersion(form) && !await person.admin()) return answerJson(outgoing, 403, { adminOnly: true });
     if (feedForms().has(form)) return answerJson(outgoing, 403, { fromFeed: true });
@@ -755,9 +779,10 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
         // dataset the build refused as the source wrote it, but none an Admin turned off.
         const failingSources = store && site() ? sourcesFailing({ records: sourceRecords(store), site: site(), record, now: now(), since: started }) : [];
         // Each save a migration step could not bring forward, by its file, until one is (ADR 0091).
-        // `coming`: each coming version's publish status, apart from the posts', which hold none
-        // (ADR 0098).
-        return answerJson(outgoing, 200, { posts, coming: await coming.every(standing), others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [] }, feeds: failing, sources: failingSources, steps: [...stepFailures.values()], reason: record?.reason ?? null, at: record?.at ?? null });
+        // `coming`: each coming version's publish status, apart from the posts', which hold none,
+        // and `wentOut`: each coming version's file that still stands though the version has gone
+        // out and is its post (ADR 0098).
+        return answerJson(outgoing, 200, { posts, coming: await coming.every(standing), wentOut: coming.out(standing), others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [] }, feeds: failing, sources: failingSources, steps: [...stepFailures.values()], reason: record?.reason ?? null, at: record?.at ?? null });
       }
       if (pathname === '/_konzilo/thumbnail') return answerPicture(incoming, outgoing, searchParams.get('of'));
       if (pathname === SUBMISSIONS || pathname.startsWith(`${SUBMISSIONS}/`)) return answerSubmissions(incoming, outgoing, pathname.slice(SUBMISSIONS.length), searchParams);
@@ -777,8 +802,15 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       return answerJson(outgoing, 404, {});
     },
 
-    // Lets go every lock whose tab has stopped answering, which the program asks for often.
-    sweepLocks: () => table.sweep(),
+    // Lets go every lock whose tab has stopped answering, and the form of each coming version that
+    // has gone out, whose tab is then told at once (ADR 0098), which the program asks for often.
+    sweepLocks() {
+      table.sweep();
+      const held = table.list().filter(({ form }) => versionFilesOf(form).length > 0);
+      if (held.length === 0) return;
+      const record = control.record();
+      for (const { form } of held) if (wentOutForm(form, record) !== null) table.drop(form);
+    },
 
     // The share links' timed duty (ADR 0032), which the program runs at its start and each minute.
     shareDuty: () => shareLinksOf?.run(),

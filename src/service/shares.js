@@ -33,6 +33,7 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { createReadStream, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 
+import { wentOutAs } from '../build/status.js';
 import { catalogueFor } from '../catalogues.js';
 import { cookieIn } from '../cookies.js';
 import { isComingFolder, NO_POST, POST_UNPUBLISHED, postFileOf, VERSION_OF } from '../format/coming-version.js';
@@ -548,6 +549,9 @@ export function shareLinks({ store, record = () => null, releases, requests = nu
       warn(`A share link could not be made, since the source could not be read: ${error.message}`);
       return answerJson(outgoing, 502, {});
     }
+    // A coming version whose file went as it was brought into its post's own has gone out, which
+    // a form of it opened before is told as of one whose file still stands.
+    if (contents === null && version && wentOutAs(record(), path) !== null) return answerJson(outgoing, 409, { published: true });
     if (contents === null) return answerJson(outgoing, 404, {});
     if (await refusedAt(outgoing, person, [versionOf ?? post], settings)) return undefined;
     if (version) {
