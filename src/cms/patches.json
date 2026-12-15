@@ -418,5 +418,17 @@
     "why": "Sveltia's menu, which lists the custom pages where the page switcher has no room for them, on a small screen, lists the editor's own pages in the same list groups, each a section under its heading, as Sveltia's other sections stand, and its menu named by it; a page in no group under Sveltia's own heading, first (list-groups.js, ADR 0092).",
     "find": "i=e=>{var t=J5(),n=D(t),r=F(n,!0),i=I(n,2);{let e=k(()=>J(`custom_pages`));Sc(i,{get ariaLabel(){return B(e)},children:(e,t)=>{var n=q(),r=H(n);rn(r,17,()=>S5.current,e=>e.id,(e,t)=>{Ks(e,{get label(){return B(t).label},onclick:()=>{w5(B(t))},startIcon:e=>{Ko(e,{get name(){return B(t).icon}})},$$slots:{startIcon:!0}})}),U(e,n)},$$slots:{default:!0}})}N(t),L(e=>W(r,e),[()=>J(`custom_pages`)]),U(e,t)};K(r,e=>{S5.current.length&&e(i)});",
     "replace": "i=(e,konziloGroup)=>{var t=J5(),n=D(t),r=F(n,!0),i=I(n,2);Sc(i,{get ariaLabel(){return B(konziloGroup).heading},children:(e,t)=>{var n=q(),r=H(n);rn(r,17,()=>B(konziloGroup).items,e=>e.id,(e,t)=>{Ks(e,{get label(){return B(t).label},onclick:()=>{w5(B(t))},startIcon:e=>{Ko(e,{get name(){return B(t).icon}})},$$slots:{startIcon:!0}})}),U(e,n)},$$slots:{default:!0}});N(t),L(e=>W(r,e),[()=>B(konziloGroup).heading]),U(e,t)};rn(r,17,()=>globalThis.konziloPageGroups.menu(S5.current,J(`custom_pages`)),e=>e.name,i);"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "The menu to create lists every collection of entries, and a type's coming versions have a collection of their own that the editor's navigation leaves out, since a coming version is begun from its post (ADR 0098): the menu lists the collections the navigation shows, as the editor names them (list-groups.js, ADR 0092).",
+    "find": "let n=k(()=>pn({visible:!0,type:`entry`}))",
+    "replace": "let n=k(()=>pn({visible:!0,type:`entry`}).filter(e=>globalThis.konziloListed(e.name)))"
+  },
+  {
+    "module": "@sveltia/cms/npm/index.js",
+    "why": "Sveltia's search finds entries in every collection, and a coming version stands in no list of posts (ADR 0098): the search finds the entries of the collections the navigation shows, as the editor names them (list-groups.js, ADR 0092).",
+    "find": ".filter(({points:e})=>e>0).sort((e,t)=>t.points-e.points)},Ike=bo(",
+    "replace": ".filter(({points:e,entry:t})=>e>0&&ns(t).some(e=>globalThis.konziloListed(e.name))).sort((e,t)=>t.points-e.points)},Ike=bo("
   }
 ]

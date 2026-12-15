@@ -173,3 +173,10 @@ test('places every page the editor registers in one group of its kind, and names
   assert.deepEqual([...registered].sort(), [...placed].sort());
   assert.equal(new Set(placed).size, placed.length);
 });
+
+// A type's coming versions have a collection that is in no list group (ADR 0098).
+test('says which collections the navigation shows, so that the menu to create and the search leave the others out', async () => {
+  const { listedIn } = await import('../src/cms/list-groups.js');
+  const listed = listedIn([{ name: 'content', members: ['pages', 'articles'] }, { name: 'terms', members: ['topics'] }]);
+  assert.deepEqual(['pages', 'articles', 'topics', 'articles-coming', 'pages-coming'].filter(listed), ['pages', 'articles', 'topics']);
+});

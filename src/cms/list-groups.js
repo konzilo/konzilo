@@ -5,7 +5,8 @@
 // through the core's patch of Sveltia's list, each group as Sveltia's own group of options, whose
 // label names it for a screen reader too. The editor's own pages stand in groups of their own,
 // PAGE_GROUPS, in Sveltia's page switcher (switcherPages()), whose keyboard runs across them
-// (switcherKeys()), and in its menu (menuPages()).
+// (switcherKeys()), and in its menu (menuPages()). A collection in no group is in neither the list
+// nor Sveltia's menu to create nor its search (listedIn()).
 
 import { say } from './interface-language.js';
 
@@ -45,6 +46,15 @@ export function shownInGroups(groups, shown, keyOf = (item) => item.name) {
   return groups
     .map(({ name, members }) => ({ name, heading: headingOf(name), items: members.filter((key) => byKey.has(key)).map((key) => byKey.get(key)) }))
     .filter(({ items }) => items.length > 0);
+}
+
+// Whether the navigation shows a collection, by its name: one that stands in a list group of
+// `groups`, [{ name, members }]. A collection in none, such as a type's coming versions' (ADR
+// 0098), is left out of the list, and of Sveltia's menu to create and its search, which the core's
+// patches of them ask.
+export function listedIn(groups) {
+  const listed = new Set(groups.flatMap(({ members }) => members));
+  return (name) => listed.has(name);
 }
 
 // The pages of Sveltia's page switcher, `items`, as it gives them: its own, and each custom page
