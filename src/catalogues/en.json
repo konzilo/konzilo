@@ -521,6 +521,8 @@
   "document.coverNotAdded": "The cover could not be added just now.",
   "document.postPublished": "‘{title}’",
   "document.postScheduled": "‘{title}’ (scheduled)",
+  "document.versionPublished": "a coming version of ‘{title}’",
+  "document.versionScheduled": "a coming version of ‘{title}’ (scheduled)",
   "document.namedBy": "Named by {posts}",
   "document.namedByNone": "Named by no published or scheduled post",
   "document.deleteRefused": "‘{title}’ was not deleted, since a published or scheduled post names it: {posts}. Take the document out of them first.",

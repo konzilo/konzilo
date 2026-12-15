@@ -201,4 +201,43 @@ describe('the document library\'s entries', () => {
     giveAll();
     assert.deepEqual((await documents('ebba')).body.unread, ['reports/ffffffffffff.md'], 'a file left out is read the next time');
   }));
+
+  // ADR 0098: a coming version is a source file of its own beside its post, and one that is scheduled
+  // or published holds a document as a post does, named by its post's title, as a coming version.
+  test('names a scheduled or published coming version that names a document by its post\'s title, with the post\'s ID, and never a draft one or one with no post', withService({
+    files: {
+      [`document-library/${ANNUAL}.json`]: SOURCE[`document-library/${ANNUAL}.json`],
+      [`document-library/${ANNEX}.json`]: SOURCE[`document-library/${ANNEX}.json`],
+      'reports/aaaaaaaaaaaa.md': post({ title: 'The annual report', status: 'published' }),
+      'reports-coming/cccccccccccc.md': post({ title: 'The annual report, corrected', status: 'scheduled', moment: '2027-01-01T08:00:00Z', versionOf: 'aaaaaaaaaaaa', file: ANNUAL }),
+      'reports-coming/dddddddddddd.md': post({ title: 'A draft of it', status: 'draft', versionOf: 'aaaaaaaaaaaa', file: ANNEX }),
+      'reports-coming/eeeeeeeeeeee.md': post({ title: 'Of no post', status: 'scheduled', moment: '2027-01-01T08:00:00Z', versionOf: 'gone00000000', file: ANNEX }),
+      'articles-coming/ffffffffffff.md': post({ title: 'Of another type', status: 'published', versionOf: 'aaaaaaaaaaaa' }, 'See [the annex](konzilo:d0c000000002).\n'),
+    },
+  }, async ({ documents, save }) => {
+    const first = await documents('ebba');
+    assert.deepEqual(first.body, {
+      documents: [
+        { id: ANNUAL, title: 'Annual report', size: null, names: [{ id: 'cccccccccccc', type: 'report', title: 'The annual report', status: 'scheduled', versionOf: 'aaaaaaaaaaaa' }] },
+        { id: ANNEX, title: 'Annex', size: null, names: [] },
+      ],
+      unread: [],
+    });
+    save({ 'reports-coming/dddddddddddd.md': post({ title: 'A draft of it', status: 'published', versionOf: 'aaaaaaaaaaaa', file: ANNEX }), 'reports-coming/gggggggggggg.md': '---\ntitle: [broken\n---\nText.\n' });
+    const second = await documents('ebba');
+    assert.deepEqual(second.body.documents[1].names, [{ id: 'dddddddddddd', type: 'report', title: 'The annual report', status: 'published', versionOf: 'aaaaaaaaaaaa' }]);
+    assert.deepEqual(second.body.unread, ['reports-coming/gggggggggggg.md'], 'a coming version that cannot be read may name any document');
+  }));
+
+  test('names a coming version\'s language on a site in several, by its post\'s title in that language', withService({
+    site: siteDescription({ languages: ['sv_SE', 'en_GB'], images: IMAGES, types: { report: REPORTS } }),
+    files: {
+      [`document-library/${ANNUAL}.json`]: JSON.stringify({ title: { en_GB: 'Annual report', sv_SE: 'Årsredovisning' }, slug: 'annual-report', file: '/documents/annual-report-0123456789.pdf' }),
+      'reports/sv-SE/aaaaaaaaaaaa.md': post({ title: 'Årsredovisningen', status: 'published' }),
+      'reports/en-GB/aaaaaaaaaaaa.md': post({ title: 'The annual report', status: 'published' }),
+      'reports-coming/en-GB/cccccccccccc.md': post({ title: 'Corrected', status: 'scheduled', moment: '2027-01-01T08:00:00Z', versionOf: 'aaaaaaaaaaaa', file: ANNUAL }),
+    },
+  }, async ({ documents }) => {
+    assert.deepEqual((await documents('ebba')).body.documents[0].names, [{ id: 'cccccccccccc', type: 'report', language: 'en-GB', title: 'The annual report', status: 'scheduled', versionOf: 'aaaaaaaaaaaa' }]);
+  }));
 });

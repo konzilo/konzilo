@@ -521,6 +521,8 @@
   "document.coverNotAdded": "Omslaget gick inte att lägga till just nu.",
   "document.postPublished": "”{title}”",
   "document.postScheduled": "”{title}” (schemalagt)",
+  "document.versionPublished": "en kommande version av ”{title}”",
+  "document.versionScheduled": "en kommande version av ”{title}” (schemalagd)",
   "document.namedBy": "Nämns av {posts}",
   "document.namedByNone": "Nämns inte av något publicerat eller schemalagt inlägg",
   "document.deleteRefused": "”{title}” raderades inte, eftersom ett publicerat eller schemalagt inlägg nämner det: {posts}. Ta först bort dokumentet ur dem.",
