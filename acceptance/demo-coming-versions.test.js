@@ -84,15 +84,16 @@ describe('demo content with coming versions, in Compose', () => {
     assert.notEqual(draft.id, scheduled.id);
   });
 
-  test('holds the scheduled one\'s moment, which its form reads, thirty days after the seeding, to the minute', async () => {
+  test('holds the scheduled one\'s moment, which its form reads, at a whole minute thirty days after the seeding, to within an hour', async () => {
     const { text: held } = await titled('pages-coming', 'Early lanterns and the library');
     const written = /^moment: (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z)$/m.exec(held)?.[1];
     assert.ok(written, held);
     const moment = new Date(written).getTime();
-    // The seed notes when it was done, after it had written the demo content.
+    // The seed notes when it was done, after it had written the demo content it read in.
     const seeded = new Date(site.state('seeded')).getTime();
     const DAY = 86_400_000;
-    assert.ok(moment <= seeded + 30 * DAY && moment > seeded + 29 * DAY, `${written}, seeded ${new Date(seeded).toISOString()}`);
+    const HOUR = 3_600_000;
+    assert.ok(moment <= seeded + 30 * DAY && moment > seeded + 30 * DAY - HOUR, `${written}, seeded ${new Date(seeded).toISOString()}`);
     // The post keeps its date when the version goes out.
     assert.match(held, /^date: 2025-12-15T08:00:00Z$/m);
     assert.doesNotMatch(held, /^dateByMoment:/m);

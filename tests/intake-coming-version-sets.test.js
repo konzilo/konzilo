@@ -60,6 +60,19 @@ describe('a coming version in a publishing set with a new post', () => {
     assert.deepEqual(after.refusals, []);
     assert.deepEqual(after.warnings.filter(({ post }) => post), [], 'both waited, so nothing is said');
   });
+  test('one dated after its own moment and no later than the set\'s goes out with the set, and one dated after the set\'s moment is refused at it, and holds the new post back', () => {
+    const SET = '2026-11-10T09:00:00Z';
+    const files = (date) => ({ ...together, [PAGE]: page(), [VERSION]: version({ status: 'scheduled', moment: '2026-11-10T08:00:00Z', date }), [PRESS]: press({ status: 'scheduled', date: SET }) });
+    const [out] = history(site, [files('2026-11-10T08:30:00Z'), '2026-11-10T09:00:20Z']);
+    assert.deepEqual(out.refusals, []);
+    assert.equal(frontmatter(written(out)['articles/offer.md']).date, '2026-11-10T08:30:00Z');
+    const [before, at] = history(site, [files('2026-11-10T09:30:00Z'), '2026-11-10T08:30:00Z'], [files('2026-11-10T09:30:00Z'), '2026-11-10T09:00:20Z']);
+    assert.deepEqual(before.refusals, []);
+    assert.deepEqual(at.refusals.map(({ file, name, values }) => ({ file, name, moment: values.moment.moment })), [{ file: VERSION, name: 'refusal.version-date-after', moment: SET }]);
+    assert.equal(bodyOf(written(at)['articles/offer.md']), 'No offer is open.');
+    assert.equal(written(at)['articles/press.md'], undefined, 'the set goes out together or not at all');
+    assert.deepEqual([stateOf(at, PRESS).state, stateOf(at, PRESS).heldBy.why, stateOf(at, PRESS).heldBy.file], ['held-back', 'refused', VERSION]);
+  });
 });
 
 describe('a coming version in a publishing set that is not wholly due', () => {

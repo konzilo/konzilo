@@ -43,6 +43,10 @@ export const comingOrder = (placed) => (a, b) => {
   return rankOf(one) - rankOf(other) || textOrder(one.at ?? '', other.at ?? '') || textOrder(one.key, other.key);
 };
 
+// A coming version's key, in the ledger and wherever the intake keeps something by it: its source
+// file's path without its extension, which is no post's key.
+export const versionKeyOf = (file) => file.replace(/\.md$/, '');
+
 // The source file of the post a coming version names: in its type's collection, beside the folder
 // the coming version's file `file` is in, in the same language's folder, under the ID `versionOf`.
 export function postFileOf(file, versionOf) {

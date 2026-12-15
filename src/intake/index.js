@@ -31,13 +31,13 @@ import { bodyProblems, fieldsOf, fileText, momentOf, otherAddressesIn, published
 import { heldByOf, holdSets, readPublishingSets, reckonWholes, refusedInSets, translationSetOf, wentOut } from './publishing-sets.js';
 import { reader as siteReader } from './reader.js';
 import { readRules, undeclaredRules } from './rules-file.js';
-import { aboutPost, groupBy, inBody, ofPost, refuse } from './run.js';
+import { aboutPost, groupBy, inBody, ofPost, ownOf, refuse, stateOf } from './run.js';
 import { chosenIn } from './settings.js';
 import { consentFile, menuFiles, notFoundFiles, redirectsFile, settingsFiles } from './site-files.js';
 import { readSource, sha256 } from './source.js';
 import { heldChange, heldReason, sourceEntryProblem, sourceHolding, sourceOriginalProblem, sourcePostProblem, withSourceAccounts } from './source-accounts.js';
 import { nameIn, readTerms, termFiles, termSourceIn } from './terms.js';
-import { reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
+import { facesOf, reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from './triggers.js';
 import { fieldValued, named, say } from './words.js';
 
 // A post's own statuses, of which it is a draft where it names none of them.
@@ -46,9 +46,9 @@ const STATUSES = new Set(POST_STATUSES);
 // `files`: the source files, each { path, contents }. `site`: the site description, as
 // declared or as checked. `now`: a Date or a function that gives one. `ledger`: the
 // previous `.post-ids.json`, parsed, or null. `changes`: who last changed what, by a
-// source file's path, { by, admin, reviewer, feedReader, released, version }, `released` where the feed
+// source file's path, { by, admin, reviewer, feedReader, released, versionFile }, `released` where the feed
 // reader released a post made from a feed by a change since, which the last change came after, and
-// `version` the coming version's file that the version writer's save brought into a post's file,
+// `versionFile` the coming version's file that the version writer's save brought into a post's file,
 // while the file is as that save wrote it (ADR 0098); a
 // path it does not name is not held to a role. A change by a data source's account, `source-<name>`,
 // is held to what its source writes (source-accounts.js).
@@ -110,6 +110,11 @@ const STATUSES = new Set(POST_STATUSES);
 // reckoned holds back the others: the run is made again with it holding them, and refused as it
 // was, since what refused it, such as an address another member gives too, would no longer stand
 // once the member it stood against is held, and the set goes out together or not at all (ADR 0084).
+//
+// What a post is for a trigger of another post, its title and its terms, is what it is written
+// from, its coming version's once that is out (ADR 0098), which a run knows only at its end: the
+// run is made again with what it found, until a run finds what it was made with, each coming
+// version changing that once at most.
 export function intake(options) {
   const site = siteDescription(options.site);
   const clock = typeof options.now === 'function' ? options.now() : options.now;
@@ -119,13 +124,22 @@ export function intake(options) {
   const refusedBefore = new Map();
   // Each coming version refused as its post, by its file's path, with its refusals.
   const failed = new Map();
+  // What each post written from its coming version is, for a trigger, as the run before found it.
+  let faces = new Map();
+  let facesTried = 0;
   // The datasets stand apart from the posts, so they are read once, whatever the runs below make.
   const datasets = readDatasets(options.files, site, { now: clock, ledger: normalLedger(options.ledger ?? null), changes, preview: options.preview, datasetFiles: options.datasetFiles });
   for (;;) {
-    const run = intakeOnce({ ...options, changes, site, now: clock }, excluded, refusedBefore, failed);
+    const run = intakeOnce({ ...options, changes, site, now: clock }, excluded, refusedBefore, failed, faces);
     const refusedAsPosts = failedVersions(run);
     if (refusedAsPosts.length > 0) {
       for (const [path, refusals] of refusedAsPosts) failed.set(path, refusals);
+      continue;
+    }
+    const found = facesOf(run);
+    if (!sameFaces(found, faces) && facesTried <= run.source.versions.length) {
+      faces = found;
+      facesTried += 1;
       continue;
     }
     const unpublished = [...run.counted].filter((key) => (run.refused.has(key) || run.posts.get(key)?.heldBack) && !excluded.has(key));
@@ -136,7 +150,9 @@ export function intake(options) {
   }
 }
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null }, excluded, refusedBefore, failedVersionsBefore) {
+const sameFaces = (a, b) => JSON.stringify([...a].sort(([one], [other]) => (one < other ? -1 : 1))) === JSON.stringify([...b].sort(([one], [other]) => (one < other ? -1 : 1)));
+
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null }, excluded, refusedBefore, failedVersionsBefore, faces) {
   const run = {
     site,
     now: clock,
@@ -158,6 +174,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     excluded,
     refusedBefore,
     failedVersions: failedVersionsBefore,
+    faces,
     refused: new Map(),
     warnings: [],
     refusals: [],
@@ -195,7 +212,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
   // The posts whose publishing released another, which must be published themselves.
   // A post read from its coming version went out at the moment its own file's triggers gave it,
   // and a coming version at the moment its own did.
-  const wentOutAt = (post) => (post.own ? post.own.dated : post.dated) ?? post.outAt;
+  const wentOutAt = (post) => ownOf(post).dated ?? post.outAt;
   run.counted = new Set([...run.source.posts, ...run.source.versions].filter((post) => post.triggers && post.on && !post.out).flatMap((post) => post.happened.flat().filter(({ by, at }) => by && at <= wentOutAt(post)).map(({ by }) => by.key)));
   return run;
 }
@@ -675,7 +692,7 @@ function settle(run) {
 // The file of the coming version a post's content is from, or null: the one the post is written
 // from in this run, or the one the version writer's save brought into the post's own file, which
 // the file's last change names while it is as that save wrote it.
-const fromVersionOf = (post, run) => (post.written && !run.refused.has(post.key) ? post.version?.path ?? run.changes?.[post.path]?.version ?? null : null);
+const fromVersionOf = (post, run) => (post.written && !run.refused.has(post.key) ? post.version?.path ?? run.changes?.[post.path]?.versionFile ?? null : null);
 
 function assemble(run, datasets) {
   const { source, ledger } = run;
@@ -724,8 +741,6 @@ function assemble(run, datasets) {
   for (const [path, file] of documents) files.set(path, file);
   files.set(POST_IDS_FILE, ledgerFile(updated));
   const refusals = [...run.refusals, ...source.posts.flatMap((post) => run.refused.get(post.key) ?? []), ...versionRefusals(run)];
-  // What a post's own source file gave, where the post is read from its coming version.
-  const ownOf = (post) => post.own ?? post;
   return {
     // A document's file comes as the seam gives it, its contents a function that reads them, with
     // its hash, by which the content folder's writer leaves the same bytes alone.
@@ -739,7 +754,7 @@ function assemble(run, datasets) {
       id: post.id,
       type: post.type.name,
       title: ownOf(post).title ?? post.id,
-      state: run.refused.has(post.key) ? 'refused' : post.written ? 'live' : post.heldBack ? 'held-back' : post.waiting || post.awaits ? 'waiting' : 'off',
+      state: stateOf({ refused: run.refused.has(post.key), live: Boolean(post.written), heldBack: Boolean(post.heldBack), waits: Boolean(post.waiting || post.awaits) }),
       status: STATUSES.has(ownOf(post).fields.status) ? ownOf(post).fields.status : DRAFT,
       at: post.waiting ?? null,
       // The member of its publishing set that holds it back, and why (ADR 0084).

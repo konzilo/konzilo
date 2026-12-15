@@ -173,7 +173,7 @@ test('a public build says which coming version a post is written from, and which
   assert.equal(Object.hasOwn(stateOf(waiting, POST), 'fromVersion'), false);
   // Once the version writer's save has brought it in, the file's last change names it.
   const ledger = JSON.parse(written(out)['.post-ids.json']);
-  const saved = run({ [POST]: post({}, 'The offer is open.') }, site, { now: new Date('2026-11-03T12:01:00Z'), ledger, changes: { [POST]: { by: 'ebba', admin: false, reviewer: false, feedReader: false, version: VERSION } } });
+  const saved = run({ [POST]: post({}, 'The offer is open.') }, site, { now: new Date('2026-11-03T12:01:00Z'), ledger, changes: { [POST]: { by: 'ebba', admin: false, reviewer: false, feedReader: false, versionFile: VERSION } } });
   assert.equal(stateOf(saved, POST).fromVersion, VERSION);
   const later = run({ [POST]: post({}, 'Changed since.') }, site, { now: new Date('2026-11-03T12:02:00Z'), ledger, changes: { [POST]: { by: 'ebba', admin: false, reviewer: false, feedReader: false } } });
   assert.equal(Object.hasOwn(stateOf(later, POST), 'fromVersion'), false);

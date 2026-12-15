@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, before, describe, test } from 'node:test';
+import { after, before, describe, mock, test } from 'node:test';
 
 import { astroBuild, intakeCommand } from '../src/build/build.js';
 import { TookTooLong } from '../src/build/command.js';
@@ -96,6 +96,31 @@ describe('a command a build waits for', () => {
     started.push(...pids);
     return pids;
   };
+  // How a command with a time limit ends once that limit falls: the error it rejects with, or null
+  // where it ends well. `start()` starts it, and `file` is where its stand-in writes its processes
+  // down. The limit is counted by a clock of the test's, which lets it fall only once the stand-in
+  // has written the file, however long the stand-in took to start.
+  const endsAtTheLimit = async (start, file, limit) => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const ended = start().then(() => null, (error) => error);
+      await new Promise((go) => {
+        const looking = setInterval(() => {
+          try {
+            JSON.parse(readFileSync(file, 'utf8'));
+          } catch {
+            return;
+          }
+          clearInterval(looking);
+          go();
+        }, 20);
+      });
+      mock.timers.tick(limit);
+      return await ended;
+    } finally {
+      mock.timers.reset();
+    }
+  };
   // Waits a moment for a process stopped outright to be gone, as the system takes it away.
   const gone = async (pids) => {
     for (let tries = 0; tries < 50 && pids.some(alive); tries += 1) await new Promise((go) => setTimeout(go, 100));
@@ -132,13 +157,9 @@ describe('a command a build waits for', () => {
 
   test('stops a site\'s build still running at the limit, with every process it started, and says so', async () => {
     const root = newSite({ 'never.mjs': NEVER }, 'node never.mjs');
-    const at = Date.now();
-    await assert.rejects(astroBuild({ folder: root, environment: environment(root), limit: 3_000 })(), (error) => {
-      assert.ok(error instanceof TookTooLong, error.message);
-      assert.equal(error.message, 'npm run build --silent had not ended after 3 seconds, and was stopped with every process it started');
-      return true;
-    });
-    assert.ok(Date.now() - at >= 3_000);
+    const error = await endsAtTheLimit(astroBuild({ folder: root, environment: environment(root), limit: 3_000 }), join(root, 'processes.json'), 3_000);
+    assert.ok(error instanceof TookTooLong, error?.message);
+    assert.equal(error.message, 'npm run build --silent had not ended after 3 seconds, and was stopped with every process it started');
     const pids = processesIn(join(root, 'processes.json'));
     assert.equal(pids.length, 3, 'what npm runs the build in, the build, and the Node the build started');
     assert.deepEqual(await gone(pids), [], 'no process is left');
@@ -146,7 +167,7 @@ describe('a command a build waits for', () => {
 
   test('takes nothing a stopped build left behind for a build of its own', async () => {
     const root = newSite({ 'never.mjs': NEVER }, 'node never.mjs');
-    await assert.rejects(astroBuild({ folder: root, environment: environment(root), limit: 3_000 })(), TookTooLong);
+    assert.ok(await endsAtTheLimit(astroBuild({ folder: root, environment: environment(root), limit: 3_000 }), join(root, 'processes.json'), 3_000) instanceof TookTooLong);
     processesIn(join(root, 'processes.json'));
     assert.ok(existsSync(join(root, 'dist/index.html')), 'the stopped build wrote some of its pages');
     writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'a-site', private: true, scripts: { build: 'true' } }));
@@ -157,11 +178,9 @@ describe('a command a build waits for', () => {
     const root = newSite({ 'never.mjs': NEVER }, 'true');
     const processes = join(root, 'intake-processes.json');
     const intake = intakeCommand({ program: join(root, 'never.mjs'), siteFolder: root, contentFolder: root, environment: environment(root), limit: 2_000 });
-    await assert.rejects(intake(processes, { admins: 'a', reviewers: 'r', pushers: 'p' }, null), (error) => {
-      assert.ok(error instanceof TookTooLong, error.message);
-      assert.match(error.message, /never\.mjs .* had not ended after 2 seconds, and was stopped with every process it started$/);
-      return true;
-    });
+    const error = await endsAtTheLimit(() => intake(processes, { admins: 'a', reviewers: 'r', pushers: 'p' }, null), processes, 2_000);
+    assert.ok(error instanceof TookTooLong, error?.message);
+    assert.match(error.message, /never\.mjs .* had not ended after 2 seconds, and was stopped with every process it started$/);
     const pids = processesIn(processes);
     assert.equal(pids.length, 2, 'the intake and the Node it started');
     assert.deepEqual(await gone(pids), [], 'no process is left');
@@ -193,7 +212,7 @@ describe('a command a build waits for', () => {
     const root = newSite({ 'never.mjs': NEVER }, 'true');
     const processes = join(root, 'search-processes.json');
     const documents = searchDocumentsCommand({ program: join(root, 'never.mjs'), site: processes, content: root, environment: environment(root), limit: 2_000 });
-    await assert.rejects(documents(), /^Error: the search documents could not be made: .*never\.mjs .* had not ended after 2 seconds, and was stopped with every process it started$/);
+    assert.match(String(await endsAtTheLimit(documents, processes, 2_000)), /^Error: the search documents could not be made: .*never\.mjs .* had not ended after 2 seconds, and was stopped with every process it started$/);
     assert.deepEqual(await gone(processesIn(processes)), []);
   });
 });
