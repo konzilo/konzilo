@@ -11,6 +11,11 @@
 // same source file otherwise: a live preview, the check of waiting posts, a share link's build
 // and a build of a post not saved since all use what was kept.
 //
+// A coming version's videos go public with it (ADR 0098), so it is asked as a post is, published
+// or scheduled, and what its services gave is kept by its file's path without its extension, as
+// the ledger names it, while the file stands. Its post's content file holds them from the build
+// the version goes out in.
+//
 // What is kept of a post: { source, videos }, the SHA-256 of its source file and, by each
 // video's address, its facts, { name, thumbnailUrl, uploadDate, duration, description }, the last
 // three where the service gives them; { refused: true } where the service refused it, as for a
@@ -51,15 +56,16 @@ export function videosIn(body, reader = siteReader) {
   return [...found.values()];
 }
 
-// What the builder's run asks: each post of the source files `files`, as the site description
-// `site` reads them, published or scheduled, whose source file the ledger `ledger` does not know,
-// with the videos it marks up: [{ key, source, videos }]. The ledger knows a source file it kept a
-// post's videos' facts for, and one the intake last took the post from, so that a post not saved
-// since is asked nothing, whether its videos were asked before or not, as on a site that takes
-// the release that marks videos up.
+// What the builder's run asks: each post and each coming version of the source files `files`, as
+// the site description `site` reads them, published or scheduled, whose source file the ledger
+// `ledger` does not know, with the videos it marks up: [{ key, source, videos }]. The ledger knows
+// a source file it kept a post's videos' facts for, and one the intake last took the post from, so
+// that a post not saved since is asked nothing, whether its videos were asked before or not, as on
+// a site that takes the release that marks videos up.
 export function videosToAsk({ files, site, ledger }) {
   const known = (post) => [ledger?.videos?.[post.key]?.source, ledger?.posts?.[post.key]?.source].includes(post.hash);
-  return readSource(files, site).posts
+  const source = readSource(files, site);
+  return [...source.posts, ...source.versions]
     .filter((post) => post.hash && !known(post))
     .filter((post) => post.fields?.status !== undefined && post.fields.status !== null && post.fields.status !== DRAFT)
     .map((post) => ({ key: post.key, source: post.hash, videos: videosIn(post.body) }))
@@ -145,9 +151,10 @@ export function keptVideos(post, run) {
 // A post's videos in its content file: { line, warnings }, the line [VIDEO_FACTS, JSON] of the
 // videos its service gave facts of, in the body's order, each with its address and with
 // `published`, the post's publication date, as its day where the service gave none; null where
-// there are none. A video whose service did not answer is warned of.
+// there are none. A video whose service did not answer is warned of. A post read from its coming
+// version has what is kept of the version's file.
 export function videoFactsOf(post, run, published) {
-  const kept = keptVideos(post, run);
+  const kept = keptVideos(post.version ? { key: post.version.key, hash: post.hash } : post, run);
   if (kept === null) return { line: null, warnings: [] };
   const facts = [];
   const warnings = [];
@@ -163,11 +170,11 @@ export function videoFactsOf(post, run, published) {
 
 // What the ledger keeps of the posts' videos, by their keys, sorted: each post in source that has
 // any, as this run took it, for a post read from its coming version what is kept for the post's own
-// source file (ADR 0098).
+// source file, and each coming version in source that has any, by its file's path without its
+// extension (ADR 0098).
 export function videosLedger(run) {
-  const entries = run.source.posts
-    .filter((post) => !post.gone)
-    .map((post) => [post.key, keptVideos(post.own ? { key: post.key, hash: post.own.hash } : post, run)])
+  const entries = [...run.source.posts.filter((post) => !post.gone).map((post) => (post.own ? { key: post.key, hash: post.own.hash } : post)), ...run.source.versions]
+    .map((post) => [post.key, keptVideos(post, run)])
     .filter(([, kept]) => kept !== null && Object.keys(kept.videos ?? {}).length > 0);
   return Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
