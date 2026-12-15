@@ -1,6 +1,7 @@
 // How a post stands in its form (ADR 0098), as values, with no React: whether the form draws the
 // status as the one line of a published post, what a new coming version's form holds by what it
-// is begun from, and what the form lists of the post's coming versions.
+// is begun from, what the form lists of the post's coming versions, and where a person lands who
+// leaves a coming version's form.
 //
 // A form's values are as Sveltia holds them, a flat map from each value's key path, such as
 // `group-status.status` or `topics.0`, to the value, one map for each language.
@@ -115,3 +116,21 @@ const ON_ITS_WAY = (status) => status !== DRAFT && status !== 'no-post';
  * their way out in it, which then go out only once the post is published again.
  */
 export const waitingOnce = (versions, language) => rowsOf(versions, language).filter(({ file }) => file !== null && ON_ITS_WAY(file.status)).length;
+
+/**
+ * Where a person lands who leaves a coming version's form, as an address in the editor: the form
+ * of its post, where Sveltia holds a file of that post in the collection of the type's posts, and
+ * else the list of that collection. So it is where nothing tells the post, and where the post is
+ * gone, as the post of a coming version restored from the *Deleted* page may be.
+ * @param {object} left
+ * @param {string} left.posts the collection of the type's posts
+ * @param {string | null} left.post the ID of the post the coming version names, null where
+ *   nothing tells it
+ * @param {object[]} left.entries the entries Sveltia holds
+ */
+export function landingOf({ posts, post, entries }) {
+  const list = `#/collections/${encodeURIComponent(posts)}`;
+  if (!post) return list;
+  const held = entries.some(({ slug, locales }) => slug === post && Object.values(locales ?? {}).some((one) => typeof one?.path === 'string' && one.path.startsWith(`${posts}/`)));
+  return held ? `${list}/entries/${encodeURIComponent(post)}` : list;
+}

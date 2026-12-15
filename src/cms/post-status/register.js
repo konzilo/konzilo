@@ -44,7 +44,7 @@ import { busyWhile, keepRead, lastRead, readingLine } from '../reading.js';
 import { wordsShown } from '../refusals.js';
 import { sourceOf } from '../source.js';
 import { momentShown } from '../submissions/client.js';
-import { beginVersion, registerBeginning } from './begin.js';
+import { beginVersion, registerBeginning, showsVersion } from './begin.js';
 import { readComingVersions, unsettled } from './client.js';
 import { maybeOut, rowsOf, savedContent, savedStatus, standsPublished, waitingOnce } from './model.js';
 import { copied, forms, markWentOut, showsForm, STATUS_PATH, sveltia } from './standing.js';
@@ -241,11 +241,12 @@ export function registerPostStatus(CMS, config, { lock }) {
     const key = `${collection}/${id}`;
 
     // A post that went out at its moment holds the status published in its form from then on, in
-    // each language that did, with nothing counted as changed; and a check at Save is told which
-    // form is open.
+    // each language that did, with nothing counted as changed; a check at Save is told which form
+    // is open; and where a person lands who leaves a coming version's form, which post it names.
     React.useEffect(() => {
       if (!drawn) return;
       showsForm(isVersion ? null : store);
+      if (isVersion && id !== '') showsVersion({ collection, id, post: String(postValues(entry?.get?.('data'))?.[VERSION_OF] ?? '') });
       if (isVersion || !draft || !status?.posts) return;
       const entries = sveltia()?.entries() ?? [];
       const files = filesOf(status.posts, collection, id);

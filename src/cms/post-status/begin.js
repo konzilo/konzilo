@@ -12,18 +12,29 @@
 // way on after a deletion and the read-only line's way back all lead to the list of the form's
 // collection, and a coming version stands in no list, so the address of that list leads on to the
 // form of the post the coming version is of, where its coming versions are listed, or, where
-// nothing tells the post, to the list of the type's posts.
+// nothing tells the post or the post is gone, to the list of the type's posts.
 
 import { VERSION_OF } from '../../format/coming-version.js';
-import { begunValues } from './model.js';
+import { begunValues, landingOf } from './model.js';
 import { copied, forms, sveltia } from './standing.js';
 
-const formAddress = (collection, id) => `#/collections/${encodeURIComponent(collection)}/entries/${encodeURIComponent(id)}`;
 const newAddress = (collection) => `#/collections/${encodeURIComponent(collection)}/new`;
 
 // What is begun and not yet filled, and the post of the coming version begun last.
 let waiting = null;
 let begunOf = null;
+// The post of the saved coming version whose form was drawn last, as the form's own field tells
+// it: a coming version deleted in its form is in Sveltia's keeping no more when its way on is
+// taken, and its post is then told by nothing else.
+let shownOf = null;
+
+/**
+ * Tells of the form of a saved coming version that is drawn: its collection, its ID and the ID of
+ * the post it names.
+ */
+export function showsVersion({ collection, id, post }) {
+  shownOf = post ? { collection, id, post } : null;
+}
 
 /**
  * Begins a coming version: goes to a new form of `collection`, which is filled once Sveltia has
@@ -91,7 +102,8 @@ export function registerBeginning({ versions, postsOf }) {
   };
 
   // The post a coming version's form is of, by the form's address: a saved one's by what Sveltia
-  // holds of it, and a new one's by what was begun last.
+  // holds of it, else by what its form told while it was drawn, and a new one's by what was begun
+  // last.
   const postOf = (hash) => {
     const found = /^#\/collections\/([^/?]+)\/(?:entries\/([^/?]+)|(new))/.exec(hash ?? '');
     if (!found) return null;
@@ -101,7 +113,9 @@ export function registerBeginning({ versions, postsOf }) {
     const id = decodeURIComponent(found[2]);
     const entry = (sveltia()?.entries() ?? []).find(({ slug }) => slug === id);
     const named = Object.values(entry?.locales ?? {}).map((one) => one?.content?.[VERSION_OF]).find((one) => typeof one === 'string' || typeof one === 'number');
-    return named === undefined ? (begunOf?.collection === collection ? begunOf.post : null) : String(named);
+    if (named !== undefined) return String(named);
+    if (shownOf?.collection === collection && shownOf.id === id) return shownOf.post;
+    return begunOf?.collection === collection ? begunOf.post : null;
   };
 
   // The list of a collection of coming versions leads on, in the place of the address it was
@@ -113,9 +127,7 @@ export function registerBeginning({ versions, postsOf }) {
     const found = /^#\/collections\/([^/?]+)\/?(?:\?.*)?$/.exec(last);
     const collection = found ? decodeURIComponent(found[1]) : null;
     if (collection === null || !versions.includes(collection)) return;
-    const post = postOf(from);
-    const posts = postsOf(collection);
-    last = post ? formAddress(posts, post) : `#/collections/${encodeURIComponent(posts)}`;
+    last = landingOf({ posts: postsOf(collection), post: postOf(from), entries: sveltia()?.entries() ?? [] });
     globalThis.location.replace(last);
   };
   globalThis.addEventListener?.('hashchange', follow);

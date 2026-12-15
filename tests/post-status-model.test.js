@@ -1,12 +1,12 @@
 // How a post stands in its form (ADR 0098), as values: whether its form draws the status as the one
 // line of a published post, what a new coming version's form holds by what it is begun from, which
-// of a post's coming versions a pane's language lists, and how many will wait once the post is
-// unpublished.
+// of a post's coming versions a pane's language lists, how many will wait once the post is
+// unpublished, and where a person lands who leaves a coming version's form.
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { begunValues, maybeOut, rowsOf, savedStatus, standsPublished, waitingOnce } from '../src/cms/post-status/model.js';
+import { begunValues, landingOf, maybeOut, rowsOf, savedStatus, standsPublished, waitingOnce } from '../src/cms/post-status/model.js';
 
 const STATUS = 'group-status.status';
 
@@ -172,5 +172,29 @@ describe('a post\'s coming versions, as its form lists them', () => {
     ];
     assert.equal(waitingOnce(more, null), 4);
     assert.equal(waitingOnce([], null), 0);
+  });
+});
+
+// Leaving a coming version's form leads to what lists it, its post's form. A coming version may
+// stand while its post is gone, as one restored from the *Deleted* page whose post is still deleted
+// does, and its post's form is then no place to land in.
+describe('where a person lands who leaves a coming version\'s form', () => {
+  const held = (id, ...paths) => ({ id: `e-${id}`, slug: id, locales: Object.fromEntries(paths.map((path, at) => [`l${at}`, { path, content: {} }])) });
+  const entries = [held('aaaaaaaaaaaa', 'articles/aaaaaaaaaaaa.md'), held('cccccccccccc', 'articles-coming/cccccccccccc.md'), held('bbbbbbbbbbbb', 'articles/en-GB/bbbbbbbbbbbb.md', 'articles/sv-SE/bbbbbbbbbbbb.md')];
+
+  test('is its post\'s form, where the editor holds the post', () => {
+    assert.equal(landingOf({ posts: 'articles', post: 'aaaaaaaaaaaa', entries }), '#/collections/articles/entries/aaaaaaaaaaaa');
+    assert.equal(landingOf({ posts: 'articles', post: 'bbbbbbbbbbbb', entries }), '#/collections/articles/entries/bbbbbbbbbbbb', 'a post in several languages');
+  });
+
+  test('is the list of the type\'s posts where the post is gone, and where nothing tells the post', () => {
+    assert.equal(landingOf({ posts: 'articles', post: 'dddddddddddd', entries }), '#/collections/articles', 'a post the source holds no file of');
+    assert.equal(landingOf({ posts: 'articles', post: null, entries }), '#/collections/articles');
+    assert.equal(landingOf({ posts: 'articles', post: 'aaaaaaaaaaaa', entries: [] }), '#/collections/articles');
+  });
+
+  test('takes no coming version, and no entry of another collection, for the post', () => {
+    assert.equal(landingOf({ posts: 'articles', post: 'cccccccccccc', entries }), '#/collections/articles');
+    assert.equal(landingOf({ posts: 'pages', post: 'aaaaaaaaaaaa', entries }), '#/collections/pages');
   });
 });

@@ -273,6 +273,48 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await arrivedAt(new RegExp(`/collections/articles/entries/${post}$`), () => page.getByRole('button', { name: 'Cancel Editing' }).click());
     });
 
+    // Sveltia's way on after a deletion leads where its way back does. And a coming version may
+    // stand while its post is gone, as one restored from the *Deleted* page while its post is
+    // still deleted does (ADR 0077): its post's form is then no place to land in.
+    test('a coming version deleted in its form leads to its post\'s form, and leaving the form of one whose post is gone leads to the list of the type\'s posts', async () => {
+      // A coming version of the post of the form shown, begun from the post and saved, and its ID.
+      const begun = async () => {
+        await newVersion().and(page.locator(':enabled')).waitFor();
+        await newVersion().click();
+        await arrivedAt(/\/collections\/articles-coming\/new$/, () => question().getByRole('button', { name: 'Begin', exact: true }).click());
+        await save();
+        return idShown();
+      };
+      const deleteIt = async () => {
+        await page.getByRole('button', { name: 'Show Editor Options' }).click();
+        await page.getByRole('menuitem', { name: /Delete/ }).click();
+        await page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
+      };
+      const kept = await published('The stall');
+      const thrown = await begun();
+      assert.match(await hash(), new RegExp(`/articles-coming/entries/${thrown}$`));
+      // Another post's coming version is begun since, so that what was begun last tells nothing
+      // of the one deleted.
+      const gone = await published('The fair');
+      const left = await begun();
+      await go(`#/collections/articles-coming/entries/${thrown}`);
+      await arrivedAt(new RegExp(`/collections/articles/entries/${kept}$`), deleteIt);
+      assert.equal(await name().inputValue(), 'The stall');
+
+      // The other post deleted, in its own form, while its coming version stands.
+      await go(`#/collections/articles/entries/${gone}`);
+      await deleteIt();
+      await page.waitForFunction(() => window.location.hash === '#/collections/articles');
+      await name().waitFor({ state: 'detached' });
+      service.posts = service.posts.filter((one) => one.id !== gone);
+      await go(`#/collections/articles-coming/entries/${left}`);
+      assert.equal(await name().inputValue(), 'The fair');
+      await page.getByRole('button', { name: 'Cancel Editing' }).click();
+      await page.waitForFunction(() => window.location.hash === '#/collections/articles');
+      await name().waitFor({ state: 'detached' });
+      assert.equal(await page.getByRole('button', { name: 'Back to Collection' }).count(), 0, 'no page that says the entry is not found');
+    });
+
     test('Unpublish asks first, saying what leaves the site, what its address then answers and how many coming versions then wait, with the safe answer where the focus starts, and saves nothing unless it is confirmed', async () => {
       service.versions[post] = [versionOf('cvscheduled0', 'scheduled', { moment: '2031-03-01T08:00:00Z', at: '2031-03-01T08:00:00Z' }), versionOf(version, 'draft')];
       await go(`#/collections/articles/entries/${post}`);
