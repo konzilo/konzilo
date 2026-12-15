@@ -260,10 +260,51 @@ describe('the moment and the date', () => {
     assert.deepEqual(dates(after), { date: '2026-11-01T00:00:00Z', modified: MOMENT });
   });
 
-  test('a date that lies ahead keeps no coming version waiting, since its moment is another key', () => {
-    const [result] = history([{ [POST]: post(), [VERSION]: version({ status: 'published', date: '2027-01-01T00:00:00Z' }) }, '2026-11-09T12:00:00Z']);
-    assert.equal(stateOf(result, VERSION).state, 'live');
-    assert.deepEqual(dates(result), { date: '2027-01-01T00:00:00Z', modified: '2026-11-09T12:00:00Z' });
+  test('a date that lies ahead keeps no coming version waiting, since its moment is another key, and one dated after the moment it goes out is refused at that moment, its post as it was', () => {
+    const refused = (result) => about(result.refusals, VERSION).map(({ name, field, values }) => ({ name, field: field.name, values }));
+    const files = { [POST]: post(), [VERSION]: version({ status: 'scheduled', moment: MOMENT, date: '2026-11-10T08:00:01Z' }) };
+    const [before, after] = history([files, '2026-11-09T12:00:00Z'], [files, '2026-11-12T12:00:00Z']);
+    assert.deepEqual([stateOf(before, VERSION).state, stateOf(before, VERSION).at], ['waiting', MOMENT]);
+    assert.deepEqual(before.refusals, [], 'nothing is refused before its moment');
+    assert.equal(stateOf(after, VERSION).state, 'refused');
+    assert.deepEqual(refused(after), [{ name: 'refusal.version-date-after', field: 'date', values: { date: { moment: '2026-11-10T08:00:01Z' }, moment: { moment: MOMENT } } }]);
+    assert.equal(stateOf(after, POST).state, 'live');
+    assert.equal(written(after)[FILE], written(before)[FILE]);
+    assert.equal(after.ledger.versions['articles-coming/cccccccccccc'].out, undefined, 'it did not go out');
+
+    const [atOnce] = history([{ [POST]: post(), [VERSION]: version({ status: 'published', date: '2027-01-01T00:00:00Z' }) }, '2026-11-09T12:00:00Z']);
+    assert.deepEqual(refused(atOnce).map(({ name, values }) => ({ name, moment: values.moment.moment })), [{ name: 'refusal.version-date-after', moment: '2026-11-09T12:00:00Z' }], 'one published at once, by the build that would take it');
+    assert.deepEqual(dates(atOnce), { date: PUBLISHED, modified: PUBLISHED });
+  });
+
+  test('a date at the moment a coming version goes out is the post\'s, and one that dates its post by that moment holds no date that counts', () => {
+    const [same] = history([{ [POST]: post(), [VERSION]: version({ status: 'scheduled', moment: MOMENT, date: MOMENT }) }, '2026-11-12T12:00:00Z']);
+    assert.deepEqual(same.refusals, []);
+    assert.deepEqual(dates(same), { date: MOMENT, modified: MOMENT });
+    const [dated] = history([{ [POST]: post(), [VERSION]: version({ status: 'scheduled', moment: MOMENT, date: '2027-01-01T00:00:00Z', dateByMoment: true }) }, '2026-11-12T12:00:00Z']);
+    assert.deepEqual(dated.refusals, []);
+    assert.deepEqual(dates(dated), { date: MOMENT, modified: MOMENT });
+  });
+
+  test('a coming version that goes out by its triggers dated after the moment they came to hold is refused then', () => {
+    const note = 'notes/bbbbbbbbbbbb.md';
+    const triggers = [[{ published: [[{ type: 'note' }]], since: '2026-11-05T00:00:00Z' }]];
+    const waits = { [POST]: post(), [VERSION]: version({ status: 'scheduled', triggers, date: '2026-11-08T00:00:00Z' }) };
+    const out = { ...waits, [note]: sourcePost({ title: 'A note', slug: 'a-note', status: 'published' }, 'Text.') };
+    const [before, after] = history([waits, '2026-11-06T12:00:00Z'], [out, '2026-11-07T10:00:00Z']);
+    assert.equal(stateOf(before, VERSION).state, 'waiting');
+    assert.deepEqual(about(after.refusals, VERSION).map(({ name, values }) => ({ name, moment: values.moment.moment })), [{ name: 'refusal.version-date-after', moment: '2026-11-07T10:00:00Z' }]);
+    assert.equal(bodyOf(written(after)[FILE]), 'No offer is open.');
+  });
+
+  test('the check of the posts that wait foresees a date after the moment a coming version goes out', () => {
+    const files = { [POST]: post(), [VERSION]: version({ status: 'scheduled', moment: MOMENT, date: '2026-12-01T00:00:00Z' }) };
+    const now = new Date('2026-11-03T12:00:00Z');
+    const built = run(files, site, { now });
+    assert.deepEqual(built.refusals, []);
+    const found = foresee({ files: asFiles(files), site, now, ledger: built.ledger, images: namedImages() });
+    assert.deepEqual(Object.keys(found), [VERSION]);
+    assert.deepEqual(found[VERSION].map(({ name, foreseen, at }) => ({ name, foreseen, at })), [{ name: 'refusal.version-date-after', foreseen: true, at: MOMENT }]);
   });
 
   test('with the date key on the post is dated by the moment the version went out, and the same at every later build', () => {

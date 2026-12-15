@@ -6,6 +6,10 @@
 // its entry of the ledger are the post's, and what refuses it is the version's alone. Of several
 // that are on, the one that went out last is the post.
 //
+// A coming version's date may not lie after the moment it goes out: its post would be published
+// with a date ahead, and a published post dated ahead waits for its date, off the site. One that
+// would go out so is refused at that moment, and its post stays as it is.
+//
 // It is no post of its own: it is in no list of the run's posts, so nothing links to it or chooses
 // it, it holds no address, and its going out is no publishing that another post's trigger waits
 // for. While its post is not on the site's way by its own file, it waits, whatever its status.
@@ -189,6 +193,12 @@ export function takeVersionsOut(run) {
       version.on = true;
       version.outAt ??= version.kept?.out ?? run.nowText;
     }
+    // One dated after the moment it goes out stays where it is, and the run is made again
+    // without it (failedVersions()).
+    for (const version of out.splice(0)) {
+      if (datedAfter(version)) refuseDate(version, run);
+      else out.push(version);
+    }
     out.sort((a, b) => (asked(a) !== asked(b) ? (asked(a) ? 1 : -1) : a.outAt === b.outAt ? (a.path < b.path ? -1 : 1) : a.outAt < b.outAt ? -1 : 1));
     const last = out.pop();
     for (const version of out) {
@@ -215,6 +225,21 @@ function askedVersion(run) {
   if (!version?.post || run.versionRefusals.has(version.path)) return undefined;
   if (run.coming === null && !version.on) version.outAt = typeof version.waiting === 'string' ? version.waiting : undefined;
   return version;
+}
+
+// Whether a coming version holds a date of its own that lies after the moment it goes out. One
+// that dates its post by that moment holds none that counts.
+function datedAfter(version) {
+  if (version.fields[DATE_BY_MOMENT] === true || !given(version.fields.date)) return false;
+  const date = momentOf(version.fields.date);
+  return date !== null && date > version.outAt;
+}
+
+// Refuses a coming version dated after the moment it goes out, at that moment.
+function refuseDate(version, run) {
+  version.on = false;
+  version.refusedOut = true;
+  refuse(run, version, { field: 'date', reason: say('refusal.version-date-after', { date: { moment: momentOf(version.fields.date) }, moment: { moment: version.outAt } }) });
 }
 
 // A coming version that waits for its post, which is not published: one that is due, and the one
@@ -279,11 +304,15 @@ function setMomentFor(post, fields, run) {
 const isLive = (version, run) => version.post?.version === version && Boolean(version.post.written) && !run.refused.has(version.post.key);
 
 /**
- * The coming versions that were their posts and were refused as them: each by its file's path, with
- * its refusals, which name it. The run is made again without each, so that its post is written from
- * the coming version before it, or from the post's own file.
+ * The coming versions that were their posts and were refused as them, and those refused as they
+ * would have gone out, for a date after that moment: each by its file's path, with its refusals,
+ * which name it. The run is made again without each, so that its post is written from the coming
+ * version before it, or from the post's own file, and its publishing set is held by it.
  */
-export const failedVersions = (run) => run.source.posts.filter((post) => post.version && run.refused.has(post.key)).map((post) => [post.version.path, run.refused.get(post.key)]);
+export const failedVersions = (run) => [
+  ...run.source.posts.filter((post) => post.version && run.refused.has(post.key)).map((post) => [post.version.path, run.refused.get(post.key)]),
+  ...run.source.versions.filter((version) => version.refusedOut).map((version) => [version.path, run.versionRefusals.get(version.path)]),
+];
 
 /**
  * What the ledger keeps of the coming versions, `versions`, by each one's file's path without its

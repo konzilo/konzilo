@@ -293,6 +293,23 @@ describe('a build that took a coming version out', () => {
     assert.deepEqual(site.published(), before);
   });
 
+  test('a coming version whose date lies after the moment it goes out is refused, in the build that would take it out and in the build after it, so that its post stays on the site and nothing is saved', async () => {
+    const site = newSite({ [POST]: post() });
+    await site.build();
+    const before = site.published();
+    site.commit('edith', { [VERSION]: version({ status: 'published', date: '2031-01-01T00:00:00Z' }) });
+    for (const record of [await site.build(), await site.build()]) {
+      assert.equal(record.posts[VERSION].state, 'refused');
+      assert.deepEqual(record.posts[VERSION].refusals.map(({ name, field }) => ({ name, field: field.name })), [{ name: 'refusal.version-date-after', field: 'date' }]);
+      assert.equal(record.posts[POST].state, 'live');
+      assert.deepEqual(record.posts[POST].refusals, []);
+      assert.deepEqual(site.published(), before, 'the post is on the site as it was');
+    }
+    assert.equal(site.saves.length, 0);
+    assert.equal(site.shown(POST), post());
+    assert.notEqual(site.shown(VERSION), null);
+  });
+
   test('a post\'s own file saved between the build\'s reading and the save is left as it is, the build is none the worse, and the save is made after the next build', async () => {
     const site = newSite({ [POST]: post() });
     await site.build();
