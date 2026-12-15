@@ -13,6 +13,7 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { copyDemoContent } from '../src/demo-content.js';
 import { demoSource, idOf, leadsToLeftOut } from '../src/demo-source.js';
+import { isComingFolder } from '../src/format/coming-version.js';
 import { intake } from '../src/intake/index.js';
 import { siteDescription } from '../src/site-description.js';
 import { namedImages } from './lib/intake.js';
@@ -191,7 +192,8 @@ test('the core\'s demo content holds one draft, an article, which the live previ
   const core = fileURLToPath(new URL('../site-template/demo-content', import.meta.url));
   const now = new Date('2026-11-25T12:00:00Z');
   const source = demoSource(template, core, { now });
-  const drafts = source.filter(({ content }) => typeof content === 'string' && /^status: "draft"$/m.test(content));
+  // A draft among the posts, which a coming version of a post is not.
+  const drafts = source.filter(({ path, content }) => !isComingFolder(path.split('/')[0]) && typeof content === 'string' && /^status: "draft"$/m.test(content));
   assert.deepEqual(drafts.map(({ path }) => path), [`articles/${idOf('articles', 'distant-workshops-and-the-river')}.md`]);
   const files = source.map(({ path, content }) => ({ path, contents: content }));
   const published = intake({ files, site: template, now, images: namedImages() });
